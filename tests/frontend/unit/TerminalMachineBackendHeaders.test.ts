@@ -1,0 +1,77 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+
+// GET /api/terminal/machine/:id must not forward the client's raw headers to the backend.
+const state = vi.hoisted(() => ({ betterAuthUser: null as any, session: null as any }))
+
+vi.mock('~~/server/utils/auth', () => ({
+  auth: {
+    api: {
+      getSession: vi.fn(async () => (state.betterAuthUser ? { user: state.betterAuthUser, session: state.session } : null))
+    }
+  }
+}))
+vi.mock('~~/server/utils/db', () => ({ useDb: () => { throw new Error('no database in this test') } }))
+
+import handler from '~~/server/api/terminal/machine/[id].get'
+
+const ORIGINAL_ENV = { ...process.env }
+
+function event(id: string, headers: Record<string, string>, query = '') {
+  return {
+    context: { params: { id } },
+    method: 'GET',
+    headers: new Headers(headers),
+    node: { req: { headers, method: 'GET', url: `/api/terminal/machine/${id}${query}` }, res: {} },
+    path: `/api/terminal/machine/${id}${query}`
+  } as any
+}
+
+let fetchCalls: Array<{ url: string; opts: any }> = []
+
+beforeEach(() => {
+  state.betterAuthUser = null
+  state.session = null
+  fetchCalls = []
+  process.env.BACKEND_API_URL = 'http://backend.test'
+  delete process.env.HEIMDALL_ENABLE_DEV
+  process.env.NODE_ENV = 'development'
+  vi.stubGlobal('$fetch', vi.fn(async (url: string, opts: any) => {
+    fetchCalls.push({ url, opts })
+    return { id: 'm-1', name: 'Station', status: 'active', customIdentifier: 'ST-1' }
+  }))
+})
+afterEach(() => {
+  process.env = { ...ORIGINAL_ENV }
+  vi.unstubAllGlobals()
+})
+
+describe('terminal machine route: backend headers', () => {
+  it('forwards only the session bearer and the session organisation for an operator session', async () => {
+    state.betterAuthUser = { id: 'op-1', name: 'Operator', role: 'technician' }
+    state.session = { token: 'sess-token', activeOrganizationId: 'org-session' }
+    const res: any = await handler(event('unknown-station', {
+      cookie: 'better-auth.session_token=sess-token.sig; other=1',
+      'x-organization-id': 'org-attacker',
+      'x-forwarded-for': '10.0.0.1'
+    }))
+    expect(res.machine.id).toBe('m-1')
+    expect(fetchCalls).toHaveLength(1)
+    expect(fetchCalls[0].url).toBe('http://backend.test/api/v1/machine/unknown-station')
+    expect(fetchCalls[0].opts.headers).toEqual({ Authorization: 'Bearer sess-token', 'X-Organization-Id': 'org-session' })
+  })
+
+  it('sends no client headers for a workstation-token kiosk', async () => {
+    process.env.HEIMDALL_TERMINAL_TOKENS = 'workstation-token-0123456789'
+    await handler(event('unknown-station', {
+      authorization: 'Bearer workstation-token-0123456789',
+      'x-organization-id': 'org-attacker'
+    }))
+    expect(fetchCalls[0].opts.headers).toEqual({})
+  })
+
+  it('encodes the station id in the backend path', async () => {
+    process.env.HEIMDALL_TERMINAL_TOKENS = 'workstation-token-0123456789'
+    await handler(event('a%2F..%2Fadmin', { 'x-terminal-token': 'workstation-token-0123456789' }))
+    expect(fetchCalls[0].url).not.toContain('/admin')
+  })
+})
