@@ -3,10 +3,25 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 // The session behind the request: bare token plus the active organisation.
 const getSession = vi.fn()
 vi.mock('~~/server/utils/auth', () => ({ auth: { api: { getSession: (...args: unknown[]) => getSession(...args) } } }))
+// Profile provisioning writes to the auth database; not under test here.
+const ensureBetterAuthProfile = vi.fn()
+vi.mock('~~/server/utils/authProfiles', () => ({ ensureBetterAuthProfile: (...args: unknown[]) => ensureBetterAuthProfile(...args) }))
 
 import { backendAuthHeaders } from '~~/server/utils/backendProxy'
 import patchTicketHandler from '~~/server/api/tickets/[id].patch'
-import { escalationHandoverStateNumber } from '~~/server/utils/ticketsStore'
+import createTicketHandler from '~~/server/api/tickets/index.post'
+import reserveTicketHandler from '~~/server/api/tickets/[id]/reserve.post'
+import commentHandler from '~~/server/api/tickets/[id]/comments.post'
+import {
+  escalationHandoverStateNumber,
+  escalationHandoverStateName,
+  pendingReasonNumber,
+  pendingReasonName,
+  mapBackendTicketToStore,
+  toBackendTicketPayload,
+  findTicketById,
+  getTicketsStore
+} from '~~/server/utils/ticketsStore'
 
 const requestEvent = (headers: Record<string, string>, extra: Record<string, unknown> = {}) => ({
   method: 'PATCH',
@@ -43,13 +58,13 @@ describe('BFF -> backend calls run as the caller', () => {
   })
 
   it('syncs a ticket edit to the backend with the caller\'s session', async () => {
+    const id = '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d'
     const calls: Array<{ url: string; method: string; headers: Record<string, string>; body?: any }> = []
     vi.stubGlobal('$fetch', vi.fn(async (url: string, opts: any = {}) => {
       calls.push({ url, method: opts.method || 'GET', headers: opts.headers || {}, body: opts.body })
-      if (!opts.method) throw Object.assign(new Error('not found'), { statusCode: 404 }) // ticket lookup
+      if (!opts.method) return { id, title: 'Spindle overheating', status: 'Open', priority: 'High', pendingReason: 0, escalationHandoverState: 0 } // ticket lookup
       return {}
     }))
-    const id = '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d'
     const result = await patchTicketHandler(requestEvent(
       { cookie: 'better-auth.session_token=tok-123.signature' },
       { context: { params: { id } }, _requestBody: JSON.stringify({ status: 'InProgress', isEscalated: true, escalationReason: 'Line stop' }) }
@@ -68,5 +83,141 @@ describe('BFF -> backend calls run as the caller', () => {
       expect(call.headers.Authorization, `${call.method} ${call.url}`).toBe('Bearer tok-123')
       expect(call.headers['X-Organization-Id'], `${call.method} ${call.url}`).toBe('org-line-01')
     }
+  })
+})
+
+describe('ticket enums and the backend entity shape', () => {
+  it('maps pending reasons both ways; unknown BFF-only reasons travel as Custom', () => {
+    expect(['None', 'Parts', 'ExternalOk', 'Action', 'SignOff', 'Custom'].map(pendingReasonNumber)).toEqual([0, 1, 2, 3, 4, 5])
+    expect(pendingReasonNumber('Retracted')).toBe(5)
+    expect(pendingReasonNumber(undefined)).toBe(0)
+    expect(pendingReasonNumber('')).toBe(0)
+    expect(pendingReasonNumber(3)).toBe(3)
+    expect(pendingReasonName(1)).toBe('Parts')
+    expect(pendingReasonName(0)).toBe('None')
+    expect(pendingReasonName(undefined)).toBe('None')
+    expect(pendingReasonName('Retracted')).toBe('Retracted')
+    expect(escalationHandoverStateName(2)).toBe('HandOff')
+    expect(escalationHandoverStateName(null)).toBeNull()
+  })
+
+  it('reads numeric enums from a backend ticket as names', () => {
+    const t = mapBackendTicketToStore({ id: 'b1', title: 'x', pendingReason: 1, escalationHandoverState: 2 })
+    expect(t.pendingReason).toBe('Parts')
+    expect(t.escalationHandoverState).toBe('HandOff')
+  })
+
+  it('builds a body the backend MaintenanceTicket binds: no fabricated id, numeric enums, GUID refs only', () => {
+    const payload = toBackendTicketPayload({
+      id: 'tkt-123',
+      title: 'T',
+      description: 'D',
+      stationId: 'ST-CUSTOM-01',
+      controllerId: '11111111-2222-4333-8444-555555555555',
+      pendingReason: 'Parts',
+      escalationHandoverState: null,
+      tags: ['a', 'b'],
+      ticketNumber: 'TKT-1',
+      comments: [],
+      attachments: []
+    } as any)
+    expect(payload.id).toBeUndefined()
+    expect(payload.pendingReason).toBe(1)
+    expect(payload.escalationHandoverState).toBe(0)
+    expect(payload.machineId).toBeNull()
+    expect(payload.clientPcId).toBe('11111111-2222-4333-8444-555555555555')
+    expect(payload.tags).toBe('a,b')
+    expect(payload).not.toHaveProperty('telemetrySnapshot')
+    for (const key of ['ticketNumber', 'comments', 'attachments', 'changeHistory', 'slaDueAt', 'stationName']) {
+      expect(payload).not.toHaveProperty(key)
+    }
+    expect(toBackendTicketPayload({ telemetrySnapshot: { a: 1 } } as any).telemetrySnapshot).toBe('{"a":1}')
+  })
+})
+
+describe('POST /api/tickets creates in the backend first', () => {
+  const backendId = '9f8e7d6c-5b4a-4c3d-8e2f-1a0b9c8d7e6f'
+  beforeEach(() => {
+    getSession.mockReset()
+    getSession.mockResolvedValue({ session: { token: 'tok-123', activeOrganizationId: 'org-line-01' }, user: { id: 'u1', name: 'Tess Tech' } })
+    ensureBetterAuthProfile.mockReset()
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  const createEvent = (body: Record<string, unknown>) => requestEvent(
+    { cookie: 'better-auth.session_token=tok-123.signature', 'content-type': 'application/json' },
+    { method: 'POST', node: { req: { method: 'POST', url: '/api/tickets', headers: { cookie: 'better-auth.session_token=tok-123.signature', 'content-type': 'application/json' } } }, _requestBody: JSON.stringify(body) }
+  )
+
+  it('posts a bindable body as the caller and caches the backend ticket under its GUID', async () => {
+    const calls: Array<{ url: string; opts: any }> = []
+    vi.stubGlobal('$fetch', vi.fn(async (url: string, opts: any = {}) => {
+      calls.push({ url, opts })
+      return { ...opts.body, id: backendId, pendingReason: opts.body.pendingReason, escalationHandoverState: opts.body.escalationHandoverState, createdAt: '2026-11-12T10:00:00Z' }
+    }))
+    const res: any = await createTicketHandler(createEvent({
+      title: 'Robot collision on cell 3',
+      description: 'Gripper hit the fixture',
+      stationId: 'ROBOT-CELL-03',
+      pendingReason: 'Parts',
+      tags: ['robot'],
+      errorCode: 'E-42'
+    }))
+
+    expect(calls).toHaveLength(1)
+    expect(calls[0].url).toMatch(/\/api\/v1\/tickets$/)
+    expect(calls[0].opts.method).toBe('POST')
+    expect(calls[0].opts.headers).toEqual({ Authorization: 'Bearer tok-123', 'X-Organization-Id': 'org-line-01' })
+    const sent = calls[0].opts.body
+    expect(sent.id).toBeUndefined()
+    expect(sent.pendingReason).toBe(1)
+    expect(sent.escalationHandoverState).toBe(2) // collision rule: HandOff
+    expect(sent.isEscalated).toBe(true)
+    expect(sent.machineId).toBeNull()
+    expect(sent).not.toHaveProperty('telemetrySnapshot')
+
+    expect(res.success).toBe(true)
+    expect(res.ticket.id).toBe(backendId)
+    expect(res.ticket.stationId).toBe('ROBOT-CELL-03')
+    expect(res.ticket.errorCode).toBe('E-42')
+    expect(res.ticket.pendingReason).toBe('Parts')
+    expect(res.ticket.escalationHandoverState).toBe('HandOff')
+    expect(res.ticket.telemetrySnapshot ?? null).toBeNull()
+    expect(findTicketById(backendId)).toBeDefined()
+    expect(getTicketsStore().some(t => String(t.id).startsWith('tkt-'))).toBe(false)
+    expect(ensureBetterAuthProfile).toHaveBeenCalled()
+  })
+
+  it('stores nothing when the backend rejects or is down', async () => {
+    const before = getTicketsStore().length
+    vi.stubGlobal('$fetch', vi.fn(async () => { throw Object.assign(new Error('bad'), { statusCode: 400, data: { title: 'One or more validation errors occurred.' } }) }))
+    await expect(createTicketHandler(createEvent({ title: 'A', description: 'B' }))).rejects.toMatchObject({ statusCode: 400 })
+    vi.stubGlobal('$fetch', vi.fn(async () => { throw new Error('ECONNREFUSED') }))
+    await expect(createTicketHandler(createEvent({ title: 'A', description: 'B' }))).rejects.toMatchObject({ statusCode: 502 })
+    expect(getTicketsStore().length).toBe(before)
+    expect(ensureBetterAuthProfile).not.toHaveBeenCalled()
+  })
+})
+
+describe('ticket actions on unknown ids', () => {
+  beforeEach(() => {
+    getSession.mockReset()
+    getSession.mockResolvedValue({ session: { token: 'tok-123', activeOrganizationId: 'org-line-01' }, user: { id: 'u1', name: 'Tess Tech' } })
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('answers 404 instead of inventing a placeholder ticket', async () => {
+    vi.stubGlobal('$fetch', vi.fn(async () => { throw Object.assign(new Error('not found'), { statusCode: 404 }) }))
+    const id = '00000000-0000-4000-8000-00000000dead'
+    const before = getTicketsStore().length
+    const ev = (handlerPath: string) => requestEvent(
+      { cookie: 'better-auth.session_token=tok-123.signature' },
+      { method: 'POST', context: { params: { id } }, node: { req: { method: 'POST', url: handlerPath, headers: { cookie: 'better-auth.session_token=tok-123.signature' } } }, _requestBody: JSON.stringify({ content: 'hi' }) }
+    )
+    await expect(reserveTicketHandler(ev(`/api/tickets/${id}/reserve`))).rejects.toMatchObject({ statusCode: 404 })
+    await expect(commentHandler(ev(`/api/tickets/${id}/comments`))).rejects.toMatchObject({ statusCode: 404 })
+    await expect(patchTicketHandler(requestEvent({}, { context: { params: { id } }, _requestBody: JSON.stringify({ title: 'x' }) }))).rejects.toMatchObject({ statusCode: 404 })
+    expect(getTicketsStore().length).toBe(before)
+    expect(findTicketById(id)).toBeUndefined()
   })
 })

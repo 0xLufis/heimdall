@@ -2,8 +2,7 @@ import { defineEventHandler, readBody, createError } from 'h3'
 import {
   addAttachmentToTicket,
   findTicketById,
-  fetchAndCacheBackendTicket,
-  ensureTicketInStore
+  fetchAndCacheBackendTicket
 } from '../../../utils/ticketsStore'
 import type { TicketAttachment } from '../../../utils/ticketsStore'
 import { backendAuthHeaders } from '../../../utils/backendProxy'
@@ -26,7 +25,8 @@ export default defineEventHandler(async (event) => {
     ticket = await fetchAndCacheBackendTicket(id, authHeaders)
   }
   if (!ticket) {
-    ticket = ensureTicketInStore(id)
+    // Unknown here and in the backend: 404, never a placeholder ticket.
+    throw createError({ statusCode: 404, statusMessage: `Ticket with ID '${id}' not found` })
   }
 
   const attachment: TicketAttachment = {

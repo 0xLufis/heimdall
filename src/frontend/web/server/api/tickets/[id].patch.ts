@@ -4,8 +4,9 @@ import {
   updateTicketInStore,
   findTicketById,
   fetchAndCacheBackendTicket,
-  ensureTicketInStore,
-  escalationHandoverStateNumber
+  escalationHandoverStateNumber,
+  isGuid as isGuidValue,
+  toBackendTicketPayload
 } from '../../utils/ticketsStore'
 import { backendAuthHeaders } from '../../utils/backendProxy'
 
@@ -28,13 +29,14 @@ export default defineEventHandler(async (event) => {
     ticket = await fetchAndCacheBackendTicket(id, authHeaders)
   }
   if (!ticket) {
-    ticket = ensureTicketInStore(id, body)
+    // Unknown here and in the backend: 404, never a placeholder ticket.
+    throw createError({ statusCode: 404, statusMessage: `Ticket with ID '${id}' not found` })
   }
 
   const updatedTicket = editTicketWithHistoryInStore(id, body, editorName, reason) || updateTicketInStore(id, body) || ticket
 
   const backendBase = process.env.BACKEND_API_URL || 'http://localhost:5099'
-  const isGuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
+  const isGuid = isGuidValue(id)
   const syncFailed = (step: string) => (err: any) => {
     console.warn(`[tickets] backend sync of ${id} (${step}) failed: ${err?.statusCode || err?.status || ''} ${err?.message || err}`)
   }
@@ -74,29 +76,8 @@ export default defineEventHandler(async (event) => {
       await $fetch(`${baseUrl}/api/v1/tickets/${id}`, {
         method: 'PUT',
         headers: authHeaders,
-        body: {
-          id: updatedTicket.id,
-          title: updatedTicket.title,
-          description: updatedTicket.description,
-          status: updatedTicket.status,
-          priority: updatedTicket.priority,
-          isLineStop: Boolean(updatedTicket.isLineStop),
-          lineStopDurationMinutes: updatedTicket.lineStopDurationMinutes ?? 0,
-          responsibleDepartment: updatedTicket.responsibleDepartment,
-          originatorType: updatedTicket.originatorType || 'ManualUser',
-          issueType: updatedTicket.issueType || 'Maintenance',
-          reservedBy: updatedTicket.reservedBy,
-          isEscalated: Boolean(updatedTicket.isEscalated),
-          escalationReason: updatedTicket.escalationReason,
-          escalationTarget: updatedTicket.escalationTarget,
-          escalationHandoverState: escalationHandoverStateNumber(updatedTicket.escalationHandoverState, 0),
-          escalatedBy: updatedTicket.escalatedBy,
-          escalatedAt: updatedTicket.escalatedAt,
-          machineId: (updatedTicket.stationId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(updatedTicket.stationId)) ? updatedTicket.stationId : null,
-          clientPcId: (updatedTicket.controllerId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(updatedTicket.controllerId)) ? updatedTicket.controllerId : null,
-          createdBy: updatedTicket.reportedByUserName || 'Operator',
-          assignedTo: updatedTicket.assignedTechnicianName || null
-        }
+        // The backend entity's shape: numeric enums, GUID references only (see toBackendTicketPayload).
+        body: toBackendTicketPayload(updatedTicket)
       }).catch(syncFailed('update'))
     }
   }

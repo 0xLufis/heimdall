@@ -1,5 +1,5 @@
 import { defineEventHandler, readBody, createError } from 'h3'
-import { addCommentToTicket, findTicketById } from '../../../utils/ticketsStore'
+import { addCommentToTicket, findTicketById, fetchAndCacheBackendTicket } from '../../../utils/ticketsStore'
 import { featureFlags } from '../../../utils/featureFlags'
 import { ensureBetterAuthProfile } from '../../../utils/authProfiles'
 import { backendAuthHeaders } from '../../../utils/backendProxy'
@@ -23,7 +23,8 @@ export default defineEventHandler(async (event) => {
     ticket = await fetchAndCacheBackendTicket(id, authHeaders)
   }
   if (!ticket) {
-    ticket = ensureTicketInStore(id)
+    // Unknown here and in the backend: 404, never a placeholder ticket.
+    throw createError({ statusCode: 404, statusMessage: `Ticket with ID '${id}' not found` })
   }
 
   const sessionUser = (event.context as any)?.auth?.user
