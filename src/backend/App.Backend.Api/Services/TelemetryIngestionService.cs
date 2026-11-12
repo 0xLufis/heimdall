@@ -762,12 +762,20 @@ public class TelemetryIngestionService : ITelemetryIngestionService
             };
         }
 
-        // Decompress and unpack points if necessary
+        // Unpack the points. No consumer stores generic data points yet (station telemetry arrives as
+        // PLC blocks on plc_memory), so the batch is validated and counted, not persisted. A payload
+        // that does not decode throws, and the MQTT ingestor quarantines it.
+        var points = TelemetryBatchDecoder.Decode(
+            batchRequest.PayloadBytes.ToByteArray(), batchRequest.IsCompressed, batchRequest.CompressionAlgorithm);
+        _logger.LogDebug("Telemetry batch from {MachineId} ({Hostname}): {Count} data points decoded",
+            batchRequest.MachineIdentifier, batchRequest.Hostname, points.Count);
+        await Task.CompletedTask;
+
         return new TelemetryBatchResponse
         {
             Success = true,
-            ProcessedCount = 1,
-            Message = $"Batch from {batchRequest.Hostname} processed successfully."
+            ProcessedCount = points.Count,
+            Message = $"Decoded {points.Count} data points from {batchRequest.Hostname}; generic data points are not stored."
         };
     }
 
