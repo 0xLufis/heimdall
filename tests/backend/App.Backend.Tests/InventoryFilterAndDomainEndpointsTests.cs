@@ -208,6 +208,29 @@ public class InventoryFilterAndDomainEndpointsTests
     }
 
     [Fact]
+    public async Task TechnicianController_CreateRule_ProvisionsUnknownTechnicianAsTechnician_IgnoringClientRole()
+    {
+        var dbName = Guid.NewGuid().ToString();
+        using var context = CreateInMemoryDbContext(dbName);
+        var factory = new TestDbContextFactory(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(dbName).Options);
+        var controller = new TechnicianController(new TechnicianRepository(context), factory);
+
+        var rule = new TechnicianRule
+        {
+            Name = "Escalation",
+            TechnicianId = "tech-new",
+            ScopeType = "technology",
+            TargetId = "Robotics",
+            AssignedByRole = "system_admin"
+        };
+        await controller.CreateRule(rule, CancellationToken.None);
+
+        await using var check = factory.CreateDbContext();
+        var provisioned = await check.AuthUsers.SingleAsync(u => u.Id == "tech-new");
+        Assert.Equal(HeimdallRoles.Technician, provisioned.Role);
+    }
+
+    [Fact]
     public async Task TechnicianController_ManagesRulesAbsencesAndCandidates()
     {
         var dbName = Guid.NewGuid().ToString();

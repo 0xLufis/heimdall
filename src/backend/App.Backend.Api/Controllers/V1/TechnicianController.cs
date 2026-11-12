@@ -71,7 +71,9 @@ public class TechnicianController : ControllerBase
                     Id = rule.TechnicianId,
                     Name = !string.IsNullOrWhiteSpace(rule.TechnicianName) ? rule.TechnicianName : rule.TechnicianId,
                     Email = !string.IsNullOrWhiteSpace(rule.TechnicianEmail) ? rule.TechnicianEmail : $"{rule.TechnicianId.ToLowerInvariant()}@factory.corp",
-                    Role = rule.AssignedByRole ?? HeimdallRoles.Technician
+                    // Never from the request: AssignedByRole is client-supplied, and a placeholder
+                    // account created here must not carry more than technician rights.
+                    Role = HeimdallRoles.Technician
                 });
                 await db.SaveChangesAsync(cancellationToken);
             }
