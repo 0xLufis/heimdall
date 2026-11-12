@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Parallel MQTT ingestion** (`Services/Mqtt/MqttIngestionDispatcher.cs`): the receive handler only queues; each device (machine identifier) has its own FIFO, and up to `Mqtt:IngestionParallelism` devices are processed at once (default core count clamped 2..8, `1` = sequential). A queued PLC block is replaced by a newer block of the same symbol (`Mqtt:CoalescePlcMemory`), per-device queues are bounded (`Mqtt:IngestionLaneCapacity`, 256; drops the oldest PLC block, never system info or events), and a worker yields a device after 16 messages so a chatty controller cannot starve the rest. Counters and queue delay: `GET /api/v1/admin/mqtt-ingestion`; a warning is logged while the delay exceeds 5 s.
+- Telemetry batches (`telemetry` channel) are decoded (`TelemetryBatchDecoder`: gzip / deflate / zlib / brotli, protobuf `TelemetryDataBatch` or a JSON array of points, 16 MiB cap) instead of being acknowledged as "1 processed"; undecodable payloads are quarantined. Points are counted, not stored yet.
 - **Kiosk: read-only tickets and QR codes.** Tapping a station ticket on the kiosk (full view and overlay) shows it read-only: status, priority, line stop, alarm, assignee, technician check-in time, description, latest notes. "Show QR code" on a ticket encodes a technician check-in (recorded as the ticket's QR pickup) or opens the ticket on a phone; the header's "Show QR" gives the station code (report from a phone, open the station). Inline panels, no modal overlays.
 - **README gallery refresh** with `just gallery [mode] [names]` (`tools/capture-gallery.cjs`): 17 screenshots, among them the 3D digital twin, and five clips (kiosk, kiosk overlay, plant map, live telemetry, search and context menu) captured from the dev stack; the clips through Chrome's screencast and ffmpeg.
 - **Station-centric Live Telemetry hub** (`/dashboard/telemetry`): fleet summary tiles, station directory grouped by line, live dynamics with trends, OEE/production KPIs, tickets/SLA flags, bound controllers and deep links (`?station=`, `?controllerId=`). Dev-only simulator control panel.
@@ -29,7 +31,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Per-station freshness**: stale after 3 missed samples of the station's own interval (arrival-based, including unchanged blocks); OFFLINE when a controller's agent sent its MQTT last will.
 - **Bounded logging**: backend file logs with size / age rotation and a non-blocking spool, runtime verbosity via `/api/v1/admin/logging`; dev logs in `<repo>/.logs` through `tools/logpipe.py`.
 
+### Changed
+- **Signing keys**: outside Development / Test, `PluginService` no longer signs plugin packages or commands with a key generated at start; without `HEIMDALL_MASTER_PRIVATE_KEY` the plugin register / push endpoints answer 503. Set the variable in production and staging.
+- The backend no longer subscribes to `heimdall/devices/+/recipes/request` (no publisher, no handler).
+
 ### Fixed
+- Station freshness and the PLC change gate use the MQTT receive time, so an ingestion backlog no longer makes old data look fresh.
+- `ClientPc.LastOnline` moved backwards when an agent drained its spool; it now only moves forward.
+- The station snapshot read-merge-write is serialised per station, so two controllers bound to one station no longer overwrite each other's fields under parallel ingestion.
 - Backend CPU under the enterprise simulator: telemetry ingestion queried `lua_scripts` once per metric of every station block (~370 queries/s, nearly all finding nothing). Active script ids are cached per trigger (writes through the service take effect at once, 10 s TTL for edits made elsewhere). Measured on the dev stack: EF queries 435/s → 70/s, allocations 53 → 16 MB/s, CPU ~75 % → ~21 % of a core at ~29 MQTT msg/s.
 - SignalR aborted every receiving connection when a ticket broadcast carried a cyclic entity graph (`Machine → LineGroup → Parent → Children`); the hub's JSON protocol now ignores cycles like the MVC serializer.
 - Inventory views refetched their whole dataset on every `InventoryUpdated` (one per agent heartbeat, several per second); refreshes are coalesced to one leading and one trailing refresh per 3 s.

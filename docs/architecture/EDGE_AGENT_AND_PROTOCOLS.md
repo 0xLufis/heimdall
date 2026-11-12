@@ -327,7 +327,7 @@ Design, not implemented: there is no Modbus TCP client. `ModbusEndiannessConvert
 
 ### 1.4 Agent-Backend Transport: MQTT 5
 
-There is no gRPC in Heimdall. Agents and the fleet simulator publish protobuf messages (`src/shared/App.Contracts/Protos`, messages only) to the MQTTnet broker embedded in the backend (port 1883). The backend's `MqttIngestionHostedService` subscribes with wildcards at QoS 1 and passes each message to `TelemetryIngestionService`.
+There is no gRPC in Heimdall. Agents and the fleet simulator publish protobuf messages (`src/shared/App.Contracts/Protos`, messages only) to the MQTTnet broker embedded in the backend (port 1883). The backend's `MqttIngestionHostedService` subscribes with wildcards at QoS 1 and hands each message to `MqttIngestionDispatcher`, which feeds `TelemetryIngestionService` (see *Parallel ingestion* below).
 
 **Authentication**: MQTT credentials `heimdall_agent` / agent key, plus the MQTT 5 user property `x-agent-key` on every publish. There is no mTLS on this path; client certificates are used for kiosk terminals only (see `SECURITY_AND_COMPLIANCE.md`).
 
@@ -337,14 +337,23 @@ There is no gRPC in Heimdall. Agents and the fleet simulator publish protobuf me
 | :--- | :--- | :--- |
 | `heimdall/devices/{machine_identifier}/system_info` | agent to backend | `SystemInfoRequest` (hardware, OS, metrics) |
 | `heimdall/devices/{id}/plc_memory` | agent to backend | `AdsPlcMemoryBlock` (or `AdsPlcMemoryBatch`) |
-| `heimdall/devices/{id}/telemetry` | agent to backend | `TelemetryBatchRequest` |
+| `heimdall/devices/{id}/telemetry` | agent to backend | `TelemetryBatchRequest`: `payload_bytes` is a protobuf `TelemetryDataBatch` or a JSON array of `TelemetryDataPoint`, optionally gzip / deflate / zlib / brotli (`TelemetryBatchDecoder`, 16 MiB decompressed cap; zstd is rejected). Points are decoded and counted, not stored yet; undecodable payloads are quarantined |
 | `heimdall/devices/{id}/events` | agent to backend | `AgentEventMessage` |
 | `heimdall/devices/{id}/commands` | backend to agent | `SystemInfoResponse` with queued commands (QoS 1) |
-| `heimdall/devices/{id}/recipes/request` | agent to backend | recipe sync request: topic defined and subscribed by the backend, but no handler and no publisher yet (a `recipes/response` topic is defined as well) |
+| `heimdall/devices/{id}/recipes/request` | agent to backend | reserved (`RecipeSyncRequest` in `system_info.proto`); nothing publishes it and the backend does not subscribe. Agents load telemetry recipes from local files (`RecipeWatcherService`) |
 
 **Commands**: when a `system_info` report arrives and commands are queued for the device, the backend publishes them to the device's `commands` topic. The agent verifies the RSA-SHA256 signature against its `ServerPublicKey` and applies the command, or rejects it. The outcome is only logged locally; no `AgentEventMessage` is sent for it.
 
 **Lifecycle and last will**: the agent sends `AgentEventMessage` with source `AgentLifecycle` on the `events` topic: `started` (with a classification of the previous run: clean stop, service stop, crash, killed, power loss / OS crash), `stopping`, and `connection_lost`, which is registered as the MQTT last will and published by the broker when the agent disappears. `AgentLifecycleIngestor` stores them in `agent_events` and `client_pcs.system_metadata.AgentLifecycle`; the field contract is the comment above `AgentEventMessage` in `system_info.proto`. Stations whose controllers' agents sent their last will are shown OFFLINE.
+
+**Parallel ingestion** (`Services/Mqtt/MqttIngestionDispatcher.cs`): the MQTT receive handler only copies the message, stamps the receive time and queues it; it never waits for the database. Each device (machine identifier in the topic) has its own FIFO lane, so one controller's messages are processed in order (heartbeat before PLC block, change gate per symbol), while up to `Mqtt:IngestionParallelism` devices are processed at once (default `0` = core count clamped to 2..8; `1` = the old strictly sequential behaviour). A worker takes at most 16 messages from a lane before moving it to the back of the ready queue, so a chatty controller cannot starve the others.
+
+- **Coalescing** (`Mqtt:CoalescePlcMemory`, default on): a queued `AdsPlcMemoryBlock` is replaced in place by a newer block of the same symbol (`PlcMemoryChangeGate.Key`), so under load the backend skips intermediate samples instead of falling further behind. Batches (`AdsPlcMemoryBatch`), system info and events are never coalesced.
+- **Bound** (`Mqtt:IngestionLaneCapacity`, default 256 per device): on overflow the oldest queued PLC block is dropped; system info and agent events are never dropped.
+- **Receive-time freshness**: `ProcessPlcMemoryAsync` gets the MQTT receive time, which the change gate and `StationFreshnessTracker` use, so a backlog no longer makes old data look fresh.
+- **Shared state**: the station snapshot read-merge-write is serialised per station (striped in-process locks), since two controllers bound to one station can now be ingested at the same time. Across several backend instances the snapshot is still last-writer-wins.
+- **Delivery**: QoS 1 messages are acknowledged when queued. On shutdown the workers get 5 s to drain; whatever is still queued then is lost (the agents resend system info and PLC blocks on their next cycle).
+- **Monitoring**: `GET /api/v1/admin/mqtt-ingestion` (system administrators) returns received / processed / failed / coalesced / dropped counts, pending messages, device lanes and the last and maximum queue delay. The backend logs a warning at most once a minute while the queue delay exceeds 5 s.
 
 **Backend processing** of PLC memory blocks: `PlcMemoryChangeGate` drops unchanged blocks (keep-alive every 10 s; arrival is still recorded for freshness), `StationTelemetryExtractor` builds the station snapshot, which is cached and pushed over SignalR (`StationTelemetryReceived`, `StationOscillationReceived`).
 

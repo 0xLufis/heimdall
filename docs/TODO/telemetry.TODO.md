@@ -43,7 +43,8 @@
 - [ ] Persist station telemetry history (time-series store); trends currently use the in-process Lua buffer (200 samples).
 - [ ] Ingest machine runtime counters to provide `totalMachineHours` and runtime-based MTBF.
 - [ ] Store SLA due dates on tickets in the backend so `slaCompliancePercentage` and SLA warnings can be computed server-side.
-- [ ] `TelemetryIngestionService.ProcessTelemetryBatchAsync` acknowledges batches without unpacking them; implement decoding.
+- [x] `ProcessTelemetryBatchAsync` decodes batches (`TelemetryBatchDecoder`: gzip / deflate / zlib / brotli, protobuf or JSON points) and counts them.
+- [ ] Store or route decoded generic data points (no consumer yet; station telemetry arrives as PLC blocks).
 - [ ] Per-CAD-node telemetry binding (current live values are station-level).
 - [ ] Remote-desktop gateway: the per-controller VNC link is opened directly from the browser; add an authenticated
   websocket relay in the BFF so controllers on OT VLANs are reachable without exposing noVNC ports.

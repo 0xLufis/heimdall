@@ -9,21 +9,21 @@ Consolidated after the plant-simulation / hardening work on branch `feature/simu
 | User directory is global | Every signed-in user lists and searches all users (`/api/users`, `GET /api/v1/auth/users`, search) | Fine inside one company; e-mail and role become visible to operators too (TISAX data minimisation: acceptable, note it in the ISMS). |
 | Organisations are managed by Heimdall admins, middle managers and up, and anyone granted the right | `OrganizationManagement` policy: `system_admin`, `heimdall_admin`, `admin` manage all; `plant_director`, `engineering_admin`, `plant_engineering_manager`, `senior_engineering_manager`, `group_leader`, `manager` and holders of `organizations.manage` manage the organisations they belong to | Consistent in backend, BFF and Better-Auth. Open: should `plant_director` manage every organisation like a Heimdall admin? It currently cannot write any machine group (not in `EndpointConfigManagement`). |
 | KPI Builder removed, Lua is the KPI tool | Builder deleted; "New KPI" wizard with five templates, API reference, station test runs | OK. A test run still executes write calls for real (warning shown); a true dry-run needs backend support. |
-| Stale threshold below 60 s | Per station: stale after 3 missed samples (`clamp(3 x interval, 3 s, 5 min)`), freshness by arrival including unchanged blocks; OFFLINE on the agent's MQTT last will | 4 s sampling gives ~12 s with no extra traffic. A 5 s threshold needs sampling every <= 1.7 s (~2.4x MQTT and SignalR traffic). Caveat: freshness is measured when the backend processes a block, so an ingestion backlog makes old data look fresh (see Telemetry below). |
+| Stale threshold below 60 s | Per station: stale after 3 missed samples (`clamp(3 x interval, 3 s, 5 min)`), freshness by arrival including unchanged blocks; OFFLINE on the agent's MQTT last will | 4 s sampling gives ~12 s with no extra traffic. A 5 s threshold needs sampling every <= 1.7 s (~2.4x MQTT and SignalR traffic). Freshness uses the MQTT receive time (since 2026-11-12), so an ingestion backlog no longer makes old data look fresh. |
 | Global search lists stations first | Stations, controllers, tickets, people, inventory; page-scoped searches keep their own entity first | OK. |
 | Logs bounded by size and age, spooled to disk, verbosity configurable | File logger with rotation and a bounded spool; dev logs off the RAM-backed `/tmp` | See the logging section of `docs/guide/DEV_GUIDE.md`. |
 | Inventory page on backend data | Thin BFF mapping onto `/api/v1/inventory/*` | OK; backend gaps listed below. |
 | Plugins: user certificate for installing, double signature with machine certificates | User signs the package hash; the server countersigns with its computer certificate; agents verify both chains | Verification does not require a code-signing EKU, so ordinary AD user certificates work (Heimdall-issued user certificates carry codeSigning). Decide whether to require the EKU. Plugins reuse `EndpointConfigManagement`, which includes engineers. |
 | Machine groups: scope writes, allow reads | `MachineGroup.OrganizationId`; writes by platform admins, members of the owning organisation, and `EngineeringAdministration` for platform-managed groups | OK. Lua scripts may only change platform-managed groups (they run without a user identity). |
-| Ingestion capacity accepted for now ("enterprise can afford better hardware") | Unchanged: one MQTT message at a time | Interacts with freshness (see above); keep it on the list. |
+| Ingestion capacity | Parallel per device (`MqttIngestionDispatcher`): each controller in order, up to `Mqtt:IngestionParallelism` controllers at once, newest pending PLC block per symbol, bounded queues | Re-measure under the enterprise simulator with `GET /api/v1/admin/mqtt-ingestion`. Several backend instances still share the station snapshot last-writer-wins. |
 | Kiosk: no auth in dev/demo, computer certificates in production | Dev bypass only with `HEIMDALL_ENABLE_DEV=true`, never under `NODE_ENV=production`; production via proxy-verified client certificate mapped to the controller's stations | `POST /api/v1/pki/workstation-identity` is anonymous and reveals station bindings for any valid certificate: restrict it to the BFF (service key) or internal networks. |
 | Certificates from AD or Heimdall; Heimdall root self-signed or AD/CA-derived | One trust store (`trusted_ca_certificates`), subordinate CA via CSR, SAN conventions for users and computers | AD-issued revocation defaults to `NoCheck` (warning); use `Online` in production when CRLs are reachable. |
 
 ## Open items
 
 ### Telemetry and ingestion
-- [ ] MQTT messages are processed one at a time (`MqttIngestionHostedService.OnMessageReceivedAsync`). At 100 stations / 4 s the debug backend uses ~75-100 % of one core and falls 20-50 s behind under load; keep only the newest pending block per station and process controllers in parallel.
-- [ ] Record freshness at receive time once ingestion is decoupled (today a backlog makes old data look fresh).
+- [x] MQTT messages were processed one at a time. Now queued per device and processed in parallel (`Services/Mqtt/MqttIngestionDispatcher.cs`), pending PLC blocks coalesced per symbol, queues bounded; counters at `GET /api/v1/admin/mqtt-ingestion`.
+- [x] Freshness is recorded at MQTT receive time (`ProcessPlcMemoryAsync(..., receivedAt)`).
 - [ ] The station arrival map is per backend instance (`StationFreshness.cs`); other instances fall back to the snapshot and the 60 s rule.
 - [ ] SignalR sends every station event to every dashboard of the organisation (~23 KiB/s, ~60 messages/s per dashboard for 100 stations). The browser now applies them per station and at most every 250 ms (`useStationTelemetry.ts`), but the bandwidth remains: subscribe per page or throttle per client.
 
@@ -32,14 +32,14 @@ Consolidated after the plant-simulation / hardening work on branch `feature/simu
 - [ ] Windows-only paths not exercised on a real Windows service: STOP vs SHUTDOWN, event-log evidence, volatile-registry boot id. (Identity recovery and previous-run classification were seen working in the VM.)
 - [ ] `RecordStopIntent` exists but the agent never requests its own restart; no lifecycle UI or SignalR event; the simulator does not emit lifecycle reports.
 - [ ] Spool encryption (`SpoolEncryptionMode`) is not implemented; spool files are plaintext.
-- [ ] `ControllerRepository.UpsertByMacAddressAsync` overwrites `LastOnline` unconditionally (a spool drain moves it backwards).
+- [x] `ControllerRepository.UpsertByMacAddressAsync` and PLC ingestion only move `LastOnline` forward.
 - [ ] `DiagnosticSnapshotController` only logs crash telemetry.
 - [ ] Deployment: exclude the agent state directory from UWF write filters.
 - [ ] `infra/windows/oem/setup.ps1` never copies `infra/windows/tray/` into the VM; the kiosk launcher (`Start-HeimdallTerminal.ps1`) is untested on Windows.
 - [ ] Trust bundle is not distributed to agents automatically (`AgentConfig.TrustedCaCertificatesPem`); the agent config UI cannot set it.
 - [ ] No real PLC driver yet: the ADS endpoint is an in-process simulation server (dev features only), the OPC UA client stops after HEL/ACK and falls back to simulated values, Modbus is decoding helpers. In production mode an agent publishes no PLC memory; plant-scale data comes from the fleet simulator.
 - [ ] The deadband evaluator (xxHash64), recipe merger and priority bandwidth throttler are unit-tested but not registered in `src/agent/App.Agent.Daemon/Program.cs`; wire them in or remove them (unchanged blocks are filtered by the backend change gate today).
-- [ ] The backend subscribes to `recipes/request` but nothing handles it.
+- [x] The backend no longer subscribes to `recipes/request` (nothing published or answered it; agents load recipes from files). A server-side recipe sync needs a recipe store first.
 
 ### Security and identity
 - [ ] **High: agent local API is open.** `src/agent/App.Agent.Daemon/Program.cs` binds `http://0.0.0.0:5998` unless `AGENT_URLS` is set; `GET /api/config` returns the whole configuration including `ExtensionApiKey`, and `POST /api/config` changes `BackendUrl`, both without authentication. Bind to loopback by default, redact secrets, require a key for writes (check the tray app, the local configurator and the Windows VM test setup, which publish 5998).
@@ -55,7 +55,8 @@ Consolidated after the plant-simulation / hardening work on branch `feature/simu
 - [ ] Smaller: `technicianRulesStore.ts` trusts a client `callerRole`; `DelegationController` falls back to a client organisation; `activeDirectoryStore.ts` provisions approvers as `it_admin`; `SignIn.vue` logs the sign-in response.
 - [ ] Security-group mappings and automation keys live in Nitro memory although the backend has tables.
 - [ ] PKI: no admin UI for the trust store or the subordinate CA; no CRL / OCSP published by Heimdall; plugins are stored in backend memory.
-- [ ] Command signing (`PluginService.cs`) uses `HEIMDALL_MASTER_PRIVATE_KEY`, otherwise a temporary 2048-bit key generated at start, so signatures stop verifying after a restart; refuse to sign in production without a configured key. `UPDATE_CONFIG` signatures are supplied by the caller, not made by the server.
+- [x] Command signing (`PluginService.cs`) refuses a temporary key outside Development / Test (`SigningKeyUnavailableException`, 503).
+- [ ] `UPDATE_CONFIG` signatures are supplied by the caller, not made by the server.
 - [ ] Ticket auto-close / retract comments and change history are written only by the BFF route; calls straight to the backend endpoint skip them.
 - [ ] **BFF ticket routes (`server/api/tickets/**`) do not check the caller**: outside development anyone who reaches the frontend can list and change tickets in the BFF store. Require a signed-in user (the kiosk has its own `/api/terminal/*` routes). Their backend calls now carry the caller's session (`backendAuthHeaders`).
 - [ ] **Tickets created through the BFF never reach the backend**: `index.post.ts` sends a `tkt-<timestamp>` id (the backend expects a GUID), a string `pendingReason` and a `null` / string `escalationHandoverState` (numeric enum), so the create fails (now logged) and the ticket lives only in Nitro memory until a restart. It also stores a fabricated `telemetrySnapshot` when none is sent, and `ensureTicketInStore` invents placeholder tickets (`STATION-01`) for unknown ids. Create in the backend first and cache its response.

@@ -78,7 +78,9 @@ renders an explicit "No telemetry" / `—` state.
 ADS struct block (agent: simulated ADS server with dev features; fleet simulator)
         │ MQTT 5 plc_memory (protobuf AdsPlcMemoryBlock, agent key)
         ▼
-MqttIngestionHostedService  ──▶  TelemetryIngestionService.ProcessPlcMemoryAsync
+MqttIngestionHostedService  ──▶  MqttIngestionDispatcher (per-device FIFO, devices in parallel,
+                                  newest pending block per symbol, receive time attached)
+                            ──▶  TelemetryIngestionService.ProcessPlcMemoryAsync
                                        │ PlcMemoryChangeGate: SHA-256 of the block; unchanged blocks are dropped
                                        │   (keep-alive 10 s), their arrival is still recorded for freshness
                                        │ StationTelemetryExtractor (field-name matching)
