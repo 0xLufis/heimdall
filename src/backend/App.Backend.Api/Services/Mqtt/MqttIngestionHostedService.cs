@@ -177,7 +177,6 @@ public class MqttIngestionHostedService : BackgroundService, IMqttIngestionServi
             .WithTopicFilter(f => f.WithTopic(MqttTopics.PlcMemoryWildcard).WithQualityOfServiceLevel(MqttQualityOfServiceLevel.AtLeastOnce))
             .WithTopicFilter(f => f.WithTopic(MqttTopics.TelemetryWildcard).WithQualityOfServiceLevel(MqttQualityOfServiceLevel.AtLeastOnce))
             .WithTopicFilter(f => f.WithTopic(MqttTopics.EventsWildcard).WithQualityOfServiceLevel(MqttQualityOfServiceLevel.AtLeastOnce))
-            .WithTopicFilter(f => f.WithTopic(MqttTopics.RecipeRequestWildcard).WithQualityOfServiceLevel(MqttQualityOfServiceLevel.AtLeastOnce))
             .Build();
 
         await _mqttClient.SubscribeAsync(subscribeOptions, cancellationToken);

@@ -23,6 +23,9 @@ public class PluginSignatureException : Exception
     public PluginSignatureException(string message) : base(message) { }
 }
 
+/// <summary>No configured signing key, and this environment does not allow a temporary one.</summary>
+public sealed class SigningKeyUnavailableException(string message) : InvalidOperationException(message);
+
 public class PluginService : IPluginService
 {
     private readonly IServiceScopeFactory? _scopeFactory;
@@ -30,14 +33,20 @@ public class PluginService : IPluginService
     private readonly ILogger<PluginService> _logger;
     private readonly ConcurrentDictionary<string, PluginPackageBundle> _plugins = new(StringComparer.OrdinalIgnoreCase);
     private readonly RSA _rsa;
+    private bool _ephemeralKey;
+    /// <summary>Signing with a key generated at start is refused outside Development / Test (agents could not verify it after a restart).</summary>
+    private readonly bool _refuseEphemeralSigning;
     private readonly App.Backend.Api.Services.Pki.PkiService? _pki;
 
     [ActivatorUtilitiesConstructor]
-    public PluginService(IServiceScopeFactory scopeFactory, ILogger<PluginService> logger, App.Backend.Api.Services.Pki.PkiService? pki = null)
+    public PluginService(IServiceScopeFactory scopeFactory, ILogger<PluginService> logger, App.Backend.Api.Services.Pki.PkiService? pki = null, Microsoft.Extensions.Hosting.IHostEnvironment? environment = null)
     {
         _scopeFactory = scopeFactory;
         _logger = logger;
         _pki = pki;
+        _refuseEphemeralSigning = environment != null
+            && !Microsoft.Extensions.Hosting.HostEnvironmentEnvExtensions.IsDevelopment(environment)
+            && !environment.IsEnvironment("Test");
         _rsa = InitRsa();
     }
 
@@ -52,12 +61,14 @@ public class PluginService : IPluginService
     private RSA InitRsa()
     {
         var rsa = RSA.Create(2048);
+        _ephemeralKey = true;
         string? privateKeyPem = Environment.GetEnvironmentVariable("HEIMDALL_MASTER_PRIVATE_KEY");
         if (!string.IsNullOrEmpty(privateKeyPem))
         {
             try
             {
                 rsa.ImportFromPem(privateKeyPem);
+                _ephemeralKey = false;
                 _logger.LogInformation("Loaded master RSA signing key from environment.");
             }
             catch (Exception ex)
@@ -65,7 +76,23 @@ public class PluginService : IPluginService
                 _logger.LogWarning(ex, "Failed to parse HEIMDALL_MASTER_PRIVATE_KEY PEM. Generated ephemeral key pair.");
             }
         }
+        if (_ephemeralKey)
+        {
+            _logger.LogWarning(_refuseEphemeralSigning
+                ? "HEIMDALL_MASTER_PRIVATE_KEY is not set: plugin and command signing is disabled in this environment."
+                : "HEIMDALL_MASTER_PRIVATE_KEY is not set: signing with a temporary key; agents cannot verify it after a restart.");
+        }
         return rsa;
+    }
+
+    /// <summary>Throws when the only key is a temporary one and the environment requires a configured key.</summary>
+    private void EnsureSigningKey()
+    {
+        if (_ephemeralKey && _refuseEphemeralSigning)
+        {
+            throw new SigningKeyUnavailableException(
+                "Refusing to sign: HEIMDALL_MASTER_PRIVATE_KEY is not configured. A temporary key would stop verifying on agents after a backend restart.");
+        }
     }
 
     private (AppDbContext Db, IDisposable? Scope) GetDbContext()
@@ -133,6 +160,7 @@ public class PluginService : IPluginService
 
         if (sign)
         {
+            EnsureSigningKey();
             byte[] sigBytes = _rsa.SignData(Encoding.UTF8.GetBytes(payloadHash), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
             signature = Convert.ToBase64String(sigBytes);
             isSigned = true;
@@ -257,6 +285,7 @@ public class PluginService : IPluginService
 
             string payloadJson = JsonSerializer.Serialize(bundle);
             byte[] payloadBytes = Encoding.UTF8.GetBytes(payloadJson);
+            EnsureSigningKey();
             byte[] sigBytes = _rsa.SignData(payloadBytes, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
             string commandSignature = Convert.ToBase64String(sigBytes);
 

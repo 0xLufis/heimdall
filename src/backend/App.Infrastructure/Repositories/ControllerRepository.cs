@@ -83,8 +83,12 @@ public class ControllerRepository : IControllerRepository
             changed = true; 
         }
         
-        targetPc.LastOnline = pc.LastOnline;
-        changed = true;
+        // Only forward in time: an agent draining its spool reports old heartbeats after newer ones.
+        if (pc.LastOnline is { } reportedOnline && (targetPc.LastOnline is not { } knownOnline || reportedOnline > knownOnline))
+        {
+            targetPc.LastOnline = reportedOnline;
+            changed = true;
+        }
 
         if (!string.IsNullOrEmpty(pc.IpAddress) && targetPc.IpAddress != pc.IpAddress)
         {

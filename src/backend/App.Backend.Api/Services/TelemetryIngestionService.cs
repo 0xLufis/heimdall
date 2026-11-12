@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Threading;
 using System.Threading.Tasks;
 using App.Backend.Api.Hubs;
 using App.Contracts.Telemetry;
@@ -485,7 +486,7 @@ public class TelemetryIngestionService : ITelemetryIngestionService
 
             if (persistDue)
             {
-                pc.LastOnline = now;
+                if (pc.LastOnline is not { } lastOnline || now > lastOnline) pc.LastOnline = now;
 
                 // Update PLC metadata on ClientPc
                 var metaObj = pc.SystemMetadata != null
@@ -778,6 +779,10 @@ public class TelemetryIngestionService : ITelemetryIngestionService
     /// station the block was attributed to (null when it carries no station telemetry or no unique
     /// station is bound), so the change gate can attribute later unchanged copies of the block.
     /// </summary>
+    /// <summary>Striped per-station locks for the snapshot read-merge-write (this process only).</summary>
+    private static readonly SemaphoreSlim[] StationSnapshotLocks =
+        Enumerable.Range(0, 64).Select(_ => new SemaphoreSlim(1, 1)).ToArray();
+
     private async Task<Guid?> PublishStationTelemetryAsync(AppDbContext db, ClientPc pc, AdsPlcMemoryBlock block)
     {
         StationTelemetrySnapshot? sample;
@@ -810,32 +815,44 @@ public class TelemetryIngestionService : ITelemetryIngestionService
         }
 
         var handle = StationHandle(machine);
-        var snapshot = new StationTelemetrySnapshot { MachineId = machine.Id };
-        if (_cache != null)
+        // Read-merge-write of the shared snapshot. MQTT ingestion runs devices in parallel, so two
+        // controllers bound to one station could otherwise overwrite each other's fields.
+        var stationLock = StationSnapshotLocks[(machine.Id.GetHashCode() & int.MaxValue) % StationSnapshotLocks.Length];
+        StationTelemetrySnapshot snapshot;
+        await stationLock.WaitAsync();
+        try
         {
-            try
+            snapshot = new StationTelemetrySnapshot { MachineId = machine.Id };
+            if (_cache != null)
             {
-                snapshot = await _cache.GetAsync<StationTelemetrySnapshot>(StationTelemetryStore.Key(machine.Id)) ?? snapshot;
+                try
+                {
+                    snapshot = await _cache.GetAsync<StationTelemetrySnapshot>(StationTelemetryStore.Key(machine.Id)) ?? snapshot;
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Failed to read station telemetry snapshot for {Machine}", machine.Id);
+                }
             }
-            catch (Exception ex)
+            snapshot.MachineId = machine.Id;
+            snapshot.OrganizationId = machine.OrganizationId;
+            snapshot.MergeFrom(sample);
+
+            if (_cache != null)
             {
-                _logger.LogWarning(ex, "Failed to read station telemetry snapshot for {Machine}", machine.Id);
+                try
+                {
+                    await _cache.SetAsync(StationTelemetryStore.Key(machine.Id), snapshot, StationTelemetryStore.Retention);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Failed to store station telemetry snapshot for {Machine}", machine.Id);
+                }
             }
         }
-        snapshot.MachineId = machine.Id;
-        snapshot.OrganizationId = machine.OrganizationId;
-        snapshot.MergeFrom(sample);
-
-        if (_cache != null)
+        finally
         {
-            try
-            {
-                await _cache.SetAsync(StationTelemetryStore.Key(machine.Id), snapshot, StationTelemetryStore.Retention);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Failed to store station telemetry snapshot for {Machine}", machine.Id);
-            }
+            stationLock.Release();
         }
 
         if (_hubContext != null)

@@ -142,12 +142,24 @@ public class PluginController : ControllerBase
         {
             return BadRequest(new ApiError(ErrorCode.InvalidInput, ex.Message));
         }
+        catch (SigningKeyUnavailableException ex)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new ApiError(ErrorCode.SignatureVerificationFailed, ex.Message));
+        }
     }
 
     [HttpPost("{id}/push/agent/{clientPcId:guid}")]
     public async Task<IActionResult> PushToAgent(string id, Guid clientPcId)
     {
-        bool success = await _pluginService.PushPluginToAgentAsync(id, clientPcId);
+        bool success;
+        try
+        {
+            success = await _pluginService.PushPluginToAgentAsync(id, clientPcId);
+        }
+        catch (SigningKeyUnavailableException ex)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new ApiError(ErrorCode.SignatureVerificationFailed, ex.Message));
+        }
         if (!success)
         {
             return NotFound(new ApiError(ErrorCode.ClientPcNotFound, $"Failed to push plugin '{id}': Plugin or target Agent not found."));
@@ -158,7 +170,15 @@ public class PluginController : ControllerBase
     [HttpPost("{id}/push/machine/{machineId:guid}")]
     public async Task<IActionResult> PushToMachine(string id, Guid machineId)
     {
-        bool success = await _pluginService.PushPluginToMachineAsync(id, machineId);
+        bool success;
+        try
+        {
+            success = await _pluginService.PushPluginToMachineAsync(id, machineId);
+        }
+        catch (SigningKeyUnavailableException ex)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new ApiError(ErrorCode.SignatureVerificationFailed, ex.Message));
+        }
         if (!success)
         {
             return NotFound(new ApiError(ErrorCode.MachineNotFound, $"Failed to push plugin '{id}': Plugin or target Machine not found."));
