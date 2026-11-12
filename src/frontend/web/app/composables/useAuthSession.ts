@@ -1,6 +1,14 @@
 import { computed, ref, onMounted, getCurrentInstance, effectScope } from 'vue'
 import { authClient } from '~/utils/auth-client'
 import { useFeatureFlags } from '~/composables/useFeatureFlags'
+import {
+  DEFAULT_ROLE,
+  IT_ADMIN_DELEGABLE_ROLES,
+  isOrganizationAdminRole,
+  isUserAdminRole,
+  roleSatisfies,
+  splitRoles
+} from '~/utils/roles'
 
 export interface DemoPersona {
   id: string
@@ -237,7 +245,8 @@ export const useAuthSession = () => {
   })
 
   const isAuthenticated = computed(() => !!user.value)
-  const userRole = computed<string>(() => (user.value as any)?.role || 'admin')
+  // No role means the backend's default role, never an administrator.
+  const userRole = computed<string>(() => (user.value as any)?.role || DEFAULT_ROLE)
   const activeOrg = computed(() => activeOrgQuery.data?.value || { id: 'org-platform', name: 'Platform Operations (Synthetic AI Guild)' })
 
   // Dynamic Admin Role Delegation state (SysAdmin controlled)
@@ -254,22 +263,27 @@ export const useAuthSession = () => {
     return patterns.some(p => typeof p === 'string' ? r === p.toLowerCase() : p.test(r))
   }
 
-  // Specific role checks (hierarchical & pattern-matched)
-  const isSystemAdmin = computed(() => match(/^system_admin$/, /^sysadmin$/))
-  const isHeimdallAdmin = computed(() => isSystemAdmin.value || match(/heimdall_admin/, /^admin$/))
+  // Exact role names, never substrings: a role such as `not_an_admin` must not read as an admin.
+  const hasRole = (...roles: readonly string[]) => splitRoles(userRole.value).some(r => roles.includes(r))
+
+  // Administrator flags use the role sets of the backend policies (app/utils/roles.ts mirrors
+  // Program.cs), so the UI offers exactly what the backend will accept.
+  const isSystemAdmin = computed(() => hasRole('system_admin'))
+  const isHeimdallAdmin = computed(() => isOrganizationAdminRole(userRole.value))
   const isItAdmin = computed(() => {
-    if (isSystemAdmin.value || match(/it(_site)?_admin/)) return true
-    return adminRoleDelegation.value.heimdallAdminIsPseudoItAdmin && isHeimdallAdmin.value
+    if (roleSatisfies(userRole.value, 'ItAdministration')) return true
+    return adminRoleDelegation.value.heimdallAdminIsPseudoItAdmin && hasRole(...IT_ADMIN_DELEGABLE_ROLES)
   })
   const isItSiteAdmin = computed(() => isItAdmin.value)
-  const isEngineeringAdmin = computed(() => isSystemAdmin.value || match(/engineering_admin/, /plant_engineering_manager/, /senior_engineering_manager/))
-  const isPlantDirector = computed(() => isSystemAdmin.value || match(/plant_director/))
+  const isEngineeringAdmin = computed(() => roleSatisfies(userRole.value, 'EngineeringAdministration'))
+  const isPlantDirector = computed(() => hasRole('system_admin', 'plant_director'))
   const isPlantEngineeringManager = computed(() => isPlantDirector.value || match(/plant_engineering_manager/))
   const isSeniorEngineeringManager = computed(() => isPlantEngineeringManager.value || match(/senior_engineering_manager/))
   const isOperativePlanner = computed(() => isSystemAdmin.value || match(/operative_planner/, /manager/, /plant_director/))
 
   // Broad role groups (pattern-driven)
-  const isAdmin = computed(() => isSystemAdmin.value || match(/admin/, /plant_director/))
+  // Every administrator role plus the plant director (was a `/admin/` substring match).
+  const isAdmin = computed(() => hasRole('system_admin', 'heimdall_admin', 'admin', 'plant_director', 'it_admin', 'it_site_admin', 'engineering_admin'))
   const isEngineeringManager = computed(() => isAdmin.value || match(/manager/, /operative_planner/))
   const isGroupLeader = computed(() => isEngineeringManager.value || match(/group_leader/, /lead_engineer/, /team_lead/))
   const isShiftLeader = computed(() => isEngineeringManager.value || match(/shift_leader/, /group_leader/))
@@ -284,20 +298,21 @@ export const useAuthSession = () => {
     return 'self'
   })
 
-  // Capability policies: Admin users and IT admins allowed to create user roles & manage users
+  // User administration goes through Better-Auth's admin plugin, which accepts USER_ADMIN_ROLES only.
+  // Engineering administrators additionally depend on the delegation switch.
   const canManageUsers = computed(() => {
-    if (isSystemAdmin.value || isAdmin.value || isItAdmin.value) return true
-    if (match(/engineering_admin/)) return adminRoleDelegation.value.allowEngineeringAdminUserCreation
-    return match(/plant_engineering_manager/)
+    if (!isUserAdminRole(userRole.value)) return false
+    if (hasRole('system_admin', 'heimdall_admin', 'admin')) return true
+    return adminRoleDelegation.value.allowEngineeringAdminUserCreation
   })
-  const canCreateUserRoles = computed(() => isSystemAdmin.value || isAdmin.value || isItAdmin.value || canManageUsers.value)
+  const canCreateUserRoles = computed(() => canManageUsers.value)
   const canCreateRoles = computed(() => canCreateUserRoles.value)
   const canManageActiveDirectory = computed(() => isItAdmin.value)
-  const canManageFunctionalSettings = computed(() => isSystemAdmin.value || isEngineer.value)
-  const canManageEndpoints = computed(() => isSystemAdmin.value || isEngineer.value)
-  const canExecuteRemote = computed(() => isSystemAdmin.value || isEngineer.value)
-  const canAdministerSystem = computed(() => isSystemAdmin.value || isHeimdallAdmin.value || match(/plant_director/))
-  const canApproveLineStops = computed(() => isSystemAdmin.value || match(/plant_director/, /plant_engineering_manager/, /operative_planner/, /group_leader/))
+  const canManageFunctionalSettings = computed(() => roleSatisfies(userRole.value, 'FunctionalSettingsManagement'))
+  const canManageEndpoints = computed(() => roleSatisfies(userRole.value, 'EndpointConfigManagement'))
+  const canExecuteRemote = computed(() => roleSatisfies(userRole.value, 'RemoteExecution'))
+  const canAdministerSystem = computed(() => roleSatisfies(userRole.value, 'SystemAdministration'))
+  const canApproveLineStops = computed(() => roleSatisfies(userRole.value, 'LineStopRequest'))
 
   const setSimulatedPersona = (persona: DemoPersona | null) => {
     if (persona && !enableDevFeatures.value && !enableDebugFeatures.value) {
