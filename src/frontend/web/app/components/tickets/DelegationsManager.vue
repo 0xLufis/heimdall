@@ -473,10 +473,8 @@ async function saveRule() {
         technicianName: ruleForm.technicianName,
         technicianEmail: ruleForm.technicianEmail || undefined,
         backupTechnician: ruleForm.backupTechnician || undefined,
-        role: ruleForm.role,
-        callerRole: userRole.value,
-        callerUserName: user.value?.name,
-        callerUserId: user.value?.id
+        role: ruleForm.role
+        // The caller (role, id, name) comes from the session server-side.
       },
     })
     showAddRule.value = false
