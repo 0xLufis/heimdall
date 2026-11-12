@@ -430,7 +430,7 @@ public class TelemetryIngestionService : ITelemetryIngestionService
         }
     }
 
-    public async Task<bool> ProcessPlcMemoryAsync(string machineIdentifier, AdsPlcMemoryBlock memoryBlock, string? callerAuthKey = null)
+    public async Task<bool> ProcessPlcMemoryAsync(string machineIdentifier, AdsPlcMemoryBlock memoryBlock, string? callerAuthKey = null, DateTimeOffset? receivedAt = null)
     {
         if (!ValidateCallerAuthentication(callerAuthKey))
         {
@@ -441,7 +441,7 @@ public class TelemetryIngestionService : ITelemetryIngestionService
         // Change gate: agents publish every PLC block at their sample rate whether or not the memory
         // moved. Re-processing identical blocks cost a DB write, a log line and up to three SignalR
         // broadcasts each, so an unchanged block is dropped here and only let through as a keep-alive.
-        var now = DateTimeOffset.UtcNow;
+        var now = receivedAt ?? DateTimeOffset.UtcNow;
         var gateKey = PlcMemoryChangeGate.Key(machineIdentifier, memoryBlock);
         var contentHash = PlcMemoryChangeGate.ContentHash(memoryBlock);
         var metaSignature = PlcMemoryChangeGate.MetaSignature(memoryBlock);
@@ -595,14 +595,14 @@ public class TelemetryIngestionService : ITelemetryIngestionService
         }
     }
 
-    public async Task<bool> ProcessPlcMemoryBatchAsync(AdsPlcMemoryBatch memoryBatch, string? callerAuthKey = null)
+    public async Task<bool> ProcessPlcMemoryBatchAsync(AdsPlcMemoryBatch memoryBatch, string? callerAuthKey = null, DateTimeOffset? receivedAt = null)
     {
         if (!ValidateCallerAuthentication(callerAuthKey)) return false;
 
         bool allOk = true;
         foreach (var block in memoryBatch.Blocks)
         {
-            var ok = await ProcessPlcMemoryAsync(memoryBatch.MachineIdentifier, block, callerAuthKey);
+            var ok = await ProcessPlcMemoryAsync(memoryBatch.MachineIdentifier, block, callerAuthKey, receivedAt);
             if (!ok) allOk = false;
         }
         return allOk;

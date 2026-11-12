@@ -15,6 +15,12 @@ public interface IMqttIngestionService
     bool IsConnected { get; }
 
     /// <summary>
+    /// Counters of the parallel ingestion dispatcher (received, processed, coalesced, dropped, backlog);
+    /// null until the hosted service has started.
+    /// </summary>
+    MqttIngestionStats? GetIngestionStats() => null;
+
+    /// <summary>
     /// Publishes a strongly-typed Protobuf ServerCommand to a target edge device over MQTT.
     /// Topic: heimdall/devices/{machineIdentifier}/commands
     /// </summary>

@@ -35,6 +35,7 @@ public class MqttIngestionHostedService : BackgroundService, IMqttIngestionServi
     private readonly IConfiguration _configuration;
 
     private IMqttClient? _mqttClient;
+    private MqttIngestionDispatcher? _dispatcher;
     private readonly SemaphoreSlim _publishLock = new(1, 1);
 
     public bool IsConnected => _mqttClient?.IsConnected ?? false;
@@ -69,7 +70,16 @@ public class MqttIngestionHostedService : BackgroundService, IMqttIngestionServi
         // 1. Start embedded MQTT broker if enabled
         await _brokerService.StartAsync(stoppingToken);
 
-        // 2. Connect client and maintain subscription loop
+        // 2. Workers that process received messages: per device in order, devices in parallel.
+        var parallelism = _options.IngestionParallelism > 0
+            ? _options.IngestionParallelism
+            : MqttIngestionDispatcher.DefaultParallelism;
+        _dispatcher = new MqttIngestionDispatcher(ProcessItemAsync, _logger, parallelism, _options.IngestionLaneCapacity);
+        _logger.LogInformation("MQTT ingestion: {Parallelism} devices in parallel, {Capacity} pending messages per device, PLC block coalescing {Coalesce}",
+            parallelism, _options.IngestionLaneCapacity, _options.CoalescePlcMemory ? "on" : "off");
+        var lastStatsLog = DateTimeOffset.UtcNow;
+
+        // 3. Connect client and maintain subscription loop
         while (!stoppingToken.IsCancellationRequested)
         {
             try
@@ -80,6 +90,7 @@ public class MqttIngestionHostedService : BackgroundService, IMqttIngestionServi
                 }
 
                 await Task.Delay(5000, stoppingToken);
+                lastStatsLog = LogBacklogIfBehind(lastStatsLog);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -98,6 +109,20 @@ public class MqttIngestionHostedService : BackgroundService, IMqttIngestionServi
                 }
             }
         }
+    }
+
+    /// <summary>Warns at most once a minute while messages wait longer than 5 s before processing.</summary>
+    private DateTimeOffset LogBacklogIfBehind(DateTimeOffset lastLog)
+    {
+        if (_dispatcher == null) return lastLog;
+        var now = DateTimeOffset.UtcNow;
+        if (now - lastLog < TimeSpan.FromMinutes(1)) return lastLog;
+        var stats = _dispatcher.GetStats();
+        if (stats.LastQueueDelay < TimeSpan.FromSeconds(5)) return lastLog;
+        _logger.LogWarning(
+            "MQTT ingestion is behind: {Pending} pending over {Lanes} devices, last queue delay {Delay:F1} s (max {Max:F1} s); {Coalesced} PLC blocks coalesced, {Dropped} dropped",
+            stats.Pending, stats.Lanes, stats.LastQueueDelay.TotalSeconds, stats.MaxQueueDelay.TotalSeconds, stats.Coalesced, stats.Dropped);
+        return now;
     }
 
     private async Task ConnectAndSubscribeAsync(CancellationToken cancellationToken)
@@ -159,11 +184,12 @@ public class MqttIngestionHostedService : BackgroundService, IMqttIngestionServi
         _logger.LogInformation("Successfully subscribed to MQTT industrial wildcards ({Root}/+)", MqttTopics.RootPrefix);
     }
 
-    private async Task OnMessageReceivedAsync(MqttApplicationMessageReceivedEventArgs args)
+    private Task OnMessageReceivedAsync(MqttApplicationMessageReceivedEventArgs args)
     {
+        var receivedAt = DateTimeOffset.UtcNow;
         var topic = args.ApplicationMessage.Topic;
-        var payloadSegment = args.ApplicationMessage.Payload;
-        byte[] payload = payloadSegment.ToArray();
+        // Copy out of the client's buffer: processing happens after this handler returns.
+        byte[] payload = args.ApplicationMessage.Payload.ToArray();
 
         string? machineId = MqttTopics.ExtractMachineIdentifier(topic);
         string? channel = MqttTopics.ExtractChannel(topic);
@@ -171,7 +197,7 @@ public class MqttIngestionHostedService : BackgroundService, IMqttIngestionServi
         if (string.IsNullOrEmpty(machineId) || string.IsNullOrEmpty(channel))
         {
             _logger.LogWarning("Ignoring MQTT message with unparseable topic: {Topic}", topic);
-            return;
+            return Task.CompletedTask;
         }
 
         // Extract authentication key from MQTT 5.0 UserProperties if present
@@ -181,6 +207,47 @@ public class MqttIngestionHostedService : BackgroundService, IMqttIngestionServi
             callerAuthKey = args.ApplicationMessage.UserProperties
                 .FirstOrDefault(p => string.Equals(p.Name, "x-agent-key", StringComparison.OrdinalIgnoreCase))?.ReadValueAsString();
         }
+
+        var item = new MqttIngestionItem(machineId, topic, channel, payload, callerAuthKey, receivedAt,
+            channel == MqttTopics.PlcMemoryChannel && _options.CoalescePlcMemory ? PlcCoalesceKey(machineId, payload) : null);
+
+        var dispatcher = _dispatcher;
+        if (dispatcher == null)
+        {
+            // Not started (tests that drive the handler directly): process inline.
+            return ProcessItemAsync(item, CancellationToken.None);
+        }
+
+        dispatcher.Enqueue(item);
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Coalescing key of a single PLC block (null for batches or unparseable payloads, which are never coalesced).</summary>
+    public static string? PlcCoalesceKey(string machineId, byte[] payload)
+    {
+        try
+        {
+            var block = AdsPlcMemoryBlock.Parser.ParseFrom(payload);
+            if (string.IsNullOrEmpty(block.SymbolName) && block.IndexGroup == 0 && block.IndexOffset == 0) return null;
+            return PlcMemoryChangeGate.Key(machineId, block);
+        }
+        catch (InvalidProtocolBufferException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Ingestion counters (null before the dispatcher started).</summary>
+    public MqttIngestionStats? GetIngestionStats() => _dispatcher?.GetStats();
+
+    /// <summary>Processes one queued message. Runs on a dispatcher worker; messages of one device never overlap.</summary>
+    internal async Task ProcessItemAsync(MqttIngestionItem item, CancellationToken cancellationToken)
+    {
+        var machineId = item.Lane;
+        var channel = item.Channel;
+        var topic = item.Topic;
+        var payload = item.Payload;
+        var callerAuthKey = item.CallerAuthKey;
 
         // Create a fresh scope per message so scoped services (EF, ITelemetryIngestionService) are isolated
         await using var scope = _scopeFactory.CreateAsyncScope();
@@ -200,7 +267,7 @@ public class MqttIngestionHostedService : BackgroundService, IMqttIngestionServi
                     {
                         var commandsTopic = MqttTopics.Commands(machineId);
                         byte[] responseBytes = response.ToByteArray();
-                        await PublishRawAsync(commandsTopic, responseBytes, qos: 1);
+                        await PublishRawAsync(commandsTopic, responseBytes, qos: 1, cancellationToken);
                         _logger.LogInformation("Dispatched {Count} commands to {MachineId} via topic {Topic}",
                             response.Commands.Count, machineId, commandsTopic);
                     }
@@ -212,13 +279,13 @@ public class MqttIngestionHostedService : BackgroundService, IMqttIngestionServi
                     try
                     {
                         var memoryBlock = AdsPlcMemoryBlock.Parser.ParseFrom(payload);
-                        await ingestionService.ProcessPlcMemoryAsync(machineId, memoryBlock, callerAuthKey);
+                        await ingestionService.ProcessPlcMemoryAsync(machineId, memoryBlock, callerAuthKey, item.ReceivedAt);
                     }
                     catch (InvalidProtocolBufferException)
                     {
                         // Fallback attempt to parse as AdsPlcMemoryBatch
                         var memoryBatch = AdsPlcMemoryBatch.Parser.ParseFrom(payload);
-                        await ingestionService.ProcessPlcMemoryBatchAsync(memoryBatch, callerAuthKey);
+                        await ingestionService.ProcessPlcMemoryBatchAsync(memoryBatch, callerAuthKey, item.ReceivedAt);
                     }
                     break;
                 }
@@ -242,7 +309,7 @@ public class MqttIngestionHostedService : BackgroundService, IMqttIngestionServi
                     break;
             }
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             _logger.LogError(ex, "Failed to decode/process MQTT Protobuf message from topic {Topic}. Quarantining.", topic);
 
@@ -337,6 +404,19 @@ public class MqttIngestionHostedService : BackgroundService, IMqttIngestionServi
             catch
             {
                 // Ignore disconnect errors
+            }
+        }
+
+        if (_dispatcher != null)
+        {
+            try
+            {
+                // Let in-flight messages finish; anything still queued after this is lost (QoS 1 was already acknowledged).
+                await _dispatcher.StopAsync(TimeSpan.FromSeconds(5));
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "MQTT ingestion workers did not stop cleanly.");
             }
         }
 

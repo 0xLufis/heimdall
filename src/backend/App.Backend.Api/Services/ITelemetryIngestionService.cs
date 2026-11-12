@@ -1,3 +1,4 @@
+using System;
 namespace App.Backend.Api.Services;
 
 using System.Threading.Tasks;
@@ -24,12 +25,14 @@ public interface ITelemetryIngestionService
     /// <param name="machineIdentifier">Machine identifier of the reporting edge device.</param>
     /// <param name="memoryBlock">The Protobuf AdsPlcMemoryBlock payload containing raw bytes and structured telemetry.</param>
     /// <param name="callerAuthKey">Optional authentication key presented by caller.</param>
-    Task<bool> ProcessPlcMemoryAsync(string machineIdentifier, AdsPlcMemoryBlock memoryBlock, string? callerAuthKey = null);
+    /// <param name="receivedAt">When the block reached the backend (MQTT receive time); station freshness and the
+    /// change gate use it, so a processing backlog does not make old data look fresh. Null: now.</param>
+    Task<bool> ProcessPlcMemoryAsync(string machineIdentifier, AdsPlcMemoryBlock memoryBlock, string? callerAuthKey = null, DateTimeOffset? receivedAt = null);
 
     /// <summary>
     /// Processes a batch of Beckhoff TwinCAT ADS PLC memory blocks.
     /// </summary>
-    Task<bool> ProcessPlcMemoryBatchAsync(AdsPlcMemoryBatch memoryBatch, string? callerAuthKey = null);
+    Task<bool> ProcessPlcMemoryBatchAsync(AdsPlcMemoryBatch memoryBatch, string? callerAuthKey = null, DateTimeOffset? receivedAt = null);
 
     /// <summary>
     /// Processes an agent event message (alarms, EtherCAT CRC errors, status notifications).

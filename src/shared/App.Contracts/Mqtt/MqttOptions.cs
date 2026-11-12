@@ -80,4 +80,22 @@ public class MqttOptions
     /// Connection timeout in seconds. Defaults to 10.
     /// </summary>
     public int ConnectTimeoutSeconds { get; set; } = 10;
+
+    /// <summary>
+    /// How many devices the backend ingests at the same time. Messages of one device stay in order;
+    /// 0 (default) uses the core count, clamped to 2..8. 1 restores strictly sequential ingestion.
+    /// </summary>
+    public int IngestionParallelism { get; set; } = 0;
+
+    /// <summary>
+    /// Pending messages kept per device before the oldest PLC block is dropped. System info and agent
+    /// events are never dropped. Defaults to 256.
+    /// </summary>
+    public int IngestionLaneCapacity { get; set; } = 256;
+
+    /// <summary>
+    /// When true (default), a pending PLC block is replaced by a newer block of the same symbol, so a
+    /// backlog skips intermediate samples instead of growing.
+    /// </summary>
+    public bool CoalescePlcMemory { get; set; } = true;
 }
