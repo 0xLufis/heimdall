@@ -1,9 +1,10 @@
 import { defineEventHandler, readBody } from 'h3'
 import { initiateMfaSetup } from '../../../utils/userMfaStore'
+import { requireMfaCaller } from '../../../utils/mfaCaller'
 
 export default defineEventHandler(async (event) => {
   const body = await readBody(event).catch(() => ({}))
-  const userId = body?.userId || ((event.context as any).user?.id) || 'usr-default'
-  const email = body?.email || ((event.context as any).user?.email) || 'user@heimdall.dev'
-  return initiateMfaSetup(userId, email)
+  const user = await requireMfaCaller(event, body?.userId)
+  // The account label in the authenticator app is the session's e-mail, not a client value.
+  return initiateMfaSetup(user.id, user.email || user.id)
 })

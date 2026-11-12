@@ -157,11 +157,8 @@ export function verifyAndEnableMfa(userId: string, code: string) {
   }
 
   const cleanedCode = code.trim().replace(/\s+/g, '')
-  // Support dev bypass code '123456' for testing or valid RFC 6238 TOTP
-  const isValidTotp = verifyTotpCode(pending.secret, cleanedCode)
-  const isDevCode = process.env.NODE_ENV !== 'production' && cleanedCode === '123456'
-
-  if (!isValidTotp && !isDevCode) {
+  // Only a valid RFC 6238 code for the pending secret; there is no bypass code in any environment.
+  if (!verifyTotpCode(pending.secret, cleanedCode)) {
     throw new Error('Invalid verification code. Please check your authenticator app and try again.')
   }
 
@@ -190,23 +187,13 @@ export function verifyMfaChallenge(userId: string, code: string) {
   const rec = userMfaStore.get(userId)
   const cleanedCode = code.trim().replace(/\s+/g, '')
 
-  // Allow test verification if user doesn't have MFA or in dev
+  // Nothing to verify against: an unenrolled user can never pass a challenge.
   if (!rec || !rec.enabled) {
-    if (cleanedCode === '123456' || cleanedCode.length === 6) {
-      return {
-        success: true,
-        lastVerifiedAt: new Date().toISOString(),
-        usedBackupCode: false
-      }
-    }
     throw new Error('MFA is not enabled for this user.')
   }
 
-  // 1. Check TOTP
-  const isValidTotp = verifyTotpCode(rec.secret, cleanedCode)
-  const isDevCode = process.env.NODE_ENV !== 'production' && cleanedCode === '123456'
-
-  if (isValidTotp || isDevCode) {
+  // 1. Check TOTP (no bypass code in any environment)
+  if (verifyTotpCode(rec.secret, cleanedCode)) {
     rec.lastVerifiedAt = new Date().toISOString()
     return {
       success: true,

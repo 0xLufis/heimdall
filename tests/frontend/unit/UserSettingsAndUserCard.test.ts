@@ -146,19 +146,21 @@ describe('User MFA TOTP & Zero-Trust Verification Engine Suite', () => {
     expect(finalState.enabled).toBe(false)
   })
 
-  it('supports sandbox dev bypass code 123456 in non-production environments', async () => {
+  it('has no bypass code and refuses challenges for users without an enrollment', async () => {
     const devUserId = 'test-user-dev-mfa'
-    await initiateMfaSetup(devUserId, 'dev@heimdall.dev')
+    // '123456' is not a valid code anywhere (unless it happens to be the real TOTP for this window)
+    const setup = await initiateMfaSetup(devUserId, 'dev@heimdall.dev')
+    if (generateTotpCode(setup.secret) !== '123456'
+      && generateTotpCode(setup.secret, -1) !== '123456'
+      && generateTotpCode(setup.secret, 1) !== '123456') {
+      expect(() => verifyAndEnableMfa(devUserId, '123456')).toThrow(/Invalid verification code/)
+    }
 
-    // Enable using dev code
-    const enabledRes = verifyAndEnableMfa(devUserId, '123456')
-    expect(enabledRes.success).toBe(true)
-
-    // Challenge using dev code
-    const chalRes = verifyMfaChallenge(devUserId, '123456')
-    expect(chalRes.success).toBe(true)
-
+    // Unenrolled: no 6-character code passes
     disableUserMfa(devUserId)
+    expect(() => verifyMfaChallenge(devUserId, '123456')).toThrow(/not enabled/)
+    expect(() => verifyMfaChallenge(devUserId, 'abcdef')).toThrow(/not enabled/)
+    expect(() => verifyMfaChallenge('never-enrolled-user', '000000')).toThrow(/not enabled/)
   })
 })
 
