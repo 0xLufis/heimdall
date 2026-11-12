@@ -1,8 +1,9 @@
-import { defineEventHandler, getQuery, getRouterParam, getHeader, createError } from 'h3'
+import { defineEventHandler, getRouterParam, createError } from 'h3'
 import { requireTerminalAuth, assertTerminalStationAccess } from '../../../utils/terminalAuth'
 import { machinesStore } from '../../../utils/machinesStore'
 import { ticketsStore } from '../../../utils/ticketsStore'
 import { terminalTicketsForStation } from '../../../utils/terminalTickets'
+import { backendAuthHeaders, backendBaseUrl } from '../../../utils/backendProxy'
 
 export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, 'id')
@@ -20,10 +21,12 @@ export default defineEventHandler(async (event) => {
   let machine = machinesStore.getMachineById(id)
 
   if (!machine) {
-    const backendBase = process.env.BACKEND_API_URL || 'http://localhost:5099'
     try {
-      const backendMachine = await $fetch<any>(`${backendBase}/api/v1/machine/${id}`, {
-        headers: event.headers as any
+      // Never the raw client headers (cookie jar, a client-chosen X-Organization-Id, a workstation
+      // token): an operator session forwards its bearer and the session's organisation only.
+      const headers = terminalAuth.method === 'session' ? await backendAuthHeaders(event) : {}
+      const backendMachine = await $fetch<any>(`${backendBaseUrl()}/api/v1/machine/${encodeURIComponent(id)}`, {
+        headers
       })
       if (backendMachine) {
         machine = backendMachine

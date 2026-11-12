@@ -198,12 +198,12 @@ export function mapBackendTicketToStore(t: any): MaintenanceTicket {
     errorCode: t.errorCode || t.ErrorCode,
     tags: Array.isArray(t.tags) ? t.tags : (typeof t.tags === 'string' ? t.tags.split(',').map((s: string) => s.trim()).filter(Boolean) : []),
     sfc: t.sfc || t.Sfc,
-    pendingReason: t.pendingReason || t.PendingReason || 'None',
+    pendingReason: pendingReasonName(t.pendingReason ?? t.PendingReason),
     pendingDetails: t.pendingDetails || t.PendingDetails || null,
     isEscalated: Boolean(t.isEscalated ?? t.IsEscalated ?? false),
     escalationReason: t.escalationReason || t.EscalationReason || null,
     escalationTarget: t.escalationTarget || t.EscalationTarget || null,
-    escalationHandoverState: t.escalationHandoverState || t.EscalationHandoverState || null,
+    escalationHandoverState: escalationHandoverStateName(t.escalationHandoverState ?? t.EscalationHandoverState),
     escalatedAt: t.escalatedAt || t.EscalatedAt || null,
     escalatedBy: t.escalatedBy || t.EscalatedBy || null,
     telemetrySnapshot: t.telemetrySnapshot || t.TelemetrySnapshot || null,
@@ -249,6 +249,96 @@ export function escalationHandoverStateNumber(value: unknown, fallback = 0): num
   return index >= 0 ? index : fallback
 }
 
+/**
+ * The BFF store's name for the backend's numeric EscalationHandoverState (or a name). `None` (0) and
+ * unknown values read as `null`, as before, so an escalation without a handover state still
+ * defaults to `Notification`.
+ */
+export function escalationHandoverStateName(value: unknown): MaintenanceTicket['escalationHandoverState'] {
+  if (value === null || value === undefined || value === '') return null
+  const index = escalationHandoverStateNumber(value, -1)
+  return index > 0 ? (ESCALATION_HANDOVER_STATES[index] as MaintenanceTicket['escalationHandoverState']) : null
+}
+
+// App.Contracts.Enums.PendingReason, also numeric on the wire.
+const PENDING_REASONS = ['None', 'Parts', 'ExternalOk', 'Action', 'SignOff', 'Custom']
+const PENDING_REASON_CUSTOM = 5
+
+/**
+ * The backend's numeric PendingReason. Reasons the backend does not know (BFF-only ones such as
+ * `Retracted`) travel as `Custom`; empty values as `None`.
+ */
+export function pendingReasonNumber(value: unknown): number {
+  if (typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < PENDING_REASONS.length) return value
+  const text = String(value ?? '').trim()
+  if (!text) return 0
+  const index = PENDING_REASONS.findIndex(r => r.toLowerCase() === text.toLowerCase())
+  return index >= 0 ? index : PENDING_REASON_CUSTOM
+}
+
+/** The BFF store's name for the backend's numeric PendingReason (names pass through). */
+export function pendingReasonName(value: unknown): string {
+  if (typeof value === 'number') return PENDING_REASONS[value] ?? 'None'
+  const text = String(value ?? '').trim()
+  return text || 'None'
+}
+
+const GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+export function isGuid(value: unknown): value is string {
+  return typeof value === 'string' && GUID_RE.test(value)
+}
+
+/**
+ * The backend's `MaintenanceTicket` (App.Shared.Entities) body for a BFF ticket: numeric enums,
+ * `Guid?` references only when they are GUIDs (station custom identifiers stay BFF-side), tags as
+ * the comma-separated string the entity stores, and no BFF-only fields (ticket number, SLA,
+ * comments, attachments, change history) that the backend would fail to bind. The id is left
+ * out unless it is a GUID, so a create lets the backend assign one.
+ */
+export function toBackendTicketPayload(t: Partial<MaintenanceTicket>): Record<string, unknown> {
+  const payload: Record<string, unknown> = {
+    title: t.title,
+    description: t.description,
+    status: t.status || 'Open',
+    priority: t.priority || 'Medium',
+    pendingReason: pendingReasonNumber(t.pendingReason),
+    pendingDetails: t.pendingDetails ?? null,
+    isEscalated: Boolean(t.isEscalated),
+    escalationReason: t.escalationReason ?? null,
+    escalationTarget: t.escalationTarget ?? null,
+    escalationHandoverState: escalationHandoverStateNumber(t.escalationHandoverState, 0),
+    escalatedBy: t.escalatedBy ?? null,
+    escalatedAt: t.escalatedAt ?? null,
+    isLineStop: Boolean(t.isLineStop),
+    lineStopDurationMinutes: t.lineStopDurationMinutes ?? (t.isLineStop ? 0 : null),
+    responsibleDepartment: t.responsibleDepartment ?? null,
+    originatorType: t.originatorType || 'ManualUser',
+    issueType: t.issueType || 'Maintenance',
+    externalOperatorId: t.externalOperatorId ?? null,
+    externalOperatorName: t.externalOperatorName ?? null,
+    startedAt: t.startedAt ?? null,
+    qrScannedAt: t.qrScannedAt ?? null,
+    reactionTimeMinutes: t.reactionTimeMinutes ?? null,
+    reservedBy: t.reservedBy ?? null,
+    tags: Array.isArray(t.tags) && t.tags.length > 0 ? t.tags.join(',') : null,
+    machineId: isGuid(t.stationId) ? t.stationId : null,
+    clientPcId: isGuid(t.controllerId) ? t.controllerId : null,
+    targetComponentId: isGuid(t.targetComponentId) ? t.targetComponentId : null,
+    targetComponentBmk: t.targetComponentBmk ?? null,
+    alarmCode: t.alarmCode ?? null,
+    controllerSource: t.controllerSource ?? null,
+    createdBy: t.reportedByUserName || t.reportedByUserId || null,
+    assignedTo: t.assignedTechnicianName || null
+  }
+  // The entity stores the snapshot as a JSON string; only a snapshot the caller actually sent.
+  if (t.telemetrySnapshot !== undefined && t.telemetrySnapshot !== null) {
+    payload.telemetrySnapshot = typeof t.telemetrySnapshot === 'string' ? t.telemetrySnapshot : JSON.stringify(t.telemetrySnapshot)
+  }
+  if (isGuid(t.id)) payload.id = t.id
+  return payload
+}
+
 /** Loads a ticket from the backend as the caller (`headers` from `backendAuthHeaders`) and caches it. */
 export async function fetchAndCacheBackendTicket(id: string, headers: Record<string, string> = {}): Promise<MaintenanceTicket | undefined> {
   const existing = findTicketById(id)
@@ -272,35 +362,6 @@ export async function fetchAndCacheBackendTicket(id: string, headers: Record<str
     } catch {}
   }
   return undefined
-}
-
-export function ensureTicketInStore(id: string, initialDefaults?: Partial<MaintenanceTicket>): MaintenanceTicket {
-  let existing = findTicketById(id)
-  if (!existing) {
-    existing = {
-      id,
-      ticketNumber: `TKT-${id.substring(0, 8).toUpperCase()}`,
-      stationId: initialDefaults?.stationId || 'STATION-01',
-      stationName: initialDefaults?.stationName || 'Assembly Station',
-      title: initialDefaults?.title || `Incident ${id.substring(0, 8)}`,
-      description: initialDefaults?.description || '',
-      status: initialDefaults?.status || 'Open',
-      priority: initialDefaults?.priority || 'Medium',
-      responsibleDepartment: initialDefaults?.responsibleDepartment || 'Assy',
-      originatorType: initialDefaults?.originatorType || 'ManualUser',
-      issueType: initialDefaults?.issueType || 'Maintenance',
-      reportedByUserId: initialDefaults?.reportedByUserId || 'usr-op-01',
-      reportedByUserName: initialDefaults?.reportedByUserName || 'Operator',
-      createdAt: initialDefaults?.createdAt || new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-      slaDueAt: initialDefaults?.slaDueAt || new Date(Date.now() + 8 * 3600 * 1000).toISOString(),
-      comments: [],
-      attachments: [],
-      ...initialDefaults
-    }
-    ticketsInMemoryList.unshift(existing)
-  }
-  return existing
 }
 
 export function findTicketById(id: string): MaintenanceTicket | undefined {
@@ -642,7 +703,6 @@ export const ticketsStore = {
   upsertTicketInStore,
   upsertTicketsInStore,
   fetchAndCacheBackendTicket,
-  ensureTicketInStore,
   findTicketById,
   updateTicketInStore,
   updateTicketStatus,

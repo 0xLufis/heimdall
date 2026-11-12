@@ -239,10 +239,8 @@ describe('Action QR Composable & Role Dedication Governance Suite', () => {
       const rule = createRule({
         technicianName: 'Engineer Sally',
         targetId: 'Milling',
-        scopeType: 'technology',
-        callerRole: 'engineer',
-        callerUserName: 'Engineer Sally'
-      })
+        scopeType: 'technology'
+      }, { role: 'engineer', userName: 'Engineer Sally' })
       expect(rule.id).toBeDefined()
       expect(rule.technicianName).toBe('Engineer Sally')
       expect(rule.scopeType).toBe('technology')
@@ -253,9 +251,9 @@ describe('Action QR Composable & Role Dedication Governance Suite', () => {
           technicianName: 'István Kovács',
           targetId: 'STATION-01',
           scopeType: 'machine',
-          callerRole: 'engineer',
-          callerUserName: 'Engineer Sally'
-        })
+          // A client-sent callerRole is not part of the data and cannot widen the caller's authority.
+          callerRole: 'system_admin'
+        } as any, { role: 'engineer', userName: 'Engineer Sally' })
       }).toThrow('Engineers and technicians can only dedicate themselves')
     })
   })

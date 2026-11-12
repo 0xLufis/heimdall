@@ -1,7 +1,7 @@
 import { defineEventHandler, readBody, createError } from 'h3'
-import { addTicketToStore, MaintenanceTicket } from '../../utils/ticketsStore'
+import { upsertTicketInStore, mapBackendTicketToStore, toBackendTicketPayload, type MaintenanceTicket } from '../../utils/ticketsStore'
 import { ensureBetterAuthProfile } from '../../utils/authProfiles'
-import { backendAuthHeaders } from '../../utils/backendProxy'
+import { backendAuthHeaders, backendBaseUrl } from '../../utils/backendProxy'
 
 export default defineEventHandler(async (event) => {
   const body = await readBody(event)
@@ -27,25 +27,9 @@ export default defineEventHandler(async (event) => {
 
   const slaDueAt = new Date(now.getTime() + slaHours * 3600 * 1000).toISOString()
 
-  // Generate unique ticket number
-  const randomSuffix = Math.floor(1000 + Math.random() * 9000)
-  const dateStr = now.toISOString().slice(0, 10).replace(/-/g, '')
-  const ticketNumber = body.ticketNumber || `TKT-${dateStr}-${randomSuffix}`
-
   const sessionUser = (event.context as any)?.auth?.user
   const reportedByUserId = body.reportedByUserId || sessionUser?.id || 'usr-admin-primary'
   const reportedByUserName = body.reportedByUserName || sessionUser?.name || 'System Administrator'
-
-  // Guarantee that ticket reporter has a Better-Auth user profile
-  await ensureBetterAuthProfile(reportedByUserId, { name: reportedByUserName, role: 'operator' })
-
-  // Guarantee assigned technician has a Better-Auth user profile if assigned
-  if (body.assignedTechnicianId) {
-    await ensureBetterAuthProfile(body.assignedTechnicianId, {
-      name: body.assignedTechnicianName,
-      role: 'technician'
-    })
-  }
 
   // Automatic escalation detection for robot collisions or critical threshold
   const textToScan = `${body.title} ${body.description} ${Array.isArray(body.tags) ? body.tags.join(' ') : ''}`.toLowerCase()
@@ -66,9 +50,9 @@ export default defineEventHandler(async (event) => {
     ? Number(body.lineStopDurationMinutes)
     : (isLineStop ? 0 : undefined)
 
-  const newTicket: MaintenanceTicket = {
-    id: `tkt-${Date.now()}-${randomSuffix}`,
-    ticketNumber,
+  // Everything the caller asked for, in BFF-store terms. No id (the backend assigns the GUID) and
+  // no invented telemetry: only a snapshot the caller actually sent is kept.
+  const requested: Partial<MaintenanceTicket> = {
     stationId: body.stationId || 'GENERAL-FACTORY',
     stationName: body.stationName || body.stationId || 'General Factory Station',
     machineType: body.machineType,
@@ -102,44 +86,72 @@ export default defineEventHandler(async (event) => {
     escalationHandoverState,
     escalatedAt: isEscalated ? (body.escalatedAt || now.toISOString()) : null,
     escalatedBy: isEscalated ? (body.escalatedBy || 'System:AutoCollisionRule') : null,
-    telemetrySnapshot: body.telemetrySnapshot || {
-      timestamp: now.toISOString(),
-      metrics: {
-        Plc_State: 'RUN',
-        Cycle_Time_ms: 1420.5,
-        Spindle_Temp_C: 48.2,
-        Vibration_Envelope_mm_s: 1.34,
-        Hydraulic_Pressure_bar: 152.0
-      }
-    },
+    telemetrySnapshot: body.telemetrySnapshot || undefined,
     reportedByUserId,
     reportedByUserName,
     assignedTechnicianId: body.assignedTechnicianId,
     assignedTechnicianName: body.assignedTechnicianName,
-    createdAt: now.toISOString(),
-    updatedAt: now.toISOString(),
     slaDueAt,
-    comments: [],
-    attachments: body.attachments || [],
-    changeHistory: []
+    attachments: body.attachments || []
+  } as Partial<MaintenanceTicket>
+
+  // Create in the backend first, as the caller; the BFF only caches what the backend stored.
+  let created: any
+  try {
+    created = await $fetch<any>(`${backendBaseUrl()}/api/v1/tickets`, {
+      method: 'POST',
+      headers: await backendAuthHeaders(event),
+      body: toBackendTicketPayload(requested)
+    })
+  } catch (err: any) {
+    const status = Number(err?.statusCode || err?.status || err?.response?.status) || 0
+    console.warn(`[tickets] backend create failed: ${status || ''} ${err?.message || err}`)
+    // Pass the backend's client errors through (400 validation, 401/403 policy); anything else is 502.
+    if (status >= 400 && status < 500) {
+      throw createError({ statusCode: status, statusMessage: err?.data?.title || err?.statusMessage || 'The backend rejected the ticket.' })
+    }
+    throw createError({ statusCode: 502, statusMessage: 'The Heimdall backend is unavailable; the ticket was not created.' })
+  }
+  if (!created || !(created.id || created.Id)) {
+    throw createError({ statusCode: 502, statusMessage: 'The Heimdall backend did not return the created ticket.' })
   }
 
-  addTicketToStore(newTicket)
+  const fromBackend = mapBackendTicketToStore(created)
+  // Backend fields win; the BFF keeps what the backend entity has no column for (station names and
+  // custom identifiers, category, error code, SFC, SLA, attachments, the reporter's user id).
+  const newTicket = {
+    ...fromBackend,
+    ticketNumber: body.ticketNumber || fromBackend.ticketNumber,
+    stationId: fromBackend.stationId || requested.stationId!,
+    stationName: fromBackend.stationName || requested.stationName!,
+    machineType: requested.machineType ?? fromBackend.machineType,
+    groupId: (requested as any).groupId ?? (fromBackend as any).groupId,
+    controllerId: fromBackend.controllerId || requested.controllerId,
+    category: requested.category,
+    errorGroup: requested.errorGroup,
+    errorCode: requested.errorCode,
+    sfc: requested.sfc,
+    tags: fromBackend.tags?.length ? fromBackend.tags : requested.tags,
+    reportedByUserId,
+    reportedByUserName,
+    assignedTechnicianId: requested.assignedTechnicianId || fromBackend.assignedTechnicianId,
+    assignedTechnicianName: requested.assignedTechnicianName || fromBackend.assignedTechnicianName,
+    slaDueAt,
+    attachments: requested.attachments || [],
+    comments: [],
+    changeHistory: []
+  } as MaintenanceTicket
 
-  const backendBase = process.env.BACKEND_API_URL || 'http://localhost:5099'
-  $fetch(`${backendBase}/api/v1/tickets`, {
-    method: 'POST',
-    headers: await backendAuthHeaders(event),
-    body: {
-      ...newTicket,
-      machineId: newTicket.stationId,
-      clientPcId: newTicket.controllerId,
-      createdBy: newTicket.reportedByUserName,
-      assignedTo: newTicket.assignedTechnicianName
-    }
-  }).catch((err: any) => {
-    console.warn(`[tickets] backend create of ${newTicket.id} failed: ${err?.statusCode || err?.status || ''} ${err?.message || err}`)
-  })
+  upsertTicketInStore(newTicket)
+
+  // Only once the ticket exists: the reporter and an assigned technician get Better-Auth profiles.
+  await ensureBetterAuthProfile(reportedByUserId, { name: reportedByUserName, role: 'operator' })
+  if (body.assignedTechnicianId) {
+    await ensureBetterAuthProfile(body.assignedTechnicianId, {
+      name: body.assignedTechnicianName,
+      role: 'technician'
+    })
+  }
 
   return {
     success: true,

@@ -144,8 +144,7 @@ async function fetchSsoStatus() {
 async function fetchMfaStatus() {
   loadingMfa.value = true
   try {
-    const userId = user.value?.id || 'usr-default'
-    const res: any = await $fetch('/api/user/mfa', { query: { userId } })
+    const res: any = await $fetch('/api/user/mfa')
     if (res) {
       mfaState.value = {
         enabled: !!res.enabled,
@@ -189,10 +188,7 @@ async function startMfaSetup() {
   try {
     const res: any = await $fetch('/api/user/mfa/setup', {
       method: 'POST',
-      body: {
-        userId: user.value?.id || 'usr-default',
-        email: user.value?.email || 'user@heimdall.dev'
-      }
+      body: {}
     })
     mfaSetupData.value = res
     isSettingUpMfa.value = true
@@ -222,7 +218,6 @@ async function handleVerifyAndEnableMfa() {
     await $fetch('/api/user/mfa/verify', {
       method: 'POST',
       body: {
-        userId: user.value?.id || 'usr-default',
         code: setupTotpCode.value.trim()
       }
     })
@@ -263,7 +258,6 @@ async function handleVerifyChallenge() {
     const res: any = await $fetch('/api/user/mfa/challenge', {
       method: 'POST',
       body: {
-        userId: user.value?.id || 'usr-default',
         code: challengeCode.value.trim()
       }
     })
@@ -291,7 +285,6 @@ async function openBackupCodesModal() {
     const res: any = await $fetch('/api/user/mfa/backup-codes', {
       method: 'POST',
       body: {
-        userId: user.value?.id || 'usr-default',
         action: 'get'
       }
     })
@@ -310,7 +303,6 @@ async function handleRegenerateBackupCodes() {
     const res: any = await $fetch('/api/user/mfa/backup-codes', {
       method: 'POST',
       body: {
-        userId: user.value?.id || 'usr-default',
         action: 'regenerate'
       }
     })
@@ -334,9 +326,7 @@ async function handleDisableMfa() {
   try {
     await $fetch('/api/user/mfa/disable', {
       method: 'POST',
-      body: {
-        userId: user.value?.id || 'usr-default'
-      }
+      body: {}
     })
     showDisableMfaModal.value = false
     await fetchMfaStatus()
@@ -425,7 +415,6 @@ async function handleSaveCopiaKey() {
     const res = await $fetch<{ success: boolean; hasKey: boolean; maskedKey: string; message: string }>('/api/user/copia-key', {
       method: 'POST',
       body: {
-        userId: user.value?.id || 'usr-default',
         apiKey: personalCopiaKey.value.trim()
       }
     })
@@ -448,7 +437,6 @@ async function handleClearCopiaKey() {
     await $fetch('/api/user/copia-key', {
       method: 'POST',
       body: {
-        userId: user.value?.id || 'usr-default',
         action: 'clear'
       }
     })
@@ -471,7 +459,6 @@ async function handleAuthorizeCopiaSync(syncId: string) {
       method: 'POST',
       body: {
         syncId,
-        userId: user.value?.id || 'usr-default',
         userEmail: user.value?.email || 'engineer@plant.heimdall.dev',
         userDisplayName: user.value?.name || 'Engineer'
       }

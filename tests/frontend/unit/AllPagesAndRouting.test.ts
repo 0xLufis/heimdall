@@ -164,6 +164,9 @@ describe('All Pages, Components, and Table Selectors Test Suite', () => {
 
   it('supports clickable cards, keyboard selection, and button actions on ControllerGrid', async () => {
     const { default: ControllerGrid } = await import('~/components/controllers/ControllerGrid.vue')
+    // Remote actions need the RemoteExecution policy; an anonymous render no longer reads as admin.
+    const { useAuthSession } = await import('~/composables/useAuthSession')
+    useAuthSession().setSimulatedPersona({ id: 'usr-eng', name: 'Engineer', email: 'eng@factory.test', role: 'engineer' } as any)
     const mockControllers = [
       {
         id: 'c-1',

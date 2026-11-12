@@ -319,6 +319,24 @@ export function findCandidateByNameOrId(nameOrId: string): CandidateUser | undef
   )
 }
 
+/** The signed-in caller of a dedication change, taken from the session (never from the request body). */
+export interface DedicationCaller {
+  role: string
+  userId?: string
+  userName?: string
+}
+
+/** The session user as a {@link DedicationCaller}. */
+export function dedicationCallerFromUser(user: { id: string; name?: string; role: string }): DedicationCaller {
+  return { role: user.role, userId: user.id, userName: user.name }
+}
+
+/**
+ * Fields a client may not choose when creating a technician rule: who assigned it and with which
+ * role. Removed from the body before it goes anywhere; the session values are set instead.
+ */
+export const CLIENT_CALLER_FIELDS = ['callerRole', 'callerUserName', 'callerUserId', 'assignedByRole', 'assignedByUserId', 'assignedByUserName'] as const
+
 /**
  * Validates dedication authorization according to plant governance rules:
  * - Engineers & Technicians: Can only dedicate themselves.
@@ -389,7 +407,10 @@ export function validateDedicationGovernance(params: {
   }
 
   // 4. Tier 4: Managers & Admins
-  if (role === 'manager' || role === 'admin' || role === 'system_admin' || !role) {
+  if (!role) {
+    return { authorized: false, error: 'Governance violation: the caller has no role.' }
+  }
+  if (role === 'manager' || role === 'admin' || role === 'system_admin') {
     // Full cross-cutting authority
     return { authorized: true }
   }
@@ -414,19 +435,15 @@ export function createRule(data: {
   backupTechnicianName?: string
   backupTechnician?: string
   role?: string
-  assignedByRole?: string
-  assignedByUserId?: string
-  assignedByUserName?: string
-  callerRole?: string
-  callerUserName?: string
-  callerUserId?: string
-}): TechnicianRuleEntry {
+}, caller: DedicationCaller): TechnicianRuleEntry {
   const normScope = normalizeScopeType(data.scopeType)
   const targetId = data.targetId || data.target || ''
 
-  const callerRole = data.callerRole || data.assignedByRole || data.role
-  const callerUserName = data.callerUserName || data.assignedByUserName
-  const callerUserId = data.callerUserId || data.assignedByUserId
+  // Governance runs against the signed-in caller only; client-sent callerRole / assignedBy* fields
+  // are not part of the data and are never read.
+  const callerRole = caller.role
+  const callerUserName = caller.userName
+  const callerUserId = caller.userId
 
   // Run governance verification
   const check = validateDedicationGovernance({
