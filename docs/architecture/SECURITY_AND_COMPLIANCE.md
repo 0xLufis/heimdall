@@ -278,7 +278,7 @@ To balance stringent security compliance (TISAX ISA 1.1) with operator usability
 ### 8.1 Live Session Evaluation Engine (`server/utils/mfaPolicyStore.ts`)
 The policy evaluates session freshness as:
 $$\Delta t = t_{\text{current}} - t_{\text{last\_mfa}}$$
-and reports a required challenge when $\Delta t > \text{Threshold}_{\text{role}}$. Today this runs only on request (`POST /api/system/mfa-policy/evaluate`): no middleware applies it to protected mutations, and nothing answers HTTP 403 / `MFA_CHALLENGE_REQUIRED` yet (not implemented). TOTP enrollment (`server/utils/userMfaStore.ts`) keeps its records in memory, so they are lost when the BFF restarts.
+and reports a required challenge when $\Delta t > \text{Threshold}_{\text{role}}$. Today this runs only on request (`POST /api/system/mfa-policy/evaluate`): no middleware applies it to protected mutations, and nothing answers HTTP 403 / `MFA_CHALLENGE_REQUIRED` yet (not implemented). TOTP enrollment (`server/utils/userMfaStore.ts`) keeps its records in memory, so they are lost when the BFF restarts. The `/api/user/mfa/*` routes act on the session user only (`server/utils/mfaCaller.ts`); a challenge needs a valid TOTP or backup code of an enrolled user, with no bypass code in any environment.
 
 ---
 

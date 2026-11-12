@@ -31,11 +31,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Per-station freshness**: stale after 3 missed samples of the station's own interval (arrival-based, including unchanged blocks); OFFLINE when a controller's agent sent its MQTT last will.
 - **Bounded logging**: backend file logs with size / age rotation and a non-blocking spool, runtime verbosity via `/api/v1/admin/logging`; dev logs in `<repo>/.logs` through `tools/logpipe.py`.
 
+### Security
+- **Technician rules could mint administrators**: `TechnicianController.CreateRule` created an unknown `TechnicianId` as a user with the client-supplied `AssignedByRole` (e.g. `system_admin`) for any holder of `MaintenanceOperations`. Placeholder accounts are always technicians now; the BFF (`POST /api/technicians/rules`) also checks dedication governance against the session role and strips client `callerRole` / `callerUser*` / `assignedBy*`, and `createRule` (`technicianRulesStore.ts`) takes the caller separately (an empty role no longer grants full authority).
+- **MFA bound to the session user**: `/api/user/mfa/{challenge,verify,setup,disable,backup-codes}` and `GET /api/user/mfa` act on the session account (401 without one, 403 for a `userId` naming someone else; `server/utils/mfaCaller.ts`). `verifyMfaChallenge` refuses unenrolled users instead of accepting any 6-character code, and the `123456` bypass is gone in every environment. Enrollments still live in Nitro memory.
+- **BFF ticket routes require a signed-in user** (`server/middleware/03.ticketAuth.ts` for `/api/tickets/**`); the kiosk keeps its `/api/terminal/*` routes.
+- `GET /api/terminal/machine/:id` no longer forwards raw client headers (cookies, `X-Organization-Id`, workstation token) to the backend; it sends `backendAuthHeaders` for operator sessions only.
+- `useAuthSession.ts` admin and capability flags come from the policy role sets in `app/utils/roles.ts` instead of substring regexes; a user without a role reads as `user`, not `admin`.
+- `SignIn.vue` no longer logs the e-mail, password length or sign-in response.
+
 ### Changed
 - **Signing keys**: outside Development / Test, `PluginService` no longer signs plugin packages or commands with a key generated at start; without `HEIMDALL_MASTER_PRIVATE_KEY` the plugin register / push endpoints answer 503. Set the variable in production and staging.
 - The backend no longer subscribes to `heimdall/devices/+/recipes/request` (no publisher, no handler).
 
 ### Fixed
+- **Tickets created through the BFF reach the backend**: `POST /api/tickets` creates in the backend first and caches the returned GUID ticket (4xx passed through, 502 when the backend is unreachable, nothing stored). `toBackendTicketPayload` (`ticketsStore.ts`) sends no `tkt-<timestamp>` id, numeric `PendingReason` / `EscalationHandoverState`, GUID-only `machineId` / `clientPcId`, and no fabricated `telemetrySnapshot`. `ensureTicketInStore` is gone, so ticket actions answer 404 for unknown ids instead of inventing `STATION-01` placeholders; backend enums are read back as names and the PATCH sync no longer resets `pendingReason`.
 - Station freshness and the PLC change gate use the MQTT receive time, so an ingestion backlog no longer makes old data look fresh.
 - `ClientPc.LastOnline` moved backwards when an agent drained its spool; it now only moves forward.
 - The station snapshot read-merge-write is serialised per station, so two controllers bound to one station no longer overwrite each other's fields under parallel ingestion.
