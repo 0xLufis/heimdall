@@ -29,7 +29,7 @@ Consolidated after the plant-simulation / hardening work on branch `feature/simu
 
 ### Edge agent and Windows
 - [x] Firewall: the developer allowed the Docker range to reach the host backend (2026-11-13); the Windows VM agent's lifecycle and crash reports now reach the backend over MQTT / HTTP.
-- [ ] Windows-only paths not exercised on a real Windows service: STOP vs SHUTDOWN, event-log evidence, volatile-registry boot id. (Identity recovery and previous-run classification were seen working in the VM.)
+- [x] Windows-only paths exercised on the Windows 10 LTSC VM as a real service (2026-11-13): service stop, OS shutdown and restart with event-log evidence and the volatile-registry boot id, kill, supervised restart through SCM recovery, power loss (QEMU reset), tray, terminal overlay, UWF exclusions; bugs found there fixed (WINDOWS_AGENT_TESTING §9). Not covered: MSI build (no WiX), a UWF filter actually enabled, a real (licensed) Windows host.
 - [x] `RecordStopIntent` is used by the supervisor's memory-overrun restart; `AgentLifecycleChanged` SignalR event added. Lifecycle timeline UI and simulator lifecycle reports added.
 - [x] Spool encryption (`SpoolEncryptionMode`) is not implemented; spool files are plaintext.
 - [x] `ControllerRepository.UpsertByMacAddressAsync` and PLC ingestion only move `LastOnline` forward.
