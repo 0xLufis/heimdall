@@ -167,7 +167,7 @@ public class SystemInfoService : ISystemInfoService
             Software = GetSoftwareConfig(),
             Disk = GetDiskConfig(),
             Events = GetRecentEvents(),
-            LiveTelemetry = GetLiveTelemetry()
+            LiveTelemetry = GetLiveTelemetry()!
         };
     }
 
@@ -556,10 +556,21 @@ public class SystemInfoService : ISystemInfoService
         return ((ulong)ft.dwHighDateTime << 32) | (uint)ft.dwLowDateTime;
     }
 
-    private LiveTelemetryData GetLiveTelemetry()
+    private double? _lastCpuUsage;
+    private double? _lastRamUsage;
+
+    /// <summary>
+    /// Live CPU / RAM load. A reading that fails reuses the previous real sample; with no real sample yet
+    /// (e.g. the first CPU sample, which needs two counter readings) the live slice is left out of the
+    /// report (null) instead of reporting an invented value.
+    /// </summary>
+    private LiveTelemetryData? GetLiveTelemetry()
     {
-        double cpuUsage = GetRealCpuUsage();
-        double ramUsage = GetRealRamUsage();
+        var cpu = GetRealCpuUsage() ?? _lastCpuUsage;
+        var ram = GetRealRamUsage() ?? _lastRamUsage;
+        if (cpu is not { } cpuUsage || ram is not { } ramUsage) return null;
+        _lastCpuUsage = cpuUsage;
+        _lastRamUsage = ramUsage;
 
         return new LiveTelemetryData
         {
@@ -572,7 +583,7 @@ public class SystemInfoService : ISystemInfoService
         };
     }
 
-    private double GetRealCpuUsage()
+    private double? GetRealCpuUsage()
     {
         if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
         {
@@ -651,10 +662,10 @@ public class SystemInfoService : ISystemInfoService
                 _logger.LogDebug(ex, "Reading /proc/stat failed");
             }
         }
-        return 15.0;
+        return null; // no reading (yet)
     }
 
-    private double GetRealRamUsage()
+    private double? GetRealRamUsage()
     {
         if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
         {
@@ -697,7 +708,7 @@ public class SystemInfoService : ISystemInfoService
                 _logger.LogDebug(ex, "Reading /proc/meminfo failed");
             }
         }
-        return 25.0;
+        return null; // no reading
     }
 
     private List<EventLogInfo> GetRecentEvents()

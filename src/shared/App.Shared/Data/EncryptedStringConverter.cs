@@ -31,28 +31,23 @@ public class EncryptedStringConverter : ValueConverter<string?, string?>
     {
         if (string.IsNullOrEmpty(plainText)) return plainText;
         byte[] key = GetEncryptionKey();
-        try
-        {
-            byte[] plainBytes = Encoding.UTF8.GetBytes(plainText);
-            byte[] nonce = new byte[12];
-            RandomNumberGenerator.Fill(nonce);
-            byte[] tag = new byte[16];
-            byte[] cipherText = new byte[plainBytes.Length];
+        // Fail closed: an encryption error propagates (the save fails) instead of storing the value in
+        // clear text, which the previous catch-all did silently.
+        byte[] plainBytes = Encoding.UTF8.GetBytes(plainText);
+        byte[] nonce = new byte[12];
+        RandomNumberGenerator.Fill(nonce);
+        byte[] tag = new byte[16];
+        byte[] cipherText = new byte[plainBytes.Length];
 
-            using var aesGcm = new AesGcm(key, 16);
-            aesGcm.Encrypt(nonce, plainBytes, cipherText, tag);
+        using var aesGcm = new AesGcm(key, 16);
+        aesGcm.Encrypt(nonce, plainBytes, cipherText, tag);
 
-            byte[] result = new byte[nonce.Length + tag.Length + cipherText.Length];
-            Buffer.BlockCopy(nonce, 0, result, 0, nonce.Length);
-            Buffer.BlockCopy(tag, 0, result, nonce.Length, tag.Length);
-            Buffer.BlockCopy(cipherText, 0, result, nonce.Length + tag.Length, cipherText.Length);
+        byte[] result = new byte[nonce.Length + tag.Length + cipherText.Length];
+        Buffer.BlockCopy(nonce, 0, result, 0, nonce.Length);
+        Buffer.BlockCopy(tag, 0, result, nonce.Length, tag.Length);
+        Buffer.BlockCopy(cipherText, 0, result, nonce.Length + tag.Length, cipherText.Length);
 
-            return Convert.ToBase64String(result);
-        }
-        catch (CryptographicException)
-        {
-            return plainText;
-        }
+        return Convert.ToBase64String(result);
     }
 
     /// <summary>
