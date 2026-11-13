@@ -170,8 +170,9 @@ public class SystemSettingsController : ControllerBase
             var policy = JsonSerializer.Deserialize<MfaPolicyDto>(setting.ValueJson, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
             return Ok(policy ?? GetDefaultMfaPolicy());
         }
-        catch
+        catch (JsonException ex)
         {
+            _logger.LogWarning(ex, "Stored Auth.MfaPolicy is not valid JSON; returning the default MFA policy");
             return Ok(GetDefaultMfaPolicy());
         }
     }
@@ -224,7 +225,10 @@ public class SystemSettingsController : ControllerBase
                 var parsed = JsonSerializer.Deserialize<MfaPolicyDto>(setting.ValueJson, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
                 if (parsed != null) policy = parsed;
             }
-            catch { }
+            catch (JsonException ex)
+            {
+                _logger.LogWarning(ex, "Stored Auth.MfaPolicy is not valid JSON; evaluating with the default MFA policy");
+            }
         }
 
         var result = EvaluateMfaInternal(policy, request);

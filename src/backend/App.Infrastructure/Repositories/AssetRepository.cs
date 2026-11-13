@@ -4,7 +4,10 @@ using App.Shared.Data;
 using App.Shared.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
+using System.Data.Common;
 using System.Text.Json;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using System.Text.RegularExpressions;
 
 namespace App.Infrastructure.Repositories;
@@ -13,9 +16,12 @@ public class AssetRepository : IAssetRepository
 {
     private readonly AppDbContext _context;
 
-    public AssetRepository(AppDbContext context)
+    private readonly ILogger<AssetRepository> _logger;
+
+    public AssetRepository(AppDbContext context, ILogger<AssetRepository>? logger = null)
     {
         _context = context;
+        _logger = logger ?? NullLogger<AssetRepository>.Instance;
     }
 
     public async Task<List<BaseInventoryItem>> GetInventoryTreeAsync()
@@ -82,8 +88,10 @@ public class AssetRepository : IAssetRepository
                 .SqlQueryRaw<string>(sql)
                 .ToListAsync();
         }
-        catch
+        catch (DbException ex)
         {
+            // Search-key suggestions are optional: degrade to none, but say so.
+            _logger.LogWarning(ex, "Reading inventory metadata search keys failed");
             return new List<string>();
         }
     }
@@ -284,8 +292,10 @@ public class AssetRepository : IAssetRepository
         {
             return await _context.AuthUsers.CountAsync();
         }
-        catch
+        catch (DbException ex)
         {
+            // The auth tables belong to the BFF's migrations and may not exist yet: dashboard tile shows 0.
+            _logger.LogWarning(ex, "Counting auth users failed");
             return 0;
         }
     }
@@ -360,7 +370,7 @@ public class AssetRepository : IAssetRepository
                 slotId = mc.FunctionalSlotIdentifier;
                 if (!string.IsNullOrWhiteSpace(mc.EplanCadRefJson))
                 {
-                    try { cadRef = JsonSerializer.Deserialize<EplanCadReference>(mc.EplanCadRefJson); } catch { }
+                    try { cadRef = JsonSerializer.Deserialize<EplanCadReference>(mc.EplanCadRefJson); } catch (JsonException) { /* unreadable CAD reference: bind via the slot only */ }
                 }
             }
 

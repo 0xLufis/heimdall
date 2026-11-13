@@ -1,16 +1,21 @@
 using App.Shared.Data;
 using App.Shared.Entities;
+using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace App.Infrastructure.Repositories;
 
 public class MaintenanceTicketRepository : IMaintenanceTicketRepository
 {
     private readonly AppDbContext _context;
+    private readonly ILogger<MaintenanceTicketRepository> _logger;
 
-    public MaintenanceTicketRepository(AppDbContext context)
+    public MaintenanceTicketRepository(AppDbContext context, ILogger<MaintenanceTicketRepository>? logger = null)
     {
         _context = context;
+        _logger = logger ?? NullLogger<MaintenanceTicketRepository>.Instance;
     }
 
     public async Task<List<MaintenanceTicket>> GetAllAsync()
@@ -365,8 +370,10 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
                 (e.Level == "Warning" || e.Level == "Error" || e.Level == "Critical") && 
                 e.Timestamp >= threshold);
         }
-        catch
+        catch (DbException ex)
         {
+            // Dashboard tile: degrade to 0 rather than fail the whole dashboard, but say so.
+            _logger.LogWarning(ex, "Counting recent agent warnings failed");
             return 0;
         }
     }
@@ -380,8 +387,10 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
                 .Take(count)
                 .ToListAsync();
         }
-        catch
+        catch (DbException ex)
         {
+            // Dashboard tile: degrade to an empty list rather than fail the whole dashboard, but say so.
+            _logger.LogWarning(ex, "Reading recent agent events failed");
             return new List<AgentEvent>();
         }
     }

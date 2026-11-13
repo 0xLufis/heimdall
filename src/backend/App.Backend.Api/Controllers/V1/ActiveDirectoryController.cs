@@ -436,10 +436,10 @@ public class ActiveDirectoryController : ControllerBase
     }
     private List<AdOrganizationalUnit> GetFactoryActiveDirectoryOUs()
     {
-        return GetFactoryActiveDirectoryOUs(_featureFlags.EnableDevFeatures);
+        return GetFactoryActiveDirectoryOUs(_featureFlags.EnableDevFeatures, _logger);
     }
 
-    internal static List<AdOrganizationalUnit> GetFactoryActiveDirectoryOUs(bool enableDevFallback)
+    internal static List<AdOrganizationalUnit> GetFactoryActiveDirectoryOUs(bool enableDevFallback, ILogger? logger = null)
     {
         var candidatePaths = PlantDatasetCandidatePaths();
 
@@ -506,9 +506,10 @@ public class ActiveDirectoryController : ControllerBase
                         if (result.Count > 0) return result;
                     }
                 }
-                catch
+                catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or InvalidOperationException)
                 {
-                    // Fall back to built-in seed dataset only when dev features are explicitly enabled
+                    // Try the next candidate; the built-in seed dataset is used only when dev features are enabled.
+                    logger?.LogWarning(ex, "Active Directory seed file {Path} is unreadable", path);
                 }
             }
         }
