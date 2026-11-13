@@ -124,6 +124,7 @@ class MaintenanceDeskTests(unittest.TestCase):
 # ----------------------------------------------------------------------------- REST dispatcher
 class _Stub(BaseHTTPRequestHandler):
     calls = []
+    open_tickets = []
     stock = {"id": "stock-1", "stockQuantity": 4, "metadata": {"consumableClass": "DISP-NOZZLE"}, "isStockItem": True}
 
     def log_message(self, *a):
@@ -144,7 +145,7 @@ class _Stub(BaseHTTPRequestHandler):
         if self.path == "/api/v1/machine":
             return self._reply(200, [{"id": "m-1", "name": "L01-OP030", "customIdentifier": "LINE-01-OP030", "pinnedObjectHandle": "L01-OP030"}])
         if self.path == "/api/v1/tickets":
-            return self._reply(200, [])
+            return self._reply(200, _Stub.open_tickets)
         if self.path == "/api/v1/tickets/machine-raised":
             return self._reply(201, {"ticketId": "t-1"})
         if self.path == "/api/v1/inventory/stock":
@@ -160,6 +161,28 @@ class _Stub(BaseHTTPRequestHandler):
 
 
 class DispatcherTests(unittest.TestCase):
+    def test_restart_sweep_closes_only_simulator_tickets_on_simulated_stations(self):
+        _Stub.calls = []
+        _Stub.open_tickets = [
+            {"id": "t-orphan", "status": "InProgress", "machineId": "m-1", "alarmCode": "ALM-DSP-112", "controllerSource": "HW-IPC"},
+            {"id": "t-done", "status": "Closed", "machineId": "m-1", "alarmCode": "ALM-DSP-112", "controllerSource": "HW-IPC"},
+            {"id": "t-human", "status": "Open", "machineId": "m-1", "alarmCode": "ALM-X", "controllerSource": None},
+            {"id": "t-other", "status": "Open", "machineId": "m-9", "alarmCode": "ALM-X", "controllerSource": "HW-IPC"},
+        ]
+        server = ThreadingHTTPServer(("127.0.0.1", 0), _Stub)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            d = ActionDispatcher(BackendApi(f"http://127.0.0.1:{server.server_address[1]}"))
+            d.sweep_orphaned_tickets(["L01-OP030", "NOT-SEEDED"])
+            d.handle(d.queue.get_nowait())
+        finally:
+            server.shutdown()
+            server.server_close()
+            _Stub.open_tickets = []
+        writes = [p for m, p, _ in _Stub.calls if m != "GET"]
+        self.assertEqual(writes, ["/api/v1/tickets/t-orphan/auto-close"])
+        self.assertEqual(d.stats.get("swept"), 1)
+
     def test_actions_map_onto_the_backend_ticket_and_inventory_api(self):
         _Stub.calls = []
         server = ThreadingHTTPServer(("127.0.0.1", 0), _Stub)

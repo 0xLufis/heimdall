@@ -193,11 +193,44 @@ class ActionDispatcher:
                 return i
         return None
 
+    # ------------------------------------------------------------------ restart cleanup
+    SWEEP_REASON = "Simulator restarted: the simulated fault is no longer active"
+
+    def sweep_orphaned_tickets(self, stations: List[str]) -> None:
+        """Queues the auto-close of machine-raised tickets a previous simulator run left open on these stations."""
+        self.queue.put(Action(kind="sweep", incident="", station="", at_s=0.0, data={"stations": list(stations)}))
+
+    def _sweep(self, stations: List[str]) -> int:
+        machine_ids: Dict[str, str] = {}
+        for station in stations:
+            try:
+                m = self._machine(station)
+            except BackendRejected:
+                continue                            # station not seeded: nothing of ours can be open there
+            machine_ids[m["id"]] = station
+        closed = 0
+        for t in self.api.call("GET", "/api/v1/tickets") or []:
+            if t.get("status") in ("Resolved", "Closed") or not t.get("alarmCode"):
+                continue
+            # Only tickets the simulator raises: machine-raised (controller source set) on a simulated station.
+            if t.get("machineId") not in machine_ids or not t.get("controllerSource"):
+                continue
+            station = machine_ids[t["machineId"]]
+            self.api.call("POST", f"/api/v1/tickets/{t['id']}/auto-close",
+                          {"machineId": station, "controllerId": t.get("controllerSource"), "clearedReason": self.SWEEP_REASON})
+            closed += 1
+        self._open_tickets = {}                     # nothing left to adopt
+        return closed
+
     # ------------------------------------------------------------------ actions
     def handle(self, a: Action) -> None:
         if a.incident and a.incident in self.dropped:
             return
         d = a.data
+        if a.kind == "sweep":
+            closed = self._sweep([str(s) for s in d.get("stations", [])])
+            self.stats["swept"] = self.stats.get("swept", 0) + closed
+            return self._done(a)
         if a.kind == "restock":
             item = self._stock_item(str(d["consumable_class"]))
             if item:
