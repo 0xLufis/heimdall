@@ -10,14 +10,18 @@ import { resolveWorkstationCertificate } from './terminalCertAuth'
  * Authentication for shop-floor kiosk terminals (`/api/terminal/*`).
  *
  * A request is accepted when ONE of the following holds:
- *  1. It presents a workstation token listed in `HEIMDALL_TERMINAL_TOKENS` (comma-separated,
- *     min. 16 characters, compared in constant time) — the documented fallback.
+ *  1. It presents a workstation token listed in `HEIMDALL_TERMINAL_TOKENS` — the documented fallback.
+ *     Each entry binds a token (min. 16 characters, compared in constant time) to the workstation's
+ *     ClientPc and the stations it may open: `<token>@<clientPcId>:<stationKey>|<stationKey>`
+ *     (station GUIDs or custom identifiers). Entries without that binding are ignored (logged once):
+ *     an unbound token would open every station and its organisation's tickets.
  *  2. It carries a valid session (Better-Auth, or a development SSO simulation session; the same
  *     resolution `getAuthenticatedUser` uses).
  *  3. Production path: the workstation's computer certificate, forwarded by a TLS-terminating
  *     reverse proxy (`HEIMDALL_TRUST_CLIENT_CERT_HEADER=true` + `HEIMDALL_TRUSTED_PROXIES`),
  *     validated by the backend PKI and mapped to a ClientPc. Only the stations bound to that
- *     controller are allowed (`assertTerminalStationAccess`), others get 403.
+ *     controller are allowed (`assertTerminalStationAccess`), others get 403. Token kiosks are
+ *     station-bound the same way.
  *  4. Explicit dev mode (`HEIMDALL_ENABLE_DEV=true`) or Vitest: the documented demo tokens
  *     `kiosk-token-op10` / `test-token`.
  *  5. Dev / demo bypass: `HEIMDALL_ENABLE_DEV=true` and `NODE_ENV` is not `production` — no
@@ -29,11 +33,24 @@ export type TerminalAuthMethod = 'session' | 'workstation-token' | 'client-certi
 export interface TerminalAuthResult {
   method: TerminalAuthMethod
   principal: string
-  /** Client-certificate auth only: the workstation's ClientPc. */
+  /** Certificate and workstation-token auth: the workstation's ClientPc. */
   clientPcId?: string
-  /** Client-certificate auth only: station GUIDs / custom identifiers (lower case) this workstation may open. */
+  /** Certificate and workstation-token auth: station GUIDs / custom identifiers (lower case) this workstation may open. */
   allowedStations?: string[]
+  /** Certificate auth only: the verified certificate (PEM), re-validated by the backend on ticket creation. */
+  certificatePem?: string
 }
+
+/** One `HEIMDALL_TERMINAL_TOKENS` entry: a workstation token bound to its ClientPc and stations. */
+export interface TerminalTokenBinding {
+  token: string
+  clientPcId: string
+  /** Lower case. */
+  stations: string[]
+}
+
+/** Methods whose kiosk is a workstation bound to its stations (not a user, not dev). */
+export const STATION_BOUND_METHODS: ReadonlySet<TerminalAuthMethod> = new Set(['client-certificate', 'workstation-token'])
 
 const DEV_TOKENS = ['kiosk-token-op10', 'test-token']
 
@@ -43,18 +60,49 @@ function safeEqual(a: string, b: string): boolean {
   return ab.length === bb.length && timingSafeEqual(ab, bb)
 }
 
-export function configuredTerminalTokens(): string[] {
+const warnedEntries = new Set<string>()
+
+/**
+ * Parses one `<token>@<clientPcId>:<stationKey>|<stationKey>` entry; null (and a one-time warning
+ * naming only the token prefix) when the token is short or the ClientPc / stations are missing.
+ */
+export function parseTerminalTokenEntry(entry: string): TerminalTokenBinding | null {
+  const at = entry.indexOf('@')
+  const token = (at < 0 ? entry : entry.slice(0, at)).trim()
+  const binding = at < 0 ? '' : entry.slice(at + 1)
+  const colon = binding.indexOf(':')
+  const clientPcId = (colon < 0 ? binding : binding.slice(0, colon)).trim()
+  const stations = (colon < 0 ? '' : binding.slice(colon + 1)).split('|').map(s => s.trim().toLowerCase()).filter(Boolean)
+  if (token.length >= 16 && clientPcId && stations.length > 0) return { token, clientPcId, stations }
+
+  const key = token.slice(0, 4)
+  if (!warnedEntries.has(key)) {
+    warnedEntries.add(key)
+    console.warn(`[terminal-auth] ignoring HEIMDALL_TERMINAL_TOKENS entry ${key}…: expected <token, min. 16 chars>@<clientPcId>:<stationKey>|<stationKey>`)
+  }
+  return null
+}
+
+export function configuredTerminalTokens(): TerminalTokenBinding[] {
   return (process.env.HEIMDALL_TERMINAL_TOKENS || '')
     .split(',')
     .map(t => t.trim())
-    .filter(t => t.length >= 16)
+    .filter(Boolean)
+    .map(parseTerminalTokenEntry)
+    .filter((b): b is TerminalTokenBinding => b !== null)
 }
 
 export function matchTerminalToken(token: string | undefined | null): TerminalAuthResult | null {
   if (!token) return null
   const candidate = token.trim()
-  if (configuredTerminalTokens().some(t => safeEqual(t, candidate))) {
-    return { method: 'workstation-token', principal: `workstation:${candidate.slice(0, 4)}…` }
+  const binding = configuredTerminalTokens().find(b => safeEqual(b.token, candidate))
+  if (binding) {
+    return {
+      method: 'workstation-token',
+      principal: `workstation:${candidate.slice(0, 4)}…`,
+      clientPcId: binding.clientPcId,
+      allowedStations: binding.stations
+    }
   }
   if (isExplicitDevMode() && process.env.NODE_ENV !== 'production' && DEV_TOKENS.some(t => safeEqual(t, candidate))) {
     return { method: 'dev-token', principal: `dev:${candidate}` }
@@ -95,12 +143,12 @@ export async function requireTerminalAuth(event: H3Event, bodyToken?: string): P
 }
 
 /**
- * Station scoping for certificate-authenticated workstations: 403 unless one of `stationKeys`
- * (requested id, station GUID, custom identifier) is bound to the workstation's controller.
- * Other methods (session, workstation token, dev) are not station-scoped.
+ * Station scoping for workstation kiosks (certificate or workstation token): 403 unless one of
+ * `stationKeys` (requested id, station GUID, custom identifier) is bound to the workstation.
+ * Sessions (the backend applies the operator's tenant) and dev methods are not station-scoped.
  */
 export function assertTerminalStationAccess(auth: TerminalAuthResult, ...stationKeys: Array<string | null | undefined>) {
-  if (auth.method !== 'client-certificate') return
+  if (!STATION_BOUND_METHODS.has(auth.method)) return
   const allowed = new Set(auth.allowedStations || [])
   if (stationKeys.some(k => k && allowed.has(String(k).toLowerCase()))) return
   throw createError({

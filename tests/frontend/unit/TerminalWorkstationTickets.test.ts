@@ -1,0 +1,122 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+
+// POST /api/terminal/ticket: the backend is the only store of kiosk tickets.
+const state = vi.hoisted(() => ({ session: null as any }))
+vi.mock('~~/server/utils/auth', () => ({
+  auth: { api: { getSession: vi.fn(async () => state.session) } }
+}))
+vi.mock('~~/server/utils/db', () => ({ useDb: () => { throw new Error('no database in this test') } }))
+vi.mock('~~/server/utils/authProfiles', () => ({ ensureBetterAuthProfile: vi.fn() }))
+
+import handler from '~~/server/api/terminal/ticket.post'
+import { workstationTicketRequest } from '~~/server/utils/terminalTickets'
+import { listCachedTickets, resetTicketsStore, SYSTEM_TICKET_SCOPE } from '~~/server/utils/ticketsStore'
+
+const ORIGINAL_ENV = { ...process.env }
+const TOKEN = 'ws-op10-7f3e9c2a1b4d5e6f'
+const PC = '9c0f6a1e-1111-4a6b-8c7d-9e0f1a2b3c4d'
+const BACKEND_TICKET = {
+  id: '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d',
+  ticketNumber: 'TKT-20261113-0001',
+  title: '[ERR-MECH-02] Mechanical issue reported from terminal',
+  status: 'Open',
+  priority: 'High',
+  machineId: '10101010-1010-1010-1010-101010101010',
+  organizationId: 'org-plant-a',
+  originatorType: 'TerminalKiosk',
+  createdAt: '2026-11-13T08:00:00Z'
+}
+
+let calls: Array<{ url: string; opts: any }> = []
+let answer: (url: string) => any = () => BACKEND_TICKET
+
+function post(body: Record<string, unknown>, headers: Record<string, string> = {}) {
+  return handler({
+    method: 'POST',
+    context: {},
+    headers: new Headers(headers),
+    node: { req: { method: 'POST', url: '/api/terminal/ticket', headers }, res: {} },
+    path: '/api/terminal/ticket',
+    _requestBody: JSON.stringify(body)
+  } as any)
+}
+
+beforeEach(() => {
+  resetTicketsStore()
+  calls = []
+  answer = () => BACKEND_TICKET
+  state.session = null
+  delete process.env.HEIMDALL_ENABLE_DEV
+  delete process.env.HEIMDALL_TRUST_CLIENT_CERT_HEADER
+  process.env.NODE_ENV = 'development'
+  process.env.BACKEND_API_URL = 'http://backend.test'
+  process.env.HEIMDALL_BFF_SERVICE_KEY = 'svc-key-0123456789abcdef0123456789abcdef'
+  process.env.HEIMDALL_TERMINAL_TOKENS = `${TOKEN}@${PC}:STATION-OP10-01`
+  vi.stubGlobal('$fetch', vi.fn(async (url: string, opts: any) => {
+    calls.push({ url, opts })
+    const res = answer(url)
+    if (res instanceof Error) throw res
+    return res
+  }))
+})
+afterEach(() => {
+  process.env = { ...ORIGINAL_ENV }
+  vi.unstubAllGlobals()
+})
+
+describe('kiosk tickets from a workstation', () => {
+  it('creates a token kiosk\'s ticket in the backend with the service key and its bound ClientPc, once', async () => {
+    const res: any = await post({ stationId: 'STATION-OP10-01', token: TOKEN, errorCode: 'ERR-MECH-02', category: 'Mechanical', isLineStop: false })
+
+    expect(calls).toHaveLength(1)
+    expect(calls[0]!.url).toBe('http://backend.test/api/v1/terminal/tickets')
+    expect(calls[0]!.opts.headers).toEqual({ 'X-Heimdall-Service-Key': 'svc-key-0123456789abcdef0123456789abcdef' })
+    expect(calls[0]!.opts.body).toMatchObject({ clientPcId: PC, stationId: 'STATION-OP10-01', errorCode: 'ERR-MECH-02', isLineStop: false })
+    expect(calls[0]!.opts.body.certificatePem).toBeUndefined()
+    expect(res).toMatchObject({ success: true, ticketId: BACKEND_TICKET.id, ticketNumber: BACKEND_TICKET.ticketNumber })
+
+    // One ticket, the backend's, cached in its organisation for the kiosk list (no BFF-local duplicate).
+    const cached = listCachedTickets(SYSTEM_TICKET_SCOPE)
+    expect(cached.map(t => t.id)).toEqual([BACKEND_TICKET.id])
+    expect(cached[0]!.organizationId).toBe('org-plant-a')
+  })
+
+  it('refuses a station the token is not bound to before calling the backend', async () => {
+    await expect(post({ stationId: 'STATION-OP20-01', token: TOKEN })).rejects.toMatchObject({ statusCode: 403 })
+    expect(calls).toHaveLength(0)
+  })
+
+  it('passes a backend refusal through and keeps nothing locally', async () => {
+    answer = () => Object.assign(new Error('forbidden'), { response: { status: 403 }, data: { message: 'The station is not bound to this workstation.' } })
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await expect(post({ stationId: 'STATION-OP10-01', token: TOKEN })).rejects.toMatchObject({ statusCode: 403 })
+    expect(listCachedTickets(SYSTEM_TICKET_SCOPE)).toHaveLength(0)
+  })
+
+  it('answers 502 when the backend is unreachable instead of filing a local ticket', async () => {
+    answer = () => new Error('ECONNREFUSED')
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await expect(post({ stationId: 'STATION-OP10-01', token: TOKEN })).rejects.toMatchObject({ statusCode: 502 })
+    expect(listCachedTickets(SYSTEM_TICKET_SCOPE)).toHaveLength(0)
+  })
+
+  it('identifies a certificate kiosk by its certificate, a token kiosk by its ClientPc', () => {
+    const fields = { stationId: 'OP10', isLineStop: true }
+    expect(workstationTicketRequest({ certificatePem: 'PEM', clientPcId: PC }, fields)).toEqual({ certificatePem: 'PEM', ...fields })
+    expect(workstationTicketRequest({ clientPcId: PC }, fields)).toEqual({ clientPcId: PC, ...fields })
+  })
+})
+
+describe('kiosk tickets from an operator session', () => {
+  it('creates the ticket as the operator, without the service key, once', async () => {
+    state.session = { user: { id: 'op-1', name: 'Olga Operator', role: 'operator' }, session: { token: 'sess-token', activeOrganizationId: 'org-plant-a' } }
+    const res: any = await post({ stationId: 'STATION-OP10-01', errorCode: 'ERR-MECH-02' }, { cookie: 'better-auth.session_token=sess-token.sig' })
+
+    const writes = calls.filter(c => c.opts?.method === 'POST')
+    expect(writes.map(c => c.url)).toEqual(['http://backend.test/api/v1/tickets'])
+    expect(writes[0]!.opts.headers).toEqual({ Authorization: 'Bearer sess-token', 'X-Organization-Id': 'org-plant-a' })
+    expect(writes[0]!.opts.body).toMatchObject({ alarmCode: 'ERR-MECH-02', tags: expect.stringContaining('TerminalKiosk') })
+    expect(res.ticketId).toBe(BACKEND_TICKET.id)
+    expect(listCachedTickets(SYSTEM_TICKET_SCOPE)).toHaveLength(1)
+  })
+})

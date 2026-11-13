@@ -61,7 +61,7 @@ describe('terminal machine route: backend headers', () => {
   })
 
   it('sends no client headers for a workstation-token kiosk', async () => {
-    process.env.HEIMDALL_TERMINAL_TOKENS = 'workstation-token-0123456789'
+    process.env.HEIMDALL_TERMINAL_TOKENS = 'workstation-token-0123456789@pc-1:unknown-station|ST-1|a%2F..%2Fadmin'
     await handler(event('unknown-station', {
       authorization: 'Bearer workstation-token-0123456789',
       'x-organization-id': 'org-attacker'
@@ -70,7 +70,7 @@ describe('terminal machine route: backend headers', () => {
   })
 
   it('encodes the station id in the backend path', async () => {
-    process.env.HEIMDALL_TERMINAL_TOKENS = 'workstation-token-0123456789'
+    process.env.HEIMDALL_TERMINAL_TOKENS = 'workstation-token-0123456789@pc-1:unknown-station|ST-1|a%2F..%2Fadmin'
     await handler(event('a%2F..%2Fadmin', { 'x-terminal-token': 'workstation-token-0123456789' }))
     expect(fetchCalls[0].url).not.toContain('/admin')
   })

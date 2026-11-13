@@ -86,6 +86,17 @@ export async function backendAuthHeaders(event: H3Event): Promise<Record<string,
 }
 
 /**
+ * The BFF's machine-to-machine credential (`HEIMDALL_BFF_SERVICE_KEY`, header
+ * `X-Heimdall-Service-Key`) for backend endpoints that serve callers without a user session (kiosk
+ * workstation identity and workstation tickets). Empty when unset: the backend then lets the call
+ * through only in Development / Test and answers 503 elsewhere. Never sent on user-session calls.
+ */
+export function bffServiceKeyHeaders(): Record<string, string> {
+  const key = process.env.HEIMDALL_BFF_SERVICE_KEY?.trim()
+  return key ? { 'X-Heimdall-Service-Key': key } : {}
+}
+
+/**
  * Proxies the current request to `${BACKEND_API_URL}/api/${prefix}/${subPath}` preserving the
  * original query string (including repeated keys).
  */

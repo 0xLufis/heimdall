@@ -7,6 +7,7 @@ vi.mock('~~/server/utils/authHelper', () => ({
 }))
 import {
   matchTerminalToken,
+  parseTerminalTokenEntry,
   requireTerminalAuth,
   assertTerminalStationAccess
 } from '~~/server/utils/terminalAuth'
@@ -89,12 +90,26 @@ describe('terminal workstation authentication', () => {
     expect(matchTerminalToken('kiosk-token-op10')?.method).toBe('dev-token')
   })
 
-  it('accepts configured workstation tokens (min 16 chars)', () => {
+  it('accepts configured workstation tokens (min 16 chars) bound to a workstation and its stations', () => {
     prodLike()
-    process.env.HEIMDALL_TERMINAL_TOKENS = 'short, ws-op10-7f3e9c2a1b4d5e6f '
-    expect(matchTerminalToken('ws-op10-7f3e9c2a1b4d5e6f')?.method).toBe('workstation-token')
+    process.env.HEIMDALL_TERMINAL_TOKENS = 'short@pc-1:OP10, ws-op10-7f3e9c2a1b4d5e6f@pc-op10:STATION-OP10-01|GUID-OP10 '
+    expect(matchTerminalToken('ws-op10-7f3e9c2a1b4d5e6f')).toMatchObject({
+      method: 'workstation-token', clientPcId: 'pc-op10', allowedStations: ['station-op10-01', 'guid-op10']
+    })
     expect(matchTerminalToken('short')).toBeNull()
     expect(matchTerminalToken('ws-op10-7f3e9c2a1b4d5e6X')).toBeNull()
+  })
+
+  it('ignores unbound token entries (they used to open every station)', () => {
+    prodLike()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    for (const entry of ['unbound-token-0123456789', 'nostations-0123456789@pc-1', 'nostations-0123456789@pc-1:', 'noclient-01234567890@:OP10']) {
+      process.env.HEIMDALL_TERMINAL_TOKENS = entry
+      expect(parseTerminalTokenEntry(entry)).toBeNull()
+      expect(matchTerminalToken(entry.split('@')[0])).toBeNull()
+    }
+    // The warning names only the token prefix, never the secret.
+    expect(warn.mock.calls.flat().join(' ')).not.toContain('unbound-token-0123456789')
   })
 })
 
@@ -205,8 +220,27 @@ describe('terminal production path: workstation certificate from the trusted rev
     await expect(requireTerminalAuth(kioskEvent(certHeader()))).rejects.toMatchObject({ statusCode: 401, statusMessage: expect.stringContaining('Revoked') })
   })
 
-  it('does not station-scope sessions or workstation tokens', () => {
+  it('keeps the verified certificate for the backend to re-validate on ticket creation', async () => {
+    trustProxy()
+    backendAnswers({ valid: true, status: 'Valid', clientPcId: 'pc-1', stationKeys: ['LINE-03-OP010'] })
+    const auth = await requireTerminalAuth(kioskEvent(certHeader()))
+    expect(auth.certificatePem).toContain('-----BEGIN CERTIFICATE-----')
+  })
+
+  it('sends the BFF service key on the workstation-identity call when configured', async () => {
+    trustProxy()
+    process.env.HEIMDALL_BFF_SERVICE_KEY = 'svc-key-0123456789abcdef0123456789abcdef'
+    const fetchMock = backendAnswers({ valid: true, status: 'Valid', clientPcId: 'pc-1', stationKeys: [] })
+    await requireTerminalAuth(kioskEvent(certHeader()))
+    expect(fetchMock).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
+      headers: { 'X-Heimdall-Service-Key': 'svc-key-0123456789abcdef0123456789abcdef' }
+    }))
+  })
+
+  it('station-scopes workstation tokens like certificates, but not sessions', () => {
     expect(() => assertTerminalStationAccess({ method: 'session', principal: 'user:u1' }, 'ANY')).not.toThrow()
-    expect(() => assertTerminalStationAccess({ method: 'workstation-token', principal: 'workstation:ws-o…' }, 'ANY')).not.toThrow()
+    const token = { method: 'workstation-token' as const, principal: 'workstation:ws-o…', clientPcId: 'pc-1', allowedStations: ['station-op10-01'] }
+    expect(() => assertTerminalStationAccess(token, 'STATION-OP10-01')).not.toThrow()
+    expect(() => assertTerminalStationAccess(token, 'ANY')).toThrow(expect.objectContaining({ statusCode: 403 }))
   })
 })

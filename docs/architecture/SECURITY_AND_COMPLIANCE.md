@@ -364,6 +364,14 @@ fallback), a signed-in session (Better-Auth or the dev SSO simulation), the work
 in dev / demo (`HEIMDALL_ENABLE_DEV=true`, never with `NODE_ENV=production`, logged at startup) no
 authentication at all.
 
+Workstation kiosks are station-bound whichever way they authenticate. A certificate kiosk may open only
+the stations the backend lists for its controller; a token kiosk only the stations its token entry
+names. Each `HEIMDALL_TERMINAL_TOKENS` entry (comma-separated) is
+`<token>@<clientPcId>:<stationKey>|<stationKey>` — token at least 16 characters, the workstation's
+ClientPc GUID, station GUIDs or custom identifiers. Entries without that binding are ignored (warned
+once): an unbound token used to open every station and read that organisation's tickets. Other stations
+answer 403. Operator sessions are scoped by the backend's tenant rules instead.
+
 ```mermaid
 sequenceDiagram
   participant K as Kiosk (computer cert)
@@ -387,7 +395,11 @@ without a key: open). `workstation-identity` used to be anonymous and told any h
 which stations it is bound to. `terminal/tickets` re-validates a forwarded certificate against the trust
 store; for token-authenticated kiosks the BFF passes the client PC it verified. Tickets are created by the
 backend (priority Low-Critical, SLA due date, organization of the station, `originatorType`
-`TerminalKiosk`, creator `terminal:{hostname}`), so kiosk tickets are no longer BFF-local.
+`TerminalKiosk`, creator `terminal:{hostname}`), so kiosk tickets are no longer BFF-local. The BFF sends
+the service key only on these two calls (`bffServiceKeyHeaders()`), passes backend refusals through
+(403 unbound station, 401 invalid certificate) and answers 502 when the backend is unreachable instead
+of keeping a local copy. An operator-session kiosk creates the ticket as the operator
+(`POST /api/v1/tickets`); only the dev token / dev bypass still files a BFF-local demo ticket.
 
 The proxy must verify the client certificate against the same CAs and overwrite the header
 (nginx: `proxy_set_header X-Client-Cert $ssl_client_escaped_cert;`). The header name is configurable

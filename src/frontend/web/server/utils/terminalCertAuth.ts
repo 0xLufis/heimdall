@@ -2,7 +2,7 @@ import type { H3Event } from 'h3'
 import { createError, getHeader } from 'h3'
 import { X509Certificate } from 'node:crypto'
 import { isIP } from 'node:net'
-import { backendBaseUrl } from './backendProxy'
+import { backendBaseUrl, bffServiceKeyHeaders } from './backendProxy'
 
 /**
  * Kiosk terminal production path: a TLS-terminating reverse proxy verifies the workstation's client
@@ -21,6 +21,8 @@ export interface WorkstationCertificateAuth {
   clientPcId: string
   /** Station GUIDs and custom identifiers bound to the workstation's controller, lower case. */
   allowedStations: string[]
+  /** The verified certificate, canonical PEM (the backend re-validates it on ticket creation). */
+  certificatePem: string
 }
 
 interface WorkstationIdentityResponse {
@@ -101,6 +103,7 @@ async function resolveIdentity(pem: string, fingerprint: string): Promise<Workst
   const fetcher = (globalThis as any).$fetch
   const value: WorkstationIdentityResponse = await fetcher(`${backendBaseUrl()}/api/v1/pki/workstation-identity`, {
     method: 'POST',
+    headers: bffServiceKeyHeaders(),
     body: { certificatePem: pem },
     timeout: 8000
   })
@@ -156,6 +159,7 @@ export async function resolveWorkstationCertificate(event: H3Event): Promise<Wor
     method: 'client-certificate',
     principal: `clientpc:${identity.clientPcId}`,
     clientPcId: identity.clientPcId,
-    allowedStations: (identity.stationKeys || []).map(k => k.toLowerCase())
+    allowedStations: (identity.stationKeys || []).map(k => k.toLowerCase()),
+    certificatePem: parsed.pem
   }
 }

@@ -81,7 +81,7 @@ export interface MaintenanceTicket {
   priority: 'Low' | 'Medium' | 'High' | 'Critical'
   category?: 'Prevention' | 'Error' | 'Improvement' | 'ETC' | string
   issueType?: 'Transient' | 'Maintenance' | 'Improvement' | 'Other'
-  originatorType?: 'MachineAutomatic' | 'ScheduledMaintenance' | 'ManualUser'
+  originatorType?: 'MachineAutomatic' | 'ScheduledMaintenance' | 'ManualUser' | 'TerminalKiosk'
   isLineStop?: boolean
   lineStopDurationMinutes?: number
   responsibleDepartment?: string
