@@ -27,7 +27,8 @@ public record PendingCloudSyncRecord(
     string? SyncedByUserEmail = null,
     DateTimeOffset? SyncedAt = null,
     string? CloudCommitHash = null,
-    string? ErrorMessage = null
+    string? ErrorMessage = null,
+    string? OrganizationId = null
 );
 
 public record LocalPlcTrackingResult(

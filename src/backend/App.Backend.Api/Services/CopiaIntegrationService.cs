@@ -29,6 +29,13 @@ public class CopiaIntegrationService : ICopiaIntegrationService
     private static readonly ConcurrentDictionary<string, DateTimeOffset> _lastPlcEventTimes = new();
     private static readonly ConcurrentDictionary<string, PendingCloudSyncRecord> _pendingSyncs =
         new();
+    private static readonly Lock _pendingSyncsLock = new();
+
+    /// <summary>Pending / completed sync records kept per organisation (the oldest goes first).</summary>
+    public const int MaxPendingSyncsPerOrganization = 200;
+
+    /// <summary>Pending / completed sync records kept in the process in total.</summary>
+    public const int MaxPendingSyncsTotal = 2000;
 
     private readonly Microsoft.AspNetCore.Http.IHttpContextAccessor? _httpContextAccessor;
 
@@ -142,7 +149,8 @@ public class CopiaIntegrationService : ICopiaIntegrationService
             Status: CloudSyncStatus.PendingUserAuthorization
         );
 
-        _pendingSyncs[syncId] = record;
+        record = record with { OrganizationId = await OwnerOfDeviceAsync(deviceId, cancellationToken) };
+        StorePendingSync(record);
 
         // Record audit trail in database
         try
@@ -186,20 +194,80 @@ public class CopiaIntegrationService : ICopiaIntegrationService
     }
 
     /// <summary>
-    /// Returns all currently registered pending cloud sync events awaiting user-specific API key authorization.
+    /// Returns the pending cloud sync events of the caller's organisation (platform administrators: all)
+    /// awaiting user-specific API key authorization.
     /// </summary>
     public IReadOnlyList<PendingCloudSyncRecord> GetPendingCloudSyncs()
     {
-        return _pendingSyncs.Values.OrderByDescending(s => s.CreatedAt).ToList();
+        return _pendingSyncs.Values.Where(VisibleToCaller).OrderByDescending(s => s.CreatedAt).ToList();
     }
 
     /// <summary>
-    /// Retrieves a specific pending cloud sync event by its ID.
+    /// Retrieves a specific pending cloud sync event by its ID (null when it belongs to another organisation).
     /// </summary>
     public PendingCloudSyncRecord? GetPendingCloudSyncById(string syncId)
     {
-        _pendingSyncs.TryGetValue(syncId, out var record);
-        return record;
+        return _pendingSyncs.TryGetValue(syncId, out var record) && VisibleToCaller(record) ? record : null;
+    }
+
+    /// <summary>The calling request's tenant scope (null: platform administrator or no request).</summary>
+    private string? CallerScope => App.Backend.Api.Security.TenantScopeMiddleware.RequestScope(_httpContextAccessor?.HttpContext);
+
+    /// <summary>
+    /// A tenant sees only its organisation's records; records without an organisation (device of no
+    /// organisation, created by a platform administrator) only platform administrators.
+    /// </summary>
+    private bool VisibleToCaller(PendingCloudSyncRecord record)
+    {
+        var scope = CallerScope;
+        return scope == null || (record.OrganizationId != null && record.OrganizationId == scope);
+    }
+
+    /// <summary>
+    /// The organisation a new sync record belongs to: the tenant caller's, else (platform administrator)
+    /// the organisation of the machine the device id names, else none.
+    /// </summary>
+    private async Task<string?> OwnerOfDeviceAsync(string deviceId, CancellationToken cancellationToken)
+    {
+        var scope = CallerScope;
+        if (scope != null) return scope == App.Backend.Api.Security.TenantScopeMiddleware.NoOrganizationSentinel ? null : scope;
+        try
+        {
+            await using var db = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+            return await db.Machines.AsNoTracking()
+                .Where(m => m.CustomIdentifier == deviceId || m.Name == deviceId)
+                .Select(m => m.OrganizationId)
+                .FirstOrDefaultAsync(cancellationToken);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or DbUpdateException)
+        {
+            _logger.LogWarning(ex, "Copia: could not resolve the organisation of device '{DeviceId}'", deviceId);
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Stores a sync record within the bounds: at most <see cref="MaxPendingSyncsPerOrganization"/> per
+    /// organisation and <see cref="MaxPendingSyncsTotal"/> in total; the oldest records are dropped first.
+    /// </summary>
+    private static void StorePendingSync(PendingCloudSyncRecord record)
+    {
+        lock (_pendingSyncsLock)
+        {
+            _pendingSyncs[record.SyncId] = record;
+            var sameOwner = _pendingSyncs.Values.Where(r => r.OrganizationId == record.OrganizationId).OrderBy(r => r.CreatedAt).ToList();
+            foreach (var old in sameOwner.Take(Math.Max(0, sameOwner.Count - MaxPendingSyncsPerOrganization)))
+            {
+                _pendingSyncs.TryRemove(old.SyncId, out _);
+            }
+            if (_pendingSyncs.Count > MaxPendingSyncsTotal)
+            {
+                foreach (var old in _pendingSyncs.Values.OrderBy(r => r.CreatedAt).Take(_pendingSyncs.Count - MaxPendingSyncsTotal).ToList())
+                {
+                    _pendingSyncs.TryRemove(old.SyncId, out _);
+                }
+            }
+        }
     }
 
     /// <summary>
@@ -243,7 +311,7 @@ public class CopiaIntegrationService : ICopiaIntegrationService
             );
         }
 
-        if (!_pendingSyncs.TryGetValue(syncId, out var pendingRecord))
+        if (!_pendingSyncs.TryGetValue(syncId, out var pendingRecord) || !VisibleToCaller(pendingRecord))
         {
             throw new KeyNotFoundException($"Pending cloud sync event '{syncId}' was not found.");
         }
@@ -351,7 +419,7 @@ public class CopiaIntegrationService : ICopiaIntegrationService
             SyncedAt = syncedAt,
             CloudCommitHash = cloudCommitHash,
         };
-        _pendingSyncs[syncId] = completedRecord;
+        if (_pendingSyncs.ContainsKey(syncId)) _pendingSyncs[syncId] = completedRecord;
 
         return new CopiaCloudSyncResult(
             Success: true,
@@ -508,7 +576,7 @@ public class CopiaIntegrationService : ICopiaIntegrationService
             Status: CloudSyncStatus.PendingUserAuthorization
         );
 
-        _pendingSyncs[syncId] = record;
+        StorePendingSync(record with { OrganizationId = await OwnerOfDeviceAsync(deviceId, cancellationToken) });
 
         _logger.LogInformation(
             "TwinCAT PLC Ingestion: Extracted {ExtractedCount} files (filtered {IgnoredCount} volatiles) for device '{DeviceId}' on branch '{Branch}'. Created pending sync '{SyncId}' (Commit: {Commit})",
@@ -519,8 +587,6 @@ public class CopiaIntegrationService : ICopiaIntegrationService
             syncId,
             localCommitHash
         );
-
-        await Task.CompletedTask;
 
         return new TwinCatExtractionResult(
             Success: true,
