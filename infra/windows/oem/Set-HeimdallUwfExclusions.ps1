@@ -61,7 +61,11 @@ if (-not $SkipDpapiKeys) {
     $directories.Add((Join-Path $env:SystemRoot 'System32\Microsoft\Protect\S-1-5-18'))
 }
 
-$existing = (& $uwfmgr file get-exclusions 2>$null) -join "`n"
+# uwfmgr writes UTF-16; read through the console code page every character is followed by a NUL. Strip them,
+# otherwise no existing exclusion is ever recognised.
+function Get-UwfOutput([string[]]$Arguments) { ((& $uwfmgr @Arguments 2>$null) -join "`n") -replace "`0", '' }
+
+$existing = Get-UwfOutput @('file', 'get-exclusions')
 $failures = 0
 foreach ($dir in $directories) {
     if (-not (Test-Path $dir)) {
@@ -80,7 +84,7 @@ foreach ($dir in $directories) {
 $computer = Get-CimInstance -ClassName Win32_ComputerSystem -ErrorAction SilentlyContinue
 if ($computer -and $computer.PartOfDomain) {
     $secret = 'HKLM\SECURITY\Policy\Secrets\$MACHINE.ACC'
-    $existingRegistry = (& $uwfmgr registry get-exclusions 2>$null) -join "`n"
+    $existingRegistry = Get-UwfOutput @('registry', 'get-exclusions')
     if ($existingRegistry -and $existingRegistry.IndexOf($secret, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
         Write-Host "  = $secret (already excluded)"
     }
