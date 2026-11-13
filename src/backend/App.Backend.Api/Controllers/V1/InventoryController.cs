@@ -3,6 +3,7 @@ using App.Backend.Api.Services;
 using App.Contracts.Caching;
 using App.Contracts.Inventory;
 using App.Infrastructure.Repositories;
+using App.Infrastructure.Services;
 using App.Shared.Data;
 using App.Shared.Entities;
 using Microsoft.AspNetCore.Authorization;
@@ -23,17 +24,25 @@ public class InventoryController : ControllerBase
     private readonly IAssetRepository _assetRepository;
     private readonly IControllerRepository _controllerRepository;
     private readonly ICacheService _cache;
+    private readonly IInventoryStockService? _stock;
 
     public InventoryController(
         IAssetRepository assetRepository,
         IControllerRepository controllerRepository,
         ICacheService cache,
-        IDbContextFactory<AppDbContext>? dbContextFactory = null)
+        IDbContextFactory<AppDbContext>? dbContextFactory = null,
+        IInventoryStockService? stock = null)
     {
         _assetRepository = assetRepository;
         _controllerRepository = controllerRepository;
         _cache = cache;
+        _stock = stock;
     }
+
+    private string CallerName =>
+        User?.FindFirst(System.Security.Claims.ClaimTypes.Name)?.Value
+        ?? User?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+        ?? "unknown";
 
 
     /// <summary>
@@ -197,6 +206,10 @@ public class InventoryController : ControllerBase
         if (item == null) return BadRequest("Invalid payload.");
 
         item.Id = Guid.NewGuid();
+        item.CreatedAt = item.UpdatedAt = DateTimeOffset.UtcNow;
+        var condition = InventoryConditions.Normalize(item.Condition);
+        if (condition == null) return BadRequest($"condition must be one of {string.Join(", ", InventoryConditions.All)}.");
+        item.Condition = condition;
         var created = await _assetRepository.CreateAsync(item);
         
         await _cache.InvalidateNamespaceAsync(CacheKeyFactory.Inventory.Namespace);
@@ -228,9 +241,47 @@ public class InventoryController : ControllerBase
         {
             existing.DisplayName = dispProp.GetString();
         }
+        var previousQuantity = existing.StockQuantity ?? 0;
+        bool quantityChanged = false;
         if ((rawItem.TryGetProperty("quantity", out var qtyProp) || rawItem.TryGetProperty("stockQuantity", out qtyProp)) && qtyProp.TryGetInt32(out var qty))
         {
+            if (qty < 0) return BadRequest("stockQuantity cannot be negative.");
+            quantityChanged = existing.StockQuantity != qty;
             existing.StockQuantity = qty;
+        }
+        if ((rawItem.TryGetProperty("minStockThreshold", out var minProp) || rawItem.TryGetProperty("minQuantity", out minProp)))
+        {
+            if (minProp.ValueKind == JsonValueKind.Null) existing.MinStockThreshold = null;
+            else if (minProp.TryGetInt32(out var min) && min >= 0) existing.MinStockThreshold = min;
+            else return BadRequest("minStockThreshold must be a non-negative integer or null.");
+        }
+        if (rawItem.TryGetProperty("manufacturerId", out var manufacturerIdProp) || rawItem.TryGetProperty("manufacturer", out manufacturerIdProp))
+        {
+            // An id, a name (created when unknown, like on intake) or null to clear.
+            var manufacturer = manufacturerIdProp.ValueKind switch
+            {
+                JsonValueKind.Null => null,
+                JsonValueKind.String => manufacturerIdProp.GetString(),
+                JsonValueKind.Object when manufacturerIdProp.TryGetProperty("id", out var mid) && mid.ValueKind == JsonValueKind.String => mid.GetString(),
+                JsonValueKind.Object when manufacturerIdProp.TryGetProperty("name", out var mname) && mname.ValueKind == JsonValueKind.String => mname.GetString(),
+                _ => null
+            };
+            existing.ManufacturerId = string.IsNullOrWhiteSpace(manufacturer) ? null : (await _assetRepository.GetOrCreateManufacturerAsync(manufacturer.Trim())).Id;
+        }
+        if (rawItem.TryGetProperty("supplierId", out var supplierProp) && (supplierProp.ValueKind is JsonValueKind.String or JsonValueKind.Null))
+        {
+            var supplier = supplierProp.GetString();
+            existing.SupplierId = string.IsNullOrWhiteSpace(supplier) ? null : (await _assetRepository.GetOrCreateSupplierAsync(supplier.Trim())).Id;
+        }
+        if (rawItem.TryGetProperty("condition", out var conditionProp))
+        {
+            var condition = InventoryConditions.Normalize(conditionProp.GetString());
+            if (condition == null) return BadRequest($"condition must be one of {string.Join(", ", InventoryConditions.All)}.");
+            existing.Condition = condition;
+        }
+        if (rawItem.TryGetProperty("costInHUF", out var costProp))
+        {
+            existing.CostInHUF = costProp.ValueKind == JsonValueKind.Null ? null : costProp.TryGetDecimal(out var cost) && cost >= 0 ? cost : existing.CostInHUF;
         }
         if (rawItem.TryGetProperty("storageLocation", out var locProp))
         {
@@ -245,10 +296,87 @@ public class InventoryController : ControllerBase
             existing.Technology = techProp.GetString();
         }
 
+        existing.UpdatedAt = DateTimeOffset.UtcNow;
+        if (quantityChanged && _stock != null)
+        {
+            // An absolute correction: recorded in the usage ledger, saved together with the item.
+            _stock.RecordAdjustment(existing, previousQuantity, new InventoryUsageContext(CallerName, Notes: "Stock corrected via PUT"));
+        }
         await _assetRepository.UpdateAsync(existing);
         await _cache.InvalidateNamespaceAsync(CacheKeyFactory.Inventory.Namespace);
 
         return Ok(existing);
+    }
+
+    // ------------------------------------------------------------------ stock movements & ledger
+
+    /// <summary>
+    /// Takes stock out of a bulk item atomically (409 when there is not enough), or uses a serialized
+    /// part (it becomes Used; installed in <c>machineId</c> when given, else consumed). Booked in the usage ledger.
+    /// </summary>
+    [HttpPost("{id}/use")]
+    [Authorize(Policy = App.Contracts.Security.AuthorizationPolicies.ComponentManagement)]
+    public Task<ActionResult<InventoryMovementResultDto>> Use(Guid id, [FromBody] InventoryMovementRequestDto request, CancellationToken cancellationToken) =>
+        MoveAsync(stock => stock.ConsumeAsync(id, request.Quantity, request.ToContext(CallerName), cancellationToken), request, cancellationToken);
+
+    /// <summary>Puts stock back into a bulk item.</summary>
+    [HttpPost("{id}/restock")]
+    [Authorize(Policy = App.Contracts.Security.AuthorizationPolicies.ComponentManagement)]
+    public Task<ActionResult<InventoryMovementResultDto>> Restock(Guid id, [FromBody] InventoryMovementRequestDto request, CancellationToken cancellationToken) =>
+        MoveAsync(stock => stock.RestockAsync(id, request.Quantity, request.ToContext(CallerName), cancellationToken), request, cancellationToken);
+
+    /// <summary>Splits one unit off a bulk item into a new serialized part with <c>serialNumber</c>.</summary>
+    [HttpPost("{id}/serialize")]
+    [Authorize(Policy = App.Contracts.Security.AuthorizationPolicies.ComponentManagement)]
+    public Task<ActionResult<InventoryMovementResultDto>> Serialize(Guid id, [FromBody] InventoryMovementRequestDto request, CancellationToken cancellationToken) =>
+        MoveAsync(stock => stock.SerializeAsync(id, request.SerialNumber ?? string.Empty, request.ToContext(CallerName), cancellationToken), request, cancellationToken);
+
+    /// <summary>Changes the lifecycle condition (Scrap / Obsolete also decommission unless a status is given).</summary>
+    [HttpPost("{id}/lifecycle")]
+    [Authorize(Policy = App.Contracts.Security.AuthorizationPolicies.ComponentManagement)]
+    public Task<ActionResult<InventoryMovementResultDto>> ChangeLifecycle(Guid id, [FromBody] InventoryMovementRequestDto request, CancellationToken cancellationToken) =>
+        MoveAsync(stock => stock.ChangeLifecycleAsync(id, request.Condition ?? string.Empty, request.EquipmentStatus, request.ToContext(CallerName), cancellationToken), request, cancellationToken);
+
+    /// <summary>Usage ledger of one item, newest first.</summary>
+    [HttpGet("{id}/usage")]
+    public async Task<ActionResult<List<InventoryUsageRecord>>> GetItemUsage(Guid id, [FromQuery] int limit = 100, CancellationToken cancellationToken = default)
+    {
+        if (_stock == null) return StatusCode(StatusCodes.Status503ServiceUnavailable);
+        if (await _assetRepository.GetByIdAsync(id) == null) return NotFound();
+        return Ok(await _stock.GetLedgerAsync(id, null, null, limit, cancellationToken));
+    }
+
+    /// <summary>Usage ledger of every visible item in [from, to), newest first.</summary>
+    [HttpGet("usage")]
+    public async Task<ActionResult<List<InventoryUsageRecord>>> GetUsage(
+        [FromQuery] DateTimeOffset? from, [FromQuery] DateTimeOffset? to, [FromQuery] int limit = 200, CancellationToken cancellationToken = default)
+    {
+        if (_stock == null) return StatusCode(StatusCodes.Status503ServiceUnavailable);
+        return Ok(await _stock.GetLedgerAsync(null, from, to, limit, cancellationToken));
+    }
+
+    private async Task<ActionResult<InventoryMovementResultDto>> MoveAsync(
+        Func<IInventoryStockService, Task<StockOperationResult>> operation, InventoryMovementRequestDto request, CancellationToken cancellationToken)
+    {
+        if (_stock == null) return StatusCode(StatusCodes.Status503ServiceUnavailable);
+        if (request.MachineId is { } machineId && await _assetRepository.GetByIdAsync(machineId) is not Machine)
+        {
+            return BadRequest(new App.Shared.Errors.ApiError(App.Shared.Errors.ErrorCode.MachineNotFound, $"Machine {machineId} was not found."));
+        }
+
+        var result = await operation(_stock);
+        switch (result.Status)
+        {
+            case StockOperationStatus.NotFound:
+                return NotFound(new App.Shared.Errors.ApiError(App.Shared.Errors.ErrorCode.EntityNotFound, result.Message));
+            case StockOperationStatus.InvalidRequest:
+                return BadRequest(new App.Shared.Errors.ApiError(App.Shared.Errors.ErrorCode.InvalidInput, result.Message));
+            case StockOperationStatus.InsufficientStock:
+                return Conflict(new App.Shared.Errors.ApiError(App.Shared.Errors.ErrorCode.InvalidInput, result.Message));
+        }
+
+        await _cache.InvalidateNamespaceAsync(CacheKeyFactory.Inventory.Namespace);
+        return Ok(new InventoryMovementResultDto { Item = result.Item!, Record = result.Record!, SerializedItem = result.SerializedItem });
     }
 
     [HttpDelete("{id}")]

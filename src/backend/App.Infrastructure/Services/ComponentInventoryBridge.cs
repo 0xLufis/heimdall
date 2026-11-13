@@ -15,10 +15,12 @@ using App.Shared.Entities;
 public class ComponentInventoryBridge : IComponentInventoryBridge
 {
     private readonly AppDbContext _context;
+    private readonly IInventoryStockService _stock;
 
-    public ComponentInventoryBridge(AppDbContext context)
+    public ComponentInventoryBridge(AppDbContext context, IInventoryStockService? stock = null)
     {
         _context = context;
+        _stock = stock ?? new InventoryStockService(context);
     }
 
     public async Task<ComponentPartAssignmentResult> AssignPartAsync(AssignPartToComponentRequestDto request, CancellationToken cancellationToken = default)
@@ -43,10 +45,22 @@ public class ComponentInventoryBridge : IComponentInventoryBridge
             };
         }
 
-        // Adjust inventory shelf stock
+        // Take the part off the shelf atomically (booked in the usage ledger); refused when none is left.
         if (part.IsStockItem)
         {
-            part.StockQuantity = Math.Max(0, (part.StockQuantity ?? 1) - 1);
+            var taken = await _stock.ConsumeAsync(part.Id, 1, new InventoryUsageContext(
+                request.SwappedByUserName ?? request.SwappedByUserId ?? "system",
+                TicketId: request.AssociatedTicketId,
+                MachineId: request.MachineId,
+                Notes: request.Reason.ToString()), cancellationToken);
+            if (!taken.Succeeded)
+            {
+                return new ComponentPartAssignmentResult
+                {
+                    Success = false,
+                    Message = taken.Message ?? "The part is out of stock."
+                };
+            }
             if (part.StockQuantity == 0)
             {
                 part.EquipmentStatus = "Installed";

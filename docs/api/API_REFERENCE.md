@@ -407,6 +407,11 @@ Creates a new physical or logical equipment component.
 }
 ```
 
+#### Stock movements and usage ledger
+* `POST /api/v1/inventory/{id}/use`, `/restock`, `/serialize`, `/lifecycle` (`ComponentManagement`): atomic stock movements booked in the usage ledger (details and body: `architecture/PARTS_INVENTORY_AND_PROVISIONING_ARCHITECTURE.md` section 4a). `409` when the stock is short.
+* `GET /api/v1/inventory/{id}/usage?limit=100`, `GET /api/v1/inventory/usage?from=&to=&limit=200`: ledger rows newest first (`InventoryUsageRecord`).
+* Items carry `condition`, `createdAt`, `updatedAt`; `PUT /api/v1/inventory/{id}` also changes `minStockThreshold`, `manufacturer` / `manufacturerId`, `supplierId`, `condition`, `costInHUF`.
+
 ---
 
 ### 1.6 Production Machines & Lines (`/api/v1/machine`)

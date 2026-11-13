@@ -130,6 +130,7 @@ public class AppDbContext : DbContext
 
     // Domain Sets
     public DbSet<BaseInventoryItem> InventoryItems { get; set; }
+    public DbSet<InventoryUsageRecord> InventoryUsageRecords { get; set; }
     public DbSet<ClientPc> ClientPcs { get; set; }
     public DbSet<Machine> Machines { get; set; }
     public DbSet<StationController> StationControllers { get; set; }
@@ -312,6 +313,15 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<Supplier>(entity =>
         {
             entity.HasIndex(e => e.Name).IsUnique();
+        });
+
+        modelBuilder.Entity<InventoryUsageRecord>(entity =>
+        {
+            entity.ToTable("inventory_usage_records");
+            entity.HasIndex(e => new { e.InventoryItemId, e.PerformedAt });
+            entity.HasIndex(e => e.PerformedAt);
+            entity.HasIndex(e => e.OrganizationId);
+            // No foreign key: the ledger outlives a deleted item (audit trail).
         });
 
         // Configure BaseInventoryItem (Root of TPT)
@@ -1016,6 +1026,9 @@ public class AppDbContext : DbContext
             .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
 
         modelBuilder.Entity<SecurityGroup>()
+            .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
+
+        modelBuilder.Entity<InventoryUsageRecord>()
             .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
 
         modelBuilder.Entity<AgentCrashReport>()

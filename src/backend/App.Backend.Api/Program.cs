@@ -139,6 +139,7 @@ builder.Services.AddScoped<ReportExportService>(sp => (ReportExportService)sp.Ge
 builder.Services.AddScoped<IPredictiveMaintenanceService, PredictiveMaintenanceService>();
 builder.Services.AddScoped<PredictiveMaintenanceService>(sp => (PredictiveMaintenanceService)sp.GetRequiredService<IPredictiveMaintenanceService>());
 builder.Services.AddScoped<IComponentInventoryBridge, ComponentInventoryBridge>();
+builder.Services.AddScoped<IInventoryStockService, InventoryStockService>();
 builder.Services.AddScoped<IDelegationRecipeService, DelegationRecipeService>();
 builder.Services.AddScoped<IMachineRaisedTicketService, MachineRaisedTicketService>();
 builder.Services.AddScoped<IGenericTemplateService, GenericTemplateService>();

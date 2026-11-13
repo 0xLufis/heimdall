@@ -502,9 +502,19 @@ namespace App.Shared.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("client_pc_id");
 
+                    b.Property<string>("Condition")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("condition");
+
                     b.Property<decimal?>("CostInHUF")
                         .HasColumnType("numeric")
                         .HasColumnName("cost_in_huf");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
 
                     b.Property<string>("DisplayName")
                         .HasColumnType("text")
@@ -575,6 +585,10 @@ namespace App.Shared.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
                         .HasColumnName("technology");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
 
                     b.HasKey("Id");
 
@@ -1536,6 +1550,103 @@ namespace App.Shared.Migrations
                         .HasDatabaseName("ix_inventory_item_tags_tag_id");
 
                     b.ToTable("inventory_item_tags", "backend");
+                });
+
+            modelBuilder.Entity("App.Shared.Entities.InventoryUsageRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Condition")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("condition");
+
+                    b.Property<string>("Department")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("department");
+
+                    b.Property<Guid>("InventoryItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("inventory_item_id");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("kind");
+
+                    b.Property<Guid?>("MachineId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("machine_id");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("notes");
+
+                    b.Property<string>("OrganizationId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("organization_id");
+
+                    b.Property<DateTimeOffset>("PerformedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("performed_at");
+
+                    b.Property<string>("PerformedBy")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("performed_by");
+
+                    b.Property<string>("ProductionLine")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("production_line");
+
+                    b.Property<string>("Project")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("project");
+
+                    b.Property<int?>("QuantityAfter")
+                        .HasColumnType("integer")
+                        .HasColumnName("quantity_after");
+
+                    b.Property<int>("QuantityDelta")
+                        .HasColumnType("integer")
+                        .HasColumnName("quantity_delta");
+
+                    b.Property<Guid?>("SerializedItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("serialized_item_id");
+
+                    b.Property<string>("Technician")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("technician");
+
+                    b.Property<Guid?>("TicketId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("ticket_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_inventory_usage_records");
+
+                    b.HasIndex("OrganizationId")
+                        .HasDatabaseName("ix_inventory_usage_records_organization_id");
+
+                    b.HasIndex("PerformedAt")
+                        .HasDatabaseName("ix_inventory_usage_records_performed_at");
+
+                    b.HasIndex("InventoryItemId", "PerformedAt")
+                        .HasDatabaseName("ix_inventory_usage_records_inventory_item_id_performed_at");
+
+                    b.ToTable("inventory_usage_records", "backend");
                 });
 
             modelBuilder.Entity("App.Shared.Entities.KnownTag", b =>

@@ -107,6 +107,19 @@ public abstract partial class BaseInventoryItem
     [MaxLength(100)]
     public string? Technology { get; set; }
 
+    /// <summary>
+    /// Lifecycle condition (<c>InventoryConditions</c>: New, Used, Refurbished, Donor, Obsolete, Scrap),
+    /// independent of where the part is (<see cref="EquipmentStatus"/>).
+    /// </summary>
+    [MaxLength(32)]
+    public string Condition { get; set; } = "New";
+
+    /// <summary>When the item was registered (set by the backend).</summary>
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+
+    /// <summary>Last change of the item, including stock movements (set by the backend).</summary>
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+
     /// <summary>Helper property for identifying the concrete class name in UI layers.</summary>
     [NotMapped]
     public virtual string ItemType => this.GetType().Name;
