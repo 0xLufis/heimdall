@@ -1,0 +1,151 @@
+# Administrator Guide
+
+Tasks of the people who run a Heimdall installation: user and role administration, organisations,
+MFA, directory integration, certificates, kiosks, edge agents and monitoring. The end-user view is in
+the [User Guide](USER_GUIDE.md); every variable named here is listed in the
+[Configuration Reference](CONFIGURATION_REFERENCE.md); the reasons behind each rule are in
+[Security & Compliance](../architecture/SECURITY_AND_COMPLIANCE.md).
+
+## 1. Who can do what
+
+Roles come from the catalogue in `app/utils/roles.ts`, which mirrors the backend (`SecurityConstants.cs`).
+The administration policies:
+
+| Policy | Roles | Covers |
+|---|---|---|
+| SystemAdministration | `system_admin`, `heimdall_admin`, `admin`, `plant_director` | system settings, audit log, MFA policy, global trust store and Heimdall CA, master policy push to every organisation |
+| ItAdministration | `system_admin`, `it_admin`, `it_site_admin` (+ Heimdall admins when *Admin Role Delegation* is on) | AD / Entra integration, OU approvals, security-group mappings, automation API keys, certificate issuance and revocation |
+| EngineeringAdministration | `system_admin`, `engineering_admin`, `plant_engineering_manager`, `senior_engineering_manager` | functional settings, machine groups, Lua "run for real" |
+| EndpointConfigManagement | platform administrators and the engineering roles (`engineering_admin` … `controls_engineer`, `group_leader`) | agent configuration and commands, PLC driver health, crash reports, station 3D models |
+| RemoteExecution | as EndpointConfigManagement, without `controls_engineer` | remote desktop, diagnostic snapshots |
+
+**Rank rule.** Nobody changes their own role. A role can only be granted strictly below the granter's
+rank, and only users ranked below the administrator can be changed or suspended (`system_admin` and
+`heimdall_admin` may act at their own rank). The users page offers only the roles you may grant. The
+same rule applies in Better-Auth Studio (`/admin/studio`), whose writes pass `studioWriteGuard.ts`.
+
+**Admin Role Delegation** (*System Settings*): two switches, both off unless saved as on.
+*Heimdall admins act as IT admins* grants the ItAdministration policy to Heimdall administrators;
+*Engineering admins may manage accounts* lets `engineering_admin` use the user-administration endpoints.
+The effective value for the signed-in user is `GET /api/v1/systemsettings/admin-role-delegation/effective`.
+
+## 2. Organisations and tenancy
+
+Every machine, controller, ticket, inventory item and certificate belongs to an organisation; users see
+their active organisation's data plus global rows (rows without an organisation). Platform
+administrators (`system_admin`, `heimdall_admin`) see everything.
+
+- **Manage organisations** at `/dashboard/organizations` (Heimdall admins; middle managers and up for the
+  organisations they belong to; anyone granted `organizations.manage`).
+- **Global rows are read-only for tenants**: OU certificate rules, AD OU approvals and generic templates
+  without an organisation can only be changed by platform administrators; a tenant's own row of the same
+  key takes precedence.
+- **Items created by a tenant user always belong to that user's organisation**, whatever the request says.
+  Items created before 2026-11-13 through the web app may have no organisation (visible to every tenant):
+  assign them in the inventory editor.
+
+## 3. Users, sign-in and MFA
+
+- **Single sign-on**: configure Entra ID with `AZURE_AD_CLIENT_ID`, `AZURE_AD_CLIENT_SECRET`,
+  `AZURE_AD_TENANT_ID`. Directory group membership maps to roles and organisations through
+  security-group mappings (section 4).
+- **MFA enrollment** is per user (*Settings → Security*): scan the TOTP secret, confirm a code, store the
+  backup codes (shown once; *Manage recovery codes* shows how many are left and regenerates them).
+  Disabling MFA asks for a current code. Five wrong codes per account (twenty per address) in 15 minutes
+  lock attempts with HTTP 429 for the rest of the window.
+- **MFA policy** (*System Settings → MFA*, SystemAdministration): per role and group, how long a verified
+  session stays trusted. Enrollment secrets are encrypted with a key derived from `HEIMDALL_ENCRYPTION_KEY`;
+  changing that key makes existing enrollments unreadable, so users would have to enroll again.
+- **Sessions**: Better-Auth sessions are signed with `BETTER_AUTH_SECRET`. The dev SSO simulation
+  (`POST /api/auth/sso/simulate`) exists only with `HEIMDALL_ENABLE_DEV=true` and never with
+  `NODE_ENV=production`.
+
+## 4. Directory integration (`/dashboard/security-groups`, `/dashboard/admin/system-settings`)
+
+**OU governance.** Active Directory discovery lists organisational units with their candidate hosts.
+An IT administrator approves an OU as *Read only* or *Read/Write*; only *Read/Write* OUs can import hosts
+as client PCs (the import wizard preselects exactly those and marks the others *Not approved*).
+Approvals belong to the approving organisation; approvals without an organisation are global and
+read-only for tenants.
+
+**Security-group mappings** map a directory group (Entra or AD) to an organisation and role. Each
+mapping records its provenance (ticket, source system, requested by, approved by, reason) and every
+change is audited. Neither automation nor a tenant IT administrator can map a group to a
+platform-administration role. Membership is synchronised at sign-in.
+
+**Automation API keys** let outside IT tooling (ticket systems, identity governance) manage mappings:
+create a key under *Security Groups → API Keys* with the scopes it needs (`security_groups:read`,
+`security_groups:write`, `security_groups:evaluate`, `tickets:create`) and an expiry. The raw
+`hmd_auto_…` key is shown once; only its hash is stored. Keys act only within their organisation, are
+revoked rather than deleted, and are accepted only on `/api/v1/automation/security-groups/*`
+(`X-Api-Key` header), including `POST …/sync`, which adds organisation memberships from the matching
+mappings and never removes any.
+
+## 5. Certificates and trust (`/dashboard/admin/pki`)
+
+Heimdall runs its own certificate authority for users, kiosk computers and plugin countersigning.
+
+- **Heimdall CA**: create a self-signed root, or make Heimdall a subordinate of an enterprise / AD CA
+  (generate a CSR, have it signed, import the certificate and chain). Download the CA certificate and the
+  trust bundle from the page.
+- **Trust store**: import, disable, re-enable or remove trusted CAs (AD-issued and other enterprise CAs).
+  The trust store and the Heimdall CA are **global**, so changing them requires a platform administrator
+  (SystemAdministration) in addition to ItAdministration. The active Heimdall CA cannot be disabled or
+  removed; replace it first.
+- **Distribution**: every trust-store change queues a signed configuration command carrying only the
+  trust bundle to the agents (an undelivered older bundle is replaced). *Push trust bundle* sends it again
+  on demand, to your organisation or (system administrators) to every organisation.
+- **Issuance and revocation**: issue user or computer certificates (from a CSR, or with a generated key
+  shown once as PKCS#12). Revoke with an RFC 5280 reason; the time, reason and administrator are recorded.
+  Revocation is published as a CRL (`GET /api/v1/certificatemanagement/crl`) and through OCSP; set
+  `HEIMDALL_PKI_PUBLIC_URL` so new certificates name these endpoints.
+- **OU auto-enrolment rules**: map an AD OU to a certificate profile; saving the same OU again updates the
+  rule.
+
+## 6. Station kiosks
+
+A kiosk is a station terminal (`/terminal/machine/<station>`, compact overlay with `?overlay=1`) that
+operators use without personal sign-in. It authenticates as its workstation, in one of two ways:
+
+1. **Computer certificate** (production): a TLS-terminating reverse proxy verifies the client certificate
+   and forwards it. Set `HEIMDALL_TRUST_CLIENT_CERT_HEADER=true`, the header name
+   (`HEIMDALL_CLIENT_CERT_HEADER`, default `X-Client-Cert`) and the proxy addresses
+   (`HEIMDALL_TRUSTED_PROXIES`). The certificate is mapped to the computer's client PC and its stations.
+2. **Workstation token**: add `<token>@<clientPcId>` to `HEIMDALL_TERMINAL_TOKENS` (the stations then come
+   from the backend), or `<token>@<clientPcId>:<station>|<station>` to pin them. Entries without a
+   client PC are ignored.
+
+Either way the kiosk reaches only the stations bound to that workstation, and the BFF calls the backend
+with `HEIMDALL_BFF_SERVICE_KEY`. On the Windows HMI, `Start-HeimdallTerminal.ps1` opens the terminal as
+a chromeless always-on-top window; the tray icon has a menu entry for it (WINDOWS_AGENT_TESTING §7).
+
+## 7. Edge agents and controllers (`/dashboard/clients`)
+
+- **Health**: the client panel shows the agent's lifecycle timeline (starts with how the previous run
+  ended - orderly stop, OS shutdown, crash, kill, power loss - stops, MQTT last will), PLC driver health,
+  crash reports and reported system information.
+- **Commands** (*Agent command*): configuration updates (sampling interval, trust bundle) and file checks.
+  The backend signs every command; queuing answers 503 when `HEIMDALL_MASTER_PRIVATE_KEY` is not set.
+  *Push Policy* (System Settings) sends the master policy to the active organisation's agents, or to every
+  organisation on explicit choice by a system administrator.
+- **Remote desktop**: with `HEIMDALL_REMOTE_DESKTOP_GATEWAY` on, noVNC sessions go through the BFF relay to
+  the controller's registered VNC endpoint only (RemoteExecution policy, four sessions per user).
+- Installing agents and configuring PLC drivers is described in the
+  [Edge Agent & Protocols](../architecture/EDGE_AGENT_AND_PROTOCOLS.md) document and, for Windows,
+  [WINDOWS_AGENT_TESTING](../WINDOWS_AGENT_TESTING.md).
+
+## 8. Monitoring and logs
+
+| What | Where |
+|---|---|
+| MQTT ingestion backlog (queue delay, coalesced / dropped PLC blocks) | `GET /api/v1/admin/mqtt-ingestion`; a warning is logged while the delay exceeds 5 s |
+| Log levels at runtime | `GET/POST /api/v1/admin/logging` |
+| System audit log | `GET /api/analytics/audit-logs` (SystemAdministration); per-part history in the inventory record's audit drawer |
+| Alerts | *Analytics → Alert rules*: rules are evaluated by the backend on ingestion and every 30 s; alerts can be acknowledged |
+| Security posture at start-up | backend log lines from `StartupSecurityPosture` naming missing secrets |
+
+## 9. Upgrades
+
+Before an upgrade, read the *Operator action* entries of the [changelog](../../CHANGELOG.md): new secrets,
+EF Core and Drizzle migrations, and one-off steps such as `just prod-pg-upgrade` (PostgreSQL 16 → 18,
+[Deployment & HA](../DEPLOYMENT_HA.md)) or rewriting kiosk tokens to the bound form.
