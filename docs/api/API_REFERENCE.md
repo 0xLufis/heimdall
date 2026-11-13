@@ -809,6 +809,11 @@ create. A caller without an active organization gets `403` on writes.
     `InventoryAssetTemplateDto`: `{ id, name, topLevelCategory (Hardware|Software), extendsTemplateId, identifierPattern,
     sequentialCounter, description, icon, fixedFields {}, instanceSpecificFieldsSchema [], tags[], organizationId,
     createdAt, updatedAt }` (no `instances`).
+    `POST asset-templates/{id}/next-identifier` (`ComponentManagement`) reserves the next instance number: one atomic
+    `UPDATE ... SET sequential_counter = sequential_counter + 1 ... RETURNING` (no lost updates across requests or
+    backend instances) and returns `{ identifier, counter }`, `identifier` being the pattern with `{number}` (4-digit
+    zero padded, as the BFF numbered) and `{uuid}` filled in, `counter` the new `sequentialCounter`. An unused number
+    leaves a gap. Works on shared templates too (their counter is shared by every organisation); 404 for an invisible template.
   * Spare-part policies: `GET spare-part-policies?machineId=&partId=`, `GET spare-part-policies/{id}`, `POST`
     (id optional, generated `sp-xxxxxxxx`), `PUT spare-part-policies/{id}` (replaces the fields), `DELETE`.
     `SparePartPolicyDto`: `{ id, machineId, machineName, partId, partName, customIdentifier, unitsPerMachine,
