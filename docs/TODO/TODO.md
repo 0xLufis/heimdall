@@ -34,9 +34,9 @@ Consolidated after the plant-simulation / hardening work on branch `feature/simu
 - [x] Spool encryption (`SpoolEncryptionMode`) is not implemented; spool files are plaintext.
 - [x] `ControllerRepository.UpsertByMacAddressAsync` and PLC ingestion only move `LastOnline` forward.
 - [x] `DiagnosticSnapshotController` persists crash telemetry (`agent_crash_reports`, `GET /api/v1/DiagnosticSnapshot/crash-reports`).
-- [ ] Deployment: exclude the agent state directory from UWF write filters.
+- [x] Deployment: UWF exclusions for the agent's config, state, spool and DPAPI keys (`Set-HeimdallUwfExclusions.ps1`, untested on a UWF device).
 - [ ] `infra/windows/oem/setup.ps1` never copies `infra/windows/tray/` into the VM; the kiosk launcher (`Start-HeimdallTerminal.ps1`) is untested on Windows.
-- [ ] (manual push and per-agent editing done; automatic distribution in progress) Trust bundle is not distributed to agents automatically (`AgentConfig.TrustedCaCertificatesPem`); the agent config UI cannot set it.
+- [x] (automatic signed distribution on every trust-store change, manual push, per-agent editing) Trust bundle is not distributed to agents automatically (`AgentConfig.TrustedCaCertificatesPem`); the agent config UI cannot set it.
 - [ ] No real PLC driver yet: the ADS endpoint is an in-process simulation server (dev features only), the OPC UA client stops after HEL/ACK and falls back to simulated values, Modbus is decoding helpers. In production mode an agent publishes no PLC memory; plant-scale data comes from the fleet simulator.
 - [x] The unwired deadband evaluator, recipe merger and bandwidth throttler were removed (no producers or consumers; design kept in `EDGE_AGENT_AND_PROTOCOLS.md`).
 - [x] The backend no longer subscribes to `recipes/request` (nothing published or answered it; agents load recipes from files). A server-side recipe sync needs a recipe store first.
@@ -65,7 +65,7 @@ Consolidated after the plant-simulation / hardening work on branch `feature/simu
 
 ### Analytics, inventory, machine groups
 - [x] Alert rules are stored and evaluated in the backend; the UI uses `/api/v1/alert-rules`, `/api/v1/alerts` and `AlertRaised`; runtime MTBF from PLC hour counters.
-- [ ] (done: atomic take / restock, ledger, serialize, lifecycle condition, PUT fields, timestamps, BFF switched; open: templates, spare-part policies and machine import still in the BFF) Inventory backend gaps: atomic stock decrement, usage ledger / history, using serialized parts, lifecycle condition, `PUT` cannot change minimum stock or manufacturer, no timestamps. Templates, spare-part policies and machine import still use the fixture store.
+- [ ] (done: atomic take / restock, ledger, serialize, lifecycle condition, PUT fields, timestamps, BFF switched; backend catalogues added, BFF switch in progress; open: machine import still in the BFF) Inventory backend gaps: atomic stock decrement, usage ledger / history, using serialized parts, lifecycle condition, `PUT` cannot change minimum stock or manufacturer, no timestamps. Templates, spare-part policies and machine import still use the fixture store.
 - [x] (UI fixed: any depth, type / members / owner, real machine types, delete confirmation, dead store removed) Machine groups UI: only three levels render (sub-lines invisible), machine types list does not match real types, delete without confirmation, no UI for group type / members / owning organisation; `UpdateAsync` ignores `GroupType`; `machineGroupsStore.ts` is dead code.
 - [x] Tickets: comments and service logs have read endpoints (the BFF ticket mapper now keeps `alarmCode`, `controllerSource` and probes).
 - [x] Simulator: tickets left open by a restart are auto-closed on start. The demo `tickets.json` stays a seed by design (time tokens resolve relative to now; live tickets come from the simulator).
