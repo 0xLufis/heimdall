@@ -216,4 +216,100 @@ powershell -NoProfile -ExecutionPolicy Bypass -File C:\Heimdall\Start-HeimdallTe
 With `HEIMDALL_STATION_ID` (and optionally `HEIMDALL_WEB_URL` / `HEIMDALL_TERMINAL_TOKEN`) set for
 the logged-on user, the tray icon (`HeimdallTrayRunner.ps1`) offers **Open Station Terminal
 (overlay)**, which runs the launcher from the same folder. The launcher needs Windows PowerShell 5.1+
-and Edge or Chrome; it has not been run on Windows by the Linux test suite.
+and Edge or Chrome (Edge is present on the test VM); it was run on the VM on 2026-11-13, see section 9.
+
+---
+
+## 8. Agent as a Windows Service on the VM
+
+The provisioning (`setup.ps1`) runs the agent as a console process from the `HeimdallAgentWatcher`
+scheduled task. To test the real service lifecycle (STOP vs SHUTDOWN, SCM recovery), install the
+release layout with `packaging/agent/install-service.ps1`:
+
+```bash
+# host: single-file build as scripts/package.py makes it, staged in the (git-ignored) shared folder
+dotnet publish src/agent/App.Agent.Daemon/App.Agent.Daemon.csproj -r win-x64 -c Release --self-contained true \
+  -p:PublishSingleFile=true -p:PublishTrimmed=false -o /tmp/agent-pkg
+mkdir -p infra/windows/shared/agent/service-pkg
+cp /tmp/agent-pkg/heimdall-agent.exe infra/windows/shared/agent/service-pkg/HeimdallAgent.exe
+cp packaging/agent/*.ps1 packaging/agent/default-config.json infra/windows/oem/Set-HeimdallUwfExclusions.ps1 \
+   infra/windows/shared/agent/service-pkg/
+```
+
+```powershell
+# VM, elevated (WinRM sessions of the Docker account are elevated)
+Disable-ScheduledTask HeimdallAgentWatcher; Stop-ScheduledTask HeimdallAgentWatcher
+Stop-Process -Name heimdall-agent -Force -ErrorAction SilentlyContinue
+Copy-Item C:\Users\Docker\Desktop\Shared\agent\service-pkg C:\Heimdall\service-pkg -Recurse -Force
+# -BinaryPath is required: Windows PowerShell 5.1 leaves $PSScriptRoot empty in the param() defaults
+powershell -NoProfile -ExecutionPolicy Bypass -File C:\Heimdall\service-pkg\install-service.ps1 -BinaryPath C:\Heimdall\service-pkg\HeimdallAgent.exe
+# dev VM only: publish the API on the host, dev features, the dev local API key
+Set-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Services\HeimdallAgent -Name Environment -Type MultiString -Value @(
+  'AGENT_URLS=http://0.0.0.0:5998','DOTNET_ENVIRONMENT=Development','HEIMDALL_LOCAL_API_KEY=heimdall-dev-local-api-key',
+  'Backend__Url=http://backend:5001','MQTT_BROKER_HOST=backend','MQTT_BROKER_PORT=1883')
+Restart-Service HeimdallAgent
+```
+
+Without the `Environment` value the service behaves like a production install: the API listens on
+`127.0.0.1:5998` only (query it inside the VM) and the key is generated into `local-api.key`.
+Afterwards `python3 tools/launch_agent_win.py` (after `just windows-build`) stops the service, points it
+at the fresh multi-file build in `C:\Heimdall\Agent`, sets the same environment and starts it again;
+without the service it starts a console agent as before (and stops the watcher first, so only one
+agent binds port 5998).
+
+**Reading the lifecycle report without a backend.** `GET /api/status` carries the classification of
+the previous run under `diagnostics.lifecycle.previousRun` (with the OS evidence used). The queued
+reports stay in `C:\ProgramData\Heimdall\state\outbox\event_*.json` until a broker is reachable; each
+record's `payload` is a base64 protobuf `AgentEventMessage` (`system_info.proto`) whose `payload_json`
+is the `heimdall.lifecycle/1` document. The session marker is `state\session.json` (clean flag, stop
+reason, signal), the crash record `state\crash.json`, the boot id
+`HKLM\SOFTWARE\Heimdall\BootSession\BootId` (volatile key, new on every boot).
+
+**Hard reset of the VM** (power-loss test): the disk is `infra/windows/storage/data.img` and survives
+container restarts (no reinstall), but `docker restart` shuts Windows down cleanly. Reset through the
+QEMU monitor instead:
+
+```bash
+docker exec heimdall_windows_agent sh -c 'echo system_reset | nc -U -q1 /run/shm/monitor.sock'
+```
+
+---
+
+## 9. Verified on Windows 10 LTSC VM (2026-11-13)
+
+Windows 10 Enterprise LTSC Evaluation 10.0.19044, Windows PowerShell 5.1.19041, agent built from
+`master` 7cf24f8 (single-file `HeimdallAgent.exe` installed by `install-service.ps1`). The VM cannot
+reach the host's backend/MQTT (host firewall), so every result below was read inside the VM.
+
+| Scenario | Result | Evidence |
+|---|---|---|
+| Install via `install-service.ps1` | OK with `-BinaryPath` (default path fails, see below) | `sc qc`: `AUTO_START`, `LocalSystem`, `ACCEPTS_SHUTDOWN`; `sc qfailure`: reset 86400 s, restart 5 s / 10 s / 60 s; `sc qfailureflag`: `FAILURE_ACTIONS_ON_NONCRASH_FAILURES: TRUE` |
+| `local-api.key` / `spool.key` | OK | both ACLs `NT AUTHORITY\SYSTEM:(F)`, `BUILTIN\Administrators:(F)`, inheritance removed; `spool.key` starts with the DPAPI blob header `01 00 00 00 d0 8c 9d df 01 15 d1 11 8c 7a 00 c0 4f c2 97 eb` (needs a non-`Plaintext` `SpoolEncryptionMode` and a spooled record) |
+| `sc stop` / `sc start` | `service_stop`, initiator `operator` | marker `Signal: SERVICE_CONTROL_STOP`, `CleanShutdown: true`; `sameBoot: true` |
+| OS shutdown by the system | `os_shutdown`, `osAction: shutdown`, initiator `system`, planned | 1074 by `wlms.exe` (`NT AUTHORITY\SYSTEM`, `0x80000000`), 6006; boot id changed |
+| `shutdown /r /t 0 /d p:4:1 /c ...` | `os_shutdown`, `osAction: restart`, initiator `user` (`DOCKERW-...\Docker`), planned | 1074 by `shutdown.exe`, reason `Application: Maintenance (Planned)`, comment carried; boot id `8baa32...` -> `609ec3...` |
+| `taskkill /F` of the service process | `agent_killed`, `sameBoot: true` | SCM event 7031 "terminated unexpectedly ... Restart the service" and running again within 5 s |
+| Supervised restart (`MaxMemoryMb: 64`) | classified `service_stop`, initiator `supervisor`, but the **service stays STOPPED** (exit code 0, no recovery) | `.NET Runtime` 1026 `ObjectDisposedException` in `Program.<Main>$` after `app.Run()`; see the agent issues below |
+| Hard reset (QEMU `system_reset`) | `unexpected_shutdown`, cause `power_loss_or_reset` | Kernel-Power 41 and EventLog 6008 in the evidence; boot id changed |
+| Tray runner | OK after the ASCII fix | the old file failed to parse in PowerShell 5.1 (emoji in UTF-8 without BOM); the fixed one runs in the user's session 1 |
+| `Start-HeimdallTerminal.ps1` | OK | Edge (`msedge.exe`, x86 path) opens a 420x700 app window docked right (860,30-1280,730) and it is `WS_EX_TOPMOST`; with the frontend unreachable it fails after 30 s with the documented message |
+| UWF | optional feature `Client-UnifiedWriteFilter` present but disabled in the image; enabled for the test, filter left OFF | `Set-HeimdallUwfExclusions.ps1` added `C:\ProgramData\Heimdall`, `C:\Program Files\Heimdall\Agent\telemetry_spool`, `C:\Windows\System32\Microsoft\Protect\S-1-5-18` (`uwfmgr file get-exclusions`, next session); a second run reports them as existing (after the UTF-16 fix) |
+
+Known problems found there:
+
+- **The evaluation licence of the VM has expired** (`slmgr /dli`: `Notification`, `0xC004F009 grace
+  time expired`, `slmgr /rearm` does not help). `wlms.exe` shuts Windows down every hour (event 1074,
+  "The license period for this installation of Windows has expired") and the container's restart
+  policy boots it again; expect hourly `os_shutdown` reports. Only a fresh install
+  (`infra/windows/storage` removed) gets a new evaluation period.
+- `packaging/agent/install-service.ps1` cannot find its binary without `-BinaryPath` on Windows
+  PowerShell 5.1 (`Binary not found at '\HeimdallAgent.exe'`), and it copies `default-config.json` to
+  `C:\Program Files\Heimdall\Agent\agent.json`, which the agent does not read (it reads
+  `%ProgramData%\Heimdall\agent.json`).
+- Every service stop ends with an unhandled `ObjectDisposedException` (`Program.cs`, after `app.Run()`),
+  recorded as a crash and in the Application log (1000, 1026); the supervised restart therefore never
+  sets exit code 75, and the service reports `STOPPED` with exit code 0 before the process ends, so the
+  `failureflag` recovery does not start it again.
+- A console-mode agent (the watcher) stopped by an OS shutdown records a clean stop without a signal;
+  the next start classifies it `service_stop` ("the OS was restarted while the agent was stopped") even
+  though 1074 and 6006 of that shutdown are in its evidence.
