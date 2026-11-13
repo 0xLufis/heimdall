@@ -268,8 +268,25 @@ public sealed class MqttIngestionHostedService : BackgroundService, IMqttIngesti
     /// <summary>Ingestion counters (null before the dispatcher started).</summary>
     public MqttIngestionStats? GetIngestionStats() => _dispatcher?.GetStats();
 
+    /// <summary>
+    /// The identity a payload claims must be the device of its topic (which the broker's ACL binds to the
+    /// publishing connection). An empty payload identifier takes the topic's; any other mismatch is refused.
+    /// Returns the identifier to process the payload under.
+    /// </summary>
+    public static string BindPayloadIdentity(string topicMachineId, string? payloadMachineId, string channel)
+    {
+        if (string.IsNullOrWhiteSpace(payloadMachineId)) return topicMachineId;
+        if (string.Equals(MqttTopics.SanitizeIdentifier(payloadMachineId), topicMachineId, StringComparison.Ordinal)) return payloadMachineId.Trim();
+        var claimed = payloadMachineId.Length > 200 ? payloadMachineId[..200] + "..." : payloadMachineId;
+        throw new PayloadIdentityMismatchException(
+            $"{channel} payload names machine identifier '{claimed}' but was published on the topic of '{topicMachineId}'");
+    }
+
+    /// <summary>A payload claims another device than the topic it was published on.</summary>
+    public sealed class PayloadIdentityMismatchException(string message) : Exception(message);
+
     /// <summary>Processes one queued message. Runs on a dispatcher worker; messages of one device never overlap.</summary>
-    internal async Task ProcessItemAsync(MqttIngestionItem item, CancellationToken cancellationToken)
+    public async Task ProcessItemAsync(MqttIngestionItem item, CancellationToken cancellationToken)
     {
         var machineId = item.Lane;
         var channel = item.Channel;
@@ -288,6 +305,7 @@ public sealed class MqttIngestionHostedService : BackgroundService, IMqttIngesti
                 case MqttTopics.SystemInfoChannel:
                 {
                     var request = SystemInfoRequest.Parser.ParseFrom(payload);
+                    request.MachineIdentifier = BindPayloadIdentity(machineId, request.MachineIdentifier, channel);
                     var response = await ingestionService.ProcessSystemInfoAsync(request, callerAuthKey, cancellationToken);
 
                     // If commands are queued for this device, push them back immediately via MQTT
@@ -304,16 +322,21 @@ public sealed class MqttIngestionHostedService : BackgroundService, IMqttIngesti
 
                 case MqttTopics.PlcMemoryChannel:
                 {
+                    AdsPlcMemoryBlock? memoryBlock = null;
                     try
                     {
-                        var memoryBlock = AdsPlcMemoryBlock.Parser.ParseFrom(payload);
-                        await ingestionService.ProcessPlcMemoryAsync(machineId, memoryBlock, callerAuthKey, item.ReceivedAt, cancellationToken);
+                        memoryBlock = AdsPlcMemoryBlock.Parser.ParseFrom(payload);
                     }
                     catch (InvalidProtocolBufferException)
                     {
                         // Fallback attempt to parse as AdsPlcMemoryBatch
                         var memoryBatch = AdsPlcMemoryBatch.Parser.ParseFrom(payload);
+                        memoryBatch.MachineIdentifier = BindPayloadIdentity(machineId, memoryBatch.MachineIdentifier, channel);
                         await ingestionService.ProcessPlcMemoryBatchAsync(memoryBatch, callerAuthKey, item.ReceivedAt, cancellationToken);
+                    }
+                    if (memoryBlock != null)
+                    {
+                        await ingestionService.ProcessPlcMemoryAsync(machineId, memoryBlock, callerAuthKey, item.ReceivedAt, cancellationToken);
                     }
                     break;
                 }
@@ -321,6 +344,7 @@ public sealed class MqttIngestionHostedService : BackgroundService, IMqttIngesti
                 case MqttTopics.TelemetryChannel:
                 {
                     var batch = TelemetryBatchRequest.Parser.ParseFrom(payload);
+                    batch.MachineIdentifier = BindPayloadIdentity(machineId, batch.MachineIdentifier, channel);
                     await ingestionService.ProcessTelemetryBatchAsync(batch, callerAuthKey, cancellationToken);
                     break;
                 }
@@ -328,6 +352,7 @@ public sealed class MqttIngestionHostedService : BackgroundService, IMqttIngesti
                 case MqttTopics.EventsChannel:
                 {
                     var ev = AgentEventMessage.Parser.ParseFrom(payload);
+                    ev.MachineIdentifier = BindPayloadIdentity(machineId, ev.MachineIdentifier, channel);
                     await ingestionService.ProcessAgentEventAsync(ev, callerAuthKey, cancellationToken);
                     break;
                 }
@@ -337,32 +362,41 @@ public sealed class MqttIngestionHostedService : BackgroundService, IMqttIngesti
                     break;
             }
         }
+        catch (PayloadIdentityMismatchException ex)
+        {
+            _logger.LogWarning("Refusing MQTT message on {Topic}: {Reason}. Quarantining.", topic, ex.Message);
+            await QuarantineAsync(scope.ServiceProvider, machineId, $"MQTT_{channel}", ex.Message, payload, cancellationToken);
+        }
         catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             _logger.LogError(ex, "Failed to decode/process MQTT Protobuf message from topic {Topic}. Quarantining.", topic);
+            await QuarantineAsync(scope.ServiceProvider, machineId, $"MQTT_{channel}", ex.Message, payload, cancellationToken);
+        }
+    }
 
-            // AGENTS.MD Rule 43: Dead-letter quarantine — resolve factory from the scope created above
-            try
-            {
-                var dbFactory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<AppDbContext>>();
-                await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-                var pc = await db.ClientPcs.FirstOrDefaultAsync(p => p.MachineIdentifier == machineId, cancellationToken);
+    /// <summary>AGENTS.MD Rule 43: dead-letter quarantine of a message that could not be processed.</summary>
+    private async Task QuarantineAsync(IServiceProvider services, string machineId, string ingestionChannel, string reason, byte[] payload, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var dbFactory = services.GetRequiredService<IDbContextFactory<AppDbContext>>();
+            await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+            var pc = await db.ClientPcs.FirstOrDefaultAsync(p => p.MachineIdentifier == machineId, cancellationToken);
 
-                db.MalformedTelemetryRecords.Add(new MalformedTelemetryRecord
-                {
-                    SourceIdentifier = machineId,
-                    IngestionChannel = $"MQTT_{channel}",
-                    ErrorReason = ex.Message,
-                    RawPayload = Convert.ToBase64String(payload),
-                    OrganizationId = pc?.OrganizationId ?? string.Empty,
-                    QuarantinedAt = DateTimeOffset.UtcNow
-                });
-                await db.SaveChangesAsync(cancellationToken);
-            }
-            catch (Exception qEx)
+            db.MalformedTelemetryRecords.Add(new MalformedTelemetryRecord
             {
-                _logger.LogError(qEx, "Failed to store malformed payload into quarantine record.");
-            }
+                SourceIdentifier = machineId,
+                IngestionChannel = ingestionChannel,
+                ErrorReason = (reason.Length > 2000 ? reason[..2000] : reason) + MalformedTelemetryRecord.TruncationNote(payload.Length),
+                RawPayload = MalformedTelemetryRecord.CapPayload(payload),
+                OrganizationId = pc?.OrganizationId ?? string.Empty,
+                QuarantinedAt = DateTimeOffset.UtcNow
+            });
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (Exception qEx)
+        {
+            _logger.LogError(qEx, "Failed to store malformed payload into quarantine record.");
         }
     }
 

@@ -53,7 +53,7 @@ public class ControllerRepository : IControllerRepository
         return pc;
     }
 
-    public async Task<ClientPcUpsertResult> UpsertReportedDeviceAsync(ClientPc pc)
+    public async Task<ClientPcUpsertResult> UpsertReportedDeviceAsync(ClientPc pc, Func<Task<bool>>? admitNewDevice = null)
     {
         // Agent reports run without a tenant scope: the identity rules below are what keeps one device
         // from overwriting another. There is deliberately no host name fallback (host names are not unique
@@ -84,6 +84,10 @@ public class ControllerRepository : IControllerRepository
 
         if (targetPc == null)
         {
+            if (admitNewDevice != null && !await admitNewDevice())
+            {
+                return new ClientPcUpsertResult(pc, InventoryChanged: false, Rejection: "automatic registration of unknown devices is at its limit");
+            }
             pc.MachineIdentifier = string.IsNullOrEmpty(reportedId) ? pc.MachineIdentifier : reportedId;
             _context.ClientPcs.Add(pc);
             await _context.SaveChangesAsync();

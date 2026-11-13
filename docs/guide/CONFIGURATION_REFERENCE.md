@@ -41,6 +41,8 @@ Related: [Production & Staging Guide](PRODUCTION_AND_STAGING_GUIDE.md) (deployme
 | `Mqtt:IngestionParallelism` | `0` (core count, 2..8) | Devices ingested at the same time; each device's messages stay in order. `1` = strictly sequential. |
 | `Mqtt:IngestionLaneCapacity` | `256` | Pending messages per device before the oldest PLC block is dropped (system info and events are never dropped). |
 | `Mqtt:CoalescePlcMemory` | `true` | A queued PLC block is replaced by a newer block of the same symbol. |
+| `Ingestion:AutoRegistration:MaxPerMinute` | `30` | Client PCs created per minute for devices that report without being registered (organisation-less); `0` disables automatic registration. |
+| `Ingestion:AutoRegistration:MaxUnassigned` | `500` | Organisation-less client PCs that may exist; beyond it unknown devices are refused (logged) until some are assigned or deleted. |
 | `Telemetry:HistoryRetentionDays` | `30` | Retention of the per-minute station history (`station_telemetry_minutes`). |
 | `Telemetry:PlcMemory:KeepAliveSeconds` | `10` | An unchanged PLC block is still forwarded this often. |
 | `Analytics:Freshness:*`, `Analytics:TelemetryStaleSeconds` | 3 missed samples, 3 s .. 5 min | Station staleness rule (`StationFreshness.cs`). |

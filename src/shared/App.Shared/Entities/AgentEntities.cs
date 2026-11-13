@@ -152,6 +152,24 @@ public class MalformedTelemetryRecord
 
     /// <summary>UTC timestamp when the malformed payload was received and quarantined.</summary>
     public DateTimeOffset QuarantinedAt { get; set; } = DateTimeOffset.UtcNow;
+
+    /// <summary>Longest <see cref="RawPayload"/> stored (characters): 64 KiB; longer payloads keep their beginning.</summary>
+    public const int MaxStoredPayloadChars = 64 * 1024;
+
+    /// <summary>Base64 of at most the first 48 KiB of <paramref name="payload"/> (64 KiB of Base64 text).</summary>
+    public static string CapPayload(byte[] payload)
+    {
+        int maxBytes = MaxStoredPayloadChars / 4 * 3;
+        return Convert.ToBase64String(payload, 0, Math.Min(payload.Length, maxBytes));
+    }
+
+    /// <summary><paramref name="payload"/> cut to <see cref="MaxStoredPayloadChars"/> characters.</summary>
+    public static string CapPayload(string? payload) =>
+        payload == null ? string.Empty : payload.Length <= MaxStoredPayloadChars ? payload : payload[..MaxStoredPayloadChars];
+
+    /// <summary>A note for the error reason when <see cref="CapPayload(byte[])"/> cut the payload, else empty.</summary>
+    public static string TruncationNote(int payloadBytes) =>
+        payloadBytes > MaxStoredPayloadChars / 4 * 3 ? $" [payload {payloadBytes} bytes, first {MaxStoredPayloadChars / 4 * 3} stored]" : string.Empty;
 }
 
 /// <summary>

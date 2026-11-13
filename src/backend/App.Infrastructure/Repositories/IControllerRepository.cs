@@ -25,8 +25,10 @@ public interface IControllerRepository
     /// address or host name never rewrites another device (of any organisation) or receives its commands.
     /// <see cref="ClientPcUpsertResult.InventoryChanged"/> tells whether anything cached inventory lists
     /// show beyond the volatile live values (last seen, free disk, CPU / RAM averages) changed.
+    /// <paramref name="admitNewDevice"/> decides whether a client PC may be created for an unknown device
+    /// (rate and count limits); when it refuses, the report is rejected.
     /// </summary>
-    Task<ClientPcUpsertResult> UpsertReportedDeviceAsync(ClientPc pc);
+    Task<ClientPcUpsertResult> UpsertReportedDeviceAsync(ClientPc pc, Func<Task<bool>>? admitNewDevice = null);
     Task<ClientPc?> UpdateAsync(Guid id, string? name, string? hostname, string? macAddress, string? pinnedObjectHandle, List<Guid>? controlledMachineIds);
     /// <summary>Sets (or clears, when null) the VNC endpoint linked to a controller. Returns null when the controller does not exist.</summary>
     Task<ClientPc?> SetVncEndpointAsync(Guid id, App.Contracts.Inventory.RemoteAccessEndpointDto? vnc);

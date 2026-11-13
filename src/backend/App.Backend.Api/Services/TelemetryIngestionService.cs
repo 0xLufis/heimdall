@@ -39,6 +39,7 @@ public class TelemetryIngestionService : ITelemetryIngestionService
     private readonly ILuaAutomationService? _luaAutomation;
     private readonly IStationFreshnessTracker _freshness;
     private readonly IReadOnlyList<IStationTelemetrySink> _stationSinks;
+    private readonly UnassignedClientPcGate _autoRegistration;
 
     public TelemetryIngestionService(
         ILogger<TelemetryIngestionService> logger,
@@ -50,7 +51,8 @@ public class TelemetryIngestionService : ITelemetryIngestionService
         ICacheService? cache = null,
         ILuaAutomationService? luaAutomation = null,
         IStationFreshnessTracker? freshness = null,
-        IEnumerable<IStationTelemetrySink>? stationSinks = null)
+        IEnumerable<IStationTelemetrySink>? stationSinks = null,
+        UnassignedClientPcGate? autoRegistration = null)
     {
         _logger = logger;
         _repository = repository;
@@ -62,6 +64,8 @@ public class TelemetryIngestionService : ITelemetryIngestionService
         _luaAutomation = luaAutomation;
         _freshness = freshness ?? StationFreshnessTracker.Shared;
         _stationSinks = stationSinks?.ToList() ?? new List<IStationTelemetrySink>();
+        _autoRegistration = autoRegistration ?? new UnassignedClientPcGate(new DeviceAutoRegistrationOptions(),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<UnassignedClientPcGate>.Instance);
     }
 
     public bool ValidateCallerAuthentication(string? callerAuthKey)
@@ -91,7 +95,11 @@ public class TelemetryIngestionService : ITelemetryIngestionService
             var clientPc = SystemInfoReportMapper.ToClientPc(request, _logger);
 
             // 2. Perform Upsert (matched by machine identifier; never another device's PC)
-            var upsert = await _repository.UpsertReportedDeviceAsync(clientPc);
+            var upsert = await _repository.UpsertReportedDeviceAsync(clientPc, async () =>
+            {
+                await using var countDb = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+                return await _autoRegistration.TryAdmitAsync(countDb, request.MachineIdentifier, cancellationToken);
+            });
             if (upsert.Rejected)
             {
                 _logger.LogWarning("Rejecting system info from {Hostname} ({MachineIdentifier}): {Reason}",
@@ -99,7 +107,7 @@ public class TelemetryIngestionService : ITelemetryIngestionService
                 return new SystemInfoResponse
                 {
                     Success = false,
-                    Message = "The report conflicts with another registered device (MAC address); ask an administrator to resolve it."
+                    Message = "The report was not applied: it conflicts with another registered device (MAC address), or unknown devices are not being registered right now."
                 };
             }
             var dbClientPc = upsert.ClientPc;
@@ -306,7 +314,8 @@ public class TelemetryIngestionService : ITelemetryIngestionService
             var pc = await db.ClientPcs.FirstOrDefaultAsync(p => p.MachineIdentifier == machineIdentifier, cancellationToken);
             if (pc == null)
             {
-                // Auto-provision basic ClientPc if not yet registered
+                // Auto-provision basic ClientPc if not yet registered (bounded: rate and unassigned count)
+                if (!await _autoRegistration.TryAdmitAsync(db, machineIdentifier, cancellationToken)) return false;
                 pc = new ClientPc
                 {
                     Id = Guid.NewGuid(),
