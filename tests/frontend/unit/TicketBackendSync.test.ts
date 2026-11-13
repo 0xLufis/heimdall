@@ -13,16 +13,18 @@ import createTicketHandler from '~~/server/api/tickets/index.post'
 import reserveTicketHandler from '~~/server/api/tickets/[id]/reserve.post'
 import commentHandler from '~~/server/api/tickets/[id]/comments.post'
 import {
-  escalationHandoverStateNumber,
-  escalationHandoverStateName,
-  pendingReasonNumber,
-  pendingReasonName,
   mapBackendTicketToStore,
   toBackendTicketPayload,
   findCachedTicket,
   listCachedTickets,
   SYSTEM_TICKET_SCOPE
 } from '~~/server/utils/ticketsStore'
+import {
+  escalationHandoverStateNumber,
+  escalationHandoverStateName,
+  pendingReasonNumber,
+  pendingReasonName
+} from '~/utils/backendTicketFields'
 
 const requestEvent = (headers: Record<string, string>, extra: Record<string, unknown> = {}) => ({
   method: 'PATCH',

@@ -2,7 +2,16 @@ import { randomUUID } from 'node:crypto'
 import { featureFlags } from './featureFlags'
 import { ensureBetterAuthProfile } from './authProfiles'
 import type { TicketTelemetryProbe } from '../../app/types/maintenance'
-import { machineAlarmFields, parseJsonColumn, pickField as pick } from '../../app/utils/backendTicketFields'
+import {
+  backendTicketNumber,
+  escalationHandoverStateName,
+  escalationHandoverStateNumber,
+  machineAlarmFields,
+  parseJsonColumn,
+  pendingReasonName,
+  pendingReasonNumber,
+  pickField as pick
+} from '../../app/utils/backendTicketFields'
 
 export interface StateTransitionMeta {
   fromStatus: string
@@ -283,7 +292,7 @@ export function mapBackendTicketToStore(t: any): MaintenanceTicket {
     id,
     // Only when the backend sent it: a missing field must not turn the ticket global.
     ...(organizationId !== undefined ? { organizationId: organizationId === null ? null : String(organizationId) } : {}),
-    ticketNumber: t.ticketNumber || t.TicketNumber || `TKT-${(t.id || t.Id || '').substring(0, 8).toUpperCase()}`,
+    ticketNumber: t.ticketNumber || t.TicketNumber || backendTicketNumber(id),
     stationId: t.machineId || t.stationId || t.MachineId || '',
     stationName: t.machine?.name || t.machine?.customIdentifier || t.stationName || '',
     machineType: t.machineType || t.MachineType,
@@ -315,7 +324,7 @@ export function mapBackendTicketToStore(t: any): MaintenanceTicket {
     isEscalated: Boolean(t.isEscalated ?? t.IsEscalated ?? false),
     escalationReason: t.escalationReason || t.EscalationReason || null,
     escalationTarget: t.escalationTarget || t.EscalationTarget || null,
-    escalationHandoverState: escalationHandoverStateName(t.escalationHandoverState ?? t.EscalationHandoverState),
+    escalationHandoverState: escalationHandoverStateName(t.escalationHandoverState ?? t.EscalationHandoverState) as MaintenanceTicket['escalationHandoverState'],
     escalatedAt: t.escalatedAt || t.EscalatedAt || null,
     escalatedBy: t.escalatedBy || t.EscalatedBy || null,
     telemetrySnapshot: parseJsonColumn(pick(t, 'telemetrySnapshot', 'TelemetrySnapshot'), null as any),
@@ -356,51 +365,6 @@ export function upsertTicketInStore(ticket: MaintenanceTicket, fallbackOrganizat
     : { ...ticket, organizationId: ticket.organizationId !== undefined ? ticket.organizationId : fallbackOrganizationId }
   placeTicket(merged)
   return merged
-}
-
-// App.Contracts.Enums.EscalationHandoverState travels as a number: the backend has no string-enum
-// converter, so "None" / "HandOff" made every ticket update and escalation fail with 400.
-const ESCALATION_HANDOVER_STATES = ['None', 'Notification', 'HandOff', 'ParallelWork', 'HandedOffToField']
-
-/** The backend's numeric EscalationHandoverState for a name or number from the BFF store. */
-export function escalationHandoverStateNumber(value: unknown, fallback = 0): number {
-  if (typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < ESCALATION_HANDOVER_STATES.length) return value
-  const index = ESCALATION_HANDOVER_STATES.indexOf(String(value ?? ''))
-  return index >= 0 ? index : fallback
-}
-
-/**
- * The BFF store's name for the backend's numeric EscalationHandoverState (or a name). `None` (0) and
- * unknown values read as `null`, as before, so an escalation without a handover state still
- * defaults to `Notification`.
- */
-export function escalationHandoverStateName(value: unknown): MaintenanceTicket['escalationHandoverState'] {
-  if (value === null || value === undefined || value === '') return null
-  const index = escalationHandoverStateNumber(value, -1)
-  return index > 0 ? (ESCALATION_HANDOVER_STATES[index] as MaintenanceTicket['escalationHandoverState']) : null
-}
-
-// App.Contracts.Enums.PendingReason, also numeric on the wire.
-const PENDING_REASONS = ['None', 'Parts', 'ExternalOk', 'Action', 'SignOff', 'Custom']
-const PENDING_REASON_CUSTOM = 5
-
-/**
- * The backend's numeric PendingReason. Reasons the backend does not know (BFF-only ones such as
- * `Retracted`) travel as `Custom`; empty values as `None`.
- */
-export function pendingReasonNumber(value: unknown): number {
-  if (typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < PENDING_REASONS.length) return value
-  const text = String(value ?? '').trim()
-  if (!text) return 0
-  const index = PENDING_REASONS.findIndex(r => r.toLowerCase() === text.toLowerCase())
-  return index >= 0 ? index : PENDING_REASON_CUSTOM
-}
-
-/** The BFF store's name for the backend's numeric PendingReason (names pass through). */
-export function pendingReasonName(value: unknown): string {
-  if (typeof value === 'number') return PENDING_REASONS[value] ?? 'None'
-  const text = String(value ?? '').trim()
-  return text || 'None'
 }
 
 const GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i

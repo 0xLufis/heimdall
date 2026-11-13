@@ -13,7 +13,7 @@ export type TicketPriority = 'Low' | 'Medium' | 'High' | 'Critical'
  */
 export type PendingReason = 'None' | 'Parts' | 'ExternalOk' | 'Action' | 'SignOff' | 'External' | 'Custom'
 
-export type EscalationHandoverState = 'None' | 'Notification' | 'HandOff' | 'ParallelWork'
+export type EscalationHandoverState = 'None' | 'Notification' | 'HandOff' | 'ParallelWork' | 'HandedOffToField'
 
 export type TicketOriginatorType = 'MachineAutomatic' | 'ScheduledMaintenance' | 'ManualUser'
 

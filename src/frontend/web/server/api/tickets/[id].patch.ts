@@ -2,10 +2,10 @@ import { defineEventHandler, readBody, createError } from 'h3'
 import {
   editTicketWithHistoryInStore,
   editableTicketFields,
-  escalationHandoverStateNumber,
   isGuid,
   toBackendTicketPayload
 } from '../../utils/ticketsStore'
+import { escalationHandoverStateNumber } from '../../../app/utils/backendTicketFields'
 import { backendBaseUrl } from '../../utils/backendProxy'
 import { requireTicketForCaller, ticketCallerFor } from '../../utils/ticketAccess'
 

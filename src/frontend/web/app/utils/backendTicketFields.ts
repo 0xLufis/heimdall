@@ -2,7 +2,8 @@ import type { MaintenanceTicket, TicketTelemetryProbe } from '~/types/maintenanc
 
 /**
  * Field readers for the backend's `MaintenanceTicket` JSON, shared by the BFF ticket mapper
- * (server/utils/ticketsStore.ts) and the SignalR provider, so both see the same fields. The backend
+ * (server/utils/ticketsStore.ts) and the SignalR provider, so both see the same fields and the same
+ * enum names. The backend
  * serializes camelCase, older payloads and stored JSON columns sometimes PascalCase.
  */
 
@@ -56,4 +57,59 @@ export function machineAlarmFields(t: any): Pick<MaintenanceTicket, 'alarmCode' 
     targetComponentBmk: pickField(t, 'targetComponentBmk', 'TargetComponentBmk') ?? null,
     telemetryProbes: Array.isArray(probes) ? probes.map(normalizeTelemetryProbe) : []
   }
+}
+
+/**
+ * Display number of a backend ticket without one: `TKT-` and the first eight characters of the
+ * id, upper case. The BFF list and SignalR updates must agree, or one ticket shows two numbers.
+ */
+export function backendTicketNumber(id: unknown): string {
+  return `TKT-${String(id ?? '').substring(0, 8).toUpperCase()}`
+}
+
+// App.Contracts.Enums.EscalationHandoverState travels as a number: the backend has no string-enum
+// converter, so "None" / "HandOff" made every ticket update and escalation fail with 400.
+export const ESCALATION_HANDOVER_STATES = ['None', 'Notification', 'HandOff', 'ParallelWork', 'HandedOffToField'] as const
+export type EscalationHandoverStateName = (typeof ESCALATION_HANDOVER_STATES)[number]
+
+/** The backend's numeric EscalationHandoverState for a name or number. */
+export function escalationHandoverStateNumber(value: unknown, fallback = 0): number {
+  if (typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < ESCALATION_HANDOVER_STATES.length) return value
+  const index = (ESCALATION_HANDOVER_STATES as readonly string[]).indexOf(String(value ?? ''))
+  return index >= 0 ? index : fallback
+}
+
+/**
+ * The name for the backend's numeric EscalationHandoverState (or a name). `None` (0) and
+ * unknown values read as `null`, as before, so an escalation without a handover state still
+ * defaults to `Notification`.
+ */
+export function escalationHandoverStateName(value: unknown): Exclude<EscalationHandoverStateName, 'None'> | null {
+  if (value === null || value === undefined || value === '') return null
+  const index = escalationHandoverStateNumber(value, -1)
+  const name = ESCALATION_HANDOVER_STATES[index]
+  return index > 0 && name && name !== 'None' ? name : null
+}
+
+// App.Contracts.Enums.PendingReason, also numeric on the wire.
+export const PENDING_REASONS = ['None', 'Parts', 'ExternalOk', 'Action', 'SignOff', 'Custom'] as const
+const PENDING_REASON_CUSTOM = 5
+
+/**
+ * The backend's numeric PendingReason. Reasons the backend does not know (BFF-only ones such as
+ * `Retracted`) travel as `Custom`; empty values as `None`.
+ */
+export function pendingReasonNumber(value: unknown): number {
+  if (typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < PENDING_REASONS.length) return value
+  const text = String(value ?? '').trim()
+  if (!text) return 0
+  const index = PENDING_REASONS.findIndex(r => r.toLowerCase() === text.toLowerCase())
+  return index >= 0 ? index : PENDING_REASON_CUSTOM
+}
+
+/** The name for the backend's numeric PendingReason (names, also BFF-only ones, pass through). */
+export function pendingReasonName(value: unknown): string {
+  if (typeof value === 'number') return PENDING_REASONS[value] ?? 'None'
+  const text = String(value ?? '').trim()
+  return text || 'None'
 }
