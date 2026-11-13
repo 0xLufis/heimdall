@@ -171,7 +171,7 @@ async function loadAttendanceData() {
     const [absData, oooData, candData] = await Promise.all([
       $fetch<AbsenceRecord[]>('/api/technicians/absences').catch(() => []),
       $fetch<any>('/api/integrations/teams/ooo').catch(() => []),
-      $fetch<any[]>('/api/technicians/candidates').catch(() => [])
+      $fetch<Array<{ name?: string }>>('/api/technicians/candidates').catch((): Array<{ name?: string }> => [])
     ])
     absences.value = Array.isArray(absData) ? absData : []
     const statusList = Array.isArray(oooData) ? oooData : (oooData?.statuses ?? [])
@@ -183,7 +183,7 @@ async function loadAttendanceData() {
       }
     }
     if (candData && candData.length > 0) {
-      const names = candData.map(c => c.name).filter(Boolean)
+      const names = candData.map(c => c.name).filter((n): n is string => Boolean(n))
       if (names.length > 0) {
         knownTechnicians.value = [...new Set(names)]
       }
