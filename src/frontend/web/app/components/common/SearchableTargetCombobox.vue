@@ -199,12 +199,14 @@ function onKeyDown(e: KeyboardEvent) {
     }
   } else if (e.key === 'Enter') {
     e.preventDefault()
-    if (highlightedIndex.value >= 0 && highlightedIndex.value < filteredOptions.value.length) {
-      selectItem(filteredOptions.value[highlightedIndex.value])
+    const highlighted = highlightedIndex.value >= 0 ? filteredOptions.value[highlightedIndex.value] : undefined
+    const firstOption = filteredOptions.value[0]
+    if (highlighted) {
+      selectItem(highlighted)
     } else if (showCustomOption.value) {
       selectCustomText()
-    } else if (filteredOptions.value.length > 0) {
-      selectItem(filteredOptions.value[0])
+    } else if (firstOption) {
+      selectItem(firstOption)
     } else {
       isOpen.value = false
       isEditing.value = false

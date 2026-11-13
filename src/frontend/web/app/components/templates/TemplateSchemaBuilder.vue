@@ -88,6 +88,7 @@ const removeField = (index: number) => {
 
 const duplicateField = (index: number) => {
   const original = localFields.value[index]
+  if (!original) return
   const copy: TemplateFieldDefinition = {
     ...JSON.parse(JSON.stringify(original)),
     key: `${original.key}_copy`,
@@ -105,9 +106,11 @@ const moveField = (index: number, direction: 'up' | 'down') => {
   const target = direction === 'up' ? index - 1 : index + 1
   if (target < 0 || target >= localFields.value.length) return
   const updated = [...localFields.value]
-  const temp = updated[index]
-  updated[index] = updated[target]
-  updated[target] = temp
+  const moving = updated[index]
+  const displaced = updated[target]
+  if (!moving || !displaced) return
+  updated[index] = displaced
+  updated[target] = moving
   // Update order property
   updated.forEach((f, i) => f.order = i + 1)
   emit('update:schema', updated)

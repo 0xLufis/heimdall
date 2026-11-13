@@ -1,3 +1,5 @@
+import type { AppSettings } from '~/types/appSettings'
+
 export default defineAppConfig({
   icon: {
     size: '20px', // default <Icon> size applied
@@ -9,5 +11,5 @@ export default defineAppConfig({
       side: 'left', // 'left' | 'right'
       variant: 'inset', // 'sidebar' | 'floating' | 'inset'
     },
-  },
+  } satisfies AppSettings,
 })

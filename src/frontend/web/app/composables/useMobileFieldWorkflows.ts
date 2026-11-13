@@ -34,6 +34,7 @@ export function useMobileFieldWorkflows() {
 
   function handleTouchStart(e: TouchEvent | { clientX: number; clientY: number }) {
     const point = 'touches' in e ? e.touches[0] : e
+    if (!point) return
     touchStartX.value = point.clientX
     touchStartY.value = point.clientY
     touchEndX.value = point.clientX
@@ -42,6 +43,7 @@ export function useMobileFieldWorkflows() {
 
   function handleTouchMove(e: TouchEvent | { clientX: number; clientY: number }) {
     const point = 'touches' in e ? e.touches[0] : e
+    if (!point) return
     touchEndX.value = point.clientX
     touchEndY.value = point.clientY
   }

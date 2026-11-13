@@ -196,8 +196,9 @@ function handleSelect(optionIdOrCustomText: string) {
 }
 
 function handleEnterKey() {
-  if (filteredOptions.value.length > 0) {
-    handleSelect(filteredOptions.value[0].id)
+  const firstOption = filteredOptions.value[0]
+  if (firstOption) {
+    handleSelect(firstOption.id)
   } else if (searchQuery.value.trim()) {
     handleSelect(searchQuery.value.trim())
   }

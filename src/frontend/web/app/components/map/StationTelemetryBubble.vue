@@ -111,11 +111,11 @@ const sparklineAreaPoints = computed(() => {
 
 const latestPoint = computed(() => {
   const history = activeOscillation.value?.history || []
-  if (history.length === 0) return { x: 100, y: 14 }
+  const lastVal = history[history.length - 1]
+  if (lastVal === undefined) return { x: 100, y: 14 }
   const min = Math.min(...history, 0.4)
   const max = Math.max(...history, 3.2)
   const range = max - min || 1.0
-  const lastVal = history[history.length - 1]
   const y = 26 - ((lastVal - min) / range) * 22
   return { x: 100, y: Number(y.toFixed(1)) }
 })

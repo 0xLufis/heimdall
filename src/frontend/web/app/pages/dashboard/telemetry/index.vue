@@ -151,7 +151,8 @@ const resolveSelection = () => {
     if (match) { selectedStationId.value = match.stationId; return }
   }
   if (list.some(s => s.stationId === selectedStationId.value)) return
-  selectedStationId.value = (list.find(isReporting) ?? list[0]).stationId
+  const fallback = list.find(isReporting) ?? list[0]
+  if (fallback) selectedStationId.value = fallback.stationId
 }
 
 watch([stations, () => route.query.station, () => route.query.controllerId, controllers], resolveSelection, { immediate: true })

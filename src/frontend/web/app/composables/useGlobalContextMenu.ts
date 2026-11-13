@@ -247,6 +247,7 @@ export function installContextMenuDelegation(doc?: Document): () => void {
     const touchTarget = event.target
     if (isInsideContextMenu(touchTarget) || isTextEntryTarget(touchTarget)) return
     const touch = event.touches[0]
+    if (!touch) return
     start = { x: touch.clientX, y: touch.clientY }
     timer = setTimeout(() => {
       timer = null
