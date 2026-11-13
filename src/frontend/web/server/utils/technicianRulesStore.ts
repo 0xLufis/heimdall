@@ -553,13 +553,18 @@ export function getTeamsOooStatuses(): TeamsOooEntry[] {
   return teamsOoo
 }
 
+/**
+ * Sets a person's simulated Teams out-of-office flag. Exact id or display-name match only: the
+ * route lets a caller toggle their own entry by id, and a substring match on display names let a
+ * short id toggle somebody else's.
+ */
 export function toggleSimulatedOoo(userIdOrName: string, isOoo: boolean): TeamsOooEntry | undefined {
   const query = userIdOrName.toLowerCase().trim()
+  if (!query) return undefined
   const entry = teamsOoo.find(e =>
     e.userId.toLowerCase() === query ||
     e.id.toLowerCase() === query ||
-    e.displayName.toLowerCase() === query ||
-    e.displayName.toLowerCase().includes(query)
+    e.displayName.toLowerCase() === query
   )
   if (entry) {
     entry.isOutOfOffice = isOoo
