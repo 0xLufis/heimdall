@@ -8,6 +8,7 @@ import RbacButton from '~/components/common/RbacButton.vue'
 import RbacTooltip from '~/components/common/RbacTooltip.vue'
 import { useRbacPermission, RBAC_TOOLTIPS } from '~/composables/useRbacPermission'
 import { createRfbClient } from '~/composables/useRfbClient'
+import type RFB from '@novnc/novnc'
 import {
   useControllerRemoteAccess,
   normalizeVncEndpoint,
@@ -132,7 +133,7 @@ const toggleFullscreen = async () => {
 }
 const vncCanvasRef = ref<HTMLCanvasElement | null>(null)
 
-let rfbInstance: any = null
+let rfbInstance: RFB | null = null
 let animationFrameId: number | null = null
 
 const applyEndpointToForm = (endpoint: VncEndpoint | null) => {
@@ -308,7 +309,7 @@ const connectRfb = async () => {
       errorMessage.value = ''
     })
 
-    rfb.addEventListener('disconnect', (e: any) => {
+    rfb.addEventListener('disconnect', (e) => {
       connectionState.value = 'disconnected'
       isConnected.value = false
       if (!e.detail.clean) {
@@ -317,13 +318,13 @@ const connectRfb = async () => {
       }
     })
 
-    rfb.addEventListener('securityfailure', (e: any) => {
+    rfb.addEventListener('securityfailure', (e) => {
       connectionState.value = 'error'
       isConnected.value = false
       errorMessage.value = `VNC security negotiation failed: ${e.detail.reason || 'Authentication required'}`
     })
 
-    rfb.addEventListener('desktopname', (e: any) => {
+    rfb.addEventListener('desktopname', (e) => {
       desktopName.value = e.detail.name || ''
     })
 

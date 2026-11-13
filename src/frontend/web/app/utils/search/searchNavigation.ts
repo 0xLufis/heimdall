@@ -136,7 +136,8 @@ function parseSubmittedQuery(query: string): ParsedSubmit {
   let rest = query
 
   for (const m of query.matchAll(TAG_TOKEN)) {
-    const key = m[1].toLowerCase()
+    const key = (m[1] ?? '').toLowerCase()
+    if (!key) continue
     const value = (m[2] ?? m[3] ?? '').trim()
     keys.add(key)
     if (value && !SCOPE_ALL.has(value.toLowerCase())) values.push(value)
@@ -144,7 +145,9 @@ function parseSubmittedQuery(query: string): ParsedSubmit {
   }
   for (const m of rest.matchAll(PREFIX_TOKEN)) {
     const value = (m[2] ?? m[3] ?? '').trim()
-    prefixes.add(m[1])
+    const prefix = m[1]
+    if (!prefix) continue
+    prefixes.add(prefix)
     if (value && !SCOPE_ALL.has(value.toLowerCase())) values.push(value)
     rest = rest.replace(m[0], ' ')
   }

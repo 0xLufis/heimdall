@@ -146,6 +146,8 @@ export interface IndustrialController {
   macAddress: string
   ipAddress?: string
   machineIdentifier?: string
+  /** Operating system reported by the agent (system metadata or software inventory). */
+  osVersion?: string
   controllerType?: ControllerType
   pinnedObjectHandle?: string | null
   lastOnline?: string | null

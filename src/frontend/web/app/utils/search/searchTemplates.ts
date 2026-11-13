@@ -249,7 +249,7 @@ const TEMPLATE_REGISTRY: Record<string, SearchTemplateDef> = {
  * Resolves a template definition by name or returns a custom definition.
  */
 export function resolveSearchTemplate(nameOrDef: string | SearchTemplateDef = 'inventory'): SearchTemplateDef {
-  if (typeof nameOrDef === 'object' && nameOrDef !== null && nameOrDef.extractSearchItem) {
+  if (typeof nameOrDef === 'object' && nameOrDef !== null && typeof nameOrDef.extractSearchItem === 'function') {
     return nameOrDef
   }
   const key = (typeof nameOrDef === 'string' ? nameOrDef : 'inventory').toLowerCase().trim()

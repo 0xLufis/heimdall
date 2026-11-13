@@ -239,7 +239,7 @@ watch(() => props.item, (item) => {
       clientPcId: null,
       parentId: null,
       lateralLinkId: null,
-      purchaseDate: new Date().toISOString().split('T')[0],
+      purchaseDate: new Date().toISOString().slice(0, 10),
       responsibleTeamIds: []
     }
     customData.value = {}

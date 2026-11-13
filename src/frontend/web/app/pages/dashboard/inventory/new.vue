@@ -352,12 +352,12 @@ const parseCsv = (csvText: string): any[] => {
   const lines = csvText.trim().split('\n').filter(l => l.trim().length > 0)
   if (lines.length < 2) return []
 
-  const headerLine = lines[0]
+  const [headerLine = '', ...dataLines] = lines
   const headers = headerLine.split(',').map(h => h.trim().replace(/^"|"$/g, ''))
 
   const rows: any[] = []
-  for (let i = 1; i < lines.length; i++) {
-    const values = lines[i].split(',').map(v => v.trim().replace(/^"|"$/g, ''))
+  for (const line of dataLines) {
+    const values = line.split(',').map(v => v.trim().replace(/^"|"$/g, ''))
     const obj: Record<string, any> = {}
     headers.forEach((h, idx) => {
       obj[h] = values[idx] || ''
@@ -396,9 +396,9 @@ const parsedBatchResult = computed(() => {
 // File Drag & Drop / Upload
 const handleFileUpload = (event: Event) => {
   const input = event.target as HTMLInputElement
-  if (!input.files || input.files.length === 0) return
+  const file = input.files?.[0]
+  if (!file) return
 
-  const file = input.files[0]
   const isCsv = file.name.endsWith('.csv')
   const isJson = file.name.endsWith('.json')
 

@@ -79,8 +79,9 @@ const loadStationOptions = async () => {
       id: String(m.id),
       label: `${m.displayName || m.name}${m.customIdentifier ? ` (${m.customIdentifier})` : ''}`
     }))
-    if (!pickedStationId.value && stationOptions.value.length > 0) {
-      pickedStationId.value = stationOptions.value[0].id
+    const firstStation = stationOptions.value[0]
+    if (!pickedStationId.value && firstStation) {
+      pickedStationId.value = firstStation.id
     }
   } catch (err: any) {
     loadError.value = err?.data?.message || err?.message || 'Could not load the station list.'

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { AutoTagEngine, calculateLevenshteinDistance } from '~/utils/search/AutoTagEngine'
+import { calculateLevenshteinDistance as fuzzyLevenshtein } from '~/utils/search/fuzzy'
 
 describe('OmniSearch AutoTagEngine & Intelligence Pipeline', () => {
   const engine = new AutoTagEngine()
@@ -17,6 +18,25 @@ describe('OmniSearch AutoTagEngine & Intelligence Pipeline', () => {
 
     it('handles transpositions (adjacent character swaps)', () => {
       expect(calculateLevenshteinDistance('Seimens', 'Siemens')).toBe(1)
+    })
+
+    it('handles empty strings, insertions and deletions', () => {
+      expect(calculateLevenshteinDistance('', '')).toBe(0)
+      expect(calculateLevenshteinDistance('', 'PLC')).toBe(3)
+      expect(calculateLevenshteinDistance('IPC', '')).toBe(3)
+      expect(calculateLevenshteinDistance('Fest', 'Festo')).toBe(1)
+      expect(calculateLevenshteinDistance('Festoo', 'Festo')).toBe(1)
+      expect(calculateLevenshteinDistance('kitten', 'sitting')).toBe(3)
+    })
+
+    it('counts a transposition plus an edit as two operations', () => {
+      expect(calculateLevenshteinDistance('ca', 'abc')).toBe(3)
+      expect(calculateLevenshteinDistance('Kuak', 'KUKA')).toBe(1)
+      expect(calculateLevenshteinDistance('Omrno', 'Omron')).toBe(1)
+    })
+
+    it('is the single shared implementation used by fuzzy scoring', () => {
+      expect(calculateLevenshteinDistance).toBe(fuzzyLevenshtein)
     })
   })
 
@@ -93,6 +113,15 @@ describe('OmniSearch AutoTagEngine & Intelligence Pipeline', () => {
       expect(tags[1].key).toBe('type')
       expect(tags[1].value).toBe('hardware')
       expect(remainingText).toBe('OP10')
+    })
+
+    it('parses quoted values and scoping prefixes together', () => {
+      const { tags, remainingText } = engine.parseExplicitTags('station:"Line 1 OP10" @machine Laser')
+      expect(tags.map(t => [t.key, t.value])).toEqual([
+        ['station', 'Line 1 OP10'],
+        ['station', 'all']
+      ])
+      expect(remainingText).toBe('Laser')
     })
   })
 })

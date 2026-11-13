@@ -212,6 +212,28 @@ describe('Parts Inventory UI & Component Integration Tests', () => {
       expect(wrapper.text()).toContain('Log Part into Warehouse Stock')
       expect(wrapper.text()).toContain('Valuation & Resell Wear Depreciation')
     })
+
+    it('renders template date fields as date inputs and shows field units', async () => {
+      const datedTemplate: AssetTemplateDefinition = {
+        ...mockTemplate,
+        id: 'tmpl-dated',
+        instanceSpecificFieldsSchema: [
+          { key: 'calibratedOn', label: 'Calibrated On', type: 'date' },
+          { key: 'supplyVoltage', label: 'Supply Voltage', type: 'number', unit: 'V' }
+        ]
+      }
+      const wrapper = mount(LogPartModal, {
+        props: { open: true, templates: [datedTemplate] }
+      })
+
+      await wrapper.find('select').setValue('tmpl-dated')
+
+      const dateInput = wrapper.find('input[placeholder="Enter Calibrated On..."]')
+      expect(dateInput.exists()).toBe(true)
+      expect(dateInput.attributes('type')).toBe('date')
+      expect(wrapper.find('input[placeholder="Enter Supply Voltage..."]').attributes('type')).toBe('number')
+      expect(wrapper.text()).toContain('(V)')
+    })
   })
 
   // -------------------------------------------------------------------------

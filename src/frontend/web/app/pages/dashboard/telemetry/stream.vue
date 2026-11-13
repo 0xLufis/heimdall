@@ -81,8 +81,9 @@ const copiedHash = ref(false)
 const resetTelemetryView = () => {
   searchQuery.value = ''
   filterOnlineOnly.value = false
-  if (controllers.value.length > 0) {
-    selectedControllerId.value = controllers.value[0].id
+  const firstController = controllers.value[0]
+  if (firstController) {
+    selectedControllerId.value = firstController.id
   }
   router.push('/dashboard/telemetry')
   fetchControllers(false)
@@ -91,7 +92,7 @@ const resetTelemetryView = () => {
 const filteredControllers = computed(() => {
   let list = controllers.value
   if (filterOnlineOnly.value) {
-    list = list.filter(c => c.telemetry?.isOnline ?? c.isOnline)
+    list = list.filter(c => c.telemetry?.isOnline ?? false)
   }
   if (!searchQuery.value) return list
   const q = searchQuery.value.toLowerCase()
@@ -216,8 +217,9 @@ onMounted(async () => {
   const requested = typeof route.query.controllerId === 'string' ? route.query.controllerId : ''
   if (requested && controllers.value.some(c => c.id === requested)) {
     selectedControllerId.value = requested
-  } else if (controllers.value.length > 0 && !selectedControllerId.value) {
-    selectedControllerId.value = controllers.value[0].id
+  } else if (!selectedControllerId.value) {
+    const firstController = controllers.value[0]
+    if (firstController) selectedControllerId.value = firstController.id
   }
 })
 

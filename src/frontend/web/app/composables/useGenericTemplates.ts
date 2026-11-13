@@ -69,9 +69,10 @@ export function useGenericTemplates() {
     try {
       const data = await $fetch<GenericTemplate[]>('/api/v1/templates')
       templates.value = Array.isArray(data) ? data : []
-      if (!activeTemplateId.value && templates.value.length > 0) {
-        activeTemplateId.value = templates.value[0].id
-        await loadEffectiveResolution(templates.value[0].id)
+      const firstTemplate = templates.value[0]
+      if (!activeTemplateId.value && firstTemplate) {
+        activeTemplateId.value = firstTemplate.id
+        await loadEffectiveResolution(firstTemplate.id)
       }
     } catch (e: any) {
       error.value = e?.data?.error || e?.message || 'Failed to load templates'

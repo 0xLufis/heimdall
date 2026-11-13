@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
+import { ref, shallowRef, computed, watch } from 'vue'
 import { CalendarDate, parseDate, today, getLocalTimeZone, DateFormatter, type DateValue } from '@internationalized/date'
 import { Calendar as CalendarIcon, X } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
@@ -30,7 +30,8 @@ const df = new DateFormatter('en-US', {
   dateStyle: 'medium',
 })
 
-const calendarValue = ref<DateValue | undefined>(undefined)
+// shallowRef: DateValue classes have private fields that a deep ref would strip from the type.
+const calendarValue = shallowRef<DateValue | undefined>(undefined)
 
 function parseModelDate(val?: string | null): DateValue | undefined {
   if (!val || typeof val !== 'string') return undefined

@@ -83,10 +83,15 @@ onMounted(async () => {
   }
 })
 
+/** Returns the OU name at `depth` (0 = leaf) of a distinguished-name path, without the `OU=` prefix. */
+function ouSegment(path: string, depth: number): string | undefined {
+  return path.split(',')[depth]?.replace('OU=', '')
+}
+
 function selectSampleOu(path: string) {
   ouPath.value = path
   if (!profileName.value) {
-    const ouName = path.split(',')[0].replace('OU=', '')
+    const ouName = ouSegment(path, 0) ?? ''
     profileName.value = `${ouName}-mTLS-Profile`
   }
 }
@@ -159,7 +164,7 @@ async function saveRule() {
           <div class="mt-2 flex flex-wrap gap-1.5">
             <button v-for="p in sampleOus" :key="p" type="button" @click="selectSampleOu(p)"
               class="text-[10px] px-2 py-0.5 rounded bg-muted hover:bg-muted/80 border border-border/50 text-foreground transition-colors">
-              {{ p.split(',')[0].replace('OU=', '') }} ({{ p.split(',')[1]?.replace('OU=', '') }})
+              {{ ouSegment(p, 0) }} ({{ ouSegment(p, 1) }})
             </button>
           </div>
         </div>

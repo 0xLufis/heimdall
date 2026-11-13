@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, defineAsyncComponent } from 'vue'
+import { normalizeTicketTag } from '~/utils/ticketTags'
 import { useRouter, useRoute } from 'vue-router'
 import {
   Wrench,
@@ -407,6 +408,19 @@ async function handleSubmit() {
     isSubmitting.value = false
   }
 }
+
+/**
+ * Adds the tag typed into the tag input (normalised to a `#` prefix) and clears the input.
+ * A duplicate is left in the input untouched. Duplicates are checked after normalisation, so `foo` and `#foo` are the same tag.
+ */
+function addTagFromInput(e: KeyboardEvent) {
+  const input = e.target
+  if (!(input instanceof HTMLInputElement)) return
+  const tag = normalizeTicketTag(input.value)
+  if (!tag || form.value.tags.includes(tag)) return
+  form.value.tags.push(tag)
+  input.value = ''
+}
 </script>
 
 <template>
@@ -727,13 +741,7 @@ async function handleSubmit() {
                 <Input
                   placeholder="Type tag and press enter..."
                   class="w-48 h-7 text-xs bg-background"
-                  @keydown.enter.prevent="(e) => {
-                    const val = (e.target as HTMLInputElement).value.trim()
-                    if (val && !form.tags.includes(val)) {
-                      form.tags.push(val.startsWith('#') ? val : `#${val}`)
-                      ;(e.target as HTMLInputElement).value = ''
-                    }
-                  }"
+                  @keydown.enter.prevent="addTagFromInput"
                 />
               </div>
             </div>

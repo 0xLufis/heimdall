@@ -59,14 +59,16 @@ export const useTelemetryTemplates = () => {
 
   const updateTemplate = async (recipeId: string, updates: Partial<TelemetryTemplate>) => {
     const idx = customTemplates.value.findIndex(t => t.recipeId === recipeId)
-    if (idx !== -1) {
-      customTemplates.value[idx] = {
-        ...customTemplates.value[idx],
+    const existing = customTemplates.value[idx]
+    if (existing) {
+      const updated: TelemetryTemplate = {
+        ...existing,
         ...updates,
         updatedAt: new Date().toISOString()
       }
+      customTemplates.value[idx] = updated
       await saveCustomTemplates()
-      return customTemplates.value[idx]
+      return updated
     }
     // If it was a built-in, convert to custom copy
     const builtin = BUILTIN_TELEMETRY_TEMPLATES.find(t => t.recipeId === recipeId)

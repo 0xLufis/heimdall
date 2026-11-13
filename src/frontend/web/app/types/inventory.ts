@@ -265,10 +265,15 @@ export interface PartAuditRecord {
 // Asset Templating with Inheritance & Instances (docs/TODO/inventory.TODO.md)
 // --------------------------------------------------------------------------
 
+/** Value types a template's instance-specific field can collect. */
+export type AssetTemplateFieldType = 'string' | 'number' | 'boolean' | 'date' | 'select'
+
 export interface AssetTemplateFieldSchema {
   key: string
   label: string
-  type: 'string' | 'number' | 'boolean' | 'select'
+  type: AssetTemplateFieldType
+  /** Optional unit shown next to the field label (e.g. `V`, `mm`). */
+  unit?: string
   options?: string[]
   defaultValue?: any
   required?: boolean

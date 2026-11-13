@@ -1013,8 +1013,8 @@ async function pushToAllHosts() {
                 <TableCell class="px-4 py-3">
                   <div class="space-y-1 max-w-xs">
                     <!-- AD OU Path Badge -->
-                    <div v-if="fleetEvaluations[c.id]?.adOuPath" class="text-muted-foreground font-mono text-[11px] truncate" :title="fleetEvaluations[c.id].adOuPath">
-                      <span class="text-indigo-600 dark:text-indigo-400 font-medium">OU:</span> {{ fleetEvaluations[c.id].adOuPath }}
+                    <div v-if="fleetEvaluations[c.id]?.adOuPath" class="text-muted-foreground font-mono text-[11px] truncate" :title="fleetEvaluations[c.id]?.adOuPath">
+                      <span class="text-indigo-600 dark:text-indigo-400 font-medium">OU:</span> {{ fleetEvaluations[c.id]?.adOuPath }}
                     </div>
                     <!-- Detected Tags Chips -->
                     <div class="flex flex-wrap gap-1">
@@ -1071,10 +1071,10 @@ async function pushToAllHosts() {
                       <Badge
                         v-if="fleetEvaluations[c.id]?.assignmentMode === 'rule'"
                         class="bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 border border-indigo-500/30 text-[10px] px-1.5 py-0 flex items-center gap-1 font-medium rounded"
-                        :title="`Matched Rule #${fleetEvaluations[c.id].matchedRule?.priority}: ${fleetEvaluations[c.id].matchedRule?.name}`"
+                        :title="`Matched Rule #${fleetEvaluations[c.id]?.matchedRule?.priority}: ${fleetEvaluations[c.id]?.matchedRule?.name}`"
                       >
                         <Sparkles class="size-2.5" />
-                        Rule: {{ fleetEvaluations[c.id].matchedRule?.name }}
+                        Rule: {{ fleetEvaluations[c.id]?.matchedRule?.name }}
                       </Badge>
 
                       <!-- Manual Override Mode -->
