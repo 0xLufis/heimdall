@@ -207,6 +207,7 @@ public class AppDbContext : DbContext
     public DbSet<TicketNumberCounter> TicketNumberCounters { get; set; }
     public DbSet<StoredFile> StoredFiles { get; set; }
     public DbSet<TicketErrorTemplate> TicketErrorTemplates { get; set; }
+    public DbSet<ComponentTelemetryBinding> ComponentTelemetryBindings { get; set; }
     public DbSet<OuCertificateRule> OuCertificateRules { get; set; }
     public DbSet<TrustedCaCertificate> TrustedCaCertificates { get; set; }
     public DbSet<SchemaVersionManifest> SchemaVersionManifests { get; set; }
@@ -743,6 +744,16 @@ public class AppDbContext : DbContext
             entity.HasIndex(e => e.Category);
         });
 
+        modelBuilder.Entity<ComponentTelemetryBinding>(entity =>
+        {
+            entity.ToTable("component_telemetry_bindings");
+            entity.HasKey(e => e.Id);
+            entity.HasIndex(e => new { e.ComponentId, e.Metric }).IsUnique();
+            entity.HasIndex(e => e.MachineId);
+            entity.HasOne<Machine>().WithMany().HasForeignKey(e => e.MachineId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<MachineComponent>().WithMany().HasForeignKey(e => e.ComponentId).OnDelete(DeleteBehavior.Cascade);
+        });
+
         modelBuilder.Entity<TicketErrorTemplate>(entity =>
         {
             entity.ToTable("ticket_error_templates");
@@ -1119,6 +1130,9 @@ public class AppDbContext : DbContext
             .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
 
         modelBuilder.Entity<PersonnelSkill>()
+            .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
+
+        modelBuilder.Entity<ComponentTelemetryBinding>()
             .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
 
         modelBuilder.Entity<TicketErrorTemplate>()

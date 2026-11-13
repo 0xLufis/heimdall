@@ -490,6 +490,16 @@ Retrieves production lines with nested stations, controller associations, and he
 * `GET`: the model (`model/gltf-binary`, `model/gltf+json` or `model/stl`, `ETag` = SHA-256); `GET info`: its `StoredFileDto`.
 * `DELETE` (`EndpointConfigManagement`): removes the file and `metadata.model3dUrl`.
 
+#### `/api/v1/machine/{id}/component-telemetry` (per-component live values)
+Station telemetry is station-level; bindings map station metrics (PLC-block metrics such as `temperature_c`, or routed
+data points `dp.<symbol path>`) to components of the station's tree, whose CAD reference names the 3D node.
+* `PUT bindings` (`EndpointConfigManagement`) `{ bindings: [{ componentId, metric, label?, unit? }] }` replaces every
+  binding of the station (components must belong to it, metric `[A-Za-z0-9._~-]{1,64}`, at most 500); answers the stored
+  list, as does `GET bindings`.
+* `GET` -> `{ stationId, components: [{ componentId, componentName, functionalSlotIdentifier, cadHandle, deviceTag,
+  values: [{ metric, label, unit, value, timestamp, source }] }] }`; `source` is `live` (the in-process telemetry
+  buffer of this backend instance), `history` (the latest persisted minute) or null.
+
 #### `/api/v1/MachineGroup`
 Machine groups (business units, projects, lines, sub-lines, technology fleets, customer and manual groups). Reads are global; writes (`EndpointConfigManagement`) are scoped by the group's organization: platform administrators any group, an organization's groups its members, platform-managed groups (no organization) platform and engineering administrators.
 * `GET` / `GET {id}`: `MachineGroupDto` (the group's columns, `groupType` as number plus `groupTypeName`, and `machineIds`: the explicit members from `machine_ids_json` and `machine_group_memberships`).

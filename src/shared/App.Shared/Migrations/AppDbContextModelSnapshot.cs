@@ -1184,6 +1184,59 @@ namespace App.Shared.Migrations
                     b.ToTable("component_recipes", "backend");
                 });
 
+            modelBuilder.Entity("App.Shared.Entities.ComponentTelemetryBinding", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ComponentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("component_id");
+
+                    b.Property<string>("Label")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("label");
+
+                    b.Property<Guid>("MachineId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("machine_id");
+
+                    b.Property<string>("Metric")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("metric");
+
+                    b.Property<string>("OrganizationId")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("organization_id");
+
+                    b.Property<string>("Unit")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("unit");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_component_telemetry_bindings");
+
+                    b.HasIndex("MachineId")
+                        .HasDatabaseName("ix_component_telemetry_bindings_machine_id");
+
+                    b.HasIndex("ComponentId", "Metric")
+                        .IsUnique()
+                        .HasDatabaseName("ix_component_telemetry_bindings_component_id_metric");
+
+                    b.ToTable("component_telemetry_bindings", "backend");
+                });
+
             modelBuilder.Entity("App.Shared.Entities.DelegationMachineGroup", b =>
                 {
                     b.Property<Guid>("Id")
@@ -4406,6 +4459,23 @@ namespace App.Shared.Migrations
                         .HasConstraintName("fk_component_recipes_component_recipes_extends_recipe_id");
 
                     b.Navigation("ExtendsRecipe");
+                });
+
+            modelBuilder.Entity("App.Shared.Entities.ComponentTelemetryBinding", b =>
+                {
+                    b.HasOne("App.Shared.Entities.MachineComponent", null)
+                        .WithMany()
+                        .HasForeignKey("ComponentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_component_telemetry_bindings_machine_components_component_id");
+
+                    b.HasOne("App.Shared.Entities.Machine", null)
+                        .WithMany()
+                        .HasForeignKey("MachineId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_component_telemetry_bindings_stations_machine_id");
                 });
 
             modelBuilder.Entity("App.Shared.Entities.DelegationMachineGroup", b =>
