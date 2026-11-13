@@ -53,13 +53,13 @@ public class ControllerRepository : IControllerRepository
         return pc;
     }
 
-    public async Task<ClientPc> UpsertByMacAddressAsync(ClientPc pc)
+    public async Task<ClientPcUpsertResult> UpsertByMacAddressAsync(ClientPc pc)
     {
         var existingByMac = await _context.ClientPcs
             .Include(x => x.InventoryItems)
             .FirstOrDefaultAsync(x => x.MacAddress == pc.MacAddress);
 
-        var existingByHostname = await _context.ClientPcs
+        var existingByHostname = existingByMac != null ? null : await _context.ClientPcs
             .Include(x => x.InventoryItems)
             .Where(x => x.Hostname == pc.Hostname && x.MacAddress != pc.MacAddress)
             .FirstOrDefaultAsync();
@@ -69,25 +69,28 @@ public class ControllerRepository : IControllerRepository
         {
             _context.ClientPcs.Add(pc);
             await _context.SaveChangesAsync();
-            return pc;
+            return new ClientPcUpsertResult(pc, InventoryChanged: true);
         }
 
+        // Volatile live values (last seen, free disk, CPU / RAM) are stored but do not count as an
+        // inventory change: they arrive with every report and are pushed live over SignalR.
         bool changed = false;
+        bool inventoryChanged = false;
 
         // If matched by hostname but MAC differed, update the MAC to the new physical MAC
         if (existingByMac == null && existingByHostname != null)
         {
             existingByHostname.MacAddress = pc.MacAddress;
-            changed = true;
+            inventoryChanged = true;
         }
 
-        if (targetPc.Hostname != pc.Hostname) { targetPc.Hostname = pc.Hostname; changed = true; }
-        if (!string.IsNullOrEmpty(pc.MachineIdentifier) && targetPc.MachineIdentifier != pc.MachineIdentifier) 
-        { 
-            targetPc.MachineIdentifier = pc.MachineIdentifier; 
-            changed = true; 
+        if (targetPc.Hostname != pc.Hostname) { targetPc.Hostname = pc.Hostname; inventoryChanged = true; }
+        if (!string.IsNullOrEmpty(pc.MachineIdentifier) && targetPc.MachineIdentifier != pc.MachineIdentifier)
+        {
+            targetPc.MachineIdentifier = pc.MachineIdentifier;
+            inventoryChanged = true;
         }
-        
+
         // Only forward in time: an agent draining its spool reports old heartbeats after newer ones.
         if (pc.LastOnline is { } reportedOnline && (targetPc.LastOnline is not { } knownOnline || reportedOnline > knownOnline))
         {
@@ -98,9 +101,9 @@ public class ControllerRepository : IControllerRepository
         if (!string.IsNullOrEmpty(pc.IpAddress) && targetPc.IpAddress != pc.IpAddress)
         {
             targetPc.IpAddress = pc.IpAddress;
-            changed = true;
+            inventoryChanged = true;
         }
-        
+
         if (pc.FreeDiskSpace != null)
         {
             targetPc.FreeDiskSpace = pc.FreeDiskSpace;
@@ -111,8 +114,12 @@ public class ControllerRepository : IControllerRepository
         {
             // The agent report replaces the document, but operator-managed links (remote access,
             // PLC memory descriptor) are not the agent's to delete.
-            targetPc.SystemMetadata = App.Contracts.Inventory.ComponentLinkResolver.MergeAgentMetadata(targetPc.SystemMetadata, pc.SystemMetadata);
-            changed = true;
+            var merged = App.Contracts.Inventory.ComponentLinkResolver.MergeAgentMetadata(targetPc.SystemMetadata, pc.SystemMetadata);
+            if (!SameJson(targetPc.SystemMetadata, merged))
+            {
+                targetPc.SystemMetadata = merged;
+                inventoryChanged = true;
+            }
         }
 
         if (pc.ResourceAverages != null)
@@ -126,16 +133,13 @@ public class ControllerRepository : IControllerRepository
             var reportedHardwares = pc.InventoryItems.OfType<PcHardware>().ToList();
             var existingHardwares = targetPc.InventoryItems.OfType<PcHardware>().ToList();
             var reportedNames = new HashSet<string>(reportedHardwares.Select(h => h.Name));
-            
+
             var toRemove = targetPc.InventoryItems.Where(i => i is PcHardware h && !reportedNames.Contains(h.Name)).ToList();
-            if (toRemove.Any())
+            foreach (var rem in toRemove)
             {
-                foreach (var rem in toRemove)
-                {
-                    targetPc.InventoryItems.Remove(rem);
-                    _context.InventoryItems.Remove(rem);
-                }
-                changed = true;
+                targetPc.InventoryItems.Remove(rem);
+                _context.InventoryItems.Remove(rem);
+                inventoryChanged = true;
             }
 
             foreach (var reported in reportedHardwares)
@@ -143,28 +147,38 @@ public class ControllerRepository : IControllerRepository
                 var existing = existingHardwares.FirstOrDefault(h => h.Name == reported.Name);
                 if (existing != null)
                 {
-                    if (existing.Type != reported.Type || existing.Capacity != reported.Capacity || existing.Metadata != reported.Metadata)
+                    // Compare the metadata by content: two JsonDocument instances are never reference-equal,
+                    // which used to rewrite every hardware row on every report.
+                    if (existing.Type != reported.Type || existing.Capacity != reported.Capacity || !SameJson(existing.Metadata, reported.Metadata))
                     {
                         existing.Type = reported.Type;
                         existing.Capacity = reported.Capacity;
                         existing.Metadata = reported.Metadata;
-                        changed = true;
+                        inventoryChanged = true;
                     }
                 }
                 else
                 {
                     reported.ClientPcId = targetPc.Id;
                     _context.Add(reported);
-                    changed = true;
+                    inventoryChanged = true;
                 }
             }
         }
 
-        if (changed)
+        if (changed || inventoryChanged)
         {
             await _context.SaveChangesAsync();
         }
-        return targetPc;
+        return new ClientPcUpsertResult(targetPc, inventoryChanged);
+    }
+
+    /// <summary>True when both documents serialize to the same JSON text (both null counts as equal).</summary>
+    private static bool SameJson(JsonDocument? a, JsonDocument? b)
+    {
+        if (ReferenceEquals(a, b)) return true;
+        if (a == null || b == null) return false;
+        return a.RootElement.GetRawText() == b.RootElement.GetRawText();
     }
 
     public async Task<ClientPc?> UpdateAsync(

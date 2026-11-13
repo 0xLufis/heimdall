@@ -623,7 +623,7 @@ events for entities without an organization go to `platform-admins` only.
 | Event | Arguments | Source |
 | :--- | :--- | :--- |
 | `TicketCreated` / `TicketUpdated` / `TicketDeleted` / `StatusChanged` | ticket / id | Ticket controller |
-| `InventoryUpdated`, `TelemetryReceived` | IPC system info | MQTT system-info ingestion |
+| `InventoryUpdated`, `TelemetryReceived` | IPC system info (`InventoryUpdated` only when the report changed inventory-relevant data; `TelemetryReceived` with every report) | MQTT system-info ingestion |
 | `PlcMemoryReceived` | PLC block summary | MQTT ADS ingestion |
 | `StationOscillationReceived` | `stationId`, `StationOscillationBroadcastDto` | ADS block with dynamics fields (vibration, rpm, power, temperature, cycle time, frequency) |
 | `StationTelemetryReceived` | `stationId`, `StationTelemetryBroadcastDto` | ADS block with production fields (merged snapshot values) |

@@ -21,7 +21,7 @@ public class FakeControllerRepository : IControllerRepository
         return Task.FromResult(pc);
     }
 
-    public Task<ClientPc> UpsertByMacAddressAsync(ClientPc pc)
+    public Task<ClientPcUpsertResult> UpsertByMacAddressAsync(ClientPc pc)
     {
         var existing = Items.FirstOrDefault(p => p.MacAddress == pc.MacAddress);
         if (existing != null)
@@ -29,7 +29,7 @@ public class FakeControllerRepository : IControllerRepository
             Items.Remove(existing);
         }
         Items.Add(pc);
-        return Task.FromResult(pc);
+        return Task.FromResult(new ClientPcUpsertResult(pc, InventoryChanged: true));
     }
 
     public Task<ClientPc?> UpdateAsync(Guid id, string? name, string? hostname, string? macAddress, string? pinnedObjectHandle, List<Guid>? controlledMachineIds)

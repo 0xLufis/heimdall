@@ -286,10 +286,13 @@ public class TelemetryIngestionService : ITelemetryIngestionService
             }
 
             // 2. Perform Upsert
-            var dbClientPc = await _repository.UpsertByMacAddressAsync(clientPc);
+            var upsert = await _repository.UpsertByMacAddressAsync(clientPc);
+            var dbClientPc = upsert.ClientPc;
 
-            // Invalidate Redis inventory caches so client requests fetch fresh data
-            if (_cache != null)
+            // Invalidate the inventory namespace only when something the cached lists show beyond the
+            // live values changed: invalidating on every report (every few seconds per agent) made the
+            // inventory caches useless and cost a cache round trip per report.
+            if (_cache != null && upsert.InventoryChanged)
             {
                 try
                 {
@@ -308,7 +311,12 @@ public class TelemetryIngestionService : ITelemetryIngestionService
                 try
                 {
                     var tenantClients = MaintenanceHubGroups.ForOrganization(_hubContext.Clients, dbClientPc.OrganizationId);
-                    await tenantClients.InventoryUpdated("MQTT_Telemetry", request.Hostname, request.MacAddress);
+                    // Clients refetch their inventory lists on InventoryUpdated, so it follows the cache
+                    // invalidation; the live values travel in TelemetryReceived with every report.
+                    if (upsert.InventoryChanged)
+                    {
+                        await tenantClients.InventoryUpdated("MQTT_Telemetry", request.Hostname, request.MacAddress);
+                    }
                     await tenantClients.TelemetryReceived(request.Hostname, request.MacAddress, new TelemetryBroadcastDto
                     {
                         Hostname = request.Hostname,
