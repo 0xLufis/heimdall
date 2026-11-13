@@ -3,18 +3,8 @@ import { test, expect } from '@playwright/test'
 test.describe('Better-Auth & Entra ID / Active Directory Security Group Org Governance', () => {
   // Screenshots go to Playwright's output folder (test-results/e2e), not a personal path.
 
-  test.beforeEach(async ({ context }) => {
-    await context.addCookies([
-      { name: 'heimdall_test_session', value: 'true', domain: 'localhost', path: '/' },
-      {
-        name: 'better-auth.session_token',
-        value: 'IVIRvvEIj9I6LlGIslm3XfvqjopL5BqN.LkKu%2BWdiGjddYjP5j%2BJX7cUe8heOVCgyFIW8DMKMb3o%3D',
-        domain: 'localhost',
-        path: '/',
-        httpOnly: true,
-      },
-    ])
-  })
+  // The signed-in session and the dev bypass cookie come from global-setup's storage state
+  // (dev SSO simulation, tests/e2e/support/e2eSession.ts); no pasted session token.
 
   test('Security Groups: Evaluates Entra ID / AD groups and maps organizations dynamically', async ({ page }) => {
     await page.goto('/dashboard/security-groups?mock_auth=true', { waitUntil: 'domcontentloaded' })

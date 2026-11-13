@@ -386,9 +386,14 @@ without it Playwright uses its own Chromium (`bun x playwright install chromium`
 `$E2E_BASE_URL/api/health` does not answer; `E2E_START_SERVER=1` lets Playwright start `bun run dev` itself. Traces and
 screenshots of failures go to `src/frontend/web/test-results/e2e` (`E2E_OUTPUT_DIR`).
 
-Authentication: the dev bypass cookie `heimdall_test_session=true` (dev features on) passes the client route guard
-only; BFF API calls still need a real Better-Auth session, so data-dependent tests need a signed-in session and the
-seeded backend.
+Authentication: `tests/e2e/global-setup.ts` signs in once per run through the development SSO simulation
+(`POST /api/auth/sso/simulate`, dev features on) as `E2E_SSO_EMAIL` (default the seeded `admin@heimdall.dev`) and writes
+the browser state to `test-results/e2e/.auth/session.json` (`E2E_STORAGE_STATE` to use another, e.g. one saved from a
+manual sign-in on a stack without the simulation). Every spec starts from that real Better-Auth session plus the dev
+bypass cookie `heimdall_test_session=true` (which passes the client route guard only; BFF API calls need the session).
+Specs never paste a `better-auth.session_token`: such a token dies with its database row. Without the simulation (403)
+the state holds only the bypass cookie and the real-session test in `auth_and_navigation` skips; data-dependent tests
+still need the seeded backend.
 
 | Needs | Suites |
 |---|---|

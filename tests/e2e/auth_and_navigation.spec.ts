@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { realSessionCookie } from './support/e2eSession'
 
 test.describe('Authentication & Dashboard Navigation E2E', () => {
   test('redirects unauthenticated user from protected dashboard to login when session missing', async ({ context, page }) => {
@@ -42,17 +43,12 @@ test.describe('Authentication & Dashboard Navigation E2E', () => {
   })
 
   test('retains authentication and does not redirect to login when navigating with real Better-Auth session cookie', async ({ context, page }) => {
+    // The session global-setup obtained through the dev SSO simulation (no pasted token that expires).
+    const session = realSessionCookie()
+    test.skip(!session, 'No real session: the dev SSO simulation is off (see tests/e2e/support/e2eSession.ts).')
     // Clear test bypass cookies so we test ONLY the real Better-Auth session cookie
     await context.clearCookies()
-    await context.addCookies([
-      {
-        name: 'better-auth.session_token',
-        value: 'IVIRvvEIj9I6LlGIslm3XfvqjopL5BqN.LkKu%2BWdiGjddYjP5j%2BJX7cUe8heOVCgyFIW8DMKMb3o%3D',
-        domain: 'localhost',
-        path: '/',
-        httpOnly: true
-      }
-    ])
+    await context.addCookies([session!])
 
     await page.goto('/dashboard', { waitUntil: 'domcontentloaded' })
     await expect(page.getByRole('heading', { name: /welcome back/i })).toBeVisible({ timeout: 10000 })

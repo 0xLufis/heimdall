@@ -6,18 +6,8 @@ test.describe('MFA Policy, AD VLAN Host Import, and PKI Root CA Governance', () 
   test.skip(process.env.E2E_ALLOW_MUTATIONS !== '1', 'mutates the PKI / MFA / AD state; set E2E_ALLOW_MUTATIONS=1 on a disposable database')
   // Screenshots go to Playwright's output folder (test-results/e2e), not a personal path.
 
-  test.beforeEach(async ({ context }) => {
-    await context.addCookies([
-      { name: 'heimdall_test_session', value: 'true', domain: 'localhost', path: '/' },
-      {
-        name: 'better-auth.session_token',
-        value: 'IVIRvvEIj9I6LlGIslm3XfvqjopL5BqN.LkKu%2BWdiGjddYjP5j%2BJX7cUe8heOVCgyFIW8DMKMb3o%3D',
-        domain: 'localhost',
-        path: '/',
-        httpOnly: true,
-      },
-    ])
-  })
+  // The signed-in session and the dev bypass cookie come from global-setup's storage state
+  // (dev SSO simulation, tests/e2e/support/e2eSession.ts); no pasted session token.
 
   test('MFA Policy: Displays thresholds, adds custom group rule, and simulates live evaluation', async ({ page }) => {
     await page.goto('/dashboard/admin/system-settings?mock_auth=true', { waitUntil: 'domcontentloaded' })
