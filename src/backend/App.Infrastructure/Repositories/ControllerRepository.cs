@@ -272,6 +272,9 @@ public class ControllerRepository : IControllerRepository
             throw new KeyNotFoundException($"ClientPc with ID '{clientPcId}' not found.");
         }
 
+        // The client PC's organization owns the snapshot; the caller's only for an organization-less PC
+        // (a platform administrator's active organization must not re-home another tenant's snapshot).
+        var organizationId = pc.OrganizationId ?? orgId;
         var snapshotId = Guid.NewGuid();
         var capturedAt = DateTimeOffset.UtcNow;
 
@@ -344,7 +347,7 @@ public class ControllerRepository : IControllerRepository
             CapturedAtUtc = capturedAt,
             SnapshotPayloadJson = jsonPayload,
             PayloadHashSha256 = payloadHash,
-            OrganizationId = orgId ?? pc.OrganizationId
+            OrganizationId = organizationId
         };
 
         _context.DiagnosticSnapshots.Add(snapshot);
@@ -365,7 +368,7 @@ public class ControllerRepository : IControllerRepository
                 PayloadHash = payloadHash,
                 ComponentsCount = pc.InventoryItems.Count
             }),
-            OrganizationId = orgId ?? pc.OrganizationId,
+            OrganizationId = organizationId,
             Timestamp = DateTimeOffset.UtcNow
         };
         _context.AuditLogs.Add(auditLog);
@@ -379,7 +382,7 @@ public class ControllerRepository : IControllerRepository
             Level = "Information",
             Message = $"Diagnostic snapshot '{snapshot.Id}' captured by {userName ?? userId} (SHA256: {payloadHash[..12]}...)",
             Timestamp = DateTime.UtcNow,
-            OrganizationId = orgId ?? pc.OrganizationId
+            OrganizationId = organizationId
         };
         _context.AgentEvents.Add(agentEvent);
 
@@ -391,7 +394,7 @@ public class ControllerRepository : IControllerRepository
             Type = "TRIGGER_DIAGNOSTIC_SNAPSHOT",
             Payload = JsonSerializer.Serialize(new { SnapshotId = snapshot.Id }),
             CreatedAt = DateTimeOffset.UtcNow,
-            OrganizationId = orgId ?? pc.OrganizationId
+            OrganizationId = organizationId
         };
         if (_commandSigner is { CanSign: true } && !string.IsNullOrWhiteSpace(pc.MachineIdentifier))
         {
@@ -403,9 +406,16 @@ public class ControllerRepository : IControllerRepository
         return snapshot;
     }
 
+    /// <summary>
+    /// Snapshots carry no tenant filter of their own: they are visible exactly when their client PC is
+    /// (the <c>ClientPcs</c> query filter applies inside the subquery).
+    /// </summary>
+    private IQueryable<DiagnosticSnapshot> VisibleSnapshots() =>
+        _context.DiagnosticSnapshots.Where(s => _context.ClientPcs.Any(p => p.Id == s.ClientPcId));
+
     public async Task<List<DiagnosticSnapshot>> GetSnapshotsByClientPcIdAsync(Guid clientPcId, int limit = 20)
     {
-        return await _context.DiagnosticSnapshots
+        return await VisibleSnapshots()
             .Where(s => s.ClientPcId == clientPcId)
             .OrderByDescending(s => s.CapturedAtUtc)
             .Take(limit)
@@ -465,7 +475,7 @@ public class ControllerRepository : IControllerRepository
 
     public async Task<DiagnosticSnapshot?> GetSnapshotByIdAsync(Guid snapshotId)
     {
-        return await _context.DiagnosticSnapshots
+        return await VisibleSnapshots()
             .FirstOrDefaultAsync(s => s.Id == snapshotId);
     }
 }

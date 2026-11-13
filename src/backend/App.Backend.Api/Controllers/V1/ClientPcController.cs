@@ -309,7 +309,7 @@ public class ClientPcController : ControllerBase
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to capture diagnostic snapshot for ClientPc '{ClientPcId}'", id);
-            return StatusCode(500, new { message = "Failed to capture diagnostic snapshot.", error = ex.Message });
+            return StatusCode(500, new { message = "Failed to capture diagnostic snapshot." });
         }
     }
 
