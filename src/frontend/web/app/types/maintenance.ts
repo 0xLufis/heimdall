@@ -351,6 +351,22 @@ export interface EscalationInfo {
   escalationClosedBy?: string | null
 }
 
+/** One telemetry capture attached to a machine-raised ticket (backend `TicketTelemetryProbe`). */
+export interface TicketTelemetryProbe {
+  probeId: string
+  datapointKey: string
+  metricName: string
+  numericValue?: number | null
+  stringValue?: string | null
+  unit?: string | null
+  nominalLow?: number | null
+  nominalHigh?: number | null
+  /** ThresholdExceeded, AlarmBitSet, RateOfChangeSpike or Nominal. */
+  triggerStatus: string
+  sampledAt: string
+  probeBuffer?: Array<{ timestamp: string; value: number }> | null
+}
+
 export interface MaintenanceTicket {
   id: string
   ticketNumber: string
@@ -385,6 +401,14 @@ export interface MaintenanceTicket {
   sfc?: string
   cameraInspection?: CameraInspectionData
   telemetrySnapshot?: TelemetrySnapshot | Record<string, any>
+  // Machine-raised context (PLC / controller alarm)
+  alarmCode?: string | null
+  plcErrorId?: string | null
+  /** Controller address or hostname that raised the alarm (e.g. AMS NetId, OPC UA endpoint). */
+  controllerSource?: string | null
+  targetComponentId?: string | null
+  targetComponentBmk?: string | null
+  telemetryProbes?: TicketTelemetryProbe[]
   // Pending details
   pendingReason?: PendingReason | null
   pendingDetails?: string | null

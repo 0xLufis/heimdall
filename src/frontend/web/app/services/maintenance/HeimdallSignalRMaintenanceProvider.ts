@@ -1,3 +1,4 @@
+import { machineAlarmFields, parseJsonColumn } from '~/utils/backendTicketFields'
 import { ticketApiPath } from '~/utils/ticketApiPaths'
 import { HubConnection, HubConnectionBuilder, LogLevel, HttpTransportType } from '@microsoft/signalr'
 import type {
@@ -199,7 +200,8 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
       fbState: raw.fbState,
       sfc: raw.sfc || raw.Sfc,
       cameraInspection: raw.cameraInspection,
-      telemetrySnapshot: raw.telemetrySnapshot,
+      telemetrySnapshot: parseJsonColumn(raw.telemetrySnapshot ?? raw.TelemetrySnapshot, undefined),
+      ...machineAlarmFields(raw),
       pendingReason: raw.pendingReason || raw.PendingReason || 'None',
       pendingDetails: raw.pendingDetails || raw.PendingDetails || null,
       isEscalated: Boolean(raw.isEscalated ?? raw.IsEscalated ?? false),
