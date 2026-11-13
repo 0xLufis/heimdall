@@ -86,23 +86,25 @@ describe('Parts Inventory and Asset Split (docs/TODO/inventory.TODO.md)', () => 
   // 2. Logging Parts: Single Intake & Bulk Logging (Visual / JSON)
   // -------------------------------------------------------------------------
   describe('Log Part and Bulk Intake Features', () => {
-    it('logs single part with automatic sequential identifier generation from template', () => {
+    it('logs a part from a template with the identifier the caller reserved; the template counter is never touched here', () => {
       const actor = { id: 'usr-eng-1', name: 'Gábor Varga' }
       const template = seedTemplate('tmpl-ipc-controller')
       const counter = template.sequentialCounter
       const newPart = partsInventoryStore.logPart({
         templateId: 'tmpl-ipc-controller',
+        // Reserved atomically in the backend (POST .../asset-templates/{id}/next-identifier).
+        customIdentifier: 'IPC-0042',
         name: 'Beckhoff CX5140 Station C',
         condition: 'new',
         operationalState: 'working',
         location: 'Warehouse Central / Shelf C1',
         trackingType: 'serialized'
       }, actor, template)
-      // The counter advances on the template the caller passed (and persists to the backend catalogue).
-      expect(template.sequentialCounter).toBe(counter + 1)
+      // No local counting: two BFF instances (or two requests) would hand out the same number.
+      expect(template.sequentialCounter).toBe(counter)
 
       expect(newPart.id).toBeDefined()
-      expect(newPart.customIdentifier).toMatch(/^IPC-\d{4}$/)
+      expect(newPart.customIdentifier).toBe('IPC-0042')
       expect(newPart.quantity).toBe(1) // Fixed to 1 for serialized
       expect(newPart.manufacturer.name).toBe('Beckhoff Automation')
 

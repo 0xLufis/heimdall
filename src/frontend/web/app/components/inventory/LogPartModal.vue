@@ -93,9 +93,9 @@ watch(
       manufacturer.value = tmpl.fixedFields.manufacturer
       supplier.value = tmpl.fixedFields.supplier || ''
       priceEur.value = tmpl.fixedFields.basePriceEur
-      if (tmpl.identifierPattern) {
-        customIdentifier.value = tmpl.identifierPattern.replace('{number}', String(tmpl.sequentialCounter + 1).padStart(4, '0'))
-      }
+      // Not pre-filled from the counter (a guess that two intakes would share): left empty, the BFF
+      // reserves the template's next identifier atomically in the backend on save.
+      customIdentifier.value = ''
       if (tmpl.instanceSpecificFieldsSchema) {
         for (const f of tmpl.instanceSpecificFieldsSchema) {
           specValues.value[f.key] = ''
@@ -315,7 +315,11 @@ const handleSubmit = () => {
 
           <div class="space-y-1.5">
             <Label class="text-xs font-semibold text-foreground">Custom Identifier / Barcode</Label>
-            <Input v-model="customIdentifier" placeholder="e.g. IPC-0042 or leave blank for auto" class="h-9 text-xs font-mono" />
+            <Input
+              v-model="customIdentifier"
+              :placeholder="selectedTemplate?.identifierPattern ? `Auto: ${selectedTemplate.identifierPattern.replace('{number}', '####')} (reserved on save)` : 'e.g. IPC-0042 or leave blank for auto'"
+              class="h-9 text-xs font-mono"
+            />
           </div>
 
           <div class="space-y-1.5">

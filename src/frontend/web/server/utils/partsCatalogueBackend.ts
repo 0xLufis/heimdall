@@ -62,6 +62,14 @@ export const patchAssetTemplate = (event: H3Event, id: string, updates: Partial<
 export const deleteAssetTemplate = (event: H3Event, id: string) =>
   backendFetch(event, `${BASE}/asset-templates/${encodeURIComponent(id)}`, { method: 'DELETE' })
 
+/**
+ * Reserves the next instance identifier of a template (`POST .../asset-templates/{id}/next-identifier`
+ * -> `{ identifier, counter }`): one atomic increment in the backend, so concurrent intakes never get
+ * the same number. An identifier that ends up unused leaves a gap.
+ */
+export const reserveAssetIdentifier = (event: H3Event, templateId: string) =>
+  backendFetch<{ identifier: string; counter: number }>(event, `${BASE}/asset-templates/${encodeURIComponent(templateId)}/next-identifier`, { method: 'POST' })
+
 /** Templates with the BFF parts instantiated from each (`instances`). */
 export function withInstances(templates: AssetTemplateDefinition[], partsOf: (templateId: string) => InventoryPart[]): AssetTemplateDefinition[] {
   return templates.map(t => ({ ...t, instances: partsOf(t.id) }))

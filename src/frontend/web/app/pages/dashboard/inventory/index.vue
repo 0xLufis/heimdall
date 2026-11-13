@@ -160,10 +160,11 @@ const handleExecuteEditPart = async (updatedPart: any) => {
 }
 
 const handleSinglePartLogged = async (newPart: any) => {
-  await logPart(newPart)
+  const created = await logPart(newPart)
   showIntakeDrawer.value = false
   await fetchParts()
-  selectedPart.value = newPart
+  // The saved part (backend id, reserved identifier), not the drawer's draft.
+  selectedPart.value = (created && parts.value.find(p => p.id === created.id)) || created || null
 }
 
 // Machine document import (ChatGPT / BOM -> backend machine-import, previewed by a dry run first).

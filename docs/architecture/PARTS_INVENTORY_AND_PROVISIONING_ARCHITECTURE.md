@@ -51,7 +51,7 @@ Templates act as object-oriented classes from which physical serialized units ar
 * **`topLevelCategory`**: `Hardware` or `Software`.
 * **`extendsTemplateId`**: References parent template for OOP attribute inheritance.
 * **`identifierPattern`**: Pattern containing `{number}` (e.g. `IPC-{number}`, `CAM-{number}`).
-* **`sequentialCounter`**: Monotonically increasing counter for automatic custom ID assignment.
+* **`sequentialCounter`**: Monotonically increasing counter for automatic custom ID assignment. Numbers are reserved only through the backend (`POST /api/v1/parts-catalogue/asset-templates/{id}/next-identifier` → `{ identifier, counter }`, one atomic increment): the BFF reserves one when a part is logged from a template without its own identifier (`POST /api/inventory/parts`, `bulk-log`) and for the unit split off by serialize-on-use with a `templateId`; the intake forms show the pattern (`IPC-####`) instead of guessing the next number.
 * **`fixedFields`**: Common specifications shared by all units (`manufacturer`, `supplier`, `basePriceEur`, `specs`, `defaultOwner`).
 * **`instanceSpecificFieldsSchema`**: Schema definitions for fields supplied during individual unit intake (`key`, `label`, `type`, `required`, `defaultValue`, `options`).
 

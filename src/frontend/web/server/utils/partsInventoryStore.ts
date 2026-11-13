@@ -227,8 +227,10 @@ class PartsInventoryStore {
   // Log Part (Single & Bulk Intake)
   // -------------------------------------------------------------------------
   /**
-   * `template`: the catalogue template of `payload.templateId` (backend), for the identifier pattern,
-   * counter and base price; its `sequentialCounter` is advanced in place (the caller persists it).
+   * `template`: the catalogue template of `payload.templateId` (backend), for name, category and base
+   * price. Its instance number is never counted here: callers reserve the identifier atomically in the
+   * backend (`reserveAssetIdentifier`, `POST .../asset-templates/{id}/next-identifier`) and pass it as
+   * `payload.customIdentifier`.
    */
   public logPart(payload: Partial<InventoryPart>, actor: { id: string; name: string }, template?: AssetTemplateDefinition): InventoryPart {
     const id = payload.id || randomUUID()
@@ -236,12 +238,7 @@ class PartsInventoryStore {
     // Generate sequential or custom identifier
     let customIdentifier = payload.customIdentifier
     if (!customIdentifier) {
-      if (template?.identifierPattern) {
-        template.sequentialCounter++
-        customIdentifier = template.identifierPattern.replace('{number}', String(template.sequentialCounter).padStart(4, '0'))
-      } else {
-        customIdentifier = `PRT-${Math.floor(1000 + Math.random() * 9000)}`
-      }
+      customIdentifier = `PRT-${Math.floor(1000 + Math.random() * 9000)}`
     }
 
     const trackingType: PartTrackingType = payload.trackingType || 'serialized'
@@ -582,9 +579,7 @@ class PartsInventoryStore {
       costCenter?: PartUsageCostCenter
       wbsElement?: string
     },
-    actor: { id: string; name: string },
-    /** The bulk part's catalogue template (backend), for the identifier pattern; advanced in place. */
-    template?: AssetTemplateDefinition
+    actor: { id: string; name: string }
   ): { success: boolean; bulkPart: InventoryPart; serializedPart: InventoryPart; auditRecord: PartAuditRecord } {
     const bulkPart = this.parts.get(partId)
     if (!bulkPart) {
@@ -625,12 +620,8 @@ class PartsInventoryStore {
     // Generate serial number and identifier
     let customIdentifier = payload.customIdentifier
     if (!customIdentifier) {
-      if (template?.identifierPattern) {
-        template.sequentialCounter++
-        customIdentifier = template.identifierPattern.replace('{number}', String(template.sequentialCounter).padStart(4, '0'))
-      } else {
-        customIdentifier = `${bulkPart.customIdentifier}-S${Date.now().toString().slice(-4)}`
-      }
+      // A template-numbered identifier is reserved by the caller in the backend (reserveAssetIdentifier).
+      customIdentifier = `${bulkPart.customIdentifier}-S${Date.now().toString().slice(-4)}`
     }
     const serialNumber = payload.serialNumber || `SN-${randomUUID().substring(0, 8).toUpperCase()}`
 
