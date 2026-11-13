@@ -8,6 +8,7 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using App.Backend.Api.Hubs;
+using App.Backend.Api.Services.Telemetry;
 using App.Contracts.Telemetry;
 using App.Infrastructure.Repositories;
 using App.Shared.Data;
@@ -774,21 +775,83 @@ public class TelemetryIngestionService : ITelemetryIngestionService
             };
         }
 
-        // Unpack the points. No consumer stores generic data points yet (station telemetry arrives as
-        // PLC blocks on plc_memory), so the batch is validated and counted, not persisted. A payload
-        // that does not decode throws, and the MQTT ingestor quarantines it.
+        // Unpack the points (a payload that does not decode throws, and the MQTT ingestor quarantines it),
+        // then route numeric points to the controller's stations: they feed the same consumers as PLC-block
+        // station telemetry (alert rules, minute history, Lua TelemetryChange). See TelemetryDataPointRouter.
         var points = TelemetryBatchDecoder.Decode(
             batchRequest.PayloadBytes.ToByteArray(), batchRequest.IsCompressed, batchRequest.CompressionAlgorithm);
-        _logger.LogDebug("Telemetry batch from {MachineId} ({Hostname}): {Count} data points decoded",
-            batchRequest.MachineIdentifier, batchRequest.Hostname, points.Count);
-        await Task.CompletedTask;
+
+        RoutedDataPoints routed;
+        await using (var db = await _dbContextFactory.CreateDbContextAsync())
+        {
+            var pc = await db.ClientPcs.AsNoTracking().FirstOrDefaultAsync(p => p.MachineIdentifier == batchRequest.MachineIdentifier);
+            var stations = pc == null
+                ? new List<DataPointStation>()
+                : (await db.Machines.AsNoTracking()
+                    .Where(m => m.StationControllers.Any(sc => sc.ClientPcId == pc.Id))
+                    .Select(m => new { m.Id, m.OrganizationId, m.CustomIdentifier, m.PinnedObjectHandle, m.Name })
+                    .ToListAsync())
+                  .Select(m => new DataPointStation(m.Id, m.OrganizationId,
+                      new[] { m.Id.ToString(), m.CustomIdentifier, m.PinnedObjectHandle, m.Name }
+                          .Where(v => !string.IsNullOrWhiteSpace(v)).Select(v => v!.Trim()).ToList()))
+                  .ToList();
+            routed = TelemetryDataPointRouter.Route(points, stations, DateTimeOffset.UtcNow);
+        }
+
+        foreach (var station in routed.Stations)
+        {
+            var snapshot = new StationTelemetrySnapshot { MachineId = station.Station.Id, OrganizationId = station.Station.OrganizationId };
+            await DispatchStationMetricsAsync(new StationTelemetrySample(station.Station.Id, station.Station.OrganizationId,
+                station.Metrics, station.SampledAt, snapshot));
+        }
+
+        var routedCount = routed.Stations.Sum(s => s.Metrics.Count);
+        _logger.LogDebug("Telemetry batch from {MachineId} ({Hostname}): {Count} points decoded, {Routed} metrics routed to {Stations} stations, {Unattributed} unattributed, {Skipped} skipped, {Dropped} over the cap",
+            batchRequest.MachineIdentifier, batchRequest.Hostname, points.Count, routedCount, routed.Stations.Count, routed.Unattributed, routed.Skipped, routed.Dropped);
 
         return new TelemetryBatchResponse
         {
             Success = true,
             ProcessedCount = points.Count,
-            Message = $"Decoded {points.Count} data points from {batchRequest.Hostname}; generic data points are not stored."
+            Message = $"Decoded {points.Count} data points from {batchRequest.Hostname}; {routedCount} metrics routed to {routed.Stations.Count} stations " +
+                      $"({routed.Unattributed} unattributed, {routed.Skipped} not numeric or bad quality, {routed.Dropped} over the per-batch cap)."
         };
+    }
+
+    /// <summary>
+    /// Hands a station sample to the station sinks (alert rules, telemetry history) and to Lua TelemetryChange
+    /// scripts; every consumer is failure-isolated.
+    /// </summary>
+    private async Task DispatchStationMetricsAsync(StationTelemetrySample sample)
+    {
+        foreach (var sink in _stationSinks)
+        {
+            try
+            {
+                await sink.OnSampleAsync(sample);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Station telemetry sink {Sink} failed for {Machine}", sink.GetType().Name, sample.MachineId);
+            }
+        }
+
+        if (_luaAutomation != null)
+        {
+            var machineKey = sample.MachineId.ToString();
+            foreach (var (metric, value) in sample.Metrics)
+            {
+                try
+                {
+                    // Feeds the Lua telemetry ring buffer and runs TelemetryChange-triggered scripts.
+                    await _luaAutomation.EvaluateTelemetryChangeAsync(machineKey, metric, value);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Lua telemetry evaluation failed for {Machine}/{Metric}", sample.MachineId, metric);
+                }
+            }
+        }
     }
 
     /// <summary>Striped per-station locks for the snapshot read-merge-write (this process only).</summary>
@@ -928,39 +991,8 @@ public class TelemetryIngestionService : ITelemetryIngestionService
             }
         }
 
-        if (_stationSinks.Count > 0)
-        {
-            var stationSample = new StationTelemetrySample(machine.Id, machine.OrganizationId, metrics,
-                sample.LastTelemetryAt ?? DateTimeOffset.UtcNow, snapshot);
-            foreach (var sink in _stationSinks)
-            {
-                try
-                {
-                    await sink.OnSampleAsync(stationSample);
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogWarning(ex, "Station telemetry sink {Sink} failed for {Machine}", sink.GetType().Name, machine.Id);
-                }
-            }
-        }
-
-        if (_luaAutomation != null)
-        {
-            var machineKey = machine.Id.ToString();
-            foreach (var (metric, value) in metrics)
-            {
-                try
-                {
-                    // Feeds the Lua telemetry ring buffer and runs TelemetryChange-triggered scripts.
-                    await _luaAutomation.EvaluateTelemetryChangeAsync(machineKey, metric, value);
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogWarning(ex, "Lua telemetry evaluation failed for {Machine}/{Metric}", machine.Id, metric);
-                }
-            }
-        }
+        await DispatchStationMetricsAsync(new StationTelemetrySample(machine.Id, machine.OrganizationId, metrics,
+            sample.LastTelemetryAt ?? DateTimeOffset.UtcNow, snapshot));
         return machine.Id;
     }
 
