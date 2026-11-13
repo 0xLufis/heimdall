@@ -127,7 +127,16 @@ describe('requireUser / requirePolicy', () => {
     expect((await requireUser(signedInAs(null))).role).toBe('user')
   })
 
+  /** The backend's AdminRoleDelegation setting, as GET /api/v1/systemsettings/admin-role-delegation answers. */
+  function delegationSetting(heimdallAdminIsPseudoItAdmin: boolean) {
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) =>
+      new Response(JSON.stringify({ heimdallAdminIsPseudoItAdmin, allowEngineeringAdminUserCreation: false }), { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    return fetchMock
+  }
+
   it('checks the session role against the backend policy role sets', async () => {
+    delegationSetting(false)
     for (const role of ['system_admin', 'it_admin', 'it_site_admin']) {
       expect((await requirePolicy(signedInAs(role), 'ItAdministration')).role).toBe(role)
     }
@@ -156,7 +165,32 @@ describe('requireUser / requirePolicy', () => {
     expect(Array.isArray(await apiKeysListHandler(signedInAs('system_admin', 'usr-admin-primary')))).toBe(true)
   })
 
+  it('honours the pseudo-IT-admin delegation for heimdall_admin / admin, like the backend claims transformer', async () => {
+    const fetchMock = delegationSetting(true)
+    for (const role of ['heimdall_admin', 'admin']) {
+      expect((await requirePolicy(signedInAs(role), 'ItAdministration')).role, role).toBe(role)
+    }
+    // The setting is read as the caller, never anonymously.
+    const [url, init] = fetchMock.mock.calls[0]!
+    expect(url).toContain('/api/v1/systemsettings/admin-role-delegation')
+    expect((init!.headers as Record<string, string>).Authorization).toBe('Bearer real-token')
+    // Only the delegable roles: the setting never lifts anyone else.
+    fetchMock.mockClear()
+    for (const role of ['engineering_admin', 'plant_director', 'technician']) {
+      await expect(requirePolicy(signedInAs(role), 'ItAdministration'), role).rejects.toMatchObject({ statusCode: 403 })
+    }
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('fails closed when the delegation setting cannot be read', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('ECONNREFUSED') }))
+    await expect(requirePolicy(signedInAs('heimdall_admin'), 'ItAdministration')).rejects.toMatchObject({ statusCode: 403 })
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('forbidden', { status: 403 })))
+    await expect(requirePolicy(signedInAs('heimdall_admin'), 'ItAdministration')).rejects.toMatchObject({ statusCode: 403 })
+  })
+
   it('agrees with the backend that the legacy `admin` role is not an IT administrator', async () => {
+    delegationSetting(false)
     expect(POLICY_ROLES.ItAdministration).not.toContain('admin')
     expect(POLICY_ROLES.SystemAdministration).toContain('admin')
     await expect(requirePolicy(signedInAs('admin'), 'ItAdministration')).rejects.toMatchObject({ statusCode: 403 })

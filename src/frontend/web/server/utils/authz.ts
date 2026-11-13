@@ -1,7 +1,10 @@
 import type { H3Event } from 'h3'
 import { createError } from 'h3'
 import { getAuthenticatedUser } from './authHelper'
-import { DEFAULT_ROLE, normalizeRole, roleSatisfies, splitPermissions, type PolicyName } from '../../app/utils/roles'
+import { DEFAULT_ROLE, IT_ADMIN_DELEGABLE_ROLES, normalizeRole, roleSatisfies, splitPermissions, splitRoles, type PolicyName } from '../../app/utils/roles'
+import { actsAsItAdmin } from '../../app/utils/adminRoleDelegation'
+import { fetchAdminRoleDelegation } from './adminRoleDelegation'
+import { backendAuthHeaders } from './backendProxy'
 
 /**
  * Role-based authorization for BFF routes that act on Nitro's own data (the `auth` schema and the
@@ -13,9 +16,10 @@ import { DEFAULT_ROLE, normalizeRole, roleSatisfies, splitPermissions, type Poli
  * Development). It is checked against the same role sets the backend policies use
  * (`app/utils/roles.ts`), so "who may do this" has one answer on both sides.
  *
- * Known difference: the backend can additionally promote `heimdall_admin` / `admin` to IT
- * administrators through the AdminRoleDelegation system setting. That setting lives in the backend
- * schema, so BFF-only routes guarded with `ItAdministration` do not honour it.
+ * `ItAdministration` also honours the AdminRoleDelegation system setting like the backend's claims
+ * transformer (DynamicSecurityGroupClaimsTransformer): while `heimdallAdminIsPseudoItAdmin` is on,
+ * `heimdall_admin` / `admin` act as IT administrators. The setting is read from the backend as the
+ * caller (fails closed), and only for those roles.
  */
 
 export interface AuthorizedUser {
@@ -47,8 +51,16 @@ export async function requireUser(event: H3Event): Promise<AuthorizedUser> {
 export async function requirePolicy(event: H3Event, policy: PolicyName): Promise<AuthorizedUser> {
   const user = await requireUser(event)
   if (roleSatisfies(user.role, policy)) return user
+  if (policy === 'ItAdministration' && await isDelegatedItAdmin(event, user.role)) return user
   throw createError({
     statusCode: 403,
     statusMessage: `Forbidden: this action requires the ${policy} policy.`
   })
+}
+
+/** True when the AdminRoleDelegation setting currently makes this Heimdall administrator an IT administrator. */
+async function isDelegatedItAdmin(event: H3Event, role: string): Promise<boolean> {
+  if (!splitRoles(role).some(r => (IT_ADMIN_DELEGABLE_ROLES as readonly string[]).includes(r))) return false
+  const delegation = await fetchAdminRoleDelegation(await backendAuthHeaders(event))
+  return actsAsItAdmin(role, delegation)
 }
