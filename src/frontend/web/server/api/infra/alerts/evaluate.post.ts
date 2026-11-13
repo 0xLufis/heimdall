@@ -61,7 +61,8 @@ export default defineEventHandler(async (event) => {
   const result = machineId
     ? await evaluateInfraAlertOnBackend(alert, organizationId, machineId, async (request) => {
       const raised = await raiseMachineTicket(request)
-      // The machine-raised response carries no number: read the ticket back as the caller.
+      if (raised.ticketNumber) return { ticketId: raised.ticketId, ticketNumber: raised.ticketNumber }
+      // A backend that predates TicketNumber in the response: read the ticket back as the caller.
       const ticket = mapBackendTicketToStore(await backendFetch(event, `tickets/${raised.ticketId}`))
       upsertTicketInStore(ticket, organizationId)
       return { ticketId: raised.ticketId, ticketNumber: ticket.ticketNumber }
