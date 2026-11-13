@@ -1,4 +1,4 @@
-import { ref, onMounted, onUnmounted, getCurrentInstance } from 'vue'
+import { ref, shallowRef, onMounted, onUnmounted, getCurrentInstance } from 'vue'
 import { getMaintenanceService } from '~/services/maintenance'
 import { asFetchError } from '~/utils/fetchError'
 
@@ -6,7 +6,8 @@ let maintenanceEventUnsub: (() => void) | null = null
 let pollTimer: ReturnType<typeof setInterval> | null = null
 const subscribers = new Set<() => void>()
 const isLiveConnected = ref<boolean>(false)
-const lastEvent = ref<any>(null)
+// Shallow: every hub message (~60 a second) lands here, and nothing reads into it deeply.
+const lastEvent = shallowRef<any>(null)
 const lastSyncedAt = ref<Date>(new Date())
 let activeInstances = 0
 
