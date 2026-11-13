@@ -923,54 +923,9 @@ Installs and signs a plugin package bundle for edge distribution. Validates and 
 
 The notification subsystem provides real-time in-app alerts, browser notifications, optimistic state rollback records, and comprehensive multi-entity audit event tracking.
 
-### 7.1 Notification Endpoints (`/api/notifications`)
+### 7.1 Notifications
 
-#### `GET /api/notifications`
-Retrieves in-app notifications for the active user session or system broadcast events.
-* **Query Parameters**:
-  * `unreadOnly` (`boolean`, default: `false`): Filter only unread notifications.
-  * `limit` (`int`, default: `50`, max: `100`): Maximum entries returned.
-* **Response `200 OK`**:
-```json
-{
-  "notifications": [
-    {
-      "id": "notif-001",
-      "title": "Spindle Vibration Harmonic Warning",
-      "message": "Machine STATION-OP10-01 exceeded harmonic vibration envelope threshold (4.5 mm/s RMS).",
-      "type": "critical",
-      "timestamp": "2026-10-04T19:45:00Z",
-      "read": false,
-      "source": "machine",
-      "link": "/dashboard/machines"
-    }
-  ],
-  "total": 1,
-  "unreadCount": 1
-}
-```
-
-#### `POST /api/notifications`
-Dispatches a new notification to the active user or system broadcast channel.
-* **Request Body**:
-```json
-{
-  "title": "Ticket Escalated to Field",
-  "message": "Ticket TKT-20260928-0001 escalated to Gábor Varga for toolholder inspection.",
-  "type": "warning",
-  "source": "ticket",
-  "link": "/dashboard/tickets"
-}
-```
-* **Response `200 OK`**: `{"success": true, "notification": { ... }}`
-
-#### `PATCH /api/notifications/{id}/read`
-Marks an individual notification as read.
-* **Response `200 OK`**: `{"success": true, "notification": { ... }}`
-
-#### `POST /api/notifications/mark-all-read`
-Marks all notifications as read for the active user.
-* **Response `200 OK`**: `{"success": true, "count": 3}`
+In-app notifications arrive over SignalR (section 3 of `docs/architecture/FRONTEND_AND_PWA.md`). The former BFF `/api/notifications` routes were removed: nothing called them, and their single in-memory list let any user read broadcast entries, mark other users' notifications read and post notifications to any user id.
 
 ### 7.2 Unified Audit Trail (`/api/analytics/audit-logs`)
 
