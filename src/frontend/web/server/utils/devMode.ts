@@ -20,3 +20,14 @@ export function isTerminalAuthBypassEnabled(): boolean {
   if (process.env.NODE_ENV === 'production') return false
   return process.env.HEIMDALL_ENABLE_DEV === 'true'
 }
+
+/**
+ * The development Azure SSO simulation (`/api/auth/sso/simulate`, which signs anyone in as any
+ * directory user) is available only with an explicit `HEIMDALL_ENABLE_DEV=true` (or Vitest), and
+ * never when `NODE_ENV=production`, whatever else is set. A non-production NODE_ENV alone used to
+ * enable it.
+ */
+export function isSsoSimulationEnabled(): boolean {
+  if (process.env.NODE_ENV === 'production') return false
+  return isExplicitDevMode()
+}

@@ -9,6 +9,8 @@ import { createDrizzleEventsProvider } from "./studioEventsProvider";
 import { getPlantUsers } from "./datasetLoader";
 import { syncUserSecurityGroupsToOrganizations } from "./securityGroupOrgSync";
 import { adminEscalationGuard } from "./adminGuard";
+import { isSsoSimulationEnabled } from "./devMode";
+import { ssoSimulation } from "./ssoSimulationPlugin";
 import { evictBackendSessionCache, evictBackendSessionCacheForUser, resolveDefaultOrganizationId } from "./sessionSync";
 import { DEFAULT_ROLE, HEIMDALL_ROLES, USER_ADMIN_ROLES, canManageOrganizations } from "../../app/utils/roles";
 
@@ -219,7 +221,9 @@ export const auth = betterAuth({
             afterUpdateMemberRole: async ({ member }) => { await evictBackendSessionCacheForUser(member?.userId); }
          }
       }),
-      multiSession()
+      multiSession(),
+      // Development-only: real, signed sessions for the Azure SSO simulation (never in production).
+      ...(isSsoSimulationEnabled() ? [ssoSimulation()] : [])
    ],
    emailAndPassword: {
       enabled: true,

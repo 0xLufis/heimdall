@@ -77,8 +77,7 @@ export async function requireTerminalAuth(event: H3Event, bodyToken?: string): P
     if (match) return match
   }
 
-  // Sessions: Better-Auth's getSession alone does not recognise development SSO simulation
-  // sessions (bare `sso_` token cookie), which made the kiosk answer 401 to a signed-in user.
+  // Sessions: any signed-in Better-Auth session (the development SSO simulation issues real ones).
   const user = await resolveSessionUser(event)
   if (user?.id) return { method: 'session', principal: `user:${user.id}` }
 

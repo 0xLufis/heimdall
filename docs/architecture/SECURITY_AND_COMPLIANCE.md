@@ -67,6 +67,8 @@ To protect confidential data at rest independently of database-level encryption,
 | **`ClientCertificateRecord`** | `PrivateKeyPem` | **Restricted** | Private keys kept for issued certificates (e.g. the server countersigning certificate). |
 | **`TrustedCaCertificate`** | `PrivateKeyPem` | **Restricted** | Private key of the Heimdall CA. |
 
+The BFF encrypts its own sensitive `auth` columns with the same key material (HKDF-derived, purpose-separated keys; `server/utils/fieldEncryption.ts`): `auth.mfa_enrollment.secret_encrypted` / `pending_secret_encrypted` (AES-256-GCM, bound to the user id) and `auth.mfa_backup_code.code_digest` (HMAC-SHA-256; see section 8.1).
+
 `QueuedAgentCommand.Payload` and `ClientPc.SystemMetadata` are not encrypted (`system_metadata` is a GIN-indexed `jsonb` column).
 
 ### 2.3 Entity Framework Core ValueConverter
@@ -376,6 +378,7 @@ Heimdall integrates enterprise identity providers with Better-Auth multi-tenancy
 - **Directory Claims Extraction**: Evaluates incoming Entra ID GUIDs and on-prem Active Directory Distinguished Names (`CN=...,OU=Groups,DC=factory,DC=corp`).
 - **Dynamic Organization Provisioning**: Auto-provisions tenant organizations in PostgreSQL (`auth.organization`) and enrolls users with calculated roles (`owner`, `admin`, `member`) via `server/utils/securityGroupOrgSync.ts`.
 - **Claims Evaluation Sandbox**: Allows administrators to simulate directory claim payloads and inspect resolved tenant memberships directly in the UI (`/dashboard/security-groups`).
+- **SSO simulation (development only)**: `POST /api/auth/sso/simulate` signs a plant-dataset user in without Entra ID. Available only with `HEIMDALL_ENABLE_DEV=true` and never under `NODE_ENV=production`. It issues a regular signed Better-Auth session through a server-only Better-Auth endpoint (`server/utils/ssoSimulationPlugin.ts`), so `/api/auth/admin/*`, sign-out and every BFF guard treat it like any other sign-in; no unsigned `sso_` tokens are accepted anywhere.
 
 ---
 
