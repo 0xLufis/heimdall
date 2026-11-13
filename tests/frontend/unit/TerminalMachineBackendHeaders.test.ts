@@ -55,9 +55,9 @@ describe('terminal machine route: backend headers', () => {
       'x-forwarded-for': '10.0.0.1'
     }))
     expect(res.machine.id).toBe('m-1')
-    expect(fetchCalls).toHaveLength(1)
-    expect(fetchCalls[0].url).toBe('http://backend.test/api/v1/machine/unknown-station')
-    expect(fetchCalls[0].opts.headers).toEqual({ Authorization: 'Bearer sess-token', 'X-Organization-Id': 'org-session' })
+    // The machine lookup, then the station's tickets read as the operator (backend tenant filter).
+    expect(fetchCalls.map(c => c.url)).toEqual(['http://backend.test/api/v1/machine/unknown-station', 'http://backend.test/api/v1/tickets'])
+    for (const call of fetchCalls) expect(call.opts.headers).toEqual({ Authorization: 'Bearer sess-token', 'X-Organization-Id': 'org-session' })
   })
 
   it('sends no client headers for a workstation-token kiosk', async () => {
