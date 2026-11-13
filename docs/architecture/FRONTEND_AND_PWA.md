@@ -135,6 +135,7 @@ The backend sends these `IMaintenanceClient` events to the caller's organization
 * `StatusChanged`: Moves the target ticket to its new status column in real time.
 * `ReceiveNotification`: Shows a server notification.
 * `InventoryUpdated`, `TelemetryReceived`: Controller inventory and system-info updates (also sent on agent lifecycle changes).
+* `AgentLifecycleChanged` (`AgentLifecycleBroadcastDto`: client PC, phase `started` / `online` / `stopping` / `connection_lost`, folded state `online` / `stopped` / `offline`, stop reason, previous-run classification): `useControllers` updates the controller in the shared list at once (`app/utils/agentLifecycle.ts`), so a graceful stop shows as "Stopped" and a lost connection as "Offline" without waiting for the heartbeat window; an unknown client PC reloads the list. The stored state is read from `systemMetadata.AgentLifecycle` on load.
 * `PlcMemoryReceived`: A PLC memory block's descriptor changed.
 * `StationTelemetryReceived`, `StationOscillationReceived`: Station KPIs and live dynamics for the plant map, station cards and the 3D twin.
 

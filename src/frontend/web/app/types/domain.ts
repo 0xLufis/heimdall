@@ -116,6 +116,28 @@ export interface ProductionStation {
   children?: BaseInventoryItem[]
 }
 
+/** Folded agent run state the backend keeps per client PC (`SystemMetadata.AgentLifecycle.State`). */
+export type AgentRunState = 'online' | 'stopped' | 'offline'
+
+/**
+ * The agent's last lifecycle report (contract "heimdall.lifecycle/1"): from the controller list
+ * (`systemMetadata.AgentLifecycle`) or live from the `AgentLifecycleChanged` hub event.
+ */
+export interface AgentLifecycleInfo {
+  /** started, online, stopping or connection_lost. */
+  phase?: string
+  state?: AgentRunState | string | null
+  level?: string
+  message?: string
+  at?: string
+  sessionId?: string
+  /** For "started": how the previous run ended (agent_crash, os_shutdown, ...). */
+  previousRunClassification?: string | null
+  /** For "stopping": why and on whose initiative. */
+  stopReason?: string | null
+  stopInitiator?: string | null
+}
+
 export interface IndustrialController {
   id: string
   name: string
@@ -138,6 +160,7 @@ export interface IndustrialController {
   systemMetadata?: Record<string, any>
   adOuPath?: string
   ouTags?: Record<string, any>
+  agentLifecycle?: AgentLifecycleInfo
 }
 
 export interface BaseInventoryItem {

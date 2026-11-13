@@ -1,3 +1,4 @@
+import { normalizeAgentLifecycleEvent } from '~/utils/agentLifecycle'
 import { machineAlarmFields, parseJsonColumn } from '~/utils/backendTicketFields'
 import { ticketApiPath } from '~/utils/ticketApiPaths'
 import { HubConnection, HubConnectionBuilder, LogLevel, HttpTransportType } from '@microsoft/signalr'
@@ -113,6 +114,19 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
         this.notifyListeners({
           type: 'ReceiveNotification',
           message,
+          timestamp: new Date().toISOString()
+        })
+      })
+
+      // Agent started / stopping / lost its connection (backend AgentLifecycleBroadcastDto).
+      this.hubConnection.on('AgentLifecycleChanged', (dto: unknown) => {
+        const lifecycle = normalizeAgentLifecycleEvent(dto)
+        if (!lifecycle) return
+        this.notifyListeners({
+          type: 'AgentLifecycleChanged',
+          lifecycle,
+          hostname: lifecycle.hostname ?? undefined,
+          message: lifecycle.message,
           timestamp: new Date().toISOString()
         })
       })

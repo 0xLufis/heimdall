@@ -1,3 +1,5 @@
+import type { AgentLifecycleInfo } from './domain'
+
 /**
  * Canonical ticket status — exactly 5 values, matching the backend enum.
  */
@@ -507,6 +509,7 @@ export interface MaintenanceEvent {
     | 'TelemetryReceived'
     | 'StationTelemetryReceived'
     | 'StationOscillationReceived'
+    | 'AgentLifecycleChanged'
   ticketId?: string
   ticket?: MaintenanceTicket
   status?: TicketStatus
@@ -517,7 +520,16 @@ export interface MaintenanceEvent {
   mac?: string
   source?: string
   summary?: any
+  /** AgentLifecycleChanged: the client PC and its lifecycle report. */
+  lifecycle?: AgentLifecycleEvent
   timestamp: string
+}
+
+/** Payload of the hub's `AgentLifecycleChanged` (backend `AgentLifecycleBroadcastDto`), normalized. */
+export interface AgentLifecycleEvent extends AgentLifecycleInfo {
+  clientPcId: string
+  machineIdentifier?: string
+  hostname?: string | null
 }
 
 export interface IMaintenanceService {
