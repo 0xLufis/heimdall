@@ -136,7 +136,7 @@ public class DelegationRecipe
         get
         {
             try { return System.Text.Json.JsonSerializer.Deserialize<List<Guid>>(MachineGroupIdsJson) ?? new(); }
-            catch { return new(); }
+            catch (System.Text.Json.JsonException) { return new(); } // NOT NULL column; unreadable legacy JSON reads as empty
         }
         set => MachineGroupIdsJson = System.Text.Json.JsonSerializer.Serialize(value ?? new());
     }
