@@ -1,4 +1,4 @@
-import { ref, computed, watch, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import {
   evaluateTemplate,
   extractVariablesFromTemplate,

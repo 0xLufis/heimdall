@@ -11,19 +11,17 @@ import {
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
 import { Badge } from '~/components/ui/badge'
-import { 
-  NetworkIcon, 
-  FolderTreeIcon, 
-  CpuIcon, 
-  TagIcon, 
-  EyeIcon, 
-  CheckCircle2Icon, 
-  AlertCircleIcon, 
+import {
+  NetworkIcon,
+  FolderTreeIcon,
+  CpuIcon,
+  EyeIcon,
+  CheckCircle2Icon,
+  AlertCircleIcon,
   SparklesIcon,
   DownloadIcon,
   PlusIcon,
   Trash2Icon,
-  LayersIcon
 } from 'lucide-vue-next'
 
 const props = defineProps<{

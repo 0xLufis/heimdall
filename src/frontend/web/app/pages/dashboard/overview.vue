@@ -1,15 +1,14 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, onMounted, onUnmounted } from 'vue'
 import { useAuthSession } from '~/composables/useAuthSession'
 import { useDashboard } from '~/composables/useDashboard'
 import { useTelemetryMetrics } from '~/composables/useTelemetryMetrics'
 import type { PinnedTelemetryWidget } from '~/types/telemetryMetrics'
 import LauncherTrigger from '~/components/launcher/LauncherTrigger.vue'
 import FleetStationHealthMatrix from '~/components/dashboard/FleetStationHealthMatrix.vue'
-import { Pin, Activity, ExternalLink, X } from 'lucide-vue-next'
+import { Pin, ExternalLink, X } from 'lucide-vue-next'
 import { Badge } from '~/components/ui/badge'
 import { Card, CardHeader, CardTitle, CardContent } from '~/components/ui/card'
-import { Button } from '~/components/ui/button'
 
 definePageMeta({
   layout: 'shadcn-dashboard',

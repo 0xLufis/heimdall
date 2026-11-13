@@ -1,5 +1,5 @@
-import { ref, computed, onMounted } from 'vue'
-import type { TelemetryTemplate, DataPointDefinition } from '~/types/telemetry'
+import { ref, computed } from 'vue'
+import type { TelemetryTemplate } from '~/types/telemetry'
 import { BUILTIN_TELEMETRY_TEMPLATES } from '~/utils/defaultTelemetryTemplates'
 
 const customTemplates = ref<TelemetryTemplate[]>([])

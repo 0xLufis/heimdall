@@ -2,7 +2,8 @@
 import { useAuthSession } from '~/composables/useAuthSession'
 import LauncherDialog from '~/components/launcher/LauncherDialog.vue'
 
-const { user } = useAuthSession()
+// Called for its mount hook: the layout re-hydrates the session (useAuthSession onMounted) on every dashboard page.
+useAuthSession()
 </script>
 
 <template>

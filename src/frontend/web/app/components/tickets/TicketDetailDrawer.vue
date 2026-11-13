@@ -6,21 +6,16 @@ import {
   X,
   Clock,
   Cpu,
-  User,
   Send,
   Paperclip,
   CheckCircle2,
-  AlertCircle,
   Play,
   Package,
-  Layers,
   Archive,
   ArrowRightLeft,
-  Tag,
   Image as ImageIcon,
   ZoomIn,
   AlertTriangle,
-  ShieldAlert,
   RotateCcw,
   QrCode,
   Flame,
@@ -30,7 +25,7 @@ import {
   BookmarkCheck,
   ChevronDown,
   ChevronUp,
-  ExternalLink
+  ExternalLink,
 } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { Badge } from '~/components/ui/badge'
@@ -46,14 +41,8 @@ import type {
   TicketStatus,
   PendingReason,
   EscalationHandoverState,
-  ResponsibleDepartment
 } from '~/types/maintenance'
-import {
-  ANDON_STYLES,
-  getAndonColorForStatus,
-  getAndonPriorityStyle,
-  PENDING_REASON_CONFIGS
-} from '~/utils/andonColors'
+import { getAndonPriorityStyle, PENDING_REASON_CONFIGS } from '~/utils/andonColors'
 
 const props = defineProps<{
   ticket: MaintenanceTicket | null
@@ -110,7 +99,6 @@ const isSubmittingEscalation = ref(false)
 
 // QR Pickup state
 const isClaimingQr = ref(false)
-const showQrModal = ref(false)
 
 // Telemetry Snapshot state
 const showTelemetrySnapshot = ref(true)

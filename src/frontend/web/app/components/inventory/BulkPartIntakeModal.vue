@@ -14,7 +14,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import type { InventoryPart, PartLifecycleCondition, PartTrackingType } from '~/types/inventory'
 
-const props = defineProps<{
+defineProps<{
   open: boolean
 }>()
 
@@ -99,23 +99,19 @@ const jsonContent = ref(`[
   }
 ]`)
 
-const jsonError = ref<string | null>(null)
-
-const parsedJsonPreview = computed(() => {
-  jsonError.value = null
-  if (!jsonContent.value.trim()) return []
+// Parse once per edit; the preview and the error message are both derived from it.
+const parsedJson = computed<{ rows: any[]; error: string | null }>(() => {
+  if (!jsonContent.value.trim()) return { rows: [], error: null }
   try {
     const parsed = JSON.parse(jsonContent.value)
-    if (!Array.isArray(parsed)) {
-      jsonError.value = 'Root JSON must be an array of part objects.'
-      return []
-    }
-    return parsed
+    if (!Array.isArray(parsed)) return { rows: [], error: 'Root JSON must be an array of part objects.' }
+    return { rows: parsed, error: null }
   } catch (err: any) {
-    jsonError.value = `JSON Syntax Error: ${err.message}`
-    return []
+    return { rows: [], error: `JSON Syntax Error: ${err.message}` }
   }
 })
+const parsedJsonPreview = computed(() => parsedJson.value.rows)
+const jsonError = computed(() => parsedJson.value.error)
 
 const isVisualValid = computed(() => {
   return visualRows.value.length > 0 && visualRows.value.every(r => r.name.trim().length > 0 && r.quantity > 0)

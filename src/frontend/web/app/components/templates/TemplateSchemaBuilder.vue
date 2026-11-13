@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
-import { Card } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -25,7 +24,7 @@ import {
   ChevronDown,
   ChevronRight
 } from 'lucide-vue-next'
-import type { TemplateFieldDefinition, TemplateFieldOption, TemplateFieldType } from '~/types/templates'
+import type { TemplateFieldDefinition, TemplateFieldType } from '~/types/templates'
 
 const props = withDefaults(defineProps<{
   schema: TemplateFieldDefinition[]

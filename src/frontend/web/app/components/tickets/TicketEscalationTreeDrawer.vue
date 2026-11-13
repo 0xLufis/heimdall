@@ -12,15 +12,13 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
-  AlertTriangle,
-  Clock,
   Send,
   Calendar,
   Share2,
   MessageSquare,
   Sparkles,
   ArrowRight,
-  Info
+  Info,
 } from 'lucide-vue-next'
 import { toast } from 'vue-sonner'
 import { Button } from '~/components/ui/button'

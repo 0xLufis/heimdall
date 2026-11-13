@@ -5,16 +5,9 @@ import {
   SlidersHorizontal,
   Send,
   ShieldCheck,
-  Cpu,
   RefreshCw,
-  HardDrive,
-  Activity,
   CheckCircle2,
   Clock,
-  AlertTriangle,
-  Layers,
-  Lock,
-  Radio,
   Server,
   Search,
   X,
@@ -23,16 +16,13 @@ import {
   Edit2,
   ArrowUp,
   ArrowDown,
-  Tag,
-  Network,
   ChevronLeft,
   ChevronRight,
   ChevronsLeft,
   ChevronsRight,
   Undo2,
-  Filter,
   Sparkles,
-  GripVertical
+  GripVertical,
 } from 'lucide-vue-next'
 import { reorderAndPrioritize, setDragImageAtClickPoint } from '~/utils/reorderList'
 import { Button } from '@/components/ui/button'
@@ -48,18 +38,17 @@ import { useTelemetryTemplates } from '~/composables/useTelemetryTemplates'
 import { useFeatureFlags } from '~/composables/useFeatureFlags'
 import type { FleetAgentPolicy, OuTagRecipeRule } from '~/types/telemetry'
 import {
-  extractHostDna,
   evaluateFleetAssignments,
   filterAndPaginateControllers,
   type HostAssignmentEvaluation,
-  type PaginationResult
+  type PaginationResult,
 } from '~/utils/ouTagRuleEngine'
 
 definePageMeta({
   layout: 'shadcn-dashboard'
 })
 
-const { controllers, isLoading: isControllersLoading, fetchControllers } = useControllers()
+const { controllers, fetchControllers } = useControllers()
 const { allTemplates, fetchTemplates } = useTelemetryTemplates()
 const { enableDebugFeatures } = useFeatureFlags()
 

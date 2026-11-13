@@ -9,13 +9,7 @@ import {
   Play,
   CheckCircle2,
   ShieldAlert,
-  UserCheck,
   Send,
-  Factory,
-  Cpu,
-  Layers,
-  Paperclip,
-  ZoomIn
 } from 'lucide-vue-next'
 import { toast } from 'vue-sonner'
 import { Button } from '~/components/ui/button'
@@ -24,7 +18,7 @@ import { Input } from '~/components/ui/input'
 import { useMaintenance } from '~/composables/useMaintenance'
 import { authClient } from '~/utils/auth-client'
 import { ANDON_STYLES, getAndonColorForStatus, getAndonPriorityStyle } from '~/utils/andonColors'
-import type { MaintenanceTicket, TicketStatus, PendingReason } from '~/types/maintenance'
+import type { MaintenanceTicket, PendingReason } from '~/types/maintenance'
 import TicketEscalationTreeDrawer from '~/components/tickets/TicketEscalationTreeDrawer.vue'
 
 const props = defineProps<{
@@ -41,7 +35,6 @@ const {
   setPending,
   resolveEscalation,
   reserveTicket,
-  qrPickup,
   fetchTickets
 } = useMaintenance()
 

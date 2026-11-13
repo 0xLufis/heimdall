@@ -1,6 +1,5 @@
 import { ref, computed } from 'vue'
 import { useFeatureFlags, getAppFeatureFlags } from '~/composables/useFeatureFlags'
-import { PLATFORM_MODULE_MANIFESTS, type PlatformModuleId } from '~/types/modules'
 
 export type PluginCategory = 'core' | 'operations' | 'integration' | 'custom'
 

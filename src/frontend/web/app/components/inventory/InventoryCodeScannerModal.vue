@@ -1,19 +1,14 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted, watch, nextTick } from 'vue'
+import { ref, onUnmounted, watch, nextTick } from 'vue'
 import {
   X,
   QrCode,
-  Radio,
-  Camera,
   Search,
   PackagePlus,
   Send,
-  CheckCircle2,
   AlertTriangle,
   Barcode,
-  Layers,
   MapPin,
-  Cpu
 } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'

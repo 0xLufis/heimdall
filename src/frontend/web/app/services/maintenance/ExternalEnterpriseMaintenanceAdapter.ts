@@ -28,12 +28,12 @@ export class ExternalEnterpriseMaintenanceAdapter implements IMaintenanceService
     this.config = config
   }
 
-  public async getTickets(filter?: TicketFilter): Promise<MaintenanceTicket[]> {
+  public async getTickets(_filter?: TicketFilter): Promise<MaintenanceTicket[]> {
     // Translates external enterprise work orders into Heimdall MaintenanceTicket contracts
     return []
   }
 
-  public async getTicketById(id: string): Promise<MaintenanceTicket | null> {
+  public async getTicketById(_id: string): Promise<MaintenanceTicket | null> {
     return null
   }
 
@@ -117,7 +117,7 @@ export class ExternalEnterpriseMaintenanceAdapter implements IMaintenanceService
     }
   }
 
-  public subscribeToEvents(listener: (event: MaintenanceEvent) => void): () => void {
+  public subscribeToEvents(_listener: (event: MaintenanceEvent) => void): () => void {
     return () => { }
   }
 }

@@ -1,7 +1,7 @@
 import { normalizeAgentLifecycleEvent } from '~/utils/agentLifecycle'
 import { backendTicketNumber, escalationHandoverStateName, machineAlarmFields, parseJsonColumn, pendingReasonName } from '~/utils/backendTicketFields'
 import { ticketApiPath } from '~/utils/ticketApiPaths'
-import { HubConnection, HubConnectionBuilder, HubConnectionState, LogLevel, HttpTransportType } from '@microsoft/signalr'
+import { type HubConnection, HubConnectionBuilder, HubConnectionState, LogLevel, HttpTransportType } from '@microsoft/signalr'
 import { StationSubscriptionRegistry, subscriptionCalls } from '~/utils/stationSubscriptions'
 import type {
   IMaintenanceService,

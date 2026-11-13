@@ -1,10 +1,18 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted } from 'vue'
+import { ref, watch, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import {
-  FileText, Search, Plus, Filter, Tag, Cpu, Activity,
-  Check, ArrowRight, ShieldAlert, Sparkles, Wrench, X, RefreshCw,
-  Download, Edit2, ArrowLeft, Layers, SlidersHorizontal, CheckCircle2
+  FileText,
+  Search,
+  Plus,
+  Cpu,
+  ArrowRight,
+  X,
+  RefreshCw,
+  Download,
+  Edit2,
+  ArrowLeft,
+  CheckCircle2,
 } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'

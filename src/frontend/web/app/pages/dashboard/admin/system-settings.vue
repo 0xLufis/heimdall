@@ -17,14 +17,14 @@ import { isGlobalRowReadOnly } from '~/utils/pki'
 import { isPlatformAdminRole } from '~/utils/roles'
 import { useAuthSession } from '~/composables/useAuthSession'
 import ModularFeaturesManager from '@/components/admin/ModularFeaturesManager.vue'
-import { 
-  SlidersHorizontalIcon, 
-  KeyIcon, 
-  CpuIcon, 
-  NetworkIcon, 
-  ShieldAlertIcon, 
-  SaveIcon, 
-  SendIcon, 
+import {
+  SlidersHorizontalIcon,
+  KeyIcon,
+  CpuIcon,
+  NetworkIcon,
+  ShieldAlertIcon,
+  SaveIcon,
+  SendIcon,
   RefreshCwIcon,
   CheckCircle2Icon,
   AlertTriangleIcon,
@@ -35,13 +35,10 @@ import {
   DownloadIcon,
   ClockIcon,
   SparklesIcon,
-  UserCheckIcon,
   Trash2Icon,
   PlayIcon,
   CheckIcon,
   LayersIcon,
-  ServerIcon,
-  ExternalLinkIcon
 } from 'lucide-vue-next'
 
 definePageMeta({
@@ -52,13 +49,12 @@ definePageMeta({
 const activeTab = ref<'auth' | 'vlan-ad-import' | 'certificates' | 'integrations' | 'agent-master' | 'modules'>('auth')
 const loading = ref(false)
 const saving = ref(false)
-const pushingPolicy = ref(false)
 /** System administrators only: push the master policy to every organisation's agents. */
 const policyPushAllOrganizations = ref(false)
 const syncingCerts = ref(false)
 const message = ref('')
 const error = ref('')
-const { canAdministerSystem, canManageActiveDirectory, isSystemAdmin, setAdminRoleDelegation } = useRbacPermission()
+const { isSystemAdmin, setAdminRoleDelegation } = useRbacPermission()
 // Global OU certificate rules (no organisation) are maintained by platform administrators; tenants see them read-only.
 const { userRole: sessionRole } = useAuthSession()
 const ouRuleReadOnly = (rule: { organizationId?: string | null }) => isGlobalRowReadOnly(rule, isPlatformAdminRole(sessionRole.value))

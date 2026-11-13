@@ -10,7 +10,7 @@ import {
 } from '~/components/ui/dialog'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
-import { KeyRoundIcon, NetworkIcon, CheckIcon } from 'lucide-vue-next'
+import { KeyRoundIcon, CheckIcon } from 'lucide-vue-next'
 
 const props = defineProps<{
   open: boolean
@@ -57,7 +57,6 @@ watch(
   { immediate: true }
 )
 
-const { enableDevFeatures } = useFeatureFlags()
 
 const defaultOus = [
   'OU=Milling,OU=VLAN30-Machining,DC=factory,DC=corp',

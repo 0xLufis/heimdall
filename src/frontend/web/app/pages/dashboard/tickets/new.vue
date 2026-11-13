@@ -5,7 +5,6 @@ import { normalizeTicketTag } from '~/utils/ticketTags'
 import { useRouter, useRoute } from 'vue-router'
 import {
   Wrench,
-  AlertTriangle,
   Camera,
   Layers,
   Sparkles,
@@ -18,10 +17,8 @@ import {
   Send,
   ArrowLeft,
   X,
-  WifiOff,
   CheckCircle2,
-  Cpu,
-  Factory
+  Factory,
 } from 'lucide-vue-next'
 import { toast } from 'vue-sonner'
 import { Button } from '~/components/ui/button'
@@ -177,7 +174,7 @@ function useSuggestedTechnician() {
   }
 }
 
-async function queryCandidateTechnicians(q: string): Promise<TargetItem[]> {
+async function queryCandidateTechnicians(_q: string): Promise<TargetItem[]> {
   try {
     const cands = await $fetch<any[]>('/api/technicians/candidates')
     return cands.map(c => ({

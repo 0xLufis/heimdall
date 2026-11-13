@@ -17,7 +17,7 @@ import { ref } from 'vue'
 import { useIntervalFn } from '@vueuse/core'
 import { useStationTelemetry, type StationTelemetryKpi } from '~/composables/useStationTelemetry'
 
-const props = defineProps<{
+defineProps<{
   machines: any[]
   loading?: boolean
 }>()

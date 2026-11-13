@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import { Card, CardContent, CardFooter, CardHeader } from '~/components/ui/card'
-import { Button } from '~/components/ui/button'
 import RbacButton from '~/components/common/RbacButton.vue'
-import { Avatar, AvatarFallback } from '~/components/ui/avatar'
 import { Edit2, Users, ShieldCheck, Trash2, Building2 } from 'lucide-vue-next'
 
 defineProps<{

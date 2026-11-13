@@ -5,22 +5,13 @@ import {
   X,
   Boxes,
   Cpu,
-  Wrench,
   History,
   Edit3,
   Send,
-  AlertTriangle,
   CheckCircle2,
-  DollarSign,
-  Building,
   MapPin,
-  Barcode,
-  Layers,
-  ArrowRight,
   ShieldCheck,
-  Zap,
-  Gauge,
-  Maximize2
+  Maximize2,
 } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { Badge } from '~/components/ui/badge'

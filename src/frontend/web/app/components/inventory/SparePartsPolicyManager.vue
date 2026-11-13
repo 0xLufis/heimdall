@@ -4,14 +4,8 @@ import {
   Wrench,
   ShieldCheck,
   AlertTriangle,
-  DollarSign,
-  Edit2,
   X,
   Sliders,
-  Layers,
-  ArrowRight,
-  TrendingUp,
-  Cpu
 } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -20,7 +14,7 @@ import type { MachineSparePartItem, SparePartsReportingSummary } from '~/types/i
 import { usePartsInventory } from '~/composables/usePartsInventory'
 import { listItemContext } from '~/utils/contextMenuActions'
 
-const props = defineProps<{
+defineProps<{
   spareParts: MachineSparePartItem[]
   reporting: SparePartsReportingSummary | null
 }>()
@@ -29,7 +23,7 @@ const emit = defineEmits<{
   (e: 'refresh'): void
 }>()
 
-const { formatCurrency, activeCurrency, updateSparePartPolicy } = usePartsInventory()
+const { formatCurrency, updateSparePartPolicy } = usePartsInventory()
 
 const editingPolicy = ref<MachineSparePartItem | null>(null)
 const editFractionalRatio = ref<number>(0.333)

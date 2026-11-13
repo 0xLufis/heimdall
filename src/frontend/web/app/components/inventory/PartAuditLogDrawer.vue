@@ -3,16 +3,8 @@ import { ref, computed, watch } from 'vue'
 import {
   X,
   History,
-  Send,
-  PackagePlus,
-  Trash2,
-  Sliders,
-  DollarSign,
-  Building,
-  Briefcase,
   Layers,
-  User,
-  Clock
+  Clock,
 } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import type { PartAuditRecord } from '~/types/inventory'

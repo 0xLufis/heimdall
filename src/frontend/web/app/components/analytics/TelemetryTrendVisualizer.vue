@@ -2,20 +2,7 @@
 import { ref, computed, watch, onMounted } from 'vue'
 import { rangeForSource, trendCoverageText, trendRanges, trendSourceDescription, trendUnitNoun, type TrendRange } from '~/utils/trendSeries'
 import { Badge } from '~/components/ui/badge'
-import { Card } from '~/components/ui/card'
-import {
-  TrendingUp,
-  AlertTriangle,
-  Clock,
-  Sliders,
-  Maximize2,
-  RefreshCw,
-  HelpCircle,
-  ShieldAlert,
-  Wrench,
-  CheckCircle2,
-  Activity
-} from 'lucide-vue-next'
+import { TrendingUp, RefreshCw, ShieldAlert } from 'lucide-vue-next'
 
 export interface TelemetryPoint {
   timestamp: string

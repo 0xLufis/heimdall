@@ -6,16 +6,10 @@ import {
   Box,
   Layers,
   Activity,
-  Maximize2,
   Loader2,
   AlertCircle,
-  Eye,
-  CheckCircle2,
-  AlertTriangle,
   Cpu,
   Radio,
-  Zap,
-  Gauge
 } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'

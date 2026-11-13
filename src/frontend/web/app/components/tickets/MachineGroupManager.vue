@@ -20,7 +20,7 @@ import {
   machineTypeOptions
 } from '~/utils/machineGroupTree'
 
-const props = withDefaults(defineProps<{
+withDefaults(defineProps<{
   isModal?: boolean
 }>(), {
   isModal: false

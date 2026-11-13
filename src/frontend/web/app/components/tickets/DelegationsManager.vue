@@ -1,28 +1,37 @@
 <script setup lang="ts">
 import { ref, shallowRef, reactive, onMounted, computed, watch } from 'vue'
 import {
-  Clock, UserCheck, GitBranch, X, Plus, Trash2, Check,
-  ChevronDown, ChevronUp, AlertTriangle, RefreshCw, Shield,
-  Users, Edit2, CheckSquare, Square, Lock, Sparkles, User, Layers, Cpu,
-  Search, CheckCircle2, Calendar as CalendarIcon, PhoneCall, ArrowRight
+  Clock,
+  UserCheck,
+  GitBranch,
+  X,
+  Plus,
+  Trash2,
+  Check,
+  AlertTriangle,
+  RefreshCw,
+  Shield,
+  Users,
+  Edit2,
+  Sparkles,
+  User,
+  Search,
+  CheckCircle2,
+  Calendar as CalendarIcon,
 } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { Badge } from '~/components/ui/badge'
 import { Input } from '~/components/ui/input'
-import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue
-} from '~/components/ui/select'
 import { Calendar as CalendarWidget } from '~/components/ui/calendar'
 import DatePicker from '~/components/base/DatePicker.vue'
 import { today, getLocalTimeZone, type DateValue } from '@internationalized/date'
 import SearchableTargetCombobox, { type TargetItem } from '~/components/common/SearchableTargetCombobox.vue'
-import RbacTooltip from '~/components/common/RbacTooltip.vue'
-import { useAuthSession, DEMO_PERSONAS, type DemoPersona } from '~/composables/useAuthSession'
+import { useAuthSession, DEMO_PERSONAS } from '~/composables/useAuthSession'
 import { toast } from 'vue-sonner'
 import { listItemContext } from '~/utils/contextMenuActions'
 import { useFleetMachineTypes } from '~/composables/useFleetMachineTypes'
 
-const props = withDefaults(defineProps<{
+withDefaults(defineProps<{
   isModal?: boolean
 }>(), {
   isModal: false
@@ -33,18 +42,6 @@ const emit = defineEmits<{
 }>()
 
 // ─── Constants ───────────────────────────────────────────────────────────────
-const STANDARD_CATEGORIES = [
-  'Mechanical',
-  'Electrical',
-  'Controls & PLC',
-  'Robotics & Automation',
-  'Vision & Optics',
-  'Dispensing & Fluidics',
-  'Thermal & Soldering',
-  'Pneumatics & Hydraulics',
-  'MES & SAP Sync'
-]
-
 const ABSENCE_REASONS = ['Sick', 'Emergency', 'Vacation', 'Training', 'Unplanned']
 
 // ─── Session & Governance State ──────────────────────────────────────────────
@@ -52,9 +49,7 @@ const {
   user,
   userRole,
   dedicationTier,
-  simulatedPersona,
   setSimulatedPersona,
-  clearSimulatedPersona,
   isPersonaSimulationAllowed
 } = useAuthSession()
 
@@ -334,7 +329,7 @@ function openAddRule() {
   }
 }
 
-async function queryTechnicians(q: string): Promise<TargetItem[]> {
+async function queryTechnicians(_q: string): Promise<TargetItem[]> {
   try {
     let url = '/api/technicians/candidates'
     if (dedicationTier.value === 'shift') {
@@ -364,7 +359,7 @@ async function queryTechnicians(q: string): Promise<TargetItem[]> {
   }
 }
 
-async function queryBackupTechnicians(q: string): Promise<TargetItem[]> {
+async function queryBackupTechnicians(_q: string): Promise<TargetItem[]> {
   try {
     const cands = await $fetch<any[]>('/api/technicians/candidates')
     return cands.map(c => ({
@@ -390,7 +385,7 @@ const technologyOptions = computed<TargetItem[]>(() => {
   }))
 })
 
-async function queryScopeTargets(q: string): Promise<TargetItem[]> {
+async function queryScopeTargets(_q: string): Promise<TargetItem[]> {
   if (ruleForm.scopeType === 'Technology') {
     return technologyOptions.value
   }
@@ -435,15 +430,6 @@ async function queryScopeTargets(q: string): Promise<TargetItem[]> {
     { id: 'L09-OP270', label: 'Line 09 - AOI Optical Inspection 270', sublabel: 'Line 09 • AOI', badge: 'AOI' }
   ]
 }
-
-const categoryOptions = computed<TargetItem[]>(() => {
-  return STANDARD_CATEGORIES.map(cat => ({
-    id: cat,
-    label: cat,
-    sublabel: 'Standard Technical Discipline',
-    badge: 'Category'
-  }))
-})
 
 async function saveRule() {
   if (!ruleForm.target || !ruleForm.technicianName) {
@@ -572,12 +558,14 @@ function closeEditGroup() {
 
 function toggleEditMachineType(mt: string) {
   const idx = editForm.machineTypes.indexOf(mt)
-  idx >= 0 ? editForm.machineTypes.splice(idx, 1) : editForm.machineTypes.push(mt)
+  if (idx >= 0) editForm.machineTypes.splice(idx, 1)
+  else editForm.machineTypes.push(mt)
 }
 
 function toggleCreateMachineType(mt: string) {
   const idx = createForm.machineTypes.indexOf(mt)
-  idx >= 0 ? createForm.machineTypes.splice(idx, 1) : createForm.machineTypes.push(mt)
+  if (idx >= 0) createForm.machineTypes.splice(idx, 1)
+  else createForm.machineTypes.push(mt)
 }
 
 async function saveGroupCluster(groupId: string) {

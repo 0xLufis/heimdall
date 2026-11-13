@@ -354,7 +354,7 @@ export default defineEventHandler(async (event) => {
   const totalSoftware = filtered.reduce((acc, curr) => acc + (curr.aggregatedMetrics?.softwareCount || 0), 0)
 
   let pageNum = parseInt(query.page as string, 10)
-  let pageSizeNum = parseInt(query.pageSize as string, 10)
+  const pageSizeNum = parseInt(query.pageSize as string, 10)
 
   let pagedTree = filtered
   if (pageSizeNum > 0) {

@@ -1,4 +1,4 @@
-import { ref, computed, type ComputedRef } from 'vue'
+import { ref, computed } from 'vue'
 import { resolveModuleFlagsFromEnv, parseEnvBoolean } from '~/utils/moduleFlags'
 
 export type PlatformModuleId = 'core' | 'ticketing' | 'inventory' | 'telemetry'
@@ -139,8 +139,6 @@ export function getAppFeatureFlags(): AppFeatureFlags {
  */
 export const useFeatureFlags = () => {
   loadClientModuleOverrides()
-
-  const staticFlags = getAppFeatureFlags()
 
   const isModuleEnabled = (moduleId: PlatformModuleId): boolean => {
     if (moduleId === 'core') return true

@@ -1,5 +1,5 @@
 import { ticketApiPath } from '~/utils/ticketApiPaths'
-import { ref, onMounted, onUnmounted, computed, getCurrentInstance } from 'vue'
+import { ref, onMounted, onUnmounted, getCurrentInstance } from 'vue'
 import type {
   MaintenanceTicket,
   CreateTicketInput,

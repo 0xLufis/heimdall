@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed } from 'vue'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -12,11 +12,9 @@ import {
   ShieldAlert,
   Boxes,
   Check,
-  ChevronRight,
   Eye,
-  Sparkles
 } from 'lucide-vue-next'
-import type { GenericTemplate, GenericTemplateType } from '~/types/templates'
+import type { GenericTemplate } from '~/types/templates'
 
 const props = withDefaults(defineProps<{
   templates?: GenericTemplate[]

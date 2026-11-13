@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { ShieldAlert, AlertTriangle, ArrowRight } from 'lucide-vue-next'
+import { ShieldAlert, ArrowRight } from 'lucide-vue-next'
 import { Badge } from '~/components/ui/badge'
 import { Button } from '~/components/ui/button'
 import type { MaintenanceTicket } from '~/types/maintenance'

@@ -5,14 +5,14 @@ import { computed, ref } from 'vue'
 import { useShortcuts } from './useShortcuts'
 
 export interface ShortcutConfig {
-  // eslint-disable-next-line ts/no-unsafe-function-type
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-function-type
   handler: Function
   usingInput?: string | boolean
   whenever?: WatchSource<boolean>[]
 }
 
 export interface ShortcutsConfig {
-  // eslint-disable-next-line ts/no-unsafe-function-type
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-function-type
   [key: string]: ShortcutConfig | Function
 }
 
@@ -21,7 +21,7 @@ export interface ShortcutsOptions {
 }
 
 interface Shortcut {
-  // eslint-disable-next-line ts/no-unsafe-function-type
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-function-type
   handler: Function
   condition: ComputedRef<boolean>
   chained: boolean
@@ -105,12 +105,10 @@ export function defineShortcuts(config: ShortcutsConfig, options: ShortcutsOptio
     let shortcut: Partial<Shortcut>
 
     if (key.includes('-') && key !== '-' && !key.match(chainedShortcutRegex)?.length) {
-      // eslint-disable-next-line no-console
       console.trace(`[Shortcut] Invalid key: "${key}"`)
     }
 
     if (key.includes('_') && key !== '_' && !key.match(combinedShortcutRegex)?.length) {
-      // eslint-disable-next-line no-console
       console.trace(`[Shortcut] Invalid key: "${key}"`)
     }
 
@@ -151,7 +149,6 @@ export function defineShortcuts(config: ShortcutsConfig, options: ShortcutsOptio
     }
 
     if (!shortcut.handler) {
-      // eslint-disable-next-line no-console
       console.trace('[Shortcut] Invalid value')
       return null
     }

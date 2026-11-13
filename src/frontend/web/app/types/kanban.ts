@@ -14,8 +14,7 @@ export interface Task {
   createdAt: Date | number | string
 }
 
-export interface NewTask extends Omit<Task, 'id' | 'assignee' | 'createdAt'> {
-}
+export type NewTask = Omit<Task, 'id' | 'assignee' | 'createdAt'>
 
 export interface Column {
   id: string

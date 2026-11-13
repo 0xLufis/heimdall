@@ -5,16 +5,15 @@ import RbacButton from '@/components/common/RbacButton.vue'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { useRbacPermission, RBAC_TOOLTIPS } from '~/composables/useRbacPermission'
+import { RBAC_TOOLTIPS } from '~/composables/useRbacPermission'
 import { useFeatureFlags } from '~/composables/useFeatureFlags'
-import { 
-  ShieldCheckIcon, 
-  PlusIcon, 
-  Trash2Icon, 
-  RefreshCwIcon, 
-  PlayIcon, 
-  CheckCircle2Icon, 
+import {
+  ShieldCheckIcon,
+  PlusIcon,
+  Trash2Icon,
+  RefreshCwIcon,
+  PlayIcon,
+  CheckCircle2Icon,
   AlertCircleIcon,
   LayersIcon,
   ServerIcon,
@@ -23,13 +22,11 @@ import {
   CheckIcon,
   TerminalIcon,
   TicketIcon,
-  CodeIcon,
-  ExternalLinkIcon,
   ChevronRightIcon,
   ChevronDownIcon,
   MoreHorizontalIcon,
   FolderIcon,
-  FolderOpenIcon
+  FolderOpenIcon,
 } from 'lucide-vue-next'
 import {
   DropdownMenu,
@@ -534,7 +531,6 @@ const simulatedUserPresets = [
   }
 ]
 
-const selectedPreset = ref('')
 
 function applyPreset(presetName: string) {
   const p = simulatedUserPresets.find(x => x.name === presetName)

@@ -285,7 +285,7 @@ export function mapBackendTicketToStore(t: any): MaintenanceTicket {
     issueType: t.issueType || t.IssueType || 'Maintenance',
     originatorType: t.originatorType || t.OriginatorType || 'ManualUser',
     isLineStop: Boolean(t.isLineStop ?? t.IsLineStop ?? false),
-    lineStopDurationMinutes: t.lineStopDurationMinutes ?? t.LineStopDurationMinutes ?? (Boolean(t.isLineStop ?? t.IsLineStop) ? 0 : null),
+    lineStopDurationMinutes: t.lineStopDurationMinutes ?? t.LineStopDurationMinutes ?? (t.isLineStop ?? t.IsLineStop ? 0 : null),
     responsibleDepartment: t.responsibleDepartment || t.ResponsibleDepartment || 'Assy',
     externalOperatorId: t.externalOperatorId || t.ExternalOperatorId || null,
     externalOperatorName: t.externalOperatorName || t.ExternalOperatorName || null,

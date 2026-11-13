@@ -5,7 +5,6 @@ import {
   Search,
   PackageCheck,
   QrCode,
-  ShieldCheck,
   AlertTriangle,
   CheckCircle2,
   Building,
@@ -14,13 +13,10 @@ import {
   User,
   Hash,
   FileText,
-  Boxes,
   Cpu,
   ArrowRight,
   Printer,
-  Sparkles,
-  Info,
-  Check
+  Check,
 } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -38,7 +34,7 @@ const emit = defineEmits<{
   (e: 'scanRequested'): void
 }>()
 
-const { usePart, serializeOnUse, indexedFields, fetchIndexedFields, formatCurrency, activeCurrency, fetchParts, canUsePart } = usePartsInventory()
+const { usePart, serializeOnUse, indexedFields, fetchIndexedFields, formatCurrency, fetchParts } = usePartsInventory()
 
 // State
 const searchQuery = ref('')

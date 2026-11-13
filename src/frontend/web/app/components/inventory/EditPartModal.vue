@@ -8,11 +8,7 @@ import {
   DollarSign,
   Tag,
   MapPin,
-  Cpu,
-  Layers,
-  Archive,
   RefreshCw,
-  Trash2
 } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -35,7 +31,7 @@ const emit = defineEmits<{
   (e: 'edited', part: InventoryPart): void
 }>()
 
-const { editPart, transitionLifecycle, indexedFields, fetchIndexedFields, formatCurrency, activeCurrency } = usePartsInventory()
+const { editPart, transitionLifecycle, indexedFields, fetchIndexedFields } = usePartsInventory()
 
 // Form state
 const name = ref('')

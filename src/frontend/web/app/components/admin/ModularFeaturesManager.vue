@@ -9,27 +9,21 @@ import {
   PackageIcon,
   ActivityIcon,
   CheckCircle2Icon,
-  AlertCircleIcon,
   RotateCcwIcon,
   SparklesIcon,
   ShieldCheckIcon,
   ArrowRightIcon,
   PuzzleIcon,
-  CpuIcon,
-  DatabaseIcon,
-  PlusIcon
 } from 'lucide-vue-next'
 import { useFeatureFlags } from '~/composables/useFeatureFlags'
-import { usePlugins, type HeimdallPlugin } from '~/composables/usePlugins'
+import { usePlugins } from '~/composables/usePlugins'
 import { PLATFORM_MODULE_MANIFESTS, type PlatformModuleId } from '~/types/modules'
-import { useAppI18n } from '~/composables/useAppI18n'
 
 const {
   enableTicketing,
   enableInventory,
   enableTelemetry,
   isMinimalMode,
-  isModuleEnabled,
   setModuleEnabled,
   resetModulesToDefault
 } = useFeatureFlags()
@@ -37,12 +31,9 @@ const {
 const {
   plugins,
   enabledPlugins,
-  togglePlugin,
-  isPluginEnabled,
-  resetPluginsToDefault
+  togglePlugin
 } = usePlugins()
 
-const { t } = useAppI18n()
 const notification = ref<string | null>(null)
 
 function notify(text: string) {

@@ -36,7 +36,7 @@ watch(searchQuery, (text) => {
 const roleFilter = ref('all')
 const statusFilter = ref('all')
 
-const { canManageUsers, isSystemAdmin } = useRbacPermission()
+const { isSystemAdmin } = useRbacPermission()
 const { userRole } = useAuthSession()
 
 // The roles the backend knows (app/utils/roles.ts), for the filter. The previous hand-written list

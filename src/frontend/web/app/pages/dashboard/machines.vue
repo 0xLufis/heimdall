@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Factory, Plus, RefreshCw } from 'lucide-vue-next'
+import { Factory, RefreshCw } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import MachineToolbar from '~/components/machines/MachineToolbar.vue'
 import MachineCardGrid from '~/components/machines/MachineCardGrid.vue'

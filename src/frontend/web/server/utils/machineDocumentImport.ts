@@ -86,6 +86,7 @@ const MAX_SEGMENT = 90
 const text = (value: unknown): string | undefined => {
   if (value === null || value === undefined) return undefined
   // Control characters are rejected by the backend; collapse them (and runs of whitespace) to one space.
+  // eslint-disable-next-line no-control-regex -- matching control characters is the point
   const s = String(value).replace(/[\u0000-\u001f\u007f\s]+/g, ' ').trim()
   return s ? s.slice(0, MAX_TEXT) : undefined
 }

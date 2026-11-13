@@ -1,4 +1,3 @@
-import { computed } from 'vue'
 import { useAuthSession } from '~/composables/useAuthSession'
 
 export const RBAC_TOOLTIPS = {

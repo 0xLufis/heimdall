@@ -324,7 +324,7 @@ const inMemoryTelemetryCache = new Map<string, CachedTelemetryDatapoint[]>()
 const CUSTOM_METRICS_REDIS_KEY = 'heimdall:telemetry:custom_metrics'
 
 export async function getAllTelemetryMetrics(): Promise<TelemetryMetricDefinition[]> {
-  let customMetrics: TelemetryMetricDefinition[] = []
+  let customMetrics: TelemetryMetricDefinition[]
 
   try {
     const cached = await getCachedJson<TelemetryMetricDefinition[]>(CUSTOM_METRICS_REDIS_KEY)
@@ -420,7 +420,6 @@ export async function getCachedTelemetryDatapoints(
   if (!def) return []
   const nominal = def.nominalValue
   const upper = def.upperTolerance
-  const lower = def.lowerTolerance
 
   const pointCount = range === '1h' ? 30 : (range === '24h' || range === '7d' ? 60 : 48)
   const intervalMs = range === '1h' ? 120000 : (range === '24h' ? 1440000 : (range === '7d' ? 10080000 : 600000))

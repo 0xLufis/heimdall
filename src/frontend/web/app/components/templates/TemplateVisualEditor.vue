@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted } from 'vue'
-import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
+import { ref, watch, onMounted } from 'vue'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -16,7 +15,6 @@ import {
   Plus,
   Save,
   Trash2,
-  Copy,
   GitBranch,
   Play,
   Download,
@@ -24,7 +22,6 @@ import {
   Search,
   CheckCircle2,
   AlertTriangle,
-  Code2,
   Sparkles,
   Sliders,
   Eye,
@@ -34,17 +31,16 @@ import {
   X,
   Factory,
   Flame,
-  Wrench
+  Wrench,
 } from 'lucide-vue-next'
 import TemplateSchemaBuilder from './TemplateSchemaBuilder.vue'
 import TemplateFormRenderer from './TemplateFormRenderer.vue'
 import { useGenericTemplates } from '~/composables/useGenericTemplates'
 import type {
   GenericTemplate,
-  GenericTemplateType,
   TemplateFieldDefinition,
   CreateGenericTemplateInput,
-  DeriveTemplateInput
+  DeriveTemplateInput,
 } from '~/types/templates'
 
 const {
@@ -55,11 +51,8 @@ const {
   effectiveResolution,
   isLoading,
   isSaving,
-  error,
   selectedTypeFilter,
-  selectedCategoryFilter,
   searchQuery,
-  availableCategories,
   filteredTemplates,
   fetchTemplates,
   fetchTemplateTypes,
@@ -69,7 +62,6 @@ const {
   deleteTemplate,
   deriveTemplate,
   instantiateTemplate,
-  validateInstanceData,
   exportTemplateAsJson,
   parseImportedJson
 } = useGenericTemplates()

@@ -13,9 +13,6 @@ import {
   Cpu,
   Zap,
   Activity,
-  ShieldCheck,
-  AlertTriangle,
-  Radio,
   ExternalLink,
   Copy,
   Check,
@@ -28,7 +25,7 @@ import {
   Trash2,
   UserPlus,
   Sparkles,
-  Box
+  Box,
 } from 'lucide-vue-next'
 import { Badge } from '~/components/ui/badge'
 import { Button } from '~/components/ui/button'
@@ -49,8 +46,8 @@ import type { IndustrialController } from '~/types/domain'
 
 const props = withDefaults(
   defineProps<{
-    open: boolean
-    machine: any | null
+    open?: boolean
+    machine?: any | null
     initialTab?: 'tree' | '3d-twin' | 'diagnostics' | 'lifecycle' | 'dedications'
   }>(),
   {

@@ -1,4 +1,4 @@
-import { ref, computed, watch, unref } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { generateQrDataUrl, generateQrPngDataUrl } from '~/utils/qrSvgRenderer'
 import {
   generateQrUri,

@@ -235,7 +235,7 @@ function loadInitialRules(): TechnicianRuleEntry[] {
   return result
 }
 
-let rules: TechnicianRuleEntry[] = loadInitialRules()
+const rules: TechnicianRuleEntry[] = loadInitialRules()
 
 const INITIAL_ABSENCES: ShiftAbsenceEntry[] = [
   {
@@ -252,7 +252,7 @@ const INITIAL_ABSENCES: ShiftAbsenceEntry[] = [
   }
 ]
 
-let absences: ShiftAbsenceEntry[] = featureFlags.enableDevFeatures ? [...INITIAL_ABSENCES] : []
+const absences: ShiftAbsenceEntry[] = featureFlags.enableDevFeatures ? [...INITIAL_ABSENCES] : []
 
 const INITIAL_TEAMS_OOO: TeamsOooEntry[] = [
   {
@@ -300,7 +300,7 @@ const INITIAL_TEAMS_OOO: TeamsOooEntry[] = [
   }
 ]
 
-let teamsOoo: TeamsOooEntry[] = featureFlags.enableDevFeatures ? [...INITIAL_TEAMS_OOO] : []
+const teamsOoo: TeamsOooEntry[] = featureFlags.enableDevFeatures ? [...INITIAL_TEAMS_OOO] : []
 
 export function normalizeScopeType(raw: string): ScopeType {
   const lower = (raw || '').toLowerCase().trim()

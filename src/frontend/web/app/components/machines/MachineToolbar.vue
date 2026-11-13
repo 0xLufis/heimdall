@@ -22,7 +22,6 @@ const emit = defineEmits<{
 
 const {
   allCategories,
-  enabledCategories,
   fetchOrganizationTypes,
   toggleCategory,
   isCategoryEnabled

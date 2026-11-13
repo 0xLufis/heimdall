@@ -9,19 +9,14 @@ import {
   ChevronLeft,
   Package,
   Monitor,
-  Cpu,
   History,
   Tag,
   Box,
-  MapPin,
-  Building,
   Loader2,
   ArrowUpCircle,
   Edit3,
   Send,
-  Trash2,
-  CheckCircle2,
-  AlertTriangle
+  AlertTriangle,
 } from 'lucide-vue-next'
 import RemoteQuickViewModal from '~/components/controllers/RemoteQuickViewModal.vue'
 import EditPartModal from '~/components/inventory/EditPartModal.vue'
@@ -46,7 +41,7 @@ const showEditModal = ref(false)
 const showUseModal = ref(false)
 const showAuditDrawer = ref(false)
 
-const { formatCurrency, usePart, editPart, fetchAuditLogs, auditLogs } = usePartsInventory()
+const { formatCurrency, usePart, fetchAuditLogs, auditLogs } = usePartsInventory()
 
 const openAudit = async () => {
   try {

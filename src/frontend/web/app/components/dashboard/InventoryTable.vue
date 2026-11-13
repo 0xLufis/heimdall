@@ -1,9 +1,6 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue'
 import {
-  ChevronRight,
   Cpu,
-  Layers,
   HardDrive,
   Edit3,
   ArrowUpRight,
@@ -11,9 +8,8 @@ import {
   History,
   Building,
   MapPin,
-  ExternalLink
 } from 'lucide-vue-next'
-import { Card, CardHeader, CardTitle, CardContent } from '~/components/ui/card'
+import { Card, CardContent } from '~/components/ui/card'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '~/components/ui/table'
 import { Badge } from '~/components/ui/badge'
 import { Button } from '~/components/ui/button'

@@ -10,7 +10,6 @@ import {
   RefreshCw,
   Ban,
   UserCheck,
-  ShieldCheck,
   Calendar,
   Mail,
   Activity,
@@ -20,7 +19,7 @@ import {
   Layers,
   Sparkles,
   Trash2,
-  Plus
+  Plus,
 } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { Badge } from '~/components/ui/badge'

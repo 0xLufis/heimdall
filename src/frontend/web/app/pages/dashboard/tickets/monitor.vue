@@ -1,20 +1,29 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import {
-  Tv, Play, Pause, Maximize, Minimize, AlertOctagon,
-  Clock, Flame, ShieldAlert, Cpu, ArrowLeft, RefreshCw, BarChart3,
-  CheckCircle2, Users, AlertTriangle, Layers
+  Tv,
+  Play,
+  Pause,
+  Maximize,
+  Minimize,
+  AlertOctagon,
+  Clock,
+  Flame,
+  ArrowLeft,
+  BarChart3,
+  CheckCircle2,
+  Users,
+  AlertTriangle,
 } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { Badge } from '~/components/ui/badge'
 import { useMaintenance } from '~/composables/useMaintenance'
-import type { MaintenanceTicket } from '~/types/maintenance'
 
 definePageMeta({
   layout: false // Fullscreen kiosk-ready: no layout chrome
 })
 
-const { tickets, metrics, fetchTickets, isLoading } = useMaintenance()
+const { tickets, fetchTickets } = useMaintenance()
 
 // Carousel View Modes
 type MonitorView = 'stoppages' | 'queue' | 'analytics'
@@ -29,11 +38,6 @@ let timerInterval: any = null
 
 function nextView() {
   currentViewIndex.value = (currentViewIndex.value + 1) % views.length
-  secondsRemaining.value = ROTATION_SECONDS
-}
-
-function prevView() {
-  currentViewIndex.value = (currentViewIndex.value - 1 + views.length) % views.length
   secondsRemaining.value = ROTATION_SECONDS
 }
 

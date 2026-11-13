@@ -3,17 +3,13 @@ import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   QrCode,
-  Flame,
   AlertTriangle,
   Cpu,
   CheckCircle2,
-  Clock,
   ArrowRight,
   ExternalLink,
   ShieldCheck,
   Building2,
-  Send,
-  RefreshCw
 } from 'lucide-vue-next'
 import { toast } from 'vue-sonner'
 import { Button } from '~/components/ui/button'

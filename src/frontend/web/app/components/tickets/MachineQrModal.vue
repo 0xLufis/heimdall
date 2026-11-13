@@ -1,9 +1,19 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted } from 'vue'
+import { ref, watch } from 'vue'
 import {
-  Copy, Printer, X, QrCode, CheckCheck, Download,
-  ExternalLink, Layers, RefreshCw, Cpu, ShieldAlert,
-  Globe, Smartphone, Wifi, Sparkles
+  Copy,
+  Printer,
+  X,
+  QrCode,
+  CheckCheck,
+  Download,
+  RefreshCw,
+  Cpu,
+  ShieldAlert,
+  Globe,
+  Smartphone,
+  Wifi,
+  Sparkles,
 } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'

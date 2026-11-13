@@ -4,40 +4,30 @@ import { toast } from 'vue-sonner'
 import {
   PackagePlus,
   Boxes,
-  Layers,
   Cpu,
   FileSpreadsheet,
   Upload,
   ArrowLeft,
   CheckCircle2,
   AlertTriangle,
-  Info,
   Building,
   Barcode,
-  DollarSign,
-  Clock,
   Sparkles,
   Plus,
   Trash2,
   Hash,
   FileText,
-  Check,
   RotateCcw,
-  Code,
-  Wrench,
   ShieldCheck,
   SlidersHorizontal,
   ChevronRight,
-  Eye,
-  Server,
-  Network
 } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { Badge } from '~/components/ui/badge'
 import { Input } from '~/components/ui/input'
 import { Label } from '~/components/ui/label'
 import { usePartsInventory } from '~/composables/usePartsInventory'
-import type { InventoryPart, AssetTemplateDefinition } from '~/types/inventory'
+import type { InventoryPart } from '~/types/inventory'
 
 definePageMeta({
   layout: 'shadcn-dashboard'
@@ -54,12 +44,10 @@ const navigate = (path: string) => {
 
 const {
   templates,
-  indexedFields,
   fetchTemplates,
   fetchIndexedFields,
   logPart,
-  bulkLogParts,
-  loading: storeLoading
+  bulkLogParts
 } = usePartsInventory()
 
 // Intake Mode: Single Asset Intake vs Batch CSV/JSON Import

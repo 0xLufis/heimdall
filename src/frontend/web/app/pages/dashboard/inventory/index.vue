@@ -4,27 +4,18 @@ import { useRoute } from 'vue-router'
 import {
   Boxes,
   Cpu,
-  HardDrive,
-  PackagePlus,
   Layers,
   Bot,
-  RefreshCw,
   Search,
   LayoutGrid,
   List,
-  FolderTree,
-  DollarSign,
   ShieldAlert,
   Send,
-  History,
   CheckCircle2,
   AlertTriangle,
   SlidersHorizontal,
   Plus,
-  ArrowRight,
-  Filter,
-  Activity,
-  Network
+  Network,
 } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { Badge } from '~/components/ui/badge'
@@ -52,18 +43,14 @@ const {
   spareParts,
   templates,
   sparePartsReport,
-  kpis,
   activeCurrency,
-  formatCurrency,
   fetchParts,
   logPart,
   usePart,
   editPart,
   bulkLogParts,
   fetchTemplates,
-  fetchSpareParts,
-  fetchAuditLogs,
-  auditLogs
+  fetchSpareParts
 } = usePartsInventory()
 
 const currencies = ['EUR', 'USD', 'HUF'] as const
@@ -81,7 +68,7 @@ const setCurrency = (curr: PageCurrency) => {
 const displayCurrency = computed<PageCurrency>(() => (isPageCurrency(activeCurrency.value) ? activeCurrency.value : 'EUR'))
 const exchangeRate = computed(() => EXCHANGE_RATES[displayCurrency.value])
 
-const { isLiveConnected, onInventoryUpdate } = useInventoryLive()
+const { onInventoryUpdate } = useInventoryLive()
 
 // Section Switcher
 type InventorySection = 'registry' | 'templates' | 'provisioning' | 'policy'

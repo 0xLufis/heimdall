@@ -13,7 +13,7 @@ import { Input } from '~/components/ui/input'
 import { Badge } from '~/components/ui/badge'
 import { ShieldCheckIcon, UploadCloudIcon, KeyIcon, AlertCircleIcon, FileCodeIcon } from 'lucide-vue-next'
 
-const props = defineProps<{
+defineProps<{
   open: boolean
 }>()
 

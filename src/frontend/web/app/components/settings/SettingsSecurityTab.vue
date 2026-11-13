@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, onMounted, watch } from 'vue'
 import { authClient } from '~/utils/auth-client'
 import { useAuthSession } from '~/composables/useAuthSession'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card'
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import {
@@ -15,7 +15,6 @@ import {
   DialogFooter
 } from '@/components/ui/dialog'
 import {
-  ShieldIcon,
   ShieldCheckIcon,
   ShieldAlertIcon,
   CheckIcon,
@@ -29,44 +28,11 @@ import {
   DownloadIcon,
   Trash2Icon,
   ArrowRightIcon,
-  ClockIcon,
   KeyRoundIcon,
   GitBranchIcon,
-  CloudIcon
 } from 'lucide-vue-next'
 
 const { user, userRole } = useAuthSession()
-
-// MFA Policy Requirement
-const mfaPolicyRequirement = computed(() => {
-  const r = userRole.value.toLowerCase()
-  if (['system_admin', 'heimdall_admin', 'it_admin'].includes(r)) {
-    return {
-      title: 'High-Security Administrator (Strict Enforcement)',
-      threshold: 'Every Sign-In',
-      description: 'MFA prompt is required on every single authentication event with no session grace period.'
-    }
-  }
-  if (['engineer', 'controls_engineer', 'lead_engineer', 'engineering_admin'].includes(r)) {
-    return {
-      title: 'Engineering Technical Tier',
-      threshold: '7 Days Grace Period',
-      description: 'MFA authentication remains valid for 7 days before requiring re-verification.'
-    }
-  }
-  if (r === 'technician') {
-    return {
-      title: 'Plant Operations / Technician Tier',
-      threshold: '30 Days Grace Period',
-      description: 'MFA authentication remains valid for 30 days before requiring re-verification.'
-    }
-  }
-  return {
-    title: 'Standard User Policy',
-    threshold: '30 Days Grace Period',
-    description: 'Standard session threshold applied to general platform members.'
-  }
-})
 
 // Multi-Factor Authentication (MFA) State
 const loadingMfa = ref(false)
@@ -394,10 +360,6 @@ const maskedCopiaKey = ref<string | null>(null)
 const savingCopiaKey = ref(false)
 const copiaKeySuccess = ref('')
 const copiaKeyError = ref('')
-const pendingCopiaSyncs = ref<any[]>([])
-const syncingCopiaId = ref<string | null>(null)
-const copiaSyncSuccess = ref('')
-const copiaSyncError = ref('')
 
 async function fetchCopiaKeyStatus() {
   try {
@@ -406,15 +368,6 @@ async function fetchCopiaKeyStatus() {
     maskedCopiaKey.value = res.maskedKey
   } catch {
     hasCopiaKey.value = false
-  }
-}
-
-async function fetchPendingCopiaSyncs() {
-  try {
-    const res = await $fetch<{ pendingSyncs: any[] }>('/api/integrations/copia/pending-syncs')
-    pendingCopiaSyncs.value = res?.pendingSyncs || []
-  } catch {
-    pendingCopiaSyncs.value = []
   }
 }
 
@@ -459,28 +412,6 @@ async function handleClearCopiaKey() {
     copiaKeyError.value = err.message || 'Failed to remove Copia key.'
   } finally {
     savingCopiaKey.value = false
-  }
-}
-
-async function handleAuthorizeCopiaSync(syncId: string) {
-  syncingCopiaId.value = syncId
-  copiaSyncSuccess.value = ''
-  copiaSyncError.value = ''
-  try {
-    const res = await $fetch<any>('/api/integrations/copia/sync', {
-      method: 'POST',
-      body: {
-        syncId,
-        userEmail: user.value?.email || 'engineer@plant.heimdall.dev',
-        userDisplayName: user.value?.name || 'Engineer'
-      }
-    })
-    copiaSyncSuccess.value = `Successfully pulled/pushed local repo into Copia Cloud (Commit: ${res.cloudCommitHash}) under personal license.`
-    fetchPendingCopiaSyncs()
-  } catch (err: any) {
-    copiaSyncError.value = err.data?.statusMessage || err.message || 'Cloud sync failed. Make sure your personal Copia key is saved.'
-  } finally {
-    syncingCopiaId.value = null
   }
 }
 
@@ -539,7 +470,6 @@ onMounted(() => {
   evaluateUserMfaPolicy()
   fetchSsoStatus()
   fetchCopiaKeyStatus()
-  fetchPendingCopiaSyncs()
 })
 </script>
 

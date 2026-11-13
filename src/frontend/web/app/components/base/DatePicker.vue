@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { ref, shallowRef, computed, watch } from 'vue'
-import { CalendarDate, parseDate, today, getLocalTimeZone, DateFormatter, type DateValue } from '@internationalized/date'
+import { parseDate, today, getLocalTimeZone, DateFormatter, type DateValue } from '@internationalized/date'
 import { Calendar as CalendarIcon, X } from 'lucide-vue-next'
-import { Button } from '~/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '~/components/ui/popover'
 import { Calendar } from '~/components/ui/calendar'
 import { cn } from '~/lib/utils'

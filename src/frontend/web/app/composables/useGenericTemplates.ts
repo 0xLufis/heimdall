@@ -126,7 +126,7 @@ export function useGenericTemplates() {
     } catch (e: any) {
       const msg = genericTemplateErrorMessage(e, 'Failed to create template')
       error.value = msg
-      throw new Error(msg)
+      throw new Error(msg, { cause: e })
     } finally {
       isSaving.value = false
     }
@@ -151,7 +151,7 @@ export function useGenericTemplates() {
     } catch (e: any) {
       const msg = genericTemplateErrorMessage(e, 'Failed to update template')
       error.value = msg
-      throw new Error(msg)
+      throw new Error(msg, { cause: e })
     } finally {
       isSaving.value = false
     }
@@ -198,7 +198,7 @@ export function useGenericTemplates() {
     } catch (e: any) {
       const msg = genericTemplateErrorMessage(e, 'Failed to derive template')
       error.value = msg
-      throw new Error(msg)
+      throw new Error(msg, { cause: e })
     } finally {
       isSaving.value = false
     }

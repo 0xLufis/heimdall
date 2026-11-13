@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
 import { CheckCircle2, AlertTriangle, Layers, ChevronDown, ChevronRight } from 'lucide-vue-next'
 import TemplateFieldRenderer from './TemplateFieldRenderer.vue'
 import type { TemplateFieldDefinition } from '~/types/templates'

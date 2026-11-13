@@ -47,7 +47,7 @@ interface SimStatus {
   stations?: SimStation[]
 }
 
-const props = defineProps<{
+defineProps<{
   open: boolean
 }>()
 

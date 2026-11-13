@@ -2,7 +2,6 @@
 import { ref, computed } from 'vue'
 import { Search, X, Tag } from 'lucide-vue-next'
 import { Input } from '~/components/ui/input'
-import { Button } from '~/components/ui/button'
 
 const props = defineProps<{
   availableTags: string[]

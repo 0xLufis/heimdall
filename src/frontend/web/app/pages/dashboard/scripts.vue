@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
@@ -25,9 +25,7 @@ import {
   CheckCircle2Icon,
   AlertTriangleIcon,
   TerminalIcon,
-  RotateCcwIcon,
-  FolderTreeIcon,
-  GaugeIcon
+  GaugeIcon,
 } from 'lucide-vue-next'
 
 definePageMeta({
@@ -121,10 +119,6 @@ function insertSnippet(snippet: string) {
 const filteredScripts = computed(() => {
   if (filterType.value === 'all') return scripts.value
   return scripts.value.filter(s => s.triggerType === filterType.value)
-})
-
-const selectedScript = computed(() => {
-  return scripts.value.find(s => s.id === selectedScriptId.value) || null
 })
 
 function selectScript(script: LuaScriptRecord) {

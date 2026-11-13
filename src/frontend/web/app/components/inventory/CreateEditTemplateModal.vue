@@ -12,14 +12,8 @@ import {
   Trash2,
   Check,
   AlertCircle,
-  Tag,
-  Boxes,
-  Server,
-  Camera,
-  Wrench,
-  ShieldCheck,
   Info,
-  X
+  X,
 } from 'lucide-vue-next'
 import { toast } from 'vue-sonner'
 import type {

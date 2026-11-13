@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
-import { Search, Cpu, Factory, X, Check, ChevronsUpDown } from 'lucide-vue-next'
+import { Search, Cpu, X, Check, ChevronsUpDown } from 'lucide-vue-next'
 
 export interface FoundMachine {
   id: string

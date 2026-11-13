@@ -2,7 +2,7 @@ import { defineEventHandler } from 'h3'
 import { getAzureSsoConfig } from '../../../utils/auth'
 import { isSsoSimulationEnabled } from '../../../utils/devMode'
 
-export default defineEventHandler((event) => {
+export default defineEventHandler((_event) => {
   const config = getAzureSsoConfig()
   const allowMockSimulation = isSsoSimulationEnabled()
 

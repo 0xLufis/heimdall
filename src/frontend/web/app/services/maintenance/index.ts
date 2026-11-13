@@ -2,7 +2,6 @@ import type { IMaintenanceService } from '~/types/maintenance'
 import { HeimdallSignalRMaintenanceProvider } from './HeimdallSignalRMaintenanceProvider'
 import { RestFallbackMaintenanceProvider } from './RestFallbackMaintenanceProvider'
 import { OfflineQueueMaintenanceProvider } from './OfflineQueueMaintenanceProvider'
-import { ExternalEnterpriseMaintenanceAdapter } from './ExternalEnterpriseMaintenanceAdapter'
 
 export * from './IMaintenanceService'
 export * from './HeimdallSignalRMaintenanceProvider'

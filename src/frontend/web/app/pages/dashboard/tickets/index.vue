@@ -2,9 +2,23 @@
 import { ref, computed, watch, defineAsyncComponent, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import {
-  Plus, Camera, RefreshCw, WifiOff, LayoutList, Columns,
-  Activity, QrCode, Users, FolderTree, History, CheckCircle2, Wrench,
-  Filter, X, FileText, Tv, SlidersHorizontal, Palette, Columns2
+  Plus,
+  Camera,
+  WifiOff,
+  LayoutList,
+  Columns,
+  QrCode,
+  Users,
+  FolderTree,
+  History,
+  Wrench,
+  Filter,
+  X,
+  FileText,
+  Tv,
+  SlidersHorizontal,
+  Palette,
+  Columns2,
 } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { Badge } from '~/components/ui/badge'
@@ -32,7 +46,6 @@ import TicketDetailWorkbench from '~/components/tickets/TicketDetailWorkbench.vu
 import MachineQrModal from '~/components/tickets/MachineQrModal.vue'
 const QrScanner = defineAsyncComponent(() => import('~/components/ui/qr-scanner/QrScanner.vue'))
 import { useMaintenance } from '~/composables/useMaintenance'
-import { useFeatureFlags } from '~/composables/useFeatureFlags'
 import { useStations } from '~/composables/useStations'
 import {
   parseTicketsQuery,
@@ -72,7 +85,6 @@ const fillMode = ref<'outline' | 'semi-filled' | 'filled'>('semi-filled')
 const splitView = ref(false)
 
 // ── Feature Flags ──────────────────────────────────────────────────────────
-const { enableSimulation } = useFeatureFlags()
 
 // ── Overlays & Tools (Zero Blocking Overlays) ──────────────────────────────
 const showQrScanner = ref(false)

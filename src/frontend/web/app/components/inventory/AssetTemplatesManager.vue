@@ -4,7 +4,6 @@ import {
   FolderTree,
   Cpu,
   Code,
-  Tag,
   ChevronDown,
   ChevronRight,
   GitBranch,
@@ -12,12 +11,10 @@ import {
   User,
   DollarSign,
   Edit2,
-  Check,
   X,
-  ExternalLink,
   Percent,
   Plus,
-  Trash2
+  Trash2,
 } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -34,7 +31,7 @@ const emit = defineEmits<{
   (e: 'refresh'): void
 }>()
 
-const { formatCurrency, activeCurrency, updateResellPrice, deleteTemplate, canManageInventory } = usePartsInventory()
+const { formatCurrency, updateResellPrice, deleteTemplate } = usePartsInventory()
 
 const activeCategory = ref<'all' | 'Hardware' | 'Software'>('all')
 const expandedTemplates = ref<Set<string>>(new Set())
@@ -77,10 +74,6 @@ const confirmDeleteTemplate = async (tmpl: AssetTemplateDefinition) => {
     const msg = err.data?.statusMessage || err.message || 'Failed to delete template.'
     toast.error(msg)
   }
-}
-
-const handleDeleteTemplate = async (tmpl: AssetTemplateDefinition) => {
-  requestDeleteTemplate(tmpl)
 }
 
 const onTemplateSaved = (tmpl?: AssetTemplateDefinition) => {

@@ -1,4 +1,4 @@
-import type { TechnicianRule, ShiftAbsenceRecord, MachineGroup } from '~/types/maintenance'
+import type { TechnicianRule, ShiftAbsenceRecord } from '~/types/maintenance'
 
 export interface ResolvedTechnician {
   technicianId: string

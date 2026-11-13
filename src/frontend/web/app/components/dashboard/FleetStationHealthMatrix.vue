@@ -1,24 +1,8 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import {
-  Activity,
-  Cpu,
-  Factory,
-  Layers,
-  CheckCircle2,
-  AlertTriangle,
-  ShieldAlert,
-  ArrowRight,
-  ExternalLink,
-  RotateCw,
-  Gauge,
-  Thermometer,
-  Wrench,
-  Radio
-} from 'lucide-vue-next'
+import { Factory, ArrowRight, ExternalLink } from 'lucide-vue-next'
 import { Card, CardHeader, CardTitle, CardContent } from '~/components/ui/card'
 import { Badge } from '~/components/ui/badge'
-import { Button } from '~/components/ui/button'
 
 interface PlantStation {
   id: string

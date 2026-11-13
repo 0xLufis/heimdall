@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import type { IndustrialController } from '~/types/domain'
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '~/components/ui/dialog'
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from '~/components/ui/dialog'
 import { Button } from '~/components/ui/button'
 import { Badge } from '~/components/ui/badge'
 import RbacButton from '~/components/common/RbacButton.vue'
@@ -30,16 +30,13 @@ import {
   ShieldCheck,
   Zap,
   Terminal,
-  Cpu,
-  Power,
   Settings2,
   AlertCircle,
   Play,
-  RotateCcw,
   Keyboard,
   Minimize2,
   Smartphone,
-  X
+  X,
 } from 'lucide-vue-next'
 
 const props = defineProps<{
@@ -69,11 +66,9 @@ const isCopied = ref(false)
 const isConnected = ref(false)
 const isReadOnly = ref(true)
 const isFullscreen = ref(false)
-const canvasResolution = ref<'1024x768' | '1280x1024' | '1920x1080'>('1024x768')
 const damewarePort = ref(6129)
 const rdpPort = ref(3389)
 const latencyMs = ref(18)
-const fps = ref(30)
 
 // VNC & RFB State
 type VncMode = 'live' | 'simulation'

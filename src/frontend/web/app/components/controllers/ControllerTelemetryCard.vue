@@ -2,11 +2,17 @@
 import { relativeTimeLabel } from '~/utils/dateFormat'
 import { ref, computed, onMounted } from 'vue'
 import type { IndustrialController } from '~/types/domain'
-import { 
-  Monitor, Cpu, Activity, HardDrive, Network, ShieldCheck, 
-  ShieldAlert, Pin, PinOff, Search, Layers, Server, 
-  Terminal, CheckCircle2, AlertTriangle, Info, Copy, Check,
-  MapPin, Link, Eye, Send
+import {
+  Monitor,
+  Pin,
+  PinOff,
+  Search,
+  Copy,
+  Check,
+  MapPin,
+  Link,
+  Eye,
+  Send,
 } from 'lucide-vue-next'
 import AgentCrashReportsPanel from '~/components/diagnostics/AgentCrashReportsPanel.vue'
 import { useAuthSession } from '~/composables/useAuthSession'

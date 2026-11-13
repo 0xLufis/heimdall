@@ -4,13 +4,10 @@ import {
   Camera,
   X,
   RefreshCw,
-  Zap,
   CheckCircle2,
   AlertCircle,
   Upload,
   Sparkles,
-  Barcode,
-  Layers
 } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'

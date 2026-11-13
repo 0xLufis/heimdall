@@ -1,9 +1,4 @@
-import type { 
-  ProductionStation, 
-  IndustrialController, 
-  BaseInventoryItem, 
-  AgentEventItem 
-} from './domain'
+import type { AgentEventItem } from './domain'
 
 export interface DashboardStats {
   totalUsers: string

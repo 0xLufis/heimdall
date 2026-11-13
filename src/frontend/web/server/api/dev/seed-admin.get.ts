@@ -1,12 +1,12 @@
 import { defineEventHandler } from 'h3'
 import { useDb } from "../../utils/db"
-import { eq, sql } from "drizzle-orm"
+import { eq } from "drizzle-orm"
 import { user, organization, member, account } from "../../database/drizzle/schema"
 import { auth } from "../../utils/auth"
 import { assertDevFeaturesEnabled } from "../../utils/featureFlags"
 import { ensureAllBetterAuthProfiles } from "../../utils/authProfiles"
 
-export default defineEventHandler(async (event) => {
+export default defineEventHandler(async (_event) => {
    assertDevFeaturesEnabled();
 
    const db = useDb();
@@ -38,7 +38,7 @@ export default defineEventHandler(async (event) => {
             .set({ username: adminUsername, role: "system_admin" })
             .where(eq(user.id, adminId));
       } else {
-         let newUser = await auth.api.signUpEmail({
+         const newUser = await auth.api.signUpEmail({
             body: {
                email: adminEmail,
                password: adminPassword,
