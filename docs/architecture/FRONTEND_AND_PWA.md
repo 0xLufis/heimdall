@@ -358,6 +358,7 @@ The platform provides a unified right-click context menu mounted at the root (`a
   - **Live Telemetry & Diagnostics**: Navigates to `/dashboard/telemetry` for live sensor stream inspection.
   - **Inspect Component Tree**: Opens the Station Component Tree modal directly.
   - **Copy Identifier / Handle**: One-click clipboard copy with animated visual feedback.
+- **In-page commands** (`ContextMenuContextData.commands`, built with `listItemContext(kindLabel, item, commands)` in `app/utils/contextMenuActions.ts`): rows of lists without a page of their own carry their row actions, shown first in the menu (destructive ones last, in the danger style), with the kind as the badge. Bound today: machine groups (add sub-group / edit / delete), security-group mappings (enable-disable / copy group / remove) and automation API keys (copy prefix / revoke), alert rules (enable-disable / delete), ticket templates (create ticket / edit), telemetry recipes (open in editor), spare-part policies (edit), delegation rules (delete), technicians (record absence / Teams out-of-office) and machine-group clusters (edit). Commands are left out of "Export Entity Data".
 - **Native Browser Pass-Through**:
   - Contains an explicit menu action **"Open Browser Context Menu"** to reveal native browser options.
   - **Shift + Right-Click Bypass**: Holding `Shift` while right-clicking unconditionally opens the native browser menu anywhere in the application.

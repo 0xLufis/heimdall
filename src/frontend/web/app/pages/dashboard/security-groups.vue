@@ -41,6 +41,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { toast } from 'vue-sonner'
 import { HEIMDALL_ROLES } from '~/utils/roles'
+import { listItemContext } from '~/utils/contextMenuActions'
 
 definePageMeta({
   layout: 'shadcn-dashboard'
@@ -361,6 +362,23 @@ async function toggleMapping(mapping: SecurityGroupMapping) {
   } catch (err) {
     mapping.isEnabled = !mapping.isEnabled
   }
+}
+
+/** Right-click menu of a mapping row. */
+function mappingContext(m: SecurityGroupMapping) {
+  return listItemContext('Security group', { id: m.id, name: m.displayName, code: m.groupIdentifier }, [
+    { id: 'toggle', label: m.isEnabled ? 'Disable Mapping' : 'Enable Mapping', icon: 'toggle', run: () => toggleMapping(m) },
+    { id: 'copy-group', label: 'Copy Group Identifier', icon: 'copy', run: () => copyToClipboard(m.groupIdentifier) },
+    { id: 'delete', label: 'Remove Mapping', icon: 'delete', danger: true, run: () => deleteMapping(m.id) }
+  ])
+}
+
+/** Right-click menu of an automation API key row. */
+function apiKeyContext(k: SafeAutomationApiKey) {
+  return listItemContext('API key', { id: k.id, name: k.name, code: k.keyPrefix }, [
+    { id: 'copy-prefix', label: 'Copy Key Prefix', icon: 'copy', run: () => copyToClipboard(k.keyPrefix) },
+    { id: 'revoke', label: 'Revoke Key', icon: 'delete', danger: true, run: () => handleRevokeKey(k.id) }
+  ])
 }
 
 async function deleteMapping(id: string) {
@@ -773,7 +791,7 @@ onMounted(() => {
               </tr>
             </thead>
             <tbody class="divide-y divide-border">
-              <tr v-for="m in mappings" :key="m.id" class="hover:bg-muted/30 transition-colors">
+              <tr v-for="m in mappings" :key="m.id" v-ctx="mappingContext(m)" class="hover:bg-muted/30 transition-colors">
                 <td class="px-4 py-3">
                   <div class="font-medium text-foreground flex items-center gap-1.5 flex-wrap">
                     <span>{{ m.displayName }}</span>
@@ -1323,7 +1341,7 @@ onMounted(() => {
               </tr>
             </thead>
             <tbody class="divide-y divide-border">
-              <tr v-for="k in apiKeys" :key="k.id" class="hover:bg-muted/30 transition-colors">
+              <tr v-for="k in apiKeys" :key="k.id" v-ctx="apiKeyContext(k)" class="hover:bg-muted/30 transition-colors">
                 <td class="px-4 py-3">
                   <div class="font-semibold text-foreground text-xs">{{ k.name }}</div>
                   <div class="text-[11px] text-muted-foreground flex items-center gap-1 mt-0.5">

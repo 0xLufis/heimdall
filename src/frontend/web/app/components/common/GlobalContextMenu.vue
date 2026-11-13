@@ -9,10 +9,11 @@ import {
 import {
   buildContextMenuActions,
   contextBadge,
+  contextCommands,
   contextCopyValue,
   contextDisplayName
 } from '~/utils/contextMenuActions'
-import type { ContextMenuAction, ContextMenuActionKey } from '~/types/contextMenu'
+import type { ContextCommandIcon, ContextMenuAction, ContextMenuActionKey, ContextMenuCommand } from '~/types/contextMenu'
 import {
   Factory,
   Monitor,
@@ -32,7 +33,12 @@ import {
   Download,
   MapPin,
   Eye,
-  AlertCircle
+  AlertCircle,
+  Pencil,
+  Trash2,
+  Plus,
+  ToggleLeft,
+  Play
 } from 'lucide-vue-next'
 
 const router = useRouter()
@@ -50,6 +56,7 @@ const {
 
 type UtilityKey = 'copy' | 'export' | 'native'
 type MenuRow =
+  | { kind: 'command'; id: string; command: ContextMenuCommand }
   | { kind: 'action'; id: string; action: ContextMenuAction }
   | { kind: 'utility'; id: string; utility: UtilityKey }
   | { kind: 'divider'; id: string }
@@ -70,6 +77,17 @@ const ACTION_VIEW: Record<ContextMenuActionKey, { icon: Component; accent: strin
   decommission: { icon: Archive, accent: 'group-hover:text-rose-300' }
 }
 
+/** Icons of in-page commands. */
+const COMMAND_ICON: Record<ContextCommandIcon, Component> = {
+  edit: Pencil,
+  delete: Trash2,
+  add: Plus,
+  toggle: ToggleLeft,
+  copy: Copy,
+  open: Eye,
+  run: Play
+}
+
 const ITEM_CLASS = 'w-full px-3 py-2 sm:py-1.5 flex items-center justify-between gap-2 text-left hover:bg-zinc-800/80 hover:text-white transition-colors group cursor-pointer focus:bg-zinc-800/90 focus:outline-hidden data-[active=true]:bg-zinc-800/90 data-[active=true]:text-white'
 const DANGER_ITEM_CLASS = 'w-full px-3 py-2 sm:py-1.5 flex items-center justify-between gap-2 text-left text-rose-400 hover:bg-rose-500/10 hover:text-rose-300 transition-colors group cursor-pointer focus:bg-rose-500/15 focus:outline-hidden data-[active=true]:bg-rose-500/15 data-[active=true]:text-rose-300'
 
@@ -88,8 +106,12 @@ const entityBadge = computed(() => contextBadge(contextData.value))
 const actions = computed(() => buildContextMenuActions(contextData.value, { currentPath: currentPath.value }))
 
 /** Navigation entries, then station work + destructive entries, then the always-present utilities. */
+const commands = computed(() => contextCommands(contextData.value))
+
 const rows = computed<MenuRow[]>(() => {
   const list: MenuRow[] = []
+  for (const command of commands.value) list.push({ kind: 'command', id: `command:${command.id}`, command })
+  if (commands.value.length > 0) list.push({ kind: 'divider', id: 'divider:commands' })
   const navigate = actions.value.filter(a => a.group === 'navigate')
   const work = actions.value.filter(a => a.group !== 'navigate')
   for (const action of navigate) list.push({ kind: 'action', id: `action:${action.key}`, action })
@@ -122,6 +144,13 @@ const runAction = (action: ContextMenuAction) => {
   }
   // A rejected navigation (guard, duplicate) must not surface as an unhandled rejection.
   Promise.resolve(router?.push(action.route)).catch(() => {})
+}
+
+// ── In-page commands ────────────────────────────────────────────────────────
+const runCommand = (command: ContextMenuCommand) => {
+  closeContextMenu()
+  // A failing command reports through its own UI (toast); it must not become an unhandled rejection.
+  Promise.resolve().then(() => command.run()).catch((err) => console.error('[ContextMenu] command failed', err))
 }
 
 // ── Utilities ───────────────────────────────────────────────────────────────
@@ -170,7 +199,9 @@ const handleCopyHandle = async () => {
 }
 
 const exportEntityData = async () => {
-  const data = { ...contextData.value, exportedAt: new Date().toISOString() }
+  // In-page commands are UI callbacks, not entity data.
+  const { commands: _commands, ...entity } = contextData.value ?? {}
+  const data = { ...entity, exportedAt: new Date().toISOString() }
   let json: string
   try {
     json = JSON.stringify(data, null, 2)
@@ -200,7 +231,8 @@ const runUtility = (utility: UtilityKey) => {
 
 const activateRow = (row: MenuRow | undefined) => {
   if (!row) return
-  if (row.kind === 'action') runAction(row.action)
+  if (row.kind === 'command') runCommand(row.command)
+  else if (row.kind === 'action') runAction(row.action)
   else if (row.kind === 'utility') runUtility(row.utility)
 }
 
@@ -374,6 +406,27 @@ onBeforeUnmount(() => {
       <div class="py-1 space-y-0.5">
         <template v-for="row in rows" :key="row.id">
           <div v-if="row.kind === 'divider'" role="separator" class="my-1 border-t border-zinc-800/70"></div>
+
+          <!-- In-page command of the entity (edit, delete ...) -->
+          <button
+            v-else-if="row.kind === 'command'"
+            type="button"
+            role="menuitem"
+            :data-context-item="row.id"
+            :data-context-command="row.command.id"
+            :data-active="activeRowId === row.id"
+            :class="row.command.danger ? DANGER_ITEM_CLASS : ITEM_CLASS"
+            @click="runCommand(row.command)"
+          >
+            <div class="flex items-center gap-2.5 min-w-0">
+              <component
+                :is="COMMAND_ICON[row.command.icon || 'run']"
+                class="w-3.5 h-3.5 shrink-0 transition-colors"
+                :class="row.command.danger ? 'text-rose-400' : 'text-zinc-400 group-hover:text-primary'"
+              />
+              <span class="truncate">{{ row.command.label }}</span>
+            </div>
+          </button>
 
           <!-- Navigation entry (only present when the entity carries the data it needs) -->
           <button

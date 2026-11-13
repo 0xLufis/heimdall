@@ -30,6 +30,7 @@ import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useTelemetryTemplates } from '~/composables/useTelemetryTemplates'
+import { listItemContext } from '~/utils/contextMenuActions'
 import type { TelemetryTemplate, DataPointDefinition, RecipeSourceType, DataCategory, EgressPriority, DeadbandType, PollingStrategyType } from '~/types/telemetry'
 
 definePageMeta({
@@ -133,6 +134,13 @@ const availableStrategies: { label: string; value: PollingStrategyType }[] = [
   { label: 'Cron Expression Schedule', value: 'Cron' },
   { label: 'On Demand RPC Trigger', value: 'OnDemand' }
 ]
+
+/** Right-click menu of a recipe card. */
+function templateContext(template: TelemetryTemplate) {
+  return listItemContext('Telemetry recipe', { id: template.recipeId, name: template.name, code: `${template.recipeId}@${template.version}` }, [
+    { id: 'edit', label: 'Open in Editor', icon: 'edit', run: () => loadTemplateIntoEditor(template) }
+  ])
+}
 
 function addProbe() {
   const newProbe: DataPointDefinition = {
@@ -305,6 +313,7 @@ function handleImportJson(event: Event) {
       <Card
         v-for="tpl in allTemplates"
         :key="tpl.recipeId"
+        v-ctx="templateContext(tpl)"
         @click="loadTemplateIntoEditor(tpl)"
         class="cursor-pointer border rounded-xl transition-all duration-200"
         :class="selectedTemplateId === tpl.recipeId 

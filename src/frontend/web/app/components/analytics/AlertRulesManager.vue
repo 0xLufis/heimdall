@@ -6,6 +6,7 @@ import { Badge } from '~/components/ui/badge'
 import { Button } from '~/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '~/components/ui/dialog'
 import { useAlertRules } from '~/composables/useAlertRules'
+import { listItemContext } from '~/utils/contextMenuActions'
 import { useTelemetryMetrics } from '~/composables/useTelemetryMetrics'
 import { useFeatureFlags } from '~/composables/useFeatureFlags'
 import type { AlertRule, AlertEvent, RuleCategory, RuleOperator, AlertSeverity } from '~/types/alertRules'
@@ -282,6 +283,14 @@ const getSeverityClass = (sev: AlertSeverity) => {
     case 'Low': return 'bg-muted text-muted-foreground border-border'
   }
 }
+
+/** Right-click menu of a rule card: the card's own actions. */
+function ruleContext(rule: AlertRule) {
+  return listItemContext('Alert rule', { id: rule.id, name: rule.name }, [
+    { id: 'toggle', label: rule.enabled ? 'Disable Rule' : 'Enable Rule', icon: 'toggle', run: () => toggleRule(rule.id) },
+    { id: 'delete', label: 'Delete Rule', icon: 'delete', danger: true, run: () => deleteRule(rule.id) }
+  ])
+}
 </script>
 
 <template>
@@ -537,7 +546,7 @@ const getSeverityClass = (sev: AlertSeverity) => {
 
       <!-- Rules Grid -->
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div v-for="rule in filteredRules" :key="rule.id"
+        <div v-for="rule in filteredRules" :key="rule.id" v-ctx="ruleContext(rule)"
           :class="rule.enabled ? 'border-border bg-card' : 'border-border/60 bg-muted/20 opacity-60'"
           class="p-5 rounded-xl border flex flex-col justify-between space-y-4 transition-all">
           <div class="space-y-2">

@@ -5,9 +5,30 @@
 
 export type ContextEntityType = 'map-node' | 'machine' | 'controller' | 'ticket' | 'inventory' | 'user' | 'general'
 
+/** Icon of a {@link ContextMenuCommand}. */
+export type ContextCommandIcon = 'edit' | 'delete' | 'add' | 'toggle' | 'copy' | 'open' | 'run'
+
+/**
+ * An in-page action of the entity the menu was opened on (edit, delete, toggle ...), for lists whose
+ * rows have no page of their own (machine groups, alert rules, delegations ...). Shown above the
+ * navigation entries; destructive ones last, in the danger style.
+ */
+export interface ContextMenuCommand {
+  id: string
+  label: string
+  icon?: ContextCommandIcon
+  danger?: boolean
+  disabled?: boolean
+  run: () => void | Promise<void>
+}
+
 /** What a bound element (`v-ctx`) or an explicit `openContextMenu` call says about its entity. */
 export interface ContextMenuContextData {
   entityType?: ContextEntityType
+  /** Badge text for kinds without an entity type of their own (e.g. "Machine group"). */
+  kindLabel?: string
+  /** In-page actions of this entity (see {@link ContextMenuCommand}). */
+  commands?: ContextMenuCommand[]
   /** Id of the entity itself (machine uuid, controller id, ticket id, part id, user id). */
   entityId?: string
   entityName?: string

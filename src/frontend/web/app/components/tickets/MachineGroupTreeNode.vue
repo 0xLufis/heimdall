@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { Plus, Edit3, Trash2 } from 'lucide-vue-next'
 import { Badge } from '~/components/ui/badge'
 import type { MachineGroup } from '~/types/maintenance'
+import { listItemContext } from '~/utils/contextMenuActions'
 
 /**
  * One machine group and, recursively, its sub-groups - any depth (business unit > project > line >
@@ -24,6 +25,13 @@ const emit = defineEmits<{
   (e: 'edit', group: MachineGroup): void
   (e: 'delete', group: MachineGroup): void
 }>()
+
+/** Right-click menu of the row: the same actions as its buttons. */
+const contextData = computed(() => listItemContext('Machine group', { id: props.group.id, name: props.group.name }, [
+  { id: 'add-sub-group', label: 'Add Sub-group', icon: 'add', run: () => emit('add', props.group.id) },
+  { id: 'edit', label: 'Edit Group', icon: 'edit', run: () => emit('edit', props.group) },
+  { id: 'delete', label: 'Delete Group...', icon: 'delete', danger: true, run: () => emit('delete', props.group) }
+]))
 
 const lineage = computed(() => new Set([...(props.ancestors ?? []), props.group.id]))
 const children = computed(() =>
@@ -48,6 +56,7 @@ const dotClass = computed(() => LEVEL_DOT[props.depth % LEVEL_DOT.length])
       class="flex items-center justify-between gap-2 rounded-lg px-1.5 py-1"
       :class="selectedId === group.id ? 'bg-primary/10' : 'hover:bg-muted/50'"
       :data-group-id="group.id"
+      v-ctx="contextData"
     >
       <div class="flex items-center gap-2 min-w-0">
         <span class="w-2.5 h-2.5 rounded-full shrink-0" :class="dotClass" aria-hidden="true"></span>
