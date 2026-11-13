@@ -34,14 +34,12 @@ Heimdall groups features into 4 distinct functional domains:
   * **Governance & Access Control**: Better-Auth security groups, user management, and organizational hierarchy.
   * **Help & Documentation**: Integrated platform developer and user manuals.
 
-### 1.3 Universal Keyboard Shortcuts (FMFD)
+### 1.3 Universal Keyboard Shortcuts
 Heimdall includes global keyboard shortcuts accessible from any dashboard screen:
-* **`/`**: Immediately focuses the top FMFD search bar.
-* **`Ctrl+Space`**: Opens the IntelliSense directive recommendation menu (`@`, `#`, `!`).
-* **`Ctrl+P`**: Launches the Global OmniSearch dialog popup.
-* **`Tab`**: Autocompletes the selected token or search candidate.
-* **`ArrowDown` / `ArrowUp`**: Navigates active suggestion lists.
-* **`Escape`**: Closes active search dialogs or resets input focus.
+* **`Ctrl+K`** (macOS **`Cmd+K`**): Opens the launcher (section 7) from anywhere, also from inside a text field. Pressed again while it is open, it selects the input.
+* **`/`**: Opens the launcher when no text field has focus.
+* **`Escape`**: Closes the launcher's action panel, then the launcher; focus returns to where it was.
+* Inside the launcher, **`?`** lists every keyword and shortcut.
 
 ---
 
@@ -185,22 +183,70 @@ The dedicated Machines module provides multi-dimensional visualization of the fa
 
 ---
 
-## 7. FMFD: Find My Field Data (OmniSearch 2.0)
+## 7. The Launcher (`Ctrl+K` / `Cmd+K`)
 
-The top navigation search bar is powered by FMFD ("Find My Field Data"), an intelligent tokenizer and directive search engine modeled after modern code intelligence language servers:
+The launcher is one keyboard-first box that finds things **and acts on them**, like KRunner, Alfred,
+Spotlight or Raycast. Open it with `Ctrl+K` (`Cmd+K` on macOS), `/` outside a text field, the search
+entry at the top of the sidebar, or the search field on the dashboard overview. It opens over the
+current page (full screen on phones) and closes with `Esc`.
 
-### 7.1 Directives & Tag Syntax
-* **`@` for Technology**: Filters by discipline (`@Assembly`, `@Test`, `@SMT`, `@Welding`, `@Fastening`, `@Dispensing`, `@Robotics`).
-* **`#` for Equipment Status**: Filters by operational state (`#inmachine`, `#instorage`, `#underrepair`, `#online`, `#offline`).
-* **`!` for Urgency/Priority**: Filters by incident criticality (`!critical`, `!high`, `!medium`, `!low`).
+### 7.1 What it finds
+Type and results appear at once for pages, commands and calculations; stations, controllers,
+tickets, people and inventory stream in a moment later from the server (only rows of your
+organisation). Results are grouped; the best hit is pre-selected.
 
-### 7.2 Keyboard Triggers & Navigation
-* **`/` Shortcut**: Focuses the FMFD bar from anywhere in the app without clicking.
-* **`Ctrl+Space` IntelliSense**: Forces the recommendation popup open at any cursor position.
-* **`Ctrl+P` Global Modal**: Opens the centralized FMFD search modal across all plant assets.
-* **`Tab` Autocomplete**: Instantly expands the currently selected directive token into the search box.
-* **`ArrowDown` / `ArrowUp`**: Navigates the dropdown items; `ArrowDown` also re-summons recommendations if closed while input is empty.
-* **Fuzzy Ranking**: Instant sub-millisecond matching across station names, serial numbers, IP addresses, models, and parts.
+* **Stations** by name, station id, CAD handle, type or line (`L01-OP030`, `7F40`).
+* **Controllers** by hostname, IP or MAC address.
+* **Tickets** by number, title, station or assignee. A full ticket number (`TKT-000042`, or just `42`
+  while searching tickets) always comes first. Pasting a scanned Heimdall QR link opens what it points to.
+* **People** by name or e-mail, **inventory** by name, serial number, manufacturer or location.
+* **Pages** of the sidebar and **commands** (create a ticket, raise a line stop, open telemetry or the
+  plant map for a station, toggle the theme, sign out, Lua actions of your plant ...).
+* **Calculations and unit conversions**: `2*(3+4)`, `10 bar to psi`, `5.5 kW to hp`, `100 c in f`,
+  `3 m3/h to l/min`. Enter copies the result.
+
+Matching is fuzzy (`op30` finds `L01-OP030`, `crtk` finds "Create incident ticket") and
+results you pick often and recently rise to the top. That history is kept per user (and in the browser
+when the server cannot be reached); the empty launcher shows it as **Recent**, next to suggestions for
+the page you are on ("Open telemetry for L01-OP030") and a few common commands.
+
+### 7.2 Keywords
+Start the input with a keyword to search one kind only; it turns into a chip in the input.
+`Backspace` in an empty input leaves the keyword. `Tab` completes a bare letter keyword (`t` + `Tab`).
+
+| Keyword | Searches |
+|---|---|
+| `t ` | Tickets |
+| `s ` | Stations |
+| `c ` | Controllers |
+| `i ` | Inventory |
+| `u ` | People |
+| `g ` | Pages |
+| `>` | Commands |
+| `=` | Calculator |
+| `?` | Keywords and shortcuts |
+
+### 7.3 Acting on a result
+| Key | Action |
+|---|---|
+| `Up` / `Down` (`Ctrl+N` / `Ctrl+P`) | Move through the results |
+| `Enter` | Primary action (open the station, ticket, page ...) |
+| `Ctrl+Enter` / `Cmd+Enter` | Open in a new tab |
+| `Shift+Enter` | Secondary action (station: live telemetry; ticket and part: its station) |
+| `Tab` or `Ctrl+.` | Action panel: open, show on plant map, create ticket for the station, live telemetry, tickets of the station, assign to me, copy ID, copy link, show QR code, show all results ... |
+| `Alt+1` ... `Alt+9` | Primary action of the n-th visible result |
+| `Esc` | Close the action panel / QR code, then the launcher |
+
+On wide screens a preview pane shows the selected result: station status, controller and open
+tickets, ticket status / priority / assignee / SLA, controller health and last contact, part stock
+against its minimum. Commands such as "Open telemetry for a station..." ask for the station next:
+pick one and the command runs for it.
+
+**Show all**: every result group links to `/dashboard/search?q=...`, which lists all matches per kind
+with "Show more" paging.
+
+The page filters (ticket tag pills, inventory and machine filters, the controller filter field) are
+unchanged; they filter the page you are on, while the launcher searches everything.
 
 ---
 

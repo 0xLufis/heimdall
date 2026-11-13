@@ -320,26 +320,85 @@ Templates support dynamic token replacement during asset provisioning:
 
 ---
 
-## 7. OmniSearch & AutoTagging Engine
+## 7. Global Launcher (`Ctrl+K` / `Cmd+K`)
 
-The global search interface (`useHeimdallSearch.ts`, `utils/search/AutoTagEngine.ts`) supports multi-attribute fuzzy search and entity extraction across all assets, controllers, and tickets.
+The launcher (`components/launcher/*`) is the one global search: a keyboard-first box that finds and
+acts, like KRunner or Raycast. Page filters (ticket tag pills, inventory / machine filters, the
+controller filter field) are separate and stay page-local. User documentation: USER_GUIDE section 7.
 
-### 7.1 Entity Extraction
-The tokenizer detects structured patterns in search queries:
-* **IPv4 Addresses**: `\b(?:[0-9]{1,3}\.){3}[0-9]{1,3}\b` → Filters by controller IP.
-* **MAC Addresses**: `\b([0-9A-Fa-f]{2}[:-]){5}([0-9A-Fa-f]{2})\b` → Filters by hardware address.
-* **Station Identifiers**: `LINE-[A-Z0-9]+-OP[0-9]+` → Filters by factory floor station code.
-* **Ticket Identifiers**: `TKT-[0-9]+` → Direct navigation to maintenance ticket.
-* **Technical Constraints**: `24V`, `1500RPM`, `60FPS` → Filters JSONB specs metadata.
+### 7.1 Pieces
+| File | Role |
+|---|---|
+| `types/launcher.ts` | `LauncherProvider`, `LauncherResult`, `LauncherAction`, `LauncherMatchContext`, `LauncherRunContext` |
+| `utils/launcher/launcherEngine.ts` | Runs a query: aborts the previous run, answers local providers synchronously, remote ones after `REMOTE_DEBOUNCE_MS` (120 ms) and streams them in; keeps still-matching stale remote rows until the provider answers again |
+| `utils/launcher/launcherRanking.ts` | `match x provider weight + exact-id boost + frecency x 0.35`; groups ordered by their best hit, deduped by frecency key |
+| `utils/launcher/fuzzyMatch.ts` | fzf v1-style subsequence scoring (boundary / camelCase / consecutive bonuses, gap penalties), multi-token AND over fields, highlight positions |
+| `utils/launcher/launcherQuery.ts` | Scopes and keywords (`t s c i u g` + space, `> = ?`), Tab completion |
+| `utils/launcher/entitySearch.ts` | Client of `GET /api/search`: coalesces the kinds asked in one tick into one request, abortable; reads per-kind paging |
+| `utils/launcher/entityResults.ts` | Backend hits -> results; the action panel is `buildContextMenuActions` (same rules as the right-click menu) plus copy / QR / assign to me; preview fields from the hit |
+| `utils/launcher/entityProviders.ts`, `localProviders.ts`, `luaActionsProvider.ts` | Built-in runners: stations, tickets (+ QR payloads), controllers, people, inventory; pages (from the sidebar menus), commands, calculator / units, help, recent, current page; Lua `ActionButton` extensions |
+| `utils/launcher/frecency.ts` | Frecency maths and the validator the BFF shares |
+| `composables/useLauncher.ts` | Open state (module-level, one per tab), `open({ raw, scope })` |
+| `composables/useLauncherProviders.ts` | The provider registry |
+| `composables/useLauncherSession.ts` | Input, scope chip, selection, action panel and the keyboard model of one open launcher |
+| `composables/useLauncherFrecency.ts` | Per-user frecency: `GET/PUT /api/user/preferences/launcher-frecency` (`auth.user_preference`), localStorage fallback, debounced save |
+| `composables/useLauncherBuiltIns.ts` | Registers the built-in runners (once, by the dialog); `useLauncherMatchContext()` |
+| `components/launcher/LauncherDialog.vue` | Mounted by the dashboard layout; global `Ctrl/Cmd+K` and `/`; wires navigation, clipboard, toasts, `$fetch` |
+| `components/launcher/LauncherPanel.vue` | ARIA combobox + listbox (`aria-activedescendant`), action menu, preview pane (`lg:`), live region |
+| `pages/dashboard/search.vue` | "Show all": every kind of a query, paged with `offset` |
 
-### 7.2 Fuzzy Matching (Damerau-Levenshtein Distance)
-Tolerates typing mistakes, character transpositions, and partial prefixes across asset models, manufacturer names, and serial numbers.
+Performance: results are frozen plain objects in one `shallowRef`, replaced as a whole when an answer
+arrives; the panel is only mounted while open and subscribes to nothing live, so the SignalR traffic
+(~60 messages/s) never re-renders it.
 
-### 7.3 Tag Queries
-Supports explicit key-value queries:
-`manufacturer:beckhoff type:ipc status:online`
+### 7.2 Adding a runner
+A runner is a `LauncherProvider`. Register it while a page is mounted (it is removed with the page),
+or at app level with `registerLauncherProvider`:
 
-Inventory tags the backend search understands (`manufacturer`/`mfr`, `status`, `type`/`itemType`, `condition`) go to `GET /api/search` as `filters=manufacturer:A|B,status:X` (OR within a key, AND across keys; `serverInventoryFilterParam` in `app/utils/search/searchSources.ts`); with filters and no term only the inventory kind is asked. Tags with other keys (`location`, `team`, `tech`, ...) keep the per-source inventory search.
+```ts
+import { useLauncherProviders } from '~/composables/useLauncherProviders'
+import type { LauncherProvider } from '~/types/launcher'
+
+const { register } = useLauncherProviders()
+register({
+  id: 'alarms',              // unique; registering the same id replaces the provider
+  label: 'Active alarms',    // group heading
+  scope: 'stations',         // keyword scope it also answers in (omit + scopedOnly: empty state only)
+  remote: true,              // debounced, gets an AbortSignal; local providers answer per keystroke
+  weight: 0.9,               // multiplies the match score (entities 1, pages 0.85, commands 0.8)
+  minQueryLength: 2,         // global queries shorter than this skip it
+  order: 15,                 // group order among equally relevant groups
+  match: async (query, signal, ctx) => {
+    const rows = await $fetch<Alarm[]>(`/api/alarms?q=${encodeURIComponent(query.text)}`, { signal })
+    return rows.map(a => ({
+      id: `alarms:${a.id}`, providerId: 'alarms', kind: 'station', score: 0,
+      title: a.text, subtitle: a.station, icon: 'i-lucide-siren',
+      searchFields: [a.text, a.station],      // fuzzy-matched and highlighted (title first)
+      exactKeys: [a.code],                    // typing one in full puts the row on top
+      baseScore: a.relevance,                 // keep rows the server matched by typo
+      frecencyKey: `station:${a.stationId}`,  // shares frecency with the station itself
+      actions: [
+        { id: 'open', label: 'Open station', route: `/dashboard/machines?id=${a.stationId}` }, // Enter
+        { id: 'ack', label: 'Acknowledge', run: ctx2 => ctx2.request(`/api/alarms/${a.id}/ack`, { method: 'POST' }) } // Shift+Enter
+      ],
+      preview: { title: a.text, fields: [{ label: 'Since', value: a.since }] }
+    }))
+  }
+})
+```
+
+Rules: `match` returns everything it offers (the ranking filters by fuzzy match unless `baseScore` is
+set); actions navigate (`route`), copy (`copy`) or `run(ctx)` with `navigate`, `copy`, `notify`,
+`request`, `setQuery`, `pickEntity(scope, actionId, label)` (ask for an argument), `showQr`; `keepOpen`
+leaves the launcher open. Results must not hold reactive data. A new keyword scope is added to
+`LAUNCHER_SCOPES` (`launcherQuery.ts`) and `LauncherScopeId`.
+
+### 7.3 Backend contract
+`GET /api/search?q=&kinds=&limit=&offset=` (BFF -> `GET /api/v1/search`, tenant-scoped, trigram-indexed)
+returns one list per kind plus `paging.<kind> = { offset, count, hasMore }`. Hits carry what the
+preview and actions need: stations their controller and open-ticket count, controllers their CAD handle
+and station, tickets station id / handle / controller / line stop / SLA / reservation, inventory stock
+threshold, condition and installed-in station. Paging reaches `MaxOffset` (500).
 
 ---
 
@@ -350,10 +409,7 @@ Inventory tags the backend search understands (`manufacturer`/`mfr`, `status`, `
   * `tickets`: Reactive list of maintenance tickets.
   * `updateTicketStatus(id, status)`: Transitions a ticket status with optimistic UI update.
   * `addComment(id, text)`: Appends a comment to a ticket.
-* **`useHeimdallSearch()`**: Tag-aware search (debounced querying, auto-tagging, key / value suggestions, recent searches). `useGlobalSearchModal()` opens and closes the `Cmd+K` / `Ctrl+K` modal. (The unmounted page-context search, `TagContextSearch.vue` / `useTagContextSearch()` with its sample data and fzf / indexer utilities, was removed; `useHeimdallSearch` is the one search engine.)
-  * `rawInput`, `tags`, `freeText`: Current search string and its parsed tags.
-  * `results`, `primaryResults`, `crossTableResults`: Search result items with match scoring.
-  * `handleInputChange(text)`, `addTag(...)`, `removeTag(...)`: Update the query.
+* **`useLauncher()`**, **`useLauncherProviders()`**: Open the global launcher and register launcher runners (section 7).
 * **`useGlobalContextMenu()`**: Manages application-wide right-click context menu state, viewport bounding, and target entity context data.
 * **`useAssetReferenceCache()`**: Caches manufacturers, suppliers, and known metadata keys across form modals.
 * **`useDashboard()`**: Provides summary KPI metrics, active edge node counts, and alert feeds.
@@ -364,7 +420,7 @@ Inventory tags the backend search understands (`manufacturer`/`mfr`, `status`, `
 * **`TicketMetricsOverview.vue`**: Interactive hero metrics banner with accessible click-to-filter, active rings, and clear toggling.
 * **`AssetTabbedEditor.vue`**: 5-tab dynamic asset creation and editing modal.
 * **`QrScannerModal.vue`**: Camera-based barcode and QR code scanner for mobile floor inspections.
-* **`Search.vue`**: Debounced search input with dynamic tag suggestions.
+* **`LauncherDialog.vue`** / **`LauncherTrigger.vue`**: The global launcher and the field-like buttons that open it (sidebar, overview).
 
 ---
 
@@ -452,28 +508,10 @@ Dedicated workspace for managing production envelopes:
 
 ---
 
-## 12. Universal Tag-Context Omnisearch Engine
+## 12. Global Search
 
-The platform incorporates an omnipresent, tag-contextual fuzzy search architecture accessible via `Cmd+K` / `Ctrl+K` across all views:
-
-### 12.1 Scoping Syntaxes & Auto-Tagging
-* **Prefix Scoping Symbols**:
-  * `@station` or `@machine`: Scopes search strictly to machines and automated workstations (`[MCH]`).
-  * `#ticket`: Scopes to maintenance and incident tickets (`[TCK]`).
-  * `!controller` or `!host`: Scopes to IPC edge nodes and Soft-PLCs (`[IPC]`).
-  * `*part` or `*inventory`: Scopes to discrete spare parts and consumable stock (`[PRT]`).
-  * `%alarm`: Scopes to machines and tickets in warning, alarm, or line stop status.
-* **Key-Value Expressions**:
-  * Supports exact, negated, and multi-value tag syntax: `mfr:Siemens`, `tech:Robotics,Assembly`, `-status:offline`, `line:Line01`.
-* **Fuzzy Token Matching**:
-  * Powered by FZF-inspired Damerau-Levenshtein distance and N-gram scoring.
-  * Dynamically harvests known metadata keys and values across registered provider schemas via `searchRegistry.ts`.
-  * Suggests autocomplete chips with colored entity indicators (`[MCH]`, `[IPC]`, `[TCK]`, `[PRT]`, `[USR]`).
-
-### 12.2 Search Registry & Provider Extensibility (`searchRegistry.ts`)
-* Implements a decoupled provider architecture (`SearchProvider<T>`) registering data tables, search columns, metadata extractors, and routing links.
-* Defaults include `machines`, `client_pcs`, `tickets`, `inventory`, `users`, `templates`, and `telemetry`.
-* Supports cross-table search ranking: primary workspace items are scored with high relevance, while correlated secondary items appear in the "Cross-Domain Results" section.
+Replaced by the launcher, section 7 (keyword scopes instead of tag prefixes, runners instead of the
+search registry).
 
 ---
 
