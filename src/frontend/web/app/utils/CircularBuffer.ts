@@ -49,7 +49,7 @@ export class CircularBuffer {
   last(): number {
     if (this.count === 0) return 0
     const lastIndex = (this.head - 1 + this.capacity) % this.capacity
-    return this.buffer[lastIndex]
+    return this.buffer[lastIndex]! // index is always < capacity
   }
 
   /**
@@ -59,7 +59,7 @@ export class CircularBuffer {
     const out = new Float32Array(this.count)
     const start = (this.head - this.count + this.capacity) % this.capacity
     for (let i = 0; i < this.count; i++) {
-      out[i] = this.buffer[(start + i) % this.capacity]
+      out[i] = this.buffer[(start + i) % this.capacity]!
     }
     return out
   }
@@ -71,7 +71,7 @@ export class CircularBuffer {
     if (this.count === 0) return 0
     let m = Infinity
     for (let i = 0; i < this.count; i++) {
-      const v = this.buffer[i]
+      const v = this.buffer[i]!
       if (v < m) m = v
     }
     return m === Infinity ? 0 : m
@@ -84,7 +84,7 @@ export class CircularBuffer {
     if (this.count === 0) return 0
     let m = -Infinity
     for (let i = 0; i < this.count; i++) {
-      const v = this.buffer[i]
+      const v = this.buffer[i]!
       if (v > m) m = v
     }
     return m === -Infinity ? 0 : m
@@ -97,7 +97,7 @@ export class CircularBuffer {
     if (this.count === 0) return 0
     let sum = 0
     for (let i = 0; i < this.count; i++) {
-      sum += this.buffer[i]
+      sum += this.buffer[i]!
     }
     return sum / this.count
   }

@@ -1,3 +1,4 @@
+import { ticketApiPath } from '~/utils/ticketApiPaths'
 import { HubConnection, HubConnectionBuilder, LogLevel, HttpTransportType } from '@microsoft/signalr'
 import type {
   IMaintenanceService,
@@ -7,7 +8,8 @@ import type {
   TicketMetrics,
   MaintenanceEvent,
   TicketStatus,
-  TicketComment
+  TicketComment,
+  PendingReason
 } from '~/types/maintenance'
 
 export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
@@ -344,7 +346,7 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
   public async updateTicket(id: string, updates: Partial<MaintenanceTicket>): Promise<MaintenanceTicket> {
     const payload: any = { id, ...updates }
     try {
-      await $fetch(`/api/tickets/${id}`, {
+      await $fetch(ticketApiPath(id), {
         method: 'PATCH',
         body: payload
       })
@@ -373,7 +375,7 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
     if (technicianName) body.assignedTechnicianName = technicianName
 
     try {
-      await $fetch(`/api/tickets/${id}`, {
+      await $fetch(ticketApiPath(id), {
         method: 'PATCH',
         body
       })
@@ -545,6 +547,7 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
       pendingCount: pendingParts,
       resolvedCount: resolved,
       closedCount: closed,
+      escalatedCount: tickets.filter(t => t.isEscalated && t.status !== 'Resolved' && t.status !== 'Closed').length,
       criticalCount: critical,
       overdueCount: overdue,
       slaCompliancePercent: slaCompliance

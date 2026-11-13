@@ -25,7 +25,8 @@ export default defineNitroPlugin(async () => {
     const db = useDb()
     const existingUser = await db.select().from(user).where(eq(user.email, adminEmail))
     
-    if (existingUser.length === 0) {
+    const current = existingUser[0]
+    if (!current) {
       console.log("[ensureAdminUser] Admin user not found. Auto-seeding admin@heimdall.dev...")
       const newUser = await auth.api.signUpEmail({
         body: {
@@ -39,7 +40,7 @@ export default defineNitroPlugin(async () => {
         .where(eq(user.id, newUser.user.id))
       console.log("[ensureAdminUser] Admin user created successfully.")
     } else {
-      const adminId = existingUser[0].id
+      const adminId = current.id
       const existingAccount = await db.select().from(account).where(eq(account.userId, adminId))
       if (existingAccount.length === 0) {
         console.log("[ensureAdminUser] Admin account credential missing. Re-creating...")
@@ -55,13 +56,13 @@ export default defineNitroPlugin(async () => {
           .set({ username: adminUsername, role: adminRole })
           .where(eq(user.id, newUser.user.id))
         console.log("[ensureAdminUser] Admin user & credential re-created successfully.")
-      } else if (!existingUser[0].username || !existingUser[0].role || existingUser[0].role === "admin") {
+      } else if (!current.username || !current.role || current.role === "admin") {
         // Repair only what is missing or left over from the legacy bootstrap; a role an
         // administrator assigned on purpose is not overwritten on every boot.
         await db.update(user)
           .set({
-            username: existingUser[0].username || adminUsername,
-            role: !existingUser[0].role || existingUser[0].role === "admin" ? adminRole : existingUser[0].role
+            username: current.username || adminUsername,
+            role: !current.role || current.role === "admin" ? adminRole : current.role
           })
           .where(eq(user.id, adminId))
       }

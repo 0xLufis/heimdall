@@ -248,6 +248,7 @@ export function getPlantMachines(): PlantMachine[] {
   for (const g of groups) {
     for (let i = 0; i < g.machineIds.length; i++) {
       const id = g.machineIds[i]
+      if (!id) continue
       const mType = g.machineTypes?.[i % (g.machineTypes?.length || 1)] || 'AutomationStation'
       machines.push({
         id,

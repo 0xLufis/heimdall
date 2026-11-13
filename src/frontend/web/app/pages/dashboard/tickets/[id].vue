@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ticketApiPath } from '~/utils/ticketApiPaths'
 import { ref, computed, watch, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
@@ -293,7 +294,7 @@ async function handleConfirmEscalate() {
 
   isChangingStatus.value = true
   try {
-    await $fetch(`/api/tickets/${localTicket.value.id}`, {
+    await $fetch(ticketApiPath(localTicket.value.id), {
       method: 'PATCH',
       body: {
         isEscalated: true,

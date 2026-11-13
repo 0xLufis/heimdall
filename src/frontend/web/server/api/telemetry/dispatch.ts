@@ -10,7 +10,7 @@ export default defineEventHandler(async (event) => {
       return { success: false, error: 'clientPcId is required' }
     }
 
-    const res = await $fetch<any>(`${backendBase}/api/v1/AgentCommand/${clientPcId}/update-config`, {
+    const res: unknown = await $fetch(`${backendBase}/api/v1/AgentCommand/${clientPcId}/update-config`, {
       method: 'POST',
       headers: event.headers as any,
       body: {

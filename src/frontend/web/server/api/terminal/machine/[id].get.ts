@@ -25,7 +25,7 @@ export default defineEventHandler(async (event) => {
       // Never the raw client headers (cookie jar, a client-chosen X-Organization-Id, a workstation
       // token): an operator session forwards its bearer and the session's organisation only.
       const headers = terminalAuth.method === 'session' ? await backendAuthHeaders(event) : {}
-      const backendMachine = await $fetch<any>(`${backendBaseUrl()}/api/v1/machine/${encodeURIComponent(id)}`, {
+      const backendMachine: NonNullable<typeof machine> | null = await $fetch<NonNullable<typeof machine>>(`${backendBaseUrl()}/api/v1/machine/${encodeURIComponent(id)}`, {
         headers
       })
       if (backendMachine) {

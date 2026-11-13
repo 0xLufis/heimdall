@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { ExtractedPlcFile } from './plcConfigExtractor'
+import type { ExtractedPlcFile } from './plcConfigExtractor'
 
 export interface ControllerMetadata {
   hostname: string
@@ -79,7 +79,7 @@ Author-Type: EdgeDaemonAutomatedProbe`
       rebaseSummary = `Merge conflict detected between ${branch} and ${upstreamBranch} in POUs`
     } else {
       rebaseStatus = 'clean_3way_merged'
-      rebaseSummary = `Successfully 3-way merged ${branch} with ${upstreamBranch} (parent: ${lastCommit.commitHash})`
+      rebaseSummary = `Successfully 3-way merged ${branch} with ${upstreamBranch} (parent: ${lastCommit?.commitHash ?? 'none'})`
     }
   }
 

@@ -185,7 +185,7 @@ async function loadAttendanceData() {
       }
     }
     if (candData && candData.length > 0) {
-      const names = candData.map(c => c.name).filter(Boolean)
+      const names = (candData as Array<{ name?: string }>).map(c => c.name).filter((n): n is string => !!n)
       if (names.length > 0) {
         knownTechnicians.value = [...new Set(names)]
       }

@@ -241,7 +241,7 @@ export const useAuthSession = () => {
     if (authUserState.value?.user) {
       return { user: authUserState.value.user }
     }
-    return sessionQuery.data?.value || (testCookie.value === 'true' ? { user: defaultTestUser } : null)
+    return sessionQuery.value?.data || (testCookie.value === 'true' ? { user: defaultTestUser } : null)
   })
 
   const user = computed(() => {
@@ -253,7 +253,7 @@ export const useAuthSession = () => {
   const isAuthenticated = computed(() => !!user.value)
   // No role means the backend's default role, never an administrator.
   const userRole = computed<string>(() => (user.value as any)?.role || DEFAULT_ROLE)
-  const activeOrg = computed(() => activeOrgQuery.data?.value || { id: 'org-platform', name: 'Platform Operations (Synthetic AI Guild)' })
+  const activeOrg = computed(() => activeOrgQuery.value?.data || { id: 'org-platform', name: 'Platform Operations (Synthetic AI Guild)' })
 
   // Admin Role Delegation (System Settings, system_admin controlled). Off until the backend value
   // says otherwise - the same value the BFF and the backend enforce (app/utils/adminRoleDelegation.ts).

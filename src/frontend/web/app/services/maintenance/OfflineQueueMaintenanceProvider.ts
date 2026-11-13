@@ -7,7 +7,8 @@ import type {
   TicketMetrics,
   MaintenanceEvent,
   TicketStatus,
-  TicketComment
+  TicketComment,
+  PendingReason
 } from '~/types/maintenance'
 
 const DB_NAME = 'heimdall-maintenance-db'
@@ -393,6 +394,7 @@ export class OfflineQueueMaintenanceProvider implements IMaintenanceService {
       pendingCount: tickets.filter(t => t.status === 'Pending').length,
       resolvedCount: tickets.filter(t => t.status === 'Resolved').length,
       closedCount: tickets.filter(t => t.status === 'Closed').length,
+      escalatedCount: tickets.filter(t => t.isEscalated && t.status !== 'Resolved' && t.status !== 'Closed').length,
       criticalCount: tickets.filter(t => t.priority === 'Critical').length,
       overdueCount: 0,
       slaCompliancePercent: 100

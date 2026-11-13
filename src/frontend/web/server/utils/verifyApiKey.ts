@@ -1,5 +1,5 @@
 import { H3Event, getHeader, getQuery, createError } from 'h3'
-import { validateAutomationApiKey, AutomationApiKey } from './automationApiKeysStore'
+import { validateAutomationApiKey, type AutomationApiKey } from './automationApiKeysStore'
 
 export interface VerifiedAutomationContext {
   apiKey: AutomationApiKey
@@ -29,7 +29,7 @@ export function verifyAutomationApiKey(
         const val = (event.headers as any).get(name) || (event.headers as any).get(lowerName)
         if (val) return val
       } else {
-        const hMap = event.headers as Record<string, string | undefined>
+        const hMap = event.headers as unknown as Record<string, string | undefined>
         if (hMap[name] || hMap[lowerName]) return hMap[name] || hMap[lowerName]
       }
     }

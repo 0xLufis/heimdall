@@ -212,6 +212,10 @@ export interface InventoryPart {
   qrCodePayload?: string
   rfidPayload?: string
   serialNumber?: string
+  /** Station / machine the part is currently dispatched to, if any. */
+  stationId?: string
+  /** Template-driven specification values captured when the part was logged. */
+  specFields?: Record<string, unknown>
   createdAt: string
   updatedAt: string
 }
@@ -227,6 +231,18 @@ export type PartAuditAction =
   | 'relocate' 
   | 'scrap' 
   | 'policy_update'
+
+/** One row of the backend's per-item inventory audit (`GET /api/v1/Inventory/{id}/audit`). */
+export interface InventoryAuditLog {
+  id: string
+  action: string
+  timestamp: string
+  details?: string
+  previousQuantity?: number
+  newQuantity?: number
+  performedBy?: string
+  costCenter?: string
+}
 
 export interface PartAuditRecord {
   id: string
@@ -259,6 +275,19 @@ export interface AssetTemplateFieldSchema {
   description?: string
 }
 
+/** Values every instance of a template inherits. */
+export interface AssetTemplateFixedFields {
+  manufacturer: string
+  supplier?: string
+  category: string
+  basePriceEur: number
+  specs: Record<string, any>
+  defaultOwner: PartOwner
+}
+
+/** Alias kept for the template editor: one instance-specific field of a template. */
+export type AssetTemplateSchemaField = AssetTemplateFieldSchema
+
 export interface AssetTemplateDefinition {
   id: string
   name: string
@@ -268,14 +297,7 @@ export interface AssetTemplateDefinition {
   sequentialCounter: number
   description: string
   icon?: string
-  fixedFields: {
-    manufacturer: string
-    supplier?: string
-    category: string
-    basePriceEur: number
-    specs: Record<string, any>
-    defaultOwner: PartOwner
-  }
+  fixedFields: AssetTemplateFixedFields
   instanceSpecificFieldsSchema: AssetTemplateFieldSchema[]
   instances?: InventoryPart[]
   tags?: string[]

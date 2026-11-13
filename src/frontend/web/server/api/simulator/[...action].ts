@@ -47,7 +47,7 @@ const offlineStatus = (error: string) => ({
   stations: []
 })
 
-export default defineEventHandler(async (event) => {
+export default defineEventHandler(async (event): Promise<unknown> => {
   assertSimulationEnabled()
   const method = getMethod(event)
   const raw = event.context.params?.action
@@ -64,7 +64,7 @@ export default defineEventHandler(async (event) => {
   let lastError = 'simulator not reachable'
   for (const host of simulatorHosts()) {
     try {
-      return await $fetch(`${host}/api/${action}`, {
+      return await $fetch<unknown>(`${host}/api/${action}` as string, {
         method,
         headers: { 'Content-Type': 'application/json' },
         body: isWrite ? (body ?? {}) : undefined,

@@ -114,6 +114,10 @@ export interface ErrorTemplate {
   sampleFbState?: FunctionBlockState
   sampleTelemetryKeys?: string[]
   affectedMachineTypes?: string[]
+  /** Scope: technologies (e.g. Robotics), machine groups and machines the template applies to. */
+  assignedTechnologies?: string[]
+  assignedMachineGroups?: string[]
+  assignedMachineIds?: string[]
 }
 
 export type MachineGroupType =
@@ -372,6 +376,8 @@ export interface MaintenanceTicket {
   qrScannedAt?: string
   reactionTimeMinutes?: number
   reservedBy?: string
+  /** Created while offline and still queued for sync (OfflineQueueMaintenanceProvider). */
+  isOfflinePending?: boolean
   errorGroup?: string
   errorCode?: string
   tags?: string[]
@@ -428,6 +434,8 @@ export interface CreateTicketInput {
   tags?: string[]
   reportedByUserName?: string
   assignedTechnicianName?: string
+  /** Machine state captured when the ticket was raised (alert rules, PLC alarms). */
+  telemetrySnapshot?: TelemetrySnapshot | Record<string, any>
   metadata?: Record<string, any>
 }
 
@@ -504,5 +512,7 @@ export interface IMaintenanceService {
   addComment(ticketId: string, authorName: string, content: string): Promise<TicketComment>
   uploadAttachment?(ticketId: string, file: File): Promise<TicketAttachment>
   getMetrics(): Promise<TicketMetrics>
+  /** Offline-capable providers: number of queued mutations not yet synced to the backend. */
+  getPendingSyncCount?(): Promise<number>
   subscribeToEvents(listener: (event: MaintenanceEvent) => void): () => void
 }

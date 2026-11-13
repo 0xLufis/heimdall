@@ -157,6 +157,17 @@ const evaluating = ref(false)
 const { isItAdmin, isSystemAdmin } = useAuthSession()
 const canApproveOus = computed(() => isItAdmin.value || isSystemAdmin.value)
 
+/** A host discovered under an OU by the directory scan. */
+interface AdCandidateHost {
+  hostname: string
+  name?: string
+  ipAddress?: string
+  macAddress?: string
+  osVersion?: string
+  machineIdentifier?: string
+  alreadyImported?: boolean
+}
+
 interface AdOuItem {
   ouPath: string
   name: string
@@ -172,6 +183,8 @@ interface AdOuItem {
   approvedBy?: string
   approvedAt?: string
   approvalNotes?: string
+  /** Hosts the directory scan found under this OU (GET /api/activedirectory/ous). */
+  candidateHosts?: AdCandidateHost[]
 }
 
 const ousList = ref<AdOuItem[]>([])
@@ -372,7 +385,7 @@ async function fetchApiKeys() {
     const res = await $fetch<SafeAutomationApiKey[]>('/api/security-groups/api-keys')
     apiKeys.value = res || []
     if (!selectedApiKeyForTest.value && apiKeys.value.length > 0) {
-      selectedApiKeyForTest.value = apiKeys.value[0].keyPrefix
+      selectedApiKeyForTest.value = apiKeys.value[0]?.keyPrefix ?? ''
     }
   } catch (e) {
     console.error('Failed to load API keys:', e)
@@ -1452,7 +1465,7 @@ var payload = {
 };
 
 request.setRequestBody(JSON.stringify(payload));
-var response = request.execute();</template><template v-else-if="activeDocTab === 'jira'">// Jira Automation Rule -> Action: "Send web request"
+var response = request.execute();</template><template v-else-if="activeDocTab === 'jira'"><span v-pre>// Jira Automation Rule -> Action: "Send web request"
 // URL: https://heimdall.plant.corp/api/v1/automation/security-groups/mappings
 // Method: POST
 // Headers:
@@ -1469,7 +1482,7 @@ var response = request.execute();</template><template v-else-if="activeDocTab ==
   "requestedBy": "{{issue.reporter.emailAddress}}",
   "reason": "{{issue.description}}",
   "autoCreateAuditTicket": true
-}</template><template v-else-if="activeDocTab === 'python'">import requests
+}</span></template><template v-else-if="activeDocTab === 'python'">import requests
 
 HEIMDALL_URL = "https://heimdall.plant.corp"
 API_KEY = "{{ generatedRawKey || 'hmd_auto_servicenow_demo_9a8b7c6d5e4f3a2b1c' }}"

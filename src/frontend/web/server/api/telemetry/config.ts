@@ -1,12 +1,17 @@
 import { defineEventHandler, readBody, getMethod, createError } from 'h3'
 
+/** Shape of the backend's `GET/PUT /api/v1/SystemSettings/{key}` response. */
+interface SystemSettingResponse {
+  valueJson?: string
+}
+
 export default defineEventHandler(async (event) => {
   const method = getMethod(event)
   const backendBase = process.env.BACKEND_API_URL || 'http://localhost:5099'
 
   if (method === 'GET') {
     try {
-      const res = await $fetch<any>(`${backendBase}/api/v1/SystemSettings/TelemetryConfigMaster`, {
+      const res: SystemSettingResponse | null = await $fetch<SystemSettingResponse>(`${backendBase}/api/v1/SystemSettings/TelemetryConfigMaster`, {
         headers: event.headers as any
       })
       if (res && res.valueJson) {
@@ -26,7 +31,7 @@ export default defineEventHandler(async (event) => {
     try {
       const body = await readBody(event)
       const valueJson = typeof body === 'string' ? body : JSON.stringify(body)
-      const res = await $fetch<any>(`${backendBase}/api/v1/SystemSettings/TelemetryConfigMaster`, {
+      const res: SystemSettingResponse | null = await $fetch<SystemSettingResponse>(`${backendBase}/api/v1/SystemSettings/TelemetryConfigMaster`, {
         method: 'PUT',
         headers: event.headers as any,
         body: {

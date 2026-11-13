@@ -84,7 +84,7 @@ const render = () => {
   let min = Infinity
   let max = -Infinity
   for (let i = 0; i < count; i++) {
-    const val = rawValues[i]
+    const val = rawValues[i]!
     if (val < min) min = val
     if (val > max) max = val
   }
@@ -104,7 +104,7 @@ const render = () => {
   ctx.beginPath()
   for (let i = 0; i < count; i++) {
     const x = i * stepX
-    const y = toY(rawValues[i])
+    const y = toY(rawValues[i]!)
     if (i === 0) {
       ctx.moveTo(x, y)
     } else {

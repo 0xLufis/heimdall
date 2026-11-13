@@ -317,6 +317,7 @@ export function updateTemplateInStore(id: string, updates: Partial<ServerErrorTe
   if (existingIdx === -1) return null
 
   const existing = templatesStore[existingIdx]
+  if (!existing) return null
   const updated: ServerErrorTemplate = {
     ...existing,
     ...updates,

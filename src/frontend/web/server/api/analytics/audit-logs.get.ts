@@ -2,6 +2,9 @@ import { defineEventHandler, getQuery } from 'h3'
 import { getTicketsStore } from '../../utils/ticketsStore'
 import { partsInventoryStore } from '../../utils/partsInventoryStore'
 
+/** Inventory audit actions that register new stock rather than change existing stock. */
+const INVENTORY_CREATE_ACTIONS: ReadonlySet<string> = new Set(['log_part', 'bulk_log'])
+
 export interface UnifiedAuditLogEntry {
   id: string
   timestamp: string
@@ -96,16 +99,18 @@ export default defineEventHandler(async (event) => {
   try {
     const invLogs = partsInventoryStore.getAuditLog()
     for (const log of invLogs) {
+      const delta = log.quantityDelta
+      const qty = delta === undefined ? '' : ` (Qty: ${delta > 0 ? `+${delta}` : delta})`
       entries.push({
         id: log.id || `aud-inv-${Date.now()}-${Math.random()}`,
         timestamp: log.timestamp,
-        action: log.action === 'STOCK_CONSUMED' ? 'UPDATE' : (log.action === 'PART_REGISTERED' ? 'CREATE' : 'UPDATE'),
+        action: INVENTORY_CREATE_ACTIONS.has(log.action) ? 'CREATE' : (log.action === 'scrap' ? 'DECOMMISSION' : 'UPDATE'),
         entityType: 'InventoryItem',
         entityId: log.partId,
-        entityName: log.partNumber,
-        userId: log.performedBy || 'usr-tech-01',
-        userName: log.performedByName || 'Warehouse Dispatcher',
-        summary: `${log.details || log.action} on ${log.partNumber} (Qty: ${log.quantityChange > 0 ? `+${log.quantityChange}` : log.quantityChange})`,
+        entityName: log.partIdentifier || log.partName,
+        userId: log.actorId,
+        userName: log.actorName,
+        summary: `${log.notes || log.action} on ${log.partIdentifier || log.partName}${qty}`,
         severity: 'info',
         details: log
       })

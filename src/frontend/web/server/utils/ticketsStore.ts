@@ -61,7 +61,10 @@ export interface MaintenanceTicket {
   stationId: string
   stationName: string
   machineType?: string
+  /** Production line / machine group the station belongs to. */
+  groupId?: string
   controllerId?: string
+  controllerName?: string
   title: string
   description: string
   status: TicketStatus
@@ -387,6 +390,7 @@ export function updateTicketInStore(
     const sysComment: TicketComment = {
       id: randomUUID(),
       ticketId: ticket.id,
+      authorUserId: 'system',
       authorName: 'System',
       content: '',
       transition: {
@@ -425,6 +429,7 @@ export function updateTicketStatus(
   const sysComment: TicketComment = {
     id: crypto.randomUUID(),
     ticketId: ticket.id,
+    authorUserId: 'system',
     authorName: 'System',
     content: '',
     transition: { fromStatus: oldStatus, toStatus: newStatus, actor },
@@ -436,12 +441,22 @@ export function updateTicketStatus(
   return ticket
 }
 
+/**
+ * Appends a comment to a ticket. `id`, `ticketId` and `createdAt` are filled in when the caller
+ * (e.g. the machine auto-close path) does not supply them.
+ */
 export function addCommentToTicket(
   ticketId: string,
-  comment: TicketComment
+  input: Omit<TicketComment, 'id' | 'ticketId' | 'createdAt'> & Partial<Pick<TicketComment, 'id' | 'ticketId' | 'createdAt'>>
 ): TicketComment | undefined {
   const ticket = findTicketById(ticketId)
   if (!ticket) return undefined
+  const comment: TicketComment = {
+    ...input,
+    id: input.id || randomUUID(),
+    ticketId: ticket.id,
+    createdAt: input.createdAt || new Date().toISOString()
+  }
   if (comment.authorUserId) {
     ensureBetterAuthProfile(comment.authorUserId, {
       name: comment.authorName,

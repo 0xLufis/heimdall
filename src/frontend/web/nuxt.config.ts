@@ -115,7 +115,8 @@ export default defineNuxtConfig({
   },
   hooks: {
     'vite:extendConfig'(config) {
-      config.plugins = config.plugins || []
+      // Nuxt always provides the plugin list here (the config object is read-only in Nuxt 4).
+      if (!config.plugins) return
       config.plugins.push({
         name: 'legacy-host-redirect',
         configureServer(server) {

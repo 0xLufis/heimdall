@@ -6,8 +6,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { HardDrive, Cpu, Package, Settings, ShieldAlert, FileSearch, X } from 'lucide-vue-next'
-import { authClient } from '@/utils/auth-client'
 import { toast } from 'vue-sonner'
+import { useAuthSession } from '~/composables/useAuthSession'
 
 const props = defineProps<{
   client: any
@@ -16,8 +16,9 @@ const props = defineProps<{
 
 const emit = defineEmits(['close'])
 
-const authSession = authClient.useSession()
-const isAdmin = computed(() => authSession?.data?.value?.user?.role === 'admin')
+// Agent configuration commands need the EndpointConfigManagement right (Heimdall role names, not
+// Better-Auth's generic `admin`).
+const { canManageEndpoints: isAdmin } = useAuthSession()
 
 const hardware = computed(() => {
   const hw = props.client.inventoryItems?.find((c: any) => c.name === 'Hardware')?.metadata

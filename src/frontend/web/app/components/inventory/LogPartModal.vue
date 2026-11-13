@@ -96,8 +96,8 @@ watch(
       if (tmpl.identifierPattern) {
         customIdentifier.value = tmpl.identifierPattern.replace('{number}', String(tmpl.sequentialCounter + 1).padStart(4, '0'))
       }
-      if (tmpl.specFields) {
-        for (const f of tmpl.specFields) {
+      if (tmpl.instanceSpecificFieldsSchema) {
+        for (const f of tmpl.instanceSpecificFieldsSchema) {
           specValues.value[f.key] = ''
         }
       }
@@ -158,8 +158,8 @@ const handleSubmit = () => {
   errorMessage.value = ''
 
   // Validate required template spec fields
-  if (selectedTemplate.value?.specFields) {
-    for (const f of selectedTemplate.value.specFields) {
+  if (selectedTemplate.value?.instanceSpecificFieldsSchema) {
+    for (const f of selectedTemplate.value.instanceSpecificFieldsSchema) {
       if (f.required && (specValues.value[f.key] === undefined || specValues.value[f.key] === null || String(specValues.value[f.key]).trim() === '')) {
         errorMessage.value = `Required specification attribute missing: "${f.label}".`
         return
@@ -194,7 +194,7 @@ const handleSubmit = () => {
     effectiveMinQuantity: effectiveMinPreview.value,
     serialNumber: trackingType.value === 'serialized' ? serialNumber.value.trim() : undefined,
     customIdentifier: customIdentifier.value.trim() || undefined,
-    specifications: Object.keys(specValues.value).length > 0 ? { ...specValues.value } : undefined
+    specFields: Object.keys(specValues.value).length > 0 ? { ...specValues.value } : undefined
   }
 
   emit('logged', payload)
@@ -347,7 +347,7 @@ const handleSubmit = () => {
         </div>
 
         <!-- Dynamic Template Specification Fields (Rendered when template is selected) -->
-        <div v-if="selectedTemplate?.specFields && selectedTemplate.specFields.length > 0" class="p-3.5 rounded-lg bg-primary/5 border border-primary/20 space-y-3">
+        <div v-if="selectedTemplate?.instanceSpecificFieldsSchema && selectedTemplate.instanceSpecificFieldsSchema.length > 0" class="p-3.5 rounded-lg bg-primary/5 border border-primary/20 space-y-3">
           <div class="text-xs font-semibold text-primary flex items-center justify-between">
             <span class="flex items-center gap-1.5">
               <Sliders class="size-3.5" />
@@ -357,7 +357,7 @@ const handleSubmit = () => {
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div v-for="field in selectedTemplate.specFields" :key="field.key" class="space-y-1">
+            <div v-for="field in selectedTemplate.instanceSpecificFieldsSchema" :key="field.key" class="space-y-1">
               <Label class="text-[11px] font-semibold text-foreground flex items-center gap-1">
                 <span>{{ field.label }}</span>
                 <span v-if="field.unit" class="text-muted-foreground font-normal">({{ field.unit }})</span>

@@ -129,7 +129,7 @@ export const createDrizzleEventsProvider = () => {
         return {
           events,
           hasMore,
-          nextCursor: hasMore && events.length > 0 ? events[events.length - 1].id : null,
+          nextCursor: hasMore && events.length > 0 ? events[events.length - 1]?.id ?? null : null,
         };
       } catch (err) {
         console.error("[DrizzleEventsProvider] Query error:", err);

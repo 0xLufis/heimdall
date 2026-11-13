@@ -420,7 +420,7 @@ export default defineEventHandler(async (event) => {
   } catch { }
 
   try {
-    const backendResult = await $fetch<any>(`${backendBase}/api/v1/inventory/filter`, {
+    const backendResult: { items?: unknown[] } & Record<string, unknown> | null = await $fetch<{ items?: unknown[] } & Record<string, unknown>>(`${backendBase}/api/v1/inventory/filter`, {
       method: 'POST',
       body: payload,
       headers: forwardHeaders
@@ -615,7 +615,7 @@ export default defineEventHandler(async (event) => {
     while ((match = tagRegex.exec(q)) !== null) {
       const key = match[1] || match[3]
       const val = match[2] || match[4]
-      tagMatches[key.toLowerCase()] = val.toLowerCase()
+      if (key && val) tagMatches[key.toLowerCase()] = val.toLowerCase()
     }
     const cleanText = q.replace(tagRegex, '').trim()
 

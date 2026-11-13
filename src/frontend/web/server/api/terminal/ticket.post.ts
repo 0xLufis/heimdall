@@ -1,6 +1,6 @@
 import { defineEventHandler, readBody, getHeader, createError } from 'h3'
 import { requireTerminalAuth, assertTerminalStationAccess } from '../../utils/terminalAuth'
-import { addTicketToStore, MaintenanceTicket } from '../../utils/ticketsStore'
+import { addTicketToStore, type MaintenanceTicket } from '../../utils/ticketsStore'
 import { machinesStore } from '../../utils/machinesStore'
 
 export default defineEventHandler(async (event) => {
@@ -56,7 +56,8 @@ export default defineEventHandler(async (event) => {
     priority,
     category,
     issueType: 'Maintenance',
-    originatorType: 'TerminalKiosk',
+    // Raised by an operator at the kiosk; the `TerminalKiosk` tag keeps the channel visible.
+    originatorType: 'ManualUser',
     isLineStop,
     lineStopDurationMinutes: isLineStop ? 0 : undefined,
     responsibleDepartment: machine?.responsibleTeams?.[0]?.name || 'Maintenance',

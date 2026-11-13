@@ -49,15 +49,16 @@ export default defineEventHandler(async (event) => {
     const db = useDb()
     const existing = await db.select().from(hbSchema.user).where(eq(hbSchema.user.email, email))
 
-    if (existing.length > 0) {
-      finalUserId = existing[0].id
+    const current = existing[0]
+    if (current) {
+      finalUserId = current.id
       // Only overwrite what the caller or the plant dataset actually specified. Falling back to the
       // generic defaults here used to demote existing accounts (e.g. the seeded system_admin) to
       // `controls_engineer`, which tenant-scoped them out of every machine.
       const explicitRole = body?.role || matchedUser?.primaryRole
       const explicitName = body?.name || matchedUser?.name
-      role = explicitRole || existing[0].role || role
-      name = explicitName || existing[0].name || name
+      role = explicitRole || current.role || role
+      name = explicitName || current.name || name
       if (explicitRole || explicitName) {
         await db.update(hbSchema.user)
           .set({ role, name, updatedAt: new Date() })

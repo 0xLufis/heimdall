@@ -7,7 +7,7 @@ export default defineEventHandler(async (event) => {
   const authHeaders = await backendAuthHeaders(event)
   const backendBase = process.env.BACKEND_API_URL || 'http://localhost:5001'
   try {
-    const res = await $fetch<any>(`${backendBase}/api/v1/tickets/stoppage-stats`, {
+    const res: Record<string, unknown> | null = await $fetch<Record<string, unknown>>(`${backendBase}/api/v1/tickets/stoppage-stats`, {
       headers: authHeaders
     })
     if (res && res.totalStoppageMinutesThisWeek !== undefined) {

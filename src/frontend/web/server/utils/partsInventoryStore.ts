@@ -1293,14 +1293,15 @@ class PartsInventoryStore {
       const extracted: MachineDocumentImportItem[] = []
 
       for (const line of lines) {
-        const parts = line.split(/[|;,]/).map(s => s.trim())
-        if (parts.length >= 2) {
+        const [name, manufacturer, quantity, location] = line.split(/[|;,]/).map(s => s.trim())
+        if (name && manufacturer) {
+          const lowerName = name.toLowerCase()
           extracted.push({
-            name: parts[0],
-            manufacturer: parts[1],
-            quantity: parts[2] ? parseInt(parts[2], 10) || 1 : 1,
-            category: parts[0].toLowerCase().includes('license') || parts[0].toLowerCase().includes('twincat') ? 'Software' : 'Hardware',
-            location: parts[3] || 'Cabinet',
+            name,
+            manufacturer,
+            quantity: quantity ? parseInt(quantity, 10) || 1 : 1,
+            category: lowerName.includes('license') || lowerName.includes('twincat') ? 'Software' : 'Hardware',
+            location: location || 'Cabinet',
             estimatedPriceEur: 500
           })
         }
