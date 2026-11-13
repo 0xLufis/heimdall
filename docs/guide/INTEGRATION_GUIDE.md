@@ -54,9 +54,13 @@ expired key answers 401.
 
 Third-party gateways can publish like the Heimdall agent does:
 
-- **Connection**: MQTT 5 to the backend broker (`1883`, or TLS), user name `heimdall_agent`, password = the
-  agent key; also set the MQTT 5 user property `x-agent-key` on each publish.
+- **Connection**: MQTT 5 to the backend broker (`1883`, or TLS), user name `heimdall_agent:{machine_identifier}`,
+  password = the agent key; also set the MQTT 5 user property `x-agent-key` on each publish. The broker binds the
+  connection to that machine identifier: it may publish only to its own `heimdall/devices/{machine_identifier}/…`
+  topics (`system_info`, `plc_memory`, `telemetry`, `events`, also as last will) and subscribe only to its own
+  `commands`; anything else is refused. Packets above 4 MiB close the connection (`MQTT_MAX_PACKET_SIZE`).
 - **Topic**: `heimdall/devices/{machine_identifier}/plc_memory` with a stable machine identifier per device.
+- **Identity**: the machine identifier inside a payload must equal the topic's; a mismatch is quarantined.
 - **Payload**: protobuf `AdsPlcMemoryBlock` (`src/shared/App.Contracts/Protos/telemetry.proto`): put the
   values into `structured_value` as one field per value, named after station fields (`SpindleRpm`,
   `TemperatureC`, `PowerKw`, `PartsProduced`, `CycleTimeSeconds`, `MachineState`, ...), `quality`, a

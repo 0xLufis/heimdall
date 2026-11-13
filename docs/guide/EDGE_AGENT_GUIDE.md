@@ -66,7 +66,7 @@ the exclusions to take effect.
 | Setting | Where | Value |
 |---|---|---|
 | Broker | `MQTT_BROKER_HOST`, `MQTT_BROKER_PORT` (Linux: `agent.env`; Windows: service environment) or the host of `BackendUrl` in `agent.json` | the backend host, 1883 |
-| Agent key | `HEIMDALL_AGENT_KEY` | the backend's `HEIMDALL_AGENT_KEY` |
+| Agent key | `HEIMDALL_AGENT_KEY` | the backend's `HEIMDALL_AGENT_KEY`; the agent connects as `heimdall_agent:{machineIdentifier}` and the broker restricts it to its own topics (agents older than 2026-11-13 are refused unless the backend sets `MQTT_REQUIRE_AGENT_IDENTITY=false`) |
 | TLS to the broker | `MQTT_USE_TLS=true` or `MqttUseTls: true` | validated against `TrustedCaCertificatesPem` (else the OS trust store); default port 8883 |
 | Command trust | `ServerPublicKey` in `agent.json` or `HEIMDALL_MASTER_PUBLIC_KEY` | public key of the backend's `HEIMDALL_MASTER_PRIVATE_KEY` |
 
