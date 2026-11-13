@@ -521,7 +521,7 @@ function handleImportJson(event: Event) {
         <!-- TAB 2: JSON SCHEMA -->
         <div v-if="activeTab === 'json'" class="space-y-3">
           <div class="flex items-center justify-between">
-            <span class="text-xs text-muted-foreground font-mono">Declarative RecipeDocument Model Representation</span>
+            <span class="text-xs text-muted-foreground font-mono">Template definition (JSON)</span>
             <Button size="sm" variant="outline" @click="copyJson" class="h-8 border-border bg-card hover:bg-muted text-xs font-medium text-foreground rounded-lg">
               <Check v-if="copied" class="size-3.5 mr-1 text-emerald-600 dark:text-emerald-400" />
               <Copy v-else class="size-3.5 mr-1 text-muted-foreground" />
