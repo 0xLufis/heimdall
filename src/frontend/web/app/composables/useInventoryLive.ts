@@ -102,6 +102,10 @@ export const useInventoryLive = () => {
 
   if (getCurrentInstance()) {
     onMounted(() => {
+      // Every consumer loads its data on mount, so that counts as a refresh: an update arriving
+      // right after (the hub sends them several times a second) becomes the trailing refresh
+      // instead of an immediate second fetch of the same list.
+      lastRefreshAt = Date.now()
       activeInstances++
       connectSignalR()
       startPolling()

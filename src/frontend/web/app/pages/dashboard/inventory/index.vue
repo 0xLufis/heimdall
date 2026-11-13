@@ -223,13 +223,13 @@ const filteredItems = computed(() => {
 })
 
 onMounted(async () => {
+  // The registry shows as soon as the parts arrive; templates and spare parts (other tabs, the
+  // intake drawer) load alongside without holding the table back. Both catch their own errors.
   loading.value = true
+  void fetchTemplates()
+  void fetchSpareParts()
   try {
-    await Promise.all([
-      fetchParts(),
-      fetchTemplates(),
-      fetchSpareParts()
-    ])
+    await fetchParts()
   } finally {
     loading.value = false
   }
