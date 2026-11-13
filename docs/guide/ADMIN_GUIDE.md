@@ -13,7 +13,7 @@ The administration policies:
 
 | Policy | Roles | Covers |
 |---|---|---|
-| SystemAdministration | `system_admin`, `heimdall_admin`, `admin`, `plant_director` | system settings, audit log, MFA policy, global trust store and Heimdall CA, master policy push to every organisation |
+| SystemAdministration | `system_admin`, `heimdall_admin`, `admin`, `plant_director` (the platform administrators: unscoped, see section 2) | system settings, audit log, MFA policy, global trust store and Heimdall CA, master policy push to every organisation; every organisation's data |
 | ItAdministration | `system_admin`, `it_admin`, `it_site_admin` (+ Heimdall admins when *Admin Role Delegation* is on) | AD / Entra integration, OU approvals, security-group mappings, automation API keys, certificate issuance and revocation |
 | EngineeringAdministration | `system_admin`, `engineering_admin`, `plant_engineering_manager`, `senior_engineering_manager` | functional settings, machine groups, Lua "run for real" |
 | EndpointConfigManagement | platform administrators and the engineering roles (`engineering_admin` … `controls_engineer`, `group_leader`) | agent configuration and commands, PLC driver health, crash reports, station 3D models |
@@ -32,8 +32,12 @@ The effective value for the signed-in user is `GET /api/v1/systemsettings/admin-
 ## 2. Organisations and tenancy
 
 Every machine, controller, ticket, inventory item and certificate belongs to an organisation; users see
-their active organisation's data plus global rows (rows without an organisation). Platform
-administrators (`system_admin`, `heimdall_admin`) see everything.
+their active organisation's data plus global rows (rows without an organisation). **Platform
+administrators** are the holders of the SystemAdministration policy: `system_admin`, `heimdall_admin`,
+`admin` and `plant_director`. Their requests are not scoped to an organisation (`TenantScopeMiddleware`),
+whatever organisation is active: they see and change every organisation's data and the global rows.
+Grant `admin` and `plant_director` with that in mind; for a plant manager who should see only one
+organisation, use a role below SystemAdministration (for example `manager`).
 
 - **Manage organisations** at `/dashboard/organizations` (Heimdall admins; middle managers and up for the
   organisations they belong to; anyone granted `organizations.manage`).
