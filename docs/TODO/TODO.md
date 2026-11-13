@@ -71,7 +71,7 @@ Consolidated after the plant-simulation / hardening work on branch `feature/simu
 - [x] Simulator: tickets left open by a restart are auto-closed on start. The demo `tickets.json` stays a seed by design (time tokens resolve relative to now; live tickets come from the simulator).
 
 ### Search
-- [ ] **Search revamp: launcher like the Linux / macOS runner apps** (KRunner, Ulauncher, Alfred, Spotlight, Raycast): keyboard-first global launcher with runners, keyword scopes, per-result actions, frecency ranking and a preview pane. Plan in `docs/TODO/search.TODO.md` ("Revamp").
+- [x] **Search revamp: launcher like the Linux / macOS runner apps** (done 2026-11-13) (KRunner, Ulauncher, Alfred, Spotlight, Raycast): keyboard-first global launcher with runners, keyword scopes, per-result actions, frecency ranking and a preview pane. Plan in `docs/TODO/search.TODO.md` ("Revamp").
 - [x] Inventory filter tags go through global search `filters=` (other tag keys still use `/api/v1/inventory/search`); ticket search is index-backed (stored ticket numbers, trigram indexes). (Done: `/dashboard/users?q=`; unmounted `TagContextSearch` removed.)
 
 ### Frontend and dev tooling

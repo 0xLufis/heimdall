@@ -128,7 +128,7 @@ source of truth and the tenant check repeated on the rows that are returned.
   the organization, and the BFF ticket list keeps one in-memory store for all sessions. The fallback catalogues of the
   search read exactly those endpoints; the new endpoint does not.
 
-## Revamp: a launcher like the Linux / macOS runner apps (2026-11-13)
+## Revamp: a launcher like the Linux / macOS runner apps (2026-11-13, done)
 
 Goal: global search behaves like KRunner, Ulauncher, Alfred, Spotlight or Raycast - one keyboard-first
 launcher that finds *and acts*, instead of a search modal with a tag syntax. Page-scoped filter bars
@@ -137,33 +137,39 @@ launcher that finds *and acts*, instead of a search modal with a tag syntax. Pag
 `useHeimdallSearch.ts`) and turns `/dashboard/search` into the "all results" view of a launcher query.
 
 ### Behaviour
-- [ ] **Summon anywhere**: Ctrl/Cmd+K and `/` (outside text fields) open a centred launcher over the
+- [x] **Summon anywhere**: Ctrl/Cmd+K and `/` (outside text fields) open a centred launcher over the
   current page; Esc closes and restores focus; the sidebar search entry opens the same launcher. Full-screen
   sheet on phones.
-- [ ] **One input, instant results**: local providers answer on every keystroke, remote ones stream in
+- [x] **One input, instant results**: local providers answer on every keystroke, remote ones stream in
   (debounced ~120 ms, stale requests aborted); results grouped by provider with the best hit pre-selected.
-- [ ] **Runners (providers)**: stations, controllers, tickets (incl. `TKT-000042` and QR payloads), people,
+- [x] **Runners (providers)**: stations, controllers, tickets (incl. `TKT-000042` and QR payloads), people,
   inventory, pages / navigation, commands (create ticket, open map / telemetry for a station, raise a line stop,
   toggle theme, sign out ...), recent items, calculator / unit conversion. A registry (`useLauncherProviders`)
   with `{ id, keyword, match(query, signal), actions }` so pages and Lua UI extensions can add runners.
-- [ ] **Keyword scoping** like Alfred keywords / Raycast commands: `t ` tickets, `s ` stations, `c ` controllers,
+- [x] **Keyword scoping** like Alfred keywords / Raycast commands: `t ` tickets, `s ` stations, `c ` controllers,
   `i ` inventory, `u ` people, `>` commands, `=` calculator, `?` help; Tab completes a keyword, Backspace on
   an empty scoped query leaves the scope; the active scope shows as a chip in the input.
-- [ ] **Actions, not just links**: Enter runs the primary action, Ctrl/Cmd+Enter opens in a new tab,
+- [x] **Actions, not just links**: Enter runs the primary action, Ctrl/Cmd+Enter opens in a new tab,
   Shift+Enter the secondary action, Tab / Ctrl+. opens the result's action panel (open, open map, copy id,
   create ticket for station, assign to me, show QR ...); Alt+1..9 picks a visible result.
-- [ ] **Ranking**: fuzzy matching (fzf-style subsequence scoring with word-boundary / prefix bonuses), exact id
+- [x] **Ranking**: fuzzy matching (fzf-style subsequence scoring with word-boundary / prefix bonuses), exact id
   and handle boosts, provider weights, and per-user frecency (recently and often chosen results rise;
   stored per user, Better-Auth user preferences).
-- [ ] **Empty state**: recent items, the entity of the current page (e.g. "Open telemetry for L01-OP030"),
+- [x] **Empty state**: recent items, the entity of the current page (e.g. "Open telemetry for L01-OP030"),
   suggested commands; `?` lists keywords and shortcuts.
-- [ ] **Preview pane** on wide screens: station live state, ticket summary, controller health, part stock,
+- [x] **Preview pane** on wide screens: station live state, ticket summary, controller health, part stock,
   rendered from the result without leaving the launcher.
-- [ ] **Accessibility**: combobox + listbox ARIA with `aria-activedescendant`, focus trap, announced result
+- [x] **Accessibility**: combobox + listbox ARIA with `aria-activedescendant`, focus trap, announced result
   counts, reduced motion; every action reachable without a mouse.
-- [ ] **Backend**: `/api/v1/search` stays the entity source (tenant-scoped, trigram-indexed); add per-kind
+- [x] **Backend**: `/api/v1/search` stays the entity source (tenant-scoped, trigram-indexed); add per-kind
   paging for "show all", and return what the preview and actions need (ids, handles, status) so no extra
   round trip is required.
-- [ ] **Tests**: unit tests for query parsing, scoping and ranking; component tests for the keyboard model;
+- [x] **Tests**: unit tests for query parsing, scoping and ranking; component tests for the keyboard model;
   an e2e spec for summon / scope / act / close.
 
+Done on 2026-11-13: `app/components/launcher/*`, `app/utils/launcher/*`, `useLauncherProviders().register()`;
+scopes `t s c i u g > = ?` (`g` = pages); actions travel with each result; Lua `ActionButton` extensions appear as
+commands; `/dashboard/search` is the paged "show all" view; `GET /api/v1/search` gained per-kind paging and
+preview / action fields. The station preview shows status, controller and open tickets (live operational state is
+not a mapped column). Not verified: screen-reader output by hand, focus return from triggers other than the sidebar.
+User docs: USER_GUIDE §7; developer docs: FRONTEND_AND_PWA §7.

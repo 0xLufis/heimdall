@@ -57,8 +57,8 @@ Welcome to the Heimdall technical documentation suite. The documentation is orga
   * Offline-first Progressive Web App architecture with dual-store IndexedDB caching and background sync replay.
   * Interactive AutoCAD DXF spatial floor plan engine, vector SVG rendering, and machine handle pinning.
   * Dynamic 5-tab asset template editor with variable interpolation pipes and dynamic system tokens.
-  * OmniSearch multi-attribute engine with regex entity extraction and Damerau-Levenshtein fuzzy matching.
-  * Component catalog and composable API reference (`useMaintenance`, `useOmniSearch`, `useGlobalContextMenu`, etc.).
+  * Keyboard-first launcher (Ctrl/Cmd+K, `/`) in the style of KRunner / Raycast: runners, keyword scopes, per-result actions, fzf-style ranking with per-user frecency, preview pane; adding a runner is described in section 7.
+  * Component catalog and composable API reference (`useMaintenance`, `useLauncherProviders`, `useGlobalContextMenu`, etc.).
 
 ---
 
