@@ -7,6 +7,7 @@ import type { SearchInstanceConfig, SearchResultItem } from '~/types/search'
 import { useRouter } from 'vue-router'
 import { useGlobalSearchModal } from '~/composables/useGlobalSearchModal'
 import { X } from 'lucide-vue-next'
+import type { FocusOutsideEvent, PointerDownOutsideEvent } from 'reka-ui'
 
 const router = useRouter()
 const { isOpen, closeModal, triggerSearch, openModal, focusTriggerSignal } = useGlobalSearchModal()
@@ -32,6 +33,19 @@ const handleSubmit = (q: string) => {
 // On selecting a concrete item result, close the modal (navigation is handled by HeimdallSearchBar)
 const handleSelectResult = (_item: SearchResultItem) => {
   closeModal()
+}
+
+/**
+ * Keeps the dialog open when an outside interaction targets a detached node (the DOM
+ * was re-painted under the pointer) or the search dropdown, which is teleported
+ * outside the dialog content.
+ */
+const guardOutsideDismiss = (e: PointerDownOutsideEvent | FocusOutsideEvent) => {
+  const rawTarget = e.detail?.originalEvent?.target ?? e.target
+  const target = rawTarget instanceof Element ? rawTarget : null
+  if (!target || !document.body.contains(target) || target.closest('[data-omni-dropdown]')) {
+    e.preventDefault()
+  }
 }
 
 const handleKeydown = (e: KeyboardEvent) => {
@@ -93,21 +107,8 @@ onUnmounted(() => {
     <DialogContent
       :show-close="false"
       class="max-w-4xl lg:max-w-5xl w-full bg-card/95 backdrop-blur-xl border-border text-foreground p-5 sm:p-6 rounded-2xl shadow-2xl transition-all duration-200"
-      @pointer-down-outside="(e) => {
-        const rawTarget = (e as any).detail?.originalEvent?.target || (e as any).target
-        const target = rawTarget as HTMLElement | null
-        // Prevent close if target is detached (during DOM re-paint) or clicking dropdown
-        if (!target || !document.body.contains(target) || target.closest('[data-omni-dropdown]')) {
-          e.preventDefault()
-        }
-      }"
-      @interact-outside="(e) => {
-        const rawTarget = (e as any).detail?.originalEvent?.target || (e as any).target
-        const target = rawTarget as HTMLElement | null
-        if (!target || !document.body.contains(target) || target.closest('[data-omni-dropdown]')) {
-          e.preventDefault()
-        }
-      }"
+      @pointer-down-outside="guardOutsideDismiss"
+      @interact-outside="guardOutsideDismiss"
       @focus-outside="(e) => {
         // Prevent background telemetry / page re-paints from stealing focus and closing search
         e.preventDefault()
