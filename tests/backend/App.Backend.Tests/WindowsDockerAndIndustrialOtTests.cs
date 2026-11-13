@@ -255,6 +255,35 @@ public class WindowsDockerAndIndustrialOtTests
     }
 
     [Fact]
+    public async Task MinimalOpcServer_ClientThatResetsTheConnection_DoesNotFaultTheHandlerTask()
+    {
+        // Seen on the Windows VM: every reset connection left a faulted fire-and-forget task, reported
+        // as an "Unobserved Task Exception" crash dump (IOException / SocketException 10054).
+        using var server = new MinimalOpcServer(port: 0);
+        var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        try
+        {
+            var peer = new System.Net.Sockets.TcpClient();
+            await peer.ConnectAsync(System.Net.IPAddress.Loopback, ((System.Net.IPEndPoint)listener.LocalEndpoint).Port);
+            using var _ = peer;
+            var accepted = await listener.AcceptTcpClientAsync();
+
+            var handler = server.HandleClientAsync(accepted, System.Threading.CancellationToken.None);
+            await Task.Delay(100);
+            // The socket fails under the pending read (IOException, as a reset by the peer does on Windows).
+            accepted.Client.Dispose();
+
+            await Task.WhenAny(handler, Task.Delay(TimeSpan.FromSeconds(5)));
+            Assert.True(handler.IsCompletedSuccessfully, $"handler task {handler.Status}: {handler.Exception?.InnerException?.GetType().Name}");
+        }
+        finally
+        {
+            listener.Stop();
+        }
+    }
+
+    [Fact]
     public async Task MinimalOpcServer_HelHandshake_ReturnsAckfPacket()
     {
         using var server = new MinimalOpcServer(port: 0);
