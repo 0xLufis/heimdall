@@ -156,9 +156,9 @@ const handleSubmit = async () => {
     emit('used', {
       partId: props.part.id,
       costCenter: {
-        prodLine: form.value.prodLine.trim() || undefined,
-        project: form.value.project.trim() || undefined,
-        department: form.value.department.trim() || undefined,
+        prodLine: form.value.prodLine?.trim() || undefined,
+        project: form.value.project?.trim() || undefined,
+        department: form.value.department?.trim() || undefined,
         technician: form.value.technician?.trim() || undefined,
         notes: form.value.notes?.trim() || undefined
       },

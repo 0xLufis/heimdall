@@ -124,7 +124,7 @@ const handleSaveEdit = async (updatedItem: any) => {
 
 const handlePartUsed = async (data: any) => {
   try {
-    await usePart(id, data.costCenter, data.quantity, data)
+    await usePart(id, data.costCenter, data.quantity)
     showUseModal.value = false
     toast.success('Part dispatched successfully')
     await fetchData()

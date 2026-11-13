@@ -65,10 +65,19 @@ const {
 } = usePartsInventory()
 
 const currencies = ['EUR', 'USD', 'HUF'] as const
-const setCurrency = (curr: 'EUR' | 'USD' | 'HUF') => {
+type PageCurrency = (typeof currencies)[number]
+/** EUR-based display rates for the currencies this page offers. */
+const EXCHANGE_RATES: Record<PageCurrency, number> = { EUR: 1.0, USD: 1.08, HUF: 400 }
+const isPageCurrency = (curr: string): curr is PageCurrency => (currencies as readonly string[]).includes(curr)
+const setCurrency = (curr: PageCurrency) => {
   activeCurrency.value = curr
 }
-const exchangeRate = computed(() => (activeCurrency.value === 'HUF' ? 400 : activeCurrency.value === 'USD' ? 1.08 : 1.0))
+/**
+ * The shared inventory currency can hold codes this page has no rate for (GBP); those
+ * fall back to EUR so the label always matches the converted amounts.
+ */
+const displayCurrency = computed<PageCurrency>(() => (isPageCurrency(activeCurrency.value) ? activeCurrency.value : 'EUR'))
+const exchangeRate = computed(() => EXCHANGE_RATES[displayCurrency.value])
 
 const { isLiveConnected, onInventoryUpdate } = useInventoryLive()
 
@@ -134,7 +143,7 @@ const handleRowAudit = (part: any) => {
 
 // Action handlers from inspector & drawer
 const handleExecuteUsePart = async (data: any) => {
-  await usePart(data.partId, data.costCenter, data.quantity, data)
+  await usePart(data.partId, data.costCenter, data.quantity)
   await fetchParts()
   // Keep part updated in inspector
   const updated = parts.value.find(p => p.id === data.partId)
@@ -194,9 +203,9 @@ const filteredItems = computed(() => {
 
   // 2. Classification
   if (classification.value === 'hardware') {
-    list = list.filter(p => (p.category || p.itemType || '').toLowerCase() !== 'software')
+    list = list.filter(p => (p.category || '').toLowerCase() !== 'software')
   } else if (classification.value === 'software') {
-    list = list.filter(p => (p.category || p.itemType || '').toLowerCase() === 'software')
+    list = list.filter(p => (p.category || '').toLowerCase() === 'software')
   }
 
   // 3. Search Query
@@ -266,7 +275,7 @@ onInventoryUpdate(() => {
             type="button"
             @click="setCurrency(curr)"
             class="px-2 py-0.5 text-xs font-mono font-bold rounded-md transition-colors cursor-pointer"
-            :class="activeCurrency === curr ? 'bg-background text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'"
+            :class="displayCurrency === curr ? 'bg-background text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'"
           >
             {{ curr }}
           </button>
@@ -506,7 +515,7 @@ onInventoryUpdate(() => {
             v-else-if="layoutMode === 'table'"
             :items="filteredItems"
             :loading="loading"
-            :active-currency="activeCurrency"
+            :active-currency="displayCurrency"
             :exchange-rate="exchangeRate"
             :selected-id="selectedPart?.id"
             @select="handleSelectPart"
@@ -520,7 +529,7 @@ onInventoryUpdate(() => {
             v-else
             :items="filteredItems"
             :loading="loading"
-            :active-currency="activeCurrency"
+            :active-currency="displayCurrency"
             :exchange-rate="exchangeRate"
             :selected-id="selectedPart?.id"
             @select-item="handleSelectPart"
@@ -537,7 +546,7 @@ onInventoryUpdate(() => {
         >
           <AssetDetailInspector
             :part="selectedPart"
-            :currency="activeCurrency"
+            :currency="displayCurrency"
             :exchange-rate="exchangeRate"
             @close="selectedPart = null"
             @use-part="handleExecuteUsePart"
