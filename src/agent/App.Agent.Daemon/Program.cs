@@ -165,10 +165,15 @@ app.MapLocalApi();
 
 App.Agent.Daemon.Extensions.ExtensionApiEndpoints.MapExtensionApi(app);
 
+// Resolved before Run: Run disposes the host and its service provider when it returns.
+var supervisor = app.Services.GetRequiredService<App.Agent.Daemon.Infrastructure.Supervisor.DaemonSupervisorService>();
+
 app.Run();
 
-// A supervised restart (persistent memory overrun) exits non-zero so the service manager starts the agent again.
-if (app.Services.GetRequiredService<App.Agent.Daemon.Infrastructure.Supervisor.DaemonSupervisorService>().RestartRequested)
+// A supervised restart (persistent memory overrun) exits non-zero so the service manager starts the agent
+// again (systemd Restart=always). As a Windows service the SCM takes the service exit code instead, which
+// AgentWindowsServiceLifetime sets before it reports SERVICE_STOPPED.
+if (supervisor.RestartRequested)
 {
     Environment.ExitCode = App.Agent.Daemon.Infrastructure.Supervisor.DaemonSupervisorService.SupervisedRestartExitCode;
 }
