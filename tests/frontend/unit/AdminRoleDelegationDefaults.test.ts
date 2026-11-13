@@ -67,15 +67,19 @@ describe('BFF enforcement of allowEngineeringAdminUserCreation', () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify(ON), { status: 200 }))
     vi.stubGlobal('fetch', fetchMock)
     // No credentials: no call at all (the dev backend would answer as an administrator)
-    expect(await fetchAdminRoleDelegation({})).toEqual(DEFAULT_ADMIN_ROLE_DELEGATION)
+    const OFF = { ...DEFAULT_ADMIN_ROLE_DELEGATION, pseudoItAdminAppliesToCaller: false, userCreationAppliesToCaller: false }
+    expect(await fetchAdminRoleDelegation({})).toEqual(OFF)
     expect(fetchMock).not.toHaveBeenCalled()
 
-    expect(await fetchAdminRoleDelegation({ Authorization: 'Bearer t' })).toEqual(ON)
+    // The effective read (any signed-in user), with whether each switch applies to the caller.
+    fetchMock.mockImplementationOnce(async () => new Response(JSON.stringify({ ...ON, userCreationAppliesToCaller: true }), { status: 200 }))
+    expect(await fetchAdminRoleDelegation({ Authorization: 'Bearer t' })).toEqual({ ...ON, pseudoItAdminAppliesToCaller: false, userCreationAppliesToCaller: true })
+    expect(String((fetchMock.mock.calls[0] as any)[0])).toMatch(/\/api\/v1\/systemsettings\/admin-role-delegation\/effective$/)
     expect(new Headers((fetchMock.mock.calls[0] as any)[1].headers).get('authorization')).toBe('Bearer t')
 
     fetchMock.mockImplementationOnce(async () => new Response('forbidden', { status: 403 }))
-    expect(await fetchAdminRoleDelegation({ Authorization: 'Bearer t' })).toEqual(DEFAULT_ADMIN_ROLE_DELEGATION)
+    expect(await fetchAdminRoleDelegation({ Authorization: 'Bearer t' })).toEqual(OFF)
     fetchMock.mockImplementationOnce(async () => { throw new Error('backend down') })
-    expect(await fetchAdminRoleDelegation({ Authorization: 'Bearer t' })).toEqual(DEFAULT_ADMIN_ROLE_DELEGATION)
+    expect(await fetchAdminRoleDelegation({ Authorization: 'Bearer t' })).toEqual(OFF)
   })
 })
