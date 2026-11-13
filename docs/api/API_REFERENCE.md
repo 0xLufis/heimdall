@@ -697,6 +697,13 @@ Receives automated Git commit notifications when PLC control logic or TwinCAT pr
 * `/api/v1/automation/security-groups/*`: authenticated only by an automation key (`X-Api-Key: hmd_auto_...` or `Authorization: Bearer hmd_auto_...`); `401` without a valid key, `403` without the scope. `GET mappings?identityProvider=&role=&organizationId=` (`security_groups:read`) answers `{ count, keyId, data }`; `POST evaluate` `{ groupIdentifiers[] }` (`security_groups:evaluate`) answers `{ inputCount, matchedMappings, resolvedRoles, targetOrganizations, resolvedOrganizationId }`. Writes (`security_groups:write`): `POST mappings` creates or updates (same identity provider, group and organization; `201` / `200` `{ created, keyId, mapping }`) with provenance `sourceTicketId` (alias `ticketId`), `sourceSystem` (default: the key's system type), `requestedBy`, `approvedBy`, `reason`; `PATCH mappings/{id}` (null fields unchanged) and `DELETE mappings/{id}`. A key bound to an organization only sees and writes that organization's mappings (`403` for another `organizationId`, `404` for another organization's id). Automation never maps to, changes or deletes a role that grants platform administration (`system_admin`, `heimdall_admin`, `admin`, `plant_director`); unknown roles are `400`. Every write is audited (`AUTOMATION_CREATE|UPDATE|DELETE`, actor `automation-key:{id}`).
 * `/api/v1/SecurityGroupMapping` (`ItAdministration`, session): `POST`/`PUT {id}` take `SecurityGroupMappingWriteDto` (the fields above, `sourceSystem` defaults to `Heimdall`); mapping to, changing or deleting a platform-administration role needs `SystemAdministration`. Writes are audited (`CREATE|UPDATE|DELETE`).
 
+### 1.13 Alert Rules (`/api/v1/alert-rules`, `/api/v1/alerts`)
+
+Rules (`alert_rules`) belong to the caller's active organization; platform administrators may pick another organization or none (`organizationId: ""`, applies to every station). Reads are tenant-filtered; writes need `EndpointConfigManagement` (rules without organization: `SystemAdministration`).
+* `GET/POST /api/v1/alert-rules`, `GET/PUT/DELETE /api/v1/alert-rules/{id}`: `{ name, description, isEnabled, conditionType, machineId?, metric, comparison, threshold, staleAfterSeconds, openTicketThreshold, ticketPriority, severity, cooldownSeconds (10-604800, default 300), organizationId }`. `conditionType`: `MetricThreshold` (needs `metric` = an ingestion metric key such as `oee_pct`, `temperature_c`, `vibration_mms`, plus `comparison` `GreaterThan|GreaterOrEqual|LessThan|LessOrEqual|Equal|NotEqual` and `threshold`; evaluated on every ingested station sample), `TelemetryStale` (`staleAfterSeconds`; stations that reported before and went silent) and `OpenTickets` (`openTicketThreshold`, optional `ticketPriority`); the last two run in the 30 s alert sweep. `severity`: `Info|Warning|Critical`.
+* `GET /api/v1/alerts?machineId=&since=&unacknowledged=&limit=` (newest first, at most 500) and `POST /api/v1/alerts/{id}/acknowledge` (`MaintenanceOperations`).
+* A firing rule stores an `alert_events` row and sends SignalR `AlertRaised` (`AlertRaisedBroadcastDto`) to the station's organization group and platform administrators. One alert per rule and station per cooldown (in-memory check, plus the newest stored alert after a restart or from another instance). Rule changes apply on this instance at once and on others within 30 s (`AlertRuleCache`).
+
 ---
 
 ## 2. MQTT Telemetry Ingestion
@@ -718,7 +725,7 @@ PLC memory blocks pass `PlcMemoryChangeGate` (unchanged blocks dropped, keep-ali
 
 ## 3. SignalR Maintenance Hub (`/hubs/maintenance`)
 
-The hub has no client-invokable methods; group membership (`org:{id}`, `platform-admins`) is assigned by the server from the caller's claims. Browsers connect to the hub directly. The server-to-client events and their sources are listed under *Real-time events* in section 1.9 (ticket events, `TelemetryReceived`, `PlcMemoryReceived`, `StationTelemetryReceived`, `StationOscillationReceived`).
+The hub has no client-invokable methods; group membership (`org:{id}`, `platform-admins`) is assigned by the server from the caller's claims. Browsers connect to the hub directly. The server-to-client events and their sources are listed under *Real-time events* in section 1.9 (ticket events, `TelemetryReceived`, `PlcMemoryReceived`, `StationTelemetryReceived`, `StationOscillationReceived`, `AlertRaised` (section 1.13)).
 
 ---
 

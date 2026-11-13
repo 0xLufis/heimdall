@@ -131,6 +131,8 @@ public class AppDbContext : DbContext
     // Domain Sets
     public DbSet<BaseInventoryItem> InventoryItems { get; set; }
     public DbSet<InventoryUsageRecord> InventoryUsageRecords { get; set; }
+    public DbSet<AlertRule> AlertRules { get; set; }
+    public DbSet<AlertEvent> AlertEvents { get; set; }
     public DbSet<ClientPc> ClientPcs { get; set; }
     public DbSet<Machine> Machines { get; set; }
     public DbSet<StationController> StationControllers { get; set; }
@@ -313,6 +315,26 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<Supplier>(entity =>
         {
             entity.HasIndex(e => e.Name).IsUnique();
+        });
+
+        modelBuilder.Entity<AlertRule>(entity =>
+        {
+            entity.ToTable("alert_rules");
+            entity.Property(e => e.ConditionType).HasConversion<string>().HasMaxLength(32);
+            entity.Property(e => e.Comparison).HasConversion<string>().HasMaxLength(32);
+            entity.Property(e => e.Severity).HasConversion<string>().HasMaxLength(16);
+            entity.HasIndex(e => e.OrganizationId);
+            entity.HasIndex(e => e.MachineId);
+        });
+
+        modelBuilder.Entity<AlertEvent>(entity =>
+        {
+            entity.ToTable("alert_events");
+            entity.Property(e => e.ConditionType).HasConversion<string>().HasMaxLength(32);
+            entity.Property(e => e.Severity).HasConversion<string>().HasMaxLength(16);
+            entity.HasIndex(e => new { e.RuleId, e.MachineId, e.TriggeredAt });
+            entity.HasIndex(e => new { e.OrganizationId, e.TriggeredAt });
+            entity.HasIndex(e => new { e.MachineId, e.TriggeredAt });
         });
 
         modelBuilder.Entity<InventoryUsageRecord>(entity =>
@@ -1026,6 +1048,12 @@ public class AppDbContext : DbContext
             .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
 
         modelBuilder.Entity<SecurityGroup>()
+            .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
+
+        modelBuilder.Entity<AlertRule>()
+            .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
+
+        modelBuilder.Entity<AlertEvent>()
             .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
 
         modelBuilder.Entity<InventoryUsageRecord>()

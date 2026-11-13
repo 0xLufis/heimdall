@@ -48,6 +48,7 @@ public class TelemetryIngestionService : ITelemetryIngestionService
     private readonly ICacheService? _cache;
     private readonly ILuaAutomationService? _luaAutomation;
     private readonly IStationFreshnessTracker _freshness;
+    private readonly IReadOnlyList<IStationTelemetrySink> _stationSinks;
 
     public TelemetryIngestionService(
         ILogger<TelemetryIngestionService> logger,
@@ -58,7 +59,8 @@ public class TelemetryIngestionService : ITelemetryIngestionService
         IHubContext<MaintenanceHub, IMaintenanceClient>? hubContext = null,
         ICacheService? cache = null,
         ILuaAutomationService? luaAutomation = null,
-        IStationFreshnessTracker? freshness = null)
+        IStationFreshnessTracker? freshness = null,
+        IEnumerable<IStationTelemetrySink>? stationSinks = null)
     {
         _logger = logger;
         _repository = repository;
@@ -69,6 +71,7 @@ public class TelemetryIngestionService : ITelemetryIngestionService
         _cache = cache;
         _luaAutomation = luaAutomation;
         _freshness = freshness ?? StationFreshnessTracker.Shared;
+        _stationSinks = stationSinks?.ToList() ?? new List<IStationTelemetrySink>();
     }
 
     public bool ValidateCallerAuthentication(string? callerAuthKey)
@@ -788,18 +791,19 @@ public class TelemetryIngestionService : ITelemetryIngestionService
         };
     }
 
-    /// <summary>
-    /// Station telemetry path: PLC block with station fields → merged snapshot in the distributed
-    /// cache (read by GET /api/v1/analytics/station-kpis) → SignalR StationOscillationReceived /
-    /// StationTelemetryReceived to the station's organization group → Lua TelemetryChange scripts.
-    /// Every stage is failure-isolated: none of them can fail the ingestion itself. Returns the
-    /// station the block was attributed to (null when it carries no station telemetry or no unique
-    /// station is bound), so the change gate can attribute later unchanged copies of the block.
-    /// </summary>
     /// <summary>Striped per-station locks for the snapshot read-merge-write (this process only).</summary>
     private static readonly SemaphoreSlim[] StationSnapshotLocks =
         Enumerable.Range(0, 64).Select(_ => new SemaphoreSlim(1, 1)).ToArray();
 
+    /// <summary>
+    /// Station telemetry path: PLC block with station fields → merged snapshot in the distributed
+    /// cache (read by GET /api/v1/analytics/station-kpis) → SignalR StationOscillationReceived /
+    /// StationTelemetryReceived to the station's organization group → station telemetry sinks
+    /// (alert rules, telemetry history) → Lua TelemetryChange scripts.
+    /// Every stage is failure-isolated: none of them can fail the ingestion itself. Returns the
+    /// station the block was attributed to (null when it carries no station telemetry or no unique
+    /// station is bound), so the change gate can attribute later unchanged copies of the block.
+    /// </summary>
     private async Task<Guid?> PublishStationTelemetryAsync(AppDbContext db, ClientPc pc, AdsPlcMemoryBlock block)
     {
         StationTelemetrySnapshot? sample;
@@ -921,6 +925,23 @@ public class TelemetryIngestionService : ITelemetryIngestionService
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "Failed to broadcast station telemetry for {Machine}", machine.Id);
+            }
+        }
+
+        if (_stationSinks.Count > 0)
+        {
+            var stationSample = new StationTelemetrySample(machine.Id, machine.OrganizationId, metrics,
+                sample.LastTelemetryAt ?? DateTimeOffset.UtcNow, snapshot);
+            foreach (var sink in _stationSinks)
+            {
+                try
+                {
+                    await sink.OnSampleAsync(stationSample);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Station telemetry sink {Sink} failed for {Machine}", sink.GetType().Name, machine.Id);
+                }
             }
         }
 

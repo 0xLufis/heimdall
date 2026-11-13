@@ -271,7 +271,7 @@ To handle frequent telemetry queries without saturating the database, a two-leve
 Modifications to maintenance tickets or incoming critical alarms trigger real-time notifications:
 1. Controller or service updates entity in the database.
 2. Relevant cache keys are evicted.
-3. `IHubContext<MaintenanceHub, IMaintenanceClient>` broadcasts the event to the owning organization's group (`org:{id}`) and to `platform-admins`, never to all clients. Events (`IMaintenanceClient`): `TicketCreated`, `TicketUpdated`, `TicketDeleted`, `StatusChanged`, `ReceiveNotification`, `InventoryUpdated`, `TelemetryReceived`, `PlcMemoryReceived` (only when a PLC block's descriptor changes), `StationTelemetryReceived`, `StationOscillationReceived`. The hub exposes no client-callable methods.
+3. `IHubContext<MaintenanceHub, IMaintenanceClient>` broadcasts the event to the owning organization's group (`org:{id}`) and to `platform-admins`, never to all clients. Events (`IMaintenanceClient`): `TicketCreated`, `TicketUpdated`, `TicketDeleted`, `StatusChanged`, `ReceiveNotification`, `InventoryUpdated`, `TelemetryReceived`, `PlcMemoryReceived` (only when a PLC block's descriptor changes), `StationTelemetryReceived`, `StationOscillationReceived`, `AlertRaised` (alert rules, evaluated by `AlertEvaluator` as an `IStationTelemetrySink` on the ingestion path and by `AlertSweepService` every 30 s). The hub exposes no client-callable methods.
 
 
 ### 4.3 Telemetry Ingestion Pipeline

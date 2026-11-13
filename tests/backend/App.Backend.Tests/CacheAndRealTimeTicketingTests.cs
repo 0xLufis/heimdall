@@ -73,6 +73,14 @@ public class TestMaintenanceClient : IMaintenanceClient
         LifecycleChanges.Add(lifecycle);
         return Task.CompletedTask;
     }
+
+    public List<App.Contracts.Telemetry.AlertRaisedBroadcastDto> Alerts { get; } = new();
+
+    public Task AlertRaised(App.Contracts.Telemetry.AlertRaisedBroadcastDto alert)
+    {
+        lock (Alerts) Alerts.Add(alert);
+        return Task.CompletedTask;
+    }
 }
 
 /// <summary>Hub clients double that records every audience a publisher addressed.</summary>

@@ -99,3 +99,24 @@ public sealed record AgentLifecycleBroadcastDto
     public string? StopInitiator { get; init; }
     public System.DateTimeOffset AtUtc { get; init; }
 }
+
+/// <summary>
+/// SignalR <c>AlertRaised</c> payload: an alert rule fired for a station (sent to the station's
+/// organization group and platform administrators). Enum values are their names.
+/// </summary>
+public class AlertRaisedBroadcastDto
+{
+    public Guid AlertId { get; set; }
+    public Guid RuleId { get; set; }
+    public string RuleName { get; set; } = string.Empty;
+    public string StationId { get; set; } = string.Empty;
+    public string? OrganizationId { get; set; }
+    /// <summary>MetricThreshold | TelemetryStale | OpenTickets.</summary>
+    public string ConditionType { get; set; } = string.Empty;
+    /// <summary>Info | Warning | Critical.</summary>
+    public string Severity { get; set; } = string.Empty;
+    public string Message { get; set; } = string.Empty;
+    public double? ObservedValue { get; set; }
+    public double? Threshold { get; set; }
+    public DateTimeOffset TriggeredAt { get; set; }
+}

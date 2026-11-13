@@ -22,6 +22,8 @@ public interface IMaintenanceClient
     Task StationOscillationReceived(string stationId, StationOscillationBroadcastDto oscillationData);
     /// <summary>An agent lifecycle / power report was ingested (sent to the client PC's org group).</summary>
     Task AgentLifecycleChanged(AgentLifecycleBroadcastDto lifecycle);
+    /// <summary>An alert rule fired for a station (sent to the station's org group).</summary>
+    Task AlertRaised(AlertRaisedBroadcastDto alert);
 }
 
 [Authorize(Policy = "MaintenanceOperations")]

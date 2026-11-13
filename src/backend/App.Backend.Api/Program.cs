@@ -324,6 +324,13 @@ builder.Services.AddControllers()
 builder.Services.Configure<MqttOptions>(builder.Configuration.GetSection(MqttOptions.SectionName));
 builder.Services.AddSingleton<IMqttBrokerService, MqttBrokerService>();
 builder.Services.AddScoped<ITelemetryIngestionService, TelemetryIngestionService>();
+
+// Alert rules: evaluated on ingestion (metric thresholds) and by a 30 s sweep (staleness, open tickets).
+builder.Services.AddSingleton<App.Backend.Api.Services.Alerts.IAlertRuleCache, App.Backend.Api.Services.Alerts.AlertRuleCache>();
+builder.Services.AddSingleton<App.Backend.Api.Services.Alerts.IAlertDispatcher, App.Backend.Api.Services.Alerts.AlertDispatcher>();
+builder.Services.AddSingleton<IStationTelemetrySink, App.Backend.Api.Services.Alerts.AlertEvaluator>();
+builder.Services.AddSingleton<App.Backend.Api.Services.Alerts.AlertSweepService>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<App.Backend.Api.Services.Alerts.AlertSweepService>());
 builder.Services.AddSingleton<MqttIngestionHostedService>();
 builder.Services.AddSingleton<IMqttIngestionService>(sp => sp.GetRequiredService<MqttIngestionHostedService>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<MqttIngestionHostedService>());

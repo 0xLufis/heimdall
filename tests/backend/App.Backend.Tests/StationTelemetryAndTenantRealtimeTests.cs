@@ -26,7 +26,7 @@ using Xunit;
 /// </summary>
 public class StationTelemetryAndTenantRealtimeTests
 {
-    private sealed class TestHostEnvironment : IHostEnvironment
+    internal sealed class TestHostEnvironment : IHostEnvironment
     {
         public string EnvironmentName { get; set; } = "Test";
         public string ApplicationName { get; set; } = "Heimdall.Tests";
@@ -129,7 +129,7 @@ public class StationTelemetryAndTenantRealtimeTests
 
     // ---------------------------------------------------------------- Ingestion → publisher
 
-    private static async Task<(TestDbContextFactory Factory, Machine Machine, ClientPc Pc)> SeedStationAsync(string? orgId = "org-a")
+    internal static async Task<(TestDbContextFactory Factory, Machine Machine, ClientPc Pc)> SeedStationAsync(string? orgId = "org-a")
     {
         var factory = new TestDbContextFactory(NewDb());
         await using var db = factory.CreateDbContext();
@@ -142,7 +142,7 @@ public class StationTelemetryAndTenantRealtimeTests
         return (factory, machine, pc);
     }
 
-    private static AdsPlcMemoryBlock StationBlock(DateTimeOffset at)
+    internal static AdsPlcMemoryBlock StationBlock(DateTimeOffset at)
     {
         var data = new StructValue();
         data.Fields["fVibrationRms"] = new TelemetryValue { DoubleValue = 1.85 };
