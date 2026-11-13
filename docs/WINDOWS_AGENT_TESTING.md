@@ -227,22 +227,20 @@ scheduled task. To test the real service lifecycle (STOP vs SHUTDOWN, SCM recove
 release layout with `packaging/agent/install-service.ps1`:
 
 ```bash
-# host: single-file build as scripts/package.py makes it, staged in the (git-ignored) shared folder
-dotnet publish src/agent/App.Agent.Daemon/App.Agent.Daemon.csproj -r win-x64 -c Release --self-contained true \
-  -p:PublishSingleFile=true -p:PublishTrimmed=false -o /tmp/agent-pkg
-mkdir -p infra/windows/shared/agent/service-pkg
-cp /tmp/agent-pkg/heimdall-agent.exe infra/windows/shared/agent/service-pkg/HeimdallAgent.exe
-cp packaging/agent/*.ps1 packaging/agent/default-config.json infra/windows/oem/Set-HeimdallUwfExclusions.ps1 \
-   infra/windows/shared/agent/service-pkg/
+# host: the release package (single-file HeimdallAgent.exe + scripts), staged in the (git-ignored) shared folder
+python3 scripts/package.py agent-win            # -> dist/heimdall-agent-win-x64.zip
+mkdir -p infra/windows/shared/agent/winfix
+cp dist/heimdall-agent-win-x64.zip infra/windows/shared/agent/winfix/
 ```
 
 ```powershell
 # VM, elevated (WinRM sessions of the Docker account are elevated)
 Disable-ScheduledTask HeimdallAgentWatcher; Stop-ScheduledTask HeimdallAgentWatcher
 Stop-Process -Name heimdall-agent -Force -ErrorAction SilentlyContinue
-Copy-Item C:\Users\Docker\Desktop\Shared\agent\service-pkg C:\Heimdall\service-pkg -Recurse -Force
-# -BinaryPath is required: Windows PowerShell 5.1 leaves $PSScriptRoot empty in the param() defaults
-powershell -NoProfile -ExecutionPolicy Bypass -File C:\Heimdall\service-pkg\install-service.ps1 -BinaryPath C:\Heimdall\service-pkg\HeimdallAgent.exe
+Expand-Archive C:\Users\Docker\Desktop\Shared\agent\winfix\heimdall-agent-win-x64.zip -DestinationPath C:\Heimdall\winfix-pkg -Force
+# Installs to C:\Program Files\Heimdall\Agent; default-config.json goes to %ProgramData%\Heimdall\agent.json
+# only when no configuration exists. Re-running it upgrades: it stops the service before replacing the binary.
+powershell -NoProfile -ExecutionPolicy Bypass -File C:\Heimdall\winfix-pkg\heimdall-agent-win-x64\install-service.ps1
 # dev VM only: publish the API on the host, dev features, the dev local API key
 Set-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Services\HeimdallAgent -Name Environment -Type MultiString -Value @(
   'AGENT_URLS=http://0.0.0.0:5998','DOTNET_ENVIRONMENT=Development','HEIMDALL_LOCAL_API_KEY=heimdall-dev-local-api-key',
@@ -295,21 +293,42 @@ reach the host's backend/MQTT (host firewall), so every result below was read in
 | `Start-HeimdallTerminal.ps1` | OK | Edge (`msedge.exe`, x86 path) opens a 420x700 app window docked right (860,30-1280,730) and it is `WS_EX_TOPMOST`; with the frontend unreachable it fails after 30 s with the documented message |
 | UWF | optional feature `Client-UnifiedWriteFilter` present but disabled in the image; enabled for the test, filter left OFF | `Set-HeimdallUwfExclusions.ps1` added `C:\ProgramData\Heimdall`, `C:\Program Files\Heimdall\Agent\telemetry_spool`, `C:\Windows\System32\Microsoft\Protect\S-1-5-18` (`uwfmgr file get-exclusions`, next session); a second run reports them as existing (after the UTF-16 fix) |
 
-Known problems found there:
+Known problems found there (all but the licence fixed on `feature/windows-agent-fixes`, re-verified below):
 
 - **The evaluation licence of the VM has expired** (`slmgr /dli`: `Notification`, `0xC004F009 grace
   time expired`, `slmgr /rearm` does not help). `wlms.exe` shuts Windows down every hour (event 1074,
   "The license period for this installation of Windows has expired") and the container's restart
   policy boots it again; expect hourly `os_shutdown` reports. Only a fresh install
   (`infra/windows/storage` removed) gets a new evaluation period.
-- `packaging/agent/install-service.ps1` cannot find its binary without `-BinaryPath` on Windows
-  PowerShell 5.1 (`Binary not found at '\HeimdallAgent.exe'`), and it copies `default-config.json` to
-  `C:\Program Files\Heimdall\Agent\agent.json`, which the agent does not read (it reads
-  `%ProgramData%\Heimdall\agent.json`).
-- Every service stop ends with an unhandled `ObjectDisposedException` (`Program.cs`, after `app.Run()`),
-  recorded as a crash and in the Application log (1000, 1026); the supervised restart therefore never
-  sets exit code 75, and the service reports `STOPPED` with exit code 0 before the process ends, so the
-  `failureflag` recovery does not start it again.
-- A console-mode agent (the watcher) stopped by an OS shutdown records a clean stop without a signal;
-  the next start classifies it `service_stop` ("the OS was restarted while the agent was stopped") even
-  though 1074 and 6006 of that shutdown are in its evidence.
+- `install-service.ps1` failed without `-BinaryPath` under Windows PowerShell 5.1 and put `default-config.json`
+  where the agent does not read it; every service stop ended in an unhandled `ObjectDisposedException`; the
+  supervised restart left the service STOPPED (exit code 0); a console-mode agent stopped by an OS shutdown was
+  classified `service_stop`.
+
+### Re-verified after the agent fixes (2026-11-13)
+
+Same VM, agent from `feature/windows-agent-fixes` (2311d22), packaged with `python3 scripts/package.py agent-win`
+and installed with the packaged `install-service.ps1` **without** `-BinaryPath`. The host firewall now lets the
+VM reach the backend, so every result below was also read from the backend
+(`GET /api/v1/ClientPc/{id}/agent-events?source=AgentLifecycle`).
+
+| Scenario | Result | Evidence |
+|---|---|---|
+| Install / reinstall via `install-service.ps1` (no `-BinaryPath`, Windows PowerShell 5.1) | OK | `BINARY_PATH_NAME "C:\Program Files\Heimdall\Agent\HeimdallAgent.exe"`, recovery 5/10/60 s, `FAILURE_ACTIONS_ON_NONCRASH_FAILURES: TRUE`; "Keeping the existing configuration C:\ProgramData\Heimdall\agent.json" (hash unchanged), no `agent.json` in Program Files; a second run over the running service upgrades it (the first fixed version failed there with "file in use") |
+| `sc stop` / `sc start` | `service_stop`, initiator `operator`, **no crash record** | `WIN32_EXIT_CODE 0`, no `crash.json`, no Application 1000/1026; the next `started` has no `crash` (before: every start after a stop carried the `ObjectDisposedException`) |
+| Supervised restart (`MaxMemoryMb: 64`) | **restarted by the SCM** | supervisor: "working set 71 MB stayed above MaxMemoryMb 64 MB for 3 checks"; `STOPPED` with `WIN32_EXIT_CODE 75`; System 7031 "... Restart the service" (and 7023); running again 5-6 s later; `stopping`: reason `service_restart`, initiator `supervisor`, signal `INTENT`; next `started`: `service_stop` by `DaemonSupervisorService`, initiator `supervisor`, planned, down 5 s. Config restored to 512 MB afterwards |
+| `taskkill /F` | `agent_killed` with SCM evidence | evidence now holds 7031 `service_crashed` ("recovery: Restart the service"); `connection_lost` (last will) reached the backend; running again via recovery |
+| OS restart (`shutdown /r /d p:4:1 /c ...`) | `os_shutdown`, `osAction: restart`, initiator `user` (`DOCKERW-50FNM0T\Docker`), planned | evidence only the 1074 / 6006 of that restart; no crash attached |
+| Hard reset (QEMU `system_reset`) 4 min after a restart | `unexpected_shutdown`, `power_loss_or_reset` | evidence 41 + 6008 only; with the old 30-minute window the 1074/6006 of the restart 4 min earlier would have been in it |
+| Console-mode agent (scheduled task, SYSTEM) + `shutdown /r` | **`os_shutdown`**, `restart`, initiator `user`, planned | marker: clean, reason `unknown`, signal `HOST` at 17:52:08.20; 1074 at 17:52:01.19, 6006 at 17:52:08.44 (before: `service_stop`, "the OS was restarted while the agent was stopped") |
+| Broker unreachable (`MQTT_BROKER_PORT=1884`, 2 min) | 1 Application log entry | one Warning "Cannot reach MQTT broker backend:1884 (MqttCommunicationTimedOutException ...); retrying ..." (before: Error with stack trace + 2 Warnings every 10-20 s) |
+| Legacy spool records (UTF-8 BOM, older agent) | parsed and drained | the 20 records kept in `corrupt/` were put back: none set aside again; the sanity check then rejected them (`invalid_machine_identifier`, all-zero id of that old build), as designed |
+| WMI signed-driver query | no more "Invalid query" | the old build logged a `ManagementException` on every report |
+
+The 59 "Unobserved Task Exception" crash reports the backend had from this VM were all
+`MinimalOpcServer.ReadExactAsync` (`SocketException 10054`, a client resetting port 4840); none since.
+Not covered in the VM: TLS to the broker (`MQTT_USE_TLS`, tested against an in-process TLS broker only;
+the dev broker has no TLS listener) and `build-agent-msi.ps1` (no WiX on the VM).
+
+State left behind: `HeimdallAgent` service installed from the package (Automatic, running), dev `Environment`
+value, `agent.json` with `SpoolEncryptionMode: Plaintext`, `HeimdallAgentWatcher` disabled.
