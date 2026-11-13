@@ -278,6 +278,33 @@ public class AgentDurablePersistenceTests : IDisposable
         Assert.Empty(new RecoveryJournal(paths.RecoveryNoticesFile).Pending);
     }
 
+    [Theory]
+    [InlineData("{\"AllowUnsignedCommands\":true}")]
+    [InlineData("{\"ServerPublicKey\":null,\"AllowUnsignedCommands\":true}")]
+    [InlineData("{\"ServerPublicKey\":\"\"}")]
+    [InlineData("{\"AllowLegacyCommandSignatures\":true}")]
+    [InlineData("{\"AllowUnsignedPlugins\":true}")]
+    [InlineData("{\"Environment\":\"Development\"}")]
+    public void RemoteConfigUpdate_CannotWeakenCommandOrPluginVerification(string payload)
+    {
+        var paths = AgentPaths.ForRoot(_root);
+        using var rsa = System.Security.Cryptography.RSA.Create(2048);
+        var pem = rsa.ExportSubjectPublicKeyInfoPem();
+        File.WriteAllText(paths.ConfigFile, System.Text.Json.JsonSerializer.Serialize(new { BackendUrl = "http://plant-a.example:5001", ServerPublicKey = pem, Environment = "Production" }));
+        var service = new ConfigurationService(NullLogger<ConfigurationService>.Instance, paths: paths);
+        Assert.Equal(pem, service.Config.ServerPublicKey);
+
+        Assert.False(service.ApplyAuthenticatedConfigUpdate(payload));
+        Assert.Equal(pem, service.Config.ServerPublicKey);
+        Assert.False(service.Config.AllowUnsignedCommands);
+        Assert.False(service.Config.AllowUnsignedPlugins);
+        Assert.Equal("Production", service.Config.Environment);
+
+        // Ordinary settings still apply remotely.
+        Assert.True(service.ApplyAuthenticatedConfigUpdate("{\"HeartbeatIntervalSeconds\":45}"));
+        Assert.Equal(45, service.Config.HeartbeatIntervalSeconds);
+    }
+
     [Fact]
     public void ConfigurationService_UpdateConfigSigned_MergesPartialPayload_AndRejectsInvalidValues()
     {

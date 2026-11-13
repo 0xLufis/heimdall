@@ -535,6 +535,12 @@ public class ConfigurationService : IConfigurationService
                 return false;
             }
 
+            if (WeakensCommandSecurity(_config, candidate) is { } weakened)
+            {
+                _logger.LogError("Configuration update rejected, active configuration unchanged: a remote update may not change {Setting}; set it in agent.json on the host.", weakened);
+                return false;
+            }
+
             if (!TryActivate(candidate, out var problems))
             {
                 _logger.LogError("Configuration update rejected, active configuration unchanged: {Problems}",
@@ -545,6 +551,23 @@ public class ConfigurationService : IConfigurationService
 
         _logger.LogInformation("Configuration updated from an authenticated payload.");
         return true;
+    }
+
+    /// <summary>
+    /// The setting a remote configuration update (UPDATE_CONFIG / SET_MASTER_POLICY) would weaken, or null.
+    /// A signed command must not switch the agent to accepting unsigned or legacy-signed commands or unsigned
+    /// plugins, remove its server key or leave Production: after that, anyone holding the shared agent key could
+    /// command it. These switches are changed locally (agent.json) only; rotating to another key stays possible.
+    /// </summary>
+    internal static string? WeakensCommandSecurity(AgentConfig current, AgentConfig candidate)
+    {
+        if (candidate.AllowUnsignedCommands && !current.AllowUnsignedCommands) return nameof(AgentConfig.AllowUnsignedCommands);
+        if (candidate.AllowLegacyCommandSignatures && !current.AllowLegacyCommandSignatures) return nameof(AgentConfig.AllowLegacyCommandSignatures);
+        if (candidate.AllowUnsignedPlugins && !current.AllowUnsignedPlugins) return nameof(AgentConfig.AllowUnsignedPlugins);
+        if (string.IsNullOrWhiteSpace(candidate.ServerPublicKey) && !string.IsNullOrWhiteSpace(current.ServerPublicKey)) return nameof(AgentConfig.ServerPublicKey);
+        if (!string.Equals(candidate.Environment, current.Environment, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(current.Environment, "Production", StringComparison.OrdinalIgnoreCase)) return nameof(AgentConfig.Environment);
+        return null;
     }
 
     /// <summary>
