@@ -1,0 +1,134 @@
+# Edge Agent Guide
+
+How to install, configure, connect and operate the Heimdall edge agent on a plant controller (IPC / HMI).
+The protocol and design details are in [Edge Agent & Protocols](../architecture/EDGE_AGENT_AND_PROTOCOLS.md);
+every variable is listed in the [Configuration Reference](CONFIGURATION_REFERENCE.md) (section 4); Windows
+behaviour verified on a real service is in [WINDOWS_AGENT_TESTING](../WINDOWS_AGENT_TESTING.md) §8–9.
+
+## 1. What the agent does
+
+- Reports the controller's hardware, OS, drivers and processes (`system_info`, every heartbeat).
+- Reads PLC values from configured drivers (OPC UA, OPC UA PubSub, Modbus TCP, Beckhoff ADS) and publishes
+  them as station telemetry (`plc_memory`).
+- Reports its own lifecycle: starts (with how the previous run ended), stops, crashes, and an MQTT last will.
+- Executes commands the backend signs (configuration updates, file checks, plugin installs) after verifying
+  the signature, target and validity window.
+- Spools data while the broker is unreachable (encrypted at rest) and drains it afterwards.
+
+Everything goes over MQTT 5 to the broker embedded in the backend (`:1883`, or `:8883` with TLS).
+
+## 2. Build the package
+
+```bash
+python3 scripts/package.py agent-linux   # dist/heimdall-agent-linux-x64(.tar.gz)
+python3 scripts/package.py agent-win     # dist/heimdall-agent-win-x64(.zip)
+```
+
+Each package contains the self-contained binary, the service scripts, `default-config.json`,
+`plc-drivers.example.json` and (Windows) `Set-HeimdallUwfExclusions.ps1`.
+
+## 3. Install
+
+### Linux (systemd)
+
+```bash
+tar xzf heimdall-agent-linux-x64.tar.gz && cd heimdall-agent-linux-x64
+sudo ./install-service.sh
+sudoedit /etc/heimdall/agent.env      # broker, agent key (below)
+sudoedit /etc/heimdall/agent.json     # PLC drivers, limits
+sudo systemctl restart heimdall-agent
+```
+
+The script creates the `heimdall-agent` system user, installs the binary to `/usr/local/bin/heimdall-agent`,
+configuration to `/etc/heimdall` (`agent.env` mode 0600, `agent.json`), data to `/var/lib/heimdall-agent`
+(`state/`, `spool/`) and logs to `/var/log/heimdall-agent`, and enables the systemd unit. An existing
+`agent.json` / `agent.env` is kept.
+
+### Windows (service)
+
+From an elevated PowerShell in the unpacked package:
+
+```powershell
+.\install-service.ps1
+notepad $env:ProgramData\Heimdall\agent.json
+Restart-Service HeimdallAgent
+```
+
+The service `HeimdallAgent` runs as LocalSystem, starts automatically, and restarts on failure after 5 s,
+10 s and 60 s (`sc failureflag 1` also covers the agent's own supervised restart, exit code 75). The
+configuration lives in `%ProgramData%\Heimdall\agent.json`, state in `%ProgramData%\Heimdall\state`.
+Re-running the script upgrades in place (it stops the service first and keeps the configuration). On
+devices with the Unified Write Filter, the script runs `Set-HeimdallUwfExclusions.ps1`; restart once for
+the exclusions to take effect.
+
+## 4. Connect to the backend
+
+| Setting | Where | Value |
+|---|---|---|
+| Broker | `MQTT_BROKER_HOST`, `MQTT_BROKER_PORT` (Linux: `agent.env`; Windows: service environment) or the host of `BackendUrl` in `agent.json` | the backend host, 1883 |
+| Agent key | `HEIMDALL_AGENT_KEY` | the backend's `HEIMDALL_AGENT_KEY` |
+| TLS to the broker | `MQTT_USE_TLS=true` or `MqttUseTls: true` | validated against `TrustedCaCertificatesPem` (else the OS trust store); default port 8883 |
+| Command trust | `ServerPublicKey` in `agent.json` or `HEIMDALL_MASTER_PUBLIC_KEY` | public key of the backend's `HEIMDALL_MASTER_PRIVATE_KEY` |
+
+The controller appears under `/dashboard/clients` after its first report. Bind it to its station(s) in the
+station panel so PLC values reach the station's live view.
+
+## 5. Configure PLC drivers
+
+PLC drivers are entries of `PlcDrivers` in `agent.json`; `packaging/agent/plc-drivers.example.json` has one
+of each kind. Common fields: `Name`, `Kind`, `Endpoint`, `StationId` (which station a block belongs to when
+the controller serves several), `PublishIntervalMs`, `Points` (`Field` = the station field name, `Address`
+= where to read it, optional `Scale` / `Offset`).
+
+**Name points after station fields** (`SpindleRpm`, `TemperatureC`, `PowerKw`, `PartsProduced`,
+`CycleTimeSeconds`, `MachineState`, ...): the backend recognises those names and builds the station's live
+state, KPIs, alerts and history from them. Other names are stored but not shown as station telemetry.
+
+| Kind | Endpoint | Specific settings | Point `Address` |
+|---|---|---|---|
+| `OpcUa` | `opc.tcp://host:4840` | `OpcUa.SecurityPolicy` (default `Basic256Sha256`), `SecurityMode` (`SignAndEncrypt`), `UserName` / `Password`, `TrustedServerCertificatesPem`; per point `SamplingIntervalMs`, `DeadbandType` (`Absolute` / `Percent`), `DeadbandValue` | node id, e.g. `ns=2;s=Line1.Spindle.Speed` |
+| `OpcUaPubSub` | `mqtt[s]://broker:port` or `opc.udp://239.0.0.1:4840` | `OpcUaPubSub.Encoding` (`Json` / `Uadp`), `Topic`, `MetaDataTopic`, `PublisherId`, `DataSetWriterId`, `MetaDataSource` (`Configured` / `Publisher`), `DataSetFields`, `MessageTimeoutMs`, credentials | DataSet field name |
+| `ModbusTcp` | `host:502` | `Modbus.UnitId`, `PollIntervalMs`, `TimeoutMs`; per point `Area` (`HoldingRegister`, `InputRegister`, `Coil`, `DiscreteInput`), `DataType` (`Int16` … `Float32`, `Bool`), `WordOrder` (`ABCD`, `CDAB`, `BADC`, `DCBA`) | register address |
+| `Ads` | `AmsNetId[:port]` (851 = PLC runtime 1) | `Ads.RouterMode` (`Embedded` starts Beckhoff's AMS/TCP router; otherwise the local TwinCAT router), `LocalAmsNetId`, `RemoteHost`, `ReadMode` (`Notification` / `Poll`) | symbol path, e.g. `MAIN.fbBridge.stLatest.fBearingTempC` |
+
+**Security in production.** OPC UA never auto-accepts a server certificate: trust it through
+`TrustedServerCertificatesPem` or the agent trust bundle, and make the server trust the agent's certificate
+in `<state>/opcua/pki/own/certs`. OPC UA with security `None`, plain `mqtt://` and `opc.udp://` PubSub need
+`AllowUnsecured: true` in the Production environment. Signed / encrypted PubSub messages are refused (not
+supported yet).
+
+**Validation.** A configuration update with a broken enabled driver is refused; a broken driver read from
+disk is disabled and reported. Unknown top-level keys in `agent.json` are logged as warnings.
+
+**Verification status.** OPC UA was tested against the OPC PLC simulation server, Modbus against an
+in-process server, OPC UA PubSub (MQTT, JSON and UADP) end to end with the OPC Foundation publisher. ADS has
+not yet been run against a real TwinCAT runtime, and PubSub UDP multicast not on a real network.
+
+## 6. Local API and dashboard
+
+`http://127.0.0.1:5998` serves the agent dashboard and `GET /api/status` (identity, broker state, PLC driver
+health, lifecycle). It listens on loopback unless `AGENT_URLS` says otherwise. State-changing routes
+(`POST /api/config`, `/api/trigger-report`, `/api/ads/toggle`) and `GET /api/diagnostics/dump` need the
+header `X-Heimdall-Local-Key` with `HEIMDALL_LOCAL_API_KEY` or the generated `<state>/local-api.key`
+(readable by the service account and administrators only). Secrets are redacted from every response.
+
+## 7. Files to keep
+
+| File | Purpose |
+|---|---|
+| `agent.json`, `master.seed` | configuration and the machine identity seed |
+| `state/identity.json`, `state/session.json`, `state/crash.json` | identity, session markers used to classify the previous run, last crash |
+| `state/local-api.key`, `state/spool.key` | local API key, spool data key (DPAPI-wrapped on Windows, 0600 on Linux) |
+| `state/command-nonces.json` | replay protection for signed commands |
+| `state/opcua/pki/` | OPC UA application certificate and trust lists |
+| `spool/` | data waiting for the broker |
+
+Back these up and exclude them from write filters; losing `spool.key` makes the existing spool unreadable.
+
+## 8. Health and troubleshooting
+
+- **In the web app**: the client panel shows the lifecycle timeline, PLC driver health (state, last read /
+  publish, error counts, last error) and crash reports.
+- **On the controller**: `GET /api/status`; logs in `/var/log/heimdall-agent` or the Windows Application log
+  (an unreachable broker logs one warning and a reminder every 10 minutes).
+- Common problems and fixes are in [Troubleshooting](TROUBLESHOOTING.md#edge-agents).
