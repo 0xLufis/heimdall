@@ -16,6 +16,7 @@ import { Badge } from '~/components/ui/badge'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
 import AgentLifecycleTimeline from '~/components/controllers/AgentLifecycleTimeline.vue'
+import PlcDriverHealthPanel from '~/components/controllers/PlcDriverHealthPanel.vue'
 
 const props = defineProps<{
   controller: IndustrialController
@@ -111,7 +112,7 @@ const stringify = (value: unknown): string => {
 const relativeTime = (iso: string | null | undefined) => relativeTimeLabel(iso)
 
 /** `system_metadata` keys that are rendered in a dedicated section (or are internal links). */
-const STRUCTURED_METADATA_KEYS = new Set(['AdsPlcMemory', 'RemoteAccess', 'BeckhoffRT', 'IPAddress', 'ipAddress'])
+const STRUCTURED_METADATA_KEYS = new Set(['AdsPlcMemory', 'RemoteAccess', 'BeckhoffRT', 'IPAddress', 'ipAddress', 'PlcDrivers', 'plcDrivers', 'AgentLifecycle'])
 
 /**
  * Properties of THIS controller, taken only from what the backend holds for it: its record,
@@ -476,6 +477,9 @@ const getStatusColor = (status?: string) => {
         @load-older="lifecycleHistory.loadOlder"
       />
     </div>
+
+    <!-- PLC drivers of the edge agent (state, last read / publish, errors) -->
+    <PlcDriverHealthPanel :system-metadata="controller.systemMetadata" />
 
     <!-- Crash reports of this client PC (endpoint managers) -->
     <div v-if="canManageEndpoints" class="rounded-xl border border-border bg-muted/20 p-4" data-testid="controller-crash-reports">
