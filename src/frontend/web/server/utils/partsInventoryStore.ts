@@ -22,6 +22,7 @@ import {
   getCanonicalMachineSpareParts,
   getCanonicalInventoryAuditLogs
 } from './datasetLoader'
+import { organizationPartitions } from './organizationPartitions'
 
 // ---------------------------------------------------------------------------
 // Currency Exchange Rates (Base: EUR)
@@ -1524,4 +1525,8 @@ class PartsInventoryStore {
 }
 
 // Global Singleton for Nitro BFF
+/** The no-organisation partition (process-internal callers such as the seed machines, tests). */
 export const partsInventoryStore = new PartsInventoryStore()
+
+/** The organisation's inventory (routes: `partsInventoryStoreFor(await organizationKeyFor(event))`). */
+export const partsInventoryStoreFor = organizationPartitions(() => new PartsInventoryStore(), partsInventoryStore)

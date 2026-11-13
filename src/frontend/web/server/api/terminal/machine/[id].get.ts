@@ -1,7 +1,8 @@
 import { defineEventHandler, getRouterParam, createError } from 'h3'
 import { requireTerminalAuth, assertTerminalStationAccess } from '../../../utils/terminalAuth'
 import { machinesStore } from '../../../utils/machinesStore'
-import { ticketsStore } from '../../../utils/ticketsStore'
+import { listCachedTickets, UNASSIGNED_ORGANIZATION } from '../../../utils/ticketsStore'
+import { loadTicketsForCaller, ticketCallerFor } from '../../../utils/ticketAccess'
 import { terminalTicketsForStation } from '../../../utils/terminalTickets'
 import { backendAuthHeaders, backendBaseUrl } from '../../../utils/backendProxy'
 
@@ -65,8 +66,13 @@ export default defineEventHandler(async (event) => {
     feedRatePercentage: isOperational ? 100 : 0
   }
 
-  // Strictly read-only recent tickets for this station, with what the kiosk's read-only ticket view shows
-  const recentTickets = terminalTicketsForStation(ticketsStore.getAllTickets(), machine)
+  // Strictly read-only recent tickets for this station, with what the kiosk's read-only ticket view shows.
+  // An operator session reads as itself (backend tenant filter); a workstation kiosk sees the station's
+  // organisation (global and unassigned-at-this-station tickets when the station has none).
+  const stationTickets = terminalAuth.method === 'session'
+    ? (await loadTicketsForCaller(await ticketCallerFor(event))).tickets
+    : listCachedTickets({ organizationId: machine.organizationId ?? UNASSIGNED_ORGANIZATION, unscoped: false })
+  const recentTickets = terminalTicketsForStation(stationTickets, machine)
 
   return {
     machine: {

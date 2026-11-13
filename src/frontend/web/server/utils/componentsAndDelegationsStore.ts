@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { organizationPartitions } from './organizationPartitions'
 
 /**
  * Process-local skills catalog & personnel certification store backing `server/api/skills/**`.
@@ -223,4 +224,8 @@ class ComponentsAndDelegationsStore {
   }
 }
 
+/** The no-organisation partition (tests). */
 export const componentsAndDelegationsStore = new ComponentsAndDelegationsStore()
+
+/** The organisation's skills (routes: `...For(await organizationKeyFor(event))`). */
+export const componentsAndDelegationsStoreFor = organizationPartitions(() => new ComponentsAndDelegationsStore(), componentsAndDelegationsStore)

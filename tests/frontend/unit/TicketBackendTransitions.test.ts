@@ -10,7 +10,7 @@ vi.mock('~~/server/utils/authProfiles', () => ({ ensureBetterAuthProfile: vi.fn(
 
 import autoCloseHandler from '~~/server/api/tickets/[id]/auto-close.post'
 import retractHandler from '~~/server/api/tickets/[id]/retract.post'
-import { addTicketToStore, findTicketById, type MaintenanceTicket } from '~~/server/utils/ticketsStore'
+import { addTicketToStore, findCachedTicket, type MaintenanceTicket , SYSTEM_TICKET_SCOPE } from '~~/server/utils/ticketsStore'
 
 function event(id: string, body: Record<string, unknown>) {
   const headers = { cookie: 'better-auth.session_token=tok.sig' }
@@ -56,8 +56,8 @@ describe('POST /api/tickets/:id/auto-close', () => {
     expect(backendCalls[0]!.url).toBe('http://backend:5099/api/v1/tickets/tk-1/auto-close')
     expect(backendCalls[0]!.opts.headers.Authorization).toBe('Bearer tok')
     expect(res.ticket.status).toBe('Closed')
-    expect(findTicketById('tk-1')!.changeHistory).toHaveLength(1)
-    expect(findTicketById('tk-1')!.comments).toHaveLength(0)
+    expect(findCachedTicket(SYSTEM_TICKET_SCOPE, 'tk-1')!.changeHistory).toHaveLength(1)
+    expect(findCachedTicket(SYSTEM_TICKET_SCOPE, 'tk-1')!.comments).toHaveLength(0)
   })
 
   it('closes a BFF-only ticket locally (with its own history) when the backend does not know it', async () => {
@@ -65,16 +65,16 @@ describe('POST /api/tickets/:id/auto-close', () => {
     backendAnswers(() => { throw httpError(404) })
     const res: any = await autoCloseHandler(event('tk-local', { clearedReason: 'cleared' }))
     expect(res.backendSynced).toBe(false)
-    expect(findTicketById('tk-local')).toMatchObject({ status: 'Closed' })
-    expect(findTicketById('tk-local')!.changeHistory).toHaveLength(1)
-    expect(findTicketById('tk-local')!.comments).toHaveLength(1)
+    expect(findCachedTicket(SYSTEM_TICKET_SCOPE, 'tk-local')).toMatchObject({ status: 'Closed' })
+    expect(findCachedTicket(SYSTEM_TICKET_SCOPE, 'tk-local')!.changeHistory).toHaveLength(1)
+    expect(findCachedTicket(SYSTEM_TICKET_SCOPE, 'tk-local')!.comments).toHaveLength(1)
   })
 
   it('passes a backend refusal on and leaves the ticket alone', async () => {
     localTicket('tk-forbidden')
     backendAnswers(() => { throw httpError(403) })
     await expect(autoCloseHandler(event('tk-forbidden', {}))).rejects.toMatchObject({ statusCode: 403 })
-    expect(findTicketById('tk-forbidden')!.status).toBe('Open')
+    expect(findCachedTicket(SYSTEM_TICKET_SCOPE, 'tk-forbidden')!.status).toBe('Open')
   })
 
   it('answers 404 for a ticket neither side knows', async () => {
@@ -90,7 +90,7 @@ describe('POST /api/tickets/:id/retract', () => {
     const res: any = await retractHandler(event('tk-r', { retractedBy: 'Kiosk Kim', reason: 'duplicate' }))
     expect(backendCalls[0]!.opts.body).toEqual({ retractedBy: 'Kiosk Kim', reason: 'duplicate' })
     expect(res.ticket.status).toBe('Closed')
-    expect(findTicketById('tk-r')!.comments).toHaveLength(0)
+    expect(findCachedTicket(SYSTEM_TICKET_SCOPE, 'tk-r')!.comments).toHaveLength(0)
   })
 
   it('defaults retractedBy to the signed-in user, not a placeholder', async () => {

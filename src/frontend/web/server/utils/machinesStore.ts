@@ -10,6 +10,8 @@ export interface MachineEntity {
   customIdentifier: string
   machineType?: string
   groupId?: string
+  /** Owning organisation (backend `Machine.OrganizationId`); unset for the BFF seed machines. */
+  organizationId?: string | null
   status: MachineOperationalStatus
   decommissionReason?: string
   decommissionDate?: string

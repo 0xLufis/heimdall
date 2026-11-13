@@ -80,6 +80,7 @@ export function terminalTicketsForStation(
     .filter(t =>
       (!!t.stationId && stationKeys.includes(t.stationId)) ||
       (!!machine.name && t.stationName === machine.name))
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
     .slice(0, TERMINAL_TICKET_LIMIT)
     .map(toTerminalTicketView)
 }

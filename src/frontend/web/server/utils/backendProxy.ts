@@ -66,6 +66,12 @@ async function resolveAuthContext(event: H3Event): Promise<{ token?: string; org
   return { token, orgId }
 }
 
+/** The session's active organisation (never a client-supplied header); `null` without one. */
+export async function sessionOrganizationId(event: H3Event): Promise<string | null> {
+  const { orgId } = await resolveAuthContext(event)
+  return orgId ?? null
+}
+
 /**
  * Headers that make a backend call run as the caller: the session bearer and the session's
  * active organisation (never a client-supplied tenant header). Empty without a session, so the

@@ -1,8 +1,6 @@
 import { defineEventHandler, getQuery } from 'h3'
-import { getTicketsStore, getStoppageStatsFromStore, mapBackendTicketToStore, upsertTicketsInStore } from '../../utils/ticketsStore'
-import { backendAuthHeaders } from '../../utils/backendProxy'
-
-const BACKEND_BASE = process.env.BACKEND_API_URL || 'http://localhost:5099'
+import { computeStoppageStats } from '../../utils/ticketsStore'
+import { loadTicketsForCaller, ticketCallerFor } from '../../utils/ticketAccess'
 
 const PRIORITY_WEIGHT: Record<string, number> = {
   Critical: 4,
@@ -20,8 +18,8 @@ const LIFECYCLE_ORDER: Record<string, number> = {
 }
 
 export default defineEventHandler(async (event) => {
-  // Backend calls run as the caller: session bearer and the session's organisation, never raw client headers.
-  const authHeaders = await backendAuthHeaders(event)
+  // Only what the backend returns to this caller (its tenant filter), plus the caller's BFF-only tickets.
+  const { tickets: allTickets, backendAvailable } = await loadTicketsForCaller(await ticketCallerFor(event))
   const query = getQuery(event)
   const statusFilter = (query.status as string || 'all').trim()
   const priorityFilter = (query.priority as string || 'all').trim()
@@ -33,34 +31,6 @@ export default defineEventHandler(async (event) => {
   const tagFilter = (query.tag as string || '').trim()
   const sortBy = (query.sortBy as string || 'lifecycle').trim()
   const sortOrder = (query.sortOrder as string || 'asc').trim()
-
-  let rawList: any[] = []
-  try {
-    const res = await $fetch<any[]>(`${BACKEND_BASE}/api/v1/tickets`, {
-      headers: authHeaders
-    })
-    if (res && Array.isArray(res) && res.length > 0) {
-      rawList = res
-    }
-  } catch (err: any) {
-    try {
-      const res = await $fetch<any[]>('http://localhost:5001/api/v1/tickets', {
-        headers: authHeaders
-      })
-      if (res && Array.isArray(res) && res.length > 0) {
-        rawList = res
-      }
-    } catch {
-      // Fallback to local ticketsStore
-    }
-  }
-
-  if (rawList.length > 0) {
-    const backendTickets = rawList.map((t: any) => mapBackendTicketToStore(t))
-    upsertTicketsInStore(backendTickets)
-  }
-
-  const allTickets = [...getTicketsStore()]
 
   const now = new Date()
   const overdueCount = allTickets.filter(
@@ -146,10 +116,11 @@ export default defineEventHandler(async (event) => {
     return timeB - timeA
   })
 
-  const stoppageStats = getStoppageStatsFromStore()
+  const stoppageStats = computeStoppageStats(allTickets)
 
   return {
     tickets: filtered,
+    backendAvailable,
     metrics: {
       totalTickets: allTickets.length,
       filteredCount: filtered.length,

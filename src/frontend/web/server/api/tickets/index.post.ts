@@ -1,7 +1,8 @@
 import { defineEventHandler, readBody, createError } from 'h3'
 import { upsertTicketInStore, mapBackendTicketToStore, toBackendTicketPayload, type MaintenanceTicket } from '../../utils/ticketsStore'
 import { ensureBetterAuthProfile } from '../../utils/authProfiles'
-import { backendAuthHeaders, backendBaseUrl } from '../../utils/backendProxy'
+import { backendBaseUrl } from '../../utils/backendProxy'
+import { fallbackOrganizationOf, ticketCallerFor } from '../../utils/ticketAccess'
 
 export default defineEventHandler(async (event) => {
   const body = await readBody(event)
@@ -96,11 +97,12 @@ export default defineEventHandler(async (event) => {
   } as Partial<MaintenanceTicket>
 
   // Create in the backend first, as the caller; the BFF only caches what the backend stored.
+  const caller = await ticketCallerFor(event)
   let created: any
   try {
     created = await $fetch<any>(`${backendBaseUrl()}/api/v1/tickets`, {
       method: 'POST',
-      headers: await backendAuthHeaders(event),
+      headers: caller.headers,
       body: toBackendTicketPayload(requested)
     })
   } catch (err: any) {
@@ -142,7 +144,8 @@ export default defineEventHandler(async (event) => {
     changeHistory: []
   } as MaintenanceTicket
 
-  upsertTicketInStore(newTicket)
+  // The backend names the ticket's organisation; the caller's when it does not.
+  upsertTicketInStore(newTicket, fallbackOrganizationOf(caller))
 
   // Only once the ticket exists: the reporter and an assigned technician get Better-Auth profiles.
   await ensureBetterAuthProfile(reportedByUserId, { name: reportedByUserName, role: 'operator' })

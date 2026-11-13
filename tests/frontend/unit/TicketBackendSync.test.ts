@@ -19,8 +19,9 @@ import {
   pendingReasonName,
   mapBackendTicketToStore,
   toBackendTicketPayload,
-  findTicketById,
-  getTicketsStore
+  findCachedTicket,
+  listCachedTickets,
+  SYSTEM_TICKET_SCOPE
 } from '~~/server/utils/ticketsStore'
 
 const requestEvent = (headers: Record<string, string>, extra: Record<string, unknown> = {}) => ({
@@ -183,18 +184,18 @@ describe('POST /api/tickets creates in the backend first', () => {
     expect(res.ticket.pendingReason).toBe('Parts')
     expect(res.ticket.escalationHandoverState).toBe('HandOff')
     expect(res.ticket.telemetrySnapshot ?? null).toBeNull()
-    expect(findTicketById(backendId)).toBeDefined()
-    expect(getTicketsStore().some(t => String(t.id).startsWith('tkt-'))).toBe(false)
+    expect(findCachedTicket(SYSTEM_TICKET_SCOPE, backendId)).toBeDefined()
+    expect(listCachedTickets(SYSTEM_TICKET_SCOPE).some(t => String(t.id).startsWith('tkt-'))).toBe(false)
     expect(ensureBetterAuthProfile).toHaveBeenCalled()
   })
 
   it('stores nothing when the backend rejects or is down', async () => {
-    const before = getTicketsStore().length
+    const before = listCachedTickets(SYSTEM_TICKET_SCOPE).length
     vi.stubGlobal('$fetch', vi.fn(async () => { throw Object.assign(new Error('bad'), { statusCode: 400, data: { title: 'One or more validation errors occurred.' } }) }))
     await expect(createTicketHandler(createEvent({ title: 'A', description: 'B' }))).rejects.toMatchObject({ statusCode: 400 })
     vi.stubGlobal('$fetch', vi.fn(async () => { throw new Error('ECONNREFUSED') }))
     await expect(createTicketHandler(createEvent({ title: 'A', description: 'B' }))).rejects.toMatchObject({ statusCode: 502 })
-    expect(getTicketsStore().length).toBe(before)
+    expect(listCachedTickets(SYSTEM_TICKET_SCOPE).length).toBe(before)
     expect(ensureBetterAuthProfile).not.toHaveBeenCalled()
   })
 })
@@ -209,7 +210,7 @@ describe('ticket actions on unknown ids', () => {
   it('answers 404 instead of inventing a placeholder ticket', async () => {
     vi.stubGlobal('$fetch', vi.fn(async () => { throw Object.assign(new Error('not found'), { statusCode: 404 }) }))
     const id = '00000000-0000-4000-8000-00000000dead'
-    const before = getTicketsStore().length
+    const before = listCachedTickets(SYSTEM_TICKET_SCOPE).length
     const ev = (handlerPath: string) => requestEvent(
       { cookie: 'better-auth.session_token=tok-123.signature' },
       { method: 'POST', context: { params: { id } }, node: { req: { method: 'POST', url: handlerPath, headers: { cookie: 'better-auth.session_token=tok-123.signature' } } }, _requestBody: JSON.stringify({ content: 'hi' }) }
@@ -217,7 +218,7 @@ describe('ticket actions on unknown ids', () => {
     await expect(reserveTicketHandler(ev(`/api/tickets/${id}/reserve`))).rejects.toMatchObject({ statusCode: 404 })
     await expect(commentHandler(ev(`/api/tickets/${id}/comments`))).rejects.toMatchObject({ statusCode: 404 })
     await expect(patchTicketHandler(requestEvent({}, { context: { params: { id } }, _requestBody: JSON.stringify({ title: 'x' }) }))).rejects.toMatchObject({ statusCode: 404 })
-    expect(getTicketsStore().length).toBe(before)
-    expect(findTicketById(id)).toBeUndefined()
+    expect(listCachedTickets(SYSTEM_TICKET_SCOPE).length).toBe(before)
+    expect(findCachedTicket(SYSTEM_TICKET_SCOPE, id)).toBeUndefined()
   })
 })

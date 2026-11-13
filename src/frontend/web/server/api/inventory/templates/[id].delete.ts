@@ -1,9 +1,12 @@
 import { defineEventHandler, getRouterParam, readBody, createError } from 'h3'
-import { partsInventoryStore } from '../../../utils/partsInventoryStore'
+import { partsInventoryStoreFor } from '../../../utils/partsInventoryStore'
+import { organizationKeyFor } from '../../../utils/organizationPartitions'
 import { requirePolicy } from '../../../utils/authz'
 
 export default defineEventHandler(async (event) => {
   await requirePolicy(event, 'ComponentManagement')
+  // The caller's organisation's store, never another tenant's (server/utils/organizationPartitions.ts).
+  const store = partsInventoryStoreFor(await organizationKeyFor(event))
   const id = getRouterParam(event, 'id')
   if (!id) {
     throw createError({
@@ -21,7 +24,7 @@ export default defineEventHandler(async (event) => {
   }
 
   try {
-    const success = partsInventoryStore.deleteTemplate(id, actor)
+    const success = store.deleteTemplate(id, actor)
     return {
       success,
       deletedId: id

@@ -1,6 +1,7 @@
 import { defineEventHandler, readBody, getHeader, createError } from 'h3'
 import { requireTerminalAuth, assertTerminalStationAccess } from '../../utils/terminalAuth'
-import { addTicketToStore, type MaintenanceTicket } from '../../utils/ticketsStore'
+import { addTicketToStore, UNASSIGNED_ORGANIZATION, type MaintenanceTicket } from '../../utils/ticketsStore'
+import { ticketScopeFor } from '../../utils/ticketAccess'
 import { machinesStore } from '../../utils/machinesStore'
 import { backendAuthHeaders, backendBaseUrl } from '../../utils/backendProxy'
 
@@ -43,8 +44,15 @@ export default defineEventHandler(async (event) => {
 
   const isLineStop = Boolean(body.isLineStop ?? (priority === 'Critical'))
 
-  const newTicket: MaintenanceTicket = {
+  // An operator session files the ticket in its organisation; a workstation kiosk in the station's.
+  // Unknown stays unassigned (platform administrators and that station's kiosk only), never global.
+  const organizationId = terminalAuth.method === 'session'
+    ? (await ticketScopeFor(event)).organizationId ?? UNASSIGNED_ORGANIZATION
+    : machine?.organizationId ?? UNASSIGNED_ORGANIZATION
+
+  const newTicket: MaintenanceTicket & { organizationId: string } = {
     id: `tkt-${Date.now()}-${randomSuffix}`,
+    organizationId,
     ticketNumber,
     stationId: machine?.id || stationId,
     stationName,

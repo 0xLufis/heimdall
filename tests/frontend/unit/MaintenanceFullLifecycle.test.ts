@@ -27,8 +27,9 @@ import {
 import {
   updateTicketStatus,
   addAttachmentToTicket,
-  findTicketById,
-  addTicketToStore
+  findCachedTicket,
+  addTicketToStore,
+  SYSTEM_TICKET_SCOPE
 } from '../../../src/frontend/web/server/utils/ticketsStore'
 
 describe('Maintenance Full Incident Lifecycle Suite', () => {
@@ -211,7 +212,7 @@ describe('Maintenance Full Incident Lifecycle Suite', () => {
 
   describe('Canonical 5-State Ticket Lifecycle & Transition Comments', () => {
     it('denotes state transitions in comments when status updates', () => {
-      if (!findTicketById('tkt-001')) {
+      if (!findCachedTicket(SYSTEM_TICKET_SCOPE, 'tkt-001')) {
         addTicketToStore({
           id: 'tkt-001',
           ticketNumber: 'TKT-2026-0001',
@@ -230,7 +231,7 @@ describe('Maintenance Full Incident Lifecycle Suite', () => {
           attachments: []
         })
       }
-      const updated = updateTicketStatus('tkt-001', 'Pending', 'Technician Ferenc')
+      const updated = updateTicketStatus(SYSTEM_TICKET_SCOPE, 'tkt-001', 'Pending', 'Technician Ferenc')
       expect(updated?.status).toBe('Pending')
 
       const latestComment = updated?.comments[updated.comments.length - 1]
@@ -239,7 +240,7 @@ describe('Maintenance Full Incident Lifecycle Suite', () => {
     })
 
     it('supports attaching images to tickets and specific comments', () => {
-      const att = addAttachmentToTicket('tkt-001', {
+      const att = addAttachmentToTicket(SYSTEM_TICKET_SCOPE, 'tkt-001', {
         fileName: 'repair_finish.jpg',
         contentType: 'image/jpeg',
         fileSize: 102400,
@@ -248,7 +249,7 @@ describe('Maintenance Full Incident Lifecycle Suite', () => {
       expect(att).toBeDefined()
       expect(att?.ticketId).toBe('tkt-001')
 
-      const tkt = findTicketById('tkt-001')
+      const tkt = findCachedTicket(SYSTEM_TICKET_SCOPE, 'tkt-001')
       expect(tkt?.attachments.some(a => a.fileName === 'repair_finish.jpg')).toBe(true)
     })
   })

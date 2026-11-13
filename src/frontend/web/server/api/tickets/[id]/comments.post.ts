@@ -1,8 +1,8 @@
 import { defineEventHandler, readBody, createError } from 'h3'
-import { addCommentToTicket, findTicketById, fetchAndCacheBackendTicket } from '../../../utils/ticketsStore'
+import { addCommentToTicket } from '../../../utils/ticketsStore'
 import { featureFlags } from '../../../utils/featureFlags'
 import { ensureBetterAuthProfile } from '../../../utils/authProfiles'
-import { backendAuthHeaders } from '../../../utils/backendProxy'
+import { requireTicketForCaller, ticketCallerFor } from '../../../utils/ticketAccess'
 
 export default defineEventHandler(async (event) => {
   const id = event.context.params?.id
@@ -16,16 +16,9 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'Request body is required' })
   }
 
-  // Backend calls run as the caller: session bearer and the session's organisation, never raw client headers.
-  const authHeaders = await backendAuthHeaders(event)
-  let ticket = findTicketById(id)
-  if (!ticket) {
-    ticket = await fetchAndCacheBackendTicket(id, authHeaders)
-  }
-  if (!ticket) {
-    // Unknown here and in the backend: 404, never a placeholder ticket.
-    throw createError({ statusCode: 404, statusMessage: `Ticket with ID '${id}' not found` })
-  }
+  // Read as the caller (backend tenant filter); 404 when unknown or not theirs, never a placeholder.
+  const caller = await ticketCallerFor(event)
+  const ticket = await requireTicketForCaller(caller, id)
 
   const sessionUser = (event.context as any)?.auth?.user
   const authorUserId = body.authorUserId || sessionUser?.id || (featureFlags.enableDevFeatures ? 'usr-tech-01' : 'usr-admin-primary')
@@ -47,7 +40,7 @@ export default defineEventHandler(async (event) => {
       : {})
   }
 
-  addCommentToTicket(ticket.id, newComment)
+  addCommentToTicket(caller.scope, ticket.id, newComment)
 
   return {
     success: true,

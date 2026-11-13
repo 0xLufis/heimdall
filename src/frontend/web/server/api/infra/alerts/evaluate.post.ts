@@ -1,5 +1,7 @@
 import { defineEventHandler, readBody, createError } from 'h3'
-import { evaluateInfraAlert, clearDedupWindow, type InfraAlert } from '../../../../server/utils/infraAlertAutoTicketing'
+import { evaluateInfraAlert, clearDedupWindow, type InfraAlert } from '../../../utils/infraAlertAutoTicketing'
+import { UNASSIGNED_ORGANIZATION } from '../../../utils/ticketsStore'
+import { ticketScopeFor } from '../../../utils/ticketAccess'
 
 export default defineEventHandler(async (event) => {
   const body = await readBody(event)
@@ -26,7 +28,8 @@ export default defineEventHandler(async (event) => {
     detectedAt: body.detectedAt || new Date().toISOString()
   }
 
-  const result = evaluateInfraAlert(alert)
+  // Filed in the reporting caller's organisation; unassigned (platform administrators only) without one.
+  const result = evaluateInfraAlert(alert, (await ticketScopeFor(event)).organizationId ?? UNASSIGNED_ORGANIZATION)
 
   return {
     success: true,

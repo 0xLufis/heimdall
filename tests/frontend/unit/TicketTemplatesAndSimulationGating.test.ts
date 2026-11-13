@@ -1,10 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import {
-  getTemplatesStore,
-  getTemplateById,
-  addTemplateToStore,
-  updateTemplateInStore,
-  resetTemplatesStore,
+  ticketTemplateCatalog,
   exportTwinCatDut
 } from '~~/server/utils/ticketTemplatesStore'
 import {
@@ -23,20 +19,20 @@ describe('Ticket Templates Catalog & Simulation Gating Suite', () => {
 
   beforeEach(() => {
     process.env = { ...originalEnv }
-    resetTemplatesStore()
+    ticketTemplateCatalog.reset()
   })
 
   afterEach(() => {
     process.env = { ...originalEnv }
-    resetTemplatesStore()
+    ticketTemplateCatalog.reset()
   })
 
   describe('Server Ticket Templates Store & API', () => {
     it('initializes templates store with standard 4-tier failure profiles', () => {
-      const templates = getTemplatesStore()
+      const templates = ticketTemplateCatalog.list()
       expect(templates.length).toBeGreaterThan(10)
 
-      const mot01 = getTemplateById('E-MOT-01')
+      const mot01 = ticketTemplateCatalog.find('E-MOT-01')
       expect(mot01).toBeDefined()
       expect(mot01?.category).toBe('Error')
       expect(mot01?.errorCode).toBe('E-MOT-01')
@@ -126,7 +122,7 @@ describe('Ticket Templates Catalog & Simulation Gating Suite', () => {
       expect(res.success).toBe(true)
       expect(res.template.errorCode).toBe('E-CUST-99')
 
-      const stored = getTemplateById('E-CUST-99')
+      const stored = ticketTemplateCatalog.find('E-CUST-99')
       expect(stored).toBeDefined()
       expect(stored?.shortDescription).toBe('Pneumatic Gripper Pressure Loss')
       // Enforced: Ticket templates can only start in Open state
@@ -166,7 +162,7 @@ describe('Ticket Templates Catalog & Simulation Gating Suite', () => {
     })
 
     it('exportTwinCatDut generates valid Beckhoff TwinCAT 3 .TcDUT XML with error enums', () => {
-      const dutXml = exportTwinCatDut()
+      const dutXml = exportTwinCatDut(ticketTemplateCatalog.list())
       expect(dutXml).toContain('<?xml version="1.0" encoding="utf-8"?>')
       expect(dutXml).toContain('<DUT Name="E_HeimdallErrorCode"')
       expect(dutXml).toContain('TYPE E_HeimdallErrorCode :')

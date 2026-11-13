@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { getPlantSecurityGroups } from './datasetLoader'
-import { addTicketToStore, type MaintenanceTicket } from './ticketsStore'
+import { addTicketToStore, UNASSIGNED_ORGANIZATION, type MaintenanceTicket } from './ticketsStore'
 import { ensureBetterAuthProfile } from './authProfiles'
 
 export interface SecurityGroupMapping {
@@ -186,8 +186,12 @@ export function createSecurityGroupMapping(input: CreateMappingInput): {
     const cleanRef = ticketRef.replace(/[^a-zA-Z0-9_-]/g, '')
     const tktId = `tkt-gov-${Date.now()}`
 
+    // Filed in the mapping's organisation; a global mapping's audit ticket is for platform
+    // administrators only (unassigned), not every organisation.
+    const organizationId = mapping.organizationId || UNASSIGNED_ORGANIZATION
     auditTicket = {
       id: tktId,
+      organizationId,
       ticketNumber: `TKT-GOV-${cleanRef}`,
       stationId: 'IT-SECURITY-GOVERNANCE',
       stationName: 'Active Directory & Entra ID Identity Management',
@@ -224,7 +228,7 @@ export function createSecurityGroupMapping(input: CreateMappingInput): {
     }
 
     try {
-      addTicketToStore(auditTicket)
+      addTicketToStore({ ...auditTicket, organizationId })
     } catch (e) {
       console.warn('[SecurityGroupMappingsStore] Failed to write audit ticket:', e)
     }

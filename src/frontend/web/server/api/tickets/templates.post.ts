@@ -1,7 +1,10 @@
 import { defineEventHandler, readBody, createError } from 'h3'
-import { addTemplateToStore } from '../../utils/ticketTemplatesStore'
+import { ticketTemplateCatalogFor } from '../../utils/ticketTemplatesStore'
+import { organizationKeyFor } from '../../utils/organizationPartitions'
 
 export default defineEventHandler(async (event) => {
+  // The caller's organisation's catalogue, never another tenant's.
+  const catalog = ticketTemplateCatalogFor(await organizationKeyFor(event))
   const body = (await readBody(event).catch(() => null)) || (event as any)._body || (event.node?.req as any)?.body
 
   if (!body || typeof body !== 'object') {
@@ -18,7 +21,7 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const createdTemplate = addTemplateToStore({
+  const createdTemplate = catalog.add({
     id: body.id,
     category: body.category,
     errorGroup: body.errorGroup || 'General',

@@ -50,6 +50,14 @@ Browser clients do not connect directly to internal backend microservice ports. 
 3. Injects `Authorization: Bearer <token>` and `X-Organization-Id: <org_id>` request headers.
 4. Forwards the request to the central backend API and streams the response back to the browser.
 
+### 1.2 Tenancy of the BFF's in-process stores
+
+Nitro keeps some state in process memory (`server/utils/*Store.ts`). Anything that holds tenant data is scoped by the caller's session, never by a request header or body:
+
+- **Tickets** (`server/utils/ticketsStore.ts`, `server/utils/ticketAccess.ts`): the backend is the source of truth for reads. `GET /api/tickets` returns what `GET /api/v1/tickets` returns to the caller (the backend's tenant filter) plus the caller's BFF-only tickets; `GET /api/tickets/{id}` and every write route re-read the ticket from the backend as the caller first, so a cached copy never answers for a caller the backend would refuse (404, the same as a missing ticket). The cache keeps what the backend has no column for (comments, attachments, change history, station names, SLA) and BFF-only tickets (workstation kiosks, infrastructure alerts, automation audit tickets), partitioned by `organizationId`. A `TicketScope` mirrors `TenantScopeMiddleware`: platform administrators (SystemAdministration) see every partition, other callers their organisation plus global tickets (`organizationId` null), callers without an organisation only global ones. BFF tickets whose organisation is unknown are filed as `UNASSIGNED_ORGANIZATION` (platform administrators and that station's kiosk only), so an unknown organisation fails closed. Only while the backend is unreachable does the list answer from the caller's partitions alone (`backendAvailable: false`); a backend 401 / 403 is passed on, not answered from the cache. `PATCH` bodies cannot set `id`, `organizationId` or the comment / attachment / history collections.
+- **Parts inventory, skills, ticket templates** (`partsInventoryStore.ts`, `componentsAndDelegationsStore.ts`, `ticketTemplatesStore.ts`): one instance per organisation (`server/utils/organizationPartitions.ts`; routes call `xFor(await organizationKeyFor(event))`), created on first use from the same seed. Callers without an organisation share one partition.
+- **Install-wide, not tenant data**: MFA policy, automation API keys and security-group mappings (IT administration; mappings carry their own `organizationId`), the AD mock, the telemetry metric catalogue (EndpointConfigManagement for writes), the seed machines used by the kiosk, the ticket settings (FunctionalSettingsManagement for writes). Per-user stores key by the session user (`copiaUserKeyStore.ts`, MFA enrolment in PostgreSQL).
+
 ---
 
 ## 2. Live Maintenance Ticketing & 5-Status Kanban Architecture

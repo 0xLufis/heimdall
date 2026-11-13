@@ -1,4 +1,4 @@
-import { ticketsStore } from './ticketsStore'
+import { addTicketToStore, type MaintenanceTicket } from './ticketsStore'
 
 /**
  * Infrastructure Alert Auto-Ticketing Engine.
@@ -34,7 +34,7 @@ export interface InfraTicketResult {
   deduplicatedWith?: string
 }
 
-const ALERT_PRIORITY_MAP: Record<InfraAlertType, { priority: string; department: string; slaHours: number }> = {
+const ALERT_PRIORITY_MAP: Record<InfraAlertType, { priority: MaintenanceTicket['priority']; department: string; slaHours: number }> = {
   agent_communication_loss: { priority: 'Critical', department: 'IT', slaHours: 4 },
   controller_unreachable: { priority: 'Critical', department: 'Controls', slaHours: 2 },
   disk_spool_critical: { priority: 'High', department: 'IT', slaHours: 8 },
@@ -57,12 +57,17 @@ const DEDUP_WINDOW_MS = 15 * 60 * 1000
 
 /**
  * Tracks recent alerts to prevent duplicate ticket creation during flapping.
- * Key: `${alertType}:${machineIdentifier}`, Value: { ticketId, timestamp }
+ * Key: `${organizationId}:${alertType}:${machineIdentifier}` (per organisation, so one tenant's
+ * alert neither suppresses nor reveals another's ticket), Value: { ticketId, timestamp }
  */
 const recentAlerts = new Map<string, { ticketId: string; ticketNumber: string; timestamp: number }>()
 
-export function evaluateInfraAlert(alert: InfraAlert): InfraTicketResult {
-  const dedupKey = `${alert.alertType}:${alert.machineIdentifier}`
+/**
+ * Raises (or deduplicates) the ticket for an alert. `organizationId` is the organisation the ticket
+ * is filed in: the reporting caller's (`null` for a global ticket, UNASSIGNED_ORGANIZATION when unknown).
+ */
+export function evaluateInfraAlert(alert: InfraAlert, organizationId: string | null): InfraTicketResult {
+  const dedupKey = `${organizationId ?? ''}:${alert.alertType}:${alert.machineIdentifier}`
   const now = Date.now()
 
   // Check deduplication window
@@ -90,8 +95,9 @@ export function evaluateInfraAlert(alert: InfraAlert): InfraTicketResult {
   const ticketNumber = `TKT-${dateStr}-${randomSuffix}`
   const ticketId = `tkt-${Date.now()}-${randomSuffix}`
 
-  const ticket = {
+  const ticket: MaintenanceTicket & { organizationId: string | null } = {
     id: ticketId,
+    organizationId,
     ticketNumber,
     stationId: alert.machineIdentifier,
     stationName: alert.hostname,
@@ -100,8 +106,10 @@ export function evaluateInfraAlert(alert: InfraAlert): InfraTicketResult {
     status: 'Open' as const,
     priority: classification.priority,
     category: 'Infrastructure',
-    issueType: 'Infrastructure',
-    originatorType: 'InfraAutoTicket',
+    // The ticket enums have no infrastructure members: a system-raised `Other` issue; the
+    // `InfraAutoTicket` tag and the `Infrastructure` category mark the channel.
+    issueType: 'Other',
+    originatorType: 'MachineAutomatic',
     isLineStop: classification.priority === 'Critical',
     responsibleDepartment: classification.department,
     tags: ['InfraAutoTicket', alert.alertType, classification.department],
@@ -124,12 +132,9 @@ export function evaluateInfraAlert(alert: InfraAlert): InfraTicketResult {
     }
   }
 
-  try {
-    const { addTicketToStore } = require('./ticketsStore')
-    addTicketToStore(ticket as any)
-  } catch {
-    // Ticket store may not be initialized in all contexts
-  }
+  // A static import: the former lazy `require` threw in the ESM server bundle and was swallowed, so
+  // no infrastructure ticket ever reached the store.
+  addTicketToStore(ticket)
 
   // Record for deduplication
   recentAlerts.set(dedupKey, { ticketId, ticketNumber, timestamp: now })

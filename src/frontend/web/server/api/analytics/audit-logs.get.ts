@@ -1,6 +1,8 @@
 import { defineEventHandler, getQuery } from 'h3'
-import { getTicketsStore } from '../../utils/ticketsStore'
-import { partsInventoryStore } from '../../utils/partsInventoryStore'
+import { listCachedTickets } from '../../utils/ticketsStore'
+import { ticketScopeFor } from '../../utils/ticketAccess'
+import { partsInventoryStoreFor } from '../../utils/partsInventoryStore'
+import { organizationKeyFor } from '../../utils/organizationPartitions'
 import { requirePolicy } from '../../utils/authz'
 
 /** Inventory audit actions that register new stock rather than change existing stock. */
@@ -22,6 +24,8 @@ export interface UnifiedAuditLogEntry {
 
 export default defineEventHandler(async (event) => {
   await requirePolicy(event, 'SystemAdministration')
+  // The caller's organisation's store, never another tenant's (server/utils/organizationPartitions.ts).
+  const store = partsInventoryStoreFor(await organizationKeyFor(event))
   const query = getQuery(event)
   const entityTypeFilter = (query.entityType as string || 'all').trim()
   const minSeverity = (query.minSeverity as string || '').toLowerCase().trim()
@@ -31,7 +35,7 @@ export default defineEventHandler(async (event) => {
   const entries: UnifiedAuditLogEntry[] = []
 
   // 1. Ingest ticket audit & history records
-  const allTickets = getTicketsStore()
+  const allTickets = listCachedTickets(await ticketScopeFor(event))
   for (const t of allTickets) {
     if (t.isEscalated && t.escalatedAt) {
       entries.push({
@@ -99,7 +103,7 @@ export default defineEventHandler(async (event) => {
 
   // 2. Ingest inventory audit log records
   try {
-    const invLogs = partsInventoryStore.getAuditLog()
+    const invLogs = store.getAuditLog()
     for (const log of invLogs) {
       const delta = log.quantityDelta
       const qty = delta === undefined ? '' : ` (Qty: ${delta > 0 ? `+${delta}` : delta})`

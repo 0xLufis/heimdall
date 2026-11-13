@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { useGlobalSearchModal } from '~/composables/useGlobalSearchModal'
 import { useShortcuts } from '~/composables/useShortcuts'
 import { getFeatureFlags, featureFlags } from '~~/server/utils/featureFlags'
-import { getTicketsStore } from '~~/server/utils/ticketsStore'
+import { listCachedTickets , SYSTEM_TICKET_SCOPE } from '~~/server/utils/ticketsStore'
 import { getAllRules, getAllAbsences, getTeamsOooStatuses } from '~~/server/utils/technicianRulesStore'
 import { getCachedTelemetryDatapoints } from '~~/server/utils/telemetryCacheStore'
 import { ExternalEnterpriseMaintenanceAdapter } from '~/services/maintenance/ExternalEnterpriseMaintenanceAdapter'
@@ -53,7 +53,7 @@ describe('Composables Review and Dev Gating Suite', () => {
       delete process.env.HEIMDALL_ENABLE_DEV
 
       expect(featureFlags.enableDevFeatures).toBe(true)
-      const tickets = getTicketsStore()
+      const tickets = listCachedTickets(SYSTEM_TICKET_SCOPE)
       expect(Array.isArray(tickets)).toBe(true)
     })
 

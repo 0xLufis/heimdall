@@ -1,6 +1,7 @@
 import { createError } from 'h3'
 import { backendBaseUrl } from './backendProxy'
-import { mapBackendTicketToStore, upsertTicketInStore, type MaintenanceTicket } from './ticketsStore'
+import type { MaintenanceTicket } from './ticketsStore'
+import { cacheBackendTicket, type TicketCaller } from './ticketAccess'
 
 /** Outcome of a ticket transition the backend owns (auto-close, retract). */
 export type BackendTransitionResult =
@@ -11,7 +12,8 @@ export type BackendTransitionResult =
   | { kind: 'unreachable' }
 
 /**
- * Runs `POST /api/v1/tickets/{id}/{action}` as the caller and caches the ticket the backend returns.
+ * Runs `POST /api/v1/tickets/{id}/{action}` as the caller and caches the ticket the backend returns
+ * (in the caller's organisation when the backend does not name one).
  * The backend writes the change-history entry and the transition comment itself, so the BFF must
  * not add its own on this path (they would appear twice). Refusals other than 404 (401 / 403 /
  * 400) are passed on unchanged.
@@ -20,13 +22,13 @@ export async function runBackendTicketTransition(
   ticketId: string,
   action: 'auto-close' | 'retract',
   body: Record<string, unknown>,
-  headers: Record<string, string>
+  caller: TicketCaller
 ): Promise<BackendTransitionResult> {
   let raw: any
   try {
     raw = await $fetch(`${backendBaseUrl()}/api/v1/tickets/${encodeURIComponent(ticketId)}/${action}` as string, {
       method: 'POST',
-      headers,
+      headers: caller.headers,
       body
     })
   } catch (err: any) {
@@ -38,5 +40,5 @@ export async function runBackendTicketTransition(
     return { kind: 'unreachable' }
   }
   if (!raw || !(raw.id || raw.Id)) return { kind: 'unreachable' }
-  return { kind: 'applied', ticket: upsertTicketInStore(mapBackendTicketToStore(raw)) }
+  return { kind: 'applied', ticket: cacheBackendTicket(caller, raw) }
 }

@@ -1,6 +1,6 @@
 import { defineEventHandler, readBody, createError } from 'h3'
-import { retractTicketInStore, findTicketById } from '../../../utils/ticketsStore'
-import { backendAuthHeaders } from '../../../utils/backendProxy'
+import { findCachedTicket, retractTicketInStore } from '../../../utils/ticketsStore'
+import { ticketCallerFor } from '../../../utils/ticketAccess'
 import { requireUser } from '../../../utils/authz'
 import { runBackendTicketTransition } from '../../../utils/ticketBackendTransition'
 
@@ -15,19 +15,22 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'Ticket ID is required' })
   }
 
-  const caller = await requireUser(event)
+  const user = await requireUser(event)
   const body = (await readBody(event).catch(() => ({}))) || {}
   // A name typed at the kiosk is kept as "on behalf of"; the backend records the caller as author.
-  const retractedBy = (typeof body.retractedBy === 'string' && body.retractedBy.trim()) || caller.name || caller.email || caller.id
+  const retractedBy = (typeof body.retractedBy === 'string' && body.retractedBy.trim()) || user.name || user.email || user.id
   const reason = body.reason || 'Retracted from terminal kiosk'
 
-  const result = await runBackendTicketTransition(id, 'retract', { retractedBy, reason }, await backendAuthHeaders(event))
+  const caller = await ticketCallerFor(event)
+  const result = await runBackendTicketTransition(id, 'retract', { retractedBy, reason }, caller)
   if (result.kind === 'applied') return { success: true, ticket: result.ticket }
 
-  if (!findTicketById(id)) {
+  // Not in the backend (BFF-only) or backend unreachable: only the caller's own cached tickets.
+  const cached = findCachedTicket(caller.scope, id)
+  if (!cached) {
     throw createError({ statusCode: 404, statusMessage: `Ticket with ID '${id}' not found` })
   }
-  const updated = retractTicketInStore(id, retractedBy, reason)
+  const updated = retractTicketInStore(caller.scope, cached.id, retractedBy, reason)
   if (!updated) {
     throw createError({ statusCode: 404, statusMessage: 'Ticket not found' })
   }

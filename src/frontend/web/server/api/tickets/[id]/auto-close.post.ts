@@ -1,6 +1,6 @@
 import { defineEventHandler, readBody, createError } from 'h3'
-import { autoCloseTicketInStore, findTicketById } from '../../../utils/ticketsStore'
-import { backendAuthHeaders } from '../../../utils/backendProxy'
+import { findCachedTicket, autoCloseTicketInStore } from '../../../utils/ticketsStore'
+import { ticketCallerFor } from '../../../utils/ticketAccess'
 import { runBackendTicketTransition } from '../../../utils/ticketBackendTransition'
 
 /**
@@ -18,18 +18,21 @@ export default defineEventHandler(async (event) => {
   const body = (await readBody(event).catch(() => ({}))) || {}
   const clearedReason = body.clearedReason || body.reason || 'Machine fault condition cleared'
 
+  const caller = await ticketCallerFor(event)
   const result = await runBackendTicketTransition(id, 'auto-close', {
     machineId: body.machineId,
     controllerId: body.controllerId,
     clearedReason,
     resolutionNotes: body.resolutionNotes
-  }, await backendAuthHeaders(event))
+  }, caller)
   if (result.kind === 'applied') return { success: true, ticket: result.ticket }
 
-  if (!findTicketById(id)) {
+  // Not in the backend (BFF-only) or backend unreachable: only the caller's own cached tickets.
+  const cached = findCachedTicket(caller.scope, id)
+  if (!cached) {
     throw createError({ statusCode: 404, statusMessage: `Ticket with ID '${id}' not found` })
   }
-  const updated = autoCloseTicketInStore(id, {
+  const updated = autoCloseTicketInStore(caller.scope, cached.id, {
     machineId: body.machineId,
     controllerId: body.controllerId,
     clearedReason,
