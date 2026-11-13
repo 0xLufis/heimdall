@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Live agent lifecycle in the UI (`AgentLifecycleChanged`): controllers show Online / Stopped / Offline at once; agent crash reports panel in the client details admin tab (`GET /api/diagnostics/crash-reports`).
+- Machine groups: tree of any depth (only three levels rendered), editable group type, member machines and owning organisation, machine types from the fleet, delete confirmation (`ConfirmActionDialog`).
+- Right-click menus for the secondary lists (machine groups, security-group mappings, API keys, alert rules, ticket templates, telemetry recipes, spare-part policies, delegation rules, technicians, clusters).
+- `/dashboard/users?q=` deep link (a `user:` search opens the filtered directory); Machine Alarm card on ticket detail.
 - `agent_crash_reports` (migration `20261113003331_AgentCrashReports`): agent crash telemetry is stored, attributed to its client PC with a Critical `AgentCrash` event, and listed at `GET /api/v1/DiagnosticSnapshot/crash-reports` (EndpointConfigManagement, tenant-filtered).
 - SignalR `AgentLifecycleChanged` (`AgentLifecycleBroadcastDto`) for every ingested agent lifecycle report (organisation + platform admins).
 - Supervised agent restart: after 3 memory checks above `MaxMemoryMb` despite full GCs the supervisor records a planned `service_restart` and exits with code 75; `install-service.ps1` sets `sc failureflag 1`.
@@ -36,6 +40,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Bounded logging**: backend file logs with size / age rotation and a non-blocking spool, runtime verbosity via `/api/v1/admin/logging`; dev logs in `<repo>/.logs` through `tools/logpipe.py`.
 
 ### Security
+- **BFF `/api` is deny-by-default** (`server/middleware/03.apiAuth.ts`): every route needs a session unless listed in `PUBLIC_API_ROUTES` (auth, health / ready, kiosk terminal, API-key automation, dev-gated mocks); about 80 routes had no check of their own. Policies on BFF-only writes (SystemAdministration for the MFA policy and audit log, SkillsManagement, ComponentManagement for BFF inventory writes, EndpointConfigManagement for telemetry metric and Copia controller routes, FunctionalSettingsManagement for ticket settings, ItAdministration for `POST /api/activedirectory/reconcile`, which was anonymous).
+- `requireSelf`: `/api/user/copia-key` and Copia sync act on the session user only (any `userId` could read, set or use another user's Copia key).
+- MFA: 5 wrong codes per account and 20 per client address in 15 min, then 429 with Retry-After; disabling MFA requires a current code. `requirePolicy('ItAdministration')` honours the pseudo-IT-admin delegation (fails closed).
+- The BFF reads the `__Secure-better-auth.session_token` cookie: behind HTTPS every backend call had gone out anonymous. Remaining raw-header forwarding (telemetry config / templates / dispatch, inventory filter / tree, Copia, `/hubs/*`, kiosk ticket push) replaced by `backendAuthHeaders`. SignalR authenticates with the httpOnly cookie instead of reading `document.cookie`.
 - **Agent local API locked down** (`src/agent/App.Agent.Daemon/LocalApi/`): binds `http://127.0.0.1:5998` unless `AGENT_URLS` is set; `GET /api/config` and the diagnostic dump redact `ExtensionApiKey` and every secret-named property; `POST /api/config`, `/api/trigger-report`, `/api/ads/toggle` and `GET /api/diagnostics/dump` require `X-Heimdall-Local-Key` (`HEIMDALL_LOCAL_API_KEY`, else a generated `<state dir>/local-api.key`, 0600 / admin-only ACL). Dashboard, tray, Windows test VM, host tooling and Compose (5998 on host loopback) updated.
 - **Every queued agent command is signed by the backend** (`ICommandSigner`, `HEIMDALL_MASTER_PRIVATE_KEY`): `FILE_CHECK` and the diagnostic-snapshot trigger were unsigned, `UPDATE_CONFIG` / `SET_MASTER_POLICY` stored caller-supplied signatures. Queuing answers 503 without a key outside Development / Test; the `PluginService` DI registration now applies that rule (it never received the environment).
 - **Fail closed outside Development / Test**: the embedded broker refuses every client without `HEIMDALL_AGENT_KEY` (`AgentKeyPolicy`); the Copia webhook answers 503 without `COPIA_WEBHOOK_SECRET` and requires the signature header when a secret is set (a missing header skipped verification); dev features (incl. the agent ADS toggle) stay off in Production even with `HEIMDALL_ENABLE_DEV`; `StartupSecurityPosture` logs missing secrets. `DiagnosticSnapshot/crash-telemetry` and `recipe-changed` require `X-Heimdall-Agent-Key`.
@@ -57,6 +65,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `SignIn.vue` no longer logs the e-mail, password length or sign-in response.
 
 ### Changed
+- Ticket auto-close and retract go to the backend first and cache its ticket (no duplicate history); `retractedBy` defaults to the session user. Agent commands carry no client signature; the signing 503 is explained in the UI.
+- `StationDetailWorkbench` is a modal dialog (`aria-modal`, focus trap, Escape, focus restore) and loads each station once.
+- Nuxt DevTools is opt-in (`HEIMDALL_NUXT_DEVTOOLS=true`). `SIGNALR_HUB_URL` in the prod / staging compose files is the same-origin `/hubs/maintenance` (was an internal hostname the browser cannot reach).
+- Removed the unmounted TagContextSearch stack (and its sample data / indexer) and the dead `machineGroupsStore.ts`.
 - **Operator action**: set `HEIMDALL_MASTER_PRIVATE_KEY`, `HEIMDALL_AGENT_KEY`, `HEIMDALL_ENCRYPTION_KEY` (backend and frontend) and, for Copia, `COPIA_WEBHOOK_SECRET`; apply the EF migration `AgentCrashReports` and Drizzle `0008`; on existing Windows agents run `sc.exe failureflag HeimdallAgent 1`; back up `state/local-api.key` and `state/spool.key` and exclude them from write filters. Old Redis cache entries are orphaned until their TTL (key format changed).
 - Ticket auto-close and retract write the change-history entry and transition comment in the backend (`TicketAuditTrail`), so direct backend calls are recorded; on retract the authenticated caller is the author ("on behalf of" the given name).
 - `useAuthSession` admin and tier flags derive from exact role sets in `app/utils/roles.ts` instead of substring regexes; the plant director's dedication tier is `manager`.
@@ -66,6 +78,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The backend no longer subscribes to `heimdall/devices/+/recipes/request` (no publisher, no handler).
 
 ### Fixed
+- `useAuthSession` never read the Better-Auth session or active organisation (wrong Ref access); the client-details admin tab never showed (`role === 'admin'`); `authClient.admin.setRole` rejected Heimdall roles.
+- The BFF ticket mapper dropped alarm code, controller source and probes and passed `changeHistory` / `telemetrySnapshot` through as strings; list refreshes wiped cached comments.
+- LogPartModal never rendered template spec fields; the audit log read inventory fields that do not exist; the Security Groups Jira snippet ran `{{issue.*}}` as Vue expressions; kiosk tickets sent an originator type the backend does not know; the FILE_CHECK command body was malformed. vue-tsc: 349 → 158 unique errors (`server/` and `nuxt.config.ts` clean).
 - OU approval writes the backend's `ad_ou_governances`, which the AD import checks (it wrote a Nitro-memory map); revoking an OU no longer approves it as `read_write`.
 - Frontend unit tests no longer write to the dev database: `useDb()` is a per-file in-memory PGlite with all Drizzle migrations, and refuses real databases under Vitest unless `TEST_DATABASE_URL` is set.
 - Telemetry ingestion invalidated unscoped inventory keys that never matched the tenant-scoped entries (stale inventory until TTL); write-only per-ticket cache entries removed.

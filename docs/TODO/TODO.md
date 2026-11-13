@@ -66,21 +66,21 @@ Consolidated after the plant-simulation / hardening work on branch `feature/simu
 ### Analytics, inventory, machine groups
 - [ ] Alert rules are evaluated nowhere (rules in browser memory); MTBF needs machine runtime counters.
 - [ ] Inventory backend gaps: atomic stock decrement, usage ledger / history, using serialized parts, lifecycle condition, `PUT` cannot change minimum stock or manufacturer, no timestamps. Templates, spare-part policies and machine import still use the fixture store.
-- [ ] Machine groups UI: only three levels render (sub-lines invisible), machine types list does not match real types, delete without confirmation, no UI for group type / members / owning organisation; `UpdateAsync` ignores `GroupType`; `machineGroupsStore.ts` is dead code.
-- [ ] Tickets: comments and service logs have no read endpoints; the BFF ticket mapper drops `alarmCode`, `controllerSource` and probes.
+- [x] (UI fixed: any depth, type / members / owner, real machine types, delete confirmation, dead store removed) Machine groups UI: only three levels render (sub-lines invisible), machine types list does not match real types, delete without confirmation, no UI for group type / members / owning organisation; `UpdateAsync` ignores `GroupType`; `machineGroupsStore.ts` is dead code.
+- [ ] Tickets: comments and service logs have no read endpoints (the BFF ticket mapper now keeps `alarmCode`, `controllerSource` and probes).
 - [x] Simulator: tickets left open by a restart are auto-closed on start. The demo `tickets.json` stays a seed by design (time tokens resolve relative to now; live tickets come from the simulator).
 
 ### Search
-- [ ] Inventory filter tags still use `/api/v1/inventory/search`; ticket search has no index; `/dashboard/users` has no query parameter; `TagContextSearch` is not mounted.
+- [ ] Inventory filter tags still use `/api/v1/inventory/search` (global search has no filters yet); ticket search has no index. (Done: `/dashboard/users?q=`; unmounted `TagContextSearch` removed.)
 
 ### Frontend and dev tooling
-- [ ] About ten secondary lists have no right-click menu (machine groups, security groups, alert rules, templates, spare-part policies, delegations).
-- [ ] The Vite main process still grows with many HMR rebuilds (toolchain); consider making Nuxt DevTools opt-in.
+- [x] About ten secondary lists have no right-click menu (machine groups, security groups, alert rules, templates, spare-part policies, delegations).
+- [x] Nuxt DevTools is opt-in (`HEIMDALL_NUXT_DEVTOOLS=true`); the Vite main process growth itself is toolchain.
 - [ ] e2e (Playwright) suites were not run in this round.
 - [ ] `docker-compose.prod.yml` runs `postgres:16-alpine` while dev and staging run PostgreSQL 18; pick one (changing an existing production data directory needs a dump/restore or `pg_upgrade`).
 
 ### UI
-- [ ] The station slide-out panel (`StationDetailWorkbench.vue`) is not exposed as a dialog (`role="dialog"`, `aria-modal`, focus trap), and opening it for a new station loads topology, dedications and users twice (separate `open` and `machine` watchers).
+- [x] The station slide-out panel (`StationDetailWorkbench.vue`) is not exposed as a dialog (`role="dialog"`, `aria-modal`, focus trap), and opening it for a new station loads topology, dedications and users twice (separate `open` and `machine` watchers).
 
 ## Dashboard landing
 
