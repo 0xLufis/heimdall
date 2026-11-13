@@ -42,7 +42,7 @@ describe('removed leftovers', () => {
       'server/api/components', 'server/api/delegations', 'server/api/skills/user.get.ts', 'server/api/tickets/templates/export-tcdut.get.ts',
       'server/api/inventory/tags.get.ts', 'server/api/inventory/spare-parts/report.get.ts', 'server/api/pki/validate-endpoint.post.ts',
       'server/api/integrations/copia/commit-runtime.post.ts', 'server/api/integrations/copia/extract-config.post.ts',
-      'server/api/integrations/copia/notify-pending.post.ts', 'server/api/v1/automation/security-groups/sync.post.ts'
+      'server/api/integrations/copia/notify-pending.post.ts'
     ]) expect(existsSync(web(p)), p).toBe(false)
     expect(existsSync(web('server/api/v1/automation/security-groups/docs.get.ts'))).toBe(true)
   })

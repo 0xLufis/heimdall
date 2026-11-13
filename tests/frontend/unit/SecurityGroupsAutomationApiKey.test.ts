@@ -16,6 +16,8 @@ import automationList from '~~/server/api/v1/automation/security-groups/mappings
 import automationUpsert from '~~/server/api/v1/automation/security-groups/mappings.post'
 import automationPatch from '~~/server/api/v1/automation/security-groups/mappings/[id].patch'
 import automationEvaluate from '~~/server/api/v1/automation/security-groups/evaluate.post'
+import automationSync from '~~/server/api/v1/automation/security-groups/sync.post'
+import automationDocs from '~~/server/api/v1/automation/security-groups/docs.get'
 import { toMappingWriteDto, presentedAutomationKey } from '~~/server/utils/securityGroupBackend'
 
 const ORIGINAL_ENV = { ...process.env }
@@ -135,6 +137,21 @@ describe('outside-IT automation routes', () => {
     answer = Object.assign(new Error('forbidden'), { response: { status: 403 } })
     await expect(automationEvaluate(ev({ method: 'POST', headers: key, body: { groupIdentifiers: 'CN=A\nCN=B' } }))).rejects.toMatchObject({ statusCode: 403 })
     expect(calls[2]!.opts.body).toEqual({ groupIdentifiers: ['CN=A', 'CN=B'] })
+  })
+
+  it('forwards the membership sync with only the key and the backend body', async () => {
+    const key = { 'x-api-key': 'hmd_auto_key', cookie: 'better-auth.session_token=sess-token.sig', 'x-organization-id': 'org-attacker' }
+    answer = { success: true, message: 'ok', syncResult: { userId: 'u-1', matchedGroups: ['CN=A'], enrolledOrganizations: [], skipped: [] }, ticketReference: 'RITM1', keyId: 'k-1' }
+    const res: any = await automationSync(ev({ method: 'POST', headers: key, body: { email: 'e@plant.corp', groupIdentifiers: [' CN=A ', 3], ticketId: 'RITM1', extra: 'dropped' } }))
+    expect(res.syncResult.matchedGroups).toEqual(['CN=A'])
+    expect(calls[0]).toMatchObject({ url: 'http://backend.test/api/v1/automation/security-groups/sync', opts: { method: 'POST', headers: { 'X-Api-Key': 'hmd_auto_key' } } })
+    expect(calls[0]!.opts.body).toEqual({ email: 'e@plant.corp', groupIdentifiers: ['CN=A'], ticketId: 'RITM1' })
+    await expect(automationSync(ev({ method: 'POST', headers: key, body: { groupIdentifiers: ['CN=A'] } }))).rejects.toMatchObject({ statusCode: 400 })
+    await expect(automationSync(ev({ method: 'POST', headers: key, body: { userId: 'u', groupIdentifiers: Array.from({ length: 501 }, (_, i) => `g${i}`) } }))).rejects.toMatchObject({ statusCode: 400 })
+    await expect(automationSync(ev({ method: 'POST', body: { userId: 'u', groupIdentifiers: ['g'] } }))).rejects.toMatchObject({ statusCode: 401 })
+    expect(calls).toHaveLength(1)
+    const docs: any = await automationDocs(ev())
+    expect(JSON.stringify(docs)).toContain('/api/v1/automation/security-groups/sync')
   })
 
   it('reports an unreachable backend as 502', async () => {

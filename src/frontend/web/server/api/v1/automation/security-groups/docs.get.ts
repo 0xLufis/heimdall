@@ -61,6 +61,17 @@ export default defineEventHandler(() => {
           ticketId: 'INC-10928',
           userId: 'usr_49182'
         }
+      },
+      {
+        path: '/api/v1/automation/security-groups/sync',
+        method: 'POST',
+        requiredScope: 'security_groups:write',
+        description: 'Membership sync: enroll a user (userId or email) as a member of every organization an enabled mapping assigns to one of the directory groups. Additive (nothing is removed), skips platform-administration mappings, audited with the ticket reference.',
+        samplePayload: {
+          email: 'engineer@plant.corp',
+          groupIdentifiers: ['CN=OT-Controls-Engineers,OU=Groups,DC=factory,DC=corp'],
+          ticketId: 'RITM0012345'
+        }
       }
     ],
     examples: {
