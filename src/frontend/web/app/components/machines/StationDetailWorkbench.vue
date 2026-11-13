@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref, watch, computed } from 'vue'
+import { ref, watch, computed, useId } from 'vue'
+import { useDialogFocusTrap } from '~/composables/useDialogFocusTrap'
 import { useIntervalFn } from '@vueuse/core'
 import {
   X,
@@ -105,20 +106,31 @@ const availableTechnologies = computed(() => {
   return Array.from(set)
 })
 
+/** Station the dedications (and the user / group pickers) were last loaded for; `null` = stale. */
+let dedicationsLoadedFor: string | null = null
+
+/**
+ * Loads the station's dedications. The user and group pickers are station-independent and are
+ * fetched once per opening of the workbench, not on every reload.
+ */
 const loadDedications = async () => {
   const machineId = props.machine?.id || props.machine?.customIdentifier
   if (!machineId) return
+  dedicationsLoadedFor = machineId
   dedicationsLoading.value = true
   dedicationFeedback.value = ''
+  const needPickers = availableUsers.value.length === 0 && availableGroups.value.length === 0
   try {
     const [deds, usersRes, groupsRes] = await Promise.all([
       fetchMachineDedications(machineId).catch(() => null),
-      $fetch<{ success: boolean; users: any[] }>('/api/users').catch(() => ({ success: false, users: [] })),
-      $fetch<any[]>('/api/personnel/groups').catch(() => [])
+      needPickers
+        ? $fetch<{ success: boolean; users: any[] }>('/api/users').catch(() => ({ success: false, users: [] }))
+        : Promise.resolve(null),
+      needPickers ? $fetch<any[]>('/api/personnel/groups').catch(() => []) : Promise.resolve(null)
     ])
     dedicationsData.value = deds
-    availableUsers.value = usersRes?.users || []
-    availableGroups.value = groupsRes || []
+    if (usersRes) availableUsers.value = usersRes.users || []
+    if (groupsRes) availableGroups.value = groupsRes
   } catch (err: any) {
     console.error('Failed to load dedications', err)
   } finally {
@@ -247,17 +259,31 @@ const fetchStationTopology = async (stationId: string) => {
   }
 }
 
+/** Identity of the shown station; loads key on it, not on the (often re-created) machine object. */
+const stationKey = computed(() => props.open ? String(props.machine?.id || props.machine?.customIdentifier || '') : '')
+
+// One loader for "opened" and "switched station": the separate open / machine watchers both fired
+// when the workbench opened on a new station, loading topology, dedications, users and groups twice.
+// Dedications load only when their tab is shown.
 watch(
-  () => props.open,
-  (isOpen) => {
-    if (isOpen) {
+  stationKey,
+  (key, previousKey) => {
+    if (!key) {
+      if (!props.open) {
+        // Closed: the next opening reloads the pickers and dedications.
+        availableUsers.value = []
+        availableGroups.value = []
+        dedicationsLoadedFor = null
+      }
+      return
+    }
+    if (!previousKey) {
       if (props.initialTab) activeTab.value = props.initialTab
       lifecycleFeedback.value = ''
-      if (props.machine) {
-        fetchStationTopology(props.machine.id || props.machine.customIdentifier)
-        loadDedications()
-      }
     }
+    dedicationsLoadedFor = null
+    fetchStationTopology(key)
+    if (activeTab.value === 'dedications') loadDedications()
   },
   { immediate: true }
 )
@@ -270,23 +296,18 @@ watch(
 )
 
 watch(
-  () => props.machine,
-  (newMach) => {
-    if (newMach && props.open) {
-      fetchStationTopology(newMach.id || newMach.customIdentifier)
+  activeTab,
+  (tab) => {
+    if (tab === 'dedications' && stationKey.value && dedicationsLoadedFor !== stationKey.value) {
       loadDedications()
     }
   }
 )
 
-watch(
-  activeTab,
-  (tab) => {
-    if (tab === 'dedications' && props.open && props.machine) {
-      loadDedications()
-    }
-  }
-)
+const panelRef = ref<HTMLElement | null>(null)
+const { onKeydown: onPanelKeydown } = useDialogFocusTrap(panelRef, () => props.open, () => emit('update:open', false))
+// SSR-stable id for aria-labelledby.
+const titleId = `station-workbench-title-${useId() ?? ''}`
 
 const filteredControllers = computed(() => {
   if (!treeData.value?.controllers) return []
@@ -408,7 +429,13 @@ const handleLifecycleSubmit = async () => {
   <!-- Slide-out Drawer Container -->
   <div
     v-if="open"
-    class="fixed inset-y-0 right-0 z-50 w-full sm:w-[560px] md:w-[640px] bg-card border-l border-border shadow-2xl flex flex-col text-card-foreground animate-in slide-in-from-right duration-200"
+    ref="panelRef"
+    role="dialog"
+    aria-modal="true"
+    :aria-labelledby="titleId"
+    tabindex="-1"
+    class="fixed inset-y-0 right-0 z-50 focus:outline-hidden w-full sm:w-[560px] md:w-[640px] bg-card border-l border-border shadow-2xl flex flex-col text-card-foreground animate-in slide-in-from-right duration-200"
+    @keydown="onPanelKeydown"
   >
     <!-- Header -->
     <div class="p-4 border-b border-border bg-muted/20 shrink-0">
@@ -419,7 +446,7 @@ const handleLifecycleSubmit = async () => {
           </div>
           <div>
             <div class="flex items-center gap-2">
-              <h2 class="text-sm font-black uppercase tracking-tight text-foreground">
+              <h2 :id="titleId" class="text-sm font-black uppercase tracking-tight text-foreground">
                 {{ machine?.displayName || machine?.name || 'Station Inspector' }}
               </h2>
               <Badge variant="outline" class="text-[9px] uppercase font-mono text-primary border-primary/40 bg-primary/10">
@@ -437,6 +464,8 @@ const handleLifecycleSubmit = async () => {
           @click="emit('update:open', false)"
           class="p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted/80 transition-colors cursor-pointer"
           title="Close workbench"
+          aria-label="Close workbench"
+          data-autofocus
         >
           <X class="w-4 h-4" />
         </button>
