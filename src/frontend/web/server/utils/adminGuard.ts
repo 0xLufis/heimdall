@@ -1,5 +1,5 @@
 import { APIError, createAuthMiddleware, getSessionFromCtx } from 'better-auth/api'
-import { canManageOrganizations, isKnownRole, normalizeRole, roleRank, roleSatisfies, splitRoles } from '../../app/utils/roles'
+import { canAdministerUser, canGrantRole, canManageOrganizations, isKnownRole, normalizeRole, roleSatisfies, splitRoles } from '../../app/utils/roles'
 
 /**
  * Privilege-escalation guard for Better-Auth's admin endpoints (`/api/auth/admin/*`).
@@ -10,12 +10,15 @@ import { canManageOrganizations, isKnownRole, normalizeRole, roleRank, roleSatis
  * privileged user's session tokens. The rules below close that:
  *
  *   1. Nobody changes their own role.
- *   2. A role can only be granted by a caller of at least that role's rank, and it must be one
- *      single role the backend knows.
- *   3. Any action on another user requires a rank at least as high as that user's.
+ *   2. A role can only be granted below the caller's own rank (`canGrantRole`), and it must be one
+ *      single role the backend knows. Only system / Heimdall administrators grant at their own
+ *      rank, so an engineering administrator cannot grant `it_admin` (a lateral grant).
+ *   3. Any action on another user requires the user to rank below the caller, or at the caller's
+ *      rank for system / Heimdall administrators (`canAdministerUser`).
  *
  * Ranks are defined in `app/utils/roles.ts` (system_admin > platform admins > IT/engineering
- * administration > everyone else).
+ * administration > everyone else). Identity Studio's writes go through the same function
+ * (`studioWriteGuard.ts`).
  */
 
 export interface AdminActionInput {
@@ -32,8 +35,6 @@ export interface AdminActionInput {
 
 /** Returns the reason the action must be refused, or `null` when it is allowed. */
 export function evaluateAdminAction(input: AdminActionInput): string | null {
-  const actorRank = roleRank(input.actorRole)
-
   if (input.requestedRole !== undefined) {
     const requested = splitRoles(input.requestedRole)
     if (requested.length !== 1 || !isKnownRole(requested[0])) {
@@ -42,13 +43,13 @@ export function evaluateAdminAction(input: AdminActionInput): string | null {
     if (input.targetId && input.targetId === input.actorId) {
       return 'You cannot change your own role.'
     }
-    if (roleRank(requested[0]) > actorRank) {
-      return `Your role may not grant the '${requested[0]}' role.`
+    if (!canGrantRole(input.actorRole, requested[0])) {
+      return `Your role may not grant the '${requested[0]}' role: only roles below your own privilege level.`
     }
   }
 
-  if (input.targetId && input.targetId !== input.actorId && roleRank(input.targetRole) > actorRank) {
-    return 'You cannot administer a user with a higher privilege level than your own.'
+  if (input.targetId && input.targetId !== input.actorId && !canAdministerUser(input.actorRole, input.targetRole)) {
+    return 'You can only administer users below your own privilege level.'
   }
 
   return null

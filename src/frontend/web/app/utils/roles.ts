@@ -217,6 +217,43 @@ export function roleRank(role: unknown): number {
   return rank
 }
 
+/**
+ * Roles that may grant roles of their own rank and administer peers of their own rank. Everyone
+ * else grants and administers strictly below their rank, so e.g. an engineering administrator
+ * (rank 1) can no longer make someone an `it_admin` or `engineering_admin` (also rank 1).
+ */
+export const PEER_GRANTING_ROLES = ['system_admin', 'heimdall_admin'] as const satisfies readonly HeimdallRole[]
+
+function mayActAtOwnRank(actorRole: unknown): boolean {
+  return splitRoles(actorRole).some(r => (PEER_GRANTING_ROLES as readonly string[]).includes(r))
+}
+
+/**
+ * The rank rule for granting: a role strictly below the granter's rank, or at the granter's rank for
+ * {@link PEER_GRANTING_ROLES}. Never above. Applies to every role-change path (Better-Auth admin
+ * endpoints, Identity Studio) and drives the UI role pickers.
+ */
+export function canGrantRole(actorRole: unknown, role: unknown): boolean {
+  const actorRank = roleRank(actorRole)
+  const grantedRank = roleRank(role)
+  return grantedRank < actorRank || (grantedRank === actorRank && mayActAtOwnRank(actorRole))
+}
+
+/**
+ * The rank rule for administering another user (role change, suspension, sessions, password): the
+ * target ranks strictly below the actor, or at the actor's rank for {@link PEER_GRANTING_ROLES}.
+ */
+export function canAdministerUser(actorRole: unknown, targetRole: unknown): boolean {
+  const actorRank = roleRank(actorRole)
+  const targetRank = roleRank(targetRole)
+  return targetRank < actorRank || (targetRank === actorRank && mayActAtOwnRank(actorRole))
+}
+
+/** The roles the actor may grant, in catalogue order (for role pickers). */
+export function grantableRoles(actorRole: unknown): HeimdallRole[] {
+  return HEIMDALL_ROLES.filter(role => canGrantRole(actorRole, role))
+}
+
 export function roleLabel(role: unknown): string {
   const r = normalizeRole(role)
   return isKnownRole(r) ? ROLE_LABELS[r] : (r || ROLE_LABELS[DEFAULT_ROLE])

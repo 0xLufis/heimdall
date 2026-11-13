@@ -8,7 +8,8 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { RefreshCcwIcon, UserPlusIcon, SearchIcon, ShieldAlertIcon, FingerprintIcon, Users } from 'lucide-vue-next'
 import { useRbacPermission } from '~/composables/useRbacPermission'
-import { HEIMDALL_ROLES } from '~/utils/roles'
+import { useAuthSession } from '~/composables/useAuthSession'
+import { HEIMDALL_ROLES, grantableRoles } from '~/utils/roles'
 
 definePageMeta({
   layout: 'shadcn-dashboard'
@@ -22,10 +23,13 @@ const roleFilter = ref('all')
 const statusFilter = ref('all')
 
 const { canManageUsers, isSystemAdmin } = useRbacPermission()
+const { userRole } = useAuthSession()
 
-// The roles the backend knows (app/utils/roles.ts). The previous hand-written list offered
-// `team_lead` and `generic`, which no backend policy accepts, and lacked six real roles.
+// The roles the backend knows (app/utils/roles.ts), for the filter. The previous hand-written list
+// offered `team_lead` and `generic`, which no backend policy accepts, and lacked six real roles.
 const availableRoles = [...HEIMDALL_ROLES]
+// The role picker offers only what the rank rule lets this user grant (the server enforces it).
+const assignableRoles = computed(() => grantableRoles(userRole.value))
 
 const filteredUsers = computed(() => {
   let result = users.value
@@ -200,7 +204,7 @@ onMounted(() => {
     <!-- User Table Component -->
     <DashboardUserTable 
       :users="filteredUsers" 
-      :roles="availableRoles" 
+      :roles="assignableRoles" 
       :loading="loading"
       @update-role="handleRoleChange"
       @ban-user="handleBanUser"

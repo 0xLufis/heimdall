@@ -88,6 +88,17 @@ describe('Better-Auth admin endpoints with the Heimdall role map and escalation 
     expect(roleOf('root')).toBe('system_admin')
   })
 
+  it('refuses lateral grants: an engineering administrator cannot grant it_admin or engineering_admin', async () => {
+    for (const role of ['it_admin', 'engineering_admin', 'plant_engineering_manager']) {
+      await expect(setRole('engadmin', 'tech', role), role).rejects.toMatchObject({ status: 'FORBIDDEN' })
+    }
+    expect(roleOf('tech')).toBe('technician')
+    // A Heimdall administrator may grant at their own rank
+    await setRole('platform', 'tech', 'plant_director')
+    expect(roleOf('tech')).toBe('plant_director')
+    await setRole('platform', 'tech', 'technician')
+  })
+
   it('still allows ordinary user administration', async () => {
     await setRole('engadmin', 'tech', 'engineer')
     expect(roleOf('tech')).toBe('engineer')

@@ -298,9 +298,26 @@ describe('evaluateAdminAction: user administrators cannot escalate', () => {
 
   it('refuses acting on a more privileged user (role, password, ban, sessions, impersonation)', () => {
     for (const path of ['/admin/set-user-password', '/admin/ban-user', '/admin/remove-user', '/admin/list-user-sessions', '/admin/revoke-user-sessions', '/admin/revoke-user-session', '/admin/impersonate-user']) {
-      expect(act({ path, targetId: 'root', targetRole: 'system_admin' }), path).toMatch(/higher privilege/)
+      expect(act({ path, targetId: 'root', targetRole: 'system_admin' }), path).toMatch(/below your own privilege/)
     }
-    expect(act({ targetId: 'root', targetRole: 'system_admin', requestedRole: 'technician' })).toMatch(/higher privilege/)
+    expect(act({ targetId: 'root', targetRole: 'system_admin', requestedRole: 'technician' })).toMatch(/below your own privilege/)
+  })
+
+  it('refuses lateral grants and acting on peers, except for system / Heimdall administrators', () => {
+    // engineering_admin (rank 1) granting rank-1 roles: it_admin, engineering_admin, plant_engineering_manager
+    for (const requestedRole of ['it_admin', 'it_site_admin', 'engineering_admin', 'plant_engineering_manager', 'senior_engineering_manager']) {
+      expect(act({ targetId: 'other', targetRole: 'technician', requestedRole }), requestedRole).toMatch(/may not grant/)
+    }
+    expect(act({ path: '/admin/create-user', requestedRole: 'it_admin' })).toMatch(/may not grant/)
+    // ... and administering a peer (e.g. demoting or suspending the IT administrator)
+    expect(act({ targetId: 'it', targetRole: 'it_admin', requestedRole: 'technician' })).toMatch(/below your own privilege/)
+    expect(act({ path: '/admin/ban-user', targetId: 'eng2', targetRole: 'engineering_admin' })).toMatch(/below your own privilege/)
+    // legacy `admin` (rank 2) is not a peer granter
+    expect(act({ actorRole: 'admin', targetId: 'other', targetRole: 'user', requestedRole: 'plant_director' })).toMatch(/may not grant/)
+    expect(act({ actorRole: 'admin', targetId: 'other', targetRole: 'user', requestedRole: 'it_admin' })).toBeNull()
+    // system / Heimdall administrators may act at their own rank
+    expect(act({ actorRole: 'heimdall_admin', targetId: 'other', targetRole: 'user', requestedRole: 'heimdall_admin' })).toBeNull()
+    expect(act({ actorRole: 'system_admin', targetId: 'other', targetRole: 'user', requestedRole: 'system_admin' })).toBeNull()
   })
 
   it('refuses unknown, empty and multiple roles', () => {
@@ -309,9 +326,9 @@ describe('evaluateAdminAction: user administrators cannot escalate', () => {
     }
   })
 
-  it('allows ordinary user administration within the caller’s rank', () => {
+  it('allows ordinary user administration below the caller’s rank', () => {
     expect(act({ targetId: 'other', targetRole: 'technician', requestedRole: 'group_leader' })).toBeNull()
-    expect(act({ targetId: 'other', targetRole: 'user', requestedRole: 'plant_engineering_manager' })).toBeNull()
+    expect(act({ targetId: 'other', targetRole: 'user', requestedRole: 'lead_engineer' })).toBeNull()
     expect(act({ path: '/admin/ban-user', targetId: 'other', targetRole: 'engineer' })).toBeNull()
     expect(act({ actorRole: 'heimdall_admin', targetId: 'other', targetRole: 'admin', requestedRole: 'plant_director' })).toBeNull()
     expect(act({ actorRole: 'system_admin', targetId: 'other', targetRole: 'system_admin', requestedRole: 'system_admin' })).toBeNull()
