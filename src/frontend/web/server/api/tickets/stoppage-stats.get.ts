@@ -1,6 +1,6 @@
 import { defineEventHandler } from 'h3'
 import { computeStoppageStats, listCachedTickets } from '../../utils/ticketsStore'
-import { backendBaseUrl } from '../../utils/backendProxy'
+import { backendBaseUrl } from '../../utils/backendBaseUrl'
 import { ticketCallerFor } from '../../utils/ticketAccess'
 
 export default defineEventHandler(async (event) => {

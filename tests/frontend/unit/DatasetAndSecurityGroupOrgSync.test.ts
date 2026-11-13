@@ -10,7 +10,7 @@ import {
   getPlantActiveDirectoryOUs,
 } from '~~/server/utils/datasetLoader'
 import {
-  slugify,
+  securityGroupOrgSlug,
   evaluateSecurityGroupOrgMapping,
   syncUserSecurityGroupsToOrganizations,
 } from '~~/server/utils/securityGroupOrgSync'
@@ -77,9 +77,9 @@ describe('Enterprise Plant Dataset Loader Suite', () => {
 
 describe('Better-Auth & Entra ID Security Group Org Governance Suite', () => {
   it('converts organization names to URL-safe kebab-case slugs', () => {
-    expect(slugify('Factory Operations')).toBe('factory-operations')
-    expect(slugify('Line 01 – Synthetic Audi E-Tron Module Line')).toBe('line-01-synthetic-audi-e-tron-module-line')
-    expect(slugify('Platform Operations (Synthetic AI Guild)')).toBe('platform-operations-synthetic-ai-guild')
+    expect(securityGroupOrgSlug('Factory Operations')).toBe('factory-operations')
+    expect(securityGroupOrgSlug('Line 01 – Synthetic Audi E-Tron Module Line')).toBe('line-01-synthetic-audi-e-tron-module-line')
+    expect(securityGroupOrgSlug('Platform Operations (Synthetic AI Guild)')).toBe('platform-operations-synthetic-ai-guild')
   })
 
   it('evaluates security group claims and maps to tenant organizations and roles', () => {

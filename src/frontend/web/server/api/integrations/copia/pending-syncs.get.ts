@@ -1,5 +1,6 @@
 import { defineEventHandler } from 'h3'
-import { backendAuthHeaders, backendBaseUrl } from '../../../utils/backendProxy'
+import { backendAuthHeaders } from '../../../utils/backendProxy'
+import { backendBaseUrl } from '../../../utils/backendBaseUrl'
 
 export default defineEventHandler(async (event) => {
   const backendBase = backendBaseUrl()

@@ -1,5 +1,6 @@
 import { defineEventHandler, getQuery } from 'h3'
-import { backendAuthHeaders, backendBaseUrl } from '../../utils/backendProxy'
+import { backendAuthHeaders } from '../../utils/backendProxy'
+import { backendBaseUrl } from '../../utils/backendBaseUrl'
 import { featureFlags } from '../../utils/featureFlags'
 
 // Rich seed datasets for offline/local dev fallback

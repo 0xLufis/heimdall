@@ -7,7 +7,6 @@ import { decryptField, encryptField, keyedDigest } from './fieldEncryption'
 import { generateBase32Secret, matchTotpTimeStep, TOTP_DIGITS, TOTP_STEP_SECONDS } from './totp'
 import { createDrizzleEventsProvider } from './studioEventsProvider'
 
-export { generateBase32Secret, generateTotpCode, verifyTotpCode } from './totp'
 
 /**
  * TOTP enrollments of Heimdall accounts, persisted in `auth.mfa_enrollment` / `auth.mfa_backup_code`

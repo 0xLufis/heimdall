@@ -1,6 +1,7 @@
 import type { H3Event } from 'h3'
 import { createError } from 'h3'
-import { backendAuthHeaders, backendBaseUrl, sanitizeProxyPath } from './backendProxy'
+import { backendAuthHeaders, sanitizeProxyPath } from './backendProxy'
+import { backendBaseUrl } from './backendBaseUrl'
 
 /**
  * Server-side JSON call to the .NET backend on behalf of the current user, for BFF routes

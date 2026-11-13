@@ -1,5 +1,6 @@
 import { defineEventHandler, getRequestURL, proxyRequest } from 'h3'
-import { backendAuthHeaders, backendBaseUrl, sanitizeProxyPath } from '../../utils/backendProxy'
+import { backendAuthHeaders, sanitizeProxyPath } from '../../utils/backendProxy'
+import { backendBaseUrl } from '../../utils/backendBaseUrl'
 
 /**
  * Same-origin SignalR endpoint (`/hubs/*` -> backend `/hubs/*`) for the HTTP legs of a hub

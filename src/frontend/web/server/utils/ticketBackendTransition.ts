@@ -1,5 +1,5 @@
 import { createError } from 'h3'
-import { backendBaseUrl } from './backendProxy'
+import { backendBaseUrl } from './backendBaseUrl'
 import type { MaintenanceTicket } from './ticketsStore'
 import { cacheBackendTicket, type TicketCaller } from './ticketAccess'
 

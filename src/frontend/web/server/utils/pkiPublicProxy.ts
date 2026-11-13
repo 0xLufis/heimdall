@@ -1,6 +1,7 @@
 import type { H3Event } from 'h3'
 import { createError, getMethod, getRequestURL, proxyRequest } from 'h3'
-import { backendBaseUrl, sanitizeProxyPath } from './backendProxy'
+import { sanitizeProxyPath } from './backendProxy'
+import { backendBaseUrl } from './backendBaseUrl'
 
 /**
  * Anonymous revocation endpoints of the Heimdall CA, served on the web app's origin so certificates

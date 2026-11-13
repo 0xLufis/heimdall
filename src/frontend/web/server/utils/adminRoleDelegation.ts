@@ -1,4 +1,4 @@
-import { backendBaseUrl } from './backendProxy'
+import { backendBaseUrl } from './backendBaseUrl'
 import { normalizeEffectiveAdminRoleDelegation, type EffectiveAdminRoleDelegation } from '../../app/utils/adminRoleDelegation'
 
 /** A slow backend must not stall a sign-in or an admin action. */

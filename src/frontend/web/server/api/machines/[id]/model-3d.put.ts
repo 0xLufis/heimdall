@@ -1,6 +1,7 @@
 import { defineEventHandler, readBody, createError, getRouterParam } from 'h3'
 import { requirePolicy } from '../../../utils/authz'
-import { backendBaseUrl, backendAuthHeaders } from '../../../utils/backendProxy'
+import { backendAuthHeaders } from '../../../utils/backendProxy'
+import { backendBaseUrl } from '../../../utils/backendBaseUrl'
 import { validateStationModelUrl } from '../../../../app/utils/stationModelUrl'
 
 /**

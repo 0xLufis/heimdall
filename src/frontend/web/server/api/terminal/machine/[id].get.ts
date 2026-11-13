@@ -5,7 +5,8 @@ import { listCachedTickets, UNASSIGNED_ORGANIZATION } from '../../../utils/ticke
 import { loadTicketsForCaller, ticketCallerFor } from '../../../utils/ticketAccess'
 import { TERMINAL_TICKET_LIMIT, terminalTicketsForStation } from '../../../utils/terminalTickets'
 import { fetchTerminalStation, terminalTicketsFromStation, type TerminalStation } from '../../../utils/terminalBackend'
-import { backendAuthHeaders, backendBaseUrl } from '../../../utils/backendProxy'
+import { backendAuthHeaders } from '../../../utils/backendProxy'
+import { backendBaseUrl } from '../../../utils/backendBaseUrl'
 
 /** A backend-only station (not in the BFF fleet cache) in the shape the kiosk view reads. */
 function machineFromStation(station: TerminalStation): MachineEntity {

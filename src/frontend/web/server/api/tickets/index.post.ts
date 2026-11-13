@@ -1,7 +1,7 @@
 import { defineEventHandler, readBody, createError } from 'h3'
 import { upsertTicketInStore, mapBackendTicketToStore, toBackendTicketPayload, type MaintenanceTicket } from '../../utils/ticketsStore'
 import { ensureBetterAuthProfile } from '../../utils/authProfiles'
-import { backendBaseUrl } from '../../utils/backendProxy'
+import { backendBaseUrl } from '../../utils/backendBaseUrl'
 import { fallbackOrganizationOf, ticketCallerFor } from '../../utils/ticketAccess'
 
 export default defineEventHandler(async (event) => {

@@ -1,6 +1,7 @@
 import type { H3Event } from 'h3'
 import { createError, getHeader, getQuery } from 'h3'
-import { backendBaseUrl, sanitizeProxyPath } from './backendProxy'
+import { sanitizeProxyPath } from './backendProxy'
+import { backendBaseUrl } from './backendBaseUrl'
 
 /**
  * Security-group mappings and outside-IT automation API keys live in the backend

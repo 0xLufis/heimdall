@@ -1,6 +1,6 @@
 import { isIP } from 'node:net'
 import { auth } from './auth'
-import { backendBaseUrl } from './backendProxy'
+import { backendBaseUrl } from './backendBaseUrl'
 import { roleSatisfies } from '../../app/utils/roles'
 
 /**

@@ -1,6 +1,6 @@
 import { defineEventHandler, readBody, createError } from 'h3'
 import { isGuid, reserveTicketInStore } from '../../../utils/ticketsStore'
-import { backendBaseUrl } from '../../../utils/backendProxy'
+import { backendBaseUrl } from '../../../utils/backendBaseUrl'
 import { requireTicketForCaller, ticketCallerFor } from '../../../utils/ticketAccess'
 
 export default defineEventHandler(async (event) => {

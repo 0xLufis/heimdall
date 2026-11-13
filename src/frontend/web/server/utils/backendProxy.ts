@@ -2,6 +2,7 @@ import type { H3Event } from 'h3'
 import { getHeader, getMethod, getRequestURL, proxyRequest, setResponseStatus } from 'h3'
 import { auth } from './auth'
 import { readSessionCookie } from './sessionCookie'
+import { backendBaseUrl } from './backendBaseUrl'
 
 /**
  * Shared BFF → .NET backend reverse proxy.
@@ -20,9 +21,6 @@ import { readSessionCookie } from './sessionCookie'
 const RETRYABLE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
 const SAFE_SEGMENT = /^[A-Za-z0-9._~@:+-]+$/
 
-export function backendBaseUrl(): string {
-  return (process.env.BACKEND_API_URL || 'http://localhost:5099').replace(/\/+$/, '')
-}
 
 /**
  * Returns the normalized relative path, or `null` when the path is unsafe.

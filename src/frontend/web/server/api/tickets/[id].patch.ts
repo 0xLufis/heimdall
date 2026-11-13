@@ -6,7 +6,7 @@ import {
   toBackendTicketPayload
 } from '../../utils/ticketsStore'
 import { escalationHandoverStateNumber } from '../../../app/utils/backendTicketFields'
-import { backendBaseUrl } from '../../utils/backendProxy'
+import { backendBaseUrl } from '../../utils/backendBaseUrl'
 import { requireTicketForCaller, ticketCallerFor } from '../../utils/ticketAccess'
 
 export default defineEventHandler(async (event) => {

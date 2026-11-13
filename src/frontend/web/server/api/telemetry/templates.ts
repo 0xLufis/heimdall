@@ -1,5 +1,6 @@
 import { defineEventHandler, readBody, getMethod, createError } from 'h3'
-import { backendAuthHeaders, backendBaseUrl } from '../../utils/backendProxy'
+import { backendAuthHeaders } from '../../utils/backendProxy'
+import { backendBaseUrl } from '../../utils/backendBaseUrl'
 
 /** Shape of the backend's `GET/PUT /api/v1/SystemSettings/{key}` response. */
 interface SystemSettingResponse {

@@ -10,7 +10,8 @@ import {
 } from '../../utils/ticketsStore'
 import { fallbackOrganizationOf, ticketCallerFor } from '../../utils/ticketAccess'
 import { machinesStore } from '../../utils/machinesStore'
-import { backendBaseUrl, bffServiceKeyHeaders } from '../../utils/backendProxy'
+import { bffServiceKeyHeaders } from '../../utils/backendProxy'
+import { backendBaseUrl } from '../../utils/backendBaseUrl'
 import { workstationTicketRequest, type TerminalTicketFields } from '../../utils/terminalTickets'
 
 /** Backend refusal → same status (400/401/403/404/409); unreachable or 5xx → 502. Never a silent local ticket. */

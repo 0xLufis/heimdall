@@ -1,7 +1,8 @@
 import { defineEventHandler, readBody, createError } from 'h3'
 import { getUserCopiaKey } from '../../../utils/copiaUserKeyStore'
 import { requireSelf } from '../../../utils/authz'
-import { backendAuthHeaders, backendBaseUrl } from '../../../utils/backendProxy'
+import { backendAuthHeaders } from '../../../utils/backendProxy'
+import { backendBaseUrl } from '../../../utils/backendBaseUrl'
 
 /**
  * Pushes a pending sync to Copia as the signed-in user, with that user's own Copia key (Copia ToS:

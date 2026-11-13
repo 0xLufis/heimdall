@@ -1,5 +1,6 @@
 import { createError } from 'h3'
-import { backendBaseUrl, bffServiceKeyHeaders } from './backendProxy'
+import { bffServiceKeyHeaders } from './backendProxy'
+import { backendBaseUrl } from './backendBaseUrl'
 import type { TerminalAuthResult } from './terminalAuth'
 import type { TerminalTicketView } from './terminalTickets'
 

@@ -2,7 +2,8 @@ import type { H3Event } from 'h3'
 import { createError, getHeader } from 'h3'
 import { X509Certificate } from 'node:crypto'
 import { isIP } from 'node:net'
-import { backendBaseUrl, bffServiceKeyHeaders } from './backendProxy'
+import { bffServiceKeyHeaders } from './backendProxy'
+import { backendBaseUrl } from './backendBaseUrl'
 
 /**
  * Kiosk terminal production path: a TLS-terminating reverse proxy verifies the workstation's client

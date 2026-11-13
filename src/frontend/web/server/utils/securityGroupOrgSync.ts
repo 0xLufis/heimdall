@@ -18,7 +18,12 @@ export interface OrgSyncResult {
   activeOrganizationId?: string
 }
 
-export function slugify(name: string): string {
+/**
+ * Slug of a mapped organisation name as security-group sync has always computed it. Deliberately not
+ * `organizationRules.slugify` (which also folds accents and caps the length): sync finds existing
+ * organisations by this slug, so changing it would create duplicates for accented names.
+ */
+export function securityGroupOrgSlug(name: string): string {
   return name
     .toLowerCase()
     .trim()
@@ -86,7 +91,7 @@ export function evaluateSecurityGroupOrgMapping(groupIdentifiers: string[]): {
 
   for (const m of matched) {
     if (m.mappedOrganizationName) {
-      const slug = slugify(m.mappedOrganizationName)
+      const slug = securityGroupOrgSlug(m.mappedOrganizationName)
       const existing = orgMap.get(slug)
       const targetRole = m.mappedOrgRole || (m.mappedRole === 'system_admin' ? 'owner' : m.mappedRole === 'admin' ? 'admin' : 'member')
       

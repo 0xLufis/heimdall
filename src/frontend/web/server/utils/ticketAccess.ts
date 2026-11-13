@@ -1,7 +1,8 @@
 import type { H3Event } from 'h3'
 import { createError } from 'h3'
 import { getAuthenticatedUser } from './authHelper'
-import { backendAuthHeaders, backendBaseUrl, sessionOrganizationId } from './backendProxy'
+import { backendAuthHeaders, sessionOrganizationId } from './backendProxy'
+import { backendBaseUrl } from './backendBaseUrl'
 import { isPlatformAdminRole } from '../../app/utils/roles'
 import {
   UNASSIGNED_ORGANIZATION,

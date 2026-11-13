@@ -1,5 +1,6 @@
 import { defineEventHandler, readBody, getQuery, getMethod } from 'h3'
-import { backendAuthHeaders, backendBaseUrl } from '../../utils/backendProxy'
+import { backendAuthHeaders } from '../../utils/backendProxy'
+import { backendBaseUrl } from '../../utils/backendBaseUrl'
 import { featureFlags } from '../../utils/featureFlags'
 
 // Resilient default seed inventory if backend is offline or starting up
