@@ -56,7 +56,7 @@ Templates act as object-oriented classes from which physical serialized units ar
 * **`instanceSpecificFieldsSchema`**: Schema definitions for fields supplied during individual unit intake (`key`, `label`, `type`, `required`, `defaultValue`, `options`).
 
 ### 2.2 Inventory Part (`InventoryPart`)
-Represents an individual physical unit or bulk stock item. Parts are read from the backend (`BaseInventoryItem`), which has no lifecycle condition, wear, resell price, audit history or timestamps yet: `toInventoryPart` derives `condition` and `operationalState` from `equipmentStatus` and leaves wear and resell values at their defaults.
+Represents an individual physical unit or bulk stock item. Parts are read from the backend (`BaseInventoryItem`): `toInventoryPart` maps its `condition` (Refurbished reads as `used`; rows without one derive it from `equipmentStatus`), `createdAt` / `updatedAt` and derives `operationalState` from `equipmentStatus`; the backend has no wear or resell price, so those stay at the purchase price. Edits send `minStockThreshold` (bulk) and the manufacturer by name.
 * **`trackingType`**:
   * `serialized`: Distinct unit with quantity = 1, unique serial number, individual wear depreciation, and operational state transitions.
   * `bulk`: Batch-counted consumables with continuous stock quantity management.
@@ -82,7 +82,7 @@ Defines the plant spare stocking requirement:
 
 ## 3. Mandatory Cost Center Validation (Strict OR Relation)
 
-When parts are dispatched or provisioned via `usePart` (`POST /api/inventory/parts/:id/use`, checked by `requireCostCenter` in `server/utils/inventoryBackend.ts`; the route lowers the backend stock quantity and rejects serialized parts with 409, which are installed on a station instead):
+When parts are dispatched or provisioned via `usePart` (`POST /api/inventory/parts/:id/use`, checked by `requireCostCenter` in `server/utils/inventoryBackend.ts`; the route calls `POST /api/v1/inventory/{id}/use` with the cost centre, which decrements bulk stock atomically (409 when short) or marks a serialized part Used / installed, and books the movement in the usage ledger):
 * **Validation Rule**:
   $$\text{Valid} \iff (\text{prodLine} \neq \emptyset) \lor (\text{project} \neq \emptyset) \lor (\text{department} \neq \emptyset)$$
 * An **AND relation is explicitly rejected**; technicians are not blocked by requiring all three tags simultaneously. Providing any single valid cost center satisfies accounting accountability.
@@ -108,7 +108,7 @@ The inventory module provides 6 primary workspaces with an interactive Hero KPI 
 3. **Asset Templates** (`AssetTemplatesManager.vue`): Blueprint manager with tree expansion, OOP inheritance, serialized instance counts, and `CreateEditTemplateModal.vue`.
 4. **Spare Parts & Policies** (`SparePartsPolicyManager.vue`): Machine spare coverage reporting, shortage alerts, and ratio/bound tuning.
 5. **Production Machines** (`DashboardInventoryTable.vue`): Machine-linked installed assets and CAD component hierarchy.
-6. **Audit Ledger** (`PartAuditLogDrawer.vue`): Chronological audit log of intakes, usage dispatches, and condition updates. The backend keeps no part ledger yet, so the drawer shows its empty state.
+6. **Audit Ledger** (`PartAuditLogDrawer.vue`): Chronological audit log from the backend usage ledger (consume, restock, adjust, serialize, lifecycle) with cost centre, quantity after and actor; the asset inspector shows the same rows per part.
 
 ---
 
@@ -130,10 +130,11 @@ The parts routes read and write the backend inventory (`/api/v1/inventory`); the
 | `GET` | `/api/inventory/parts` | Filtered warehouse parts with currency conversion & KPIs (backend data) |
 | `POST` | `/api/inventory/parts` | Log new part into stock (creates a backend inventory item) |
 | `POST` | `/api/inventory/parts/bulk-log` | Batch intake from JSON or tabular format (backend) |
-| `POST` | `/api/inventory/parts/:id/use` | Provision part with mandatory OR cost center (lowers the backend stock; serialized parts answer 409) |
-| `PATCH` | `/api/inventory/parts/:id/patch` | Update condition, operational state, or wear: answers 501, the backend does not store these fields yet |
-| `POST` | `/api/inventory/parts/:id/lifecycle`, `.../serialize-on-use` | Lifecycle transitions and serialize-on-use: answer 501, no backend endpoint yet |
-| `GET` | `/api/inventory/parts/audit`, `/api/inventory/parts/:id/audit` | Audit ledger: empty (`available: false`), the backend keeps no part history yet |
+| `POST` | `/api/inventory/parts/:id/use` | Provision part with mandatory OR cost center (`POST /api/v1/inventory/{id}/use`; 409 when the stock is short) |
+| `PATCH` | `/api/inventory/parts/:id/patch` | Condition change through `POST /api/v1/inventory/{id}/lifecycle`; operational state, wear and resell price answer 501 (not stored by the backend) |
+| `POST` | `/api/inventory/parts/:id/lifecycle` | `in_machine` (Used, InMachine, needs `machineId`), `removed_from_machine` (Used, InStorage), `decommissioned` (Obsolete), `donor`, `scrap` (Scrapped) → `POST /api/v1/inventory/{id}/lifecycle` |
+| `POST` | `/api/inventory/parts/:id/serialize-on-use` | Splits one unit off bulk stock into a serialized part (`POST /api/v1/inventory/{id}/serialize` `{ serialNumber, machineId? }`; a station or a justification is required) |
+| `GET` | `/api/inventory/parts/audit`, `/api/inventory/parts/:id/audit` | Usage ledger (`GET /api/v1/inventory/usage?from=&to=&limit=`, `GET /api/v1/inventory/{id}/usage`) as audit records |
 | `GET` | `/api/inventory/templates/tree` | Template hierarchy tree with instantiated units |
 | `POST` | `/api/inventory/templates` | Create a new asset template |
 | `PATCH` | `/api/inventory/templates/:id` | Update template specs and instance schema |

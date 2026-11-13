@@ -10,7 +10,10 @@ import {
   toBackendCreatePayload,
   toBackendUpdatePayload,
   requireCostCenter,
-  stockAfterUse,
+  toPartCondition,
+  toPartAuditRecord,
+  movementCostCenter,
+  LIFECYCLE_TRANSITIONS,
   loadBackendParts,
   loadBackendPart,
   type BackendInventoryItem
@@ -141,12 +144,35 @@ describe('Inventory backend writes', () => {
     expect(toBackendUpdatePayload({ name: 'Camera', quantity: 3 }, false)).toEqual({ displayName: 'Camera' })
   })
 
-  it('requires a cost center and enough stock to use a part', () => {
+  it('requires a cost center to use a part and sends it in the backend movement shape', () => {
     expect(() => requireCostCenter({ technician: 'Ann' })).toThrow(/cost center/i)
     expect(requireCostCenter({ project: 'PRJ-1' })).toEqual({ project: 'PRJ-1' })
-    expect(stockAfterUse(stockItem, 3)).toBe(1)
-    expect(() => stockAfterUse(stockItem, 5)).toThrow(/Insufficient stock/)
-    expect(() => stockAfterUse(stockItem, 0)).toThrow(/positive/)
-    expect(() => stockAfterUse(installedCamera, 1)).toThrow(/Serialized/)
+    expect(movementCostCenter({ project: ' PRJ-1 ', technician: 'Ann' })).toEqual({ prodLine: null, project: 'PRJ-1', department: null, technician: 'Ann', notes: null })
+  })
+
+  it('sends the minimum threshold (bulk only) and the manufacturer by name on edit', () => {
+    expect(toBackendUpdatePayload({ minQuantity: 6, manufacturer: { name: 'Festo' } } as any, true)).toEqual({ minStockThreshold: 6, manufacturer: 'Festo' })
+    expect(toBackendUpdatePayload({ minQuantity: 6, manufacturer: '' } as any, false)).toEqual({ manufacturer: null })
+  })
+
+  it('reads the backend condition and timestamps', () => {
+    const part = toInventoryPart({ ...installedCamera, condition: 'Donor', createdAt: '2026-01-02T00:00:00Z', updatedAt: '2026-11-01T00:00:00Z' })
+    expect(part).toMatchObject({ condition: 'donor', createdAt: '2026-01-02T00:00:00Z', updatedAt: '2026-11-01T00:00:00Z' })
+    expect(toPartCondition('Refurbished')).toBe('used')
+    expect(toPartCondition(null, 'InStorage')).toBe('new')
+    expect(toPartCondition(undefined, 'InMachine')).toBe('used')
+    expect(LIFECYCLE_TRANSITIONS.scrap).toEqual({ condition: 'Scrap', equipmentStatus: 'Scrapped' })
+  })
+
+  it('maps a usage-ledger row to an audit record', () => {
+    const record = toPartAuditRecord({
+      id: 'r-1', inventoryItemId: stockItem.id, kind: 'Consume', quantityDelta: -2, quantityAfter: 2,
+      productionLine: 'Line 1', technician: 'Ann', ticketId: 't-1', notes: 'swap', performedBy: 'tess', performedAt: '2026-11-13T08:00:00Z'
+    }, { customIdentifier: 'STK-ALUM-4040-1M', name: 'Strut' })
+    expect(record).toMatchObject({
+      action: 'use_part', partIdentifier: 'STK-ALUM-4040-1M', partName: 'Strut', quantityDelta: -2, actorName: 'tess',
+      costCenter: { prodLine: 'Line 1', technician: 'Ann' }, newState: { quantity: 2, ticketId: 't-1' }, notes: 'swap'
+    })
+    expect(toPartAuditRecord({ id: 'r', inventoryItemId: 'x', kind: 'Lifecycle', quantityDelta: 0, condition: 'Scrap', performedBy: 'a', performedAt: '' }).action).toBe('condition_update')
   })
 })

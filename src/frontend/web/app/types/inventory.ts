@@ -231,6 +231,9 @@ export type PartAuditAction =
   | 'relocate' 
   | 'scrap' 
   | 'policy_update'
+  /** Backend ledger kinds without a dedicated UI action. */
+  | 'restock'
+  | 'stock_adjust'
 
 /** One row of the backend's per-item inventory audit (`GET /api/v1/Inventory/{id}/audit`). */
 export interface InventoryAuditLog {

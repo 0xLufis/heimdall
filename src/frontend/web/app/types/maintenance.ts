@@ -513,6 +513,7 @@ export interface MaintenanceEvent {
     | 'StationTelemetryReceived'
     | 'StationOscillationReceived'
     | 'AgentLifecycleChanged'
+    | 'AlertRaised'
   ticketId?: string
   ticket?: MaintenanceTicket
   status?: TicketStatus
@@ -525,6 +526,8 @@ export interface MaintenanceEvent {
   summary?: any
   /** AgentLifecycleChanged: the client PC and its lifecycle report. */
   lifecycle?: AgentLifecycleEvent
+  /** AlertRaised: backend `AlertRaisedBroadcastDto` (alertId, ruleId, ruleName, stationId, severity, message, observedValue, threshold, triggeredAt). */
+  alert?: Record<string, unknown>
   timestamp: string
 }
 

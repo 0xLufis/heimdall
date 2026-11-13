@@ -1,6 +1,6 @@
 import type { H3Event } from 'h3'
 import { createError } from 'h3'
-import type { InventoryPart, PartUsageCostCenter } from '../../app/types/inventory'
+import type { InventoryPart, PartAuditAction, PartAuditRecord, PartLifecycleCondition, PartUsageCostCenter } from '../../app/types/inventory'
 import { backendFetch } from './backendFetch'
 
 /**
@@ -9,10 +9,11 @@ import { backendFetch } from './backendFetch'
  * only; nothing is cached or stored here.
  *
  * Backend fields used: id, name (identifier), displayName, itemType, serialNumber,
- * storageLocation, equipmentStatus, isStockItem, stockQuantity, minStockThreshold, costInHUF,
- * technology, manufacturer, supplier, organizationId, machineId / machine, metadata.
- * The backend has no lifecycle condition, wear / resell price, audit history or timestamps;
- * those fields are derived (condition from equipmentStatus) or left empty.
+ * storageLocation, equipmentStatus, condition, isStockItem, stockQuantity, minStockThreshold,
+ * costInHUF, technology, manufacturer, supplier, organizationId, machineId / machine, metadata,
+ * createdAt, updatedAt. Stock movements and lifecycle changes go through the backend's usage ledger
+ * (`POST /api/v1/inventory/{id}/{use,restock,serialize,lifecycle}`, `GET .../usage`). The backend
+ * has no wear / resell price; those fields are left at the purchase price.
  */
 
 export interface BackendInventoryItem {
@@ -23,6 +24,10 @@ export interface BackendInventoryItem {
   serialNumber?: string | null
   storageLocation?: string | null
   equipmentStatus?: string | null
+  /** New, Used, Refurbished, Donor, Obsolete, Scrap. */
+  condition?: string | null
+  createdAt?: string | null
+  updatedAt?: string | null
   isStockItem?: boolean | null
   stockQuantity?: number | null
   minStockThreshold?: number | null
@@ -70,9 +75,8 @@ export function toInventoryPart(raw: BackendInventoryItem, currency = 'EUR'): In
     category: SOFTWARE_TYPES.has(String(raw.itemType || '').toLowerCase()) ? 'Software' : 'Hardware',
     subCategory: text(metadata.partClass) || text(metadata.consumableClass) || text(raw.technology) || text(raw.itemType),
     trackingType: isStock ? 'bulk' : 'serialized',
-    // The backend tracks where a part is, not its wear: a part that has been in a machine is "used".
-    condition: status === 'InStorage' || !status ? 'new' : 'used',
-    operationalState: status === 'UnderRepair' ? 'in_service' : status === 'Defective' || status === 'Broken' ? 'broken' : 'working',
+    condition: toPartCondition(raw.condition, status),
+    operationalState: status === 'UnderRepair' ? 'in_service' : status === 'Decommissioned' || status === 'Scrapped' ? 'broken' : 'working',
     manufacturer: { id: raw.manufacturer?.id, name: text(raw.manufacturer?.name) || 'Unknown' },
     supplier: raw.supplier ? { id: raw.supplier.id, name: text(raw.supplier.name) || 'Unknown' } : undefined,
     owner: { type: 'organization', id: raw.organizationId || '', name: raw.organizationId || 'Plant' },
@@ -90,9 +94,17 @@ export function toInventoryPart(raw: BackendInventoryItem, currency = 'EUR'): In
     linkedMachineName: machineLabel,
     serialNumber: text(raw.serialNumber),
     tags: [text(raw.technology), text(raw.itemType)].filter((t): t is string => !!t),
-    createdAt: raw.purchaseDate || '',
-    updatedAt: ''
+    createdAt: raw.createdAt || raw.purchaseDate || '',
+    updatedAt: raw.updatedAt || ''
   }
+}
+
+/** Backend condition → page condition (Refurbished reads as used); rows without one: from the status. */
+export function toPartCondition(condition: string | null | undefined, equipmentStatus = ''): PartLifecycleCondition {
+  const c = String(condition || '').toLowerCase()
+  if (c === 'new' || c === 'used' || c === 'donor' || c === 'obsolete' || c === 'scrap') return c
+  if (c === 'refurbished') return 'used'
+  return equipmentStatus === 'InStorage' || !equipmentStatus ? 'new' : 'used'
 }
 
 export function summarizeParts(parts: InventoryPart[], currency = 'EUR') {
@@ -188,7 +200,98 @@ export function toBackendUpdatePayload(updates: Partial<InventoryPart> & Record<
   if (updates.serialNumber !== undefined) body.serialNumber = text(updates.serialNumber) || null
   if (updates.subCategory !== undefined) body.technology = text(updates.subCategory) || null
   if (isStock && updates.quantity !== undefined && Number.isFinite(Number(updates.quantity))) body.stockQuantity = Math.max(0, Math.round(Number(updates.quantity)))
+  if (isStock && updates.minQuantity !== undefined && Number.isFinite(Number(updates.minQuantity))) body.minStockThreshold = Math.max(0, Math.round(Number(updates.minQuantity)))
+  if (updates.manufacturer !== undefined) {
+    const m = updates.manufacturer as unknown
+    // A name (created when unknown) or null to clear; the backend resolves it like on intake.
+    body.manufacturer = typeof m === 'string' ? text(m) ?? null : text((m as { name?: string } | null)?.name) ?? null
+  }
   return body
+}
+
+/** Cost centre of a stock movement, in the backend's `InventoryMovementRequestDto` shape. */
+export function movementCostCenter(cc: PartUsageCostCenter) {
+  return {
+    prodLine: text(cc.prodLine) ?? null,
+    project: text(cc.project) ?? null,
+    department: text(cc.department) ?? null,
+    technician: text(cc.technician) ?? null,
+    notes: text(cc.notes) ?? null
+  }
+}
+
+/** The page's lifecycle targets as backend `{ condition, equipmentStatus }` (`POST /inventory/{id}/lifecycle`). */
+export const LIFECYCLE_TRANSITIONS: Record<string, { condition: string; equipmentStatus?: string }> = {
+  in_machine: { condition: 'Used', equipmentStatus: 'InMachine' },
+  removed_from_machine: { condition: 'Used', equipmentStatus: 'InStorage' },
+  decommissioned: { condition: 'Obsolete', equipmentStatus: 'Decommissioned' },
+  donor: { condition: 'Donor' },
+  scrap: { condition: 'Scrap', equipmentStatus: 'Scrapped' }
+}
+
+/** A backend `InventoryMovementResultDto`. */
+export interface BackendMovementResult {
+  item: BackendInventoryItem
+  record: BackendUsageRecord
+  serializedItem?: BackendInventoryItem | null
+}
+
+/** A backend usage-ledger row (`InventoryUsageRecord`). */
+export interface BackendUsageRecord {
+  id: string
+  inventoryItemId: string
+  kind: string
+  quantityDelta: number
+  quantityAfter?: number | null
+  serializedItemId?: string | null
+  condition?: string | null
+  productionLine?: string | null
+  project?: string | null
+  department?: string | null
+  technician?: string | null
+  ticketId?: string | null
+  machineId?: string | null
+  notes?: string | null
+  performedBy: string
+  performedAt: string
+}
+
+const LEDGER_ACTIONS: Record<string, PartAuditAction> = {
+  consume: 'use_part',
+  restock: 'restock',
+  adjust: 'stock_adjust',
+  serialize: 'serialize_on_use',
+  lifecycle: 'condition_update'
+}
+
+/** A ledger row as the audit drawer's record; `part` names it when known. */
+export function toPartAuditRecord(r: BackendUsageRecord, part?: { customIdentifier?: string; name?: string }): PartAuditRecord {
+  const costCenter: PartUsageCostCenter = {}
+  if (r.productionLine) costCenter.prodLine = r.productionLine
+  if (r.project) costCenter.project = r.project
+  if (r.department) costCenter.department = r.department
+  if (r.technician) costCenter.technician = r.technician
+  const hasCostCenter = Object.keys(costCenter).length > 0
+  return {
+    id: r.id,
+    partId: r.inventoryItemId,
+    partIdentifier: part?.customIdentifier || r.inventoryItemId,
+    partName: part?.name || part?.customIdentifier || r.inventoryItemId,
+    action: LEDGER_ACTIONS[String(r.kind || '').toLowerCase()] ?? 'stock_adjust',
+    timestamp: r.performedAt,
+    actorId: r.performedBy,
+    actorName: r.performedBy,
+    quantityDelta: r.quantityDelta,
+    ...(hasCostCenter ? { costCenter } : {}),
+    newState: {
+      ...(r.quantityAfter !== undefined && r.quantityAfter !== null ? { quantity: r.quantityAfter } : {}),
+      ...(r.condition ? { condition: r.condition } : {}),
+      ...(r.machineId ? { machineId: r.machineId } : {}),
+      ...(r.serializedItemId ? { serializedItemId: r.serializedItemId } : {}),
+      ...(r.ticketId ? { ticketId: r.ticketId } : {})
+    },
+    ...(r.notes ? { notes: r.notes } : {})
+  }
 }
 
 /** Using a part needs at least one of production line, project or department. */
@@ -201,18 +304,4 @@ export function requireCostCenter(costCenter: PartUsageCostCenter | undefined | 
     })
   }
   return cc
-}
-
-/** New stock level after taking `quantity` out; rejects serialized parts and over-consumption. */
-export function stockAfterUse(raw: BackendInventoryItem, quantity: number): number {
-  if (!raw.isStockItem) {
-    throw createError({ statusCode: 409, statusMessage: 'Serialized parts are not consumed from stock: install them on the station instead.' })
-  }
-  const amount = Math.round(Number(quantity))
-  if (!Number.isFinite(amount) || amount <= 0) throw createError({ statusCode: 400, statusMessage: 'Quantity must be a positive whole number.' })
-  const available = Number(raw.stockQuantity ?? 0)
-  if (amount > available) {
-    throw createError({ statusCode: 400, statusMessage: `Insufficient stock: ${available} available, ${amount} requested.` })
-  }
-  return available - amount
 }

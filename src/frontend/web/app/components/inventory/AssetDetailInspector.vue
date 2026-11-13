@@ -24,7 +24,8 @@ import {
 import { Button } from '~/components/ui/button'
 import { Badge } from '~/components/ui/badge'
 import { Input } from '~/components/ui/input'
-import type { InventoryPart, InventoryAuditLog } from '~/types/inventory'
+import type { InventoryPart, InventoryAuditLog, PartAuditRecord } from '~/types/inventory'
+import { ledgerRowToAuditLog } from '~/utils/inventoryLedger'
 
 const props = defineProps<{
   part: InventoryPart | null
@@ -150,24 +151,11 @@ const loadAuditLogs = async () => {
   if (!props.part?.id) return
   loadingAudit.value = true
   try {
-    const res = await $fetch<InventoryAuditLog[]>(`/api/proxy/v1/Inventory/${props.part.id}/audit`).catch(() => null)
-    if (Array.isArray(res) && res.length > 0) {
-      localAuditLogs.value = res
-    } else {
-      // Synthesize baseline logs if fresh item
-      localAuditLogs.value = [
-        {
-          id: `aud-${props.part.id}-init`,
-          action: 'intake',
-          performedBy: 'System Automation',
-          previousQuantity: 0,
-          newQuantity: props.part.quantity || 1,
-          details: `Initial part intake at ${props.part.location || 'Central Crib'}`,
-          timestamp: props.part.createdAt || new Date().toISOString()
-        }
-      ]
-    }
-  } catch (err: any) {
+    // The backend usage ledger (GET /api/v1/inventory/{id}/usage via the BFF); no invented history.
+    const res = await $fetch<{ auditLog?: PartAuditRecord[] }>(`/api/inventory/parts/${encodeURIComponent(props.part.id)}/audit`)
+    localAuditLogs.value = (res?.auditLog || []).map(ledgerRowToAuditLog)
+  } catch {
+    localAuditLogs.value = []
     toast.error('Unable to retrieve audit history for this item.')
   } finally {
     loadingAudit.value = false

@@ -146,6 +146,7 @@ The backend sends these `IMaintenanceClient` events to the caller's organization
 * `AgentLifecycleChanged` (`AgentLifecycleBroadcastDto`: client PC, phase `started` / `online` / `stopping` / `connection_lost`, folded state `online` / `stopped` / `offline`, stop reason, previous-run classification): `useControllers` updates the controller in the shared list at once (`app/utils/agentLifecycle.ts`), so a graceful stop shows as "Stopped" and a lost connection as "Offline" without waiting for the heartbeat window; an unknown client PC reloads the list. The stored state is read from `systemMetadata.AgentLifecycle` on load.
 * `PlcMemoryReceived`: A PLC memory block's descriptor changed.
 * `StationTelemetryReceived`, `StationOscillationReceived`: Station KPIs and live dynamics for the plant map, station cards and the 3D twin.
+* `AlertRaised` (`AlertRaisedBroadcastDto`): a backend alert rule fired; `useAlertRules` prepends it to the alert feed. Rules are stored and evaluated by the backend only (`/api/v1/alert-rules`, `/api/v1/alerts`, acknowledge with `POST /api/v1/alerts/{id}/acknowledge`; mapping in `app/utils/alertRules.ts`); the rules page's sandbox only previews which stored metric rules a sample would trip.
 
 The provider also listens for `NewTicketComment` and `CriticalAlertRaised`, but the backend does not send them; there is no comment or critical-alert hub event yet.
 
@@ -325,6 +326,8 @@ Tolerates typing mistakes, character transpositions, and partial prefixes across
 ### 7.3 Tag Queries
 Supports explicit key-value queries:
 `manufacturer:beckhoff type:ipc status:online`
+
+Inventory tags the backend search understands (`manufacturer`/`mfr`, `status`, `type`/`itemType`, `condition`) go to `GET /api/search` as `filters=manufacturer:A|B,status:X` (OR within a key, AND across keys; `serverInventoryFilterParam` in `app/utils/search/searchSources.ts`); with filters and no term only the inventory kind is asked. Tags with other keys (`location`, `team`, `tech`, ...) keep the per-source inventory search.
 
 ---
 

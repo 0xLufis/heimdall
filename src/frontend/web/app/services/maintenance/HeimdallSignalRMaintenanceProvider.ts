@@ -169,6 +169,17 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
         })
       })
 
+      // A backend alert rule fired (AlertRaisedBroadcastDto); useAlertRules prepends it.
+      this.hubConnection.on('AlertRaised', (alert: Record<string, unknown>) => {
+        this.notifyListeners({
+          type: 'AlertRaised',
+          alert,
+          stationName: typeof alert?.stationId === 'string' ? alert.stationId : undefined,
+          message: typeof alert?.message === 'string' ? alert.message : undefined,
+          timestamp: new Date().toISOString()
+        })
+      })
+
       // The backend still broadcasts the raw per-block `PlcMemoryReceived` event, but the UI consumes
       // the station-level events derived from the same block (StationTelemetryReceived /
       // StationOscillationReceived). Without a registered handler SignalR logs a warning for every
