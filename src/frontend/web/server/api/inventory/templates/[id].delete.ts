@@ -5,9 +5,9 @@ import { organizationKeyFor } from '../../../utils/organizationPartitions'
 import { catalogueKey, deleteAssetTemplate } from '../../../utils/partsCatalogueBackend'
 
 /**
- * Deletes an asset template from the backend catalogue (ComponentManagement). Parts instantiated
- * from it are still BFF-side, so the BFF refuses (409) while any exist; the backend refuses (409)
- * while another template extends it.
+ * Deletes an asset template from the backend catalogue (ComponentManagement). The BFF refuses (409)
+ * while legacy BFF parts were instantiated from it; the backend refuses (409) while inventory items
+ * were logged from it (`inventory_items.template_id`) or another template extends it.
  */
 export default defineEventHandler(async (event) => {
   await requirePolicy(event, 'ComponentManagement')

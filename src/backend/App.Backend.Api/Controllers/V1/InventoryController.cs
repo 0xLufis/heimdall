@@ -169,13 +169,28 @@ public class InventoryController : ControllerBase
         return Ok(result);
     }
 
+    /// <summary>
+    /// Creates an inventory item from its JSON (<c>itemType</c> picks the class). <c>templateId</c> links the
+    /// catalogue template the part is logged from: its key or <c>uuid</c>, visible to the caller and shared or
+    /// of the item's organisation (400 otherwise). A tenant caller's item belongs to its organisation.
+    /// </summary>
     [HttpPost]
     [Authorize(Policy = "EndpointConfigManagement")]
-    public async Task<ActionResult<BaseInventoryItem>> CreateItem([FromBody] JsonElement rawItem)
+    public async Task<ActionResult<BaseInventoryItem>> CreateItem([FromBody] JsonElement rawItem,
+        [FromServices] IAssetTemplateNumbering? templates = null, CancellationToken cancellationToken = default)
     {
-        if (!rawItem.TryGetProperty("itemType", out var typeProp))
+        if (rawItem.ValueKind != JsonValueKind.Object || !rawItem.TryGetProperty("itemType", out var typeProp))
         {
             return BadRequest("Missing itemType field.");
+        }
+
+        // templateId names a template by key or uuid; resolved below instead of being bound as a GUID.
+        string? templateRef = null;
+        if (System.Text.Json.Nodes.JsonNode.Parse(rawItem.GetRawText()) is System.Text.Json.Nodes.JsonObject body && body.Remove("templateId", out var templateNode) && templateNode != null)
+        {
+            if (templateNode.GetValueKind() != JsonValueKind.String) return BadRequest("templateId must be a template key or uuid.");
+            templateRef = templateNode.GetValue<string>().Trim();
+            rawItem = JsonSerializer.SerializeToElement(body);
         }
 
         string itemType = typeProp.GetString() ?? "";
@@ -210,6 +225,20 @@ public class InventoryController : ControllerBase
         var condition = InventoryConditions.Normalize(item.Condition);
         if (condition == null) return BadRequest($"condition must be one of {string.Join(", ", InventoryConditions.All)}.");
         item.Condition = condition;
+
+        var scope = App.Backend.Api.Security.TenantScopeMiddleware.RequestScope(HttpContext);
+        if (scope != null && scope != App.Backend.Api.Security.TenantScopeMiddleware.NoOrganizationSentinel) item.OrganizationId = scope;
+        item.TemplateId = null;
+        if (!string.IsNullOrEmpty(templateRef))
+        {
+            var template = templates == null ? null : await templates.FindAsync(templateRef, cancellationToken);
+            if (template == null) return BadRequest($"Asset template '{templateRef}' was not found.");
+            if (template.OrganizationId != null && template.OrganizationId != item.OrganizationId)
+            {
+                return BadRequest($"Asset template '{templateRef}' belongs to another organisation than the item.");
+            }
+            item.TemplateId = template.Id;
+        }
         var created = await _assetRepository.CreateAsync(item);
         
         await _cache.InvalidateNamespaceAsync(CacheKeyFactory.Inventory.Namespace);

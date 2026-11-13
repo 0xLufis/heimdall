@@ -5,6 +5,7 @@ using App.Backend.Api.Dtos;
 using App.Backend.Api.Security;
 using App.Contracts.Errors;
 using App.Contracts.Security;
+using App.Infrastructure.Services;
 using App.Shared.Data;
 using App.Shared.Entities;
 using Microsoft.AspNetCore.Authorization;
@@ -24,8 +25,13 @@ using Microsoft.EntityFrameworkCore;
 public partial class PartsCatalogueController : ControllerBase
 {
     private readonly AppDbContext _db;
+    private readonly IAssetTemplateNumbering _numbering;
 
-    public PartsCatalogueController(AppDbContext db) => _db = db;
+    public PartsCatalogueController(AppDbContext db, IAssetTemplateNumbering? numbering = null)
+    {
+        _db = db;
+        _numbering = numbering ?? new AssetTemplateNumbering(db);
+    }
 
     private string? Scope => TenantScopeMiddleware.RequestScope(HttpContext);
 
@@ -117,7 +123,7 @@ public partial class PartsCatalogueController : ControllerBase
 
     // ------------------------------------------------------------------ asset templates
 
-    /// <summary>Asset templates by name (without instances: parts are not in the backend yet).</summary>
+    /// <summary>Asset templates by name (without instances: inventory items carry the template link as <c>templateId</c> = <c>uuid</c>).</summary>
     [HttpGet("asset-templates")]
     public async Task<ActionResult<List<InventoryAssetTemplateDto>>> ListAssetTemplates(CancellationToken ct) =>
         (await _db.InventoryAssetTemplates.AsNoTracking().OrderBy(t => t.Name).ToListAsync(ct)).Select(InventoryAssetTemplateDto.From).ToList();
@@ -201,6 +207,11 @@ public partial class PartsCatalogueController : ControllerBase
         if (children.Count > 0)
             return Conflict(new ApiError(ErrorCode.InvalidInput, $"Template '{template.Name}' is extended by {children.Count} template(s)" +
                 (Scope == null || organizationId != null ? $": {string.Join(", ", children)}." : ".")));
+        // Inventory items logged from it keep the link (inventory_items.template_id, restricted foreign key);
+        // counted across organizations, since tenants' items may come from a shared template.
+        var instances = await _db.InventoryItems.IgnoreQueryFilters().CountAsync(i => i.TemplateId == template.Id, ct);
+        if (instances > 0)
+            return Conflict(new ApiError(ErrorCode.InvalidInput, $"Template '{template.Name}' has {instances} inventory item(s) logged from it."));
         _db.InventoryAssetTemplates.Remove(template);
         await _db.SaveChangesAsync(ct);
         return NoContent();
@@ -211,40 +222,22 @@ public partial class PartsCatalogueController : ControllerBase
     /// <c>sequentialCounter</c>, so concurrent callers (log part, serialize on use, other backend instances)
     /// never get the same number. Returns the formatted identifier and the reserved number. A reserved
     /// number that ends up unused leaves a gap. Tenants may number instances of shared templates; the
-    /// counter of a shared template is shared by every organization using it.
+    /// counter of a shared template is shared by every organization using it. Serialize also reserves
+    /// through <see cref="IAssetTemplateNumbering"/> for units of a bulk item linked to a template.
     /// </summary>
+    /// <remarks><paramref name="id"/> is the catalogue key or the template's <c>uuid</c>.</remarks>
     [HttpPost("asset-templates/{id}/next-identifier")]
     [Authorize(Policy = AuthorizationPolicies.ComponentManagement)]
     public async Task<ActionResult<AssetTemplateNextIdentifierDto>> NextAssetIdentifier(string id, CancellationToken ct)
     {
         if (Scope == TenantScopeMiddleware.NoOrganizationSentinel) return NoOrganization();
-        var template = await FindAsync(_db.InventoryAssetTemplates.AsNoTracking(), id, ct);
+        var template = await _numbering.FindAsync(id, ct);
         if (template == null) return NotFound();
 
-        int counter;
-        if (_db.Database.IsRelational())
-        {
-            var entity = _db.Model.FindEntityType(typeof(InventoryAssetTemplate))!;
-            var table = Microsoft.EntityFrameworkCore.Metadata.StoreObjectIdentifier.Table(entity.GetTableName()!, entity.GetSchema());
-            string Column(string property) => entity.FindProperty(property)!.GetColumnName(table)!;
-            var qualified = table.Schema == null ? $"\"{table.Name}\"" : $"\"{table.Schema}\".\"{table.Name}\"";
-            var counterColumn = Column(nameof(InventoryAssetTemplate.SequentialCounter));
-            var sql = $"UPDATE {qualified} SET \"{counterColumn}\" = \"{counterColumn}\" + 1, \"{Column(nameof(InventoryAssetTemplate.UpdatedAt))}\" = {{1}} " +
-                      $"WHERE \"{Column(nameof(InventoryAssetTemplate.Id))}\" = {{0}} RETURNING \"{counterColumn}\" AS \"Value\"";
-            var rows = await _db.Database.SqlQueryRaw<int>(sql, template.Id, DateTimeOffset.UtcNow).ToListAsync(ct);
-            if (rows.Count == 0) return NotFound();
-            counter = rows[0];
-        }
-        else
-        {
-            // In-memory provider (tests): no concurrent writers across contexts to guard against.
-            var tracked = await _db.InventoryAssetTemplates.SingleAsync(t => t.Id == template.Id, ct);
-            counter = ++tracked.SequentialCounter;
-            tracked.UpdatedAt = DateTimeOffset.UtcNow;
-            await _db.SaveChangesAsync(ct);
-        }
-
-        return new AssetTemplateNextIdentifierDto { Identifier = AssetTemplateNextIdentifierDto.Format(template.IdentifierPattern, counter), Counter = counter };
+        var reserved = await _numbering.ReserveAsync(template.Id, ct);
+        if (reserved == null) return NotFound();
+        await _db.SaveChangesAsync(ct); // providers without SQL: the tracked increment
+        return new AssetTemplateNextIdentifierDto { Identifier = reserved.Identifier, Counter = reserved.Counter };
     }
 
     // ------------------------------------------------------------------ spare-part policies

@@ -9,6 +9,8 @@ vi.mock('../../../src/frontend/web/server/utils/backendFetch', () => ({ backendF
 vi.mock('../../../src/frontend/web/server/utils/authz', () => ({ requirePolicy: vi.fn(async () => ({ id: 'u', role: 'engineering_admin' })) }))
 
 import { createBackendPart, intakeIdentifier } from '../../../src/frontend/web/server/utils/inventoryIntake'
+import { toInventoryPart } from '../../../src/frontend/web/server/utils/inventoryBackend'
+import { templateInstances } from '../../../src/frontend/web/server/utils/partsCatalogueBackend'
 import serializeHandler from '../../../src/frontend/web/server/api/inventory/parts/[id]/serialize-on-use.post'
 import LogPartModal from '../../../src/frontend/web/app/components/inventory/LogPartModal.vue'
 import type { AssetTemplateDefinition } from '../../../src/frontend/web/app/types/inventory'
@@ -53,25 +55,40 @@ describe('log part from a template', () => {
 })
 
 describe('serialize on use', () => {
-  it('names the split-off unit in the serialize call itself: the template\'s next identifier, no follow-up rename', async () => {
+  it('names the unit in the serialize call; the template number is the backend\'s (no templateId, no reservation, no rename)', async () => {
     const res: any = await serializeHandler(ev({ serialNumber: 'SN-1', machineId: MACHINE, templateId: 'tmpl-ipc-controller', name: 'Spare IPC' }))
-    expect(paths()).toEqual([
-      'POST parts-catalogue/asset-templates/tmpl-ipc-controller/next-identifier',
-      `POST inventory/${ID}/serialize`
-    ])
-    expect(backendFetch.mock.calls[1]![2].body).toMatchObject({ serialNumber: 'SN-1', name: 'IPC-0105', displayName: 'Spare IPC' })
+    expect(paths()).toEqual([`POST inventory/${ID}/serialize`])
+    const body = backendFetch.mock.calls[0]![2].body
+    expect(body).toMatchObject({ serialNumber: 'SN-1', name: null, displayName: 'Spare IPC' })
+    expect(body).not.toHaveProperty('templateId')
     expect(res.serializedPart).toMatchObject({ id: NEW_UNIT })
   })
 
-  it('passes a typed identifier through and reserves nothing; without either the unit keeps the bulk name', async () => {
-    await serializeHandler(ev({ serialNumber: 'SN-1', machineId: MACHINE, customIdentifier: ' IPC-9000 ', templateId: 'tmpl-ipc-controller' }))
+  it('passes a typed identifier through as the unit name', async () => {
+    await serializeHandler(ev({ serialNumber: 'SN-1', machineId: MACHINE, customIdentifier: ' IPC-9000 ' }))
     expect(paths()).toEqual([`POST inventory/${ID}/serialize`])
     expect(backendFetch.mock.calls[0]![2].body).toMatchObject({ name: 'IPC-9000', displayName: null })
+  })
+})
 
-    backendFetch.mockClear()
-    await serializeHandler(ev({ serialNumber: 'SN-1', machineId: MACHINE }))
-    expect(paths()).toEqual([`POST inventory/${ID}/serialize`])
-    expect(backendFetch.mock.calls[0]![2].body.name).toBeNull()
+describe('the template link of backend parts', () => {
+  const UUID = '40404040-4040-4040-8040-404040404040'
+
+  it('is sent on create (catalogue key) and read back as templateUuid', async () => {
+    await createBackendPart(event, { templateId: 'tmpl-ipc-controller', name: 'Beckhoff CX5140' }, refs)
+    expect(backendFetch.mock.calls[1]![2].body.templateId).toBe('tmpl-ipc-controller')
+    expect(toInventoryPart({ id: 'p-2', name: 'IPC-0001', templateId: UUID }).templateUuid).toBe(UUID)
+    expect(toInventoryPart({ id: 'p-3', name: 'X' })).not.toHaveProperty('templateUuid')
+  })
+
+  it('makes backend parts template instances (with the catalogue key), before the BFF\'s own', () => {
+    const template = { id: 'tmpl-ipc-controller', uuid: UUID } as AssetTemplateDefinition
+    const linked = toInventoryPart({ id: 'p-2', name: 'IPC-0001', templateId: UUID })
+    const other = toInventoryPart({ id: 'p-3', name: 'X', templateId: '50505050-5050-4050-8050-505050505050' })
+    const legacy = { id: 'bff-1', customIdentifier: 'IPC-1001', templateId: 'tmpl-ipc-controller' } as any
+    const instances = templateInstances(template, [linked, other], [legacy])
+    expect(instances.map(p => [p.id, p.templateId])).toEqual([['p-2', 'tmpl-ipc-controller'], ['bff-1', 'tmpl-ipc-controller']])
+    expect(templateInstances({ id: 'no-uuid' } as AssetTemplateDefinition, [linked], [])).toEqual([])
   })
 })
 

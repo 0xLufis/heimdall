@@ -803,6 +803,10 @@ namespace App.Shared.Migrations
                         .HasColumnType("character varying(100)")
                         .HasColumnName("technology");
 
+                    b.Property<Guid?>("TemplateId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("template_id");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
@@ -828,6 +832,9 @@ namespace App.Shared.Migrations
 
                     b.HasIndex("SupplierId")
                         .HasDatabaseName("ix_inventory_items_supplier_id");
+
+                    b.HasIndex("TemplateId")
+                        .HasDatabaseName("ix_inventory_items_template_id");
 
                     b.HasIndex("OrganizationId", "ExternalId")
                         .HasDatabaseName("ix_inventory_items_organization_id_external_id");
@@ -4770,6 +4777,12 @@ namespace App.Shared.Migrations
                         .HasForeignKey("SupplierId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_inventory_items_suppliers_supplier_id");
+
+                    b.HasOne("App.Shared.Entities.InventoryAssetTemplate", null)
+                        .WithMany()
+                        .HasForeignKey("TemplateId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_inventory_items_inventory_asset_templates_template_id");
 
                     b.Navigation("ClientPc");
 

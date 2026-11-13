@@ -11,7 +11,7 @@ import { backendFetch } from './backendFetch'
  * Backend fields used: id, name (identifier), displayName, itemType, serialNumber,
  * storageLocation, equipmentStatus, condition, isStockItem, stockQuantity, minStockThreshold,
  * costInHUF, technology, manufacturer, supplier, organizationId, machineId / machine, metadata,
- * createdAt, updatedAt. Stock movements and lifecycle changes go through the backend's usage ledger
+ * templateId (the catalogue template's uuid, as `templateUuid`), createdAt, updatedAt. Stock movements and lifecycle changes go through the backend's usage ledger
  * (`POST /api/v1/inventory/{id}/{use,restock,serialize,lifecycle}`, `GET .../usage`). The backend
  * has no wear / resell price; those fields are left at the purchase price.
  */
@@ -40,6 +40,8 @@ export interface BackendInventoryItem {
   machineId?: string | null
   machine?: { id?: string; name?: string; customIdentifier?: string | null; groupId?: string | null } | null
   metadata?: Record<string, unknown> | null
+  /** Uuid of the catalogue template the item was logged from (`inventory_items.template_id`). */
+  templateId?: string | null
 }
 
 /** Same rates the page uses for display (EUR base). */
@@ -70,6 +72,7 @@ export function toInventoryPart(raw: BackendInventoryItem, currency = 'EUR'): In
   return {
     id: raw.id,
     customIdentifier: text(raw.name) || raw.id,
+    ...(raw.templateId ? { templateUuid: raw.templateId } : {}),
     name: text(raw.displayName) || text(raw.name) || raw.id,
     displayName: text(raw.displayName),
     category: SOFTWARE_TYPES.has(String(raw.itemType || '').toLowerCase()) ? 'Software' : 'Hardware',
@@ -187,6 +190,8 @@ export function toBackendCreatePayload(part: Partial<InventoryPart> & Record<str
     costInHUF: Number.isFinite(priceEur) && priceEur > 0 ? Math.round(priceEur * HUF_PER_EUR) : null,
     manufacturerId: refs.manufacturerId,
     supplierId: refs.supplierId,
+    // The catalogue template (key) the part is logged from; the backend stores the link (template_id).
+    templateId: text(part.templateId),
     equipmentStatus: 'InStorage'
   }
 }

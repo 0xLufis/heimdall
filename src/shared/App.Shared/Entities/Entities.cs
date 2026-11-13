@@ -122,6 +122,13 @@ public abstract partial class BaseInventoryItem
     [MaxLength(200)]
     public string? ExternalId { get; set; }
 
+    /// <summary>
+    /// The catalogue template the item was logged from (<see cref="InventoryAssetTemplate.Id"/>, restricted
+    /// foreign key): a shared template or one of the item's organisation. A unit serialized off a bulk item
+    /// inherits it and is numbered from it. Null for items not logged from a template.
+    /// </summary>
+    public Guid? TemplateId { get; set; }
+
     /// <summary>When the item was registered (set by the backend).</summary>
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 

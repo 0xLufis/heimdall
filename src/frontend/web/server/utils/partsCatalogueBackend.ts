@@ -9,8 +9,9 @@ import type { AssetTemplateDefinition, InventoryPart, MachineSparePartItem, Spar
  * backend (`/api/v1/parts-catalogue`, organisation-scoped: own plus shared entries; writes
  * ComponentManagement). Entries keep the former BFF string ids as catalogue keys. Calls run as the
  * caller (`backendFetch`). Parts are still partly BFF-side, so the BFF adds what needs them: template
- * `instances`, the parts check before a template is deleted, and spare coverage for parts the
- * backend does not know as inventory items.
+ * `instances` (backend parts linked by `templateUuid` plus BFF parts by key), the BFF parts check before a
+ * template is deleted (the backend refuses templates with items itself), and spare coverage for parts
+ * the backend does not know as inventory items.
  */
 
 const BASE = 'parts-catalogue'
@@ -27,7 +28,7 @@ export function catalogueKey(id: unknown): string {
 
 /** Writable body of a template (no instances, timestamps or organisation): the backend binds the template itself. */
 export function assetTemplateBody(t: Partial<AssetTemplateDefinition> & Record<string, unknown>): Record<string, unknown> {
-  const { instances: _instances, createdAt: _c, updatedAt: _u, organizationId: _o, ...rest } = t as Record<string, unknown>
+  const { instances: _instances, uuid: _uuid, createdAt: _c, updatedAt: _u, organizationId: _o, ...rest } = t as Record<string, unknown>
   return rest
 }
 
@@ -70,9 +71,18 @@ export const deleteAssetTemplate = (event: H3Event, id: string) =>
 export const reserveAssetIdentifier = (event: H3Event, templateId: string) =>
   backendFetch<{ identifier: string; counter: number }>(event, `${BASE}/asset-templates/${encodeURIComponent(templateId)}/next-identifier`, { method: 'POST' })
 
-/** Templates with the BFF parts instantiated from each (`instances`). */
-export function withInstances(templates: AssetTemplateDefinition[], partsOf: (templateId: string) => InventoryPart[]): AssetTemplateDefinition[] {
-  return templates.map(t => ({ ...t, instances: partsOf(t.id) }))
+/** Templates with the parts instantiated from each (`instances`). */
+export function withInstances(templates: AssetTemplateDefinition[], partsOf: (template: AssetTemplateDefinition) => InventoryPart[]): AssetTemplateDefinition[] {
+  return templates.map(t => ({ ...t, instances: partsOf(t) }))
+}
+
+/**
+ * Parts of `template`: backend parts linked to its `uuid` (given the catalogue key as `templateId`)
+ * followed by the BFF's legacy parts with its key.
+ */
+export function templateInstances(template: AssetTemplateDefinition, backendParts: InventoryPart[], bffParts: InventoryPart[]): InventoryPart[] {
+  const linked = template.uuid ? backendParts.filter(p => p.templateUuid === template.uuid).map(p => ({ ...p, templateId: template.id })) : []
+  return [...linked, ...bffParts]
 }
 
 // --- spare-part policies -----------------------------------------------------------------------

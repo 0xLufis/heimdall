@@ -97,11 +97,13 @@ public sealed class InventoryStockService : IInventoryStockService
 
     private readonly AppDbContext _context;
     private readonly TimeProvider _clock;
+    private readonly IAssetTemplateNumbering _numbering;
 
-    public InventoryStockService(AppDbContext context, TimeProvider? clock = null)
+    public InventoryStockService(AppDbContext context, TimeProvider? clock = null, IAssetTemplateNumbering? numbering = null)
     {
         _context = context;
         _clock = clock ?? TimeProvider.System;
+        _numbering = numbering ?? new AssetTemplateNumbering(context);
     }
 
     public async Task<StockOperationResult> ConsumeAsync(Guid itemId, int quantity, InventoryUsageContext context, CancellationToken cancellationToken = default)
@@ -176,7 +178,12 @@ public sealed class InventoryStockService : IInventoryStockService
         if (name != null) unit.Name = name;
         if (displayName != null) unit.DisplayName = displayName;
         _context.InventoryItems.Add(unit);
-        return await MoveBulkAsync(bulk, -1, InventoryMovementKinds.Serialize, context, unit, cancellationToken);
+        // A unit of a template-linked bulk item without its own name gets the template's next identifier,
+        // reserved inside the split's transaction once the stock is taken (no gap when the stock is short).
+        Func<CancellationToken, Task>? numberUnit = name == null && unit.TemplateId is { } templateId
+            ? async ct => { if (await _numbering.ReserveAsync(templateId, ct) is { } reserved) unit.Name = reserved.Identifier; }
+            : null;
+        return await MoveBulkAsync(bulk, -1, InventoryMovementKinds.Serialize, context, unit, cancellationToken, numberUnit);
     }
 
     public async Task<StockOperationResult> ChangeLifecycleAsync(Guid itemId, string condition, string? equipmentStatus, InventoryUsageContext context, CancellationToken cancellationToken = default)
@@ -226,7 +233,7 @@ public sealed class InventoryStockService : IInventoryStockService
     /// serialized unit, when given) in one transaction. A take that would go below zero changes nothing.
     /// </summary>
     private async Task<StockOperationResult> MoveBulkAsync(BaseInventoryItem item, int delta, string kind, InventoryUsageContext context,
-        BaseInventoryItem? serializedUnit, CancellationToken cancellationToken)
+        BaseInventoryItem? serializedUnit, CancellationToken cancellationToken, Func<CancellationToken, Task>? beforeSave = null)
     {
         var now = _clock.GetUtcNow();
         int? after;
@@ -247,6 +254,7 @@ public sealed class InventoryStockService : IInventoryStockService
             entry.Property(i => i.UpdatedAt).CurrentValue = now;
             entry.Property(i => i.UpdatedAt).OriginalValue = now;
 
+            if (beforeSave != null) await beforeSave(cancellationToken);
             var record = Record(item, kind, delta, after, context, now);
             record.SerializedItemId = serializedUnit?.Id;
             _context.InventoryUsageRecords.Add(record);
@@ -268,6 +276,7 @@ public sealed class InventoryStockService : IInventoryStockService
             after = current + delta;
             item.StockQuantity = after;
             item.UpdatedAt = now;
+            if (beforeSave != null) await beforeSave(cancellationToken);
             var record = Record(item, kind, delta, after, context, now);
             record.SerializedItemId = serializedUnit?.Id;
             _context.InventoryUsageRecords.Add(record);
@@ -321,6 +330,7 @@ public sealed class InventoryStockService : IInventoryStockService
         unit.ManufacturerId = bulk.ManufacturerId;
         unit.SupplierId = bulk.SupplierId;
         unit.Technology = bulk.Technology;
+        unit.TemplateId = bulk.TemplateId;
         unit.StorageLocation = bulk.StorageLocation;
         unit.SerialNumber = serialNumber;
         unit.IsStockItem = false;

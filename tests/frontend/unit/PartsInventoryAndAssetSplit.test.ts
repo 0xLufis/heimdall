@@ -273,7 +273,7 @@ describe('Parts Inventory and Asset Split (docs/TODO/inventory.TODO.md)', () => 
   // -------------------------------------------------------------------------
   describe('Revised Asset Templating & Instances', () => {
     it('lists the BFF parts instantiated from each catalogue template', () => {
-      const [tree] = withInstances([seedTemplate('tmpl-ipc-controller')], id => partsInventoryStore.getPartsOfTemplate(id))
+      const [tree] = withInstances([seedTemplate('tmpl-ipc-controller')], t => partsInventoryStore.getPartsOfTemplate(t.id))
       expect(tree!.extendsTemplateId).toBe('tmpl-base-hardware')
       const instanceIdentifiers = tree!.instances!.map(i => i.customIdentifier)
       expect(instanceIdentifiers).toContain('IPC-1001')

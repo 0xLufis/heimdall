@@ -172,7 +172,9 @@ export interface AlternatePartSummary {
 export interface InventoryPart {
   id: string // Object UUID
   customIdentifier: string // Human readable e.g. "ID-00104" or "PRT-OP10-01"
-  templateId?: string // Linked AssetTemplate ID if instantiated from template
+  templateId?: string // Linked AssetTemplate ID (catalogue key) if instantiated from template
+  /** Backend template row id the part was logged from (`inventory_items.template_id`, the template's `uuid`). */
+  templateUuid?: string
   name: string
   displayName?: string
   category: 'Hardware' | 'Software'
@@ -298,6 +300,8 @@ export type AssetTemplateSchemaField = AssetTemplateFieldSchema
 
 export interface AssetTemplateDefinition {
   id: string
+  /** Backend row id (read-only): what parts logged from the template carry as `templateUuid`. */
+  uuid?: string
   name: string
   topLevelCategory: 'Hardware' | 'Software'
   extendsTemplateId?: string // ID of parent template for inheritance

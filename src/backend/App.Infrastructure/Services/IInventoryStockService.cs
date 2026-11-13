@@ -27,7 +27,8 @@ public interface IInventoryStockService
     /// Splits one unit off a bulk item into a new serialized item (copying name, type data,
     /// manufacturer, supplier, technology, organization) with the request's serial number, and its
     /// name / display name when given (written with the unit, not renamed afterwards); the bulk stock
-    /// drops by one atomically.
+    /// drops by one atomically. The unit keeps the bulk item's template link; without a name, a unit of a
+    /// template-linked item is named with the template's next identifier, reserved in the same transaction.
     /// </summary>
     Task<StockOperationResult> SerializeAsync(Guid bulkItemId, SerializedUnitRequest request, InventoryUsageContext context, CancellationToken cancellationToken = default);
 

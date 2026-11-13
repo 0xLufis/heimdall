@@ -439,6 +439,7 @@ Creates a new physical or logical equipment component.
   "equipmentStatus": "InMachine",
   "isStockItem": false,
   "technology": "Welding",
+  "templateId": "tmpl-servo-drive",
   "metadata": {
     "RatedCurrent": "6.0A",
     "SupplyVoltage": "400V AC",
@@ -446,9 +447,10 @@ Creates a new physical or logical equipment component.
   }
 }
 ```
+* `templateId` (optional): the catalogue template the part is logged from, by key or `uuid`; it must be visible to the caller and be shared or of the item's organisation (`400` otherwise). Stored as `inventory_items.template_id` (restricted foreign key to `inventory_asset_templates`, plus a trigger that refuses a link to another organisation's template for every writer) and returned as `templateId` (the template's `uuid`) on every item. A tenant caller's item always belongs to its organisation (`organizationId` in the body is ignored for tenants).
 
 #### Stock movements and usage ledger
-* `POST /api/v1/inventory/{id}/use`, `/restock`, `/serialize`, `/lifecycle` (`ComponentManagement`): atomic stock movements booked in the usage ledger (details and body: `architecture/PARTS_INVENTORY_AND_PROVISIONING_ARCHITECTURE.md` section 4a). `409` when the stock is short.
+* `POST /api/v1/inventory/{id}/use`, `/restock`, `/serialize`, `/lifecycle` (`ComponentManagement`): atomic stock movements booked in the usage ledger (details and body: `architecture/PARTS_INVENTORY_AND_PROVISIONING_ARCHITECTURE.md` section 4a). `409` when the stock is short. `serialize` takes `name` / `displayName` for the new unit (written with it); the unit keeps the bulk item's `templateId`, and without `name` a unit of a template-linked item is named with the template's next identifier, reserved inside the split's transaction (no number is used when the stock is short).
 * `POST /api/v1/inventory/machine-import` (`ComponentManagement`): imports machines and their component parts into the caller's organisation (`OrgId` claim), idempotent by external id (machines per organisation, parts per machine; stored in `inventory_items.external_id`). Body `MachineImportRequestDto` `{ dryRun, source, machines: [{ externalId, machineId?, name, customIdentifier?, machineType?, serialNumber?, plantId?, parts: [{ externalId, name, category: Hardware|Software, manufacturer?, modelNumber?, serialNumber?, version?, location?, quantity, children: [...] }] }] }` (at most 200 machines, 2000 parts per machine, one level of children). `machineId` targets an existing machine of the organisation instead of matching by `externalId` (machines created in Heimdall, e.g. the seeded ones, have none): it adopts `externalId` when it has none (later imports then find it by that id); `name` is optional then (the machine keeps its name); `404` (`MachineNotFound`) when the machine is not in the organisation, `409` (`DuplicateEntity`) when it already has a different external id or another machine has this one; a `machineId` may appear once per request. Parts become `HardwareComponent` / `SoftwareAsset` items installed in the machine (children point to their parent part, `quantity > 1` makes a stock item, `manufacturer` links an existing manufacturer of that name or is kept in the item metadata); each top-level part also gets a component slot (`machine_components`, slot id = its external id). Response `MachineImportResultDto` `{ dryRun, machinesCreated/Updated/Unchanged, partsCreated/Updated/Unchanged, machines: [{ externalId, action: Create|Update|Unchanged, machineId, matchedBy: MachineId|ExternalId|null, externalIdAdopted, name, parts: [{ externalId, parentExternalId, action, partId, category, name }] }] }`; with `dryRun: true` nothing is written and ids of items to be created are `null`. `400` (`InvalidInput`, every problem in `details`) for an invalid request or a part switching between Hardware and Software; nothing is written then. Items missing from a later import are not removed.
 * `GET /api/v1/inventory/{id}/usage?limit=100`, `GET /api/v1/inventory/usage?from=&to=&limit=200`: ledger rows newest first (`InventoryUsageRecord`).
 * Items carry `condition`, `createdAt`, `updatedAt`; `PUT /api/v1/inventory/{id}` also changes `minStockThreshold`, `manufacturer` / `manufacturerId`, `supplierId`, `condition`, `costInHUF`.
@@ -805,15 +807,15 @@ create. A caller without an active organization gets `403` on writes.
   * Asset templates: `GET asset-templates`, `GET asset-templates/{id}`, `POST asset-templates` (id optional, generated
     `tmpl-<name slug>-xxxx`; parent must exist, no cycles), `PATCH asset-templates/{id}` (given fields only,
     `fixedFields` merged key by key, `extendsTemplateId: ""` removes the parent), `DELETE asset-templates/{id}` (409
-    while another template extends it; parts instantiated from it are the caller's to check).
-    `InventoryAssetTemplateDto`: `{ id, name, topLevelCategory (Hardware|Software), extendsTemplateId, identifierPattern,
+    while another template extends it or inventory items were logged from it, counted across organisations).
+    `InventoryAssetTemplateDto`: `{ id, uuid (row id, read-only; items carry it as templateId), name, topLevelCategory (Hardware|Software), extendsTemplateId, identifierPattern,
     sequentialCounter, description, icon, fixedFields {}, instanceSpecificFieldsSchema [], tags[], organizationId,
     createdAt, updatedAt }` (no `instances`).
     `POST asset-templates/{id}/next-identifier` (`ComponentManagement`) reserves the next instance number: one atomic
     `UPDATE ... SET sequential_counter = sequential_counter + 1 ... RETURNING` (no lost updates across requests or
     backend instances) and returns `{ identifier, counter }`, `identifier` being the pattern with `{number}` (4-digit
     zero padded, as the BFF numbered) and `{uuid}` filled in, `counter` the new `sequentialCounter`. An unused number
-    leaves a gap. Works on shared templates too (their counter is shared by every organisation); 404 for an invisible template.
+    leaves a gap. `{id}` is the key or the `uuid`. Works on shared templates too (their counter is shared by every organisation); 404 for an invisible template.
   * Spare-part policies: `GET spare-part-policies?machineId=&partId=`, `GET spare-part-policies/{id}`, `POST`
     (id optional, generated `sp-xxxxxxxx`), `PUT spare-part-policies/{id}` (replaces the fields), `DELETE`.
     `SparePartPolicyDto`: `{ id, machineId, machineName, partId, partName, customIdentifier, unitsPerMachine,

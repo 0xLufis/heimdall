@@ -385,6 +385,11 @@ public class AppDbContext : DbContext
             entity.ToTable("inventory_items");
             // Machine import looks items up by (organisation, external id).
             entity.HasIndex(e => new { e.OrganizationId, e.ExternalId });
+            // Template the item was logged from; a template with items cannot be deleted.
+            entity.HasOne<InventoryAssetTemplate>()
+                  .WithMany()
+                  .HasForeignKey(e => e.TemplateId)
+                  .OnDelete(DeleteBehavior.Restrict);
             
             if (!isInMemory)
             {

@@ -98,11 +98,6 @@ public sealed class InventorySupplierDto
     }
 }
 
-/// <summary>
-/// An asset template (<c>api/v1/parts-catalogue/asset-templates</c>), field-compatible with the BFF's
-/// <c>AssetTemplateDefinition</c> without <c>instances</c> (parts still live in the BFF):
-/// <see cref="Id"/> is the catalogue key, <see cref="ExtendsTemplateId"/> the parent's key.
-/// </summary>
 /// <summary>Response of <c>POST parts-catalogue/asset-templates/{id}/next-identifier</c>.</summary>
 public sealed class AssetTemplateNextIdentifierDto
 {
@@ -112,17 +107,22 @@ public sealed class AssetTemplateNextIdentifierDto
     /// <summary>The number this call reserved (the template's <c>sequentialCounter</c> after the increment).</summary>
     public int Counter { get; set; }
 
-    /// <summary>Formats an identifier the way the BFF numbered instances: <c>IPC-{number}</c> with 42 is <c>IPC-0042</c>.</summary>
-    public static string Format(string pattern, int counter) =>
-        (string.IsNullOrWhiteSpace(pattern) ? "AST-{number}" : pattern)
-            .Replace("{number}", counter.ToString("D4", System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal)
-            .Replace("{uuid}", Guid.NewGuid().ToString(), StringComparison.Ordinal);
 }
 
+/// <summary>
+/// An asset template (<c>api/v1/parts-catalogue/asset-templates</c>), field-compatible with the BFF's
+/// <c>AssetTemplateDefinition</c> without <c>instances</c> (the BFF adds them from items linked by <see cref="Uuid"/>):
+/// <see cref="Id"/> is the catalogue key, <see cref="ExtendsTemplateId"/> the parent's key.
+/// </summary>
 public sealed class InventoryAssetTemplateDto
 {
     /// <summary>Catalogue key; generated (<c>tmpl-&lt;name slug&gt;-xxxx</c>) when omitted on create.</summary>
     public string? Id { get; set; }
+    /// <summary>
+    /// Row id (read-only): what inventory items logged from the template carry as <c>templateId</c>, and an
+    /// alternative to the key in <c>POST inventory</c> and <c>next-identifier</c>.
+    /// </summary>
+    public Guid? Uuid { get; set; }
     public string Name { get; set; } = string.Empty;
     /// <summary>Hardware (default) or Software.</summary>
     public string? TopLevelCategory { get; set; }
@@ -150,6 +150,7 @@ public sealed class InventoryAssetTemplateDto
     public static InventoryAssetTemplateDto From(InventoryAssetTemplate t) => new()
     {
         Id = t.Key,
+        Uuid = t.Id,
         Name = t.Name,
         TopLevelCategory = t.TopLevelCategory,
         ExtendsTemplateId = t.ExtendsTemplateKey,

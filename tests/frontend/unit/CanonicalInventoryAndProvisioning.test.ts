@@ -207,6 +207,11 @@ describe('PartProvisioningStation Component', () => {
     // The unit can be named up front (sent with the split, no rename afterwards).
     const identifier = wrapper.get('[data-testid="serialize-unit-identifier"]')
     expect(identifier.attributes('placeholder')).toBe('Defaults to IPC-ON-USE-01')
+    // A part logged from a template (backend link): the backend numbers the unit from it.
+    await wrapper.setProps({ parts: sampleParts.map(p => p.id === 'prt-prov-3' ? { ...p, templateUuid: '40404040-4040-4040-8040-404040404040' } : p) })
+    vm.selectPart({ ...sampleParts[2]!, templateUuid: '40404040-4040-4040-8040-404040404040' })
+    await wrapper.vm.$nextTick()
+    expect(wrapper.get('[data-testid="serialize-unit-identifier"]').attributes('placeholder')).toBe('Defaults to the next number of its template')
   })
 
   it('enforces mandatory cost center tagging with OR relation (not AND)', async () => {

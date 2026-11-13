@@ -57,7 +57,10 @@ const justification = ref('')
 const serialNumber = ref('')
 /** Identifier of the unit split off by serialize-on-use; empty keeps the backend's default. */
 const unitIdentifier = ref('')
-const unitIdentifierPlaceholder = computed(() => `Defaults to ${selectedPart.value?.customIdentifier || 'the bulk part\'s identifier'}`)
+/** A bulk part logged from a template: the backend numbers the unit from the template when this stays empty. */
+const unitIdentifierPlaceholder = computed(() => selectedPart.value?.templateUuid
+  ? 'Defaults to the next number of its template'
+  : `Defaults to ${selectedPart.value?.customIdentifier || 'the bulk part\'s identifier'}`)
 const wbsElement = ref('')
 
 // Cost Center Fields (Strict OR relation: at least one of prodLine, project, department)
