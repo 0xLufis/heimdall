@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Ticket attachments in the backend (multipart `POST /api/tickets/{id}/attachments`, 10 MB, list / download / delete; no file content in BFF memory, SVG refused); station 3D model upload (`/api/machines/{id}/model`, glTF / GLB) loaded by the twin; per-component telemetry on 3D node cards with a binding editor.
+- PKI page: revocation reason, CRL download (DER / PEM), trust-store removal, `revokedBy` and organisation on certificates; full agent lifecycle history in the Clients timeline (`agent-events`, "Older reports"); agent commands and crash reports on the Clients panel.
+- Lua console: dry-run test runs list recorded / dropped writes; a confirmed "Run for real" (EngineeringAdministration). Ticket template import / delete, parts catalogue import, supplier and spare-part policy delete.
+- e2e global setup signs in through the dev SSO simulation and stores the session (`E2E_SSO_EMAIL`, `E2E_STORAGE_STATE`); no hard-coded session tokens in specs.
 - **Parts catalogues in the backend** (`inventory_suppliers`, `inventory_asset_templates`, `inventory_spare_part_policies`; `api/v1/parts-catalogue`, ComponentManagement writes, `POST import` for the canonical seed; spare-part requirement and coverage computed server-side).
 - `POST api/v1/automation/security-groups/sync` (`security_groups:write`): adds `member` memberships from the key's visible mappings (never removes; platform-admin mappings skipped), audited.
 - **Automatic trust bundle distribution**: every trust-store change queues a signed `SET_MASTER_POLICY` `{TrustedCaCertificatesPem}` to the agents (undelivered bundles replaced, never empty); `POST certificatemanagement/trust-bundle/push`; `DELETE trust-store/{id}` (409 for the active Heimdall CA); `client_certificates.revoked_by`.
@@ -63,6 +67,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Bounded logging**: backend file logs with size / age rotation and a non-blocking spool, runtime verbosity via `/api/v1/admin/logging`; dev logs in `<repo>/.logs` through `tools/logpipe.py`.
 
 ### Security
+- Kiosk tokens `<token>@<clientPcId>` take their stations from the backend (`workstation-identity {clientPcId}`); workstation kiosks read stations through `GET /api/v1/terminal/stations/{key}` with the service key (backend-checked binding). Infrastructure alerts on backend machines become machine-raised tickets with the service key after a visibility check. Public CRL / OCSP are forwarded on the web origin without any credential. The system-administrator automation bot profiles are removed from the BFF and the seed.
 - **Global trust is platform-only**: trust-store and Heimdall CA writes need `SystemAdministration` in addition to `ItAdministration`; a tenant IT administrator could import, disable or delete CAs for every tenant (and, with automatic distribution, push the change to every tenant's agents).
 - **Tenant gaps closed**: `client_certificates.organization_id` (backfilled, strict filter; platform certificates hidden from tenants); OU certificate rules and AD OU approvals are tenant-owned with read-only global rows; AD discovery / import see and write only the caller's client PCs (cross-tenant hostname disclosure and updates); generic template codes unique per organisation.
 - PKI BFF routes `/api/pki/*` check `ItAdministration` before every backend call and validate PEM / CSR / subject input; the agent command dialog requires EndpointConfigManagement for `UPDATE_CONFIG` (was RemoteExecution), like the backend.
@@ -102,6 +107,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `SignIn.vue` no longer logs the e-mail, password length or sign-in response.
 
 ### Changed
+- Ticket numbers are the backend's per-organisation `TKT-000042` everywhere (derived `TKT-<id8>` gone); skills, ticket templates and parts catalogues proxy the backend; trust-bundle push uses `certificatemanagement/trust-bundle/push`; global OU certificate rules are read-only for tenants.
 - **Operator action (tenancy)**: apply TenantScopedCertificatesOuGovernanceTemplateCodes, PartsInventoryCatalogues, AuthMemberRoleMapping, AgentEventLifecycleColumns, CertificateRevokedBy. Certificates with no client PC and no single-organisation user become platform-only; trust-store changes now queue commands to every agent; UWF devices need a restart after install.
 - **Operator action (hardening)**: apply the EF migrations CertificateRevocation, PluginPackages, TicketNumbers, StoredFiles (uploads are stored in PostgreSQL), TicketSearchTrigramIndexes (needs `pg_trgm`; on large tables create the indexes `CONCURRENTLY` first), SkillsAndTicketTemplatesTenancy, ComponentTelemetryBindings; unset `HEIMDALL_AUTOMATION_API_KEYS`; raise the reverse proxy body limit to 50 MB for model uploads.
 - Numeric data points of MQTT telemetry batches reach alert rules, minute history and Lua as `dp.<symbol path>` metrics (at most 200 per batch); ticket search is index-backed (255 ms → 0.9 ms at 100,000 tickets); plugin packages persist in `plugin_packages` (hash-checked, shared by instances).
@@ -204,6 +210,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Reduced main `settings.vue` controller to 88 lines.
 
 ### Removed
+- BFF `skillsStore.ts`, `ticketTemplatesStore.ts`, the catalogue parts of `partsInventoryStore.ts`, `ClientDetailsModal.vue` (mounted nowhere) and the static `GET /api/inventory/templates`.
 - Agent `EtherCatDiagnosticsHelper` (no caller, no data source) and the drifted `RecipeDocument` models (the JSON schema in EDGE_AGENT §2.1 is the recipe definition).
 - Unreferenced agent `ProcessInventoryService` and `AuthMode`, `CopiaCommitRecord`, and the unused contract DTOs `InventoryUpdatedNotificationDto`, `SecurityGroupDto`, `FunctionalSettingDto`, `DiagnosticRoutineRequest`.
 - `autoAssignTickets` and `/api/tickets/settings`; caller-less BFF routes `/api/analytics/kpis`, `/api/components/*`, `/api/delegations/*`, `/api/pki/validate-endpoint`, `/api/skills/user*`, `/api/inventory/tags`, `/api/inventory/spare-parts/report`, `/api/tickets/templates/export-tcdut`, `/api/integrations/copia/{commit-runtime,extract-config,notify-pending}` (with the BFF Copia demo pipeline) and `/api/v1/automation/security-groups/sync`.

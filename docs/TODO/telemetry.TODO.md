@@ -45,10 +45,10 @@
 - [x] SLA due dates stored on tickets; compliance and warnings computed server-side.
 - [x] `ProcessTelemetryBatchAsync` decodes batches (`TelemetryBatchDecoder`: gzip / deflate / zlib / brotli, protobuf or JSON points) and counts them.
 - [x] Decoded numeric data points reach alert rules, minute history and Lua (`dp.<symbol>`).
-- [x] Per-component telemetry bindings with CAD handles (backend; UI binding editor pending).
+- [x] Per-component telemetry bindings with CAD handles, binding editor and values on 3D node cards.
 - [x] Remote-desktop gateway (`HEIMDALL_REMOTE_DESKTOP_GATEWAY`, authenticated BFF relay): the per-controller VNC link is opened directly from the browser; add an authenticated
   websocket relay in the BFF so controllers on OT VLANs are reachable without exposing noVNC ports.
-- [ ] Station model upload / `model3dUrl`: backend storage and endpoints done, URL editor done; upload UI pending.
+- [x] Station model upload / `model3dUrl` (backend storage, upload and URL editor, twin loads stored models).
 
 ## Future Enhancements
 - [ ] Direct OPC UA PubSub binary gateway for hardware PLCs without MQTT broker.
