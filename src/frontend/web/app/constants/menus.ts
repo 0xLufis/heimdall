@@ -119,6 +119,13 @@ export const navMenu: NavMenu[] = [
         requiredTooltip: RBAC_TOOLTIPS.IT_ADMIN,
       },
       {
+        title: 'Certificates & Trust',
+        icon: 'i-lucide-key-round',
+        link: '/dashboard/admin/pki',
+        requiredCapability: 'canManageActiveDirectory',
+        requiredTooltip: RBAC_TOOLTIPS.IT_ADMIN,
+      },
+      {
         title: 'System Governance',
         icon: 'i-lucide-sliders-horizontal',
         link: '/dashboard/admin/system-settings',

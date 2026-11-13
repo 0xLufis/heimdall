@@ -241,3 +241,11 @@ The Telemetry Policy Engine governs which telemetry collection recipes are autom
 * View assigned roles, job title, department, and active organization in the persistent sidebar user card.
 * Navigate to `/dashboard/settings` to update MFA verification preferences, presence indicators, and personal interface settings.
 * Manage Active Directory OU approvals (`/dashboard/security-groups`) to safely onboard edge controllers.
+
+### 9.4 Certificates & Trust (`/dashboard/admin/pki`)
+IT administrators (Settings → **Certificates & Trust**):
+* **Heimdall issuing CA**: subject, issuer, validity (expiry colour-coded), thumbprint; download the CA certificate or the trust bundle (every trusted CA, the file agents use as `TrustedCaCertificatesPem`).
+* **New self-signed root**: replaces the active CA after a confirmation; the previous CA stays trusted (Superseded).
+* **Subordinate to an enterprise CA**: *Generate CSR* (the key stays on the server), have it signed by AD CS (`SubCA` template), paste the signed certificate and the chain up to the root, *Import signed certificate*.
+* **Trust store**: add AD / other CA certificates (PEM, several blocks at once), disable a CA to stop trusting it, enable it again. Rows are kept for the audit trail.
+* **Issued certificates**: issue a computer (hostname, machine identifier) or user (UPN, e-mail) certificate, optionally from a CSR; without a CSR the key is shown once as a `.p12` with its password. Revoke with a second click. Heimdall publishes no CRL; revocation is enforced by Heimdall's own validation.

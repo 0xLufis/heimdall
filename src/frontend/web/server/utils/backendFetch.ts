@@ -16,7 +16,13 @@ import { backendAuthHeaders, backendBaseUrl, sanitizeProxyPath } from './backend
 export async function backendFetch<T = unknown>(
   event: H3Event,
   path: string,
-  options: { method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; body?: unknown; query?: Record<string, unknown> } = {}
+  options: {
+    method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+    body?: unknown
+    query?: Record<string, unknown>
+    /** 'text' for endpoints answering PEM or other non-JSON text (default: by content type). */
+    responseType?: 'json' | 'text'
+  } = {}
 ): Promise<T> {
   const safePath = sanitizeProxyPath(path)
   if (safePath === null || safePath === '') {
@@ -35,6 +41,7 @@ export async function backendFetch<T = unknown>(
       body: options.body as any,
       query: options.query,
       headers,
+      ...(options.responseType ? { responseType: options.responseType } : {}),
       redirect: 'manual',
       timeout: 10000
     })

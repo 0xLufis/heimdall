@@ -337,6 +337,12 @@ to it). Each CA certificate has a source and a status:
 Statuses: `Active` and `Superseded` are trusted (only the active Heimdall CA issues), `Disabled` and
 `PendingSignature` are not. Endpoints live under `/api/v1/certificatemanagement` (policy `ItAdministration`);
 `GET trust-bundle` (anonymous, public CA certificates) gives agents their `TrustedCaCertificatesPem`.
+Administration UI: `/dashboard/admin/pki` (IT administrators) shows the active Heimdall CA (validity,
+thumbprint, CA certificate and trust bundle download), creates a new self-signed root or runs the
+subordinate CSR flow (generate CSR → sign at the enterprise CA → import signed certificate + chain),
+lists / imports / disables / re-enables trusted CAs (the active Heimdall CA cannot be disabled from the UI),
+and issues (user / computer, optionally from a CSR; a generated key is shown once as PKCS#12) and revokes
+certificates. There is no CRL / OCSP publication: revocation is enforced by Heimdall's validation only.
 
 **Issuance** (`POST issue`, OU sync, `generate`): user and computer certificates from the active Heimdall CA,
 or from AD CS auto-enrolment with the same conventions:

@@ -1,0 +1,203 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { toast } from 'vue-sonner'
+import { Download, KeyRound, Plus } from 'lucide-vue-next'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '~/components/ui/card'
+import { Button } from '~/components/ui/button'
+import { Badge } from '~/components/ui/badge'
+import { Input } from '~/components/ui/input'
+import RbacButton from '~/components/common/RbacButton.vue'
+import { buildIssueRequest, expiryState, type IssuedCertificateRecord, type IssuedCertificateResult, type IssueKind } from '~/utils/pki'
+import { downloadBase64, downloadText, safeFileName } from '~/utils/fileDownload'
+import { pkiErrorMessage } from '~/composables/usePki'
+
+/**
+ * Certificates issued by the Heimdall CA: issue a user (UPN / e-mail SAN) or computer (hostname +
+ * urn:heimdall:machine SAN) certificate, optionally from a CSR, and revoke one. A generated key is
+ * shown once (PKCS#12 + password) and never stored by Heimdall.
+ */
+const props = defineProps<{
+  certificates: IssuedCertificateRecord[]
+  issue: (request: Record<string, unknown>) => Promise<IssuedCertificateResult>
+  revoke: (id: string) => Promise<void>
+}>()
+
+const showIssue = ref(false)
+const kind = ref<IssueKind>('computer')
+const commonName = ref('')
+const userPrincipalName = ref('')
+const email = ref('')
+const hostname = ref('')
+const machineIdentifier = ref('')
+const validityDays = ref<number | ''>(365)
+const csrPem = ref('')
+const issuing = ref(false)
+const issued = ref<IssuedCertificateResult | null>(null)
+const confirmRevokeId = ref('')
+const filter = ref('')
+
+const form = computed(() => ({
+  kind: kind.value,
+  commonName: commonName.value,
+  userPrincipalName: kind.value === 'user' ? userPrincipalName.value : undefined,
+  email: kind.value === 'user' ? email.value : undefined,
+  hostname: kind.value === 'computer' ? hostname.value : undefined,
+  machineIdentifier: kind.value === 'computer' ? machineIdentifier.value : undefined,
+  validityDays: validityDays.value,
+  csrPem: csrPem.value.trim() || undefined
+}))
+const formProblem = computed(() => {
+  const built = buildIssueRequest(form.value)
+  return 'problem' in built ? built.problem : null
+})
+
+const shown = computed(() => {
+  const q = filter.value.trim().toLowerCase()
+  const certs = props.certificates.filter(c => !c.isRootCa)
+  if (!q) return certs
+  return certs.filter(c => c.commonName.toLowerCase().includes(q) || c.thumbprint.toLowerCase().includes(q) || (c.status || '').toLowerCase().includes(q))
+})
+
+function statusClass(c: IssuedCertificateRecord) {
+  if (c.status === 'Revoked') return 'bg-destructive/10 text-destructive border-destructive/30'
+  if (expiryState(c.validTo) === 'expired') return 'bg-muted text-muted-foreground border-border'
+  return 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30'
+}
+
+function fmt(date: string | null) {
+  return date ? new Date(date).toLocaleDateString() : '-'
+}
+
+async function handleIssue() {
+  const built = buildIssueRequest(form.value)
+  if ('problem' in built) return
+  issuing.value = true
+  try {
+    issued.value = await props.issue(built.request as unknown as Record<string, unknown>)
+    toast.success(`Certificate issued for ${issued.value.record.commonName}.`)
+    csrPem.value = ''
+  } catch (e) {
+    toast.error(pkiErrorMessage(e, 'The certificate could not be issued.'))
+  } finally {
+    issuing.value = false
+  }
+}
+
+function downloadIssued() {
+  const result = issued.value
+  if (!result) return
+  const base = safeFileName(result.record.commonName)
+  if (result.pkcs12Base64) downloadBase64(result.pkcs12Base64, `${base}.p12`, 'application/x-pkcs12')
+  else downloadText(`${result.certificatePem}\n${result.issuerPem}`, `${base}.pem`, 'application/x-pem-file')
+}
+
+async function handleRevoke(c: IssuedCertificateRecord) {
+  if (confirmRevokeId.value !== c.id) { confirmRevokeId.value = c.id; return }
+  try {
+    await props.revoke(c.id)
+    toast.success(`Revoked ${c.commonName}.`)
+  } catch (e) {
+    toast.error(pkiErrorMessage(e, 'The certificate could not be revoked.'))
+  } finally {
+    confirmRevokeId.value = ''
+  }
+}
+</script>
+
+<template>
+  <Card class="bg-card border-border">
+    <CardHeader class="flex flex-row items-start justify-between gap-4">
+      <div>
+        <CardTitle class="text-base">Issued certificates</CardTitle>
+        <CardDescription class="text-xs">
+          User and computer certificates signed by the Heimdall CA. Revocation is checked by Heimdall at validation time;
+          the backend publishes no CRL or OCSP endpoint yet.
+        </CardDescription>
+      </div>
+      <RbacButton size="sm" capability="canManageActiveDirectory" class="text-xs shrink-0" data-testid="pki-issue-toggle" @click="showIssue = !showIssue">
+        <Plus class="w-3.5 h-3.5 mr-1.5" /> Issue certificate
+      </RbacButton>
+    </CardHeader>
+    <CardContent class="space-y-4">
+      <div v-if="showIssue" class="space-y-3 rounded-xl border border-border p-4" data-testid="pki-issue-form">
+        <div class="flex gap-2">
+          <Button size="sm" :variant="kind === 'computer' ? 'default' : 'outline'" class="text-xs" @click="kind = 'computer'">Computer</Button>
+          <Button size="sm" :variant="kind === 'user' ? 'default' : 'outline'" class="text-xs" @click="kind = 'user'">User</Button>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
+          <template v-if="kind === 'computer'">
+            <Input v-model="hostname" placeholder="Hostname or FQDN (dNSName SAN)" class="text-xs" />
+            <Input v-model="machineIdentifier" placeholder="Machine identifier (urn:heimdall:machine SAN, optional)" class="text-xs" />
+          </template>
+          <template v-else>
+            <Input v-model="userPrincipalName" placeholder="User principal name (UPN SAN)" class="text-xs" />
+            <Input v-model="email" placeholder="E-mail (rfc822Name SAN)" class="text-xs" />
+          </template>
+          <Input v-model="commonName" placeholder="Common name (optional)" class="text-xs" />
+          <Input v-model.number="validityDays" type="number" min="1" max="3650" placeholder="Validity (days)" class="text-xs" />
+        </div>
+        <label class="text-xs font-medium block">Certificate request (PEM, optional: without one a key is generated and shown once)</label>
+        <textarea v-model="csrPem" rows="3" placeholder="-----BEGIN CERTIFICATE REQUEST-----" class="w-full rounded-md border border-border bg-background px-3 py-2 text-[11px] font-mono" />
+        <p v-if="formProblem" class="text-xs text-destructive">{{ formProblem }}</p>
+        <RbacButton size="sm" capability="canManageActiveDirectory" class="text-xs" :disabled="issuing || !!formProblem" data-testid="pki-issue-submit" @click="handleIssue">
+          Issue
+        </RbacButton>
+
+        <div v-if="issued" class="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 space-y-2 text-xs" data-testid="pki-issued-once">
+          <p class="font-semibold flex items-center gap-1.5"><KeyRound class="w-3.5 h-3.5" /> {{ issued.record.commonName }} ({{ issued.record.thumbprint }})</p>
+          <p v-if="issued.pkcs12Password">
+            PKCS#12 password (shown once, not stored): <code class="font-mono select-all">{{ issued.pkcs12Password }}</code>
+          </p>
+          <div class="flex gap-2">
+            <Button size="sm" variant="outline" class="text-xs" @click="downloadIssued">
+              <Download class="w-3.5 h-3.5 mr-1" /> {{ issued.pkcs12Base64 ? 'Download .p12' : 'Download certificate + issuer (.pem)' }}
+            </Button>
+            <Button size="sm" variant="ghost" class="text-xs" @click="issued = null">Done</Button>
+          </div>
+        </div>
+      </div>
+
+      <Input v-model="filter" placeholder="Filter by name, thumbprint or status" class="text-xs max-w-sm" />
+      <div class="overflow-x-auto">
+        <table class="w-full text-xs">
+          <thead class="text-left text-muted-foreground border-b border-border">
+            <tr>
+              <th class="py-2 pr-3">Common name</th>
+              <th class="py-2 pr-3">Profile</th>
+              <th class="py-2 pr-3">Valid to</th>
+              <th class="py-2 pr-3">Status</th>
+              <th class="py-2 pr-3 text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="c in shown" :key="c.id" class="border-b border-border/60" data-testid="pki-cert-row">
+              <td class="py-2 pr-3">
+                <div class="font-mono break-all">{{ c.commonName }}</div>
+                <div class="text-muted-foreground font-mono text-[10px] break-all">{{ c.thumbprint }}</div>
+              </td>
+              <td class="py-2 pr-3">{{ c.profileName || '-' }}</td>
+              <td class="py-2 pr-3">{{ fmt(c.validTo) }}</td>
+              <td class="py-2 pr-3"><Badge variant="outline" :class="statusClass(c)">{{ expiryState(c.validTo) === 'expired' && c.status === 'Active' ? 'Expired' : c.status }}</Badge></td>
+              <td class="py-2 pr-3 text-right whitespace-nowrap">
+                <Button v-if="c.rawPem" size="sm" variant="ghost" class="text-xs h-7" title="Download PEM" @click="downloadText(c.rawPem!, `${safeFileName(c.commonName)}.crt`, 'application/x-x509-user-cert')">
+                  <Download class="w-3.5 h-3.5" />
+                </Button>
+                <RbacButton
+                  v-if="c.status !== 'Revoked'"
+                  size="sm" variant="outline" capability="canManageActiveDirectory"
+                  class="text-xs h-7" :class="confirmRevokeId === c.id ? 'border-destructive text-destructive' : ''"
+                  @click="handleRevoke(c)"
+                >
+                  {{ confirmRevokeId === c.id ? 'Confirm revoke' : 'Revoke' }}
+                </RbacButton>
+              </td>
+            </tr>
+            <tr v-if="shown.length === 0">
+              <td colspan="5" class="py-6 text-center text-muted-foreground">No issued certificates.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </CardContent>
+  </Card>
+</template>
