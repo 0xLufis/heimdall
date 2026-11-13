@@ -175,6 +175,11 @@ namespace App.Shared.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("client_pc_id");
 
+                    b.Property<string>("EventId")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("event_id");
+
                     b.Property<string>("Level")
                         .IsRequired()
                         .HasColumnType("text")
@@ -189,6 +194,20 @@ namespace App.Shared.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)")
                         .HasColumnName("organization_id");
+
+                    b.Property<string>("PayloadJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("payload_json");
+
+                    b.Property<string>("Phase")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("phase");
+
+                    b.Property<string>("SessionId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("session_id");
 
                     b.Property<string>("Source")
                         .IsRequired()
@@ -210,6 +229,9 @@ namespace App.Shared.Migrations
 
                     b.HasIndex("ClientPcId", "Timestamp")
                         .HasDatabaseName("ix_agent_events_client_pc_id_timestamp");
+
+                    b.HasIndex("ClientPcId", "Source", "Timestamp")
+                        .HasDatabaseName("ix_agent_events_client_pc_id_source_timestamp");
 
                     b.ToTable("agent_events", "backend");
                 });

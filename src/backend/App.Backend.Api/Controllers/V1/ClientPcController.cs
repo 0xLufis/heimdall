@@ -4,6 +4,7 @@ using App.Infrastructure.Repositories;
 using App.Shared.Entities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace App.Backend.Api.Controllers.V1;
 
@@ -125,6 +126,27 @@ public class ClientPcController : ControllerBase
             return NotFound();
         }
         return Ok(pc);
+    }
+
+    /// <summary>Most events one <see cref="GetAgentEvents"/> call returns.</summary>
+    public const int MaxAgentEvents = 500;
+
+    /// <summary>
+    /// The client PC's stored agent events, newest first, optionally of one <paramref name="source"/> (e.g.
+    /// <c>AgentLifecycle</c>, <c>AgentCrash</c>, <c>DiagnosticSnapshot</c>); <paramref name="take"/> 1-500 (default 50),
+    /// <paramref name="before"/> pages backwards. Same access as the client PC itself (tenant-scoped; 404 outside it).
+    /// </summary>
+    [HttpGet("{id:guid}/agent-events")]
+    public async Task<ActionResult<List<App.Backend.Api.Dtos.StoredAgentEventDto>>> GetAgentEvents(Guid id, [FromServices] App.Shared.Data.AppDbContext db,
+        [FromQuery] string? source = null, [FromQuery] int take = 50, [FromQuery] DateTime? before = null, CancellationToken cancellationToken = default)
+    {
+        if (!await db.ClientPcs.AnyAsync(p => p.Id == id, cancellationToken)) return NotFound();
+        take = Math.Clamp(take, 1, MaxAgentEvents);
+        var query = db.AgentEvents.Where(e => e.ClientPcId == id);
+        if (!string.IsNullOrWhiteSpace(source)) query = query.Where(e => e.Source == source.Trim());
+        if (before is { } cursor) query = query.Where(e => e.Timestamp < cursor.ToUniversalTime());
+        var events = await query.AsNoTracking().OrderByDescending(e => e.Timestamp).Take(take).ToListAsync(cancellationToken);
+        return events.Select(App.Backend.Api.Dtos.StoredAgentEventDto.From).ToList();
     }
 
     /// <summary>

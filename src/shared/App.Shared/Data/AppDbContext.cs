@@ -557,6 +557,8 @@ public class AppDbContext : DbContext
         {
             entity.ToTable("agent_events");
             entity.HasIndex(e => new { e.ClientPcId, e.Timestamp });
+            entity.HasIndex(e => new { e.ClientPcId, e.Source, e.Timestamp });
+            if (!isInMemory) entity.Property(e => e.PayloadJson).HasColumnType("jsonb");
             entity.HasIndex(e => e.Level);
             entity.HasIndex(e => e.OrganizationId);
         });

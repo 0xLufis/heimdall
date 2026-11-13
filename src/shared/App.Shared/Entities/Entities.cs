@@ -475,6 +475,17 @@ public class AgentEvent
     /// <summary>Optional organization or plant floor assignment for multi-tenant scoping.</summary>
     [MaxLength(128)]
     public string? OrganizationId { get; set; }
+    /// <summary>The agent's event id (de-duplication key of lifecycle reports); null for events without one.</summary>
+    [MaxLength(200)]
+    public string? EventId { get; set; }
+    /// <summary>Lifecycle phase (started, online, stopping, connection_lost) of an <c>AgentLifecycle</c> event.</summary>
+    [MaxLength(32)]
+    public string? Phase { get; set; }
+    /// <summary>Agent session (process run) of an <c>AgentLifecycle</c> event.</summary>
+    [MaxLength(100)]
+    public string? SessionId { get; set; }
+    /// <summary>The event's JSON payload (lifecycle report: previous-run classification, stop reason, versions ...).</summary>
+    public string? PayloadJson { get; set; }
 }
 
 /// <summary>
