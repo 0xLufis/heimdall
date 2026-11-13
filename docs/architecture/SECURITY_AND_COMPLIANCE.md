@@ -364,10 +364,21 @@ sequenceDiagram
   K->>P: TLS client certificate
   P->>B: GET /api/terminal/machine/LINE-03-OP010 + X-Client-Cert
   B->>B: HEIMDALL_TRUST_CLIENT_CERT_HEADER=true and peer in HEIMDALL_TRUSTED_PROXIES?
-  B->>A: POST /api/v1/pki/workstation-identity
+  B->>A: POST /api/v1/pki/workstation-identity (X-Heimdall-Service-Key)
   A-->>B: valid, ClientPc, stations bound in StationControllers
   B-->>K: 200 for bound stations, 403 otherwise (401 if invalid)
+  K->>B: POST /api/terminal/ticket
+  B->>A: POST /api/v1/terminal/tickets (X-Heimdall-Service-Key, certificate PEM or verified clientPcId)
+  A-->>B: 201 ticket (403 for a station not bound to the workstation)
 ```
+
+Both backend endpoints are BFF-only: they require `HEIMDALL_BFF_SERVICE_KEY` (at least 32 characters) in
+`X-Heimdall-Service-Key` and answer 503 outside Development / Test while it is unset (Development / Test
+without a key: open). `workstation-identity` used to be anonymous and told any holder of a valid certificate
+which stations it is bound to. `terminal/tickets` re-validates a forwarded certificate against the trust
+store; for token-authenticated kiosks the BFF passes the client PC it verified. Tickets are created by the
+backend (priority Low-Critical, SLA due date, organization of the station, `originatorType`
+`TerminalKiosk`, creator `terminal:{hostname}`), so kiosk tickets are no longer BFF-local.
 
 The proxy must verify the client certificate against the same CAs and overwrite the header
 (nginx: `proxy_set_header X-Client-Cert $ssl_client_escaped_cert;`). The header name is configurable
