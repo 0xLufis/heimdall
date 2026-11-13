@@ -407,3 +407,55 @@ export function createPageContextProvider(): LauncherProvider {
     emptyState: pageContextResults
   }
 }
+
+// ------------------------------------------------------------------ pages from the sidebar
+
+interface NavItemLike {
+  title?: string
+  link?: string
+  icon?: string
+  requiredModule?: string
+  requiredCapability?: string
+  hideWhenUnauthorized?: boolean
+  children?: NavItemLike[]
+}
+
+/** Pages that have no sidebar entry of their own but are worth jumping to. */
+export const EXTRA_LAUNCHER_PAGES: readonly (LauncherPageEntry & { module?: 'ticketing' | 'inventory' | 'telemetry' })[] = [
+  { title: 'Ticket monitor', route: '/dashboard/tickets/monitor', icon: 'i-lucide-monitor-dot', section: 'Maintenance', module: 'ticketing' },
+  { title: 'Ticket templates', route: '/dashboard/tickets/templates', icon: 'i-lucide-file-stack', section: 'Maintenance', module: 'ticketing' },
+  { title: 'New incident ticket', route: '/dashboard/tickets/new', icon: 'i-lucide-circle-plus', section: 'Maintenance', module: 'ticketing' },
+  { title: 'Delegations & roster', route: '/dashboard/delegations', icon: 'i-lucide-calendar-clock', section: 'Maintenance', module: 'ticketing' },
+  { title: 'Telemetry stream', route: '/dashboard/telemetry/stream', icon: 'i-lucide-radio', section: 'Data', module: 'telemetry' },
+  { title: 'Search results', route: '/dashboard/search', icon: 'i-lucide-search', section: 'Navigation' }
+]
+
+/**
+ * Launcher pages from the sidebar menus, with the sidebar's own visibility rules: a module that is
+ * off hides its section and entries; an entry marked `hideWhenUnauthorized` needs its capability.
+ */
+export function launcherPagesFromNav(
+  menus: ReadonlyArray<{ heading?: string; requiredModule?: string; items: readonly NavItemLike[] }>,
+  bottom: readonly NavItemLike[],
+  rules: { isModuleEnabled: (module: string) => boolean; can: (capability: string) => boolean }
+): LauncherPageEntry[] {
+  const visible = (item: NavItemLike) =>
+    (!item.requiredModule || rules.isModuleEnabled(item.requiredModule)) &&
+    !(item.hideWhenUnauthorized && item.requiredCapability && !rules.can(item.requiredCapability))
+  const pages: LauncherPageEntry[] = []
+  const add = (item: NavItemLike, section?: string) => {
+    if (!visible(item)) return
+    if (item.link && item.title && item.link.startsWith('/')) pages.push({ title: item.title, route: item.link, icon: item.icon, section })
+    for (const child of item.children ?? []) add(child, item.title ?? section)
+  }
+  for (const menu of menus) {
+    if (menu.requiredModule && !rules.isModuleEnabled(menu.requiredModule)) continue
+    for (const item of menu.items) add(item, menu.heading)
+  }
+  for (const item of bottom) add(item)
+  for (const extra of EXTRA_LAUNCHER_PAGES) {
+    if (extra.module && !rules.isModuleEnabled(extra.module)) continue
+    if (!pages.some(p => p.route === extra.route)) pages.push({ title: extra.title, route: extra.route, icon: extra.icon, section: extra.section })
+  }
+  return pages
+}

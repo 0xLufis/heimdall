@@ -304,6 +304,11 @@ onMounted(async () => {
   if (q.controllerId) {
     form.value.controllerId = q.controllerId as string
   }
+  // `?lineStop=1` (launcher command "Raise a line stop"): a critical incident with the line stop flag.
+  if (q.lineStop === '1' || q.lineStop === 'true') {
+    form.value.isLineStop = true
+    form.value.priority = 'Critical'
+  }
   if (q.templateId) {
     const tmpl = getTemplateById(q.templateId as string)
     if (tmpl) {

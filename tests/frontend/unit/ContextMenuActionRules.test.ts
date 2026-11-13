@@ -15,7 +15,7 @@ import {
   rowContext,
   clampMenuPosition
 } from '../../../src/frontend/web/app/utils/contextMenuActions'
-import { buildEntityLink, resolveResultLink } from '../../../src/frontend/web/app/utils/search/searchNavigation'
+import { buildEntityLink, resolveEntityKind } from '../../../src/frontend/web/app/utils/entityLinks'
 import type { ContextMenuAction, ContextMenuContextData } from '../../../src/frontend/web/app/types/contextMenu'
 
 const MACHINE_ID = '008ed0dd-9223-54b8-a191-8d76b5af4f3f'
@@ -283,7 +283,7 @@ describe('context menu action rules', () => {
     })
   })
 
-  describe('primary link agrees with search navigation', () => {
+  describe('primary link agrees with the entity link of a search result', () => {
     const cases: Array<[string, any]> = [
       ['machine', { id: MACHINE_ID, name: 'L01-OP100', itemType: 'machine', sourceTable: 'machines' }],
       ['controller', { id: CONTROLLER_ID, name: 'IPC-L01-01', itemType: 'clientpc', sourceTable: 'nodes' }],
@@ -295,7 +295,7 @@ describe('context menu action rules', () => {
 
     it.each(cases)('%s result: menu primary link equals the result link', (_kind, item) => {
       const ctx = searchResultContext(item)!
-      expect(primaryLink(ctx)).toBe(resolveResultLink(item))
+      expect(primaryLink(ctx)).toBe(buildEntityLink(resolveEntityKind(item), item.id, item.name))
     })
 
     it('an explicit result link wins', () => {

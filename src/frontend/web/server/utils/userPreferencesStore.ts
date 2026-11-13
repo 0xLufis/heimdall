@@ -7,7 +7,7 @@ import { userPreference } from '../database/drizzle/schema'
  * only ever reads or writes the session user's own rows (routes use `requireSelf` / `requireUser`).
  */
 
-export const USER_PREFERENCE_KEYS = ['telemetry-bubble-presets'] as const
+export const USER_PREFERENCE_KEYS = ['telemetry-bubble-presets', 'launcher-frecency'] as const
 export type UserPreferenceKey = typeof USER_PREFERENCE_KEYS[number]
 
 /** Longest stored document (bytes of JSON). */

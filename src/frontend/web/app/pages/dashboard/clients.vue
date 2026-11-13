@@ -16,9 +16,7 @@ import ControllerCommandModal from '~/components/controllers/ControllerCommandMo
 import RemoteQuickViewModal from '~/components/controllers/RemoteQuickViewModal.vue'
 import InteractiveMapCanvas from '~/components/map/InteractiveMapCanvas.vue'
 import MapPinningDialog from '~/components/dashboard/MapPinningDialog.vue'
-import HeimdallSearchBar from '~/components/search/HeimdallSearchBar.vue'
 import type { IndustrialController } from '~/types/domain'
-import type { SearchInstanceConfig } from '~/types/search'
 import { queryText, resolveControllerSelection } from '~/utils/deepLinkQueries'
 
 definePageMeta({
@@ -66,13 +64,6 @@ const pinningInitialType = ref<'client' | 'machine'>('client')
 const pinningInitialAssociations = ref<string[]>([])
 const activeMapPin = ref<string | null>(null)
 
-const clientsSearchConfig: SearchInstanceConfig = {
-  instanceId: 'clients',
-  placeholder: 'Filter controllers by hostname, MAC, IP, or status (e.g. status:online)...',
-  defaultEndpoints: ['/api/proxy/ClientPc'],
-  defaultTags: [],
-  enableAutoTagging: true
-}
 
 const filteredControllers = computed(() => {
   if (!searchQuery.value) return controllers.value
@@ -261,9 +252,6 @@ watch(() => controllers.value, (list) => {
 // Deep links that arrive while this page is already open (global search, context menu, station views).
 watch(() => [queryText(route.query.selected), queryText(route.query.hostname)].join('\n'), applyControllerDeepLink)
 
-const onSearch = (q: string) => {
-  searchQuery.value = q
-}
 </script>
 
 <template>
@@ -328,12 +316,16 @@ const onSearch = (q: string) => {
       </div>
     </div>
 
-    <!-- HeimdallSearch Bar -->
-    <div class="max-w-4xl mx-auto w-full">
-      <HeimdallSearchBar
-        :config="clientsSearchConfig"
-        :immediate="true"
-        @search="onSearch"
+    <!-- Page filter (the global launcher, Ctrl/Cmd+K, searches everything) -->
+    <div class="max-w-4xl mx-auto w-full relative">
+      <Icon name="i-lucide-filter" class="absolute left-3 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" aria-hidden="true" />
+      <input
+        v-model="searchQuery"
+        type="search"
+        aria-label="Filter controllers"
+        placeholder="Filter controllers by hostname, MAC, IP or CAD handle..."
+        class="w-full h-10 rounded-lg border border-border bg-background pl-9 pr-3 text-sm outline-none focus:ring-2 focus:ring-ring/40"
+        data-testid="controllers-filter"
       />
     </div>
 

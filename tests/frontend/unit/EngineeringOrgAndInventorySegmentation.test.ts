@@ -1,9 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import { DEMO_PERSONAS, useAuthSession } from '../../../src/frontend/web/app/composables/useAuthSession'
-import { useHeimdallSearch } from '../../../src/frontend/web/app/composables/useHeimdallSearch'
 import filterHandler from '../../../src/frontend/web/server/api/inventory/filter'
 
-describe('Enterprise Engineering Org, Machines Views & OmniSearch Suite', () => {
+describe('Enterprise Engineering Org & Inventory Segmentation', () => {
   describe('Engineering Department Titles & Outside Approver Hierarchy', () => {
     it('defines authentic corporate titles for engineering departments and external approvers', () => {
       // Plant Director
@@ -133,72 +132,6 @@ describe('Enterprise Engineering Org, Machines Views & OmniSearch Suite', () => 
       expect(screwStock).toBeDefined()
       expect(screwStock?.stockQuantity).toBe(9)
       expect(screwStock?.minStockThreshold).toBe(3)
-    })
-  })
-
-  describe('OmniSearch Language Server 3-Stage Autocomplete & Value Lookup', () => {
-    it('triggers secondary value lookup when typing key: (e.g. tech: or status:)', () => {
-      const {
-        rawInput,
-        activePendingKey,
-        valueSuggestions,
-        matchingKeys,
-        selectValueSuggestion,
-        handleInputChange,
-        tags
-      } = useHeimdallSearch({ instanceId: 'machines' })
-
-      // User types `tech:`
-      handleInputChange('tech:')
-      expect(activePendingKey.value).toBe('tech')
-      expect(valueSuggestions.value.length).toBeGreaterThanOrEqual(5)
-      
-      const techValues = valueSuggestions.value.map(v => v.value)
-      expect(techValues).toContain('Assembly')
-      expect(techValues).toContain('Welding')
-      expect(techValues).toContain('Test')
-      expect(techValues).toContain('Robotics')
-
-      // User selects a value suggestion
-      selectValueSuggestion('Assembly')
-      expect(tags.value.some(t => t.key === 'tech' && t.value === 'Assembly')).toBe(true)
-      expect(rawInput.value).toBe('')
-      expect(activePendingKey.value).toBe('')
-    })
-
-    it('suggests operational status values when typing status:', () => {
-      const {
-        activePendingKey,
-        valueSuggestions,
-        handleInputChange
-      } = useHeimdallSearch({ instanceId: 'inventory' })
-
-      handleInputChange('status:')
-      expect(activePendingKey.value).toBe('status')
-      const statusValues = valueSuggestions.value.map(v => v.value)
-      expect(statusValues).toContain('online')
-      expect(statusValues).toContain('offline')
-      expect(statusValues).toContain('InStorage')
-      expect(statusValues).toContain('InMachine')
-    })
-
-    it('matches available filter keys (Stage 2) when user types partial key text', () => {
-      const {
-        rawInput,
-        matchingKeys,
-        selectKeySuggestion,
-        activePendingKey,
-        handleInputChange
-      } = useHeimdallSearch({ instanceId: 'machines' })
-
-      // Typing `te` should suggest `tech:` and `type:`
-      handleInputChange('te')
-      expect(matchingKeys.value.some(k => k.key === 'tech')).toBe(true)
-
-      // User selects `tech` key
-      selectKeySuggestion('tech')
-      expect(rawInput.value).toBe('tech:')
-      expect(activePendingKey.value).toBe('tech')
     })
   })
 })

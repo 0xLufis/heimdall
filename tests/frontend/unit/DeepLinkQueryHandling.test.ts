@@ -21,7 +21,7 @@ import {
   resolveControllerSelection
 } from '../../../src/frontend/web/app/utils/deepLinkQueries'
 import { buildContextMenuActions } from '../../../src/frontend/web/app/utils/contextMenuActions'
-import { buildEntityLink, resolveSubmitRoute } from '../../../src/frontend/web/app/utils/search/searchNavigation'
+import { buildEntityLink } from '../../../src/frontend/web/app/utils/entityLinks'
 
 const queryOf = (route: string) => Object.fromEntries(new URL(route, 'http://heimdall.test').searchParams)
 
@@ -298,13 +298,6 @@ describe('/dashboard/tickets deep links', () => {
     expect(stationAliases(['', null, undefined], machines).size).toBe(0)
   })
 
-  it('a submitted global search that targets tickets is honoured as a filter', () => {
-    // Whatever parameter the search uses for tickets, the page filters by it
-    const route = resolveSubmitRoute('#lens', '/dashboard/overview')!
-    expect(route.startsWith('/dashboard/tickets')).toBe(true)
-    const link = parseTicketsQuery(queryOf(route))
-    expect(link.text || link.stationId).toBe('lens')
-  })
 })
 
 describe('/dashboard/map deep link', () => {
@@ -395,9 +388,5 @@ describe('/dashboard/users?q=', () => {
     expect(parseUsersQuery({ query: ['', 'bob'] })).toEqual({ text: 'bob' })
     expect(parseUsersQuery({ search: ' kim ' }).text.trim()).toBe('kim')
     expect(parseUsersQuery(undefined)).toEqual({ text: '' })
-  })
-
-  it('a submitted user search lands on the filtered directory', () => {
-    expect(resolveSubmitRoute('user:varga')).toBe('/dashboard/users?q=varga')
   })
 })
