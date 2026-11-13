@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using App.Backend.Api.Security;
 using App.Contracts.Mqtt;
+using App.Contracts.Security;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -84,7 +85,7 @@ public class MqttBrokerService : IMqttBrokerService
             _server.ClientDisconnectedAsync += OnClientDisconnectedAsync;
             _server.ValidatingConnectionAsync += OnValidatingConnectionAsync;
 
-            if (string.IsNullOrEmpty(_configuration["HEIMDALL_AGENT_KEY"]) && !_environment.IsDevelopmentOrTest())
+            if (string.IsNullOrEmpty(_configuration[AgentCredentials.KeyEnvironmentVariable]) && !_environment.IsDevelopmentOrTest())
             {
                 _logger.LogError("HEIMDALL_AGENT_KEY is not set: the embedded MQTT broker refuses every client in the {Environment} environment.", _environment.EnvironmentName);
             }
@@ -115,16 +116,16 @@ public class MqttBrokerService : IMqttBrokerService
 
     private Task OnValidatingConnectionAsync(ValidatingConnectionEventArgs args)
     {
-        var decision = MqttConnectionAuthorizer.Decide(
-            _configuration["HEIMDALL_AGENT_KEY"], args.Password, _environment.IsDevelopmentOrTest());
+        var decision = AgentKeyPolicy.Decide(
+            _configuration[AgentCredentials.KeyEnvironmentVariable], args.Password, _environment.IsDevelopmentOrTest());
 
         switch (decision)
         {
-            case MqttConnectionDecision.Accepted:
-            case MqttConnectionDecision.AcceptedDevelopmentBypass:
+            case AgentKeyDecision.Accepted:
+            case AgentKeyDecision.AcceptedDevelopmentBypass:
                 args.ReasonCode = MQTTnet.Protocol.MqttConnectReasonCode.Success;
                 break;
-            case MqttConnectionDecision.RejectedNoKeyConfigured:
+            case AgentKeyDecision.RejectedNoKeyConfigured:
                 _logger.LogWarning("Rejecting MQTT connection from ClientId={ClientId}: HEIMDALL_AGENT_KEY is not configured.", args.ClientId);
                 args.ReasonCode = MQTTnet.Protocol.MqttConnectReasonCode.NotAuthorized;
                 break;

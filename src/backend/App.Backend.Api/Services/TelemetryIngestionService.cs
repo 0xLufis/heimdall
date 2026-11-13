@@ -72,29 +72,10 @@ public class TelemetryIngestionService : ITelemetryIngestionService
     }
 
     public bool ValidateCallerAuthentication(string? callerAuthKey)
-    {
-        var configuredKey = _configuration["HEIMDALL_AGENT_KEY"];
-        if (!string.IsNullOrEmpty(configuredKey) && !string.IsNullOrEmpty(callerAuthKey))
-        {
-            if (string.Equals(callerAuthKey, configuredKey, StringComparison.Ordinal))
-            {
-                return true;
-            }
-        }
-
-        // Fallback for Development or Test environments
-        if (_environment.IsDevelopment() || _environment.IsEnvironment("Test"))
-        {
-            if (string.IsNullOrEmpty(configuredKey) ||
-                string.Equals(callerAuthKey, "heimdall-dev-agent-key", StringComparison.Ordinal) ||
-                string.IsNullOrEmpty(callerAuthKey))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
+        => App.Backend.Api.Security.AgentKeyPolicy.IsAccepted(
+            _configuration[App.Contracts.Security.AgentCredentials.KeyEnvironmentVariable],
+            callerAuthKey,
+            App.Backend.Api.Security.HostEnvironmentSecurityExtensions.IsDevelopmentOrTest(_environment));
 
     public async Task<SystemInfoResponse> ProcessSystemInfoAsync(SystemInfoRequest request, string? callerAuthKey = null)
     {

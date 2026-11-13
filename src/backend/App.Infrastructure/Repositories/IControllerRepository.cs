@@ -18,4 +18,13 @@ public interface IControllerRepository
     Task<DiagnosticSnapshot> CreateDiagnosticSnapshotAsync(Guid clientPcId, string userId, string? userName, string? orgId);
     Task<List<DiagnosticSnapshot>> GetSnapshotsByClientPcIdAsync(Guid clientPcId, int limit = 20);
     Task<DiagnosticSnapshot?> GetSnapshotByIdAsync(Guid snapshotId);
+
+    /// <summary>
+    /// Stores an agent crash report: matches the client PC by machine identifier, then hostname,
+    /// takes its organisation, and records a Critical agent event for it.
+    /// </summary>
+    Task<AgentCrashReport> AddCrashReportAsync(AgentCrashReport report);
+
+    /// <summary>Newest crash reports first, optionally for one client PC or machine identifier (tenant-filtered).</summary>
+    Task<List<AgentCrashReport>> GetCrashReportsAsync(Guid? clientPcId, string? machineIdentifier, int limit);
 }

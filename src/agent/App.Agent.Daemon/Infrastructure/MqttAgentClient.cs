@@ -89,7 +89,7 @@ public class MqttAgentClient : IMqttAgentClient
 
             var (host, port) = ResolveBrokerEndpoint();
             var config = _configService.Config;
-            var agentKey = Environment.GetEnvironmentVariable("HEIMDALL_AGENT_KEY") ?? "heimdall-dev-agent-key";
+            var agentKey = AgentKey.Current();
 
             _logger.LogInformation("Connecting Edge Agent to MQTT Broker at {Host}:{Port}...", host, port);
 
@@ -316,7 +316,7 @@ public class MqttAgentClient : IMqttAgentClient
         await _publishLock.WaitAsync(cancellationToken);
         try
         {
-            var agentKey = Environment.GetEnvironmentVariable("HEIMDALL_AGENT_KEY") ?? "heimdall-dev-agent-key";
+            var agentKey = AgentKey.Current();
             var qosLevel = qos switch
             {
                 0 => MqttQualityOfServiceLevel.AtMostOnce,

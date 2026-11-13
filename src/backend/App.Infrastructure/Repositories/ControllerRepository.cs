@@ -395,6 +395,57 @@ public class ControllerRepository : IControllerRepository
             .ToListAsync();
     }
 
+    public async Task<AgentCrashReport> AddCrashReportAsync(AgentCrashReport report)
+    {
+        report.Reason = Truncate(report.Reason, 1000) ?? string.Empty;
+        report.ExceptionType = Truncate(report.ExceptionType, 512);
+        report.StackTrace = Truncate(report.StackTrace, AgentCrashReport.MaxTextLength);
+        report.EnvironmentInfo = Truncate(report.EnvironmentInfo, AgentCrashReport.MaxTextLength);
+        report.MachineIdentifier = Truncate(report.MachineIdentifier, 128) ?? string.Empty;
+        report.Hostname = Truncate(report.Hostname, 255) ?? string.Empty;
+        report.ReceivedAtUtc = DateTimeOffset.UtcNow;
+
+        ClientPc? pc = null;
+        if (!string.IsNullOrWhiteSpace(report.MachineIdentifier))
+        {
+            pc = await _context.ClientPcs.FirstOrDefaultAsync(c => c.MachineIdentifier == report.MachineIdentifier);
+        }
+        if (pc == null && !string.IsNullOrWhiteSpace(report.Hostname))
+        {
+            pc = await _context.ClientPcs.FirstOrDefaultAsync(c => c.Hostname == report.Hostname);
+        }
+
+        if (pc != null)
+        {
+            report.ClientPcId = pc.Id;
+            report.OrganizationId = pc.OrganizationId;
+            _context.AgentEvents.Add(new AgentEvent
+            {
+                Id = Guid.NewGuid(),
+                ClientPcId = pc.Id,
+                Source = "AgentCrash",
+                Level = "Critical",
+                Message = Truncate($"Agent crashed (exit code {report.ExitCode}): {report.Reason}", 1000)!,
+                Timestamp = report.CrashedAtUtc.UtcDateTime,
+                OrganizationId = pc.OrganizationId
+            });
+        }
+
+        _context.AgentCrashReports.Add(report);
+        await _context.SaveChangesAsync();
+        return report;
+    }
+
+    public async Task<List<AgentCrashReport>> GetCrashReportsAsync(Guid? clientPcId, string? machineIdentifier, int limit)
+    {
+        var query = _context.AgentCrashReports.AsNoTracking();
+        if (clientPcId.HasValue) query = query.Where(r => r.ClientPcId == clientPcId);
+        if (!string.IsNullOrWhiteSpace(machineIdentifier)) query = query.Where(r => r.MachineIdentifier == machineIdentifier);
+        return await query.OrderByDescending(r => r.CrashedAtUtc).Take(limit).ToListAsync();
+    }
+
+    private static string? Truncate(string? value, int max) => value == null || value.Length <= max ? value : value[..max];
+
     public async Task<DiagnosticSnapshot?> GetSnapshotByIdAsync(Guid snapshotId)
     {
         return await _context.DiagnosticSnapshots

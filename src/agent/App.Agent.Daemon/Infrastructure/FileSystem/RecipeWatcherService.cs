@@ -261,7 +261,10 @@ public class RecipeWatcherService : IHostedService, IRecipeWatcherService, IDisp
         try
         {
             string url = $"{_configService.Config.BackendUrl.TrimEnd('/')}/api/v1/DiagnosticSnapshot/recipe-changed";
-            var resp = await _httpClient.PostAsJsonAsync(url, changeEvent);
+            using var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = JsonContent.Create(changeEvent) };
+            request.Headers.Add(App.Contracts.Security.AgentCredentials.HttpHeaderName,
+                App.Agent.Daemon.Infrastructure.AgentKey.Current());
+            var resp = await _httpClient.SendAsync(request);
             if (resp.IsSuccessStatusCode)
             {
                 _logger.LogDebug("Successfully dispatched recipe change event to backend");

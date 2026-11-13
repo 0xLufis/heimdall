@@ -92,6 +92,9 @@ public class FakeControllerRepository : IControllerRepository
         return Task.FromResult(Snapshots.Where(s => s.ClientPcId == clientPcId).Take(limit).ToList());
     }
 
+    public Task<AgentCrashReport> AddCrashReportAsync(AgentCrashReport report) => Task.FromResult(report);
+    public Task<List<AgentCrashReport>> GetCrashReportsAsync(Guid? clientPcId, string? machineIdentifier, int limit) => Task.FromResult(new List<AgentCrashReport>());
+
     public Task<DiagnosticSnapshot?> GetSnapshotByIdAsync(Guid snapshotId)
     {
         return Task.FromResult(Snapshots.FirstOrDefault(s => s.Id == snapshotId));

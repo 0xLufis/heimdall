@@ -151,6 +151,7 @@ public class AppDbContext : DbContext
     public DbSet<InventoryItemTag> InventoryItemTags { get; set; }
     public DbSet<QueuedAgentCommand> QueuedAgentCommands { get; set; }
     public DbSet<AgentEvent> AgentEvents { get; set; }
+    public DbSet<AgentCrashReport> AgentCrashReports { get; set; }
     public DbSet<MachineGroup> MachineGroups { get; set; }
     public DbSet<TechnicianRule> TechnicianRules { get; set; }
     public DbSet<ShiftAbsence> ShiftAbsences { get; set; }
@@ -475,6 +476,15 @@ public class AppDbContext : DbContext
             entity.ToTable("queued_agent_commands");
             entity.HasIndex(e => e.ClientPcId);
             entity.HasIndex(e => e.OrganizationId);
+        });
+
+        modelBuilder.Entity<AgentCrashReport>(entity =>
+        {
+            entity.ToTable("agent_crash_reports");
+            entity.HasIndex(e => new { e.ClientPcId, e.CrashedAtUtc });
+            entity.HasIndex(e => e.MachineIdentifier);
+            entity.HasIndex(e => e.OrganizationId);
+            entity.HasOne<ClientPc>().WithMany().HasForeignKey(e => e.ClientPcId).OnDelete(DeleteBehavior.SetNull);
         });
 
         modelBuilder.Entity<AgentEvent>(entity =>
@@ -998,6 +1008,9 @@ public class AppDbContext : DbContext
             .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
 
         modelBuilder.Entity<SecurityGroup>()
+            .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
+
+        modelBuilder.Entity<AgentCrashReport>()
             .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
 
         modelBuilder.Entity<AgentEvent>()

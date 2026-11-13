@@ -469,6 +469,52 @@ public class AgentEvent
 }
 
 /// <summary>
+/// Post-mortem crash report an edge agent's supervisor delivers after it restarts
+/// (<c>POST /api/v1/DiagnosticSnapshot/crash-telemetry</c>). Kept for forensic analysis; read with
+/// <c>GET /api/v1/DiagnosticSnapshot/crash-reports</c>.
+/// </summary>
+[Table("agent_crash_reports")]
+public class AgentCrashReport
+{
+    /// <summary>Longest stack trace / environment text stored; longer values are truncated.</summary>
+    public const int MaxTextLength = 32 * 1024;
+
+    /// <summary>Unique identifier of the report.</summary>
+    public Guid Id { get; set; } = Guid.NewGuid();
+    /// <summary>The reporting client PC when it could be matched by machine identifier or hostname.</summary>
+    public Guid? ClientPcId { get; set; }
+    /// <summary>Machine identifier sent by the agent.</summary>
+    [MaxLength(128)]
+    public string MachineIdentifier { get; set; } = string.Empty;
+    /// <summary>Hostname sent by the agent.</summary>
+    [MaxLength(255)]
+    public string Hostname { get; set; } = string.Empty;
+    /// <summary>When the agent recorded the crash.</summary>
+    public DateTimeOffset CrashedAtUtc { get; set; }
+    /// <summary>When the backend stored the report.</summary>
+    public DateTimeOffset ReceivedAtUtc { get; set; } = DateTimeOffset.UtcNow;
+    /// <summary>Process exit code.</summary>
+    public int ExitCode { get; set; }
+    /// <summary>Crash reason (e.g. unhandled exception, memory limit).</summary>
+    [MaxLength(1000)]
+    public string Reason { get; set; } = string.Empty;
+    /// <summary>Exception type name, when the crash was an exception.</summary>
+    [MaxLength(512)]
+    public string? ExceptionType { get; set; }
+    /// <summary>Stack trace (truncated to <see cref="MaxTextLength"/>).</summary>
+    public string? StackTrace { get; set; }
+    /// <summary>Working set at the time of the crash, in bytes.</summary>
+    public long WorkingSetBytes { get; set; }
+    /// <summary>Thread count at the time of the crash.</summary>
+    public int ThreadCount { get; set; }
+    /// <summary>Environment summary sent by the agent (truncated to <see cref="MaxTextLength"/>).</summary>
+    public string? EnvironmentInfo { get; set; }
+    /// <summary>Organisation of the matched client PC (multi-tenant scoping).</summary>
+    [MaxLength(128)]
+    public string? OrganizationId { get; set; }
+}
+
+/// <summary>
 /// Represents a command queued to be sent to a specific Agent.
 /// </summary>
 [Table("queued_agent_commands")]

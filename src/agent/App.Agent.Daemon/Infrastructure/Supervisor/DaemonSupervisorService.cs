@@ -230,7 +230,9 @@ public class DaemonSupervisorService : IHostedService, IDaemonSupervisor, IDispo
                     var dump = JsonSerializer.Deserialize<CrashDumpRecord>(json);
                     if (dump == null) continue;
 
-                    var response = await client.PostAsJsonAsync(endpoint, dump);
+                    using var request = new HttpRequestMessage(HttpMethod.Post, endpoint) { Content = JsonContent.Create(dump) };
+                    request.Headers.Add(App.Contracts.Security.AgentCredentials.HttpHeaderName, App.Agent.Daemon.Infrastructure.AgentKey.Current());
+                    var response = await client.SendAsync(request);
                     if (response.IsSuccessStatusCode)
                     {
                         File.Delete(file);

@@ -77,6 +77,88 @@ namespace App.Shared.Migrations
                     b.ToTable("ad_ou_governances", "backend");
                 });
 
+            modelBuilder.Entity("App.Shared.Entities.AgentCrashReport", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("ClientPcId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("client_pc_id");
+
+                    b.Property<DateTimeOffset>("CrashedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("crashed_at_utc");
+
+                    b.Property<string>("EnvironmentInfo")
+                        .HasColumnType("text")
+                        .HasColumnName("environment_info");
+
+                    b.Property<string>("ExceptionType")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("exception_type");
+
+                    b.Property<int>("ExitCode")
+                        .HasColumnType("integer")
+                        .HasColumnName("exit_code");
+
+                    b.Property<string>("Hostname")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("hostname");
+
+                    b.Property<string>("MachineIdentifier")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("machine_identifier");
+
+                    b.Property<string>("OrganizationId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("organization_id");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("reason");
+
+                    b.Property<DateTimeOffset>("ReceivedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("received_at_utc");
+
+                    b.Property<string>("StackTrace")
+                        .HasColumnType("text")
+                        .HasColumnName("stack_trace");
+
+                    b.Property<int>("ThreadCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("thread_count");
+
+                    b.Property<long>("WorkingSetBytes")
+                        .HasColumnType("bigint")
+                        .HasColumnName("working_set_bytes");
+
+                    b.HasKey("Id")
+                        .HasName("pk_agent_crash_reports");
+
+                    b.HasIndex("MachineIdentifier")
+                        .HasDatabaseName("ix_agent_crash_reports_machine_identifier");
+
+                    b.HasIndex("OrganizationId")
+                        .HasDatabaseName("ix_agent_crash_reports_organization_id");
+
+                    b.HasIndex("ClientPcId", "CrashedAtUtc")
+                        .HasDatabaseName("ix_agent_crash_reports_client_pc_id_crashed_at_utc");
+
+                    b.ToTable("agent_crash_reports", "backend");
+                });
+
             modelBuilder.Entity("App.Shared.Entities.AgentEvent", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3436,6 +3518,15 @@ namespace App.Shared.Migrations
                     b.HasBaseType("App.Shared.Entities.SoftwareAsset");
 
                     b.ToTable("software_components", "backend");
+                });
+
+            modelBuilder.Entity("App.Shared.Entities.AgentCrashReport", b =>
+                {
+                    b.HasOne("App.Shared.Entities.ClientPc", null)
+                        .WithMany()
+                        .HasForeignKey("ClientPcId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_agent_crash_reports_client_pcs_client_pc_id");
                 });
 
             modelBuilder.Entity("App.Shared.Entities.AgentEvent", b =>

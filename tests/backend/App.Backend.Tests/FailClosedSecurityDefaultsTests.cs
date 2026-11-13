@@ -6,7 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using App.Backend.Api.Controllers.V1;
 using App.Backend.Api.Services;
-using App.Backend.Api.Services.Mqtt;
+using App.Backend.Api.Security;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -24,18 +24,18 @@ namespace App.Backend.Tests;
 public class FailClosedSecurityDefaultsTests
 {
     [Theory]
-    [InlineData(null, null, false, MqttConnectionDecision.RejectedNoKeyConfigured)]
-    [InlineData(null, "anything", false, MqttConnectionDecision.RejectedNoKeyConfigured)]
-    [InlineData(null, null, true, MqttConnectionDecision.AcceptedDevelopmentBypass)]
-    [InlineData("k3y-k3y-k3y", "k3y-k3y-k3y", false, MqttConnectionDecision.Accepted)]
-    [InlineData("k3y-k3y-k3y", "wrong", false, MqttConnectionDecision.RejectedBadCredentials)]
-    [InlineData("k3y-k3y-k3y", null, false, MqttConnectionDecision.RejectedBadCredentials)]
-    [InlineData("k3y-k3y-k3y", "heimdall-dev-agent-key", false, MqttConnectionDecision.RejectedBadCredentials)]
-    [InlineData("k3y-k3y-k3y", "heimdall-dev-agent-key", true, MqttConnectionDecision.AcceptedDevelopmentBypass)]
-    [InlineData("k3y-k3y-k3y", "wrong", true, MqttConnectionDecision.RejectedBadCredentials)]
-    public void Broker_ConnectionPolicy(string? configured, string? presented, bool devOrTest, MqttConnectionDecision expected)
+    [InlineData(null, null, false, AgentKeyDecision.RejectedNoKeyConfigured)]
+    [InlineData(null, "anything", false, AgentKeyDecision.RejectedNoKeyConfigured)]
+    [InlineData(null, null, true, AgentKeyDecision.AcceptedDevelopmentBypass)]
+    [InlineData("k3y-k3y-k3y", "k3y-k3y-k3y", false, AgentKeyDecision.Accepted)]
+    [InlineData("k3y-k3y-k3y", "wrong", false, AgentKeyDecision.RejectedBadCredentials)]
+    [InlineData("k3y-k3y-k3y", null, false, AgentKeyDecision.RejectedBadCredentials)]
+    [InlineData("k3y-k3y-k3y", "heimdall-dev-agent-key", false, AgentKeyDecision.RejectedBadCredentials)]
+    [InlineData("k3y-k3y-k3y", "heimdall-dev-agent-key", true, AgentKeyDecision.AcceptedDevelopmentBypass)]
+    [InlineData("k3y-k3y-k3y", "wrong", true, AgentKeyDecision.RejectedBadCredentials)]
+    public void Broker_ConnectionPolicy(string? configured, string? presented, bool devOrTest, AgentKeyDecision expected)
     {
-        Assert.Equal(expected, MqttConnectionAuthorizer.Decide(configured, presented, devOrTest));
+        Assert.Equal(expected, AgentKeyPolicy.Decide(configured, presented, devOrTest));
     }
 
     private static CopiaController Webhook(string environment, string body)
