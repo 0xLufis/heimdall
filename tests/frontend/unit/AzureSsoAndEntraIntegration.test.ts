@@ -1,10 +1,15 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { beforeAll, describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { openTestDatabase, TEST_DATABASE_STARTUP_TIMEOUT_MS } from '~~/vitest.database'
 import { getAzureSsoConfig } from '~~/server/utils/auth'
 import {
   evaluateSecurityGroupOrgMapping,
   syncUserSecurityGroupsToOrganizations,
 } from '~~/server/utils/securityGroupOrgSync'
 import { getPlantUsers, getPlantMetadata } from '~~/server/utils/datasetLoader'
+
+
+// The organisation sync writes the auth schema: the in-memory test database, never the dev one.
+beforeAll(openTestDatabase, TEST_DATABASE_STARTUP_TIMEOUT_MS)
 
 describe('Microsoft Entra ID (Azure SSO) Integration Suite', () => {
   const originalEnv = { ...process.env }
