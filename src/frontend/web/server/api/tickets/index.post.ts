@@ -81,7 +81,9 @@ export default defineEventHandler(async (event) => {
     reportedByUserName,
     assignedTechnicianId: body.assignedTechnicianId,
     assignedTechnicianName: body.assignedTechnicianName,
-    attachments: body.attachments || []
+    // Files are uploaded to the backend afterwards (POST /api/tickets/{id}/attachments); a create
+    // body's inline attachments (data URLs) are not kept in the BFF.
+    attachments: []
   } as Partial<MaintenanceTicket>
 
   // Create in the backend first, as the caller; the BFF only caches what the backend stored.
@@ -128,7 +130,7 @@ export default defineEventHandler(async (event) => {
     reportedByUserName,
     assignedTechnicianId: requested.assignedTechnicianId || fromBackend.assignedTechnicianId,
     assignedTechnicianName: requested.assignedTechnicianName || fromBackend.assignedTechnicianName,
-    attachments: requested.attachments || [],
+    attachments: [],
     comments: [],
     changeHistory: []
   } as MaintenanceTicket

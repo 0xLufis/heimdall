@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { uploadTicketAttachment } from '~/utils/ticketAttachmentUpload'
 import { ref, watch, computed, defineAsyncComponent, onMounted } from 'vue'
 import {
   Plus, Camera, AlertTriangle, Check, X, ShieldAlert,
@@ -249,10 +250,7 @@ async function handleSubmit() {
       // If there are attachments, upload them to the ticket
       if (attachments.value.length > 0 && res.ticket?.id) {
         for (const att of attachments.value) {
-          await $fetch(`/api/tickets/${res.ticket.id}/attachments`, {
-            method: 'POST',
-            body: att
-          }).catch(e => console.warn('Attachment upload failed', e))
+          await uploadTicketAttachment(res.ticket.id, att).catch(e => console.warn('Attachment upload failed', e))
         }
       }
 

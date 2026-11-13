@@ -559,6 +559,16 @@ export function addAttachmentToTicket(
   return fullAttachment
 }
 
+/** Drops a deleted attachment from the cached ticket and its comment. */
+export function removeAttachmentFromTicket(scope: TicketScope, ticketId: string, attachmentId: string): void {
+  const ticket = findCachedTicket(scope, ticketId)
+  if (!ticket) return
+  ticket.attachments = (ticket.attachments ?? []).filter(a => a.id !== attachmentId)
+  for (const comment of ticket.comments ?? []) {
+    if (comment.attachments) comment.attachments = comment.attachments.filter(a => a.id !== attachmentId)
+  }
+}
+
 export function reserveTicketInStore(
   scope: TicketScope,
   ticketId: string,

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { uploadTicketAttachment } from '~/utils/ticketAttachmentUpload'
 import { ref, computed, watch, onMounted, defineAsyncComponent } from 'vue'
 import { normalizeTicketTag } from '~/utils/ticketTags'
 import { useRouter, useRoute } from 'vue-router'
@@ -378,10 +379,7 @@ async function handleSubmit() {
 
       if (attachments.value.length > 0 && ticketId) {
         for (const att of attachments.value) {
-          await $fetch(`/api/tickets/${ticketId}/attachments`, {
-            method: 'POST',
-            body: att
-          }).catch(e => console.warn('Attachment upload failed:', e))
+          await uploadTicketAttachment(ticketId, att).catch(e => console.warn('Attachment upload failed:', e))
         }
       }
 

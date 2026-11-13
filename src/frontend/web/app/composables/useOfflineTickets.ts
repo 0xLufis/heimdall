@@ -1,4 +1,6 @@
 import { ref, onMounted } from 'vue'
+import type { TicketAttachment } from '~/types/maintenance'
+import { uploadTicketAttachment } from '~/utils/ticketAttachmentUpload'
 
 export interface OfflineTicketPayload {
   id?: string
@@ -14,6 +16,8 @@ export interface OfflineTicketPayload {
   assignedTechnicianId?: string
   assignedTechnicianName?: string
   createdAt?: string
+  /** Picked files (data URLs), uploaded to the ticket once it is created. */
+  attachments?: TicketAttachment[]
 }
 
 const BASE_STORAGE_KEY = 'heimdall_pending_tickets'
@@ -82,13 +86,18 @@ export function useOfflineTickets(tenantScope?: string) {
 
     for (const ticket of queue) {
       try {
+        const { attachments, ...fields } = ticket
         const res = await $fetch<{ success: boolean; ticket: any }>('/api/tickets', {
           method: 'POST',
-          body: ticket
+          body: fields
         })
 
         if (!res || !res.success) {
           remaining.push(ticket)
+        } else if (attachments?.length && res.ticket?.id) {
+          for (const att of attachments) {
+            await uploadTicketAttachment(res.ticket.id, att).catch(e => console.warn('Offline ticket attachment upload failed:', e))
+          }
         }
       } catch (err) {
         console.error('Failed to sync offline ticket:', err)

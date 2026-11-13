@@ -4,6 +4,7 @@ import { Upload, X, ZoomIn, ImageOff, Paperclip } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '~/components/ui/dialog'
 import type { TicketAttachment } from '~/types/maintenance'
+import { MAX_TICKET_ATTACHMENT_BYTES, TICKET_ATTACHMENT_IMAGE_TYPES } from '~/utils/ticketAttachmentUpload'
 
 const props = withDefaults(
   defineProps<{
@@ -27,7 +28,8 @@ const lightboxSrc = ref('')
 const lightboxName = ref('')
 const fileInputRef = ref<HTMLInputElement | null>(null)
 
-const ACCEPTED_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml']
+// What the backend stores (no SVG: it can carry script); 10 MB each.
+const ACCEPTED_TYPES: readonly string[] = TICKET_ATTACHMENT_IMAGE_TYPES
 
 function generateId(): string {
   return `att_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`
@@ -48,7 +50,7 @@ async function fileToBase64(file: File): Promise<string> {
 
 async function processFiles(files: FileList | File[]) {
   const arr = Array.from(files)
-  const allowed = arr.filter(f => ACCEPTED_TYPES.includes(f.type))
+  const allowed = arr.filter(f => ACCEPTED_TYPES.includes(f.type) && f.size <= MAX_TICKET_ATTACHMENT_BYTES)
   const remaining = props.maxFiles - props.modelValue.length
   const toProcess = allowed.slice(0, remaining)
 
@@ -166,7 +168,7 @@ const thumbnailCount = computed(() => props.modelValue.length)
         ref="fileInputRef"
         type="file"
         multiple
-        accept="image/png,image/jpeg,image/webp,image/svg+xml"
+        :accept="ACCEPTED_TYPES.join(',')"
         class="hidden"
         @change="onFileInputChange"
       />

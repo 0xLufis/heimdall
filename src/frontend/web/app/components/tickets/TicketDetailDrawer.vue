@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { uploadTicketAttachment } from '~/utils/ticketAttachmentUpload'
 import { ref, watch, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import {
@@ -461,15 +462,7 @@ async function uploadTicketAttachments() {
   isUploadingTicketAttachments.value = true
   try {
     for (const att of ticketAttachmentsDraft.value) {
-      await $fetch(`/api/tickets/${localTicket.value.id}/attachments`, {
-        method: 'POST',
-        body: {
-          fileName: att.fileName,
-          contentType: att.contentType,
-          fileSize: att.fileSize,
-          url: att.url
-        }
-      })
+      await uploadTicketAttachment(localTicket.value.id, att)
     }
     const fresh = await $fetch<{ success: boolean; ticket: MaintenanceTicket }>(`/api/tickets/${localTicket.value.id}`)
     if (fresh?.ticket) {
@@ -502,16 +495,7 @@ async function addComment() {
 
     if (commentRes?.comment && commentAttachments.value.length > 0) {
       for (const att of commentAttachments.value) {
-        await $fetch(`/api/tickets/${localTicket.value.id}/attachments`, {
-          method: 'POST',
-          body: {
-            commentId: commentRes.comment.id,
-            fileName: att.fileName,
-            contentType: att.contentType,
-            fileSize: att.fileSize,
-            url: att.url
-          }
-        })
+        await uploadTicketAttachment(localTicket.value.id, att, commentRes.comment.id)
       }
     }
 
