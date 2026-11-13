@@ -238,7 +238,7 @@ Heimdall models this as a **Graph-Relational Many-to-Many (M:N) Topology**:
 **Database Schema Isolation (PostgreSQL 18):**
 - Schema `auth`: Dedicated tables managed by Better-Auth through Drizzle migrations (`user`, `session`, `account`, `verification`, `organization`, `member`, `invitation`); its organizations are the tenants.
 - Schema `backend`: Enterprise domain entities managed by EF Core migrations (`inventory_items` with table-per-type children such as `stations`, plus `client_pcs`, `StationControllers`, `maintenance_tickets`, `agent_events`, `queued_agent_commands`, `trusted_ca_certificates`). Tenant isolation is enforced here: EF Core global query filters on `organization_id` and the per-request `TenantScopeMiddleware`.
-- Semi-structured payloads (inventory and station metadata, controller `system_metadata` including the last PLC block descriptor and the agent lifecycle state) leverage native PostgreSQL `JSONB` columns with GIN indexes. Live station snapshots are held in the cache (memory + Redis), not in PostgreSQL, and there is no time-series store yet.
+- Semi-structured payloads (inventory and station metadata, controller `system_metadata` including the last PLC block descriptor and the agent lifecycle state) leverage native PostgreSQL `JSONB` columns with GIN indexes. Live station snapshots are held in the cache (memory + Redis); their history is stored in PostgreSQL as per-station, per-metric, per-minute aggregates (`station_telemetry_minutes`: count, sum, min, max, last), aggregated in memory on the ingestion path and upserted in batches every 15 s, with a configurable retention (default 30 days). Trends and the runtime-based MTBF (from the PLC's operating hours counter) read it.
 
 ### 3.5 Web Frontend & Nitro BFF Architecture
 The web layer (`src/frontend/web`) utilizes Nuxt 4 (with compatibility version 4 and descriptive CS file routing) and Vue 3:
@@ -333,7 +333,7 @@ The evaluation also records where the implementation stops short of the design (
 - **Live fan-out:** SignalR sends every station event to every dashboard of the organization (about 23 KiB/s and 60 messages/s per dashboard for 100 stations); the browser batches rendering, not bandwidth.
 - **Scale-out:** The station arrival map behind freshness lives in one backend process; other instances fall back to the snapshot timestamp and the 60 s rule.
 - **Transport security:** The embedded broker listens on plain TCP and all agents share one agent key. The agent can present a client certificate over TLS (`AuthType` `HeimdallCert` / `UserCert`), but the embedded broker exposes no TLS endpoint. Spool files are plaintext (`SpoolEncryptionMode` is not implemented), and the CA trust bundle is not yet distributed to agents automatically.
-- **Edge acquisition:** Production PLC drivers (a vendor ADS client, a full OPC UA session and subscription stack, Siemens S7, robot controllers) are not integrated, batches on the `telemetry` topic are acknowledged without being decoded, and there is no time-series store: trends rely on an in-process buffer of 200 samples per station metric.
+- **Edge acquisition:** Production PLC drivers (a vendor ADS client, a full OPC UA session and subscription stack, Siemens S7, robot controllers) are not integrated, batches on the `telemetry` topic are acknowledged without being decoded, and the telemetry history is a per-minute aggregate table in PostgreSQL rather than a dedicated time-series database (no compression or continuous aggregates; one row per station metric minute).
 
 ---
 

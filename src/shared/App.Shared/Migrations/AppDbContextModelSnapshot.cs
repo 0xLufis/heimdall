@@ -3339,6 +3339,59 @@ namespace App.Shared.Migrations
                     b.ToTable("StationControllers", "backend");
                 });
 
+            modelBuilder.Entity("App.Shared.Entities.StationTelemetryMinute", b =>
+                {
+                    b.Property<Guid>("MachineId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("machine_id");
+
+                    b.Property<string>("Metric")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("metric");
+
+                    b.Property<DateTimeOffset>("BucketStart")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("bucket_start");
+
+                    b.Property<double>("Last")
+                        .HasColumnType("double precision")
+                        .HasColumnName("last");
+
+                    b.Property<DateTimeOffset>("LastAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_at");
+
+                    b.Property<double>("Max")
+                        .HasColumnType("double precision")
+                        .HasColumnName("max");
+
+                    b.Property<double>("Min")
+                        .HasColumnType("double precision")
+                        .HasColumnName("min");
+
+                    b.Property<string>("OrganizationId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("organization_id");
+
+                    b.Property<int>("SampleCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("sample_count");
+
+                    b.Property<double>("Sum")
+                        .HasColumnType("double precision")
+                        .HasColumnName("sum");
+
+                    b.HasKey("MachineId", "Metric", "BucketStart")
+                        .HasName("pk_station_telemetry_minutes");
+
+                    b.HasIndex("BucketStart")
+                        .HasDatabaseName("ix_station_telemetry_minutes_bucket_start");
+
+                    b.ToTable("station_telemetry_minutes", "backend");
+                });
+
             modelBuilder.Entity("App.Shared.Entities.Supplier", b =>
                 {
                     b.Property<Guid>("Id")

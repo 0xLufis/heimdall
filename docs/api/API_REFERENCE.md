@@ -611,6 +611,8 @@ averages and standard-deviation corridors. `points` is empty when nothing was in
   * `recipeId` (`string`, optional): Accepted for compatibility. Recipe forecasting has no data source, so
     `recipeForecast` is `null` and `availableRecipes` is `[]`.
 * `nominalValue` / `upperTolerance` / `lowerTolerance` are the catalog limits of the metric (configuration, not measurements).
+* Source: the persisted per-minute history (`station_telemetry_minutes`, `source: "history"`, `resolutionSeconds: 60`): one point per minute (its average), up to 7 days (10 080 points) and the retention period; `availableMetrics[].sampleCount` and `bufferedSampleCount` count minutes. Without the history store (tests) the in-process Lua buffer is used (`source: "buffer"`).
+* `GET /api/v1/analytics/fleet-stations` rows additionally carry `totalMachineHours` (the PLC's operating hours counter, metric `machine_hours`), `runtimeHoursInWindow` (how far it advanced in the window) and `runtimeMtbfHours` (that runtime per incident in the window).
 
 #### `GET /api/v1/analytics/fleet-summary`
 Fleet maintenance figures (`FleetSummaryDto`, `Dtos/AnalyticsDtos.cs`) for a look-back window (`windowDays`, query, optional). Figures without data are `null` and their sample size is reported next to them.

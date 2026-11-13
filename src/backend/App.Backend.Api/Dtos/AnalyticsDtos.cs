@@ -135,6 +135,14 @@ public class MachineTrendSeriesDto
     public DateTime? BufferedTo { get; set; }
     /// <summary>Station metrics that currently have buffered history for this machine.</summary>
     public List<TrendMetricOptionDto> AvailableMetrics { get; set; } = new();
+    /// <summary>
+    /// <c>history</c>: persisted per-minute aggregates (points are minute averages, the counts are
+    /// minutes, <see cref="BufferCapacity"/> is the longest series); <c>buffer</c>: the in-process Lua
+    /// sample buffer (only without the history store).
+    /// </summary>
+    public string Source { get; set; } = "buffer";
+    /// <summary>Spacing of the points in seconds (60 for history); null for raw buffered samples.</summary>
+    public int? ResolutionSeconds { get; set; }
 }
 
 public class TrendMetricOptionDto
@@ -287,6 +295,13 @@ public class FleetStationsDto
 /// </summary>
 public class FleetStationDto : StationKpiDto
 {
+    /// <summary>Operating hours counter the PLC reports (<c>machine_hours</c>); null when it reports none.</summary>
+    public double? TotalMachineHours { get; set; }
+    /// <summary>How far that counter advanced inside the window (telemetry history); null without two readings.</summary>
+    public double? RuntimeHoursInWindow { get; set; }
+    /// <summary>Runtime-based MTBF: <see cref="RuntimeHoursInWindow"/> per incident in the window; null without incidents or runtime data.</summary>
+    public double? RuntimeMtbfHours { get; set; }
+
     /// <summary>The machine's own name (unique registry name).</summary>
     public string MachineName { get; set; } = string.Empty;
     public string? CustomIdentifier { get; set; }

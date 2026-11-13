@@ -331,6 +331,13 @@ builder.Services.AddSingleton<App.Backend.Api.Services.Alerts.IAlertDispatcher, 
 builder.Services.AddSingleton<IStationTelemetrySink, App.Backend.Api.Services.Alerts.AlertEvaluator>();
 builder.Services.AddSingleton<App.Backend.Api.Services.Alerts.AlertSweepService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<App.Backend.Api.Services.Alerts.AlertSweepService>());
+
+// Station telemetry history: per-minute aggregates in PostgreSQL (Telemetry:HistoryRetentionDays), the trend source.
+builder.Services.AddSingleton<App.Backend.Api.Services.TelemetryHistory.TelemetryHistoryRecorder>();
+builder.Services.AddSingleton<IStationTelemetrySink>(sp => sp.GetRequiredService<App.Backend.Api.Services.TelemetryHistory.TelemetryHistoryRecorder>());
+builder.Services.AddSingleton<App.Backend.Api.Services.TelemetryHistory.IPendingTelemetryHistory>(sp => sp.GetRequiredService<App.Backend.Api.Services.TelemetryHistory.TelemetryHistoryRecorder>());
+builder.Services.AddHostedService(sp => sp.GetRequiredService<App.Backend.Api.Services.TelemetryHistory.TelemetryHistoryRecorder>());
+builder.Services.AddScoped<App.Backend.Api.Services.TelemetryHistory.ITelemetryHistoryReader, App.Backend.Api.Services.TelemetryHistory.TelemetryHistoryReader>();
 builder.Services.AddSingleton<MqttIngestionHostedService>();
 builder.Services.AddSingleton<IMqttIngestionService>(sp => sp.GetRequiredService<MqttIngestionHostedService>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<MqttIngestionHostedService>());

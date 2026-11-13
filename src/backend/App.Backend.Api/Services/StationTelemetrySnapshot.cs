@@ -36,6 +36,9 @@ public class StationTelemetrySnapshot
     public long? TotalPartsProduced { get; set; }
     public long? ScrapParts { get; set; }
 
+    /// <summary>Machine runtime counter (operating hours) as reported by the PLC.</summary>
+    public double? TotalMachineHours { get; set; }
+
     /// <summary>RUNNING | IDLE | WARNING | FAULTED | MAINTENANCE as reported by the PLC.</summary>
     public string? OperationalStatus { get; set; }
 
@@ -66,7 +69,7 @@ public class StationTelemetrySnapshot
         Availability.HasValue || Performance.HasValue || Quality.HasValue || Oee.HasValue ||
         PartsPerHour.HasValue || TargetPartsPerHour.HasValue || CycleTimeSeconds.HasValue ||
         TargetCycleTimeSeconds.HasValue || TotalPartsProduced.HasValue || ScrapParts.HasValue ||
-        OperationalStatus != null;
+        TotalMachineHours.HasValue || OperationalStatus != null;
 
     /// <summary>Copies every non-null field of <paramref name="sample"/> over this snapshot.</summary>
     public void MergeFrom(StationTelemetrySnapshot sample)
@@ -87,6 +90,7 @@ public class StationTelemetrySnapshot
         TargetCycleTimeSeconds = sample.TargetCycleTimeSeconds ?? TargetCycleTimeSeconds;
         TotalPartsProduced = sample.TotalPartsProduced ?? TotalPartsProduced;
         ScrapParts = sample.ScrapParts ?? ScrapParts;
+        TotalMachineHours = sample.TotalMachineHours ?? TotalMachineHours;
         OperationalStatus = sample.OperationalStatus ?? OperationalStatus;
         LastTelemetryAt = sample.LastTelemetryAt ?? LastTelemetryAt;
     }
@@ -116,7 +120,7 @@ public static class StationTelemetryExtractor
     {
         VibrationMmS, SpindleRpm, CycleTimeMs, PowerKw, TemperatureC, FrequencyHz,
         Availability, Performance, Quality, Oee, PartsPerHour, TargetPartsPerHour,
-        CycleTimeSeconds, TargetCycleTimeSeconds, TotalPartsProduced, ScrapParts, OperationalStatus
+        CycleTimeSeconds, TargetCycleTimeSeconds, TotalPartsProduced, ScrapParts, MachineHours, OperationalStatus
     }
 
     private static readonly Dictionary<string, Field> Aliases = BuildAliases();
@@ -139,7 +143,8 @@ public static class StationTelemetryExtractor
         [nameof(Field.CycleTimeSeconds)] = "cycle_time_s",
         [nameof(Field.TargetCycleTimeSeconds)] = "target_cycle_time_s",
         [nameof(Field.TotalPartsProduced)] = "parts_produced",
-        [nameof(Field.ScrapParts)] = "scrap_parts"
+        [nameof(Field.ScrapParts)] = "scrap_parts",
+        [nameof(Field.MachineHours)] = "machine_hours"
     };
 
     private static Dictionary<string, Field> BuildAliases()
@@ -162,6 +167,7 @@ public static class StationTelemetryExtractor
         Add(Field.TargetCycleTimeSeconds, "targetcycletimeseconds", "targetcycletime", "tacttime", "tacttimeseconds");
         Add(Field.TotalPartsProduced, "totalpartsproduced", "partsproduced", "partcount", "totalparts", "partcounter");
         Add(Field.ScrapParts, "scrapparts", "scrapcount", "rejectedparts", "rejects", "nokparts");
+        Add(Field.MachineHours, "totalmachinehours", "machinehours", "operatinghours", "runtimehours", "runhours", "operatinghourcounter");
         Add(Field.OperationalStatus, "operationalstatus", "machinestate", "stationstate", "state", "status");
         return map;
     }
@@ -252,6 +258,7 @@ public static class StationTelemetryExtractor
             case Field.TargetCycleTimeSeconds: sample.TargetCycleTimeSeconds = v; break;
             case Field.TotalPartsProduced: sample.TotalPartsProduced = (long)Math.Max(0, Math.Round(v)); break;
             case Field.ScrapParts: sample.ScrapParts = (long)Math.Max(0, Math.Round(v)); break;
+            case Field.MachineHours: sample.TotalMachineHours = v; break;
         }
         metrics.Add((MetricKeys[field.ToString()], v));
         return true;

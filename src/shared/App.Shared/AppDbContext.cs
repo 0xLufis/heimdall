@@ -133,6 +133,7 @@ public class AppDbContext : DbContext
     public DbSet<InventoryUsageRecord> InventoryUsageRecords { get; set; }
     public DbSet<AlertRule> AlertRules { get; set; }
     public DbSet<AlertEvent> AlertEvents { get; set; }
+    public DbSet<StationTelemetryMinute> StationTelemetryMinutes { get; set; }
     public DbSet<ClientPc> ClientPcs { get; set; }
     public DbSet<Machine> Machines { get; set; }
     public DbSet<StationController> StationControllers { get; set; }
@@ -315,6 +316,13 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<Supplier>(entity =>
         {
             entity.HasIndex(e => e.Name).IsUnique();
+        });
+
+        modelBuilder.Entity<StationTelemetryMinute>(entity =>
+        {
+            entity.ToTable("station_telemetry_minutes");
+            entity.HasKey(e => new { e.MachineId, e.Metric, e.BucketStart });
+            entity.HasIndex(e => e.BucketStart);
         });
 
         modelBuilder.Entity<AlertRule>(entity =>
@@ -1048,6 +1056,9 @@ public class AppDbContext : DbContext
             .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
 
         modelBuilder.Entity<SecurityGroup>()
+            .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
+
+        modelBuilder.Entity<StationTelemetryMinute>()
             .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
 
         modelBuilder.Entity<AlertRule>()

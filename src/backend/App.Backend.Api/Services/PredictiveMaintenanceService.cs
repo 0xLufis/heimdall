@@ -61,6 +61,7 @@ public class PredictiveMaintenanceService : IPredictiveMaintenanceService
     private readonly ILuaPlantDataProvider? _telemetryHistory;
     private readonly AppDbContext? _db;
     private readonly IStationFreshnessTracker _freshness;
+    private readonly App.Backend.Api.Services.TelemetryHistory.ITelemetryHistoryReader? _history;
     private readonly TimeProvider _clock;
 
     public PredictiveMaintenanceService(
@@ -73,8 +74,10 @@ public class PredictiveMaintenanceService : IPredictiveMaintenanceService
         ILuaPlantDataProvider? telemetryHistory = null,
         AppDbContext? db = null,
         IStationFreshnessTracker? freshness = null,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        App.Backend.Api.Services.TelemetryHistory.ITelemetryHistoryReader? history = null)
     {
+        _history = history;
         _assetRepository = assetRepository;
         _controllerRepository = controllerRepository;
         _ticketRepository = ticketRepository;
@@ -510,6 +513,7 @@ public class PredictiveMaintenanceService : IPredictiveMaintenanceService
         ("target_parts_per_hour", "Target throughput", "parts/h"),
         ("cycle_time_ms", "Cycle time", "ms"),
         ("cycle_time_s", "Cycle time", "s"),
+        ("machine_hours", "Machine hours", "h"),
         ("target_cycle_time_s", "Target cycle time", "s"),
         ("parts_produced", "Parts produced", "parts"),
         ("scrap_parts", "Scrap parts", "parts"),
@@ -580,7 +584,7 @@ public class PredictiveMaintenanceService : IPredictiveMaintenanceService
             Unit = metric?.Unit ?? string.Empty,
             BufferCapacity = TrendBufferCapacity
         };
-        if (_telemetryHistory == null || string.IsNullOrWhiteSpace(machineId)) return result;
+        if ((_history == null && _telemetryHistory == null) || string.IsNullOrWhiteSpace(machineId)) return result;
 
         // Resolve through the tenant-filtered repository so one tenant cannot read another's series.
         var machines = await _assetRepository.GetMachinesAsync();
@@ -589,6 +593,12 @@ public class PredictiveMaintenanceService : IPredictiveMaintenanceService
             string.Equals(m.CustomIdentifier, machineId, StringComparison.OrdinalIgnoreCase) ||
             string.Equals(m.Name, machineId, StringComparison.OrdinalIgnoreCase));
         if (machine == null) return result;
+
+        if (_history != null)
+        {
+            await FillFromStoredHistoryAsync(result, machine, metric, timeRange, cancellationToken);
+            return result;
+        }
 
         var historyId = machine.Id.ToString();
         foreach (var candidate in TrendMetrics)
@@ -626,6 +636,47 @@ public class PredictiveMaintenanceService : IPredictiveMaintenanceService
             .ToList();
         result.Points = points;
         if (points.Count == 0) return result;
+        ApplyStatistics(result, points);
+        return result;
+    }
+
+    /// <summary>
+    /// Trend from the persisted per-minute history (<c>station_telemetry_minutes</c>): one point per
+    /// minute (its average) inside <paramref name="timeRange"/>, so it survives restarts and covers
+    /// up to the retention period instead of the last 200 samples of this process.
+    /// </summary>
+    private async Task FillFromStoredHistoryAsync(MachineTrendSeriesDto result, Machine machine, (string Key, string Name, string Unit)? metric,
+        TimeSpan timeRange, CancellationToken cancellationToken)
+    {
+        var since = DateTimeOffset.UtcNow - timeRange;
+        result.Source = "history";
+        result.ResolutionSeconds = 60;
+        result.BufferCapacity = App.Backend.Api.Services.TelemetryHistory.TelemetryHistoryReader.MaxMinutes;
+        var counts = await _history!.GetMetricMinuteCountsAsync(machine.Id, since, cancellationToken);
+        foreach (var candidate in TrendMetrics)
+        {
+            if (counts.TryGetValue(candidate.Key, out var count) && count > 0)
+            {
+                result.AvailableMetrics.Add(new TrendMetricOptionDto { Key = candidate.Key, Name = candidate.Name, Unit = candidate.Unit, SampleCount = count });
+            }
+        }
+        if (metric == null) return;
+
+        result.NominalValue = StationTarget(metric.Value.Key, await GetSnapshotAsync(machine.Id));
+        var minutes = await _history.GetMinutesAsync(machine.Id, metric.Value.Key, since, cancellationToken);
+        result.BufferedSampleCount = minutes.Count;
+        if (minutes.Count == 0) return;
+        result.BufferedFrom = minutes[0].BucketStart.UtcDateTime;
+        result.BufferedTo = minutes[^1].BucketStart.UtcDateTime;
+        result.Points = minutes
+            .Select(m => new TelemetryPointDto { Timestamp = m.BucketStart.UtcDateTime, Value = Math.Round(m.Average, 3) })
+            .ToList();
+        ApplyStatistics(result, result.Points);
+    }
+
+    /// <summary>Anomalies, regression, moving average and corridor over <paramref name="points"/> (at least one).</summary>
+    private void ApplyStatistics(MachineTrendSeriesDto result, List<TelemetryPointDto> points)
+    {
 
         var anomalies = DetectAnomalies(result.MetricName, points);
 
@@ -706,7 +757,6 @@ public class PredictiveMaintenanceService : IPredictiveMaintenanceService
             LowerStdDevCorridor = lowerCorridor,
             TrendDirection = direction
         };
-        return result;
     }
 
     // ------------------------------------------------------------------ line KPIs
@@ -886,6 +936,9 @@ public class PredictiveMaintenanceService : IPredictiveMaintenanceService
             .ToList();
         if (machines.Count == 0) return result;
 
+        var runtimeRanges = _history != null
+            ? await _history.GetRangesAsync(machines.Select(m => m.Id).ToList(), "machine_hours", windowStart, cancellationToken)
+            : new Dictionary<Guid, (double Min, double Max)>();
         var hierarchy = await LoadHierarchyAsync(cancellationToken);
         var ticketsByMachine = (await LoadTicketsAsync(cancellationToken))
             .Where(t => t.MachineId.HasValue)
@@ -947,6 +1000,13 @@ public class PredictiveMaintenanceService : IPredictiveMaintenanceService
                 ControllerLastSeenAt = lastSeen == default ? null : lastSeen
             };
             FillStationKpi(dto, m, placement.Line, snap, open, now, verdict.LastDataAt);
+            dto.TotalMachineHours = snap?.TotalMachineHours;
+            if (runtimeRanges.TryGetValue(m.Id, out var range) && range.Max > range.Min)
+            {
+                // Runtime-based MTBF: operating hours the station's own counter advanced in the window per incident.
+                dto.RuntimeHoursInWindow = Math.Round(range.Max - range.Min, 2);
+                dto.RuntimeMtbfHours = inWindow.Count > 0 ? Math.Round(dto.RuntimeHoursInWindow.Value / inWindow.Count, 2) : null;
+            }
             result.Stations.Add(dto);
         }
         return result;
