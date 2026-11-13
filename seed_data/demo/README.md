@@ -226,7 +226,7 @@ use reserved example domains. Against a live DB it also diffs its column allow-l
   BFF ticket mapper reads only a top-level `slaDueAt`, so DB tickets show no SLA due date in the UI
   until the mapper falls back to `metadata.slaDueAt`.
 * The skills catalog / personnel-skills pages are served from an in-memory BFF store
-  (`server/utils/componentsAndDelegationsStore.ts`), not from `skill_definitions`.
+  (`server/utils/skillsStore.ts`), not from `skill_definitions`.
 * On a dev DB whose delegation junction tables were created by the old `02-schema-patches.sh`
   (`created_at` column), `GET /api/v1/delegations/recipes` fails with `column d0.assigned_at does not exist`
   because EF maps `AssignedAt`. The `MachineHierarchyDelegationAndTemplates` migration creates them with

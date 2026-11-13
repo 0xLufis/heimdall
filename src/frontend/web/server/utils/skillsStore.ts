@@ -4,11 +4,9 @@ import { organizationPartitions } from './organizationPartitions'
 /**
  * Process-local skills catalog & personnel certification store backing `server/api/skills/**`.
  *
- * NOTE: component recipes/slots/part history, delegation recipes/bindings, personnel groups and the
- * machine software/license/document/service-log quadrants used to live here as seeded in-memory
- * placeholders. Those BFF routes now call the .NET backend (Component/Delegation controllers) via
- * `backendFetch`, and the placeholder state was removed. Skills remain here until the skills routes
- * are migrated to the backend SkillsController.
+ * Formerly `componentsAndDelegationsStore.ts`: component recipes, delegation recipes and the machine
+ * quadrants moved to the .NET backend (routes call it via `backendFetch`); only skills remain here
+ * until the skills routes are migrated to the backend SkillsController.
  */
 
 export interface SkillDefinitionEntry {
@@ -135,7 +133,7 @@ const SEED_PERSONNEL_SKILLS: PersonnelSkillEntry[] = [
 ]
 
 
-class ComponentsAndDelegationsStore {
+class SkillsStore {
   private skills: Map<string, SkillDefinitionEntry> = new Map()
   private personnelSkills: Map<string, PersonnelSkillEntry> = new Map()
 
@@ -225,7 +223,7 @@ class ComponentsAndDelegationsStore {
 }
 
 /** The no-organisation partition (tests). */
-export const componentsAndDelegationsStore = new ComponentsAndDelegationsStore()
+export const skillsStore = new SkillsStore()
 
 /** The organisation's skills (routes: `...For(await organizationKeyFor(event))`). */
-export const componentsAndDelegationsStoreFor = organizationPartitions(() => new ComponentsAndDelegationsStore(), componentsAndDelegationsStore)
+export const skillsStoreFor = organizationPartitions(() => new SkillsStore(), skillsStore)
