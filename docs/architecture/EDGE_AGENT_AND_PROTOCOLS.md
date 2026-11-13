@@ -97,7 +97,7 @@ The extension API (`/api/v1/...`, section 8.4) requires `X-Extension-Key` (or a 
 
 A **Recipe** is a declarative configuration document specifying what data points to collect, from which hardware driver, at what frequency, and under what deadband thresholds.
 
-**Implementation status**: design only. The recipe models exist (`Domain/Recipes/RecipeModels.cs`; the trigger engine uses some of their enums). The runtime merger, deadband evaluator and egress throttler sketched in sections 3 to 5 were removed in November 2026 because nothing produced readings for them (no recipe loader, no probe executors, no PLC driver) and the throttler's gzip/JSON batches had no backend consumer; they are in the git history (`MultiRecipeRuntimeMerger`, `DeadbandEvaluator`, `PriorityBandwidthThrottler`) for when the recipe engine is built. The running agent does not load or execute recipes, and nothing verifies a recipe signature. Signed commands (section 1.4) use RSA-SHA256 only; `Ed25519` in the schema below is not implemented.
+**Implementation status**: design only. The JSON Schema in 2.1 is the recipe format's only definition. The C# recipe models (`RecipeDocument` and its source, strategy and egress records in `Domain/Recipes/RecipeModels.cs`) were removed in November 2026: nothing loaded them and they had drifted from the schema (`sourceType` / `sourceConfig` / `pollingStrategy` against `sourceDriver` / `target` / `strategy`); only `EgressPriority` remains, used by the trigger engine (`Domain/Recipes/EgressPriority.cs`). The runtime merger, deadband evaluator and egress throttler sketched in sections 3 to 5 were removed in November 2026 because nothing produced readings for them (no recipe loader, no probe executors, no PLC driver) and the throttler's gzip/JSON batches had no backend consumer; they are in the git history (`MultiRecipeRuntimeMerger`, `DeadbandEvaluator`, `PriorityBandwidthThrottler`) for when the recipe engine is built. The running agent does not load or execute recipes, and nothing verifies a recipe signature. Signed commands (section 1.4) use RSA-SHA256 only; `Ed25519` in the schema below is not implemented.
 
 ### 2.1 JSON Schema
 ```json
@@ -264,7 +264,7 @@ During network partitions or central server maintenance, the agent keeps every s
   * Port `0xFFFF`: EtherCAT Master diagnostics.
 * **ADS Sum Commands (`0xF080`)** (design, not implemented):
   Rather than issuing hundreds of individual network requests, the driver packs multiple symbol handles into a single ADS Sum Command request. The TwinCAT PLC resolves all tags in memory in a single cycle and returns a single concatenated response buffer.
-* **EtherCAT Master Diagnostic Registers**: `EtherCatDiagnosticsHelper` decodes these values (unit-tested); there is no live EtherCAT master connection to read them from.
+* **EtherCAT Master Diagnostic Registers** (design reference, not implemented): there is no EtherCAT master connection to read them from. An unwired, untested decoder (`EtherCatDiagnosticsHelper`) was removed in November 2026; it is in the git history for when an ADS client exists.
   * IndexGroup `0x00000003`, Offset `0x00000100`: EtherCAT Master State (`0x1`=INIT, `0x2`=PREOP, `0x3`=BOOT, `0x4`=SAFEOP, `0x8`=OP).
   * `DevState` Bitmask:
     * `0x0001`: Physical link error on primary port.
