@@ -332,6 +332,11 @@ builder.Services.AddSingleton<IStationTelemetrySink, App.Backend.Api.Services.Al
 builder.Services.AddSingleton<App.Backend.Api.Services.Alerts.AlertSweepService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<App.Backend.Api.Services.Alerts.AlertSweepService>());
 
+// Station freshness shared across instances (changed stations published every 5 s).
+builder.Services.AddSingleton<SharedStationFreshness>();
+builder.Services.AddSingleton<IStationFreshnessView>(sp => sp.GetRequiredService<SharedStationFreshness>());
+builder.Services.AddHostedService(sp => sp.GetRequiredService<SharedStationFreshness>());
+
 // Station telemetry history: per-minute aggregates in PostgreSQL (Telemetry:HistoryRetentionDays), the trend source.
 builder.Services.AddSingleton<App.Backend.Api.Services.TelemetryHistory.TelemetryHistoryRecorder>();
 builder.Services.AddSingleton<IStationTelemetrySink>(sp => sp.GetRequiredService<App.Backend.Api.Services.TelemetryHistory.TelemetryHistoryRecorder>());

@@ -62,6 +62,7 @@ public class PredictiveMaintenanceService : IPredictiveMaintenanceService
     private readonly AppDbContext? _db;
     private readonly IStationFreshnessTracker _freshness;
     private readonly App.Backend.Api.Services.TelemetryHistory.ITelemetryHistoryReader? _history;
+    private readonly IStationFreshnessView? _freshnessView;
     private readonly TimeProvider _clock;
 
     public PredictiveMaintenanceService(
@@ -75,9 +76,11 @@ public class PredictiveMaintenanceService : IPredictiveMaintenanceService
         AppDbContext? db = null,
         IStationFreshnessTracker? freshness = null,
         TimeProvider? clock = null,
-        App.Backend.Api.Services.TelemetryHistory.ITelemetryHistoryReader? history = null)
+        App.Backend.Api.Services.TelemetryHistory.ITelemetryHistoryReader? history = null,
+        IStationFreshnessView? freshnessView = null)
     {
         _history = history;
+        _freshnessView = freshnessView;
         _assetRepository = assetRepository;
         _controllerRepository = controllerRepository;
         _ticketRepository = ticketRepository;
@@ -358,8 +361,12 @@ public class PredictiveMaintenanceService : IPredictiveMaintenanceService
             new StationFreshnessOptions { FixedThreshold = staleAfter > TimeSpan.Zero ? staleAfter : DefaultTelemetryStaleAfter }).LiveState;
 
     /// <summary>Latest data time of a station: its snapshot or, if newer, the last block this instance received.</summary>
-    private DateTimeOffset? LastDataAt(Guid machineId, StationTelemetrySnapshot? snapshot) =>
-        StationFreshnessPolicy.Latest(snapshot?.LastTelemetryAt, _freshness.Get(machineId)?.LastArrivalAt);
+    private async Task<DateTimeOffset?> LastDataAtAsync(Guid machineId, StationTelemetrySnapshot? snapshot, CancellationToken cancellationToken) =>
+        StationFreshnessPolicy.Latest(snapshot?.LastTelemetryAt, (await ArrivalsAsync(machineId, cancellationToken))?.LastArrivalAt);
+
+    /// <summary>A station's arrivals across instances (shared view), else this instance's.</summary>
+    private async Task<StationArrivals?> ArrivalsAsync(Guid machineId, CancellationToken cancellationToken) =>
+        _freshnessView != null ? await _freshnessView.GetAsync(machineId, cancellationToken) : _freshness.Get(machineId);
 
     // ------------------------------------------------------------------ fleet summary
 
@@ -890,7 +897,7 @@ public class PredictiveMaintenanceService : IPredictiveMaintenanceService
             var snap = await GetSnapshotAsync(m.Id);
             var open = openByMachine.TryGetValue(m.Id, out var list) ? list : new List<TicketFact>();
             var dto = new StationKpiDto();
-            FillStationKpi(dto, m, line, snap, open, now, LastDataAt(m.Id, snap));
+            FillStationKpi(dto, m, line, snap, open, now, await LastDataAtAsync(m.Id, snap, cancellationToken));
             result.Add(dto);
         }
         return result;
@@ -936,6 +943,9 @@ public class PredictiveMaintenanceService : IPredictiveMaintenanceService
             .ToList();
         if (machines.Count == 0) return result;
 
+        var arrivalsById = _freshnessView != null
+            ? await _freshnessView.GetManyAsync(machines.Select(m => m.Id), cancellationToken)
+            : new Dictionary<Guid, StationArrivals>();
         var runtimeRanges = _history != null
             ? await _history.GetRangesAsync(machines.Select(m => m.Id).ToList(), "machine_hours", windowStart, cancellationToken)
             : new Dictionary<Guid, (double Min, double Max)>();
@@ -966,7 +976,7 @@ public class PredictiveMaintenanceService : IPredictiveMaintenanceService
             var inWindow = tickets.Where(t => t.CreatedAt >= windowStart).ToList();
             var controllers = controllersByMachine.TryGetValue(m.Id, out var bound) ? bound : new List<ControllerFact>();
             var lastSeen = controllers.Where(c => c.LastOnline.HasValue).Select(c => c.LastOnline!.Value).DefaultIfEmpty().Max();
-            var verdict = StationFreshnessPolicy.Evaluate(snap, _freshness.Get(m.Id), controllers.Select(c => c.Connection).ToList(), now, options);
+            var verdict = StationFreshnessPolicy.Evaluate(snap, arrivalsById.TryGetValue(m.Id, out var arrivals) ? arrivals : _freshness.Get(m.Id), controllers.Select(c => c.Connection).ToList(), now, options);
 
             var dto = new FleetStationDto
             {

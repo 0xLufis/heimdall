@@ -284,7 +284,7 @@ flowchart LR
     Broker --> Ingest["MqttIngestionHostedService"]
     Ingest --> Service["TelemetryIngestionService"]
     Service --> Gate["PlcMemoryChangeGate<br/>(SHA-256 of the block: drop unchanged,<br/>keep-alive 10 s)"]
-    Gate -.->|"arrival, also of dropped blocks"| Fresh["StationFreshnessTracker<br/>(STALE / OFFLINE)"]
+    Gate -.->|"arrival, also of dropped blocks"| Fresh["StationFreshnessTracker<br/>(STALE / OFFLINE)<br/>shared via Redis every 5 s"]
     Gate --> Extract["StationTelemetryExtractor"]
     Extract --> Cache[("Station snapshot<br/>L1 memory + L2 Redis")]
     Extract --> Hub["SignalR /hubs/maintenance<br/>org:{id} + platform-admins"]

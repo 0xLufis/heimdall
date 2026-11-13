@@ -27,6 +27,7 @@ public sealed class AlertSweepService : BackgroundService
     private readonly IAlertRuleCache _rules;
     private readonly IAlertDispatcher _dispatcher;
     private readonly IStationFreshnessTracker _freshness;
+    private readonly IStationFreshnessView? _freshnessView;
     private readonly ICacheService? _cache;
     private readonly TimeProvider _clock;
     private readonly ILogger<AlertSweepService> _logger;
@@ -38,8 +39,10 @@ public sealed class AlertSweepService : BackgroundService
         ILogger<AlertSweepService> logger,
         ICacheService? cache = null,
         IStationFreshnessTracker? freshness = null,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        IStationFreshnessView? freshnessView = null)
     {
+        _freshnessView = freshnessView;
         _scopeFactory = scopeFactory;
         _rules = rules;
         _dispatcher = dispatcher;
@@ -143,7 +146,8 @@ public sealed class AlertSweepService : BackgroundService
                 _logger.LogDebug(ex, "Snapshot read failed for {Machine}", machineId);
             }
         }
-        return StationFreshnessPolicy.Latest(snapshotAt, _freshness.Get(machineId)?.LastArrivalAt);
+        var arrivals = _freshnessView != null ? await _freshnessView.GetAsync(machineId) : _freshness.Get(machineId);
+        return StationFreshnessPolicy.Latest(snapshotAt, arrivals?.LastArrivalAt);
     }
 
     private static bool IsRetired(string? status) =>
