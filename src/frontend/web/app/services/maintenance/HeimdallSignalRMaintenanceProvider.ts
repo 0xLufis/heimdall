@@ -12,32 +12,28 @@ import type {
   PendingReason
 } from '~/types/maintenance'
 
+/** Same-origin hub path: the BFF (HTTP legs) and the reverse proxy (WebSocket) route it to the backend. */
+export const DEFAULT_HUB_URL = '/hubs/maintenance'
+
+/** `runtimeConfig.public.signalrHubUrl` (SIGNALR_HUB_URL) when set, else the same-origin hub path. */
+function resolveHubUrl(): string {
+  try {
+    const configured = useRuntimeConfig?.()?.public?.signalrHubUrl as string | undefined
+    if (configured) return configured
+  } catch {
+    // Outside a Nuxt app (unit tests): no runtime config.
+  }
+  return DEFAULT_HUB_URL
+}
+
 export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
   private hubConnection: HubConnection | null = null
   private eventListeners: Set<(event: MaintenanceEvent) => void> = new Set()
   private isConnecting = false
-  private hubUrl = '/hubs/maintenance'
+  private hubUrl: string
 
   constructor(hubUrl?: string) {
-    if (hubUrl) {
-      this.hubUrl = hubUrl
-    } else if (typeof window !== 'undefined') {
-      try {
-        const config = useRuntimeConfig?.()
-        const configuredUrl = config?.public?.signalrHubUrl as string | undefined
-        if (configuredUrl) {
-          this.hubUrl = configuredUrl
-        } else if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
-          this.hubUrl = 'http://localhost:5099/hubs/maintenance'
-        } else {
-          this.hubUrl = '/hubs/maintenance'
-        }
-      } catch {
-        this.hubUrl = (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'))
-          ? 'http://localhost:5099/hubs/maintenance'
-          : '/hubs/maintenance'
-      }
-    }
+    this.hubUrl = hubUrl || resolveHubUrl()
     this.initSignalR()
   }
 
@@ -49,16 +45,9 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
       this.hubConnection = new HubConnectionBuilder()
         .withUrl(this.hubUrl, {
           transport: HttpTransportType.WebSockets | HttpTransportType.ServerSentEvents | HttpTransportType.LongPolling,
-          withCredentials: true,
-          accessTokenFactory: () => {
-            if (typeof document !== 'undefined') {
-              const match = document.cookie.match(/(?:^|;\s*)better-auth\.session_token=([^;]+)/)
-              if (match) {
-                return decodeURIComponent(match[1])
-              }
-            }
-            return ''
-          }
+          // The httpOnly session cookie authenticates the hub (no access-token factory: scripts
+          // cannot read that cookie, and exposing the session token to them would defeat it).
+          withCredentials: true
         })
         .withAutomaticReconnect([0, 2000, 5000, 10000, 30000])
         .configureLogging(LogLevel.Warning)

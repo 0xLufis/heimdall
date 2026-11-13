@@ -1,12 +1,29 @@
-import { proxyRequest, getQuery } from 'h3'
+import { defineEventHandler, getRequestURL, proxyRequest } from 'h3'
+import { backendAuthHeaders, backendBaseUrl, sanitizeProxyPath } from '../../utils/backendProxy'
 
+/**
+ * Same-origin SignalR endpoint (`/hubs/*` -> backend `/hubs/*`) for the HTTP legs of a hub
+ * connection: negotiate, Server-Sent Events and long polling.
+ *
+ * The browser cannot hand the hub a token: the Better-Auth session cookie is httpOnly. So the BFF
+ * authenticates the call itself, like every other backend call: the session bearer and the
+ * session's organisation from `backendAuthHeaders`, never the raw cookie jar or a client-chosen
+ * `X-Organization-Id`. The backend's MaintenanceHub (`MaintenanceOperations` policy) then sees the
+ * signed-in user.
+ *
+ * WebSocket upgrades do not pass through this handler: in development Vite's `/hubs` proxy
+ * (`ws: true`) forwards them with the browser's cookie, and in production the reverse proxy routes
+ * `/hubs/` to the backend directly (docs/guide/PRODUCTION_AND_STAGING_GUIDE.md).
+ */
 export default defineEventHandler(async (event) => {
-  const path = event.context.params?.path || ''
-  const query = getQuery(event)
-  const queryParams = new URLSearchParams(query as Record<string, string>).toString()
-  const queryString = queryParams ? `?${queryParams}` : ''
-  const backendBase = process.env.BACKEND_API_URL || 'http://localhost:5099'
-  const target = `${backendBase}/hubs/${path}${queryString}`
-
-  return await proxyRequest(event, target)
+  const safePath = sanitizeProxyPath(event.context.params?.path)
+  if (safePath === null) {
+    event.node.res.statusCode = 400
+    return { statusCode: 400, error: 'Bad Request', message: 'Invalid hub path.' }
+  }
+  const target = `${backendBaseUrl()}/hubs/${safePath}${getRequestURL(event).search}`
+  const headers = await backendAuthHeaders(event)
+  delete event.node.req.headers.cookie
+  delete event.node.req.headers['x-organization-id']
+  return proxyRequest(event, target, { headers })
 })

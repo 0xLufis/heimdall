@@ -1,5 +1,6 @@
-import { H3Event, getHeader, getCookie, createError } from 'h3'
+import { type H3Event, getHeader, createError } from 'h3'
 import { auth } from './auth'
+import { readSessionCookie } from './sessionCookie'
 import { isExplicitDevMode } from './devMode'
 
 /**
@@ -12,7 +13,7 @@ export async function resolveSessionUser(event: H3Event): Promise<any | undefine
   if (existing) return existing
 
   const authHeader = getHeader(event, 'authorization')
-  const cookieToken = getCookie(event, 'better-auth.session_token')
+  const cookieToken = readSessionCookie(event)
   if (!authHeader && !cookieToken) return undefined
 
   try {

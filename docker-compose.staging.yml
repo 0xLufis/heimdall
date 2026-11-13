@@ -106,7 +106,8 @@ services:
       - NUXT_PUBLIC_ENABLE_DEBUG_FEATURES=true
       - ENABLE_DEV_HTTP_SEED=false
       - BACKEND_API_URL=http://backend:5099
-      - SIGNALR_HUB_URL=http://backend:5099/hubs/maintenance
+      # Browser-facing: same origin, routed to the backend by the reverse proxy (/hubs/) or the BFF.
+      - SIGNALR_HUB_URL=/hubs/maintenance
       - REDIS_URL=redis://:${REDIS_PASSWORD:-heimdall_redis_dev_secret}@redis:6379
       - BETTER_AUTH_SECRET=${BETTER_AUTH_SECRET:-heimdall_staging_auth_secret_minimum_32_characters_long!}
       # Encrypts MFA secrets / backup-code digests in the auth schema (same variable as the backend).

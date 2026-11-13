@@ -1,6 +1,7 @@
 import type { H3Event } from 'h3'
-import { getCookie, getHeader, getMethod, getRequestURL, proxyRequest, setResponseStatus } from 'h3'
+import { getHeader, getMethod, getRequestURL, proxyRequest, setResponseStatus } from 'h3'
 import { auth } from './auth'
+import { readSessionCookie } from './sessionCookie'
 
 /**
  * Shared BFF → .NET backend reverse proxy.
@@ -48,7 +49,7 @@ async function resolveAuthContext(event: H3Event): Promise<{ token?: string; org
   // Synthetic events (internal calls, tests) may carry no request headers at all.
   if (!event?.node?.req?.headers) return {}
   const rawToken =
-    getCookie(event, 'better-auth.session_token') ||
+    readSessionCookie(event) ||
     getHeader(event, 'authorization')?.replace(/^Bearer\s+/i, '')
   if (!rawToken) return {}
 

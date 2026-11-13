@@ -1,0 +1,78 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import fs from 'node:fs'
+import path from 'node:path'
+
+// The hub authenticates with the httpOnly session cookie: the BFF's /hubs proxy turns it into the
+// session bearer (never the raw cookie jar or a client tenant header), and the client no longer
+// tries to read the cookie from script.
+const state = vi.hoisted(() => ({ session: null as any, proxied: [] as Array<{ target: string; headers: Headers }> }))
+
+vi.mock('~~/server/utils/auth', () => ({
+  auth: { api: { getSession: vi.fn(async () => state.session) } }
+}))
+import hubsHandler from '~~/server/routes/hubs/[...path]'
+import { backendAuthHeaders } from '~~/server/utils/backendProxy'
+import { readSessionCookie, SECURE_SESSION_COOKIE_NAME } from '~~/server/utils/sessionCookie'
+
+function event(cookie: string, path = 'maintenance/negotiate', search = '?negotiateVersion=1') {
+  const headers: Record<string, string> = { cookie, 'x-organization-id': 'org-evil', host: 'heimdall.test' }
+  return {
+    context: { params: { path } },
+    method: 'POST',
+    headers: new Headers(headers),
+    path: `/hubs/${path}${search}`,
+    node: {
+      req: { headers, method: 'POST', url: `/hubs/${path}${search}` },
+      res: { statusCode: 200, setHeader: () => {}, getHeader: () => undefined, end: () => {}, write: () => true }
+    }
+  } as any
+}
+
+beforeEach(() => {
+  state.proxied = []
+  state.session = { session: { token: 'tok-1', activeOrganizationId: 'org-1' }, user: { id: 'u-1' } }
+  process.env.BACKEND_API_URL = 'http://backend:5099'
+  // h3's proxyRequest sends through the global fetch.
+  vi.stubGlobal('fetch', vi.fn(async (target: string, init: RequestInit) => {
+    state.proxied.push({ target: String(target), headers: new Headers(init.headers) })
+    return new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } })
+  }))
+})
+
+afterEach(() => vi.unstubAllGlobals())
+
+describe('/hubs/* BFF proxy', () => {
+  it('forwards the session bearer and the session organisation, not the cookie jar or a client tenant', async () => {
+    await hubsHandler(event('better-auth.session_token=tok-1.sig; other=x'))
+    const [call] = state.proxied
+    expect(call!.target).toBe('http://backend:5099/hubs/maintenance/negotiate?negotiateVersion=1')
+    expect(call!.headers.get('authorization')).toBe('Bearer tok-1')
+    expect(call!.headers.get('x-organization-id')).toBe('org-1')
+    expect(call!.headers.get('cookie')).toBeNull()
+  })
+
+  it('refuses a path that escapes /hubs', async () => {
+    const res: any = await hubsHandler(event('better-auth.session_token=tok-1.sig', '..%2F..%2Fapi%2Fv1%2Fusers'))
+    expect(res.statusCode).toBe(400)
+    expect(state.proxied).toHaveLength(0)
+  })
+})
+
+describe('secure session cookie (HTTPS deployments)', () => {
+  it('is read under the __Secure- name', async () => {
+    const e = event(`${SECURE_SESSION_COOKIE_NAME}=tok-2.sig`)
+    expect(readSessionCookie(e)).toBe('tok-2.sig')
+    state.session = null
+    // Without a resolvable session the bare cookie token is still forwarded (the backend decides).
+    expect(await backendAuthHeaders(e)).toEqual({ Authorization: 'Bearer tok-2' })
+  })
+})
+
+describe('SignalR client', () => {
+  it('does not read the session cookie from script', () => {
+    const source = fs.readFileSync(path.resolve(__dirname, '../../../src/frontend/web/app/services/maintenance/HeimdallSignalRMaintenanceProvider.ts'), 'utf-8')
+    expect(source).not.toContain('document.cookie')
+    expect(source).not.toMatch(/accessTokenFactory\s*:/)
+    expect(source).toContain('withCredentials: true')
+  })
+})
