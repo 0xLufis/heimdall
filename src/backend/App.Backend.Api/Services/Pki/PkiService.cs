@@ -508,15 +508,17 @@ public class PkiService
         var status = chain.Status;
         var reason = chain.Reason;
         bool heimdallIssued = TrustSources.IsHeimdall(chain.IssuerSource);
+        string? issuingOrganization = null;
         if (chain.IsValid && heimdallIssued)
         {
             var record = await db.ClientCertificates.AsNoTracking().FirstOrDefaultAsync(c => c.Thumbprint == leaf.Thumbprint);
             if (record == null) { status = "Unregistered"; reason = "Issued by a Heimdall CA but unknown to the certificate registry."; }
             else if (record.Status == "Revoked") { status = "Revoked"; reason = "The certificate has been revoked in Heimdall."; }
+            else issuingOrganization = record.OrganizationId;
         }
         bool valid = status == "Valid";
 
-        var computer = valid ? await MapComputerAsync(db, leaf, identity) : null;
+        var computer = valid ? await MapComputerAsync(db, leaf, identity, issuingOrganization) : null;
         var user = valid ? await MapUserAsync(db, identity) : null;
 
         return new PkiValidationResult
@@ -541,13 +543,20 @@ public class PkiService
     }
 
     /// <summary>Computer certificate → ClientPc: machine URI, else DNS name = hostname, else registered thumbprint.</summary>
-    public static async Task<ComputerMapping?> MapComputerAsync(AppDbContext db, X509Certificate2 cert, CertificateIdentity identity)
+    /// <remarks>
+    /// A certificate a tenant issued (<paramref name="issuingOrganization"/>, from the registry) maps only to that
+    /// organization's or organization-less client PCs: the SAN names are chosen by the issuer, and a tenant IT
+    /// administrator must not mint a kiosk identity for another organization's controller (and its stations).
+    /// </remarks>
+    public static async Task<ComputerMapping?> MapComputerAsync(AppDbContext db, X509Certificate2 cert, CertificateIdentity identity, string? issuingOrganization = null)
     {
+        var candidates = db.ClientPcs.AsNoTracking().IgnoreQueryFilters()
+            .Where(p => issuingOrganization == null || p.OrganizationId == null || p.OrganizationId == issuingOrganization);
         var machineId = identity.MachineIdentifier;
         if (!string.IsNullOrWhiteSpace(machineId))
         {
             var lowered = machineId.ToLowerInvariant();
-            var byUri = await db.ClientPcs.AsNoTracking().FirstOrDefaultAsync(p => p.MachineIdentifier != null && p.MachineIdentifier.ToLower() == lowered);
+            var byUri = await candidates.FirstOrDefaultAsync(p => p.MachineIdentifier != null && p.MachineIdentifier.ToLower() == lowered);
             if (byUri != null) return new ComputerMapping(byUri.Id, byUri.Name, byUri.Hostname, byUri.MachineIdentifier, "machine-uri");
         }
 
@@ -559,12 +568,12 @@ public class PkiService
             .ToList();
         if (hostCandidates.Count > 0)
         {
-            var byHost = await db.ClientPcs.AsNoTracking().FirstOrDefaultAsync(p => p.Hostname != null && hostCandidates.Contains(p.Hostname.ToLower()));
+            var byHost = await candidates.FirstOrDefaultAsync(p => p.Hostname != null && hostCandidates.Contains(p.Hostname.ToLower()));
             if (byHost != null) return new ComputerMapping(byHost.Id, byHost.Name, byHost.Hostname, byHost.MachineIdentifier, "dns-hostname");
         }
 
         var thumbprint = cert.Thumbprint.ToUpperInvariant();
-        var byThumb = await db.ClientPcs.AsNoTracking().FirstOrDefaultAsync(p => p.CertificateThumbprint != null && p.CertificateThumbprint.ToUpper() == thumbprint);
+        var byThumb = await candidates.FirstOrDefaultAsync(p => p.CertificateThumbprint != null && p.CertificateThumbprint.ToUpper() == thumbprint);
         return byThumb == null ? null : new ComputerMapping(byThumb.Id, byThumb.Name, byThumb.Hostname, byThumb.MachineIdentifier, "thumbprint");
     }
 

@@ -276,4 +276,34 @@ public class PkiTrustAndMappingTests
         Assert.Equal("Unmapped", none.Status);
         Assert.NotEqual(other.Id, none.Computer?.ClientPcId);
     }
+
+    [Fact]
+    public async Task ComputerCertificateOfOneOrganization_DoesNotMapToAnotherOrganizationsClientPc()
+    {
+        var (pki, factory) = NewPki();
+        var foreign = await AddPc(factory, "HMI-01", "m-org-b");
+        await using (var db = factory.CreateDbContext())
+        {
+            (await db.ClientPcs.FindAsync(foreign.Id))!.OrganizationId = "org-b";
+            db.Machines.Add(new Machine { Id = Guid.NewGuid(), Name = "OP010", CustomIdentifier = "B-OP010", OrganizationId = "org-b" });
+            await db.SaveChangesAsync();
+        }
+
+        // A tenant IT administrator of org-a issues a certificate naming org-b's hostname and machine identifier.
+        var byHost = await pki.IssueAsync(new IssueCertificateRequest { Kind = "computer", Hostname = "HMI-01" }, "it@org-a", organizationId: "org-a");
+        var byUri = await pki.IssueAsync(new IssueCertificateRequest { Kind = "computer", MachineIdentifier = "m-org-b" }, "it@org-a", organizationId: "org-a");
+        foreach (var issued in new[] { byHost, byUri })
+        {
+            var validation = await pki.ValidateAsync(issued.CertificatePem);
+            Assert.True(validation.Valid, validation.Reason);
+            Assert.Null(validation.Computer);
+            Assert.Equal("Unmapped", (await pki.ResolveWorkstationAsync(issued.CertificatePem)).Status);
+        }
+
+        // The owning organization's and platform (organization-less) certificates still map.
+        var own = await pki.IssueAsync(new IssueCertificateRequest { Kind = "computer", Hostname = "HMI-01" }, "it@org-b", organizationId: "org-b");
+        Assert.Equal(foreign.Id, (await pki.ValidateAsync(own.CertificatePem)).Computer?.ClientPcId);
+        var platform = await pki.IssueAsync(new IssueCertificateRequest { Kind = "computer", Hostname = "HMI-01" }, "admin");
+        Assert.Equal(foreign.Id, (await pki.ValidateAsync(platform.CertificatePem)).Computer?.ClientPcId);
+    }
 }
