@@ -20,7 +20,8 @@ const WRITE_ACTIONS = new Set([
   'line/stop',
   'station/fault',
   'station/drift',
-  'station/maintenance'
+  'station/maintenance',
+  'agent/power-loss'
 ])
 
 /** SIMULATOR_HOST wins; otherwise a locally started simulator, then the docker compose service. */

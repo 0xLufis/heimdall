@@ -163,6 +163,8 @@ export interface IndustrialController {
   adOuPath?: string
   ouTags?: Record<string, any>
   agentLifecycle?: AgentLifecycleInfo
+  /** Lifecycle timeline (last report of each phase, plus live reports), newest first (`utils/agentLifecycle.ts`). */
+  agentLifecycleTimeline?: import('~/utils/agentLifecycle').AgentLifecycleTimelineEntry[]
 }
 
 export interface BaseInventoryItem {

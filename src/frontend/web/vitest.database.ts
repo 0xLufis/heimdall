@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { beforeAll } from 'vitest'
 import path from 'node:path'
 import { PGlite } from '@electric-sql/pglite'
 import { drizzle } from 'drizzle-orm/pglite'
@@ -13,6 +14,11 @@ import type { HeimdallDatabase } from './server/utils/db'
  * query), with every Drizzle migration of `server/database/drizzle` applied - so the tests also prove
  * the migrations build the schema the code uses. Each test file gets its own empty database;
  * `closeTestDatabase()` (run after every file) frees it.
+ *
+ * A file whose tests reach the database must open it in `beforeAll` (`useTestDatabase()`): opening
+ * it lazily inside a test spends PGlite's start-up plus every migration (~5 s alone, far more with
+ * parallel workers) against that test's 5 s timeout, which is what made such files time out under
+ * load. A lazy open still works but logs a warning naming the fix.
  */
 
 // `import.meta.url` is not a file URL under the jsdom environment; Vitest provides __dirname.
@@ -21,6 +27,8 @@ const MIGRATIONS_DIR = `${path.resolve(__dirname, 'server/database/drizzle')}/`
 let client: PGlite | null = null
 let database: HeimdallDatabase | null = null
 let migrated: Promise<void> = Promise.resolve()
+/** True while `openTestDatabase` is creating the database (anything else is a lazy open inside a test). */
+let openingExplicitly = false
 
 /** Time a test file should allow its first database use (PGlite start-up plus all migrations). */
 export const TEST_DATABASE_STARTUP_TIMEOUT_MS = 60_000
@@ -36,6 +44,10 @@ export function readMigrationSql(): string {
 /** The test database, created (and migrated) on first use. */
 export function getTestDatabase(): HeimdallDatabase {
   if (database) return database
+  if (!openingExplicitly) {
+    console.warn('[vitest.database] The test database was opened lazily inside a test; its start-up then counts against '
+      + 'that test\'s timeout. Call useTestDatabase() (or beforeAll(openTestDatabase, TEST_DATABASE_STARTUP_TIMEOUT_MS)) in this file.')
+  }
   client = new PGlite()
   // PGlite runs queries one at a time in submission order, so every query issued after this call
   // (including the synchronous `useDb()` callers) waits for the migrations to finish.
@@ -52,9 +64,23 @@ export function getTestDatabase(): HeimdallDatabase {
  * {@link TEST_DATABASE_STARTUP_TIMEOUT_MS} so the start-up cost does not count against one test.
  */
 export async function openTestDatabase(): Promise<HeimdallDatabase> {
-  const db = getTestDatabase()
+  openingExplicitly = true
+  let db: HeimdallDatabase
+  try {
+    db = getTestDatabase()
+  } finally {
+    openingExplicitly = false
+  }
   await migrated
   return db
+}
+
+/**
+ * Registers `beforeAll(openTestDatabase)` with the start-up timeout, for test files whose code under
+ * test reaches the database (directly or through a store / Better-Auth).
+ */
+export function useTestDatabase(): void {
+  beforeAll(openTestDatabase, TEST_DATABASE_STARTUP_TIMEOUT_MS)
 }
 
 /**

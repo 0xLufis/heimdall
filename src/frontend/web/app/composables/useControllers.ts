@@ -1,7 +1,7 @@
 import { ref, onMounted, onUnmounted, getCurrentInstance } from 'vue'
 import type { IndustrialController } from '~/types/domain'
 import { getMaintenanceService } from '~/services/maintenance'
-import { applyAgentLifecycleEvent, lifecycleFromSystemMetadata } from '~/utils/agentLifecycle'
+import { applyAgentLifecycleEvent, lifecycleFromSystemMetadata, lifecycleTimelineFromSystemMetadata } from '~/utils/agentLifecycle'
 import { applyTelemetryBroadcast } from '~/utils/controllerTelemetry'
 
 let pollTimer: any = null
@@ -55,6 +55,7 @@ export const useControllers = (options: UseControllersOptions = {}) => {
         inventoryItems: c.inventoryItems || c.InventoryItems || [],
         adOuPath: c.adOuPath || c.AdOuPath || c.systemMetadata?.AdOuPath || '',
         agentLifecycle: lifecycleFromSystemMetadata(c.systemMetadata),
+        agentLifecycleTimeline: lifecycleTimelineFromSystemMetadata(c.systemMetadata),
         ouTags: c.ouTags || c.OuTags || (typeof c.ouTagsJson === 'string' ? (() => { try { return JSON.parse(c.ouTagsJson) } catch { return {} } })() : (c.ouTagsJson || {})),
         telemetry: {
           cpuUsagePercent: c.resourceAverages?.cpuUsageAverage,

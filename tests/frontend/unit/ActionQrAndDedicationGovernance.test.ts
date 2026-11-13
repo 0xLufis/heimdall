@@ -8,6 +8,10 @@ import {
   SEEDED_CANDIDATES,
   findCandidateByNameOrId
 } from '../../../src/frontend/web/server/utils/technicianRulesStore'
+import { useTestDatabase } from '~~/vitest.database'
+
+// The code under test writes Better-Auth profiles: open the test database before the tests.
+useTestDatabase()
 
 describe('Action QR Composable & Role Dedication Governance Suite', () => {
 

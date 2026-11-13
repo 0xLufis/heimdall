@@ -8,6 +8,10 @@ import {
   type MaintenanceTicket,
   SYSTEM_TICKET_SCOPE
 } from '~~/server/utils/ticketsStore'
+import { useTestDatabase } from '~~/vitest.database'
+
+// The code under test writes Better-Auth profiles: open the test database before the tests.
+useTestDatabase()
 
 describe('Nitro BFF Handlers & Ticket Store Logic', () => {
   const sampleTicket: MaintenanceTicket = {

@@ -51,7 +51,10 @@ test.describe('Shopfloor Kiosk Touch Workflow E2E', () => {
     await expect(ackBanner).not.toBeVisible({ timeout: 3000 })
   })
 
+  // The pairing screen shows only without the dev terminal bypass (terminalAuth.ts returns dev-bypass in dev
+  // mode), and outside dev mode the demo token is refused: it needs a real HEIMDALL_TERMINAL_TOKENS binding.
   test('supports PIN / token authentication pairing screen when unauthenticated', async ({ page }) => {
+    test.skip(!process.env.E2E_TERMINAL_TOKEN, 'needs E2E_TERMINAL_TOKEN (a HEIMDALL_TERMINAL_TOKENS entry for LINE1-OP20) and the dev terminal bypass off')
     // Open a fresh unauthenticated station with clean storage
     await page.goto('/terminal/machine/LINE1-OP20')
     await page.evaluate(() => localStorage.clear())
@@ -66,7 +69,7 @@ test.describe('Shopfloor Kiosk Touch Workflow E2E', () => {
     // Fill in pairing token
     const tokenInput = page.locator('input[placeholder*="token"], input[placeholder*="Token"]').first()
     await expect(tokenInput).toBeVisible()
-    await tokenInput.fill('kiosk-token-op10')
+    await tokenInput.fill(process.env.E2E_TERMINAL_TOKEN!)
 
     // Click Authenticate
     const authBtn = page.getByRole('button', { name: /authenticate & bind/i })

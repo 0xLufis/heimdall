@@ -1079,6 +1079,10 @@ onMounted(() => {
     <!-- TAB 3: Project Root CA & OU Certificate Rules                     -->
     <!-- ═══════════════════════════════════════════════════════════════════ -->
     <div v-if="activeTab === 'certificates'" class="space-y-6">
+      <p class="text-xs text-muted-foreground">
+        Trust store, subordinate CA (CSR) and certificate issuance:
+        <NuxtLink to="/dashboard/admin/pki" class="text-primary hover:underline">Certificates &amp; Trust</NuxtLink>.
+      </p>
       <!-- Project Root CA Card -->
       <Card class="bg-card border-border">
         <CardHeader>

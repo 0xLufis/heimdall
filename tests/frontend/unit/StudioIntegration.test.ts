@@ -1,10 +1,29 @@
-import { describe, it, expect } from 'vitest'
+import { beforeAll, describe, it, expect } from 'vitest'
+import { TEST_DATABASE_STARTUP_TIMEOUT_MS, useTestDatabase } from '~~/vitest.database'
 import studioConfig from '~/../studio.config'
 import catchAllHandler from '~/../server/routes/admin/studio/[...all]'
 import indexHandler from '~/../server/routes/admin/studio/index'
 import { navMenu } from '~/constants/menus'
 import { authEvents, hbSchema } from '~/../server/database/drizzle/schema'
 import { createDrizzleEventsProvider } from '~/../server/utils/studioEventsProvider'
+
+// Two one-off start-up costs land in this file: the in-memory test database (PGlite + migrations,
+// used by the events provider) and Better-Auth Studio's API router, which Studio imports on the
+// first /api request. Both are paid in beforeAll with the start-up timeout instead of inside a
+// test's 5 s budget, where they used to time out under parallel load.
+useTestDatabase()
+
+function studioRequest(url: string): any {
+  return {
+    method: 'GET',
+    headers: { host: 'localhost:3000', accept: 'application/json' },
+    node: { req: { url, socket: { encrypted: false } } },
+  }
+}
+
+beforeAll(async () => {
+  await catchAllHandler(studioRequest('/admin/studio/api/health'))
+}, TEST_DATABASE_STARTUP_TIMEOUT_MS)
 
 describe('Better Auth Studio Integration (/admin/studio)', () => {
   it('has correct Studio configuration settings', () => {
@@ -171,7 +190,6 @@ describe('Better Auth Studio Integration (/admin/studio)', () => {
 
     await provider.ingest(testEvent)
     const queryResult = await provider.query({ type: 'test.event', limit: 5 })
-    expect(queryResult.events).toBeDefined()
-    expect(Array.isArray(queryResult.events)).toBe(true)
+    expect(queryResult.events.map(e => e.id)).toContain(testEvent.id)
   })
 })

@@ -1,7 +1,10 @@
 import { test, expect } from '@playwright/test'
 
 test.describe('MFA Policy, AD VLAN Host Import, and PKI Root CA Governance', () => {
-  const artifactDir = '/home/lufis/.gemini/antigravity-cli/brain/abde6d85-f09e-487f-921a-080bff43bd43'
+  // Mutates shared state (MFA rules, AD host import, replaces the project root CA, OU rules, fleet
+  // certificate sync): only against a disposable database.
+  test.skip(process.env.E2E_ALLOW_MUTATIONS !== '1', 'mutates the PKI / MFA / AD state; set E2E_ALLOW_MUTATIONS=1 on a disposable database')
+  // Screenshots go to Playwright's output folder (test-results/e2e), not a personal path.
 
   test.beforeEach(async ({ context }) => {
     await context.addCookies([
@@ -54,7 +57,7 @@ test.describe('MFA Policy, AD VLAN Host Import, and PKI Root CA Governance', () 
     await expect(page.getByText('MFA SESSION VALID (ACTIVE)')).toBeVisible({ timeout: 5000 })
 
     // Take screenshot of MFA Governance tab with live sandbox
-    await page.screenshot({ path: `${artifactDir}/mfa_governance_and_timeout_thresholds.png`, fullPage: true })
+    await page.screenshot({ path: test.info().outputPath('mfa_governance_and_timeout_thresholds.png'), fullPage: true })
   })
 
   test('Active Directory: Discovers VLAN-partitioned OUs and executes templating mass import', async ({ page }) => {
@@ -71,7 +74,7 @@ test.describe('MFA Policy, AD VLAN Host Import, and PKI Root CA Governance', () 
     await expect(page.getByText('VLAN 20').first()).toBeVisible()
 
     // Take screenshot of AD OU Tree
-    await page.screenshot({ path: `${artifactDir}/ad_host_discovery_and_vlan_separation.png`, fullPage: true })
+    await page.screenshot({ path: test.info().outputPath('ad_host_discovery_and_vlan_separation.png'), fullPage: true })
 
     // Open Ingestion Wizard Modal
     await page.getByRole('button', { name: /Launch Host Ingestion Wizard|Mass Import via Templating/i }).click()
@@ -86,7 +89,7 @@ test.describe('MFA Policy, AD VLAN Host Import, and PKI Root CA Governance', () 
     await page.waitForTimeout(800)
 
     // Screenshot of Mass Import modal with templating rules
-    await page.screenshot({ path: `${artifactDir}/ad_mass_import_modal_preview.png` })
+    await page.screenshot({ path: test.info().outputPath('ad_mass_import_modal_preview.png') })
 
     // Click Execute Fleet Ingestion button
     const massImportBtn = page.getByRole('button', { name: /Execute Fleet Ingestion|Mass Import/i })
@@ -110,7 +113,7 @@ test.describe('MFA Policy, AD VLAN Host Import, and PKI Root CA Governance', () 
     await expect(page.getByText(/Active Project Root CA/i).first()).toBeVisible()
 
     // Take screenshot of PKI tab
-    await page.screenshot({ path: `${artifactDir}/project_root_ca_and_ou_certificate_rules.png`, fullPage: true })
+    await page.screenshot({ path: test.info().outputPath('project_root_ca_and_ou_certificate_rules.png'), fullPage: true })
 
     // Open Install External Root CA modal
     await page.getByRole('button', { name: /Install External Root CA|Import Existing Root Certificate/i }).click()
@@ -127,7 +130,7 @@ test.describe('MFA Policy, AD VLAN Host Import, and PKI Root CA Governance', () 
     await expect(page.getByText(/Valid X\.509 Certificate Detected/i)).toBeVisible({ timeout: 5000 })
 
     // Screenshot of Root CA Import Dialog
-    await page.screenshot({ path: `${artifactDir}/root_ca_import_dialog.png` })
+    await page.screenshot({ path: test.info().outputPath('root_ca_import_dialog.png') })
 
     // Commit & Activate Root CA
     await page.getByRole('button', { name: /Commit & Activate Root CA|Set as Project Root CA/i }).click()

@@ -1,0 +1,100 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { Power, PowerOff, Plug, Unplug, History } from 'lucide-vue-next'
+import { Badge } from '~/components/ui/badge'
+import {
+  formatDowntime, lifecycleEntrySeverity, lifecycleEntryTitle, previousRunLabel, stopReasonLabel,
+  type AgentLifecycleTimelineEntry, type LifecycleSeverity
+} from '~/utils/agentLifecycle'
+
+/**
+ * Agent lifecycle timeline of one client PC: starts (with how the previous run ended: orderly stop,
+ * crash, kill, power loss / OS crash), graceful stops (reason and initiator), the MQTT last will
+ * (connection lost) and reconnects. Built from `systemMetadata.AgentLifecycle` (the last report of
+ * each phase) plus the live `AgentLifecycleChanged` reports of this session.
+ */
+const props = defineProps<{
+  entries: AgentLifecycleTimelineEntry[] | undefined
+  state?: string | null
+}>()
+
+const list = computed(() => props.entries ?? [])
+
+const DOT: Record<LifecycleSeverity, string> = {
+  success: 'bg-emerald-500',
+  info: 'bg-sky-500',
+  warning: 'bg-amber-500',
+  error: 'bg-rose-500',
+  critical: 'bg-red-700',
+  neutral: 'bg-muted-foreground'
+}
+const TEXT: Record<LifecycleSeverity, string> = {
+  success: 'text-emerald-700 dark:text-emerald-400',
+  info: 'text-sky-700 dark:text-sky-400',
+  warning: 'text-amber-700 dark:text-amber-400',
+  error: 'text-rose-700 dark:text-rose-400',
+  critical: 'text-red-700 dark:text-red-400',
+  neutral: 'text-muted-foreground'
+}
+
+function icon(phase: string) {
+  return phase === 'started' ? Power : phase === 'stopping' ? PowerOff : phase === 'connection_lost' ? Unplug : Plug
+}
+
+function when(at: string | null) {
+  return at ? new Date(at).toLocaleString() : 'time unknown'
+}
+
+function by(initiator: string | null, initiatedBy: string | null) {
+  if (!initiator && !initiatedBy) return ''
+  return ` by ${[initiator, initiatedBy && `(${initiatedBy})`].filter(Boolean).join(' ')}`
+}
+</script>
+
+<template>
+  <section class="space-y-3" data-testid="agent-lifecycle-timeline">
+    <div class="flex items-center justify-between">
+      <h3 class="text-xs font-black uppercase tracking-widest text-foreground flex items-center gap-2">
+        <History class="w-4 h-4" /> Agent lifecycle
+      </h3>
+      <Badge v-if="state" variant="outline" class="text-[10px] uppercase">{{ state }}</Badge>
+    </div>
+
+    <p v-if="list.length === 0" class="text-xs text-muted-foreground">
+      No lifecycle report from this agent yet (agents report start, stop and connection loss since contract heimdall.lifecycle/1).
+    </p>
+
+    <ol v-else class="relative border-l border-border ml-2 space-y-4">
+      <li v-for="(entry, i) in list" :key="`${entry.phase}-${entry.sessionId}-${entry.at}-${i}`" class="ml-4" data-testid="agent-lifecycle-entry">
+        <span class="absolute -left-1.5 mt-1 h-3 w-3 rounded-full border-2 border-card" :class="DOT[lifecycleEntrySeverity(entry)]" />
+        <div class="flex items-center gap-2 text-xs font-semibold" :class="TEXT[lifecycleEntrySeverity(entry)]">
+          <component :is="icon(entry.phase)" class="w-3.5 h-3.5" />
+          {{ lifecycleEntryTitle(entry) }}
+          <span class="font-normal text-muted-foreground">{{ when(entry.at) }}</span>
+        </div>
+        <div class="text-[11px] text-muted-foreground space-y-0.5 mt-0.5">
+          <p v-if="entry.phase === 'started' && entry.previousClassification" :class="TEXT[lifecycleEntrySeverity(entry)]">
+            Previous run: {{ previousRunLabel(entry.previousClassification, entry.previousCause) }}{{ by(entry.previousInitiator, entry.previousInitiatedBy) }}
+            <span v-if="entry.downtimeSeconds !== null" class="text-muted-foreground"> - down {{ formatDowntime(entry.downtimeSeconds) }}</span>
+          </p>
+          <p v-if="entry.crash" class="font-mono break-all">
+            {{ entry.crash.exceptionType }}<span v-if="entry.crash.message">: {{ entry.crash.message }}</span>
+            <span v-if="entry.crash.activity" class="font-sans"> (while {{ entry.crash.activity }})</span>
+          </p>
+          <p v-if="entry.phase === 'stopping' && entry.stopReason">
+            {{ stopReasonLabel(entry.stopReason) }}{{ by(entry.stopInitiator, entry.stopInitiatedBy) }}
+          </p>
+          <p v-if="entry.isLastWill">
+            Published by the broker for the dropped connection: agent crash, power loss, OS crash and network outage look the same here;
+            the next start report classifies it.
+          </p>
+          <p v-if="entry.message && entry.message !== lifecycleEntryTitle(entry)">{{ entry.message }}</p>
+          <p v-if="entry.sessionId || entry.agentVersion" class="font-mono text-[10px]">
+            <span v-if="entry.sessionId">session {{ entry.sessionId }}</span>
+            <span v-if="entry.agentVersion"> · v{{ entry.agentVersion }}</span>
+          </p>
+        </div>
+      </li>
+    </ol>
+  </section>
+</template>

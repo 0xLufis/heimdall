@@ -23,7 +23,8 @@ test.describe('Machines Directory & CAD Plant Topology E2E', () => {
     if (await lineViewBtn.isVisible()) {
       await lineViewBtn.click()
       await page.waitForTimeout(500)
-      await expect(page.getByText(/Line 01|Production Line/i).first()).toBeVisible()
+      // Line groups are named by the data ("Line 06 - ...") or "Unassigned Line".
+      await expect(page.getByText(/Line \d+|Unassigned Line/i).first()).toBeVisible()
     }
 
     // Switch to Physical Schematic view
@@ -39,14 +40,15 @@ test.describe('Machines Directory & CAD Plant Topology E2E', () => {
     await page.goto('/dashboard/machines', { waitUntil: 'domcontentloaded' })
     await page.waitForTimeout(800)
 
-    // Click inspect/diagnostics or tree on first available station
-    const inspectBtn = page.locator('button:has-text("Diagnostics"), button:has-text("Inspect"), button:has-text("Tree")').first()
-    if (await inspectBtn.isVisible()) {
-      await inspectBtn.click()
-      await page.waitForTimeout(600)
+    // A station card (role=button "Open station ...") opens the Station Detail Workbench drawer.
+    const stationCard = page.getByRole('button', { name: /^Open station /i }).first()
+    await expect(stationCard).toBeVisible({ timeout: 10000 })
+    {
+      await stationCard.click()
 
-      // Verify Station Detail Workbench drawer opened
-      await expect(page.getByText(/Station Cell & Kinematic Workbench|Station Details/i).first()).toBeVisible({ timeout: 8000 })
+      // Verify Station Detail Workbench drawer (role=dialog) opened with its tabs
+      const workbench = page.getByRole('dialog').filter({ hasText: /Controller Diagnostics|Hardware Topology/i })
+      await expect(workbench).toBeVisible({ timeout: 8000 })
 
       // Verify no dark blocking overlay backdrop exists
       const darkBackdrops = page.locator('.fixed.inset-0.bg-black\\/80')

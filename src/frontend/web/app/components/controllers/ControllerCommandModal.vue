@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import type { IndustrialController } from '~/types/domain'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '~/components/ui/dialog'
 import { Button } from '~/components/ui/button'
@@ -7,6 +7,8 @@ import RbacButton from '~/components/common/RbacButton.vue'
 import { Input } from '~/components/ui/input'
 import { Terminal, ShieldCheck, Loader2, X } from 'lucide-vue-next'
 import { describeAgentCommandError } from '~/utils/agentCommandErrors'
+import { trustBundleConfigPatch, trustBundleProblem } from '~/utils/agentTrustBundle'
+import { countPemCertificates } from '~/utils/pki'
 
 const props = defineProps<{
   controller: IndustrialController | null
@@ -20,13 +22,41 @@ const emit = defineEmits<{
 
 const commandType = ref<'UPDATE_CONFIG' | 'FILE_CHECK'>('UPDATE_CONFIG')
 const samplingInterval = ref(30)
+// UPDATE_CONFIG sends only the settings ticked here; the agent merges them onto its configuration.
+const setSampling = ref(true)
+const setTrustBundle = ref(false)
+const trustBundlePem = ref('')
+const loadingBundle = ref(false)
+const trustBundleError = computed(() => (setTrustBundle.value ? trustBundleProblem(trustBundlePem.value) : null))
+const configPatch = computed<Record<string, unknown>>(() => ({
+  ...(setSampling.value ? { SamplingIntervalSeconds: samplingInterval.value } : {}),
+  ...(setTrustBundle.value && !trustBundleError.value ? trustBundleConfigPatch(trustBundlePem.value) : {})
+}))
+const canSubmit = computed(() => commandType.value === 'FILE_CHECK'
+  || (!trustBundleError.value && Object.keys(configPatch.value).length > 0))
+// UPDATE_CONFIG needs EndpointConfigManagement, FILE_CHECK RemoteExecution (backend AgentCommandController).
+const requiredCapability = computed(() => commandType.value === 'UPDATE_CONFIG' ? 'canManageEndpoints' : 'canExecuteRemote')
+
+/** Loads the Heimdall trust bundle (every trusted CA) into the editor. */
+const loadTrustBundle = async () => {
+  loadingBundle.value = true
+  errorMessage.value = ''
+  try {
+    trustBundlePem.value = await $fetch<string>('/api/pki/trust-bundle', { responseType: 'text' })
+    setTrustBundle.value = true
+  } catch (err: any) {
+    errorMessage.value = describeAgentCommandError(err, 'The trust bundle could not be loaded.')
+  } finally {
+    loadingBundle.value = false
+  }
+}
 const filePath = ref('C:\\TwinCAT\\3.1\\Boot\\CurrentConfig.xml')
 const isSubmitting = ref(false)
 const successMessage = ref('')
 const errorMessage = ref('')
 
 const handleQueueCommand = async () => {
-  if (!props.controller) return
+  if (!props.controller || !canSubmit.value) return
   isSubmitting.value = true
   successMessage.value = ''
   errorMessage.value = ''
@@ -37,7 +67,7 @@ const handleQueueCommand = async () => {
     if (commandType.value === 'UPDATE_CONFIG') {
       await $fetch(`${base}/update-config`, {
         method: 'POST',
-        body: { config: { SamplingIntervalSeconds: samplingInterval.value } }
+        body: { config: configPatch.value }
       })
     } else {
       // file-check takes the path as a bare JSON string.
@@ -111,15 +141,45 @@ const handleQueueCommand = async () => {
           </div>
         </div>
 
-        <div v-if="commandType === 'UPDATE_CONFIG'" class="space-y-2">
-          <label class="text-[10px] font-black text-muted-foreground uppercase tracking-widest">Telemetry Sampling Rate (Seconds)</label>
-          <Input
-            v-model.number="samplingInterval"
-            type="number"
-            min="5"
-            max="300"
-            class="h-12 bg-background border-border rounded-xl text-foreground font-mono font-bold"
-          />
+        <div v-if="commandType === 'UPDATE_CONFIG'" class="space-y-4">
+          <div class="space-y-2">
+            <label class="flex items-center gap-2 text-[10px] font-black text-muted-foreground uppercase tracking-widest">
+              <input v-model="setSampling" type="checkbox" class="accent-primary" data-testid="config-set-sampling" />
+              Telemetry Sampling Rate (Seconds)
+            </label>
+            <Input
+              v-model.number="samplingInterval"
+              type="number"
+              min="5"
+              max="300"
+              :disabled="!setSampling"
+              class="h-12 bg-background border-border rounded-xl text-foreground font-mono font-bold"
+            />
+          </div>
+          <div class="space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <label class="flex items-center gap-2 text-[10px] font-black text-muted-foreground uppercase tracking-widest">
+                <input v-model="setTrustBundle" type="checkbox" class="accent-primary" data-testid="config-set-trust-bundle" />
+                Trust Bundle (TrustedCaCertificatesPem)
+              </label>
+              <Button type="button" variant="outline" size="sm" class="text-[10px] h-7" :disabled="loadingBundle" data-testid="config-load-trust-bundle" @click="loadTrustBundle">
+                <Loader2 v-if="loadingBundle" class="w-3 h-3 mr-1 animate-spin" />
+                Load Heimdall bundle
+              </Button>
+            </div>
+            <textarea
+              v-model="trustBundlePem"
+              rows="5"
+              :disabled="!setTrustBundle"
+              placeholder="-----BEGIN CERTIFICATE-----"
+              class="w-full rounded-xl border border-border bg-background px-3 py-2 text-[11px] font-mono text-foreground disabled:opacity-50"
+              data-testid="config-trust-bundle"
+            />
+            <p v-if="trustBundleError" class="text-[10px] text-destructive">{{ trustBundleError }}</p>
+            <p v-else-if="setTrustBundle" class="text-[10px] text-muted-foreground">
+              {{ countPemCertificates(trustBundlePem) }} CA certificate(s). Replaces the agent's trust bundle; plugins must chain to these CAs.
+            </p>
+          </div>
         </div>
 
         <div v-else class="space-y-2">
@@ -150,8 +210,8 @@ const handleQueueCommand = async () => {
           </Button>
           <RbacButton
             type="submit"
-            capability="canExecuteRemote"
-            :disabled="isSubmitting"
+            :capability="requiredCapability"
+            :disabled="isSubmitting || !canSubmit"
             class="bg-primary hover:bg-primary/90 text-primary-foreground rounded-xl text-xs font-bold uppercase tracking-wider px-6 h-11"
           >
             <Loader2 v-if="isSubmitting" class="w-4 h-4 mr-2 animate-spin" />

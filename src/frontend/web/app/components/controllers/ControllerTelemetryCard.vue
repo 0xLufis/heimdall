@@ -11,6 +11,7 @@ import {
 import { Badge } from '~/components/ui/badge'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
+import AgentLifecycleTimeline from '~/components/controllers/AgentLifecycleTimeline.vue'
 
 const props = defineProps<{
   controller: IndustrialController
@@ -438,6 +439,11 @@ const getStatusColor = (status?: string) => {
           </div>
         </div>
       </div>
+    </div>
+
+    <!-- Agent lifecycle: start / stop / last will, with the previous run's classification -->
+    <div class="rounded-xl border border-border bg-muted/20 p-4">
+      <AgentLifecycleTimeline :entries="controller.agentLifecycleTimeline" :state="controller.agentLifecycle?.state" />
     </div>
 
     <!-- Section 2: Complete Properties Inspector & Category Filter -->
