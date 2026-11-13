@@ -47,27 +47,12 @@ public class DynamicSecurityGroupClaimsTransformer : IClaimsTransformation
             {
                 entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(5);
                 await using var db = await _dbContextFactory.CreateDbContextAsync();
-                var setting = await db.SystemSettings
-                    .FirstOrDefaultAsync(s => s.Category == "AdminRoleDelegation" || s.Key == "AdminRoleDelegation");
-                if (setting != null && !string.IsNullOrEmpty(setting.ValueJson))
-                {
-                    try
-                    {
-                        using var doc = System.Text.Json.JsonDocument.Parse(setting.ValueJson);
-                        if (doc.RootElement.TryGetProperty("heimdallAdminIsPseudoItAdmin", out var prop))
-                        {
-                            return prop.GetBoolean();
-                        }
-                    }
-                    catch
-                    {
-                        return false;
-                    }
-                }
-                return false;
+                var setting = await db.SystemSettings.AsNoTracking()
+                    .FirstOrDefaultAsync(s => s.Category == AdminRoleDelegationSettings.SettingKey || s.Key == AdminRoleDelegationSettings.SettingKey);
+                return AdminRoleDelegationSettings.Parse(setting?.ValueJson).HeimdallAdminIsPseudoItAdmin;
             });
 
-            if (isPseudoItAdminEnabled && (existingRoles.Contains(HeimdallRoles.HeimdallAdmin) || existingRoles.Contains(HeimdallRoles.Admin)))
+            if (isPseudoItAdminEnabled && AdminRoleDelegationSettings.PseudoItAdminRoles.Any(existingRoles.Contains))
             {
                 if (!existingRoles.Contains(HeimdallRoles.ItAdmin))
                 {

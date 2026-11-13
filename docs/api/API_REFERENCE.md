@@ -671,6 +671,11 @@ Receives automated Git commit notifications when PLC control logic or TwinCAT pr
 * `POST /api/v1/plugin/signed`: installs a plugin package carrying the calling user's signature; the backend verifies the signature, certificate chain and certificate-to-user mapping, then countersigns it. `403` when any check fails.
 * `GET/PUT/DELETE /api/v1/admin/logging[/levels]`: effective log levels, runtime overrides per category and output (`All`, `Console`, `File`), and the state of the bounded file logger.
 
+### 1.12 Identity Settings, Security Groups & Automation
+
+* `GET/PUT /api/v1/systemsettings/admin-role-delegation` (`SystemAdministration`): `{ heimdallAdminIsPseudoItAdmin, allowEngineeringAdminUserCreation }`. Both switches are off until an administrator saves them; a missing or malformed row reads as off here, in the effective read and in `DynamicSecurityGroupClaimsTransformer` (`AdminRoleDelegationSettings.Parse`).
+* `GET /api/v1/systemsettings/admin-role-delegation/effective` (any signed-in user): the two switches plus `pseudoItAdminAppliesToCaller` (caller is `heimdall_admin`/`admin` and the switch is on) and `userCreationAppliesToCaller` (caller is `engineering_admin` and the switch is on).
+
 ---
 
 ## 2. MQTT Telemetry Ingestion

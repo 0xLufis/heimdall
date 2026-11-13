@@ -91,52 +91,6 @@ public class SystemSettingsController : ControllerBase
         return Ok(setting);
     }
 
-    [HttpGet("admin-role-delegation")]
-    public async Task<IActionResult> GetAdminRoleDelegation()
-    {
-        await using var db = await _dbContextFactory.CreateDbContextAsync();
-        var setting = await db.SystemSettings
-            .FirstOrDefaultAsync(s => s.Category == "AdminRoleDelegation" || s.Key == "AdminRoleDelegation");
-        if (setting == null)
-        {
-            return Ok(new { heimdallAdminIsPseudoItAdmin = true, allowEngineeringAdminUserCreation = true });
-        }
-        return Ok(JsonSerializer.Deserialize<object>(setting.ValueJson) ?? new { heimdallAdminIsPseudoItAdmin = true });
-    }
-
-    [HttpPut("admin-role-delegation")]
-    public async Task<IActionResult> UpdateAdminRoleDelegation([FromBody] JsonElement payload)
-    {
-        await using var db = await _dbContextFactory.CreateDbContextAsync();
-        var setting = await db.SystemSettings
-            .FirstOrDefaultAsync(s => s.Category == "AdminRoleDelegation" || s.Key == "AdminRoleDelegation");
-        var jsonStr = payload.GetRawText();
-        if (setting == null)
-        {
-            setting = new SystemSetting
-            {
-                Key = "AdminRoleDelegation",
-                Category = "AdminRoleDelegation",
-                ValueJson = jsonStr,
-                UpdatedBy = User?.Identity?.Name ?? "system_admin",
-                UpdatedAt = DateTimeOffset.UtcNow
-            };
-            db.SystemSettings.Add(setting);
-        }
-        else
-        {
-            setting.ValueJson = jsonStr;
-            setting.UpdatedBy = User?.Identity?.Name ?? "system_admin";
-            setting.UpdatedAt = DateTimeOffset.UtcNow;
-        }
-        await db.SaveChangesAsync();
-        if (_memoryCache != null)
-        {
-            App.Backend.Api.Security.DynamicSecurityGroupClaimsTransformer.InvalidateCache(_memoryCache);
-        }
-        return Ok(setting);
-    }
-
     /// <summary>
     /// Queues SET_MASTER_POLICY for every agent, signed by the backend (<see cref="ICommandSigner"/>).
     /// 503 when no signing key is available in this environment.
