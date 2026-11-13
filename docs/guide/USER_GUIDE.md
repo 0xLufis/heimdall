@@ -88,7 +88,7 @@ The Fleet view monitors all industrial PCs (IPCs), Soft-PLCs, and edge compute n
 ### 3.2 Dispatching Remote Commands
 1. Click the action menu (`...`) on any controller card and select **Dispatch Command**.
 2. Select the command type:
-   * `UPDATE_CONFIG`: Update sampling frequencies or adapter enable flags.
+   * `UPDATE_CONFIG`: Update the sampling interval and/or the agent's trust bundle (tick what to change; *Load Heimdall bundle* fills in the current trusted CAs). Only the ticked settings change on the agent.
    * `FILE_CHECK`: Request a file integrity verification of PLC boot projects.
    * `APPLY_RECIPE`: Push an updated telemetry collection recipe.
 3. The command is cryptographically signed and queued for execution on the target daemon.
@@ -248,4 +248,5 @@ IT administrators (Settings → **Certificates & Trust**):
 * **New self-signed root**: replaces the active CA after a confirmation; the previous CA stays trusted (Superseded).
 * **Subordinate to an enterprise CA**: *Generate CSR* (the key stays on the server), have it signed by AD CS (`SubCA` template), paste the signed certificate and the chain up to the root, *Import signed certificate*.
 * **Trust store**: add AD / other CA certificates (PEM, several blocks at once), disable a CA to stop trusting it, enable it again. Rows are kept for the audit trail.
+* **Distribute the trust bundle to agents** (system governance roles): queues the current bundle for every agent of the active organisation (system administrators: optionally every organisation). Do this after a new root, a subordinate CA or a trust store change.
 * **Issued certificates**: issue a computer (hostname, machine identifier) or user (UPN, e-mail) certificate, optionally from a CSR; without a CSR the key is shown once as a `.p12` with its password. Revoke with a second click. Heimdall publishes no CRL; revocation is enforced by Heimdall's own validation.

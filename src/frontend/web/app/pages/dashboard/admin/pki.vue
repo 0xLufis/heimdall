@@ -5,6 +5,7 @@ import { Button } from '~/components/ui/button'
 import HeimdallCaPanel from '~/components/pki/HeimdallCaPanel.vue'
 import TrustStoreTable from '~/components/pki/TrustStoreTable.vue'
 import IssuedCertificatesPanel from '~/components/pki/IssuedCertificatesPanel.vue'
+import TrustBundlePushPanel from '~/components/pki/TrustBundlePushPanel.vue'
 import { usePki } from '~/composables/usePki'
 import { useRbacPermission, RBAC_TOOLTIPS } from '~/composables/useRbacPermission'
 
@@ -61,6 +62,7 @@ onMounted(() => {
         :fetch-trust-bundle="pki.fetchTrustBundle"
       />
       <TrustStoreTable :rows="trustStore" :import-trusted-ca="pki.importTrustedCa" :set-trust="pki.setTrust" />
+      <TrustBundlePushPanel />
       <IssuedCertificatesPanel :certificates="certificates" :issue="pki.issue" :revoke="pki.revoke" />
     </template>
   </div>

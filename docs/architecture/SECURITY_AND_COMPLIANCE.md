@@ -477,4 +477,11 @@ sequenceDiagram
   `Environment` is not `Production` or `AllowUnsignedPlugins` is set (dev mode, sandboxed).
   Revocation is checked by the backend at upload time; agents do not check CRLs.
 - **Dev only**: `POST /api/v1/plugin` (no user signature) answers 403 unless `HEIMDALL_ENABLE_DEV=true` or Development.
+- **Distribution**: agents do not fetch the bundle themselves. It reaches them as a signed configuration change
+  that sets only `TrustedCaCertificatesPem` (the agent merges named properties onto its config): per agent from the
+  Clients page command dialog (`UPDATE_CONFIG`, EndpointConfigManagement; *Load Heimdall bundle* fills the editor
+  from `GET /api/pki/trust-bundle`), or for the active organisation / every organisation (system administrators)
+  from Certificates & Trust → *Push trust bundle* (`POST /api/pki/trust-bundle/push`, SystemAdministration; the BFF
+  reads the bundle from the backend and queues it through the signed `SET_MASTER_POLICY` fan-out
+  `systemsettings/push-agent-master-policy`). A trust store change is not pushed automatically yet.
 
