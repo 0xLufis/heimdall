@@ -1,7 +1,6 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { admin, username, organization, multiSession } from "better-auth/plugins";
-import { adminAc, userAc } from "better-auth/plugins/admin/access";
 import { eq } from "drizzle-orm";
 import { useDb } from "./db"; // your drizzle instance
 import * as hbSchema from "../database/drizzle/schema";
@@ -12,15 +11,8 @@ import { adminEscalationGuard } from "./adminGuard";
 import { isSsoSimulationEnabled } from "./devMode";
 import { ssoSimulation } from "./ssoSimulationPlugin";
 import { evictBackendSessionCache, evictBackendSessionCacheForUser, resolveDefaultOrganizationId } from "./sessionSync";
-import { DEFAULT_ROLE, HEIMDALL_ROLES, USER_ADMIN_ROLES, canManageOrganizations } from "../../app/utils/roles";
-
-// Better-Auth access control for every Heimdall role (app/utils/roles.ts mirrors the backend's
-// HeimdallRoles). The previous hand-written map knew only 10 names - one of them, `team_lead`,
-// unknown to the backend - so assigning e.g. `group_leader` or `plant_director` was rejected.
-const userAdminRoles: readonly string[] = USER_ADMIN_ROLES;
-const adminPluginRoles = Object.fromEntries(
-   HEIMDALL_ROLES.map((role) => [role, userAdminRoles.includes(role) ? adminAc : userAc])
-);
+import { DEFAULT_ROLE, USER_ADMIN_ROLES, canManageOrganizations } from "../../app/utils/roles";
+import { adminPluginRoles } from "../../app/utils/adminPluginRoles";
 
 export function getAzureSsoConfig() {
    const clientId = process.env.AZURE_AD_CLIENT_ID 
@@ -196,7 +188,10 @@ export const auth = betterAuth({
    },
    user: {
       additionalFields: {
-         role: { type: "string" },
+         // Assigned by administrators (admin plugin set-role, guarded by adminGuard.ts) or the directory
+         // match in the create hook below; never an input of sign-up / update-user (the admin plugin's own
+         // `role` field is `input: false` too - this keeps the declared type in line with it).
+         role: { type: "string", required: false, input: false },
          // Explicit per-user grants (comma-separated, e.g. "organizations.manage"). Never an input of
          // sign-up / update-user; changed through PUT /api/users/:id/permissions.
          permissions: { type: "string", required: false, input: false }

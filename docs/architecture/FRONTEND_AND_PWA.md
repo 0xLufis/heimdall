@@ -111,21 +111,23 @@ Resolves preferred technicians dynamically through a 4-tier hierarchy:
 To deliver instantaneous alerts without wasteful client polling, the frontend integrates with the backend's SignalR hub (`/hubs/maintenance`):
 
 ### 3.1 Lifecycle & Reconnection Strategy
-`HeimdallSignalRMaintenanceProvider` (`app/services/maintenance/`) initializes a `HubConnection` with automatic reconnection. The hub URL is `runtimeConfig.public.signalrHubUrl` (`SIGNALR_HUB_URL`; outside production it defaults to `http://localhost:5099/hubs/maintenance`, in production to the same-origin `/hubs/maintenance`), and the access token is the Better-Auth session cookie:
+`HeimdallSignalRMaintenanceProvider` (`app/services/maintenance/`) initializes a `HubConnection` with automatic reconnection. The hub URL is `runtimeConfig.public.signalrHubUrl` (`SIGNALR_HUB_URL`; outside production it defaults to `http://localhost:5099/hubs/maintenance`, the compose files and the production default use the same-origin `/hubs/maintenance`).
+
+Authentication is the httpOnly Better-Auth session cookie, sent by the browser (`withCredentials`); there is no `accessTokenFactory`, because scripts cannot read that cookie and must not hold the session token:
 ```typescript
 const connection = new HubConnectionBuilder()
   .withUrl(hubUrl, {
     transport: HttpTransportType.WebSockets | HttpTransportType.ServerSentEvents | HttpTransportType.LongPolling,
-    withCredentials: true,
-    accessTokenFactory: () => {
-      const match = document.cookie.match(/(?:^|;\s*)better-auth\.session_token=([^;]+)/)
-      return match ? decodeURIComponent(match[1]) : ''
-    }
+    withCredentials: true
   })
   .withAutomaticReconnect([0, 2000, 5000, 10000, 30000])
   .configureLogging(LogLevel.Warning)
   .build();
 ```
+
+Who carries the cookie to the backend (`BetterAuthHandler.ResolveSessionToken`, hub policy `MaintenanceOperations`):
+* **HTTP legs through the BFF** (`server/routes/hubs/[...path].ts`: negotiate, Server-Sent Events, long polling): the BFF converts the session into `Authorization: Bearer` plus the session's `X-Organization-Id` (`backendAuthHeaders`) and drops the cookie jar and any client tenant header.
+* **WebSocket**: development goes through Vite's `/hubs` proxy (`ws: true`) or straight to `localhost:5099` (same site, the cookie is sent); production routes `/hubs/` to the backend in the reverse proxy, which receives the cookie itself. Behind HTTPS Better-Auth names the cookie `__Secure-better-auth.session_token`; the BFF reads both names (`server/utils/sessionCookie.ts`), the backend so far only the unprefixed one. Until the backend accepts the prefixed name, an HTTPS deployment whose reverse proxy sends `/hubs/` straight to the backend gets 401 from the hub; routing `/hubs/` to Nuxt instead works over SSE / long polling (the BFF route cannot upgrade WebSockets).
 
 ### 3.2 Real-Time Events
 The backend sends these `IMaintenanceClient` events to the caller's organization group (`org:{id}`) and `platform-admins`; the provider forwards them to its listeners (Kanban board, notification center, plant map):
@@ -133,6 +135,7 @@ The backend sends these `IMaintenanceClient` events to the caller's organization
 * `StatusChanged`: Moves the target ticket to its new status column in real time.
 * `ReceiveNotification`: Shows a server notification.
 * `InventoryUpdated`, `TelemetryReceived`: Controller inventory and system-info updates (also sent on agent lifecycle changes).
+* `AgentLifecycleChanged` (`AgentLifecycleBroadcastDto`: client PC, phase `started` / `online` / `stopping` / `connection_lost`, folded state `online` / `stopped` / `offline`, stop reason, previous-run classification): `useControllers` updates the controller in the shared list at once (`app/utils/agentLifecycle.ts`), so a graceful stop shows as "Stopped" and a lost connection as "Offline" without waiting for the heartbeat window; an unknown client PC reloads the list. The stored state is read from `systemMetadata.AgentLifecycle` on load.
 * `PlcMemoryReceived`: A PLC memory block's descriptor changed.
 * `StationTelemetryReceived`, `StationOscillationReceived`: Station KPIs and live dynamics for the plant map, station cards and the 3D twin.
 
@@ -324,7 +327,7 @@ Supports explicit key-value queries:
   * `tickets`: Reactive list of maintenance tickets.
   * `updateTicketStatus(id, status)`: Transitions a ticket status with optimistic UI update.
   * `addComment(id, text)`: Appends a comment to a ticket.
-* **`useHeimdallSearch()`**: Tag-aware search (debounced querying, auto-tagging, key / value suggestions, recent searches). `useGlobalSearchModal()` opens and closes the `Cmd+K` / `Ctrl+K` modal; `useTagContextSearch()` scopes a search to a page context.
+* **`useHeimdallSearch()`**: Tag-aware search (debounced querying, auto-tagging, key / value suggestions, recent searches). `useGlobalSearchModal()` opens and closes the `Cmd+K` / `Ctrl+K` modal. (The unmounted page-context search, `TagContextSearch.vue` / `useTagContextSearch()` with its sample data and fzf / indexer utilities, was removed; `useHeimdallSearch` is the one search engine.)
   * `rawInput`, `tags`, `freeText`: Current search string and its parsed tags.
   * `results`, `primaryResults`, `crossTableResults`: Search result items with match scoring.
   * `handleInputChange(text)`, `addTag(...)`, `removeTag(...)`: Update the query.
@@ -355,6 +358,7 @@ The platform provides a unified right-click context menu mounted at the root (`a
   - **Live Telemetry & Diagnostics**: Navigates to `/dashboard/telemetry` for live sensor stream inspection.
   - **Inspect Component Tree**: Opens the Station Component Tree modal directly.
   - **Copy Identifier / Handle**: One-click clipboard copy with animated visual feedback.
+- **In-page commands** (`ContextMenuContextData.commands`, built with `listItemContext(kindLabel, item, commands)` in `app/utils/contextMenuActions.ts`): rows of lists without a page of their own carry their row actions, shown first in the menu (destructive ones last, in the danger style), with the kind as the badge. Bound today: machine groups (add sub-group / edit / delete), security-group mappings (enable-disable / copy group / remove) and automation API keys (copy prefix / revoke), alert rules (enable-disable / delete), ticket templates (create ticket / edit), telemetry recipes (open in editor), spare-part policies (edit), delegation rules (delete), technicians (record absence / Teams out-of-office) and machine-group clusters (edit). Commands are left out of "Export Entity Data".
 - **Native Browser Pass-Through**:
   - Contains an explicit menu action **"Open Browser Context Menu"** to reveal native browser options.
   - **Shift + Right-Click Bypass**: Holding `Shift` while right-clicking unconditionally opens the native browser menu anywhere in the application.

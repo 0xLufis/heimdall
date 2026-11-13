@@ -19,8 +19,9 @@ export default defineEventHandler(async (event) => {
       const existingUserRes = await db.select().from(user).where(eq(user.email, adminEmail));
 
       let adminId = "";
-      if (existingUserRes.length > 0) {
-         adminId = existingUserRes[0].id;
+      const existingAdmin = existingUserRes[0];
+      if (existingAdmin) {
+         adminId = existingAdmin.id;
          const existingAccount = await db.select().from(account).where(eq(account.userId, adminId));
          if (existingAccount.length === 0) {
             await db.delete(user).where(eq(user.id, adminId));

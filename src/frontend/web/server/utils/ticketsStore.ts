@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { featureFlags } from './featureFlags'
 import { ensureBetterAuthProfile } from './authProfiles'
+import type { TicketTelemetryProbe } from '../../app/types/maintenance'
+import { machineAlarmFields, parseJsonColumn, pickField as pick } from '../../app/utils/backendTicketFields'
 
 export interface StateTransitionMeta {
   fromStatus: string
@@ -61,7 +63,10 @@ export interface MaintenanceTicket {
   stationId: string
   stationName: string
   machineType?: string
+  /** Production line / machine group the station belongs to. */
+  groupId?: string
   controllerId?: string
+  controllerName?: string
   title: string
   description: string
   status: TicketStatus
@@ -84,11 +89,12 @@ export interface MaintenanceTicket {
   fbState?: FunctionBlockState
   sfc?: string
   telemetrySnapshot?: TelemetrySnapshot | Record<string, any>
-  targetComponentId?: string
-  targetComponentBmk?: string
-  alarmCode?: string
-  controllerSource?: string
-  telemetryProbes?: any[]
+  targetComponentId?: string | null
+  targetComponentBmk?: string | null
+  alarmCode?: string | null
+  plcErrorId?: string | null
+  controllerSource?: string | null
+  telemetryProbes?: TicketTelemetryProbe[]
   externalEscalationTarget?: string
   pendingReason?: string
   pendingReasons?: string[]
@@ -168,9 +174,29 @@ export function addTicketToStore(ticket: MaintenanceTicket): MaintenanceTicket {
   return ticket
 }
 
+/** Backend `TicketComment` rows ({ id, author, content, createdAt }) as BFF comments; BFF comments pass through. */
+function mapBackendComments(ticketId: string, comments: unknown): TicketComment[] | undefined {
+  if (!Array.isArray(comments)) return undefined
+  return comments.map((c: any) => ({
+    id: String(pick(c, 'id', 'Id') ?? randomUUID()),
+    ticketId,
+    authorUserId: String(pick(c, 'authorUserId') ?? ''),
+    authorName: String(pick(c, 'authorName', 'author', 'Author') ?? ''),
+    content: String(pick(c, 'content', 'Content') ?? ''),
+    createdAt: String(pick(c, 'createdAt', 'CreatedAt') ?? new Date().toISOString()),
+    ...(c?.transition ? { transition: c.transition } : {}),
+    ...(Array.isArray(c?.attachments) ? { attachments: c.attachments } : {})
+  }))
+}
+
+/**
+ * A backend `MaintenanceTicket` (camelCase or PascalCase JSON) in the BFF store's shape. The JSON
+ * string columns (`changeHistory`, `telemetrySnapshot`, `telemetryProbesJson`) are parsed.
+ */
 export function mapBackendTicketToStore(t: any): MaintenanceTicket {
+  const id = t.id || t.Id
   return {
-    id: t.id || t.Id,
+    id,
     ticketNumber: t.ticketNumber || t.TicketNumber || `TKT-${(t.id || t.Id || '').substring(0, 8).toUpperCase()}`,
     stationId: t.machineId || t.stationId || t.MachineId || '',
     stationName: t.machine?.name || t.machine?.customIdentifier || t.stationName || '',
@@ -206,7 +232,8 @@ export function mapBackendTicketToStore(t: any): MaintenanceTicket {
     escalationHandoverState: escalationHandoverStateName(t.escalationHandoverState ?? t.EscalationHandoverState),
     escalatedAt: t.escalatedAt || t.EscalatedAt || null,
     escalatedBy: t.escalatedBy || t.EscalatedBy || null,
-    telemetrySnapshot: t.telemetrySnapshot || t.TelemetrySnapshot || null,
+    telemetrySnapshot: parseJsonColumn(pick(t, 'telemetrySnapshot', 'TelemetrySnapshot'), null as any),
+    ...machineAlarmFields(t),
     reportedByUserId: t.reportedByUserId || t.createdBy || t.CreatedBy || '',
     reportedByUserName: t.reportedByUserName || t.createdBy || t.CreatedBy || 'Operator',
     assignedTechnicianId: t.assignedTechnicianId || t.assignedTo || t.AssignedTo || '',
@@ -215,17 +242,31 @@ export function mapBackendTicketToStore(t: any): MaintenanceTicket {
     updatedAt: t.updatedAt || t.UpdatedAt || new Date().toISOString(),
     slaDueAt: t.slaDueAt || t.SlaDueAt || null,
     resolvedAt: t.resolvedAt || t.ResolvedAt || null,
-    comments: t.comments ?? [],
+    comments: mapBackendComments(id, pick(t, 'comments', 'Comments')) ?? [],
     attachments: t.attachments ?? [],
-    changeHistory: t.changeHistory ?? []
+    changeHistory: parseJsonColumn<TicketChangeRecord[]>(pick(t, 'changeHistory', 'ChangeHistory'), [])
   }
 }
 
+/**
+ * Caches a ticket. Backend list / update responses usually carry no comments, attachments or
+ * history; an empty list there keeps the cached one instead of wiping it.
+ */
 export function upsertTicketInStore(ticket: MaintenanceTicket): MaintenanceTicket {
   const idx = ticketsInMemoryList.findIndex(t => t.id === ticket.id || (ticket.ticketNumber && t.ticketNumber === ticket.ticketNumber))
-  if (idx !== -1) {
-    ticketsInMemoryList[idx] = { ...ticketsInMemoryList[idx], ...ticket }
-    return ticketsInMemoryList[idx]
+  const existing = idx !== -1 ? ticketsInMemoryList[idx] : undefined
+  if (existing) {
+    const keep = <T>(incoming: T[] | undefined, cached: T[] | undefined): T[] =>
+      incoming && incoming.length > 0 ? incoming : (cached ?? incoming ?? [])
+    const merged: MaintenanceTicket = {
+      ...existing,
+      ...ticket,
+      comments: keep(ticket.comments, existing.comments),
+      attachments: keep(ticket.attachments, existing.attachments),
+      changeHistory: keep(ticket.changeHistory, existing.changeHistory)
+    }
+    ticketsInMemoryList[idx] = merged
+    return merged
   } else {
     ticketsInMemoryList.unshift(ticket)
     return ticket
@@ -387,6 +428,7 @@ export function updateTicketInStore(
     const sysComment: TicketComment = {
       id: randomUUID(),
       ticketId: ticket.id,
+      authorUserId: 'system',
       authorName: 'System',
       content: '',
       transition: {
@@ -425,6 +467,7 @@ export function updateTicketStatus(
   const sysComment: TicketComment = {
     id: crypto.randomUUID(),
     ticketId: ticket.id,
+    authorUserId: 'system',
     authorName: 'System',
     content: '',
     transition: { fromStatus: oldStatus, toStatus: newStatus, actor },
@@ -436,12 +479,22 @@ export function updateTicketStatus(
   return ticket
 }
 
+/**
+ * Appends a comment to a ticket. `id`, `ticketId` and `createdAt` are filled in when the caller
+ * (e.g. the machine auto-close path) does not supply them.
+ */
 export function addCommentToTicket(
   ticketId: string,
-  comment: TicketComment
+  input: Omit<TicketComment, 'id' | 'ticketId' | 'createdAt'> & Partial<Pick<TicketComment, 'id' | 'ticketId' | 'createdAt'>>
 ): TicketComment | undefined {
   const ticket = findTicketById(ticketId)
   if (!ticket) return undefined
+  const comment: TicketComment = {
+    ...input,
+    id: input.id || randomUUID(),
+    ticketId: ticket.id,
+    createdAt: input.createdAt || new Date().toISOString()
+  }
   if (comment.authorUserId) {
     ensureBetterAuthProfile(comment.authorUserId, {
       name: comment.authorName,

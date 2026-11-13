@@ -6,8 +6,10 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { HardDrive, Cpu, Package, Settings, ShieldAlert, FileSearch, X } from 'lucide-vue-next'
-import { authClient } from '@/utils/auth-client'
 import { toast } from 'vue-sonner'
+import { useAuthSession } from '~/composables/useAuthSession'
+import { describeAgentCommandError } from '~/utils/agentCommandErrors'
+import AgentCrashReportsPanel from '~/components/diagnostics/AgentCrashReportsPanel.vue'
 
 const props = defineProps<{
   client: any
@@ -16,8 +18,9 @@ const props = defineProps<{
 
 const emit = defineEmits(['close'])
 
-const authSession = authClient.useSession()
-const isAdmin = computed(() => authSession?.data?.value?.user?.role === 'admin')
+// Agent configuration commands need the EndpointConfigManagement right (Heimdall role names, not
+// Better-Auth's generic `admin`).
+const { canManageEndpoints: isAdmin } = useAuthSession()
 
 const hardware = computed(() => {
   const hw = props.client.inventoryItems?.find((c: any) => c.name === 'Hardware')?.metadata
@@ -64,10 +67,9 @@ const sendConfigUpdate = async () => {
         config: configUpdate.value
       }
     })
-    toast.success('Config update queued for admin approval/agent sync')
+    toast.success('Config update queued; the agent applies it on its next sync')
   } catch (e) {
-    console.error(e)
-    toast.error('Failed to queue config update')
+    toast.error(describeAgentCommandError(e, 'Failed to queue config update'))
   }
 }
 
@@ -80,8 +82,7 @@ const sendFileCheck = async () => {
     })
     toast.success('File check queued')
   } catch (e) {
-    console.error(e)
-    toast.error('Failed to queue file check')
+    toast.error(describeAgentCommandError(e, 'Failed to queue file check'))
   }
 }
 
@@ -190,6 +191,8 @@ watch(() => props.client, (newClient) => {
              </div>
 
              <div class="grid grid-cols-1 gap-8">
+                <AgentCrashReportsPanel :client-pc-id="props.client.id" />
+
                 <div class="space-y-4">
                   <h5 class="text-xs font-black uppercase tracking-widest text-foreground flex items-center gap-2">
                     <Settings class="w-4 h-4" /> Auth & Connection Update

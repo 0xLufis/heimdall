@@ -18,6 +18,7 @@ import { Input } from '@/components/ui/input'
 import { toast } from 'vue-sonner'
 import type { MachineSparePartItem, SparePartsReportingSummary } from '~/types/inventory'
 import { usePartsInventory } from '~/composables/usePartsInventory'
+import { listItemContext } from '~/utils/contextMenuActions'
 
 const props = defineProps<{
   spareParts: MachineSparePartItem[]
@@ -43,6 +44,12 @@ const startEdit = (item: MachineSparePartItem) => {
   editUpperBoundCost.value = item.upperBoundCostEur
   editActiveMachines.value = item.activeMachinesInProduction
 }
+
+/** Right-click menu of a policy row. */
+const policyContext = (item: MachineSparePartItem) =>
+  listItemContext('Spare-part policy', { id: item.id, name: item.partName, code: item.customIdentifier }, [
+    { id: 'edit', label: 'Edit Spares Policy', icon: 'edit', run: () => startEdit(item) }
+  ])
 
 const cancelEdit = () => {
   editingPolicy.value = null
@@ -134,7 +141,7 @@ const savePolicy = async () => {
             </tr>
           </thead>
           <tbody class="divide-y divide-border">
-            <tr v-for="sp in spareParts" :key="sp.id" class="hover:bg-muted/20">
+            <tr v-for="sp in spareParts" :key="sp.id" v-ctx="policyContext(sp)" class="hover:bg-muted/20">
               <td class="p-3">
                 <div class="font-semibold text-foreground">{{ sp.partName }}</div>
                 <div class="flex items-center gap-2 text-[11px] text-muted-foreground">

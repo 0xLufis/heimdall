@@ -1,26 +1,31 @@
-import { defineEventHandler, readBody } from 'h3'
+import { defineEventHandler, readBody, createError } from 'h3'
+import { backendAuthHeaders, backendBaseUrl } from '../../utils/backendProxy'
 
+/**
+ * Queues an UPDATE_CONFIG agent command (`POST /api/v1/AgentCommand/{clientPcId}/update-config`,
+ * EndpointConfigManagement) as the caller. The backend signs the command itself; a client-supplied
+ * signature is neither needed nor accepted. Backend refusals keep their status, so the UI can tell
+ * "signing key not configured" (503) from "not allowed" (403).
+ */
 export default defineEventHandler(async (event) => {
-  const backendBase = process.env.BACKEND_API_URL || 'http://localhost:5099'
+  const body = await readBody(event).catch(() => ({}))
+  const clientPcId = typeof body?.clientPcId === 'string' ? body.clientPcId.trim() : ''
+  if (!clientPcId) {
+    throw createError({ statusCode: 400, statusMessage: 'clientPcId is required' })
+  }
+
   try {
-    const body = await readBody(event)
-    const { clientPcId, config, signature } = body
-
-    if (!clientPcId) {
-      return { success: false, error: 'clientPcId is required' }
-    }
-
-    const res = await $fetch<any>(`${backendBase}/api/v1/AgentCommand/${clientPcId}/update-config`, {
+    const res: unknown = await $fetch(`${backendBaseUrl()}/api/v1/AgentCommand/${encodeURIComponent(clientPcId)}/update-config` as string, {
       method: 'POST',
-      headers: event.headers as any,
-      body: {
-        config: config || {},
-        signature: signature || ''
-      }
+      headers: await backendAuthHeaders(event),
+      body: { config: body?.config || {} }
     })
-
     return { success: true, res }
-  } catch (e: any) {
-    return { success: false, error: e?.message || 'Failed to dispatch agent config command' }
+  } catch (err: any) {
+    const statusCode = err?.response?.status ?? err?.statusCode ?? 502
+    throw createError({
+      statusCode,
+      statusMessage: err?.data?.message || err?.data?.Message || 'Failed to dispatch the agent config command'
+    })
   }
 })

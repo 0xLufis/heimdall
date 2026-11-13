@@ -1,9 +1,14 @@
 import { ref, onMounted, onUnmounted, getCurrentInstance } from 'vue'
 import type { IndustrialController } from '~/types/domain'
+import { getMaintenanceService } from '~/services/maintenance'
+import { applyAgentLifecycleEvent, lifecycleFromSystemMetadata } from '~/utils/agentLifecycle'
 
 let pollTimer: any = null
 // Components currently relying on the shared poll timer; it stops with the last one.
 let pollSubscribers = 0
+// One hub subscription for every mounted consumer: AgentLifecycleChanged updates the shared list.
+let lifecycleUnsubscribe: (() => void) | null = null
+let lifecycleSubscribers = 0
 
 export interface UseControllersOptions {
   /** Keep the shared fleet list fresh with a 5 s poll while mounted (default true). */
@@ -48,6 +53,7 @@ export const useControllers = (options: UseControllersOptions = {}) => {
         responsibleTeams: c.responsibleTeams || [],
         inventoryItems: c.inventoryItems || c.InventoryItems || [],
         adOuPath: c.adOuPath || c.AdOuPath || c.systemMetadata?.AdOuPath || '',
+        agentLifecycle: lifecycleFromSystemMetadata(c.systemMetadata),
         ouTags: c.ouTags || c.OuTags || (typeof c.ouTagsJson === 'string' ? (() => { try { return JSON.parse(c.ouTagsJson) } catch { return {} } })() : (c.ouTagsJson || {})),
         telemetry: {
           cpuUsagePercent: c.resourceAverages?.cpuUsageAverage,
@@ -72,13 +78,14 @@ export const useControllers = (options: UseControllersOptions = {}) => {
     }
   }
 
-  const queueAgentCommand = async (controllerId: string, commandType: string, payload: any, signature?: string) => {
-    return await $fetch(`/api/proxy/AgentCommand/${controllerId}/update-config`, {
+  /**
+   * Queues UPDATE_CONFIG for one agent. The backend signs the command (no client signature); a 503
+   * means it has no signing key - see describeAgentCommandError.
+   */
+  const queueAgentCommand = async (controllerId: string, payload: unknown) => {
+    return await $fetch(`/api/proxy/AgentCommand/${encodeURIComponent(controllerId)}/update-config`, {
       method: 'POST',
-      body: {
-        config: payload,
-        signature
-      }
+      body: { config: payload }
     })
   }
 
@@ -112,6 +119,20 @@ export const useControllers = (options: UseControllersOptions = {}) => {
       if (controllers.value.length === 0) {
         fetchControllers(false)
       }
+      if (typeof window !== 'undefined') {
+        lifecycleSubscribers++
+        if (!lifecycleUnsubscribe) {
+          try {
+            lifecycleUnsubscribe = getMaintenanceService().subscribeToEvents((event) => {
+              if (event.type !== 'AgentLifecycleChanged' || !event.lifecycle) return
+              // Unknown controller (new agent): reload the list; otherwise update it in place.
+              if (!applyAgentLifecycleEvent(controllers.value, event.lifecycle)) fetchControllers(true)
+            })
+          } catch {
+            // No maintenance service (tests / SSR): the poll keeps the list fresh.
+          }
+        }
+      }
       if (!shouldPoll || typeof window === 'undefined') return
       pollSubscribers++
       if (!pollTimer) {
@@ -122,6 +143,13 @@ export const useControllers = (options: UseControllersOptions = {}) => {
     })
 
     onUnmounted(() => {
+      if (typeof window !== 'undefined') {
+        lifecycleSubscribers = Math.max(0, lifecycleSubscribers - 1)
+        if (lifecycleSubscribers === 0 && lifecycleUnsubscribe) {
+          lifecycleUnsubscribe()
+          lifecycleUnsubscribe = null
+        }
+      }
       if (!shouldPoll || typeof window === 'undefined') return
       // One consumer unmounting must not stop the poll another mounted consumer still relies on.
       pollSubscribers = Math.max(0, pollSubscribers - 1)

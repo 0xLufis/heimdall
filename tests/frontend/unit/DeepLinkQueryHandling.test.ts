@@ -7,6 +7,7 @@ import {
   machineMatchesStatus,
   filterMachineDirectory,
   parseTicketsQuery,
+  parseUsersQuery,
   stationIdentifiers,
   stationAliases,
   ticketMatchesStation,
@@ -385,5 +386,18 @@ describe('/dashboard/clients deep link', () => {
     const action = buildContextMenuActions({ entityType: 'controller', entityId: 'c-1', entityName: 'IPC-L01-01' }).find(a => a.key === 'controller')!
     const fromMenu = queryOf(action.route)
     expect(resolveControllerSelection(fleet, fromMenu.selected, fromMenu.hostname).controller).toBe(fleet[0])
+  })
+})
+
+describe('/dashboard/users?q=', () => {
+  it('reads q (aliases query / search) and ignores empty values', () => {
+    expect(parseUsersQuery({ q: 'anna' })).toEqual({ text: 'anna' })
+    expect(parseUsersQuery({ query: ['', 'bob'] })).toEqual({ text: 'bob' })
+    expect(parseUsersQuery({ search: ' kim ' }).text.trim()).toBe('kim')
+    expect(parseUsersQuery(undefined)).toEqual({ text: '' })
+  })
+
+  it('a submitted user search lands on the filtered directory', () => {
+    expect(resolveSubmitRoute('user:varga')).toBe('/dashboard/users?q=varga')
   })
 })

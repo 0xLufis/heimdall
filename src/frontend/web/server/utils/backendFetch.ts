@@ -1,6 +1,7 @@
 import type { H3Event } from 'h3'
-import { createError, getCookie, getHeader } from 'h3'
+import { createError, getHeader } from 'h3'
 import { auth } from './auth'
+import { readSessionCookie } from './sessionCookie'
 import { backendBaseUrl, sanitizeProxyPath } from './backendProxy'
 
 /**
@@ -25,7 +26,7 @@ export async function backendFetch<T = unknown>(
   }
 
   const rawToken =
-    getCookie(event, 'better-auth.session_token') ||
+    readSessionCookie(event) ||
     getHeader(event, 'authorization')?.replace(/^Bearer\s+/i, '')
   if (!rawToken) {
     throw createError({ statusCode: 401, statusMessage: 'Unauthorized: Authentication required' })

@@ -1,4 +1,5 @@
 import { defineEventHandler, readBody, createError } from 'h3'
+import { requirePolicy } from '../../../utils/authz'
 import {
   getAllPendingCopiaSyncs,
   getPendingCopiaSyncById,
@@ -7,6 +8,7 @@ import {
 } from '../../../../server/utils/copiaSyncNotifier'
 
 export default defineEventHandler(async (event) => {
+  const caller = await requirePolicy(event, 'EndpointConfigManagement')
   const body = await readBody(event) || {}
   const action = body.action || 'list'
 
@@ -24,11 +26,11 @@ export default defineEventHandler(async (event) => {
       })
     }
 
-    const sessionUser = (event.context as any)?.auth?.user
+    // Attributed to the signed-in engineer, never to a name from the request body.
     const user = {
-      id: body.userId || sessionUser?.id || 'usr-eng-001',
-      name: body.userName || sessionUser?.name || 'Controls Engineer',
-      email: body.userEmail || sessionUser?.email || 'engineer@factory.corp'
+      id: caller.id,
+      name: caller.name || caller.email || caller.id,
+      email: caller.email || ''
     }
 
     try {

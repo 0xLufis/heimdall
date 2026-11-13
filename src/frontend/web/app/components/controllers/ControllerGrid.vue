@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { agentStatusLabel, agentLifecycleSummary } from '~/utils/agentLifecycle'
 import type { IndustrialController } from '~/types/domain'
 import { Monitor, Activity, HardDrive, Cpu, Terminal, ChevronRight, MapPin, Link, Lock, Eye } from 'lucide-vue-next'
 import { Badge } from '~/components/ui/badge'
@@ -88,8 +89,9 @@ const handleCardContextMenu = (pc: IndustrialController, e: MouseEvent) => {
               variant="outline"
               class="text-xs font-medium px-2 py-0.5 rounded-md font-mono"
               :class="pc.telemetry?.isOnline ? 'border-emerald-500/30 text-emerald-700 dark:text-emerald-400 bg-emerald-500/10' : 'border-border text-muted-foreground bg-muted/50'"
+              :title="agentLifecycleSummary(pc.agentLifecycle) || undefined"
             >
-              {{ pc.telemetry?.isOnline ? 'Online' : 'Offline' }}
+              {{ agentStatusLabel(pc) }}
             </Badge>
           </div>
 

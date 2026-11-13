@@ -15,12 +15,6 @@ import {
   parseQrUri
 } from '../../../src/frontend/web/app/utils/qrActionGenerator'
 import {
-  getAllGroups,
-  getAllMachineIdsInGroup,
-  createGroup,
-  deleteGroup
-} from '../../../src/frontend/web/server/utils/machineGroupsStore'
-import {
   getAllRules,
   createRule,
   getAllAbsences,
@@ -191,22 +185,6 @@ describe('Maintenance Full Incident Lifecycle Suite', () => {
 
     it('gracefully returns null for invalid non-action strings', () => {
       expect(parseQrUri('INVALID-RAW-BARCODE-ONLY')).toBeNull()
-    })
-  })
-
-  describe('Recursive Machine Grouping Hierarchy', () => {
-    it('returns plant, lines, and cells hierarchy', () => {
-      const all = getAllGroups()
-      expect(all.some(g => g.id === 'grp-plant')).toBe(true)
-      expect(all.some(g => g.id === 'grp-line06')).toBe(true)
-      expect(all.some(g => g.id === 'grp-cell-a')).toBe(true)
-    })
-
-    it('recursively gathers all machines in a group and child subgroups', () => {
-      const machines = getAllMachineIdsInGroup('grp-line06')
-      expect(machines).toContain('STATION-OP10-01')
-      expect(machines).toContain('STATION-SC-L06-03')
-      expect(machines).toContain('STATION-AOI-L06-02')
     })
   })
 

@@ -1,6 +1,6 @@
 import type { H3Event } from 'h3'
 import { createError } from 'h3'
-import { requireUser, type AuthorizedUser } from './authz'
+import { requireSelf, type AuthorizedUser } from './authz'
 import { MfaError } from './userMfaStore'
 
 /**
@@ -9,11 +9,7 @@ import { MfaError } from './userMfaStore'
  * nobody can enroll, challenge, read backup codes of or disable MFA for somebody else.
  */
 export async function requireMfaCaller(event: H3Event, requestedUserId?: unknown): Promise<AuthorizedUser> {
-  const user = await requireUser(event)
-  if (requestedUserId !== undefined && requestedUserId !== null && requestedUserId !== '' && String(requestedUserId) !== user.id) {
-    throw createError({ statusCode: 403, statusMessage: 'Forbidden: MFA can only be managed for your own account.' })
-  }
-  return user
+  return requireSelf(event, requestedUserId, 'MFA')
 }
 
 /**

@@ -6,6 +6,7 @@
  *                        ?team=  ?technician=  ?ticketId=  ?create=true
  *   /dashboard/map       ?stationId=<handle>
  *   /dashboard/clients   ?selected=<id>  ?hostname=<h>
+ *   /dashboard/users     ?q=<text> (aliases ?query=, ?search=)
  *
  * Stations are known by several identifiers (machine uuid, custom identifier, name, floor-plan
  * handle) and tickets store whichever one their creator had, so station matching always goes
@@ -373,4 +374,14 @@ export function resolveControllerSelection<T extends ControllerRecordLike>(
     (id ? list.find(c => same(c.hostname, id)) : undefined) ??
     null
   return { controller, filterText: controller ? '' : host }
+}
+
+export interface UsersDeepLink {
+  /** Free text matched against name, e-mail and username. */
+  text: string
+}
+
+/** `/dashboard/users?q=` (aliases `?query=`, `?search=`): the directory's search box. */
+export function parseUsersQuery(query: QueryRecord): UsersDeepLink {
+  return { text: queryText(query?.q) || queryText(query?.query) || queryText(query?.search) }
 }

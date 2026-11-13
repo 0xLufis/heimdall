@@ -15,6 +15,7 @@ import {
   exportTwinCatDutXml
 } from '~/utils/errorTemplateEngine'
 import type { ErrorTemplate } from '~/types/maintenance'
+import { listItemContext } from '~/utils/contextMenuActions'
 
 definePageMeta({
   layout: 'shadcn-dashboard'
@@ -226,6 +227,14 @@ function instantiateTicket(tmpl: ErrorTemplate) {
   })
 }
 
+/** Right-click menu of a template card: the card's own actions. */
+function templateContext(tmpl: ErrorTemplate) {
+  return listItemContext('Ticket template', { id: tmpl.id, name: tmpl.shortDescription || tmpl.errorCode, code: tmpl.errorCode }, [
+    { id: 'create-ticket', label: 'Create Ticket From Template', icon: 'add', run: () => instantiateTicket(tmpl) },
+    { id: 'edit', label: 'Edit Template', icon: 'edit', run: () => openEditForm(tmpl) }
+  ])
+}
+
 function getCategoryColor(cat: string) {
   switch (cat) {
     case 'Prevention': return 'text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 border-emerald-500/20'
@@ -362,6 +371,7 @@ onMounted(() => {
       <Card
         v-for="tmpl in templates"
         :key="tmpl.id"
+        v-ctx="templateContext(tmpl)"
         class="bg-card border-border hover:border-border/80 transition-all rounded-2xl flex flex-col justify-between group shadow-xs hover:shadow-md"
       >
         <CardHeader class="pb-3">

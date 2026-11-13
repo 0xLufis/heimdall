@@ -1,3 +1,4 @@
+import { ticketApiPath } from '~/utils/ticketApiPaths'
 import { ref, onMounted, onUnmounted, computed, getCurrentInstance } from 'vue'
 import type {
   MaintenanceTicket,
@@ -65,23 +66,25 @@ export const useMaintenance = () => {
   const handleLiveEvent = (event: MaintenanceEvent) => {
     switch (event.type) {
       case 'TicketCreated': {
-        if (event.ticket && !tickets.value.some(t => t.id === event.ticket.id)) {
-          tickets.value.unshift(event.ticket)
+        const created = event.ticket
+        if (created && !tickets.value.some(t => t.id === created.id)) {
+          tickets.value.unshift(created)
           recalculateMetrics()
         }
         break
       }
 
       case 'TicketUpdated': {
-        if (event.ticket) {
-          const idx = tickets.value.findIndex(t => t.id === event.ticket.id)
+        const updated = event.ticket
+        if (updated) {
+          const idx = tickets.value.findIndex(t => t.id === updated.id)
           if (idx !== -1) {
-            tickets.value[idx] = { ...tickets.value[idx], ...event.ticket }
+            tickets.value[idx] = { ...tickets.value[idx], ...updated }
           } else {
-            tickets.value.unshift(event.ticket)
+            tickets.value.unshift(updated)
           }
-          if (selectedTicket.value?.id === event.ticket.id) {
-            selectedTicket.value = { ...selectedTicket.value, ...event.ticket }
+          if (selectedTicket.value?.id === updated.id) {
+            selectedTicket.value = { ...selectedTicket.value, ...updated }
           }
           recalculateMetrics()
         }
@@ -246,7 +249,7 @@ export const useMaintenance = () => {
       )
     } catch (err) {
       // Fallback to PATCH /api/tickets/{id}
-      return await $fetch(`/api/tickets/${ticketId}`, {
+      return await $fetch(ticketApiPath(ticketId), {
         method: 'PATCH',
         body: {
           isEscalated: true,
@@ -279,7 +282,7 @@ export const useMaintenance = () => {
     try {
       return await (service as any).resolveEscalation(ticketId, resolvedBy || 'Operator')
     } catch (err) {
-      return await $fetch(`/api/tickets/${ticketId}`, {
+      return await $fetch(ticketApiPath(ticketId), {
         method: 'PATCH',
         body: {
           isEscalated: false,

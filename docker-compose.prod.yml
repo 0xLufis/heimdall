@@ -79,7 +79,8 @@ services:
       - PORT=3000
       - HOST=0.0.0.0
       - BACKEND_API_URL=http://backend:5001
-      - SIGNALR_HUB_URL=http://backend:5001/hubs/maintenance
+      # Browser-facing: same origin, routed to the backend by the reverse proxy (/hubs/) or the BFF.
+      - SIGNALR_HUB_URL=/hubs/maintenance
       - REDIS_URL=redis://:${REDIS_PASSWORD:-heimdall_redis_secure_password_change_me}@redis:6379
       - BETTER_AUTH_SECRET=${BETTER_AUTH_SECRET:-heimdall_prod_auth_secret_minimum_32_characters_long}
       # Encrypts MFA secrets / backup-code digests in the auth schema; no default - MFA fails closed without it.

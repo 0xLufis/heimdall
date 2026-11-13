@@ -1,4 +1,5 @@
-import { defineEventHandler, getQuery, getHeader } from 'h3'
+import { defineEventHandler, getQuery } from 'h3'
+import { backendAuthHeaders, backendBaseUrl } from '../../utils/backendProxy'
 import { featureFlags } from '../../utils/featureFlags'
 
 // Rich seed datasets for offline/local dev fallback
@@ -244,12 +245,9 @@ export default defineEventHandler(async (event) => {
 
   let rawList: any[] = []
 
-  const backendBase = process.env.BACKEND_API_URL || 'http://localhost:5099'
-  const forwardHeaders: Record<string, string> = {}
-  const cookie = getHeader(event, 'cookie')
-  if (cookie) forwardHeaders.cookie = cookie
-  const authorization = getHeader(event, 'authorization')
-  if (authorization) forwardHeaders.authorization = authorization
+  const backendBase = backendBaseUrl()
+  // As the caller (session bearer + session organisation), never the raw cookie jar.
+  const forwardHeaders = await backendAuthHeaders(event)
 
   try {
     if (primaryKey === 'client') {

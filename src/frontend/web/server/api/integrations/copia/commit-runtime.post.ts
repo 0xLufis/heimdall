@@ -1,9 +1,11 @@
 import { defineEventHandler, readBody, createError } from 'h3'
 import { commitControllerRuntime, type ControllerMetadata } from '../../../../server/utils/controllerBranchTracker'
 import { stagePendingCopiaSync } from '../../../../server/utils/copiaSyncNotifier'
-import { ExtractedPlcFile } from '../../../../server/utils/plcConfigExtractor'
+import type { ExtractedPlcFile } from '../../../../server/utils/plcConfigExtractor'
+import { requirePolicy } from '../../../utils/authz'
 
 export default defineEventHandler(async (event) => {
+  await requirePolicy(event, 'EndpointConfigManagement')
   const body = await readBody(event) || {}
 
   const metadata: ControllerMetadata = {

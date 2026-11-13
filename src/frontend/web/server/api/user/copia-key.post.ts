@@ -1,10 +1,12 @@
 import { defineEventHandler, readBody, createError } from 'h3'
 import { setUserCopiaKey, clearUserCopiaKey, maskApiKey } from '../../utils/copiaUserKeyStore'
+import { requireSelf } from '../../utils/authz'
 
+/** Stores or clears the signed-in user's personal Copia API key. Own account only. */
 export default defineEventHandler(async (event) => {
   const body = (await readBody(event).catch(() => null)) || (event as any)._body || (event.node?.req as any)?.body
 
-  const userId = body?.userId || (event.context as any).user?.id || 'usr-default'
+  const { id: userId } = await requireSelf(event, body?.userId, 'The Copia API key')
   const apiKey = (body?.apiKey || '').trim()
 
   if (body?.action === 'clear' || !apiKey) {

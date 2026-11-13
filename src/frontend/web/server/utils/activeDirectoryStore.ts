@@ -131,7 +131,7 @@ export function resolvePattern(
     .replace(/{MACHINE_TYPE}/g, ou.machineType)
 
   for (let i = 0; i < ouTokens.length; i++) {
-    result = result.replace(new RegExp(`\\{OU\\[${i}\\]\\}`, 'g'), ouTokens[i])
+    result = result.replace(new RegExp(`\\{OU\\[${i}\\]\\}`, 'g'), ouTokens[i] ?? '')
   }
 
   return result

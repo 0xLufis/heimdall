@@ -1,7 +1,9 @@
 import { defineEventHandler, readBody, createError } from 'h3'
 import { extractPlcConfig, TWINCAT_GITIGNORE_PATTERNS } from '../../../../server/utils/plcConfigExtractor'
+import { requirePolicy } from '../../../utils/authz'
 
 export default defineEventHandler(async (event) => {
+  await requirePolicy(event, 'EndpointConfigManagement')
   const body = await readBody(event) || {}
   const hostname = body.hostname || body.controllerHostname || 'IPC-STATION-01'
 

@@ -1,4 +1,4 @@
-import { ref, shallowRef, computed, watch, toValue, onMounted, onUnmounted, getCurrentInstance, type MaybeRefOrGetter } from 'vue'
+import { ref, shallowRef, computed, watch, toValue, onMounted, onUnmounted, getCurrentInstance, type MaybeRefOrGetter, type ShallowRef } from 'vue'
 import { CircularBuffer } from '~/utils/CircularBuffer'
 import type { MaintenanceEvent } from '~/types/maintenance'
 
@@ -99,7 +99,7 @@ export function useTelemetryStream(options: TelemetryStreamOptions = {}) {
   const latestValues = ref<TelemetryStreamValues>(emptyValues())
 
   // Ring buffers (zero allocation per sample); wrapped in shallowRef so a target switch can swap them.
-  const buffers: Record<StreamMetric, ReturnType<typeof shallowRef<CircularBuffer>>> = {
+  const buffers: Record<StreamMetric, ShallowRef<CircularBuffer>> = {
     cycleTimeMs: shallowRef(new CircularBuffer(capacity)),
     vibrationMmS: shallowRef(new CircularBuffer(capacity)),
     spindleTempC: shallowRef(new CircularBuffer(capacity)),

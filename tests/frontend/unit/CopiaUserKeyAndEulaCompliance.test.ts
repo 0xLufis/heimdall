@@ -38,7 +38,7 @@ describe('Copia User-Specific API Keys & EULA Compliance Suite', () => {
   describe('Copia Key API Endpoints', () => {
     it('GET /api/user/copia-key reports hasKey: false when key not configured', async () => {
       const event = {
-        context: { user: { id: testUserId } },
+        context: { auth: { user: { id: testUserId } } },
         node: { req: { url: `/api/user/copia-key?userId=${testUserId}` } }
       } as any
 
@@ -49,7 +49,7 @@ describe('Copia User-Specific API Keys & EULA Compliance Suite', () => {
 
     it('POST /api/user/copia-key rejects generic service key with 400', async () => {
       const event = {
-        context: { user: { id: testUserId } },
+        context: { auth: { user: { id: testUserId } } },
         node: { req: { method: 'POST', url: '/api/user/copia-key' } },
         _body: { userId: testUserId, apiKey: 'service-user' }
       } as any
@@ -61,7 +61,7 @@ describe('Copia User-Specific API Keys & EULA Compliance Suite', () => {
 
     it('POST /api/user/copia-key saves personal key and returns masked representation', async () => {
       const event = {
-        context: { user: { id: testUserId } },
+        context: { auth: { user: { id: testUserId } } },
         node: { req: { method: 'POST', url: '/api/user/copia-key' } },
         _body: { userId: testUserId, apiKey: 'copia_pat_engineer_secret_key_8899' }
       } as any
@@ -79,7 +79,7 @@ describe('Copia User-Specific API Keys & EULA Compliance Suite', () => {
       clearUserCopiaKey(testUserId)
 
       const event = {
-        context: { user: { id: testUserId, email: 'tech@plant.com' } },
+        context: { auth: { user: { id: testUserId, email: 'tech@plant.com' } } },
         node: { req: { method: 'POST', url: '/api/integrations/copia/sync' } },
         _body: { syncId: 'sync-test-01', userId: testUserId }
       } as any
@@ -91,7 +91,7 @@ describe('Copia User-Specific API Keys & EULA Compliance Suite', () => {
 
     it('rejects sync with service user or shared key with 400 EULA compliance error', async () => {
       const event = {
-        context: { user: { id: testUserId, email: 'tech@plant.com' } },
+        context: { auth: { user: { id: testUserId, email: 'tech@plant.com' } } },
         node: { req: { method: 'POST', url: '/api/integrations/copia/sync' } },
         _body: { syncId: 'sync-test-01', userId: testUserId, apiKey: 'shared-pool-key' }
       } as any
@@ -103,7 +103,7 @@ describe('Copia User-Specific API Keys & EULA Compliance Suite', () => {
 
     it('succeeds when user-specific personal key is provided', async () => {
       const event = {
-        context: { user: { id: testUserId, email: 'tech@plant.com', name: 'Alex' } },
+        context: { auth: { user: { id: testUserId, email: 'tech@plant.com', name: 'Alex' } } },
         node: { req: { method: 'POST', url: '/api/integrations/copia/sync' } },
         _body: {
           syncId: 'sync-test-01',
@@ -115,7 +115,8 @@ describe('Copia User-Specific API Keys & EULA Compliance Suite', () => {
 
       const res = await copiaSyncPostHandler(event)
       expect(res.success).toBe(true)
-      expect(res.userEmail).toBe('alex@plant.com')
+      // Attributed to the session user; an e-mail in the body is ignored.
+      expect(res.userEmail).toBe('tech@plant.com')
       expect(res.cloudCommitHash).toBeDefined()
     })
 

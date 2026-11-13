@@ -6,7 +6,9 @@ import type {
   TicketMetrics,
   MaintenanceEvent,
   TicketStatus,
-  TicketComment
+  TicketComment,
+  PendingReason,
+  EscalationHandoverState
 } from '~/types/maintenance'
 
 export interface EnterpriseCMMSConfig {
@@ -59,6 +61,37 @@ export class ExternalEnterpriseMaintenanceAdapter implements IMaintenanceService
     return { id, status } as any
   }
 
+  // Workflow transitions map onto a plain work-order update until a concrete CMMS mapping exists.
+  public async setPending(id: string, reason: PendingReason, details?: string): Promise<MaintenanceTicket> {
+    return this.updateTicket(id, { status: 'Pending', pendingReason: reason, pendingDetails: details ?? null })
+  }
+
+  public async escalate(id: string, reason: string, escalatedBy: string, handoverState?: EscalationHandoverState, target?: string): Promise<MaintenanceTicket> {
+    return this.updateTicket(id, {
+      isEscalated: true,
+      escalationReason: reason,
+      escalatedBy,
+      escalationHandoverState: handoverState,
+      escalationTarget: target
+    })
+  }
+
+  public async resolveEscalation(id: string, _resolvedBy: string): Promise<MaintenanceTicket> {
+    return this.updateTicket(id, { isEscalated: false })
+  }
+
+  public async reserveTicket(ticketId: string, technicianName: string): Promise<MaintenanceTicket> {
+    return this.updateTicket(ticketId, { reservedBy: technicianName })
+  }
+
+  public async qrPickup(ticketId: string, technicianName?: string): Promise<MaintenanceTicket> {
+    return this.updateTicket(ticketId, { status: 'InProgress', assignedTechnicianName: technicianName })
+  }
+
+  public async editWithHistory(ticketId: string, updates: Partial<MaintenanceTicket>, _editorName: string, _reason?: string): Promise<MaintenanceTicket> {
+    return this.updateTicket(ticketId, updates)
+  }
+
   public async addComment(ticketId: string, authorName: string, content: string): Promise<TicketComment> {
     return {
       id: `c-${Date.now()}`,
@@ -77,6 +110,7 @@ export class ExternalEnterpriseMaintenanceAdapter implements IMaintenanceService
       pendingCount: 0,
       resolvedCount: 0,
       closedCount: 0,
+      escalatedCount: 0,
       criticalCount: 0,
       overdueCount: 0,
       slaCompliancePercent: 100

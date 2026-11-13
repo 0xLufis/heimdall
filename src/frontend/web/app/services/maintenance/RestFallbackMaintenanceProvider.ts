@@ -1,3 +1,4 @@
+import { ticketApiPath } from '~/utils/ticketApiPaths'
 import type {
   IMaintenanceService,
   MaintenanceTicket,
@@ -242,7 +243,7 @@ export class RestFallbackMaintenanceProvider implements IMaintenanceService {
 
   public async updateTicket(id: string, updates: Partial<MaintenanceTicket>): Promise<MaintenanceTicket> {
     try {
-      await $fetch(`/api/tickets/${id}`, {
+      await $fetch(ticketApiPath(id), {
         method: 'PATCH',
         body: updates
       })
@@ -260,7 +261,7 @@ export class RestFallbackMaintenanceProvider implements IMaintenanceService {
     if (technicianName) body.assignedTechnicianName = technicianName
 
     try {
-      await $fetch(`/api/tickets/${id}`, {
+      await $fetch(ticketApiPath(id), {
         method: 'PATCH',
         body
       })
@@ -391,6 +392,7 @@ export class RestFallbackMaintenanceProvider implements IMaintenanceService {
       pendingCount: tickets.filter(t => t.status === 'Pending').length,
       resolvedCount: tickets.filter(t => t.status === 'Resolved').length,
       closedCount: tickets.filter(t => t.status === 'Closed').length,
+      escalatedCount: tickets.filter(t => t.isEscalated && t.status !== 'Resolved' && t.status !== 'Closed').length,
       criticalCount: tickets.filter(t => t.priority === 'Critical').length,
       overdueCount: 0,
       slaCompliancePercent: 100

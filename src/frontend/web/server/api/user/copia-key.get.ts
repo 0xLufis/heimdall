@@ -1,9 +1,10 @@
 import { defineEventHandler, getQuery } from 'h3'
 import { getUserCopiaKey, maskApiKey } from '../../utils/copiaUserKeyStore'
+import { requireSelf } from '../../utils/authz'
 
-export default defineEventHandler((event) => {
-  const query = getQuery(event)
-  const userId = (query.userId as string) || (event.context as any).user?.id || 'usr-default'
+/** Whether the signed-in user stored a personal Copia API key (masked). Own account only. */
+export default defineEventHandler(async (event) => {
+  const { id: userId } = await requireSelf(event, getQuery(event).userId, 'The Copia API key')
 
   const key = getUserCopiaKey(userId)
   return {

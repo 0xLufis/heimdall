@@ -165,7 +165,7 @@ const withQuery = (path: string, param: string, term: string) =>
  * from explicit scope (`station:`, `host:`, `ticket:`, `@`, `!`, `#`), then from unambiguous
  * identifier shapes (IPC hostnames, IP / MAC addresses), then from the page the user is on.
  * Each page receives the term in the query parameter it actually reads (machines `?search=`,
- * clients `?hostname=`, tickets `?query=`, inventory `?query=`).
+ * clients `?hostname=`, tickets `?query=`, inventory `?query=`, users `?q=`).
  */
 export function resolveSubmitRoute(query: string, currentPath = ''): string | null {
   const raw = (query || '').trim()
@@ -184,8 +184,7 @@ export function resolveSubmitRoute(query: string, currentPath = ''): string | nu
   const inventory = () => withQuery('/dashboard/inventory', 'query', term)
 
   if (hasAny(parsed.keys, TICKET_KEYS) || parsed.prefixes.has('#')) return tickets()
-  // The user directory has no query parameter; a submitted user search opens the directory.
-  if (hasAny(parsed.keys, USER_KEYS)) return '/dashboard/users'
+  if (hasAny(parsed.keys, USER_KEYS)) return withQuery('/dashboard/users', 'q', term)
   if (hasAny(parsed.keys, CONTROLLER_KEYS) || parsed.prefixes.has('!')) return clients()
   if (hasAny(parsed.keys, MACHINE_KEYS) || parsed.prefixes.has('@')) return machines()
   if (parsed.keys.has('part') || parsed.prefixes.has('*')) return inventory()

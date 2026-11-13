@@ -19,6 +19,7 @@ import SearchableTargetCombobox, { type TargetItem } from '~/components/common/S
 import RbacTooltip from '~/components/common/RbacTooltip.vue'
 import { useAuthSession, DEMO_PERSONAS, type DemoPersona } from '~/composables/useAuthSession'
 import { toast } from 'vue-sonner'
+import { listItemContext } from '~/utils/contextMenuActions'
 
 const props = withDefaults(defineProps<{
   isModal?: boolean
@@ -493,6 +494,21 @@ async function deleteRule(rule: DedicationRule) {
   } catch (err) { console.error('Failed to delete rule', err) }
 }
 
+/** Right-click menu of a delegation rule row. */
+function ruleContext(rule: DedicationRule) {
+  return listItemContext('Delegation rule', { id: rule.id, name: `${rule.target} -> ${rule.technicianName}` }, [
+    { id: 'delete', label: 'Delete Rule', icon: 'delete', danger: true, run: () => deleteRule(rule) }
+  ])
+}
+
+/** Right-click menu of a technician row (attendance). */
+function technicianContext(name: string) {
+  return listItemContext('Technician', { id: name, name }, [
+    { id: 'absence', label: 'Record Absence', icon: 'add', run: () => openAbsenceForm(name) },
+    { id: 'teams-ooo', label: 'Toggle Teams Out-of-Office', icon: 'toggle', run: () => toggleTeamsOoo(name) }
+  ])
+}
+
 async function loadRules() {
   rulesLoading.value = true
   try {
@@ -602,6 +618,13 @@ async function saveGroupCluster(groupId: string) {
   } finally {
     groupSubmitting.value = false
   }
+}
+
+/** Right-click menu of a machine-group cluster card. */
+function groupClusterContext(group: MachineGroupItem) {
+  return listItemContext('Machine group', { id: group.id, name: group.name }, [
+    { id: 'edit', label: editingGroupId.value === group.id ? 'Cancel Editing' : 'Edit Cluster', icon: 'edit', run: () => openEditGroup(group) }
+  ])
 }
 
 async function deleteGroupCluster(groupId: string) {
@@ -955,7 +978,7 @@ const scopeColor: Record<string, string> = {
                 </tr>
               </thead>
               <tbody class="divide-y divide-border/60">
-                <tr v-for="tech in filteredTechnicians" :key="tech" class="hover:bg-muted/30 transition-colors">
+                <tr v-for="tech in filteredTechnicians" :key="tech" v-ctx="technicianContext(tech)" class="hover:bg-muted/30 transition-colors">
                   <td class="py-3 px-4 font-bold text-foreground flex items-center gap-2">
                     <div class="w-7 h-7 rounded-full bg-muted border border-border flex items-center justify-center text-foreground font-bold text-[10px]">
                       {{ tech.split(' ').map(n => n[0]).join('').slice(0, 2) }}
@@ -1185,7 +1208,7 @@ const scopeColor: Record<string, string> = {
                     No dedication rules found for this scope.
                   </td>
                 </tr>
-                <tr v-for="rule in filteredRules" :key="rule.id" class="hover:bg-muted/30 transition-colors">
+                <tr v-for="rule in filteredRules" :key="rule.id" v-ctx="ruleContext(rule)" class="hover:bg-muted/30 transition-colors">
                   <td class="py-3 px-4">
                     <Badge variant="outline" class="text-[10px] font-bold" :class="scopeColor[rule.scopeType]">
                       {{ rule.scopeType }}
@@ -1278,6 +1301,7 @@ const scopeColor: Record<string, string> = {
             <div
               v-for="group in groups"
               :key="group.id"
+              v-ctx="groupClusterContext(group)"
               class="p-4 rounded-2xl bg-card border transition-all space-y-3"
               :class="editingGroupId === group.id ? 'border-cyan-500/60 ring-1 ring-cyan-500/30 shadow-md' : 'border-border'"
             >

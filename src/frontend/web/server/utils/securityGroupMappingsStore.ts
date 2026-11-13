@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { getPlantSecurityGroups } from './datasetLoader'
-import { addTicketToStore, MaintenanceTicket } from './ticketsStore'
+import { addTicketToStore, type MaintenanceTicket } from './ticketsStore'
 import { ensureBetterAuthProfile } from './authProfiles'
 
 export interface SecurityGroupMapping {

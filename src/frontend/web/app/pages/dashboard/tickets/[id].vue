@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ticketApiPath } from '~/utils/ticketApiPaths'
 import { ref, computed, watch, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
@@ -293,7 +294,7 @@ async function handleConfirmEscalate() {
 
   isChangingStatus.value = true
   try {
-    await $fetch(`/api/tickets/${localTicket.value.id}`, {
+    await $fetch(ticketApiPath(localTicket.value.id), {
       method: 'PATCH',
       body: {
         isEscalated: true,
@@ -1080,6 +1081,65 @@ async function handleAddComment() {
                   <span>Log Scene Arrival (QR Pickup)</span>
                 </Button>
               </div>
+            </CardContent>
+          </Card>
+
+          <!-- Machine-raised alarm context (PLC / controller) -->
+          <Card
+            v-if="localTicket.alarmCode || localTicket.controllerSource || localTicket.telemetryProbes?.length"
+            class="border-border bg-card shadow-xs"
+          >
+            <CardHeader class="pb-3">
+              <CardTitle class="text-sm font-bold flex items-center gap-2">
+                <Activity class="size-4 text-rose-500" />
+                <span>Machine Alarm</span>
+              </CardTitle>
+            </CardHeader>
+            <CardContent class="space-y-3 font-mono text-xs">
+              <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+                <template v-if="localTicket.alarmCode">
+                  <dt class="text-muted-foreground">Alarm code</dt>
+                  <dd class="text-foreground font-semibold">{{ localTicket.alarmCode }}</dd>
+                </template>
+                <template v-if="localTicket.plcErrorId">
+                  <dt class="text-muted-foreground">PLC error</dt>
+                  <dd class="text-foreground">{{ localTicket.plcErrorId }}</dd>
+                </template>
+                <template v-if="localTicket.controllerSource">
+                  <dt class="text-muted-foreground">Controller</dt>
+                  <dd class="text-foreground break-all">{{ localTicket.controllerSource }}</dd>
+                </template>
+                <template v-if="localTicket.targetComponentBmk">
+                  <dt class="text-muted-foreground">Component</dt>
+                  <dd class="text-foreground">{{ localTicket.targetComponentBmk }}</dd>
+                </template>
+              </dl>
+              <table v-if="localTicket.telemetryProbes?.length" class="w-full text-[11px]">
+                <caption class="sr-only">Telemetry probes captured when the alarm was raised</caption>
+                <thead>
+                  <tr class="text-muted-foreground text-left border-b border-border">
+                    <th scope="col" class="py-1 font-semibold">Probe</th>
+                    <th scope="col" class="py-1 font-semibold text-right">Value</th>
+                    <th scope="col" class="py-1 font-semibold text-right">Nominal</th>
+                    <th scope="col" class="py-1 font-semibold text-right">Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="probe in localTicket.telemetryProbes" :key="probe.probeId || probe.datapointKey" class="border-b border-border">
+                    <td class="py-1" :title="probe.datapointKey">{{ probe.metricName || probe.datapointKey }}</td>
+                    <td class="py-1 text-right text-foreground font-semibold">
+                      {{ probe.numericValue ?? probe.stringValue ?? '-' }}<span v-if="probe.unit"> {{ probe.unit }}</span>
+                    </td>
+                    <td class="py-1 text-right text-muted-foreground">
+                      <template v-if="probe.nominalLow != null || probe.nominalHigh != null">{{ probe.nominalLow ?? '-' }} .. {{ probe.nominalHigh ?? '-' }}</template>
+                      <template v-else>-</template>
+                    </td>
+                    <td class="py-1 text-right" :class="probe.triggerStatus === 'Nominal' ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'">
+                      {{ probe.triggerStatus }}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
             </CardContent>
           </Card>
 

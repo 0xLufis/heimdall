@@ -41,6 +41,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { toast } from 'vue-sonner'
 import { HEIMDALL_ROLES } from '~/utils/roles'
+import { listItemContext } from '~/utils/contextMenuActions'
 
 definePageMeta({
   layout: 'shadcn-dashboard'
@@ -157,6 +158,17 @@ const evaluating = ref(false)
 const { isItAdmin, isSystemAdmin } = useAuthSession()
 const canApproveOus = computed(() => isItAdmin.value || isSystemAdmin.value)
 
+/** A host discovered under an OU by the directory scan. */
+interface AdCandidateHost {
+  hostname: string
+  name?: string
+  ipAddress?: string
+  macAddress?: string
+  osVersion?: string
+  machineIdentifier?: string
+  alreadyImported?: boolean
+}
+
 interface AdOuItem {
   ouPath: string
   name: string
@@ -172,6 +184,8 @@ interface AdOuItem {
   approvedBy?: string
   approvedAt?: string
   approvalNotes?: string
+  /** Hosts the directory scan found under this OU (GET /api/activedirectory/ous). */
+  candidateHosts?: AdCandidateHost[]
 }
 
 const ousList = ref<AdOuItem[]>([])
@@ -350,6 +364,23 @@ async function toggleMapping(mapping: SecurityGroupMapping) {
   }
 }
 
+/** Right-click menu of a mapping row. */
+function mappingContext(m: SecurityGroupMapping) {
+  return listItemContext('Security group', { id: m.id, name: m.displayName, code: m.groupIdentifier }, [
+    { id: 'toggle', label: m.isEnabled ? 'Disable Mapping' : 'Enable Mapping', icon: 'toggle', run: () => toggleMapping(m) },
+    { id: 'copy-group', label: 'Copy Group Identifier', icon: 'copy', run: () => copyToClipboard(m.groupIdentifier) },
+    { id: 'delete', label: 'Remove Mapping', icon: 'delete', danger: true, run: () => deleteMapping(m.id) }
+  ])
+}
+
+/** Right-click menu of an automation API key row. */
+function apiKeyContext(k: SafeAutomationApiKey) {
+  return listItemContext('API key', { id: k.id, name: k.name, code: k.keyPrefix }, [
+    { id: 'copy-prefix', label: 'Copy Key Prefix', icon: 'copy', run: () => copyToClipboard(k.keyPrefix) },
+    { id: 'revoke', label: 'Revoke Key', icon: 'delete', danger: true, run: () => handleRevokeKey(k.id) }
+  ])
+}
+
 async function deleteMapping(id: string) {
   try {
     await $fetch(`/api/security-groups/mappings/${id}`, {
@@ -372,7 +403,7 @@ async function fetchApiKeys() {
     const res = await $fetch<SafeAutomationApiKey[]>('/api/security-groups/api-keys')
     apiKeys.value = res || []
     if (!selectedApiKeyForTest.value && apiKeys.value.length > 0) {
-      selectedApiKeyForTest.value = apiKeys.value[0].keyPrefix
+      selectedApiKeyForTest.value = apiKeys.value[0]?.keyPrefix ?? ''
     }
   } catch (e) {
     console.error('Failed to load API keys:', e)
@@ -760,7 +791,7 @@ onMounted(() => {
               </tr>
             </thead>
             <tbody class="divide-y divide-border">
-              <tr v-for="m in mappings" :key="m.id" class="hover:bg-muted/30 transition-colors">
+              <tr v-for="m in mappings" :key="m.id" v-ctx="mappingContext(m)" class="hover:bg-muted/30 transition-colors">
                 <td class="px-4 py-3">
                   <div class="font-medium text-foreground flex items-center gap-1.5 flex-wrap">
                     <span>{{ m.displayName }}</span>
@@ -1310,7 +1341,7 @@ onMounted(() => {
               </tr>
             </thead>
             <tbody class="divide-y divide-border">
-              <tr v-for="k in apiKeys" :key="k.id" class="hover:bg-muted/30 transition-colors">
+              <tr v-for="k in apiKeys" :key="k.id" v-ctx="apiKeyContext(k)" class="hover:bg-muted/30 transition-colors">
                 <td class="px-4 py-3">
                   <div class="font-semibold text-foreground text-xs">{{ k.name }}</div>
                   <div class="text-[11px] text-muted-foreground flex items-center gap-1 mt-0.5">
@@ -1452,7 +1483,7 @@ var payload = {
 };
 
 request.setRequestBody(JSON.stringify(payload));
-var response = request.execute();</template><template v-else-if="activeDocTab === 'jira'">// Jira Automation Rule -> Action: "Send web request"
+var response = request.execute();</template><template v-else-if="activeDocTab === 'jira'"><span v-pre>// Jira Automation Rule -> Action: "Send web request"
 // URL: https://heimdall.plant.corp/api/v1/automation/security-groups/mappings
 // Method: POST
 // Headers:
@@ -1469,7 +1500,7 @@ var response = request.execute();</template><template v-else-if="activeDocTab ==
   "requestedBy": "{{issue.reporter.emailAddress}}",
   "reason": "{{issue.description}}",
   "autoCreateAuditTicket": true
-}</template><template v-else-if="activeDocTab === 'python'">import requests
+}</span></template><template v-else-if="activeDocTab === 'python'">import requests
 
 HEIMDALL_URL = "https://heimdall.plant.corp"
 API_KEY = "{{ generatedRawKey || 'hmd_auto_servicenow_demo_9a8b7c6d5e4f3a2b1c' }}"

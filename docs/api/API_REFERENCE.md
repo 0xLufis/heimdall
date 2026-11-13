@@ -20,6 +20,8 @@ All non-public endpoints require session authentication and tenant identificatio
 
 When making calls through the frontend Nitro proxy, these headers are injected automatically from the verified user session cookie.
 
+**BFF routes (`/api/*` on Nuxt)** are deny-by-default (`server/middleware/03.apiAuth.ts`): every route needs a signed-in session (401 otherwise) except the listed public prefixes, each with its own authentication or a reason to be open: `/api/auth/*` (Better-Auth itself, SSO status; the SSO simulation is dev-only), `/api/health`, `/api/ready` (probes), `/api/terminal/*` (station kiosk, workstation authentication), `/api/v1/automation/*` (automation API keys), `/api/dev/*` and `/api/ad-mock/*` (404 unless dev features are on). Routes add policy checks on top (`requirePolicy`, same role sets as the backend): `ItAdministration` for `/api/security-groups/*` and `POST /api/activedirectory/reconcile`; `SystemAdministration` for `PUT /api/system/mfa-policy` and `GET /api/analytics/audit-logs`; `SkillsManagement` for skill catalogue and assignment writes; `ComponentManagement` for BFF inventory writes; `EndpointConfigManagement` for telemetry metric writes and the Copia controller-config routes; `FunctionalSettingsManagement` for `POST /api/tickets/settings`. Personal data routes (`/api/user/mfa/*`, `/api/user/copia-key`, `POST /api/integrations/copia/sync`) act on the session user only; `POST /api/integrations/teams/ooo` changes another person's status only with `DelegationManagement`. Every BFF call to the backend sends the caller's session bearer and session organisation (`backendAuthHeaders`), never the raw cookie jar or a client `X-Organization-Id`.
+
 ---
 
 ### 1.2 Production Stations (`/api/v1/stations`)
@@ -250,8 +252,10 @@ Automatically transitions an active ticket to `Closed` when a machine PLC or wat
 }
 ```
 
+Returns the updated ticket; the backend writes the `changeHistory` entry and the transition comment. The BFF route `POST /api/tickets/{id}/auto-close` calls it first and caches the returned ticket; it closes the ticket in the BFF store (with its own history entry) only when the backend does not know the ticket or cannot be reached, and passes other refusals (401/403/400) on.
+
 #### `POST /api/v1/tickets/{id}/retract`
-Retracts a ticket directly from the workstation kiosk view.
+Retracts a ticket directly from the workstation kiosk view. The signed-in caller is the author of record; `retractedBy` (BFF default: the caller's name) is kept as "on behalf of". The BFF route behaves like auto-close: backend first, local fallback only for tickets the backend does not have.
 * **Request Body**:
 ```json
 {
@@ -454,7 +458,7 @@ Retrieves production lines with nested stations, controller associations, and he
 
 ### 1.7 Active Directory & OU Governance (`/api/activedirectory`)
 
-The BFF routes require a signed-in user and proxy to the backend `ActiveDirectoryController` (`/api/v1/activedirectory/*`, `ItAdministration` policy, which honours the pseudo-IT-admin delegation) with the caller's session. Approval state lives in the backend table `ad_ou_governances`, the same table the import checks.
+`POST /api/activedirectory/reconcile` (BFF-local role reconciliation) requires the `ItAdministration` policy. The other BFF routes require a signed-in user and proxy to the backend `ActiveDirectoryController` (`/api/v1/activedirectory/*`, `ItAdministration` policy, which honours the pseudo-IT-admin delegation) with the caller's session. Approval state lives in the backend table `ad_ou_governances`, the same table the import checks.
 
 #### `GET /api/activedirectory/ous`
 Lists the (simulated, dev features only) Active Directory Organizational Units with their approval status and access level (`unapproved`, `read_only`, `read_write`).
@@ -669,10 +673,11 @@ Receives automated Git commit notifications when PLC control logic or TwinCAT pr
 
 ### 1.11 Search, PKI, Plugins and Logging
 
-* `GET /api/v1/search?q=&kinds=&limit=`: global search (PostgreSQL `ILIKE` with `pg_trgm`) over `stations`, `controllers`, `tickets`, `users`, `inventory`. `q` needs at least 2 characters, `limit` is per kind (1-50, default 6). The user directory is visible to every signed-in user.
+* `GET /api/v1/search?q=&kinds=&limit=`: global search (PostgreSQL `ILIKE` with `pg_trgm`) over `stations`, `controllers`, `tickets`, `users`, `inventory`. `q` needs at least 2 characters, `limit` is per kind (1-50, default 6). The user directory is visible to every signed-in user. It takes no attribute filters, so the inventory filter tags (`mfr:`, `status:`, `type:` ...) still use `GET /api/v1/inventory/search` (via `/api/proxy/inventory/search`); moving them needs a `filters` parameter on `/api/v1/search` for the `inventory` kind (e.g. `manufacturer`, `status`, `itemType`) with the same deterministic ranking. A submitted `user:` search opens `/dashboard/users?q=<term>`.
 * `/api/v1/certificatemanagement/*`: PKI. Trust store (`GET trust-store`, `POST trust-store/import`, `trust-store/{id}/disable|enable`, `GET trust-bundle`), Heimdall CA (`root-ca/import`, `root-ca/self-signed`, `root-ca/subordinate/csr` and `/complete`), issuance (`POST issue`, `POST generate`), `POST validate`, revocation, OU rules and `sync-ou-certificates`.
 * `POST /api/v1/pki/workstation-identity`: validates a computer certificate (PEM) and returns the mapped client PC and its bound stations (used by the kiosk terminal).
 * `POST /api/v1/plugin/signed`: installs a plugin package carrying the calling user's signature; the backend verifies the signature, certificate chain and certificate-to-user mapping, then countersigns it. `403` when any check fails.
+* `GET /api/v1/DiagnosticSnapshot/crash-reports?clientPcId=&machineIdentifier=&limit=` (`EndpointConfigManagement`, newest first, limit 1-200, default 50): agent post-mortem crash reports. The BFF exposes it as `GET /api/diagnostics/crash-reports` (same query, caller's session); the client's details dialog (admin tab) lists the reports of that client PC.
 * `GET/PUT/DELETE /api/v1/admin/logging[/levels]`: effective log levels, runtime overrides per category and output (`All`, `Console`, `File`), and the state of the bounded file logger.
 
 ---
@@ -696,7 +701,7 @@ PLC memory blocks pass `PlcMemoryChangeGate` (unchanged blocks dropped, keep-ali
 
 ## 3. SignalR Maintenance Hub (`/hubs/maintenance`)
 
-The hub has no client-invokable methods; group membership (`org:{id}`, `platform-admins`) is assigned by the server from the caller's claims. Browsers connect to the hub directly. The server-to-client events and their sources are listed under *Real-time events* in section 1.9 (ticket events, `TelemetryReceived`, `PlcMemoryReceived`, `StationTelemetryReceived`, `StationOscillationReceived`).
+The hub has no client-invokable methods; group membership (`org:{id}`, `platform-admins`) is assigned by the server from the caller's claims. Browsers connect with the httpOnly session cookie (no access token from script): same-origin `/hubs/maintenance`, whose HTTP legs (negotiate, SSE, long polling) the BFF forwards with the session bearer (`server/routes/hubs/[...path].ts`) and whose WebSocket the reverse proxy (or Vite in development) sends to the backend. The server-to-client events and their sources are listed under *Real-time events* in section 1.9 (ticket events, `TelemetryReceived`, `PlcMemoryReceived`, `StationTelemetryReceived`, `StationOscillationReceived`).
 
 ---
 
@@ -970,7 +975,7 @@ Marks all notifications as read for the active user.
 ### 7.2 Unified Audit Trail (`/api/analytics/audit-logs`)
 
 #### `GET /api/analytics/audit-logs`
-Returns the consolidated cryptographic audit trail of all administrative and machine operations across the plant floor.
+Returns the consolidated cryptographic audit trail of all administrative and machine operations across the plant floor. Requires the `SystemAdministration` policy.
 * **Query Parameters**:
   * `entityType` (`string`, default: `'all'`): Filter by entity (`Ticket`, `Machine`, `InventoryItem`, `SystemPolicy`, `SecurityGroup`, `ClientPc`).
   * `query` (`string`, optional): Case-insensitive search query across summary, actor, entity ID, and action.

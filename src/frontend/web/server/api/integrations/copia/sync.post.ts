@@ -1,12 +1,19 @@
 import { defineEventHandler, readBody, createError } from 'h3'
 import { getUserCopiaKey } from '../../../utils/copiaUserKeyStore'
+import { requireSelf } from '../../../utils/authz'
+import { backendAuthHeaders, backendBaseUrl } from '../../../utils/backendProxy'
 
+/**
+ * Pushes a pending sync to Copia as the signed-in user, with that user's own Copia key (Copia ToS:
+ * every push is attributed to the individual who authorised it - never another user's key).
+ */
 export default defineEventHandler(async (event) => {
   const body = (await readBody(event).catch(() => null)) || (event as any)._body || (event.node?.req as any)?.body
   const syncId = body?.syncId
-  const userId = body?.userId || (event.context as any).user?.id || 'usr-default'
-  const userEmail = body?.userEmail || (event.context as any).user?.email || 'engineer@plant.heimdall.dev'
-  const userDisplayName = body?.userDisplayName || (event.context as any).user?.name || 'Controls Engineer'
+  const caller = await requireSelf(event, body?.userId, 'Copia pushes')
+  const userId = caller.id
+  const userEmail = caller.email || 'unknown@heimdall.local'
+  const userDisplayName = caller.name || caller.email || caller.id
 
   if (!syncId) {
     throw createError({
@@ -36,12 +43,12 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const backendBase = process.env.BACKEND_API_URL || 'http://localhost:5099'
+  const backendBase = backendBaseUrl()
   try {
     const res = await $fetch<any>(`${backendBase}/api/v1/copia/sync-cloud`, {
       method: 'POST',
       headers: {
-        ...(event.headers as any),
+        ...(await backendAuthHeaders(event)),
         'content-type': 'application/json'
       },
       body: {

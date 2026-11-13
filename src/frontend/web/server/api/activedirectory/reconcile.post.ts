@@ -1,7 +1,14 @@
 import { defineEventHandler, readBody, createError } from 'h3'
-import { reconcileRolesFromDirectory, getLastReconciliationResult, enforceReadOnlyAdPolicy, resetReconciliationState } from '../../../server/utils/adSyncReconciler'
+import { reconcileRolesFromDirectory, enforceReadOnlyAdPolicy, resetReconciliationState } from '../../utils/adSyncReconciler'
+import { requirePolicy } from '../../utils/authz'
 
+/**
+ * Reconciles local roles against directory groups (read-only towards AD). Changes the BFF's
+ * reconciliation state and reports every user's role mapping, so it needs the ItAdministration
+ * policy (IT administrators, or Heimdall administrators under the pseudo-IT-admin delegation).
+ */
 export default defineEventHandler(async (event) => {
+  await requirePolicy(event, 'ItAdministration')
   const body = await readBody(event) || {}
 
   // Validate read-only policy enforcement

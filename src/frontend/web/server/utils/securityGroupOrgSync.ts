@@ -101,7 +101,7 @@ export function evaluateSecurityGroupOrgMapping(groupIdentifiers: string[]): {
   }
 
   const targetOrganizations = Array.from(orgMap.values())
-  const suggestedActiveOrganization = targetOrganizations.length > 0 ? targetOrganizations[0].slug : undefined
+  const suggestedActiveOrganization = targetOrganizations[0]?.slug
 
   return {
     matchedGroups: matched.map(m => ({
@@ -149,8 +149,9 @@ export async function syncUserSecurityGroupsToOrganizations(
       let orgId: string
       let isNew = false
 
-      if (existingOrgs.length > 0) {
-        orgId = existingOrgs[0].id
+      const existingOrg = existingOrgs[0]
+      if (existingOrg) {
+        orgId = existingOrg.id
       } else {
         orgId = randomUUID()
         await db.insert(hbSchema.organization).values({
@@ -203,8 +204,9 @@ export async function syncUserSecurityGroupsToOrganizations(
       })
     }
 
-    if (result.enrolledOrganizations.length > 0) {
-      result.activeOrganizationId = result.enrolledOrganizations[0].organizationId
+    const firstEnrolled = result.enrolledOrganizations[0]
+    if (firstEnrolled) {
+      result.activeOrganizationId = firstEnrolled.organizationId
     }
   } catch (err) {
     console.warn('[SecurityGroupOrgSync] Database sync warning (running in mock or offline mode):', err)

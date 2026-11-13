@@ -38,7 +38,9 @@ export interface BackendInventoryItem {
 }
 
 /** Same rates the page uses for display (EUR base). */
-export const EUR_RATES: Record<string, number> = { EUR: 1, USD: 1.08, GBP: 0.86, HUF: 400 }
+/** HUF per EUR: the backend stores costs in HUF. */
+const HUF_PER_EUR = 400
+export const EUR_RATES: Record<string, number> = { EUR: 1, USD: 1.08, GBP: 0.86, HUF: HUF_PER_EUR }
 
 const SOFTWARE_TYPES = new Set(['softwareasset', 'softwarecomponent'])
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -56,7 +58,7 @@ export function toInventoryPart(raw: BackendInventoryItem, currency = 'EUR'): In
   const metadata = (raw.metadata || {}) as Record<string, unknown>
   const quantity = isStock ? Number(raw.stockQuantity ?? 0) : 1
   const minQuantity = isStock ? Number(raw.minStockThreshold ?? 0) : 0
-  const priceEur = raw.costInHUF ? Math.round(raw.costInHUF / EUR_RATES.HUF) : 0
+  const priceEur = raw.costInHUF ? Math.round(raw.costInHUF / HUF_PER_EUR) : 0
   const rate = EUR_RATES[currency] ?? 1
   const machineLabel = text(raw.machine?.customIdentifier) || text(raw.machine?.name)
 
@@ -170,7 +172,7 @@ export function toBackendCreatePayload(part: Partial<InventoryPart> & Record<str
     isStockItem: isStock,
     stockQuantity: isStock ? Math.max(0, Math.round(Number(part.quantity ?? 0))) : null,
     minStockThreshold: isStock ? Math.max(0, Math.round(Number(part.minQuantity ?? 0))) : null,
-    costInHUF: Number.isFinite(priceEur) && priceEur > 0 ? Math.round(priceEur * EUR_RATES.HUF) : null,
+    costInHUF: Number.isFinite(priceEur) && priceEur > 0 ? Math.round(priceEur * HUF_PER_EUR) : null,
     manufacturerId: refs.manufacturerId,
     supplierId: refs.supplierId,
     equipmentStatus: 'InStorage'

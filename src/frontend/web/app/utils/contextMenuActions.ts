@@ -4,6 +4,7 @@ import type {
   ContextIdentity,
   ContextMenuAction,
   ContextMenuActionOptions,
+  ContextMenuCommand,
   ContextMenuContextData,
   MenuPoint,
   MenuSize
@@ -251,7 +252,22 @@ const BADGE: Record<ContextEntityType, string> = {
 }
 
 export function contextBadge(data: ContextMenuContextData | null | undefined): string {
+  if (data?.kindLabel) return data.kindLabel.toUpperCase()
   return BADGE[data?.entityType || 'general'] || 'ASSET'
+}
+
+/** The context's in-page commands, enabled ones only, destructive ones last. */
+export function contextCommands(data: ContextMenuContextData | null | undefined): ContextMenuCommand[] {
+  const list = (data?.commands ?? []).filter(c => c && !c.disabled && typeof c.run === 'function')
+  return [...list.filter(c => !c.danger), ...list.filter(c => c.danger)]
+}
+
+/**
+ * Context data for a row of a secondary list (machine groups, alert rules, delegations ...): its name,
+ * id, a kind label for the badge and its in-page commands.
+ */
+export function listItemContext(kindLabel: string, item: { id: string; name: string; code?: string }, commands: ContextMenuCommand[]): ContextMenuContextData {
+  return { entityType: 'general', kindLabel, entityId: item.id, entityName: item.name, entityCode: item.code, commands }
 }
 
 export function contextDisplayName(data: ContextMenuContextData | null | undefined): string {

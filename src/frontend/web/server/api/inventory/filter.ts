@@ -1,4 +1,5 @@
-import { defineEventHandler, readBody, getQuery, getMethod, getHeader } from 'h3'
+import { defineEventHandler, readBody, getQuery, getMethod } from 'h3'
+import { backendAuthHeaders, backendBaseUrl } from '../../utils/backendProxy'
 import { featureFlags } from '../../utils/featureFlags'
 
 // Resilient default seed inventory if backend is offline or starting up
@@ -408,19 +409,13 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  const backendBase = process.env.BACKEND_API_URL || 'http://localhost:5099'
-  const forwardHeaders: Record<string, string> = {}
-  try {
-    const cookie = getHeader(event, 'cookie')
-    if (cookie) forwardHeaders.cookie = cookie
-    const authorization = getHeader(event, 'authorization')
-    if (authorization) forwardHeaders.authorization = authorization
-    const activeOrgId = getHeader(event, 'x-organization-id')
-    if (activeOrgId) forwardHeaders['x-organization-id'] = activeOrgId
-  } catch { }
+  const backendBase = backendBaseUrl()
+  // As the caller: session bearer and the session's organisation, never the raw cookie jar or a
+  // client-chosen X-Organization-Id.
+  const forwardHeaders = await backendAuthHeaders(event)
 
   try {
-    const backendResult = await $fetch<any>(`${backendBase}/api/v1/inventory/filter`, {
+    const backendResult: { items?: unknown[] } & Record<string, unknown> | null = await $fetch<{ items?: unknown[] } & Record<string, unknown>>(`${backendBase}/api/v1/inventory/filter`, {
       method: 'POST',
       body: payload,
       headers: forwardHeaders
@@ -446,12 +441,8 @@ export default defineEventHandler(async (event) => {
   let allItems: any[] = []
 
   if (allItems.length === 0) {
-    const backendBase = process.env.BACKEND_API_URL || 'http://localhost:5099'
-    const forwardHeaders: Record<string, string> = {}
-    const cookie = getHeader(event, 'cookie')
-    if (cookie) forwardHeaders.cookie = cookie
-    const authorization = getHeader(event, 'authorization')
-    if (authorization) forwardHeaders.authorization = authorization
+    const backendBase = backendBaseUrl()
+    const forwardHeaders = await backendAuthHeaders(event)
 
     try {
       const raw = await $fetch<any[]>(`${backendBase}/api/v1/inventory`, {
@@ -615,7 +606,7 @@ export default defineEventHandler(async (event) => {
     while ((match = tagRegex.exec(q)) !== null) {
       const key = match[1] || match[3]
       const val = match[2] || match[4]
-      tagMatches[key.toLowerCase()] = val.toLowerCase()
+      if (key && val) tagMatches[key.toLowerCase()] = val.toLowerCase()
     }
     const cleanText = q.replace(tagRegex, '').trim()
 

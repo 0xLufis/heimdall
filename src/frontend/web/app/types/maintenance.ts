@@ -1,3 +1,5 @@
+import type { AgentLifecycleInfo } from './domain'
+
 /**
  * Canonical ticket status — exactly 5 values, matching the backend enum.
  */
@@ -114,6 +116,10 @@ export interface ErrorTemplate {
   sampleFbState?: FunctionBlockState
   sampleTelemetryKeys?: string[]
   affectedMachineTypes?: string[]
+  /** Scope: technologies (e.g. Robotics), machine groups and machines the template applies to. */
+  assignedTechnologies?: string[]
+  assignedMachineGroups?: string[]
+  assignedMachineIds?: string[]
 }
 
 export type MachineGroupType =
@@ -140,6 +146,8 @@ export interface MachineGroup {
   groupType?: MachineGroupType
   interfaceContract?: string
   technologyKey?: string
+  /** Owning organisation (tenant); null for platform-managed groups. */
+  organizationId?: string | null
 }
 
 /**
@@ -347,6 +355,22 @@ export interface EscalationInfo {
   escalationClosedBy?: string | null
 }
 
+/** One telemetry capture attached to a machine-raised ticket (backend `TicketTelemetryProbe`). */
+export interface TicketTelemetryProbe {
+  probeId: string
+  datapointKey: string
+  metricName: string
+  numericValue?: number | null
+  stringValue?: string | null
+  unit?: string | null
+  nominalLow?: number | null
+  nominalHigh?: number | null
+  /** ThresholdExceeded, AlarmBitSet, RateOfChangeSpike or Nominal. */
+  triggerStatus: string
+  sampledAt: string
+  probeBuffer?: Array<{ timestamp: string; value: number }> | null
+}
+
 export interface MaintenanceTicket {
   id: string
   ticketNumber: string
@@ -372,6 +396,8 @@ export interface MaintenanceTicket {
   qrScannedAt?: string
   reactionTimeMinutes?: number
   reservedBy?: string
+  /** Created while offline and still queued for sync (OfflineQueueMaintenanceProvider). */
+  isOfflinePending?: boolean
   errorGroup?: string
   errorCode?: string
   tags?: string[]
@@ -379,6 +405,14 @@ export interface MaintenanceTicket {
   sfc?: string
   cameraInspection?: CameraInspectionData
   telemetrySnapshot?: TelemetrySnapshot | Record<string, any>
+  // Machine-raised context (PLC / controller alarm)
+  alarmCode?: string | null
+  plcErrorId?: string | null
+  /** Controller address or hostname that raised the alarm (e.g. AMS NetId, OPC UA endpoint). */
+  controllerSource?: string | null
+  targetComponentId?: string | null
+  targetComponentBmk?: string | null
+  telemetryProbes?: TicketTelemetryProbe[]
   // Pending details
   pendingReason?: PendingReason | null
   pendingDetails?: string | null
@@ -428,6 +462,8 @@ export interface CreateTicketInput {
   tags?: string[]
   reportedByUserName?: string
   assignedTechnicianName?: string
+  /** Machine state captured when the ticket was raised (alert rules, PLC alarms). */
+  telemetrySnapshot?: TelemetrySnapshot | Record<string, any>
   metadata?: Record<string, any>
 }
 
@@ -475,6 +511,7 @@ export interface MaintenanceEvent {
     | 'TelemetryReceived'
     | 'StationTelemetryReceived'
     | 'StationOscillationReceived'
+    | 'AgentLifecycleChanged'
   ticketId?: string
   ticket?: MaintenanceTicket
   status?: TicketStatus
@@ -485,7 +522,16 @@ export interface MaintenanceEvent {
   mac?: string
   source?: string
   summary?: any
+  /** AgentLifecycleChanged: the client PC and its lifecycle report. */
+  lifecycle?: AgentLifecycleEvent
   timestamp: string
+}
+
+/** Payload of the hub's `AgentLifecycleChanged` (backend `AgentLifecycleBroadcastDto`), normalized. */
+export interface AgentLifecycleEvent extends AgentLifecycleInfo {
+  clientPcId: string
+  machineIdentifier?: string
+  hostname?: string | null
 }
 
 export interface IMaintenanceService {
@@ -504,5 +550,7 @@ export interface IMaintenanceService {
   addComment(ticketId: string, authorName: string, content: string): Promise<TicketComment>
   uploadAttachment?(ticketId: string, file: File): Promise<TicketAttachment>
   getMetrics(): Promise<TicketMetrics>
+  /** Offline-capable providers: number of queued mutations not yet synced to the backend. */
+  getPendingSyncCount?(): Promise<number>
   subscribeToEvents(listener: (event: MaintenanceEvent) => void): () => void
 }

@@ -1,5 +1,6 @@
 import { createAuthClient } from "better-auth/vue"
 import { usernameClient, organizationClient, adminClient, multiSessionClient } from "better-auth/client/plugins"
+import { adminPluginRoles } from "./adminPluginRoles"
 
 /**
  * Initializes and exports the authentication client for the frontend.
@@ -11,7 +12,7 @@ export const authClient = createAuthClient({
    plugins: [
       usernameClient(),
       organizationClient(),
-      adminClient(),
+      adminClient({ roles: adminPluginRoles }),
       multiSessionClient()
    ]
 })

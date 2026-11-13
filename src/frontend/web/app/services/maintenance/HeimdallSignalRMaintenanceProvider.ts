@@ -1,3 +1,6 @@
+import { normalizeAgentLifecycleEvent } from '~/utils/agentLifecycle'
+import { machineAlarmFields, parseJsonColumn } from '~/utils/backendTicketFields'
+import { ticketApiPath } from '~/utils/ticketApiPaths'
 import { HubConnection, HubConnectionBuilder, LogLevel, HttpTransportType } from '@microsoft/signalr'
 import type {
   IMaintenanceService,
@@ -7,35 +10,32 @@ import type {
   TicketMetrics,
   MaintenanceEvent,
   TicketStatus,
-  TicketComment
+  TicketComment,
+  PendingReason
 } from '~/types/maintenance'
+
+/** Same-origin hub path: the BFF (HTTP legs) and the reverse proxy (WebSocket) route it to the backend. */
+export const DEFAULT_HUB_URL = '/hubs/maintenance'
+
+/** `runtimeConfig.public.signalrHubUrl` (SIGNALR_HUB_URL) when set, else the same-origin hub path. */
+function resolveHubUrl(): string {
+  try {
+    const configured = useRuntimeConfig?.()?.public?.signalrHubUrl as string | undefined
+    if (configured) return configured
+  } catch {
+    // Outside a Nuxt app (unit tests): no runtime config.
+  }
+  return DEFAULT_HUB_URL
+}
 
 export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
   private hubConnection: HubConnection | null = null
   private eventListeners: Set<(event: MaintenanceEvent) => void> = new Set()
   private isConnecting = false
-  private hubUrl = '/hubs/maintenance'
+  private hubUrl: string
 
   constructor(hubUrl?: string) {
-    if (hubUrl) {
-      this.hubUrl = hubUrl
-    } else if (typeof window !== 'undefined') {
-      try {
-        const config = useRuntimeConfig?.()
-        const configuredUrl = config?.public?.signalrHubUrl as string | undefined
-        if (configuredUrl) {
-          this.hubUrl = configuredUrl
-        } else if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
-          this.hubUrl = 'http://localhost:5099/hubs/maintenance'
-        } else {
-          this.hubUrl = '/hubs/maintenance'
-        }
-      } catch {
-        this.hubUrl = (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'))
-          ? 'http://localhost:5099/hubs/maintenance'
-          : '/hubs/maintenance'
-      }
-    }
+    this.hubUrl = hubUrl || resolveHubUrl()
     this.initSignalR()
   }
 
@@ -47,16 +47,9 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
       this.hubConnection = new HubConnectionBuilder()
         .withUrl(this.hubUrl, {
           transport: HttpTransportType.WebSockets | HttpTransportType.ServerSentEvents | HttpTransportType.LongPolling,
-          withCredentials: true,
-          accessTokenFactory: () => {
-            if (typeof document !== 'undefined') {
-              const match = document.cookie.match(/(?:^|;\s*)better-auth\.session_token=([^;]+)/)
-              if (match) {
-                return decodeURIComponent(match[1])
-              }
-            }
-            return ''
-          }
+          // The httpOnly session cookie authenticates the hub (no access-token factory: scripts
+          // cannot read that cookie, and exposing the session token to them would defeat it).
+          withCredentials: true
         })
         .withAutomaticReconnect([0, 2000, 5000, 10000, 30000])
         .configureLogging(LogLevel.Warning)
@@ -121,6 +114,19 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
         this.notifyListeners({
           type: 'ReceiveNotification',
           message,
+          timestamp: new Date().toISOString()
+        })
+      })
+
+      // Agent started / stopping / lost its connection (backend AgentLifecycleBroadcastDto).
+      this.hubConnection.on('AgentLifecycleChanged', (dto: unknown) => {
+        const lifecycle = normalizeAgentLifecycleEvent(dto)
+        if (!lifecycle) return
+        this.notifyListeners({
+          type: 'AgentLifecycleChanged',
+          lifecycle,
+          hostname: lifecycle.hostname ?? undefined,
+          message: lifecycle.message,
           timestamp: new Date().toISOString()
         })
       })
@@ -208,7 +214,8 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
       fbState: raw.fbState,
       sfc: raw.sfc || raw.Sfc,
       cameraInspection: raw.cameraInspection,
-      telemetrySnapshot: raw.telemetrySnapshot,
+      telemetrySnapshot: parseJsonColumn(raw.telemetrySnapshot ?? raw.TelemetrySnapshot, undefined),
+      ...machineAlarmFields(raw),
       pendingReason: raw.pendingReason || raw.PendingReason || 'None',
       pendingDetails: raw.pendingDetails || raw.PendingDetails || null,
       isEscalated: Boolean(raw.isEscalated ?? raw.IsEscalated ?? false),
@@ -344,7 +351,7 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
   public async updateTicket(id: string, updates: Partial<MaintenanceTicket>): Promise<MaintenanceTicket> {
     const payload: any = { id, ...updates }
     try {
-      await $fetch(`/api/tickets/${id}`, {
+      await $fetch(ticketApiPath(id), {
         method: 'PATCH',
         body: payload
       })
@@ -373,7 +380,7 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
     if (technicianName) body.assignedTechnicianName = technicianName
 
     try {
-      await $fetch(`/api/tickets/${id}`, {
+      await $fetch(ticketApiPath(id), {
         method: 'PATCH',
         body
       })
@@ -545,6 +552,7 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
       pendingCount: pendingParts,
       resolvedCount: resolved,
       closedCount: closed,
+      escalatedCount: tickets.filter(t => t.isEscalated && t.status !== 'Resolved' && t.status !== 'Closed').length,
       criticalCount: critical,
       overdueCount: overdue,
       slaCompliancePercent: slaCompliance
