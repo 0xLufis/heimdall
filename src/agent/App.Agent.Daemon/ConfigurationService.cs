@@ -90,21 +90,9 @@ public class AgentConfig
     public string PiiScrubberStrictLevel { get; set; } = "Strict";
 
     // Performance & Limits
-    /// <summary>
-    /// Token bucket network egress throttle in bytes per second.
-    /// </summary>
-    public int MaxNetworkEgressBytesPerSec { get; set; } = 1048576; // 1 MB/s Token Bucket
-
-    /// <summary>
-    /// Algorithm for deadband delta hashing ('xxHash64', 'SHA256', 'None').
-    /// </summary>
-    public string DeltaEvaluationAlgorithm { get; set; } = "xxHash64";
-
-    /// <summary>
-    /// Deadband tolerance percentage below which telemetry delta updates are suppressed.
-    /// </summary>
-    public double DeadbandTolerancePercentage { get; set; } = 1.0;
-
+    // MaxNetworkEgressBytesPerSec, DeltaEvaluationAlgorithm and DeadbandTolerancePercentage were removed
+    // with the unwired egress throttler and deadband evaluator; files that still contain them load
+    // unchanged and keep them as unknown properties (ExtensionData).
     /// <summary>
     /// Maximum disk space allocated to local offline telemetry spooling in megabytes.
     /// </summary>

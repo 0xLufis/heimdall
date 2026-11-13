@@ -233,7 +233,7 @@ The agent design uses a 4-tier prioritized queue architecture to protect factory
 Design (not implemented): if a standard metric in tier `P2` (e.g., motor temperature) breaches an alarm threshold ($T > 85^\circ\text{C}$), the evaluator promotes that specific telemetry packet to **`P0_CriticalAlarm`**, flushing it to the network immediately. No code promotes packets yet; the live trigger engine (section 11) escalates whole reports instead.
 
 ### Token Bucket Rate Limiter
-Design: a token bucket fed by `AgentConfig.MaxNetworkEgressBytesPerSec` (1 MB/s default; not read by any code today), refilled continuously by elapsed wall-clock time, delaying sends when empty (`P0` exempt).
+Design: a token bucket fed by an egress limit (formerly `AgentConfig.MaxNetworkEgressBytesPerSec`, removed from the configuration together with `DeadbandTolerancePercentage` and `DeltaEvaluationAlgorithm`; existing `agent.json` files that contain them still load and keep them as unknown properties), refilled continuously by elapsed wall-clock time, delaying sends when empty (`P0` exempt).
 
 ### Adaptive Compression
 Design: batch payloads ≥ 256 bytes compressed with GZip. Live reports are protobuf over MQTT without compression.

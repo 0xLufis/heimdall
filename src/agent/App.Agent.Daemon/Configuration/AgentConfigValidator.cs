@@ -35,7 +35,6 @@ public static class AgentConfigValidator
     public static readonly IReadOnlyList<string> Environments = new[] { "Production", "Staging", "Development", "Test" };
     public static readonly IReadOnlyList<string> SpoolEncryptionModes = new[] { "AES_256_GCM", "DPAPI", "Plaintext" };
     public static readonly IReadOnlyList<string> PiiScrubberLevels = new[] { "Strict", "Standard", "Disabled" };
-    public static readonly IReadOnlyList<string> DeltaAlgorithms = new[] { "xxHash64", "SHA256", "None" };
     public static readonly IReadOnlyList<string> ChecksumAlgorithms = new[] { "SHA256", "SHA384", "SHA512" };
 
     public const int MaxWatchDirectories = 64;
@@ -62,8 +61,6 @@ public static class AgentConfigValidator
             config.MaxSpoolDiskMb, 1, 1_048_576, defaults.MaxSpoolDiskMb);
         config.MaxMemoryMb = Range(issues, repair, nameof(AgentConfig.MaxMemoryMb),
             config.MaxMemoryMb, 64, 1_048_576, defaults.MaxMemoryMb);
-        config.MaxNetworkEgressBytesPerSec = Range(issues, repair, nameof(AgentConfig.MaxNetworkEgressBytesPerSec),
-            config.MaxNetworkEgressBytesPerSec, 1024, int.MaxValue, defaults.MaxNetworkEgressBytesPerSec);
         config.PluginExecutionTimeoutSeconds = Range(issues, repair, nameof(AgentConfig.PluginExecutionTimeoutSeconds),
             config.PluginExecutionTimeoutSeconds, 1, 3600, defaults.PluginExecutionTimeoutSeconds);
         config.DefaultExtensionTtlSeconds = Range(issues, repair, nameof(AgentConfig.DefaultExtensionTtlSeconds),
@@ -74,23 +71,6 @@ public static class AgentConfigValidator
             config.MaxReportPayloadBytes, 16_384, 67_108_864, defaults.MaxReportPayloadBytes);
         config.SessionHeartbeatSeconds = Range(issues, repair, nameof(AgentConfig.SessionHeartbeatSeconds),
             config.SessionHeartbeatSeconds, 5, 3600, defaults.SessionHeartbeatSeconds);
-
-        if (double.IsNaN(config.DeadbandTolerancePercentage) || double.IsInfinity(config.DeadbandTolerancePercentage) ||
-            config.DeadbandTolerancePercentage < 0 || config.DeadbandTolerancePercentage > 100)
-        {
-            string problem = $"{config.DeadbandTolerancePercentage} is not a percentage between 0 and 100";
-            if (repair)
-            {
-                config.DeadbandTolerancePercentage = double.IsFinite(config.DeadbandTolerancePercentage)
-                    ? Math.Clamp(config.DeadbandTolerancePercentage, 0, 100)
-                    : defaults.DeadbandTolerancePercentage;
-                issues.Add(new ConfigIssue(nameof(AgentConfig.DeadbandTolerancePercentage), problem, true, $"set to {config.DeadbandTolerancePercentage}"));
-            }
-            else
-            {
-                issues.Add(new ConfigIssue(nameof(AgentConfig.DeadbandTolerancePercentage), problem, true));
-            }
-        }
 
         // --- Connectivity ---------------------------------------------------------------------
         if (!TryValidateBackendUrl(config.BackendUrl, out var urlProblem))
@@ -168,7 +148,6 @@ public static class AgentConfigValidator
 
         config.SpoolEncryptionMode = Enumeration(issues, repair, nameof(AgentConfig.SpoolEncryptionMode), config.SpoolEncryptionMode, SpoolEncryptionModes, defaults.SpoolEncryptionMode);
         config.PiiScrubberStrictLevel = Enumeration(issues, repair, nameof(AgentConfig.PiiScrubberStrictLevel), config.PiiScrubberStrictLevel, PiiScrubberLevels, defaults.PiiScrubberStrictLevel);
-        config.DeltaEvaluationAlgorithm = Enumeration(issues, repair, nameof(AgentConfig.DeltaEvaluationAlgorithm), config.DeltaEvaluationAlgorithm, DeltaAlgorithms, defaults.DeltaEvaluationAlgorithm);
         config.RecipeChecksumAlgorithm = Enumeration(issues, repair, nameof(AgentConfig.RecipeChecksumAlgorithm), config.RecipeChecksumAlgorithm, ChecksumAlgorithms, defaults.RecipeChecksumAlgorithm);
 
         // --- Paths and free text --------------------------------------------------------------
