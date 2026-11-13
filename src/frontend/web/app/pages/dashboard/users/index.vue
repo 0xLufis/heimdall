@@ -10,6 +10,7 @@ import { RefreshCcwIcon, UserPlusIcon, SearchIcon, ShieldAlertIcon, FingerprintI
 import { useRbacPermission } from '~/composables/useRbacPermission'
 import { useAuthSession } from '~/composables/useAuthSession'
 import { HEIMDALL_ROLES, grantableRoles } from '~/utils/roles'
+import { parseUsersQuery } from '~/utils/deepLinkQueries'
 
 definePageMeta({
   layout: 'shadcn-dashboard'
@@ -18,7 +19,20 @@ definePageMeta({
 const loading = ref(false)
 const error = ref('')
 const users = ref<any[]>([])
-const searchQuery = ref('')
+const route = useRoute()
+const router = useRouter()
+// `?q=` deep link (global search `user:` submit); typing keeps the URL in step so it can be shared.
+const searchQuery = ref(parseUsersQuery(route.query).text)
+watch(() => route.query.q, () => {
+  const text = parseUsersQuery(route.query).text
+  if (text !== searchQuery.value) searchQuery.value = text
+})
+watch(searchQuery, (text) => {
+  const current = parseUsersQuery(route.query).text
+  if (text === current) return
+  const { q: _q, query: _query, search: _search, ...rest } = route.query
+  router.replace({ query: text ? { ...rest, q: text } : rest }).catch(() => {})
+})
 const roleFilter = ref('all')
 const statusFilter = ref('all')
 

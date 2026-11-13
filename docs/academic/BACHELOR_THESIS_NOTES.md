@@ -252,7 +252,7 @@ The web layer (`src/frontend/web`) utilizes Nuxt 4 (with compatibility version 4
 ### 3.6 Tag-Context Omnisearch Engine
 To enable rapid navigation across tens of thousands of factory assets, the platform combines a server-side, tenant-scoped search (`GET /api/v1/search`, `GlobalSearchService`: PostgreSQL `ILIKE`, with `pg_trgm` word similarity for typos where the extension is installed; proxied by the BFF as `/api/search`) with a specialized tag-context search engine in the browser (`useHeimdallSearch`, `AutoTagEngine`), whose client-side ranking is the fallback:
 - **Engine Choice:** PostgreSQL was kept over OpenSearch, Meilisearch and Typesense after a measured evaluation (`docs/TODO/search.TODO.md`): on the development data set, one global search over all five entity kinds took 4.3 ms (2.9 ms with prepared statements) without any additional runtime.
-- **FZF-Inspired Fuzzy Scoring:** Client-side, Damerau-Levenshtein edit distance is combined with substring matching and fzf-style bonuses for word boundaries, camel case and consecutive matches, with gap penalties (`fuzzy.ts`, `fzfSearch.ts`).
+- **FZF-Inspired Fuzzy Scoring:** Client-side, Damerau-Levenshtein edit distance is combined with substring matching and fzf-style bonuses for word boundaries, camel case and consecutive matches, with gap penalties (`fuzzy.ts`).
 - **Prefix Scoping Tokens:**
   - `@station` / `@machine`: Restricts query space to machines and stations (`[MCH]`).
   - `#ticket`: Restricts query space to maintenance tickets (`[TKT]`).

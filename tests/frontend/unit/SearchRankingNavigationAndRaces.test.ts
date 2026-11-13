@@ -161,7 +161,8 @@ describe('Submitted query routing', () => {
     expect(resolveSubmitRoute('ticket:"all" drift')).toBe('/dashboard/tickets?query=drift')
     expect(resolveSubmitRoute('#ticket laser')).toBe('/dashboard/tickets?query=laser')
     expect(resolveSubmitRoute('TKT-F2AF7680')).toBe('/dashboard/tickets?query=TKT-F2AF7680')
-    expect(resolveSubmitRoute('user:"all" tensor')).toBe('/dashboard/users')
+    expect(resolveSubmitRoute('user:"all" tensor')).toBe('/dashboard/users?q=tensor')
+    expect(resolveSubmitRoute('user:"Anna Szabo"')).toBe('/dashboard/users?q=Anna%20Szabo')
     expect(resolveSubmitRoute('@machine')).toBe('/dashboard/machines')
   })
 

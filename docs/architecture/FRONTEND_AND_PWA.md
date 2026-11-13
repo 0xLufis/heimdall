@@ -327,7 +327,7 @@ Supports explicit key-value queries:
   * `tickets`: Reactive list of maintenance tickets.
   * `updateTicketStatus(id, status)`: Transitions a ticket status with optimistic UI update.
   * `addComment(id, text)`: Appends a comment to a ticket.
-* **`useHeimdallSearch()`**: Tag-aware search (debounced querying, auto-tagging, key / value suggestions, recent searches). `useGlobalSearchModal()` opens and closes the `Cmd+K` / `Ctrl+K` modal; `useTagContextSearch()` scopes a search to a page context.
+* **`useHeimdallSearch()`**: Tag-aware search (debounced querying, auto-tagging, key / value suggestions, recent searches). `useGlobalSearchModal()` opens and closes the `Cmd+K` / `Ctrl+K` modal. (The unmounted page-context search, `TagContextSearch.vue` / `useTagContextSearch()` with its sample data and fzf / indexer utilities, was removed; `useHeimdallSearch` is the one search engine.)
   * `rawInput`, `tags`, `freeText`: Current search string and its parsed tags.
   * `results`, `primaryResults`, `crossTableResults`: Search result items with match scoring.
   * `handleInputChange(text)`, `addTag(...)`, `removeTag(...)`: Update the query.
