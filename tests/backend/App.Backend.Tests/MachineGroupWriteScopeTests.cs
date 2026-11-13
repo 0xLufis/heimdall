@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using App.Backend.Api.Controllers.V1;
+using App.Backend.Api.Dtos;
 using App.Backend.Api.Security;
 using App.Contracts.Enums;
 using App.Contracts.Security;
@@ -68,12 +69,15 @@ public class MachineGroupWriteScopeTests
             new MachineGroup { Id = LineA, Name = "Line A", GroupType = MachineGroupType.Line, OrganizationId = "org-a", MachineIdsJson = "[]" },
             new MachineGroup { Id = LineB, Name = "Line B", GroupType = MachineGroupType.Line, OrganizationId = "org-b", MachineIdsJson = "[]" },
             new MachineGroup { Id = Fleet, Name = "Robot Fleet", GroupType = MachineGroupType.Technological, OrganizationId = null, MachineIdsJson = "[]" });
+        db.Machines.Add(new Machine { Id = PressA, Name = "Press A", OrganizationId = "org-a" });
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
         return db;
     }
 
-    private static MachineGroup Edit(string name, string? organizationId = null, string machineIdsJson = "[]") =>
+    private static readonly Guid PressA = Guid.NewGuid();
+
+    private static MachineGroupWriteDto Edit(string name, string? organizationId = null, string machineIdsJson = "[]") =>
         new() { Name = name, OrganizationId = organizationId, MachineIdsJson = machineIdsJson };
 
     private static int Status(IActionResult result) => result switch
@@ -91,7 +95,7 @@ public class MachineGroupWriteScopeTests
         await using var db = await SeedAsync();
         var controller = ControllerFor(new MachineGroupRepository(db), HeimdallRoles.Technician, "u-b", "org-b");
 
-        var all = Assert.IsType<List<MachineGroup>>(Assert.IsType<OkObjectResult>((await controller.GetAll(default)).Result).Value);
+        var all = Assert.IsType<List<MachineGroupDto>>(Assert.IsType<OkObjectResult>((await controller.GetAll(default)).Result).Value);
         Assert.Equal(3, all.Count);
         Assert.IsType<OkObjectResult>((await controller.GetById(LineA, default)).Result);
     }
@@ -102,8 +106,8 @@ public class MachineGroupWriteScopeTests
         await using var db = await SeedAsync();
         var engineerA = ControllerFor(new MachineGroupRepository(db), HeimdallRoles.Engineer, "u-a", "org-a");
 
-        Assert.Equal(200, Status(await engineerA.Update(LineA, Edit("Line A (renamed)", machineIdsJson: "[\"" + Guid.NewGuid() + "\"]"), default)));
-        Assert.Equal(403, Status(await engineerA.Update(LineB, Edit("Hijacked", machineIdsJson: "[\"" + Guid.NewGuid() + "\"]"), default)));
+        Assert.Equal(200, Status(await engineerA.Update(LineA, Edit("Line A (renamed)", machineIdsJson: "[\"" + PressA + "\"]"), default)));
+        Assert.Equal(403, Status(await engineerA.Update(LineB, Edit("Hijacked", machineIdsJson: "[\"" + PressA + "\"]"), default)));
         Assert.Equal(403, Status(await engineerA.Update(Fleet, Edit("Hijacked fleet"), default)));
         Assert.Equal(403, Status(await engineerA.Delete(LineB, default)));
         Assert.Equal(403, Status(await engineerA.Delete(Fleet, default)));
@@ -165,9 +169,9 @@ public class MachineGroupWriteScopeTests
         AppDbContext db, string role, string userId, string? activeOrganizationId, string? postedOrganizationId)
     {
         var result = await ControllerFor(new MachineGroupRepository(db), role, userId, activeOrganizationId)
-            .Create(new MachineGroup { Name = $"New {Guid.NewGuid():N}", OrganizationId = postedOrganizationId }, default);
+            .Create(new MachineGroupWriteDto { Name = $"New {Guid.NewGuid():N}", OrganizationId = postedOrganizationId }, default);
         return result.Result is CreatedAtActionResult created
-            ? (201, ((MachineGroup)created.Value!).OrganizationId)
+            ? (201, ((MachineGroupDto)created.Value!).OrganizationId)
             : (Status(result), null);
     }
 

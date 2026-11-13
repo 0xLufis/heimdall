@@ -456,6 +456,12 @@ Retrieves production lines with nested stations, controller associations, and he
 
 ---
 
+#### `/api/v1/MachineGroup`
+Machine groups (business units, projects, lines, sub-lines, technology fleets, customer and manual groups). Reads are global; writes (`EndpointConfigManagement`) are scoped by the group's organization: platform administrators any group, an organization's groups its members, platform-managed groups (no organization) platform and engineering administrators.
+* `GET` / `GET {id}`: `MachineGroupDto` (the group's columns, `groupType` as number plus `groupTypeName`, and `machineIds`: the explicit members from `machine_ids_json` and `machine_group_memberships`).
+* `POST`, `PUT {id}`: `MachineGroupWriteDto` (`name`, `description`, `parentId`, `color`, `icon`, `leadEngineerId`, `leadEngineerName`, `groupType` as name or number, `interfaceContract`, `technologyKey`, `machineIds` or `machineIdsJson`, `machineTypes` or `machineTypesJson`, `organizationId`). `PUT` replaces the fields including `groupType`; members only when the body names them. Added members must be machines the caller can see (`400` with `unknownMachineIds`; members already in the group are not re-checked). New groups belong to the caller's active organization; only platform administrators pick another (or none with `""`) or move a group.
+* `POST {id}/members` `{ machineIds }`, `DELETE {id}/members/{machineId}`: add / remove explicit members (both stores; Lua `add_member` / `remove_member` use the same path).
+
 ### 1.7 Active Directory & OU Governance (`/api/activedirectory`)
 
 #### `GET /api/activedirectory/ous`

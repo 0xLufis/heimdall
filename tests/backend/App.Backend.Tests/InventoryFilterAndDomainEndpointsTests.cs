@@ -172,30 +172,29 @@ public class InventoryFilterAndDomainEndpointsTests
         var controller = MachineGroupWriteScopeTests.ControllerFor(repo);
 
         // Create
-        var newGroup = new MachineGroup
+        var newGroup = new App.Backend.Api.Dtos.MachineGroupWriteDto
         {
             Name = "Battery EOL Assembly Line",
             Description = "Automated high voltage test cells",
-            Color = "#3b82f6",
-            MachineIdsJson = "[\"m-01\", \"m-02\"]"
+            Color = "#3b82f6"
         };
 
         var createResult = await controller.Create(newGroup, CancellationToken.None);
         var created = Assert.IsType<CreatedAtActionResult>(createResult.Result);
-        var createdGroup = Assert.IsType<MachineGroup>(created.Value);
+        var createdGroup = Assert.IsType<App.Backend.Api.Dtos.MachineGroupDto>(created.Value);
         Assert.NotEqual(Guid.Empty, createdGroup.Id);
 
         // Read All
         var getAllResult = await controller.GetAll(CancellationToken.None);
         var okList = Assert.IsType<OkObjectResult>(getAllResult.Result);
-        var list = Assert.IsType<List<MachineGroup>>(okList.Value);
+        var list = Assert.IsType<List<App.Backend.Api.Dtos.MachineGroupDto>>(okList.Value);
         Assert.Single(list);
 
         // Update
-        createdGroup.Description = "Updated line description";
-        var updateResult = await controller.Update(createdGroup.Id, createdGroup, CancellationToken.None);
+        newGroup.Description = "Updated line description";
+        var updateResult = await controller.Update(createdGroup.Id, newGroup, CancellationToken.None);
         var okUpdate = Assert.IsType<OkObjectResult>(updateResult.Result);
-        var updated = Assert.IsType<MachineGroup>(okUpdate.Value);
+        var updated = Assert.IsType<App.Backend.Api.Dtos.MachineGroupDto>(okUpdate.Value);
         Assert.Equal("Updated line description", updated.Description);
 
         // Delete
@@ -203,7 +202,7 @@ public class InventoryFilterAndDomainEndpointsTests
         Assert.IsType<NoContentResult>(delResult);
 
         var emptyListResult = await controller.GetAll(CancellationToken.None);
-        var emptyList = Assert.IsType<List<MachineGroup>>(((OkObjectResult)emptyListResult.Result!).Value);
+        var emptyList = Assert.IsType<List<App.Backend.Api.Dtos.MachineGroupDto>>(((OkObjectResult)emptyListResult.Result!).Value);
         Assert.Empty(emptyList);
     }
 

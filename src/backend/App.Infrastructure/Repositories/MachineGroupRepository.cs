@@ -2,6 +2,8 @@ namespace App.Infrastructure.Repositories;
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using App.Shared.Data;
@@ -21,6 +23,7 @@ public class MachineGroupRepository : IMachineGroupRepository
     {
         return await _context.MachineGroups
             .AsNoTracking()
+            .Include(g => g.Memberships)
             .OrderBy(g => g.Name)
             .ToListAsync(cancellationToken);
     }
@@ -28,6 +31,7 @@ public class MachineGroupRepository : IMachineGroupRepository
     public async Task<MachineGroup?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
     {
         return await _context.MachineGroups
+            .Include(g => g.Memberships)
             .FirstOrDefaultAsync(g => g.Id == id, cancellationToken);
     }
 
@@ -63,6 +67,9 @@ public class MachineGroupRepository : IMachineGroupRepository
         existing.LeadEngineerName = updates.LeadEngineerName;
         existing.MachineIdsJson = updates.MachineIdsJson;
         existing.MachineTypesJson = updates.MachineTypesJson;
+        existing.GroupType = updates.GroupType;
+        existing.InterfaceContract = updates.InterfaceContract;
+        existing.TechnologyKey = updates.TechnologyKey;
         // The controller decides the owning organization (only platform administrators may change it).
         existing.OrganizationId = updates.OrganizationId;
         existing.UpdatedAt = DateTimeOffset.UtcNow;
@@ -90,6 +97,53 @@ public class MachineGroupRepository : IMachineGroupRepository
         _context.MachineGroups.Remove(existing);
         await _context.SaveChangesAsync(cancellationToken);
         return true;
+    }
+
+    public async Task<List<Guid>> FindUnknownMachineIdsAsync(IEnumerable<Guid> machineIds, CancellationToken cancellationToken = default)
+    {
+        var requested = machineIds.Distinct().ToList();
+        if (requested.Count == 0) return new List<Guid>();
+        // Machines are tenant-filtered (BaseInventoryItem): another organization's machine is "unknown".
+        var known = await _context.Machines.AsNoTracking()
+            .Where(m => requested.Contains(m.Id))
+            .Select(m => m.Id)
+            .ToListAsync(cancellationToken);
+        return requested.Except(known).ToList();
+    }
+
+    public async Task<bool> SetMembersAsync(Guid groupId, IReadOnlyCollection<Guid> machineIds, string? assignedBy, CancellationToken cancellationToken = default)
+    {
+        var group = await _context.MachineGroups.FirstOrDefaultAsync(g => g.Id == groupId, cancellationToken);
+        if (group == null) return false;
+
+        var target = machineIds.Distinct().ToList();
+        var rows = await _context.MachineGroupMemberships.Where(m => m.GroupId == groupId).ToListAsync(cancellationToken);
+        _context.MachineGroupMemberships.RemoveRange(rows.Where(r => !target.Contains(r.MachineId)));
+        var present = rows.Select(r => r.MachineId).ToHashSet();
+        foreach (var machineId in target.Where(id => !present.Contains(id)))
+        {
+            _context.MachineGroupMemberships.Add(new MachineGroupMembership { GroupId = groupId, MachineId = machineId, AssignedBy = assignedBy });
+        }
+        group.MachineIdsJson = JsonSerializer.Serialize(target);
+        group.UpdatedAt = DateTimeOffset.UtcNow;
+        await _context.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+
+    public async Task<bool> AddMembersAsync(Guid groupId, IEnumerable<Guid> machineIds, string? assignedBy, CancellationToken cancellationToken = default)
+    {
+        var group = await _context.MachineGroups.Include(g => g.Memberships).FirstOrDefaultAsync(g => g.Id == groupId, cancellationToken);
+        if (group == null) return false;
+        return await SetMembersAsync(groupId, group.GetMachineIds().Concat(machineIds).Distinct().ToList(), assignedBy, cancellationToken);
+    }
+
+    public async Task<bool> RemoveMemberAsync(Guid groupId, Guid machineId, CancellationToken cancellationToken = default)
+    {
+        var group = await _context.MachineGroups.Include(g => g.Memberships).FirstOrDefaultAsync(g => g.Id == groupId, cancellationToken);
+        if (group == null) return false;
+        var members = group.GetMachineIds();
+        if (!members.Remove(machineId)) return false;
+        return await SetMembersAsync(groupId, members, assignedBy: null, cancellationToken);
     }
 
     public Task<bool> IsOrganizationMemberAsync(string userId, string organizationId, CancellationToken cancellationToken = default) =>

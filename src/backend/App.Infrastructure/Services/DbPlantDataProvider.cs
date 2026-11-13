@@ -258,19 +258,8 @@ public class DbPlantDataProvider : ILuaPlantDataProvider
             if (group == null || machine == null) return false;
             if (RefuseOrganizationGroupWrite(group, "add_member")) return false;
 
-            bool exists = await _context.MachineGroupMemberships
-                .AnyAsync(x => x.GroupId == group.Id && x.MachineId == machine.Id, cancellationToken);
-            if (!exists)
-            {
-                _context.MachineGroupMemberships.Add(new MachineGroupMembership
-                {
-                    GroupId = group.Id,
-                    MachineId = machine.Id,
-                    AssignedBy = "LuaAutomation"
-                });
-                await _context.SaveChangesAsync(cancellationToken);
-            }
-            return true;
+            // Both member stores (machine_ids_json and the membership rows), like the REST API.
+            return await _machineGroupRepository.AddMembersAsync(group.Id, new[] { machine.Id }, "LuaAutomation", cancellationToken);
         }
 
         if (IsUserGroup(groupType))
@@ -301,13 +290,8 @@ public class DbPlantDataProvider : ILuaPlantDataProvider
             if (group == null || machine == null) return false;
             if (RefuseOrganizationGroupWrite(group, "remove_member")) return false;
 
-            var rows = await _context.MachineGroupMemberships
-                .Where(x => x.GroupId == group.Id && x.MachineId == machine.Id)
-                .ToListAsync(cancellationToken);
-            if (rows.Count == 0) return false;
-            _context.MachineGroupMemberships.RemoveRange(rows);
-            await _context.SaveChangesAsync(cancellationToken);
-            return true;
+            // Removes the machine from both member stores; it used to stay a member through machine_ids_json.
+            return await _machineGroupRepository.RemoveMemberAsync(group.Id, machine.Id, cancellationToken);
         }
 
         if (IsUserGroup(groupType))
