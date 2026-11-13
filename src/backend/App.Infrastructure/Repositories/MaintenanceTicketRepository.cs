@@ -79,6 +79,16 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
         return ticket;
     }
 
+    /// <summary>
+    /// Loads the ticket's comments into <see cref="MaintenanceTicket.Comments"/>, so a
+    /// transition answer (auto-close, retract) carries the comment it just wrote.
+    /// </summary>
+    private async Task<MaintenanceTicket> WithCommentsAsync(MaintenanceTicket ticket)
+    {
+        await _context.Entry(ticket).Collection(t => t.Comments).LoadAsync();
+        return ticket;
+    }
+
     public async Task<List<TicketComment>?> GetCommentsAsync(Guid ticketId)
     {
         // The ticket lookup applies the tenant filter; comments carry no organization of their own.
@@ -308,7 +318,7 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
             resolutionNotes ?? $"Ticket automatically closed by controller. Fault condition cleared: {reason}", now));
 
         await _context.SaveChangesAsync();
-        return existing;
+        return await WithCommentsAsync(existing);
     }
 
     public async Task<MaintenanceTicket?> RetractAsync(Guid id, string retractedBy, string reason, string? requestedBy = null)
@@ -330,7 +340,7 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
         _context.TicketComments.Add(TicketAuditTrail.Comment(existing, author, $"Ticket retracted by {retractedBy}. Reason: {reason}", now));
 
         await _context.SaveChangesAsync();
-        return existing;
+        return await WithCommentsAsync(existing);
     }
 
     /// <summary>" (reported by X)" when <paramref name="other"/> is known and differs from <paramref name="actor"/>.</summary>

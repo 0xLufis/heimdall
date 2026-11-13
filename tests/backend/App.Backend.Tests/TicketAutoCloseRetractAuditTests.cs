@@ -56,7 +56,9 @@ public class TicketAutoCloseRetractAuditTests
     {
         var (controller, db, ticket) = Setup("Line Supervisor");
         var result = await controller.AutoCloseTicket(ticket.Id, new AutoCloseTicketRequest("M-01", "PLC-7", "Overtemperature cleared", null));
-        Assert.IsType<OkObjectResult>(result);
+        var answered = Assert.IsType<MaintenanceTicket>(Assert.IsType<OkObjectResult>(result).Value);
+        // The response carries the transition comment, so clients need no refetch.
+        Assert.Contains(answered.Comments, c => c.Content.Contains("Fault condition cleared"));
 
         var stored = await db.MaintenanceTickets.SingleAsync();
         Assert.Equal("Closed", stored.Status);
@@ -78,7 +80,8 @@ public class TicketAutoCloseRetractAuditTests
     {
         var (controller, db, ticket) = Setup("kiosk-session-user");
         var result = await controller.RetractTicket(ticket.Id, new RetractTicketRequest("Operator 12", "Raised by mistake"));
-        Assert.IsType<OkObjectResult>(result);
+        var answered = Assert.IsType<MaintenanceTicket>(Assert.IsType<OkObjectResult>(result).Value);
+        Assert.Single(answered.Comments);
 
         var stored = await db.MaintenanceTickets.SingleAsync();
         Assert.Equal("Closed", stored.Status);

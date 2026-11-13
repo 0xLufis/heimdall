@@ -240,7 +240,7 @@ Directly picks up a ticket at the physical machine via action QR scan, timestamp
 ```
 
 #### `POST /api/v1/tickets/{id}/auto-close`
-Automatically transitions an active ticket to `Closed` when a machine PLC or watchdog condition clears.
+Automatically transitions an active ticket to `Closed` when a machine PLC or watchdog condition clears. Like `retract`, the answer is the ticket with its `comments` (including the transition comment just written).
 * **Request Body**:
 ```json
 {
