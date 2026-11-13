@@ -40,7 +40,8 @@ import {
   DropdownMenuLabel
 } from '@/components/ui/dropdown-menu'
 import { toast } from 'vue-sonner'
-import { HEIMDALL_ROLES } from '~/utils/roles'
+import { HEIMDALL_ROLES, isPlatformAdminRole } from '~/utils/roles'
+import { isGlobalOuApprovalReadOnly } from '~/utils/pki'
 import { listItemContext } from '~/utils/contextMenuActions'
 
 definePageMeta({
@@ -158,8 +159,10 @@ const testInputGroups = ref('9a2f1c8e-3d4b-4f5a-8b1c-7e6d5a4f3b2c\nCN=OT-Control
 const testResult = ref<any>(null)
 const evaluating = ref(false)
 
-const { isItAdmin, isSystemAdmin } = useAuthSession()
+const { isItAdmin, isSystemAdmin, userRole } = useAuthSession()
 const canApproveOus = computed(() => isItAdmin.value || isSystemAdmin.value)
+/** A global OU approval (platform administrators) is read-only for tenants; they see it, not change it. */
+const ouReadOnly = (ou: AdOuItem) => isGlobalOuApprovalReadOnly(ou, isPlatformAdminRole(userRole.value))
 
 /** A host discovered under an OU by the directory scan. */
 interface AdCandidateHost {
@@ -187,6 +190,8 @@ interface AdOuItem {
   approvedBy?: string
   approvedAt?: string
   approvalNotes?: string
+  /** Organisation of the approval that applies: the caller's own, null for a global one (or none). */
+  organizationId?: string | null
   /** Hosts the directory scan found under this OU (GET /api/activedirectory/ous). */
   candidateHosts?: AdCandidateHost[]
 }
@@ -961,6 +966,15 @@ onMounted(() => {
                     >
                       Unapproved / Blocked
                     </Badge>
+                    <Badge
+                      v-if="ou.isApproved && !ou.organizationId"
+                      variant="outline"
+                      class="ml-1 text-[9px] uppercase"
+                      data-testid="ou-approval-global"
+                      title="Global approval: applies to every organisation without its own; platform administrators maintain it"
+                    >
+                      Global
+                    </Badge>
                   </td>
 
                   <!-- Approval Details -->
@@ -975,9 +989,17 @@ onMounted(() => {
                   <!-- IT Approval Action: Contextual primary button + Folded Actions Dropdown -->
                   <td class="px-4 py-3 text-right" @click.stop>
                     <div class="inline-flex items-center gap-1.5 justify-end">
+                      <span
+                        v-if="ouReadOnly(ou)"
+                        class="text-[11px] text-muted-foreground italic"
+                        data-testid="ou-approval-readonly"
+                        title="Set by a platform administrator for every organisation; read-only here"
+                      >
+                        Global (read-only)
+                      </span>
                       <!-- Contextual primary action: only rendered when valid/not already in that state -->
                       <RbacButton 
-                        v-if="!(ou.accessLevel === 'read_write' && ou.isApproved)"
+                        v-else-if="!(ou.accessLevel === 'read_write' && ou.isApproved)"
                         size="sm" 
                         variant="outline" 
                         class="h-7 text-[11px] hover:bg-emerald-500/20 hover:text-emerald-400 hover:border-emerald-500/50"
@@ -1019,7 +1041,7 @@ onMounted(() => {
                           <DropdownMenuLabel class="text-xs text-muted-foreground">OU Governance</DropdownMenuLabel>
                           
                           <DropdownMenuItem 
-                            v-if="!(ou.accessLevel === 'read_write' && ou.isApproved)"
+                            v-if="!ouReadOnly(ou) && !(ou.accessLevel === 'read_write' && ou.isApproved)"
                             :disabled="!canApproveOus || approvingOuPath === ou.ouPath"
                             @click="handleSetOuGovernance(ou.ouPath, 'read_write')"
                             class="cursor-pointer"
@@ -1029,7 +1051,7 @@ onMounted(() => {
                           </DropdownMenuItem>
 
                           <DropdownMenuItem 
-                            v-if="!(ou.accessLevel === 'read_only' && ou.isApproved)"
+                            v-if="!ouReadOnly(ou) && !(ou.accessLevel === 'read_only' && ou.isApproved)"
                             :disabled="!canApproveOus || approvingOuPath === ou.ouPath"
                             @click="handleSetOuGovernance(ou.ouPath, 'read_only')"
                             class="cursor-pointer"
@@ -1039,7 +1061,7 @@ onMounted(() => {
                           </DropdownMenuItem>
 
                           <DropdownMenuItem 
-                            v-if="ou.isApproved"
+                            v-if="ou.isApproved && !ouReadOnly(ou)"
                             :disabled="!canApproveOus || approvingOuPath === ou.ouPath"
                             @click="handleSetOuGovernance(ou.ouPath, 'unapproved')"
                             class="cursor-pointer text-destructive focus:text-destructive"

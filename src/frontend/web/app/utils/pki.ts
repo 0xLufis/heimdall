@@ -70,6 +70,15 @@ export function isGlobalRowReadOnly(row: { organizationId?: string | null } | nu
 }
 
 /**
+ * True when an AD OU's approval (`GET /api/activedirectory/ous`, `organizationId` of the approval that
+ * applies) is a global one a tenant may not change: approved, by no organisation, and the caller is
+ * no platform administrator. An unapproved OU has no approval to protect (a tenant records its own).
+ */
+export function isGlobalOuApprovalReadOnly(ou: { isApproved?: boolean; organizationId?: string | null } | null | undefined, platformAdmin: boolean): boolean {
+  return !!ou?.isApproved && isGlobalRowReadOnly(ou, platformAdmin)
+}
+
+/**
  * RFC 5280 revocation reasons the backend accepts (`X509RevocationReason` names, without
  * `RemoveFromCrl`); anything else is stored as `Unspecified`.
  */
