@@ -107,6 +107,43 @@ public class SecurityReviewTenantIsolationTests
         Assert.Single(await ownerBridge.GetComponentPartHistoryAsync(foreignComponent.Id));
     }
 
+    private static Microsoft.AspNetCore.Http.HttpContextAccessor RequestScopedTo(string? scope)
+    {
+        var http = new Microsoft.AspNetCore.Http.DefaultHttpContext { User = TestSupport.Caller(scope, "u-caller", HeimdallRoles.Operator) };
+        http.Items[App.Backend.Api.Security.TenantScopeMiddleware.ScopeItemKey] = scope ?? App.Backend.Api.Security.TenantScopeMiddleware.UnscopedCacheScope;
+        return new Microsoft.AspNetCore.Http.HttpContextAccessor { HttpContext = http };
+    }
+
+    [Fact]
+    public async Task ReportExports_ContainOnlyTheCallersOrganization()
+    {
+        var (factory, _, _) = TwoTenants("exports");
+        await using (var db = factory.CreateDbContext())
+        {
+            db.InventoryItems.AddRange(
+                new HardwareComponent { Id = Guid.NewGuid(), Name = "Part-A", OrganizationId = "org-a" },
+                new HardwareComponent { Id = Guid.NewGuid(), Name = "Part-B", OrganizationId = "org-b" });
+            await db.SaveChangesAsync();
+        }
+
+        string Feed(object feed) => System.Text.Json.JsonSerializer.Serialize(feed);
+        var tenant = new App.Backend.Api.Services.ReportExportService(NullLogger<App.Backend.Api.Services.ReportExportService>.Instance, factory, RequestScopedTo("org-a"));
+        var machines = Feed(await tenant.GetODataMachinesAsync());
+        Assert.Contains("Part-A", machines);
+        Assert.DoesNotContain("Part-B", machines);
+        var controllers = Feed(await tenant.GetODataTelemetryAsync());
+        Assert.Contains("PC-A", controllers);
+        Assert.DoesNotContain("PC-B", controllers);
+
+        using var workbook = new ClosedXML.Excel.XLWorkbook(new MemoryStream(await tenant.ExportControllersTelemetryWorkbookAsync()));
+        var cells = string.Join("|", workbook.Worksheets.First().CellsUsed().Select(c => c.GetString()));
+        Assert.Contains("PC-A", cells);
+        Assert.DoesNotContain("PC-B", cells);
+
+        var admin = new App.Backend.Api.Services.ReportExportService(NullLogger<App.Backend.Api.Services.ReportExportService>.Instance, factory, RequestScopedTo(null));
+        Assert.Contains("PC-B", Feed(await admin.GetODataTelemetryAsync()));
+    }
+
     [Fact]
     public async Task DiagnosticSnapshot_TakenByAPlatformAdministrator_BelongsToTheClientPcsOrganization()
     {

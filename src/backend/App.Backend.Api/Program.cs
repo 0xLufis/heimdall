@@ -134,6 +134,7 @@ builder.Services.AddScoped<IOpcUaGatewayService, OpcUaGatewayService>();
 builder.Services.AddScoped<OpcUaGatewayService>(sp => (OpcUaGatewayService)sp.GetRequiredService<IOpcUaGatewayService>());
 builder.Services.AddScoped<ICopiaIntegrationService, CopiaIntegrationService>();
 builder.Services.AddScoped<CopiaIntegrationService>(sp => (CopiaIntegrationService)sp.GetRequiredService<ICopiaIntegrationService>());
+builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IReportExportService, ReportExportService>();
 builder.Services.AddScoped<ReportExportService>(sp => (ReportExportService)sp.GetRequiredService<IReportExportService>());
 builder.Services.AddScoped<IPredictiveMaintenanceService, PredictiveMaintenanceService>();

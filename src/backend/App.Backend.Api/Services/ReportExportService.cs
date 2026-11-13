@@ -1,6 +1,8 @@
 using System.Globalization;
 using ClosedXML.Excel;
+using App.Backend.Api.Security;
 using App.Shared.Data;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -14,12 +16,21 @@ public class ReportExportService : IReportExportService
 {
     private readonly ILogger<ReportExportService> _logger;
     private readonly IDbContextFactory<AppDbContext> _dbContextFactory;
+    private readonly IHttpContextAccessor _httpContextAccessor;
 
-    public ReportExportService(ILogger<ReportExportService> logger, IDbContextFactory<AppDbContext> dbContextFactory)
+    public ReportExportService(ILogger<ReportExportService> logger, IDbContextFactory<AppDbContext> dbContextFactory, IHttpContextAccessor httpContextAccessor)
     {
         _logger = logger;
         _dbContextFactory = dbContextFactory;
+        _httpContextAccessor = httpContextAccessor;
     }
+
+    /// <summary>
+    /// A context with the request's tenant scope: exports are read by every signed-in user and must only
+    /// contain the caller's organization (plus global rows), like the regular list endpoints.
+    /// </summary>
+    private Task<AppDbContext> CreateDbContextAsync(CancellationToken cancellationToken) =>
+        _dbContextFactory.CreateTenantScopedDbContextAsync(_httpContextAccessor.HttpContext, cancellationToken);
 
     /// <summary>
     /// Generates an OpenXML Excel workbook containing the complete plant inventory.
@@ -28,7 +39,7 @@ public class ReportExportService : IReportExportService
     {
         _logger.LogInformation("Generating mass inventory export workbook (.xlsx)");
 
-        await using var dbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        await using var dbContext = await CreateDbContextAsync(cancellationToken);
         var items = await dbContext.InventoryItems
             .AsNoTracking()
             .OrderBy(i => i.EquipmentStatus)
@@ -85,7 +96,7 @@ public class ReportExportService : IReportExportService
     {
         _logger.LogInformation("Generating mass controllers telemetry export workbook (.xlsx)");
 
-        await using var dbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        await using var dbContext = await CreateDbContextAsync(cancellationToken);
         var pcs = await dbContext.ClientPcs
             .AsNoTracking()
             .OrderBy(p => p.Hostname)
@@ -136,7 +147,7 @@ public class ReportExportService : IReportExportService
     /// </summary>
     public async Task<List<object>> GetGrafanaMetricsAsync(CancellationToken cancellationToken = default)
     {
-        await using var dbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        await using var dbContext = await CreateDbContextAsync(cancellationToken);
         var now = DateTimeOffset.UtcNow;
         long nowMs = now.ToUnixTimeMilliseconds();
 
@@ -186,7 +197,7 @@ public class ReportExportService : IReportExportService
     /// </summary>
     public async Task<object> GetODataTelemetryAsync(CancellationToken cancellationToken = default)
     {
-        await using var dbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        await using var dbContext = await CreateDbContextAsync(cancellationToken);
         var pcs = await dbContext.ClientPcs.AsNoTracking().Take(50).ToListAsync(cancellationToken);
         var now = DateTime.UtcNow;
 
@@ -215,7 +226,7 @@ public class ReportExportService : IReportExportService
     /// </summary>
     public async Task<object> GetODataMachinesAsync(CancellationToken cancellationToken = default)
     {
-        await using var dbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        await using var dbContext = await CreateDbContextAsync(cancellationToken);
         var items = await dbContext.InventoryItems
             .AsNoTracking()
             .Take(100)
