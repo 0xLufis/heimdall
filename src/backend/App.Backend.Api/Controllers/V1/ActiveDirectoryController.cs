@@ -412,6 +412,28 @@ public class ActiveDirectoryController : ControllerBase
         return list;
     }
 
+
+    /// <summary>
+    /// Where the plant dataset fixture may live: next to the build output or in <c>/app</c> (container
+    /// image), or in the repository's <c>fixtures/</c> relative to the content root. <c>dotnet watch</c>
+    /// runs with <c>src/backend/App.Backend.Api</c> as working directory, three levels below the
+    /// repository root; without that candidate dev always served the hard-coded fallback OUs. No
+    /// open-ended walk up the tree, so a test host (working directory in its build output) keeps the
+    /// built-in fallback data.
+    /// </summary>
+    public static IReadOnlyList<string> PlantDatasetCandidatePaths()
+    {
+        const string fileName = "enterprise_plant_dataset.json";
+        var cwd = Directory.GetCurrentDirectory();
+        return new[]
+        {
+            Path.Combine(AppContext.BaseDirectory, "fixtures", fileName),
+            Path.Combine(cwd, "fixtures", fileName),
+            Path.Combine(cwd, "..", "..", "fixtures", fileName),
+            Path.Combine(cwd, "..", "..", "..", "fixtures", fileName),
+            "/app/fixtures/" + fileName,
+        };
+    }
     private List<AdOrganizationalUnit> GetFactoryActiveDirectoryOUs()
     {
         return GetFactoryActiveDirectoryOUs(_featureFlags.EnableDevFeatures);
@@ -419,13 +441,7 @@ public class ActiveDirectoryController : ControllerBase
 
     internal static List<AdOrganizationalUnit> GetFactoryActiveDirectoryOUs(bool enableDevFallback)
     {
-        var candidatePaths = new[]
-        {
-            Path.Combine(AppContext.BaseDirectory, "fixtures", "enterprise_plant_dataset.json"),
-            Path.Combine(Directory.GetCurrentDirectory(), "fixtures", "enterprise_plant_dataset.json"),
-            Path.Combine(Directory.GetCurrentDirectory(), "..", "..", "fixtures", "enterprise_plant_dataset.json"),
-            "/app/fixtures/enterprise_plant_dataset.json"
-        };
+        var candidatePaths = PlantDatasetCandidatePaths();
 
         foreach (var path in candidatePaths)
         {

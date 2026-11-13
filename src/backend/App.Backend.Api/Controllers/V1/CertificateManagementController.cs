@@ -489,6 +489,18 @@ public class CertificateManagementController : ControllerBase
                 return Forbidden("Global OU certificate rules can only be changed by platform administrators.");
         }
 
+        else
+        {
+            // No id: one rule per (organization, OU path). Saving the same OU again updates that rule
+            // instead of adding a duplicate (OU paths are LDAP names, compared case-insensitively).
+            var ouPath = dto.OuPath.Trim();
+            var organizationId = Scope;
+            var candidates = await db.OuCertificateRules
+                .Where(r => r.OrganizationId == organizationId)
+                .ToListAsync();
+            rule = candidates.FirstOrDefault(r => string.Equals(r.OuPath.Trim(), ouPath, StringComparison.OrdinalIgnoreCase));
+        }
+
         if (rule == null)
         {
             rule = new OuCertificateRule

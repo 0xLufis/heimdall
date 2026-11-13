@@ -1,3 +1,4 @@
+using System.IO;
 using App.Backend.Api.Controllers.V1;
 using App.Backend.Api.Dtos;
 using App.Backend.Api.Security;
@@ -102,6 +103,47 @@ public class TenantCertificateAndDirectoryScopingTests
 
         // Platform administrators change global rules.
         Assert.IsType<OkObjectResult>(await Certificates(factory, null).SaveOuRule(new SaveOuRuleDto { Id = global.Id, OuPath = global.OuPath, ProfileName = "Renamed" }));
+    }
+
+    [Fact]
+    public async Task OuCertificateRules_SavingTheSameOuAgain_UpdatesInsteadOfDuplicating()
+    {
+        var factory = TestSupport.NewFactory("ou-rules-upsert");
+        var first = Assert.IsType<OuCertificateRule>(Assert.IsType<OkObjectResult>(await Certificates(factory, "org-a").SaveOuRule(
+            new SaveOuRuleDto { OuPath = "OU=Milling,DC=factory,DC=corp", ProfileName = "Milling-v1" })).Value);
+        var second = Assert.IsType<OuCertificateRule>(Assert.IsType<OkObjectResult>(await Certificates(factory, "org-a").SaveOuRule(
+            new SaveOuRuleDto { OuPath = " ou=milling,dc=factory,dc=corp ", ProfileName = "Milling-v2" })).Value);
+
+        Assert.Equal(first.Id, second.Id);
+        Assert.Equal("Milling-v2", second.ProfileName);
+        var rules = (List<OuCertificateRule>)Assert.IsType<OkObjectResult>(await Certificates(factory, "org-a").GetOuRules()).Value!;
+        Assert.Single(rules, r => r.OrganizationId == "org-a");
+
+        // Another organization's rule for the same OU is its own row.
+        var other = Assert.IsType<OuCertificateRule>(Assert.IsType<OkObjectResult>(await Certificates(factory, "org-b").SaveOuRule(
+            new SaveOuRuleDto { OuPath = "OU=Milling,DC=factory,DC=corp", ProfileName = "Org-B" })).Value);
+        Assert.NotEqual(first.Id, other.Id);
+    }
+
+    [Fact]
+    public void PlantDatasetFixture_IsFoundFromTheProjectDirectory()
+    {
+        // dotnet watch runs the backend with src/backend/App.Backend.Api as working directory.
+        var repoRoot = new DirectoryInfo(AppContext.BaseDirectory);
+        while (repoRoot != null && !File.Exists(Path.Combine(repoRoot.FullName, "fixtures", "enterprise_plant_dataset.json")))
+            repoRoot = repoRoot.Parent;
+        if (repoRoot == null) return; // build output outside the repository (artifacts path): nothing to find
+
+        var previous = System.IO.Directory.GetCurrentDirectory();
+        try
+        {
+            System.IO.Directory.SetCurrentDirectory(Path.Combine(repoRoot.FullName, "src", "backend", "App.Backend.Api"));
+            Assert.Contains(App.Backend.Api.Controllers.V1.ActiveDirectoryController.PlantDatasetCandidatePaths(), File.Exists);
+        }
+        finally
+        {
+            System.IO.Directory.SetCurrentDirectory(previous);
+        }
     }
 
     [Fact]
