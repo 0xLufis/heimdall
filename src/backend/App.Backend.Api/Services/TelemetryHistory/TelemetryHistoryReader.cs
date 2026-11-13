@@ -9,19 +9,6 @@ using App.Shared.Data;
 using App.Shared.Entities;
 using Microsoft.EntityFrameworkCore;
 
-/// <summary>Reads the persisted per-minute telemetry history (tenant-filtered context) merged with unflushed minutes.</summary>
-public interface ITelemetryHistoryReader
-{
-    /// <summary>Minute aggregates of one station metric since <paramref name="since"/>, oldest first.</summary>
-    Task<List<StationTelemetryMinute>> GetMinutesAsync(Guid machineId, string metric, DateTimeOffset since, CancellationToken cancellationToken = default);
-
-    /// <summary>Metrics with history since <paramref name="since"/> and their number of minutes.</summary>
-    Task<Dictionary<string, int>> GetMetricMinuteCountsAsync(Guid machineId, DateTimeOffset since, CancellationToken cancellationToken = default);
-
-    /// <summary>Per station: lowest and highest value of <paramref name="metric"/> since <paramref name="since"/> (counter ranges, e.g. machine hours).</summary>
-    Task<Dictionary<Guid, (double Min, double Max)>> GetRangesAsync(IReadOnlyCollection<Guid> machineIds, string metric, DateTimeOffset since, CancellationToken cancellationToken = default);
-}
-
 /// <inheritdoc cref="ITelemetryHistoryReader"/>
 public sealed class TelemetryHistoryReader : ITelemetryHistoryReader
 {

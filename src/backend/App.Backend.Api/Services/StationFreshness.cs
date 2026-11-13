@@ -63,16 +63,6 @@ public sealed record StationFreshnessOptions
 /// <param name="GapCount">Gaps currently in the learning window.</param>
 public readonly record struct StationArrivals(DateTimeOffset LastArrivalAt, TimeSpan? SampleInterval, int GapCount);
 
-/// <summary>Per-station arrival times and learned sample intervals.</summary>
-public interface IStationFreshnessTracker
-{
-    /// <summary>Records that a PLC block of <paramref name="stationId"/> arrived at <paramref name="at"/>. No I/O.</summary>
-    void RecordArrival(Guid stationId, DateTimeOffset at);
-
-    /// <summary>The station's arrivals; null when this instance has not seen it.</summary>
-    StationArrivals? Get(Guid stationId);
-}
-
 /// <summary>
 /// In-memory, thread-safe arrival map: the receive time of every PLC block per station (also the
 /// blocks the change gate drops, which cause no cache write or broadcast) and the station's sample

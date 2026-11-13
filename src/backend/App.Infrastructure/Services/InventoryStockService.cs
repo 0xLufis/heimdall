@@ -72,41 +72,6 @@ public sealed record StockOperationResult(
     public bool Succeeded => Status == StockOperationStatus.Succeeded;
 }
 
-/// <summary>
-/// Stock movements and lifecycle changes of inventory items, each written together with its
-/// <see cref="InventoryUsageRecord"/>. Bulk stock changes are atomic: on PostgreSQL a single
-/// conditional <c>UPDATE ... SET stock_quantity = stock_quantity - n WHERE stock_quantity &gt;= n RETURNING</c>,
-/// so concurrent takes never lose an update or drive the stock below zero.
-/// The item is looked up through the (tenant-filtered) context first: callers only move stock they can see.
-/// </summary>
-public interface IInventoryStockService
-{
-    /// <summary>
-    /// Takes <paramref name="quantity"/> out of a bulk item, or uses a serialized part (quantity 1: it
-    /// becomes Used and, with a machine, installed there; otherwise consumed).
-    /// </summary>
-    Task<StockOperationResult> ConsumeAsync(Guid itemId, int quantity, InventoryUsageContext context, CancellationToken cancellationToken = default);
-
-    /// <summary>Adds <paramref name="quantity"/> to a bulk item.</summary>
-    Task<StockOperationResult> RestockAsync(Guid itemId, int quantity, InventoryUsageContext context, CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// Splits one unit off a bulk item into a new serialized item (copying name, type data,
-    /// manufacturer, supplier, technology, organization) with <paramref name="serialNumber"/>; the bulk
-    /// stock drops by one atomically.
-    /// </summary>
-    Task<StockOperationResult> SerializeAsync(Guid bulkItemId, string serialNumber, InventoryUsageContext context, CancellationToken cancellationToken = default);
-
-    /// <summary>Sets the lifecycle condition (and optionally the equipment status / machine) of an item.</summary>
-    Task<StockOperationResult> ChangeLifecycleAsync(Guid itemId, string condition, string? equipmentStatus, InventoryUsageContext context, CancellationToken cancellationToken = default);
-
-    /// <summary>Records an absolute stock correction that was already applied (PUT with a new quantity).</summary>
-    void RecordAdjustment(BaseInventoryItem item, int previousQuantity, InventoryUsageContext context);
-
-    /// <summary>Ledger entries (tenant-filtered), newest first.</summary>
-    Task<List<InventoryUsageRecord>> GetLedgerAsync(Guid? itemId, DateTimeOffset? from, DateTimeOffset? to, int limit, CancellationToken cancellationToken = default);
-}
-
 /// <inheritdoc cref="IInventoryStockService"/>
 public sealed class InventoryStockService : IInventoryStockService
 {

@@ -128,11 +128,6 @@ public sealed class GlobalSearchOptions
     public int TicketStationIdLimit { get; init; } = 500;
 }
 
-public interface IGlobalSearchService
-{
-    Task<GlobalSearchResponse> SearchAsync(GlobalSearchQuery query, CancellationToken cancellationToken = default);
-}
-
 /// <summary>
 /// Server-side search over stations, controllers, tickets, users and inventory.
 ///
