@@ -7,16 +7,20 @@ test.describe('Inventory Asset Detail & Lifecycle Modernization E2E', () => {
     ])
   })
 
-  // Inventory ids are backend GUIDs (inventoryBackend.ts): open the first asset of the registry.
+  // Inventory ids are backend GUIDs (inventoryBackend.ts). The table (default view) opens a row in the
+  // in-page inspector; its "Open full asset record" link leads to /dashboard/inventory/<id>. Any other
+  // /dashboard/inventory/* link (the "Ingest & Intake Asset" button -> /new) is not an asset.
   async function openFirstAsset(page: import('@playwright/test').Page) {
     await page.goto('/dashboard/inventory', { waitUntil: 'domcontentloaded' })
-    const firstLink = page.locator('a[href*="/dashboard/inventory/"]').filter({ hasNotText: /new/i }).first()
-    if (await firstLink.count()) {
-      await firstLink.click()
-    } else {
-      await page.locator('table tbody tr').first().click()
-    }
-    await page.waitForURL(/\/dashboard\/inventory\/[0-9a-f-]{36}/i, { timeout: 15000 })
+    const firstRow = page.locator('table tbody tr.cursor-pointer').first()
+    const openRecord = page.getByRole('link', { name: 'Open full asset record' })
+    // A click before hydration does nothing (the row is not a link): click again until the inspector opens.
+    await expect(async () => {
+      await firstRow.click()
+      await expect(openRecord).toBeVisible({ timeout: 2000 })
+    }).toPass({ timeout: 30000 })
+    await openRecord.click()
+    await page.waitForURL(/\/dashboard\/inventory\/[0-9a-f-]{36}$/i, { timeout: 15000 })
   }
 
   test('loads asset detail page with complete identity and technical specifications', async ({ page }) => {
@@ -54,7 +58,7 @@ test.describe('Inventory Asset Detail & Lifecycle Modernization E2E', () => {
       await page.waitForTimeout(500)
 
       // Verify non-blocking drawer is visible
-      await expect(page.getByText(/Audit Trail|Part Audit History|Part Audit Log/i).first()).toBeVisible()
+      await expect(page.getByRole('heading', { name: /Audit Trail|Part Audit History|Part Audit Log|Consumption Audit Log/i }).first()).toBeVisible()
       // Verify no heavy dark overlay
       const darkOverlay = page.locator('.fixed.inset-0.bg-black\\/80')
       await expect(darkOverlay).toHaveCount(0)

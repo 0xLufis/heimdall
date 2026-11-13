@@ -19,7 +19,8 @@ import {
   ArrowRight,
   ShieldCheck,
   Zap,
-  Gauge
+  Gauge,
+  Maximize2
 } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { Badge } from '~/components/ui/badge'
@@ -211,14 +212,26 @@ watch(() => props.part, (newP) => {
           </p>
         </div>
 
-        <button
-          type="button"
-          @click="emit('close')"
-          class="p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
-          title="Close inspector"
-        >
-          <X class="w-4 h-4" />
-        </button>
+        <div class="flex items-center gap-1 shrink-0">
+          <!-- The full record page (identity, specs, dispatch, edit, audit drawers); the table view's only way there. -->
+          <NuxtLink
+            :to="`/dashboard/inventory/${part.id}`"
+            class="p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+            title="Open full asset record"
+            aria-label="Open full asset record"
+            data-testid="inspector-open-record"
+          >
+            <Maximize2 class="w-4 h-4" />
+          </NuxtLink>
+          <button
+            type="button"
+            @click="emit('close')"
+            class="p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
+            title="Close inspector"
+          >
+            <X class="w-4 h-4" />
+          </button>
+        </div>
       </div>
 
       <!-- Compact Navigation Tabs -->

@@ -1666,6 +1666,20 @@ $response | ConvertTo-Json -Depth 4</template></code></pre>
                 <span class="text-muted-foreground">Matched Rules:</span>
                 <span class="font-bold text-primary">{{ testResult.matchedCount }}</span>
               </div>
+              <!-- Which rules matched (not only how many): the point of a pre-flight check. -->
+              <ul v-if="testResult.matchedMappings?.length" class="space-y-1" data-testid="sandbox-matched-rules">
+                <li
+                  v-for="m in testResult.matchedMappings"
+                  :key="m.groupIdentifier"
+                  class="flex items-center justify-between gap-2 p-1.5 rounded bg-background/60 border border-border/40"
+                >
+                  <div class="min-w-0">
+                    <div class="font-semibold text-foreground text-xs truncate">{{ m.displayName || m.groupIdentifier }}</div>
+                    <div class="text-[10px] text-muted-foreground truncate" :title="m.groupIdentifier">{{ m.groupIdentifier }}</div>
+                  </div>
+                  <Badge variant="outline" class="text-[10px] font-mono shrink-0">{{ m.mappedRole }}</Badge>
+                </li>
+              </ul>
               <div>
                 <span class="text-muted-foreground block mb-1">Resolved Effective Roles:</span>
                 <div class="flex flex-wrap gap-1.5 mt-1">
