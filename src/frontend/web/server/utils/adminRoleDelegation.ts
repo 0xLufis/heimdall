@@ -1,25 +1,27 @@
 import { backendBaseUrl } from './backendProxy'
-import { DEFAULT_ADMIN_ROLE_DELEGATION, normalizeAdminRoleDelegation, type AdminRoleDelegation } from '../../app/utils/adminRoleDelegation'
+import { normalizeEffectiveAdminRoleDelegation, type EffectiveAdminRoleDelegation } from '../../app/utils/adminRoleDelegation'
 
 /** A slow backend must not stall a sign-in or an admin action. */
 const DELEGATION_FETCH_TIMEOUT_MS = 2000
 
 /**
- * Reads the Admin Role Delegation setting from the backend as the given caller (session bearer and
- * active organisation, e.g. from `backendAuthHeaders`). Fails closed: without credentials, on a
- * backend error or a refusal (the endpoint requires SystemAdministration) both switches are off.
+ * Reads the effective Admin Role Delegation from the backend as the given caller (session bearer and
+ * active organisation, e.g. from `backendAuthHeaders`): `GET .../admin-role-delegation/effective`,
+ * which every signed-in user may read (the stored-setting GET needs SystemAdministration, so an
+ * engineering administrator used to read "off" whatever was stored). Fails closed: without
+ * credentials, on a backend error or a refusal every switch is off.
  */
-export async function fetchAdminRoleDelegation(headers: Record<string, string>): Promise<AdminRoleDelegation> {
+export async function fetchAdminRoleDelegation(headers: Record<string, string>): Promise<EffectiveAdminRoleDelegation> {
   // Never call anonymously: in Development the backend runs unauthenticated calls as an admin.
-  if (!headers.Authorization) return { ...DEFAULT_ADMIN_ROLE_DELEGATION }
+  if (!headers.Authorization) return normalizeEffectiveAdminRoleDelegation(null)
   try {
-    const response = await fetch(`${backendBaseUrl()}/api/v1/systemsettings/admin-role-delegation`, {
+    const response = await fetch(`${backendBaseUrl()}/api/v1/systemsettings/admin-role-delegation/effective`, {
       headers: { ...headers, Accept: 'application/json' },
       signal: AbortSignal.timeout(DELEGATION_FETCH_TIMEOUT_MS)
     })
-    if (!response.ok) return { ...DEFAULT_ADMIN_ROLE_DELEGATION }
-    return normalizeAdminRoleDelegation(await response.json())
+    if (!response.ok) return normalizeEffectiveAdminRoleDelegation(null)
+    return normalizeEffectiveAdminRoleDelegation(await response.json())
   } catch {
-    return { ...DEFAULT_ADMIN_ROLE_DELEGATION }
+    return normalizeEffectiveAdminRoleDelegation(null)
   }
 }

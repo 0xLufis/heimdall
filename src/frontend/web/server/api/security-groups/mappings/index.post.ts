@@ -1,33 +1,24 @@
 import { defineEventHandler, readBody, createError } from 'h3'
-import { createSecurityGroupMapping } from '../../../utils/securityGroupMappingsStore'
 import { requirePolicy } from '../../../utils/authz'
+import { backendFetch } from '../../../utils/backendFetch'
+import { toMappingWriteDto } from '../../../utils/securityGroupBackend'
 
 export default defineEventHandler(async (event) => {
-  // Mapping a directory group to a role grants that role, so only IT administrators may do it.
+  // Mapping a directory group to a role grants that role, so only IT administrators may do it; the
+  // backend additionally refuses platform-administration roles unless the caller is a platform admin.
   const caller = await requirePolicy(event, 'ItAdministration')
-  const body = await readBody(event)
-
-  if (!body || !body.groupIdentifier || !body.displayName || !body.mappedRole) {
-    throw createError({
-      statusCode: 400,
-      statusMessage: 'groupIdentifier, displayName, and mappedRole are required.'
-    })
+  const dto = toMappingWriteDto(await readBody(event))
+  if (!dto.groupIdentifier || !dto.displayName || !dto.mappedRole) {
+    throw createError({ statusCode: 400, statusMessage: 'groupIdentifier, displayName, and mappedRole are required.' })
   }
-
-  const result = createSecurityGroupMapping({
-    identityProvider: body.identityProvider || 'EntraID',
-    groupIdentifier: body.groupIdentifier,
-    displayName: body.displayName,
-    mappedRole: body.mappedRole,
-    organizationId: body.organizationId || null,
-    isEnabled: body.isEnabled !== false,
-    sourceTicketId: body.sourceTicketId || body.ticketId || null,
-    sourceSystem: body.sourceSystem || 'Heimdall Web UI',
-    // The audit trail names the signed-in administrator; it is never taken from the request body.
-    requestedBy: caller.email || caller.id,
-    approvedBy: caller.email || caller.id,
-    reason: body.reason || 'Configured via Heimdall Security Groups Dashboard'
+  // The audit trail names the signed-in administrator; it is never taken from the request body.
+  return backendFetch(event, 'SecurityGroupMapping', {
+    method: 'POST',
+    body: {
+      ...dto,
+      sourceSystem: dto.sourceSystem ?? 'Heimdall Web UI',
+      requestedBy: caller.email || caller.id,
+      approvedBy: caller.email || caller.id
+    }
   })
-
-  return result.mapping
 })

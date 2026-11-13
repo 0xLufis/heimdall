@@ -2,7 +2,7 @@ import { IT_ADMIN_DELEGABLE_ROLES, isUserAdminRole, ORGANIZATION_ADMIN_ROLES, ro
 
 /**
  * The "Admin Role Delegation" system setting (backend `SystemSettings`, key `AdminRoleDelegation`,
- * `GET/PUT /api/v1/systemsettings/admin-role-delegation`). One definition for the UI flags
+ * `GET/PUT /api/v1/systemsettings/admin-role-delegation`, read by everyone through `.../effective`). One definition for the UI flags
  * (`useAuthSession`), the settings page and the BFF enforcement (`server/utils/adminRoleDelegation.ts`).
  *
  * Both switches are off unless the stored value is exactly `true`: the backend's claims
@@ -16,6 +16,15 @@ export interface AdminRoleDelegation {
   allowEngineeringAdminUserCreation: boolean
 }
 
+/**
+ * `GET /api/v1/systemsettings/admin-role-delegation/effective` (any signed-in user): the two switches
+ * plus whether each applies to the caller's own roles, as the backend's claims transformer sees them.
+ */
+export interface EffectiveAdminRoleDelegation extends AdminRoleDelegation {
+  pseudoItAdminAppliesToCaller: boolean
+  userCreationAppliesToCaller: boolean
+}
+
 export const DEFAULT_ADMIN_ROLE_DELEGATION: Readonly<AdminRoleDelegation> = Object.freeze({
   heimdallAdminIsPseudoItAdmin: false,
   allowEngineeringAdminUserCreation: false
@@ -27,6 +36,16 @@ export function normalizeAdminRoleDelegation(raw: unknown): AdminRoleDelegation 
   return {
     heimdallAdminIsPseudoItAdmin: value.heimdallAdminIsPseudoItAdmin === true,
     allowEngineeringAdminUserCreation: value.allowEngineeringAdminUserCreation === true
+  }
+}
+
+/** The effective read; everything but a literal `true` is off (also the fail-closed value). */
+export function normalizeEffectiveAdminRoleDelegation(raw: unknown): EffectiveAdminRoleDelegation {
+  const value = raw && typeof raw === 'object' ? raw as Record<string, unknown> : {}
+  return {
+    ...normalizeAdminRoleDelegation(value),
+    pseudoItAdminAppliesToCaller: value.pseudoItAdminAppliesToCaller === true,
+    userCreationAppliesToCaller: value.userCreationAppliesToCaller === true
   }
 }
 
