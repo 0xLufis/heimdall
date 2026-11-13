@@ -234,6 +234,22 @@ public class InventoryFilterAndDomainEndpointsTests
     }
 
     [Fact]
+    public async Task TechnicianController_Candidates_OnAnEmptyDirectory_InventNobody()
+    {
+        var dbName = Guid.NewGuid().ToString();
+        using var context = CreateInMemoryDbContext(dbName);
+        var factory = new TestDbContextFactory(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(dbName).Options);
+        var controller = new TechnicianController(new TechnicianRepository(context), factory);
+
+        var result = await controller.GetCandidates(role: null, search: null, CancellationToken.None);
+        var candidates = Assert.IsType<List<TechnicianCandidateDto>>(((OkObjectResult)result.Result!).Value);
+
+        Assert.Empty(candidates);
+        await using var check = factory.CreateDbContext();
+        Assert.Empty(check.AuthUsers);
+    }
+
+    [Fact]
     public async Task TechnicianController_ManagesRulesAbsencesAndCandidates()
     {
         var dbName = Guid.NewGuid().ToString();

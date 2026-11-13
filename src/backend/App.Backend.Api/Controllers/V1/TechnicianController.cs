@@ -155,39 +155,10 @@ public class TechnicianController : ControllerBase
                 Name = u.Name,
                 Email = u.Email,
                 Role = u.Role ?? HeimdallRoles.Technician,
-                Department = "Plant Maintenance",
-                Specialization = "Robotics & Controls",
                 IsOutOfOffice = isOoo,
                 AssignedRulesCount = assignedCount
             };
         }).ToList();
-
-        // If no users in DB (e.g. fresh environment), provision default candidate fleet as Better-Auth users
-        if (candidates.Count == 0)
-        {
-            var defaultTechs = new List<AuthUser>
-            {
-                new() { Id = "tech-01", Name = "Kovács István", Email = "i.kovacs@heimdall.local", Role = HeimdallRoles.Technician },
-                new() { Id = "tech-02", Name = "Nagy Péter", Email = "p.nagy@heimdall.local", Role = HeimdallRoles.Technician },
-                new() { Id = "tech-03", Name = "Szabó Tamás", Email = "t.szabo@heimdall.local", Role = HeimdallRoles.ControlsEngineer },
-                new() { Id = "tech-04", Name = "Varga Zoltán", Email = "z.varga@heimdall.local", Role = HeimdallRoles.Engineer },
-                new() { Id = "tech-05", Name = "Tóth Bence", Email = "b.toth@heimdall.local", Role = HeimdallRoles.LeadEngineer }
-            };
-            db.AuthUsers.AddRange(defaultTechs);
-            await db.SaveChangesAsync(cancellationToken);
-
-            candidates = defaultTechs.Select(u => new TechnicianCandidateDto
-            {
-                Id = u.Id,
-                Name = u.Name,
-                Email = u.Email,
-                Role = u.Role ?? HeimdallRoles.Technician,
-                Department = "Plant Maintenance",
-                Specialization = "Robotics & Controls",
-                IsOutOfOffice = false,
-                AssignedRulesCount = 0
-            }).ToList();
-        }
 
         if (!string.IsNullOrWhiteSpace(role))
         {
@@ -213,12 +184,12 @@ public class TechnicianController : ControllerBase
 
         if (!string.IsNullOrWhiteSpace(search))
         {
-            var s = search.Trim().ToLowerInvariant();
+            var s = search.Trim();
             candidates = candidates.Where(c =>
-                c.Name.ToLower().Contains(s) ||
-                c.Email.ToLower().Contains(s) ||
-                c.Department.ToLower().Contains(s) ||
-                c.Specialization.ToLower().Contains(s)).ToList();
+                c.Name.Contains(s, StringComparison.OrdinalIgnoreCase) ||
+                c.Email.Contains(s, StringComparison.OrdinalIgnoreCase) ||
+                (c.Department?.Contains(s, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                (c.Specialization?.Contains(s, StringComparison.OrdinalIgnoreCase) ?? false)).ToList();
         }
 
         return Ok(candidates);

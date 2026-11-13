@@ -177,7 +177,7 @@ async function queryCandidateTechnicians(_q: string): Promise<TargetItem[]> {
     return cands.map(c => ({
       id: c.id,
       label: c.name,
-      sublabel: `${c.department} • ${c.specialization || ''}`,
+      sublabel: [c.department, c.specialization].filter(Boolean).join(' • ') || c.email,
       badge: c.role.replace('_', ' '),
       isOutOfOffice: c.isOutOfOffice,
       raw: c
