@@ -127,3 +127,43 @@ source of truth and the tenant check repeated on the rows that are returned.
   tenant filter; `ClientPcController.GetClientPcs` and the cached `InventoryController` reads use Redis keys without
   the organization, and the BFF ticket list keeps one in-memory store for all sessions. The fallback catalogues of the
   search read exactly those endpoints; the new endpoint does not.
+
+## Revamp: a launcher like the Linux / macOS runner apps (2026-11-13)
+
+Goal: global search behaves like KRunner, Ulauncher, Alfred, Spotlight or Raycast - one keyboard-first
+launcher that finds *and acts*, instead of a search modal with a tag syntax. Page-scoped filter bars
+(`SearchAndFilterBar`, tag pills) stay as they are; this replaces the global modal
+(`GlobalHeimdallSearchModal.vue`, `HeimdallSearchBar.vue`, `AutoTagSuggestionDropdown.vue`,
+`useHeimdallSearch.ts`) and turns `/dashboard/search` into the "all results" view of a launcher query.
+
+### Behaviour
+- [ ] **Summon anywhere**: Ctrl/Cmd+K and `/` (outside text fields) open a centred launcher over the
+  current page; Esc closes and restores focus; the sidebar search entry opens the same launcher. Full-screen
+  sheet on phones.
+- [ ] **One input, instant results**: local providers answer on every keystroke, remote ones stream in
+  (debounced ~120 ms, stale requests aborted); results grouped by provider with the best hit pre-selected.
+- [ ] **Runners (providers)**: stations, controllers, tickets (incl. `TKT-000042` and QR payloads), people,
+  inventory, pages / navigation, commands (create ticket, open map / telemetry for a station, raise a line stop,
+  toggle theme, sign out ...), recent items, calculator / unit conversion. A registry (`useLauncherProviders`)
+  with `{ id, keyword, match(query, signal), actions }` so pages and Lua UI extensions can add runners.
+- [ ] **Keyword scoping** like Alfred keywords / Raycast commands: `t ` tickets, `s ` stations, `c ` controllers,
+  `i ` inventory, `u ` people, `>` commands, `=` calculator, `?` help; Tab completes a keyword, Backspace on
+  an empty scoped query leaves the scope; the active scope shows as a chip in the input.
+- [ ] **Actions, not just links**: Enter runs the primary action, Ctrl/Cmd+Enter opens in a new tab,
+  Shift+Enter the secondary action, Tab / Ctrl+. opens the result's action panel (open, open map, copy id,
+  create ticket for station, assign to me, show QR ...); Alt+1..9 picks a visible result.
+- [ ] **Ranking**: fuzzy matching (fzf-style subsequence scoring with word-boundary / prefix bonuses), exact id
+  and handle boosts, provider weights, and per-user frecency (recently and often chosen results rise;
+  stored per user, Better-Auth user preferences).
+- [ ] **Empty state**: recent items, the entity of the current page (e.g. "Open telemetry for L01-OP030"),
+  suggested commands; `?` lists keywords and shortcuts.
+- [ ] **Preview pane** on wide screens: station live state, ticket summary, controller health, part stock,
+  rendered from the result without leaving the launcher.
+- [ ] **Accessibility**: combobox + listbox ARIA with `aria-activedescendant`, focus trap, announced result
+  counts, reduced motion; every action reachable without a mouse.
+- [ ] **Backend**: `/api/v1/search` stays the entity source (tenant-scoped, trigram-indexed); add per-kind
+  paging for "show all", and return what the preview and actions need (ids, handles, status) so no extra
+  round trip is required.
+- [ ] **Tests**: unit tests for query parsing, scoping and ranking; component tests for the keyboard model;
+  an e2e spec for summon / scope / act / close.
+
