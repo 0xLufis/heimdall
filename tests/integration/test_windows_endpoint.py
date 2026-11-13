@@ -15,6 +15,8 @@ import urllib.error
 
 WINDOWS_HOST = os.environ.get("WINDOWS_HOST", "127.0.0.1")
 AGENT_HTTP_PORT = int(os.environ.get("AGENT_HTTP_PORT", 5998))
+# Writes to the agent's local API need its key (dev VM default from infra/windows/oem/setup.ps1).
+LOCAL_API_KEY = os.environ.get("HEIMDALL_LOCAL_API_KEY", "heimdall-dev-local-api-key")
 WINRM_PORT = int(os.environ.get("WINRM_PORT", 5985))
 RDP_PORT = int(os.environ.get("RDP_PORT", 3389))
 VNC_PORT = int(os.environ.get("VNC_PORT", 8006))
@@ -40,7 +42,11 @@ def http_post_json(url: str, data: dict, timeout: float = 3.0):
     req = urllib.request.Request(
         url,
         data=payload,
-        headers={"Content-Type": "application/json", "User-Agent": "Heimdall-EndpointTester/1.0"},
+        headers={
+            "Content-Type": "application/json",
+            "User-Agent": "Heimdall-EndpointTester/1.0",
+            "X-Heimdall-Local-Key": LOCAL_API_KEY,
+        },
         method="POST"
     )
     with urllib.request.urlopen(req, timeout=timeout) as resp:

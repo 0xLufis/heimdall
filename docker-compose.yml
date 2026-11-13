@@ -227,7 +227,7 @@ services:
       - "8006:8006"       # Web VNC viewer
       - "3389:3389/tcp"   # RDP
       - "5985:5985"       # WinRM HTTP
-      - "5998:5998"       # Agent Configurator API
+      - "127.0.0.1:5998:5998"  # Agent local API: loopback only on the host; writes need HEIMDALL_LOCAL_API_KEY
       - "48898:48898"     # Beckhoff TwinCAT ADS Simulation Server
       - "4840:4840"       # Minimal OPC UA Server / Gateway
       - "2222:22"         # OpenSSH

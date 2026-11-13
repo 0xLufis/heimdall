@@ -1,8 +1,14 @@
+import os
+
 import winrm
+
+# Key for the agent's state-changing local API routes (same default as infra/windows/oem/setup.ps1).
+LOCAL_API_KEY = os.environ.get("HEIMDALL_LOCAL_API_KEY", "heimdall-dev-local-api-key")
 
 s = winrm.Session('http://127.0.0.1:5985/wsman', auth=('Docker', 'Password123!'), transport='ntlm')
 
 ps_script = r"""
+$env:HEIMDALL_LOCAL_API_KEY = '__LOCAL_API_KEY__'
 $hostsPath = 'C:\Windows\System32\drivers\etc\hosts'
 if (-not (Select-String -Path $hostsPath -Pattern 'backend' -SimpleMatch)) {
     Add-Content -Path $hostsPath -Value "`r`n172.18.0.1 backend"
@@ -39,7 +45,7 @@ Start-Sleep -Seconds 3
 Get-Process -Name 'heimdall-agent' -ErrorAction SilentlyContinue | Select-Object Id, ProcessName, WorkingSet64
 """
 
-r = s.run_ps(ps_script)
+r = s.run_ps(ps_script.replace("__LOCAL_API_KEY__", LOCAL_API_KEY.replace("'", "''")))
 print("Exit code:", r.status_code)
 print("Stdout:", r.std_out.decode())
 if r.std_err:

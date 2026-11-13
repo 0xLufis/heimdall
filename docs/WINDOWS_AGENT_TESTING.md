@@ -69,7 +69,7 @@ infra/windows/
 | `8006` | Web VNC Viewer | Interactive browser-based display of the Windows desktop | N/A |
 | `3389` | RDP | Windows Remote Desktop Protocol | `Docker` / `Password123!` |
 | `5985` | WinRM HTTP | Windows Remote Management for headless CLI automation | `Docker` / `Password123!` |
-| `5998` | Configurator API | Heimdall Agent HTTP REST API (`/api/config`) | N/A (Dev network) |
+| `5998` | Agent local API | Heimdall Agent HTTP API (dashboard, `/api/status`, `/api/config`); published on the host's loopback only | Writes: header `X-Heimdall-Local-Key` (see below) |
 | `2222` | OpenSSH | In-guest Secure Shell access | `Docker` / `Password123!` |
 
 ---
@@ -119,8 +119,23 @@ python3 tests/integration/test_windows_endpoint.py
 ### C. Direct Agent HTTP Configurator Query
 Once the agent daemon is active in the Windows container, hit its embedded HTTP API:
 ```bash
-curl -s http://localhost:5998/api/config | jq .
+curl -s http://localhost:5998/api/config | jq .   # secrets (ExtensionApiKey, ...) come back as "***"
+curl -s -X POST http://localhost:5998/api/config \
+  -H 'Content-Type: application/json' \
+  -H "X-Heimdall-Local-Key: ${HEIMDALL_LOCAL_API_KEY:-heimdall-dev-local-api-key}" \
+  -d '{"backendUrl":"http://backend:5001"}'
 ```
+
+The agent binds `http://127.0.0.1:5998` unless `AGENT_URLS` is set. Inside the VM the watcher
+(`setup.ps1`) and `tools/launch_agent_win.py` set `AGENT_URLS=http://0.0.0.0:5998` so the port can be
+published, and Compose publishes it on the host's loopback only. State-changing routes
+(`POST /api/config`, `POST /api/trigger-report`, `POST /api/ads/toggle`, `GET /api/diagnostics/dump`)
+require the local API key in `X-Heimdall-Local-Key`. The VM uses `HEIMDALL_LOCAL_API_KEY`, set
+machine-wide by `setup.ps1` (default `heimdall-dev-local-api-key`, or the value of
+`HEIMDALL_LOCAL_API_KEY` at setup time); `launch_agent_win.py` and `tests/integration/test_windows_endpoint.py`
+read the same variable on the host with the same default. The tray icon sends it too (or, without
+the variable, reads `%ProgramData%\Heimdall\state\local-api.key`, which only elevated administrators can read).
+A real installation leaves the variable unset: the agent then generates `local-api.key` in its state directory.
 
 ---
 

@@ -9,6 +9,18 @@ Add-Type -AssemblyName System.Drawing
 
 $agentUrl = "http://localhost:5998"
 
+# Key for the agent's state-changing routes (trigger report, ADS toggle): HEIMDALL_LOCAL_API_KEY, else
+# the key file the agent generates in its state directory (readable by elevated administrators only).
+function Get-LocalApiHeaders {
+    $key = $env:HEIMDALL_LOCAL_API_KEY
+    if (-not $key) {
+        $stateDir = if ($env:HEIMDALL_STATE_DIR) { $env:HEIMDALL_STATE_DIR } else { Join-Path $env:ProgramData "Heimdall\state" }
+        try { $key = (Get-Content -LiteralPath (Join-Path $stateDir "local-api.key") -Raw -ErrorAction Stop).Trim() } catch { $key = $null }
+    }
+    if ($key) { return @{ "X-Heimdall-Local-Key" = $key } }
+    return @{}
+}
+
 # 1. Create Notification Tray Icon
 $notifyIcon = New-Object System.Windows.Forms.NotifyIcon
 $notifyIcon.Text = "Heimdall Industrial Edge Agent`nADS: 48898 RUN | OPC: Connected"
@@ -41,7 +53,7 @@ $contextMenu.Items.Add("-") | Out-Null
 $itemTrigger = $contextMenu.Items.Add("🚀 Trigger Immediate Telemetry Report")
 $itemTrigger.add_Click({
     try {
-        $res = Invoke-RestMethod -Uri "$agentUrl/api/trigger-report" -Method Post -TimeoutSec 3
+        $res = Invoke-RestMethod -Uri "$agentUrl/api/trigger-report" -Method Post -Headers (Get-LocalApiHeaders) -TimeoutSec 3
         $notifyIcon.ShowBalloonTip(3000, "Heimdall Telemetry", "Immediate report requested; the agent sends it to the backend over MQTT.", [System.Windows.Forms.ToolTipIcon]::Info)
     } catch {
         $notifyIcon.ShowBalloonTip(3000, "Heimdall Telemetry", "Notice: Backend unreachable or agent offline: $_", [System.Windows.Forms.ToolTipIcon]::Warning)
@@ -52,7 +64,7 @@ $itemTrigger.add_Click({
 $itemAds = $contextMenu.Items.Add("⚡ Toggle TwinCAT ADS State (RUN / STOP)")
 $itemAds.add_Click({
     try {
-        $res = Invoke-RestMethod -Uri "$agentUrl/api/ads/toggle" -Method Post -TimeoutSec 3
+        $res = Invoke-RestMethod -Uri "$agentUrl/api/ads/toggle" -Method Post -Headers (Get-LocalApiHeaders) -TimeoutSec 3
         $stateName = if ($res.state -eq 5) { "RUN" } else { "STOP" }
         $notifyIcon.ShowBalloonTip(3000, "TwinCAT ADS Runtime", "Simulated ADS state changed to $stateName", [System.Windows.Forms.ToolTipIcon]::Info)
     } catch {

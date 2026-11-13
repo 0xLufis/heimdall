@@ -77,14 +77,17 @@ $$T_{\text{cycle}} = 10\,\text{s} + \text{Uniform}(-1\,\text{s}, +1\,\text{s})$$
 A report is sent only when a trigger fires (section 11); the heartbeat trigger fires at least every 60 seconds. On-demand requests (`POST /api/trigger-report`, tray icon) are picked up at the next cycle.
 
 ### 1.3 Local Diagnostic Web API
-The daemon hosts an HTTP listener on port 5998. It binds to `AGENT_URLS`, which defaults to `http://0.0.0.0:5998` (all interfaces); the packaged Linux service sets `http://127.0.0.1:5998`. These endpoints have no authentication:
-* `GET /`: Agent web dashboard (section 12).
-* `GET /api/status`: Host, ADS / OPC UA simulation, trigger engine, MQTT, spool and lifecycle state.
-* `GET /api/diagnostics/dump`: Diagnostic snapshot of the same state.
-* `POST /api/trigger-report`: Requests an immediate report.
-* `POST /api/ads/toggle`: Switches the simulated ADS runtime between RUN and STOP (dev features).
-* `GET /api/config`: Returns the active configuration as stored, not anonymized (it includes `ExtensionApiKey`).
-* `POST /api/config`: Changes `BackendUrl` only (validated before it is applied).
+The daemon hosts an HTTP listener on port 5998 (`LocalApi/LocalApiEndpoints.cs`). It binds to `AGENT_URLS`, which defaults to `http://127.0.0.1:5998` (loopback only); containers and the Windows test VM set `http://0.0.0.0:5998` explicitly, and the agent logs a warning at start-up when it listens on a non-loopback address.
+
+Routes that change state or dump diagnostics require the **local API key** in the `X-Heimdall-Local-Key` header (401 otherwise; a custom header also stops cross-site browser requests). The key is `HEIMDALL_LOCAL_API_KEY` when set; otherwise the agent generates 256 random bits on first start and keeps them in `<state dir>/local-api.key`, readable only by the service account (mode 0600 on Linux; SYSTEM, Administrators and the service account on Windows, inheritance removed). The dashboard asks for the key and keeps it in `sessionStorage`; the tray icon reads the variable or the file.
+
+* `GET /`: Agent web dashboard (section 12). Open.
+* `GET /api/status`: Host, ADS / OPC UA simulation, trigger engine, MQTT, spool and lifecycle state. Open.
+* `GET /api/config`: The active configuration with secrets redacted (`ExtensionApiKey` and any property whose name contains `apikey`, `secret`, `password`, `passphrase`, `token`, `privatekey` or `credential` reads `"***"`; empty ones stay empty). Open.
+* `GET /api/diagnostics/dump`: Diagnostic snapshot including the redacted configuration (debug features). Key.
+* `POST /api/trigger-report`: Requests an immediate report. Key.
+* `POST /api/ads/toggle`: Switches the simulated ADS runtime between RUN and STOP (dev features). Key.
+* `POST /api/config`: Changes `BackendUrl` only (validated before it is applied). Key.
 
 The extension API (`/api/v1/...`, section 8.4) requires `X-Extension-Key` (or a Bearer token) once `ExtensionApiKey` or `HEIMDALL_EXTENSION_KEY` is set; without a key, and for `GET /api/v1/agent/status`, it is open. There is no `/api/health` endpoint.
 
@@ -477,11 +480,12 @@ To eliminate redundant bandwidth usage across industrial OT networks, telemetry 
     * *Open Agent Web Dashboard* (launches `http://localhost:5998`)
     * *Trigger Immediate Telemetry Report* (dispatches instant telemetry with balloon confirmation)
     * *Toggle TwinCAT ADS State* (RUN / STOP)
+    * Both send the local API key (`HEIMDALL_LOCAL_API_KEY`, else `%ProgramData%\Heimdall\state\local-api.key`; section 1.3).
     * *View Agent Status Summary*
     * *Restart Agent Service*
 * **Modernized Web Dashboard (`http://localhost:5998`)**:
   * Industrial dark-theme interface matching Heimdall design language.
   * Live status cards: Host Environment, TwinCAT ADS Simulation, Minimal OPC UA Client, and Trigger Engine.
-  * Diagnostic and control APIs: `GET /api/status`, `POST /api/trigger-report`, `POST /api/ads/toggle`, and `GET/POST /api/config`.
+  * Diagnostic and control APIs: `GET /api/status`, `POST /api/trigger-report`, `POST /api/ads/toggle`, and `GET/POST /api/config`; the control and write calls send the local API key typed into the Connection Settings card (section 1.3).
 
 

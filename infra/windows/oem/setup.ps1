@@ -44,6 +44,13 @@ New-Item -ItemType Directory -Force -Path $DataDir | Out-Null
 New-Item -ItemType Directory -Force -Path $AppDir | Out-Null
 New-Item -ItemType Directory -Force -Path $TrayDir | Out-Null
 
+# Local API key of this dev VM's agent (state-changing routes on :5998 require it). A machine-wide
+# variable so the agent (SYSTEM) and the tray icon (interactive user) both see it; host tooling uses
+# the same default. Dev VM only: a real installation lets the agent generate local-api.key.
+$LocalApiKey = if ($env:HEIMDALL_LOCAL_API_KEY) { $env:HEIMDALL_LOCAL_API_KEY } else { "heimdall-dev-local-api-key" }
+[Environment]::SetEnvironmentVariable("HEIMDALL_LOCAL_API_KEY", $LocalApiKey, "Machine")
+$env:HEIMDALL_LOCAL_API_KEY = $LocalApiKey
+
 # 3. Seed Realistic Industrial OT Metadata (Beckhoff TwinCAT 3 & EtherCAT)
 Write-Output "[Heimdall] Seeding industrial OT registry hierarchy..."
 try {
@@ -149,6 +156,7 @@ while (`$true) {
         Write-Host '[Watcher] Binary detected. Syncing and launching...'
         Copy-Item -Path "`$SourcePath\*" -Destination `$TargetPath -Recurse -Force -ErrorAction SilentlyContinue
         
+        # Published to the Docker host (loopback-only there), so bind all interfaces explicitly.
         `$env:AGENT_URLS = 'http://0.0.0.0:5998'
         `$env:Backend__Url = 'http://backend:5001'
         `$env:MQTT_BROKER_HOST = 'backend'
