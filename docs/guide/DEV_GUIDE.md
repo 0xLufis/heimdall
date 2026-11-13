@@ -32,8 +32,8 @@ heimdall/
 ├── tools/                   # dev_manager.py, devproc.py (service process sessions), logpipe.py (rotating
 │                            # .logs/), tui.py, generate_sequence_diagrams.py, test_staging.py, ...
 ├── tests/
-│   ├── backend/             # xUnit backend and agent tests (~665 tests)
-│   ├── frontend/unit/       # Vitest unit test suites (~1100 tests)
+│   ├── backend/             # xUnit backend and agent tests (~1,050 tests)
+│   ├── frontend/unit/       # Vitest unit test suites (~1,450 tests)
 │   ├── integration/         # Live Windows endpoint integration test
 │   ├── e2e/                 # Playwright browser end-to-end tests
 │   └── test_*.py            # Dev tooling tests (devproc, logpipe, TUI actions)

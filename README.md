@@ -457,13 +457,13 @@ See the [demo walkthrough](seed_data/demo/README.md) for personas, demo logins, 
 # 0. Run Unified Verification Suite (seed validation, backend, frontend)
 just test
 
-# 1. Run .NET backend and agent unit & integration tests (xUnit, ~665 tests)
+# 1. Run .NET backend and agent unit & integration tests (xUnit, ~1,050 tests)
 dotnet test Heimdall.sln
 
-# 2. Run Nuxt frontend unit test suites (Vitest, ~1100 tests)
+# 2. Run Nuxt frontend unit test suites (Vitest, ~1,450 tests; use --maxWorkers=2)
 cd src/frontend/web && bun run test
 
-# 3. Run Python fleet simulator & mock CMI runner tests (48 tests)
+# 3. Run Python fleet simulator & mock CMI runner tests (58 tests)
 ./venv/bin/python3 -m unittest discover -s simulators/fleet -p "test_*.py"
 
 # 4. Run dev tooling tests (process supervision, log pipe)
