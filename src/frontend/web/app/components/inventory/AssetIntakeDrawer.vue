@@ -56,6 +56,8 @@ const singleForm = ref({
 })
 
 const isSingleSubmitting = ref(false)
+/** The selected template numbers its instances: an empty identifier gets its next number on save. */
+const numberedTemplate = computed(() => !!props.templates?.find(t => t.id === singleForm.value.templateId)?.identifierPattern)
 
 const handleTemplateSelect = (tmplId: string) => {
   singleForm.value.templateId = tmplId
@@ -65,9 +67,9 @@ const handleTemplateSelect = (tmplId: string) => {
     if (found.name) singleForm.value.name = found.name
     if (found.topLevelCategory) singleForm.value.category = found.topLevelCategory
     if (found.fixedFields?.manufacturer) singleForm.value.manufacturerName = String(found.fixedFields.manufacturer)
-    if (found.identifierPattern) {
-      singleForm.value.customIdentifier = found.identifierPattern.replace('{number}', String(Math.floor(1000 + Math.random() * 9000)))
-    }
+    // A numbered template's identifier is reserved in the backend on save (next-identifier), not guessed here.
+    if (found.identifierPattern) singleForm.value.customIdentifier = ''
+
   }
 }
 
@@ -76,7 +78,9 @@ const submitSinglePart = () => {
   try {
     const payload = {
       id: `prt-${Date.now()}`,
-      customIdentifier: singleForm.value.customIdentifier || `PRT-${Math.floor(1000 + Math.random() * 9000)}`,
+      customIdentifier: singleForm.value.customIdentifier
+        || (numberedTemplate.value ? undefined : `PRT-${Math.floor(1000 + Math.random() * 9000)}`),
+      templateId: singleForm.value.templateId || undefined,
       name: singleForm.value.name || 'New Industrial Component',
       displayName: singleForm.value.name || 'New Industrial Component',
       category: singleForm.value.category,
@@ -95,7 +99,7 @@ const submitSinglePart = () => {
     }
 
     emit('partLogged', payload)
-    toast.success(`Registered asset: ${payload.displayName} (${payload.customIdentifier})`)
+    toast.success(`Registered asset: ${payload.displayName} (${payload.customIdentifier || 'next template number'})`)
     // Reset form
     singleForm.value.name = ''
     singleForm.value.customIdentifier = ''

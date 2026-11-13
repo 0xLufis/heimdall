@@ -156,7 +156,8 @@ OPC UA `HEL`/`ACK` listener (port 4840); neither is a driver target. To exercise
 
 `GET /api/status` lists each driver under `plcDrivers` (state, last read and publish, read / error /
 reconnect counts, last error); the dashboard shows them in the *PLC Drivers* card, and the system report
-carries them to the backend (`client_pcs.system_metadata.PlcDrivers`).
+carries them to the backend (`client_pcs.system_metadata.PlcDrivers`), where the web app's Client PCs page
+shows them in the selected controller's *PLC Drivers* panel.
 
 ---
 

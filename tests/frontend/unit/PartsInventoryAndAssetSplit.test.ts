@@ -86,23 +86,25 @@ describe('Parts Inventory and Asset Split (docs/TODO/inventory.TODO.md)', () => 
   // 2. Logging Parts: Single Intake & Bulk Logging (Visual / JSON)
   // -------------------------------------------------------------------------
   describe('Log Part and Bulk Intake Features', () => {
-    it('logs single part with automatic sequential identifier generation from template', () => {
+    it('logs a part from a template with the identifier the caller reserved; the template counter is never touched here', () => {
       const actor = { id: 'usr-eng-1', name: 'Gábor Varga' }
       const template = seedTemplate('tmpl-ipc-controller')
       const counter = template.sequentialCounter
       const newPart = partsInventoryStore.logPart({
         templateId: 'tmpl-ipc-controller',
+        // Reserved atomically in the backend (POST .../asset-templates/{id}/next-identifier).
+        customIdentifier: 'IPC-0042',
         name: 'Beckhoff CX5140 Station C',
         condition: 'new',
         operationalState: 'working',
         location: 'Warehouse Central / Shelf C1',
         trackingType: 'serialized'
       }, actor, template)
-      // The counter advances on the template the caller passed (and persists to the backend catalogue).
-      expect(template.sequentialCounter).toBe(counter + 1)
+      // No local counting: two BFF instances (or two requests) would hand out the same number.
+      expect(template.sequentialCounter).toBe(counter)
 
       expect(newPart.id).toBeDefined()
-      expect(newPart.customIdentifier).toMatch(/^IPC-\d{4}$/)
+      expect(newPart.customIdentifier).toBe('IPC-0042')
       expect(newPart.quantity).toBe(1) // Fixed to 1 for serialized
       expect(newPart.manufacturer.name).toBe('Beckhoff Automation')
 
@@ -313,94 +315,7 @@ describe('Parts Inventory and Asset Split (docs/TODO/inventory.TODO.md)', () => 
     })
   })
 
-  // -------------------------------------------------------------------------
-  // 5. Machine Document Import: ChatGPT / AI JSON & Split Controller IPC
-  // -------------------------------------------------------------------------
-  describe('Machine Document Import (ChatGPT / AI BOM)', () => {
-    it('parses ChatGPT markdown-fenced JSON responses into machine assets', () => {
-      const chatgptOutput = `
-Here is the extracted BOM from the machine technical manual:
-\`\`\`json
-[
-  {
-    "name": "Siemens SIMATIC S7-1516F Safety PLC",
-    "category": "Hardware",
-    "manufacturer": "Siemens",
-    "modelNumber": "6ES7516-3FN02-0AB0",
-    "serialNumber": "SN-SIE-PLC-901",
-    "quantity": 1,
-    "location": "Cabinet 1",
-    "estimatedPriceEur": 3800
-  },
-  {
-    "name": "Cognex In-Sight 7000 Camera",
-    "category": "Hardware",
-    "manufacturer": "Cognex",
-    "quantity": 1,
-    "estimatedPriceEur": 2900
-  }
-]
-\`\`\`
-Hope this helps! Let me know if you need further details.
-      `
-
-      const parsed = partsInventoryStore.parseDocumentContent(chatgptOutput)
-      expect(parsed.length).toBe(2)
-      expect(parsed[0].name).toBe('Siemens SIMATIC S7-1516F Safety PLC')
-      expect(parsed[0].manufacturer).toBe('Siemens')
-      expect(parsed[0].serialNumber).toBe('SN-SIE-PLC-901')
-    })
-
-    it('handles modular split assets (e.g. IPC controller splitting into child hardware & software)', () => {
-      const rawPayload = {
-        machineId: 'mach-op10-cnc',
-        machineName: 'Line 1 - OP10 CNC Cell',
-        source: 'chatgpt' as const,
-        rawContent: `\`\`\`json
-[
-  {
-    "name": "Beckhoff C6030 Industrial PC Controller",
-    "category": "Hardware",
-    "manufacturer": "Beckhoff Automation",
-    "serialNumber": "SN-IPC-6030-881",
-    "quantity": 1,
-    "estimatedPriceEur": 2650,
-    "childComponents": [
-      {
-        "name": "TwinCAT 3 NC PTP PLC Runtime",
-        "category": "Software",
-        "manufacturer": "Beckhoff Automation",
-        "estimatedPriceEur": 1100
-      },
-      {
-        "name": "240GB Industrial SSD",
-        "category": "Hardware",
-        "manufacturer": "Innodisk",
-        "estimatedPriceEur": 180
-      }
-    ]
-  }
-]
-\`\`\``
-      }
-
-      const result = partsInventoryStore.importMachineDocument(rawPayload, { id: 'u1', name: 'Engineer' })
-
-      expect(result.success).toBe(true)
-      expect(result.importedAssetCount).toBe(3) // 1 parent IPC + 2 modular split children
-      expect(result.splitAssetCount).toBe(2)
-
-      // Verify created assets are linked to machine
-      const created = result.createdAssets
-      expect(created[0].name).toBe('Beckhoff C6030 Industrial PC Controller')
-      expect(created[0].isMachineLinked).toBe(true)
-      expect(created[0].linkedMachineId).toBe('mach-op10-cnc')
-
-      // Child assets inherit hierarchy
-      expect(created[1].name).toContain('TwinCAT 3 NC PTP PLC Runtime')
-      expect(created[1].tags).toContain('SplitAsset')
-    })
-  })
+  // 5. Machine document import: backend machine-import, see MachineDocumentImportBackend.test.ts.
 
   // -------------------------------------------------------------------------
   // 6. Machine Spare Parts & Policy System (Fractional Ratios & Upper Bounds)

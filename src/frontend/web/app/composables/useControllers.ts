@@ -53,6 +53,10 @@ export const useControllers = (options: UseControllersOptions = {}) => {
         machines: c.machines || c.controlledMachines || [],
         responsibleTeams: c.responsibleTeams || [],
         inventoryItems: c.inventoryItems || c.InventoryItems || [],
+        // The agent's last report and disk info: the telemetry card's PLC drivers, reported system
+        // info, remote-desktop endpoint and disk rows read them (they were dropped here before).
+        systemMetadata: c.systemMetadata && typeof c.systemMetadata === 'object' ? c.systemMetadata : undefined,
+        freeDiskSpace: c.freeDiskSpace || undefined,
         adOuPath: c.adOuPath || c.AdOuPath || c.systemMetadata?.AdOuPath || '',
         agentLifecycle: lifecycleFromSystemMetadata(c.systemMetadata),
         agentLifecycleTimeline: lifecycleTimelineFromSystemMetadata(c.systemMetadata),

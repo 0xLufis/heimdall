@@ -17,9 +17,11 @@ export interface MachineRaisedTicketRequest {
   targetComponentDeviceTag?: string
 }
 
-/** The backend's `MachineRaisedTicketResponseDto` (it carries no ticket number; read the ticket for that). */
+/** The backend's `MachineRaisedTicketResponseDto`. */
 export interface MachineRaisedTicketResponse {
   ticketId: string
+  /** `TKT-000042`, allocated when the backend saved the ticket; null only from a backend that predates it. */
+  ticketNumber: string | null
   ticketTitle: string
   status: string
   assignedTo?: string | null
@@ -57,6 +59,7 @@ export async function raiseMachineTicket(request: MachineRaisedTicketRequest): P
   if (!ticketId) throw createError({ statusCode: 502, statusMessage: 'The Heimdall backend did not return the raised ticket.' })
   return {
     ticketId: String(ticketId),
+    ticketNumber: (res.ticketNumber ?? res.TicketNumber) ? String(res.ticketNumber ?? res.TicketNumber) : null,
     ticketTitle: String(res.ticketTitle ?? res.TicketTitle ?? ''),
     status: String(res.status ?? res.Status ?? 'Open'),
     assignedTo: res.assignedTo ?? res.AssignedTo ?? null,

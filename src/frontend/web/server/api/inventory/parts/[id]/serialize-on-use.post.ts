@@ -1,11 +1,15 @@
 import { defineEventHandler, getRouterParam, readBody, createError } from 'h3'
 import { requirePolicy } from '../../../../utils/authz'
 import { backendFetch } from '../../../../utils/backendFetch'
-import { isBackendId, movementCostCenter, toInventoryPart, toPartAuditRecord, type BackendMovementResult } from '../../../../utils/inventoryBackend'
+import { isBackendId, movementCostCenter, toBackendUpdatePayload, toInventoryPart, toPartAuditRecord, type BackendInventoryItem, type BackendMovementResult } from '../../../../utils/inventoryBackend'
+import { intakeIdentifier } from '../../../../utils/inventoryIntake'
 
 /**
  * Splits one unit off a bulk part into a new serialized part (`POST /api/v1/inventory/{id}/serialize`,
  * `{ serialNumber, machineId? }`), booked in the usage ledger. 409 when the stock is empty.
+ * The new unit is named `customIdentifier`, or with `templateId` the template's next instance
+ * identifier, reserved atomically in the backend (`POST .../asset-templates/{id}/next-identifier`)
+ * once the split succeeded.
  */
 export default defineEventHandler(async (event) => {
   await requirePolicy(event, 'ComponentManagement')
@@ -30,10 +34,18 @@ export default defineEventHandler(async (event) => {
     }
   })
   const part = toInventoryPart(result.item)
+  let serializedItem: BackendInventoryItem | null = result.serializedItem ?? null
+  const identifier = serializedItem ? await intakeIdentifier(event, { customIdentifier: body?.customIdentifier, templateId: body?.templateId }) : undefined
+  if (serializedItem && identifier) {
+    serializedItem = await backendFetch<BackendInventoryItem>(event, `inventory/${encodeURIComponent(serializedItem.id)}`, {
+      method: 'PUT',
+      body: toBackendUpdatePayload({ customIdentifier: identifier }, false)
+    })
+  }
   return {
     success: true,
     part,
-    serializedPart: result.serializedItem ? toInventoryPart(result.serializedItem) : null,
+    serializedPart: serializedItem ? toInventoryPart(serializedItem) : null,
     record: toPartAuditRecord(result.record, part)
   }
 })

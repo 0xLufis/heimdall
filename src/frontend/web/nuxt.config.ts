@@ -26,6 +26,32 @@ export default defineNuxtConfig({
         polyfill: false
       }
     },
+    // Pre-bundle every dependency a page reaches only lazily (a route chunk or dynamic import): Vite
+    // otherwise discovers it on the first visit of that page, re-optimizes, and force-reloads the
+    // browser, which drops a navigation in flight (a sidebar click lost; seen in the e2e suites on a
+    // cold dev server). The list is what dev servers reported as "new dependencies optimized".
+    optimizeDeps: {
+      include: [
+        '@microsoft/signalr',
+        '@novnc/novnc',
+        'better-auth/client/plugins',
+        'better-auth/plugins/admin/access',
+        'better-auth/vue',
+        'class-variance-authority',
+        'clsx',
+        'dxf-parser',
+        'idb',
+        'jsqr',
+        'lucide-vue-next',
+        'qrcode',
+        'reka-ui',
+        'tailwind-merge',
+        'three',
+        'three/examples/jsm/controls/OrbitControls.js',
+        'three/examples/jsm/loaders/GLTFLoader.js',
+        'vue-sonner'
+      ]
+    },
     server: {
       allowedHosts: true,
       hmr: {

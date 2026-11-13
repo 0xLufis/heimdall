@@ -18,9 +18,13 @@ test.describe('Better-Auth & Entra ID / Active Directory Security Group Org Gove
 
     // 1. Click Sally Vance preset
     const sallyPreset = page.getByRole('button', { name: /Sally Vance/i })
+    const groupsInput = page.getByPlaceholder(/Paste Group Object IDs/i)
     await expect(sallyPreset).toBeVisible({ timeout: 5000 })
-    await sallyPreset.click()
-    await page.waitForTimeout(400)
+    // A click before hydration is lost: click until the preset's group is the only input line.
+    await expect(async () => {
+      await sallyPreset.click()
+      await expect(groupsInput).toHaveValue('CN=OT-Controls-Engineers,OU=Groups,DC=factory,DC=corp', { timeout: 1500 })
+    }).toPass({ timeout: 20000 })
 
     // Click "Evaluate Claims & Org Provisioning" button
     const evalButton = page.getByRole('button', { name: /Evaluate Claims & Org Provisioning/i })
@@ -29,7 +33,8 @@ test.describe('Better-Auth & Entra ID / Active Directory Security Group Org Gove
 
     // Assert evaluation results for Sally Vance
     await expect(page.getByText('Line 06 – Battery Module Line').first()).toBeVisible({ timeout: 5000 })
-    await expect(page.getByText('On-Prem Controls Engineers').first()).toBeVisible()
+    const matchedRules = page.getByTestId('sandbox-matched-rules')
+    await expect(matchedRules.getByText('On-Prem Controls Engineers')).toBeVisible()
     await expect(page.getByText('line-06-battery-module-line').first()).toBeVisible()
 
     // Capture Sally Vance evaluation sandbox screenshot
@@ -38,7 +43,7 @@ test.describe('Better-Auth & Entra ID / Active Directory Security Group Org Gove
     // 2. Click Root Admin preset
     const rootPreset = page.getByRole('button', { name: /Root Admin/i })
     await rootPreset.click()
-    await page.waitForTimeout(400)
+    await expect(groupsInput).toHaveValue('9a2f1c8e-3d4b-4f5a-8b1c-7e6d5a4f3b2c')
 
     // Click Evaluate again
     await evalButton.click()
@@ -46,7 +51,7 @@ test.describe('Better-Auth & Entra ID / Active Directory Security Group Org Gove
 
     // Assert evaluation results for Root Admin
     await expect(page.getByText(/Platform Operations|OT Plant Administrators/i).first()).toBeVisible({ timeout: 5000 })
-    await expect(page.getByText('OT Plant Administrators').first()).toBeVisible()
+    await expect(matchedRules.getByText('OT Plant Administrators')).toBeVisible()
     await expect(page.getByText(/platform-operations|owner/i).first()).toBeVisible()
 
     // Capture Root Admin evaluation sandbox screenshot

@@ -37,9 +37,11 @@ import AssetIntakeDrawer from '~/components/inventory/AssetIntakeDrawer.vue'
 import AssetTemplatesManager from '~/components/inventory/AssetTemplatesManager.vue'
 import PartProvisioningStation from '~/components/inventory/PartProvisioningStation.vue'
 import SparePartsPolicyManager from '~/components/inventory/SparePartsPolicyManager.vue'
+import MachineDocumentImportModal from '~/components/inventory/MachineDocumentImportModal.vue'
+import { toast } from 'vue-sonner'
 import { usePartsInventory } from '~/composables/usePartsInventory'
 import { useInventoryLive } from '~/composables/useInventoryLive'
-import type { InventoryPart } from '~/types/inventory'
+import type { InventoryPart, MachineDocumentImportResult } from '~/types/inventory'
 
 definePageMeta({
   layout: 'shadcn-dashboard'
@@ -158,10 +160,19 @@ const handleExecuteEditPart = async (updatedPart: any) => {
 }
 
 const handleSinglePartLogged = async (newPart: any) => {
-  await logPart(newPart)
+  const created = await logPart(newPart)
   showIntakeDrawer.value = false
   await fetchParts()
-  selectedPart.value = newPart
+  // The saved part (backend id, reserved identifier), not the drawer's draft.
+  selectedPart.value = (created && parts.value.find(p => p.id === created.id)) || created || null
+}
+
+// Machine document import (ChatGPT / BOM -> backend machine-import, previewed by a dry run first).
+const showMachineImport = ref(false)
+const handleMachineImported = async (result: MachineDocumentImportResult) => {
+  const machine = result.machines?.[0]
+  toast.success(`Imported into ${machine?.name || 'the machine'}: ${result.partsCreated} new, ${result.partsUpdated} updated, ${result.partsUnchanged} unchanged parts.`)
+  await fetchParts()
 }
 
 const handleBatchPartsLogged = async (batchParts: any[]) => {
@@ -301,6 +312,18 @@ onInventoryUpdate(() => {
         >
           <SlidersHorizontal class="w-3.5 h-3.5 text-primary" />
           <span class="hidden sm:inline">Quick Drawer</span>
+        </Button>
+
+        <Button
+          size="sm"
+          variant="outline"
+          @click="showMachineImport = true"
+          class="h-8 text-xs gap-1.5 cursor-pointer border-border"
+          title="Import a machine's parts from a ChatGPT / BOM document (preview first)"
+          data-testid="open-machine-import"
+        >
+          <Bot class="w-3.5 h-3.5 text-emerald-500" />
+          <span class="hidden sm:inline">Machine Import</span>
         </Button>
       </div>
     </div>
@@ -588,6 +611,12 @@ onInventoryUpdate(() => {
       @close="showIntakeDrawer = false"
       @part-logged="handleSinglePartLogged"
       @bulk-logged="handleBatchPartsLogged"
+    />
+
+    <MachineDocumentImportModal
+      :open="showMachineImport"
+      @update:open="showMachineImport = $event"
+      @imported="handleMachineImported"
     />
   </div>
 </template>

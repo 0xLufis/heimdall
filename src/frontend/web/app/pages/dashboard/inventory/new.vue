@@ -113,7 +113,8 @@ const isSingleSubmitting = ref(false)
 // Instant Validation Feedback
 const singleErrors = computed(() => {
   const errors: Record<string, string> = {}
-  if (!singleForm.value.sku.trim()) {
+  // From a numbered template the identifier may stay empty: the backend reserves the next one on save.
+  if (!singleForm.value.sku.trim() && !templateNumbersIdentifier.value) {
     errors.sku = 'Part Number / SKU is required.'
   }
   if (!singleForm.value.name.trim()) {
@@ -168,6 +169,11 @@ const selectedTemplate = computed(() => {
   if (!selectedTemplateId.value) return null
   return templates.value.find(t => t.id === selectedTemplateId.value) || null
 })
+/** The selected template numbers its instances (`IPC-{number}`): an empty SKU gets the next number on save. */
+const templateNumbersIdentifier = computed(() => !!selectedTemplate.value?.identifierPattern)
+const skuPlaceholder = computed(() => templateNumbersIdentifier.value
+  ? `Auto: ${selectedTemplate.value!.identifierPattern.replace('{number}', '####')} (next number reserved on save)`
+  : 'e.g. HW-1042 or SKU-8821')
 
 const handleTemplateChange = (templateId: string) => {
   selectedTemplateId.value = templateId
@@ -183,11 +189,9 @@ const handleTemplateChange = (templateId: string) => {
     singleForm.value.classification = tmpl.topLevelCategory === 'Hardware' ? 'Hardware' : 'Software'
   }
 
-  // Generate SKU from identifier pattern
-  if (tmpl.identifierPattern) {
-    const counter = tmpl.sequentialCounter || Math.floor(100 + Math.random() * 900)
-    singleForm.value.sku = tmpl.identifierPattern.replace('{number}', String(counter))
-  }
+  // Identifier from the template's pattern: not guessed here (two intakes would get the same number);
+  // left empty, the BFF reserves the next one atomically in the backend (next-identifier) on save.
+  if (tmpl.identifierPattern) singleForm.value.sku = ''
 
   // Inherit fixed specs
   if (tmpl.fixedFields) {
@@ -254,7 +258,7 @@ const handleSubmitSingle = async () => {
 
     const payload: Partial<InventoryPart> = {
       id: `prt-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`,
-      customIdentifier: singleForm.value.sku.trim(),
+      customIdentifier: singleForm.value.sku.trim() || undefined,
       templateId: selectedTemplateId.value || undefined,
       name: singleForm.value.name.trim(),
       displayName: singleForm.value.name.trim(),
@@ -277,8 +281,8 @@ const handleSubmitSingle = async () => {
       updatedAt: new Date().toISOString()
     }
 
-    await logPart(payload)
-    toast.success(`Asset "${payload.name}" (${payload.customIdentifier}) successfully ingested!`)
+    const created = await logPart(payload)
+    toast.success(`Asset "${payload.name}" (${created?.customIdentifier || payload.customIdentifier}) successfully ingested!`)
     navigate('/dashboard/inventory')
   } catch (err: any) {
     console.error('Failed to log part:', err)
@@ -620,7 +624,7 @@ onMounted(async () => {
                 </div>
                 <Input
                   v-model="singleForm.sku"
-                  placeholder="e.g. HW-1042 or SKU-8821"
+                  :placeholder="skuPlaceholder"
                   class="font-mono text-xs uppercase"
                   :class="singleErrors.sku ? 'border-rose-500' : ''"
                 />

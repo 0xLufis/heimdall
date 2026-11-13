@@ -41,7 +41,7 @@ beforeEach(() => {
   process.env.HEIMDALL_BFF_SERVICE_KEY = KEY
   answer = (url) => {
     if (url.endsWith(`/api/v1/Machine/${MACHINE}`)) return { id: MACHINE }
-    if (url.endsWith('/api/v1/tickets/machine-raised')) return { ticketId: TICKET, ticketTitle: 'x', status: 'Open', createdAt: '2026-11-13T08:00:00Z' }
+    if (url.endsWith('/api/v1/tickets/machine-raised')) return { ticketId: TICKET, ticketNumber: 'TKT-000042', ticketTitle: 'x', status: 'Open', createdAt: '2026-11-13T08:00:00Z' }
     if (url.endsWith(`/api/v1/tickets/${TICKET}`)) return { id: TICKET, ticketNumber: 'TKT-000042', organizationId: 'org-a', title: 'x', status: 'Open', priority: 'Medium' }
     throw httpError(404)
   }
@@ -68,12 +68,33 @@ describe('infrastructure alerts on backend machines', () => {
     expect(calls[0].url).toBe(`http://backend.test/api/v1/Machine/${MACHINE}`)
     expect(calls[0].opts.headers.Authorization).toBe('Bearer t')
     expect(res.ticket).toMatchObject({ generated: true, ticketId: TICKET, ticketNumber: 'TKT-000042', storedIn: 'backend' })
-    expect(listCachedTickets(SYSTEM_TICKET_SCOPE).map(t => t.ticketNumber)).toEqual(['TKT-000042'])
+    // The number comes with the machine-raised response: the ticket is not read back.
+    expect(calls.some(c => c.url.endsWith(`/api/v1/tickets/${TICKET}`))).toBe(false)
 
     // Flapping alert: deduplicated against the backend ticket's number, no second raise.
     const again: any = await post({ alertType: 'certificate_expiring', machineIdentifier: MACHINE, hostname: 'IPC-1' })
     expect(again.ticket).toMatchObject({ generated: false, deduplicatedWith: 'TKT-000042' })
     expect(calls.filter(c => c.url.endsWith('/tickets/machine-raised'))).toHaveLength(1)
+  })
+
+  it('reads the ticket back only when the backend response has no number (older backend)', async () => {
+    const current = answer
+    answer = (url, opts) => url.endsWith('/api/v1/tickets/machine-raised')
+      ? { ticketId: TICKET, ticketTitle: 'x', status: 'Open', createdAt: '2026-11-13T08:00:00Z' }
+      : current(url, opts)
+    const res: any = await post({ alertType: 'certificate_expiring', machineIdentifier: MACHINE, hostname: 'IPC-1' })
+    expect(res.ticket).toMatchObject({ ticketId: TICKET, ticketNumber: 'TKT-000042' })
+    const readBack = calls.find(c => c.url.endsWith(`/api/v1/tickets/${TICKET}`))!
+    expect(readBack.opts.headers.Authorization).toBe('Bearer t')
+    expect(listCachedTickets(SYSTEM_TICKET_SCOPE).map(t => t.ticketNumber)).toEqual(['TKT-000042'])
+  })
+
+  it('maps the machine-raised response, ticket number included', async () => {
+    await expect(raiseMachineTicket({ machineId: MACHINE, alarmCode: 'A', title: 't', priority: 'High', isLineStop: false }))
+      .resolves.toMatchObject({ ticketId: TICKET, ticketNumber: 'TKT-000042' })
+    answer = () => ({ TicketId: TICKET, TicketNumber: 'TKT-000043', TicketTitle: 'y' })
+    await expect(raiseMachineTicket({ machineId: MACHINE, alarmCode: 'A', title: 't', priority: 'High', isLineStop: false }))
+      .resolves.toMatchObject({ ticketNumber: 'TKT-000043', ticketTitle: 'y' })
   })
 
   it('404s a machine the backend does not return to the caller and raises nothing', async () => {

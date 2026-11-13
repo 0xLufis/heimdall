@@ -51,7 +51,7 @@ Templates act as object-oriented classes from which physical serialized units ar
 * **`topLevelCategory`**: `Hardware` or `Software`.
 * **`extendsTemplateId`**: References parent template for OOP attribute inheritance.
 * **`identifierPattern`**: Pattern containing `{number}` (e.g. `IPC-{number}`, `CAM-{number}`).
-* **`sequentialCounter`**: Monotonically increasing counter for automatic custom ID assignment.
+* **`sequentialCounter`**: Monotonically increasing counter for automatic custom ID assignment. Numbers are reserved only through the backend (`POST /api/v1/parts-catalogue/asset-templates/{id}/next-identifier` → `{ identifier, counter }`, one atomic increment): the BFF reserves one when a part is logged from a template without its own identifier (`POST /api/inventory/parts`, `bulk-log`) and for the unit split off by serialize-on-use with a `templateId`; the intake forms show the pattern (`IPC-####`) instead of guessing the next number.
 * **`fixedFields`**: Common specifications shared by all units (`manufacturer`, `supplier`, `basePriceEur`, `specs`, `defaultOwner`).
 * **`instanceSpecificFieldsSchema`**: Schema definitions for fields supplied during individual unit intake (`key`, `label`, `type`, `required`, `defaultValue`, `options`).
 
@@ -123,7 +123,7 @@ The inventory module provides 6 primary workspaces with an interactive Hero KPI 
 
 ## 5. REST & Nitro BFF API Endpoints
 
-The parts routes read and write the backend inventory (`/api/v1/inventory`); the supplier, template and spare-part routes proxy `/api/v1/parts-catalogue`; machine import goes to `POST /api/v1/inventory/machine-import` (idempotent by external id, `dryRun` preview). Backend endpoints for the stock movements (`ComponentManagement`): `POST /api/v1/inventory/{id}/use|restock|serialize|lifecycle` with `InventoryMovementRequestDto` (`quantity`, cost center flat or as `costCenter { prodLine, project, department, technician, notes }`, `ticketId`, `machineId`, `serialNumber`, `condition`, `equipmentStatus`) answering `{ item, record, serializedItem }`, `409` when stock is short, `400` for an unknown machine or condition; the ledger: `GET /api/v1/inventory/{id}/usage?limit=` and `GET /api/v1/inventory/usage?from=&to=&limit=`. The BFF routes below that still answer 501 or use read-then-write can move to these.
+The parts routes read and write the backend inventory (`/api/v1/inventory`); templates and spare-part policies are the backend's parts catalogue; the machine import goes to the backend's `POST /api/v1/inventory/machine-import`. Backend endpoints for the stock movements (`ComponentManagement`): `POST /api/v1/inventory/{id}/use|restock|serialize|lifecycle` with `InventoryMovementRequestDto` (`quantity`, cost center flat or as `costCenter { prodLine, project, department, technician, notes }`, `ticketId`, `machineId`, `serialNumber`, `condition`, `equipmentStatus`) answering `{ item, record, serializedItem }`, `409` when stock is short, `400` for an unknown machine or condition; the ledger: `GET /api/v1/inventory/{id}/usage?limit=` and `GET /api/v1/inventory/usage?from=&to=&limit=`. The BFF routes below that still answer 501 or use read-then-write can move to these.
 
 | Method | Endpoint | Description |
 |---|---|---|
@@ -140,4 +140,4 @@ The parts routes read and write the backend inventory (`/api/v1/inventory`); the
 | `PATCH` | `/api/inventory/templates/:id` | Update template specs and instance schema |
 | `DELETE` | `/api/inventory/templates/:id` | Delete template (safely protected against referenced items) |
 | `GET` | `/api/inventory/spare-parts` | Spare parts policy list and coverage calculation |
-| `POST` | `/api/inventory/machine-import` | AI/ChatGPT BOM extraction and automated part intake |
+| `POST` | `/api/inventory/machine-import` | Machine document import (ChatGPT / LLM JSON, BOM lines `name \| manufacturer \| quantity \| location`). Body `{ machine: { externalId, name, customIdentifier?, machineType?, serialNumber?, plantId? }, rawContent \| parsedItems, source?, dryRun? }`; the BFF parses the document (`server/utils/machineDocumentImport.ts`) into parts and children with stable external ids (the document's own `externalId`/`id`, else manufacturer + model or name, repeats `-2`…, children `<parent>/<child>`) and calls `POST /api/v1/inventory/machine-import` as the caller; answers the backend's `MachineImportResultDto` plus `partCount`. The inventory page's *Machine Import* drawer runs a dry run first (Create / Update / Unchanged per machine and part) and imports only what was previewed. Existing machines can be targeted only when they have an external id. |
