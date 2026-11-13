@@ -76,7 +76,7 @@ Consolidated after the plant-simulation / hardening work on branch `feature/simu
 ### Frontend and dev tooling
 - [x] About ten secondary lists have no right-click menu (machine groups, security groups, alert rules, templates, spare-part policies, delegations).
 - [x] Nuxt DevTools is opt-in (`HEIMDALL_NUXT_DEVTOOLS=true`); the Vite main process growth itself is toolchain.
-- [ ] e2e (Playwright) suites are runnable (`just test-e2e`) but have not been run against the live stack yet.
+- [x] e2e (Playwright): the 56 non-writing tests pass against the live dev stack (`just test-e2e`). The four suites that write data (kiosk, tickets studio, escalation tree, MFA/AD/PKI governance) are opt-in and were not run.
 - [ ] `docker-compose.prod.yml` runs `postgres:16-alpine` while dev and staging run PostgreSQL 18; pick one (changing an existing production data directory needs a dump/restore or `pg_upgrade`).
 
 ### UI
