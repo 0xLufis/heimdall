@@ -152,6 +152,7 @@ builder.Services.AddScoped<App.Backend.Api.Services.Pki.PkiService>(sp =>
         sp.GetRequiredService<IDbContextFactory<App.Shared.Data.AppDbContext>>(),
         sp.GetRequiredService<ILogger<App.Backend.Api.Services.Pki.PkiService>>(),
         sp.GetRequiredService<IConfiguration>()));
+builder.Services.AddScoped<App.Backend.Api.Services.Pki.ITrustBundleDistributor, App.Backend.Api.Services.Pki.TrustBundleDistributor>();
 builder.Services.AddScoped<App.Backend.Api.Services.Pki.CertificateRevocationService>(sp =>
     new App.Backend.Api.Services.Pki.CertificateRevocationService(
         sp.GetRequiredService<IDbContextFactory<App.Shared.Data.AppDbContext>>(),

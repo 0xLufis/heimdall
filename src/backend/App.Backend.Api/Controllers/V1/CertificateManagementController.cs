@@ -38,14 +38,22 @@ public class CertificateManagementController : ControllerBase
     /// <param name="logger">Structured logger instance.</param>
     /// <param name="pki">PKI service (trust store, issuance, validation); built from the factory when not injected.</param>
     private readonly CertificateRevocationService _revocation;
+    private readonly ITrustBundleDistributor? _distributor;
 
     public CertificateManagementController(IDbContextFactory<AppDbContext> dbContextFactory, ILogger<CertificateManagementController> logger, PkiService? pki = null,
-        CertificateRevocationService? revocation = null)
+        CertificateRevocationService? revocation = null, ITrustBundleDistributor? distributor = null)
     {
+        _distributor = distributor;
         _dbContextFactory = dbContextFactory;
         _logger = logger;
         _pki = pki ?? new PkiService(dbContextFactory, NullLogger<PkiService>.Instance);
         _revocation = revocation ?? new CertificateRevocationService(dbContextFactory, NullLogger<CertificateRevocationService>.Instance);
+    }
+
+    /// <summary>Pushes the changed trust bundle to every organization's agents (the trust store is global); never fails the request.</summary>
+    private async Task TrustChangedAsync(string reason)
+    {
+        if (_distributor != null) await _distributor.QueueAfterTrustChangeAsync(reason, CurrentUser, HttpContext?.RequestAborted ?? default);
     }
 
     private string CurrentUser => User?.FindFirstValue(ClaimTypes.Email) ?? User?.Identity?.Name ?? "system";
@@ -135,6 +143,7 @@ public class CertificateManagementController : ControllerBase
         try
         {
             var imported = await _pki.ImportTrustedCasAsync(pem, request.Source ?? TrustSources.Imported, request.Description ?? request.ProfileName, CurrentUser);
+            await TrustChangedAsync("CA import");
             var first = AsRootRecord(imported[0]);
             first.ProfileName = request.ProfileName ?? imported[0].Source;
             return Ok(first);
@@ -160,6 +169,7 @@ public class CertificateManagementController : ControllerBase
     public async Task<IActionResult> CreateSelfSignedRoot([FromBody] CreateCaRequest? request)
     {
         var ca = await _pki.CreateSelfSignedRootAsync(CurrentUser, string.IsNullOrWhiteSpace(request?.Subject) ? null : request!.Subject);
+        await TrustChangedAsync("new self-signed root");
         return Ok(AsRootRecord(ca));
     }
 
@@ -186,6 +196,7 @@ public class CertificateManagementController : ControllerBase
         try
         {
             var ca = await _pki.CompleteSubordinateAsync(request.CertificatePem, request.ChainPem, CurrentUser);
+            await TrustChangedAsync("subordinate CA completed");
             return Ok(AsRootRecord(ca));
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or CryptographicException)
@@ -205,7 +216,9 @@ public class CertificateManagementController : ControllerBase
         if (string.IsNullOrWhiteSpace(request?.Pem)) return BadRequest(new { Message = "Pem is required." });
         try
         {
-            return Ok(await _pki.ImportTrustedCasAsync(request.Pem, request.Source ?? TrustSources.Imported, request.Notes, CurrentUser));
+            var imported = await _pki.ImportTrustedCasAsync(request.Pem, request.Source ?? TrustSources.Imported, request.Notes, CurrentUser);
+            await TrustChangedAsync("trust-store import");
+            return Ok(imported);
         }
         catch (ArgumentException ex)
         {
@@ -215,13 +228,64 @@ public class CertificateManagementController : ControllerBase
 
     /// <summary>Stops trusting a CA certificate (certificates chaining only to it no longer validate).</summary>
     [HttpPost("trust-store/{id:guid}/disable")]
-    public async Task<IActionResult> DisableTrustedCa(Guid id) =>
-        await _pki.SetTrustStatusAsync(id, enabled: false) is { } row ? Ok(row) : NotFound();
+    public async Task<IActionResult> DisableTrustedCa(Guid id)
+    {
+        if (await _pki.SetTrustStatusAsync(id, enabled: false) is not { } row) return NotFound();
+        await TrustChangedAsync("trust-store disable");
+        return Ok(row);
+    }
 
     /// <summary>Trusts a previously disabled CA certificate again.</summary>
     [HttpPost("trust-store/{id:guid}/enable")]
-    public async Task<IActionResult> EnableTrustedCa(Guid id) =>
-        await _pki.SetTrustStatusAsync(id, enabled: true) is { } row ? Ok(row) : NotFound();
+    public async Task<IActionResult> EnableTrustedCa(Guid id)
+    {
+        if (await _pki.SetTrustStatusAsync(id, enabled: true) is not { } row) return NotFound();
+        await TrustChangedAsync("trust-store enable");
+        return Ok(row);
+    }
+
+    /// <summary>
+    /// Queues the current trust bundle for agents as a signed <c>SET_MASTER_POLICY</c> carrying only
+    /// <c>TrustedCaCertificatesPem</c>. Scoped like the master policy push: tenant IT administrators reach their own
+    /// organization's agents; platform administrators choose <c>organizationId</c> (default: their active organization)
+    /// or <c>allOrganizations: true</c>. 503 when commands cannot be signed. Trust-store changes push automatically.
+    /// </summary>
+    [HttpPost("trust-bundle/push")]
+    public async Task<IActionResult> PushTrustBundle([FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] TrustBundlePushRequest? request = null)
+    {
+        if (_distributor is not { CanDistribute: true })
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.SignatureVerificationFailed,
+                "Command signing is unavailable: HEIMDALL_MASTER_PRIVATE_KEY is not configured."));
+        }
+        string? organizationId;
+        var all = false;
+        if (Scope != null)
+        {
+            if (HasNoOrganization) return Forbidden("Select an active organization to push the trust bundle to its agents.");
+            if (request?.AllOrganizations == true || (!string.IsNullOrWhiteSpace(request?.OrganizationId) && request!.OrganizationId.Trim() != Scope))
+                return Forbidden("Only platform administrators push to other organizations' agents.");
+            organizationId = Scope;
+        }
+        else
+        {
+            all = request?.AllOrganizations == true;
+            organizationId = string.IsNullOrWhiteSpace(request?.OrganizationId)
+                ? User?.FindFirst(TenantScopeMiddleware.OrgClaimType)?.Value
+                : request!.OrganizationId.Trim();
+            if (!all && string.IsNullOrWhiteSpace(organizationId))
+                return BadRequest(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.MissingRequiredField,
+                    "Choose the target: organizationId (or an active organization), or allOrganizations: true."));
+        }
+        try
+        {
+            return Ok(await _distributor.QueueAsync(organizationId, all, CurrentUser, HttpContext.RequestAborted));
+        }
+        catch (TrustBundleEmptyException ex)
+        {
+            return Conflict(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.InvalidInput, ex.Message));
+        }
+    }
 
     /// <summary>
     /// PEM bundle of the trusted CA certificates. Public data (CA certificates); agents use it as
