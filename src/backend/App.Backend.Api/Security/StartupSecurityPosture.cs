@@ -49,6 +49,12 @@ public static class StartupSecurityPosture
                 BffServiceKey.EnvironmentVariable, BffServiceKey.MinLength);
         }
 
+        if (!string.IsNullOrWhiteSpace(configuration[BetterAuthHandler.LegacyAutomationApiKeysConfigKey]))
+        {
+            logger.LogWarning("{Variable} is set but no longer supported: those keys are refused. Create scoped keys through api/v1/automation-api-keys and remove the variable.",
+                BetterAuthHandler.LegacyAutomationApiKeysConfigKey);
+        }
+
         // Constructing the signer logs whether HEIMDALL_MASTER_PRIVATE_KEY is configured.
         _ = app.Services.GetRequiredService<ICommandSigner>();
     }
