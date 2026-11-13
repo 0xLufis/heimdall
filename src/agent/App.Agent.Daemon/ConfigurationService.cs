@@ -51,6 +51,15 @@ public class AgentConfig
     /// </summary>
     public string? TrustedCaCertificatesPem { get; set; }
 
+    /// <summary>
+    /// TLS to the MQTT broker, independent of client-certificate authentication. The broker certificate is
+    /// checked against <see cref="TrustedCaCertificatesPem"/> (host name and chain), or by the operating
+    /// system's trust store when that is empty. Without an explicit port (<c>MQTT_BROKER_PORT</c>) the agent
+    /// then connects to 8883. The environment variable <c>MQTT_USE_TLS</c> (true/false) overrides it.
+    /// <c>AuthType</c> <c>HeimdallCert</c> / <c>UserCert</c> with a client certificate implies TLS.
+    /// </summary>
+    public bool MqttUseTls { get; set; }
+
     // Master Governance & Encryption Template Flags
     /// <summary>
     /// Enforces hardware-bound key derivation for local encrypted secrets.
@@ -334,9 +343,15 @@ public class ConfigurationService : IConfigurationService
                 break;
         }
 
-        if (result.Issues.Count > 0)
+        foreach (var unknown in result.Issues.Where(i => i.IsUnknownSetting))
         {
-            foreach (var issue in result.Issues)
+            _logger.LogWarning("Unknown configuration setting in {Path}: {Issue}", _store.Path, unknown.ToString());
+        }
+
+        var rejected = result.Issues.Where(i => !i.IsUnknownSetting).ToList();
+        if (rejected.Count > 0)
+        {
+            foreach (var issue in rejected)
             {
                 _logger.LogWarning("Configuration value rejected: {Issue}", issue.ToString());
             }
@@ -348,7 +363,7 @@ public class ConfigurationService : IConfigurationService
                 Defect = "invalid",
                 RecoveredFrom = "defaults",
                 Severity = "Warning",
-                Detail = "values outside sane limits: " + string.Join("; ", result.Issues.Select(i => i.ToString()))
+                Detail = "values outside sane limits: " + string.Join("; ", rejected.Select(i => i.ToString()))
             });
         }
     }

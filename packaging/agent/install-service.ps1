@@ -4,16 +4,29 @@
 .DESCRIPTION
     Registers HeimdallAgent.exe with the Windows Service Control Manager,
     configures automatic recovery actions, and starts the service.
+    Installs default-config.json as %ProgramData%\Heimdall\agent.json (the file the agent reads)
+    unless a configuration exists there already.
+.PARAMETER BinaryPath
+    The agent executable to install. Default: HeimdallAgent.exe next to this script.
 #>
 [CmdletBinding()]
 param (
-    [string]$BinaryPath = "$PSScriptRoot\HeimdallAgent.exe",
+    # Defaults that use the script's directory are set below: Windows PowerShell 5.1 leaves the script root
+    # empty while it evaluates param() defaults ("Binary not found at '\HeimdallAgent.exe'").
+    [string]$BinaryPath,
     [string]$InstallDir = "C:\Program Files\Heimdall\Agent",
     [string]$ServiceName = "HeimdallAgent",
     [string]$DisplayName = "Heimdall Industrial Edge Telemetry Agent"
 )
 
 $ErrorActionPreference = "Stop"
+
+$ScriptDir = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
+if (-not $BinaryPath) {
+    $BinaryPath = Join-Path $ScriptDir "HeimdallAgent.exe"
+}
+# Where the agent reads agent.json (AgentPaths: %ProgramData%\Heimdall), not the install directory.
+$ConfigDir = Join-Path $env:ProgramData "Heimdall"
 
 # Verify administrator rights
 $currentPrincipal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
@@ -29,6 +42,21 @@ if (-not (Test-Path $BinaryPath)) {
     exit 1
 }
 
+# An existing service is stopped first: its running binary cannot be replaced (upgrade / reinstall).
+$existingService = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
+if ($existingService) {
+    # The service reports STOPPED before its process has exited: wait for the process too.
+    $existingPid = (Get-CimInstance Win32_Service -Filter "Name='$ServiceName'").ProcessId
+    Write-Host "Stopping existing service '$ServiceName'..."
+    Stop-Service -Name $ServiceName -Force -ErrorAction SilentlyContinue
+    if ($existingPid) {
+        Wait-Process -Id $existingPid -Timeout 30 -ErrorAction SilentlyContinue
+    }
+    Write-Host "Removing existing service registration..."
+    sc.exe delete $ServiceName | Out-Null
+    Start-Sleep -Seconds 2
+}
+
 # Create installation directory
 if (-not (Test-Path $InstallDir)) {
     Write-Host "Creating installation directory at $InstallDir..."
@@ -40,22 +68,18 @@ $TargetExe = Join-Path $InstallDir "HeimdallAgent.exe"
 Write-Host "Copying binary to $TargetExe..."
 Copy-Item -Path $BinaryPath -Destination $TargetExe -Force
 
-if (Test-Path "$PSScriptRoot\default-config.json") {
-    $TargetConfig = Join-Path $InstallDir "agent.json"
-    if (-not (Test-Path $TargetConfig)) {
+$DefaultConfig = Join-Path $ScriptDir "default-config.json"
+if (Test-Path $DefaultConfig) {
+    $TargetConfig = Join-Path $ConfigDir "agent.json"
+    if (Test-Path $TargetConfig) {
+        Write-Host "Keeping the existing configuration $TargetConfig."
+    } else {
+        if (-not (Test-Path $ConfigDir)) {
+            New-Item -ItemType Directory -Force -Path $ConfigDir | Out-Null
+        }
         Write-Host "Copying default configuration to $TargetConfig..."
-        Copy-Item -Path "$PSScriptRoot\default-config.json" -Destination $TargetConfig -Force
+        Copy-Item -Path $DefaultConfig -Destination $TargetConfig
     }
-}
-
-# Check if service already exists
-$existingService = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
-if ($existingService) {
-    Write-Host "Stopping existing service '$ServiceName'..."
-    Stop-Service -Name $ServiceName -Force -ErrorAction SilentlyContinue
-    Write-Host "Removing existing service registration..."
-    sc.exe delete $ServiceName | Out-Null
-    Start-Sleep -Seconds 2
 }
 
 # Create Windows Service
@@ -74,7 +98,7 @@ Write-Host "Configuring automatic service recovery policy..."
 
 # Write-filtered devices (UWF): exclude the agent's configuration, state and spool so they survive restarts.
 # The script does nothing when UWF is not present.
-$UwfScript = Join-Path $PSScriptRoot "Set-HeimdallUwfExclusions.ps1"
+$UwfScript = Join-Path $ScriptDir "Set-HeimdallUwfExclusions.ps1"
 if (Test-Path $UwfScript) {
     try {
         & $UwfScript -SpoolDir (Join-Path $InstallDir "telemetry_spool")

@@ -98,4 +98,28 @@ public class DriverDiscoveryTests
         Assert.Equal("comm_new", resolved.Service);
         Assert.Equal("2.5.0", resolved.DriverVersion);
     }
+
+    /// <summary>Properties of the WMI classes as Windows 10 LTSC 21H2 (the test VM) reports them (Get-CimClass).</summary>
+    private static readonly Dictionary<string, string[]> WmiClassProperties = new()
+    {
+        ["Win32_PnPSignedDriver"] = "Caption,Description,InstallDate,Name,Status,CreationClassName,Started,StartMode,SystemCreationClassName,SystemName,ClassGuid,CompatID,DeviceClass,DeviceID,DeviceName,DevLoader,DriverDate,DriverName,DriverProviderName,DriverVersion,FriendlyName,HardWareID,InfName,IsSigned,Location,Manufacturer,PDO,Signer".Split(','),
+        ["Win32_PnPEntity"] = "Caption,Description,InstallDate,Name,Status,Availability,ConfigManagerErrorCode,ConfigManagerUserConfig,CreationClassName,DeviceID,ErrorCleared,ErrorDescription,LastErrorCode,PNPDeviceID,PowerManagementCapabilities,PowerManagementSupported,StatusInfo,SystemCreationClassName,SystemName,ClassGuid,CompatibleID,HardwareID,Manufacturer,PNPClass,Present,Service".Split(',')
+    };
+
+    [Theory]
+    [InlineData(DriverDiscoveryService.SignedDriverWmiQuery)]
+    [InlineData(DriverDiscoveryService.DeviceServiceWmiQuery)]
+    public void WmiQueries_SelectOnlyPropertiesTheClassHas(string query)
+    {
+        // WMI rejects the whole query ("Invalid query") for one unknown property: the signed-driver query asked
+        // Win32_PnPSignedDriver for Service and ProviderName and failed on every report on the test VM.
+        var match = System.Text.RegularExpressions.Regex.Match(query, @"^SELECT (?<props>.+) FROM (?<cls>\w+)( WHERE (?<where>\w+) IS NOT NULL)?$");
+        Assert.True(match.Success, query);
+        var known = new HashSet<string>(WmiClassProperties[match.Groups["cls"].Value], StringComparer.OrdinalIgnoreCase);
+        foreach (var property in match.Groups["props"].Value.Split(',', StringSplitOptions.TrimEntries))
+        {
+            Assert.Contains(property, known);
+        }
+        if (match.Groups["where"].Success) Assert.Contains(match.Groups["where"].Value, known);
+    }
 }

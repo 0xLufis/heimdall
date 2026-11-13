@@ -3,6 +3,7 @@ namespace App.Agent.Daemon.Infrastructure.Opc;
 using System;
 using System.Buffers.Binary;
 using System.Collections.Concurrent;
+using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -95,7 +96,28 @@ public class MinimalOpcServer : IMinimalOpcServer
         }
     }
 
-    private async Task HandleClientAsync(TcpClient client, CancellationToken token)
+    /// <summary>
+    /// Serves one client connection. Runs fire-and-forget, so it must never fault: a client that resets
+    /// the connection (port scanners, health probes, clients killed mid-handshake) would otherwise surface
+    /// as an unobserved task exception when the finalizer collects the task.
+    /// </summary>
+    public async Task HandleClientAsync(TcpClient client, CancellationToken token)
+    {
+        try
+        {
+            await ServeClientAsync(client, token);
+        }
+        catch (Exception ex) when (ex is IOException or SocketException or ObjectDisposedException or OperationCanceledException)
+        {
+            _logger?.LogDebug("OPC client connection ended: {Error}", ex.Message);
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex, "OPC client connection failed");
+        }
+    }
+
+    private async Task ServeClientAsync(TcpClient client, CancellationToken token)
     {
         using (client)
         using (var stream = client.GetStream())

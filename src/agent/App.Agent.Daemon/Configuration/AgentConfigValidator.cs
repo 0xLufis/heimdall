@@ -13,7 +13,10 @@ using System.Security.Cryptography;
 /// <paramref name="Repair"/>) instead of taking the service down.
 /// </param>
 /// <param name="Repair">What load-time repair did, or null when the value was left as it is.</param>
-public sealed record ConfigIssue(string Field, string Problem, bool IsError, string? Repair = null)
+/// <param name="IsUnknownSetting">
+/// A top-level key that is not an <see cref="AgentConfig"/> property: it configures nothing (kept in the file).
+/// </param>
+public sealed record ConfigIssue(string Field, string Problem, bool IsError, string? Repair = null, bool IsUnknownSetting = false)
 {
     public override string ToString() =>
         Repair == null ? $"{Field}: {Problem}" : $"{Field}: {Problem} ({Repair})";
@@ -195,6 +198,14 @@ public static class AgentConfigValidator
 
         // --- PLC drivers -----------------------------------------------------------------------
         PlcDriverConfigValidator.Inspect(config, issues, repair);
+
+        // --- Keys this agent does not know ----------------------------------------------------
+        // Kept and written back (settings of a newer version or of deployment tooling), but they configure
+        // nothing: a misspelt or nested key (e.g. "Agent": { "HeartbeatIntervalSeconds": ... }) is a warning.
+        foreach (var key in config.AdditionalProperties?.Keys.OrderBy(k => k, StringComparer.Ordinal) ?? Enumerable.Empty<string>())
+        {
+            issues.Add(new ConfigIssue(key, "is not a setting of this agent version and is ignored (kept in the file)", false, IsUnknownSetting: true));
+        }
 
         return issues;
     }

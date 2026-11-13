@@ -95,7 +95,9 @@ public class AdsMemoryReporter : IAdsMemoryReporter
             }
             else
             {
-                _logger.LogWarning("Failed to publish ADS PLC memory block to topic {Topic}", topic);
+                // Broker unreachable: the MQTT client already reports the outage (rate-limited).
+                _logger.Log(_mqttClient.IsConnected ? LogLevel.Warning : LogLevel.Debug,
+                    "Failed to publish ADS PLC memory block to topic {Topic}", topic);
             }
 
             return block;

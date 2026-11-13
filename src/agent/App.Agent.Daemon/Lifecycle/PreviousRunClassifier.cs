@@ -152,6 +152,7 @@ public static class StopReasonResolver
 /// record, the identity of the current OS boot and whatever the OS logged. Pure, no I/O.
 /// <list type="table">
 /// <item><term>clean flag, OS shutdown reason</term><description><c>os_shutdown</c></description></item>
+/// <item><term>clean flag, no signal, boot changed, 1074/6006 at the stop</term><description><c>os_shutdown</c> (console-mode agent)</description></item>
 /// <item><term>clean flag, any other reason</term><description><c>service_stop</c> (or <c>agent_crash</c> for an internal fault)</description></item>
 /// <item><term>no clean flag, same boot, crash record</term><description><c>agent_crash</c></description></item>
 /// <item><term>no clean flag, same boot, no crash record</term><description><c>agent_killed</c> (or <c>service_stop</c> when a stop intent was recorded)</description></item>
@@ -208,9 +209,10 @@ public static class PreviousRunClassifier
             Crash = crash
         };
 
-        // Only what the OS logged around or after the end of that run says anything about it.
+        // Only what the OS logged during or after that run says anything about it.
+        var windowStart = EvidenceWindowStart(previous);
         var relevant = evidence
-            .Where(e => e.AtUtc >= previous.LastAliveAtUtc - TimeSpan.FromMinutes(30))
+            .Where(e => e.AtUtc >= windowStart)
             .OrderBy(e => e.AtUtc)
             .ToList();
         result.Evidence = relevant;
@@ -232,6 +234,16 @@ public static class PreviousRunClassifier
                 ApplyInitiation(result, initiated);
                 result.OsAction ??= "shutdown";
                 result.Reason = Describe(result, stop.Detail);
+            }
+            else if (stop.Reason == R.Unknown && !sameBoot && ShutdownAt(relevant, stop.AtUtc) is { } osStop)
+            {
+                // A console-mode agent (no service control) is stopped without a signal when Windows shuts
+                // down; the OS logged that shutdown (1074 / 6006) at the moment the agent stopped.
+                result.Classification = C.OsShutdown;
+                var near = relevant.LastOrDefault(e => e.Kind == OsEvidence.Kinds.ShutdownInitiated && IsNear(e, stop.AtUtc));
+                ApplyInitiation(result, near);
+                result.OsAction ??= "shutdown";
+                result.Reason = Describe(result, $"the agent stopped without a signal while the OS shut down (event {osStop.EventId} at {osStop.AtUtc:u})");
             }
             else if (stop.Reason == R.AgentFault)
             {
@@ -309,6 +321,30 @@ public static class PreviousRunClassifier
                 : "no clean-shutdown flag and the OS has booted since: power loss, hard reset or OS crash";
         return result;
     }
+
+    /// <summary>
+    /// How far a 1074 (shutdown initiated) or 6006 (event log stopped) may lie from the recorded stop of a
+    /// signal-less clean stop to count as the shutdown that stopped the agent. On the test VM 1074 came
+    /// 1.5-2 s before the stop and 6006 2-7 s after it.
+    /// </summary>
+    public static readonly TimeSpan OsShutdownCorrelationWindow = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// Start of the OS evidence that can concern a previous run: when it started (or its OS boot, if
+    /// later), so the 1074/6006 of earlier boots are not taken for its end.
+    /// </summary>
+    public static DateTimeOffset EvidenceWindowStart(SessionMarker previous)
+    {
+        var start = previous.ProcessStartedAtUtc > previous.OsBootedAtUtc ? previous.ProcessStartedAtUtc : previous.OsBootedAtUtc;
+        return start > DateTimeOffset.MinValue && start <= previous.LastAliveAtUtc
+            ? start
+            : previous.LastAliveAtUtc - TimeSpan.FromMinutes(30); // marker without start times
+    }
+
+    private static bool IsNear(OsEvidence e, DateTimeOffset atUtc) => (e.AtUtc - atUtc).Duration() <= OsShutdownCorrelationWindow;
+
+    private static OsEvidence? ShutdownAt(IReadOnlyList<OsEvidence> evidence, DateTimeOffset atUtc) =>
+        evidence.FirstOrDefault(e => (e.Kind is OsEvidence.Kinds.ShutdownInitiated or OsEvidence.Kinds.CleanShutdown) && IsNear(e, atUtc));
 
     /// <summary>
     /// True when no OS restart happened between the previous session and now. A lower uptime than the

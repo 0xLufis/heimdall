@@ -3,6 +3,7 @@ namespace App.Agent.Daemon.Lifecycle;
 using System;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using System.ServiceProcess;
 using System.Threading;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Hosting.WindowsServices;
@@ -61,12 +62,23 @@ public sealed class ShutdownSignalMonitor : IDisposable
 /// <summary>
 /// The Windows service lifetime, extended to record whether the service control manager sent
 /// SERVICE_CONTROL_STOP (operator / installer stopped the service) or SERVICE_CONTROL_SHUTDOWN
-/// (the OS is shutting down or restarting). Registered in <c>Program.cs</c> when running as a service.
+/// (the OS is shutting down or restarting), and to hand a supervised restart to the SCM.
+/// Registered in <c>Program.cs</c> when running as a service.
 /// </summary>
+/// <remarks>
+/// <see cref="ServiceBase.OnStop"/> runs for an SCM stop and also when the host stopped by itself (the
+/// lifetime then calls <c>ServiceBase.Stop</c>); <c>ServiceBase</c> reports SERVICE_STOPPED with
+/// <see cref="ServiceBase.ExitCode"/> right after it, before the process exits, so the SCM never sees
+/// <c>Environment.ExitCode</c>. A supervised restart therefore sets the service exit code here: a non-zero
+/// Win32 exit code is a failure for the recovery actions (<c>sc failureflag ... 1</c>), which start the
+/// service again.
+/// </remarks>
 [SupportedOSPlatform("windows")]
 public sealed class AgentWindowsServiceLifetime : WindowsServiceLifetime
 {
     private readonly ShutdownSignalMonitor _signals;
+    private readonly IHostApplicationLifetime _applicationLifetime;
+    private readonly App.Agent.Daemon.Infrastructure.Supervisor.IDaemonSupervisor? _supervisor;
 
     public AgentWindowsServiceLifetime(
         IHostEnvironment environment,
@@ -74,17 +86,26 @@ public sealed class AgentWindowsServiceLifetime : WindowsServiceLifetime
         ILoggerFactory loggerFactory,
         IOptions<HostOptions> optionsAccessor,
         IOptions<WindowsServiceLifetimeOptions> windowsServiceOptionsAccessor,
-        ShutdownSignalMonitor signals)
+        ShutdownSignalMonitor signals,
+        App.Agent.Daemon.Infrastructure.Supervisor.IDaemonSupervisor? supervisor = null)
         : base(environment, applicationLifetime, loggerFactory, optionsAccessor, windowsServiceOptionsAccessor)
     {
         _signals = signals;
+        _applicationLifetime = applicationLifetime;
+        _supervisor = supervisor;
         CanShutdown = true;
     }
 
     protected override void OnStop()
     {
-        _signals.Record(LifecycleContract.Signal.ServiceControlStop);
-        base.OnStop();
+        // Already stopping: the host stopped by itself (supervised restart, fault) and the lifetime is
+        // now completing the service stop; the SCM did not ask for it.
+        bool requestedByScm = !_applicationLifetime.ApplicationStopping.IsCancellationRequested;
+        if (requestedByScm) _signals.Record(LifecycleContract.Signal.ServiceControlStop);
+
+        base.OnStop(); // waits for the host to stop; ServiceBase reports SERVICE_STOPPED after this returns
+
+        ExitCode = ServiceStopExitCode.Resolve(requestedByScm, _supervisor?.RestartRequested == true, ExitCode);
     }
 
     protected override void OnShutdown()
@@ -92,4 +113,18 @@ public sealed class AgentWindowsServiceLifetime : WindowsServiceLifetime
         _signals.Record(LifecycleContract.Signal.ServiceControlShutdown);
         base.OnShutdown();
     }
+}
+
+/// <summary>The service exit code a Windows service agent reports with SERVICE_STOPPED.</summary>
+public static class ServiceStopExitCode
+{
+    /// <summary>
+    /// <see cref="App.Agent.Daemon.Infrastructure.Supervisor.DaemonSupervisorService.SupervisedRestartExitCode"/>
+    /// when the agent stopped itself for a supervised restart (so the SCM recovery actions start it again),
+    /// otherwise <paramref name="current"/>. An operator's stop is never turned into a failure.
+    /// </summary>
+    public static int Resolve(bool requestedByScm, bool restartRequested, int current) =>
+        !requestedByScm && restartRequested
+            ? App.Agent.Daemon.Infrastructure.Supervisor.DaemonSupervisorService.SupervisedRestartExitCode
+            : current;
 }

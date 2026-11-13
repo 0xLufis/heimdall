@@ -243,8 +243,30 @@ public sealed class DurableRecordQueue
             AtomicFile.TryDelete(file);
         }
 
-        _logger?.LogWarning("Skipped damaged {Component} record {File}: {Defect} ({Detail})",
+        // A damaged backlog is set aside in one drain; name the first few, the drain's recovery notice counts them all.
+        _logger?.Log(ShouldWarnSetAside() ? LogLevel.Warning : LogLevel.Debug,
+            "Skipped damaged {Component} record {File}: {Defect} ({Detail})",
             _component, Path.GetFileName(file), RecoveryNotice.DefectName(defect), detail ?? "no detail");
+    }
+
+    /// <summary>Warnings about set-aside records per <see cref="SetAsideWarningWindow"/>; the rest are logged at Debug.</summary>
+    public const int SetAsideWarningsPerWindow = 5;
+    public static readonly TimeSpan SetAsideWarningWindow = TimeSpan.FromMinutes(10);
+    private DateTimeOffset _setAsideWindowStart;
+    private int _setAsideWarnings;
+
+    private bool ShouldWarnSetAside()
+    {
+        lock (_lock)
+        {
+            var now = DateTimeOffset.UtcNow;
+            if (now - _setAsideWindowStart >= SetAsideWarningWindow)
+            {
+                _setAsideWindowStart = now;
+                _setAsideWarnings = 0;
+            }
+            return ++_setAsideWarnings <= SetAsideWarningsPerWindow;
+        }
     }
 
     /// <summary>
@@ -325,7 +347,9 @@ public sealed class DurableRecordQueue
     {
         try
         {
-            using var document = JsonDocument.Parse(bytes);
+            // Older agents wrote bare JSON with a UTF-8 BOM, which JsonDocument rejects ('0xEF' is an invalid start).
+            int bom = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF ? 3 : 0;
+            using var document = JsonDocument.Parse(bytes.AsMemory(bom));
             var root = document.RootElement;
 
             if (root.ValueKind == JsonValueKind.Object &&
@@ -349,7 +373,7 @@ public sealed class DurableRecordQueue
 
             // Written by an agent version without envelopes: the whole file is the payload. It parsed
             // as a complete JSON document, which is all that can be verified about it.
-            return new QueuedRecord(Encoding.UTF8.GetString(StripBom(bytes)), FileDefect.None, null);
+            return new QueuedRecord(Encoding.UTF8.GetString(bytes, bom, bytes.Length - bom), FileDefect.None, null);
         }
         catch (JsonException ex)
         {
@@ -358,9 +382,6 @@ public sealed class DurableRecordQueue
                 ex.Message);
         }
     }
-
-    private static ReadOnlySpan<byte> StripBom(byte[] bytes) =>
-        bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF ? bytes.AsSpan(3) : bytes;
 
     private static string Sha256Hex(string text) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text))).ToLowerInvariant();

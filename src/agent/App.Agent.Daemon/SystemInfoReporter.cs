@@ -215,7 +215,9 @@ public class SystemInfoReporter : ISystemInfoReporter
             }
             else
             {
-                _logger.LogWarning("Failed to publish system info via MQTT.{Action}", spoolOnFailure ? " Spooling to local buffer." : string.Empty);
+                // Broker unreachable: the MQTT client already reports the outage (rate-limited), spooling is the plan.
+                _logger.Log(_mqttClient.IsConnected ? LogLevel.Warning : LogLevel.Debug,
+                    "Failed to publish system info via MQTT.{Action}", spoolOnFailure ? " Spooling to local buffer." : string.Empty);
                 if (spoolOnFailure) await SpoolDataAsync(data);
                 return null;
             }

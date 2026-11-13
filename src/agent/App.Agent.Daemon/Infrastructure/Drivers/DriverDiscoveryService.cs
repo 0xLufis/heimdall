@@ -156,6 +156,16 @@ public class DriverDiscoveryService : IDriverDiscoveryService
         return list;
     }
 
+    /// <summary>
+    /// Signed drivers. Only properties of <c>Win32_PnPSignedDriver</c>: an unknown one (it has no <c>Service</c>
+    /// and calls the provider <c>DriverProviderName</c>) makes WMI reject the whole query ("Invalid query").
+    /// </summary>
+    public const string SignedDriverWmiQuery =
+        "SELECT DeviceName, DriverVersion, DriverProviderName, HardWareID, DeviceID, Status, InfName FROM Win32_PnPSignedDriver WHERE DeviceName IS NOT NULL";
+
+    /// <summary>The service each device is bound to, joined to the signed drivers by <c>DeviceID</c>.</summary>
+    public const string DeviceServiceWmiQuery = "SELECT DeviceID, Service FROM Win32_PnPEntity WHERE Service IS NOT NULL";
+
     [SupportedOSPlatform("windows")]
     private List<DeviceDriver> DiscoverWmiSignedDrivers()
     {
@@ -163,19 +173,31 @@ public class DriverDiscoveryService : IDriverDiscoveryService
 
         try
         {
+            // The bound service of each device lives on Win32_PnPEntity, not on Win32_PnPSignedDriver.
+            var services = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            using (var entitySearcher = new ManagementObjectSearcher(DeviceServiceWmiQuery))
+            {
+                foreach (var entity in entitySearcher.Get())
+                {
+                    if (entity["DeviceID"]?.ToString() is { Length: > 0 } id && entity["Service"]?.ToString() is { Length: > 0 } bound)
+                    {
+                        services[id] = bound;
+                    }
+                }
+            }
+
             // Query signed drivers without hardcoded vendor restrictions
-            string query = "SELECT DeviceName, DriverVersion, ProviderName, Service, HardwareID, DeviceID, Status, InfName FROM Win32_PnPSignedDriver WHERE DeviceName IS NOT NULL";
-            using var searcher = new ManagementObjectSearcher(query);
+            using var searcher = new ManagementObjectSearcher(SignedDriverWmiQuery);
 
             foreach (var obj in searcher.Get())
             {
                 var deviceName = obj["DeviceName"]?.ToString() ?? string.Empty;
-                var service = obj["Service"]?.ToString() ?? string.Empty;
-                var provider = obj["ProviderName"]?.ToString() ?? string.Empty;
-                var hardwareId = obj["HardwareID"]?.ToString() ?? string.Empty;
+                var provider = obj["DriverProviderName"]?.ToString() ?? string.Empty;
+                var hardwareId = obj["HardWareID"]?.ToString() ?? string.Empty;
                 var deviceId = obj["DeviceID"]?.ToString() ?? string.Empty;
+                var service = services.TryGetValue(deviceId, out var boundService) ? boundService : string.Empty;
                 var version = obj["DriverVersion"]?.ToString() ?? string.Empty;
-                var status = obj["Status"]?.ToString() ?? "OK";
+                var status = obj["Status"]?.ToString() is { Length: > 0 } reported ? reported : "OK";
                 var infName = obj["InfName"]?.ToString() ?? string.Empty;
 
                 if (string.IsNullOrWhiteSpace(deviceName) && string.IsNullOrWhiteSpace(service))

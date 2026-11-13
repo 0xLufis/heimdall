@@ -229,8 +229,10 @@ public class AgentDurablePersistenceTests : IDisposable
         Assert.Equal(500, result.Config.MaxSpoolDiskMb);
         Assert.Equal(1_048_576, result.Config.MaxMemoryMb);
         Assert.Equal(30, result.Config.PluginExecutionTimeoutSeconds);
-        // Removed settings still load (kept as unknown properties) and are not validated any more.
-        Assert.DoesNotContain(result.Issues, i => i.Field == "DeadbandTolerancePercentage");
+        // Removed settings still load (kept as unknown properties); they are only reported as unknown, not validated.
+        var unknown = Assert.Single(result.Issues, i => i.Field == "DeadbandTolerancePercentage");
+        Assert.True(unknown.IsUnknownSetting);
+        Assert.False(unknown.IsError);
         Assert.True(result.Config.AdditionalProperties?.ContainsKey("DeadbandTolerancePercentage"));
         Assert.Equal("Production", result.Config.Environment); // an unreadable environment must not relax plugin policy
         Assert.Equal("http://localhost:5001", result.Config.BackendUrl);
@@ -371,14 +373,16 @@ public class AgentDurablePersistenceTests : IDisposable
         File.WriteAllBytes(files[2], new byte[128]);
         // A record written by an older agent version (bare JSON) and one that is not even JSON.
         File.WriteAllText(Path.Combine(spoolDir, "spool_9999999999999_legacy.json"), "{\"n\":4}");
+        // Older agents wrote it with a UTF-8 BOM (seen on the Windows VM: ~2400 such records set aside as malformed).
+        File.WriteAllText(Path.Combine(spoolDir, "spool_9999999999999_legacy_bom.json"), "{\"n\":6}", new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
         File.WriteAllText(Path.Combine(spoolDir, "spool_9999999999999_zzz.json"), "{\"n\":5");
         File.WriteAllText(Path.Combine(spoolDir, "spool_1.json.tmp"), "{\"n\":"); // unfinished temp file of the old writer
 
         var received = new List<string>();
         int drained = await spooler.DrainSpoolAsync(p => { received.Add(p); return Task.FromResult(true); });
 
-        Assert.Equal(2, drained);
-        Assert.Equal(new[] { "{\"n\":1}", "{\"n\":4}" }, received);
+        Assert.Equal(3, drained);
+        Assert.Equal(new[] { "{\"n\":1}", "{\"n\":4}", "{\"n\":6}" }, received);
         Assert.Equal(0, spooler.PendingCount);
         Assert.Equal(3, spooler.CorruptRecordsSkipped);
         Assert.Equal(3, Directory.GetFiles(Path.Combine(spoolDir, DurableRecordQueue.CorruptDirectoryName)).Length);

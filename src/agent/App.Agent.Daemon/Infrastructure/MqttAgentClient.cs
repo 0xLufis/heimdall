@@ -31,28 +31,59 @@ public class MqttAgentClient : IMqttAgentClient
     private string? _subscribedMachineId;
     private string? _willTopic;
     private Func<byte[]>? _willPayloadFactory;
+    private readonly RepeatedFailureLog _connectFailures;
 
     public bool IsConnected => _client?.IsConnected ?? false;
     public string BrokerHost => ResolveBrokerEndpoint().Host;
     public int BrokerPort => ResolveBrokerEndpoint().Port;
 
+    public const int DefaultPort = 1883;
+    public const int DefaultTlsPort = 8883;
+
+    private readonly Func<string, string?> _environment;
+
+    /// <param name="environment">Reads environment variables (tests pass their own; default: the process environment).</param>
     public MqttAgentClient(
         ILogger<MqttAgentClient> logger,
-        IConfigurationService configService)
+        IConfigurationService configService,
+        RepeatedFailureLog? connectFailures = null,
+        Func<string, string?>? environment = null)
     {
         _logger = logger;
         _configService = configService;
+        _connectFailures = connectFailures ?? new RepeatedFailureLog();
+        _environment = environment ?? Environment.GetEnvironmentVariable;
+    }
+
+    /// <summary>
+    /// TLS to the broker: <c>MQTT_USE_TLS</c> when set (true/false, 1/0, yes/no), otherwise
+    /// <see cref="AgentConfig.MqttUseTls"/>. Client-certificate authentication adds TLS on its own.
+    /// </summary>
+    public bool UseTls
+    {
+        get
+        {
+            string? env = _environment("MQTT_USE_TLS")?.Trim();
+            if (!string.IsNullOrEmpty(env))
+            {
+                if (env is "1" || env.Equals("true", StringComparison.OrdinalIgnoreCase) || env.Equals("yes", StringComparison.OrdinalIgnoreCase)) return true;
+                if (env is "0" || env.Equals("false", StringComparison.OrdinalIgnoreCase) || env.Equals("no", StringComparison.OrdinalIgnoreCase)) return false;
+            }
+            return _configService.Config.MqttUseTls;
+        }
     }
 
     private (string Host, int Port) ResolveBrokerEndpoint()
     {
+        int defaultPort = UseTls ? DefaultTlsPort : DefaultPort;
+
         // 1. Explicit environment variables
-        var envHost = Environment.GetEnvironmentVariable("MQTT_BROKER_HOST");
-        var envPortStr = Environment.GetEnvironmentVariable("MQTT_BROKER_PORT");
+        var envHost = _environment("MQTT_BROKER_HOST");
+        var envPortStr = _environment("MQTT_BROKER_PORT");
 
         if (!string.IsNullOrEmpty(envHost))
         {
-            int port = 1883;
+            int port = defaultPort;
             if (!string.IsNullOrEmpty(envPortStr) && int.TryParse(envPortStr, out var parsedPort))
             {
                 port = parsedPort;
@@ -67,7 +98,7 @@ public class MqttAgentClient : IMqttAgentClient
             try
             {
                 var uri = new Uri(config.BackendUrl);
-                return (uri.Host, 1883);
+                return (uri.Host, defaultPort);
             }
             catch
             {
@@ -75,7 +106,7 @@ public class MqttAgentClient : IMqttAgentClient
             }
         }
 
-        return ("127.0.0.1", 1883);
+        return ("127.0.0.1", defaultPort);
     }
 
     public async Task<bool> EnsureConnectedAsync(CancellationToken cancellationToken = default)
@@ -91,7 +122,10 @@ public class MqttAgentClient : IMqttAgentClient
             var config = _configService.Config;
             var agentKey = AgentKey.Current();
 
-            _logger.LogInformation("Connecting Edge Agent to MQTT Broker at {Host}:{Port}...", host, port);
+            if (_connectFailures.ConsecutiveFailures == 0)
+            {
+                _logger.LogInformation("Connecting Edge Agent to MQTT Broker at {Host}:{Port}...", host, port);
+            }
 
             var factory = new MqttClientFactory();
             _client = factory.CreateMqttClient();
@@ -112,10 +146,10 @@ public class MqttAgentClient : IMqttAgentClient
 
             ApplyLastWill(clientOptionsBuilder, agentKey);
 
-            // Handle client certificates if configured
+            // Client certificate (HeimdallCert / UserCert) and TLS to the broker
+            var certificates = new X509Certificate2Collection();
             if (config.AuthType == "HeimdallCert" || config.AuthType == "UserCert")
             {
-                var certificates = new X509Certificate2Collection();
                 if (!string.IsNullOrEmpty(config.ClientCertificatePath))
                 {
                     try
@@ -138,21 +172,35 @@ public class MqttAgentClient : IMqttAgentClient
                         certificates.Add(certs[0]);
                     }
                 }
+            }
 
-                if (certificates.Count > 0)
+            if (UseTls || certificates.Count > 0)
+            {
+                // Same check as the OPC UA PubSub transport: the agent's CA bundle when configured, else the OS.
+                var trusted = App.Agent.Daemon.Infrastructure.OpcPubSub.MqttPubSubTransport.TrustedCertificates(null, config.TrustedCaCertificatesPem);
+                clientOptionsBuilder.WithTlsOptions(o =>
                 {
-                    clientOptionsBuilder.WithTlsOptions(o =>
-                    {
-                        o.UseTls();
-                        o.WithClientCertificates(certificates);
-                    });
-                }
+                    o.UseTls();
+                    o.WithTargetHost(host);
+                    o.WithCertificateValidationHandler(e =>
+                        App.Agent.Daemon.Infrastructure.OpcPubSub.MqttPubSubTransport.ValidateBrokerCertificate(e.Certificate, e.Chain, e.SslPolicyErrors, trusted));
+                    if (certificates.Count > 0) o.WithClientCertificates(certificates);
+                });
             }
 
             var connectResult = await _client.ConnectAsync(clientOptionsBuilder.Build(), cancellationToken);
             if (connectResult.ResultCode == MqttClientConnectResultCode.Success)
             {
-                _logger.LogInformation("Edge Agent successfully connected to MQTT Broker ({Host}:{Port})", host, port);
+                int failedAttempts = _connectFailures.Succeed(out var outage);
+                if (failedAttempts > 0)
+                {
+                    _logger.LogInformation("Edge Agent connected to MQTT Broker ({Host}:{Port}) after {Attempts} failed attempts over {Outage:0} s",
+                        host, port, failedAttempts, outage.TotalSeconds);
+                }
+                else
+                {
+                    _logger.LogInformation("Edge Agent successfully connected to MQTT Broker ({Host}:{Port})", host, port);
+                }
 
                 // Re-subscribe to commands if machine identifier was previously registered
                 if (!string.IsNullOrEmpty(_subscribedMachineId) && _commandCallback != null)
@@ -163,18 +211,59 @@ public class MqttAgentClient : IMqttAgentClient
                 return true;
             }
 
-            _logger.LogWarning("Failed to connect to MQTT broker: {ResultCode}", connectResult.ResultCode);
+            LogConnectFailure(host, port, $"broker refused the connection: {connectResult.ResultCode}", null);
             return false;
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Exception while connecting to MQTT broker.");
+            if (ex is OperationCanceledException && cancellationToken.IsCancellationRequested)
+            {
+                _logger.LogDebug("MQTT connection attempt cancelled.");
+            }
+            else
+            {
+                LogConnectFailure(BrokerHost, BrokerPort, Describe(ex), ex);
+            }
             return false;
         }
         finally
         {
             _connectionLock.Release();
         }
+    }
+
+    /// <summary>
+    /// The first failure of an outage and one reminder per <see cref="RepeatedFailureLog.ReminderInterval"/> are
+    /// warnings (message only); every attempt in between, with the exception, goes to Debug.
+    /// </summary>
+    private void LogConnectFailure(string host, int port, string error, Exception? exception)
+    {
+        if (!_connectFailures.Fail(out int attempts, out var since))
+        {
+            _logger.LogDebug(exception, "MQTT connection attempt {Attempt} to {Host}:{Port} failed: {Error}", attempts, host, port, error);
+            return;
+        }
+
+        if (attempts == 1)
+        {
+            _logger.LogWarning("Cannot reach MQTT broker {Host}:{Port} ({Error}); retrying. Reports are spooled meanwhile; " +
+                               "further failures are logged at Debug level, with a reminder every {Minutes:0} min.",
+                host, port, error, _connectFailures.ReminderInterval.TotalMinutes);
+        }
+        else
+        {
+            _logger.LogWarning("MQTT broker {Host}:{Port} still unreachable: {Attempts} failed attempts since {Since:u} ({Error})",
+                host, port, attempts, since, error);
+        }
+    }
+
+    private static string Describe(Exception ex)
+    {
+        var inner = ex;
+        while (inner.InnerException != null) inner = inner.InnerException;
+        return ReferenceEquals(inner, ex)
+            ? $"{ex.GetType().Name}: {ex.Message}"
+            : $"{ex.GetType().Name}: {ex.Message} -> {inner.GetType().Name}: {inner.Message}";
     }
 
     public void ConfigureLastWill(string topic, Func<byte[]> payloadFactory)
@@ -233,7 +322,17 @@ public class MqttAgentClient : IMqttAgentClient
 
     private Task OnDisconnectedAsync(MqttClientDisconnectedEventArgs args)
     {
-        _logger.LogWarning("Edge Agent disconnected from MQTT Broker: {Reason}", args.Reason);
+        // A failed connect attempt raises this event too; LogConnectFailure reports those.
+        if (args.ClientWasConnected)
+        {
+            // NormalDisconnection is the agent's own goodbye (DisconnectGracefullyAsync) on a stop.
+            _logger.Log(args.Reason == MqttClientDisconnectReason.NormalDisconnection ? LogLevel.Information : LogLevel.Warning,
+                "Edge Agent disconnected from MQTT Broker: {Reason}", args.Reason);
+        }
+        else
+        {
+            _logger.LogDebug("MQTT connect attempt ended: {Reason}", args.Reason);
+        }
         return Task.CompletedTask;
     }
 
@@ -309,7 +408,8 @@ public class MqttAgentClient : IMqttAgentClient
     {
         if (!await EnsureConnectedAsync(cancellationToken))
         {
-            _logger.LogWarning("Cannot publish to {Topic}: Broker connection unavailable.", topic);
+            // The connection failure itself is logged (rate-limited) by EnsureConnectedAsync.
+            _logger.LogDebug("Cannot publish to {Topic}: Broker connection unavailable.", topic);
             return false;
         }
 
