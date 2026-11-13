@@ -69,6 +69,8 @@ New-Service -Name $ServiceName `
 # Configure recovery actions (restart on failure after 5s, 10s, 60s)
 Write-Host "Configuring automatic service recovery policy..."
 & sc.exe failure $ServiceName reset= 86400 actions= restart/5000/restart/10000/restart/60000 | Out-Null
+# Also apply them when the service stops itself with a non-zero exit code (supervised restart, exit code 75).
+& sc.exe failureflag $ServiceName 1 | Out-Null
 
 # Start service
 Write-Host "Starting service '$ServiceName'..."

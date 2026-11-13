@@ -152,6 +152,12 @@ App.Agent.Daemon.Extensions.ExtensionApiEndpoints.MapExtensionApi(app);
 
 app.Run();
 
+// A supervised restart (persistent memory overrun) exits non-zero so the service manager starts the agent again.
+if (app.Services.GetRequiredService<App.Agent.Daemon.Infrastructure.Supervisor.DaemonSupervisorService>().RestartRequested)
+{
+    Environment.ExitCode = App.Agent.Daemon.Infrastructure.Supervisor.DaemonSupervisorService.SupervisedRestartExitCode;
+}
+
 // Resolves the local API key eagerly (so a generated key exists before the first call) and states
 // where the API listens, where its key comes from and whether dev features were refused.
 static void LogSecurityPosture(WebApplication app, string urls)

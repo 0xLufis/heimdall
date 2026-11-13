@@ -29,6 +29,20 @@ public class CrashDumpRecord
 
 public interface IDaemonSupervisor
 {
+    /// <summary>True once the supervisor asked the host to stop so the service manager restarts the agent.</summary>
+    bool RestartRequested { get; }
+
+    /// <summary>
+    /// Stops the agent for a supervised restart: records the stop intent (reason <c>service_restart</c>,
+    /// initiator <c>supervisor</c>) so the goodbye report and the next start's classification name it,
+    /// then stops the host. <c>Program</c> exits with <see cref="DaemonSupervisorService.SupervisedRestartExitCode"/>
+    /// so systemd (<c>Restart=always</c>) and the Windows service recovery actions start it again.
+    /// </summary>
+    void RequestSupervisedRestart(string detail);
+
+    /// <summary>Checks the memory limit; requests a supervised restart after repeated overruns that a full GC did not fix.</summary>
+    bool EvaluateMemoryPressure();
+
     void GenerateCrashDump(string reason, Exception? ex = null, int exitCode = 1);
     IReadOnlyList<CrashDumpRecord> GetPendingCrashDumps();
     Task<int> FlushPendingCrashTelemetryAsync(string backendUrl, HttpClient? client = null);
@@ -41,18 +55,32 @@ public class DaemonSupervisorService : IHostedService, IDaemonSupervisor, IDispo
     private readonly ISystemInfoService? _systemInfoService;
     private readonly ILogger<DaemonSupervisorService> _logger;
     private readonly string _dumpDirectory;
+    private readonly App.Agent.Daemon.Lifecycle.IAgentLifecycle? _lifecycle;
+    private readonly IHostApplicationLifetime? _appLifetime;
     private CancellationTokenSource? _cts;
     private Task? _monitorTask;
+    private int _consecutiveMemoryOverruns;
+    private int _restartRequested;
+
+    /// <summary>Process exit code of a supervised restart (EX_TEMPFAIL): non-zero, so service managers restart the agent.</summary>
+    public const int SupervisedRestartExitCode = 75;
+
+    /// <summary>Consecutive supervisor checks over <c>MaxMemoryMb</c>, each after a full GC, before the agent restarts itself.</summary>
+    public const int MemoryOverrunsBeforeRestart = 3;
 
     public DaemonSupervisorService(
         ConfigurationService configService,
         ILogger<DaemonSupervisorService> logger,
         ISystemInfoService? systemInfoService = null,
-        App.Agent.Daemon.Infrastructure.Persistence.AgentPaths? paths = null)
+        App.Agent.Daemon.Infrastructure.Persistence.AgentPaths? paths = null,
+        App.Agent.Daemon.Lifecycle.IAgentLifecycle? lifecycle = null,
+        IHostApplicationLifetime? appLifetime = null)
     {
         _configService = configService;
         _logger = logger;
         _systemInfoService = systemInfoService;
+        _lifecycle = lifecycle;
+        _appLifetime = appLifetime;
         // Next to the resolved spool: the install directory is read-only under the packaged Linux service.
         _dumpDirectory = paths?.CrashDumpDirectory ?? Path.Combine(AppContext.BaseDirectory, "telemetry_spool", "crash_dumps");
 
@@ -107,7 +135,7 @@ public class DaemonSupervisorService : IHostedService, IDaemonSupervisor, IDispo
         {
             try
             {
-                CheckMemoryLimit();
+                if (EvaluateMemoryPressure()) break;
 
                 // Periodically check and flush pending crash dumps if backend is reachable
                 if (Directory.Exists(_dumpDirectory) && Directory.GetFiles(_dumpDirectory, "*.json").Length > 0)
@@ -140,6 +168,56 @@ public class DaemonSupervisorService : IHostedService, IDaemonSupervisor, IDispo
         }
 
         return true;
+    }
+
+    public bool RestartRequested => Volatile.Read(ref _restartRequested) == 1;
+
+    public bool EvaluateMemoryPressure()
+    {
+        if (CheckMemoryLimit())
+        {
+            _consecutiveMemoryOverruns = 0;
+            return false;
+        }
+
+        long limitBytes = (long)_configService.Config.MaxMemoryMb * 1024 * 1024;
+        long afterCollection;
+        using (var process = Process.GetCurrentProcess())
+        {
+            afterCollection = process.WorkingSet64;
+        }
+        if (afterCollection <= limitBytes)
+        {
+            _consecutiveMemoryOverruns = 0;
+            return false;
+        }
+
+        _consecutiveMemoryOverruns++;
+        if (_consecutiveMemoryOverruns < MemoryOverrunsBeforeRestart || RestartRequested)
+        {
+            return false;
+        }
+
+        RequestSupervisedRestart(
+            $"working set {afterCollection / (1024 * 1024)} MB stayed above MaxMemoryMb {_configService.Config.MaxMemoryMb} MB for {_consecutiveMemoryOverruns} checks after full GCs");
+        return true;
+    }
+
+    public void RequestSupervisedRestart(string detail)
+    {
+        if (Interlocked.Exchange(ref _restartRequested, 1) == 1) return;
+
+        _logger.LogWarning("Supervisor requests an agent restart: {Detail}", detail);
+        _lifecycle?.RecordStopIntent(new App.Agent.Daemon.Lifecycle.StopInfo
+        {
+            Reason = App.Agent.Daemon.Lifecycle.LifecycleContract.StopReason.ServiceRestart,
+            Initiator = App.Agent.Daemon.Lifecycle.LifecycleContract.Initiator.Supervisor,
+            InitiatedBy = nameof(DaemonSupervisorService),
+            Planned = true,
+            Detail = detail,
+            AtUtc = DateTimeOffset.UtcNow
+        });
+        _appLifetime?.StopApplication();
     }
 
     public void GenerateCrashDump(string reason, Exception? ex = null, int exitCode = 1)

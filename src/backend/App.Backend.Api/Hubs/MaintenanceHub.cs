@@ -20,6 +20,8 @@ public interface IMaintenanceClient
     Task StationTelemetryReceived(string stationId, StationTelemetryBroadcastDto stationKpi);
     /// <summary>Station machine dynamics derived from ingested PLC telemetry (sent to the station's org group).</summary>
     Task StationOscillationReceived(string stationId, StationOscillationBroadcastDto oscillationData);
+    /// <summary>An agent lifecycle / power report was ingested (sent to the client PC's org group).</summary>
+    Task AgentLifecycleChanged(AgentLifecycleBroadcastDto lifecycle);
 }
 
 [Authorize(Policy = "MaintenanceOperations")]

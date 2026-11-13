@@ -228,6 +228,29 @@ public static class AgentLifecycleIngestor
         return state;
     }
 
+    /// <summary>The SignalR payload for an applied report (<paramref name="state"/> is the folded state after it).</summary>
+    public static App.Contracts.Telemetry.AgentLifecycleBroadcastDto ToBroadcast(
+        AgentLifecycleReport report, JsonObject state, Guid clientPcId, string machineIdentifier, string? hostname, DateTimeOffset receivedAtUtc)
+    {
+        var previous = report.Payload["previous"] as JsonObject;
+        var stop = report.Payload["stop"] as JsonObject;
+        return new App.Contracts.Telemetry.AgentLifecycleBroadcastDto
+        {
+            ClientPcId = clientPcId,
+            MachineIdentifier = machineIdentifier,
+            Hostname = hostname,
+            Phase = report.Phase,
+            State = state["State"] is JsonValue s && s.TryGetValue<string>(out var text) ? text : null,
+            Level = report.Level,
+            Message = report.Message,
+            SessionId = report.SessionId,
+            PreviousRunClassification = previous == null ? null : Text(previous, "classification"),
+            StopReason = stop == null ? null : Text(stop, "reason"),
+            StopInitiator = stop == null ? null : Text(stop, "initiator"),
+            AtUtc = report.Phase == "connection_lost" ? receivedAtUtc : report.At
+        };
+    }
+
     private static string? Text(JsonObject node, string name) =>
         node[name] is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
 }

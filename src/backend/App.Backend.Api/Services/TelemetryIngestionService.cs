@@ -665,7 +665,8 @@ public class TelemetryIngestionService : ITelemetryIngestionService
                 return true;
             }
 
-            metadata[AgentLifecycleIngestor.MetadataKey] = AgentLifecycleIngestor.Apply(lifecycle, report, now);
+            var newState = AgentLifecycleIngestor.Apply(lifecycle, report, now);
+            metadata[AgentLifecycleIngestor.MetadataKey] = newState;
             pc.SystemMetadata = JsonSerializer.Deserialize<JsonDocument>(metadata.ToJsonString());
 
             db.AgentEvents.Add(new AgentEvent
@@ -687,8 +688,10 @@ public class TelemetryIngestionService : ITelemetryIngestionService
             {
                 try
                 {
-                    await MaintenanceHubGroups.ForOrganization(_hubContext.Clients, pc.OrganizationId)
-                        .InventoryUpdated("MQTT_AgentLifecycle", pc.Hostname ?? eventMessage.Hostname, pc.MacAddress);
+                    var audience = MaintenanceHubGroups.ForOrganization(_hubContext.Clients, pc.OrganizationId);
+                    await audience.AgentLifecycleChanged(AgentLifecycleIngestor.ToBroadcast(
+                        report, newState, pc.Id, eventMessage.MachineIdentifier, pc.Hostname ?? eventMessage.Hostname, now));
+                    await audience.InventoryUpdated("MQTT_AgentLifecycle", pc.Hostname ?? eventMessage.Hostname, pc.MacAddress);
                 }
                 catch (Exception ex)
                 {

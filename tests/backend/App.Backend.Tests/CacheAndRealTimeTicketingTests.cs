@@ -65,6 +65,14 @@ public class TestMaintenanceClient : IMaintenanceClient
         StationOscillations.Add((stationId, oscillationData));
         return Task.CompletedTask;
     }
+
+    public List<App.Contracts.Telemetry.AgentLifecycleBroadcastDto> LifecycleChanges { get; } = new();
+
+    public Task AgentLifecycleChanged(App.Contracts.Telemetry.AgentLifecycleBroadcastDto lifecycle)
+    {
+        LifecycleChanges.Add(lifecycle);
+        return Task.CompletedTask;
+    }
 }
 
 /// <summary>Hub clients double that records every audience a publisher addressed.</summary>

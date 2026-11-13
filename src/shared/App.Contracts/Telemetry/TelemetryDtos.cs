@@ -74,3 +74,28 @@ public class StationTelemetryBroadcastDto
     public string? OperationalStatus { get; set; }
     public DateTimeOffset? LastTelemetryAt { get; set; }
 }
+
+/// <summary>
+/// SignalR payload of <c>AgentLifecycleChanged</c>: an agent lifecycle / power report was ingested
+/// (contract "heimdall.lifecycle/1"). Sent to the client PC's organisation group and platform administrators.
+/// </summary>
+public sealed record AgentLifecycleBroadcastDto
+{
+    /// <summary>The client PC the agent runs on.</summary>
+    public System.Guid ClientPcId { get; init; }
+    public string MachineIdentifier { get; init; } = string.Empty;
+    public string? Hostname { get; init; }
+    /// <summary>Reported phase: started, online, stopping, connection_lost.</summary>
+    public string Phase { get; init; } = string.Empty;
+    /// <summary>Folded state after the report: online, stopped, offline (unchanged for a late last will).</summary>
+    public string? State { get; init; }
+    public string Level { get; init; } = string.Empty;
+    public string Message { get; init; } = string.Empty;
+    public string SessionId { get; init; } = string.Empty;
+    /// <summary>For "started": how the previous run ended (agent_crash, os_shutdown, ...).</summary>
+    public string? PreviousRunClassification { get; init; }
+    /// <summary>For "stopping": why the agent stops (service_restart, os_shutdown, ...) and who initiated it.</summary>
+    public string? StopReason { get; init; }
+    public string? StopInitiator { get; init; }
+    public System.DateTimeOffset AtUtc { get; init; }
+}
