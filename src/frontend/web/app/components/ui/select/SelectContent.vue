@@ -8,7 +8,7 @@ import {
   SelectViewport,
   useForwardPropsEmits,
 } from 'reka-ui'
-import { cn } from '~/utils/cn'
+import { cn } from '~/lib/utils'
 
 const props = defineProps<SelectContentProps & { class?: HTMLAttributes['class'] }>()
 const emits = defineEmits<SelectContentEmits>()

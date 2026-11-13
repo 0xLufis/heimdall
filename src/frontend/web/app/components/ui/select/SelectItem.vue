@@ -8,7 +8,7 @@ import {
   useForwardProps,
 } from 'reka-ui'
 import { Check } from 'lucide-vue-next'
-import { cn } from '~/utils/cn'
+import { cn } from '~/lib/utils'
 
 const props = defineProps<SelectItemProps & { class?: HTMLAttributes['class'] }>()
 

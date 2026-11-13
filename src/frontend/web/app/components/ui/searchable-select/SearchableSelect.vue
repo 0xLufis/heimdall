@@ -120,7 +120,7 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
 import { Check, ChevronsUpDown, PlusIcon, X, Sparkles } from 'lucide-vue-next'
-import { cn } from '~/utils/cn'
+import { cn } from '~/lib/utils'
 import { Button } from '~/components/ui/button'
 import {
   Command,
