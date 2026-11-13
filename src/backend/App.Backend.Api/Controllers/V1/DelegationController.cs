@@ -9,7 +9,10 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using App.Contracts.Enums;
 using App.Contracts.Personnel;
+using App.Backend.Api.Security;
 using App.Contracts.Security;
+using App.Shared.Errors;
+using Microsoft.AspNetCore.Http;
 using App.Infrastructure.Services;
 using App.Shared.Data;
 using App.Shared.Entities;
@@ -148,10 +151,29 @@ public class DelegationController : ControllerBase
         return Ok(dtos);
     }
 
+    /// <summary>
+    /// Creates a personnel group in the caller's organisation (from the <c>OrgId</c> claim; the
+    /// <c>OrganizationId</c> in the body is ignored). A platform administrator without an organisation
+    /// creates a global group; any other caller without an organisation is refused.
+    /// </summary>
     [HttpPost("groups")]
     [Authorize(Policy = AuthorizationPolicies.DelegationManagement)]
-    public async Task<ActionResult<PersonnelGroupDto>> CreatePersonnelGroup([FromBody] PersonnelGroupDto dto)
+    public async Task<ActionResult<PersonnelGroupDto>> CreatePersonnelGroup(
+        [FromBody] PersonnelGroupDto dto,
+        [FromServices] IAuthorizationService authorization)
     {
+        string? organizationId = User.FindFirst(TenantScopeMiddleware.OrgClaimType)?.Value;
+        if (string.IsNullOrWhiteSpace(organizationId))
+        {
+            bool isPlatformAdmin = (await authorization.AuthorizeAsync(User, AuthorizationPolicies.SystemAdministration)).Succeeded;
+            if (!isPlatformAdmin)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new ApiError(ErrorCode.AccessDenied,
+                    "Your account has no organisation; a personnel group cannot be created for it."));
+            }
+            organizationId = null;
+        }
+
         var group = new PersonnelGroup
         {
             // Server-assigned id and tenant: never trust the client to choose either.
@@ -160,7 +182,7 @@ public class DelegationController : ControllerBase
             Description = dto.Description,
             Discipline = dto.Discipline,
             ShiftPattern = dto.ShiftPattern,
-            OrganizationId = User.FindFirst("OrgId")?.Value ?? dto.OrganizationId,
+            OrganizationId = organizationId,
             CreatedAt = DateTimeOffset.UtcNow
         };
 
