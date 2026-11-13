@@ -70,7 +70,7 @@ public class TelemetryIngestionService : ITelemetryIngestionService
             callerAuthKey,
             App.Backend.Api.Security.HostEnvironmentSecurityExtensions.IsDevelopmentOrTest(_environment));
 
-    public async Task<SystemInfoResponse> ProcessSystemInfoAsync(SystemInfoRequest request, string? callerAuthKey = null)
+    public async Task<SystemInfoResponse> ProcessSystemInfoAsync(SystemInfoRequest request, string? callerAuthKey = null, CancellationToken cancellationToken = default)
     {
         if (!ValidateCallerAuthentication(callerAuthKey))
         {
@@ -146,20 +146,20 @@ public class TelemetryIngestionService : ITelemetryIngestionService
                 Message = $"Information for {request.Hostname} updated successfully."
             };
 
-            await using var dbContext = await _dbContextFactory.CreateDbContextAsync();
+            await using var dbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
 
             var eventsJson = request.Components.FirstOrDefault(c => c.Name == ComponentNames.Events)?.DataJson;
             bool dataChanged = QueueReportedAgentEvents(dbContext, eventsJson, dbClientPc, request.Hostname);
-            dataChanged |= await AttachPendingCommandsAsync(dbContext, dbClientPc, response, request.Hostname);
+            dataChanged |= await AttachPendingCommandsAsync(dbContext, dbClientPc, response, request.Hostname, cancellationToken);
 
             if (dataChanged)
             {
-                await dbContext.SaveChangesAsync();
+                await dbContext.SaveChangesAsync(cancellationToken);
             }
 
             return response;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             _logger.LogError(ex, "Internal error processing system info report from {Hostname}", request.Hostname);
             return new SystemInfoResponse
@@ -216,11 +216,11 @@ public class TelemetryIngestionService : ITelemetryIngestionService
     /// Marks the agent's queued commands processed and attaches the unexpired ones to <paramref name="response"/>.
     /// Returns whether any were pending (and so need saving).
     /// </summary>
-    private async Task<bool> AttachPendingCommandsAsync(AppDbContext dbContext, ClientPc dbClientPc, SystemInfoResponse response, string hostname)
+    private async Task<bool> AttachPendingCommandsAsync(AppDbContext dbContext, ClientPc dbClientPc, SystemInfoResponse response, string hostname, CancellationToken cancellationToken)
     {
         var pendingCommands = await dbContext.QueuedAgentCommands
             .Where(c => c.ClientPcId == dbClientPc.Id && !c.IsProcessed)
-            .ToListAsync();
+            .ToListAsync(cancellationToken);
         if (!pendingCommands.Any()) return false;
 
         var now = DateTimeOffset.UtcNow;
@@ -254,7 +254,7 @@ public class TelemetryIngestionService : ITelemetryIngestionService
         TargetMachineIdentifier = command.TargetMachineIdentifier ?? string.Empty
     };
 
-    public async Task<bool> ProcessPlcMemoryAsync(string machineIdentifier, AdsPlcMemoryBlock memoryBlock, string? callerAuthKey = null, DateTimeOffset? receivedAt = null)
+    public async Task<bool> ProcessPlcMemoryAsync(string machineIdentifier, AdsPlcMemoryBlock memoryBlock, string? callerAuthKey = null, DateTimeOffset? receivedAt = null, CancellationToken cancellationToken = default)
     {
         if (!ValidateCallerAuthentication(callerAuthKey))
         {
@@ -289,8 +289,8 @@ public class TelemetryIngestionService : ITelemetryIngestionService
 
         try
         {
-            await using var db = await _dbContextFactory.CreateDbContextAsync();
-            var pc = await db.ClientPcs.FirstOrDefaultAsync(p => p.MachineIdentifier == machineIdentifier);
+            await using var db = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+            var pc = await db.ClientPcs.FirstOrDefaultAsync(p => p.MachineIdentifier == machineIdentifier, cancellationToken);
             if (pc == null)
             {
                 // Auto-provision basic ClientPc if not yet registered
@@ -304,7 +304,7 @@ public class TelemetryIngestionService : ITelemetryIngestionService
                     LastOnline = DateTimeOffset.UtcNow
                 };
                 db.ClientPcs.Add(pc);
-                await db.SaveChangesAsync();
+                await db.SaveChangesAsync(cancellationToken);
             }
 
             if (persistDue)
@@ -330,7 +330,7 @@ public class TelemetryIngestionService : ITelemetryIngestionService
                 metaObj["AdsPlcMemory"] = plcNode;
                 pc.SystemMetadata = JsonSerializer.Deserialize<JsonDocument>(metaObj.ToJsonString());
 
-                await db.SaveChangesAsync();
+                await db.SaveChangesAsync(cancellationToken);
 
             }
 
@@ -377,7 +377,7 @@ public class TelemetryIngestionService : ITelemetryIngestionService
 
             return true;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             _logger.LogError(ex, "Error processing ADS PLC memory block for {MachineId}", machineIdentifier);
             return false;
@@ -419,32 +419,32 @@ public class TelemetryIngestionService : ITelemetryIngestionService
         }
     }
 
-    public async Task<bool> ProcessPlcMemoryBatchAsync(AdsPlcMemoryBatch memoryBatch, string? callerAuthKey = null, DateTimeOffset? receivedAt = null)
+    public async Task<bool> ProcessPlcMemoryBatchAsync(AdsPlcMemoryBatch memoryBatch, string? callerAuthKey = null, DateTimeOffset? receivedAt = null, CancellationToken cancellationToken = default)
     {
         if (!ValidateCallerAuthentication(callerAuthKey)) return false;
 
         bool allOk = true;
         foreach (var block in memoryBatch.Blocks)
         {
-            var ok = await ProcessPlcMemoryAsync(memoryBatch.MachineIdentifier, block, callerAuthKey, receivedAt);
+            var ok = await ProcessPlcMemoryAsync(memoryBatch.MachineIdentifier, block, callerAuthKey, receivedAt, cancellationToken);
             if (!ok) allOk = false;
         }
         return allOk;
     }
 
-    public async Task<bool> ProcessAgentEventAsync(AgentEventMessage eventMessage, string? callerAuthKey = null)
+    public async Task<bool> ProcessAgentEventAsync(AgentEventMessage eventMessage, string? callerAuthKey = null, CancellationToken cancellationToken = default)
     {
         if (!ValidateCallerAuthentication(callerAuthKey)) return false;
 
         if (AgentLifecycleIngestor.IsLifecycleEvent(eventMessage))
         {
-            return await ProcessAgentLifecycleEventAsync(eventMessage);
+            return await ProcessAgentLifecycleEventAsync(eventMessage, cancellationToken);
         }
 
         try
         {
-            await using var db = await _dbContextFactory.CreateDbContextAsync();
-            var pc = await db.ClientPcs.FirstOrDefaultAsync(p => p.MachineIdentifier == eventMessage.MachineIdentifier);
+            await using var db = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+            var pc = await db.ClientPcs.FirstOrDefaultAsync(p => p.MachineIdentifier == eventMessage.MachineIdentifier, cancellationToken);
 
             var agentEvent = new AgentEvent
             {
@@ -459,10 +459,10 @@ public class TelemetryIngestionService : ITelemetryIngestionService
             };
 
             db.AgentEvents.Add(agentEvent);
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(cancellationToken);
             return true;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             _logger.LogError(ex, "Error processing AgentEventMessage from {MachineId}", eventMessage.MachineIdentifier);
             return false;
@@ -475,25 +475,25 @@ public class TelemetryIngestionService : ITelemetryIngestionService
     /// under <c>client_pcs.system_metadata.AgentLifecycle</c>. Duplicates (same event_id) are ignored;
     /// invalid reports and reports for unknown devices go to the malformed-telemetry quarantine.
     /// </summary>
-    private async Task<bool> ProcessAgentLifecycleEventAsync(AgentEventMessage eventMessage)
+    private async Task<bool> ProcessAgentLifecycleEventAsync(AgentEventMessage eventMessage, CancellationToken cancellationToken)
     {
         var now = DateTimeOffset.UtcNow;
         try
         {
-            await using var db = await _dbContextFactory.CreateDbContextAsync();
+            await using var db = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
 
             if (!AgentLifecycleIngestor.TryParse(eventMessage, now, out var report, out var error))
             {
                 _logger.LogWarning("Quarantining invalid lifecycle report from {MachineId}: {Error}", eventMessage.MachineIdentifier, error);
-                await QuarantineLifecycleAsync(db, eventMessage, error!, null);
+                await QuarantineLifecycleAsync(db, eventMessage, error!, null, cancellationToken);
                 return false;
             }
 
-            var pc = await db.ClientPcs.FirstOrDefaultAsync(p => p.MachineIdentifier == eventMessage.MachineIdentifier);
+            var pc = await db.ClientPcs.FirstOrDefaultAsync(p => p.MachineIdentifier == eventMessage.MachineIdentifier, cancellationToken);
             if (pc == null)
             {
                 _logger.LogWarning("Quarantining lifecycle report {EventId} for unknown device {MachineId}", report!.EventId, eventMessage.MachineIdentifier);
-                await QuarantineLifecycleAsync(db, eventMessage, $"lifecycle report for unknown device '{eventMessage.MachineIdentifier}'", null);
+                await QuarantineLifecycleAsync(db, eventMessage, $"lifecycle report for unknown device '{eventMessage.MachineIdentifier}'", null, cancellationToken);
                 return false;
             }
 
@@ -528,7 +528,7 @@ public class TelemetryIngestionService : ITelemetryIngestionService
                 Timestamp = (report.Phase == "connection_lost" ? now : report.At).UtcDateTime
             });
 
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(cancellationToken);
             _logger.LogInformation("Agent lifecycle {Phase} from {MachineId}: {Message}", report.Phase, eventMessage.MachineIdentifier, report.Message);
 
             if (_hubContext != null)
@@ -560,14 +560,14 @@ public class TelemetryIngestionService : ITelemetryIngestionService
 
             return true;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             _logger.LogError(ex, "Error processing lifecycle report from {MachineId}", eventMessage.MachineIdentifier);
             return false;
         }
     }
 
-    private static async Task QuarantineLifecycleAsync(AppDbContext db, AgentEventMessage eventMessage, string reason, string? organizationId)
+    private static async Task QuarantineLifecycleAsync(AppDbContext db, AgentEventMessage eventMessage, string reason, string? organizationId, CancellationToken cancellationToken)
     {
         db.MalformedTelemetryRecords.Add(new MalformedTelemetryRecord
         {
@@ -578,10 +578,10 @@ public class TelemetryIngestionService : ITelemetryIngestionService
             OrganizationId = organizationId ?? string.Empty,
             QuarantinedAt = DateTimeOffset.UtcNow
         });
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(cancellationToken);
     }
 
-    public async Task<TelemetryBatchResponse> ProcessTelemetryBatchAsync(TelemetryBatchRequest batchRequest, string? callerAuthKey = null)
+    public async Task<TelemetryBatchResponse> ProcessTelemetryBatchAsync(TelemetryBatchRequest batchRequest, string? callerAuthKey = null, CancellationToken cancellationToken = default)
     {
         if (!ValidateCallerAuthentication(callerAuthKey))
         {
@@ -600,15 +600,15 @@ public class TelemetryIngestionService : ITelemetryIngestionService
             batchRequest.PayloadBytes.ToByteArray(), batchRequest.IsCompressed, batchRequest.CompressionAlgorithm);
 
         RoutedDataPoints routed;
-        await using (var db = await _dbContextFactory.CreateDbContextAsync())
+        await using (var db = await _dbContextFactory.CreateDbContextAsync(cancellationToken))
         {
-            var pc = await db.ClientPcs.AsNoTracking().FirstOrDefaultAsync(p => p.MachineIdentifier == batchRequest.MachineIdentifier);
+            var pc = await db.ClientPcs.AsNoTracking().FirstOrDefaultAsync(p => p.MachineIdentifier == batchRequest.MachineIdentifier, cancellationToken);
             var stations = pc == null
                 ? new List<DataPointStation>()
                 : (await db.Machines.AsNoTracking()
                     .Where(m => m.StationControllers.Any(sc => sc.ClientPcId == pc.Id))
                     .Select(m => new { m.Id, m.OrganizationId, m.CustomIdentifier, m.PinnedObjectHandle, m.Name })
-                    .ToListAsync())
+                    .ToListAsync(cancellationToken))
                   .Select(m => new DataPointStation(m.Id, m.OrganizationId,
                       new[] { m.Id.ToString(), m.CustomIdentifier, m.PinnedObjectHandle, m.Name }
                           .Where(v => !string.IsNullOrWhiteSpace(v)).Select(v => v!.Trim()).ToList()))

@@ -260,7 +260,7 @@ public sealed class MqttIngestionHostedService : BackgroundService, IMqttIngesti
                 case MqttTopics.SystemInfoChannel:
                 {
                     var request = SystemInfoRequest.Parser.ParseFrom(payload);
-                    var response = await ingestionService.ProcessSystemInfoAsync(request, callerAuthKey);
+                    var response = await ingestionService.ProcessSystemInfoAsync(request, callerAuthKey, cancellationToken);
 
                     // If commands are queued for this device, push them back immediately via MQTT
                     if (response.Commands != null && response.Commands.Count > 0)
@@ -279,13 +279,13 @@ public sealed class MqttIngestionHostedService : BackgroundService, IMqttIngesti
                     try
                     {
                         var memoryBlock = AdsPlcMemoryBlock.Parser.ParseFrom(payload);
-                        await ingestionService.ProcessPlcMemoryAsync(machineId, memoryBlock, callerAuthKey, item.ReceivedAt);
+                        await ingestionService.ProcessPlcMemoryAsync(machineId, memoryBlock, callerAuthKey, item.ReceivedAt, cancellationToken);
                     }
                     catch (InvalidProtocolBufferException)
                     {
                         // Fallback attempt to parse as AdsPlcMemoryBatch
                         var memoryBatch = AdsPlcMemoryBatch.Parser.ParseFrom(payload);
-                        await ingestionService.ProcessPlcMemoryBatchAsync(memoryBatch, callerAuthKey, item.ReceivedAt);
+                        await ingestionService.ProcessPlcMemoryBatchAsync(memoryBatch, callerAuthKey, item.ReceivedAt, cancellationToken);
                     }
                     break;
                 }
@@ -293,14 +293,14 @@ public sealed class MqttIngestionHostedService : BackgroundService, IMqttIngesti
                 case MqttTopics.TelemetryChannel:
                 {
                     var batch = TelemetryBatchRequest.Parser.ParseFrom(payload);
-                    await ingestionService.ProcessTelemetryBatchAsync(batch, callerAuthKey);
+                    await ingestionService.ProcessTelemetryBatchAsync(batch, callerAuthKey, cancellationToken);
                     break;
                 }
 
                 case MqttTopics.EventsChannel:
                 {
                     var ev = AgentEventMessage.Parser.ParseFrom(payload);
-                    await ingestionService.ProcessAgentEventAsync(ev, callerAuthKey);
+                    await ingestionService.ProcessAgentEventAsync(ev, callerAuthKey, cancellationToken);
                     break;
                 }
 
