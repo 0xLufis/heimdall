@@ -42,6 +42,9 @@ const copyText = async (text: string) => {
   }
 }
 
+/** `$fetch` with a plain string signature: its typed-route inference overflows on a computed URL. */
+const fetchJson = $fetch as unknown as <T>(url: string, options?: { method?: string; body?: unknown; signal?: AbortSignal }) => Promise<T>
+
 const effects: LauncherEffects = {
   navigate: async (route, options) => {
     if (options?.newTab) {
@@ -55,7 +58,7 @@ const effects: LauncherEffects = {
     else toast.error('Could not copy to the clipboard.')
   },
   notify: (message, tone = 'success') => (tone === 'error' ? toast.error(message) : toast.success(message)),
-  request: (url, options) => $fetch(url, { method: (options?.method ?? 'GET') as 'GET', body: options?.body as Record<string, unknown> | undefined, signal: options?.signal }),
+  request: (url, options) => fetchJson(url, { method: options?.method ?? 'GET', body: options?.body, signal: options?.signal }),
   close,
   picked: result => frecency.record(result)
 }

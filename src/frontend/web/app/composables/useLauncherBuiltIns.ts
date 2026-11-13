@@ -28,7 +28,7 @@ export function useLauncherBuiltIns() {
   const { context, frecency, userName } = useLauncherMatchContext()
 
   // A plain string signature: the typed-route inference of `$fetch` explodes on a computed URL.
-  const fetchJson = $fetch as unknown as (url: string, options?: { signal?: AbortSignal }) => Promise<unknown>
+  const fetchJson = $fetch as unknown as <T = unknown>(url: string, options?: { signal?: AbortSignal; method?: 'GET' | 'POST'; body?: Record<string, unknown> }) => Promise<T>
   const client = createEntitySearchClient((url, { signal }) => fetchJson(url, { signal }))
   const providers: LauncherProvider[] = [
     ...createEntityProviders(client),
@@ -44,7 +44,7 @@ export function useLauncherBuiltIns() {
     createLuaActionsProvider({
       // Everyone may open the launcher; a caller who may not list Lua extensions just gets none.
       list: () => $fetch<LuaUiExtension[]>('/api/v1/lua/ui-extensions').catch(() => []),
-      invoke: id => $fetch(`/api/v1/lua/ui-extensions/${encodeURIComponent(id)}/invoke`, { method: 'POST', body: { context: { source: 'launcher' } } })
+      invoke: id => fetchJson<{ success: boolean; output?: string; error?: string | null }>(`/api/v1/lua/ui-extensions/${encodeURIComponent(id)}/invoke`, { method: 'POST', body: { context: { source: 'launcher' } } })
     }),
     createCalculatorProvider(),
     createHelpProvider(),

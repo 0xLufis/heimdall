@@ -20,6 +20,8 @@ const { open } = useLauncher()
 const { context, frecency } = useLauncherMatchContext()
 
 const PAGE_SIZE = 20
+/** `$fetch` with a plain string signature: its typed-route inference overflows on a computed URL. */
+const fetchJson = $fetch as unknown as (url: string) => Promise<unknown>
 
 const text = computed(() => String(route.query.q ?? '').trim())
 const onlyKind = computed<EntityKind | null>(() => {
@@ -52,7 +54,7 @@ const update = (kind: EntityKind, patch: Partial<KindSection>) => {
 const loadPage = async (kind: EntityKind, offset: number, run: number) => {
   update(kind, { loading: true, error: '' })
   try {
-    const res = await $fetch(entitySearchUrl(text.value, [kind], PAGE_SIZE, offset))
+    const res = await fetchJson(entitySearchUrl(text.value, [kind], PAGE_SIZE, offset))
     if (run !== generation) return
     const page = readKindPage(res, kind, PAGE_SIZE, offset)
     const env = entityEnv({ ...context(), scoped: true })
