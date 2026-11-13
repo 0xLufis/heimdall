@@ -36,8 +36,18 @@ public class FleetSummaryDto
     /// <summary>Machines with at least two tickets in the window; the sample of <see cref="AverageMtbfHours"/>.</summary>
     public int MtbfMachineCount { get; set; }
 
-    /// <summary>Hours after which an open Critical ticket counts as SLA breached (the backend's only SLA rule).</summary>
+    /// <summary>SLA resolution target of Critical tickets in hours (<c>TicketSlaPolicy</c>).</summary>
     public double CriticalSlaHours { get; set; }
+    /// <summary>Tickets created inside the window that carry an SLA due date; the sample of <see cref="SlaCompliancePercentage"/>.</summary>
+    public int SlaTicketCount { get; set; }
+    /// <summary>Of those, the tickets resolved after their due date or still open past it.</summary>
+    public int SlaBreachedCount { get; set; }
+    /// <summary>(SlaTicketCount - SlaBreachedCount) / SlaTicketCount in percent; null without such tickets.</summary>
+    public double? SlaCompliancePercentage { get; set; }
+    /// <summary>Open tickets that are breached or at risk (any age), soonest due first, capped.</summary>
+    public List<SlaWarningDto> SlaWarnings { get; set; } = new();
+    /// <summary>Total number of SLA warnings.</summary>
+    public int SlaWarningTotal { get; set; }
     public List<TopFaultingMachineDto> TopFaultingMachines { get; set; } = new();
     public BacklogAgeDto MaintenanceBacklog { get; set; } = new();
     /// <summary>Stock items at or below their minimum threshold (worst first, capped).</summary>
@@ -64,11 +74,27 @@ public class TopFaultingMachineDto
     public string PrimaryAlarmCode { get; set; } = string.Empty;
 }
 
+/// <summary>An open ticket past its SLA due date (<c>Breached</c>) or in the last quarter of its window (<c>AtRisk</c>).</summary>
+public class SlaWarningDto
+{
+    public Guid TicketId { get; set; }
+    public string Title { get; set; } = string.Empty;
+    public string Priority { get; set; } = string.Empty;
+    public Guid? MachineId { get; set; }
+    public string? MachineName { get; set; }
+    public DateTimeOffset SlaDueAt { get; set; }
+    /// <summary>Minutes until the due date; negative once breached.</summary>
+    public double MinutesRemaining { get; set; }
+    /// <summary>Breached | AtRisk.</summary>
+    public string State { get; set; } = string.Empty;
+}
+
 public class BacklogAgeDto
 {
     public int Under24Hours { get; set; }
     public int OneToThreeDays { get; set; }
     public int OverThreeDays { get; set; }
+    /// <summary>Open tickets past their SLA due date (legacy tickets without one: Critical and older than CriticalSlaHours).</summary>
     public int CriticalBreached { get; set; }
 }
 
@@ -221,6 +247,7 @@ public class StationKpiDto
     public string OperationalStatus { get; set; } = "UNKNOWN";
     public int ActiveTicketCount { get; set; }
     public int CriticalTicketCount { get; set; }
+    /// <summary>An open ticket of the station is past its SLA due date.</summary>
     public bool HasSlaBreach { get; set; }
     public DateTimeOffset? LastTelemetryAt { get; set; }
 }
@@ -248,7 +275,7 @@ public class FleetStationsDto
     public double? StaleCeilingSeconds { get; set; }
     /// <summary>A controller whose agent reported within this window counts as online.</summary>
     public int ControllerOnlineWindowSeconds { get; set; }
-    /// <summary>Hours after which an open Critical ticket counts as SLA breached.</summary>
+    /// <summary>SLA resolution target of Critical tickets in hours (<c>TicketSlaPolicy</c>).</summary>
     public double CriticalSlaHours { get; set; }
     public List<FleetStationDto> Stations { get; set; } = new();
 }

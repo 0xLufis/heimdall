@@ -26,6 +26,15 @@ public interface IMaintenanceTicketRepository
     /// <param name="requestedBy">Authenticated caller, recorded as the author when known.</param>
     Task<MaintenanceTicket?> RetractAsync(Guid id, string retractedBy, string reason, string? requestedBy = null);
     Task<bool> DeleteAsync(Guid id);
+
+    /// <summary>Comments of a ticket, oldest first; null when the ticket does not exist (or is outside the tenant scope).</summary>
+    Task<List<TicketComment>?> GetCommentsAsync(Guid ticketId);
+
+    /// <summary>Adds a comment; null when the ticket does not exist (or is outside the tenant scope).</summary>
+    Task<TicketComment?> AddCommentAsync(Guid ticketId, string author, string content);
+
+    /// <summary>Machine service log entries linked to a ticket, newest first; null when the ticket does not exist.</summary>
+    Task<List<MachineServiceLog>?> GetServiceLogsAsync(Guid ticketId);
     Task<int> GetPendingAlertsCountAsync(TimeSpan timeSpan);
     Task<List<AgentEvent>> GetRecentAgentEventsAsync(int count);
 }

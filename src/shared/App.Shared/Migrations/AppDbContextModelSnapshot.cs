@@ -2253,6 +2253,10 @@ namespace App.Shared.Migrations
                         .HasColumnType("character varying(128)")
                         .HasColumnName("responsible_department");
 
+                    b.Property<DateTimeOffset?>("SlaDueAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("sla_due_at");
+
                     b.Property<DateTimeOffset?>("StartedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("started_at");

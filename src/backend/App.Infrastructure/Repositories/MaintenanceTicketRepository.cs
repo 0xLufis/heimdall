@@ -72,9 +72,46 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
         {
             ticket.StartedAt ??= ticket.CreatedAt;
         }
+        // Server-owned: a client-supplied due date is replaced by the policy's.
+        ticket.SlaDueAt = (await App.Infrastructure.Services.TicketSlaPolicy.LoadAsync(_context)).DueAt(ticket.Priority, ticket.CreatedAt);
         _context.MaintenanceTickets.Add(ticket);
         await _context.SaveChangesAsync();
         return ticket;
+    }
+
+    public async Task<List<TicketComment>?> GetCommentsAsync(Guid ticketId)
+    {
+        // The ticket lookup applies the tenant filter; comments carry no organization of their own.
+        if (!await _context.MaintenanceTickets.AnyAsync(t => t.Id == ticketId)) return null;
+        return await _context.TicketComments.AsNoTracking()
+            .Where(c => c.MaintenanceTicketId == ticketId)
+            .OrderBy(c => c.CreatedAt)
+            .ToListAsync();
+    }
+
+    public async Task<TicketComment?> AddCommentAsync(Guid ticketId, string author, string content)
+    {
+        if (!await _context.MaintenanceTickets.AnyAsync(t => t.Id == ticketId)) return null;
+        var comment = new TicketComment
+        {
+            Id = Guid.NewGuid(),
+            MaintenanceTicketId = ticketId,
+            Author = author,
+            Content = content,
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        _context.TicketComments.Add(comment);
+        await _context.SaveChangesAsync();
+        return comment;
+    }
+
+    public async Task<List<MachineServiceLog>?> GetServiceLogsAsync(Guid ticketId)
+    {
+        if (!await _context.MaintenanceTickets.AnyAsync(t => t.Id == ticketId)) return null;
+        return await _context.MachineServiceLogs.AsNoTracking()
+            .Where(l => l.LinkedTicketId == ticketId)
+            .OrderByDescending(l => l.Timestamp)
+            .ToListAsync();
     }
 
     public async Task<MaintenanceTicket?> UpdateAsync(MaintenanceTicket ticket)
@@ -95,6 +132,10 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
         existing.EscalationHandoverState = ticket.EscalationHandoverState;
         existing.EscalationClosedAt = ticket.EscalationClosedAt;
         existing.EscalationClosedBy = ticket.EscalationClosedBy;
+        if (!string.Equals(existing.Priority, ticket.Priority, StringComparison.OrdinalIgnoreCase) || existing.SlaDueAt == null)
+        {
+            existing.SlaDueAt = (await App.Infrastructure.Services.TicketSlaPolicy.LoadAsync(_context)).DueAt(ticket.Priority, existing.CreatedAt);
+        }
         existing.Priority = ticket.Priority;
         existing.IsLineStop = ticket.IsLineStop;
         existing.LineStopDurationMinutes = ticket.LineStopDurationMinutes;

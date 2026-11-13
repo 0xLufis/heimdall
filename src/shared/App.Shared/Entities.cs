@@ -828,6 +828,12 @@ public partial class MaintenanceTicket
     /// <summary>Timestamp when ticket was resolved.</summary>
     public DateTimeOffset? ResolvedAt { get; set; }
 
+    /// <summary>
+    /// Resolution due time: creation time plus the SLA target of the ticket's priority
+    /// (<c>TicketSlaPolicy</c>). Set by the backend on create and when the priority changes; not client-settable.
+    /// </summary>
+    public DateTimeOffset? SlaDueAt { get; set; }
+
     /// <summary>Flexible JSONB metadata for extra ticket context.</summary>
     public JsonDocument? Metadata { get; set; }
 

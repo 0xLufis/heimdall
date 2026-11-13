@@ -126,6 +126,7 @@ public class MachineRaisedTicketService : IMachineRaisedTicketService
             OrganizationId = machine.OrganizationId,
             CreatedAt = DateTimeOffset.UtcNow
         };
+        ticket.SlaDueAt = (await TicketSlaPolicy.LoadAsync(_context)).DueAt(ticket.Priority, ticket.CreatedAt);
 
         _context.MaintenanceTickets.Add(ticket);
 

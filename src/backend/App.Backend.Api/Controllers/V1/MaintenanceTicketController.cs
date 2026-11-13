@@ -386,6 +386,47 @@ public class MaintenanceTicketController : ControllerBase
         return NoContent();
     }
 
+    /// <summary>Comments of a ticket, oldest first. 404 when the ticket is unknown or outside the caller's organization.</summary>
+    [HttpGet("{id}/comments")]
+    public async Task<ActionResult<IReadOnlyList<App.Backend.Api.Dtos.TicketCommentDto>>> GetComments(Guid id)
+    {
+        var comments = await _repository.GetCommentsAsync(id);
+        if (comments == null) return NotFound(new App.Shared.Errors.ApiError(App.Shared.Errors.ErrorCode.TicketNotFound));
+        return Ok(comments.Select(App.Backend.Api.Dtos.TicketCommentDto.From).ToList());
+    }
+
+    /// <summary>Adds a comment as the signed-in caller (the author is not client-chosen).</summary>
+    [HttpPost("{id}/comments")]
+    [Authorize(Policy = AuthorizationPolicies.MaintenanceOperations)]
+    public async Task<ActionResult<App.Backend.Api.Dtos.TicketCommentDto>> AddComment(Guid id, [FromBody] App.Backend.Api.Dtos.CreateTicketCommentDto dto)
+    {
+        var content = dto.Content?.Trim() ?? string.Empty;
+        if (content.Length == 0 || content.Length > App.Backend.Api.Dtos.CreateTicketCommentDto.MaxContentLength)
+        {
+            return BadRequest(new App.Shared.Errors.ApiError(App.Shared.Errors.ErrorCode.InvalidInput,
+                $"content is required (at most {App.Backend.Api.Dtos.CreateTicketCommentDto.MaxContentLength} characters)."));
+        }
+        var comment = await _repository.AddCommentAsync(id, CallerName() ?? "unknown", content);
+        if (comment == null) return NotFound(new App.Shared.Errors.ApiError(App.Shared.Errors.ErrorCode.TicketNotFound));
+
+        await InvalidateTicketCachesAsync();
+        var ticket = await _repository.GetByIdAsync(id);
+        if (ticket != null)
+        {
+            await MaintenanceHubGroups.ForOrganization(_hubContext.Clients, ticket.OrganizationId).TicketUpdated(ticket);
+        }
+        return StatusCode(StatusCodes.Status201Created, App.Backend.Api.Dtos.TicketCommentDto.From(comment));
+    }
+
+    /// <summary>Machine service log entries linked to the ticket, newest first.</summary>
+    [HttpGet("{id}/service-logs")]
+    public async Task<ActionResult<IReadOnlyList<App.Backend.Api.Dtos.MachineServiceLogDto>>> GetServiceLogs(Guid id)
+    {
+        var logs = await _repository.GetServiceLogsAsync(id);
+        if (logs == null) return NotFound(new App.Shared.Errors.ApiError(App.Shared.Errors.ErrorCode.TicketNotFound));
+        return Ok(logs.Select(App.Backend.Api.Dtos.MachineServiceLogDto.From).ToList());
+    }
+
     /// <summary>The authenticated caller's display name (or id), recorded in ticket history.</summary>
     private string? CallerName()
         => User?.FindFirst(System.Security.Claims.ClaimTypes.Name)?.Value

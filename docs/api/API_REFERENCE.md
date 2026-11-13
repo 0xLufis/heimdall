@@ -175,6 +175,7 @@ Creates a new maintenance incident. Triggers real-time SignalR broadcasts.
 }
 ```
 * **Response `201 Created`**: Returns the complete `MaintenanceTicketDto`.
+* `slaDueAt` is set by the backend (creation time plus the priority's target from the `TicketSlaPolicy` system setting, default Critical 12 h, High 24 h, Medium 72 h, Low 168 h; a client value is ignored) and recomputed when `PUT` changes the priority. Machine-raised tickets get one as well.
 
 #### `PATCH /api/v1/tickets/{id}/status` and `PUT /api/v1/tickets/{id}`
 `PATCH .../status` changes the status; the body is the new status as a JSON string (e.g. `"InProgress"`). `PUT` replaces the editable fields of the ticket (body: the full ticket, whose `id` must match the route), e.g. priority or technician assignment:
@@ -278,14 +279,17 @@ Aggregates weekly line stoppage downtime, departmental stoppage minutes, and top
 }
 ```
 
-#### `POST /api/v1/tickets/{id}/comments`
-Appends a technician note or resolution observation.
+#### `GET /api/v1/tickets/{id}/comments` and `POST /api/v1/tickets/{id}/comments`
+`GET` lists the ticket's comments (`ticket_comments`, including the transition comments of auto-close and retract) oldest first: `[{ id, ticketId, author, content, createdAt }]`. `POST` (`MaintenanceOperations`) appends a note as the signed-in caller (the author is not client-chosen; content 1-10000 characters) and answers `201` with the comment. Both `404` when the ticket is unknown or outside the caller's organization.
 * **Request Body**:
 ```json
 {
   "content": "Lubrication replenished. Thermographic camera shows temperature drop to 54C."
 }
 ```
+
+#### `GET /api/v1/tickets/{id}/service-logs`
+Machine service journal entries linked to the ticket (`machine_service_logs.linked_ticket_id`), newest first: `[{ id, machineId, timestamp, author, entryType, summary, details, linkedTicketId }]`. The whole journal of a machine: `GET /api/v1/Machine/{id}/service-logs?limit=100&before=` (id or custom identifier; `limit` 1-500; `before` pages backwards; `404` outside the caller's organization).
 
 
 ---
@@ -603,7 +607,8 @@ Fleet maintenance figures (`FleetSummaryDto`, `Dtos/AnalyticsDtos.cs`) for a loo
 * Controller connectivity: `controllerCount`, `controllersOnline`, `controllerOnlinePercentage` (agent connectivity, not production availability; `null` without controllers), `controllerOnlineWindowSeconds`.
 * Incidents: `incidentCount`, `resolvedIncidentCount`, `averageMttrMinutes` (creation to resolution of resolved tickets).
 * `averageMtbfHours` with `mtbfMachineCount`: mean gap between consecutive tickets per machine (repeat-incident interval, not runtime MTBF).
-* `criticalSlaHours`: an open Critical ticket older than this counts as SLA breached.
+* `criticalSlaHours`: SLA target of Critical tickets (`TicketSlaPolicy`).
+* SLA (tickets' `slaDueAt`): `slaTicketCount` (window tickets with a due date), `slaBreachedCount` (resolved after, or still open past, the due date), `slaCompliancePercentage` (`null` without such tickets), `slaWarnings` (open tickets `Breached` or `AtRisk` = less than 25 % of the window left, soonest due first, capped at 20: `ticketId`, `title`, `priority`, `machineId`, `machineName`, `slaDueAt`, `minutesRemaining`, `state`) and `slaWarningTotal`. `maintenanceBacklog.criticalBreached` and the stations' `hasSlaBreach` count open tickets past their due date (tickets stored before due dates existed: Critical and older than `criticalSlaHours`).
 * `topFaultingMachines`: machine id, name, identifier, line, `incidentCount`, `openTicketCount`, `totalDowntimeMinutes`, `primaryAlarmCode`.
 * `maintenanceBacklog`: `under24Hours`, `oneToThreeDays`, `overThreeDays`, `criticalBreached`.
 * `stockDepletion` (worst first, capped) with `stockDepletionTotal`: part number, description, current stock, minimum threshold, criticality.
