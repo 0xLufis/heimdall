@@ -302,7 +302,7 @@ public partial class DelegationRecipeService : IDelegationRecipeService
 
     public async Task<bool> UnbindRecipeFromMachineAsync(Guid bindingId, CancellationToken cancellationToken = default)
     {
-        var binding = await _context.MachineDelegationBindings.FindAsync(bindingId);
+        var binding = await _context.MachineDelegationBindings.FindAsync(new object[] { bindingId }, cancellationToken);
         if (binding == null) return false;
 
         _context.MachineDelegationBindings.Remove(binding);

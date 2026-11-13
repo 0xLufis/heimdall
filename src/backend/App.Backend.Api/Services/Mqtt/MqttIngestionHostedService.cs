@@ -317,8 +317,8 @@ public class MqttIngestionHostedService : BackgroundService, IMqttIngestionServi
             try
             {
                 var dbFactory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<AppDbContext>>();
-                await using var db = await dbFactory.CreateDbContextAsync();
-                var pc = await db.ClientPcs.FirstOrDefaultAsync(p => p.MachineIdentifier == machineId);
+                await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+                var pc = await db.ClientPcs.FirstOrDefaultAsync(p => p.MachineIdentifier == machineId, cancellationToken);
 
                 db.MalformedTelemetryRecords.Add(new MalformedTelemetryRecord
                 {
@@ -329,7 +329,7 @@ public class MqttIngestionHostedService : BackgroundService, IMqttIngestionServi
                     OrganizationId = pc?.OrganizationId ?? string.Empty,
                     QuarantinedAt = DateTimeOffset.UtcNow
                 });
-                await db.SaveChangesAsync();
+                await db.SaveChangesAsync(cancellationToken);
             }
             catch (Exception qEx)
             {
