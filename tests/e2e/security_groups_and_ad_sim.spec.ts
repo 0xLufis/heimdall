@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 
 test.describe('Better-Auth & Entra ID / Active Directory Security Group Org Governance', () => {
-  const artifactDir = '/home/lufis/.gemini/antigravity-cli/brain/abde6d85-f09e-487f-921a-080bff43bd43'
+  // Screenshots go to Playwright's output folder (test-results/e2e), not a personal path.
 
   test.beforeEach(async ({ context }) => {
     await context.addCookies([
@@ -24,7 +24,7 @@ test.describe('Better-Auth & Entra ID / Active Directory Security Group Org Gove
     await expect(page.getByRole('heading', { name: /Active Directory & Entra ID Security Groups/i })).toBeVisible({ timeout: 10000 })
 
     // Take full-page baseline screenshot
-    await page.screenshot({ path: `${artifactDir}/security_groups_org_mapping_governance.png`, fullPage: true })
+    await page.screenshot({ path: test.info().outputPath('security_groups_org_mapping_governance.png'), fullPage: true })
 
     // 1. Click Sally Vance preset
     const sallyPreset = page.getByRole('button', { name: /Sally Vance/i })
@@ -43,7 +43,7 @@ test.describe('Better-Auth & Entra ID / Active Directory Security Group Org Gove
     await expect(page.getByText('line-06-battery-module-line').first()).toBeVisible()
 
     // Capture Sally Vance evaluation sandbox screenshot
-    await page.screenshot({ path: `${artifactDir}/security_groups_evaluation_sandbox_sally_vance.png` })
+    await page.screenshot({ path: test.info().outputPath('security_groups_evaluation_sandbox_sally_vance.png') })
 
     // 2. Click Root Admin preset
     const rootPreset = page.getByRole('button', { name: /Root Admin/i })
@@ -60,6 +60,6 @@ test.describe('Better-Auth & Entra ID / Active Directory Security Group Org Gove
     await expect(page.getByText(/platform-operations|owner/i).first()).toBeVisible()
 
     // Capture Root Admin evaluation sandbox screenshot
-    await page.screenshot({ path: `${artifactDir}/security_groups_evaluation_sandbox_root_admin.png` })
+    await page.screenshot({ path: test.info().outputPath('security_groups_evaluation_sandbox_root_admin.png') })
   })
 })

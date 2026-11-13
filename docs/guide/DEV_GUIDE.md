@@ -365,18 +365,37 @@ just test-simulator
 # or: ./venv/bin/python3 -m unittest discover -s simulators/fleet -p "test_*.py"
 python3 -m unittest tests/test_logpipe.py   # dev log pipe: size rotation at line breaks, backups, age limit, --pidfile
 ```
-Executes 48 unit tests (plus `python3 -m unittest discover -s seed_data`, run by `just test-seed`, for the seed datasets): `MockCmiEngine` queries (`wmic`, `Get-CimInstance`), `SimulatedPcDaemon` diagnostics, and the
+Executes 57 unit tests (plus `python3 -m unittest discover -s seed_data`, run by `just test-seed`, for the seed datasets): `MockCmiEngine` queries (`wmic`, `Get-CimInstance`), `SimulatedPcDaemon` diagnostics, and the
 fleet simulator's station model (determinism, counters, state machine, drift story), PLC block encoding against a
 mirror of the backend extractor's alias list, dataset topology, MQTT 5 framing (in-process broker stub) and the
 HTTP control API, the maintenance desk (lifecycle order, stock, determinism) and its REST calls against an in-process
-HTTP stub. No backend or broker is required.
+HTTP stub, and the agent lifecycle reports (contract checks mirroring `AgentLifecycleIngestor`, previous-run
+classification, start / stop / power loss, the last will on the wire). No backend or broker is required.
 
 ### 5.4 End-to-End Browser Tests (Playwright)
 ```bash
-cd src/frontend/web
-bun x playwright test
+just start                                   # the suites need the running dev stack; they never start or stop it
+just test-e2e                                # all suites, headless, system Chrome
+just test-e2e auth_and_navigation            # one file (args go to `playwright test`)
+just test-e2e --grep "kanban"
+E2E_BASE_URL=http://127.0.0.1:3000 just test-e2e
 ```
-Executes end-to-end browser automation validating MFA policy enforcement, Active Directory host discovery, and security group organization provisioning.
+`tests/e2e/*.spec.ts`, config `src/frontend/web/playwright.config.ts`. The browser is the system Chrome
+(`PLAYWRIGHT_CHROME_PATH`, default `/opt/google/chrome/chrome`), headless, so no Playwright browser download is needed;
+without it Playwright uses its own Chromium (`bun x playwright install chromium`). `just test-e2e` refuses to run when
+`$E2E_BASE_URL/api/health` does not answer; `E2E_START_SERVER=1` lets Playwright start `bun run dev` itself. Traces and
+screenshots of failures go to `src/frontend/web/test-results/e2e` (`E2E_OUTPUT_DIR`).
+
+Authentication: the dev bypass cookie `heimdall_test_session=true` (dev features on) passes the client route guard
+only; BFF API calls still need a real Better-Auth session, so data-dependent tests need a signed-in session and the
+seeded backend.
+
+| Needs | Suites |
+|---|---|
+| Nuxt dev server only (dev features, inventory / ticketing modules on) | `auth_and_navigation`, `controllers_and_map`, `omnisearch_and_autotagging`, `qr_generator_and_scanner`, `maintenance_and_kanban`, `all_pages_deep_audit`, `inventory_and_assets` (tests 1-4), `inventory_details_and_lifecycle` (not-found test), `tickets_lifecycle_and_studio` (dashboard, templates) |
+| Backend + seeded data | `machines_and_cad_topology_navigation`, `inventory_details_and_lifecycle` (asset detail, drawers), `security_groups_and_ad_sim`, `tickets_lifecycle_and_studio` (studio, ticket page, inspector), `tickets_teams_escalation_tree`, `kiosk_touch_workflow` (dispatch) |
+| Writes data | `kiosk_touch_workflow` and `tickets_lifecycle_and_studio` create tickets; `tickets_teams_escalation_tree` escalates one |
+| Opt-in | `mfa_ad_and_pki_governance` replaces the project root CA, imports AD hosts, adds MFA / OU rules: `E2E_ALLOW_MUTATIONS=1`, disposable database only. The kiosk pairing test needs `E2E_TERMINAL_TOKEN` (a `HEIMDALL_TERMINAL_TOKENS` entry for `LINE1-OP20`) with the dev terminal bypass off. |
 
 ### 5.5 Sequence Diagram Verification
 ```bash

@@ -675,6 +675,19 @@ test-frontend:
     @echo ">> Running Frontend Test Suite (Vitest)..."
     @(cd src/frontend/web && bun run test)
 
+# Run the Playwright e2e suites headless with the system Chrome against the RUNNING dev stack (`just start`;
+# never starts or stops services). Args go to `playwright test`, e.g. `just test-e2e auth_and_navigation --grep login`.
+# E2E_BASE_URL (default http://localhost:3000), PLAYWRIGHT_CHROME_PATH (default /opt/google/chrome/chrome).
+test-e2e *ARGS:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    base="${E2E_BASE_URL:-http://localhost:3000}"
+    if ! curl -fsS -o /dev/null --max-time 5 "$base/api/health"; then
+        echo "The web app does not answer at $base (start the dev stack with 'just start', or set E2E_BASE_URL)." >&2
+        exit 1
+    fi
+    cd src/frontend/web && NODE_PATH=./node_modules bun x playwright test {{ARGS}}
+
 # Validate seed data pipeline and referential integrity
 test-seed:
     @echo ">> Validating Seed Data Pipeline & Referential Integrity..."

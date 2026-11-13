@@ -105,12 +105,9 @@ test.describe('Escalation Tree & Dispatcher E2E', () => {
 
   test('escalation tree drawer functions seamlessly in dedicated ticket page /dashboard/tickets/[id]', async ({ page }) => {
     // Navigate to tickets and open first ticket
-    const firstTicketLink = page.locator('table tbody tr a, .group a[href*="/dashboard/tickets/"]').first()
-    if (await firstTicketLink.isVisible()) {
-      await firstTicketLink.click()
-    } else {
-      await page.goto('/dashboard/tickets/tkt-001')
-    }
+    // Ticket list rows are clickable rows (TicketList.vue), not links; ticket ids are backend GUIDs.
+    await page.locator('table tbody tr').first().click()
+    await page.waitForURL(/\/dashboard\/tickets\/[0-9a-f-]{36}/i)
     await page.waitForLoadState('networkidle')
 
     // If already escalated, clear escalation first
