@@ -282,6 +282,33 @@ public class SecurityReviewTenantIsolationTests
     }
 
     [Fact]
+    public async Task CopiaCloudSync_UpdatesOnlyTheCallersSoftwareAssets_AndLocalTrackingNeedsEndpointConfig()
+    {
+        var factory = TestSupport.NewFactory("copia");
+        var foreignAsset = new SoftwareAsset { Id = Guid.NewGuid(), Name = "PLC-B-REPO", Version = "v1", OrganizationId = "org-b" };
+        await using (var db = factory.CreateDbContext())
+        {
+            db.SoftwareAssets.Add(foreignAsset);
+            await db.SaveChangesAsync();
+        }
+
+        var service = new App.Backend.Api.Services.CopiaIntegrationService(NullLogger<App.Backend.Api.Services.CopiaIntegrationService>.Instance, factory,
+            httpContextAccessor: RequestScopedTo("org-a"));
+        var tracked = await service.TrackLocalPlcChangeAsync("PLC-B-REPO", "repos/plc-b", "main", Array.Empty<string>());
+        await service.SyncLocalRepoToCopiaCloudAsync(tracked.SyncId, "user-pat-123", "eng@org-a.example");
+        await using (var check = factory.CreateDbContext())
+        {
+            Assert.Equal("v1", (await check.SoftwareAssets.FindAsync(foreignAsset.Id))!.Version);
+        }
+
+        string? Policy(string action) => typeof(CopiaController).GetMethod(action)!
+            .GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AuthorizeAttribute), false)
+            .Cast<Microsoft.AspNetCore.Authorization.AuthorizeAttribute>().Single().Policy;
+        Assert.Equal(AuthorizationPolicies.EndpointConfigManagement, Policy(nameof(CopiaController.TrackLocalPlcChange)));
+        Assert.Equal(AuthorizationPolicies.EndpointConfigManagement, Policy(nameof(CopiaController.IngestCurrentConfig)));
+    }
+
+    [Fact]
     public async Task DiagnosticSnapshot_TakenByAPlatformAdministrator_BelongsToTheClientPcsOrganization()
     {
         var (factory, _, foreign) = TwoTenants("snapshot-owner");

@@ -40,7 +40,7 @@ public class CopiaController : ControllerBase
     /// Does not call Copia Cloud; queues a pending sync notification for an authorized engineer.
     /// </summary>
     [HttpPost("track-local")]
-    [Authorize]
+    [Authorize(Policy = App.Contracts.Security.AuthorizationPolicies.EndpointConfigManagement)]
     public async Task<ActionResult<LocalPlcTrackingResult>> TrackLocalPlcChange(
         [FromBody] TrackLocalPlcRequest request,
         CancellationToken cancellationToken)
@@ -62,7 +62,7 @@ public class CopiaController : ControllerBase
     /// and generates a pending notification for the engineer to pull/push to Copia Cloud.
     /// </summary>
     [HttpPost("ingest-current-config")]
-    [Authorize]
+    [Authorize(Policy = App.Contracts.Security.AuthorizationPolicies.EndpointConfigManagement)]
     public async Task<ActionResult<TwinCatExtractionResult>> IngestCurrentConfig(
         [FromForm] string deviceId,
         [FromForm] string? targetBranch,

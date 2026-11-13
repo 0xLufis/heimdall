@@ -30,14 +30,18 @@ public class CopiaIntegrationService : ICopiaIntegrationService
     private static readonly ConcurrentDictionary<string, PendingCloudSyncRecord> _pendingSyncs =
         new();
 
+    private readonly Microsoft.AspNetCore.Http.IHttpContextAccessor? _httpContextAccessor;
+
     public CopiaIntegrationService(
         ILogger<CopiaIntegrationService> logger,
         IDbContextFactory<AppDbContext> dbContextFactory,
-        IHttpClientFactory? httpClientFactory = null
+        IHttpClientFactory? httpClientFactory = null,
+        Microsoft.AspNetCore.Http.IHttpContextAccessor? httpContextAccessor = null
     )
     {
         _logger = logger;
         _dbContextFactory = dbContextFactory;
+        _httpContextAccessor = httpContextAccessor;
         _httpClientFactory = httpClientFactory;
     }
 
@@ -320,8 +324,10 @@ public class CopiaIntegrationService : ICopiaIntegrationService
             );
         }
 
-        // Update SoftwareAsset version in database if matching repository exists
-        await using var dbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        // Update SoftwareAsset version in database if matching repository exists: only the caller's organization's
+        // (or a global) asset; the pending sync list is shared, so a sync id alone must not reach another tenant.
+        await using var dbContext = await App.Backend.Api.Security.TenantScopedDbContextFactoryExtensions.CreateTenantScopedDbContextAsync(
+            _dbContextFactory, _httpContextAccessor?.HttpContext, cancellationToken);
         var asset = await dbContext.SoftwareAssets.FirstOrDefaultAsync(
             s => s.Name == pendingRecord.DeviceId || s.Name == pendingRecord.LocalRepositoryPath,
             cancellationToken
