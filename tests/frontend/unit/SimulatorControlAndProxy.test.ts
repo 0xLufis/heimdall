@@ -43,7 +43,6 @@ describe('Simulator control modal', () => {
     simStatus = onlineStatus()
     fetchMock = vi.fn(async (url: string, opts?: any) => {
       if (url === '/api/simulator/status') return simStatus
-      if (url === '/api/tickets/settings') return { settings: { autoAssignTickets: false } }
       if (url === '/api/tickets') return { tickets: [] }
       if (url.startsWith('/api/simulator/')) return { success: true, message: `ok ${url} ${JSON.stringify(opts?.body)}` }
       return {}

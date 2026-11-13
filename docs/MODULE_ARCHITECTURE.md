@@ -31,7 +31,7 @@ Each module is governed by a manifest specification (`PlatformModuleManifest`) d
 | Module ID | Module Name | Type | Managed UI Routes | Managed API Endpoints | Default State |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `core` | Core Platform | Foundation | `/dashboard`, `/dashboard/machines`, `/dashboard/machine-groups`, `/dashboard/clients`, `/dashboard/map`, `/dashboard/users`, `/dashboard/organizations`, `/dashboard/security-groups`, `/dashboard/admin/system-settings`, `/dashboard/settings` | `/api/machines`, `/api/users`, `/api/organizations`, `/api/auth` | **Always Active** |
-| `ticketing` | Maintenance Ticketing | Addon | `/dashboard/tickets`, `/dashboard/delegations` | `/api/tickets`, `/api/delegations` | Enabled |
+| `ticketing` | Maintenance Ticketing | Addon | `/dashboard/tickets`, `/dashboard/delegations` | `/api/tickets` | Enabled |
 | `inventory` | Inventory & Spare Parts | Addon | `/dashboard/inventory` | `/api/inventory`, `/api/parts` | Enabled |
 | `telemetry` | Industrial Telemetry | Addon | `/dashboard/telemetry`, `/dashboard/analytics` | `/api/telemetry`, `/api/kpi` | Enabled |
 

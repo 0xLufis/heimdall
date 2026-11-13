@@ -197,13 +197,4 @@ describe('per-organisation in-process stores', () => {
   })
 })
 
-describe('ticket settings', () => {
-  it('applies known settings only', async () => {
-    const { updateTicketSettings, getTicketSettings } = await import('~~/server/utils/ticketsStore')
-    updateTicketSettings({ autoAssignTickets: true, devTicketGenEnabled: true, __proto__x: 1 } as Record<string, unknown>)
-    expect(getTicketSettings()).toEqual({ autoAssignTickets: true })
-    updateTicketSettings({ autoAssignTickets: 'yes' })
-    expect(getTicketSettings().autoAssignTickets).toBe(true)
-    updateTicketSettings({ autoAssignTickets: false })
-  })
-})
+

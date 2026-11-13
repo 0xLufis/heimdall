@@ -1,10 +1,28 @@
 import type { StudioConfig } from "better-auth-studio";
 import { auth } from "./server/utils/auth";
 import { useDb } from "./server/utils/db";
-import { createDrizzleEventsProvider } from "./server/utils/studioEventsProvider";
+import { createDrizzleEventsProvider, studioEventsProviderFor } from "./server/utils/studioEventsProvider";
 
 const db = useDb();
-const eventsProvider = createDrizzleEventsProvider();
+// Heimdall audit types (mfa.*) mapped / filtered to Studio's event types; the stored rows keep theirs.
+const eventsProvider = studioEventsProviderFor(createDrizzleEventsProvider());
+
+/**
+ * `schema` is read by Studio's event table helpers (default `public`) but missing from its
+ * `StudioConfig` type, so the block is typed with it explicitly.
+ */
+const events: NonNullable<StudioConfig["events"]> & { schema: string } = {
+  enabled: true,
+  provider: eventsProvider,
+  client: db,
+  clientType: "drizzle",
+  tableName: "auth_events",
+  schema: "auth",
+  liveMarquee: {
+    enabled: true,
+    pollInterval: 2000,
+  },
+};
 
 const config: StudioConfig = {
   auth,
@@ -23,18 +41,7 @@ const config: StudioConfig = {
       allowIpAddresses: process.env.STUDIO_ALLOWED_IPS.split(",").map((s) => s.trim()),
     } : {}),
   },
-  events: {
-    enabled: true,
-    provider: eventsProvider,
-    client: db,
-    clientType: "drizzle",
-    tableName: "auth_events",
-    schema: "auth",
-    liveMarquee: {
-      enabled: true,
-      pollInterval: 2000,
-    },
-  },
+  events,
 };
 
 export default config;

@@ -204,26 +204,6 @@ function byCreatedDesc(a: MaintenanceTicket, b: MaintenanceTicket): number {
   return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
 }
 
-// ─── Settings ─────────────────────────────────────────────────────────────────
-
-export interface TicketSettings {
-  autoAssignTickets: boolean
-}
-
-let ticketSettings: TicketSettings = {
-  autoAssignTickets: false
-}
-
-export function getTicketSettings(): TicketSettings {
-  return ticketSettings
-}
-
-/** Applies the known settings only (a request body's other keys are ignored). */
-export function updateTicketSettings(updates: Partial<Record<keyof TicketSettings, unknown>>): TicketSettings {
-  if (typeof updates.autoAssignTickets === 'boolean') ticketSettings = { ...ticketSettings, autoAssignTickets: updates.autoAssignTickets }
-  return ticketSettings
-}
-
 // ─── Store Functions ──────────────────────────────────────────────────────────
 
 /** The cached tickets the scope may see (BFF-only tickets and the last backend copies), newest first. */

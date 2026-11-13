@@ -42,7 +42,7 @@ describe('API session guard (deny by default)', () => {
 
   it('answers 401 to anonymous callers on every other API route', async () => {
     for (const p of [
-      '/api/tickets', '/api/tickets/x/reserve', '/api/tickets/settings',
+      '/api/tickets', '/api/tickets/x/reserve', '/api/tickets/templates',
       '/api/analytics/audit-logs', '/api/inventory/parts', '/api/skills/catalog', '/api/system/mfa-policy',
       '/api/user/copia-key', '/api/telemetry/config', '/api/integrations/teams/ooo', '/api/infra/alerts/evaluate',
       '/api/terminal/../tickets'
