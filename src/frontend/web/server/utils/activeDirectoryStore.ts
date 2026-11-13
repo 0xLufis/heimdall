@@ -68,7 +68,6 @@ export interface AdHostImportRequest {
 }
 
 import { getPlantActiveDirectoryOUs, getPlantClientPcs } from './datasetLoader'
-import { ensureBetterAuthProfile } from './authProfiles'
 
 function buildActiveDirectoryOus(): AdOrganizationalUnit[] {
   try {
@@ -156,8 +155,8 @@ export function setOuGovernance(
     notes
   }
   ouGovernanceMap.set(ouPath.toLowerCase(), record)
-  // Guarantee approver has a registered Better-Auth user profile
-  ensureBetterAuthProfile(approvedBy, { role: 'it_admin' }).catch(() => {})
+  // The approver is the signed-in caller (an existing account): nothing is provisioned. This used to
+  // create a Better-Auth account with the `it_admin` role for any unknown approver name.
   return record
 }
 
