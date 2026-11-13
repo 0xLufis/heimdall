@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto'
-import { featureFlags } from './featureFlags'
 import { ensureBetterAuthProfile } from './authProfiles'
 import type { TicketTelemetryProbe } from '../../app/types/maintenance'
 import {
@@ -209,20 +208,19 @@ function byCreatedDesc(a: MaintenanceTicket, b: MaintenanceTicket): number {
 
 export interface TicketSettings {
   autoAssignTickets: boolean
-  devTicketGenEnabled: boolean
 }
 
 let ticketSettings: TicketSettings = {
-  autoAssignTickets: false,
-  devTicketGenEnabled: featureFlags.enableDevFeatures
+  autoAssignTickets: false
 }
 
 export function getTicketSettings(): TicketSettings {
   return ticketSettings
 }
 
-export function updateTicketSettings(updates: Partial<TicketSettings>): TicketSettings {
-  ticketSettings = { ...ticketSettings, ...updates }
+/** Applies the known settings only (a request body's other keys are ignored). */
+export function updateTicketSettings(updates: Partial<Record<keyof TicketSettings, unknown>>): TicketSettings {
+  if (typeof updates.autoAssignTickets === 'boolean') ticketSettings = { ...ticketSettings, autoAssignTickets: updates.autoAssignTickets }
   return ticketSettings
 }
 
