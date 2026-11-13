@@ -127,6 +127,8 @@ default, so it would invalidate existing sessions and MFA secrets. A variable th
 `0.0.0.0:3000` and the dev backend on `0.0.0.0:5099`, so on a shared network these shortcuts are reachable by
 other hosts. Use the switch above or a firewall there. A plain `bun run dev` does not load `.env.dev`.
 
+Nuxt DevTools is off by default: it keeps module graphs and inspectors in the Vite main process, which keeps growing over a long session. Start with `HEIMDALL_NUXT_DEVTOOLS=true just start frontend` (or `HEIMDALL_NUXT_DEVTOOLS=true bun run dev`) when you need it; it never runs outside `NODE_ENV=development` (`app/utils/devToolingFlags.ts`).
+
 > [!NOTE]
 > On startup, the Nitro server plugin (`server/plugins/ensureAdminUser.ts`) checks if a platform administrator exists. If not, it automatically seeds `admin@heimdall.dev` (password: `AdminPassword123!`). You can also manually trigger this via `GET /api/dev/seed-admin`.
 

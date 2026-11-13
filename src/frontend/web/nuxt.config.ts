@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import tailwindcss from '@tailwindcss/vite'
 import { resolveModuleFlagsFromEnv, parseEnvBoolean } from './app/utils/moduleFlags'
+import { isNuxtDevtoolsEnabled } from './app/utils/devToolingFlags'
 
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
@@ -8,7 +9,8 @@ export default defineNuxtConfig({
   future: {
     compatibilityVersion: 4
   },
-  devtools: { enabled: process.env.NODE_ENV === 'development' },
+  // Opt-in (HEIMDALL_NUXT_DEVTOOLS=true): DevTools grows the Vite main process during long dev sessions.
+  devtools: { enabled: isNuxtDevtoolsEnabled(process.env) },
   sourcemap: {
     server: process.env.NODE_ENV === 'development',
     client: process.env.NODE_ENV === 'development'
