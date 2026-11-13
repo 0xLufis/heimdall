@@ -545,8 +545,6 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
     const now = Date.now()
     const overdue = tickets.filter(t => t.slaDueAt && new Date(t.slaDueAt).getTime() < now && t.status !== 'Resolved' && t.status !== 'Closed').length
 
-    const slaCompliance = tickets.length > 0 ? Math.round(((tickets.length - overdue) / tickets.length) * 100) : 100
-
     return {
       totalTickets: tickets.length,
       openCount: open,
@@ -557,7 +555,8 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
       escalatedCount: tickets.filter(t => t.isEscalated && t.status !== 'Resolved' && t.status !== 'Closed').length,
       criticalCount: critical,
       overdueCount: overdue,
-      slaCompliancePercent: slaCompliance
+      // The backend's figure (fleet summary), applied by useMaintenance (utils/ticketSla.ts).
+      slaCompliancePercent: null
     }
   }
 

@@ -4,6 +4,8 @@ import { Button } from '@/components/ui/button'
 import RbacButton from '@/components/common/RbacButton.vue'
 import RbacTooltip from '@/components/common/RbacTooltip.vue'
 import { useRbacPermission, RBAC_TOOLTIPS } from '~/composables/useRbacPermission'
+import { masterPolicyPushBody, describeMasterPolicyPush, type MasterPolicyPushScope } from '~/utils/masterPolicyPush'
+import { describeAgentCommandError } from '~/utils/agentCommandErrors'
 import { DEFAULT_ADMIN_ROLE_DELEGATION, normalizeAdminRoleDelegation, type AdminRoleDelegation } from '~/utils/adminRoleDelegation'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -48,6 +50,8 @@ const activeTab = ref<'auth' | 'vlan-ad-import' | 'certificates' | 'integrations
 const loading = ref(false)
 const saving = ref(false)
 const pushingPolicy = ref(false)
+/** System administrators only: push the master policy to every organisation's agents. */
+const policyPushAllOrganizations = ref(false)
 const syncingCerts = ref(false)
 const message = ref('')
 const error = ref('')
@@ -277,6 +281,21 @@ async function saveCurrentCategory() {
         method: 'PUT',
         body: { valueJson: JSON.stringify(masterPolicy.value) },
       })
+      // Then sign and queue it, scoped to the active organisation unless a system administrator
+      // explicitly targets every organisation (backend PushMasterPolicyDto).
+      const scope: MasterPolicyPushScope = isSystemAdmin.value && policyPushAllOrganizations.value
+        ? { kind: 'all-organizations' }
+        : { kind: 'active-organization' }
+      try {
+        const res = await $fetch<{ dispatchedCount?: number; skippedCount?: number }>('/api/proxy/v1/systemsettings/push-agent-master-policy', {
+          method: 'POST',
+          body: masterPolicyPushBody(masterPolicy.value, scope),
+        })
+        message.value = describeMasterPolicyPush(res, scope)
+      } catch (pushErr) {
+        error.value = describeAgentCommandError(pushErr, 'The master policy was saved but could not be queued for the agents.')
+      }
+      return
     } else if (activeTab.value === 'auth') {
       // Save global auth policy
       await $fetch('/api/proxy/v1/systemsettings/AuthPolicy', {
@@ -1279,10 +1298,16 @@ onMounted(() => {
                 Enforces cryptographically signed baseline configurations, disk spool encryption, and execution constraints across all IPCs.
               </CardDescription>
             </div>
-            <RbacButton size="sm" capability="canAdministerSystem" class="bg-purple-600 hover:bg-purple-500 text-white text-xs" @click="saveCurrentCategory">
-              <SendIcon class="h-3.5 w-3.5 mr-1.5" />
-              Push Policy to Fleet
-            </RbacButton>
+            <div class="flex items-center gap-3">
+              <label v-if="isSystemAdmin" class="flex items-center gap-1.5 text-xs text-muted-foreground" data-testid="policy-push-all-orgs">
+                <input v-model="policyPushAllOrganizations" type="checkbox" class="h-4 w-4 rounded border-input" />
+                All organisations
+              </label>
+              <RbacButton size="sm" capability="canAdministerSystem" class="bg-purple-600 hover:bg-purple-500 text-white text-xs" @click="saveCurrentCategory">
+                <SendIcon class="h-3.5 w-3.5 mr-1.5" />
+                {{ policyPushAllOrganizations && isSystemAdmin ? 'Push Policy to All Organisations' : 'Push Policy to Organisation' }}
+              </RbacButton>
+            </div>
           </div>
         </CardHeader>
         <CardContent class="space-y-6">

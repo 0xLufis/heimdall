@@ -93,7 +93,7 @@ describe('Composables Review and Dev Gating Suite', () => {
 
       const metrics = await adapter.getMetrics()
       expect(metrics.totalTickets).toBe(0)
-      expect(metrics.slaCompliancePercent).toBe(100)
+      expect(metrics.slaCompliancePercent).toBeNull()
 
       const created = await adapter.createTicket({
         title: 'Hydraulic leak',

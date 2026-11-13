@@ -1,9 +1,14 @@
 import { defineEventHandler, readBody, createError } from 'h3'
-import { addCommentToTicket } from '../../../utils/ticketsStore'
-import { featureFlags } from '../../../utils/featureFlags'
+import { addCommentToTicket, isGuid, type TicketComment } from '../../../utils/ticketsStore'
 import { ensureBetterAuthProfile } from '../../../utils/authProfiles'
 import { requireTicketForCaller, ticketCallerFor } from '../../../utils/ticketAccess'
+import { backendCommentContent, postBackendComment } from '../../../utils/ticketCommentsBackend'
 
+/**
+ * Adds a comment as the signed-in user. Backend tickets: stored by the backend
+ * (`POST /api/v1/tickets/{id}/comments`, author = the session user, not the request body); the cache
+ * keeps the comment with its transition / attachment links. BFF-only tickets keep it locally.
+ */
 export default defineEventHandler(async (event) => {
   const id = event.context.params?.id
   if (!id) {
@@ -11,7 +16,6 @@ export default defineEventHandler(async (event) => {
   }
 
   const body = await readBody(event)
-  // Allow empty content for pure transition comments
   if (!body) {
     throw createError({ statusCode: 400, statusMessage: 'Request body is required' })
   }
@@ -21,30 +25,34 @@ export default defineEventHandler(async (event) => {
   const ticket = await requireTicketForCaller(caller, id)
 
   const sessionUser = (event.context as any)?.auth?.user
-  const authorUserId = body.authorUserId || sessionUser?.id || (featureFlags.enableDevFeatures ? 'usr-tech-01' : 'usr-admin-primary')
-  const authorName = body.authorName || sessionUser?.name || (featureFlags.enableDevFeatures ? 'Technician User' : 'System Administrator')
-
-  // Guarantee comment author has a Better-Auth user profile
-  await ensureBetterAuthProfile(authorUserId, { name: authorName, role: 'technician' })
-
-  const newComment = {
-    id: `c-${Date.now()}`,
-    ticketId: ticket.id,
-    authorUserId,
-    authorName,
-    content: body.content ?? '',
-    createdAt: new Date().toISOString(),
-    ...(body.transition ? { transition: body.transition } : {}),
-    ...(body.attachments && Array.isArray(body.attachments) && body.attachments.length > 0
-      ? { attachments: body.attachments }
-      : {})
+  if (!sessionUser?.id) {
+    throw createError({ statusCode: 401, statusMessage: 'Unauthorized: Authentication required' })
+  }
+  const transition = body.transition && typeof body.transition === 'object' ? body.transition : undefined
+  const attachments = Array.isArray(body.attachments) && body.attachments.length > 0 ? body.attachments : undefined
+  const content = backendCommentContent(body.content, transition, attachments)
+  if (!content) {
+    throw createError({ statusCode: 400, statusMessage: 'Comment content is required.' })
   }
 
-  addCommentToTicket(caller.scope, ticket.id, newComment)
-
-  return {
-    success: true,
-    comment: newComment,
-    ticket
+  let comment: TicketComment
+  if (isGuid(ticket.id)) {
+    const stored = await postBackendComment(caller, ticket.id, content)
+    comment = { ...stored, authorUserId: sessionUser.id, ...(transition ? { transition } : {}), ...(attachments ? { attachments } : {}) }
+  } else {
+    comment = {
+      id: `c-${Date.now()}`,
+      ticketId: ticket.id,
+      authorUserId: sessionUser.id,
+      authorName: sessionUser.name || sessionUser.email || sessionUser.id,
+      content,
+      createdAt: new Date().toISOString(),
+      ...(transition ? { transition } : {}),
+      ...(attachments ? { attachments } : {})
+    }
+    await ensureBetterAuthProfile(comment.authorUserId, { name: comment.authorName, role: 'technician' })
   }
+  addCommentToTicket(caller.scope, ticket.id, comment)
+
+  return { success: true, comment, ticket }
 })

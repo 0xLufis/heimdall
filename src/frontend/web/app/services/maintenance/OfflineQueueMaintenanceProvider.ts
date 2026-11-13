@@ -397,7 +397,7 @@ export class OfflineQueueMaintenanceProvider implements IMaintenanceService {
       escalatedCount: tickets.filter(t => t.isEscalated && t.status !== 'Resolved' && t.status !== 'Closed').length,
       criticalCount: tickets.filter(t => t.priority === 'Critical').length,
       overdueCount: 0,
-      slaCompliancePercent: 100
+      slaCompliancePercent: null // backend figure, applied by useMaintenance (utils/ticketSla.ts)
     }
   }
 

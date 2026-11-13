@@ -12,6 +12,7 @@ import type {
   MaintenanceEvent
 } from '~/types/maintenance'
 import { getMaintenanceService } from '~/services/maintenance'
+import { serverSlaFromFleetSummary, withServerSla, type ServerSlaSummary } from '~/utils/ticketSla'
 
 // Global shared singleton state across all tabs, boards, and drawers
 const globalTickets = ref<MaintenanceTicket[]>([])
@@ -22,6 +23,10 @@ const globalIsSyncing = ref(false)
 const globalPendingOfflineCount = ref(0)
 let globalUnsubscribeEvents: (() => void) | null = null
 let listenerCount = 0
+// Backend SLA figures (fleet summary), shared like the ticket list; refreshed after ticket changes.
+const globalServerSla = ref<ServerSlaSummary | null>(null)
+let slaRefreshTimer: ReturnType<typeof setTimeout> | null = null
+const SLA_REFRESH_DEBOUNCE_MS = 3000
 
 export const useMaintenance = () => {
   const service = getMaintenanceService()
@@ -33,7 +38,24 @@ export const useMaintenance = () => {
   const isSyncing = globalIsSyncing
   const pendingOfflineCount = globalPendingOfflineCount
 
-  // Helper to recalculate metrics on-demand in-place
+  /** Reads the backend's SLA figures (`/api/analytics/fleet-summary`); keeps the last value on failure. */
+  const refreshServerSla = async () => {
+    if (typeof $fetch === 'undefined') return
+    try {
+      globalServerSla.value = serverSlaFromFleetSummary(await $fetch('/api/analytics/fleet-summary'))
+    } catch {
+      // Unreachable or refused: compliance shows as unknown, overdue falls back to the due dates.
+    }
+    if (metrics.value) metrics.value = withServerSla(metrics.value, globalServerSla.value, tickets.value)
+  }
+
+  /** Ticket changes move the SLA figures; one refresh per burst of live events. */
+  const scheduleServerSlaRefresh = () => {
+    if (slaRefreshTimer) clearTimeout(slaRefreshTimer)
+    slaRefreshTimer = setTimeout(() => { slaRefreshTimer = null; void refreshServerSla() }, SLA_REFRESH_DEBOUNCE_MS)
+  }
+
+  // Helper to recalculate metrics on-demand in-place (SLA figures from the backend, see utils/ticketSla.ts)
   const recalculateMetrics = () => {
     const list = tickets.value
     const total = list.length
@@ -44,11 +66,8 @@ export const useMaintenance = () => {
     const closed = list.filter(t => t.status === 'Closed').length
     const escalated = list.filter(t => t.isEscalated).length
     const criticalOpen = list.filter(t => t.priority === 'Critical' && t.status !== 'Resolved' && t.status !== 'Closed').length
-    const now = Date.now()
-    const overdue = list.filter(t => t.slaDueAt && new Date(t.slaDueAt).getTime() < now && t.status !== 'Resolved' && t.status !== 'Closed').length
-    const slaCompliance = total > 0 ? Math.round(((total - overdue) / total) * 100) : 100
 
-    metrics.value = {
+    metrics.value = withServerSla({
       totalTickets: total,
       openCount: open,
       inProgressCount: inProgress,
@@ -57,9 +76,10 @@ export const useMaintenance = () => {
       closedCount: closed,
       escalatedCount: escalated,
       criticalCount: criticalOpen,
-      overdueCount: overdue,
-      slaCompliancePercent: slaCompliance
-    }
+      overdueCount: 0,
+      slaCompliancePercent: null
+    }, globalServerSla.value, list)
+    scheduleServerSlaRefresh()
   }
 
   // Atomic On-Demand Live Event Handler
@@ -143,7 +163,8 @@ export const useMaintenance = () => {
         service.getMetrics()
       ])
       tickets.value = ticketList
-      metrics.value = metricsData
+      metrics.value = withServerSla(metricsData, globalServerSla.value, ticketList)
+      void refreshServerSla()
     } finally {
       isLoading.value = false
     }
@@ -407,6 +428,9 @@ export const useMaintenance = () => {
     getStoppageStats,
     addComment,
     recalculateMetrics,
-    handleLiveEvent
+    handleLiveEvent,
+    /** Backend SLA figures (compliance, breached / at-risk open tickets); null until loaded. */
+    serverSla: globalServerSla,
+    refreshServerSla
   }
 }

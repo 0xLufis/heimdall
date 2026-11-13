@@ -495,7 +495,8 @@ export interface TicketMetrics {
   escalatedCount: number
   criticalCount: number
   overdueCount: number
-  slaCompliancePercent: number
+  /** Backend `slaCompliancePercentage` (fleet summary); null when unknown. */
+  slaCompliancePercent: number | null
 }
 
 export interface MaintenanceEvent {
