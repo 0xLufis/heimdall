@@ -1,3 +1,5 @@
+import { toRaw } from 'vue'
+
 /**
  * Merges a freshly fetched list into the list on screen instead of replacing it.
  *
@@ -34,12 +36,16 @@ export function reconcileById<T extends { id?: unknown }>(current: T[], next: T[
 }
 
 function patchFields<T extends object>(target: T, source: T): void {
+  // Compared on the raw object (reading a large nested value through a reactive proxy is several
+  // times slower and tracks nothing useful here); written through `target`, so a reactive item
+  // triggers the effects that read the changed field.
   const t = target as Record<string, unknown>
+  const raw = toRaw(target) as Record<string, unknown>
   const s = source as Record<string, unknown>
   for (const key of Object.keys(s)) {
-    if (!sameValue(t[key], s[key])) t[key] = s[key]
+    if (!sameValue(raw[key], s[key])) t[key] = s[key]
   }
-  for (const key of Object.keys(t)) {
+  for (const key of Object.keys(raw)) {
     if (!(key in s)) delete t[key]
   }
 }
