@@ -398,7 +398,7 @@ async function handleSubmit() {
     } else {
       toast.error('Failed to submit incident ticket.')
     }
-  } catch (err: any) {
+  } catch (err) {
     console.warn('Network request failed, queueing offline:', err)
     await queueOfflineTicket(payload)
     if (typeof localStorage !== 'undefined') localStorage.removeItem(DRAFT_KEY)

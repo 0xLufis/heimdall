@@ -178,7 +178,7 @@ async function handleSave() {
     selectedScriptId.value = saved.id
     statusMessage.value = 'Script saved and deployed to sandbox successfully.'
     setTimeout(() => { statusMessage.value = '' }, 4000)
-  } catch (err: any) {
+  } catch {
     // Error is set in composable
   }
 }

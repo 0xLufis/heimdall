@@ -6,6 +6,7 @@ import { Button } from '~/components/ui/button'
 import RbacButton from '~/components/common/RbacButton.vue'
 import { Input } from '~/components/ui/input'
 import DashboardOrgCard from '~/components/dashboard/OrgCard.vue'
+import { asFetchError } from '~/utils/fetchError'
 
 definePageMeta({
   layout: 'shadcn-dashboard'
@@ -74,7 +75,7 @@ async function handleSubmitOrg() {
     newOrgSlug.value = ''
     editingOrg.value = null
     await fetchOrgs()
-  } catch (e: any) {
+  } catch (e) {
     toast.error(errorMessage(e, 'Operation failed'))
   } finally {
     creating.value = false
@@ -86,7 +87,7 @@ async function handleDeleteOrg(org: any) {
     await $fetch(`/api/organizations/${org.id}`, { method: 'DELETE' })
     toast.success(`Organization "${org.name}" deleted`)
     await fetchOrgs()
-  } catch (e: any) {
+  } catch (e) {
     toast.error(errorMessage(e, 'Delete failed'))
   }
 }
@@ -120,8 +121,9 @@ async function handleInviteMember() {
         body: { email: inviteEmail.value, role: inviteRole.value }
       })
       toast.success(`${inviteEmail.value} added to ${selectedOrg.value.name}`)
-    } catch (e: any) {
-      if (e?.statusCode !== 404 && e?.response?.status !== 404) throw e
+    } catch (caught) {
+      const e = asFetchError(caught)
+      if (e?.statusCode !== 404 && e?.response?.status !== 404) throw caught
       await $fetch(`/api/organizations/${selectedOrg.value.id}/invitations`, {
         method: 'POST',
         body: { email: inviteEmail.value, role: inviteRole.value }
@@ -134,7 +136,7 @@ async function handleInviteMember() {
     if (res?.members) members.value = res.members
     // Refresh org list for updated member count
     await fetchOrgs()
-  } catch (e: any) {
+  } catch (e) {
     toast.error(errorMessage(e, 'Invite failed'))
   } finally {
     inviting.value = false
@@ -150,7 +152,7 @@ async function handleRemoveMember(mem: any) {
     members.value = members.value.filter(m => m.id !== mem.id)
     // Refresh org list for updated member count
     await fetchOrgs()
-  } catch (e: any) {
+  } catch (e) {
     toast.error(errorMessage(e, 'Remove failed'))
   } finally {
     removingMemberId.value = null
@@ -163,7 +165,7 @@ async function handleChangeMemberRole(mem: any, role: string) {
     await $fetch(`/api/organizations/${selectedOrg.value.id}/members/${mem.id}`, { method: 'PATCH', body: { role } })
     toast.success(`${mem.user.name} is now ${role}`)
     mem.role = role
-  } catch (e: any) {
+  } catch (e) {
     toast.error(errorMessage(e, 'Role change failed'))
     // Re-read so the select shows the role that is really stored.
     const res = await $fetch<{ success: boolean; members: any[] }>(`/api/organizations/${selectedOrg.value.id}/members`).catch(() => null)

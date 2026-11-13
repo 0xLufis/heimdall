@@ -55,7 +55,7 @@ import {
 } from '~/utils/deepLinkQueries'
 import { parseQrUri } from '~/utils/qrActionGenerator'
 import { authClient } from '~/utils/auth-client'
-import type { MaintenanceTicket, TicketStatus } from '~/types/maintenance'
+import type { MaintenanceTicket, TicketStatus, PendingReason } from '~/types/maintenance'
 
 definePageMeta({
   layout: 'shadcn-dashboard'
@@ -112,7 +112,8 @@ const activeMetricFilterLabel = computed(() => {
 })
 
 const onMetricFilterChange = (filter: string | null) => {
-  activeMetricFilter.value = filter as any
+  // TicketMetricsOverview only emits the metric keys above (or null).
+  activeMetricFilter.value = filter as typeof activeMetricFilter.value
   if (filter === 'resolved') {
     activeViewMode.value = 'resolved'
   } else if (activeViewMode.value === 'resolved' && filter !== null) {
@@ -285,7 +286,7 @@ function onMoveStatus(ticketId: string, status: TicketStatus) {
   updateStatus(ticketId, status)
 }
 
-function onSetPending(payload: { ticketId: string; reason: any; details?: string }) {
+function onSetPending(payload: { ticketId: string; reason: PendingReason; details?: string }) {
   setPending(payload.ticketId, payload.reason, payload.details)
 }
 

@@ -29,6 +29,7 @@ import {
   ChevronRight,
   Check,
 } from 'lucide-vue-next'
+import { asFetchError } from '~/utils/fetchError'
 
 const router = useRouter()
 const {
@@ -51,7 +52,8 @@ async function runAction(action: () => Promise<unknown>) {
   actionError.value = ''
   try {
     await action()
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     actionError.value = err?.data?.message || err?.statusMessage || 'The backend refused the change.'
   }
 }

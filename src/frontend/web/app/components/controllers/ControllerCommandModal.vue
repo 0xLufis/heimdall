@@ -44,7 +44,7 @@ const loadTrustBundle = async () => {
   try {
     trustBundlePem.value = await $fetch<string>('/api/pki/trust-bundle', { responseType: 'text' })
     setTrustBundle.value = true
-  } catch (err: any) {
+  } catch (err) {
     errorMessage.value = describeAgentCommandError(err, 'The trust bundle could not be loaded.')
   } finally {
     loadingBundle.value = false
@@ -83,7 +83,7 @@ const handleQueueCommand = async () => {
       emit('submitted')
       emit('update:open', false)
     }, 1500)
-  } catch (err: any) {
+  } catch (err) {
     errorMessage.value = describeAgentCommandError(err, 'Failed to queue command. Please verify network connectivity and permissions.')
   } finally {
     isSubmitting.value = false

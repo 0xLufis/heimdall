@@ -205,7 +205,7 @@ export const useMaintenance = () => {
     }
 
     try {
-      const updated = await (service as any).updateTicketStatus(id, status, technicianName, extra)
+      const updated = await service.updateTicketStatus(id, status, technicianName, extra)
       if (target && updated) {
         Object.assign(target, updated)
       }
@@ -261,7 +261,7 @@ export const useMaintenance = () => {
     }
 
     try {
-      return await (service as any).escalate(
+      return await service.escalate(
         ticketId,
         reason,
         escalatedBy || 'Operator',
@@ -331,7 +331,7 @@ export const useMaintenance = () => {
     return comment
   }
 
-  let syncTimer: any = null
+  let syncTimer: ReturnType<typeof setInterval> | null = null
   if (getCurrentInstance()) {
     onMounted(() => {
       listenerCount++
@@ -361,7 +361,7 @@ export const useMaintenance = () => {
   }
 
   const reserveTicket = async (ticketId: string, technicianName: string) => {
-    const updated = await (service as any).reserveTicket(ticketId, technicianName)
+    const updated = await service.reserveTicket(ticketId, technicianName)
     const target = tickets.value.find(t => t.id === ticketId)
     if (target && updated) {
       Object.assign(target, updated)
@@ -374,7 +374,7 @@ export const useMaintenance = () => {
   }
 
   const qrPickup = async (ticketId: string, technicianName?: string) => {
-    const updated = await (service as any).qrPickup(ticketId, technicianName)
+    const updated = await service.qrPickup(ticketId, technicianName)
     const target = tickets.value.find(t => t.id === ticketId)
     if (target && updated) {
       Object.assign(target, updated)
@@ -392,7 +392,7 @@ export const useMaintenance = () => {
     editorName: string,
     reason?: string
   ) => {
-    const updated = await (service as any).editWithHistory(ticketId, updates, editorName, reason)
+    const updated = await service.editWithHistory(ticketId, updates, editorName, reason)
     const target = tickets.value.find(t => t.id === ticketId)
     if (target && updated) {
       Object.assign(target, updated)
@@ -405,8 +405,8 @@ export const useMaintenance = () => {
   }
 
   const getStoppageStats = async () => {
-    if ((service as any).getStoppageStats) {
-      return await (service as any).getStoppageStats()
+    if (service.getStoppageStats) {
+      return await service.getStoppageStats()
     }
     return null
   }

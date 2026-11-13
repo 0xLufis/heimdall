@@ -1,6 +1,7 @@
 import { defineEventHandler, readBody, createError } from 'h3'
 import { backendAuthHeaders } from '../../utils/backendProxy'
 import { backendBaseUrl } from '../../utils/backendBaseUrl'
+import { asFetchError } from '../../../app/utils/fetchError'
 
 /**
  * Queues an UPDATE_CONFIG agent command (`POST /api/v1/AgentCommand/{clientPcId}/update-config`,
@@ -22,7 +23,8 @@ export default defineEventHandler(async (event) => {
       body: { config: body?.config || {} }
     })
     return { success: true, res }
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     const statusCode = err?.response?.status ?? err?.statusCode ?? 502
     throw createError({
       statusCode,

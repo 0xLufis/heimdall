@@ -3,6 +3,7 @@ import { addCommentToTicket, isGuid, type TicketComment } from '../../../utils/t
 import { ensureBetterAuthProfile } from '../../../utils/authProfiles'
 import { requireTicketForCaller, ticketCallerFor } from '../../../utils/ticketAccess'
 import { backendCommentContent, postBackendComment } from '../../../utils/ticketCommentsBackend'
+import { contextSessionUser } from '../../../utils/authHelper'
 
 /**
  * Adds a comment as the signed-in user. Backend tickets: stored by the backend
@@ -24,7 +25,7 @@ export default defineEventHandler(async (event) => {
   const caller = await ticketCallerFor(event)
   const ticket = await requireTicketForCaller(caller, id)
 
-  const sessionUser = (event.context as any)?.auth?.user
+  const sessionUser = contextSessionUser(event)
   if (!sessionUser?.id) {
     throw createError({ statusCode: 401, statusMessage: 'Unauthorized: Authentication required' })
   }

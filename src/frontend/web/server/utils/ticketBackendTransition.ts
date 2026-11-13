@@ -2,6 +2,7 @@ import { createError } from 'h3'
 import { backendBaseUrl } from './backendBaseUrl'
 import type { MaintenanceTicket } from './ticketsStore'
 import { cacheBackendTicket, type TicketCaller } from './ticketAccess'
+import { asFetchError } from '../../app/utils/fetchError'
 
 /** Outcome of a ticket transition the backend owns (auto-close, retract). */
 export type BackendTransitionResult =
@@ -31,7 +32,8 @@ export async function runBackendTicketTransition(
       headers: caller.headers,
       body
     })
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     const status = err?.response?.status ?? err?.statusCode
     if (status === 404) return { kind: 'not-found' }
     if (typeof status === 'number' && status >= 400 && status < 500) {

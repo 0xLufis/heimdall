@@ -5,6 +5,7 @@ import { user, organization, member, account } from "../../database/drizzle/sche
 import { auth } from "../../utils/auth"
 import { assertDevFeaturesEnabled } from "../../utils/featureFlags"
 import { ensureAllBetterAuthProfiles } from "../../utils/authProfiles"
+import { asFetchError } from '../../../app/utils/fetchError'
 
 export default defineEventHandler(async (_event) => {
    assertDevFeaturesEnabled();
@@ -144,8 +145,9 @@ export default defineEventHandler(async (_event) => {
          technicians: 39,
          orgsCreated: mockOrgs.length
       };
-   } catch (error: any) {
-      console.error("Seeding error stack:", error);
+   } catch (caught) {
+      const error = asFetchError(caught)
+      console.error("Seeding caught stack:", caught);
       return {
          error: "Failed to seed data",
          message: error.message,

@@ -20,6 +20,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import type { InventoryPart, PartUsageCostCenter } from '~/types/inventory'
 import { usePartsInventory } from '~/composables/usePartsInventory'
+import { asFetchError } from '~/utils/fetchError'
 
 const props = defineProps<{
   open: boolean
@@ -175,7 +176,8 @@ const handleSubmit = async () => {
     setTimeout(() => {
       emit('update:open', false)
     }, 600)
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     errorMessage.value = err.message || 'Failed to use part.'
   } finally {
     isSubmitting.value = false

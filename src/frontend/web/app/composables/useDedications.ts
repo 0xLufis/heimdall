@@ -3,6 +3,7 @@ import type {
   MachineDedications,
   UserDedications
 } from '~/types/maintenance'
+import { asFetchError } from '~/utils/fetchError'
 
 export function useDedications() {
   const loading = ref(false)
@@ -14,7 +15,7 @@ export function useDedications() {
     try {
       const data = await $fetch<MachineDedications>(`/api/proxy/v1/Delegation/machine/${encodeURIComponent(machineId)}/dedications`)
       return data
-    } catch (err: any) {
+    } catch {
       // Return structured default if offline/proxy not reachable
       return null
     } finally {
@@ -44,7 +45,8 @@ export function useDedications() {
         }
       })
       return data
-    } catch (err: any) {
+    } catch (caught) {
+      const err = asFetchError(caught)
       error.value = err?.message || 'Failed to dedicate to machine'
       return null
     } finally {
@@ -68,7 +70,8 @@ export function useDedications() {
         query
       })
       return true
-    } catch (err: any) {
+    } catch (caught) {
+      const err = asFetchError(caught)
       error.value = err?.message || 'Failed to remove dedication'
       return false
     } finally {
@@ -82,7 +85,7 @@ export function useDedications() {
     try {
       const data = await $fetch<UserDedications>(`/api/proxy/v1/Delegation/user/${encodeURIComponent(userId)}/dedications`)
       return data
-    } catch (err: any) {
+    } catch {
       return null
     } finally {
       loading.value = false
@@ -101,7 +104,8 @@ export function useDedications() {
         query
       })
       return true
-    } catch (err: any) {
+    } catch (caught) {
+      const err = asFetchError(caught)
       error.value = err?.message || 'Failed to dedicate user to machine'
       return false
     } finally {
@@ -121,7 +125,8 @@ export function useDedications() {
         query
       })
       return true
-    } catch (err: any) {
+    } catch (caught) {
+      const err = asFetchError(caught)
       error.value = err?.message || 'Failed to remove user dedication from machine'
       return false
     } finally {

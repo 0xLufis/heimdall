@@ -38,8 +38,8 @@ export interface TicketChangeRecord {
   timestamp: string
   changedBy: string
   field: string
-  oldValue?: any
-  newValue?: any
+  oldValue?: unknown
+  newValue?: unknown
   note?: string
 }
 

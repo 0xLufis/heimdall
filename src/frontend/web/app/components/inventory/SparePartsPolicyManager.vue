@@ -13,6 +13,7 @@ import { toast } from 'vue-sonner'
 import type { MachineSparePartItem, SparePartsReportingSummary } from '~/types/inventory'
 import { usePartsInventory } from '~/composables/usePartsInventory'
 import { listItemContext } from '~/utils/contextMenuActions'
+import { asFetchError } from '~/utils/fetchError'
 
 defineProps<{
   spareParts: MachineSparePartItem[]
@@ -61,7 +62,8 @@ const savePolicy = async () => {
     toast.success(`Updated spares policy for ${editingPolicy.value.partName}`)
     editingPolicy.value = null
     emit('refresh')
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     toast.error(err?.message || 'Failed to update policy')
   }
 }

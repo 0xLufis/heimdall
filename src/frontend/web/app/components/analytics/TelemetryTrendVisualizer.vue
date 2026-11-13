@@ -3,6 +3,7 @@ import { ref, computed, watch, onMounted } from 'vue'
 import { rangeForSource, trendCoverageText, trendRanges, trendSourceDescription, trendUnitNoun, type TrendRange } from '~/utils/trendSeries'
 import { Badge } from '~/components/ui/badge'
 import { TrendingUp, RefreshCw, ShieldAlert } from 'lucide-vue-next'
+import { asFetchError } from '~/utils/fetchError'
 
 export interface TelemetryPoint {
   timestamp: string
@@ -135,7 +136,8 @@ const fetchTrends = async () => {
     if (available.length > 0 && !available.some(m => m.key === activeMetric.value)) {
       activeMetric.value = available[0]!.key
     }
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     trendData.value = { ...emptySeries(), machineId: activeMachineId.value }
     loadError.value = err?.data?.message || err?.statusMessage || err?.message || 'Trend data is unavailable'
   } finally {

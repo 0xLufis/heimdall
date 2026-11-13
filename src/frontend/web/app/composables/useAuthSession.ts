@@ -18,6 +18,22 @@ import {
   type AdminRoleDelegation
 } from '~/utils/adminRoleDelegation'
 
+/** A signed-in user as the shared session state (`auth_user_session`) keeps it: Better-Auth's user plus the admin plugin's role. */
+export interface AuthSessionUser {
+  id: string
+  name?: string | null
+  email?: string | null
+  role?: string | null
+  image?: string | null
+  [key: string]: unknown
+}
+
+/** Shared session state (`useState('auth_user_session')`): set by sign-in and the route guard. */
+export interface AuthSessionState {
+  authenticated: boolean
+  user?: AuthSessionUser
+}
+
 export interface DemoPersona {
   id: string
   name: string
@@ -231,7 +247,7 @@ export const useAuthSession = () => {
   }
 
   const authUserState = typeof useState !== 'undefined'
-    ? useState<{ authenticated: boolean; user?: any } | null>('auth_user_session', () => null)
+    ? useState<AuthSessionState | null>('auth_user_session', () => null)
     : ref(null)
 
   const session = computed(() => {
@@ -252,7 +268,7 @@ export const useAuthSession = () => {
 
   const isAuthenticated = computed(() => !!user.value)
   // No role means the backend's default role, never an administrator.
-  const userRole = computed<string>(() => (user.value as any)?.role || DEFAULT_ROLE)
+  const userRole = computed<string>(() => user.value?.role || DEFAULT_ROLE)
   const activeOrg = computed(() => activeOrgQuery.value?.data || { id: 'org-platform', name: 'Platform Operations (Synthetic AI Guild)' })
 
   // Admin Role Delegation (System Settings, system_admin controlled). Off until the backend value
@@ -371,7 +387,7 @@ export const useAuthSession = () => {
       } catch {}
     }
     if (typeof useState !== 'undefined') {
-      const authSession = useState<{ authenticated: boolean; user?: any } | null>('auth_user_session', () => null)
+      const authSession = useState<AuthSessionState | null>('auth_user_session', () => null)
       authSession.value = null
     }
     try {

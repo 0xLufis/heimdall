@@ -268,7 +268,7 @@ async function handleSubmit() {
       emit('update:open', false)
       resetForm()
     }
-  } catch (err: any) {
+  } catch (err) {
     console.warn('Network request failed, queueing ticket offline:', err)
     const offlineTicket = await queueOfflineTicket(payload)
     emit('created', offlineTicket)

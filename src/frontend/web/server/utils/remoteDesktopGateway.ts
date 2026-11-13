@@ -2,6 +2,7 @@ import { isIP } from 'node:net'
 import { auth } from './auth'
 import { backendBaseUrl } from './backendBaseUrl'
 import { roleSatisfies } from '../../app/utils/roles'
+import { asFetchError } from '../../app/utils/fetchError'
 
 /**
  * Remote-desktop gateway: an authenticated WebSocket relay in the BFF for noVNC, so controllers on
@@ -111,7 +112,8 @@ export async function authorizeRemoteDesktop(headers: Headers, controllerId: str
   let access: { vnc?: unknown } | null
   try {
     access = await $fetch<{ vnc?: unknown }>(`${backendBaseUrl()}/api/v1/ClientPc/${encodeURIComponent(controllerId)}/remote-access`, { headers: backendHeaders, timeout: 8000 })
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     const status = err?.response?.status ?? err?.statusCode
     if (status === 401 || status === 403 || status === 404) throw new GatewayRefusal(status === 401 ? 401 : 404, 'Controller not found.')
     throw new GatewayRefusal(502, 'The Heimdall backend is unavailable.')

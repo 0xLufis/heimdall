@@ -40,6 +40,7 @@ import { toast } from 'vue-sonner'
 import { HEIMDALL_ROLES, isPlatformAdminRole } from '~/utils/roles'
 import { isGlobalOuApprovalReadOnly } from '~/utils/pki'
 import { listItemContext } from '~/utils/contextMenuActions'
+import { asFetchError } from '~/utils/fetchError'
 
 definePageMeta({
   layout: 'shadcn-dashboard'
@@ -260,7 +261,8 @@ async function handleSetOuGovernance(ouPath: string, level: 'read_write' | 'read
     })
     successMsg.value = `OU '${ouPath}' governance set to '${level}'.`
     await fetchOus()
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     error.value = err.data?.statusMessage || err.data?.message || err.message || 'Failed to update OU governance'
   } finally {
     approvingOuPath.value = null
@@ -274,7 +276,8 @@ async function fetchMappings() {
     // Stored in the backend (SecurityGroupMappingController); no local or invented fallback.
     const res = await $fetch<SecurityGroupMapping[]>('/api/security-groups/mappings')
     mappings.value = res || []
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     error.value = err?.data?.message || err?.statusMessage || 'Security group mappings could not be loaded from the backend.'
   } finally {
     loading.value = false
@@ -306,7 +309,8 @@ async function createMapping() {
     newDisplayName.value = ''
     newOrgId.value = ''
     await fetchMappings()
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     error.value = err.data?.message || 'Failed to save security group mapping.'
   } finally {
     loading.value = false
@@ -352,7 +356,7 @@ async function deleteMapping(id: string) {
     })
     mappings.value = mappings.value.filter(m => m.id !== id)
     toast.success('Security group mapping removed')
-  } catch (err: any) {
+  } catch {
     error.value = 'Failed to delete mapping.'
     toast.error('Failed to delete mapping')
   }
@@ -400,7 +404,8 @@ async function handleGenerateKey() {
     newKeyDescription.value = ''
     await fetchApiKeys()
     successMsg.value = `API Key '${res.apiKey.name}' generated. Save your secret key now.`
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     error.value = err.data?.message || 'Failed to generate API Key.'
   } finally {
     loadingKeys.value = false
@@ -415,7 +420,7 @@ async function handleRevokeKey(id: string) {
     await fetchApiKeys()
     successMsg.value = 'API Key revoked successfully.'
     toast.success('API Key revoked successfully')
-  } catch (err: any) {
+  } catch {
     error.value = 'Failed to revoke API Key.'
     toast.error('Failed to revoke API Key')
   }
@@ -485,7 +490,8 @@ async function executeAutomationTest() {
         data: res
       }
     }
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     automationOutput.value = {
       status: err.statusCode || 500,
       statusText: err.statusMessage || 'Error',

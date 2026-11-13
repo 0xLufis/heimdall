@@ -54,7 +54,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits)
           :model-value="date.month"
           @change="(e: Event) => {
             placeholder = placeholder.set({
-              month: Number((e?.target as any)?.value),
+              month: Number((e?.target as HTMLSelectElement | null)?.value),
             })
           }"
         >
@@ -77,7 +77,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits)
           :model-value="date.year"
           @change="(e: Event) => {
             placeholder = placeholder.set({
-              year: Number((e?.target as any)?.value),
+              year: Number((e?.target as HTMLSelectElement | null)?.value),
             })
           }"
         >

@@ -11,6 +11,7 @@ import {
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
 import { KeyRoundIcon, CheckIcon } from 'lucide-vue-next'
+import { asFetchError } from '~/utils/fetchError'
 
 const props = defineProps<{
   open: boolean
@@ -129,7 +130,8 @@ async function saveRule() {
 
     emit('saved', result)
     emit('close')
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     errorMessage.value = err?.data?.message || err?.message || 'Failed to save OU rule.'
   } finally {
     saving.value = false

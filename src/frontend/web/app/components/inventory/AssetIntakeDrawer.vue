@@ -15,6 +15,7 @@ import { Button } from '~/components/ui/button'
 import { Badge } from '~/components/ui/badge'
 import { Input } from '~/components/ui/input'
 import type { AssetTemplateDefinition } from '~/types/inventory'
+import { asFetchError } from '~/utils/fetchError'
 
 const props = defineProps<{
   open: boolean
@@ -96,7 +97,8 @@ const submitSinglePart = () => {
     singleForm.value.name = ''
     singleForm.value.customIdentifier = ''
     singleForm.value.serialNumber = ''
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     toast.error(err?.message || 'Failed to register component')
   } finally {
     isSingleSubmitting.value = false
@@ -126,8 +128,9 @@ const submitBatchIntake = () => {
     } else {
       toast.error('Batch must contain at least one valid item')
     }
-  } catch (e: any) {
-    console.error('Invalid JSON batch payload', e)
+  } catch (caught) {
+    const e = asFetchError(caught)
+    console.error('Invalid JSON batch payload', caught)
     toast.error('Invalid JSON batch payload: ' + e.message)
   }
 }

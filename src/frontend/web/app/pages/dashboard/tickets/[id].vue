@@ -42,6 +42,7 @@ import { useMaintenance } from '~/composables/useMaintenance'
 import { authClient } from '~/utils/auth-client'
 import { ANDON_STYLES, getAndonColorForStatus, getAndonPriorityStyle } from '~/utils/andonColors'
 import type { MaintenanceTicket, PendingReason, TicketAttachment } from '~/types/maintenance'
+import { asFetchError } from '~/utils/fetchError'
 
 definePageMeta({
   layout: 'shadcn-dashboard'
@@ -114,7 +115,8 @@ async function loadTicket() {
     } else if (!localTicket.value) {
       error.value = `Incident ticket '${ticketId.value}' could not be located.`
     }
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     if (!localTicket.value) {
       error.value = err?.statusMessage || 'Failed to fetch incident ticket.'
     }
@@ -189,7 +191,7 @@ async function handleStartWork() {
     await updateStatus(localTicket.value.id, 'InProgress', currentUser.value)
     toast.success('Investigation started. Status changed to In Progress.')
     await loadTicket()
-  } catch (e: any) {
+  } catch {
     toast.error('Failed to change status to In Progress.')
   } finally {
     isChangingStatus.value = false
@@ -205,7 +207,7 @@ async function handleConfirmPending() {
     showPendingForm.value = false
     pendingDetails.value = ''
     await loadTicket()
-  } catch (e: any) {
+  } catch {
     toast.error('Failed to put ticket in Pending state.')
   } finally {
     isChangingStatus.value = false
@@ -232,7 +234,7 @@ async function handleConfirmResolve() {
     showResolveForm.value = false
     resolutionNote.value = ''
     await loadTicket()
-  } catch (e: any) {
+  } catch {
     toast.error('Failed to resolve incident.')
   } finally {
     isChangingStatus.value = false
@@ -246,7 +248,7 @@ async function handleCloseTicket() {
     await updateStatus(localTicket.value.id, 'Closed', currentUser.value)
     toast.success('Ticket closed.')
     await loadTicket()
-  } catch (e: any) {
+  } catch {
     toast.error('Failed to close ticket.')
   } finally {
     isChangingStatus.value = false
@@ -260,7 +262,7 @@ async function handleReopenTicket() {
     await updateStatus(localTicket.value.id, 'Open', currentUser.value)
     toast.info('Ticket reopened.')
     await loadTicket()
-  } catch (e: any) {
+  } catch {
     toast.error('Failed to reopen ticket.')
   } finally {
     isChangingStatus.value = false
@@ -287,7 +289,7 @@ async function handleResolveEscalation() {
     await resolveEscalation(localTicket.value.id, currentUser.value)
     toast.success('Escalation cleared.')
     await loadTicket()
-  } catch (e: any) {
+  } catch {
     toast.error('Failed to resolve escalation.')
   } finally {
     isChangingStatus.value = false
@@ -300,7 +302,7 @@ async function handleSelfAssign() {
     await reserveTicket(localTicket.value.id, currentUser.value)
     toast.success(`Assigned to ${currentUser.value}`)
     await loadTicket()
-  } catch (e: any) {
+  } catch {
     toast.error('Failed to reserve ticket.')
   }
 }
@@ -311,7 +313,7 @@ async function handleQrPickup() {
     await qrPickup(localTicket.value.id, currentUser.value)
     toast.success(`QR Pickup logged: ${currentUser.value} responded to scene`)
     await loadTicket()
-  } catch (e: any) {
+  } catch {
     toast.error('Failed to log QR pickup.')
   }
 }
@@ -342,7 +344,7 @@ async function handleAddComment() {
     commentText.value = ''
     commentAttachments.value = []
     await loadTicket()
-  } catch (e: any) {
+  } catch {
     toast.error('Failed to post comment.')
   } finally {
     isSubmittingComment.value = false

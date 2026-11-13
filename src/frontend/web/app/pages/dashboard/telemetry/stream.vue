@@ -35,6 +35,7 @@ import { useControllers } from '~/composables/useControllers'
 import { useFeatureFlags } from '~/composables/useFeatureFlags'
 import { useStationTelemetry } from '~/composables/useStationTelemetry'
 import type { IndustrialController } from '~/types/domain'
+import { asFetchError } from '~/utils/fetchError'
 
 definePageMeta({
   layout: 'shadcn-dashboard'
@@ -155,7 +156,8 @@ async function triggerDiagnosticSnapshot() {
       { method: 'POST' }
     )
     latestSnapshot.value = res
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     snapshotError.value = err?.data?.message || err?.message || 'Failed to capture diagnostic snapshot'
   } finally {
     isCapturingSnapshot.value = false
@@ -169,7 +171,7 @@ async function fetchSnapshotHistory() {
     snapshotHistory.value = await $fetch<DiagnosticSnapshotSummary[]>(
       `/api/proxy/ClientPc/${activeController.value.id}/snapshots`
     )
-  } catch (err: any) {
+  } catch (err) {
     console.error('Failed to load snapshot history', err)
   } finally {
     isLoadingHistory.value = false

@@ -4,12 +4,30 @@ import { readSessionCookie } from './sessionCookie'
 import { isExplicitDevMode } from './devMode'
 
 /**
+ * The fields BFF code reads from a session user: the Better-Auth user plus the admin plugin's `role`
+ * and Heimdall's `permissions` column (a comma-separated string in the database).
+ */
+export interface SessionUser {
+  id: string
+  name?: string | null
+  email?: string | null
+  role?: string | null
+  permissions?: string | string[] | null
+  [key: string]: unknown
+}
+
+/** The user the API guard (`server/middleware/03.apiAuth.ts`) already resolved for this request, if any. */
+export function contextSessionUser(event: H3Event): SessionUser | undefined {
+  return (event.context as { auth?: { user?: SessionUser } }).auth?.user
+}
+
+/**
  * The user behind the request's Better-Auth session (the development SSO simulation issues regular
  * signed Better-Auth sessions too). No synthetic fallback; `undefined` when there is no valid
  * session.
  */
-export async function resolveSessionUser(event: H3Event): Promise<any | undefined> {
-  const existing = (event.context as any)?.auth?.user
+export async function resolveSessionUser(event: H3Event): Promise<SessionUser | undefined> {
+  const existing = contextSessionUser(event)
   if (existing) return existing
 
   const authHeader = getHeader(event, 'authorization')
@@ -24,7 +42,9 @@ export async function resolveSessionUser(event: H3Event): Promise<any | undefine
   }
 }
 
-export async function getAuthenticatedUser(event: H3Event, requireAuth = false) {
+export async function getAuthenticatedUser(event: H3Event, requireAuth: true): Promise<SessionUser>
+export async function getAuthenticatedUser(event: H3Event, requireAuth?: boolean): Promise<SessionUser | undefined>
+export async function getAuthenticatedUser(event: H3Event, requireAuth = false): Promise<SessionUser | undefined> {
   let user = await resolveSessionUser(event)
 
   // Synthetic admin fallback ONLY under an explicit opt-in (HEIMDALL_ENABLE_DEV=true, set by

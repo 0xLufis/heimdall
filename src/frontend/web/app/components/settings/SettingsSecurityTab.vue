@@ -31,6 +31,7 @@ import {
   KeyRoundIcon,
   GitBranchIcon,
 } from 'lucide-vue-next'
+import { asFetchError } from '~/utils/fetchError'
 
 const { user, userRole } = useAuthSession()
 
@@ -124,7 +125,7 @@ async function fetchMfaStatus() {
         lastVerifiedAt: res.lastVerifiedAt || null
       }
     }
-  } catch (err: any) {
+  } catch (err) {
     console.error('Failed to load MFA state', err)
   } finally {
     loadingMfa.value = false
@@ -142,7 +143,7 @@ async function evaluateUserMfaPolicy() {
       }
     })
     mfaEvaluation.value = res
-  } catch (err: any) {
+  } catch (err) {
     console.error('Failed to evaluate MFA policy', err)
   } finally {
     evaluatingPolicy.value = false
@@ -162,7 +163,8 @@ async function startMfaSetup() {
     })
     mfaSetupData.value = res
     isSettingUpMfa.value = true
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     setupError.value = err.message || 'Failed to initialize MFA setup.'
   } finally {
     verifyingSetup.value = false
@@ -195,7 +197,8 @@ async function handleVerifyAndEnableMfa() {
     await fetchMfaStatus()
     await evaluateUserMfaPolicy()
     setupStep.value = 3
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     setupError.value = err.data?.message || err.message || 'Invalid verification code.'
   } finally {
     verifyingSetup.value = false
@@ -240,7 +243,8 @@ async function handleVerifyChallenge() {
       showChallengeModal.value = false
       challengeSuccess.value = ''
     }, 1800)
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     challengeError.value = err.data?.message || err.message || 'Verification challenge failed.'
   } finally {
     challengingMfa.value = false
@@ -260,7 +264,8 @@ async function openBackupCodesModal() {
     })
     userBackupCodes.value = []
     backupCodesRemaining.value = res.backupCodesRemaining ?? 0
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     backupCodesError.value = err.data?.message || err.message || 'Failed to retrieve recovery codes.'
   } finally {
     loadingBackupCodes.value = false
@@ -280,7 +285,8 @@ async function handleRegenerateBackupCodes() {
     userBackupCodes.value = res.backupCodes || []
     backupCodesRemaining.value = userBackupCodes.value.length
     await fetchMfaStatus()
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     backupCodesError.value = err.data?.message || err.message || 'Failed to regenerate recovery codes.'
   } finally {
     regeneratingBackupCodes.value = false
@@ -309,7 +315,8 @@ async function handleDisableMfa() {
     showDisableMfaModal.value = false
     await fetchMfaStatus()
     await evaluateUserMfaPolicy()
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     disableError.value = err.data?.message || err.message || 'Failed to disable MFA.'
   } finally {
     disablingMfa.value = false
@@ -387,7 +394,8 @@ async function handleSaveCopiaKey() {
     maskedCopiaKey.value = res.maskedKey
     personalCopiaKey.value = ''
     copiaKeySuccess.value = res.message || 'Personal Copia API key saved successfully.'
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     copiaKeyError.value = err.data?.statusMessage || err.message || 'Failed to save Copia key.'
   } finally {
     savingCopiaKey.value = false
@@ -408,7 +416,8 @@ async function handleClearCopiaKey() {
     hasCopiaKey.value = false
     maskedCopiaKey.value = null
     copiaKeySuccess.value = 'Personal Copia API key removed.'
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     copiaKeyError.value = err.message || 'Failed to remove Copia key.'
   } finally {
     savingCopiaKey.value = false
@@ -418,8 +427,8 @@ async function handleClearCopiaKey() {
 async function fetchSessions() {
   loadingSessions.value = true
   try {
-    if (authClient && (authClient as any).listSessions) {
-      const res = await (authClient as any).listSessions()
+    if (authClient && authClient.listSessions) {
+      const res = await authClient.listSessions()
       if (Array.isArray(res?.data)) {
         sessions.value = res.data
       } else if (Array.isArray(res)) {
@@ -450,12 +459,13 @@ async function handleRevokeOtherSessions() {
   sessionSuccess.value = ''
   sessionError.value = ''
   try {
-    if (authClient && (authClient as any).revokeOtherSessions) {
-      await (authClient as any).revokeOtherSessions()
+    if (authClient && authClient.revokeOtherSessions) {
+      await authClient.revokeOtherSessions()
     }
     sessionSuccess.value = 'All concurrent sessions revoked.'
     sessions.value = (Array.isArray(sessions.value) ? sessions.value : []).filter(s => s && s.isCurrent)
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     sessionError.value = err.message || 'Failed to revoke concurrent sessions.'
   }
 }

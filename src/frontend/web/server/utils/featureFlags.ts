@@ -32,7 +32,7 @@ export function getFeatureFlags(): ServerFeatureFlags {
     parseEnvBoolean(process.env.HEIMDALL_ENABLE_SIMULATION) ??
     (enableDevFeatures && process.env.HEIMDALL_ENABLE_SIMULATION !== 'false')
 
-  const moduleFlags = resolveModuleFlagsFromEnv(process.env as any)
+  const moduleFlags = resolveModuleFlagsFromEnv(process.env)
 
   return {
     enableDevFeatures,

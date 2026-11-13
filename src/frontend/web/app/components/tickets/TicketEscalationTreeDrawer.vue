@@ -27,6 +27,7 @@ import { useMaintenance } from '~/composables/useMaintenance'
 import { authClient } from '~/utils/auth-client'
 import { getAndonPriorityStyle } from '~/utils/andonColors'
 import type { MaintenanceTicket, EscalationHandoverState } from '~/types/maintenance'
+import { asFetchError } from '~/utils/fetchError'
 
 export interface EscalationTargetNode {
   id: string
@@ -456,7 +457,8 @@ async function handleDispatchEscalation() {
 
     await fetchTickets()
     emit('close')
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     toast.error('Failed to dispatch escalation: ' + (err.message || 'Network error'))
   } finally {
     isSubmitting.value = false

@@ -123,7 +123,7 @@ const handlePartUsed = async (data: any) => {
     showUseModal.value = false
     toast.success('Part dispatched successfully')
     await fetchData()
-  } catch (e: any) {
+  } catch (e) {
     console.error('Error dispatching part:', e)
     toast.error('Failed to dispatch part')
   }

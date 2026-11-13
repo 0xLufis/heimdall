@@ -38,6 +38,7 @@ import {
   Smartphone,
   X,
 } from 'lucide-vue-next'
+import { asFetchError } from '~/utils/fetchError'
 
 const props = defineProps<{
   controller: IndustrialController | null
@@ -168,7 +169,8 @@ const resolveEndpoint = async (): Promise<boolean> => {
     linkState.value = access.vnc ? 'linked' : 'unlinked'
     if (!access.vnc) showSettings.value = canManageEndpoints.value
     return !!access.vnc
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     if (generation !== resolveGeneration) return false
     linkState.value = 'error'
     linkError.value = err?.data?.message || err?.message || 'Could not resolve the remote access link for this controller.'
@@ -186,7 +188,8 @@ const handleSaveLink = async () => {
     const access = await saveVncEndpoint(controllerId, endpoint)
     applyEndpointToForm(access.vnc)
     linkState.value = access.vnc ? 'linked' : 'unlinked'
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     linkError.value = err?.data?.message || err?.message || 'Could not save the endpoint link.'
   } finally {
     isSavingLink.value = false
@@ -203,7 +206,8 @@ const handleUnlink = async () => {
     disconnectRfb()
     applyEndpointToForm(null)
     linkState.value = 'unlinked'
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     linkError.value = err?.data?.message || err?.message || 'Could not remove the endpoint link.'
   } finally {
     isSavingLink.value = false
@@ -341,7 +345,8 @@ const connectRfb = async () => {
     })
 
     rfbInstance = rfb
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     connectionState.value = 'error'
     isConnected.value = false
     errorMessage.value = err?.message || 'Failed to initialize @novnc/novnc RFB client.'

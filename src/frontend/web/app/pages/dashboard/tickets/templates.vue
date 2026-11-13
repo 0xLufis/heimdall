@@ -26,6 +26,7 @@ import type { ErrorTemplate } from '~/types/maintenance'
 import { listItemContext } from '~/utils/contextMenuActions'
 import RbacButton from '~/components/common/RbacButton.vue'
 import { useRbacPermission } from '~/composables/useRbacPermission'
+import { asFetchError } from '~/utils/fetchError'
 
 definePageMeta({
   layout: 'shadcn-dashboard'
@@ -205,7 +206,8 @@ async function handleSubmitForm() {
     setTimeout(() => {
       showForm.value = false
     }, 600)
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     formError.value = err?.statusCode === 403
       ? 'Saving error templates needs the functional settings permission.'
       : err?.data?.message || err?.message || 'Failed to save template.'
@@ -226,7 +228,8 @@ async function importStandardCatalogue() {
     const res = await $fetch<{ created: number; updated: number; rejected: string[] }>('/api/tickets/templates/import', { method: 'POST', body: { seed: true } })
     importMessage.value = `Imported: ${res.created} created, ${res.updated} updated${res.rejected?.length ? `, ${res.rejected.length} rejected` : ''}.`
     await fetchTemplates()
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     importMessage.value = err?.data?.message || err?.statusMessage || 'Import failed.'
   } finally {
     isImporting.value = false
@@ -242,7 +245,8 @@ async function handleDeleteTemplate() {
     await $fetch(`/api/tickets/templates/${encodeURIComponent(editingTemplateId.value)}`, { method: 'DELETE' })
     showForm.value = false
     await fetchTemplates()
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     formError.value = err?.statusCode === 403
       ? 'This template cannot be deleted with your permissions (shared templates: platform administrators only).'
       : err?.data?.message || err?.message || 'Failed to delete template.'
@@ -299,7 +303,7 @@ watch([activeCategory, selectedMachineType, selectedTechnology], () => {
   fetchTemplates()
 })
 
-let debounceTimer: any = null
+let debounceTimer: ReturnType<typeof setTimeout> | undefined
 watch(searchQuery, () => {
   clearTimeout(debounceTimer)
   debounceTimer = setTimeout(() => {

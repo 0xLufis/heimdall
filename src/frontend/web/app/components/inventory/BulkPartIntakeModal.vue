@@ -13,6 +13,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import type { InventoryPart, PartLifecycleCondition, PartTrackingType } from '~/types/inventory'
+import { asFetchError } from '~/utils/fetchError'
 
 defineProps<{
   open: boolean
@@ -106,7 +107,8 @@ const parsedJson = computed<{ rows: any[]; error: string | null }>(() => {
     const parsed = JSON.parse(jsonContent.value)
     if (!Array.isArray(parsed)) return { rows: [], error: 'Root JSON must be an array of part objects.' }
     return { rows: parsed, error: null }
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     return { rows: [], error: `JSON Syntax Error: ${err.message}` }
   }
 })

@@ -1,4 +1,5 @@
 import { ref, shallowRef, onUnmounted, getCurrentInstance } from 'vue'
+import { asFetchError } from '~/utils/fetchError'
 
 export interface CadViewerOptions {
   modelUrl?: string
@@ -286,9 +287,10 @@ export const useCadModelViewer = () => {
       })
       resizeObserver.observe(container)
 
-    } catch (err: any) {
+    } catch (caught) {
+      const err = asFetchError(caught)
       if (isDisposed) return
-      console.error('[useCadModelViewer] Initialization failed:', err)
+      console.error('[useCadModelViewer] Initialization failed:', caught)
       error.value = err?.message || 'Failed to initialize WebGL 3D viewer'
     } finally {
       if (!isDisposed) isLoading.value = false

@@ -2,6 +2,7 @@ import { ref, computed } from 'vue'
 import type { AlertRule, AlertEvent, TelemetryMetricSample } from '~/types/alertRules'
 import { getMaintenanceService } from '~/services/maintenance'
 import { fromBackendAlert, fromBackendRule, previewRuleMatches, toBackendRule, withTriggerStats } from '~/utils/alertRules'
+import { asFetchError } from '~/utils/fetchError'
 
 /**
  * Alert rules and raised alerts from the backend (`/api/v1/alert-rules`, `/api/v1/alerts`, through
@@ -51,7 +52,8 @@ async function refresh() {
     rawRules.value = (ruleRows || []).map(r => fromBackendRule(r, {}, stationNames.value))
     alerts.value = (alertRows || []).map(a => fromBackendAlert(a, rawRules.value, stationNames.value))
     loaded = true
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     loadError.value = err?.data?.message || err?.statusMessage || 'Alert rules could not be loaded from the backend.'
   } finally {
     isLoading.value = false

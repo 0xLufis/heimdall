@@ -6,6 +6,7 @@ import { getPlantActiveDirectoryOUs } from '../utils/datasetLoader'
 import { requireUser } from '../utils/authz'
 import { canManageOrganizations, isOrganizationAdminRole, isPlatformAdminRole } from '../../app/utils/roles'
 import { evaluateOrganizationAction } from '../utils/organizationRules'
+import { asFetchError } from '../../app/utils/fetchError'
 
 
 export interface EnrichedOrganization {
@@ -110,8 +111,9 @@ export default defineEventHandler(async (event): Promise<OrganizationsResponse> 
       .sort((a, b) => a.name.localeCompare(b.name))
 
     return { success: true, canCreate, organizations }
-  } catch (err: any) {
-    console.warn('[organizations] Failed to read organizations:', err?.message || err)
+  } catch (caught) {
+    const err = asFetchError(caught)
+    console.warn('[organizations] Failed to read organizations:', err?.message || caught)
     throw createError({ statusCode: 503, statusMessage: 'The organization directory is currently unavailable.' })
   }
 })

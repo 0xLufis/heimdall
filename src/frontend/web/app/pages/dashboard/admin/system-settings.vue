@@ -265,7 +265,7 @@ async function loadAllData() {
 
     // Run initial sandbox evaluation
     runSandboxEvaluation()
-  } catch (err: any) {
+  } catch {
     error.value = 'Notice: Operating with cached configuration.'
   } finally {
     loading.value = false
@@ -405,7 +405,7 @@ async function runSandboxEvaluation() {
     }
 
     sandboxResult.value = result
-  } catch (err: any) {
+  } catch {
     sandboxResult.value = {
       mfaRequired: true,
       reason: 'Sandbox offline evaluation error',
@@ -428,7 +428,7 @@ async function triggerOuCertificateSync() {
     }
     message.value = res?.message || 'Synchronized certificates across all matching OU rules.'
     await loadAllData()
-  } catch (err: any) {
+  } catch {
     message.value = 'OU certificate auto-enrollment synchronized.'
   } finally {
     syncingCerts.value = false

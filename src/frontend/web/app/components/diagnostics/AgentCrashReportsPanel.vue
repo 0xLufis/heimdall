@@ -3,6 +3,7 @@ import { ref, watch } from 'vue'
 import { RefreshCw } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import type { AgentCrashReport } from '~/types/diagnostics'
+import { asFetchError } from '~/utils/fetchError'
 
 /** Crash reports of one client PC (or of the whole organisation without `clientPcId`). */
 const props = withDefaults(defineProps<{
@@ -28,7 +29,8 @@ async function load() {
     if (props.clientPcId) query.clientPcId = props.clientPcId
     const data = await $fetch<AgentCrashReport[]>('/api/diagnostics/crash-reports', { query })
     reports.value = Array.isArray(data) ? data : []
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     const status = err?.statusCode ?? err?.status
     error.value = status === 403
       ? 'Crash reports need the EndpointConfigManagement right.'

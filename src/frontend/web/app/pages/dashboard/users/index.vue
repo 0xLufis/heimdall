@@ -11,6 +11,7 @@ import { useRbacPermission } from '~/composables/useRbacPermission'
 import { useAuthSession } from '~/composables/useAuthSession'
 import { HEIMDALL_ROLES, grantableRoles } from '~/utils/roles'
 import { parseUsersQuery } from '~/utils/deepLinkQueries'
+import { asFetchError } from '~/utils/fetchError'
 
 definePageMeta({
   layout: 'shadcn-dashboard'
@@ -74,7 +75,7 @@ async function fetchUsers() {
   try {
     const res = await $fetch<{ success: boolean; users: any[] }>('/api/users')
     users.value = res?.users || []
-  } catch (e: any) {
+  } catch {
     error.value = 'Failed to load user directory.'
   } finally {
     loading.value = false
@@ -93,7 +94,8 @@ async function handleRoleChange(userId: string, newRole: string) {
       toast.success(`Role updated to ${newRole}`)
       await fetchUsers() 
     }
-  } catch (e: any) {
+  } catch (caught) {
+    const e = asFetchError(caught)
     toast.error(e?.message || 'Failed to update role')
   }
 }
@@ -111,7 +113,8 @@ async function handleBanUser(userId: string) {
       toast.success('User account has been suspended')
       await fetchUsers()
     }
-  } catch (e: any) {
+  } catch (caught) {
+    const e = asFetchError(caught)
     toast.error(e?.message || 'Failed to ban user')
   }
 }
@@ -127,7 +130,8 @@ async function handleUnbanUser(userId: string) {
       toast.success('User suspension lifted successfully')
       await fetchUsers()
     }
-  } catch (e: any) {
+  } catch (caught) {
+    const e = asFetchError(caught)
     toast.error(e?.message || 'Failed to unban user')
   }
 }

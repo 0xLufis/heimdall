@@ -42,7 +42,7 @@ export default defineEventHandler(async (event) => {
          });
       }
       return res;
-   } catch (err: any) {
+   } catch (err) {
       if ((event.path || '').includes('/get-session')) {
          return new Response(JSON.stringify(null), {
             status: 200,

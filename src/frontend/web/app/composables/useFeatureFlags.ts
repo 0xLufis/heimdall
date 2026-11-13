@@ -88,7 +88,7 @@ export function getAppFeatureFlags(): AppFeatureFlags {
     ? (parseEnvBoolean(process.env.HEIMDALL_ENABLE_SIMULATION) ?? false)
     : (simFromConfig !== undefined ? simFromConfig : (enableDev && (typeof process === 'undefined' || process.env.HEIMDALL_ENABLE_SIMULATION !== 'false')))
 
-  const env = typeof process !== 'undefined' ? (process.env as any) : {}
+  const env: Record<string, string | undefined> = typeof process !== 'undefined' ? process.env : {}
   const moduleFlags = resolveModuleFlagsFromEnv(env)
 
   const hasEnvModuleVars = typeof process !== 'undefined' && (

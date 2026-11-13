@@ -9,6 +9,7 @@ import { Activity, Plus, Trash2 } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
 import { normalizeComponentTelemetryBindings, type ComponentTelemetryBinding } from '~/utils/componentTelemetry'
+import { asFetchError } from '~/utils/fetchError'
 
 const props = defineProps<{ stationId: string }>()
 const emit = defineEmits<{ (e: 'saved', bindings: ComponentTelemetryBinding[]): void }>()
@@ -36,7 +37,8 @@ async function load() {
     components.value = (Array.isArray(comps) ? comps : [])
       .map(c => ({ id: String(c.id), label: [c.functionalSlotIdentifier, c.name].filter(Boolean).join(' · ') || String(c.id) }))
       .sort((a, b) => a.label.localeCompare(b.label))
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     error.value = err?.data?.message || err?.statusMessage || 'Bindings could not be loaded.'
   } finally {
     loading.value = false
@@ -63,7 +65,8 @@ async function save() {
     })
     message.value = `${check.bindings.length} binding${check.bindings.length === 1 ? '' : 's'} saved.`
     emit('saved', saved ?? check.bindings)
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     error.value = err?.data?.message || err?.statusMessage || 'Bindings could not be saved.'
   } finally {
     saving.value = false

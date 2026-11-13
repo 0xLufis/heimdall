@@ -1,5 +1,6 @@
 import { defineEventHandler, readBody, getMethod, createError } from 'h3'
 import { assertSimulationEnabled } from '../../utils/featureFlags'
+import { asFetchError } from '../../../app/utils/fetchError'
 
 /**
  * Dev/demo-only proxy to the fleet simulator's control API (simulators/fleet/fleet_simulator.py).
@@ -72,7 +73,8 @@ export default defineEventHandler(async (event): Promise<unknown> => {
         timeout: 2500,
         retry: 0
       })
-    } catch (err: any) {
+    } catch (caught) {
+      const err = asFetchError(caught)
       const status = err?.response?.status ?? err?.statusCode
       // The simulator answered: pass its verdict on (unknown station, bad profile ...).
       if (typeof status === 'number' && status >= 400 && status < 500) {

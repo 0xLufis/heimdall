@@ -60,8 +60,8 @@ export interface TicketChangeRecord {
   timestamp: string
   changedBy: string
   field: string
-  oldValue?: any
-  newValue?: any
+  oldValue?: unknown
+  newValue?: unknown
   note?: string
 }
 
@@ -626,14 +626,14 @@ export function editTicketWithHistoryInStore(
   ] as const
 
   for (const field of trackedFields) {
-    if (field in updates && (updates as any)[field] !== (ticket as any)[field]) {
+    if (field in updates && updates[field] !== ticket[field]) {
       ticket.changeHistory.push({
         id: typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `chg-${Date.now()}-${Math.random()}`,
         timestamp: now,
         changedBy: editorName,
         field,
-        oldValue: (ticket as any)[field],
-        newValue: (updates as any)[field],
+        oldValue: ticket[field],
+        newValue: updates[field],
         note: reason
       })
     }

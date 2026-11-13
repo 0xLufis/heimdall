@@ -3,8 +3,9 @@ import type { IndustrialController } from '~/types/domain'
 import { getMaintenanceService } from '~/services/maintenance'
 import { applyAgentLifecycleEvent, lifecycleFromSystemMetadata, lifecycleTimelineFromSystemMetadata } from '~/utils/agentLifecycle'
 import { applyTelemetryBroadcast } from '~/utils/controllerTelemetry'
+import { asFetchError } from '~/utils/fetchError'
 
-let pollTimer: any = null
+let pollTimer: ReturnType<typeof setInterval> | null = null
 // Components currently relying on the shared poll timer; it stops with the last one.
 let pollSubscribers = 0
 // One hub subscription for every mounted consumer: AgentLifecycleChanged updates the shared list.
@@ -77,7 +78,8 @@ export const useControllers = (options: UseControllersOptions = {}) => {
         const updated = controllers.value.find(c => c.id === selectedController.value?.id)
         if (updated) selectedController.value = updated
       }
-    } catch (e: any) {
+    } catch (caught) {
+      const e = asFetchError(caught)
       if (!silent) error.value = e?.message || 'Failed to fetch controllers'
     } finally {
       if (!silent) isLoading.value = false

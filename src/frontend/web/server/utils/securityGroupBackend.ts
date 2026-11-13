@@ -2,6 +2,7 @@ import type { H3Event } from 'h3'
 import { createError, getHeader, getQuery } from 'h3'
 import { sanitizeProxyPath } from './backendProxy'
 import { backendBaseUrl } from './backendBaseUrl'
+import { asFetchError } from '../../app/utils/fetchError'
 
 /**
  * Security-group mappings and outside-IT automation API keys live in the backend
@@ -76,7 +77,8 @@ export async function automationBackendFetch<T = unknown>(
       redirect: 'manual',
       timeout: 10000
     })
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     const statusCode = err?.response?.status || err?.statusCode
     if (statusCode && statusCode < 500) {
       throw createError({ statusCode, statusMessage: err?.data?.message || err?.data?.title || 'The backend refused the automation call.', data: err?.data })

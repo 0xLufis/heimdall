@@ -8,6 +8,7 @@ import {
 import { escalationHandoverStateNumber } from '../../../app/utils/backendTicketFields'
 import { backendBaseUrl } from '../../utils/backendBaseUrl'
 import { requireTicketForCaller, ticketCallerFor } from '../../utils/ticketAccess'
+import { contextSessionUser } from '../../utils/authHelper'
 
 export default defineEventHandler(async (event) => {
   const id = event.context.params?.id
@@ -16,7 +17,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const body = (await readBody(event)) || {}
-  const sessionUser = (event.context as any)?.auth?.user
+  const sessionUser = contextSessionUser(event)
   const editorName = body.editorName || sessionUser?.name || 'Administrator'
   const reason = body.changeReason || body.reason || 'Field update / correction'
 

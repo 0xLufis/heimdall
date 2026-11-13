@@ -1,8 +1,10 @@
 import { defineEventHandler, readBody, createError } from 'h3'
-import { upsertTicketInStore, mapBackendTicketToStore, toBackendTicketPayload, type MaintenanceTicket } from '../../utils/ticketsStore'
+import { upsertTicketInStore, mapBackendTicketToStore, toBackendTicketPayload, type MaintenanceTicket, type TicketStatus } from '../../utils/ticketsStore'
 import { ensureBetterAuthProfile } from '../../utils/authProfiles'
 import { backendBaseUrl } from '../../utils/backendBaseUrl'
 import { fallbackOrganizationOf, ticketCallerFor } from '../../utils/ticketAccess'
+import { asFetchError } from '../../../app/utils/fetchError'
+import { contextSessionUser } from '../../utils/authHelper'
 
 export default defineEventHandler(async (event) => {
   const body = await readBody(event)
@@ -17,7 +19,7 @@ export default defineEventHandler(async (event) => {
   const now = new Date()
   const priority = body.priority || 'Medium'
 
-  const sessionUser = (event.context as any)?.auth?.user
+  const sessionUser = contextSessionUser(event)
   const reportedByUserId = body.reportedByUserId || sessionUser?.id || 'usr-admin-primary'
   const reportedByUserName = body.reportedByUserName || sessionUser?.name || 'System Administrator'
 
@@ -50,7 +52,7 @@ export default defineEventHandler(async (event) => {
     controllerId: body.controllerId,
     title: body.title,
     description: body.description,
-    status: (body.status || 'Open') as any,
+    status: (body.status || 'Open') as TicketStatus,
     priority,
     category: body.category || 'Error',
     issueType: body.issueType || 'Maintenance',
@@ -95,9 +97,10 @@ export default defineEventHandler(async (event) => {
       headers: caller.headers,
       body: toBackendTicketPayload(requested)
     })
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     const status = Number(err?.statusCode || err?.status || err?.response?.status) || 0
-    console.warn(`[tickets] backend create failed: ${status || ''} ${err?.message || err}`)
+    console.warn(`[tickets] backend create failed: ${status || ''} ${err?.message || caught}`)
     // Pass the backend's client errors through (400 validation, 401/403 policy); anything else is 502.
     if (status >= 400 && status < 500) {
       throw createError({ statusCode: status, statusMessage: err?.data?.title || err?.statusMessage || 'The backend rejected the ticket.' })

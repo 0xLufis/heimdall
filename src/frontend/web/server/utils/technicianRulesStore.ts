@@ -456,9 +456,7 @@ export function createRule(data: {
   })
 
   if (!check.authorized) {
-    const err: any = new Error(check.error || 'Unauthorized dedication')
-    err.statusCode = 403
-    throw err
+    throw Object.assign(new Error(check.error || 'Unauthorized dedication'), { statusCode: 403 })
   }
 
   const matchedTech = findCandidateByNameOrId(data.technicianName)

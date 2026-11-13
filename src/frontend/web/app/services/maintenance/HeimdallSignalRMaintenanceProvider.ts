@@ -12,7 +12,9 @@ import type {
   MaintenanceEvent,
   TicketStatus,
   TicketComment,
-  PendingReason
+  PendingReason,
+  TicketPriority,
+  EscalationHandoverState
 } from '~/types/maintenance'
 
 /** Same-origin hub path: the BFF (HTTP legs) and the reverse proxy (WebSocket) route it to the backend. */
@@ -94,7 +96,7 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
         })
       })
 
-      this.hubConnection.on('NewTicketComment', (ticketId: string, comment: any) => {
+      this.hubConnection.on('NewTicketComment', (ticketId: string, comment: TicketComment) => {
         this.notifyListeners({
           type: 'NewComment',
           ticketId,
@@ -273,7 +275,7 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
       title: raw.title || raw.Title || 'Maintenance Incident',
       description: raw.description || raw.Description || '',
       status: (raw.status || raw.Status || 'Open') as TicketStatus,
-      priority: (raw.priority || raw.Priority || 'Medium') as any,
+      priority: (raw.priority || raw.Priority || 'Medium') as TicketPriority,
       category: raw.category || raw.Category,
       errorGroup: raw.errorGroup || raw.ErrorGroup,
       errorCode: raw.errorCode || raw.ErrorCode,
@@ -441,7 +443,7 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
       })
       return updated
     }
-    return { id, ...updates } as any
+    return { id, ...updates } as MaintenanceTicket
   }
 
   public async updateTicketStatus(id: string, status: TicketStatus, technicianName?: string, extra?: Record<string, any>): Promise<MaintenanceTicket> {
@@ -468,7 +470,7 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
     })
 
     const updated = await this.getTicketById(id)
-    return updated || ({ id, status, assignedTechnicianName: technicianName, ...extra } as any)
+    return updated || ({ id, status, assignedTechnicianName: technicianName, ...extra } as MaintenanceTicket)
   }
 
   public async setPending(id: string, reason: PendingReason, details?: string): Promise<MaintenanceTicket> {
@@ -479,7 +481,7 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
     id: string,
     reason: string,
     escalatedBy: string,
-    handoverState: any = 'Notification',
+    handoverState: EscalationHandoverState = 'Notification',
     target?: string
   ): Promise<MaintenanceTicket> {
     const payload = {

@@ -41,6 +41,7 @@ import type {
   TicketStatus,
   PendingReason,
   EscalationHandoverState,
+  TicketPriority,
 } from '~/types/maintenance'
 import { getAndonPriorityStyle, PENDING_REASON_CONFIGS } from '~/utils/andonColors'
 
@@ -108,7 +109,7 @@ const isEditingDetails = ref(false)
 const editTitle = ref('')
 const editDescription = ref('')
 const editDepartment = ref<string>('')
-const editPriority = ref<string>('Medium')
+const editPriority = ref<TicketPriority>('Medium')
 const editIsLineStop = ref(false)
 const editLineStopDuration = ref(0)
 const editReasonNote = ref('')
@@ -314,7 +315,7 @@ async function saveDetailsEdit() {
       title: editTitle.value.trim(),
       description: editDescription.value.trim(),
       responsibleDepartment: editDepartment.value || undefined,
-      priority: editPriority.value as any,
+      priority: editPriority.value,
       isLineStop: editIsLineStop.value,
       lineStopDurationMinutes: editIsLineStop.value ? Number(editLineStopDuration.value) : 0,
       editorName: techName,

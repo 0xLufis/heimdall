@@ -7,6 +7,7 @@ import { ref, watch } from 'vue'
 import { Wrench } from 'lucide-vue-next'
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '~/components/ui/card'
 import { Badge } from '~/components/ui/badge'
+import { asFetchError } from '~/utils/fetchError'
 
 export interface MachineServiceLogEntry {
   id: string
@@ -32,7 +33,8 @@ async function load() {
   error.value = ''
   try {
     entries.value = await $fetch<MachineServiceLogEntry[]>(`/api/tickets/${encodeURIComponent(props.ticketId)}/service-logs`)
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     entries.value = []
     error.value = err?.data?.message || err?.statusMessage || 'The service log could not be loaded.'
   } finally {

@@ -8,12 +8,15 @@ import type {
   TicketMetrics,
   MaintenanceEvent,
   TicketStatus,
-  TicketComment
+  TicketComment,
+  TicketPriority,
+  EscalationHandoverState,
+  PendingReason
 } from '~/types/maintenance'
 
 export class RestFallbackMaintenanceProvider implements IMaintenanceService {
   private eventListeners: Set<(event: MaintenanceEvent) => void> = new Set()
-  private pollingTimer: any = null
+  private pollingTimer: ReturnType<typeof setInterval> | null = null
   private lastTicketCount = 0
 
   constructor(private pollIntervalMs: number = 10000) {
@@ -91,7 +94,7 @@ export class RestFallbackMaintenanceProvider implements IMaintenanceService {
       title: r.title || r.Title || '',
       description: r.description || r.Description || '',
       status: (r.status || r.Status || 'Open') as TicketStatus,
-      priority: (r.priority || r.Priority || 'Medium') as any,
+      priority: (r.priority || r.Priority || 'Medium') as TicketPriority,
       category: r.category || r.Category,
       errorGroup: r.errorGroup || r.ErrorGroup,
       errorCode: r.errorCode || r.ErrorCode,
@@ -135,7 +138,7 @@ export class RestFallbackMaintenanceProvider implements IMaintenanceService {
           title: r.title,
           description: r.description,
           status: (r.status || 'Open') as TicketStatus,
-          priority: (r.priority || 'Medium') as any,
+          priority: (r.priority || 'Medium') as TicketPriority,
           category: r.category || r.Category,
           errorGroup: r.errorGroup || r.ErrorGroup,
           errorCode: r.errorCode || r.ErrorCode,
@@ -176,7 +179,7 @@ export class RestFallbackMaintenanceProvider implements IMaintenanceService {
         title: r.title,
         description: r.description,
         status: (r.status || 'Open') as TicketStatus,
-        priority: (r.priority || 'Medium') as any,
+        priority: (r.priority || 'Medium') as TicketPriority,
         pendingReason: r.pendingReason || 'None',
         pendingDetails: r.pendingDetails || null,
         isEscalated: Boolean(r.isEscalated || false),
@@ -272,10 +275,10 @@ export class RestFallbackMaintenanceProvider implements IMaintenanceService {
         body: JSON.stringify(status)
       }).catch(() => {})
     }
-    return (await this.getTicketById(id)) || ({ id, status, assignedTechnicianName: technicianName, ...extra } as any)
+    return (await this.getTicketById(id)) || ({ id, status, assignedTechnicianName: technicianName, ...extra } as MaintenanceTicket)
   }
 
-  public async setPending(id: string, reason: any, details?: string): Promise<MaintenanceTicket> {
+  public async setPending(id: string, reason: PendingReason, details?: string): Promise<MaintenanceTicket> {
     return this.updateTicketStatus(id, 'Pending', undefined, { pendingReason: reason, pendingDetails: details })
   }
 
@@ -283,7 +286,7 @@ export class RestFallbackMaintenanceProvider implements IMaintenanceService {
     id: string,
     reason: string,
     escalatedBy: string,
-    handoverState: any = 'Notification',
+    handoverState: EscalationHandoverState = 'Notification',
     target?: string
   ): Promise<MaintenanceTicket> {
     const payload = {

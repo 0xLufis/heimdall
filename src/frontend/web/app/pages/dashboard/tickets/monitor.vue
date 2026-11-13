@@ -34,7 +34,7 @@ const currentView = computed<MonitorView>(() => views[currentViewIndex.value] ??
 const isAutoRotating = ref(true)
 const ROTATION_SECONDS = 20
 const secondsRemaining = ref(ROTATION_SECONDS)
-let timerInterval: any = null
+let timerInterval: ReturnType<typeof setInterval> | undefined
 
 function nextView() {
   currentViewIndex.value = (currentViewIndex.value + 1) % views.length
@@ -110,7 +110,7 @@ const departmentBreakdown = computed(() => {
 // Current live clock. Empty until mounted: a time rendered on the server never matches the
 // client's a moment later, which made every load of this page a hydration mismatch.
 const currentTime = ref('')
-let clockInterval: any = null
+let clockInterval: ReturnType<typeof setInterval> | undefined
 
 onMounted(async () => {
   currentTime.value = new Date().toLocaleTimeString()

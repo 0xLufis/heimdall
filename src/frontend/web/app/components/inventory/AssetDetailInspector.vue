@@ -16,8 +16,9 @@ import {
 import { Button } from '~/components/ui/button'
 import { Badge } from '~/components/ui/badge'
 import { Input } from '~/components/ui/input'
-import type { InventoryPart, InventoryAuditLog, PartAuditRecord } from '~/types/inventory'
+import type { InventoryPart, InventoryAuditLog, PartAuditRecord, PartLifecycleCondition, PartOperationalState } from '~/types/inventory'
 import { ledgerRowToAuditLog } from '~/utils/inventoryLedger'
+import { asFetchError } from '~/utils/fetchError'
 
 const props = defineProps<{
   part: InventoryPart | null
@@ -79,7 +80,8 @@ const handleExecuteDispatch = async () => {
       dispatchSuccess.value = false
       activeTab.value = 'overview'
     }, 1200)
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     toast.error(err?.message || 'Failed to dispatch part.')
   } finally {
     dispatching.value = false
@@ -91,8 +93,8 @@ const editForm = ref({
   location: '',
   minQuantity: 1,
   resellPriceOverride: 0,
-  operationalState: 'working' as any,
-  condition: 'new' as any
+  operationalState: 'working' as PartOperationalState,
+  condition: 'new' as PartLifecycleCondition
 })
 const savingEdit = ref(false)
 const editSaved = ref(false)
@@ -128,7 +130,8 @@ const handleSaveInlineEdit = async () => {
       editSaved.value = false
       activeTab.value = 'overview'
     }, 1000)
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     toast.error(err?.message || 'Failed to save component settings.')
   } finally {
     savingEdit.value = false

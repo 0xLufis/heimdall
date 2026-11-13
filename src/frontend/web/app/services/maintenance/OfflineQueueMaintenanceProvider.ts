@@ -8,7 +8,9 @@ import type {
   MaintenanceEvent,
   TicketStatus,
   TicketComment,
-  PendingReason
+  PendingReason,
+  EscalationHandoverState,
+  StoppageStats
 } from '~/types/maintenance'
 
 const DB_NAME = 'heimdall-maintenance-db'
@@ -263,12 +265,13 @@ export class OfflineQueueMaintenanceProvider implements IMaintenanceService {
       timestamp: new Date().toISOString()
     })
 
-    return existing || ({ id, status, ...extra } as any)
+    // Not in the offline cache: answer with what is known (the queued mutation syncs the rest).
+    return existing || ({ id, status, ...extra } as MaintenanceTicket)
   }
 
   public async setPending(id: string, reason: PendingReason, details?: string): Promise<MaintenanceTicket> {
-    if (this.isOnline && (this.innerProvider as any).setPending) {
-      return await (this.innerProvider as any).setPending(id, reason, details)
+    if (this.isOnline) {
+      return await this.innerProvider.setPending(id, reason, details)
     }
     return this.updateTicketStatus(id, 'Pending', undefined, { pendingReason: reason, pendingDetails: details })
   }
@@ -277,11 +280,11 @@ export class OfflineQueueMaintenanceProvider implements IMaintenanceService {
     id: string,
     reason: string,
     escalatedBy: string,
-    handoverState: any = 'Notification',
+    handoverState: EscalationHandoverState = 'Notification',
     target?: string
   ): Promise<MaintenanceTicket> {
-    if (this.isOnline && (this.innerProvider as any).escalate) {
-      return await (this.innerProvider as any).escalate(id, reason, escalatedBy, handoverState, target)
+    if (this.isOnline) {
+      return await this.innerProvider.escalate(id, reason, escalatedBy, handoverState, target)
     }
     return this.updateTicket(id, {
       isEscalated: true,
@@ -294,8 +297,8 @@ export class OfflineQueueMaintenanceProvider implements IMaintenanceService {
   }
 
   public async resolveEscalation(id: string, resolvedBy: string): Promise<MaintenanceTicket> {
-    if (this.isOnline && (this.innerProvider as any).resolveEscalation) {
-      return await (this.innerProvider as any).resolveEscalation(id, resolvedBy)
+    if (this.isOnline) {
+      return await this.innerProvider.resolveEscalation(id, resolvedBy)
     }
     return this.updateTicket(id, {
       isEscalated: false,
@@ -306,8 +309,8 @@ export class OfflineQueueMaintenanceProvider implements IMaintenanceService {
   }
 
   public async reserveTicket(id: string, technicianName: string): Promise<MaintenanceTicket> {
-    if (this.isOnline && (this.innerProvider as any).reserveTicket) {
-      return await (this.innerProvider as any).reserveTicket(id, technicianName)
+    if (this.isOnline) {
+      return await this.innerProvider.reserveTicket(id, technicianName)
     }
     return this.updateTicket(id, {
       reservedBy: technicianName,
@@ -316,8 +319,8 @@ export class OfflineQueueMaintenanceProvider implements IMaintenanceService {
   }
 
   public async qrPickup(id: string, technicianName?: string): Promise<MaintenanceTicket> {
-    if (this.isOnline && (this.innerProvider as any).qrPickup) {
-      return await (this.innerProvider as any).qrPickup(id, technicianName)
+    if (this.isOnline) {
+      return await this.innerProvider.qrPickup(id, technicianName)
     }
     const now = new Date()
     return this.updateTicket(id, {
@@ -335,17 +338,17 @@ export class OfflineQueueMaintenanceProvider implements IMaintenanceService {
     editorName: string,
     reason?: string
   ): Promise<MaintenanceTicket> {
-    if (this.isOnline && (this.innerProvider as any).editWithHistory) {
-      return await (this.innerProvider as any).editWithHistory(id, updates, editorName, reason)
+    if (this.isOnline) {
+      return await this.innerProvider.editWithHistory(id, updates, editorName, reason)
     }
     return this.updateTicket(id, updates)
   }
 
-  public async getStoppageStats(): Promise<any> {
-    if (this.isOnline && (this.innerProvider as any).getStoppageStats) {
-      return await (this.innerProvider as any).getStoppageStats()
+  public async getStoppageStats(): Promise<StoppageStats> {
+    if (this.isOnline && this.innerProvider.getStoppageStats) {
+      return await this.innerProvider.getStoppageStats()
     }
-    return await $fetch<any>('/api/tickets/stoppage-stats').catch(() => ({
+    return await $fetch<StoppageStats>('/api/tickets/stoppage-stats').catch(() => ({
       totalStoppageMinutesThisWeek: 0,
       totalLineStopIncidents: 0,
       departmentBreakdown: [],

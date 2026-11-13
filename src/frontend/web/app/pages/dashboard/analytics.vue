@@ -9,6 +9,7 @@ import AlertRulesManager from '~/components/analytics/AlertRulesManager.vue'
 import { useAlertRules } from '~/composables/useAlertRules'
 import { WINDOW_OPTIONS } from '~/utils/fleetAnalytics'
 import { Activity, BarChart3, Bell, RefreshCw, Sparkles, Wrench } from 'lucide-vue-next'
+import { asFetchError } from '~/utils/fetchError'
 
 definePageMeta({
   layout: 'shadcn-dashboard'
@@ -41,7 +42,8 @@ const fetchFleetSummary = async () => {
     if (!res || typeof res !== 'object' || !res.maintenanceBacklog) throw new Error('Unexpected fleet summary response')
     summaryData.value = res
     summaryError.value = null
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     if (request !== summaryRequest) return
     summaryError.value = err?.data?.message || err?.statusMessage || err?.message || 'Fleet summary is unavailable'
   } finally {

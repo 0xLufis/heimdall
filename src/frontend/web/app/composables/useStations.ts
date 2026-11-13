@@ -1,5 +1,6 @@
 import { ref, onMounted, getCurrentInstance } from 'vue'
 import type { ProductionStation } from '~/types/domain'
+import { asFetchError } from '~/utils/fetchError'
 
 export interface UseStationsOptions {
   /** Load the shared station list on mount when it is empty (default true). */
@@ -35,7 +36,8 @@ export const useStations = (options: UseStationsOptions = {}) => {
         responsibleTeams: m.responsibleTeams || [],
         hardwareComponents: m.children || []
       }))
-    } catch (e: any) {
+    } catch (caught) {
+      const e = asFetchError(caught)
       error.value = e?.message || 'Failed to fetch stations'
     } finally {
       isLoading.value = false

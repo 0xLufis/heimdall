@@ -43,6 +43,7 @@ import {
   type HostAssignmentEvaluation,
   type PaginationResult,
 } from '~/utils/ouTagRuleEngine'
+import { asFetchError } from '~/utils/fetchError'
 
 definePageMeta({
   layout: 'shadcn-dashboard'
@@ -288,7 +289,8 @@ async function saveFleetPolicy() {
     saveSuccess.value = true
     setTimeout(() => { saveSuccess.value = false }, 3000)
     toast.success('Telemetry policy saved successfully')
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     toast.error(err?.message || 'Failed to save policy')
   } finally {
     isSavingPolicy.value = false
@@ -499,7 +501,7 @@ async function dispatchConfigToHost(controller: any, silent: boolean = false) {
     } else if (!silent) {
       toast.error(res?.error || 'Failed to dispatch configuration')
     }
-  } catch (err: any) {
+  } catch (err) {
     if (!silent) toast.error(describeAgentCommandError(err, 'Error communicating with backend'))
   } finally {
     if (!silent) dispatchingHostId.value = null

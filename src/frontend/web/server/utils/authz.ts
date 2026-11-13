@@ -36,10 +36,10 @@ export async function requireUser(event: H3Event): Promise<AuthorizedUser> {
   const user = await getAuthenticatedUser(event, true)
   return {
     id: String(user.id),
-    name: user.name,
-    email: user.email,
+    name: user.name ?? undefined,
+    email: user.email ?? undefined,
     role: normalizeRole(user.role) || DEFAULT_ROLE,
-    permissions: splitPermissions((user as any).permissions)
+    permissions: splitPermissions(user.permissions)
   }
 }
 

@@ -66,7 +66,7 @@ const selectedLine = ref<string>('')
 const driftProfile = ref<string>('laser_drift')
 const driftMinutes = ref<number>(10)
 const ticketCount = ref<number>(0)
-let timer: any = null
+let timer: ReturnType<typeof setInterval> | null = null
 
 const SPEEDS = [1, 5, 10, 30, 60]
 const DRIFT_LABELS: Record<string, string> = {
@@ -112,7 +112,7 @@ const errorText = (err: any, fallback: string) =>
 async function fetchStatus() {
   try {
     status.value = await $fetch<SimStatus>('/api/simulator/status')
-  } catch (err: any) {
+  } catch (err) {
     // 403 (simulation disabled) or BFF failure: show it as offline instead of stale numbers.
     status.value = {
       sim_offline: true,
@@ -142,7 +142,7 @@ async function simAction(action: string, body: Record<string, unknown>, fallback
     const res = await $fetch<any>(`/api/simulator/${action}`, { method: 'POST', body })
     actionMessage.value = res?.message || fallbackMessage
     await fetchStatus()
-  } catch (err: any) {
+  } catch (err) {
     actionFailed.value = true
     actionMessage.value = errorText(err, 'Simulator command failed')
   } finally {
@@ -198,7 +198,7 @@ async function generateInstantDevTicket() {
     actionMessage.value = `Dev ticket generated: ${res.ticket?.ticketNumber || 'OK'}`
     await fetchStatus()
     emit('ticketCreated')
-  } catch (err: any) {
+  } catch (err) {
     actionFailed.value = true
     actionMessage.value = errorText(err, 'Error creating dev ticket.')
   } finally {

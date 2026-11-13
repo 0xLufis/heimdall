@@ -54,11 +54,11 @@ export class ExternalEnterpriseMaintenanceAdapter implements IMaintenanceService
   }
 
   public async updateTicket(id: string, updates: Partial<MaintenanceTicket>): Promise<MaintenanceTicket> {
-    return { id, ...updates } as any
+    return { id, ...updates } as MaintenanceTicket
   }
 
   public async updateTicketStatus(id: string, status: TicketStatus): Promise<MaintenanceTicket> {
-    return { id, status } as any
+    return { id, status } as MaintenanceTicket
   }
 
   // Workflow transitions map onto a plain work-order update until a concrete CMMS mapping exists.

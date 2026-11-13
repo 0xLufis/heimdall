@@ -22,6 +22,7 @@ import { toast } from 'vue-sonner'
 import type { AssetTemplateDefinition, InventoryPart } from '~/types/inventory'
 import { usePartsInventory } from '~/composables/usePartsInventory'
 import CreateEditTemplateModal from './CreateEditTemplateModal.vue'
+import { asFetchError } from '~/utils/fetchError'
 
 const props = defineProps<{
   templates: AssetTemplateDefinition[]
@@ -70,7 +71,8 @@ const confirmDeleteTemplate = async (tmpl: AssetTemplateDefinition) => {
     confirmingDeleteId.value = null
     toast.success(`Template "${tmpl.name}" deleted successfully.`)
     emit('refresh')
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     const msg = err.data?.statusMessage || err.message || 'Failed to delete template.'
     toast.error(msg)
   }
@@ -122,7 +124,8 @@ const saveEditResell = async () => {
     toast.success(`Valuation updated for unit ${editingInstance.value.customIdentifier}`)
     editingInstance.value = null
     emit('refresh')
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     toast.error(err?.message || 'Failed to update valuation.')
   }
 }

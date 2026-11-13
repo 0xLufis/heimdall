@@ -2,6 +2,7 @@ import { createError } from 'h3'
 import { backendBaseUrl } from './backendBaseUrl'
 import type { TicketCaller } from './ticketAccess'
 import type { MaintenanceTicket, TicketAttachment } from './ticketsStore'
+import { asFetchError } from '../../app/utils/fetchError'
 
 /**
  * Ticket attachments are stored by the backend (`/api/v1/tickets/{id}/attachments`: multipart field
@@ -44,7 +45,7 @@ export async function fetchBackendAttachments(caller: TicketCaller, ticketId: st
   try {
     const raw = await $fetch<unknown>(`${backendBaseUrl()}/api/v1/tickets/${encodeURIComponent(ticketId)}/attachments`, { headers: caller.headers, timeout: 8000 })
     return Array.isArray(raw) ? raw.map(r => fromBackendAttachment(r, ticketId)) : null
-  } catch (err: any) {
+  } catch (err) {
     const status = statusOf(err)
     if (status === 401 || status === 403 || status === 404) {
       throw createError({ statusCode: status, statusMessage: status === 404 ? `Ticket with ID '${ticketId}' not found` : 'The backend refused the attachment read.' })
@@ -69,8 +70,9 @@ export async function uploadBackendAttachment(
       timeout: 30000
     })
     return fromBackendAttachment(raw, ticketId)
-  } catch (err: any) {
-    const status = statusOf(err)
+  } catch (caught) {
+    const err = asFetchError(caught)
+    const status = statusOf(caught)
     if (status >= 400 && status < 500) {
       throw createError({ statusCode: status, statusMessage: err?.data?.message || err?.data?.title || 'The backend rejected the attachment.' })
     }

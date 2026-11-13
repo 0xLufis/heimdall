@@ -30,6 +30,7 @@ import { useAuthSession, DEMO_PERSONAS } from '~/composables/useAuthSession'
 import { toast } from 'vue-sonner'
 import { listItemContext } from '~/utils/contextMenuActions'
 import { useFleetMachineTypes } from '~/composables/useFleetMachineTypes'
+import { asFetchError } from '~/utils/fetchError'
 
 withDefaults(defineProps<{
   isModal?: boolean
@@ -129,7 +130,8 @@ async function submitAbsence() {
     })
     closeAbsenceForm()
     await loadAttendanceData()
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     absenceError.value = err?.data?.message || 'Failed to mark absence.'
   } finally {
     absenceSubmitting.value = false
@@ -286,7 +288,7 @@ const ruleForm = reactive({
 watch([() => user.value, dedicationTier], () => {
   if (dedicationTier.value === 'self') {
     ruleForm.technicianName = user.value?.name || ''
-    ruleForm.technicianEmail = (user.value as any)?.email || ''
+    ruleForm.technicianEmail = user.value?.email || ''
     ruleForm.role = userRole.value === 'technician' ? 'Technician' : 'Engineer'
   } else if (dedicationTier.value === 'shift') {
     if (ruleForm.scopeType === 'Technology') {
@@ -306,7 +308,7 @@ function openAddRule() {
 
   if (dedicationTier.value === 'self') {
     ruleForm.technicianName = user.value?.name || ''
-    ruleForm.technicianEmail = (user.value as any)?.email || ''
+    ruleForm.technicianEmail = user.value?.email || ''
     ruleForm.role = userRole.value === 'technician' ? 'Technician' : 'Engineer'
     ruleForm.target = ''
     ruleForm.categoryFilter = ''
@@ -455,7 +457,8 @@ async function saveRule() {
     })
     showAddRule.value = false
     await loadRules()
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     ruleError.value = err?.data?.message || err?.message || 'Failed to save rule.'
   } finally {
     ruleSubmitting.value = false
@@ -590,7 +593,8 @@ async function saveGroupCluster(groupId: string) {
     })
     closeEditGroup()
     await loadGroups()
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     groupError.value = err?.data?.message || 'Failed to save cluster.'
   } finally {
     groupSubmitting.value = false
@@ -614,7 +618,8 @@ async function deleteGroupCluster(groupId: string) {
     closeEditGroup()
     await loadGroups()
     toast.success('Machine group cluster deleted')
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     const msg = err?.data?.message || err?.message || 'Failed to delete cluster.'
     groupError.value = msg
     toast.error(msg)
@@ -646,7 +651,8 @@ async function createGroup() {
     })
     showCreateGroup.value = false
     await loadGroups()
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     groupError.value = err?.data?.message || 'Failed to create group.'
   } finally { groupSubmitting.value = false }
 }

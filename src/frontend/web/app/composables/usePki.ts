@@ -8,10 +8,12 @@ import {
   type SubordinateCsr,
   type TrustedCa
 } from '~/utils/pki'
+import { asFetchError } from '~/utils/fetchError'
 
 /** Message of an h3 error answered by a BFF route. */
-export function pkiErrorMessage(e: any, fallback: string): string {
-  return e?.data?.statusMessage || e?.statusMessage || e?.data?.message || e?.message || fallback
+export function pkiErrorMessage(caught: unknown, fallback: string): string {
+  const e = asFetchError(caught)
+  return e.data?.statusMessage || e.statusMessage || e.data?.message || e.message || fallback
 }
 
 /**

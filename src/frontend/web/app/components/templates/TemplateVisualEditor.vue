@@ -42,6 +42,7 @@ import type {
   CreateGenericTemplateInput,
   DeriveTemplateInput,
 } from '~/types/templates'
+import { asFetchError } from '~/utils/fetchError'
 
 const {
   templates,
@@ -156,8 +157,9 @@ const onRawJsonChange = () => {
       if (parsed.name) localTemplate.value.name = parsed.name
       if (parsed.description) localTemplate.value.description = parsed.description
     }
-  } catch (err: any) {
-    rawJsonError.value = err.message
+  } catch (caught) {
+    const err = asFetchError(caught)
+    rawJsonError.value = err.message ?? String(caught)
   }
 }
 
@@ -180,7 +182,8 @@ const saveCurrentTemplate = async () => {
       isActive: localTemplate.value.isActive
     })
     toast.success('Template saved successfully')
-  } catch (e: any) {
+  } catch (caught) {
+    const e = asFetchError(caught)
     toast.error(e?.message || 'Failed to save template')
   }
 }
@@ -206,8 +209,9 @@ const runTestInstantiation = async () => {
     } else {
       toast.success('Instantiation test executed successfully')
     }
-  } catch (err: any) {
-    sandboxErrors.value = [err.message]
+  } catch (caught) {
+    const err = asFetchError(caught)
+    sandboxErrors.value = [err.message ?? String(caught)]
     toast.error('Simulation failed')
   } finally {
     isSimulating.value = false
@@ -241,7 +245,8 @@ const submitCreateTemplate = async () => {
     const created = await createTemplate(newTemplateForm.value)
     showCreateModal.value = false
     toast.success(`Template ${created.code} created`)
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     toast.error(err.message || 'Creation failed')
   }
 }
@@ -264,7 +269,8 @@ const submitDeriveTemplate = async () => {
     const derived = await deriveTemplate(localTemplate.value.id, deriveForm.value)
     showDeriveModal.value = false
     toast.success(`Derived child template ${derived.code} created`)
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     toast.error(err.message || 'Derive failed')
   }
 }
@@ -303,7 +309,8 @@ const submitImportJson = async () => {
     showImportModal.value = false
     importJsonText.value = ''
     toast.success('Template imported successfully')
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     importError.value = err.message || 'Failed to parse JSON'
   }
 }

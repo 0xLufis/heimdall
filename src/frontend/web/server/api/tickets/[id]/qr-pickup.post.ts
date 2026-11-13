@@ -2,6 +2,7 @@ import { defineEventHandler, readBody, createError } from 'h3'
 import { isGuid, qrPickupTicketInStore } from '../../../utils/ticketsStore'
 import { backendBaseUrl } from '../../../utils/backendBaseUrl'
 import { requireTicketForCaller, ticketCallerFor } from '../../../utils/ticketAccess'
+import { contextSessionUser } from '../../../utils/authHelper'
 
 export default defineEventHandler(async (event) => {
   const id = event.context.params?.id
@@ -10,7 +11,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const body = await readBody(event).catch(() => ({}))
-  const sessionUser = (event.context as any)?.auth?.user
+  const sessionUser = contextSessionUser(event)
   const technician = body?.technician || sessionUser?.name || 'On-Floor Technician'
 
   // Read as the caller (backend tenant filter); 404 when unknown or not theirs, never a placeholder.

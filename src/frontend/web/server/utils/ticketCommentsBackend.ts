@@ -2,6 +2,7 @@ import { createError } from 'h3'
 import { backendBaseUrl } from './backendBaseUrl'
 import type { TicketCaller } from './ticketAccess'
 import type { MaintenanceTicket, StateTransitionMeta, TicketComment } from './ticketsStore'
+import { asFetchError } from '../../app/utils/fetchError'
 
 /**
  * Ticket comments are stored by the backend (`GET/POST /api/v1/tickets/{id}/comments`, author = the
@@ -57,7 +58,8 @@ export async function fetchBackendComments(caller: TicketCaller, ticketId: strin
   try {
     const raw = await $fetch<unknown>(`${backendBaseUrl()}/api/v1/tickets/${encodeURIComponent(ticketId)}/comments`, { headers: caller.headers, timeout: 8000 })
     return Array.isArray(raw) ? raw.map(r => fromBackendComment(r, ticketId)) : null
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     const status = err?.response?.status ?? err?.statusCode
     if (status === 401 || status === 403 || status === 404) {
       throw createError({ statusCode: status, statusMessage: status === 404 ? `Ticket with ID '${ticketId}' not found` : 'The backend refused the comment read.' })
@@ -76,7 +78,8 @@ export async function postBackendComment(caller: TicketCaller, ticketId: string,
       timeout: 8000
     })
     return fromBackendComment(raw, ticketId)
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     const status = err?.response?.status ?? err?.statusCode
     if (status && status < 500) {
       throw createError({ statusCode: status, statusMessage: err?.data?.message || err?.data?.title || 'The backend rejected the comment.' })
