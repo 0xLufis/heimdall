@@ -149,12 +149,12 @@ public class DiagnosticSnapshotController : ControllerBase
             "Stored edge crash report {ReportId} for Machine {MachineId} ({Hostname}): ExitCode={ExitCode}, Reason={Reason}, Memory={MemoryMB}MB",
             stored.Id, report.MachineIdentifier, report.Hostname, report.ExitCode, report.Reason, report.WorkingSetBytes / (1024 * 1024));
 
+        // The matched client PC is not echoed: the shared agent key would turn this into a lookup of other
+        // organizations' client PC ids.
         return Ok(new
         {
             status = "Stored",
             id = stored.Id,
-            clientPcId = stored.ClientPcId,
-            machineIdentifier = stored.MachineIdentifier,
             receivedAtUtc = stored.ReceivedAtUtc
         });
     }

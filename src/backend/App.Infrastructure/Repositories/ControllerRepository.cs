@@ -437,7 +437,9 @@ public class ControllerRepository : IControllerRepository
         {
             pc = await _context.ClientPcs.FirstOrDefaultAsync(c => c.MachineIdentifier == report.MachineIdentifier);
         }
-        if (pc == null && !string.IsNullOrWhiteSpace(report.Hostname))
+        // Host names are not unique across organizations: the fallback is only for reports without a machine
+        // identifier, so a report naming an unknown identifier cannot be pinned on another tenant's PC by host name.
+        else if (!string.IsNullOrWhiteSpace(report.Hostname))
         {
             pc = await _context.ClientPcs.FirstOrDefaultAsync(c => c.Hostname == report.Hostname);
         }

@@ -90,6 +90,28 @@ public class AgentCrashReportTests : IDisposable
     }
 
     [Fact]
+    public async Task Ingest_UnknownMachineIdentifier_IsNotAttributedByHostname_AndTheMatchIsNotEchoed()
+    {
+        await using var db = NewDb();
+        var pc = new ClientPc { Id = Guid.NewGuid(), Hostname = "ipc-7", MacAddress = "00:00:00:00:00:07", MachineIdentifier = "MID-7", OrganizationId = "org-b" };
+        db.ClientPcs.Add(pc);
+        await db.SaveChangesAsync();
+
+        var spoofed = Report();
+        spoofed.MachineIdentifier = "MID-ATTACKER";
+        var ok = Assert.IsType<OkObjectResult>(await Controller(db).IngestCrashTelemetry(spoofed, AgentKey));
+        Assert.Null((await db.AgentCrashReports.SingleAsync()).ClientPcId);
+        Assert.Empty(db.AgentEvents);
+
+        var genuine = Assert.IsType<OkObjectResult>(await Controller(db).IngestCrashTelemetry(Report(), AgentKey));
+        foreach (var body in new[] { ok.Value, genuine.Value })
+        {
+            Assert.DoesNotContain("clientPcId", System.Text.Json.JsonSerializer.Serialize(body), StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain(pc.Id.ToString(), System.Text.Json.JsonSerializer.Serialize(body));
+        }
+    }
+
+    [Fact]
     public async Task Ingest_UnknownMachine_IsStoredUnattributed()
     {
         await using var db = NewDb();
