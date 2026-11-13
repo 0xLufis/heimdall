@@ -345,6 +345,7 @@ const onSearch = (q: string) => {
         @locate-map="handleLocatePin"
         @unpin-dxf="handleUnpinPc"
         @quick-view="handleQuickView"
+        @queue-command="handleQueueCommand"
       />
       <button
         type="button"

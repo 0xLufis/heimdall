@@ -361,7 +361,6 @@ Inventory tags the backend search understands (`manufacturer`/`mfr`, `status`, `
 * **`InteractiveMapCanvas.vue`**: AutoCAD DXF vector map renderer with zoom/pan, context menus, and clickable anchor pins.
 * **`GlobalContextMenu.vue`**: Viewport-clamped context menu providing deep entity navigation and native browser menu pass-through.
 * **`TicketMetricsOverview.vue`**: Interactive hero metrics banner with accessible click-to-filter, active rings, and clear toggling.
-* **`ClientDetailsModal.vue`**: Detailed inspector modal for IPC nodes displaying hardware specs, software packages, and disk storage bars.
 * **`AssetTabbedEditor.vue`**: 5-tab dynamic asset creation and editing modal.
 * **`QrScannerModal.vue`**: Camera-based barcode and QR code scanner for mobile floor inspections.
 * **`Search.vue`**: Debounced search input with dynamic tag suggestions.

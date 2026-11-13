@@ -6,8 +6,10 @@ import {
   Monitor, Cpu, Activity, HardDrive, Network, ShieldCheck, 
   ShieldAlert, Pin, PinOff, Search, Layers, Server, 
   Terminal, CheckCircle2, AlertTriangle, Info, Copy, Check,
-  MapPin, Link, Eye
+  MapPin, Link, Eye, Send
 } from 'lucide-vue-next'
+import AgentCrashReportsPanel from '~/components/diagnostics/AgentCrashReportsPanel.vue'
+import { useAuthSession } from '~/composables/useAuthSession'
 import { Badge } from '~/components/ui/badge'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
@@ -22,7 +24,12 @@ const emit = defineEmits<{
   (e: 'locate-map', handle: string): void
   (e: 'unpin-dxf', controller: IndustrialController): void
   (e: 'quick-view', controller: IndustrialController): void
+  (e: 'queue-command', controller: IndustrialController): void
 }>()
+
+// Crash reports and agent commands (config update, file check) are endpoint management
+// (EndpointConfigManagement; the backend checks it again). Formerly in the unused ClientDetailsModal.
+const { canManageEndpoints } = useAuthSession()
 
 type PropertyCategory = 'Identity & Network' | 'Resources' | 'PLC & Runtime' | 'Reported System Info' | 'Installed Components' | 'Stations & Ownership'
 
@@ -334,6 +341,18 @@ const getStatusColor = (status?: string) => {
           <Eye class="size-3.5" />
           <span>Remote Session</span>
         </Button>
+        <Button
+          v-if="canManageEndpoints"
+          variant="outline"
+          size="sm"
+          class="h-8 rounded-lg text-xs font-semibold flex items-center gap-1.5"
+          title="Queue a configuration update or a file check; the agent applies it on its next sync"
+          data-testid="controller-queue-command"
+          @click="emit('queue-command', controller)"
+        >
+          <Send class="size-3.5" />
+          <span>Agent command</span>
+        </Button>
       </div>
     </div>
 
@@ -444,6 +463,11 @@ const getStatusColor = (status?: string) => {
     <!-- Agent lifecycle: start / stop / last will, with the previous run's classification -->
     <div class="rounded-xl border border-border bg-muted/20 p-4">
       <AgentLifecycleTimeline :entries="controller.agentLifecycleTimeline" :state="controller.agentLifecycle?.state" />
+    </div>
+
+    <!-- Crash reports of this client PC (endpoint managers) -->
+    <div v-if="canManageEndpoints" class="rounded-xl border border-border bg-muted/20 p-4" data-testid="controller-crash-reports">
+      <AgentCrashReportsPanel :client-pc-id="controller.id" />
     </div>
 
     <!-- Section 2: Complete Properties Inspector & Category Filter -->

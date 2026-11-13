@@ -19,11 +19,19 @@ describe('agent command signing', () => {
     for (const file of [
       'app/composables/useControllers.ts',
       'app/components/controllers/ControllerCommandModal.vue',
-      'app/components/dashboard/ClientDetailsModal.vue',
+      'app/components/controllers/ControllerTelemetryCard.vue',
       'app/pages/dashboard/telemetry/configure.vue',
       'server/api/telemetry/dispatch.ts'
     ]) {
       expect(web(file), file).not.toMatch(/signature\s*:/)
     }
+  })
+
+  it('reaches agent commands and crash reports from the Clients page panel (the unmounted ClientDetailsModal is gone)', () => {
+    expect(fs.existsSync(path.resolve(__dirname, '../../../src/frontend/web/app/components/dashboard/ClientDetailsModal.vue'))).toBe(false)
+    const card = web('app/components/controllers/ControllerTelemetryCard.vue')
+    expect(card).toContain('<AgentCrashReportsPanel')
+    expect(card).toContain("emit('queue-command', controller)")
+    expect(web('app/pages/dashboard/clients.vue')).toMatch(/<ControllerTelemetryCard[\s\S]*?@queue-command="handleQueueCommand"/)
   })
 })
