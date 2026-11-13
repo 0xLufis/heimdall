@@ -152,6 +152,7 @@ public static class StopReasonResolver
 /// record, the identity of the current OS boot and whatever the OS logged. Pure, no I/O.
 /// <list type="table">
 /// <item><term>clean flag, OS shutdown reason</term><description><c>os_shutdown</c></description></item>
+/// <item><term>clean flag, no signal, boot changed, 1074/6006 at the stop</term><description><c>os_shutdown</c> (console-mode agent)</description></item>
 /// <item><term>clean flag, any other reason</term><description><c>service_stop</c> (or <c>agent_crash</c> for an internal fault)</description></item>
 /// <item><term>no clean flag, same boot, crash record</term><description><c>agent_crash</c></description></item>
 /// <item><term>no clean flag, same boot, no crash record</term><description><c>agent_killed</c> (or <c>service_stop</c> when a stop intent was recorded)</description></item>
@@ -233,6 +234,16 @@ public static class PreviousRunClassifier
                 result.OsAction ??= "shutdown";
                 result.Reason = Describe(result, stop.Detail);
             }
+            else if (stop.Reason == R.Unknown && !sameBoot && ShutdownAt(relevant, stop.AtUtc) is { } osStop)
+            {
+                // A console-mode agent (no service control) is stopped without a signal when Windows shuts
+                // down; the OS logged that shutdown (1074 / 6006) at the moment the agent stopped.
+                result.Classification = C.OsShutdown;
+                var near = relevant.LastOrDefault(e => e.Kind == OsEvidence.Kinds.ShutdownInitiated && IsNear(e, stop.AtUtc));
+                ApplyInitiation(result, near);
+                result.OsAction ??= "shutdown";
+                result.Reason = Describe(result, $"the agent stopped without a signal while the OS shut down (event {osStop.EventId} at {osStop.AtUtc:u})");
+            }
             else if (stop.Reason == R.AgentFault)
             {
                 result.Classification = C.AgentCrash;
@@ -309,6 +320,18 @@ public static class PreviousRunClassifier
                 : "no clean-shutdown flag and the OS has booted since: power loss, hard reset or OS crash";
         return result;
     }
+
+    /// <summary>
+    /// How far a 1074 (shutdown initiated) or 6006 (event log stopped) may lie from the recorded stop of a
+    /// signal-less clean stop to count as the shutdown that stopped the agent. On the test VM 1074 came
+    /// 1.5-2 s before the stop and 6006 2-7 s after it.
+    /// </summary>
+    public static readonly TimeSpan OsShutdownCorrelationWindow = TimeSpan.FromSeconds(30);
+
+    private static bool IsNear(OsEvidence e, DateTimeOffset atUtc) => (e.AtUtc - atUtc).Duration() <= OsShutdownCorrelationWindow;
+
+    private static OsEvidence? ShutdownAt(IReadOnlyList<OsEvidence> evidence, DateTimeOffset atUtc) =>
+        evidence.FirstOrDefault(e => (e.Kind is OsEvidence.Kinds.ShutdownInitiated or OsEvidence.Kinds.CleanShutdown) && IsNear(e, atUtc));
 
     /// <summary>
     /// True when no OS restart happened between the previous session and now. A lower uptime than the

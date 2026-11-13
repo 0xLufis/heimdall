@@ -186,6 +186,81 @@ public class AgentLifecycleTests : IClassFixture<CustomWebApplicationFactory>, I
         Assert.Equal(C.UnexpectedShutdown, stale.Classification);
     }
 
+    /// <summary>
+    /// Recorded on the Windows 10 LTSC test VM (backend AgentLifecycle reports of 2026-11-12, session
+    /// abc6f900...): the watcher's console-mode agent stopped without a signal when wlms.exe shut Windows down.
+    /// </summary>
+    private static (SessionMarker Marker, BootInfo Boot, OsEvidence[] Evidence) RecordedConsoleAgentOsShutdown()
+    {
+        var stoppedAt = DateTimeOffset.Parse("2026-11-12T13:43:47.964929Z");
+        var marker = new SessionMarker
+        {
+            SessionId = "abc6f900527545b2ab029d2677171b64",
+            BootId = "c9e6fe84ff2545c084aad14128b7e28c",
+            BootIdSource = BootInfoProvider.VolatileRegistry,
+            OsBootedAtUtc = DateTimeOffset.Parse("2026-11-12T12:43:29.9591794Z"),
+            ProcessStartedAtUtc = DateTimeOffset.Parse("2026-11-12T12:44:42.6581288Z"),
+            AgentVersion = "0.1.0",
+            LastAliveAtUtc = DateTimeOffset.Parse("2026-11-12T13:43:47.9660959Z"),
+            LastAliveUptimeMs = 3_618_000,
+            CleanShutdown = true,
+            Stop = StopReasonResolver.Resolve(null, isWindows: true)
+        };
+        marker.Stop.AtUtc = stoppedAt;
+        var boot = new BootInfo("ebb192c7fec7457aaa2292a2969c8ab6", BootInfoProvider.VolatileRegistry,
+            DateTimeOffset.Parse("2026-11-12T13:44:08.1254286Z"), 63_000);
+        var evidence = new[]
+        {
+            OsShutdownEvidenceProvider.MapWindowsEvent(1074, "User32", new[]
+            {
+                @"C:\Windows\system32\wlms\wlms.exe (DOCKERW-50FNM0T)", "DOCKERW-50FNM0T", "Other (Planned)", "0x80000000", "shutdown",
+                "The license period for this installation of Windows has expired. The operating system is shutting down.", @"NT AUTHORITY\SYSTEM"
+            }, DateTimeOffset.Parse("2026-11-12T13:43:46.4415205Z"))!,
+            OsShutdownEvidenceProvider.MapWindowsEvent(6006, "EventLog", Array.Empty<string>(), DateTimeOffset.Parse("2026-11-12T13:43:52.9727712Z"))!
+        };
+        return (marker, boot, evidence);
+    }
+
+    [Fact]
+    public void Classify_CleanStopWithoutSignal_AtAnOsShutdown_IsOsShutdown_RecordedConsoleAgent()
+    {
+        var (marker, boot, evidence) = RecordedConsoleAgentOsShutdown();
+        Assert.Equal("unknown", marker.Stop!.Reason);
+
+        var result = PreviousRunClassifier.Classify(marker, false, boot, null, evidence, "0.1.0", DateTimeOffset.Parse("2026-11-12T13:45:11.6432295Z"));
+
+        Assert.Equal(C.OsShutdown, result.Classification); // was service_stop ("the OS was restarted while the agent was stopped")
+        Assert.Equal("system", result.Initiator);
+        Assert.Equal(@"NT AUTHORITY\SYSTEM", result.InitiatedBy);
+        Assert.Equal("shutdown", result.OsAction);
+        Assert.True(result.Planned);
+        Assert.False(result.SameBoot);
+        Assert.Contains("license period", result.Reason);
+        Assert.Contains("wlms.exe", result.Reason);
+    }
+
+    [Fact]
+    public void Classify_CleanStopWithoutSignal_StaysServiceStop_WhenNoShutdownWasLoggedAtTheStop()
+    {
+        var (marker, boot, evidence) = RecordedConsoleAgentOsShutdown();
+        var now = DateTimeOffset.Parse("2026-11-12T13:45:11Z");
+
+        // The agent was stopped long before the OS went down: the shutdown did not stop it.
+        marker.Stop!.AtUtc -= TimeSpan.FromMinutes(10);
+        Assert.Equal(C.ServiceStop, PreviousRunClassifier.Classify(marker, false, boot, null, evidence, "0.1.0", now).Classification);
+
+        // Same boot: no OS shutdown in between, whatever the log says.
+        var (sameBootMarker, _, _) = RecordedConsoleAgentOsShutdown();
+        var sameBoot = new BootInfo(sameBootMarker.BootId, BootInfoProvider.VolatileRegistry, sameBootMarker.OsBootedAtUtc, 3_700_000);
+        Assert.Equal(C.ServiceStop, PreviousRunClassifier.Classify(sameBootMarker, false, sameBoot, null, evidence, "0.1.0", now).Classification);
+
+        // A recorded signal keeps its own meaning (an operator's Ctrl+C before the shutdown).
+        var (interrupted, _, _) = RecordedConsoleAgentOsShutdown();
+        interrupted.Stop = StopReasonResolver.Resolve("SIGINT", isWindows: true);
+        interrupted.Stop.AtUtc = DateTimeOffset.Parse("2026-11-12T13:43:47.964929Z");
+        Assert.Equal(C.ServiceStop, PreviousRunClassifier.Classify(interrupted, false, boot, null, evidence, "0.1.0", now).Classification);
+    }
+
     [Fact]
     public void IsSameBoot_UsesUptimeRegression_StrongIds_AndBootTimeToleranceForClockDerivedIds()
     {
