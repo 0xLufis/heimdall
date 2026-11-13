@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Alert rules in the backend**: stored rules (metric threshold, telemetry stale, open tickets) evaluated on ingestion and by a 30 s sweep; persisted alerts with cooldown / dedup, SignalR `AlertRaised`, `api/v1/alert-rules`, `api/v1/alerts` (+ acknowledge).
+- **Station telemetry history** in PostgreSQL (`station_telemetry_minutes`, per-minute aggregates written in 15 s batches, `Telemetry:HistoryRetentionDays`, default 30); trends read it (`source: "history"`). PLC operating-hours counters (`machine_hours`) give `totalMachineHours` and runtime-based MTBF on fleet stations.
+- **Ticket SLA due dates** (`slaDueAt`, `TicketSlaPolicy` setting, default 12 / 24 / 72 / 168 h, backfilled); fleet summary `slaCompliancePercentage` / `slaWarnings`; `GET/POST tickets/{id}/comments`, `GET tickets/{id}/service-logs`, `GET Machine/{id}/service-logs`.
+- **Inventory ledger**: atomic `use` / `restock` (one conditional `UPDATE … RETURNING`; 80 concurrent takes on 50 units give exactly 50), `inventory_usage_records`, `serialize` and `lifecycle` endpoints, lifecycle `condition`, `createdAt` / `updatedAt`; `PUT` takes minimum stock, manufacturer, supplier, condition and cost.
+- **Automation API keys** in the backend (`automation_api_keys`, SHA-256 hashed, scoped, organisation-bound, revocable; `api/v1/automation-api-keys`) and an `AutomationApiKey` scheme for `api/v1/automation/security-groups/{mappings,evaluate}`; mapping provenance (`sourceTicketId`, `sourceSystem`, `requestedBy`, `approvedBy`, `reason`).
+- `GET api/v1/systemsettings/admin-role-delegation/effective` for every signed-in user; kiosk tickets through the BFF (`POST api/v1/terminal/tickets`, bound stations only); inventory filters on global search (`filters=manufacturer:…,status:…,itemType:…,condition:…`); machine-group member endpoints; SignalR `SubscribeStations` / `Unsubscribe`.
 - Live agent lifecycle in the UI (`AgentLifecycleChanged`): controllers show Online / Stopped / Offline at once; agent crash reports panel in the client details admin tab (`GET /api/diagnostics/crash-reports`).
 - Machine groups: tree of any depth (only three levels rendered), editable group type, member machines and owning organisation, machine types from the fleet, delete confirmation (`ConfirmActionDialog`).
 - Right-click menus for the secondary lists (machine groups, security-group mappings, API keys, alert rules, ticket templates, telemetry recipes, spare-part policies, delegation rules, technicians, clusters).
@@ -40,6 +46,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Bounded logging**: backend file logs with size / age rotation and a non-blocking spool, runtime verbosity via `/api/v1/admin/logging`; dev logs in `<repo>/.logs` through `tools/logpipe.py`.
 
 ### Security
+- **Agent commands are signed over an envelope** (type, target machine identifier, issue / expiry time, nonce, payload); agents check target, validity window and signature and reject replays through a persisted nonce ledger (`state/command-nonces.json`). Payload-only signatures are still emitted until `HEIMDALL_LEGACY_COMMAND_SIGNATURES=false`; new agents accept them only with `AllowLegacyCommandSignatures`.
+- `push-agent-master-policy` targets one organisation (given or the caller's; all only with `allOrganizations: true`); it queued to every client PC of every tenant. `AgentCommand` refuses client PCs of other organisations (404) and PCs without a machine identifier (409).
+- `POST /api/v1/pki/workstation-identity` requires the BFF service key (`HEIMDALL_BFF_SERVICE_KEY`, `X-Heimdall-Service-Key`); it was anonymous and revealed station bindings for any valid certificate. The backend accepts the `__Secure-better-auth.session_token` cookie (HTTPS hub 401).
+- Automation keys and tenant IT administrators can no longer map directory groups to platform-administration roles; mapping writes are audited; database-backed automation keys never fall back to the Development administrator.
 - **BFF `/api` is deny-by-default** (`server/middleware/03.apiAuth.ts`): every route needs a session unless listed in `PUBLIC_API_ROUTES` (auth, health / ready, kiosk terminal, API-key automation, dev-gated mocks); about 80 routes had no check of their own. Policies on BFF-only writes (SystemAdministration for the MFA policy and audit log, SkillsManagement, ComponentManagement for BFF inventory writes, EndpointConfigManagement for telemetry metric and Copia controller routes, FunctionalSettingsManagement for ticket settings, ItAdministration for `POST /api/activedirectory/reconcile`, which was anonymous).
 - `requireSelf`: `/api/user/copia-key` and Copia sync act on the session user only (any `userId` could read, set or use another user's Copia key).
 - MFA: 5 wrong codes per account and 20 per client address in 15 min, then 429 with Retry-After; disabling MFA requires a current code. `requirePolicy('ItAdministration')` honours the pseudo-IT-admin delegation (fails closed).
@@ -65,6 +75,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `SignIn.vue` no longer logs the e-mail, password length or sign-in response.
 
 ### Changed
+- **Operator action (domain work)**: apply the EF migrations AutomationApiKeys, SecurityGroupMappingProvenance, CommandEnvelopeSignatures, TicketSlaDueDates, InventoryLedgerAndLifecycle, AlertRules, StationTelemetryHistory; set `HEIMDALL_BFF_SERVICE_KEY` (backend and frontend; kiosks in production); set `HEIMDALL_LEGACY_COMMAND_SIGNATURES=false` once every agent is updated.
+- Station arrival times are shared between backend instances through Redis (every 5 s per changed station); station telemetry SignalR events go to `org-stations:{org}` / `station:{id}` groups (clients that never subscribe still get every station).
+- `system_info` reports invalidate the inventory cache and send `InventoryUpdated` only when inventory data changed; the machine group API takes and returns DTOs (`groupType` by name or number, `machineIds`). Removed unused agent settings `MaxNetworkEgressBytesPerSec`, `DeadbandTolerancePercentage`, `DeltaEvaluationAlgorithm` (old `agent.json` files still load).
 - Ticket auto-close and retract go to the backend first and cache its ticket (no duplicate history); `retractedBy` defaults to the session user. Agent commands carry no client signature; the signing 503 is explained in the UI.
 - `StationDetailWorkbench` is a modal dialog (`aria-modal`, focus trap, Escape, focus restore) and loads each station once.
 - Nuxt DevTools is opt-in (`HEIMDALL_NUXT_DEVTOOLS=true`). `SIGNALR_HUB_URL` in the prod / staging compose files is the same-origin `/hubs/maintenance` (was an internal hostname the browser cannot reach).
@@ -78,6 +91,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The backend no longer subscribes to `heimdall/devices/+/recipes/request` (no publisher, no handler).
 
 ### Fixed
+- Admin role delegation read as enabled when never saved; machine group `PUT` ignored group type, interface contract and technology key; concurrent stock takes lost updates; every `system_info` report rewrote all hardware rows (JSON compared by reference); auto-close / retract responses lacked the transition comment; config updates delivered as signed commands were verified twice.
 - `useAuthSession` never read the Better-Auth session or active organisation (wrong Ref access); the client-details admin tab never showed (`role === 'admin'`); `authClient.admin.setRole` rejected Heimdall roles.
 - The BFF ticket mapper dropped alarm code, controller source and probes and passed `changeHistory` / `telemetrySnapshot` through as strings; list refreshes wiped cached comments.
 - LogPartModal never rendered template spec fields; the audit log read inventory fields that do not exist; the Security Groups Jira snippet ran `{{issue.*}}` as Vue expressions; kiosk tickets sent an originator type the backend does not know; the FILE_CHECK command body was malformed. vue-tsc: 349 → 158 unique errors (`server/` and `nuxt.config.ts` clean).

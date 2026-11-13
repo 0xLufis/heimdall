@@ -24,8 +24,8 @@ Consolidated after the plant-simulation / hardening work on branch `feature/simu
 ### Telemetry and ingestion
 - [x] MQTT messages were processed one at a time. Now queued per device and processed in parallel (`Services/Mqtt/MqttIngestionDispatcher.cs`), pending PLC blocks coalesced per symbol, queues bounded; counters at `GET /api/v1/admin/mqtt-ingestion`.
 - [x] Freshness is recorded at MQTT receive time (`ProcessPlcMemoryAsync(..., receivedAt)`).
-- [ ] The station arrival map is per backend instance (`StationFreshness.cs`); other instances fall back to the snapshot and the 60 s rule.
-- [ ] SignalR sends every station event to every dashboard of the organisation (~23 KiB/s, ~60 messages/s per dashboard for 100 stations). The browser now applies them per station and at most every 250 ms (`useStationTelemetry.ts`), but the bandwidth remains: subscribe per page or throttle per client.
+- [x] (shared through Redis every 5 s) The station arrival map is per backend instance (`StationFreshness.cs`); other instances fall back to the snapshot and the 60 s rule.
+- [ ] (backend: `SubscribeStations` / `Unsubscribe` groups added; clients still have to subscribe) SignalR sends every station event to every dashboard of the organisation (~23 KiB/s, ~60 messages/s per dashboard for 100 stations). The browser now applies them per station and at most every 250 ms (`useStationTelemetry.ts`), but the bandwidth remains: subscribe per page or throttle per client.
 
 ### Edge agent and Windows
 - [ ] Firewall: allow the Docker range to reach the host backend (`sudo ufw allow proto tcp from 172.16.0.0/12 to any port 1883,5001`), otherwise the Windows VM agent cannot connect.
@@ -53,7 +53,7 @@ Consolidated after the plant-simulation / hardening work on branch `feature/simu
 - [x] The rank rule allows lateral grants (an engineering admin can grant `it_admin`).
 - [x] Frontend unit tests write to the dev database (`useDb` default) - e.g. `usr-test-entra-001`.
 - [x] Smaller: `technicianRulesStore.ts` client `callerRole`, `SignIn.vue` logging, backend `CreateRule` role escalation, `DelegationController` client organisation, `activeDirectoryStore.ts` approvers as `it_admin`.
-- [ ] Security-group mappings and automation keys live in Nitro memory although the backend has tables.
+- [ ] Security-group mappings and automation keys: backend tables, endpoints and API-key scheme done; the BFF still has to proxy them instead of Nitro memory.
 - [ ] PKI: no admin UI for the trust store or the subordinate CA; no CRL / OCSP published by Heimdall; plugins are stored in backend memory.
 - [x] Command signing (`PluginService.cs`) refuses a temporary key outside Development / Test (`SigningKeyUnavailableException`, 503).
 - [x] `UPDATE_CONFIG` signatures are supplied by the caller, not made by the server.
@@ -64,10 +64,10 @@ Consolidated after the plant-simulation / hardening work on branch `feature/simu
 - [x] OU approval in the UI writes to the BFF dataset store, while the AD import checks the backend's `ad_ou_governances`.
 
 ### Analytics, inventory, machine groups
-- [ ] Alert rules are evaluated nowhere (rules in browser memory); MTBF needs machine runtime counters.
-- [ ] Inventory backend gaps: atomic stock decrement, usage ledger / history, using serialized parts, lifecycle condition, `PUT` cannot change minimum stock or manufacturer, no timestamps. Templates, spare-part policies and machine import still use the fixture store.
+- [ ] (backend done: stored rules, ingestion + sweep evaluation, `AlertRaised`, runtime MTBF from PLC hour counters) Alert rules UI still keeps rules in browser memory; move it onto `/api/v1/alert-rules`.
+- [ ] (backend done: atomic take / restock, ledger, serialize, lifecycle condition, PUT fields, timestamps; BFF routes still to switch) Inventory backend gaps: atomic stock decrement, usage ledger / history, using serialized parts, lifecycle condition, `PUT` cannot change minimum stock or manufacturer, no timestamps. Templates, spare-part policies and machine import still use the fixture store.
 - [x] (UI fixed: any depth, type / members / owner, real machine types, delete confirmation, dead store removed) Machine groups UI: only three levels render (sub-lines invisible), machine types list does not match real types, delete without confirmation, no UI for group type / members / owning organisation; `UpdateAsync` ignores `GroupType`; `machineGroupsStore.ts` is dead code.
-- [ ] Tickets: comments and service logs have no read endpoints (the BFF ticket mapper now keeps `alarmCode`, `controllerSource` and probes).
+- [x] Tickets: comments and service logs have read endpoints (the BFF ticket mapper now keeps `alarmCode`, `controllerSource` and probes).
 - [x] Simulator: tickets left open by a restart are auto-closed on start. The demo `tickets.json` stays a seed by design (time tokens resolve relative to now; live tickets come from the simulator).
 
 ### Search

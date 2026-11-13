@@ -40,9 +40,9 @@
 - [x] `Machine3dDigitalTwin` receives the station id (live HUD) and is re-created per station / model.
 
 ## Open Items
-- [ ] Persist station telemetry history (time-series store); trends currently use the in-process Lua buffer (200 samples).
-- [ ] Ingest machine runtime counters to provide `totalMachineHours` and runtime-based MTBF.
-- [ ] Store SLA due dates on tickets in the backend so `slaCompliancePercentage` and SLA warnings can be computed server-side.
+- [x] Station telemetry history persisted per minute (`station_telemetry_minutes`); trends read it.
+- [x] PLC operating-hours counters give `totalMachineHours` and runtime-based MTBF.
+- [x] SLA due dates stored on tickets; compliance and warnings computed server-side.
 - [x] `ProcessTelemetryBatchAsync` decodes batches (`TelemetryBatchDecoder`: gzip / deflate / zlib / brotli, protobuf or JSON points) and counts them.
 - [ ] Store or route decoded generic data points (no consumer yet; station telemetry arrives as PLC blocks).
 - [ ] Per-CAD-node telemetry binding (current live values are station-level).
