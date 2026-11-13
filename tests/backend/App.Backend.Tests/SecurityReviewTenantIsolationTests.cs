@@ -260,6 +260,28 @@ public class SecurityReviewTenantIsolationTests
     }
 
     [Fact]
+    public async Task ClientPcCreatedByATenant_BelongsToItsOrganization_WithoutOverPostedBindings()
+    {
+        var (factory, _, _) = TwoTenants("pc-create");
+        await using var tenant = Scoped(factory, "org-a");
+        var controller = new ClientPcController(new ControllerRepository(tenant), NullLogger<ClientPcController>.Instance)
+        {
+            ControllerContext = new ControllerContext { HttpContext = RequestScopedTo("org-a").HttpContext! }
+        };
+        var result = await controller.CreateClientPc(new ClientPc
+        {
+            Name = "PC-NEW", Hostname = "PC-NEW", MacAddress = "02:00:00:00:00:0C", OrganizationId = "org-b",
+            CertificateThumbprint = "STOLEN",
+            PendingCommands = { new QueuedAgentCommand { Id = Guid.NewGuid(), Type = "UPDATE_CONFIG", Payload = "{}", OrganizationId = "org-b" } }
+        });
+        var created = Assert.IsType<ClientPc>(Assert.IsType<CreatedAtActionResult>(result.Result).Value);
+        Assert.Equal("org-a", created.OrganizationId);
+        Assert.Null(created.CertificateThumbprint);
+        await using var check = factory.CreateDbContext();
+        Assert.Empty(check.QueuedAgentCommands);
+    }
+
+    [Fact]
     public async Task DiagnosticSnapshot_TakenByAPlatformAdministrator_BelongsToTheClientPcsOrganization()
     {
         var (factory, _, foreign) = TwoTenants("snapshot-owner");

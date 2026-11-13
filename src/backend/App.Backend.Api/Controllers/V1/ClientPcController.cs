@@ -157,7 +157,29 @@ public class ClientPcController : ControllerBase
     [Authorize(Policy = "EndpointConfigManagement")]
     public async Task<ActionResult<ClientPc>> CreateClientPc(ClientPc pc)
     {
-        var createdPc = await _repository.CreateAsync(pc);
+        // The body binds to the entity: copy only descriptive fields. Tenant, identity bindings (certificate
+        // thumbprint), queued commands, events and other navigation graphs are never taken from the client,
+        // and a tenant caller's PC belongs to its organization.
+        var scope = App.Backend.Api.Security.TenantScopeMiddleware.RequestScope(HttpContext);
+        var sanitized = new ClientPc
+        {
+            Id = Guid.NewGuid(),
+            Name = pc.Name,
+            MacAddress = pc.MacAddress,
+            IpAddress = pc.IpAddress,
+            MachineIdentifier = pc.MachineIdentifier,
+            Hostname = pc.Hostname,
+            PinnedObjectHandle = pc.PinnedObjectHandle,
+            OrganizationId = scope == null ? pc.OrganizationId
+                : scope == App.Backend.Api.Security.TenantScopeMiddleware.NoOrganizationSentinel ? null : scope,
+            MonitoringConfig = pc.MonitoringConfig,
+            AlertingLimits = pc.AlertingLimits,
+            VlanId = pc.VlanId,
+            VlanName = pc.VlanName,
+            Subnet = pc.Subnet,
+            AdOuPath = pc.AdOuPath
+        };
+        var createdPc = await _repository.CreateAsync(sanitized);
         return CreatedAtAction(nameof(GetClientPc), new { id = createdPc.Id }, createdPc);
     }
 
