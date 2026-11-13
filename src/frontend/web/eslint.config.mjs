@@ -28,8 +28,8 @@ export default createConfigForNuxt({
       'vue/require-default-prop': 'off',
       // `delete record[key]` on Record<string, T> maps is the idiom used throughout.
       '@typescript-eslint/no-dynamic-delete': 'off',
-      // Silently swallowed errors are tracked separately; empty catch blocks stay allowed for now.
-      'no-empty': ['error', { allowEmptyCatch: true }],
+      // A swallowed error says why (a comment) or is logged.
+      'no-empty': 'error',
       // Tracked, not blocking: the count only goes down (see CHANGELOG).
       '@typescript-eslint/no-explicit-any': 'warn',
       '@typescript-eslint/no-unused-vars': ['error', {

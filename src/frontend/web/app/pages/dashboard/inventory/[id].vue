@@ -46,7 +46,9 @@ const { formatCurrency, usePart, fetchAuditLogs, auditLogs } = usePartsInventory
 const openAudit = async () => {
   try {
     await fetchAuditLogs(id)
-  } catch {}
+  } catch (err) {
+    console.warn('[inventory/[id]] audit log unavailable:', err)
+  }
   showAuditDrawer.value = true
 }
 

@@ -133,7 +133,9 @@ const toggleFullscreen = async () => {
   } else {
     try {
       await document.exitFullscreen()
-    } catch {}
+    } catch {
+      // Not in fullscreen (or the browser refused): nothing to undo.
+    }
     isFullscreen.value = false
   }
 }

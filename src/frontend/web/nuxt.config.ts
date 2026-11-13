@@ -198,7 +198,9 @@ export default defineNuxtConfig({
                     configurable: true,
                     writable: true
                   })
-                } catch {}
+                } catch {
+                  // Read-only socket property on this Node version: DevTools VFS then stays host-only.
+                }
               }
             }
             next()
@@ -218,7 +220,9 @@ export default defineNuxtConfig({
                 configurable: true,
                 writable: true
               })
-            } catch {}
+            } catch {
+              // Read-only socket property on this Node version: DevTools VFS then stays host-only.
+            }
           }
         }
       })

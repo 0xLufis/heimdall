@@ -142,7 +142,9 @@ async function fetchRulesAndAbsences() {
     ])
     rules.value = r
     absences.value = a
-  } catch (_) {}
+  } catch (err) {
+    console.warn('[TicketCreateModal] technician rules / absences unavailable; suggestions use none:', err)
+  }
 }
 
 onMounted(() => {

@@ -44,7 +44,9 @@ export default defineEventHandler(async (event): Promise<OrganizationsResponse> 
   let ous: any[] = []
   try {
     ous = getPlantActiveDirectoryOUs()
-  } catch { }
+  } catch {
+    // The plant dataset is optional: organisations are listed without OU details.
+  }
 
   function findMatchingOu(name: string, slug: string) {
     if (!ous || ous.length === 0) return undefined

@@ -52,7 +52,9 @@ async function fetchStoppageStats() {
     if (res) {
       localStoppageStats.value = res
     }
-  } catch {}
+  } catch (err) {
+    console.warn('[TicketMetricsOverview] stoppage statistics unavailable:', err)
+  }
 }
 
 onMounted(() => {

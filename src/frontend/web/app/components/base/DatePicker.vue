@@ -39,7 +39,9 @@ function parseModelDate(val?: string | null): DateValue | undefined {
     if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
       return parseDate(trimmed)
     }
-  } catch {}
+  } catch {
+    // Not a calendar date: shown as empty.
+  }
   return undefined
 }
 

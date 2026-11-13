@@ -282,7 +282,9 @@ function onCodeDetected(code: string) {
   if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
     try {
       navigator.vibrate([100, 50, 100])
-    } catch (_) {}
+    } catch {
+      // Vibration is optional feedback; some browsers refuse it outside a user gesture.
+    }
   }
 
   emit('scanned', code)

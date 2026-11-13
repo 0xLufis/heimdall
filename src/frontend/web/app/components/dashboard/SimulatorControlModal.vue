@@ -130,7 +130,9 @@ async function fetchStatus() {
     if (tktsRes && Array.isArray(tktsRes.tickets)) {
       ticketCount.value = tktsRes.tickets.length
     }
-  } catch {}
+  } catch (err) {
+    console.warn('[SimulatorControlModal] ticket count unavailable:', err)
+  }
 }
 
 /** Runs one simulator command, reports the outcome and refreshes the status. */

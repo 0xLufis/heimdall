@@ -223,7 +223,9 @@ function formatDisplayDate(dateStr?: string): string {
       const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]))
       return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
     }
-  } catch {}
+  } catch {
+    // Unparseable date: shown as stored.
+  }
   return dateStr
 }
 
@@ -406,7 +408,9 @@ async function queryScopeTargets(_q: string): Promise<TargetItem[]> {
           raw: g
         }))
       }
-    } catch {}
+    } catch (err) {
+      console.warn('[DelegationsManager] machine groups unavailable; showing the built-in examples:', err)
+    }
     return [
       { id: 'grp-line06', label: 'Line 06 — Module Assembly', sublabel: 'Battery module assembly line', category: 'Line' },
       { id: 'grp-cell-a', label: 'Cell A — Dispensing & Fastening', sublabel: 'Dispensing and screwing cell', category: 'Cell' },
@@ -425,7 +429,9 @@ async function queryScopeTargets(_q: string): Promise<TargetItem[]> {
         raw: s
       }))
     }
-  } catch {}
+  } catch (err) {
+    console.warn('[DelegationsManager] stations unavailable; showing the built-in examples:', err)
+  }
   return [
     { id: 'STATION-OP10-01', label: 'OP10 Machining Cell', sublabel: 'Battery Assembly Plant • Milling', badge: 'Milling' },
     { id: 'L06-OP150', label: 'Line 06 - Automated Battery Station 150', sublabel: 'Line 06 • Screwing Station', badge: 'Screwing' },

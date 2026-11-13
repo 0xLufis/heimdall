@@ -200,7 +200,9 @@ async function loadAllData() {
           }
         }
       }
-    } catch {}
+    } catch (err) {
+      console.warn('[system-settings] system settings unavailable; showing defaults:', err)
+    }
 
     // 2. MFA Policy
     try {
@@ -211,7 +213,9 @@ async function loadAllData() {
         mfaRes = await $fetch('/api/system/mfa-policy')
       }
       if (mfaRes) mfaPolicy.value = mfaRes
-    } catch {}
+    } catch (err) {
+      console.warn('[system-settings] MFA policy unavailable; showing defaults:', err)
+    }
 
     // 3. Active Directory OUs
     try {
@@ -222,7 +226,9 @@ async function loadAllData() {
         ousRes = await $fetch('/api/activedirectory/ous')
       }
       if (ousRes) adOus.value = ousRes
-    } catch {}
+    } catch (err) {
+      console.warn('[system-settings] Active Directory OUs unavailable:', err)
+    }
 
     // 4. PKI Root CA
     try {
@@ -233,7 +239,9 @@ async function loadAllData() {
         rootRes = await $fetch('/api/pki/root-ca')
       }
       if (rootRes) rootCa.value = rootRes
-    } catch {}
+    } catch (err) {
+      console.warn('[system-settings] root CA unavailable:', err)
+    }
 
     // 5. OU Certificate Rules
     try {
@@ -244,7 +252,9 @@ async function loadAllData() {
         rulesRes = await $fetch('/api/pki/ou-rules')
       }
       if (rulesRes) ouRules.value = rulesRes
-    } catch {}
+    } catch (err) {
+      console.warn('[system-settings] OU certificate rules unavailable:', err)
+    }
 
     // 6. Issued Client Certificates
     try {
@@ -255,13 +265,17 @@ async function loadAllData() {
         certsRes = await $fetch('/api/pki/root-ca') // or list
       }
       if (certsRes && Array.isArray(certsRes)) certificates.value = certsRes
-    } catch {}
+    } catch (err) {
+      console.warn('[system-settings] issued certificates unavailable:', err)
+    }
 
     // 7. Admin Role Delegation
     try {
       // The effective value the BFF enforces and the UI flags use (normalized, off on failure).
       adminRoleDelegation.value = normalizeAdminRoleDelegation(await $fetch('/api/system/admin-role-delegation'))
-    } catch {}
+    } catch (err) {
+      console.warn('[system-settings] admin role delegation unavailable; delegation stays off:', err)
+    }
 
     // Run initial sandbox evaluation
     runSandboxEvaluation()
@@ -323,7 +337,9 @@ async function saveCurrentCategory() {
           body: normalizeAdminRoleDelegation(adminRoleDelegation.value),
         })
         setAdminRoleDelegation(adminRoleDelegation.value)
-      } catch {}
+      } catch (err) {
+        console.warn('[system-settings] admin role delegation not saved:', err)
+      }
     } else if (activeTab.value === 'integrations') {
       await $fetch('/api/proxy/v1/systemsettings/OpcUaConfig', {
         method: 'PUT',
@@ -443,7 +459,9 @@ async function deleteOuRule(id: string) {
       await $fetch(`/api/pki/ou-rules/${id}`, { method: 'DELETE' })
     }
     ouRules.value = ouRules.value.filter(r => r.id !== id)
-  } catch {}
+  } catch (err) {
+    console.warn('[system-settings] OU certificate rule not deleted:', err)
+  }
 }
 
 function openEditOuRule(rule: any) {

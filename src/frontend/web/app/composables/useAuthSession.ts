@@ -241,7 +241,9 @@ export const useAuthSession = () => {
               setSimulatedPersona(parsed)
             }
           }
-        } catch {}
+        } catch {
+          // Unreadable stored persona: start without one.
+        }
       }
     })
   }
@@ -333,7 +335,9 @@ export const useAuthSession = () => {
         } else {
           localStorage.removeItem('heimdall_simulated_persona')
         }
-      } catch {}
+      } catch {
+        // Storage unavailable (private mode, quota): the persona lives for this page only.
+      }
     }
   }
 
@@ -384,7 +388,9 @@ export const useAuthSession = () => {
       try {
         localStorage.removeItem('heimdall_simulated_persona')
         localStorage.removeItem('auth_simulated_persona')
-      } catch {}
+      } catch {
+        // Storage unavailable: nothing stored to clear.
+      }
     }
     if (typeof useState !== 'undefined') {
       const authSession = useState<AuthSessionState | null>('auth_user_session', () => null)

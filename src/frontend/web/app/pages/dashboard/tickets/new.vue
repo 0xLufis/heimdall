@@ -153,7 +153,9 @@ async function fetchRulesAndAbsences() {
     ])
     rules.value = r
     absences.value = a
-  } catch (_) {}
+  } catch (err) {
+    console.warn('[tickets/new] technician rules / absences unavailable; suggestions use none:', err)
+  }
 }
 
 const suggestedTech = computed(() => {

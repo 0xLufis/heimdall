@@ -346,7 +346,9 @@ export const useMaintenance = () => {
           if (service.getPendingSyncCount) {
             pendingOfflineCount.value = await service.getPendingSyncCount()
           }
-        } catch {}
+        } catch {
+          // The pending-sync badge keeps its last value until the next tick.
+        }
       }, 5000)
     })
 

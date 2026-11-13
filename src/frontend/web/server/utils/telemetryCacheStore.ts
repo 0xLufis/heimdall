@@ -507,7 +507,9 @@ export async function recordCachedTelemetryDatapoint(
     const cacheKey = `heimdall:telemetry:series:${targetId}:${metricKey}:${r}`
     try {
       await setCachedJson(cacheKey, list, 300)
-    } catch { }
+    } catch {
+      // The shared cache is optional: the in-memory series above is authoritative.
+    }
   }
 }
 

@@ -422,7 +422,9 @@ export function getAllKnownUserProfiles(): AuthUserProfile[] {
         })
       }
     }
-  } catch {}
+  } catch {
+    // The plant dataset is optional: only the system profiles are known.
+  }
   return result
 }
 
@@ -457,7 +459,9 @@ export function resolveUserProfile(userId: string, hints?: { name?: string; emai
       inMemoryProfilesMap.set(key, profile)
       return profile
     }
-  } catch {}
+  } catch {
+    // The plant dataset is optional: fall through to a synthesised profile.
+  }
 
   // Fallback synthesis ensuring compliant Better-Auth user profile
   const synthesizedName = hints?.name || (userId.startsWith('usr-') ? userId.replace('usr-', '').replace(/[-_]/g, ' ') : userId)

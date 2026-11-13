@@ -71,7 +71,9 @@ export class RestFallbackMaintenanceProvider implements IMaintenanceService {
         if (Array.isArray(res)) rawList = res
         else if (Array.isArray(res.tickets)) rawList = res.tickets
       }
-    } catch {}
+    } catch {
+      // Fall through to the next source below (proxy / local fallback).
+    }
 
     if (!rawList || rawList.length === 0) {
       try {
@@ -79,7 +81,9 @@ export class RestFallbackMaintenanceProvider implements IMaintenanceService {
         if (proxyRes && Array.isArray(proxyRes) && proxyRes.length > 0) {
           rawList = proxyRes
         }
-      } catch {}
+      } catch {
+        // Fall through to the next source below (proxy / local fallback).
+      }
     }
 
     return (rawList || []).map(r => ({
@@ -164,7 +168,9 @@ export class RestFallbackMaintenanceProvider implements IMaintenanceService {
           attachments: r.attachments || []
         }
       }
-    } catch {}
+    } catch {
+      // Fall through to the next source below (proxy / local fallback).
+    }
 
     try {
       const r = await $fetch<any>(`/api/proxy/MaintenanceTicket/${id}`)
@@ -216,7 +222,9 @@ export class RestFallbackMaintenanceProvider implements IMaintenanceService {
         body: payload
       })
       if (res?.ticket || res?.id) r = res?.ticket || res
-    } catch {}
+    } catch {
+      // Fall through to the next source below (proxy / local fallback).
+    }
 
     if (!r) {
       r = await $fetch<any>('/api/proxy/MaintenanceTicket', {
@@ -317,7 +325,9 @@ export class RestFallbackMaintenanceProvider implements IMaintenanceService {
         body: { technician: technicianName }
       })
       if (res?.ticket) return res.ticket
-    } catch {}
+    } catch {
+      // Fall through to the next source below (proxy / local fallback).
+    }
     return this.updateTicket(id, {
       reservedBy: technicianName,
       assignedTechnicianName: technicianName
@@ -331,7 +341,9 @@ export class RestFallbackMaintenanceProvider implements IMaintenanceService {
         body: { technician: technicianName }
       })
       if (res?.ticket) return res.ticket
-    } catch {}
+    } catch {
+      // Fall through to the next source below (proxy / local fallback).
+    }
     const now = new Date()
     return this.updateTicket(id, {
       status: 'InProgress',
@@ -354,7 +366,9 @@ export class RestFallbackMaintenanceProvider implements IMaintenanceService {
         body: { ...updates, editorName, changeReason: reason }
       })
       if (res?.ticket) return res.ticket
-    } catch {}
+    } catch {
+      // Fall through to the next source below (proxy / local fallback).
+    }
     return this.updateTicket(id, updates)
   }
 
@@ -369,7 +383,9 @@ export class RestFallbackMaintenanceProvider implements IMaintenanceService {
         body: { authorName, content }
       })
       if (res?.comment) return res.comment
-    } catch {}
+    } catch {
+      // Fall through to the next source below (proxy / local fallback).
+    }
 
     return {
       id: `c-${Date.now()}`,
@@ -386,7 +402,9 @@ export class RestFallbackMaintenanceProvider implements IMaintenanceService {
       if (res?.metrics && typeof res.metrics.totalTickets === 'number') {
         return res.metrics
       }
-    } catch {}
+    } catch {
+      // Fall through to the next source below (proxy / local fallback).
+    }
 
     const tickets = await this.getTickets()
     return {

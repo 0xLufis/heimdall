@@ -83,7 +83,9 @@ async function fetchUserDetails() {
       if (res?.users) {
         foundUser = res.users.find((u: any) => u.id === userId || u.username === userId || u.email === userId)
       }
-    } catch {}
+    } catch (err) {
+      console.warn('[users/[id]] user directory unavailable; trying the auth admin list:', err)
+    }
 
     // 2. Try authClient admin listUsers if not found yet
     if (!foundUser) {
@@ -94,7 +96,9 @@ async function fetchUserDetails() {
         if (!allErr && allData?.users) {
           foundUser = allData.users.find((u: any) => u.id === userId || u.username === userId)
         }
-      } catch {}
+      } catch (err) {
+        console.warn('[users/[id]] auth admin user list unavailable:', err)
+      }
     }
 
     if (!foundUser) {

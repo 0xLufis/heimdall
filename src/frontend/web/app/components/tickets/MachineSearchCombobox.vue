@@ -104,7 +104,9 @@ async function loadMachines() {
         return
       }
     }
-  } catch (err) {}
+  } catch (err) {
+    console.warn('[MachineSearchCombobox] machine list unavailable; showing the built-in examples:', err)
+  }
   machines.value = fallbackMachines
   loading.value = false
 }
