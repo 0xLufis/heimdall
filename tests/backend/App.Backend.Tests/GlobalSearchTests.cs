@@ -127,7 +127,7 @@ public class GlobalSearchTests
             new ClientPc { Id = Guid.NewGuid(), Name = "IPC-L02-OP060-PLC", Hostname = "IPC-L02-OP060-PLC", IpAddress = "192.168.102.15", MacAddress = "02:65:54:02:66:05", MachineIdentifier = "HW-IPC-L02-OP060-PLC", OrganizationId = "org-b" });
 
         db.MaintenanceTickets.AddRange(
-            new MaintenanceTicket { Id = TicketA, Title = "Servo Drive Fault", Description = "Observed intermittent servo drive fault during production cycle.", Status = "Open", Priority = "Critical", AssignedTo = "Rusty Cogsworth", Machine = stationA, OrganizationId = "org-a", CreatedAt = DateTimeOffset.UtcNow.AddHours(-2) },
+            new MaintenanceTicket { Id = TicketA, TicketNumber = "TKT-000417", Title = "Servo Drive Fault", Description = "Observed intermittent servo drive fault during production cycle.", Status = "Open", Priority = "Critical", AssignedTo = "Rusty Cogsworth", Machine = stationA, OrganizationId = "org-a", CreatedAt = DateTimeOffset.UtcNow.AddHours(-2) },
             new MaintenanceTicket { Id = TicketB, Title = "Laser Calibration Required", Description = "Laser power drift during production on the seam welder.", Status = "Pending", Priority = "Low", AssignedTo = "Otto Mation", OrganizationId = "org-b", CreatedAt = DateTimeOffset.UtcNow.AddHours(-1) });
 
         db.InventoryItems.AddRange(
@@ -194,8 +194,8 @@ public class GlobalSearchTests
     }
 
     [Theory]
-    [InlineData("TKT-F2AF7680")]
-    [InlineData("f2af")]
+    [InlineData("TKT-000417")]
+    [InlineData("0417")]
     [InlineData("servo fault")]
     [InlineData("rusty")]
     [InlineData("l01-op020 servo")]   // station name + title
@@ -204,10 +204,22 @@ public class GlobalSearchTests
     {
         var result = await SearchAsync(query);
         var ticket = Assert.Single(result.Tickets);
-        Assert.Equal("TKT-F2AF7680", ticket.TicketNumber);
+        Assert.Equal("TKT-000417", ticket.TicketNumber);
         Assert.Equal("Servo Drive Fault", ticket.Title);
         Assert.Equal("L01-OP020", ticket.StationName);
         Assert.Equal("Rusty Cogsworth", ticket.AssignedTechnicianName);
+    }
+
+    [Theory]
+    [InlineData(500)]   // station names resolved to ids up front (index-friendly single-table predicate)
+    [InlineData(0)]     // too many stations match: the station name is matched through the join
+    public async Task TicketSearch_ByStationName_SameResultEitherWay(int stationIdLimit)
+    {
+        var options = new GlobalSearchOptions { TicketStationIdLimit = stationIdLimit };
+        var ticket = Assert.Single((await SearchAsync("l01-op020 servo", options: options)).Tickets);
+        Assert.Equal("Servo Drive Fault", ticket.Title);
+        Assert.Equal("L01-OP020", ticket.StationName);
+        Assert.Empty((await SearchAsync("l01-op020 laser", options: options)).Tickets);
     }
 
     [Theory]
@@ -543,7 +555,7 @@ public class GlobalSearchEndpointTests : IClassFixture<CustomWebApplicationFacto
     {
         var (_, _, raw) = await GetAsync("/api/v1/search?q=servo", "search-tok-technician-a");
 
-        foreach (var field in new[] { "\"ticketNumber\":\"TKT-F2AF7680\"", "\"stationName\":\"L01-OP020\"", "\"assignedTechnicianName\":\"Rusty Cogsworth\"", "\"typoTolerance\":", "\"score\":" })
+        foreach (var field in new[] { "\"ticketNumber\":\"TKT-000417\"", "\"stationName\":\"L01-OP020\"", "\"assignedTechnicianName\":\"Rusty Cogsworth\"", "\"typoTolerance\":", "\"score\":" })
         {
             Assert.Contains(field, raw);
         }
@@ -565,17 +577,6 @@ public class GlobalSearchEndpointTests : IClassFixture<CustomWebApplicationFacto
 /// </summary>
 public class GlobalSearchPostgresTests
 {
-    private sealed class PostgresFactAttribute : FactAttribute
-    {
-        public PostgresFactAttribute()
-        {
-            if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("HEIMDALL_TEST_POSTGRES")))
-            {
-                Skip = "Set HEIMDALL_TEST_POSTGRES to run against PostgreSQL.";
-            }
-        }
-    }
-
     private static AppDbContext Context(string connectionString) =>
         new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(connectionString).UseSnakeCaseNamingConvention().Options);
 
@@ -590,22 +591,62 @@ public class GlobalSearchPostgresTests
         Assert.True(index > 0, "SearchTrigramIndexes is not discovered");
         Assert.Equal("20261109211514_AddLuaScripts", migrations[index - 1]);
         Assert.Equal("20261112014542_MachineGroupOrganization", migrations[index + 1]);
+
+        var tickets = migrations.IndexOf("20261113030000_TicketSearchTrigramIndexes");
+        Assert.True(tickets > 0, "TicketSearchTrigramIndexes is not discovered");
+        // It indexes ticket_number, so it must run after the migration that adds the column.
+        Assert.True(tickets > migrations.IndexOf("20261113024139_TicketNumbers"));
+    }
+
+    [PostgresFact]
+    public async Task TicketSearch_IsServedByIndexes_OnceTheMigrationSqlIsApplied()
+    {
+        await using var database = await ScratchPostgresDatabase.CreateAsync("heimdall_ticket_search");
+        await using (var db = Context(database.ConnectionString))
+        {
+            await db.Database.ExecuteSqlRawAsync("CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public;");
+            foreach (var (index, column) in App.Shared.Migrations.TicketSearchTrigramIndexes.TicketIndexes)
+            {
+                await ScratchPostgresDatabase.ExecuteDdlAsync(db.Database, $"CREATE INDEX IF NOT EXISTS {index} ON backend.maintenance_tickets USING gin ({column} public.gin_trgm_ops);");
+            }
+            var station = new Machine { Id = Guid.NewGuid(), Name = "L09-OP777", CustomIdentifier = "LINE-09-OP777" };
+            db.Machines.Add(station);
+            db.MaintenanceTickets.AddRange(Enumerable.Range(0, 300).Select(i => new MaintenanceTicket
+            {
+                Title = i == 7 ? "Hydraulic leak at clamp" : $"Routine check {i}",
+                Description = "Weekly inspection",
+                AssignedTo = i % 2 == 0 ? "Ada" : "Grace",
+                MachineId = i == 8 ? station.Id : null
+            }));
+            await db.SaveChangesAsync();
+            await db.Database.ExecuteSqlRawAsync("ANALYZE backend.maintenance_tickets;");
+        }
+
+        // Plain seqscans are disabled: the per-token OR must be answerable from indexes alone.
+        await using var search = Context(database.ConnectionString);
+        await search.Database.OpenConnectionAsync();
+        await search.Database.ExecuteSqlRawAsync("SET enable_seqscan = off;");
+        var service = new GlobalSearchService(search);
+        var byTitle = await service.SearchAsync(new GlobalSearchQuery { Text = "hydraulic", Limit = 5, Kinds = new[] { "tickets" } });
+        Assert.Equal(new[] { "Hydraulic leak at clamp" }, byTitle.Tickets.Select(t => t.Title));
+        var byStation = await service.SearchAsync(new GlobalSearchQuery { Text = "op777", Limit = 5, Kinds = new[] { "tickets" } });
+        Assert.Equal(new[] { "Routine check 8" }, byStation.Tickets.Select(t => t.Title));
+
+        var plan = string.Join("\n", await search.Database.SqlQueryRaw<string>(
+            "EXPLAIN SELECT id FROM backend.maintenance_tickets WHERE ticket_number ILIKE '%hydraulic%' OR title ILIKE '%hydraulic%' OR assigned_to ILIKE '%hydraulic%' " +
+            "OR tags ILIKE '%hydraulic%' OR alarm_code ILIKE '%hydraulic%' OR description ILIKE '%hydraulic%' OR machine_id = ANY (ARRAY['00000000-0000-0000-0000-000000000001'::uuid])").ToListAsync());
+        Assert.True(plan.Contains("BitmapOr"), plan);
+        Assert.Contains("ix_maintenance_tickets_title_trgm", plan);
+        Assert.DoesNotContain("Seq Scan", plan);
     }
 
     [PostgresFact]
     public async Task Search_WorksWithPlainIlike_AndUsesTrigramsOnceTheMigrationSqlIsApplied()
     {
-        var admin = new Npgsql.NpgsqlConnectionStringBuilder(Environment.GetEnvironmentVariable("HEIMDALL_TEST_POSTGRES")!);
-        var database = $"heimdall_search_it_{Guid.NewGuid():N}";
-        var target = new Npgsql.NpgsqlConnectionStringBuilder(admin.ConnectionString) { Database = database, Pooling = false }.ConnectionString;
-
-        await using var adminDb = Context(admin.ConnectionString);
-        await adminDb.Database.ExecuteSqlRawAsync($"CREATE DATABASE {database}");
-        try
+        await using var database = await ScratchPostgresDatabase.CreateAsync("heimdall_search_it");
+        var target = database.ConnectionString;
         {
             await using var db = Context(target);
-            await db.Database.ExecuteSqlRawAsync("CREATE SCHEMA backend; CREATE SCHEMA auth;");
-            await db.Database.EnsureCreatedAsync();
             // The Better-Auth tables are not part of the EF schema.
             await db.Database.ExecuteSqlRawAsync(
                 "CREATE TABLE IF NOT EXISTS auth.organization (id text PRIMARY KEY, name text NOT NULL);" +
@@ -625,7 +666,7 @@ public class GlobalSearchPostgresTests
             Assert.Equal(new[] { "L01-OP020", "L02-OP020" }, literal.Stations.Select(s => s.Name).OrderBy(n => n));
             Assert.Equal(new[] { "COMP-SW-Opcenter-MES-L01-OP020-1" }, literal.Inventory.Select(i => i.Name));
             Assert.Equal("SoftwareAsset", literal.Inventory[0].ItemType);
-            Assert.Equal("TKT-F2AF7680", (await Search("tkt-f2af")).Tickets.Single().TicketNumber);
+            Assert.Equal("TKT-000417", (await Search("tkt-0004")).Tickets.Single().TicketNumber);
             Assert.Equal("L01-OP020", (await Search("servo fault")).Tickets.Single().StationName);
             Assert.Equal(new[] { "IPC-L01-OP060-PLC" }, (await Search("54:01:65")).Controllers.Select(c => c.Hostname));
             Assert.Equal(new[] { "SPARE-BECK-AX5000-0314" }, (await Search("beckhoff ax5000")).Inventory.Select(i => i.Name));
@@ -657,10 +698,6 @@ public class GlobalSearchPostgresTests
             // A misspelled manufacturer still leads to its parts (the one-row window keeps the first by name).
             Assert.Equal(new[] { "COMP-SW-Opcenter-MES-L01-OP020-1" },
                 (await Search("siemns", options: new GlobalSearchOptions { TypoScanLimit = 1, TrigramsAvailable = true })).Inventory.Select(i => i.Name));
-        }
-        finally
-        {
-            await adminDb.Database.ExecuteSqlRawAsync($"DROP DATABASE IF EXISTS {database} WITH (FORCE)");
         }
     }
 }

@@ -29,6 +29,13 @@ public class PkiService
     private readonly IDbContextFactory<AppDbContext> _dbFactory;
     private readonly ILogger<PkiService> _logger;
     private readonly X509RevocationMode _externalRevocationMode;
+    private readonly string? _publicBaseUrl;
+
+    /// <summary>
+    /// Public base URL under which relying parties reach the backend's PKI endpoints. When set, issued
+    /// certificates carry a CRL distribution point and an OCSP responder URL (<see cref="CertificateRevocationService"/>).
+    /// </summary>
+    public const string PublicUrlConfigKey = "HEIMDALL_PKI_PUBLIC_URL";
 
     public PkiService(IDbContextFactory<AppDbContext> dbFactory, ILogger<PkiService> logger, IConfiguration? configuration = null)
     {
@@ -37,6 +44,7 @@ public class PkiService
         _externalRevocationMode = Enum.TryParse<X509RevocationMode>(configuration?["Heimdall:Pki:ExternalRevocationMode"], true, out var mode)
             ? mode
             : X509RevocationMode.NoCheck;
+        _publicBaseUrl = configuration?[PublicUrlConfigKey];
     }
 
     // ------------------------------------------------------------------ trust store
@@ -320,7 +328,7 @@ public class PkiService
         {
             if (string.IsNullOrWhiteSpace(request.Hostname) && string.IsNullOrWhiteSpace(request.MachineIdentifier))
                 throw new ArgumentException("A computer certificate needs a Hostname and/or a MachineIdentifier.");
-            if (kind != "server" && string.Equals(request.MachineIdentifier?.Trim(), App.Shared.Plugins.PluginSignatures.ServerMachineIdentifier, StringComparison.OrdinalIgnoreCase))
+            if (kind != "server" && string.Equals(request.MachineIdentifier?.Trim(), App.Contracts.Plugins.PluginSignatures.ServerMachineIdentifier, StringComparison.OrdinalIgnoreCase))
                 throw new ArgumentException("The machine identifier is reserved for the Heimdall server certificate.");
             if (!string.IsNullOrWhiteSpace(request.Hostname)) san.AddDnsName(request.Hostname.Trim());
             if (!string.IsNullOrWhiteSpace(request.MachineIdentifier)) san.AddUri(new Uri(CertificateIdentity.MachineUri(request.MachineIdentifier)));
@@ -358,6 +366,10 @@ public class PkiService
             certRequest.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(eku, false));
             certRequest.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(certRequest.PublicKey, false));
             certRequest.CertificateExtensions.Add(X509AuthorityKeyIdentifierExtension.CreateFromCertificate(issuer, true, false));
+            foreach (var extension in CertificateRevocationService.DistributionExtensions(_publicBaseUrl, issuer.Thumbprint))
+            {
+                certRequest.CertificateExtensions.Add(extension);
+            }
 
             var notBefore = DateTimeOffset.UtcNow.AddMinutes(-5);
             var notAfter = DateTimeOffset.UtcNow.AddDays(request.ValidityDays is > 0 and <= 3650 ? request.ValidityDays.Value : 365);
@@ -434,7 +446,7 @@ public class PkiService
             Kind = "server",
             CommonName = $"Heimdall Server ({host})",
             Hostname = host,
-            MachineIdentifier = App.Shared.Plugins.PluginSignatures.ServerMachineIdentifier,
+            MachineIdentifier = App.Contracts.Plugins.PluginSignatures.ServerMachineIdentifier,
             ValidityDays = 730
         }, "system");
         await using var db2 = await _dbFactory.CreateDbContextAsync();
@@ -553,16 +565,34 @@ public class PkiService
         if (validation.Computer == null)
             return new WorkstationIdentity(false, "Unmapped", "The certificate does not map to a registered controller (machine URI, DNS hostname or thumbprint).", null, Array.Empty<string>());
 
+        return new WorkstationIdentity(true, "Valid", null, validation.Computer, await StationKeysAsync(validation.Computer.ClientPcId));
+    }
+
+    /// <summary>
+    /// Identity of a workstation the BFF already authenticated by other means (kiosk token): the registered
+    /// client PC and its bound stations. Null when no such client PC exists.
+    /// </summary>
+    public async Task<WorkstationIdentity?> ResolveWorkstationByClientPcAsync(Guid clientPcId)
+    {
         await using var db = await _dbFactory.CreateDbContextAsync();
-        var stations = await db.StationControllers.AsNoTracking()
-            .Where(sc => sc.ClientPcId == validation.Computer.ClientPcId)
+        var pc = await db.ClientPcs.AsNoTracking().IgnoreQueryFilters().FirstOrDefaultAsync(p => p.Id == clientPcId);
+        if (pc == null) return null;
+        var computer = new ComputerMapping(pc.Id, pc.Name, pc.Hostname, pc.MachineIdentifier, "clientPcId");
+        return new WorkstationIdentity(true, "Valid", null, computer, await StationKeysAsync(pc.Id));
+    }
+
+    /// <summary>Ids and custom identifiers of the stations bound to a client PC.</summary>
+    private async Task<IReadOnlyList<string>> StationKeysAsync(Guid clientPcId)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var stations = await db.StationControllers.AsNoTracking().IgnoreQueryFilters()
+            .Where(sc => sc.ClientPcId == clientPcId)
             .Select(sc => new { sc.MachineId, sc.Machine!.CustomIdentifier })
             .ToListAsync();
-        var keys = stations.SelectMany(s => new[] { s.MachineId.ToString(), s.CustomIdentifier })
+        return stations.SelectMany(s => new[] { s.MachineId.ToString(), s.CustomIdentifier })
             .Where(k => !string.IsNullOrWhiteSpace(k))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
-        return new WorkstationIdentity(true, "Valid", null, validation.Computer, keys);
     }
 }
 

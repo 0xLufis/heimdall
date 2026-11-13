@@ -18,17 +18,6 @@ public class TelemetryBroadcastDto
 }
 
 /// <summary>
-/// Strongly typed SignalR inventory update notification.
-/// </summary>
-public class InventoryUpdatedNotificationDto
-{
-    public string Source { get; set; } = string.Empty;
-    public string Hostname { get; set; } = string.Empty;
-    public string MacAddress { get; set; } = string.Empty;
-    public DateTimeOffset Timestamp { get; set; } = DateTimeOffset.UtcNow;
-}
-
-/// <summary>
 /// Live machine dynamics for one station, published on SignalR <c>StationOscillationReceived</c>
 /// to the station's organization group whenever a PLC telemetry block for that station is ingested.
 /// Every measurement is nullable: a field the PLC did not report is null, never a default.

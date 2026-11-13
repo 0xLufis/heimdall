@@ -4,7 +4,7 @@ using App.Backend.Api.Security;
 using App.Contracts.Security;
 using App.Shared.Data;
 using App.Shared.Entities;
-using App.Shared.Errors;
+using App.Contracts.Errors;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -207,20 +207,3 @@ public class AutomationSecurityGroupController : ControllerBase
     }
 }
 
-/// <summary>Response of <c>GET api/v1/automation/security-groups/mappings</c>.</summary>
-public sealed class AutomationMappingListDto
-{
-    public int Count { get; init; }
-    /// <summary>Id of the key that made the call.</summary>
-    public string KeyId { get; init; } = string.Empty;
-    public IReadOnlyList<SecurityGroupMapping> Data { get; init; } = Array.Empty<SecurityGroupMapping>();
-}
-
-/// <summary>Response of <c>POST api/v1/automation/security-groups/mappings</c>.</summary>
-public sealed class AutomationMappingWriteResultDto
-{
-    /// <summary>True when a new mapping was created, false when an existing one was updated.</summary>
-    public bool Created { get; init; }
-    public string KeyId { get; init; } = string.Empty;
-    public SecurityGroupMapping Mapping { get; init; } = new();
-}

@@ -143,12 +143,18 @@ builder.Services.AddScoped<IInventoryStockService, InventoryStockService>();
 builder.Services.AddScoped<IDelegationRecipeService, DelegationRecipeService>();
 builder.Services.AddScoped<IMachineRaisedTicketService, MachineRaisedTicketService>();
 builder.Services.AddScoped<IGenericTemplateService, GenericTemplateService>();
+builder.Services.AddScoped<App.Backend.Api.Services.Files.IFileStorageService, App.Backend.Api.Services.Files.FileStorageService>();
 // Scoped: the DbContext factory is registered scoped. The singleton PluginService resolves it per call.
 builder.Services.AddScoped<App.Backend.Api.Services.Pki.PkiService>(sp =>
     new App.Backend.Api.Services.Pki.PkiService(
         sp.GetRequiredService<IDbContextFactory<App.Shared.Data.AppDbContext>>(),
         sp.GetRequiredService<ILogger<App.Backend.Api.Services.Pki.PkiService>>(),
         sp.GetRequiredService<IConfiguration>()));
+builder.Services.AddScoped<App.Backend.Api.Services.Pki.CertificateRevocationService>(sp =>
+    new App.Backend.Api.Services.Pki.CertificateRevocationService(
+        sp.GetRequiredService<IDbContextFactory<App.Shared.Data.AppDbContext>>(),
+        sp.GetRequiredService<ILogger<App.Backend.Api.Services.Pki.CertificateRevocationService>>(),
+        sp.GetService<Microsoft.Extensions.Caching.Memory.IMemoryCache>()));
 // One signing key for every command an agent verifies (HEIMDALL_MASTER_PRIVATE_KEY; a temporary key
 // only in Development / Test, otherwise queuing a command answers 503).
 builder.Services.AddSingleton<App.Infrastructure.Security.ICommandSigner>(sp =>
@@ -177,6 +183,12 @@ builder.Services.AddScoped<Microsoft.AspNetCore.Authentication.IClaimsTransforma
 
 builder.Services.AddAuthorization(options =>
 {
+    // Deny by default: an endpoint without [Authorize] / [AllowAnonymous] (a new controller or action
+    // that forgot its attribute) needs an authenticated caller instead of being public.
+    options.FallbackPolicy = new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder()
+        .RequireAuthenticatedUser()
+        .Build();
+
     // God user (system_admin) and Heimdall platform administrators (heimdall_admin, legacy admin, plant_director)
     options.AddPolicy(AuthorizationPolicies.SystemAdministration, policy =>
         policy.RequireRole(HeimdallRoles.SystemAdmin, HeimdallRoles.HeimdallAdmin, HeimdallRoles.Admin, HeimdallRoles.PlantDirector));
@@ -406,9 +418,9 @@ if (featureFlags.EnableDevFeatures)
     });
 
     // Swagger route redirects
-    app.MapGet("/", () => Results.Redirect("/swagger"));
-    app.MapGet("/api-docs", () => Results.Redirect("/swagger"));
-    app.MapGet("/api-docs/{**catchall}", () => Results.Redirect("/swagger"));
+    app.MapGet("/", () => Results.Redirect("/swagger")).AllowAnonymous();
+    app.MapGet("/api-docs", () => Results.Redirect("/swagger")).AllowAnonymous();
+    app.MapGet("/api-docs/{**catchall}", () => Results.Redirect("/swagger")).AllowAnonymous();
 }
 else
 {
@@ -429,7 +441,7 @@ app.MapHub<MaintenanceHub>("/hubs/maintenance").RequireCors("HeimdallCorsPolicy"
 
 if (!featureFlags.EnableDevFeatures)
 {
-    app.MapGet("/error", () => Results.Problem(statusCode: StatusCodes.Status500InternalServerError, title: "An unexpected error occurred."));
+    app.MapGet("/error", () => Results.Problem(statusCode: StatusCodes.Status500InternalServerError, title: "An unexpected error occurred.")).AllowAnonymous();
 }
 
 if (app.Environment.IsDevelopment())

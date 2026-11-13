@@ -155,6 +155,46 @@ public class SecurityGroupMappingProvenanceTests : IClassFixture<CustomWebApplic
         Assert.Single(db.AuditLogs.Where(a => a.Action == "CREATE"));
 
         var downgrade = new SecurityGroupMappingWriteDto { GroupIdentifier = "grp-1", DisplayName = "Admins", MappedRole = HeimdallRoles.Engineer };
-        Assert.Equal(403, Assert.IsType<ObjectResult>(await Controller(itAdmin).Update(stored.Id, downgrade)).StatusCode);
+        // A mapping outside the tenant IT administrator's organization is not even visible.
+        Assert.IsType<NotFoundResult>(await Controller(itAdmin).Update(stored.Id, downgrade));
+        var platformMapping = await Controller(TestSupport.PlatformAdmin()).Create(new SecurityGroupMappingWriteDto
+            { GroupIdentifier = "grp-2", DisplayName = "Org admins", MappedRole = HeimdallRoles.HeimdallAdmin, OrganizationId = "org-a" });
+        var orgMappingId = ((SecurityGroupMapping)((CreatedAtActionResult)platformMapping).Value!).Id;
+        Assert.Equal(403, Assert.IsType<ObjectResult>(await Controller(itAdmin).Update(orgMappingId, downgrade)).StatusCode);
+    }
+
+    [Fact]
+    public async Task SessionMappings_AreScopedToTheTenantItAdministratorsOrganization()
+    {
+        var factory = TestSupport.NewFactory("sgm-tenant");
+        SecurityGroupMappingController Controller(System.Security.Claims.ClaimsPrincipal user) =>
+            new SecurityGroupMappingController(factory, new MemoryCache(new MemoryCacheOptions()),
+                NullLogger<SecurityGroupMappingController>.Instance, MachineGroupWriteScopeTests.BuildAuthorization()).As(user);
+        Guid foreignId;
+        await using (var db = factory.CreateDbContext())
+        {
+            var foreign = new SecurityGroupMapping { GroupIdentifier = "grp-b", DisplayName = "b", MappedRole = HeimdallRoles.Engineer, OrganizationId = "org-b" };
+            db.SecurityGroupMappings.Add(foreign);
+            await db.SaveChangesAsync();
+            foreignId = foreign.Id;
+        }
+        var itAdmin = TestSupport.Caller("org-a", "u-it", HeimdallRoles.ItAdmin);
+
+        // Writing another organization's mapping would hand its OrgId to the group's members.
+        var intoForeign = new SecurityGroupMappingWriteDto { GroupIdentifier = "grp-x", DisplayName = "x", MappedRole = HeimdallRoles.ItAdmin, OrganizationId = "org-b" };
+        Assert.Equal(403, Assert.IsType<ObjectResult>(await Controller(itAdmin).Create(intoForeign)).StatusCode);
+
+        var own = new SecurityGroupMappingWriteDto { GroupIdentifier = "grp-a", DisplayName = "a", MappedRole = HeimdallRoles.Engineer };
+        var created = (SecurityGroupMapping)Assert.IsType<CreatedAtActionResult>(await Controller(itAdmin).Create(own)).Value!;
+        Assert.Equal("org-a", created.OrganizationId);
+
+        var listed = (IEnumerable<SecurityGroupMapping>)Assert.IsType<OkObjectResult>(await Controller(itAdmin).GetAll()).Value!;
+        Assert.Equal(new[] { created.Id }, listed.Select(m => m.Id));
+        Assert.IsType<NotFoundResult>(await Controller(itAdmin).Delete(foreignId));
+        Assert.IsType<NotFoundResult>(await Controller(itAdmin).Update(foreignId, own));
+        Assert.Equal(2, ((IEnumerable<SecurityGroupMapping>)Assert.IsType<OkObjectResult>(await Controller(TestSupport.PlatformAdmin()).GetAll()).Value!).Count());
+
+        var noOrganization = TestSupport.Caller(null, "u-it2", HeimdallRoles.ItAdmin);
+        Assert.Equal(403, Assert.IsType<ObjectResult>(await Controller(noOrganization).Create(own)).StatusCode);
     }
 }

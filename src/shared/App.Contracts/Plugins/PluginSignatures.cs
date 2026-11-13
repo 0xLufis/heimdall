@@ -1,4 +1,4 @@
-namespace App.Shared.Plugins;
+namespace App.Contracts.Plugins;
 
 using System;
 using System.Collections.Generic;

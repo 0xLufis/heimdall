@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using App.Backend.Api.Controllers.V1;
+using App.Backend.Api.Dtos;
 using App.Backend.Api.Services;
 using App.Contracts.Inventory;
 using App.Contracts.Security;

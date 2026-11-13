@@ -1,7 +1,7 @@
 using System;
 using System.IO;
-using App.Shared.Errors;
-using App.Shared.Sanitization;
+using App.Contracts.Errors;
+using App.Contracts.Sanitization;
 using Xunit;
 
 namespace App.Backend.Tests;

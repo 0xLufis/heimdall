@@ -1,6 +1,4 @@
 using System.Security.Claims;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Encodings.Web;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.EntityFrameworkCore;
@@ -35,16 +33,16 @@ public class BetterAuthHandler : AuthenticationHandler<BetterAuthOptions>
     public const string SecureSessionCookieName = "__Secure-" + SessionCookieName;
 
     /// <summary>
-    /// Comma-separated list of outside-IT automation API keys the backend accepts
-    /// (each must start with <c>hmd_</c> and be at least <see cref="MinAutomationApiKeyLength"/> characters).
-    /// When unset, no API key is accepted.
+    /// Removed: environment-configured automation keys used to authenticate as a system administrator.
+    /// Only the name is kept so start-up can warn an operator who still sets it
+    /// (<see cref="StartupSecurityPosture"/>). Use database-backed, scoped keys (<c>api/v1/automation-api-keys</c>).
     /// </summary>
-    public const string AutomationApiKeysConfigKey = "HEIMDALL_AUTOMATION_API_KEYS";
-    public const string AutomationApiKeyPrefix = "hmd_";
-    public const int MinAutomationApiKeyLength = 32;
+    public const string LegacyAutomationApiKeysConfigKey = "HEIMDALL_AUTOMATION_API_KEYS";
+
+    /// <summary>Prefix shared by every Heimdall API key; such a value is never a session token.</summary>
+    public const string ApiKeyPrefix = "hmd_";
 
     public const string DevAdminUserId = "dev-admin-id";
-    public const string AutomationBotUserId = "outside-it-automation-bot";
 
     /// <summary>How long a resolved session (role, active organization) is cached before the database is asked again.</summary>
     public static readonly TimeSpan SessionCacheTtl = TimeSpan.FromMinutes(5);
@@ -52,7 +50,6 @@ public class BetterAuthHandler : AuthenticationHandler<BetterAuthOptions>
     private readonly IDbContextFactory<AppDbContext> _dbContextFactory;
     private readonly Microsoft.AspNetCore.Hosting.IWebHostEnvironment _environment;
     private readonly ICacheService? _cacheService;
-    private readonly IConfiguration? _configuration;
     private readonly BackendFeatureFlags? _featureFlags;
 
     public BetterAuthHandler(
@@ -62,14 +59,12 @@ public class BetterAuthHandler : AuthenticationHandler<BetterAuthOptions>
         IDbContextFactory<AppDbContext> dbContextFactory,
         Microsoft.AspNetCore.Hosting.IWebHostEnvironment environment,
         ICacheService? cacheService = null,
-        IConfiguration? configuration = null,
         BackendFeatureFlags? featureFlags = null)
         : base(options, logger, encoder)
     {
         _dbContextFactory = dbContextFactory;
         _environment = environment;
         _cacheService = cacheService;
-        _configuration = configuration;
         _featureFlags = featureFlags;
     }
 
@@ -116,83 +111,22 @@ public class BetterAuthHandler : AuthenticationHandler<BetterAuthOptions>
         _environment.IsEnvironment("Test")
         || (_environment.IsDevelopment() && (_featureFlags?.EnableDevFeatures ?? true));
 
-    /// <summary>
-    /// True when <paramref name="presentedKey"/> equals one of the configured automation keys.
-    /// Compared in constant time; too-short or wrongly prefixed configured entries are ignored.
-    /// </summary>
-    private bool IsConfiguredAutomationKey(string presentedKey)
-    {
-        var configured = _configuration?[AutomationApiKeysConfigKey];
-        if (string.IsNullOrWhiteSpace(configured)) return false;
-
-        var presented = Encoding.UTF8.GetBytes(presentedKey);
-        var matched = false;
-        foreach (var candidate in configured.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            if (candidate.Length < MinAutomationApiKeyLength || !candidate.StartsWith(AutomationApiKeyPrefix, StringComparison.Ordinal))
-            {
-                continue;
-            }
-            var expected = Encoding.UTF8.GetBytes(candidate);
-            if (expected.Length == presented.Length && CryptographicOperations.FixedTimeEquals(expected, presented))
-            {
-                matched = true;
-            }
-        }
-        return matched;
-    }
-
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
-        // 1. Outside IT automation API key (X-Api-Key or X-Extension-Key header).
-        // The key must be one of the configured secrets. Previously ANY value starting with "hmd_"
-        // was accepted as a system administrator, in every environment.
-        var apiKey = Request.Headers["X-Api-Key"].FirstOrDefault()
-            ?? Request.Headers["X-Extension-Key"].FirstOrDefault();
-        if (!string.IsNullOrEmpty(apiKey) && apiKey.StartsWith(AutomationApiKeyPrefix))
+        // 1. API keys are not sessions. A database-backed automation key ("hmd_auto_...") is
+        // authenticated by AutomationApiKeyHandler on the endpoints that accept it (scoped, no role);
+        // everywhere else the request stays anonymous. Any other "hmd_" value is refused: the legacy
+        // HEIMDALL_AUTOMATION_API_KEYS keys (system administrator principal) no longer exist.
+        var apiKey = (Request.Headers["X-Api-Key"].FirstOrDefault()
+            ?? Request.Headers["X-Extension-Key"].FirstOrDefault())?.Trim();
+        if (!string.IsNullOrEmpty(apiKey) && apiKey.StartsWith(ApiKeyPrefix, StringComparison.Ordinal))
         {
-            if (!IsConfiguredAutomationKey(apiKey.Trim()))
+            if (apiKey.StartsWith(AutomationApiKeyDefaults.KeyPrefix, StringComparison.Ordinal))
             {
-                if (apiKey.StartsWith(AutomationApiKeyDefaults.KeyPrefix, StringComparison.Ordinal))
-                {
-                    // A database-backed key (automation_api_keys): AutomationApiKeyHandler decides on the
-                    // endpoints that accept it; everywhere else the request stays anonymous.
-                    return AuthenticateResult.NoResult();
-                }
-                Logger.LogWarning("Rejected an automation API key that is not configured in {ConfigKey}.", AutomationApiKeysConfigKey);
-                return AuthenticateResult.Fail("Invalid automation API key");
+                return AuthenticateResult.NoResult();
             }
-
-            try
-            {
-                await using var dbContext = await _dbContextFactory.CreateDbContextAsync();
-                var botUser = await dbContext.AuthUsers.FindAsync(AutomationBotUserId);
-                if (botUser == null)
-                {
-                    dbContext.AuthUsers.Add(new AuthUser
-                    {
-                        Id = AutomationBotUserId,
-                        Name = "Outside IT Ticketing Automation",
-                        Email = "it-automation@heimdall.local",
-                        Role = HeimdallRoles.SystemAdmin
-                    });
-                    await dbContext.SaveChangesAsync();
-                }
-            }
-            catch {}
-
-            var autoClaims = new List<Claim>
-            {
-                new(ClaimTypes.NameIdentifier, AutomationBotUserId),
-                new(ClaimTypes.Email, "it-automation@heimdall.local"),
-                new(ClaimTypes.Name, "Outside IT Ticketing Automation"),
-                new(ClaimTypes.Role, HeimdallRoles.ItAdmin),
-                new(ClaimTypes.Role, HeimdallRoles.SystemAdmin),
-                new(ClaimTypes.Role, HeimdallRoles.Technician),
-                new(TenantScopeMiddleware.OrgClaimType, "Global"),
-                new("AutomationKey", apiKey.Length > 16 ? apiKey.Substring(0, 16) + "..." : apiKey)
-            };
-            return Success(autoClaims);
+            Logger.LogWarning("Rejected an API key that is not a database-backed automation key ({LegacyKey} is no longer supported).", LegacyAutomationApiKeysConfigKey);
+            return AuthenticateResult.Fail("Invalid API key");
         }
 
         // 2. Session token from Cookie, Authorization header, or SignalR access_token query parameter.

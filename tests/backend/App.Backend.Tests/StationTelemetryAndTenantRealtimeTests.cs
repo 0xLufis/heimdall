@@ -2,6 +2,7 @@ namespace App.Backend.Tests;
 
 using System.Security.Claims;
 using App.Backend.Api.Controllers.V1;
+using App.Backend.Api.Dtos;
 using App.Backend.Api.Hubs;
 using App.Backend.Api.Services;
 using App.Infrastructure.Repositories;
@@ -60,8 +61,8 @@ public class StationTelemetryAndTenantRealtimeTests
         public Task<LuaScriptRecord> CreateScriptAsync(LuaScriptRecord script, string? createdBy = null, CancellationToken cancellationToken = default) => throw new NotImplementedException();
         public Task<LuaScriptRecord?> UpdateScriptAsync(Guid id, LuaScriptRecord script, CancellationToken cancellationToken = default) => throw new NotImplementedException();
         public Task<bool> DeleteScriptAsync(Guid id, CancellationToken cancellationToken = default) => throw new NotImplementedException();
-        public Task<LuaExecutionResult?> RunScriptAsync(Guid id, Dictionary<string, object?>? context = null, CancellationToken cancellationToken = default) => throw new NotImplementedException();
-        public Task<LuaExecutionResult> TestExecuteAsync(string code, Dictionary<string, object?>? context = null, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<LuaExecutionResult?> RunScriptAsync(Guid id, Dictionary<string, object?>? context = null, bool dryRun = false, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<LuaExecutionResult> TestExecuteAsync(string code, Dictionary<string, object?>? context = null, bool dryRun = true, CancellationToken cancellationToken = default) => throw new NotImplementedException();
         public Task<IReadOnlyCollection<LuaUiExtension>> GetUiExtensionsAsync(LuaUiTargetZone? zone = null, CancellationToken cancellationToken = default) => throw new NotImplementedException();
         public Task<LuaExecutionResult?> InvokeUiActionAsync(string extensionId, Dictionary<string, object?>? context = null, CancellationToken cancellationToken = default) => throw new NotImplementedException();
         public Task<IReadOnlyList<LuaExecutionResult>> EvaluateSlaPreventiveRulesAsync(CancellationToken cancellationToken = default) => throw new NotImplementedException();
@@ -514,7 +515,7 @@ public class StationTelemetryAndTenantRealtimeTests
 
         var trends = await service.GetMachineTrendsAsync("L01-OP030", "vibration", TimeSpan.FromHours(1));
         Assert.Equal(new[] { 1.4, 1.5, 1.45, 1.42, 1.48 }, trends.Points.Select(p => p.Value));
-        Assert.Equal(5, trends.StatisticalTrends.MovingAverages.Count);
+        Assert.Equal(5, trends.StatisticalTrends!.MovingAverages.Count);
 
         // A machine the caller cannot see (not in the tenant-filtered repository) yields nothing.
         var other = await service.GetMachineTrendsAsync(Guid.NewGuid().ToString(), "vibration", TimeSpan.FromHours(1));

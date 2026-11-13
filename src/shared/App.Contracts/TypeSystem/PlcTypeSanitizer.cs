@@ -1,4 +1,4 @@
-namespace App.Shared.TypeSystem;
+namespace App.Contracts.TypeSystem;
 
 using System;
 using System.Text.RegularExpressions;

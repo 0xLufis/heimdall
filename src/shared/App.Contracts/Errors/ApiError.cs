@@ -1,4 +1,4 @@
-namespace App.Shared.Errors;
+namespace App.Contracts.Errors;
 
 using System;
 using System.Text.Json.Serialization;

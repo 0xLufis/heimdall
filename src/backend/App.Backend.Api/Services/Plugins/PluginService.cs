@@ -12,8 +12,8 @@ using System.Threading.Tasks;
 using App.Infrastructure.Security;
 using App.Shared.Data;
 using App.Shared.Entities;
-using App.Shared.Plugins;
-using App.Shared.Sanitization;
+using App.Contracts.Plugins;
+using App.Contracts.Sanitization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -29,7 +29,6 @@ public class PluginService : IPluginService
     private readonly IServiceScopeFactory? _scopeFactory;
     private readonly AppDbContext? _directDbContext;
     private readonly ILogger<PluginService> _logger;
-    private readonly ConcurrentDictionary<string, PluginPackageBundle> _plugins = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>The backend's signing key (shared with every other queued agent command).</summary>
     private readonly ICommandSigner _signer;
     private readonly App.Backend.Api.Services.Pki.PkiService? _pki;
@@ -80,7 +79,41 @@ public class PluginService : IPluginService
 
     public string GetMasterPublicKeyPem() => _signer.PublicKeyPem;
 
-    public Task<PluginManifest> RegisterAndSignPluginAsync(PluginManifest manifest, Dictionary<string, string> files, bool sign = true)
+    /// <summary>Lower-case hex SHA-256 of a stored bundle's JSON (integrity check when it is loaded).</summary>
+    public static string BundleHash(string bundleJson) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(bundleJson))).ToLowerInvariant();
+
+    /// <summary>Inserts or replaces the plugin's row in <c>plugin_packages</c>.</summary>
+    private async Task StoreAsync(PluginPackageBundle bundle, string? registeredBy = null)
+    {
+        var bundleJson = JsonSerializer.Serialize(bundle);
+        var (db, scope) = GetDbContext();
+        try
+        {
+            var row = await db.PluginPackages.FindAsync(bundle.Manifest.PluginId);
+            var now = DateTimeOffset.UtcNow;
+            if (row == null)
+            {
+                row = new PluginPackageRecord { PluginId = bundle.Manifest.PluginId, CreatedAt = now };
+                db.PluginPackages.Add(row);
+            }
+            row.Name = bundle.Manifest.Name;
+            row.Version = bundle.Manifest.Version;
+            row.ManifestJson = JsonSerializer.Serialize(bundle.Manifest);
+            row.BundleJson = bundleJson;
+            row.BundleSha256 = BundleHash(bundleJson);
+            row.IsDoubleSigned = bundle.UserSignature != null && bundle.ServerSignature != null;
+            row.RegisteredBy = registeredBy ?? row.RegisteredBy;
+            row.UpdatedAt = now;
+            await db.SaveChangesAsync();
+        }
+        finally
+        {
+            scope?.Dispose();
+        }
+    }
+
+    public async Task<PluginManifest> RegisterAndSignPluginAsync(PluginManifest manifest, Dictionary<string, string> files, bool sign = true)
     {
         if (string.IsNullOrWhiteSpace(manifest.PluginId))
             throw new ArgumentException("PluginId must not be empty.", nameof(manifest));
@@ -135,11 +168,11 @@ public class PluginService : IPluginService
             Files = files
         };
 
-        _plugins[safePluginId] = bundle;
+        await StoreAsync(bundle);
         _logger.LogInformation("Registered plugin {PluginId} v{Version} (Signed: {IsSigned})", 
             safePluginId, finalizedManifest.Version, isSigned);
 
-        return Task.FromResult(finalizedManifest);
+        return finalizedManifest;
     }
 
     /// <summary>
@@ -189,22 +222,49 @@ public class PluginService : IPluginService
             UserSignature = userSignature,
             ServerSignature = countersignature
         };
-        _plugins[manifest.PluginId] = bundle;
+        await StoreAsync(bundle, callerUserId);
         _logger.LogInformation("Registered double-signed plugin {PluginId} v{Version}: user {User} ({UserCert}), countersigned by {ServerCert}",
             manifest.PluginId, manifest.Version, validation.User.Email, validation.Thumbprint, serverCert.Thumbprint);
         return bundle;
     }
 
-    public Task<PluginPackageBundle?> GetPluginBundleAsync(string pluginId)
+    /// <summary>
+    /// The stored bundle, or null when unknown or when its JSON no longer matches the recorded SHA-256
+    /// (altered outside Heimdall: never pushed to an agent).
+    /// </summary>
+    public async Task<PluginPackageBundle?> GetPluginBundleAsync(string pluginId)
     {
-        _plugins.TryGetValue(pluginId, out var bundle);
-        return Task.FromResult(bundle);
+        if (string.IsNullOrWhiteSpace(pluginId)) return null;
+        var (db, scope) = GetDbContext();
+        try
+        {
+            var row = await db.PluginPackages.AsNoTracking().FirstOrDefaultAsync(p => p.PluginId == pluginId);
+            if (row == null) return null;
+            if (!CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(BundleHash(row.BundleJson)), Encoding.ASCII.GetBytes(row.BundleSha256)))
+            {
+                _logger.LogError("Plugin {PluginId}: the stored package does not match its SHA-256; refusing to use it.", pluginId);
+                return null;
+            }
+            return JsonSerializer.Deserialize<PluginPackageBundle>(row.BundleJson);
+        }
+        finally
+        {
+            scope?.Dispose();
+        }
     }
 
-    public Task<List<PluginManifest>> ListPluginsAsync()
+    public async Task<List<PluginManifest>> ListPluginsAsync()
     {
-        var list = _plugins.Values.Select(b => b.Manifest).ToList();
-        return Task.FromResult(list);
+        var (db, scope) = GetDbContext();
+        try
+        {
+            var manifests = await db.PluginPackages.AsNoTracking().OrderBy(p => p.PluginId).Select(p => p.ManifestJson).ToListAsync();
+            return manifests.Select(m => JsonSerializer.Deserialize<PluginManifest>(m)).OfType<PluginManifest>().ToList();
+        }
+        finally
+        {
+            scope?.Dispose();
+        }
     }
 
     public bool VerifyPluginSignature(PluginManifest manifest)
@@ -293,9 +353,20 @@ public class PluginService : IPluginService
         }
     }
 
-    public Task<bool> DeletePluginAsync(string pluginId)
+    public async Task<bool> DeletePluginAsync(string pluginId)
     {
-        bool removed = _plugins.TryRemove(pluginId, out _);
-        return Task.FromResult(removed);
+        var (db, scope) = GetDbContext();
+        try
+        {
+            var row = await db.PluginPackages.FindAsync(pluginId);
+            if (row == null) return false;
+            db.PluginPackages.Remove(row);
+            await db.SaveChangesAsync();
+            return true;
+        }
+        finally
+        {
+            scope?.Dispose();
+        }
     }
 }

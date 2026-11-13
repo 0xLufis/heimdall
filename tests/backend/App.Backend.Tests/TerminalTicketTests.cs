@@ -77,4 +77,42 @@ public class TerminalTicketTests : IClassFixture<CustomWebApplicationFactory>
         request.Headers.Add(BffServiceKey.HeaderName, ServiceKey);
         Assert.Equal(HttpStatusCode.Created, (await client.SendAsync(request)).StatusCode);
     }
+
+    [Fact]
+    public async Task WorkstationIdentity_AcceptsAClientPcId_AndListsItsStations()
+    {
+        var (pcId, bound, _) = await SeedAsync(_factory.Services);
+        var client = _factory.CreateClient();
+
+        var response = await client.PostAsJsonAsync("/api/v1/pki/workstation-identity", new { clientPcId = pcId });
+        var body = await response.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>();
+        Assert.True(body.GetProperty("valid").GetBoolean());
+        Assert.Equal("clientPcId", body.GetProperty("mappedBy").GetString());
+        Assert.Contains(bound.ToString(), body.GetProperty("stationKeys").EnumerateArray().Select(k => k.GetString()));
+
+        var unknown = await (await client.PostAsJsonAsync("/api/v1/pki/workstation-identity", new { clientPcId = Guid.NewGuid() })).Content.ReadFromJsonAsync<System.Text.Json.JsonElement>();
+        Assert.False(unknown.GetProperty("valid").GetBoolean());
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/v1/pki/workstation-identity", new { })).StatusCode);
+    }
+
+    [Fact]
+    public async Task TerminalStation_ShowsBoundStationsWithRecentTickets_Only()
+    {
+        var (pcId, bound, foreign) = await SeedAsync(_factory.Services);
+        var client = _factory.CreateClient();
+        Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync("/api/v1/terminal/tickets", new { clientPcId = pcId, stationId = bound.ToString(), errorCode = "E-7" })).StatusCode);
+
+        var station = await client.GetFromJsonAsync<System.Text.Json.JsonElement>($"/api/v1/terminal/stations/{bound}?clientPcId={pcId}");
+        Assert.Equal(bound, station.GetProperty("id").GetGuid());
+        var ticket = Assert.Single(station.GetProperty("recentTickets").EnumerateArray());
+        Assert.Equal("E-7", ticket.GetProperty("alarmCode").GetString());
+        Assert.StartsWith("TKT-", ticket.GetProperty("ticketNumber").GetString());
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"/api/v1/terminal/stations/{foreign}?clientPcId={pcId}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync($"/api/v1/terminal/stations/{bound}?clientPcId={Guid.NewGuid()}")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync($"/api/v1/terminal/stations/{bound}")).StatusCode);
+
+        await using var keyed = _factory.WithWebHostBuilder(b => b.UseSetting(BffServiceKey.EnvironmentVariable, ServiceKey));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await keyed.CreateClient().GetAsync($"/api/v1/terminal/stations/{bound}?clientPcId={pcId}")).StatusCode);
+    }
 }

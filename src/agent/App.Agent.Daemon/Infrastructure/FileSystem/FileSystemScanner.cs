@@ -7,7 +7,7 @@ using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using System.Threading;
 using App.Agent.Daemon.Interfaces;
-using App.Shared.Sanitization;
+using App.Contracts.Sanitization;
 
 /// <summary>
 /// High-performance file scanner with path sanitization, directory pruning,

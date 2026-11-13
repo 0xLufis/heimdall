@@ -182,7 +182,7 @@ control API. `backend_client.py` performs the work through the real REST API. On
 
 | Step | Endpoint |
 |---|---|
-| alarm raises a ticket (assignee from the delegation rules) | `POST /api/v1/tickets/machine-raised` (anonymous machine endpoint) |
+| alarm raises a ticket (assignee from the delegation rules) | `POST /api/v1/tickets/machine-raised` (machine endpoint: agent key in `X-Heimdall-Agent-Key`, no session) |
 | crew technician takes it / arrives | `POST /api/v1/tickets/{id}/reserve`, `POST …/qr-pickup` (station goes to MAINTENANCE) |
 | part not in the store | `PATCH …/pending` (Parts), later `PATCH …/status "InProgress"` |
 | serialized spare into the component slot | `POST /api/v1/component/assign-part` (part history + service log) |

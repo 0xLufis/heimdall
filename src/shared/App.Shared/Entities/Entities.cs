@@ -292,10 +292,6 @@ public partial class Machine : BaseInventoryItem, IMachineGroup
     public string? CustomFieldsJson { get; set; }
 
     [NotMapped]
-    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
-    [NotMapped]
-    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
-    [NotMapped]
     public DateTimeOffset? CommissionedAt { get; set; }
     [NotMapped]
     public DateTimeOffset? DecommissionedAt { get; set; }
@@ -685,6 +681,13 @@ public partial class MaintenanceTicket
 {
     /// <summary>Unique identifier for the maintenance ticket.</summary>
     public Guid Id { get; set; } = Guid.NewGuid();
+
+    /// <summary>
+    /// Human-facing number, stable and unique per organization (<c>TKT-000042</c>), assigned by
+    /// <see cref="App.Shared.Data.AppDbContext"/> when the ticket is first saved (<see cref="TicketNumbers"/>).
+    /// </summary>
+    [MaxLength(32)]
+    public string? TicketNumber { get; set; }
 
     /// <summary>Short summary title of the issue or maintenance requirement.</summary>
     [Required, MaxLength(255)]
@@ -1274,6 +1277,13 @@ public class ClientCertificateRecord
     
     [MaxLength(50)]
     public string Status { get; set; } = "Active"; // Active, Revoked, Expired
+
+    /// <summary>When the certificate was revoked (CRL / OCSP revocation time); null while not revoked.</summary>
+    public DateTimeOffset? RevokedAt { get; set; }
+
+    /// <summary>RFC 5280 CRLReason name (<see cref="System.Security.Cryptography.X509Certificates.X509RevocationReason"/>), e.g. KeyCompromise.</summary>
+    [MaxLength(32)]
+    public string? RevocationReason { get; set; }
     
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 
@@ -1924,4 +1934,201 @@ public class ShiftAbsence
 
     [Column("active")]
     public bool Active { get; set; } = true;
+}
+
+/// <summary>
+/// A registered plugin package (<c>plugin_packages</c>): the complete bundle pushed to agents (manifest, files,
+/// signatures) as JSON, with its SHA-256 so a row altered outside Heimdall is refused when it is loaded.
+/// </summary>
+public class PluginPackageRecord
+{
+    /// <summary>Sanitised plugin id (primary key; re-registering a plugin replaces it).</summary>
+    [MaxLength(128)]
+    public string PluginId { get; set; } = string.Empty;
+
+    [MaxLength(255)]
+    public string Name { get; set; } = string.Empty;
+
+    [MaxLength(64)]
+    public string Version { get; set; } = string.Empty;
+
+    /// <summary>The manifest alone (listing without loading every bundle).</summary>
+    public string ManifestJson { get; set; } = "{}";
+
+    /// <summary>The whole <c>PluginPackageBundle</c> as sent in INSTALL_PLUGIN.</summary>
+    public string BundleJson { get; set; } = "{}";
+
+    /// <summary>Lower-case hex SHA-256 of the UTF-8 <see cref="BundleJson"/>.</summary>
+    [MaxLength(64)]
+    public string BundleSha256 { get; set; } = string.Empty;
+
+    /// <summary>Whether the bundle carries the user signature and the server countersignature.</summary>
+    public bool IsDoubleSigned { get; set; }
+
+    [MaxLength(255)]
+    public string? RegisteredBy { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+/// <summary>Per-organization ticket number sequence (<c>ticket_number_counters</c>); the empty key is the global scope.</summary>
+public class TicketNumberCounter
+{
+    [MaxLength(255)]
+    public string OrganizationKey { get; set; } = string.Empty;
+
+    /// <summary>The last number handed out.</summary>
+    public long LastNumber { get; set; }
+}
+
+/// <summary>Format of <see cref="MaintenanceTicket.TicketNumber"/>.</summary>
+public static class TicketNumbers
+{
+    public const string Prefix = "TKT-";
+    /// <summary>Digits the sequence number is zero-padded to (longer numbers are not truncated).</summary>
+    public const int MinDigits = 6;
+
+    public static string Format(long sequence) => Prefix + sequence.ToString("D" + MinDigits, System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>Counter key of an organization (null: tickets without an organization).</summary>
+    public static string CounterKey(string? organizationId) => organizationId ?? string.Empty;
+}
+
+/// <summary>
+/// A file uploaded to Heimdall (<c>stored_files</c>): ticket attachments, station 3D models. Content is kept in the
+/// database (backed up and replicated with it, shared by every backend instance); queries that list files project
+/// the metadata only. <see cref="Sha256"/> is checked when the content is served.
+/// </summary>
+public class StoredFile
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+
+    /// <summary>What the file belongs to (<see cref="StoredFileKinds"/>).</summary>
+    [MaxLength(32)]
+    public string Kind { get; set; } = string.Empty;
+
+    /// <summary>Id of the owning entity (ticket, station).</summary>
+    public Guid OwnerId { get; set; }
+
+    /// <summary>Organization of the owner (tenant filter); null for global owners.</summary>
+    [MaxLength(255)]
+    public string? OrganizationId { get; set; }
+
+    /// <summary>Sanitised original file name (no path).</summary>
+    [MaxLength(255)]
+    public string FileName { get; set; } = string.Empty;
+
+    [MaxLength(128)]
+    public string ContentType { get; set; } = "application/octet-stream";
+
+    public long SizeBytes { get; set; }
+
+    /// <summary>Lower-case hex SHA-256 of <see cref="Content"/>.</summary>
+    [MaxLength(64)]
+    public string Sha256 { get; set; } = string.Empty;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public byte[] Content { get; set; } = Array.Empty<byte>();
+
+    [MaxLength(255)]
+    public string? CreatedBy { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+/// <summary>Values of <see cref="StoredFile.Kind"/>.</summary>
+public static class StoredFileKinds
+{
+    public const string TicketAttachment = "ticket-attachment";
+    public const string StationModel = "station-model";
+}
+
+/// <summary>
+/// Ticket error template (<c>ticket_error_templates</c>): a catalogue entry that pre-fills a ticket for a known fault
+/// (error code, descriptions, default tags, target Kanban state, matching machine types). Organization-scoped;
+/// null = shared by every organization.
+/// </summary>
+public class TicketErrorTemplate
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+
+    [MaxLength(255)]
+    public string? OrganizationId { get; set; }
+
+    /// <summary>Prevention, Error, Improvement or ETC (<see cref="TicketErrorTemplateCategories"/>).</summary>
+    [MaxLength(32)]
+    public string Category { get; set; } = TicketErrorTemplateCategories.Error;
+
+    [MaxLength(128)]
+    public string ErrorGroup { get; set; } = "General";
+
+    /// <summary>Unique per organization (e.g. E-MOT-01).</summary>
+    [MaxLength(64)]
+    public string ErrorCode { get; set; } = string.Empty;
+
+    [MaxLength(255)]
+    public string ShortDescription { get; set; } = string.Empty;
+
+    public string DetailedDescription { get; set; } = string.Empty;
+
+    [MaxLength(32)]
+    public string TargetKanbanState { get; set; } = "Open";
+
+    [MaxLength(128)]
+    public string? ExternalEscalationTarget { get; set; }
+
+    public List<string> DefaultTags { get; set; } = new();
+    public List<string> SampleTelemetryKeys { get; set; } = new();
+    public List<string> AffectedMachineTypes { get; set; } = new();
+    public List<string> AssignedTechnologies { get; set; } = new();
+    public List<string> AssignedMachineGroups { get; set; } = new();
+    public List<string> AssignedMachineIds { get; set; } = new();
+
+    /// <summary>Example PLC function-block state (JSON object: blockName, state, subState, errorCode).</summary>
+    public string? SampleFbStateJson { get; set; }
+
+    [MaxLength(255)]
+    public string? UpdatedBy { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+/// <summary>Values of <see cref="TicketErrorTemplate.Category"/>.</summary>
+public static class TicketErrorTemplateCategories
+{
+    public const string Prevention = "Prevention";
+    public const string Error = "Error";
+    public const string Improvement = "Improvement";
+    public const string Etc = "ETC";
+    public static readonly IReadOnlyList<string> All = new[] { Prevention, Error, Improvement, Etc };
+}
+
+/// <summary>
+/// Binds a station telemetry metric (a PLC-block metric such as <c>temperature_c</c> or a routed data point
+/// <c>dp.main.axis1.ftemp</c>) to a component of the station's tree (<c>component_telemetry_bindings</c>), so the
+/// component, and through its CAD reference the 3D node, can show the live value.
+/// </summary>
+public class ComponentTelemetryBinding
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+
+    /// <summary>The station (owner of the component and of the metric).</summary>
+    public Guid MachineId { get; set; }
+
+    public Guid ComponentId { get; set; }
+
+    [MaxLength(64)]
+    public string Metric { get; set; } = string.Empty;
+
+    [MaxLength(128)]
+    public string? Label { get; set; }
+
+    [MaxLength(32)]
+    public string? Unit { get; set; }
+
+    [MaxLength(255)]
+    public string? OrganizationId { get; set; }
+
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
 }

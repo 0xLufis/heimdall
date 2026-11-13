@@ -1,4 +1,5 @@
 using App.Backend.Api.Security;
+using App.Backend.Api.Dtos;
 using App.Backend.Api.Services.Pki;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -22,13 +23,28 @@ public class PkiWorkstationController : ControllerBase
 
     public PkiWorkstationController(PkiService pki) => _pki = pki;
 
-    /// <summary>Validates a computer certificate and returns the mapped ClientPc and its bound stations.</summary>
+    /// <summary>
+    /// Validates a computer certificate (<c>certificatePem</c>), or takes a client PC the BFF authenticated itself
+    /// (<c>clientPcId</c>, token kiosks), and returns the mapped ClientPc and its bound stations.
+    /// </summary>
     [HttpPost("workstation-identity")]
     public async Task<IActionResult> ResolveWorkstation([FromBody] WorkstationIdentityRequest request)
     {
-        if (string.IsNullOrWhiteSpace(request?.CertificatePem) || request.CertificatePem.Length > 20_000)
-            return BadRequest(new { Message = "CertificatePem is required (max 20 kB)." });
-        var identity = await _pki.ResolveWorkstationAsync(request.CertificatePem);
+        WorkstationIdentity identity;
+        if (!string.IsNullOrWhiteSpace(request?.CertificatePem))
+        {
+            if (request.CertificatePem.Length > 20_000) return BadRequest(new { Message = "CertificatePem is too large (max 20 kB)." });
+            identity = await _pki.ResolveWorkstationAsync(request.CertificatePem);
+        }
+        else if (request?.ClientPcId is { } clientPcId)
+        {
+            identity = await _pki.ResolveWorkstationByClientPcAsync(clientPcId)
+                       ?? new WorkstationIdentity(false, "Unknown", "No registered client PC has this id.", null, Array.Empty<string>());
+        }
+        else
+        {
+            return BadRequest(new { Message = "certificatePem or clientPcId is required." });
+        }
         return Ok(new
         {
             identity.Valid,
@@ -42,8 +58,3 @@ public class PkiWorkstationController : ControllerBase
     }
 }
 
-/// <summary>Certificate forwarded by the BFF.</summary>
-public class WorkstationIdentityRequest
-{
-    public string CertificatePem { get; set; } = string.Empty;
-}

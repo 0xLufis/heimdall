@@ -119,11 +119,13 @@ public sealed class GlobalSearchOptions
 
     /// <summary>Overrides the pg_trgm availability probe (tests).</summary>
     public bool? TrigramsAvailable { get; init; }
-}
 
-public interface IGlobalSearchService
-{
-    Task<GlobalSearchResponse> SearchAsync(GlobalSearchQuery query, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Most stations a ticket-search token may resolve to by name. Up to this many, tickets are matched on
+    /// their station id (the ticket predicate stays on one table, so trigram and btree indexes can serve it);
+    /// beyond it the station name is matched through the join.
+    /// </summary>
+    public int TicketStationIdLimit { get; init; } = 500;
 }
 
 /// <summary>
@@ -262,23 +264,40 @@ public sealed class GlobalSearchService : IGlobalSearchService
 
     private async Task<List<TicketSearchHit>> SearchTicketsAsync(SearchRun run, CancellationToken ct)
     {
-        // The ticket number is derived from the id ("TKT-" + first eight hex digits), as in the ticket list.
+        // Stations matching each token are resolved up front (a station name index serves it), so the
+        // ticket predicate is an OR over maintenance_tickets columns plus machine_id = ANY(...): every arm
+        // has an index (trigram migration TicketSearchTrigramIndexes, the machine_id foreign-key index).
+        var stationIds = new Dictionary<string, List<Guid?>>(StringComparer.Ordinal);
+        var joinStationName = false;
+        foreach (var token in run.Tokens.Distinct(StringComparer.Ordinal))
+        {
+            var ids = await _db.Machines.AsNoTracking()
+                .Where(ContainsPredicate<Machine>(m => m.Name, token))
+                .Select(m => (Guid?)m.Id)
+                .Take(_options.TicketStationIdLimit + 1)
+                .ToListAsync(ct);
+            if (ids.Count > _options.TicketStationIdLimit)
+            {
+                joinStationName = true;
+                break;
+            }
+            stationIds[token] = ids;
+        }
+
         var spec = new KindSpec<MaintenanceTicket, TicketRow>
         {
             Source = _db.MaintenanceTickets.AsNoTracking(),
-            Columns = Columns<MaintenanceTicket>(
-                t => "TKT-" + t.Id.ToString().Substring(0, 8),
-                t => t.Title,
-                t => t.Machine!.Name,
-                t => t.AssignedTo,
-                t => t.Tags,
-                t => t.AlarmCode,
-                t => t.Description),
+            Columns = joinStationName
+                ? Columns<MaintenanceTicket>(t => t.TicketNumber, t => t.Title, t => t.Machine!.Name, t => t.AssignedTo, t => t.Tags, t => t.AlarmCode, t => t.Description)
+                : Columns<MaintenanceTicket>(t => t.TicketNumber, t => t.Title, t => t.AssignedTo, t => t.Tags, t => t.AlarmCode, t => t.Description),
+            ExtraMatch = joinStationName ? null : (token, _) =>
+                stationIds.TryGetValue(token, out var ids) && ids.Count > 0 ? t => ids.Contains(t.MachineId) : null,
             TextColumns = Columns<MaintenanceTicket>(t => t.Title, t => t.AssignedTo),
             ThenBy = q => q.ThenByDescending(t => t.CreatedAt),
             Projection = t => new TicketRow
             {
                 Id = t.Id,
+                TicketNumber = t.TicketNumber,
                 Title = t.Title,
                 Status = t.Status,
                 Priority = t.Priority,
@@ -293,6 +312,7 @@ public sealed class GlobalSearchService : IGlobalSearchService
             ScanProjection = t => new TicketRow
             {
                 Id = t.Id,
+                TicketNumber = t.TicketNumber,
                 Title = t.Title,
                 Status = t.Status,
                 Priority = t.Priority,
@@ -302,14 +322,14 @@ public sealed class GlobalSearchService : IGlobalSearchService
                 AlarmCode = t.AlarmCode,
                 CreatedAt = t.CreatedAt
             },
-            RankFields = r => new[] { TicketNumber(r.Id), r.Title, r.StationName, r.AssignedTo, r.Tags, r.AlarmCode, r.Description }
+            RankFields = r => new[] { r.TicketNumber, r.Title, r.StationName, r.AssignedTo, r.Tags, r.AlarmCode, r.Description }
         };
 
         var rows = await SearchKindAsync(spec, run, ct);
         return rows.Select(r => new TicketSearchHit
         {
             Id = r.Id,
-            TicketNumber = TicketNumber(r.Id),
+            TicketNumber = r.TicketNumber ?? string.Empty,
             Title = r.Title,
             Status = r.Status,
             Priority = r.Priority,
@@ -625,8 +645,6 @@ public sealed class GlobalSearchService : IGlobalSearchService
 
     // ------------------------------------------------------------------ expressions
 
-    private static string TicketNumber(Guid id) => "TKT-" + id.ToString()[..8].ToUpperInvariant();
-
     private static IReadOnlyList<Expression<Func<T, string?>>> Columns<T>(params Expression<Func<T, string?>>[] columns) => columns;
 
     /// <summary>LIKE pattern matching <paramref name="token"/> anywhere (or at the start) of a column.</summary>
@@ -683,6 +701,14 @@ public sealed class GlobalSearchService : IGlobalSearchService
         return Expression.Lambda<Func<TEntity, bool>>(body!, row);
     }
 
+    /// <summary>Case-insensitive "column contains <paramref name="token"/>" (ILIKE on PostgreSQL), as a query predicate.</summary>
+    private Expression<Func<T, bool>> ContainsPredicate<T>(Expression<Func<T, string?>> column, string token)
+    {
+        var row = Expression.Parameter(typeof(T), "row");
+        var like = Expression.Call(_likeMethod, EfFunctions, Rebind(column, row), AsParameter(LikePattern(token)), Expression.Constant("\\"));
+        return Expression.Lambda<Func<T, bool>>(like, row);
+    }
+
     /// <summary>0 when the main column starts with the first token, 1 when it contains it, 2 otherwise.</summary>
     private Expression<Func<TEntity, int>> CoarseRank<TEntity>(Expression<Func<TEntity, string?>> column, string token)
     {
@@ -717,6 +743,7 @@ public sealed class GlobalSearchService : IGlobalSearchService
     private sealed class TicketRow : SearchHit
     {
         public Guid Id { get; set; }
+        public string? TicketNumber { get; set; }
         public string Title { get; set; } = string.Empty;
         public string? Status { get; set; }
         public string? Priority { get; set; }

@@ -1,7 +1,7 @@
 namespace App.Agent.Daemon.Infrastructure.Plugins;
 
 using System.Threading.Tasks;
-using App.Shared.Plugins;
+using App.Contracts.Plugins;
 
 /// <summary>
 /// Service contract for executing plugins within an isolated sandbox boundary.

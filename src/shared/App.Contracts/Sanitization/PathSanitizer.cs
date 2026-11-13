@@ -1,9 +1,9 @@
-namespace App.Shared.Sanitization;
+namespace App.Contracts.Sanitization;
 
 using System;
 using System.IO;
 using System.Linq;
-using App.Shared.Errors;
+using App.Contracts.Errors;
 
 /// <summary>
 /// Hardened path sanitizer that guards against directory traversal, null-byte injection,

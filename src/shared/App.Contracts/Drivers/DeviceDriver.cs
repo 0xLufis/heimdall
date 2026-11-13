@@ -1,4 +1,4 @@
-namespace App.Shared.Drivers;
+namespace App.Contracts.Drivers;
 
 /// <summary>
 /// Domain model representing an installed system or kernel device driver.

@@ -111,7 +111,7 @@ public class OrganizationManagementPolicyTests : IClassFixture<CustomWebApplicat
         }
         var ctx = new DefaultHttpContext();
         ctx.Request.Headers["Authorization"] = "Bearer tok-shift";
-        var handler = new BetterAuthHandler(new Monitor(), NullLoggerFactory.Instance, UrlEncoder.Default, factory, new Env(), null, null, null);
+        var handler = new BetterAuthHandler(new Monitor(), NullLoggerFactory.Instance, UrlEncoder.Default, factory, new Env(), null, null);
         await handler.InitializeAsync(new AuthenticationScheme("BetterAuth", null, typeof(BetterAuthHandler)), ctx);
 
         var result = await handler.AuthenticateAsync();

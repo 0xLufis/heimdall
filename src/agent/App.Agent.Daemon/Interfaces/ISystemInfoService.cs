@@ -1,7 +1,7 @@
 namespace App.Agent.Daemon.Interfaces;
 
 using System.Collections.Generic;
-using App.Shared.Drivers;
+using App.Contracts.Drivers;
 
 /// <summary>
 /// Service for gathering endpoint hardware, software, driver, and system invariants.

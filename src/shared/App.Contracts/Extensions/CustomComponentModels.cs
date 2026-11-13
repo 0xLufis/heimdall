@@ -1,4 +1,4 @@
-namespace App.Shared.Extensions;
+namespace App.Contracts.Extensions;
 
 using System;
 using System.Collections.Generic;

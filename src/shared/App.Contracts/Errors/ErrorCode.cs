@@ -1,4 +1,4 @@
-namespace App.Shared.Errors;
+namespace App.Contracts.Errors;
 
 /// <summary>
 /// Domain and infrastructure error codes for standardized error handling.

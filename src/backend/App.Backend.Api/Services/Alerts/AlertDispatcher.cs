@@ -17,13 +17,6 @@ using Microsoft.Extensions.Logging;
 /// <summary>A rule that matched for a station, before dedup.</summary>
 public sealed record AlertCandidate(AlertRule Rule, Guid MachineId, string? OrganizationId, string Message, double? ObservedValue, double? Threshold, DateTimeOffset At);
 
-/// <summary>Raises alerts: cooldown per rule and station, persistence (<c>alert_events</c>) and SignalR <c>AlertRaised</c>.</summary>
-public interface IAlertDispatcher
-{
-    /// <summary>The stored alert, or null when the rule is cooling down for that station.</summary>
-    Task<AlertEvent?> RaiseAsync(AlertCandidate candidate, CancellationToken cancellationToken = default);
-}
-
 /// <inheritdoc cref="IAlertDispatcher"/>
 /// <remarks>
 /// Dedup: an in-memory "last raised" map per rule and station answers the common case without I/O.

@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using App.Agent.Daemon.Infrastructure.Drivers;
-using App.Shared.Drivers;
+using App.Contracts.Drivers;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 

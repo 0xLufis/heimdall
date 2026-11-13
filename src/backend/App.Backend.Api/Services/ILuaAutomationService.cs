@@ -21,8 +21,10 @@ public interface ILuaAutomationService
     Task<bool> DeleteScriptAsync(Guid id, CancellationToken cancellationToken = default);
 
     /// <summary>Runs a stored script. Returns null when the script does not exist.</summary>
-    Task<LuaExecutionResult?> RunScriptAsync(Guid id, Dictionary<string, object?>? context = null, CancellationToken cancellationToken = default);
-    Task<LuaExecutionResult> TestExecuteAsync(string code, Dictionary<string, object?>? context = null, CancellationToken cancellationToken = default);
+    /// <summary>Runs a stored script; with <paramref name="dryRun"/> its writes are recorded, not applied, and the script's run status is left unchanged.</summary>
+    Task<LuaExecutionResult?> RunScriptAsync(Guid id, Dictionary<string, object?>? context = null, bool dryRun = false, CancellationToken cancellationToken = default);
+    /// <summary>Runs ad-hoc code (editor / KPI test run); a dry run by default: writes are recorded in the result, not applied.</summary>
+    Task<LuaExecutionResult> TestExecuteAsync(string code, Dictionary<string, object?>? context = null, bool dryRun = true, CancellationToken cancellationToken = default);
     Task<IReadOnlyCollection<LuaUiExtension>> GetUiExtensionsAsync(LuaUiTargetZone? zone = null, CancellationToken cancellationToken = default);
 
     /// <summary>Invokes a registered UI action. Returns null when no active script registers the extension.</summary>

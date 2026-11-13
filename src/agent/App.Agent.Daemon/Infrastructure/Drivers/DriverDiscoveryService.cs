@@ -7,8 +7,8 @@ using System.Linq;
 using System.Management;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
-using App.Shared.Drivers;
-using App.Shared.Sanitization;
+using App.Contracts.Drivers;
+using App.Contracts.Sanitization;
 using Microsoft.Extensions.Logging;
 
 /// <summary>

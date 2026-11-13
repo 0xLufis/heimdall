@@ -6,7 +6,7 @@ using App.Infrastructure.Repositories;
 using App.Infrastructure.Security;
 using App.Shared.Data;
 using App.Shared.Entities;
-using App.Shared.Plugins;
+using App.Contracts.Plugins;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -74,7 +74,11 @@ public class IngestionHardeningTests
 
     private static PluginService ServiceIn(string environment)
     {
-        var scopes = new ServiceCollection().BuildServiceProvider().GetRequiredService<IServiceScopeFactory>();
+        // Registered packages are stored in plugin_packages: the scope needs a database.
+        var databaseName = $"plugin-signing-{Guid.NewGuid():N}";
+        var scopes = new ServiceCollection()
+            .AddDbContext<App.Shared.Data.AppDbContext>(o => Microsoft.EntityFrameworkCore.InMemoryDbContextOptionsExtensions.UseInMemoryDatabase(o, databaseName))
+            .BuildServiceProvider().GetRequiredService<IServiceScopeFactory>();
         var signer = CommandSigner.FromEnvironment(CommandSigner.AllowsTemporaryKey(environment));
         return new PluginService(scopes, NullLogger<PluginService>.Instance, signer, pki: null);
     }

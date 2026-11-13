@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using App.Backend.Api.Dtos;
 using App.Backend.Api.Security;
 using App.Backend.Api.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -176,17 +177,3 @@ public class CopiaController : ControllerBase
     }
 }
 
-public record TrackLocalPlcRequest(
-    string DeviceId,
-    string RepositoryPath,
-    string? Branch,
-    IReadOnlyList<string>? ModifiedFiles,
-    string? CommitMessage
-);
-
-public record SyncCloudRequest(
-    string SyncId,
-    string UserApiKey,
-    string? UserEmail,
-    string? UserDisplayName
-);

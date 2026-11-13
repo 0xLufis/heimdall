@@ -1,4 +1,5 @@
 using System.Text.Json;
+using App.Backend.Api.Dtos;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -33,8 +34,8 @@ public class ActiveDirectoryController : ControllerBase
     {
         if (!_featureFlags.EnableDevFeatures)
         {
-            return StatusCode(StatusCodes.Status403Forbidden, new App.Shared.Errors.ApiError(
-                App.Shared.Errors.ErrorCode.AccessDenied,
+            return StatusCode(StatusCodes.Status403Forbidden, new App.Contracts.Errors.ApiError(
+                App.Contracts.Errors.ErrorCode.AccessDenied,
                 "Simulated Active Directory Organizational Unit discovery is disabled in production. Set HEIMDALL_ENABLE_DEV=true to enable."));
         }
 
@@ -80,8 +81,8 @@ public class ActiveDirectoryController : ControllerBase
     {
         if (!_featureFlags.EnableDevFeatures)
         {
-            return StatusCode(StatusCodes.Status403Forbidden, new App.Shared.Errors.ApiError(
-                App.Shared.Errors.ErrorCode.AccessDenied,
+            return StatusCode(StatusCodes.Status403Forbidden, new App.Contracts.Errors.ApiError(
+                App.Contracts.Errors.ErrorCode.AccessDenied,
                 "Active Directory mock test connection is disabled in production. Set HEIMDALL_ENABLE_DEV=true to enable."));
         }
 
@@ -100,8 +101,8 @@ public class ActiveDirectoryController : ControllerBase
     {
         if (!_featureFlags.EnableDevFeatures)
         {
-            return StatusCode(StatusCodes.Status403Forbidden, new App.Shared.Errors.ApiError(
-                App.Shared.Errors.ErrorCode.AccessDenied,
+            return StatusCode(StatusCodes.Status403Forbidden, new App.Contracts.Errors.ApiError(
+                App.Contracts.Errors.ErrorCode.AccessDenied,
                 "Active Directory simulated preview and import discovery are disabled in production. Set HEIMDALL_ENABLE_DEV=true to enable."));
         }
 
@@ -231,7 +232,7 @@ public class ActiveDirectoryController : ControllerBase
     {
         if (request.Hosts == null || request.Hosts.Count == 0)
         {
-            return BadRequest(new App.Shared.Errors.ApiError(App.Shared.Errors.ErrorCode.MissingRequiredField, "No hosts provided for import."));
+            return BadRequest(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.MissingRequiredField, "No hosts provided for import."));
         }
 
         await using var db = await _dbContextFactory.CreateDbContextAsync();
@@ -250,8 +251,8 @@ public class ActiveDirectoryController : ControllerBase
             var gov = governances.FirstOrDefault(g => g.OuPath.Equals(ouPath, StringComparison.OrdinalIgnoreCase));
             if (gov == null || !gov.IsApproved || !string.Equals(gov.AccessLevel, "read_write", StringComparison.OrdinalIgnoreCase))
             {
-                return StatusCode(StatusCodes.Status403Forbidden, new App.Shared.Errors.ApiError(
-                    App.Shared.Errors.ErrorCode.OuNotApproved,
+                return StatusCode(StatusCodes.Status403Forbidden, new App.Contracts.Errors.ApiError(
+                    App.Contracts.Errors.ErrorCode.OuNotApproved,
                     $"Active Directory Organizational Unit '{ouPath}' is not approved for Read/Write in Heimdall. Approval by an IT Administrator is required."));
             }
         }
@@ -543,82 +544,3 @@ public class ActiveDirectoryController : ControllerBase
     }
 }
 
-public class AdOrganizationalUnit
-{
-    public string OuPath { get; set; } = string.Empty;
-    public string Name { get; set; } = string.Empty;
-    public int VlanId { get; set; }
-    public string VlanName { get; set; } = string.Empty;
-    public string Subnet { get; set; } = string.Empty;
-    public string Location { get; set; } = string.Empty;
-    public string Purpose { get; set; } = string.Empty;
-    public string MachineType { get; set; } = string.Empty;
-    public int HostCount { get; set; }
-    public List<AdCandidateHost> CandidateHosts { get; set; } = new();
-
-    // IT Admin Governance & Approvals
-    public string AccessLevel { get; set; } = "unapproved"; // "read_write", "read_only", "unapproved"
-    public bool IsApproved { get; set; } = false;
-    public string? ApprovedBy { get; set; }
-    public DateTimeOffset? ApprovedAt { get; set; }
-    public string? ApprovalNotes { get; set; }
-}
-
-public class AdOuApprovalRequest
-{
-    public string OuPath { get; set; } = string.Empty;
-    public string AccessLevel { get; set; } = "read_write"; // "read_write", "read_only", "unapproved"
-    public string? Notes { get; set; }
-}
-
-public class AdCandidateHost
-{
-    public string Hostname { get; set; } = string.Empty;
-    public string Name { get; set; } = string.Empty;
-    public string IpAddress { get; set; } = string.Empty;
-    public string MacAddress { get; set; } = string.Empty;
-    public string OsVersion { get; set; } = string.Empty;
-    public string MachineIdentifier { get; set; } = string.Empty;
-    public bool AlreadyImported { get; set; }
-}
-
-public class TagTemplateRule
-{
-    public string KeyTemplate { get; set; } = string.Empty;
-    public string ValueTemplate { get; set; } = string.Empty;
-}
-
-public class AdImportPreviewRequest
-{
-    public List<string>? SelectedOuPaths { get; set; }
-    public string? NamingPattern { get; set; }
-    public Dictionary<string, string>? TagTemplates { get; set; }
-    public List<TagTemplateRule>? TagRules { get; set; }
-}
-
-public class AdImportPreviewResponse
-{
-    public int TotalFound { get; set; }
-    public int SelectedOusCount { get; set; }
-    public List<AdHostPreviewItem> Preview { get; set; } = new();
-}
-
-public class AdHostPreviewItem
-{
-    public string Hostname { get; set; } = string.Empty;
-    public string Name { get; set; } = string.Empty;
-    public string MacAddress { get; set; } = string.Empty;
-    public string IpAddress { get; set; } = string.Empty;
-    public string MachineIdentifier { get; set; } = string.Empty;
-    public string OsVersion { get; set; } = string.Empty;
-    public int VlanId { get; set; }
-    public string VlanName { get; set; } = string.Empty;
-    public string Subnet { get; set; } = string.Empty;
-    public string AdOuPath { get; set; } = string.Empty;
-    public Dictionary<string, string> OuTags { get; set; } = new();
-}
-
-public class AdHostImportRequest
-{
-    public List<AdHostPreviewItem> Hosts { get; set; } = new();
-}

@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using App.Backend.Api.Dtos;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
@@ -7,6 +8,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
+using App.Backend.Api.Security;
 using App.Backend.Api.Services.Pki;
 using App.Contracts.Security;
 using App.Shared.Data;
@@ -35,11 +37,15 @@ public class CertificateManagementController : ControllerBase
     /// <param name="dbContextFactory">Factory for creating database context instances.</param>
     /// <param name="logger">Structured logger instance.</param>
     /// <param name="pki">PKI service (trust store, issuance, validation); built from the factory when not injected.</param>
-    public CertificateManagementController(IDbContextFactory<AppDbContext> dbContextFactory, ILogger<CertificateManagementController> logger, PkiService? pki = null)
+    private readonly CertificateRevocationService _revocation;
+
+    public CertificateManagementController(IDbContextFactory<AppDbContext> dbContextFactory, ILogger<CertificateManagementController> logger, PkiService? pki = null,
+        CertificateRevocationService? revocation = null)
     {
         _dbContextFactory = dbContextFactory;
         _logger = logger;
         _pki = pki ?? new PkiService(dbContextFactory, NullLogger<PkiService>.Instance);
+        _revocation = revocation ?? new CertificateRevocationService(dbContextFactory, NullLogger<CertificateRevocationService>.Instance);
     }
 
     private string CurrentUser => User?.FindFirstValue(ClaimTypes.Email) ?? User?.Identity?.Name ?? "system";
@@ -63,13 +69,30 @@ public class CertificateManagementController : ControllerBase
     };
 
     /// <summary>
-    /// Retrieves all client and machine certificates ordered by creation date.
+    /// Certificates a tenant-scoped caller may see: those without a client PC (user certificates carry no
+    /// organization yet) and those of client PCs in the caller's organization. Platform administrators see all.
+    /// <paramref name="db"/> must be tenant scoped (<see cref="TenantScopedDbContextFactoryExtensions"/>).
+    /// </summary>
+    private static IQueryable<ClientCertificateRecord> VisibleCertificates(AppDbContext db) =>
+        db.CurrentOrganizationId == null
+            ? db.ClientCertificates
+            : db.ClientCertificates.Where(c => c.ClientPcId == null || db.ClientPcs.Any(p => p.Id == c.ClientPcId));
+
+    /// <summary>True when the client PC exists in the caller's tenant scope.</summary>
+    private async Task<bool> IsVisibleClientPcAsync(Guid clientPcId)
+    {
+        await using var db = await _dbContextFactory.CreateTenantScopedDbContextAsync(HttpContext);
+        return await db.ClientPcs.AsNoTracking().AnyAsync(p => p.Id == clientPcId);
+    }
+
+    /// <summary>
+    /// Retrieves the client and machine certificates visible to the caller, newest first.
     /// </summary>
     [HttpGet]
     public async Task<IActionResult> GetAll()
     {
-        await using var db = await _dbContextFactory.CreateDbContextAsync();
-        var certs = await db.ClientCertificates
+        await using var db = await _dbContextFactory.CreateTenantScopedDbContextAsync(HttpContext);
+        var certs = await VisibleCertificates(db)
             .OrderByDescending(c => c.CreatedAt)
             .ToListAsync();
         return Ok(certs);
@@ -97,7 +120,7 @@ public class CertificateManagementController : ControllerBase
     {
         if (string.IsNullOrWhiteSpace(request.RawPem))
         {
-            return BadRequest(new App.Shared.Errors.ApiError(App.Shared.Errors.ErrorCode.MissingRequiredField, "Raw certificate PEM or CRT text is required."));
+            return BadRequest(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.MissingRequiredField, "Raw certificate PEM or CRT text is required."));
         }
 
         var pem = request.RawPem.Contains("-----BEGIN", StringComparison.Ordinal)
@@ -204,6 +227,53 @@ public class CertificateManagementController : ControllerBase
         Content(await _pki.GetTrustBundlePemAsync(), "application/x-pem-file");
 
     /// <summary>
+    /// Certificate revocation list of the active Heimdall CA (or of the CA with thumbprint <paramref name="ca"/>),
+    /// DER (<c>application/pkix-crl</c>) or PEM with <c>format=pem</c>. Public, like the CA certificates.
+    /// </summary>
+    [AllowAnonymous]
+    [HttpGet("crl")]
+    public async Task<IActionResult> GetCrl([FromQuery] string? ca, [FromQuery] string? format, CancellationToken cancellationToken)
+    {
+        var crl = await _revocation.GetCrlAsync(string.IsNullOrWhiteSpace(ca) ? null : ca.Trim(), cancellationToken);
+        if (crl == null) return NotFound(new { Message = "No Heimdall CA with a signing key matches." });
+        return string.Equals(format, "pem", StringComparison.OrdinalIgnoreCase)
+            ? Content(PemEncoding.WriteString("X509 CRL", crl) + "\n", "application/x-pem-file")
+            : File(crl, CertificateRevocationService.CrlContentType, "heimdall-ca.crl");
+    }
+
+    /// <summary>OCSP responder (RFC 6960, POST with <c>application/ocsp-request</c>) for Heimdall-issued certificates.</summary>
+    [AllowAnonymous]
+    [HttpPost("ocsp")]
+    [RequestSizeLimit(CertificateRevocationService.MaxOcspRequestBytes)]
+    [Consumes(CertificateRevocationService.OcspRequestContentType)]
+    public async Task<IActionResult> Ocsp(CancellationToken cancellationToken)
+    {
+        using var buffer = new MemoryStream();
+        await Request.Body.CopyToAsync(buffer, cancellationToken);
+        return File(await _revocation.RespondAsync(buffer.ToArray(), cancellationToken), CertificateRevocationService.OcspResponseContentType);
+    }
+
+    /// <summary>OCSP over GET (RFC 6960 appendix A.1): the DER request base64- and URL-encoded in the path.</summary>
+    [AllowAnonymous]
+    [HttpGet("ocsp/{**request}")]
+    public async Task<IActionResult> OcspGet(string request, CancellationToken cancellationToken)
+    {
+        byte[] der;
+        try
+        {
+            der = Convert.FromBase64String(Uri.UnescapeDataString(request ?? string.Empty));
+        }
+        catch (FormatException)
+        {
+            der = Array.Empty<byte>();
+        }
+        var response = der.Length is 0 or > CertificateRevocationService.MaxOcspRequestBytes
+            ? CertificateRevocationService.StatusOnly(CertificateRevocationService.OcspResponseStatus.MalformedRequest)
+            : await _revocation.RespondAsync(der, cancellationToken);
+        return File(response, CertificateRevocationService.OcspResponseContentType);
+    }
+
+    /// <summary>
     /// Issues a user or computer certificate from the Heimdall CA (SAN conventions: users UPN / e-mail,
     /// computers DNS hostname + urn:heimdall:machine:&lt;id&gt;). Without a CSR the generated key is
     /// returned once as PKCS#12 with a random password.
@@ -214,6 +284,8 @@ public class CertificateManagementController : ControllerBase
         if (request == null) return BadRequest(new { Message = "Request body is required." });
         if (string.Equals(request.Kind, "server", StringComparison.OrdinalIgnoreCase))
             return BadRequest(new { Message = "The server certificate is created by Heimdall itself." });
+        if (request.ClientPcId is { } requestedPc && !await IsVisibleClientPcAsync(requestedPc))
+            return NotFound(new { Message = $"Client PC {requestedPc} was not found." });
         try
         {
             return Ok(await _pki.IssueAsync(request, CurrentUser));
@@ -364,7 +436,8 @@ public class CertificateManagementController : ControllerBase
     [HttpPost("sync-ou-certificates")]
     public async Task<IActionResult> SyncOuCertificates()
     {
-        await using var db = await _dbContextFactory.CreateDbContextAsync();
+        // Tenant IT administrators reconcile only their organization's client PCs.
+        await using var db = await _dbContextFactory.CreateTenantScopedDbContextAsync(HttpContext);
         var rules = await db.OuCertificateRules.Where(r => r.AutoEnroll).ToListAsync();
         var pcs = await db.ClientPcs.Where(p => !string.IsNullOrEmpty(p.AdOuPath)).ToListAsync();
 
@@ -428,10 +501,11 @@ public class CertificateManagementController : ControllerBase
         string? machineIdentifier = null;
         if (request.ClientPcId is { } pcId)
         {
-            await using var db = await _dbContextFactory.CreateDbContextAsync();
+            await using var db = await _dbContextFactory.CreateTenantScopedDbContextAsync(HttpContext);
             var pc = await db.ClientPcs.AsNoTracking().FirstOrDefaultAsync(p => p.Id == pcId);
-            hostname = pc?.Hostname ?? hostname;
-            machineIdentifier = pc?.MachineIdentifier;
+            if (pc == null) return NotFound(new { Message = $"Client PC {pcId} was not found." });
+            hostname = pc.Hostname ?? hostname;
+            machineIdentifier = pc.MachineIdentifier;
         }
 
         var issued = await _pki.IssueAsync(new IssueCertificateRequest
@@ -452,14 +526,16 @@ public class CertificateManagementController : ControllerBase
     /// Revokes an issued client certificate by its unique identifier.
     /// </summary>
     /// <param name="id">Unique identifier of the certificate record to revoke.</param>
+    /// <param name="request">Optional RFC 5280 reason (<c>KeyCompromise</c>, <c>Superseded</c>, <c>CessationOfOperation</c> ...).</param>
     [HttpPost("{id}/revoke")]
-    public async Task<IActionResult> RevokeCertificate(Guid id)
+    public async Task<IActionResult> RevokeCertificate(Guid id,
+        [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] RevokeCertificateRequest? request = null)
     {
-        await using var db = await _dbContextFactory.CreateDbContextAsync();
-        var cert = await db.ClientCertificates.FindAsync(id);
+        await using var db = await _dbContextFactory.CreateTenantScopedDbContextAsync(HttpContext);
+        var cert = await VisibleCertificates(db).FirstOrDefaultAsync(c => c.Id == id);
         if (cert == null) return NotFound();
 
-        cert.Status = "Revoked";
+        CertificateRevocationService.MarkRevoked(cert, CertificateRevocationService.ParseReason(request?.Reason), DateTimeOffset.UtcNow);
         await db.SaveChangesAsync();
 
         _logger.LogInformation("Revoked client certificate {Id} (Thumbprint: {Thumbprint})", id, cert.Thumbprint);
@@ -467,90 +543,3 @@ public class CertificateManagementController : ControllerBase
     }
 }
 
-/// <summary>
-/// Request payload for generating an X.509 client certificate.
-/// </summary>
-public class GenerateCertRequest
-{
-    /// <summary>Certificate Subject Common Name (CN).</summary>
-    public string CommonName { get; set; } = string.Empty;
-
-    /// <summary>Optional identifier of the client PC associated with this certificate.</summary>
-    public Guid? ClientPcId { get; set; }
-
-    /// <summary>Certificate validity lifetime in years.</summary>
-    public int ValidityYears { get; set; } = 1;
-}
-
-/// <summary>
-/// Request payload for importing an enterprise X.509 Root CA certificate.
-/// </summary>
-public class ImportRootCertRequest
-{
-    /// <summary>Raw PEM or Base64 encoded CRT text of the certificate.</summary>
-    public string RawPem { get; set; } = string.Empty;
-
-    /// <summary>Profile name for certificate tracking.</summary>
-    public string? ProfileName { get; set; }
-
-    /// <summary>Optional human-readable description.</summary>
-    public string? Description { get; set; }
-
-    /// <summary>Trust store source: "ad" or "imported" (default).</summary>
-    public string? Source { get; set; }
-}
-
-/// <summary>Request to create a Heimdall CA (self-signed root or subordinate CSR).</summary>
-public class CreateCaRequest
-{
-    /// <summary>Optional X.500 subject, e.g. "CN=Heimdall Issuing CA, O=Factory".</summary>
-    public string? Subject { get; set; }
-}
-
-/// <summary>CA-signed certificate for the pending subordinate Heimdall CA, plus its chain.</summary>
-public class CompleteSubordinateRequest
-{
-    public string CertificatePem { get; set; } = string.Empty;
-    /// <summary>Issuing CA chain up to (and including) the root, PEM.</summary>
-    public string? ChainPem { get; set; }
-}
-
-/// <summary>CA certificate(s) to trust.</summary>
-public class ImportTrustedCaRequest
-{
-    public string Pem { get; set; } = string.Empty;
-    /// <summary>"ad" or "imported".</summary>
-    public string? Source { get; set; }
-    public string? Notes { get; set; }
-}
-
-/// <summary>Certificate to validate (leaf first; optional intermediates).</summary>
-public class ValidateCertificateRequest
-{
-    public string CertificatePem { get; set; } = string.Empty;
-    public string? ChainPem { get; set; }
-}
-
-/// <summary>
-/// Data transfer object for saving or updating an Active Directory OU certificate auto-enrollment rule.
-/// </summary>
-public class SaveOuRuleDto
-{
-    /// <summary>Optional rule identifier for updates; null for creation.</summary>
-    public Guid? Id { get; set; }
-
-    /// <summary>Distinguished name or pattern of the Active Directory Organizational Unit.</summary>
-    public string OuPath { get; set; } = string.Empty;
-
-    /// <summary>Certificate profile name applied to nodes in this OU.</summary>
-    public string ProfileName { get; set; } = string.Empty;
-
-    /// <summary>Certificate validity lifetime in years.</summary>
-    public int ValidityYears { get; set; } = 2;
-
-    /// <summary>Indicates whether certificates should be automatically issued during OU synchronization.</summary>
-    public bool AutoEnroll { get; set; } = true;
-
-    /// <summary>Cryptographic key algorithm to use (e.g., RSA-2048, ECDSA-P256).</summary>
-    public string? KeyAlgorithm { get; set; } = "RSA-2048";
-}

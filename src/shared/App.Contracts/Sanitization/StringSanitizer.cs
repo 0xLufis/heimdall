@@ -1,4 +1,4 @@
-namespace App.Shared.Sanitization;
+namespace App.Contracts.Sanitization;
 
 using System;
 using System.Text.RegularExpressions;

@@ -2,7 +2,7 @@ namespace App.Agent.Daemon.LocalApi;
 
 using System.Linq;
 using System.Threading.Tasks;
-using App.Shared.Errors;
+using App.Contracts.Errors;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;

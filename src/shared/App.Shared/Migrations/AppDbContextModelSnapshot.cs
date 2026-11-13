@@ -850,6 +850,15 @@ namespace App.Shared.Migrations
                         .HasColumnType("text")
                         .HasColumnName("raw_pem");
 
+                    b.Property<string>("RevocationReason")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("revocation_reason");
+
+                    b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("revoked_at");
+
                     b.Property<string>("SerialNumber")
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)")
@@ -1173,6 +1182,59 @@ namespace App.Shared.Migrations
                         .HasDatabaseName("ix_component_recipes_recipe_code");
 
                     b.ToTable("component_recipes", "backend");
+                });
+
+            modelBuilder.Entity("App.Shared.Entities.ComponentTelemetryBinding", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ComponentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("component_id");
+
+                    b.Property<string>("Label")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("label");
+
+                    b.Property<Guid>("MachineId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("machine_id");
+
+                    b.Property<string>("Metric")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("metric");
+
+                    b.Property<string>("OrganizationId")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("organization_id");
+
+                    b.Property<string>("Unit")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("unit");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_component_telemetry_bindings");
+
+                    b.HasIndex("MachineId")
+                        .HasDatabaseName("ix_component_telemetry_bindings_machine_id");
+
+                    b.HasIndex("ComponentId", "Metric")
+                        .IsUnique()
+                        .HasDatabaseName("ix_component_telemetry_bindings_component_id_metric");
+
+                    b.ToTable("component_telemetry_bindings", "backend");
                 });
 
             modelBuilder.Entity("App.Shared.Entities.DelegationMachineGroup", b =>
@@ -2578,6 +2640,11 @@ namespace App.Shared.Migrations
                         .HasColumnType("text")
                         .HasColumnName("telemetry_snapshot");
 
+                    b.Property<string>("TicketNumber")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("ticket_number");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(255)
@@ -2627,6 +2694,13 @@ namespace App.Shared.Migrations
 
                     b.HasIndex("TargetComponentId")
                         .HasDatabaseName("ix_maintenance_tickets_target_component_id");
+
+                    b.HasIndex("OrganizationId", "TicketNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ix_maintenance_tickets_organization_id_ticket_number")
+                        .HasFilter("ticket_number IS NOT NULL");
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("OrganizationId", "TicketNumber"), false);
 
                     b.ToTable("maintenance_tickets", "backend");
                 });
@@ -2863,6 +2937,11 @@ namespace App.Shared.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("expires_at");
 
+                    b.Property<string>("OrganizationId")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("organization_id");
+
                     b.Property<Guid>("SkillId")
                         .HasColumnType("uuid")
                         .HasColumnName("skill_id");
@@ -2881,6 +2960,9 @@ namespace App.Shared.Migrations
                     b.HasKey("Id")
                         .HasName("pk_personnel_skills");
 
+                    b.HasIndex("OrganizationId")
+                        .HasDatabaseName("ix_personnel_skills_organization_id");
+
                     b.HasIndex("SkillId")
                         .HasDatabaseName("ix_personnel_skills_skill_id");
 
@@ -2889,6 +2971,64 @@ namespace App.Shared.Migrations
                         .HasDatabaseName("ix_personnel_skills_user_id_skill_id");
 
                     b.ToTable("personnel_skills", "backend");
+                });
+
+            modelBuilder.Entity("App.Shared.Entities.PluginPackageRecord", b =>
+                {
+                    b.Property<string>("PluginId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("plugin_id");
+
+                    b.Property<string>("BundleJson")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("bundle_json");
+
+                    b.Property<string>("BundleSha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("bundle_sha256");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("IsDoubleSigned")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_double_signed");
+
+                    b.Property<string>("ManifestJson")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("manifest_json");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("RegisteredBy")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("registered_by");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("Version")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("version");
+
+                    b.HasKey("PluginId")
+                        .HasName("pk_plugin_packages");
+
+                    b.ToTable("plugin_packages", "backend");
                 });
 
             modelBuilder.Entity("App.Shared.Entities.QueuedAgentCommand", b =>
@@ -3280,6 +3420,11 @@ namespace App.Shared.Migrations
                         .HasColumnType("character varying(255)")
                         .HasColumnName("name");
 
+                    b.Property<string>("OrganizationId")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("organization_id");
+
                     b.Property<int?>("ValidityMonths")
                         .HasColumnType("integer")
                         .HasColumnName("validity_months");
@@ -3287,9 +3432,11 @@ namespace App.Shared.Migrations
                     b.HasKey("Id")
                         .HasName("pk_skill_definitions");
 
-                    b.HasIndex("Code")
+                    b.HasIndex("OrganizationId", "Code")
                         .IsUnique()
-                        .HasDatabaseName("ix_skill_definitions_code");
+                        .HasDatabaseName("ix_skill_definitions_organization_id_code");
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("OrganizationId", "Code"), false);
 
                     b.ToTable("skill_definitions", "backend");
                 });
@@ -3390,6 +3537,76 @@ namespace App.Shared.Migrations
                         .HasDatabaseName("ix_station_telemetry_minutes_bucket_start");
 
                     b.ToTable("station_telemetry_minutes", "backend");
+                });
+
+            modelBuilder.Entity("App.Shared.Entities.StoredFile", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("content");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("content_type");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedBy")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("file_name");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("OrganizationId")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("organization_id");
+
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_id");
+
+                    b.Property<string>("Sha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("sha256");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint")
+                        .HasColumnName("size_bytes");
+
+                    b.HasKey("Id")
+                        .HasName("pk_stored_files");
+
+                    b.HasIndex("OrganizationId")
+                        .HasDatabaseName("ix_stored_files_organization_id");
+
+                    b.HasIndex("Kind", "OwnerId")
+                        .HasDatabaseName("ix_stored_files_kind_owner_id");
+
+                    b.ToTable("stored_files", "backend");
                 });
 
             modelBuilder.Entity("App.Shared.Entities.Supplier", b =>
@@ -3637,6 +3854,134 @@ namespace App.Shared.Migrations
                         .HasDatabaseName("ix_ticket_comments_maintenance_ticket_id");
 
                     b.ToTable("ticket_comments", "backend");
+                });
+
+            modelBuilder.Entity("App.Shared.Entities.TicketErrorTemplate", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AffectedMachineTypes")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("affected_machine_types");
+
+                    b.Property<string>("AssignedMachineGroups")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("assigned_machine_groups");
+
+                    b.Property<string>("AssignedMachineIds")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("assigned_machine_ids");
+
+                    b.Property<string>("AssignedTechnologies")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("assigned_technologies");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("category");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("DefaultTags")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("default_tags");
+
+                    b.Property<string>("DetailedDescription")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("detailed_description");
+
+                    b.Property<string>("ErrorCode")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("error_code");
+
+                    b.Property<string>("ErrorGroup")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("error_group");
+
+                    b.Property<string>("ExternalEscalationTarget")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("external_escalation_target");
+
+                    b.Property<string>("OrganizationId")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("organization_id");
+
+                    b.Property<string>("SampleFbStateJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("sample_fb_state_json");
+
+                    b.Property<string>("SampleTelemetryKeys")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("sample_telemetry_keys");
+
+                    b.Property<string>("ShortDescription")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("short_description");
+
+                    b.Property<string>("TargetKanbanState")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("target_kanban_state");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_ticket_error_templates");
+
+                    b.HasIndex("OrganizationId", "ErrorCode")
+                        .IsUnique()
+                        .HasDatabaseName("ix_ticket_error_templates_organization_id_error_code");
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("OrganizationId", "ErrorCode"), false);
+
+                    b.ToTable("ticket_error_templates", "backend");
+                });
+
+            modelBuilder.Entity("App.Shared.Entities.TicketNumberCounter", b =>
+                {
+                    b.Property<string>("OrganizationKey")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("organization_key");
+
+                    b.Property<long>("LastNumber")
+                        .HasColumnType("bigint")
+                        .HasColumnName("last_number");
+
+                    b.HasKey("OrganizationKey")
+                        .HasName("pk_ticket_number_counters");
+
+                    b.ToTable("ticket_number_counters", "backend");
                 });
 
             modelBuilder.Entity("App.Shared.Entities.TrustedCaCertificate", b =>
@@ -4114,6 +4459,23 @@ namespace App.Shared.Migrations
                         .HasConstraintName("fk_component_recipes_component_recipes_extends_recipe_id");
 
                     b.Navigation("ExtendsRecipe");
+                });
+
+            modelBuilder.Entity("App.Shared.Entities.ComponentTelemetryBinding", b =>
+                {
+                    b.HasOne("App.Shared.Entities.MachineComponent", null)
+                        .WithMany()
+                        .HasForeignKey("ComponentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_component_telemetry_bindings_machine_components_component_id");
+
+                    b.HasOne("App.Shared.Entities.Machine", null)
+                        .WithMany()
+                        .HasForeignKey("MachineId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_component_telemetry_bindings_stations_machine_id");
                 });
 
             modelBuilder.Entity("App.Shared.Entities.DelegationMachineGroup", b =>

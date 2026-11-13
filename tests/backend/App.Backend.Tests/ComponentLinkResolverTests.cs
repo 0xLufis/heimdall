@@ -1,5 +1,6 @@
 using System.Text.Json;
 using App.Backend.Api.Controllers.V1;
+using App.Backend.Api.Dtos;
 using App.Contracts.Inventory;
 using App.Contracts.Machine;
 using App.Shared.Entities;

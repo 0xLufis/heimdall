@@ -5,7 +5,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using App.Agent.Daemon.Extensions;
-using App.Shared.Extensions;
+using App.Contracts.Extensions;
 using App.Shared.Protos;
 
 /// <summary>

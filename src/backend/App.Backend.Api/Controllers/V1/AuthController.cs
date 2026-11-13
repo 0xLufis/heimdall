@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using App.Backend.Api.Dtos;
 using App.Contracts.Configuration;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -86,8 +87,8 @@ public class AuthController : ControllerBase
     {
         if (!_featureFlags.EnableDevFeatures)
         {
-            return StatusCode(StatusCodes.Status403Forbidden, new App.Shared.Errors.ApiError(
-                App.Shared.Errors.ErrorCode.AccessDenied,
+            return StatusCode(StatusCodes.Status403Forbidden, new App.Contracts.Errors.ApiError(
+                App.Contracts.Errors.ErrorCode.AccessDenied,
                 "Dev login bypass is disabled in production mode. Set HEIMDALL_ENABLE_DEV=true to enable."));
         }
 
@@ -113,8 +114,8 @@ public class AuthController : ControllerBase
     {
         if (!_featureFlags.EnableDevFeatures)
         {
-            return StatusCode(StatusCodes.Status403Forbidden, new App.Shared.Errors.ApiError(
-                App.Shared.Errors.ErrorCode.AccessDenied,
+            return StatusCode(StatusCodes.Status403Forbidden, new App.Contracts.Errors.ApiError(
+                App.Contracts.Errors.ErrorCode.AccessDenied,
                 "Dev role impersonation is disabled in production mode. Set HEIMDALL_ENABLE_DEV=true to enable."));
         }
 
@@ -128,8 +129,3 @@ public class AuthController : ControllerBase
     }
 }
 
-public class DevLoginRequest
-{
-    public string? Username { get; set; }
-    public string? Role { get; set; }
-}

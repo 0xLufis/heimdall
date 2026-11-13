@@ -3,6 +3,7 @@ using App.Contracts.Machine;
 using App.Shared.Data;
 using App.Shared.Entities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -67,6 +68,16 @@ public class AssetRepository : IAssetRepository
             var fullTableName = string.IsNullOrEmpty(schema) ? $"\"{tableName}\"" : $"\"{schema}\".\"{tableName}\"";
 
             var sql = $"SELECT DISTINCT jsonb_object_keys(metadata) FROM {fullTableName} WHERE metadata IS NOT NULL AND jsonb_typeof(metadata) = 'object'";
+            // Raw SQL bypasses the EF organization filter: repeat it (same rule as AppDbContext's
+            // query filter: unscoped callers see everything, tenants their rows plus shared ones).
+            var organizationId = _context.CurrentOrganizationId;
+            if (organizationId != null)
+            {
+                var table = StoreObjectIdentifier.Table(tableName, entityType?.GetSchema());
+                var organizationColumn = entityType?.FindProperty(nameof(BaseInventoryItem.OrganizationId))?.GetColumnName(table) ?? "organization_id";
+                sql += $" AND (\"{organizationColumn}\" IS NULL OR \"{organizationColumn}\" = {{0}})";
+                return await _context.Database.SqlQueryRaw<string>(sql, organizationId).ToListAsync();
+            }
             return await _context.Database
                 .SqlQueryRaw<string>(sql)
                 .ToListAsync();

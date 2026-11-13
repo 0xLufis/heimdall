@@ -22,6 +22,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Xunit;
 using App.Backend.Api.Controllers.V1;
+using App.Backend.Api.Dtos;
 using App.Backend.Api.Security;
 using App.Backend.Api.Services;
 using App.Contracts.Configuration;
@@ -37,7 +38,7 @@ namespace App.Backend.Tests;
 /// </summary>
 public class IdentityAuthorizationTests
 {
-    private const string ValidAutomationKey = "hmd_auto_0123456789abcdef0123456789abcdef";
+    private const string LegacyAutomationKey = "hmd_0123456789abcdef0123456789abcdef";
 
     private sealed class TestDbContextFactory : IDbContextFactory<AppDbContext>
     {
@@ -74,11 +75,6 @@ public class IdentityAuthorizationTests
         new MemoryCache(new MemoryCacheOptions()),
         NullLogger<CacheService>.Instance);
 
-    private static IConfiguration Config(params (string Key, string Value)[] values) =>
-        new ConfigurationBuilder()
-            .AddInMemoryCollection(values.ToDictionary(v => v.Key, v => (string?)v.Value))
-            .Build();
-
     private static HttpContext Request(Action<HttpRequest>? configure = null)
     {
         var ctx = new DefaultHttpContext();
@@ -94,12 +90,11 @@ public class IdentityAuthorizationTests
         IDbContextFactory<AppDbContext> factory,
         string environment,
         ICacheService? cache = null,
-        IConfiguration? configuration = null,
         BackendFeatureFlags? featureFlags = null)
     {
         var handler = new BetterAuthHandler(
             new StaticOptionsMonitor(), NullLoggerFactory.Instance, UrlEncoder.Default,
-            factory, new FakeEnvironment(environment), cache, configuration, featureFlags);
+            factory, new FakeEnvironment(environment), cache, featureFlags);
         await handler.InitializeAsync(new AuthenticationScheme("BetterAuth", null, typeof(BetterAuthHandler)), ctx);
         return await handler.AuthenticateAsync();
     }
@@ -133,7 +128,8 @@ public class IdentityAuthorizationTests
         result.Principal!.FindAll(ClaimTypes.Role).Select(c => c.Value).ToArray();
 
     // ------------------------------------------------------------------------------------------
-    // 1. Automation API key: used to be "any header value starting with hmd_ is a system admin".
+    // 1. API keys: "any hmd_ value is a system admin" became "configured HEIMDALL_AUTOMATION_API_KEYS
+    //    are a system admin", which is now removed too. Only scoped database keys exist.
     // ------------------------------------------------------------------------------------------
 
     [Theory]
@@ -141,55 +137,60 @@ public class IdentityAuthorizationTests
     [InlineData("Staging", "X-Api-Key")]
     [InlineData("Production", "X-Extension-Key")]
     [InlineData("Development", "X-Api-Key")]
-    public async Task ArbitraryAutomationKey_IsRejected_WhenNoKeyIsConfigured(string environment, string header)
+    [InlineData("Test", "X-Api-Key")]
+    public async Task NonDatabaseApiKey_IsRejected_InEveryEnvironment(string environment, string header)
     {
         var ctx = Request(r => r.Headers[header] = "hmd_anything");
 
-        var result = await AuthenticateAsync(ctx, NewDatabase(), environment, configuration: Config());
+        var result = await AuthenticateAsync(ctx, NewDatabase(), environment);
 
         Assert.False(result.Succeeded);
         Assert.NotNull(result.Failure);
     }
 
     [Fact]
-    public async Task WrongAutomationKey_IsRejected_EvenWithAValidSessionAndConfiguredKeys()
+    public async Task FormerlyConfiguredLegacyKey_NoLongerAuthenticates_EvenWhenTheVariableIsStillSet()
+    {
+        // The variable is ignored: the handler no longer reads configuration at all.
+        Environment.SetEnvironmentVariable(BetterAuthHandler.LegacyAutomationApiKeysConfigKey, LegacyAutomationKey);
+        try
+        {
+            var ctx = Request(r => r.Headers["X-Api-Key"] = LegacyAutomationKey);
+            var result = await AuthenticateAsync(ctx, NewDatabase(), "Production");
+
+            Assert.False(result.Succeeded);
+            Assert.DoesNotContain(HeimdallRoles.SystemAdmin, result.Principal?.FindAll(ClaimTypes.Role).Select(c => c.Value) ?? []);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(BetterAuthHandler.LegacyAutomationApiKeysConfigKey, null);
+        }
+    }
+
+    [Fact]
+    public async Task WrongApiKey_IsRejected_EvenWithAValidSession()
     {
         var factory = NewDatabase();
         await SeedSessionAsync(factory, "tok-admin", "u-admin", HeimdallRoles.SystemAdmin);
         var ctx = WithSessionCookie("tok-admin");
-        ctx.Request.Headers["X-Api-Key"] = ValidAutomationKey + "x";
+        ctx.Request.Headers["X-Api-Key"] = LegacyAutomationKey + "x";
 
-        var result = await AuthenticateAsync(ctx, factory, "Production",
-            configuration: Config((BetterAuthHandler.AutomationApiKeysConfigKey, ValidAutomationKey)));
+        var result = await AuthenticateAsync(ctx, factory, "Production");
 
         Assert.False(result.Succeeded);
-    }
-
-    [Fact]
-    public async Task ConfiguredAutomationKey_AuthenticatesTheAutomationBot()
-    {
-        var ctx = Request(r => r.Headers["X-Api-Key"] = ValidAutomationKey);
-
-        var result = await AuthenticateAsync(ctx, NewDatabase(), "Production",
-            configuration: Config((BetterAuthHandler.AutomationApiKeysConfigKey, $"hmd_too_short, {ValidAutomationKey}")));
-
-        Assert.True(result.Succeeded);
-        Assert.Equal(BetterAuthHandler.AutomationBotUserId, result.Principal!.FindFirstValue(ClaimTypes.NameIdentifier));
-        Assert.Contains(HeimdallRoles.SystemAdmin, Roles(result));
     }
 
     [Theory]
-    [InlineData("hmd_too_short")]                         // below the minimum length
-    [InlineData("auto_0123456789abcdef0123456789abcdef")]  // configured without the hmd_ prefix
-    public async Task WeakConfiguredAutomationKeys_AreIgnored(string configuredKey)
+    [InlineData("Production")]
+    [InlineData("Development")]
+    public async Task DatabaseAutomationKey_IsLeftToItsOwnScheme(string environment)
     {
-        var presented = configuredKey.StartsWith("hmd_") ? configuredKey : "hmd_" + configuredKey;
-        var ctx = Request(r => r.Headers["X-Api-Key"] = presented);
+        // Neither a principal (no role) nor the Development administrator fallback.
+        var ctx = Request(r => r.Headers["X-Api-Key"] = AutomationApiKeyDefaults.KeyPrefix + "0123456789abcdef");
 
-        var result = await AuthenticateAsync(ctx, NewDatabase(), "Production",
-            configuration: Config((BetterAuthHandler.AutomationApiKeysConfigKey, configuredKey)));
+        var result = await AuthenticateAsync(ctx, NewDatabase(), environment);
 
-        Assert.False(result.Succeeded);
+        Assert.True(result.None);
     }
 
     // ------------------------------------------------------------------------------------------

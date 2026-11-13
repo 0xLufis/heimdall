@@ -607,6 +607,7 @@ public class PredictiveMaintenanceService : IPredictiveMaintenanceService
             return result;
         }
 
+        if (_telemetryHistory == null) return result;
         var historyId = machine.Id.ToString();
         foreach (var candidate in TrendMetrics)
         {

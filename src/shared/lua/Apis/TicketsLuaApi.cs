@@ -199,6 +199,7 @@ public class TicketsLuaApi
     {
         var tbl = new Table(script);
         tbl["id"] = t.Id.ToString();
+        tbl["ticket_number"] = t.TicketNumber ?? string.Empty;
         tbl["title"] = t.Title;
         tbl["description"] = t.Description ?? string.Empty;
         tbl["status"] = t.Status;

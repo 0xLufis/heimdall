@@ -94,7 +94,7 @@ builder.Services.AddSingleton<App.Agent.Daemon.Extensions.IExtensionRegistry, Ap
 builder.Services.AddSingleton<App.Agent.Daemon.Infrastructure.Plugins.IPluginSandboxService, App.Agent.Daemon.Infrastructure.Plugins.PluginSandboxService>();
 builder.Services.AddSingleton<App.Agent.Daemon.Infrastructure.Plugins.IPluginManager, App.Agent.Daemon.Infrastructure.Plugins.PluginManager>();
 
-builder.Services.AddSingleton<App.Shared.Drivers.IDriverDiscoveryService, App.Agent.Daemon.Infrastructure.Drivers.DriverDiscoveryService>();
+builder.Services.AddSingleton<App.Contracts.Drivers.IDriverDiscoveryService, App.Agent.Daemon.Infrastructure.Drivers.DriverDiscoveryService>();
 builder.Services.AddSingleton<App.Agent.Daemon.Interfaces.IFileSystemScanner, App.Agent.Daemon.Infrastructure.FileSystem.FileSystemScanner>();
 builder.Services.AddSingleton<App.Agent.Daemon.CommandHandling.ICommandReplayGuard>(sp =>
     new App.Agent.Daemon.CommandHandling.CommandReplayGuard(agentPaths.CommandNonceFile,

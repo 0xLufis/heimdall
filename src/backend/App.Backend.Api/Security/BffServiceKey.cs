@@ -2,7 +2,7 @@ namespace App.Backend.Api.Security;
 
 using System.Security.Cryptography;
 using System.Text;
-using App.Shared.Errors;
+using App.Contracts.Errors;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 

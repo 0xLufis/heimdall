@@ -1,14 +1,15 @@
 namespace App.Backend.Api.Controllers.V1;
 
 using System;
+using App.Backend.Api.Dtos;
 using System.Threading.Tasks;
 using App.Backend.Api.Security;
 using App.Contracts.Security;
 using App.Infrastructure.Security;
 using App.Shared.Data;
 using App.Shared.Entities;
-using App.Shared.Errors;
-using App.Shared.Sanitization;
+using App.Contracts.Errors;
+using App.Contracts.Sanitization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -123,8 +124,3 @@ public class AgentCommandController : ControllerBase
     }
 }
 
-/// <summary>Configuration to push to an agent; the backend signs it (a client-supplied signature is not accepted).</summary>
-public class AgentConfigUpdateDto
-{
-    public object Config { get; set; } = null!;
-}

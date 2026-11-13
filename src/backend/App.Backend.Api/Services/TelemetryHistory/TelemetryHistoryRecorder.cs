@@ -15,13 +15,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
-/// <summary>Minute buckets not yet written to the database (read by the trend queries).</summary>
-public interface IPendingTelemetryHistory
-{
-    /// <summary>Unflushed buckets of one station (optionally one metric), copies.</summary>
-    IReadOnlyList<StationTelemetryMinute> Pending(Guid machineId, string? metric = null);
-}
-
 /// <summary>
 /// Persists station telemetry history as per-station, per-metric, per-minute aggregates
 /// (<see cref="StationTelemetryMinute"/>: count, sum, min, max, last). Samples are aggregated in

@@ -93,3 +93,33 @@ These guidelines represent the engineering standard of truth for the Heimdall pr
 - **Semantic versioning:** Use Semantic Versioning (`MAJOR.MINOR.PATCH`).
 - **Branch naming:** Use [Conventional Branch](https://conventionalbranch.org/) naming conventions (`feat/`, `fix/`, etc.).
 - **Git features:** Always use Git features effectively (atomic commits, tags, rebases, and clean history).
+
+---
+
+## 7. Backend Naming and Layout (C#)
+
+- **Namespaces follow folders:** `<Project root namespace>.<Folder>.<Subfolder>` (`App.Backend.Api.Services.Pki`,
+  `App.Contracts.Errors`, `App.Shared.Entities`). A file whose namespace differs from its folder moves, or its
+  namespace changes; no exceptions for "shared" types.
+- **Projects:** `App.Contracts` holds what crosses process boundaries (DTOs, enums, protobuf, error codes, signing
+  helpers shared with the agent); `App.Shared` holds the EF model (`Entities/`, `Data/AppDbContext`, `Migrations/`);
+  `App.Infrastructure` holds repositories and domain services reused outside the API; `App.Backend.Api` holds
+  controllers, hubs, API-only services, `Security/` and `Dtos/`.
+- **Controllers** (`Controllers/V1/<Name>Controller.cs`) contain only the controller class. Request and response
+  types live in `Dtos/` (`<Area>Dtos.cs` or `<Controller>RequestDtos.cs`); renaming or moving them must keep the
+  type name, members and JSON shape, because the BFF depends on them.
+- **Services and repositories:** an application service is `I<Name>Service` / `<Name>Service`, data access is
+  `I<Name>Repository` / `<Name>Repository`; components with one narrow role keep a role noun (`AlertDispatcher`,
+  `TelemetryHistoryRecorder`, `CommandSigner`, `TicketNumberAllocator`). Each interface lives in its own
+  `I<Name>.cs` next to its implementation.
+- **Feature folders** under `Services/` group a feature's service, interface, options and helpers (`Alerts/`,
+  `Files/`, `Pki/`, `Plugins/`, `Telemetry/`, `TelemetryHistory/`, `Mqtt/`).
+- **Tenant scoping:** request code uses the request-scoped `AppDbContext`; a context from `IDbContextFactory` in
+  request code is created with `CreateTenantScopedDbContextAsync(HttpContext)`; raw SQL repeats the organization
+  predicate. New tenant-owned tables get an `organization_id` column and an EF query filter.
+- **Anonymous endpoints** are the exception: the authorization fallback policy requires an authenticated caller,
+  and every `[AllowAnonymous]` action must be added to `AnonymousEndpointAuditTests` with the credential that
+  replaces the session (agent key, BFF service key, HMAC, public data).
+- **Warnings:** the backend, agent and test projects build without warnings (nullable reference types enabled);
+  fix a new warning instead of suppressing it, and justify any `#pragma` in a comment.
+- **Dead code** is removed once nothing references it (check DI registration, reflection, tests, the BFF and docs).

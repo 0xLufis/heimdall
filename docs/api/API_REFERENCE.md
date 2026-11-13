@@ -163,6 +163,10 @@ Retrieves historical diagnostic snapshots for an IPC node, ordered newest first.
 
 #### `GET /api/v1/tickets`
 Returns incident tickets, optionally filtered by status.
+* Every ticket carries `ticketNumber` (`TKT-000042`): assigned when the ticket is first saved from a per-organization
+  sequence (`ticket_number_counters`; tickets without an organization share one), unique per organization, never
+  reused or changed. Clients display it instead of deriving a number from the id. `organizationId` is part of the
+  list and detail payloads (null for global tickets).
 * **Query Parameters**:
   * `status` (`string`, optional): `Open`, `InProgress`, `Pending`, `Resolved`, `Closed`.
 
@@ -180,6 +184,16 @@ Creates a new maintenance incident. Triggers real-time SignalR broadcasts.
 ```
 * **Response `201 Created`**: Returns the complete `MaintenanceTicketDto`.
 * `slaDueAt` is set by the backend (creation time plus the priority's target from the `TicketSlaPolicy` system setting, default Critical 12 h, High 24 h, Medium 72 h, Low 168 h; a client value is ignored) and recomputed when `PUT` changes the priority. Machine-raised tickets get one as well.
+
+#### Kiosk terminals (`/api/v1/terminal/*`, `/api/v1/pki/workstation-identity`)
+No user session; only the BFF (`X-Heimdall-Service-Key`). The workstation is a client certificate or a client PC the BFF
+authenticated itself (kiosk token).
+* `POST /api/v1/pki/workstation-identity` `{ certificatePem }` or `{ clientPcId }` -> `{ valid, status, reason, clientPcId, hostname, mappedBy, stationKeys[] }` (`mappedBy: "clientPcId"` for the second form; `valid: false, status: "Unknown"` for an unknown id).
+* `POST /api/v1/terminal/tickets` `{ certificatePem | clientPcId, stationId, errorCode?, category?, title?, description?, priority?, isLineStop?, operatorName? }`: raises a ticket for a bound station.
+* `GET /api/v1/terminal/stations/{idOrCustomIdentifier}?clientPcId=` (or the PEM, URL-encoded, in `X-Heimdall-Workstation-Certificate`) -> `{ id, name, customIdentifier, status, operationalState, workstationId, workstationHostname, recentTickets: [{ id, ticketNumber, title, status, priority, isLineStop, alarmCode, assignedTo, createdAt }] }` (newest 20). `403` for a station not bound to the workstation, `401` for an unknown workstation.
+
+#### `POST /api/v1/tickets/machine-raised`
+A machine (edge agent, PLC gateway, fleet simulator) raises a ticket for a fault condition; the assignee comes from the delegation rules. No user session: requires `X-Heimdall-Agent-Key` (`HEIMDALL_AGENT_KEY`) or `X-Heimdall-Service-Key` (`HEIMDALL_BFF_SERVICE_KEY`); the header that is sent decides which secret is checked. `401` for a wrong or missing key, `503` outside Development / Test when neither secret is configured. Development / Test without configured keys accept the call.
 
 #### `PATCH /api/v1/tickets/{id}/status` and `PUT /api/v1/tickets/{id}`
 `PATCH .../status` changes the status; the body is the new status as a JSON string (e.g. `"InProgress"`). `PUT` replaces the editable fields of the ticket (body: the full ticket, whose `id` must match the route), e.g. priority or technician assignment:
@@ -293,6 +307,16 @@ Aggregates weekly line stoppage downtime, departmental stoppage minutes, and top
   "content": "Lubrication replenished. Thermographic camera shows temperature drop to 54C."
 }
 ```
+
+#### `/api/v1/tickets/{id}/attachments`
+Files attached to a ticket, stored in `stored_files` (content in PostgreSQL, SHA-256 checked when served). Visible to
+whoever may read the ticket; writes need `MaintenanceOperations`.
+* `GET` -> `StoredFileDto[]` `{ id, fileName, contentType, sizeBytes, sha256, createdBy, createdAt, url }`, newest first.
+* `POST` (multipart/form-data, field `file`) -> `201` `StoredFileDto`. Allowed: `.png .jpg .jpeg .webp .gif .pdf .txt
+  .log .csv .json`, checked by extension and content signature (`400` otherwise), at most 10 MB (`413`) and 20 files per
+  ticket (`409`). The file name is reduced to its last path segment.
+* `GET {attachmentId}`: the content, `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`.
+* `DELETE {attachmentId}` -> `204`. Deleting the ticket deletes its attachments.
 
 #### `GET /api/v1/tickets/{id}/service-logs`
 Machine service journal entries linked to the ticket (`machine_service_logs.linked_ticket_id`), newest first: `[{ id, machineId, timestamp, author, entryType, summary, details, linkedTicketId }]`. The whole journal of a machine: `GET /api/v1/Machine/{id}/service-logs?limit=100&before=` (id or custom identifier; `limit` 1-500; `before` pages backwards; `404` outside the caller's organization).
@@ -466,6 +490,25 @@ Retrieves production lines with nested stations, controller associations, and he
 ```
 
 ---
+
+#### `/api/v1/machine/{id}/model` (station 3D model)
+* `PUT` (multipart/form-data, field `file`; `EndpointConfigManagement`): stores or replaces the station's model (`.glb`
+  binary glTF, `.gltf`, `.stl`; signature-checked, at most 50 MB) in `stored_files` and sets the station's
+  `metadata.model3dUrl` to `/api/v1/machine/{id}/model`, which the station tree returns as `model3dUrl` (the inventory
+  cache is invalidated). Answers `StoredFileDto`.
+* `GET`: the model (`model/gltf-binary`, `model/gltf+json` or `model/stl`, `ETag` = SHA-256); `GET info`: its `StoredFileDto`.
+* `DELETE` (`EndpointConfigManagement`): removes the file and `metadata.model3dUrl`.
+* `PUT /api/v1/machine/{id}/model-3d` `{ model3dUrl: string | null }` (`EndpointConfigManagement`): points the station at a model by URL without uploading; only same-origin paths (`/...`; no scheme, host, `//`, backslash, whitespace or control characters, at most 2048 characters, `400` otherwise); null clears it. Answers `{ model3dUrl }`.
+
+#### `/api/v1/machine/{id}/component-telemetry` (per-component live values)
+Station telemetry is station-level; bindings map station metrics (PLC-block metrics such as `temperature_c`, or routed
+data points `dp.<symbol path>`) to components of the station's tree, whose CAD reference names the 3D node.
+* `PUT bindings` (`EndpointConfigManagement`) `{ bindings: [{ componentId, metric, label?, unit? }] }` replaces every
+  binding of the station (components must belong to it, metric `[A-Za-z0-9._~-]{1,64}`, at most 500); answers the stored
+  list, as does `GET bindings`.
+* `GET` -> `{ stationId, components: [{ componentId, componentName, functionalSlotIdentifier, cadHandle, deviceTag,
+  values: [{ metric, label, unit, value, timestamp, source }] }] }`; `source` is `live` (the in-process telemetry
+  buffer of this backend instance), `history` (the latest persisted minute) or null.
 
 #### `/api/v1/MachineGroup`
 Machine groups (business units, projects, lines, sub-lines, technology fleets, customer and manual groups). Reads are global; writes (`EndpointConfigManagement`) are scoped by the group's organization: platform administrators any group, an organization's groups its members, platform-managed groups (no organization) platform and engineering administrators.
@@ -693,8 +736,8 @@ Receives automated Git commit notifications when PLC control logic or TwinCAT pr
 
 ### 1.11 Search, PKI, Plugins and Logging
 
-* `GET /api/v1/search?q=&kinds=&limit=`: global search (PostgreSQL `ILIKE` with `pg_trgm`) over `stations`, `controllers`, `tickets`, `users`, `inventory`. `q` needs at least 2 characters, `limit` is per kind (1-50, default 6). The user directory is visible to every signed-in user. `filters` (inventory kind): `manufacturer:Siemens|Festo,status:InStorage,itemType:HardwareComponent,condition:New` (manufacturer name or id; item types `HardwareComponent`, `PcHardware`, `SoftwareAsset`, `SoftwareComponent`; `|` = OR within a key, `,` = AND across keys; `400` for an unknown key); with filters the inventory kind also answers without `q` (filtered items by name).
-* `/api/v1/certificatemanagement/*`: PKI. Trust store (`GET trust-store`, `POST trust-store/import`, `trust-store/{id}/disable|enable`, `GET trust-bundle`), Heimdall CA (`root-ca/import`, `root-ca/self-signed`, `root-ca/subordinate/csr` and `/complete`), issuance (`POST issue`, `POST generate`), `POST validate`, revocation, OU rules and `sync-ou-certificates`.
+* `GET /api/v1/search?q=&kinds=&limit=`: global search (PostgreSQL `ILIKE` with `pg_trgm`) over `stations`, `controllers`, `tickets`, `users`, `inventory`. `q` needs at least 2 characters, `limit` is per kind (1-50, default 6). The user directory is visible to every signed-in user. `filters` (inventory kind): `manufacturer:Siemens|Festo,status:InStorage,itemType:HardwareComponent,condition:New` (manufacturer name or id; item types `HardwareComponent`, `PcHardware`, `SoftwareAsset`, `SoftwareComponent`; `|` = OR within a key, `,` = AND across keys; `400` for an unknown key); with filters the inventory kind also answers without `q` (filtered items by name). Tickets match on the stored `ticketNumber`, title, assignee, tags, alarm code, description and station name; station names are resolved to station ids first (up to 500 per token, otherwise matched through the join), so with the optional migration `20261113030000_TicketSearchTrigramIndexes` (GIN trigram indexes on those ticket columns) a token is a BitmapOr of index scans: 0.9 ms instead of 255 ms measured at 100,000 tickets (29 MB of indexes).
+* `/api/v1/certificatemanagement/*`: PKI. Trust store (`GET trust-store`, `POST trust-store/import`, `trust-store/{id}/disable|enable`, `GET trust-bundle`), Heimdall CA (`root-ca/import`, `root-ca/self-signed`, `root-ca/subordinate/csr` and `/complete`), issuance (`POST issue`, `POST generate`), `POST validate`, `POST {id}/revoke` `{ reason? }`, OU rules and `sync-ou-certificates`. Anonymous: `GET crl?ca=&format=pem` (`application/pkix-crl`, or PEM), `POST ocsp` (`application/ocsp-request` -> `application/ocsp-response`) and `GET ocsp/{base64-request}`. Tenant IT administrators list, revoke and issue only for client PCs of their organization (certificates without a client PC stay visible).
 * `POST /api/v1/pki/workstation-identity` (BFF only: `X-Heimdall-Service-Key` = `HEIMDALL_BFF_SERVICE_KEY`; 401 wrong key, 503 unset outside Development / Test): validates a computer certificate (PEM) and returns the mapped client PC and its bound stations (used by the kiosk terminal).
 * `POST /api/v1/terminal/tickets` (BFF only, same key): kiosk ticket `{ certificatePem? | clientPcId?, stationId, title?, description?, category?, errorCode?, priority?, isLineStop?, operatorName? }` for a station bound to the workstation; `201` with the ticket, `401` invalid certificate / unknown workstation, `403` station not bound.
 * `POST /api/v1/plugin/signed`: installs a plugin package carrying the calling user's signature; the backend verifies the signature, certificate chain and certificate-to-user mapping, then countersigns it. `403` when any check fails.
@@ -717,6 +760,35 @@ Rules (`alert_rules`) belong to the caller's active organization; platform admin
 * `GET/POST /api/v1/alert-rules`, `GET/PUT/DELETE /api/v1/alert-rules/{id}`: `{ name, description, isEnabled, conditionType, machineId?, metric, comparison, threshold, staleAfterSeconds, openTicketThreshold, ticketPriority, severity, cooldownSeconds (10-604800, default 300), organizationId }`. `conditionType`: `MetricThreshold` (needs `metric` = an ingestion metric key such as `oee_pct`, `temperature_c`, `vibration_mms`, plus `comparison` `GreaterThan|GreaterOrEqual|LessThan|LessOrEqual|Equal|NotEqual` and `threshold`; evaluated on every ingested station sample), `TelemetryStale` (`staleAfterSeconds`; stations that reported before and went silent) and `OpenTickets` (`openTicketThreshold`, optional `ticketPriority`); the last two run in the 30 s alert sweep. `severity`: `Info|Warning|Critical`.
 * `GET /api/v1/alerts?machineId=&since=&unacknowledged=&limit=` (newest first, at most 500) and `POST /api/v1/alerts/{id}/acknowledge` (`MaintenanceOperations`).
 * A firing rule stores an `alert_events` row and sends SignalR `AlertRaised` (`AlertRaisedBroadcastDto`) to the station's organization group and platform administrators. One alert per rule and station per cooldown (in-memory check, plus the newest stored alert after a restart or from another instance). Rule changes apply on this instance at once and on others within 30 s (`AlertRuleCache`).
+
+### 1.15 Skills Catalogue and Ticket Error Templates
+
+Both are organization-scoped tables: a tenant reads its own entries plus shared ones (`organizationId: null`) and
+writes only its own; shared entries are written by platform administrators, who may also pass `organizationId` on
+create. A caller without an active organization gets `403` on writes.
+
+* `/api/v1/skills` (writes: `SkillsManagement`). `GET catalog` -> `SkillDefinitionDto[]` `{ id, code, name, description,
+  category, issuer, validityMonths, createdAt, organizationId }` (`category` by name: `Certification`,
+  `TechnologyKnowHow`, `MachineAuthorization`, `SafetyClearance`); `POST catalog` (code upper-cased, unique per
+  organization, `409` otherwise), `PUT catalog/{id}` (name, description, category, issuer, validity), `DELETE
+  catalog/{id}` (with its certifications). `GET user?userId=` and `GET user/{userId}` -> `PersonnelSkillDto[]` `{ id,
+  userId, userName, skillId, skillCode, skillName, category, certifiedAt, expiresAt, certificateNumber, verifiedBy,
+  isExpired, organizationId }`; `POST user` `{ userId, skillId, certificateNumber?, verifiedBy?, expiresAt? }` certifies or
+  renews; `DELETE user/{id}`; `GET qualified?skillCodes=A,B` -> user ids holding all of them.
+* `/api/v1/ticket-templates` (writes: `FunctionalSettingsManagement`). `GET ?category=&machineType=&search=` (alias `q`)
+  -> `{ templates, total, categories, errorGroups }`; `GET {id}`; `POST`, `PUT {id}`, `DELETE {id}`; `POST
+  import?organizationId=` takes up to 1000 templates and upserts them by error code -> `{ created, updated, rejected[] }`.
+  `TicketErrorTemplateDto`: `{ id (GUID), category (Prevention|Error|Improvement|ETC), errorGroup, errorCode (unique per
+  organization, upper-cased), shortDescription, detailedDescription, targetKanbanState, externalEscalationTarget,
+  defaultTags[], sampleFbState { blockName, state, subState, errorCode }, sampleTelemetryKeys[], affectedMachineTypes[],
+  assignedTechnologies[], assignedMachineGroups[], assignedMachineIds[], organizationId, updatedAt }`.
+
+### 1.14 Lua Automation (`/api/v1/lua`)
+
+* `POST /api/v1/lua/execute` (`EngineeringAdministration`) `{ code, context?, dryRun = true }`: the editor / KPI test run. A **dry run** by default: reads (`machines.get`, `tickets.list`, `telemetry.get_history` ...) see live data, writes (`tickets.create|update_status|escalate`, `machines.update_status|set_property`, `groupings.add_member|remove_member`, `telemetry.emit`) are recorded and not applied. A write answers what the real one would when its target exists, and a ticket created in the run can be read back by id; other reads do not see recorded writes. The script sees the global `context_dry_run = true`. `dryRun: false` executes the writes for real.
+* `POST /api/v1/lua/scripts/{id}/run?dryRun=` (`RemoteExecution`): runs a stored script, for real unless `dryRun=true` (a dry run leaves `lastExecutedAt` / `lastExecutionSuccess` unchanged).
+* Result (`LuaExecutionResult`): `{ success, returnValue, output, error, duration, logs, dryRun, recordedWrites: [{ operation, target, arguments, wouldSucceed }], droppedWrites }`; at most 500 writes are recorded per run, `droppedWrites` counts the rest.
+* UI-extension scripts are executed dry when the extension registry is (re)built; invoking an extension action runs for real.
 
 ---
 
@@ -933,6 +1005,11 @@ Triggers an immediate MQTT publish of buffered telemetry, registered components,
 * **Response `200 OK`**: `{"success": true, "flushedRecords": 42}`
 
 ### 6.2 Plugin Management Endpoints (`/api/v1/plugins`)
+
+Registered packages are persisted in `plugin_packages` (one row per plugin id, re-registering replaces it): the full
+bundle sent with `INSTALL_PLUGIN` (manifest, files, user signature, server countersignature) as JSON plus its SHA-256.
+They survive backend restarts and are shared by every backend instance; a row whose JSON no longer matches the hash is
+refused (not listed for push, logged as an error).
 
 #### `POST /api/v1/plugins/install`
 Installs and signs a plugin package bundle for edge distribution. Validates and signs manifest files using the master RSA-2048 signing authority.

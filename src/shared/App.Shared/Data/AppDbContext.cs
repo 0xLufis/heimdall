@@ -128,6 +128,21 @@ public class AppDbContext : DbContext
     /// <param name="options">The options to be used by this context.</param>
     public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
 
+    /// <inheritdoc />
+    /// <remarks>Assigns ticket numbers to new tickets first (<see cref="TicketNumberAllocator"/>).</remarks>
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        await TicketNumberAllocator.AssignAsync(this, cancellationToken);
+        return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        TicketNumberAllocator.AssignAsync(this, CancellationToken.None).GetAwaiter().GetResult();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
     // Domain Sets
     public DbSet<BaseInventoryItem> InventoryItems { get; set; }
     public DbSet<InventoryUsageRecord> InventoryUsageRecords { get; set; }
@@ -188,6 +203,11 @@ public class AppDbContext : DbContext
     public DbSet<AutomationApiKey> AutomationApiKeys { get; set; }
     public DbSet<SystemSetting> SystemSettings { get; set; }
     public DbSet<ClientCertificateRecord> ClientCertificates { get; set; }
+    public DbSet<PluginPackageRecord> PluginPackages { get; set; }
+    public DbSet<TicketNumberCounter> TicketNumberCounters { get; set; }
+    public DbSet<StoredFile> StoredFiles { get; set; }
+    public DbSet<TicketErrorTemplate> TicketErrorTemplates { get; set; }
+    public DbSet<ComponentTelemetryBinding> ComponentTelemetryBindings { get; set; }
     public DbSet<OuCertificateRule> OuCertificateRules { get; set; }
     public DbSet<TrustedCaCertificate> TrustedCaCertificates { get; set; }
     public DbSet<SchemaVersionManifest> SchemaVersionManifests { get; set; }
@@ -619,6 +639,8 @@ public class AppDbContext : DbContext
             entity.HasIndex(e => e.CreatedAt);
             entity.HasIndex(e => e.AssignedTo);
             entity.HasIndex(e => e.OrganizationId);
+            // Unique per organization; tickets without one share the global sequence.
+            entity.HasIndex(e => new { e.OrganizationId, e.TicketNumber }).IsUnique().AreNullsDistinct(false).HasFilter("ticket_number IS NOT NULL");
             entity.HasIndex(e => e.IsEscalated);
             entity.HasIndex(e => e.IsLineStop);
             entity.HasIndex(e => e.ResponsibleDepartment);
@@ -720,6 +742,59 @@ public class AppDbContext : DbContext
             entity.ToTable("system_settings");
             entity.HasKey(e => e.Key);
             entity.HasIndex(e => e.Category);
+        });
+
+        modelBuilder.Entity<ComponentTelemetryBinding>(entity =>
+        {
+            entity.ToTable("component_telemetry_bindings");
+            entity.HasKey(e => e.Id);
+            entity.HasIndex(e => new { e.ComponentId, e.Metric }).IsUnique();
+            entity.HasIndex(e => e.MachineId);
+            entity.HasOne<Machine>().WithMany().HasForeignKey(e => e.MachineId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<MachineComponent>().WithMany().HasForeignKey(e => e.ComponentId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<TicketErrorTemplate>(entity =>
+        {
+            entity.ToTable("ticket_error_templates");
+            entity.HasKey(e => e.Id);
+            entity.HasIndex(e => new { e.OrganizationId, e.ErrorCode }).IsUnique().AreNullsDistinct(false);
+            var listComparer = new Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<List<string>>(
+                (a, b) => (a ?? new List<string>()).SequenceEqual(b ?? new List<string>()),
+                v => v.Aggregate(0, (hash, item) => HashCode.Combine(hash, item.GetHashCode())),
+                v => v.ToList());
+            foreach (var property in new[] { nameof(TicketErrorTemplate.DefaultTags), nameof(TicketErrorTemplate.SampleTelemetryKeys),
+                         nameof(TicketErrorTemplate.AffectedMachineTypes), nameof(TicketErrorTemplate.AssignedTechnologies),
+                         nameof(TicketErrorTemplate.AssignedMachineGroups), nameof(TicketErrorTemplate.AssignedMachineIds) })
+            {
+                var builder = entity.Property<List<string>>(property)
+                    .HasConversion(
+                        v => System.Text.Json.JsonSerializer.Serialize(v, (System.Text.Json.JsonSerializerOptions?)null),
+                        v => System.Text.Json.JsonSerializer.Deserialize<List<string>>(v, (System.Text.Json.JsonSerializerOptions?)null) ?? new List<string>(),
+                        listComparer);
+                if (!isInMemory) builder.HasColumnType("jsonb");
+            }
+            if (!isInMemory) entity.Property(e => e.SampleFbStateJson).HasColumnType("jsonb");
+        });
+
+        modelBuilder.Entity<StoredFile>(entity =>
+        {
+            entity.ToTable("stored_files");
+            entity.HasKey(e => e.Id);
+            entity.HasIndex(e => new { e.Kind, e.OwnerId });
+            entity.HasIndex(e => e.OrganizationId);
+        });
+
+        modelBuilder.Entity<TicketNumberCounter>(entity =>
+        {
+            entity.ToTable("ticket_number_counters");
+            entity.HasKey(e => e.OrganizationKey);
+        });
+
+        modelBuilder.Entity<PluginPackageRecord>(entity =>
+        {
+            entity.ToTable("plugin_packages");
+            entity.HasKey(e => e.PluginId);
         });
 
         modelBuilder.Entity<ClientCertificateRecord>(entity =>
@@ -905,7 +980,8 @@ public class AppDbContext : DbContext
         {
             entity.ToTable("skill_definitions");
             entity.HasKey(e => e.Id);
-            entity.HasIndex(e => e.Code).IsUnique();
+            // Codes are unique per organization (shared entries: one null-organization scope).
+            entity.HasIndex(e => new { e.OrganizationId, e.Code }).IsUnique().AreNullsDistinct(false);
             entity.Property(e => e.Category).HasConversion<string>();
         });
 
@@ -914,6 +990,7 @@ public class AppDbContext : DbContext
         {
             entity.ToTable("personnel_skills");
             entity.HasKey(e => e.Id);
+            entity.HasIndex(e => e.OrganizationId);
             entity.HasIndex(e => new { e.UserId, e.SkillId }).IsUnique();
 
             entity.HasOne(e => e.Skill)
@@ -1047,6 +1124,21 @@ public class AppDbContext : DbContext
             .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
 
         modelBuilder.Entity<ClientPc>()
+            .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
+
+        modelBuilder.Entity<SkillDefinition>()
+            .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
+
+        modelBuilder.Entity<PersonnelSkill>()
+            .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
+
+        modelBuilder.Entity<ComponentTelemetryBinding>()
+            .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
+
+        modelBuilder.Entity<TicketErrorTemplate>()
+            .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
+
+        modelBuilder.Entity<StoredFile>()
             .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
 
         modelBuilder.Entity<MaintenanceTicket>()

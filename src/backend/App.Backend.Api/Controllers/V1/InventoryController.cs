@@ -361,18 +361,18 @@ public class InventoryController : ControllerBase
         if (_stock == null) return StatusCode(StatusCodes.Status503ServiceUnavailable);
         if (request.MachineId is { } machineId && await _assetRepository.GetByIdAsync(machineId) is not Machine)
         {
-            return BadRequest(new App.Shared.Errors.ApiError(App.Shared.Errors.ErrorCode.MachineNotFound, $"Machine {machineId} was not found."));
+            return BadRequest(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.MachineNotFound, $"Machine {machineId} was not found."));
         }
 
         var result = await operation(_stock);
         switch (result.Status)
         {
             case StockOperationStatus.NotFound:
-                return NotFound(new App.Shared.Errors.ApiError(App.Shared.Errors.ErrorCode.EntityNotFound, result.Message));
+                return NotFound(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.EntityNotFound, result.Message));
             case StockOperationStatus.InvalidRequest:
-                return BadRequest(new App.Shared.Errors.ApiError(App.Shared.Errors.ErrorCode.InvalidInput, result.Message));
+                return BadRequest(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.InvalidInput, result.Message));
             case StockOperationStatus.InsufficientStock:
-                return Conflict(new App.Shared.Errors.ApiError(App.Shared.Errors.ErrorCode.InvalidInput, result.Message));
+                return Conflict(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.InvalidInput, result.Message));
         }
 
         await _cache.InvalidateNamespaceAsync(CacheKeyFactory.Inventory.Namespace);

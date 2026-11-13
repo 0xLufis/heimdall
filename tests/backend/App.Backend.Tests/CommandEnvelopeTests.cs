@@ -170,6 +170,6 @@ public class CommandEnvelopeTests : IDisposable
 
         var replay = await handler.HandleCommandAsync(command);
         Assert.False(replay.Success);
-        Assert.Equal(App.Shared.Errors.ErrorCode.SignatureVerificationFailed, replay.ErrorCode);
+        Assert.Equal(App.Contracts.Errors.ErrorCode.SignatureVerificationFailed, replay.ErrorCode);
     }
 }

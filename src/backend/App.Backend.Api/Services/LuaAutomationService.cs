@@ -54,8 +54,21 @@ public class LuaAutomationService : ILuaAutomationService
         _options = options ?? new LuaSandboxOptions();
     }
 
-    private LuaScriptEngine CreateEngine(IServiceProvider services) =>
-        new(services.GetRequiredService<ILuaPlantDataProvider>(), _options, services.GetService<ILogger<LuaScriptEngine>>());
+    /// <summary>Global set to <c>true</c> in a dry run, so a script can tell (in addition to the caller's <c>context_test_mode</c>).</summary>
+    public const string DryRunGlobal = "context_dry_run";
+
+    private LuaScriptEngine CreateEngine(IServiceProvider services, ILuaPlantDataProvider? provider = null) =>
+        new(provider ?? services.GetRequiredService<ILuaPlantDataProvider>(), _options, services.GetService<ILogger<LuaScriptEngine>>());
+
+    /// <summary>Executes <paramref name="code"/> against the real data for reads; writes are recorded in the result, not applied.</summary>
+    private async Task<LuaExecutionResult> DryRunAsync(IServiceProvider services, string code, Dictionary<string, object?>? context, CancellationToken cancellationToken)
+    {
+        var recorder = new DryRunLuaPlantDataProvider(services.GetRequiredService<ILuaPlantDataProvider>());
+        var globals = context == null ? new Dictionary<string, object?>() : new Dictionary<string, object?>(context);
+        globals[DryRunGlobal] = true;
+        var result = await CreateEngine(services, recorder).ExecuteAsync(code, globals, cancellationToken);
+        return result with { DryRun = true, RecordedWrites = recorder.RecordedWrites, DroppedWrites = recorder.DroppedWrites };
+    }
 
     public async Task<IReadOnlyList<LuaScriptRecord>> ListScriptsAsync(CancellationToken cancellationToken = default)
     {
@@ -141,20 +154,23 @@ public class LuaAutomationService : ILuaAutomationService
         return true;
     }
 
-    public async Task<LuaExecutionResult?> RunScriptAsync(Guid id, Dictionary<string, object?>? context = null, CancellationToken cancellationToken = default)
+    public async Task<LuaExecutionResult?> RunScriptAsync(Guid id, Dictionary<string, object?>? context = null, bool dryRun = false, CancellationToken cancellationToken = default)
     {
         await using var scope = _scopeFactory.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var script = await db.LuaScripts.FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
         if (script == null) return null;
+        if (dryRun) return await DryRunAsync(scope.ServiceProvider, script.Code, context, cancellationToken);
 
         return await ExecuteAndRecordAsync(scope.ServiceProvider, db, script, context, cancellationToken);
     }
 
-    public async Task<LuaExecutionResult> TestExecuteAsync(string code, Dictionary<string, object?>? context = null, CancellationToken cancellationToken = default)
+    public async Task<LuaExecutionResult> TestExecuteAsync(string code, Dictionary<string, object?>? context = null, bool dryRun = true, CancellationToken cancellationToken = default)
     {
         await using var scope = _scopeFactory.CreateAsyncScope();
-        return await CreateEngine(scope.ServiceProvider).ExecuteAsync(code, context, cancellationToken);
+        return dryRun
+            ? await DryRunAsync(scope.ServiceProvider, code, context, cancellationToken)
+            : await CreateEngine(scope.ServiceProvider).ExecuteAsync(code, context, cancellationToken);
     }
 
     public async Task<IReadOnlyCollection<LuaUiExtension>> GetUiExtensionsAsync(LuaUiTargetZone? zone = null, CancellationToken cancellationToken = default)
@@ -334,8 +350,10 @@ public class LuaAutomationService : ILuaAutomationService
 
     private async Task RegisterUiExtensionsAsync(LuaScriptRecord script, CancellationToken cancellationToken)
     {
+        // Registration only needs the ui.register calls: run it dry so the script's writes are not applied
+        // every time the registry is (re)built.
         await using var scope = _scopeFactory.CreateAsyncScope();
-        var result = await CreateEngine(scope.ServiceProvider).ExecuteAsync(script.Code, null, cancellationToken);
+        var result = await DryRunAsync(scope.ServiceProvider, script.Code, null, cancellationToken);
         if (!result.Success)
         {
             _logger.LogWarning("UI extension script '{Name}' ({Id}) failed to register: {Error}", script.Name, script.Id, result.Error);

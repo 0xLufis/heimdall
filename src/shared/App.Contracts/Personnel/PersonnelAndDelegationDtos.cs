@@ -13,10 +13,14 @@ public class SkillDefinitionDto
     public string Code { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
     public string? Description { get; set; }
+    /// <summary>Serialised by name (Certification, TechnologyKnowHow, MachineAuthorization, SafetyClearance); numbers are accepted on input.</summary>
+    [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter))]
     public SkillCategory Category { get; set; } = SkillCategory.Certification;
     public string? Issuer { get; set; }
     public int? ValidityMonths { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
+    /// <summary>Owning organization; null = shared catalogue entry. Only platform administrators choose it.</summary>
+    public string? OrganizationId { get; set; }
 }
 
 /// <summary>
@@ -30,12 +34,14 @@ public class PersonnelSkillDto
     public Guid SkillId { get; set; }
     public string SkillCode { get; set; } = string.Empty;
     public string SkillName { get; set; } = string.Empty;
+    [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter))]
     public SkillCategory Category { get; set; }
     public DateTimeOffset CertifiedAt { get; set; }
     public DateTimeOffset? ExpiresAt { get; set; }
     public string? CertificateNumber { get; set; }
     public string? VerifiedBy { get; set; }
     public bool IsExpired => ExpiresAt.HasValue && ExpiresAt.Value < DateTimeOffset.UtcNow;
+    public string? OrganizationId { get; set; }
 }
 
 /// <summary>
@@ -130,32 +136,6 @@ public class ResolvedPersonnelDto
     public bool IsEscalated { get; set; }
     public string ResolutionReason { get; set; } = string.Empty;
     public string DedicationSource { get; set; } = "default";
-}
-
-/// <summary>
-/// Multi-org hierarchical security group.
-/// </summary>
-public class SecurityGroupDto
-{
-    public Guid Id { get; set; }
-    public string Name { get; set; } = string.Empty;
-    public string? Description { get; set; }
-    public string? OrganizationId { get; set; }
-    public Guid? ParentGroupId { get; set; }
-    public List<string> Permissions { get; set; } = new();
-    public List<string> MemberUserIds { get; set; } = new();
-}
-
-/// <summary>
-/// Functional settings parameter.
-/// </summary>
-public class FunctionalSettingDto
-{
-    public string Key { get; set; } = string.Empty;
-    public string ValueJson { get; set; } = "{}";
-    public string Category { get; set; } = "General";
-    public string UpdatedBy { get; set; } = "admin";
-    public DateTimeOffset UpdatedAt { get; set; }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

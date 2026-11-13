@@ -511,7 +511,7 @@ public class IndustrialDataModelAndDelegationTests
 
         // Verify dynamic technological group query via machine technologies
         var techMachines = await context.Machines
-            .Where(m => m.Technologies.Contains(techGroup.TechnologyKey!))
+            .Where(m => m.Technologies!.Contains(techGroup.TechnologyKey!))
             .ToListAsync();
         Assert.Single(techMachines);
         Assert.Equal("Station OP10 Ultrasonic Weld", techMachines.First().Name);

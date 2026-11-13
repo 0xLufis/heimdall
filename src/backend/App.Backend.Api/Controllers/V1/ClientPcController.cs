@@ -186,7 +186,7 @@ public class ClientPcController : ControllerBase
     {
         if (!App.Contracts.Inventory.ComponentLinkResolver.TryNormalize(endpoint, out var normalized, out var error))
         {
-            return BadRequest(new App.Shared.Errors.ApiError(App.Shared.Errors.ErrorCode.InvalidInput, error ?? "Invalid VNC endpoint."));
+            return BadRequest(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.InvalidInput, error ?? "Invalid VNC endpoint."));
         }
 
         var pc = await _repository.SetVncEndpointAsync(id, normalized);
@@ -355,8 +355,8 @@ public class ClientPcController : ControllerBase
     {
         if (!_featureFlags.EnableDebugFeatures)
         {
-            return StatusCode(StatusCodes.Status403Forbidden, new App.Shared.Errors.ApiError(
-                App.Shared.Errors.ErrorCode.AccessDenied,
+            return StatusCode(StatusCodes.Status403Forbidden, new App.Contracts.Errors.ApiError(
+                App.Contracts.Errors.ErrorCode.AccessDenied,
                 "Verbose diagnostic snapshot exports and dumps are disabled in production. Set HEIMDALL_ENABLE_DEBUG=true to enable."));
         }
 
@@ -381,8 +381,8 @@ public class ClientPcController : ControllerBase
     {
         if (!_featureFlags.EnableDebugFeatures)
         {
-            return StatusCode(StatusCodes.Status403Forbidden, new App.Shared.Errors.ApiError(
-                App.Shared.Errors.ErrorCode.AccessDenied,
+            return StatusCode(StatusCodes.Status403Forbidden, new App.Contracts.Errors.ApiError(
+                App.Contracts.Errors.ErrorCode.AccessDenied,
                 "Raw telemetry debug dumps are disabled in production. Set HEIMDALL_ENABLE_DEBUG=true to enable."));
         }
 

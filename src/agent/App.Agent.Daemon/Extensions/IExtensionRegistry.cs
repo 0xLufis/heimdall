@@ -1,7 +1,7 @@
 namespace App.Agent.Daemon.Extensions;
 
 using System.Collections.Generic;
-using App.Shared.Extensions;
+using App.Contracts.Extensions;
 
 /// <summary>
 /// Thread-safe registry for custom reporting components, telemetry metrics, and events.

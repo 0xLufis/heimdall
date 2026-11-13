@@ -45,6 +45,7 @@ public sealed class OsShutdownEvidenceProvider : IOsShutdownEvidenceProvider
         return Array.Empty<OsEvidence>();
     }
 
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     private static List<OsEvidence> ReadWindowsEventLog(DateTimeOffset sinceUtc, TimeSpan timeout)
     {
         var result = new List<OsEvidence>();

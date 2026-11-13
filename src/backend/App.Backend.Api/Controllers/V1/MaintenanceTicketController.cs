@@ -1,4 +1,5 @@
 using App.Backend.Api.Hubs;
+using App.Backend.Api.Dtos;
 using App.Backend.Api.Services;
 using App.Contracts.Caching;
 using App.Contracts.Enums;
@@ -14,27 +15,6 @@ using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 
 namespace App.Backend.Api.Controllers.V1;
-
-public record EscalateTicketRequest(
-    string Reason,
-    string EscalatedBy,
-    EscalationHandoverState HandoverState = EscalationHandoverState.Notification,
-    string? Target = null
-);
-public record DeescalateTicketRequest(string ResolvedBy, string? ResolutionNotes = null);
-public record SetPendingRequest(PendingReason PendingReason, string? PendingDetails);
-public record ReserveTicketRequest(string Technician);
-public record QrPickupRequest(string Technician);
-public record AutoCloseTicketRequest(string? MachineId, string? ControllerId, string? ClearedReason, string? ResolutionNotes);
-public record RetractTicketRequest(string? RetractedBy, string? Reason);
-
-public record StoppageDepartmentSummary(string Department, double StoppageMinutes, int IncidentCount);
-public record StoppageStatsResponse(
-    double TotalStoppageMinutesThisWeek,
-    int TotalLineStopIncidents,
-    IReadOnlyList<StoppageDepartmentSummary> DepartmentBreakdown,
-    IReadOnlyList<object> TopWorstMachines
-);
 
 [ApiController]
 [Route("api/v1/[controller]")]
@@ -80,12 +60,17 @@ public class MaintenanceTicketController : ControllerBase
     public async Task<ActionResult<MaintenanceTicket>> GetTicket(Guid id)
     {
         var ticket = await _repository.GetByIdAsync(id);
-        if (ticket == null) return NotFound(new App.Shared.Errors.ApiError(App.Shared.Errors.ErrorCode.TicketNotFound));
+        if (ticket == null) return NotFound(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.TicketNotFound));
         return Ok(ticket);
     }
 
+    /// <summary>
+    /// A machine (edge agent, PLC gateway, fleet simulator) or the BFF raises a ticket for a fault condition;
+    /// no user session, but the agent key (<c>X-Heimdall-Agent-Key</c>) or the BFF service key is required.
+    /// </summary>
     [HttpPost("machine-raised")]
     [AllowAnonymous]
+    [App.Backend.Api.Security.RequireAgentOrBffServiceKey]
     public async Task<ActionResult<MachineRaisedTicketResponseDto>> CreateMachineRaisedTicket(
         [FromBody] MachineRaisedTicketRequestDto request,
         [FromServices] IMachineRaisedTicketService machineRaisedService)
@@ -192,9 +177,9 @@ public class MaintenanceTicketController : ControllerBase
     [Authorize(Policy = AuthorizationPolicies.MaintenanceOperations)]
     public async Task<IActionResult> UpdateTicket(Guid id, MaintenanceTicket ticket)
     {
-        if (id != ticket.Id) return BadRequest(new App.Shared.Errors.ApiError(App.Shared.Errors.ErrorCode.InvalidInput, "Route ID does not match ticket ID."));
+        if (id != ticket.Id) return BadRequest(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.InvalidInput, "Route ID does not match ticket ID."));
         var updated = await _repository.UpdateAsync(ticket);
-        if (updated == null) return NotFound(new App.Shared.Errors.ApiError(App.Shared.Errors.ErrorCode.TicketNotFound));
+        if (updated == null) return NotFound(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.TicketNotFound));
 
         await InvalidateTicketCachesAsync();
         await MaintenanceHubGroups.ForOrganization(_hubContext.Clients, updated.OrganizationId).TicketUpdated(updated);
@@ -206,7 +191,7 @@ public class MaintenanceTicketController : ControllerBase
     public async Task<IActionResult> UpdateStatus(Guid id, [FromBody] string status)
     {
         var updated = await _repository.UpdateStatusAsync(id, status);
-        if (updated == null) return NotFound(new App.Shared.Errors.ApiError(App.Shared.Errors.ErrorCode.TicketNotFound));
+        if (updated == null) return NotFound(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.TicketNotFound));
 
         await InvalidateTicketCachesAsync();
         await MaintenanceHubGroups.ForOrganization(_hubContext.Clients, updated.OrganizationId).StatusChanged(id, status);
@@ -223,7 +208,7 @@ public class MaintenanceTicketController : ControllerBase
     public async Task<IActionResult> EscalateTicket(Guid id, [FromBody] EscalateTicketRequest request)
     {
         var updated = await _repository.EscalateAsync(id, request.Reason, request.EscalatedBy, request.HandoverState, request.Target);
-        if (updated == null) return NotFound(new App.Shared.Errors.ApiError(App.Shared.Errors.ErrorCode.TicketNotFound));
+        if (updated == null) return NotFound(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.TicketNotFound));
 
         await InvalidateTicketCachesAsync();
         await MaintenanceHubGroups.ForOrganization(_hubContext.Clients, updated.OrganizationId).TicketUpdated(updated);
@@ -235,7 +220,7 @@ public class MaintenanceTicketController : ControllerBase
     public async Task<IActionResult> ReserveTicket(Guid id, [FromBody] ReserveTicketRequest request)
     {
         var updated = await _repository.ReserveAsync(id, request.Technician);
-        if (updated == null) return NotFound(new App.Shared.Errors.ApiError(App.Shared.Errors.ErrorCode.TicketNotFound));
+        if (updated == null) return NotFound(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.TicketNotFound));
 
         await InvalidateTicketCachesAsync();
         await MaintenanceHubGroups.ForOrganization(_hubContext.Clients, updated.OrganizationId).TicketUpdated(updated);
@@ -247,7 +232,7 @@ public class MaintenanceTicketController : ControllerBase
     public async Task<IActionResult> QrPickupTicket(Guid id, [FromBody] QrPickupRequest request)
     {
         var updated = await _repository.QrPickupAsync(id, request.Technician);
-        if (updated == null) return NotFound(new App.Shared.Errors.ApiError(App.Shared.Errors.ErrorCode.TicketNotFound));
+        if (updated == null) return NotFound(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.TicketNotFound));
 
         await InvalidateTicketCachesAsync();
         await MaintenanceHubGroups.ForOrganization(_hubContext.Clients, updated.OrganizationId).StatusChanged(id, "InProgress");
@@ -312,7 +297,7 @@ public class MaintenanceTicketController : ControllerBase
     public async Task<IActionResult> DeescalateTicket(Guid id, [FromBody] DeescalateTicketRequest request)
     {
         var updated = await _repository.DeescalateAsync(id, request.ResolvedBy, request.ResolutionNotes);
-        if (updated == null) return NotFound(new App.Shared.Errors.ApiError(App.Shared.Errors.ErrorCode.TicketNotFound));
+        if (updated == null) return NotFound(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.TicketNotFound));
 
         await InvalidateTicketCachesAsync();
         await MaintenanceHubGroups.ForOrganization(_hubContext.Clients, updated.OrganizationId).TicketUpdated(updated);
@@ -329,7 +314,7 @@ public class MaintenanceTicketController : ControllerBase
         var actor = request.ControllerId ?? request.MachineId ?? "Machine PLC";
         var reason = request.ClearedReason ?? "Machine condition cleared automatically";
         var updated = await _repository.AutoCloseAsync(id, actor, reason, request.ResolutionNotes, CallerName());
-        if (updated == null) return NotFound(new App.Shared.Errors.ApiError(App.Shared.Errors.ErrorCode.TicketNotFound));
+        if (updated == null) return NotFound(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.TicketNotFound));
 
         await InvalidateTicketCachesAsync();
         await MaintenanceHubGroups.ForOrganization(_hubContext.Clients, updated.OrganizationId).StatusChanged(id, "Closed");
@@ -347,7 +332,7 @@ public class MaintenanceTicketController : ControllerBase
         var retractedBy = string.IsNullOrWhiteSpace(request.RetractedBy) ? CallerName() ?? "Kiosk Operator" : request.RetractedBy;
         var reason = string.IsNullOrWhiteSpace(request.Reason) ? "Retracted from terminal kiosk" : request.Reason;
         var updated = await _repository.RetractAsync(id, retractedBy, reason, CallerName());
-        if (updated == null) return NotFound(new App.Shared.Errors.ApiError(App.Shared.Errors.ErrorCode.TicketNotFound));
+        if (updated == null) return NotFound(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.TicketNotFound));
 
         await InvalidateTicketCachesAsync();
         await MaintenanceHubGroups.ForOrganization(_hubContext.Clients, updated.OrganizationId).StatusChanged(id, "Closed");
@@ -364,7 +349,7 @@ public class MaintenanceTicketController : ControllerBase
     public async Task<IActionResult> SetPending(Guid id, [FromBody] SetPendingRequest request)
     {
         var updated = await _repository.SetPendingAsync(id, request.PendingReason, request.PendingDetails);
-        if (updated == null) return NotFound(new App.Shared.Errors.ApiError(App.Shared.Errors.ErrorCode.TicketNotFound));
+        if (updated == null) return NotFound(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.TicketNotFound));
 
         await InvalidateTicketCachesAsync();
         await MaintenanceHubGroups.ForOrganization(_hubContext.Clients, updated.OrganizationId).StatusChanged(id, "Pending");
@@ -374,12 +359,13 @@ public class MaintenanceTicketController : ControllerBase
 
     [HttpDelete("{id}")]
     [Authorize(Policy = AuthorizationPolicies.MaintenanceOperations)]
-    public async Task<IActionResult> DeleteTicket(Guid id)
+    public async Task<IActionResult> DeleteTicket(Guid id, [FromServices] App.Backend.Api.Services.Files.IFileStorageService? files = null)
     {
         // Read the owner before deleting so the event goes to that tenant's group only.
         var existing = await _repository.GetByIdAsync(id);
         var success = await _repository.DeleteAsync(id);
-        if (!success) return NotFound(new App.Shared.Errors.ApiError(App.Shared.Errors.ErrorCode.TicketNotFound));
+        if (!success) return NotFound(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.TicketNotFound));
+        if (files != null) await files.DeleteAllAsync(StoredFileKinds.TicketAttachment, id);
 
         await InvalidateTicketCachesAsync();
         await MaintenanceHubGroups.ForOrganization(_hubContext.Clients, existing?.OrganizationId).TicketDeleted(id);
@@ -391,7 +377,7 @@ public class MaintenanceTicketController : ControllerBase
     public async Task<ActionResult<IReadOnlyList<App.Backend.Api.Dtos.TicketCommentDto>>> GetComments(Guid id)
     {
         var comments = await _repository.GetCommentsAsync(id);
-        if (comments == null) return NotFound(new App.Shared.Errors.ApiError(App.Shared.Errors.ErrorCode.TicketNotFound));
+        if (comments == null) return NotFound(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.TicketNotFound));
         return Ok(comments.Select(App.Backend.Api.Dtos.TicketCommentDto.From).ToList());
     }
 
@@ -403,11 +389,11 @@ public class MaintenanceTicketController : ControllerBase
         var content = dto.Content?.Trim() ?? string.Empty;
         if (content.Length == 0 || content.Length > App.Backend.Api.Dtos.CreateTicketCommentDto.MaxContentLength)
         {
-            return BadRequest(new App.Shared.Errors.ApiError(App.Shared.Errors.ErrorCode.InvalidInput,
+            return BadRequest(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.InvalidInput,
                 $"content is required (at most {App.Backend.Api.Dtos.CreateTicketCommentDto.MaxContentLength} characters)."));
         }
         var comment = await _repository.AddCommentAsync(id, CallerName() ?? "unknown", content);
-        if (comment == null) return NotFound(new App.Shared.Errors.ApiError(App.Shared.Errors.ErrorCode.TicketNotFound));
+        if (comment == null) return NotFound(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.TicketNotFound));
 
         await InvalidateTicketCachesAsync();
         var ticket = await _repository.GetByIdAsync(id);
@@ -423,7 +409,7 @@ public class MaintenanceTicketController : ControllerBase
     public async Task<ActionResult<IReadOnlyList<App.Backend.Api.Dtos.MachineServiceLogDto>>> GetServiceLogs(Guid id)
     {
         var logs = await _repository.GetServiceLogsAsync(id);
-        if (logs == null) return NotFound(new App.Shared.Errors.ApiError(App.Shared.Errors.ErrorCode.TicketNotFound));
+        if (logs == null) return NotFound(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.TicketNotFound));
         return Ok(logs.Select(App.Backend.Api.Dtos.MachineServiceLogDto.From).ToList());
     }
 
