@@ -1,4 +1,6 @@
 using System.Runtime.CompilerServices;
+using App.Agent.Daemon.Infrastructure.Supervisor;
+using App.Agent.Daemon.Lifecycle;
 using Xunit;
 
 namespace App.Backend.Tests;
@@ -35,5 +37,31 @@ public class AgentWindowsServiceTests
 
         string beforeRun = program[..run];
         Assert.Contains("var supervisor = app.Services.GetRequiredService<App.Agent.Daemon.Infrastructure.Supervisor.DaemonSupervisorService>()", beforeRun);
+    }
+
+    [Fact]
+    public void ServiceLifetime_SetsTheExitCodeBeforeServiceBaseReportsStopped()
+    {
+        // ServiceBase reports SERVICE_STOPPED with its ExitCode as soon as OnStop returns, before the process
+        // exits, so Environment.ExitCode never reaches the SCM.
+        var source = Read("src", "agent", "App.Agent.Daemon", "Lifecycle", "ShutdownSignals.cs");
+        int onStop = source.IndexOf("protected override void OnStop()", StringComparison.Ordinal);
+        int onShutdown = source.IndexOf("protected override void OnShutdown()", StringComparison.Ordinal);
+        Assert.True(onStop > 0 && onShutdown > onStop);
+        string body = source[onStop..onShutdown];
+        Assert.Contains("ExitCode = ServiceStopExitCode.Resolve(", body);
+        Assert.Contains("_supervisor?.RestartRequested", body);
+        Assert.Contains("ApplicationStopping.IsCancellationRequested", body);
+    }
+
+    [Theory]
+    [InlineData(false, true, 75)]  // the agent stopped itself for a supervised restart: a failure for the SCM recovery
+    [InlineData(false, false, 0)]  // stopped by itself for another reason
+    [InlineData(true, false, 0)]   // operator / installer stopped the service
+    [InlineData(true, true, 0)]    // an operator's stop is never turned into a failure
+    public void ServiceExitCode_IsTheSupervisedRestartCode_OnlyForTheAgentsOwnRestart(bool requestedByScm, bool restartRequested, int expected)
+    {
+        Assert.Equal(expected, ServiceStopExitCode.Resolve(requestedByScm, restartRequested, current: 0));
+        Assert.Equal(75, DaemonSupervisorService.SupervisedRestartExitCode);
     }
 }
