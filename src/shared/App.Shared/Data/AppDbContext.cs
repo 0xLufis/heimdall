@@ -383,6 +383,8 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<BaseInventoryItem>(entity =>
         {
             entity.ToTable("inventory_items");
+            // Machine import looks items up by (organisation, external id).
+            entity.HasIndex(e => new { e.OrganizationId, e.ExternalId });
             
             if (!isInMemory)
             {

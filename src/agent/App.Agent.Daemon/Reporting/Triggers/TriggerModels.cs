@@ -56,7 +56,6 @@ public class TriggerContext
     public ushort CurrentAdsState { get; set; }
     public ushort PreviousAdsState { get; set; }
     public IReadOnlyDictionary<string, object>? PlcVariables { get; set; }
-    public IReadOnlyDictionary<string, object>? OpcNodes { get; set; }
     public DateTimeOffset LastReportedTime { get; set; }
     public bool ForceReport { get; set; }
     public string? ForceReason { get; set; }

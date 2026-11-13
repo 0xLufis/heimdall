@@ -308,6 +308,45 @@ public class InventoryController : ControllerBase
         return Ok(existing);
     }
 
+    // ------------------------------------------------------------------ machine import
+
+    /// <summary>
+    /// Imports machines and their component parts into the caller's organisation, idempotent by external
+    /// id (machines per organisation, parts per machine): a repeated import updates instead of
+    /// duplicating. <c>dryRun</c> returns the same result without writing. 400 lists every problem of an
+    /// invalid request; nothing is written then.
+    /// </summary>
+    [HttpPost("machine-import")]
+    [Authorize(Policy = App.Contracts.Security.AuthorizationPolicies.ComponentManagement)]
+    public async Task<ActionResult<MachineImportResultDto>> ImportMachines(
+        [FromBody] MachineImportRequestDto request,
+        [FromServices] App.Backend.Api.Services.Inventory.IMachineImportService importer,
+        CancellationToken cancellationToken)
+    {
+        var problems = importer.Validate(request);
+        if (problems.Count > 0)
+        {
+            return BadRequest(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.InvalidInput,
+                "The machine import is invalid; nothing was imported.", string.Join("\n", problems)));
+        }
+
+        // The caller's organisation (Better-Auth active organisation), as for machine creation.
+        var organizationId = User?.FindFirst("OrgId")?.Value ?? "default";
+        MachineImportResultDto result;
+        try
+        {
+            result = await importer.ImportAsync(request, organizationId, cancellationToken);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.InvalidInput,
+                "The machine import conflicts with existing items; nothing was imported.", ex.Message));
+        }
+
+        if (!result.DryRun) await _cache.InvalidateNamespaceAsync(CacheKeyFactory.Inventory.Namespace);
+        return Ok(result);
+    }
+
     // ------------------------------------------------------------------ stock movements & ledger
 
     /// <summary>

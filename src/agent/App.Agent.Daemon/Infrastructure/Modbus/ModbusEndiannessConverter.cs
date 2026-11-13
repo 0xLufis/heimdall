@@ -24,7 +24,30 @@ public static class ModbusEndiannessConverter
     public static float RegistersToFloat32(ushort reg0, ushort reg1, EndiannessFormat format = EndiannessFormat.CDAB_MidBigEndian_WordSwap)
     {
         Span<byte> bytes = stackalloc byte[4];
-        
+        Arrange(reg0, reg1, format, bytes);
+        return BinaryPrimitives.ReadSingleBigEndian(bytes);
+    }
+
+    public static int RegistersToInt32(ushort reg0, ushort reg1, EndiannessFormat format = EndiannessFormat.CDAB_MidBigEndian_WordSwap)
+    {
+        Span<byte> bytes = stackalloc byte[4];
+        Arrange(reg0, reg1, format, bytes);
+        return BinaryPrimitives.ReadInt32BigEndian(bytes);
+    }
+
+    public static uint RegistersToUInt32(ushort reg0, ushort reg1, EndiannessFormat format = EndiannessFormat.CDAB_MidBigEndian_WordSwap)
+    {
+        Span<byte> bytes = stackalloc byte[4];
+        Arrange(reg0, reg1, format, bytes);
+        return BinaryPrimitives.ReadUInt32BigEndian(bytes);
+    }
+
+    /// <summary>
+    /// Puts two registers (as read, <paramref name="reg0"/> at the lower address) into big-endian
+    /// byte order A B C D, where A is the most significant byte of the 32-bit value.
+    /// </summary>
+    private static void Arrange(ushort reg0, ushort reg1, EndiannessFormat format, Span<byte> bytes)
+    {
         switch (format)
         {
             case EndiannessFormat.ABCD_BigEndian:
@@ -43,25 +66,9 @@ public static class ModbusEndiannessConverter
                 BinaryPrimitives.WriteUInt16LittleEndian(bytes[0..2], reg1);
                 BinaryPrimitives.WriteUInt16LittleEndian(bytes[2..4], reg0);
                 break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(format), format, null);
         }
-
-        return BinaryPrimitives.ReadSingleBigEndian(bytes);
-    }
-
-    public static int RegistersToInt32(ushort reg0, ushort reg1, EndiannessFormat format = EndiannessFormat.CDAB_MidBigEndian_WordSwap)
-    {
-        Span<byte> bytes = stackalloc byte[4];
-        if (format == EndiannessFormat.CDAB_MidBigEndian_WordSwap)
-        {
-            BinaryPrimitives.WriteUInt16BigEndian(bytes[0..2], reg1);
-            BinaryPrimitives.WriteUInt16BigEndian(bytes[2..4], reg0);
-        }
-        else
-        {
-            BinaryPrimitives.WriteUInt16BigEndian(bytes[0..2], reg0);
-            BinaryPrimitives.WriteUInt16BigEndian(bytes[2..4], reg1);
-        }
-        return BinaryPrimitives.ReadInt32BigEndian(bytes);
     }
 
     /// <summary>

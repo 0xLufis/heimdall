@@ -149,6 +149,7 @@ public class MachineRaisedTicketService : IMachineRaisedTicketService
         return new MachineRaisedTicketResponseDto
         {
             TicketId = ticket.Id,
+            TicketNumber = ticket.TicketNumber,
             TicketTitle = ticket.Title,
             Status = ticket.Status,
             AssignedTo = ticket.AssignedTo,

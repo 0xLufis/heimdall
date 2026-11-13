@@ -1,0 +1,190 @@
+namespace App.Agent.Daemon.Infrastructure.Opc;
+
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography.X509Certificates;
+using System.Threading;
+using System.Threading.Tasks;
+using App.Agent.Daemon.Configuration;
+using App.Contracts.Security;
+using Microsoft.Extensions.Logging;
+using global::Opc.Ua;
+using global::Opc.Ua.Configuration;
+
+/// <summary>
+/// The OPC UA application identity of the agent and the certificate stores of one driver, under
+/// <c>&lt;state dir&gt;/opcua/pki</c>:
+/// <list type="bullet">
+/// <item><c>own/</c>: the agent's application instance certificate (RSA 2048, self-signed, created on
+/// first use, SHA-256; renewed by the stack when it expires). The server must trust it for Sign /
+/// SignAndEncrypt: copy <c>own/certs/*.der</c> into the server's trusted store.</item>
+/// <item><c>trusted/&lt;driver&gt;/</c>: rewritten from the configuration at every connect: the
+/// agent's <c>TrustedCaCertificatesPem</c> and the driver's <c>TrustedServerCertificatesPem</c>. A
+/// server certificate that is neither listed nor issued by a listed CA is refused.</item>
+/// <item><c>rejected/</c>: server certificates that were refused, for an operator to review.</item>
+/// </list>
+/// Untrusted server certificates are never accepted automatically.
+/// </summary>
+public sealed class OpcUaClientApplication
+{
+    public const string ApplicationName = "Heimdall Edge Agent";
+
+    private readonly string _pkiRoot;
+    private readonly ITelemetryContext _telemetry;
+    private readonly ILogger _logger;
+    private readonly SemaphoreSlim _certificateLock = new(1, 1);
+
+    public OpcUaClientApplication(string stateDirectory, ILoggerFactory loggerFactory)
+    {
+        _pkiRoot = Path.Combine(stateDirectory, "opcua", "pki");
+        _telemetry = new OpcUaTelemetryContext(loggerFactory);
+        _logger = loggerFactory.CreateLogger<OpcUaClientApplication>();
+    }
+
+    public ITelemetryContext Telemetry => _telemetry;
+
+    public string OwnStorePath => Path.Combine(_pkiRoot, "own");
+
+    public string RejectedStorePath => Path.Combine(_pkiRoot, "rejected");
+
+    public string TrustedStorePath(string driverName) => Path.Combine(_pkiRoot, "trusted", SafeName(driverName));
+
+    public string IssuerStorePath(string driverName) => Path.Combine(_pkiRoot, "issuers", SafeName(driverName));
+
+    /// <summary>
+    /// Builds and validates the application configuration for one driver, creating the application
+    /// certificate when it does not exist yet and rewriting the driver's trust list.
+    /// </summary>
+    public async Task<ApplicationConfiguration> CreateConfigurationAsync(PlcDriverConfig driver, string? trustedCaPem, CancellationToken cancellationToken)
+    {
+        var options = driver.OpcUa ?? new OpcUaDriverOptions();
+        WriteTrustList(driver.Name, trustedCaPem, options.TrustedServerCertificatesPem);
+
+        string host = Environment.MachineName;
+        var configuration = new ApplicationConfiguration(_telemetry)
+        {
+            ApplicationName = ApplicationName,
+            ApplicationUri = $"urn:{host}:Heimdall:EdgeAgent",
+            ProductUri = "urn:heimdall:edge-agent",
+            ApplicationType = ApplicationType.Client,
+            SecurityConfiguration = new SecurityConfiguration
+            {
+                ApplicationCertificate = new CertificateIdentifier
+                {
+                    StoreType = CertificateStoreType.Directory,
+                    StorePath = OwnStorePath,
+                    SubjectName = $"CN={ApplicationName}, O=Heimdall, DC={host}"
+                },
+                TrustedPeerCertificates = new CertificateTrustList
+                {
+                    StoreType = CertificateStoreType.Directory,
+                    StorePath = TrustedStorePath(driver.Name)
+                },
+                TrustedIssuerCertificates = new CertificateTrustList
+                {
+                    StoreType = CertificateStoreType.Directory,
+                    StorePath = IssuerStorePath(driver.Name)
+                },
+                RejectedCertificateStore = new CertificateTrustList
+                {
+                    StoreType = CertificateStoreType.Directory,
+                    StorePath = RejectedStorePath
+                },
+                AutoAcceptUntrustedCertificates = false,
+                RejectSHA1SignedCertificates = true,
+                RejectUnknownRevocationStatus = false,
+                MinimumCertificateKeySize = 2048,
+                AddAppCertToTrustedStore = false
+            },
+            TransportConfigurations = new TransportConfigurationCollection(),
+            TransportQuotas = new TransportQuotas
+            {
+                OperationTimeout = options.OperationTimeoutMs,
+                MaxStringLength = 1_048_576,
+                MaxByteStringLength = 4_194_304,
+                MaxArrayLength = 65_535,
+                MaxMessageSize = 4_194_304,
+                MaxBufferSize = 65_535,
+                ChannelLifetime = 300_000,
+                SecurityTokenLifetime = 3_600_000
+            },
+            ClientConfiguration = new ClientConfiguration { DefaultSessionTimeout = options.SessionTimeoutMs }
+        };
+
+        await configuration.ValidateAsync(ApplicationType.Client, cancellationToken).ConfigureAwait(false);
+
+        // One certificate for all drivers; serialise creation so two drivers starting together do not race.
+        await _certificateLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var application = new ApplicationInstance(configuration, _telemetry)
+            {
+                ApplicationName = ApplicationName,
+                ApplicationType = ApplicationType.Client
+            };
+            bool ok = await application.CheckApplicationInstanceCertificatesAsync(true, null, cancellationToken).ConfigureAwait(false);
+            if (!ok) throw new InvalidOperationException("the OPC UA application certificate could not be created or loaded");
+        }
+        finally
+        {
+            _certificateLock.Release();
+        }
+
+        configuration.CertificateValidator.CertificateValidation += (_, e) =>
+        {
+            // Never accept: log why, the stack puts the certificate into the rejected store.
+            _logger.LogWarning("OPC UA driver {Driver}: server certificate {Subject} ({Thumbprint}) refused: {Status}. " +
+                "Add it (or its CA) to TrustedServerCertificatesPem to trust it; a copy is in {Rejected}.",
+                driver.Name, e.Certificate?.Subject, e.Certificate?.Thumbprint, e.Error?.StatusCode, RejectedStorePath);
+            e.Accept = false;
+        };
+        return configuration;
+    }
+
+    /// <summary>Rewrites the driver's trusted store from the configured PEM bundles (configuration is the source of truth).</summary>
+    public void WriteTrustList(string driverName, string? trustedCaPem, string? trustedServerPem)
+    {
+        var certificates = new List<X509Certificate2>();
+        foreach (var pem in new[] { trustedCaPem, trustedServerPem })
+        {
+            if (string.IsNullOrWhiteSpace(pem)) continue;
+            try
+            {
+                certificates.AddRange(CertificateChainValidator.ParsePemBundle(pem));
+            }
+            catch (System.Security.Cryptography.CryptographicException ex)
+            {
+                _logger.LogWarning(ex, "OPC UA driver {Driver}: a trusted certificate bundle could not be parsed", driverName);
+            }
+        }
+
+        foreach (var path in new[] { TrustedStorePath(driverName), IssuerStorePath(driverName) })
+        {
+            var certs = Path.Combine(path, "certs");
+            Directory.CreateDirectory(certs);
+            Directory.CreateDirectory(Path.Combine(path, "crl"));
+            foreach (var old in Directory.EnumerateFiles(certs, "*.der")) File.Delete(old);
+            foreach (var certificate in certificates.DistinctBy(c => c.Thumbprint))
+            {
+                File.WriteAllBytes(Path.Combine(certs, $"{certificate.Thumbprint}.der"), certificate.RawData);
+            }
+        }
+        foreach (var certificate in certificates) certificate.Dispose();
+    }
+
+    private static string SafeName(string name)
+    {
+        var chars = (name ?? string.Empty).Select(c => char.IsLetterOrDigit(c) || c is '-' or '_' or '.' ? c : '_').ToArray();
+        var safe = new string(chars).Trim('.');
+        return safe.Length == 0 ? "default" : safe;
+    }
+
+    private sealed class OpcUaTelemetryContext : TelemetryContextBase
+    {
+        public OpcUaTelemetryContext(ILoggerFactory loggerFactory) : base(loggerFactory)
+        {
+        }
+    }
+}

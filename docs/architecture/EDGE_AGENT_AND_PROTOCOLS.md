@@ -6,7 +6,7 @@ This document details the architecture, execution lifecycle, scheduling algorith
 
 ## 1. Daemon Lifecycle & Execution Architecture
 
-The Heimdall Agent runs as a continuous background daemon on edge compute hardware: as a Windows service (e.g. Windows IoT Enterprise) or as a systemd service on Linux (e.g. Debian, Ubuntu). Beckhoff TwinCAT/BSD is not a supported target. It reports operating-system, hardware and software inventory to the central backend; the PLC side (ADS, OPC UA, Modbus) exists today only as simulations and decoding helpers (section 7).
+The Heimdall Agent runs as a continuous background daemon on edge compute hardware: as a Windows service (e.g. Windows IoT Enterprise) or as a systemd service on Linux (e.g. Debian, Ubuntu). Beckhoff TwinCAT/BSD is not a supported target. It reports operating-system, hardware and software inventory to the central backend and, when PLC drivers are configured (`AgentConfig.PlcDrivers`), publishes PLC values read over OPC UA, Modbus TCP or Beckhoff ADS (section 7). Without configured drivers an agent publishes no PLC values outside the dev-only ADS simulation.
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────────┐
@@ -18,8 +18,9 @@ The Heimdall Agent runs as a continuous background daemon on edge compute hardwa
 │  │ hardware, drives, procs) │   │ TelemetryTriggerEngine: heartbeat 60 s, │  │
 │  │ ADS: simulated PLC server│──►│ thresholds, ADS state change, on demand │  │
 │  │ (dev features only)      │   │ -> selective slices (HW / SW only when  │  │
-│  │ OPC UA: MinimalOpcClient │   │    a trigger asks for them)             │  │
-│  │ (HEL/ACK, simulated data)│   │ dev: AdsMemoryReporter -> plc_memory    │  │
+│  │ PlcDriverHost: OPC UA,   │   │    a trigger asks for them)             │  │
+│  │ Modbus TCP, ADS drivers  │   │ dev: AdsMemoryReporter -> plc_memory    │  │
+│  │ -> plc_memory (live)     │   │ report carries PLC driver health        │  │
 │  └──────────────────────────┘   └────────────────────┬────────────────────┘  │
 │                                                      ▼                       │
 │  ┌──────────────────────────┐   ┌─────────────────────────────────────────┐  │
@@ -82,7 +83,7 @@ The daemon hosts an HTTP listener on port 5998 (`LocalApi/LocalApiEndpoints.cs`)
 Routes that change state or dump diagnostics require the **local API key** in the `X-Heimdall-Local-Key` header (401 otherwise; a custom header also stops cross-site browser requests). The key is `HEIMDALL_LOCAL_API_KEY` when set; otherwise the agent generates 256 random bits on first start and keeps them in `<state dir>/local-api.key`, readable only by the service account (mode 0600 on Linux; SYSTEM, Administrators and the service account on Windows, inheritance removed). The dashboard asks for the key and keeps it in `sessionStorage`; the tray icon reads the variable or the file.
 
 * `GET /`: Agent web dashboard (section 12). Open.
-* `GET /api/status`: Host, ADS / OPC UA simulation, trigger engine, MQTT, spool and lifecycle state. Open.
+* `GET /api/status`: Host, ADS simulation, PLC driver health (`plcDrivers`, section 7.6), trigger engine, MQTT, spool and lifecycle state. Open.
 * `GET /api/config`: The active configuration with secrets redacted (`ExtensionApiKey` and any property whose name contains `apikey`, `secret`, `password`, `passphrase`, `token`, `privatekey` or `credential` reads `"***"`; empty ones stay empty). Open.
 * `GET /api/diagnostics/dump`: Diagnostic snapshot including the redacted configuration (debug features). Key.
 * `POST /api/trigger-report`: Requests an immediate report. Key.
@@ -254,10 +255,13 @@ During network partitions or central server maintenance, the agent keeps every s
 
 ## 7. Industrial Protocol Drivers & Specifications
 
-**Implementation status**: the PLC drivers in this section are designs. The agent references no Beckhoff, OPC Foundation or Modbus library: the ADS endpoint is an in-process simulation server (dev features only, section 9), the OPC UA client performs only the HEL/ACK handshake and generates simulated values (section 10), and Modbus support consists of decoding helpers. The operating-system probes (7.5) are real.
+**Implementation status** (November 2026): OPC UA (7.3), Modbus TCP (7.4) and ADS (7.1) clients exist and run from `AgentConfig.PlcDrivers` in every environment (7.6). OPC UA and Modbus TCP are verified against real protocol servers in tests; the ADS client is not verified against a TwinCAT runtime (7.1, *Unverified*). ADS sum commands, EtherCAT diagnostics, the double-buffered `_data` block read (7.2), writes to the PLC and OPC UA PubSub (7.7, deferred) are not implemented. The operating-system probes (7.5) are real.
 
 ### 7.1 Beckhoff TwinCAT ADS & EtherCAT Diagnostics
-* **ADS Architecture**: Design, not implemented: an ADS client built on `Beckhoff.TwinCAT.Ads` with a managed in-process router (`AmsTcpIpRouter`) over TCP port 48898, without the TwinCAT XAE runtime on Linux hosts. Today `AdsSimulationServer` (port 48898, dev features) stands in for the PLC, and `AdsMemoryReporter` publishes its simulated variables as `plc_memory` blocks.
+* **ADS client**: `AdsPlcDriver` (`Infrastructure/Beckhoff/`) on Beckhoff's `Beckhoff.TwinCAT.Ads` 7.0.389 and `Beckhoff.TwinCAT.Ads.TcpRouter` 7.0.389 (both MIT; the PLC side still needs its TwinCAT runtime licence). One driver per `PlcDrivers` entry with `Kind: "Ads"`; `Endpoint` is `AmsNetId[:port]` (port 851 = PLC runtime 1 by default). Per connection it connects through the AMS router, loads the symbol table, reads every configured symbol by its instance path (`MAIN.fSpindleRpm`, `GVL.stLine.nParts`; members of structures are looked up as sub-symbols), then registers an on-change ADS device notification per symbol (`Ads.ReadMode: "Notification"`, cycle = the point's `SamplingIntervalMs`) or reads all symbols every publish interval (`"Poll"`). The ADS state (`Run`, `Stop`, `Config`, ...) is read every 5 s as keep-alive and shown in the driver health (`detail`); a failed read ends the connection and the driver host reconnects with back-off. An unknown symbol is reported in the health and has no value; the others keep updating. Values: IEC primitives as such, `TIME` / `LTIME` as milliseconds, arrays as lists; structures are not decoded (configure their members).
+* **Router** (`Ads.RouterMode`): `System` (default) uses the host's AMS router (TwinCAT XAR or the TwinCAT ADS router service on Windows; the route to the PLC is configured there). `Embedded` starts Beckhoff's managed router (`AmsTcpIpRouter`, `AdsRouterService`) inside the agent with `Ads.LocalAmsNetId` and adds a route to `Ads.RemoteHost` per target, for Linux and Windows hosts without TwinCAT. It listens on TCP 48898, so it cannot run next to a TwinCAT router or the dev ADS simulation server; all embedded drivers of one agent share the same `LocalAmsNetId`. The PLC needs a static route back to that Net ID and the agent's IP address (TwinCAT XAE: *Routes*, or `StaticRoutes.xml` on the PLC).
+* **Unverified** (no TwinCAT runtime is available to the test suite): everything that talks to a real target through `BeckhoffAdsConnection` and `AdsRouterService`: connect and symbol upload, symbol lookup of nested members, the value types the symbol loader returns for `ENUM`, `DATE_AND_TIME`, `STRING(n)` and structures, notification behaviour after a PLC online change or a TwinCAT restart, the embedded router's route handling, and Windows hosts with TwinCAT XAR installed. `AdsPlcDriverTests` covers the driver's connection management (keep-alive, reconnect, unknown symbols, notification and poll modes) and value mapping against a fake `IAdsConnection`, and the embedded router's configuration check.
+* **Dev simulation**: `AdsSimulationServer` (port 48898, dev features only, section 9) and `AdsMemoryReporter` still publish simulated `MAIN.*` variables as the `MAIN.Station1.Telemetry._data` block; they are independent of the configured drivers and never run in Production.
 * **Standard Ports**:
   * Port `10000`: TwinCAT System Service (queries runtime state: Run, Config, Stop).
   * Port `851`: TwinCAT 3 PLC Runtime 1 (symbol browsing and data reading).
@@ -286,34 +290,29 @@ During network partitions or central server maintenance, the agent keeps every s
   ```
   Components output their data into a flat, strongly-typed `_data` variable containing pure IEC standard types (scalars, DUTs, flat arrays).
 * **Pointer-Free Network Safety**:
-  The Heimdall Agent is designed to read `<SymbolPath>._data` as a fixed byte layout. It never attempts to dynamically traverse `POINTER TO` or `REFERENCE TO` fields across the network, eliminating memory violation risks in real-time PLC kernels. The byte-layout decoder (`StructTelemetryBinder`) exists and is unit-tested; without an ADS client it is not connected to a PLC yet.
+  The Heimdall Agent is designed to read `<SymbolPath>._data` as a fixed byte layout. It never attempts to dynamically traverse `POINTER TO` or `REFERENCE TO` fields across the network, eliminating memory violation risks in real-time PLC kernels. The byte-layout decoder (`StructTelemetryBinder`) exists and is unit-tested but is not used by `AdsPlcDriver`, which reads symbols through Beckhoff's typed symbol loader; reading `_data` as one raw block (and the double-buffer sequence check of `FB_HeimdallTelemetryBridge`) is not implemented. Configure the `_data` members as points instead.
 * **`FB_HeimdallTelemetryBridge` (Standalone TwinCAT 3)**:
   For vanilla TwinCAT projects not using TcOpen, Heimdall provides a drop-in Function Block (`FB_HeimdallTelemetryBridge.TcPOU`) implementing lock-free double buffering (`stTelemetryBuffer[0..1]`). While the PLC cyclic task writes to buffer index $i$, external ADS clients read from index $1 - i$. A sequence counter validates that no torn reads occurred during copy.
 
 ### 7.3 OPC UA Client Driver
-Design, not implemented. What exists is `MinimalOpcClient` (section 10): it performs the binary HEL/ACK handshake and then fills its monitored nodes with simulated values, whether or not a server answered. The planned driver:
-* **Protocol Implementation**: Utilizes the OPC Foundation standard stack (`OPCFoundation.NetStandard.Opc.Ua`).
-* **Security Policies Supported**: `Basic256Sha256`, `Aes128_Sha256_RsaOaep`, and `None` (test environments).
-* **Session Resilience**: Keepalive heartbeat loop monitors server reachability and triggers automated reconnection sequences with session state recovery upon PLC reboots.
-* **Address Space Traversal**: Uses continuation points to paginate large address spaces without exceeding server PDU limits.
-* **Subscription Management**: Configures server-side analog deadbands to minimize network events at the source.
+`OpcUaPlcDriver` (`Infrastructure/Opc/`), on the OPC Foundation .NET Standard stack (`OPCFoundation.NetStandard.Opc.Ua.Client` 1.5.378.182, MIT). One driver per `PlcDrivers` entry with `Kind: "OpcUa"`; it runs in every environment and never produces simulated values (section 7.6 for the shared driver host).
+* **Endpoint selection**: `GetEndpoints` on the configured `opc.tcp://` URL, then the endpoint with exactly the configured `SecurityPolicy` (`None`, `Basic256Sha256`, `Aes128_Sha256_RsaOaep`, `Aes256_Sha256_RsaPss`) and `SecurityMode` (`None`, `Sign`, `SignAndEncrypt`); there is no downgrade when the server lacks it (the error lists what it offers). The announced host name is replaced by the configured one (servers in containers or behind NAT announce names the agent cannot resolve). Defaults: `Basic256Sha256` / `SignAndEncrypt`. `None` in the Production environment needs `AllowUnsecured: true` on the driver (section 7.6, validation).
+* **Certificates** (`OpcUaClientApplication`, under `<state dir>/opcua/pki`): `own/` holds the agent's application instance certificate (RSA 2048, SHA-256, self-signed, created on first connect; application URI `urn:<host>:Heimdall:EdgeAgent`). The server must trust it for `Sign` / `SignAndEncrypt`: copy `own/certs/*.der` into the server's trusted store. `trusted/<driver>/` and `issuers/<driver>/` are rewritten from the configuration at every connect: the agent's `TrustedCaCertificatesPem` plus the driver's `OpcUa.TrustedServerCertificatesPem` (server certificates or their CAs). Untrusted server certificates are never accepted automatically; a refused one is copied to `rejected/` and logged with its thumbprint, so an operator can review it and add it to `TrustedServerCertificatesPem`.
+* **Session**: anonymous, or `UserName` / `Password` (the password is redacted by the local API). Session timeout, keep-alive interval and operation timeout are configurable (60 s / 5 s / 15 s).
+* **Reads and subscriptions**: every configured node (`Points[].Address`: `ns=2;s=...`, `i=2258`, or `nsu=<namespace URI>;s=...`, resolved against the server's namespace table) is read once at connect, then one subscription (publishing interval `OpcUa.PublishingIntervalMs`, default the driver's `PublishIntervalMs`) monitors each node with its `SamplingIntervalMs`, queue size 1 and an optional data change filter (`DeadbandType` `Absolute` or `Percent` with `DeadbandValue`). A node the server rejects (unknown node id, bad status) is counted as an error in the driver health and has no value; the other nodes keep flowing and the published block is `QUALITY_UNCERTAIN`.
+* **Reconnect**: a keep-alive with a bad status ends the session; the driver host marks the values bad and reconnects with back-off (1 s doubling to 60 s, +/- 20 % jitter, reset after a session delivered values), creating a new session and subscription. Subscriptions are not transferred.
+* **Values**: OPC UA built-in types become plain values (numbers and booleans as such, `LocalizedText` as text, `DateTime` as timestamp, arrays as lists of at most 256 elements, structures as their string form); `Scale` / `Offset` apply to numbers.
+* **Not implemented**: address space browsing with continuation points (node ids are configured explicitly; find them with a client such as UaExpert), events and alarms, method calls, writes, reverse connect, GDS certificate management, and the 2.0 line of the stack (1.5.378 is the maintained 1.x line; moving to 2.0 is an API migration).
+* **Verified** against the OPC PLC simulation server (`mcr.microsoft.com/iotedge/opc-plc:2.15.13`) by the gated tests in `OpcUaPlcDriverTests` (`HEIMDALL_TEST_OPCUA`): unsecured read and subscription, an unknown node next to good ones, `Basic256Sha256` / `SignAndEncrypt` refused for an untrusted server and accepted once its certificate is configured, and reconnect after a server restart.
 
 ### 7.4 Modbus TCP Driver
-Design, not implemented: there is no Modbus TCP client. `ModbusEndiannessConverter` provides the register decoders and the contiguous-block optimizer described below (unit-tested).
-* **Supported Function Codes** (planned):
-  * `FC01`: Read Coils
-  * `FC02`: Read Discrete Inputs
-  * `FC03`: Read Holding Registers
-  * `FC04`: Read Input Registers
-  * `FC16`: Write Multiple Registers
-* **Endianness Conversion**:
-  Different PLC manufacturers represent 32-bit floating-point numbers across two 16-bit registers differently. `ModbusEndiannessConverter` provides 4 decoders:
-  * `CDAB`: Word-Swapped / Mid-Big Endian (Standard for Schneider Electric, ABB, and most industrial meters).
-  * `ABCD`: Big-Endian (Siemens S7).
-  * `BADC`: Mid-Little Endian.
-  * `DCBA`: True Little-Endian (Intel x86 native).
-* **Contiguous Register Optimizer**:
-  If multiple requests target registers separated by a gap of ≤ 5 unused registers, `OptimizeRegisterBlocks` merges them into a single contiguous block read (up to 120 registers) to eliminate network latency.
+`ModbusTcpPlcDriver` (`Infrastructure/Modbus/`), with FluentModbus 5.3.2 (MIT) for the Modbus TCP framing. One driver per `PlcDrivers` entry with `Kind: "ModbusTcp"`; `Endpoint` is `host[:port]` (port 502 by default).
+* **Function codes**: `FC01` Read Coils, `FC02` Read Discrete Inputs, `FC03` Read Holding Registers, `FC04` Read Input Registers, selected by the point's `Area` (`Coil`, `DiscreteInput`, `HoldingRegister` (default), `InputRegister`). Addresses are 0-based protocol addresses (`40001` in Modicon notation is holding register `0`). Writes (`FC05`/`FC06`/`FC16`) are not implemented.
+* **Unit id**: `Modbus.UnitId` (default 1; many TCP-native devices answer only on 255 or 0).
+* **Data types** (`DataType`): `Bool` (coils and discrete inputs only), `Int16`, `UInt16` (default for registers), `Int32`, `UInt32`, `Float32`. 32-bit values span two registers in the order of `WordOrder`: `ABCD` (default, big endian, e.g. Siemens), `CDAB` (word swap, e.g. Schneider, ABB and many meters), `BADC`, `DCBA`. `ModbusEndiannessConverter` decodes them (the `Int32` decoder previously honoured only `CDAB`; it now handles all four orders and `UInt32` was added). `Scale` / `Offset` turn raw counts into engineering units (`raw * Scale + Offset`).
+* **Request planning** (`ModbusReadPlan`): points of one area whose addresses are at most `Modbus.MaxGap` (default 5) registers apart are merged by `OptimizeRegisterBlocks` into one request of at most `Modbus.MaxRegistersPerRead` (default 120, protocol limit 125) registers; coils and discrete inputs up to 2000 bits per request.
+* **Polling and errors**: all requests every `Modbus.PollIntervalMs` (default the driver's `PublishIntervalMs`). An exception response (illegal address, device busy) marks only that request's points bad and counts an error; a response timeout (`Modbus.TimeoutMs`, default 3 s), a closed socket or a failed connect ends the connection, and the driver host reconnects with back-off (section 7.6).
+* **Verified** in `ModbusTcpPlcDriverTests` against FluentModbus' in-process Modbus TCP server on a loopback port (hermetic, part of the default suite): unit id, all four areas, `Int16` / `UInt16` / `Int32 CDAB` / `Float32 ABCD`, scaling, an exception response next to good requests, and reconnect after the server went away. Not verified against vendor hardware.
 
 ### 7.5 Operating System & Hardware Inspection Probes
 * **Windows Hardware Probes**:
@@ -327,6 +326,21 @@ Design, not implemented: there is no Modbus TCP client. `ModbusEndiannessConvert
 * **Process CPU Delta Sampling**:
   Measures process CPU usage by recording user/kernel time deltas divided by system wall-clock elapsed time across sampling intervals, rather than relying on instantaneous, uncalibrated counters.
 
+
+### 7.6 Driver Host, Configuration & Health
+* **Configuration**: `AgentConfig.PlcDrivers` in `agent.json` (local file or signed `UPDATE_CONFIG`; `POST /api/config` changes only `BackendUrl`), a list of `{ Name, Kind, Enabled, Endpoint, StationId, SymbolName, PublishIntervalMs, Points[], OpcUa | Modbus | Ads }`. A point is `{ Field, Address, Scale, Offset }` plus the protocol's own settings (`SamplingIntervalMs`, `DeadbandType` / `DeadbandValue` for OPC UA; `Area`, `DataType`, `WordOrder` for Modbus). `packaging/agent/plc-drivers.example.json` has one example per kind and ships with the agent packages; the test suite validates it.
+* **Validation** (`PlcDriverConfigValidator`, part of `AgentConfigValidator`): unique names (at most 32 drivers), known kinds, endpoint syntax per kind (opc.tcp URL, `host[:port]`, AMS Net ID), 1-1000 points with unique field names, node id / register / symbol syntax, Modbus area and data type compatibility, finite scale, interval and timeout ranges, matching OPC UA policy and mode, parseable trust list, OPC UA `None` in the Production environment only with `AllowUnsecured`, embedded ADS router settings (one shared `LocalAmsNetId`). A configuration update with a broken enabled driver is refused; a broken driver read from disk is disabled (`Enabled: false`, kept in the file) and the issue is listed under `diagnostics.configuration.issues` in `/api/status`. Problems of disabled drivers are warnings.
+* **Running** (`PlcDriverHost`, hosted service): starts every enabled driver in every environment, without dev features and without any simulation fallback, and restarts all drivers when the enabled driver configuration changes (checked every 5 s). Each driver reconnects on its own with back-off (1 s doubling to 60 s, +/- 20 % jitter, reset after a session delivered values); while it is disconnected its values are marked bad and nothing is published for it.
+* **Publishing**: every `PublishIntervalMs` per driver, while MQTT is connected, one `AdsPlcMemoryBlock` on `heimdall/devices/{id}/plc_memory` at QoS 0 (live values are not spooled): `symbol_name` = `SymbolName` or `{Kind}.{Name}`, `plc_type_name` = `Heimdall.{Kind}`, no raw memory, `structured_value` = a struct with one field per point that currently has a good value (configuration order), `quality` `QUALITY_GOOD` when all points are good and `QUALITY_UNCERTAIN` otherwise, `timestamp` = the newest source timestamp, metadata `Driver`, `DriverKind`, `Endpoint` and, when configured, `StationId` (how the backend picks the station when a controller serves several). `ams_net_id` / `ams_port` are set for ADS drivers only. The backend's `StationTelemetryExtractor` recognises fields named after station telemetry (`SpindleRpm`, `TemperatureC`, `PowerKw`, `PartsProduced`, `CycleTimeSeconds`, `MachineState`, ...; prefixes and separators are ignored), so name points after those fields; other fields reach the PLC memory metadata but not the station snapshot. The change gate drops unchanged blocks as for any PLC block.
+* **Health**: per driver `name`, `kind`, `endpoint`, `state` (`Connecting`, `Connected`, `Reconnecting`, `Stopped`), `connected`, `lastConnectedAt`, `lastReadAt`, `lastPublishedAt`, `readCount`, `errorCount`, `reconnectCount`, `publishCount`, `lastError` / `lastErrorAt`, `detail` (ADS runtime state), `pointsConfigured`, `pointsGood`. Shown in `GET /api/status` (`plcDrivers`; `opc` summarises the OPC UA drivers), `GET /api/diagnostics/dump` (with the latest values) and the dashboard's *PLC Drivers* card, and sent with every system report in the `IndustrialOT` component (`PlcDrivers`), which the backend copies into `client_pcs.system_metadata.PlcDrivers`. No protobuf change was needed. Driver state changes are not sent as `AgentEventMessage` events, and the backend raises no alert for a disconnected driver.
+* **Packaging**: the OPC Foundation stack and the Beckhoff libraries are bundled into `heimdall-agent.exe`; single-file publishing of both is not verified on Windows.
+
+### 7.7 OPC UA PubSub (deferred)
+`docs/TODO/telemetry.TODO.md` lists a direct OPC UA PubSub gateway for PLCs that publish without an MQTT broker. Deferred deliberately in November 2026:
+* **Stack**: PubSub is a separate package (`OPCFoundation.NetStandard.Opc.Ua.PubSub`); its UADP and JSON decoders are built around its own `UaPubSubApplication` configuration model (`PubSubConfigurationDataType`, reader groups, data set readers with data set metadata), which would have to be generated from a Heimdall configuration and kept in sync with each PLC's publisher configuration. Decoding a data set needs its metadata (field names and types), which a subscriber has to be given out of band or discover per publisher.
+* **Transport**: UADP over UDP multicast needs the agent on the PLC's L2 segment with multicast routing, which the IPC deployments do not guarantee; MQTT-JSON PubSub needs a broker, which is the case the item wants to avoid, and the backend's embedded broker is not meant for PLC traffic.
+* **No test target**: no PubSub publisher (PLC or simulator) was set up to verify against, and items 7.1-7.6 took priority.
+* **Design when it is done**: a fourth driver kind `OpcUaPubSub` behind the same `IPlcDriver` contract, so validation, health and the `plc_memory` publish path stay unchanged: a `DataSetReader` per configured `PublisherId` / `WriterGroupId` / `DataSetWriterId`, data set fields mapped to points by field name (`Points[].Address` = field name), UDP UADP first (`opc.udp://239.0.0.1:4840` endpoint, network interface setting), message security (`SignAndEncrypt` with group keys from an SKS) required in Production, and "connected" meaning "a message arrived within N times the publishing interval".
 
 ### 1.4 Agent-Backend Transport: MQTT 5
 
@@ -442,17 +456,9 @@ The agent daemon includes a high-performance in-memory Beckhoff TwinCAT ADS simu
 
 ---
 
-## 10. Minimal OPC UA Client (Port 4840)
+## 10. OPC UA Simulation Listener (Port 4840, dev features)
 
-To connect with third-party controllers without external heavy SDK dependencies, the agent provides `MinimalOpcClient.cs`:
-* **OPC UA Binary Protocol**: Implements standard binary socket communication (`HEL`/`ACK` handshake with message sizing and buffer negotiation).
-* **Virtual Simulation Fallback**: When an external OPC UA server is offline, the client automatically engages simulated telemetry generation, ensuring uninterrupted local diagnostics.
-* **Monitored Node Registry**:
-  * `ns=2;s=Line01.DriveSpeed`: Main motor speed (RPM)
-  * `ns=2;s=Line01.MotorCurrent`: Load current (Amperes)
-  * `ns=2;s=Line01.QualityOk`: Automated yield qualification (Boolean)
-  * `ns=2;s=Line01.PartCount`: Batch cycle accumulation
-* **Telemetry Pipeline Integration**: Polled OPC metrics are attached to `IndustrialOtData` and published over MQTT to the central ingestion service.
+`MinimalOpcServer` listens on port 4840 with dev features and answers only the binary `HEL` with an `ACK`; it is a port placeholder, not an OPC UA server, and no agent component reads values from it. The former `MinimalOpcClient`, which performed `HEL`/`ACK` and then filled four `ns=2;s=Line01.*` nodes with simulated values whether or not a server answered, was removed in November 2026: OPC UA values now come only from configured `OpcUaPlcDriver` connections (section 7.3). For a local OPC UA server use the OPC PLC simulation container (section 7.3, *Verified*).
 
 ---
 
@@ -487,7 +493,7 @@ To eliminate redundant bandwidth usage across industrial OT networks, telemetry 
     * *Restart Agent Service*
 * **Modernized Web Dashboard (`http://localhost:5998`)**:
   * Industrial dark-theme interface matching Heimdall design language.
-  * Live status cards: Host Environment, TwinCAT ADS Simulation, Minimal OPC UA Client, and Trigger Engine.
+  * Live status cards: Host Environment, TwinCAT ADS Simulation, PLC Drivers (state, points, errors per configured driver), and Trigger Engine.
   * Diagnostic and control APIs: `GET /api/status`, `POST /api/trigger-report`, `POST /api/ads/toggle`, and `GET/POST /api/config`; the control and write calls send the local API key typed into the Connection Settings card (section 1.3).
 
 

@@ -140,6 +140,7 @@ builder.Services.AddScoped<IPredictiveMaintenanceService, PredictiveMaintenanceS
 builder.Services.AddScoped<PredictiveMaintenanceService>(sp => (PredictiveMaintenanceService)sp.GetRequiredService<IPredictiveMaintenanceService>());
 builder.Services.AddScoped<IComponentInventoryBridge, ComponentInventoryBridge>();
 builder.Services.AddScoped<IInventoryStockService, InventoryStockService>();
+builder.Services.AddScoped<App.Backend.Api.Services.Inventory.IMachineImportService, App.Backend.Api.Services.Inventory.MachineImportService>();
 builder.Services.AddScoped<IDelegationRecipeService, DelegationRecipeService>();
 builder.Services.AddScoped<IMachineRaisedTicketService, MachineRaisedTicketService>();
 builder.Services.AddScoped<IGenericTemplateService, GenericTemplateService>();

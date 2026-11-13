@@ -86,6 +86,7 @@ public class ActiveDirectoryController : ControllerBase
                 ou.ApprovedBy = gov.ApprovedBy;
                 ou.ApprovedAt = gov.ApprovedAt;
                 ou.ApprovalNotes = gov.Notes;
+                ou.OrganizationId = gov.OrganizationId;
             }
             else
             {

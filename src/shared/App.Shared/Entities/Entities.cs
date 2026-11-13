@@ -114,6 +114,14 @@ public abstract partial class BaseInventoryItem
     [MaxLength(32)]
     public string Condition { get; set; } = "New";
 
+    /// <summary>
+    /// Identifier of the item in the system it was imported from (ERP equipment number, BOM position),
+    /// the idempotency key of <c>POST inventory/machine-import</c>: unique per organisation for
+    /// machines, per machine for their parts. Null for items created in Heimdall.
+    /// </summary>
+    [MaxLength(200)]
+    public string? ExternalId { get; set; }
+
     /// <summary>When the item was registered (set by the backend).</summary>
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 

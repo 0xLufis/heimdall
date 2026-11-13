@@ -97,6 +97,8 @@ public class MachineRaisedTicketRequestDto
 public class MachineRaisedTicketResponseDto
 {
     public Guid TicketId { get; set; }
+    /// <summary>Human-readable ticket number (<c>TKT-000042</c>, unique per organisation), allocated when the ticket is saved.</summary>
+    public string? TicketNumber { get; set; }
     public string TicketTitle { get; set; } = string.Empty;
     public string Status { get; set; } = "Open";
     public string? AssignedTo { get; set; }

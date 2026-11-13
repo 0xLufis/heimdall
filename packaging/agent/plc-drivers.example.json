@@ -1,0 +1,54 @@
+{
+  "PlcDrivers": [
+    {
+      "Name": "line1-opcua",
+      "Kind": "OpcUa",
+      "Endpoint": "opc.tcp://10.20.0.11:4840",
+      "StationId": "CNC-07",
+      "PublishIntervalMs": 1000,
+      "OpcUa": {
+        "SecurityPolicy": "Basic256Sha256",
+        "SecurityMode": "SignAndEncrypt",
+        "UserName": "heimdall",
+        "Password": "change-me",
+        "TrustedServerCertificatesPem": ""
+      },
+      "Points": [
+        { "Field": "SpindleRpm", "Address": "ns=2;s=Line1.Spindle.Speed", "SamplingIntervalMs": 250, "DeadbandType": "Absolute", "DeadbandValue": 5 },
+        { "Field": "TemperatureC", "Address": "ns=2;s=Line1.Spindle.BearingTemp", "DeadbandType": "Percent", "DeadbandValue": 1 },
+        { "Field": "PartsProduced", "Address": "nsu=urn:vendor:machine;s=Counters.Good" },
+        { "Field": "MachineState", "Address": "ns=2;s=Line1.State" }
+      ]
+    },
+    {
+      "Name": "press-modbus",
+      "Kind": "ModbusTcp",
+      "Endpoint": "10.20.0.12:502",
+      "StationId": "PRESS-02",
+      "PublishIntervalMs": 1000,
+      "Modbus": { "UnitId": 1, "PollIntervalMs": 500, "TimeoutMs": 3000 },
+      "Points": [
+        { "Field": "PowerKw", "Address": "100", "Area": "HoldingRegister", "DataType": "Float32", "WordOrder": "CDAB" },
+        { "Field": "TemperatureC", "Address": "4", "Area": "InputRegister", "DataType": "Int16", "Scale": 0.1 },
+        { "Field": "PartsProduced", "Address": "200", "DataType": "UInt32", "WordOrder": "ABCD" },
+        { "Field": "Running", "Address": "0", "Area": "Coil" }
+      ]
+    },
+    {
+      "Name": "cx-ads",
+      "Kind": "Ads",
+      "Endpoint": "5.80.201.44.1.1:851",
+      "StationId": "ASSY-03",
+      "Ads": {
+        "RouterMode": "Embedded",
+        "LocalAmsNetId": "10.20.0.50.1.1",
+        "RemoteHost": "10.20.0.13",
+        "ReadMode": "Notification"
+      },
+      "Points": [
+        { "Field": "TemperatureC", "Address": "MAIN.fbBridge.stLatest.fBearingTempC", "SamplingIntervalMs": 100 },
+        { "Field": "SpindleRpm", "Address": "MAIN.fbBridge.stLatest.fSpindleVelocity" }
+      ]
+    }
+  ]
+}

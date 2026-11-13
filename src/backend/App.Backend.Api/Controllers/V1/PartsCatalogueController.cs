@@ -206,6 +206,47 @@ public partial class PartsCatalogueController : ControllerBase
         return NoContent();
     }
 
+    /// <summary>
+    /// Reserves the next instance number of a template: one atomic <c>UPDATE ... RETURNING</c> increments
+    /// <c>sequentialCounter</c>, so concurrent callers (log part, serialize on use, other backend instances)
+    /// never get the same number. Returns the formatted identifier and the reserved number. A reserved
+    /// number that ends up unused leaves a gap. Tenants may number instances of shared templates; the
+    /// counter of a shared template is shared by every organization using it.
+    /// </summary>
+    [HttpPost("asset-templates/{id}/next-identifier")]
+    [Authorize(Policy = AuthorizationPolicies.ComponentManagement)]
+    public async Task<ActionResult<AssetTemplateNextIdentifierDto>> NextAssetIdentifier(string id, CancellationToken ct)
+    {
+        if (Scope == TenantScopeMiddleware.NoOrganizationSentinel) return NoOrganization();
+        var template = await FindAsync(_db.InventoryAssetTemplates.AsNoTracking(), id, ct);
+        if (template == null) return NotFound();
+
+        int counter;
+        if (_db.Database.IsRelational())
+        {
+            var entity = _db.Model.FindEntityType(typeof(InventoryAssetTemplate))!;
+            var table = Microsoft.EntityFrameworkCore.Metadata.StoreObjectIdentifier.Table(entity.GetTableName()!, entity.GetSchema());
+            string Column(string property) => entity.FindProperty(property)!.GetColumnName(table)!;
+            var qualified = table.Schema == null ? $"\"{table.Name}\"" : $"\"{table.Schema}\".\"{table.Name}\"";
+            var counterColumn = Column(nameof(InventoryAssetTemplate.SequentialCounter));
+            var sql = $"UPDATE {qualified} SET \"{counterColumn}\" = \"{counterColumn}\" + 1, \"{Column(nameof(InventoryAssetTemplate.UpdatedAt))}\" = {{1}} " +
+                      $"WHERE \"{Column(nameof(InventoryAssetTemplate.Id))}\" = {{0}} RETURNING \"{counterColumn}\" AS \"Value\"";
+            var rows = await _db.Database.SqlQueryRaw<int>(sql, template.Id, DateTimeOffset.UtcNow).ToListAsync(ct);
+            if (rows.Count == 0) return NotFound();
+            counter = rows[0];
+        }
+        else
+        {
+            // In-memory provider (tests): no concurrent writers across contexts to guard against.
+            var tracked = await _db.InventoryAssetTemplates.SingleAsync(t => t.Id == template.Id, ct);
+            counter = ++tracked.SequentialCounter;
+            tracked.UpdatedAt = DateTimeOffset.UtcNow;
+            await _db.SaveChangesAsync(ct);
+        }
+
+        return new AssetTemplateNextIdentifierDto { Identifier = AssetTemplateNextIdentifierDto.Format(template.IdentifierPattern, counter), Counter = counter };
+    }
+
     // ------------------------------------------------------------------ spare-part policies
 
     /// <summary>

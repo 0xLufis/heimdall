@@ -203,7 +203,7 @@ authenticated itself (kiosk token).
 * `GET /api/v1/terminal/stations/{idOrCustomIdentifier}?clientPcId=` (or the PEM, URL-encoded, in `X-Heimdall-Workstation-Certificate`) -> `{ id, name, customIdentifier, status, operationalState, workstationId, workstationHostname, recentTickets: [{ id, ticketNumber, title, status, priority, isLineStop, alarmCode, assignedTo, createdAt }] }` (newest 20). `403` for a station not bound to the workstation, `401` for an unknown workstation.
 
 #### `POST /api/v1/tickets/machine-raised`
-A machine (edge agent, PLC gateway, fleet simulator) raises a ticket for a fault condition; the assignee comes from the delegation rules. No user session: requires `X-Heimdall-Agent-Key` (`HEIMDALL_AGENT_KEY`) or `X-Heimdall-Service-Key` (`HEIMDALL_BFF_SERVICE_KEY`); the header that is sent decides which secret is checked. `401` for a wrong or missing key, `503` outside Development / Test when neither secret is configured. Development / Test without configured keys accept the call.
+A machine (edge agent, PLC gateway, fleet simulator) raises a ticket for a fault condition; the assignee comes from the delegation rules. No user session: requires `X-Heimdall-Agent-Key` (`HEIMDALL_AGENT_KEY`) or `X-Heimdall-Service-Key` (`HEIMDALL_BFF_SERVICE_KEY`); the header that is sent decides which secret is checked. `401` for a wrong or missing key, `503` outside Development / Test when neither secret is configured. Development / Test without configured keys accept the call. Response `MachineRaisedTicketResponseDto`: `ticketId`, `ticketNumber` (the allocated `TKT-...` number), `ticketTitle`, `status`, `assignedTo`, `assignedGroupName`, `isEscalated`, `delegationRecipeName`, `createdAt`.
 
 #### `PATCH /api/v1/tickets/{id}/status` and `PUT /api/v1/tickets/{id}`
 `PATCH .../status` changes the status; the body is the new status as a JSON string (e.g. `"InProgress"`). `PUT` replaces the editable fields of the ticket (body: the full ticket, whose `id` must match the route), e.g. priority or technician assignment:
@@ -449,6 +449,7 @@ Creates a new physical or logical equipment component.
 
 #### Stock movements and usage ledger
 * `POST /api/v1/inventory/{id}/use`, `/restock`, `/serialize`, `/lifecycle` (`ComponentManagement`): atomic stock movements booked in the usage ledger (details and body: `architecture/PARTS_INVENTORY_AND_PROVISIONING_ARCHITECTURE.md` section 4a). `409` when the stock is short.
+* `POST /api/v1/inventory/machine-import` (`ComponentManagement`): imports machines and their component parts into the caller's organisation (`OrgId` claim), idempotent by external id (machines per organisation, parts per machine; stored in `inventory_items.external_id`). Body `MachineImportRequestDto` `{ dryRun, source, machines: [{ externalId, name, customIdentifier?, machineType?, serialNumber?, plantId?, parts: [{ externalId, name, category: Hardware|Software, manufacturer?, modelNumber?, serialNumber?, version?, location?, quantity, children: [...] }] }] }` (at most 200 machines, 2000 parts per machine, one level of children). Parts become `HardwareComponent` / `SoftwareAsset` items installed in the machine (children point to their parent part, `quantity > 1` makes a stock item, `manufacturer` links an existing manufacturer of that name or is kept in the item metadata); each top-level part also gets a component slot (`machine_components`, slot id = its external id). Response `MachineImportResultDto` `{ dryRun, machinesCreated/Updated/Unchanged, partsCreated/Updated/Unchanged, machines: [{ externalId, action: Create|Update|Unchanged, machineId, name, parts: [{ externalId, parentExternalId, action, partId, category, name }] }] }`; with `dryRun: true` nothing is written and ids of items to be created are `null`. `400` (`InvalidInput`, every problem in `details`) for an invalid request or a part switching between Hardware and Software; nothing is written then. Items missing from a later import are not removed.
 * `GET /api/v1/inventory/{id}/usage?limit=100`, `GET /api/v1/inventory/usage?from=&to=&limit=200`: ledger rows newest first (`InventoryUsageRecord`).
 * Items carry `condition`, `createdAt`, `updatedAt`; `PUT /api/v1/inventory/{id}` also changes `minStockThreshold`, `manufacturer` / `manufacturerId`, `supplierId`, `condition`, `costInHUF`.
 
@@ -531,7 +532,7 @@ Machine groups (business units, projects, lines, sub-lines, technology fleets, c
 `POST /api/activedirectory/reconcile` (BFF-local role reconciliation) requires the `ItAdministration` policy. The other BFF routes require a signed-in user and proxy to the backend `ActiveDirectoryController` (`/api/v1/activedirectory/*`, `ItAdministration` policy, which honours the pseudo-IT-admin delegation) with the caller's session. Approval state lives in the backend table `ad_ou_governances`, the same table the import checks.
 
 #### `GET /api/activedirectory/ous`
-Lists the (simulated, dev features only) Active Directory Organizational Units with their approval status and access level (`unapproved`, `read_only`, `read_write`).
+Lists the (simulated, dev features only) Active Directory Organizational Units with their approval status and access level (`unapproved`, `read_only`, `read_write`). `organizationId` names whose approval applies: the caller's own organisation, or `null` for a global approval made by a platform administrator (tenants cannot change it; approving records their own) or for an unapproved OU.
 
 #### `POST /api/activedirectory/ous/approve`
 Approves, downgrades or revokes an OU. The backend records the caller as approver; there is no `approvedBy` field.
@@ -808,6 +809,11 @@ create. A caller without an active organization gets `403` on writes.
     `InventoryAssetTemplateDto`: `{ id, name, topLevelCategory (Hardware|Software), extendsTemplateId, identifierPattern,
     sequentialCounter, description, icon, fixedFields {}, instanceSpecificFieldsSchema [], tags[], organizationId,
     createdAt, updatedAt }` (no `instances`).
+    `POST asset-templates/{id}/next-identifier` (`ComponentManagement`) reserves the next instance number: one atomic
+    `UPDATE ... SET sequential_counter = sequential_counter + 1 ... RETURNING` (no lost updates across requests or
+    backend instances) and returns `{ identifier, counter }`, `identifier` being the pattern with `{number}` (4-digit
+    zero padded, as the BFF numbered) and `{uuid}` filled in, `counter` the new `sequentialCounter`. An unused number
+    leaves a gap. Works on shared templates too (their counter is shared by every organisation); 404 for an invisible template.
   * Spare-part policies: `GET spare-part-policies?machineId=&partId=`, `GET spare-part-policies/{id}`, `POST`
     (id optional, generated `sp-xxxxxxxx`), `PUT spare-part-policies/{id}` (replaces the fields), `DELETE`.
     `SparePartPolicyDto`: `{ id, machineId, machineName, partId, partName, customIdentifier, unitsPerMachine,

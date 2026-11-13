@@ -75,6 +75,7 @@ package_agent_linux() {
     cp -f "${ROOT_DIR}/packaging/agent/install-service.sh" "${out_dir}/"
     cp -f "${ROOT_DIR}/packaging/agent/uninstall-service.sh" "${out_dir}/"
     cp -f "${ROOT_DIR}/packaging/agent/default-config.json" "${out_dir}/"
+    cp -f "${ROOT_DIR}/packaging/agent/plc-drivers.example.json" "${out_dir}/"
     cp -f "${ROOT_DIR}/packaging/agent/agent.env.example" "${out_dir}/"
     chmod +x "${out_dir}/"*.sh
 
@@ -115,6 +116,7 @@ package_agent_windows() {
     cp -f "${ROOT_DIR}/packaging/agent/install-service.ps1" "${out_dir}/"
     cp -f "${ROOT_DIR}/packaging/agent/uninstall-service.ps1" "${out_dir}/"
     cp -f "${ROOT_DIR}/packaging/agent/default-config.json" "${out_dir}/"
+    cp -f "${ROOT_DIR}/packaging/agent/plc-drivers.example.json" "${out_dir}/"
     cp -f "${ROOT_DIR}/infra/windows/oem/Set-HeimdallUwfExclusions.ps1" "${out_dir}/"
 
     local versioned_archive="${DIST_DIR}/heimdall-agent-v${VERSION}-win-x64.zip"

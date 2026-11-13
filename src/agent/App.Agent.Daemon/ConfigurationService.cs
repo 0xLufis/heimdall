@@ -187,6 +187,14 @@ public class AgentConfig
     /// </summary>
     public int SessionHeartbeatSeconds { get; set; } = 60;
 
+    // PLC connectivity
+    /// <summary>
+    /// PLC connections (OPC UA, Modbus TCP, Beckhoff ADS) whose values the agent publishes on
+    /// <c>plc_memory</c>. Empty by default: an agent without drivers publishes no PLC values (the ADS
+    /// simulation of the dev features is separate). See <see cref="PlcDriverConfig"/>.
+    /// </summary>
+    public List<PlcDriverConfig> PlcDrivers { get; set; } = new();
+
     /// <summary>
     /// Properties found in <c>agent.json</c> that this agent version does not know. They are kept and
     /// written back unchanged so saving the configuration never drops settings of a newer version or

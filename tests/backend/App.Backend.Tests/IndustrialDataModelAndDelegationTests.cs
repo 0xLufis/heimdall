@@ -439,6 +439,9 @@ public class IndustrialDataModelAndDelegationTests
 
         Assert.NotNull(createdTicket);
         Assert.Equal("MachineAutomatic", createdTicket.OriginatorType);
+        // The response carries the allocated ticket number (callers no longer read the ticket back for it).
+        Assert.False(string.IsNullOrEmpty(result.TicketNumber));
+        Assert.Equal(createdTicket.TicketNumber, result.TicketNumber);
         Assert.Equal("ALM-PLC-COMM-FAULT-902", createdTicket.AlarmCode);
         Assert.True(createdTicket.IsLineStop);
         Assert.Equal(component.Id, createdTicket.TargetComponentId);

@@ -18,11 +18,7 @@
       "/var/lib/containerd"
     ]
   },
-  "IndustrialProtocols": {
-    "EnableBeckhoffAds": true,
-    "EnableOpcUa": true,
-    "EnableModbusTcp": false
-  },
+  "PlcDrivers": [],
   "Logging": {
     "LogLevel": {
       "Default": "Information",

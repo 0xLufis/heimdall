@@ -3,6 +3,7 @@ namespace App.Agent.Daemon.LocalApi;
 using System.Collections.Generic;
 using System.Linq;
 using App.Agent.Daemon.Infrastructure.Beckhoff;
+using App.Agent.Daemon.Configuration;
 using App.Agent.Daemon.Infrastructure.Opc;
 using App.Agent.Daemon.Reporting;
 using App.Agent.Daemon.Reporting.Triggers;
@@ -35,7 +36,7 @@ public static class LocalApiEndpoints
             SystemInfoService sysService,
             AdsSimulationServer adsServer,
             MinimalOpcServer opcServer,
-            MinimalOpcClient opcClient,
+            App.Agent.Daemon.Infrastructure.Plc.IPlcDriverHost plcDrivers,
             TelemetryTriggerEngine triggerEngine,
             ConfigurationService configService,
             AgentFeatureFlags flags,
@@ -96,25 +97,19 @@ public static class LocalApiEndpoints
                     requestsHandled = adsServer.TotalRequestsHandled,
                     symbols = flags.EnableDebugFeatures ? (IReadOnlyDictionary<string, object>)adsServer.SimulatedVariables : new Dictionary<string, object>()
                 } : null,
-                opc = flags.EnableDevFeatures ? new
+                // OPC UA: the dev simulation listener plus the configured OPC UA drivers (no simulated values).
+                opc = new
                 {
-                    serverPort = opcServer.Port,
-                    serverIsListening = opcServer.IsListening,
-                    serverConnectionsHandled = opcServer.TotalConnectionsHandled,
-                    endpointUrl = opcClient.EndpointUrl,
-                    isConnected = opcClient.IsConnected,
-                    isSimulated = opcClient.IsSimulatedMode,
-                    nodes = flags.EnableDebugFeatures ? opcClient.MonitoredNodes : (IReadOnlyDictionary<string, object>)new Dictionary<string, object>()
-                } : new
-                {
-                    serverPort = 0,
-                    serverIsListening = false,
-                    serverConnectionsHandled = 0L,
-                    endpointUrl = opcClient.EndpointUrl,
-                    isConnected = opcClient.IsConnected,
+                    serverPort = flags.EnableDevFeatures ? opcServer.Port : 0,
+                    serverIsListening = flags.EnableDevFeatures && opcServer.IsListening,
+                    serverConnectionsHandled = flags.EnableDevFeatures ? opcServer.TotalConnectionsHandled : 0L,
+                    endpointUrl = OpcDrivers(plcDrivers).FirstOrDefault()?.Config.Endpoint ?? string.Empty,
+                    isConnected = OpcDrivers(plcDrivers).Any() && OpcDrivers(plcDrivers).All(d => d.GetHealth().Connected),
                     isSimulated = false,
-                    nodes = flags.EnableDebugFeatures ? opcClient.MonitoredNodes : (IReadOnlyDictionary<string, object>)new Dictionary<string, object>()
+                    nodes = flags.EnableDebugFeatures ? DriverValues(OpcDrivers(plcDrivers)) : new Dictionary<string, object?>()
                 },
+                // Per-driver health (connection state, last read / publish, error and reconnect counts).
+                plcDrivers = plcDrivers.GetHealth(),
                 mqtt = new
                 {
                     isConnected = mqttClient.IsConnected,
@@ -142,7 +137,7 @@ public static class LocalApiEndpoints
             SystemInfoService sysService,
             AdsSimulationServer adsServer,
             MinimalOpcServer opcServer,
-            MinimalOpcClient opcClient,
+            App.Agent.Daemon.Infrastructure.Plc.IPlcDriverHost plcDrivers,
             TelemetryTriggerEngine triggerEngine,
             ConfigurationService configService,
             AgentFeatureFlags flags) =>
@@ -173,12 +168,9 @@ public static class LocalApiEndpoints
                 {
                     opcServer.Port,
                     opcServer.IsListening,
-                    opcServer.TotalConnectionsHandled,
-                    opcClient.EndpointUrl,
-                    opcClient.IsConnected,
-                    opcClient.IsSimulatedMode,
-                    Nodes = opcClient.MonitoredNodes
+                    opcServer.TotalConnectionsHandled
                 },
+                plcDrivers = plcDrivers.Drivers.Select(d => new { health = d.GetHealth(), values = d.Values.Values }),
                 triggers = new
                 {
                     triggerEngine.TotalEvaluations,
@@ -190,6 +182,13 @@ public static class LocalApiEndpoints
 
         return app;
     }
+
+    private static IEnumerable<App.Agent.Daemon.Infrastructure.Plc.IPlcDriver> OpcDrivers(App.Agent.Daemon.Infrastructure.Plc.IPlcDriverHost host) =>
+        host.Drivers.Where(d => d.Config.Kind == PlcDriverKinds.OpcUa);
+
+    private static Dictionary<string, object?> DriverValues(IEnumerable<App.Agent.Daemon.Infrastructure.Plc.IPlcDriver> drivers) =>
+        drivers.SelectMany(d => d.Values.Values.Select(v => (Key: $"{d.Config.Name}.{v.Field}", v.Value)))
+            .ToDictionary(v => v.Key, v => v.Value);
 
     /// <summary><c>POST /api/trigger-report</c> and <c>POST /api/ads/toggle</c> (key).</summary>
     public static IEndpointRouteBuilder MapControlApi(this IEndpointRouteBuilder app)

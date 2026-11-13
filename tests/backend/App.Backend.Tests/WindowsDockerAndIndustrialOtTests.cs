@@ -116,27 +116,6 @@ public class WindowsDockerAndIndustrialOtTests
     }
 
     [Fact]
-    public async Task MinimalOpcClient_PollOnce_PopulatesMonitoredIndustrialNodes()
-    {
-        // Arrange
-        using var client = new MinimalOpcClient("opc.tcp://127.0.0.1:4840");
-
-        // Act
-        await client.PollOnceAsync();
-
-        // Assert
-        Assert.True(client.TotalPollCycles > 0);
-        Assert.True(client.IsConnected);
-        Assert.True(client.MonitoredNodes.ContainsKey("ns=2;s=Line01.DriveSpeed"));
-        Assert.True(client.MonitoredNodes.ContainsKey("ns=2;s=Line01.MotorCurrent"));
-        Assert.True(client.MonitoredNodes.ContainsKey("ns=2;s=Line01.QualityOk"));
-        Assert.True(client.MonitoredNodes.ContainsKey("ns=2;s=Line01.PartCount"));
-
-        var speed = Convert.ToDouble(client.MonitoredNodes["ns=2;s=Line01.DriveSpeed"]);
-        Assert.InRange(speed, 1400.0, 1600.0);
-    }
-
-    [Fact]
     public void TelemetryTriggerEngine_HeartbeatTrigger_FiresWhenIntervalExceeded()
     {
         // Arrange

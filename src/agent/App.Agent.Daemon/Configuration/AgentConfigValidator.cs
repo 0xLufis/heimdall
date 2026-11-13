@@ -193,6 +193,9 @@ public static class AgentConfigValidator
             issues.Add(new ConfigIssue(nameof(AgentConfig.ExtensionApiKey), "is longer than 4096 characters or contains control characters", true));
         }
 
+        // --- PLC drivers -----------------------------------------------------------------------
+        PlcDriverConfigValidator.Inspect(config, issues, repair);
+
         return issues;
     }
 

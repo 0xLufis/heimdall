@@ -132,8 +132,6 @@ builder.Services.AddSingleton<IAdsSimulationServer, AdsSimulationServer>();
 builder.Services.AddSingleton<AdsSimulationServer>(sp => (AdsSimulationServer)sp.GetRequiredService<IAdsSimulationServer>());
 builder.Services.AddSingleton<IMinimalOpcServer, MinimalOpcServer>();
 builder.Services.AddSingleton<MinimalOpcServer>(sp => (MinimalOpcServer)sp.GetRequiredService<IMinimalOpcServer>());
-builder.Services.AddSingleton<IMinimalOpcClient, MinimalOpcClient>();
-builder.Services.AddSingleton<MinimalOpcClient>(sp => (MinimalOpcClient)sp.GetRequiredService<IMinimalOpcClient>());
 builder.Services.AddSingleton<ITelemetryTriggerEngine, TelemetryTriggerEngine>();
 builder.Services.AddSingleton<TelemetryTriggerEngine>(sp => (TelemetryTriggerEngine)sp.GetRequiredService<ITelemetryTriggerEngine>());
 
@@ -145,6 +143,14 @@ builder.Services.AddHostedService(sp => sp.GetRequiredService<App.Agent.Daemon.I
 builder.Services.AddSingleton<App.Agent.Daemon.Infrastructure.FileSystem.RecipeWatcherService>();
 builder.Services.AddSingleton<App.Agent.Daemon.Infrastructure.FileSystem.IRecipeWatcherService>(sp => sp.GetRequiredService<App.Agent.Daemon.Infrastructure.FileSystem.RecipeWatcherService>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<App.Agent.Daemon.Infrastructure.FileSystem.RecipeWatcherService>());
+
+// Real PLC drivers (OPC UA, Modbus TCP, ADS) from AgentConfig.PlcDrivers, publishing on plc_memory.
+builder.Services.AddSingleton<App.Agent.Daemon.Infrastructure.Beckhoff.AdsRouterService>();
+builder.Services.AddSingleton<App.Agent.Daemon.Infrastructure.Beckhoff.IAdsConnectionFactory, App.Agent.Daemon.Infrastructure.Beckhoff.BeckhoffAdsConnectionFactory>();
+builder.Services.AddSingleton<App.Agent.Daemon.Infrastructure.Plc.IPlcDriverFactory, App.Agent.Daemon.Infrastructure.Plc.PlcDriverFactory>();
+builder.Services.AddSingleton<App.Agent.Daemon.Infrastructure.Plc.PlcDriverHost>();
+builder.Services.AddSingleton<App.Agent.Daemon.Infrastructure.Plc.IPlcDriverHost>(sp => sp.GetRequiredService<App.Agent.Daemon.Infrastructure.Plc.PlcDriverHost>());
+builder.Services.AddHostedService(sp => sp.GetRequiredService<App.Agent.Daemon.Infrastructure.Plc.PlcDriverHost>());
 
 // Hosted Worker Service
 builder.Services.AddSingleton<Worker>();

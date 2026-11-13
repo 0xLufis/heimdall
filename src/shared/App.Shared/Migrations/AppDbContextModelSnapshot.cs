@@ -738,6 +738,11 @@ namespace App.Shared.Migrations
                         .HasColumnType("character varying(50)")
                         .HasColumnName("equipment_status");
 
+                    b.Property<string>("ExternalId")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("external_id");
+
                     b.Property<bool>("IsStockItem")
                         .HasColumnType("boolean")
                         .HasColumnName("is_stock_item");
@@ -823,6 +828,9 @@ namespace App.Shared.Migrations
 
                     b.HasIndex("SupplierId")
                         .HasDatabaseName("ix_inventory_items_supplier_id");
+
+                    b.HasIndex("OrganizationId", "ExternalId")
+                        .HasDatabaseName("ix_inventory_items_organization_id_external_id");
 
                     b.ToTable("inventory_items", "backend");
 
