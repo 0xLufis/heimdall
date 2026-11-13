@@ -20,7 +20,7 @@ Heimdall groups features into 4 distinct functional domains:
   * **Overview**: Real-time high-level plant metrics and active issues.
   * **Tickets**: Real-time maintenance Kanban board and incident tracker.
   * **Delegations**: Preferred technician assignments, absence coverage, and escalation tiers (`/dashboard/delegations`).
-  * **Machines & Lines**: Machinery catalog, line classifications, and machine groups (`/dashboard/machines`, `/dashboard/machine-groups`).
+  * **Machines & Lines**: Machinery catalog, line classifications, and machine groups (`/dashboard/machines`, `/dashboard/machine-groups`). The machine-group tree shows every level (business unit, project, line, sub-line, cell ...); a group carries its type, member machines, dedicated machine types (taken from the fleet's machines) and owning organisation (only platform administrators can change the owner; other users' groups belong to their active organisation). Deleting a group asks for confirmation; its sub-groups move up one level.
   * **Inventory**: Differentiated serialized parts and bulk stock items with component tree visualization.
   * **Fleet (Clients)**: Edge controller status, live telemetry cards, and remote quick view.
   * **Plant Map**: Interactive CAD floor plan with spatial anchor sync.

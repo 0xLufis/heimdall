@@ -1,14 +1,24 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import {
-  FolderTree, Plus, Trash2, Edit3, Check, X, ChevronRight,
-  ChevronDown, Layers, Cpu, Shield, ArrowRight, Sparkles, Building2
+  FolderTree, Plus, X, Layers, Cpu, Sparkles, Building2, Check
 } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { Badge } from '~/components/ui/badge'
 import { Input } from '~/components/ui/input'
 import { toast } from 'vue-sonner'
-import type { MachineGroup } from '~/types/maintenance'
+import type { MachineGroup, MachineGroupType } from '~/types/maintenance'
+import MachineGroupTreeNode from '~/components/tickets/MachineGroupTreeNode.vue'
+import ConfirmActionDialog from '~/components/common/ConfirmActionDialog.vue'
+import { useAuthSession } from '~/composables/useAuthSession'
+import { isPlatformAdminRole } from '~/utils/roles'
+import {
+  MACHINE_GROUP_TYPES,
+  groupChildrenByParent,
+  rootMachineGroups,
+  machineGroupSubtreeIds,
+  machineTypeOptions
+} from '~/utils/machineGroupTree'
 
 const props = withDefaults(defineProps<{
   isModal?: boolean
@@ -21,42 +31,60 @@ const emit = defineEmits<{
   (e: 'groupSelected', groupId: string): void
 }>()
 
+/** A machine as the member picker needs it (GET /api/machines). */
+interface MachineOption {
+  id: string
+  name?: string
+  customIdentifier?: string
+  machineType?: string | null
+}
+
+interface OrganizationOption {
+  id: string
+  name: string
+}
+
 const groups = ref<MachineGroup[]>([])
+const machines = ref<MachineOption[]>([])
+const organizations = ref<OrganizationOption[]>([])
 const isLoading = ref(false)
 const loadError = ref<string | null>(null)
 const isSaving = ref(false)
 const selectedGroupId = ref<string | null>(null)
 const isCreating = ref(false)
 const isEditing = ref(false)
+const memberSearch = ref('')
 
-const STANDARD_MACHINE_TYPES = [
-  'Automatic Optical Inspection',
-  'Gap Filler',
-  'Screwing Station',
-  'Soldering',
-  'Milling',
-  'Fitting',
-  'Pressing',
-  'Manipulator',
-  'Tester Cell',
-  'Painting'
-]
+const { userRole } = useAuthSession()
+// Only platform administrators may move a group to another organisation; the backend ignores the
+// field for everyone else (MachineGroupController keeps the caller's active organisation).
+const canChooseOrganization = computed(() => isPlatformAdminRole(userRole.value))
 
-const form = ref<{
+interface GroupForm {
   name: string
   description: string
   parentId: string | null
+  groupType: MachineGroupType | ''
   machineTypes: string[]
+  machineIds: string[]
+  organizationId: string | null
   color: string
   leadEngineerName: string
-}>({
+}
+
+const emptyForm = (parentId: string | null = null): GroupForm => ({
   name: '',
   description: '',
-  parentId: null,
+  parentId,
+  groupType: '',
   machineTypes: [],
+  machineIds: [],
+  organizationId: null,
   color: 'indigo',
   leadEngineerName: ''
 })
+
+const form = ref<GroupForm>(emptyForm())
 
 async function fetchGroups() {
   isLoading.value = true
@@ -73,93 +101,96 @@ async function fetchGroups() {
   }
 }
 
+/** Machines (member picker, machine types) and organisations (owner picker); optional, never block the tree. */
+async function fetchReferenceData() {
+  const [machineList, orgList] = await Promise.all([
+    $fetch<MachineOption[]>('/api/machines').catch(() => []),
+    $fetch<any>('/api/organizations').catch(() => [])
+  ])
+  machines.value = Array.isArray(machineList) ? machineList : []
+  const orgs = Array.isArray(orgList) ? orgList : (orgList?.organizations ?? [])
+  organizations.value = orgs.map((o: any) => ({ id: String(o.id), name: String(o.name ?? o.slug ?? o.id) }))
+}
+
 onMounted(() => {
   fetchGroups()
+  fetchReferenceData()
 })
 
-// Roots: no parent, or a parent that is not in the list (deleted / not visible), so a group
-// with a dangling parent stays reachable instead of disappearing from the tree.
-const rootGroups = computed(() => {
-  const ids = new Set(groups.value.map(g => g.id))
-  return groups.value.filter(g => !g.parentId || !ids.has(g.parentId))
-})
-
-/** Ids of a group and everything below it (cycle-safe). */
-function subtreeIds(rootId: string | null): Set<string> {
-  const result = new Set<string>()
-  if (!rootId) return result
-  const queue = [rootId]
-  while (queue.length > 0) {
-    const id = queue.pop()!
-    if (result.has(id)) continue
-    result.add(id)
-    for (const child of groups.value) if (child.parentId === id) queue.push(child.id)
-  }
-  return result
-}
+const childrenByParent = computed(() => groupChildrenByParent(groups.value))
+const rootGroups = computed(() => rootMachineGroups(groups.value))
 
 // A group cannot be moved under itself or one of its own sub-groups (that would detach the branch).
 const parentOptions = computed(() => {
-  const excluded = subtreeIds(isEditing.value ? selectedGroupId.value : null)
+  const excluded = machineGroupSubtreeIds(groups.value, isEditing.value ? selectedGroupId.value : null)
   return groups.value.filter(g => !excluded.has(g.id))
 })
 
-function getChildGroups(parentId: string): MachineGroup[] {
-  return groups.value.filter(g => g.parentId === parentId)
-}
+const availableMachineTypes = computed(() => machineTypeOptions(machines.value, groups.value))
+
+const machineLabel = (m: MachineOption) => m.customIdentifier && m.name && m.customIdentifier !== m.name
+  ? `${m.customIdentifier} - ${m.name}`
+  : (m.customIdentifier || m.name || m.id)
+
+const filteredMachines = computed(() => {
+  const q = memberSearch.value.trim().toLowerCase()
+  const list = q
+    ? machines.value.filter(m => machineLabel(m).toLowerCase().includes(q) || (m.machineType || '').toLowerCase().includes(q))
+    : machines.value
+  return [...list].sort((a, b) => machineLabel(a).localeCompare(machineLabel(b)))
+})
+
+const organizationName = (id: string | null | undefined) =>
+  id ? (organizations.value.find(o => o.id === id)?.name ?? id) : 'Platform-managed'
 
 function startCreate(parentId: string | null = null) {
   isCreating.value = true
   isEditing.value = false
   selectedGroupId.value = null
-  form.value = {
-    name: '',
-    description: '',
-    parentId,
-    machineTypes: [],
-    color: 'indigo',
-    leadEngineerName: ''
-  }
+  memberSearch.value = ''
+  form.value = emptyForm(parentId)
 }
 
 function startEdit(group: MachineGroup) {
   isEditing.value = true
   isCreating.value = false
   selectedGroupId.value = group.id
+  memberSearch.value = ''
   form.value = {
     name: group.name,
     description: group.description || '',
     parentId: group.parentId || null,
+    groupType: group.groupType || '',
     machineTypes: group.machineTypes ? [...group.machineTypes] : [],
+    machineIds: group.machineIds ? [...group.machineIds] : [],
+    organizationId: group.organizationId ?? null,
     color: group.color || 'indigo',
     leadEngineerName: group.leadEngineerName || ''
   }
+  emit('groupSelected', group.id)
 }
 
-function toggleMachineType(type: string) {
-  const idx = form.value.machineTypes.indexOf(type)
-  if (idx === -1) {
-    form.value.machineTypes.push(type)
-  } else {
-    form.value.machineTypes.splice(idx, 1)
-  }
+function toggleIn(list: string[], value: string) {
+  const idx = list.indexOf(value)
+  if (idx === -1) list.push(value)
+  else list.splice(idx, 1)
 }
 
 async function saveGroup() {
   if (!form.value.name.trim() || isSaving.value) return
 
   isSaving.value = true
+  const { groupType, organizationId, ...rest } = form.value
+  const body = {
+    ...rest,
+    ...(groupType ? { groupType } : {}),
+    ...(canChooseOrganization.value ? { organizationId } : {})
+  }
   try {
     if (isCreating.value) {
-      await $fetch('/api/machine-groups', {
-        method: 'POST',
-        body: form.value
-      })
+      await $fetch('/api/machine-groups', { method: 'POST', body })
     } else if (isEditing.value && selectedGroupId.value) {
-      await $fetch(`/api/machine-groups/${selectedGroupId.value}`, {
-        method: 'PATCH',
-        body: form.value
-      })
+      await $fetch(`/api/machine-groups/${encodeURIComponent(selectedGroupId.value)}`, { method: 'PATCH', body })
     }
     toast.success(isCreating.value ? 'Machine group created' : 'Machine group saved')
     await fetchGroups()
@@ -173,21 +204,41 @@ async function saveGroup() {
   }
 }
 
-async function deleteGroup(id: string) {
+// Deleting asks first: sub-groups move up to the deleted group's parent.
+const pendingDelete = ref<MachineGroup | null>(null)
+const isDeleting = ref(false)
+const pendingDeleteChildren = computed(() => pendingDelete.value ? (childrenByParent.value.get(pendingDelete.value.id)?.length ?? 0) : 0)
+
+function requestDelete(group: MachineGroup) {
+  pendingDelete.value = group
+}
+
+async function confirmDelete() {
+  const group = pendingDelete.value
+  if (!group || isDeleting.value) return
+  isDeleting.value = true
   try {
-    await $fetch(`/api/machine-groups/${id}`, { method: 'DELETE' })
+    await $fetch(`/api/machine-groups/${encodeURIComponent(group.id)}`, { method: 'DELETE' })
     await fetchGroups()
-    if (selectedGroupId.value === id) selectedGroupId.value = null
+    if (selectedGroupId.value === group.id) {
+      selectedGroupId.value = null
+      isEditing.value = false
+    }
     toast.success('Machine group deleted')
+    pendingDelete.value = null
   } catch (err: any) {
     console.error('Failed to delete group', err)
     toast.error(err?.data?.message || err?.statusMessage || err?.message || 'Failed to delete group')
+  } finally {
+    isDeleting.value = false
   }
 }
 
 const totalClustersCount = computed(() => {
   return groups.value.reduce((acc, g) => acc + (g.machineTypes?.length || 0), 0)
 })
+
+defineExpose({ startCreate, startEdit, requestDelete })
 </script>
 
 <template>
@@ -300,132 +351,20 @@ const totalClustersCount = computed(() => {
           No groups configured yet. Click "Add Root Group" to begin defining factory envelopes.
         </div>
 
-        <div v-for="root in rootGroups" :key="root.id" class="rounded-2xl border border-border bg-card p-4 space-y-2.5 hover:border-primary/40 transition-colors">
-          <div class="flex items-center justify-between">
-            <div class="flex items-center gap-2.5">
-              <div class="w-3 h-3 rounded-full bg-blue-500 shadow-xs"></div>
-              <span class="font-bold text-sm text-foreground">{{ root.name }}</span>
-              <Badge variant="outline" class="text-[9px] uppercase font-bold border-blue-500/30 text-blue-700 dark:text-blue-300 bg-blue-500/10">
-                Plant Level
-              </Badge>
-            </div>
-            <div class="flex items-center gap-1">
-              <button
-                class="p-1.5 rounded-lg text-muted-foreground hover:text-primary hover:bg-muted transition cursor-pointer"
-                title="Add sub-group"
-                @click="startCreate(root.id)"
-              >
-                <Plus class="h-3.5 w-3.5" />
-              </button>
-              <button
-                class="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition cursor-pointer"
-                title="Edit group"
-                @click="startEdit(root)"
-              >
-                <Edit3 class="h-3.5 w-3.5" />
-              </button>
-              <button
-                class="p-1.5 rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition cursor-pointer"
-                title="Delete group"
-                @click="deleteGroup(root.id)"
-              >
-                <Trash2 class="h-3.5 w-3.5" />
-              </button>
-            </div>
-          </div>
-
-          <p v-if="root.description" class="text-xs text-muted-foreground pl-3 sm:pl-5">{{ root.description }}</p>
-
-          <!-- Nested Subgroups Level 1 (Lines) -->
-          <div
-            v-for="sub in getChildGroups(root.id)"
-            :key="sub.id"
-            class="ml-2 sm:ml-4 pl-2.5 sm:pl-3 border-l-2 border-primary/30 py-1.5 sm:py-2 space-y-1.5"
-          >
-            <div class="flex items-center justify-between">
-              <div class="flex items-center gap-1.5 sm:gap-2 min-w-0">
-                <div class="w-2.5 h-2.5 rounded-full bg-primary shrink-0"></div>
-                <span class="font-semibold text-xs text-foreground truncate">{{ sub.name }}</span>
-                <Badge v-if="sub.leadEngineerName" variant="outline" class="text-[10px] border-primary/30 text-primary py-0 px-1.5 bg-primary/10 shrink-0">
-                  Lead: {{ sub.leadEngineerName }}
-                </Badge>
-              </div>
-              <div class="flex items-center gap-0.5 sm:gap-1 shrink-0">
-                <button
-                  class="p-1 rounded text-muted-foreground hover:text-primary hover:bg-muted transition cursor-pointer"
-                  title="Add cell sub-group"
-                  @click="startCreate(sub.id)"
-                >
-                  <Plus class="h-3 w-3" />
-                </button>
-                <button
-                  class="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted transition cursor-pointer"
-                  title="Edit group"
-                  @click="startEdit(sub)"
-                >
-                  <Edit3 class="h-3 w-3" />
-                </button>
-                <button
-                  class="p-1 rounded text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition cursor-pointer"
-                  title="Delete group"
-                  @click="deleteGroup(sub.id)"
-                >
-                  <Trash2 class="h-3 w-3" />
-                </button>
-              </div>
-            </div>
-
-            <!-- Technology cluster tags -->
-            <div v-if="sub.machineTypes && sub.machineTypes.length > 0" class="flex flex-wrap gap-1 pl-2 sm:pl-3">
-              <span
-                v-for="mt in sub.machineTypes"
-                :key="mt"
-                class="text-[9px] font-mono px-1.5 py-0.5 rounded-md bg-muted text-muted-foreground border border-border"
-              >
-                {{ mt }}
-              </span>
-            </div>
-
-            <!-- Nested Subgroups Level 2 (Cells inside Line) -->
-            <div
-              v-for="cell in getChildGroups(sub.id)"
-              :key="cell.id"
-              class="ml-2 sm:ml-3 pl-2 sm:pl-2.5 border-l-2 border-purple-500/30 py-1 space-y-1"
-            >
-              <div class="flex items-center justify-between">
-                <div class="flex items-center gap-1.5 min-w-0">
-                  <div class="w-2 h-2 rounded-full bg-purple-500 shrink-0"></div>
-                  <span class="font-medium text-xs text-foreground truncate">{{ cell.name }}</span>
-                </div>
-                <div class="flex items-center gap-0.5 shrink-0">
-                  <button
-                    class="p-1 text-muted-foreground hover:text-foreground hover:bg-muted transition cursor-pointer"
-                    title="Edit group"
-                    @click="startEdit(cell)"
-                  >
-                    <Edit3 class="h-3 w-3" />
-                  </button>
-                  <button
-                    class="p-1 text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition cursor-pointer"
-                    title="Delete group"
-                    @click="deleteGroup(cell.id)"
-                  >
-                    <Trash2 class="h-3 w-3" />
-                  </button>
-                </div>
-              </div>
-              <div v-if="cell.machineTypes && cell.machineTypes.length > 0" class="flex flex-wrap gap-1 pl-2">
-                <span
-                  v-for="cmt in cell.machineTypes"
-                  :key="cmt"
-                  class="text-[8px] font-mono px-1.5 py-0.5 rounded bg-purple-500/10 text-purple-700 dark:text-purple-300 border border-purple-500/20"
-                >
-                  {{ cmt }}
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
+        <ul v-if="rootGroups.length > 0" role="tree" aria-label="Machine group hierarchy" class="space-y-3">
+          <MachineGroupTreeNode
+            v-for="root in rootGroups"
+            :key="root.id"
+            :group="root"
+            :children-by-parent="childrenByParent"
+            :depth="0"
+            :selected-id="selectedGroupId"
+            class="rounded-2xl border border-border bg-card p-3"
+            @add="startCreate"
+            @edit="startEdit"
+            @delete="requestDelete"
+          />
+        </ul>
       </div>
 
       <!-- Create / Edit Form Panel (5 cols on page, 6 on modal) -->
@@ -506,20 +445,83 @@ const totalClustersCount = computed(() => {
               ></textarea>
             </div>
 
-            <!-- Machine Type Clusters A through X -->
-            <div class="space-y-1.5">
-              <label class="text-[11px] font-bold text-muted-foreground uppercase flex items-center justify-between">
-                <span>Dedicated Machine Types (Cluster A through X)</span>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="space-y-1.5">
+                <label for="mg-group-type" class="text-[11px] font-bold text-muted-foreground uppercase">Group Type</label>
+                <select
+                  id="mg-group-type"
+                  v-model="form.groupType"
+                  class="w-full h-9 rounded-xl bg-background border border-border text-foreground text-xs px-3 focus:outline-hidden focus:border-primary"
+                >
+                  <option value="">Not set</option>
+                  <option v-for="t in MACHINE_GROUP_TYPES" :key="t" :value="t">{{ t }}</option>
+                </select>
+              </div>
+
+              <div class="space-y-1.5">
+                <label for="mg-owner" class="text-[11px] font-bold text-muted-foreground uppercase">Owning Organisation</label>
+                <select
+                  v-if="canChooseOrganization"
+                  id="mg-owner"
+                  v-model="form.organizationId"
+                  class="w-full h-9 rounded-xl bg-background border border-border text-foreground text-xs px-3 focus:outline-hidden focus:border-primary"
+                >
+                  <option :value="null">Platform-managed (no organisation)</option>
+                  <option v-for="o in organizations" :key="o.id" :value="o.id">{{ o.name }}</option>
+                </select>
+                <p v-else id="mg-owner" class="h-9 flex items-center text-xs text-foreground px-3 rounded-xl border border-border bg-muted/40" :title="isCreating ? 'New groups belong to your active organisation' : undefined">
+                  {{ isCreating ? 'Your active organisation' : organizationName(form.organizationId) }}
+                </p>
+              </div>
+            </div>
+
+            <!-- Members: machines of the fleet -->
+            <fieldset class="space-y-1.5">
+              <legend class="text-[11px] font-bold text-muted-foreground uppercase flex items-center justify-between w-full">
+                <span>Member Machines</span>
+                <span class="text-[10px] text-primary font-mono">{{ form.machineIds.length }} selected</span>
+              </legend>
+              <Input
+                v-model="memberSearch"
+                placeholder="Filter machines by name, identifier or type"
+                aria-label="Filter machines"
+                class="bg-background border-border text-foreground text-xs rounded-xl h-8"
+              />
+              <div class="p-2 rounded-xl bg-muted/30 border border-border max-h-48 overflow-y-auto space-y-0.5">
+                <p v-if="machines.length === 0" class="text-[11px] text-muted-foreground p-1">No machines visible to you.</p>
+                <label
+                  v-for="m in filteredMachines"
+                  :key="m.id"
+                  class="flex items-center gap-2 p-1 rounded-lg text-[11px] cursor-pointer hover:bg-muted/80"
+                >
+                  <input
+                    type="checkbox"
+                    class="accent-primary"
+                    :checked="form.machineIds.includes(m.id)"
+                    @change="toggleIn(form.machineIds, m.id)"
+                  />
+                  <span class="truncate text-foreground">{{ machineLabel(m) }}</span>
+                  <span v-if="m.machineType" class="ml-auto text-[10px] font-mono text-muted-foreground truncate">{{ m.machineType }}</span>
+                </label>
+              </div>
+            </fieldset>
+
+            <!-- Machine types of the fleet -->
+            <fieldset class="space-y-1.5">
+              <legend class="text-[11px] font-bold text-muted-foreground uppercase flex items-center justify-between w-full">
+                <span>Dedicated Machine Types</span>
                 <span class="text-[10px] text-primary font-mono">{{ form.machineTypes.length }} selected</span>
-              </label>
-              <div class="grid grid-cols-2 gap-1.5 p-2 rounded-xl bg-muted/30 border border-border max-h-48 overflow-y-auto">
+              </legend>
+              <p v-if="availableMachineTypes.length === 0" class="text-[11px] text-muted-foreground">No machine types in the fleet yet.</p>
+              <div v-else class="grid grid-cols-2 gap-1.5 p-2 rounded-xl bg-muted/30 border border-border max-h-48 overflow-y-auto">
                 <button
-                  v-for="mt in STANDARD_MACHINE_TYPES"
+                  v-for="mt in availableMachineTypes"
                   :key="mt"
                   type="button"
+                  :aria-pressed="form.machineTypes.includes(mt)"
                   class="flex items-center gap-2 p-1.5 rounded-lg text-left transition-colors text-[11px] cursor-pointer"
                   :class="form.machineTypes.includes(mt) ? 'bg-primary/10 text-primary border border-primary/30 font-bold' : 'text-muted-foreground hover:bg-muted/80'"
-                  @click="toggleMachineType(mt)"
+                  @click="toggleIn(form.machineTypes, mt)"
                 >
                   <div
                     class="w-3.5 h-3.5 rounded border flex items-center justify-center shrink-0"
@@ -530,7 +532,7 @@ const totalClustersCount = computed(() => {
                   <span class="truncate">{{ mt }}</span>
                 </button>
               </div>
-            </div>
+            </fieldset>
 
             <!-- Form Actions -->
             <div class="flex items-center justify-end gap-2 pt-3 border-t border-border">
@@ -555,5 +557,17 @@ const totalClustersCount = computed(() => {
         </div>
       </div>
     </div>
+
+    <ConfirmActionDialog
+      :open="pendingDelete !== null"
+      :title="`Delete machine group '${pendingDelete?.name ?? ''}'?`"
+      :description="pendingDeleteChildren > 0
+        ? `Its ${pendingDeleteChildren} sub-group(s) move up one level. Member machines are not deleted.`
+        : 'Member machines are not deleted.'"
+      confirm-label="Delete group"
+      :busy="isDeleting"
+      @update:open="(v) => { if (!v) pendingDelete = null }"
+      @confirm="confirmDelete"
+    />
   </div>
 </template>

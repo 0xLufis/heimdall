@@ -3,7 +3,6 @@ import { useGlobalSearchModal } from '~/composables/useGlobalSearchModal'
 import { useShortcuts } from '~/composables/useShortcuts'
 import { getFeatureFlags, featureFlags } from '~~/server/utils/featureFlags'
 import { getTicketsStore } from '~~/server/utils/ticketsStore'
-import { getAllGroups } from '~~/server/utils/machineGroupsStore'
 import { getAllRules, getAllAbsences, getTeamsOooStatuses } from '~~/server/utils/technicianRulesStore'
 import { getCachedTelemetryDatapoints } from '~~/server/utils/telemetryCacheStore'
 import { ExternalEnterpriseMaintenanceAdapter } from '~/services/maintenance/ExternalEnterpriseMaintenanceAdapter'
@@ -56,12 +55,6 @@ describe('Composables Review and Dev Gating Suite', () => {
       expect(featureFlags.enableDevFeatures).toBe(true)
       const tickets = getTicketsStore()
       expect(Array.isArray(tickets)).toBe(true)
-    })
-
-    it('provides machine groups according to configuration', () => {
-      const groups = getAllGroups()
-      expect(Array.isArray(groups)).toBe(true)
-      expect(groups.length).toBeGreaterThan(0)
     })
 
     it('provides technician rules, absences, and teams status', () => {

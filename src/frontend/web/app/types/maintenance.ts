@@ -146,6 +146,8 @@ export interface MachineGroup {
   groupType?: MachineGroupType
   interfaceContract?: string
   technologyKey?: string
+  /** Owning organisation (tenant); null for platform-managed groups. */
+  organizationId?: string | null
 }
 
 /**
