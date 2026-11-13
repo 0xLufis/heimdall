@@ -204,6 +204,9 @@ describe('PartProvisioningStation Component', () => {
     expect(vm.isSerializeOnUse).toBe(true)
     expect(wrapper.text()).toContain('Serialize on Use')
     expect(wrapper.text()).toContain('Machine Allocation (Mandatory Machine OR Reason)')
+    // The unit can be named up front (sent with the split, no rename afterwards).
+    const identifier = wrapper.get('[data-testid="serialize-unit-identifier"]')
+    expect(identifier.attributes('placeholder')).toBe('Defaults to IPC-ON-USE-01')
   })
 
   it('enforces mandatory cost center tagging with OR relation (not AND)', async () => {

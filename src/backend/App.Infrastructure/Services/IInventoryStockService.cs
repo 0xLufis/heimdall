@@ -25,10 +25,11 @@ public interface IInventoryStockService
 
     /// <summary>
     /// Splits one unit off a bulk item into a new serialized item (copying name, type data,
-    /// manufacturer, supplier, technology, organization) with <paramref name="serialNumber"/>; the bulk
-    /// stock drops by one atomically.
+    /// manufacturer, supplier, technology, organization) with the request's serial number, and its
+    /// name / display name when given (written with the unit, not renamed afterwards); the bulk stock
+    /// drops by one atomically.
     /// </summary>
-    Task<StockOperationResult> SerializeAsync(Guid bulkItemId, string serialNumber, InventoryUsageContext context, CancellationToken cancellationToken = default);
+    Task<StockOperationResult> SerializeAsync(Guid bulkItemId, SerializedUnitRequest request, InventoryUsageContext context, CancellationToken cancellationToken = default);
 
     /// <summary>Sets the lifecycle condition (and optionally the equipment status / machine) of an item.</summary>
     Task<StockOperationResult> ChangeLifecycleAsync(Guid itemId, string condition, string? equipmentStatus, InventoryUsageContext context, CancellationToken cancellationToken = default);

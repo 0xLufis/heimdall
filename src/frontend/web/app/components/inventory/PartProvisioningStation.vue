@@ -55,6 +55,9 @@ const isSerializeOnUse = ref(false)
 const targetMachineId = ref('')
 const justification = ref('')
 const serialNumber = ref('')
+/** Identifier of the unit split off by serialize-on-use; empty keeps the backend's default. */
+const unitIdentifier = ref('')
+const unitIdentifierPlaceholder = computed(() => `Defaults to ${selectedPart.value?.customIdentifier || 'the bulk part\'s identifier'}`)
 const wbsElement = ref('')
 
 // Cost Center Fields (Strict OR relation: at least one of prodLine, project, department)
@@ -77,6 +80,7 @@ const selectPart = (part: InventoryPart) => {
   targetMachineId.value = part.linkedMachineId || ''
   justification.value = ''
   serialNumber.value = `SN-${Date.now().toString().slice(-6)}`
+  unitIdentifier.value = ''
   wbsElement.value = ''
   errorMessage.value = null
   showSuccessBanner.value = false
@@ -190,6 +194,7 @@ const handleProvision = async () => {
         machineId: targetMachineId.value || undefined,
         machineName: targetMachine?.name || undefined,
         serialNumber: serialNumber.value.trim() || undefined,
+        customIdentifier: unitIdentifier.value.trim() || undefined,
         justification: justification.value.trim() || undefined,
         costCenter: costCenterPayload,
         wbsElement: wbsElement.value.trim() || undefined
@@ -598,6 +603,15 @@ const resetWorkstation = () => {
               <div class="space-y-1">
                 <Label class="text-[11px] text-foreground">Unit Serial Number</Label>
                 <Input v-model="serialNumber" class="h-8 text-xs font-mono" />
+              </div>
+              <div class="space-y-1">
+                <Label class="text-[11px] text-foreground">Unit Identifier (Optional)</Label>
+                <Input
+                  v-model="unitIdentifier"
+                  :placeholder="unitIdentifierPlaceholder"
+                  class="h-8 text-xs font-mono"
+                  data-testid="serialize-unit-identifier"
+                />
               </div>
               <div class="space-y-1">
                 <Label class="text-[11px] text-foreground">WBS Element (Optional)</Label>

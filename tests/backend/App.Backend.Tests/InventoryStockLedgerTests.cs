@@ -87,7 +87,7 @@ public class InventoryStockLedgerTests
         await using var db = new AppDbContext(options);
         var service = new InventoryStockService(db);
 
-        var split = await service.SerializeAsync(id, "SN-001", Who());
+        var split = await service.SerializeAsync(id, new SerializedUnitRequest("SN-001"), Who());
         Assert.True(split.Succeeded);
         Assert.Equal(1, split.Item!.StockQuantity);
         var unit = Assert.IsType<HardwareComponent>(split.SerializedItem);
@@ -113,8 +113,8 @@ public class InventoryStockLedgerTests
         Assert.Equal(StockOperationStatus.InvalidRequest, (await service.ChangeLifecycleAsync(unit.Id, "melted", null, Who())).Status);
 
         // The last unit, then nothing left to serialize.
-        Assert.True((await service.SerializeAsync(id, "SN-002", Who())).Succeeded);
-        Assert.Equal(StockOperationStatus.InsufficientStock, (await service.SerializeAsync(id, "SN-003", Who())).Status);
+        Assert.True((await service.SerializeAsync(id, new SerializedUnitRequest("SN-002"), Who())).Succeeded);
+        Assert.Equal(StockOperationStatus.InsufficientStock, (await service.SerializeAsync(id, new SerializedUnitRequest("SN-003"), Who())).Status);
         Assert.Equal(3, await db.InventoryItems.CountAsync(i => i.Name == "M8 fuse"));
     }
 
@@ -158,6 +158,35 @@ public class InventoryStockLedgerTests
 
         Assert.IsType<BadRequestObjectResult>((await controller.UpdateItem(id, JsonDocument.Parse("{\"condition\":\"melted\"}").RootElement)).Result);
         Assert.IsType<BadRequestObjectResult>((await controller.UpdateItem(id, JsonDocument.Parse("{\"stockQuantity\":-1}").RootElement)).Result);
+    }
+
+    [Fact]
+    public async Task SerializeEndpoint_NamesTheNewUnitInTheSameWrite_AndRefusesBadNames()
+    {
+        var options = Options();
+        var id = await SeedBulkAsync(options, 3);
+        await using var db = new AppDbContext(options);
+        var controller = new InventoryController(new AssetRepository(db), new FakeControllerRepository(), new FakeMemoryCacheService(),
+            stock: new InventoryStockService(db)).As(TestSupport.Caller(null, "u-tech", App.Contracts.Security.HeimdallRoles.Technician));
+
+        var named = await controller.Serialize(id, new InventoryMovementRequestDto { SerialNumber = "SN-9", Name = " FUSE-0007 ", DisplayName = "Fuse 8A (cabinet 2)" }, default);
+        var unit = Assert.IsType<InventoryMovementResultDto>(Assert.IsType<OkObjectResult>(named.Result).Value).SerializedItem!;
+        Assert.Equal("FUSE-0007", unit.Name);
+        Assert.Equal("Fuse 8A (cabinet 2)", unit.DisplayName);
+        await using (var check = new AppDbContext(options))
+        {
+            var stored = await check.InventoryItems.SingleAsync(i => i.Id == unit.Id);
+            Assert.Equal("FUSE-0007", stored.Name);
+        }
+
+        // Without a name the unit takes the bulk item's.
+        var plain = await controller.Serialize(id, new InventoryMovementRequestDto { SerialNumber = "SN-10" }, default);
+        var plainUnit = Assert.IsType<InventoryMovementResultDto>(Assert.IsType<OkObjectResult>(plain.Result).Value).SerializedItem!;
+        Assert.Equal(("M8 fuse", "Fuse 8A"), (plainUnit.Name, plainUnit.DisplayName));
+
+        Assert.IsType<BadRequestObjectResult>((await controller.Serialize(id, new InventoryMovementRequestDto { SerialNumber = "SN-11", Name = new string('x', 256) }, default)).Result);
+        Assert.IsType<BadRequestObjectResult>((await controller.Serialize(id, new InventoryMovementRequestDto { SerialNumber = "SN-11", DisplayName = "a\u0007b" }, default)).Result);
+        Assert.Equal(1, (await db.InventoryItems.AsNoTracking().SingleAsync(i => i.Id == id)).StockQuantity); // refused requests took nothing
     }
 
     [Fact]

@@ -373,11 +373,14 @@ public class InventoryController : ControllerBase
     public Task<ActionResult<InventoryMovementResultDto>> Restock(Guid id, [FromBody] InventoryMovementRequestDto request, CancellationToken cancellationToken) =>
         MoveAsync(stock => stock.RestockAsync(id, request.Quantity, request.ToContext(CallerName), cancellationToken), request, cancellationToken);
 
-    /// <summary>Splits one unit off a bulk item into a new serialized part with <c>serialNumber</c>.</summary>
+    /// <summary>
+    /// Splits one unit off a bulk item into a new serialized part with <c>serialNumber</c>, named
+    /// <c>name</c> / <c>displayName</c> when given (else the bulk item's), in one transaction.
+    /// </summary>
     [HttpPost("{id}/serialize")]
     [Authorize(Policy = App.Contracts.Security.AuthorizationPolicies.ComponentManagement)]
     public Task<ActionResult<InventoryMovementResultDto>> Serialize(Guid id, [FromBody] InventoryMovementRequestDto request, CancellationToken cancellationToken) =>
-        MoveAsync(stock => stock.SerializeAsync(id, request.SerialNumber ?? string.Empty, request.ToContext(CallerName), cancellationToken), request, cancellationToken);
+        MoveAsync(stock => stock.SerializeAsync(id, new SerializedUnitRequest(request.SerialNumber ?? string.Empty, request.Name, request.DisplayName), request.ToContext(CallerName), cancellationToken), request, cancellationToken);
 
     /// <summary>Changes the lifecycle condition (Scrap / Obsolete also decommission unless a status is given).</summary>
     [HttpPost("{id}/lifecycle")]

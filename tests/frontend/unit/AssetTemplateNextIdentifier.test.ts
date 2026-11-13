@@ -32,7 +32,6 @@ beforeEach(() => {
     if (path.endsWith('/next-identifier')) return { identifier: 'IPC-0105', counter: 105 }
     if (path === 'inventory') return { id: 'p-1', name: opts.body.name, isStockItem: false, equipmentStatus: 'InStorage', condition: 'New' }
     if (path.endsWith('/serialize')) return { item: { id: ID, name: 'STK-1', isStockItem: true, stockQuantity: 1 }, record: { id: 'r', inventoryItemId: ID, kind: 'Serialize', quantityDelta: -1 }, serializedItem: { id: NEW_UNIT, name: 'STK-1-S1', serialNumber: 'SN-1' } }
-    if (path === `inventory/${NEW_UNIT}`) return { id: NEW_UNIT, name: opts.body.name, serialNumber: 'SN-1' }
     throw new Error(`unexpected ${path}`)
   })
 })
@@ -54,26 +53,25 @@ describe('log part from a template', () => {
 })
 
 describe('serialize on use', () => {
-  it('names the split-off unit with the template\'s next identifier, reserved after the split succeeded', async () => {
-    const res: any = await serializeHandler(ev({ serialNumber: 'SN-1', machineId: MACHINE, templateId: 'tmpl-ipc-controller' }))
+  it('names the split-off unit in the serialize call itself: the template\'s next identifier, no follow-up rename', async () => {
+    const res: any = await serializeHandler(ev({ serialNumber: 'SN-1', machineId: MACHINE, templateId: 'tmpl-ipc-controller', name: 'Spare IPC' }))
     expect(paths()).toEqual([
-      `POST inventory/${ID}/serialize`,
       'POST parts-catalogue/asset-templates/tmpl-ipc-controller/next-identifier',
-      `PUT inventory/${NEW_UNIT}`
+      `POST inventory/${ID}/serialize`
     ])
-    expect(backendFetch.mock.calls[2]![2].body).toEqual({ name: 'IPC-0105' })
-    expect(res.serializedPart).toMatchObject({ id: NEW_UNIT, customIdentifier: 'IPC-0105' })
+    expect(backendFetch.mock.calls[1]![2].body).toMatchObject({ serialNumber: 'SN-1', name: 'IPC-0105', displayName: 'Spare IPC' })
+    expect(res.serializedPart).toMatchObject({ id: NEW_UNIT })
   })
 
-  it('reserves nothing without a template (and does not rename the unit)', async () => {
+  it('passes a typed identifier through and reserves nothing; without either the unit keeps the bulk name', async () => {
+    await serializeHandler(ev({ serialNumber: 'SN-1', machineId: MACHINE, customIdentifier: ' IPC-9000 ', templateId: 'tmpl-ipc-controller' }))
+    expect(paths()).toEqual([`POST inventory/${ID}/serialize`])
+    expect(backendFetch.mock.calls[0]![2].body).toMatchObject({ name: 'IPC-9000', displayName: null })
+
+    backendFetch.mockClear()
     await serializeHandler(ev({ serialNumber: 'SN-1', machineId: MACHINE }))
     expect(paths()).toEqual([`POST inventory/${ID}/serialize`])
-  })
-
-  it('reserves nothing when the split fails', async () => {
-    backendFetch.mockImplementationOnce(async () => { throw Object.assign(new Error('short'), { statusCode: 409 }) })
-    await expect(serializeHandler(ev({ serialNumber: 'SN-1', machineId: MACHINE, templateId: 'tmpl-ipc-controller' }))).rejects.toMatchObject({ statusCode: 409 })
-    expect(paths()).toEqual([`POST inventory/${ID}/serialize`])
+    expect(backendFetch.mock.calls[0]![2].body.name).toBeNull()
   })
 })
 

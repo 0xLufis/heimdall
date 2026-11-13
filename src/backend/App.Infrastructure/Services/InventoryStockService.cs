@@ -52,6 +52,17 @@ public sealed record InventoryUsageContext(
     Guid? MachineId = null,
     string? Notes = null);
 
+/// <summary>
+/// The unit split off a bulk item by <see cref="IInventoryStockService.SerializeAsync"/>: its serial number
+/// and, optionally, its name (the item identifier, e.g. <c>IPC-0042</c>) and display name. Without them the
+/// unit takes the bulk item's.
+/// </summary>
+public sealed record SerializedUnitRequest(string SerialNumber, string? Name = null, string? DisplayName = null)
+{
+    /// <summary>Longest serial number, name and display name.</summary>
+    public const int MaxTextLength = 255;
+}
+
 /// <summary>Outcome of a stock operation.</summary>
 public enum StockOperationStatus
 {
@@ -137,12 +148,22 @@ public sealed class InventoryStockService : IInventoryStockService
         return await MoveBulkAsync(item, quantity, InventoryMovementKinds.Restock, context, null, cancellationToken);
     }
 
-    public async Task<StockOperationResult> SerializeAsync(Guid bulkItemId, string serialNumber, InventoryUsageContext context, CancellationToken cancellationToken = default)
+    public async Task<StockOperationResult> SerializeAsync(Guid bulkItemId, SerializedUnitRequest request, InventoryUsageContext context, CancellationToken cancellationToken = default)
     {
-        serialNumber = serialNumber?.Trim() ?? string.Empty;
-        if (serialNumber.Length == 0 || serialNumber.Length > 255)
+        var serialNumber = request.SerialNumber?.Trim() ?? string.Empty;
+        if (serialNumber.Length == 0 || serialNumber.Length > SerializedUnitRequest.MaxTextLength)
         {
-            return new StockOperationResult(StockOperationStatus.InvalidRequest, "serialNumber is required (at most 255 characters).");
+            return new StockOperationResult(StockOperationStatus.InvalidRequest, $"serialNumber is required (at most {SerializedUnitRequest.MaxTextLength} characters).");
+        }
+        var name = OptionalText(request.Name);
+        var displayName = OptionalText(request.DisplayName);
+        if (name is { Length: > SerializedUnitRequest.MaxTextLength } || displayName is { Length: > SerializedUnitRequest.MaxTextLength })
+        {
+            return new StockOperationResult(StockOperationStatus.InvalidRequest, $"name and displayName are at most {SerializedUnitRequest.MaxTextLength} characters.");
+        }
+        if ((name ?? string.Empty).Any(char.IsControl) || (displayName ?? string.Empty).Any(char.IsControl))
+        {
+            return new StockOperationResult(StockOperationStatus.InvalidRequest, "name and displayName must not contain control characters.");
         }
         var bulk = await _context.InventoryItems.FirstOrDefaultAsync(i => i.Id == bulkItemId, cancellationToken);
         if (bulk == null || bulk is Machine) return new StockOperationResult(StockOperationStatus.NotFound, "Inventory item not found.");
@@ -151,6 +172,9 @@ public sealed class InventoryStockService : IInventoryStockService
         var now = _clock.GetUtcNow();
         var unit = CloneAsSerialized(bulk, serialNumber, context, now);
         if (unit == null) return new StockOperationResult(StockOperationStatus.InvalidRequest, $"Items of type {bulk.ItemType} cannot be serialized.");
+        // Named in the same insert as the split: no follow-up rename that could fail on its own.
+        if (name != null) unit.Name = name;
+        if (displayName != null) unit.DisplayName = displayName;
         _context.InventoryItems.Add(unit);
         return await MoveBulkAsync(bulk, -1, InventoryMovementKinds.Serialize, context, unit, cancellationToken);
     }
@@ -309,6 +333,8 @@ public sealed class InventoryStockService : IInventoryStockService
         unit.UpdatedAt = now;
         return unit;
     }
+
+    private static string? OptionalText(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     private static InventoryUsageRecord Record(BaseInventoryItem item, string kind, int delta, int? after, InventoryUsageContext context, DateTimeOffset now) => new()
     {

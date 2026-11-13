@@ -33,6 +33,13 @@ public sealed class InventoryMovementRequestDto
     public Guid? MachineId { get; set; }
     /// <summary>Serial number of the unit split off the bulk stock (serialize).</summary>
     public string? SerialNumber { get; set; }
+    /// <summary>
+    /// Name of the unit split off the bulk stock (serialize): the item identifier (<c>name</c> of
+    /// <c>POST inventory</c>; the BFF's <c>customIdentifier</c>), at most 255 characters. Default: the bulk item's.
+    /// </summary>
+    public string? Name { get; set; }
+    /// <summary>Display name of the unit split off the bulk stock (serialize). Default: the bulk item's.</summary>
+    public string? DisplayName { get; set; }
     /// <summary>New lifecycle condition (lifecycle): New, Used, Refurbished, Donor, Obsolete, Scrap.</summary>
     public string? Condition { get; set; }
     /// <summary>Optional new equipment status (lifecycle).</summary>
