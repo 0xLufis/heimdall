@@ -30,6 +30,8 @@ export default createConfigForNuxt({
       '@typescript-eslint/no-dynamic-delete': 'off',
       // A swallowed error says why (a comment) or is logged.
       'no-empty': 'error',
+      // console.warn / error / info carry a `[Tag]` prefix; console.log is debugging left behind.
+      'no-console': ['error', { allow: ['warn', 'error', 'info', 'trace'] }],
       // Tracked, not blocking: the count only goes down (see CHANGELOG).
       '@typescript-eslint/no-explicit-any': 'warn',
       '@typescript-eslint/no-unused-vars': ['error', {

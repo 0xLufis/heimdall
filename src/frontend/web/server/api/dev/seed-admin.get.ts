@@ -16,7 +16,6 @@ export default defineEventHandler(async (_event) => {
    const adminUsername = "admin";
 
    try {
-      console.log("Ensuring System Admin exists with valid credential...");
       const existingUserRes = await db.select().from(user).where(eq(user.email, adminEmail));
 
       let adminId = "";
@@ -52,7 +51,6 @@ export default defineEventHandler(async (_event) => {
             .where(eq(user.id, adminId));
       }
 
-      console.log("Seeding Mock Organizations...");
       const mockOrgs = [
          { name: "Heimdall Engineering", slug: "engineering" },
          { name: "Plant Operations", slug: "plant-ops" },
@@ -81,7 +79,6 @@ export default defineEventHandler(async (_event) => {
          }
       }
 
-      console.log("Seeding 90 Enterprise Users (40 Engineers, 10 Managers, 39 Technicians, 1 Admin)...");
       const mockUsers: { name: string; email: string; role: string; username: string }[] = [];
 
       // 40 Engineers

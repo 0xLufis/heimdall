@@ -23,9 +23,7 @@ onMounted(() => {
       // In development mode, unregister active service workers and purge stale caches
       navigator.serviceWorker.getRegistrations().then((registrations) => {
         for (const reg of registrations) {
-          reg.unregister().then(() => {
-            console.log('Unregistered development service worker:', reg.scope)
-          })
+          reg.unregister()
         }
       })
       if (typeof caches !== 'undefined') {
@@ -36,9 +34,7 @@ onMounted(() => {
         })
       }
     } else if (process.env.NODE_ENV !== 'test') {
-      navigator.serviceWorker.register('/sw.js').then((reg) => {
-        console.log('Heimdall Service Worker registered with scope:', reg.scope)
-      }).catch((err) => {
+      navigator.serviceWorker.register('/sw.js').catch((err) => {
         console.warn('Service worker registration failed:', err)
       })
     }

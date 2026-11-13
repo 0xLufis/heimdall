@@ -28,7 +28,6 @@ export default defineNitroPlugin(async () => {
     
     const current = existingUser[0]
     if (!current) {
-      console.log("[ensureAdminUser] Admin user not found. Auto-seeding admin@heimdall.dev...")
       const newUser = await auth.api.signUpEmail({
         body: {
           email: adminEmail,
@@ -39,12 +38,11 @@ export default defineNitroPlugin(async () => {
       await db.update(user)
         .set({ username: adminUsername, role: adminRole })
         .where(eq(user.id, newUser.user.id))
-      console.log("[ensureAdminUser] Admin user created successfully.")
+      console.info(`[ensureAdminUser] Created the bootstrap administrator ${adminEmail}.`)
     } else {
       const adminId = current.id
       const existingAccount = await db.select().from(account).where(eq(account.userId, adminId))
       if (existingAccount.length === 0) {
-        console.log("[ensureAdminUser] Admin account credential missing. Re-creating...")
         await db.delete(user).where(eq(user.id, adminId))
         const newUser = await auth.api.signUpEmail({
           body: {
@@ -56,7 +54,7 @@ export default defineNitroPlugin(async () => {
         await db.update(user)
           .set({ username: adminUsername, role: adminRole })
           .where(eq(user.id, newUser.user.id))
-        console.log("[ensureAdminUser] Admin user & credential re-created successfully.")
+        console.info(`[ensureAdminUser] Re-created the bootstrap administrator ${adminEmail} (its credential account was missing).`)
       } else if (!current.username || !current.role || current.role === "admin") {
         // Repair only what is missing or left over from the legacy bootstrap; a role an
         // administrator assigned on purpose is not overwritten on every boot.
@@ -70,8 +68,7 @@ export default defineNitroPlugin(async () => {
     }
 
     // Guarantee no user can exist without a Better-Auth user profile
-    const count = await ensureAllBetterAuthProfiles()
-    console.log(`[ensureBetterAuthProfiles] Verified and synchronized ${count} Better-Auth user profiles.`)
+    await ensureAllBetterAuthProfiles()
   } catch (caught) {
     const err = asFetchError(caught)
     const msg = err?.message || String(caught)
