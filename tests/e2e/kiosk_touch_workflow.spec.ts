@@ -21,14 +21,15 @@ test.describe('Shopfloor Kiosk Touch Workflow E2E', () => {
     await expect(page.locator('button:has-text("Mechanical Jam")').first()).toBeVisible()
     await expect(page.locator('button:has-text("Spindle Overheat")').first()).toBeVisible()
 
-    // Click 1: Select Fault Preset
+    // Click 1: Select Fault Preset (a click before hydration is lost: click until the dispatch button shows)
     const safetyPreset = page.locator('button:has-text("E-STOP / Safety Interlock")').first()
-    await safetyPreset.click()
-    await page.waitForTimeout(300)
+    const dispatchBtn = page.locator('button:has-text("CLICK 2: DISPATCH")')
+    await expect(async () => {
+      await safetyPreset.click()
+      await expect(dispatchBtn).toBeVisible({ timeout: 2000 })
+    }).toPass({ timeout: 30_000 })
 
     // Verify Dispatch button updates text to reflect selection
-    const dispatchBtn = page.locator('button:has-text("CLICK 2: DISPATCH")')
-    await expect(dispatchBtn).toBeVisible()
     await expect(dispatchBtn).toContainText('ERR-SAFETY-01')
 
     // Click 2: Dispatch Ticket

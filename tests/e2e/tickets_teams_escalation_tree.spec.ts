@@ -1,4 +1,12 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
+
+/**
+ * Lets the page finish its first requests. The tickets pages keep polling and hold a SignalR
+ * connection, so the network is not always idle within the test timeout: wait at most 15 s.
+ */
+async function settle(page: Page) {
+  await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => {})
+}
 
 test.describe('Escalation Tree & Dispatcher E2E', () => {
   test.beforeEach(async ({ context, page }) => {
@@ -6,7 +14,7 @@ test.describe('Escalation Tree & Dispatcher E2E', () => {
       { name: 'heimdall_test_session', value: 'true', domain: 'localhost', path: '/' }
     ])
     await page.goto('/dashboard/tickets')
-    await page.waitForLoadState('networkidle')
+    await settle(page)
   })
 
   test('opens escalation tree drawer from Kanban board without blocking modal backdrops', async ({ page }) => {
@@ -106,9 +114,12 @@ test.describe('Escalation Tree & Dispatcher E2E', () => {
   test('escalation tree drawer functions seamlessly in dedicated ticket page /dashboard/tickets/[id]', async ({ page }) => {
     // Navigate to tickets and open first ticket
     // Ticket list rows are clickable rows (TicketList.vue), not links; ticket ids are backend GUIDs.
-    await page.locator('table tbody tr').first().click()
-    await page.waitForURL(/\/dashboard\/tickets\/[0-9a-f-]{36}/i)
-    await page.waitForLoadState('networkidle')
+    // The row is not a link: a click before hydration does nothing, so click until the page changes.
+    await expect(async () => {
+      await page.locator('table tbody tr').first().click()
+      await page.waitForURL(/\/dashboard\/tickets\/[0-9a-f-]{36}/i, { timeout: 3000 })
+    }).toPass({ timeout: 30_000 })
+    await settle(page)
 
     // If already escalated, clear escalation first
     const clearBtn = page.getByRole('button', { name: /resolve escalation|clear/i }).first()
