@@ -38,7 +38,16 @@ message SystemInfoResponse {
 message ServerCommand {
   string type = 1; // "UPDATE_CONFIG", "FILE_CHECK", "APPLY_RECIPE"
   string payload = 2; // JSON payload or file path
-  string signature = 3; // Cryptographic signature
+  // Legacy (signature version 1): RSA-SHA256 over the UTF-8 payload only. Sent only while the backend's
+  // compatibility window is open (HEIMDALL_LEGACY_COMMAND_SIGNATURES); current agents ignore it unless
+  // AllowLegacyCommandSignatures is set.
+  string signature = 3;
+  // Signature version 2: RSA-SHA256 over CommandEnvelope.Canonicalize(type, target, payload, issued, expires, nonce).
+  string envelope_signature = 4;
+  string nonce = 5; // single use, hex
+  int64 issued_at_unix_ms = 6;
+  int64 expires_at_unix_ms = 7;
+  string target_machine_identifier = 8; // the agent the command was issued for
 }
 
 message TelemetryBatchRequest {

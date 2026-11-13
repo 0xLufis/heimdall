@@ -380,18 +380,22 @@ public class TelemetryIngestionService : ITelemetryIngestionService
 
             if (pendingCommands.Any())
             {
+                var now = DateTimeOffset.UtcNow;
+                var attached = 0;
                 foreach (var cmd in pendingCommands)
                 {
-                    response.Commands.Add(new ServerCommand
-                    {
-                        Type = cmd.Type,
-                        Payload = cmd.Payload,
-                        Signature = cmd.Signature ?? string.Empty
-                    });
                     cmd.IsProcessed = true;
+                    if (cmd.ExpiresAt is { } expiresAt && expiresAt <= now)
+                    {
+                        _logger.LogWarning("Dropping expired {Type} command {CommandId} for {Hostname} (expired {ExpiresAt:O})",
+                            cmd.Type, cmd.Id, request.Hostname, expiresAt);
+                        continue;
+                    }
+                    response.Commands.Add(ToServerCommand(cmd));
+                    attached++;
                 }
                 dataChanged = true;
-                _logger.LogInformation("Attached {Count} pending commands for {Hostname}", pendingCommands.Count, request.Hostname);
+                _logger.LogInformation("Attached {Count} pending commands for {Hostname}", attached, request.Hostname);
             }
 
             if (dataChanged)
@@ -411,6 +415,19 @@ public class TelemetryIngestionService : ITelemetryIngestionService
             };
         }
     }
+
+    /// <summary>The wire form of a queued command: payload, legacy signature and the signed envelope fields.</summary>
+    public static ServerCommand ToServerCommand(QueuedAgentCommand command) => new()
+    {
+        Type = command.Type,
+        Payload = command.Payload,
+        Signature = command.Signature ?? string.Empty,
+        EnvelopeSignature = command.EnvelopeSignature ?? string.Empty,
+        Nonce = command.Nonce ?? string.Empty,
+        IssuedAtUnixMs = command.CreatedAt.ToUnixTimeMilliseconds(),
+        ExpiresAtUnixMs = command.ExpiresAt?.ToUnixTimeMilliseconds() ?? 0,
+        TargetMachineIdentifier = command.TargetMachineIdentifier ?? string.Empty
+    };
 
     public async Task<bool> ProcessPlcMemoryAsync(string machineIdentifier, AdsPlcMemoryBlock memoryBlock, string? callerAuthKey = null, DateTimeOffset? receivedAt = null)
     {

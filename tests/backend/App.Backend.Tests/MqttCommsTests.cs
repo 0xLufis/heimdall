@@ -210,6 +210,18 @@ public class MqttCommsTests : IClassFixture<CustomWebApplicationFactory>
             CreatedAt = DateTimeOffset.UtcNow
         };
         dbContext.QueuedAgentCommands.Add(cmd);
+        // An expired command is dropped (marked processed) instead of delivered.
+        var expired = new QueuedAgentCommand
+        {
+            Id = Guid.NewGuid(),
+            ClientPcId = pc.Id,
+            Type = "FILE_CHECK",
+            Payload = "C:\\old.csv",
+            EnvelopeSignature = "EXPIRED_SIG",
+            CreatedAt = DateTimeOffset.UtcNow.AddDays(-4),
+            ExpiresAt = DateTimeOffset.UtcNow.AddDays(-1)
+        };
+        dbContext.QueuedAgentCommands.Add(expired);
         await dbContext.SaveChangesAsync();
 
         var request = new SystemInfoRequest
@@ -235,6 +247,7 @@ public class MqttCommsTests : IClassFixture<CustomWebApplicationFactory>
         var refreshedCmd = await cmdAssertDb.QueuedAgentCommands.AsNoTracking().FirstOrDefaultAsync(c => c.Id == cmd.Id);
         Assert.NotNull(refreshedCmd);
         Assert.True(refreshedCmd.IsProcessed);
+        Assert.True((await cmdAssertDb.QueuedAgentCommands.AsNoTracking().FirstAsync(c => c.Id == expired.Id)).IsProcessed);
     }
 
     [Fact]

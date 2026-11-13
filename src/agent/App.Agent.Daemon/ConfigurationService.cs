@@ -78,6 +78,13 @@ public class AgentConfig
     public bool AllowUnsignedCommands { get; set; } = false;
 
     /// <summary>
+    /// Accepts commands that carry only the legacy payload-only signature (no envelope binding type,
+    /// target, expiry and nonce). Off by default; turn it on only while this agent must take commands
+    /// from a backend that predates envelope signatures. Such commands can be replayed.
+    /// </summary>
+    public bool AllowLegacyCommandSignatures { get; set; } = false;
+
+    /// <summary>
     /// Strictness level for scrubbers stripping PII and tokens from telemetry payloads ('Strict', 'Standard', 'Disabled').
     /// </summary>
     public string PiiScrubberStrictLevel { get; set; } = "Strict";
@@ -422,12 +429,12 @@ public class ConfigurationService : IConfigurationService
     private static AgentConfig Clone(AgentConfig config) =>
         JsonSerializer.Deserialize<AgentConfig>(JsonSerializer.Serialize(config)) ?? new AgentConfig();
 
-    public bool VerifyCommandSignature(App.Shared.Protos.ServerCommand command)
-    {
-        return VerifySignature(command.Payload, command.Signature);
-    }
-
+    /// <summary>Legacy check: RSA-SHA256 signature over the UTF-8 <paramref name="payload"/>.</summary>
     public bool VerifySignature(string payload, string? signatureBase64)
+        => VerifyServerSignature(System.Text.Encoding.UTF8.GetBytes(payload ?? string.Empty), signatureBase64);
+
+    /// <inheritdoc />
+    public bool VerifyServerSignature(byte[] data, string? signatureBase64)
     {
         if (string.IsNullOrEmpty(_config.ServerPublicKey))
         {
@@ -474,7 +481,6 @@ public class ConfigurationService : IConfigurationService
             }
 
             var signature = Convert.FromBase64String(signatureBase64);
-            var data = System.Text.Encoding.UTF8.GetBytes(payload);
 
             bool isValid = rsa.VerifyData(data, signature, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
             if (!isValid)
@@ -498,6 +504,12 @@ public class ConfigurationService : IConfigurationService
             return false;
         }
 
+        return ApplyAuthenticatedConfigUpdate(jsonConfig);
+    }
+
+    /// <inheritdoc />
+    public bool ApplyAuthenticatedConfigUpdate(string jsonConfig)
+    {
         lock (_syncLock)
         {
             AgentConfig candidate;
@@ -519,7 +531,7 @@ public class ConfigurationService : IConfigurationService
             }
         }
 
-        _logger.LogInformation("Configuration updated and verified via RSA signature.");
+        _logger.LogInformation("Configuration updated from an authenticated payload.");
         return true;
     }
 

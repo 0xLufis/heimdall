@@ -379,7 +379,10 @@ public class ControllerRepository : IControllerRepository
             CreatedAt = DateTimeOffset.UtcNow,
             OrganizationId = orgId ?? pc.OrganizationId
         };
-        if (_commandSigner is { CanSign: true }) _commandSigner.Sign(cmd);
+        if (_commandSigner is { CanSign: true } && !string.IsNullOrWhiteSpace(pc.MachineIdentifier))
+        {
+            _commandSigner.Sign(cmd, pc.MachineIdentifier);
+        }
         _context.QueuedAgentCommands.Add(cmd);
 
         await _context.SaveChangesAsync();

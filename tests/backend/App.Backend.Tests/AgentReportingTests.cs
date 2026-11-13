@@ -18,11 +18,12 @@ public class AgentReportingTests
 {
     private class TestConfigService : IConfigurationService
     {
-        public AgentConfig Config { get; set; } = new AgentConfig { AllowRemoteExecution = true };
+        public AgentConfig Config { get; set; } = new AgentConfig { AllowRemoteExecution = true, AllowLegacyCommandSignatures = true };
         public bool VerifyResult { get; set; } = true;
 
-        public bool VerifyCommandSignature(ServerCommand command) => VerifyResult;
+        public bool VerifyServerSignature(byte[] data, string? signatureBase64) => VerifyResult;
         public bool UpdateConfigSigned(string payload, string? signature) => true;
+        public bool ApplyAuthenticatedConfigUpdate(string payload) => true;
         public void LoadConfig() { }
         public void SaveConfig(AgentConfig config) { }
     }

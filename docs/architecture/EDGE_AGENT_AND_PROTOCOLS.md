@@ -345,7 +345,7 @@ There is no gRPC in Heimdall. Agents and the fleet simulator publish protobuf me
 | `heimdall/devices/{id}/commands` | backend to agent | `SystemInfoResponse` with queued commands (QoS 1) |
 | `heimdall/devices/{id}/recipes/request` | agent to backend | reserved (`RecipeSyncRequest` in `system_info.proto`); nothing publishes it and the backend does not subscribe. Agents load telemetry recipes from local files (`RecipeWatcherService`) |
 
-**Commands**: when a `system_info` report arrives and commands are queued for the device, the backend publishes them to the device's `commands` topic. The agent verifies the RSA-SHA256 signature against its `ServerPublicKey` and applies the command, or rejects it. The outcome is only logged locally; no `AgentEventMessage` is sent for it.
+**Commands**: when a `system_info` report arrives and commands are queued for the device, the backend publishes them to the device's `commands` topic. The agent's `CommandAuthenticator` verifies the RSA-SHA256 envelope signature (type, target machine identifier, payload, issue/expiry time, nonce; `CommandEnvelope`) against its `ServerPublicKey`, rejects commands addressed to another machine, expired ones and replays (nonce ledger `state/command-nonces.json`), and applies the command, or rejects it. Expired commands are not delivered by the backend. Details and the compatibility window for payload-only signatures: `SECURITY_AND_COMPLIANCE.md` section 4. The outcome is only logged locally; no `AgentEventMessage` is sent for it.
 
 **Lifecycle and last will**: the agent sends `AgentEventMessage` with source `AgentLifecycle` on the `events` topic: `started` (with a classification of the previous run: clean stop, service stop, crash, killed, power loss / OS crash), `stopping`, and `connection_lost`, which is registered as the MQTT last will and published by the broker when the agent disappears. `AgentLifecycleIngestor` stores them in `agent_events` and `client_pcs.system_metadata.AgentLifecycle`; the field contract is the comment above `AgentEventMessage` in `system_info.proto`. Stations whose controllers' agents sent their last will are shown OFFLINE. Each applied report is also pushed over SignalR as `AgentLifecycleChanged` (`AgentLifecycleBroadcastDto`: client PC, phase, folded state, previous-run classification, stop reason and initiator) to the client PC's organisation group and platform administrators, followed by the existing `InventoryUpdated`.
 
@@ -380,7 +380,7 @@ sequenceDiagram
         Broker->>Agent: Deliver commands (commands topic subscription)
 
         opt Commands received
-            Agent->>Agent: CommandHandler verifies the RSA-SHA256 signature (ServerPublicKey)
+            Agent->>Agent: CommandAuthenticator verifies the envelope signature (ServerPublicKey), target, expiry, nonce
             Agent->>Agent: Apply the command (e.g. signed config update) or reject it, result logged
         end
     end

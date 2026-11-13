@@ -531,8 +531,21 @@ public class QueuedAgentCommand
     public string Type { get; set; } = string.Empty;
     /// <summary>The command payload (usually a JSON string).</summary>
     public string Payload { get; set; } = string.Empty;
-    /// <summary>Optional cryptographic signature for command validation.</summary>
+    /// <summary>
+    /// Legacy payload-only signature (version 1), kept while the compatibility window is open
+    /// (<c>HEIMDALL_LEGACY_COMMAND_SIGNATURES</c>); null otherwise.
+    /// </summary>
     public string? Signature { get; set; }
+    /// <summary>Signature over the command envelope (<c>CommandEnvelope.Canonicalize</c>); null when the command is unsigned.</summary>
+    public string? EnvelopeSignature { get; set; }
+    /// <summary>Single-use nonce of the envelope (hex).</summary>
+    [MaxLength(64)]
+    public string? Nonce { get; set; }
+    /// <summary>Machine identifier of the agent the envelope is bound to.</summary>
+    [MaxLength(128)]
+    public string? TargetMachineIdentifier { get; set; }
+    /// <summary>After this instant the command is neither delivered nor accepted by the agent.</summary>
+    public DateTimeOffset? ExpiresAt { get; set; }
     /// <summary>Timestamp when the command was created.</summary>
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     /// <summary>Whether the command has been retrieved and processed by the Agent.</summary>

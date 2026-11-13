@@ -2611,9 +2611,22 @@ namespace App.Shared.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
+                    b.Property<string>("EnvelopeSignature")
+                        .HasColumnType("text")
+                        .HasColumnName("envelope_signature");
+
+                    b.Property<DateTimeOffset?>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
                     b.Property<bool>("IsProcessed")
                         .HasColumnType("boolean")
                         .HasColumnName("is_processed");
+
+                    b.Property<string>("Nonce")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("nonce");
 
                     b.Property<string>("OrganizationId")
                         .HasMaxLength(128)
@@ -2628,6 +2641,11 @@ namespace App.Shared.Migrations
                     b.Property<string>("Signature")
                         .HasColumnType("text")
                         .HasColumnName("signature");
+
+                    b.Property<string>("TargetMachineIdentifier")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("target_machine_identifier");
 
                     b.Property<string>("Type")
                         .IsRequired()

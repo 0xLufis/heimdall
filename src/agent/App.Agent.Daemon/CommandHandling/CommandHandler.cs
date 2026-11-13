@@ -26,6 +26,7 @@ public class CommandHandler : ICommandHandler
     private readonly IPluginManager? _pluginManager;
     private readonly ISystemInfoReporter? _reporter;
     private readonly ILogger<CommandHandler> _logger;
+    private readonly ICommandAuthenticator _authenticator;
     private readonly App.Contracts.Configuration.AgentFeatureFlags _featureFlags;
 
     /// <summary>
@@ -39,14 +40,18 @@ public class CommandHandler : ICommandHandler
     /// <param name="pluginManager">Optional manager for plugin lifecycle management.</param>
     /// <param name="reporter">Optional reporter for diagnostic telemetry synchronizations.</param>
     /// <param name="featureFlags">Optional feature flag set; defaults to environment-derived flags.</param>
+    /// <param name="authenticator">Command authentication; defaults to a <see cref="CommandAuthenticator"/>
+    /// without machine identity (envelope commands are then rejected), so production registers one.</param>
     public CommandHandler(
         IConfigurationService configService,
         IFileSystemScanner fileScanner,
         ILogger<CommandHandler> logger,
         IPluginManager? pluginManager = null,
         ISystemInfoReporter? reporter = null,
-        App.Contracts.Configuration.AgentFeatureFlags? featureFlags = null)
+        App.Contracts.Configuration.AgentFeatureFlags? featureFlags = null,
+        ICommandAuthenticator? authenticator = null)
     {
+        _authenticator = authenticator ?? new CommandAuthenticator(configService ?? throw new ArgumentNullException(nameof(configService)));
         _configService = configService ?? throw new ArgumentNullException(nameof(configService));
         _fileScanner = fileScanner ?? throw new ArgumentNullException(nameof(fileScanner));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
@@ -73,11 +78,11 @@ public class CommandHandler : ICommandHandler
 
         _logger.LogInformation("Processing command: Type={Type}", command.Type);
 
-        // 1. Signature Verification
-        if (!_configService.VerifyCommandSignature(command))
+        // 1. Authentication: signature over the envelope (type, target, payload, validity, nonce)
+        var authentication = _authenticator.Authenticate(command);
+        if (!authentication.Accepted)
         {
-            _logger.LogWarning("Command {Type} rejected: signature verification failed.", command.Type);
-            return new CommandExecutionResult(false, "Signature verification failed", ErrorCode.SignatureVerificationFailed);
+            return new CommandExecutionResult(false, $"Signature verification failed: {authentication.Reason}", ErrorCode.SignatureVerificationFailed);
         }
 
         // 2. Strongly-Typed Command Dispatch via Enum Pattern Matching
@@ -167,7 +172,8 @@ public class CommandHandler : ICommandHandler
 
     private CommandExecutionResult HandleConfigUpdate(ServerCommand command)
     {
-        bool updated = _configService.UpdateConfigSigned(command.Payload, command.Signature);
+        // Already authenticated above; verifying the payload signature again would reject envelope-signed commands.
+        bool updated = _configService.ApplyAuthenticatedConfigUpdate(command.Payload);
         if (updated)
         {
             return new CommandExecutionResult(true, "Configuration updated successfully", ErrorCode.None);
