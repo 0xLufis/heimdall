@@ -71,7 +71,8 @@ public class FakeMemoryCacheService : ICacheService
     public Task SetAsync<T>(string key, T value, TimeSpan? absoluteExpiration = null, TimeSpan? slidingExpiration = null) { _store[key] = value; return Task.CompletedTask; }
     public Task<T> GetOrSetAsync<T>(string key, Func<Task<T>> factory, TimeSpan? expiration = null) => factory();
     public Task RemoveAsync(string key) { _store.Remove(key); return Task.CompletedTask; }
-    public Task RemoveByPatternAsync(string pattern) { _store.Clear(); return Task.CompletedTask; }
+    public Task<string> NamespacedKeyAsync(string cacheNamespace, string key) => Task.FromResult($"{cacheNamespace}:{key}");
+    public Task InvalidateNamespaceAsync(string cacheNamespace) { _store.Clear(); return Task.CompletedTask; }
 }
 
 public class PredictiveMaintenanceAndAnalyticsTests

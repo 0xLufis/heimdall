@@ -26,7 +26,16 @@ public interface ICacheService
     Task RemoveAsync(string key);
 
     /// <summary>
-    /// Removes all keys matching a wildcard pattern (e.g. "inventory:*", "tickets:*").
+    /// Qualifies <paramref name="key"/> with the current generation of <paramref name="cacheNamespace"/>
+    /// ("tickets", "dashboard", "inventory"). Entries stored under a namespaced key become unreachable,
+    /// on every backend instance and in Redis, once <see cref="InvalidateNamespaceAsync"/> starts a new
+    /// generation; they then expire with their own TTL.
     /// </summary>
-    Task RemoveByPatternAsync(string pattern);
+    Task<string> NamespacedKeyAsync(string cacheNamespace, string key);
+
+    /// <summary>
+    /// Invalidates every entry of a namespace (all tenants) by starting a new generation. Replaces
+    /// wildcard deletion, which a distributed cache cannot do.
+    /// </summary>
+    Task InvalidateNamespaceAsync(string cacheNamespace);
 }

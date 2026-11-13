@@ -3,22 +3,35 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Caching.Memory;
-using StackExchange.Redis;
 
 namespace App.Backend.Api.Services;
 
 /// <summary>
 /// Hybrid L1 (Memory) + L2 (Redis Distributed) caching service with graceful offline fallback.
+/// Group invalidation uses namespace generations (<see cref="NamespacedKeyAsync"/>): a generation
+/// token per namespace lives in L2 (and briefly in L1), and invalidating a namespace writes a new
+/// token, so every instance stops reading the old entries without scanning Redis for keys.
 /// </summary>
 public class CacheService : ICacheService
 {
     private readonly IDistributedCache _distributedCache;
     private readonly IMemoryCache _memoryCache;
-    private readonly IConnectionMultiplexer? _redisConnection;
     private readonly ILogger<CacheService> _logger;
 
-    // Track known L1 keys for local pattern matching
-    private static readonly ConcurrentDictionary<string, byte> LocalKeys = new();
+    /// <summary>Prefix of the generation-token entries.</summary>
+    private const string NamespaceTokenPrefix = "cache-ns:";
+
+    /// <summary>
+    /// How long an instance trusts its L1 copy of a namespace token. Bounds how long another instance
+    /// may serve entries of a namespace this instance invalidated.
+    /// </summary>
+    private static readonly TimeSpan NamespaceTokenL1Lifetime = TimeSpan.FromSeconds(2);
+
+    /// <summary>Lifetime of a token in L2; longer than any entry TTL, renewed on every invalidation.</summary>
+    private static readonly TimeSpan NamespaceTokenL2Lifetime = TimeSpan.FromDays(1);
+
+    /// <summary>Last token this process knew per namespace: the generation used while L2 is unreachable.</summary>
+    private static readonly ConcurrentDictionary<string, string> LocalNamespaceTokens = new();
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -31,13 +44,11 @@ public class CacheService : ICacheService
     public CacheService(
         IDistributedCache distributedCache,
         IMemoryCache memoryCache,
-        ILogger<CacheService> logger,
-        IConnectionMultiplexer? redisConnection = null)
+        ILogger<CacheService> logger)
     {
         _distributedCache = distributedCache;
         _memoryCache = memoryCache;
         _logger = logger;
-        _redisConnection = redisConnection;
     }
 
     public async Task<T?> GetAsync<T>(string key)
@@ -72,7 +83,6 @@ public class CacheService : ICacheService
                 {
                     // Populate L1 cache with short sliding window
                     _memoryCache.Set(key, deserialized, TimeSpan.FromMinutes(1));
-                    LocalKeys.TryAdd(key, 0);
                     return deserialized;
                 }
             }
@@ -101,7 +111,6 @@ public class CacheService : ICacheService
             SlidingExpiration = slidingExpiration
         };
         _memoryCache.Set(key, value, memOptions);
-        LocalKeys.TryAdd(key, 0);
 
         // 2. Set L2 Distributed Cache (Redis) with SHA-256 write diffing (STAB-003)
         try
@@ -152,7 +161,6 @@ public class CacheService : ICacheService
         if (string.IsNullOrEmpty(key)) return;
 
         _memoryCache.Remove(key);
-        LocalKeys.TryRemove(key, out _);
         PayloadHashes.TryRemove(key, out _);
 
         try
@@ -165,49 +173,65 @@ public class CacheService : ICacheService
         }
     }
 
-    public async Task RemoveByPatternAsync(string pattern)
+    public async Task<string> NamespacedKeyAsync(string cacheNamespace, string key)
     {
-        if (string.IsNullOrEmpty(pattern)) return;
+        ArgumentException.ThrowIfNullOrEmpty(cacheNamespace);
+        string token = await GetNamespaceTokenAsync(cacheNamespace);
+        return $"{cacheNamespace}@{token}:{key}";
+    }
 
-        // Clean from L1 local keys and diff hashes
-        var regexPattern = "^" + System.Text.RegularExpressions.Regex.Escape(pattern).Replace("\\*", ".*") + "$";
-        var regex = new System.Text.RegularExpressions.Regex(regexPattern, System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    public async Task InvalidateNamespaceAsync(string cacheNamespace)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(cacheNamespace);
+        await WriteNamespaceTokenAsync(cacheNamespace, NewToken());
+    }
 
-        foreach (var k in LocalKeys.Keys)
+    private static string NewToken() => Guid.NewGuid().ToString("N")[..12];
+
+    private async Task<string> GetNamespaceTokenAsync(string cacheNamespace)
+    {
+        string tokenKey = NamespaceTokenPrefix + cacheNamespace;
+        if (_memoryCache.TryGetValue(tokenKey, out string? cached) && !string.IsNullOrEmpty(cached))
         {
-            if (regex.IsMatch(k))
-            {
-                _memoryCache.Remove(k);
-                LocalKeys.TryRemove(k, out _);
-                PayloadHashes.TryRemove(k, out _);
-            }
+            return cached;
         }
 
-        // Clean from Redis L2 using StackExchange.Redis if connected
-        if (_redisConnection != null && _redisConnection.IsConnected)
+        try
         {
-            try
+            string? stored = await _distributedCache.GetStringAsync(tokenKey);
+            if (!string.IsNullOrEmpty(stored))
             {
-                var endpoints = _redisConnection.GetEndPoints();
-                foreach (var ep in endpoints)
-                {
-                    var server = _redisConnection.GetServer(ep);
-                    if (!server.IsReplica)
-                    {
-                        var redisPattern = $"heimdall:{pattern}";
-                        var keys = server.Keys(pattern: redisPattern).ToArray();
-                        if (keys.Length > 0)
-                        {
-                            var db = _redisConnection.GetDatabase();
-                            await db.KeyDeleteAsync(keys);
-                        }
-                    }
-                }
+                _memoryCache.Set(tokenKey, stored, NamespaceTokenL1Lifetime);
+                return stored;
             }
-            catch (Exception ex)
-            {
-                _logger.LogWarning("Failed to purge pattern '{Pattern}' from Redis: {Message}", pattern, ex.Message);
-            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning("Redis L2 Cache unavailable for namespace '{Namespace}': {Message}. Using the local generation.", cacheNamespace, ex.Message);
+            string local = LocalNamespaceTokens.GetOrAdd(cacheNamespace, _ => NewToken());
+            _memoryCache.Set(tokenKey, local, NamespaceTokenL1Lifetime);
+            return local;
+        }
+
+        // No generation yet (or L2 down): start one. Two instances racing here only cost a cache miss.
+        string token = NewToken();
+        await WriteNamespaceTokenAsync(cacheNamespace, token);
+        return token;
+    }
+
+    private async Task WriteNamespaceTokenAsync(string cacheNamespace, string token)
+    {
+        string tokenKey = NamespaceTokenPrefix + cacheNamespace;
+        LocalNamespaceTokens[cacheNamespace] = token;
+        _memoryCache.Set(tokenKey, token, NamespaceTokenL1Lifetime);
+        try
+        {
+            await _distributedCache.SetStringAsync(tokenKey, token,
+                new DistributedCacheEntryOptions { AbsoluteExpirationRelativeToNow = NamespaceTokenL2Lifetime });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning("Redis L2 Cache unavailable to store namespace '{Namespace}' generation: {Message}. Invalidation is local to this instance.", cacheNamespace, ex.Message);
         }
     }
 }

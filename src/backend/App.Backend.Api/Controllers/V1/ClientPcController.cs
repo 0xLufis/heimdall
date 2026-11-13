@@ -1,3 +1,4 @@
+using App.Contracts.Caching;
 using App.Backend.Api.Services;
 using App.Infrastructure.Repositories;
 using App.Shared.Entities;
@@ -50,7 +51,7 @@ public class ClientPcController : ControllerBase
         {
             // Client PCs are tenant-filtered: cache per tenant scope, never under one shared key.
             var cached = await _cache.GetAsync<List<App.Backend.Api.Dtos.ClientPcDto>>(
-                App.Backend.Api.Security.TenantScopeMiddleware.ScopedCacheKey(HttpContext, "inventory:client_pcs"));
+                await _cache.TenantKeyAsync(HttpContext, CacheKeyFactory.Inventory.Namespace, CacheKeyFactory.Inventory.ClientPcSummaries));
             if (cached != null)
             {
                 return Ok(cached);
@@ -89,8 +90,9 @@ public class ClientPcController : ControllerBase
 
         if (_cache != null)
         {
+            // Own key: InventoryController caches the raw ClientPc entities under ClientPcs.
             await _cache.SetAsync(
-                App.Backend.Api.Security.TenantScopeMiddleware.ScopedCacheKey(HttpContext, "inventory:client_pcs"),
+                await _cache.TenantKeyAsync(HttpContext, CacheKeyFactory.Inventory.Namespace, CacheKeyFactory.Inventory.ClientPcSummaries),
                 dtos, TimeSpan.FromMinutes(2));
         }
 
@@ -222,9 +224,7 @@ public class ClientPcController : ControllerBase
         {
             // Drop the caller's and the platform-wide entry everywhere, and every other scope's
             // local copy; remaining remote copies expire with the two-minute TTL.
-            await _cache.RemoveAsync(App.Backend.Api.Security.TenantScopeMiddleware.ScopedCacheKey(HttpContext, "inventory:client_pcs"));
-            await _cache.RemoveAsync(App.Backend.Api.Security.TenantScopeMiddleware.ScopedCacheKey(null, "inventory:client_pcs"));
-            await _cache.RemoveByPatternAsync("inventory:client_pcs*");
+            await _cache.InvalidateNamespaceAsync(CacheKeyFactory.Inventory.Namespace);
         }
         catch (Exception ex)
         {

@@ -261,10 +261,11 @@ The backend adopts clean separation between controllers, business services, and 
 
 ### 4.1 Hybrid Multi-Tier Caching (`CacheService`)
 To handle frequent telemetry queries without saturating the database, a two-level caching strategy is employed:
-1. **L1 Local Memory (`IMemoryCache`)**: Sub-millisecond reads for high-frequency reads (dashboard summary KPIs, system settings). Keys are tracked in a thread-safe dictionary to allow wildcard and prefix invalidation.
-2. **L2 Distributed Cache (`StackExchange.Redis`)**: Shared cache across API instances with structured keys (`heimdall:{tenant}:{entity}:{id}`).
+1. **L1 Local Memory (`IMemoryCache`)**: Sub-millisecond reads for high-frequency reads (dashboard summary KPIs, system settings).
+2. **L2 Distributed Cache (`IDistributedCache` on Redis, instance prefix `heimdall:`)**: Shared cache across API instances.
 3. **Resilient Offline Bypass**: If Redis is unreachable, `CacheService` catches connection exceptions, logs a warning, and falls back to L1 local memory without failing incoming user requests.
-4. **Write-Through Pattern Invalidation**: When an entity is updated (e.g., ticket status change), the repository executes `RemoveByPatternAsync("heimdall:tickets:*")`, evicting matching L1 regex patterns and executing batch key deletions in Redis.
+4. **Tenant-scoped keys**: results of tenant-filtered queries (tickets, dashboard metrics, inventory, client PCs) are cached per tenant scope (`TenantScopeMiddleware.ScopedCacheKey`: `{key}:tenant:{OrgId | all}`) through `CacheServiceExtensions.TenantKeyAsync`. Keys and namespaces are defined in `CacheKeyFactory`.
+5. **Namespace generations instead of wildcard deletion**: every key is stored as `{namespace}@{generation}:{key}` (`ICacheService.NamespacedKeyAsync`). `InvalidateNamespaceAsync("tickets")` writes a new generation token to Redis (and L1), so every instance and every tenant stops reading the old entries, which then expire with their TTL. An instance trusts its L1 copy of a token for 2 seconds, which bounds how long another instance can serve an invalidated entry. Ticket writes invalidate `tickets` and `dashboard`; inventory writes and telemetry ingestion invalidate `inventory`.
 
 ### 4.2 Real-Time Event Broadcasting
 Modifications to maintenance tickets or incoming critical alarms trigger real-time notifications:

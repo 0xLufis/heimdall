@@ -448,8 +448,6 @@ public class IdentityAuthorizationTests
         Assert.Equal(4, new HashSet<string> { orgA, orgB, noOrg, admin }.Count);
         Assert.Equal("inventory:client_pcs:tenant:all", admin);
         Assert.Equal(admin, TenantScopeMiddleware.ScopedCacheKey(null, "inventory:client_pcs"));
-        // Pattern invalidation ("inventory:*") still covers every scoped entry.
-        Assert.All(new[] { orgA, orgB, noOrg, admin }, k => Assert.StartsWith("inventory:", k));
     }
 
     private static async Task<List<string>> VisibleUsersAsync(string callerId, string role)

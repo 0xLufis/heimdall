@@ -1,6 +1,7 @@
 using App.Backend.Api.Controllers.V1;
 using App.Backend.Api.Hubs;
 using App.Backend.Api.Services;
+using App.Contracts.Caching;
 using App.Infrastructure.Repositories;
 using App.Shared.Data;
 using App.Shared.Entities;
@@ -152,9 +153,11 @@ public class CacheAndRealTimeTicketingTests
 
         var controller = new MaintenanceTicketController(ticketRepo, hubContext, cache);
 
-        // Pre-populate ticket list cache
-        await cache.SetAsync("tickets:all:all", new List<MaintenanceTicket>(), TimeSpan.FromMinutes(10));
-        await cache.SetAsync("dashboard:metrics", new { Total = 0 }, TimeSpan.FromMinutes(10));
+        // Pre-populate the ticket list and dashboard caches (unauthenticated test request: "all" scope).
+        var listKey = await cache.TenantKeyAsync(null, CacheKeyFactory.Tickets.Namespace, CacheKeyFactory.Tickets.List());
+        var dashboardKey = await cache.TenantKeyAsync(null, CacheKeyFactory.Dashboard.Namespace, CacheKeyFactory.Dashboard.Metrics);
+        await cache.SetAsync(listKey, new List<MaintenanceTicket>(), TimeSpan.FromMinutes(10));
+        await cache.SetAsync(dashboardKey, new { Total = 0 }, TimeSpan.FromMinutes(10));
 
         var newTicket = new MaintenanceTicket
         {
@@ -177,14 +180,11 @@ public class CacheAndRealTimeTicketingTests
         Assert.Single(hubContext.TestClients.TestClient.CreatedTickets);
         Assert.Equal(created.Id, hubContext.TestClients.TestClient.CreatedTickets[0].Id);
 
-        // Verify ticket detail is cached write-through
-        var cachedItem = await cache.GetAsync<MaintenanceTicket>($"tickets:item:{created.Id}");
-        Assert.NotNull(cachedItem);
-        Assert.Equal("Thermal Overheat on Spindle", cachedItem.Title);
-
-        // Verify dashboard metrics and list caches were invalidated
-        var cachedDashboard = await cache.GetAsync<object>("dashboard:metrics");
-        Assert.Null(cachedDashboard);
+        // Verify dashboard metrics and list caches were invalidated: the namespaces moved to a new
+        // generation, so the keys now resolve elsewhere and the old entries are unreachable.
+        Assert.NotEqual(listKey, await cache.TenantKeyAsync(null, CacheKeyFactory.Tickets.Namespace, CacheKeyFactory.Tickets.List()));
+        Assert.Null(await cache.GetAsync<List<MaintenanceTicket>>(await cache.TenantKeyAsync(null, CacheKeyFactory.Tickets.Namespace, CacheKeyFactory.Tickets.List())));
+        Assert.Null(await cache.GetAsync<object>(await cache.TenantKeyAsync(null, CacheKeyFactory.Dashboard.Namespace, CacheKeyFactory.Dashboard.Metrics)));
     }
 
     [Fact]
@@ -216,9 +216,52 @@ public class CacheAndRealTimeTicketingTests
         Assert.Equal("In_Progress", hubContext.TestClients.TestClient.StatusChanges[0].Status);
         Assert.Single(hubContext.TestClients.TestClient.UpdatedTickets);
         Assert.Equal("In_Progress", hubContext.TestClients.TestClient.UpdatedTickets[0].Status);
+    }
 
-        var cachedItem = await cache.GetAsync<MaintenanceTicket>($"tickets:item:{initialTicket.Id}");
-        Assert.NotNull(cachedItem);
-        Assert.Equal("In_Progress", cachedItem.Status);
+    [Fact]
+    public async Task TicketList_IsCachedPerTenant_AndInvalidatedForEveryTenant()
+    {
+        var cache = CreateCacheService();
+        var repo = new FakeMaintenanceTicketRepository();
+        repo.Tickets.Add(new MaintenanceTicket { Id = Guid.NewGuid(), Title = "A", Status = "Open", OrganizationId = "org-a" });
+
+        MaintenanceTicketController ControllerFor(string scope)
+        {
+            var http = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+            http.Items[App.Backend.Api.Security.TenantScopeMiddleware.ScopeItemKey] = scope;
+            return new MaintenanceTicketController(repo, new TestHubContext(), cache)
+            {
+                ControllerContext = new ControllerContext { HttpContext = http }
+            };
+        }
+
+        var orgA = Assert.IsAssignableFrom<IEnumerable<MaintenanceTicket>>(Assert.IsType<OkObjectResult>((await ControllerFor("org-a").GetTickets(null)).Result).Value);
+        Assert.Single(orgA);
+
+        // Another tenant must not be served org-a's cached list.
+        repo.Tickets.Clear();
+        var orgB = Assert.IsAssignableFrom<IEnumerable<MaintenanceTicket>>(Assert.IsType<OkObjectResult>((await ControllerFor("org-b").GetTickets(null)).Result).Value);
+        Assert.Empty(orgB);
+
+        // org-a still hits its own entry until a write invalidates the namespace for everyone.
+        Assert.Single(Assert.IsAssignableFrom<IEnumerable<MaintenanceTicket>>(Assert.IsType<OkObjectResult>((await ControllerFor("org-a").GetTickets(null)).Result).Value));
+        await ControllerFor("org-b").CreateTicket(new MaintenanceTicket { Id = Guid.NewGuid(), Title = "B", Status = "Open" });
+        repo.Tickets.Clear();
+        Assert.Empty(Assert.IsAssignableFrom<IEnumerable<MaintenanceTicket>>(Assert.IsType<OkObjectResult>((await ControllerFor("org-a").GetTickets(null)).Result).Value));
+    }
+
+    [Fact]
+    public async Task NamespaceGeneration_IsSharedThroughTheDistributedCache()
+    {
+        // Two backend instances: separate L1 memory, one L2 (Redis stand-in).
+        var distributed = new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions()));
+        var instanceA = new CacheService(distributed, new MemoryCache(new MemoryCacheOptions()), NullLogger<CacheService>.Instance);
+        var instanceB = new CacheService(distributed, new MemoryCache(new MemoryCacheOptions()), NullLogger<CacheService>.Instance);
+
+        var keyA = await instanceA.NamespacedKeyAsync("tickets", "list:all");
+        Assert.Equal(keyA, await instanceB.NamespacedKeyAsync("tickets", "list:all"));
+
+        await instanceA.InvalidateNamespaceAsync("tickets");
+        Assert.NotEqual(keyA, await instanceA.NamespacedKeyAsync("tickets", "list:all"));
     }
 }

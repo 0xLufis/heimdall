@@ -1,41 +1,45 @@
 namespace App.Contracts.Caching;
 
-using System;
-
 /// <summary>
-/// Strongly-typed cache key factory for Redis and in-memory caching across Heimdall.
-/// Eliminates raw magic strings and prevents cache key collision bugs.
+/// Strongly-typed cache namespaces and keys for Redis and in-memory caching across Heimdall.
+/// A key is stored as <c>{namespace}@{generation}:{key}</c> (<c>ICacheService.NamespacedKeyAsync</c>);
+/// results of tenant-filtered queries additionally carry the caller's tenant scope. Invalidating a
+/// namespace starts a new generation, which drops every tenant's entries at once.
 /// </summary>
 public static class CacheKeyFactory
 {
+    /// <summary>Maintenance ticket lists (tenant-filtered).</summary>
     public static class Tickets
     {
-        public const string AllPrefix = "tickets:all";
-        public const string ItemPrefix = "tickets:item";
+        public const string Namespace = "tickets";
 
-        public static string All(string? status = null) =>
-            $"{AllPrefix}:{status?.ToLowerInvariant() ?? "all"}";
-
-        public static string Item(Guid id) =>
-            $"{ItemPrefix}:{id:D}";
+        /// <summary>Ticket list, optionally filtered by status.</summary>
+        public static string List(string? status = null) => $"list:{status?.ToLowerInvariant() ?? "all"}";
     }
 
+    /// <summary>Dashboard aggregates (tenant-filtered).</summary>
     public static class Dashboard
     {
-        public const string Metrics = "dashboard:metrics";
+        public const string Namespace = "dashboard";
+        public const string Metrics = "metrics";
     }
 
+    /// <summary>Inventory, client PC and catalogue lists.</summary>
     public static class Inventory
     {
-        public const string Tree = "inventory:tree";
-        public const string Machines = "inventory:machines";
-        public const string Teams = "inventory:teams";
-        public const string Manufacturers = "inventory:manufacturers";
-        public const string Suppliers = "inventory:suppliers";
-        public const string ClientPcs = "inventory:client_pcs";
-        public const string MetadataKeys = "inventory:metadata_keys";
-        public const string Parts = "inventory:parts";
-        public const string Stock = "inventory:stock";
-        public const string AllPattern = "inventory:*";
+        public const string Namespace = "inventory";
+        public const string Tree = "tree";
+        public const string Machines = "machines";
+        public const string Teams = "teams";
+        public const string Manufacturers = "manufacturers";
+        public const string Suppliers = "suppliers";
+        public const string ClientPcs = "client_pcs";
+        public const string ClientPcSummaries = "client_pc_summaries";
+        public const string MetadataKeys = "metadata_keys";
+        public const string Parts = "parts";
+        public const string Stock = "stock";
+
+        public static string Item(System.Guid id) => $"item:{id:D}";
+        public static string Filter(string signature) => $"filter:{signature}";
     }
 }

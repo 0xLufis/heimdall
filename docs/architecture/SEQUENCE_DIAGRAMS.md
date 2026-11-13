@@ -90,9 +90,7 @@ sequenceDiagram
     Repo->>Repo: Set status, stamp StartedAt and reaction time
     Repo-->>Controller: MaintenanceTicket (Updated entity)
 
-    Controller->>Cache: RemoveAsync("tickets:all:{all, open, inprogress, pending, resolved, closed}")
-    Controller->>Cache: RemoveAsync("tickets:item:{id}") and RemoveAsync("dashboard:metrics")
-    Controller->>Cache: SetAsync("tickets:item:{id}", updated, 5 min)
+    Controller->>Cache: InvalidateNamespaceAsync("tickets") and InvalidateNamespaceAsync("dashboard") (new generations, all tenants)
 
     Controller->>+Hub: org group + platform-admins: StatusChanged(id, "InProgress")
     Controller->>Hub: org group + platform-admins: TicketUpdated(updated)

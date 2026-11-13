@@ -1,6 +1,7 @@
 using App.Infrastructure.Repositories;
 using App.Backend.Api.Dtos;
 using App.Backend.Api.Services;
+using App.Contracts.Caching;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -52,7 +53,9 @@ public class DashboardController : ControllerBase
     [HttpGet]
     public async Task<ActionResult<DashboardDto>> GetDashboardData()
     {
-        var data = await _cache.GetOrSetAsync("dashboard:metrics", async () =>
+        // Clients, tickets and agent events are tenant-filtered: one entry per tenant scope.
+        var cacheKey = await _cache.TenantKeyAsync(HttpContext, CacheKeyFactory.Dashboard.Namespace, CacheKeyFactory.Dashboard.Metrics);
+        var data = await _cache.GetOrSetAsync(cacheKey, async () =>
         {
             int totalUsers = await _assetRepository.GetAuthUsersCountAsync();
             int totalClients = await _controllerRepository.GetCountAsync();

@@ -62,7 +62,8 @@ public class MaintenanceTicketController : ControllerBase
     [HttpGet]
     public async Task<ActionResult<IEnumerable<MaintenanceTicket>>> GetTickets([FromQuery] string? status)
     {
-        var cacheKey = CacheKeyFactory.Tickets.All(status);
+        // Tickets are tenant-filtered: one cache entry per tenant scope.
+        var cacheKey = await _cache.TenantKeyAsync(HttpContext, CacheKeyFactory.Tickets.Namespace, CacheKeyFactory.Tickets.List(status));
         var result = await _cache.GetOrSetAsync(cacheKey, async () =>
         {
             if (!string.IsNullOrEmpty(status))
@@ -92,7 +93,7 @@ public class MaintenanceTicketController : ControllerBase
         try
         {
             var response = await machineRaisedService.CreateMachineRaisedTicketAsync(request);
-            await _cache.RemoveByPatternAsync("tickets:*");
+            await InvalidateTicketCachesAsync();
             var ticket = await _repository.GetByIdAsync(response.TicketId);
             if (ticket != null)
             {
@@ -182,8 +183,7 @@ public class MaintenanceTicketController : ControllerBase
         }
 
         var created = await _repository.CreateAsync(ticket);
-        await InvalidateTicketCachesAsync(created.Id);
-        await _cache.SetAsync(CacheKeyFactory.Tickets.Item(created.Id), created, TimeSpan.FromMinutes(5));
+        await InvalidateTicketCachesAsync();
         await MaintenanceHubGroups.ForOrganization(_hubContext.Clients, created.OrganizationId).TicketCreated(created);
         return CreatedAtAction(nameof(GetTicket), new { id = created.Id }, created);
     }
@@ -196,8 +196,7 @@ public class MaintenanceTicketController : ControllerBase
         var updated = await _repository.UpdateAsync(ticket);
         if (updated == null) return NotFound(new App.Shared.Errors.ApiError(App.Shared.Errors.ErrorCode.TicketNotFound));
 
-        await InvalidateTicketCachesAsync(id);
-        await _cache.SetAsync(CacheKeyFactory.Tickets.Item(id), updated, TimeSpan.FromMinutes(5));
+        await InvalidateTicketCachesAsync();
         await MaintenanceHubGroups.ForOrganization(_hubContext.Clients, updated.OrganizationId).TicketUpdated(updated);
         return NoContent();
     }
@@ -209,8 +208,7 @@ public class MaintenanceTicketController : ControllerBase
         var updated = await _repository.UpdateStatusAsync(id, status);
         if (updated == null) return NotFound(new App.Shared.Errors.ApiError(App.Shared.Errors.ErrorCode.TicketNotFound));
 
-        await InvalidateTicketCachesAsync(id);
-        await _cache.SetAsync(CacheKeyFactory.Tickets.Item(id), updated, TimeSpan.FromMinutes(5));
+        await InvalidateTicketCachesAsync();
         await MaintenanceHubGroups.ForOrganization(_hubContext.Clients, updated.OrganizationId).StatusChanged(id, status);
         await MaintenanceHubGroups.ForOrganization(_hubContext.Clients, updated.OrganizationId).TicketUpdated(updated);
         return NoContent();
@@ -227,8 +225,7 @@ public class MaintenanceTicketController : ControllerBase
         var updated = await _repository.EscalateAsync(id, request.Reason, request.EscalatedBy, request.HandoverState, request.Target);
         if (updated == null) return NotFound(new App.Shared.Errors.ApiError(App.Shared.Errors.ErrorCode.TicketNotFound));
 
-        await InvalidateTicketCachesAsync(id);
-        await _cache.SetAsync(CacheKeyFactory.Tickets.Item(id), updated, TimeSpan.FromMinutes(5));
+        await InvalidateTicketCachesAsync();
         await MaintenanceHubGroups.ForOrganization(_hubContext.Clients, updated.OrganizationId).TicketUpdated(updated);
         return Ok(updated);
     }
@@ -240,8 +237,7 @@ public class MaintenanceTicketController : ControllerBase
         var updated = await _repository.ReserveAsync(id, request.Technician);
         if (updated == null) return NotFound(new App.Shared.Errors.ApiError(App.Shared.Errors.ErrorCode.TicketNotFound));
 
-        await InvalidateTicketCachesAsync(id);
-        await _cache.SetAsync(CacheKeyFactory.Tickets.Item(id), updated, TimeSpan.FromMinutes(5));
+        await InvalidateTicketCachesAsync();
         await MaintenanceHubGroups.ForOrganization(_hubContext.Clients, updated.OrganizationId).TicketUpdated(updated);
         return Ok(updated);
     }
@@ -253,8 +249,7 @@ public class MaintenanceTicketController : ControllerBase
         var updated = await _repository.QrPickupAsync(id, request.Technician);
         if (updated == null) return NotFound(new App.Shared.Errors.ApiError(App.Shared.Errors.ErrorCode.TicketNotFound));
 
-        await InvalidateTicketCachesAsync(id);
-        await _cache.SetAsync(CacheKeyFactory.Tickets.Item(id), updated, TimeSpan.FromMinutes(5));
+        await InvalidateTicketCachesAsync();
         await MaintenanceHubGroups.ForOrganization(_hubContext.Clients, updated.OrganizationId).StatusChanged(id, "InProgress");
         await MaintenanceHubGroups.ForOrganization(_hubContext.Clients, updated.OrganizationId).TicketUpdated(updated);
         return Ok(updated);
@@ -319,8 +314,7 @@ public class MaintenanceTicketController : ControllerBase
         var updated = await _repository.DeescalateAsync(id, request.ResolvedBy, request.ResolutionNotes);
         if (updated == null) return NotFound(new App.Shared.Errors.ApiError(App.Shared.Errors.ErrorCode.TicketNotFound));
 
-        await InvalidateTicketCachesAsync(id);
-        await _cache.SetAsync(CacheKeyFactory.Tickets.Item(id), updated, TimeSpan.FromMinutes(5));
+        await InvalidateTicketCachesAsync();
         await MaintenanceHubGroups.ForOrganization(_hubContext.Clients, updated.OrganizationId).TicketUpdated(updated);
         return Ok(updated);
     }
@@ -337,8 +331,7 @@ public class MaintenanceTicketController : ControllerBase
         var updated = await _repository.AutoCloseAsync(id, actor, reason, request.ResolutionNotes);
         if (updated == null) return NotFound(new App.Shared.Errors.ApiError(App.Shared.Errors.ErrorCode.TicketNotFound));
 
-        await InvalidateTicketCachesAsync(id);
-        await _cache.SetAsync(CacheKeyFactory.Tickets.Item(id), updated, TimeSpan.FromMinutes(5));
+        await InvalidateTicketCachesAsync();
         await MaintenanceHubGroups.ForOrganization(_hubContext.Clients, updated.OrganizationId).StatusChanged(id, "Closed");
         await MaintenanceHubGroups.ForOrganization(_hubContext.Clients, updated.OrganizationId).TicketUpdated(updated);
         return Ok(updated);
@@ -354,8 +347,7 @@ public class MaintenanceTicketController : ControllerBase
         var updated = await _repository.RetractAsync(id, request.RetractedBy, request.Reason);
         if (updated == null) return NotFound(new App.Shared.Errors.ApiError(App.Shared.Errors.ErrorCode.TicketNotFound));
 
-        await InvalidateTicketCachesAsync(id);
-        await _cache.SetAsync(CacheKeyFactory.Tickets.Item(id), updated, TimeSpan.FromMinutes(5));
+        await InvalidateTicketCachesAsync();
         await MaintenanceHubGroups.ForOrganization(_hubContext.Clients, updated.OrganizationId).StatusChanged(id, "Closed");
         await MaintenanceHubGroups.ForOrganization(_hubContext.Clients, updated.OrganizationId).TicketUpdated(updated);
         return Ok(updated);
@@ -372,8 +364,7 @@ public class MaintenanceTicketController : ControllerBase
         var updated = await _repository.SetPendingAsync(id, request.PendingReason, request.PendingDetails);
         if (updated == null) return NotFound(new App.Shared.Errors.ApiError(App.Shared.Errors.ErrorCode.TicketNotFound));
 
-        await InvalidateTicketCachesAsync(id);
-        await _cache.SetAsync(CacheKeyFactory.Tickets.Item(id), updated, TimeSpan.FromMinutes(5));
+        await InvalidateTicketCachesAsync();
         await MaintenanceHubGroups.ForOrganization(_hubContext.Clients, updated.OrganizationId).StatusChanged(id, "Pending");
         await MaintenanceHubGroups.ForOrganization(_hubContext.Clients, updated.OrganizationId).TicketUpdated(updated);
         return Ok(updated);
@@ -388,20 +379,15 @@ public class MaintenanceTicketController : ControllerBase
         var success = await _repository.DeleteAsync(id);
         if (!success) return NotFound(new App.Shared.Errors.ApiError(App.Shared.Errors.ErrorCode.TicketNotFound));
 
-        await InvalidateTicketCachesAsync(id);
+        await InvalidateTicketCachesAsync();
         await MaintenanceHubGroups.ForOrganization(_hubContext.Clients, existing?.OrganizationId).TicketDeleted(id);
         return NoContent();
     }
 
-    private async Task InvalidateTicketCachesAsync(Guid id)
+    /// <summary>Drops every tenant's ticket lists and dashboard aggregates (namespace generations, all instances).</summary>
+    private async Task InvalidateTicketCachesAsync()
     {
-        await _cache.RemoveAsync(CacheKeyFactory.Tickets.All(null));
-        await _cache.RemoveAsync(CacheKeyFactory.Tickets.All("open"));
-        await _cache.RemoveAsync(CacheKeyFactory.Tickets.All("inprogress"));
-        await _cache.RemoveAsync(CacheKeyFactory.Tickets.All("pending"));
-        await _cache.RemoveAsync(CacheKeyFactory.Tickets.All("resolved"));
-        await _cache.RemoveAsync(CacheKeyFactory.Tickets.All("closed"));
-        await _cache.RemoveAsync(CacheKeyFactory.Tickets.Item(id));
-        await _cache.RemoveAsync(CacheKeyFactory.Dashboard.Metrics);
+        await _cache.InvalidateNamespaceAsync(CacheKeyFactory.Tickets.Namespace);
+        await _cache.InvalidateNamespaceAsync(CacheKeyFactory.Dashboard.Namespace);
     }
 }

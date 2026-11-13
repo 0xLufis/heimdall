@@ -312,8 +312,8 @@ public class TelemetryIngestionService : ITelemetryIngestionService
             {
                 try
                 {
-                    await _cache.RemoveAsync("inventory:tree");
-                    await _cache.RemoveAsync("inventory:metadata_keys");
+                    // Tenant-scoped entries: a plain RemoveAsync of the unscoped key never matched them.
+                    await _cache.InvalidateNamespaceAsync(App.Contracts.Caching.CacheKeyFactory.Inventory.Namespace);
                 }
                 catch (Exception ex)
                 {
@@ -719,7 +719,7 @@ public class TelemetryIngestionService : ITelemetryIngestionService
             {
                 try
                 {
-                    await _cache.RemoveAsync("inventory:client_pcs");
+                    await _cache.InvalidateNamespaceAsync(App.Contracts.Caching.CacheKeyFactory.Inventory.Namespace);
                 }
                 catch (Exception ex)
                 {
