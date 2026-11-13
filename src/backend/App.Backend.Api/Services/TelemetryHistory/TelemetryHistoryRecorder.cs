@@ -120,8 +120,9 @@ public sealed class TelemetryHistoryRecorder : BackgroundService, IStationTeleme
                 await RunOnceAsync(includeOpenMinute: false, stoppingToken);
             }
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
+            // Host shutdown.
         }
     }
 

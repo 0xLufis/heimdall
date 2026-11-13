@@ -51,8 +51,9 @@ public sealed class SharedStationFreshness : BackgroundService, IStationFreshnes
                 await PublishAsync(stoppingToken);
             }
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
+            // Host shutdown.
         }
     }
 
