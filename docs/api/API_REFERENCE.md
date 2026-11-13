@@ -252,8 +252,10 @@ Automatically transitions an active ticket to `Closed` when a machine PLC or wat
 }
 ```
 
+Returns the updated ticket; the backend writes the `changeHistory` entry and the transition comment. The BFF route `POST /api/tickets/{id}/auto-close` calls it first and caches the returned ticket; it closes the ticket in the BFF store (with its own history entry) only when the backend does not know the ticket or cannot be reached, and passes other refusals (401/403/400) on.
+
 #### `POST /api/v1/tickets/{id}/retract`
-Retracts a ticket directly from the workstation kiosk view.
+Retracts a ticket directly from the workstation kiosk view. The signed-in caller is the author of record; `retractedBy` (BFF default: the caller's name) is kept as "on behalf of". The BFF route behaves like auto-close: backend first, local fallback only for tickets the backend does not have.
 * **Request Body**:
 ```json
 {
