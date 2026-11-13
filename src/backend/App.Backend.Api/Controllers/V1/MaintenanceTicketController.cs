@@ -100,6 +100,14 @@ public class MaintenanceTicketController : ControllerBase
     [Authorize(Policy = AuthorizationPolicies.MaintenanceOperations)]
     public async Task<ActionResult<MaintenanceTicket>> CreateTicket(MaintenanceTicket ticket)
     {
+        // A tenant caller's ticket belongs to its organization, whatever the body says; only platform
+        // administrators (unscoped) choose another one.
+        var scope = App.Backend.Api.Security.TenantScopeMiddleware.RequestScope(HttpContext);
+        if (scope != null)
+        {
+            ticket.OrganizationId = scope == App.Backend.Api.Security.TenantScopeMiddleware.NoOrganizationSentinel ? null : scope;
+        }
+
         if (_dbContextFactory != null)
         {
             await using var db = await _dbContextFactory.CreateDbContextAsync();
@@ -167,7 +175,15 @@ public class MaintenanceTicketController : ControllerBase
             ticket.EscalatedBy = "System:AutoCollisionRule";
         }
 
-        var created = await _repository.CreateAsync(ticket);
+        MaintenanceTicket created;
+        try
+        {
+            created = await _repository.CreateAsync(ticket);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.InvalidInput, ex.Message));
+        }
         await InvalidateTicketCachesAsync();
         await MaintenanceHubGroups.ForOrganization(_hubContext.Clients, created.OrganizationId).TicketCreated(created);
         return CreatedAtAction(nameof(GetTicket), new { id = created.Id }, created);
@@ -178,7 +194,15 @@ public class MaintenanceTicketController : ControllerBase
     public async Task<IActionResult> UpdateTicket(Guid id, MaintenanceTicket ticket)
     {
         if (id != ticket.Id) return BadRequest(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.InvalidInput, "Route ID does not match ticket ID."));
-        var updated = await _repository.UpdateAsync(ticket);
+        MaintenanceTicket? updated;
+        try
+        {
+            updated = await _repository.UpdateAsync(ticket);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.InvalidInput, ex.Message));
+        }
         if (updated == null) return NotFound(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.TicketNotFound));
 
         await InvalidateTicketCachesAsync();

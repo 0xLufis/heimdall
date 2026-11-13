@@ -222,6 +222,44 @@ public class SecurityReviewTenantIsolationTests
     }
 
     [Fact]
+    public async Task Tickets_OfATenantCaller_BelongToItsOrganizationAndLinkOnlyItsOwnRows()
+    {
+        var (factory, ownPc, foreignPc) = TwoTenants("tickets");
+        var foreignMachine = new Machine { Id = Guid.NewGuid(), Name = "ST-B", OrganizationId = "org-b" };
+        await using (var db = factory.CreateDbContext())
+        {
+            db.Machines.Add(foreignMachine);
+            await db.SaveChangesAsync();
+        }
+
+        await using var tenant = Scoped(factory, "org-a");
+        var controller = new MaintenanceTicketController(new MaintenanceTicketRepository(tenant), new TestHubContext(), new FakeMemoryCacheService());
+        var http = RequestScopedTo("org-a").HttpContext!;
+        controller.ControllerContext = new ControllerContext { HttpContext = http };
+
+        // Over-posted organization and a nested machine graph of another organization are not taken.
+        var smuggled = new MaintenanceTicket
+        {
+            Title = "Leak", Priority = "Low", OrganizationId = "org-b", TicketNumber = "B-0001",
+            Machine = new Machine { Id = Guid.NewGuid(), Name = "Injected", OrganizationId = "org-b" }
+        };
+        var created = Assert.IsType<MaintenanceTicket>(Assert.IsType<CreatedAtActionResult>((await controller.CreateTicket(smuggled)).Result).Value);
+        Assert.Equal("org-a", created.OrganizationId);
+        Assert.NotEqual("B-0001", created.TicketNumber);
+        await using (var check = factory.CreateDbContext())
+        {
+            Assert.False(await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.AnyAsync(check.Machines, m => m.Name == "Injected"));
+        }
+
+        Assert.IsType<BadRequestObjectResult>((await controller.CreateTicket(new MaintenanceTicket { Title = "x", MachineId = foreignMachine.Id })).Result);
+        Assert.IsType<BadRequestObjectResult>((await controller.CreateTicket(new MaintenanceTicket { Title = "x", ClientPcId = foreignPc.Id })).Result);
+        Assert.IsType<CreatedAtActionResult>((await controller.CreateTicket(new MaintenanceTicket { Title = "ok", ClientPcId = ownPc.Id })).Result);
+
+        var update = new MaintenanceTicket { Id = created.Id, Title = created.Title, Priority = created.Priority, MachineId = foreignMachine.Id };
+        Assert.IsType<BadRequestObjectResult>(await controller.UpdateTicket(created.Id, update));
+    }
+
+    [Fact]
     public async Task DiagnosticSnapshot_TakenByAPlatformAdministrator_BelongsToTheClientPcsOrganization()
     {
         var (factory, _, foreign) = TwoTenants("snapshot-owner");

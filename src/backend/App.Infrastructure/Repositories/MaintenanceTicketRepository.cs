@@ -63,8 +63,36 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
             .ToListAsync();
     }
 
+    /// <summary>
+    /// The ticket's links must name rows the caller can see (the context's tenant filters; components through
+    /// their machine). Throws <see cref="ArgumentException"/> otherwise, so a ticket cannot be attached to
+    /// another organization's machine, controller, equipment or component.
+    /// </summary>
+    private async Task EnsureLinksVisibleAsync(MaintenanceTicket ticket, MaintenanceTicket? existing = null)
+    {
+        if (ticket.MachineId is { } machineId && machineId != existing?.MachineId && !await _context.Machines.AnyAsync(m => m.Id == machineId))
+            throw new ArgumentException($"Machine '{machineId}' was not found.");
+        if (ticket.ClientPcId is { } pcId && pcId != existing?.ClientPcId && !await _context.ClientPcs.AnyAsync(p => p.Id == pcId))
+            throw new ArgumentException($"Client PC '{pcId}' was not found.");
+        if (ticket.EquipmentId is { } equipmentId && equipmentId != existing?.EquipmentId && !await _context.InventoryItems.AnyAsync(i => i.Id == equipmentId))
+            throw new ArgumentException($"Equipment '{equipmentId}' was not found.");
+        if (ticket.TargetComponentId is { } componentId && componentId != existing?.TargetComponentId &&
+            !await _context.MachineComponents.AnyAsync(c => c.Id == componentId && _context.Machines.Any(m => m.Id == c.MachineId)))
+            throw new ArgumentException($"Component '{componentId}' was not found.");
+    }
+
     public async Task<MaintenanceTicket> CreateAsync(MaintenanceTicket ticket)
     {
+        // Request bodies bind to the entity: navigation graphs would be inserted with it (machines, client PCs,
+        // comments ... with any organization) and the ticket number is server-allocated.
+        ticket.Machine = null;
+        ticket.ClientPc = null;
+        ticket.Equipment = null;
+        ticket.TargetComponent = null;
+        ticket.Comments = new();
+        ticket.Attachments = new();
+        ticket.TicketNumber = null;
+        await EnsureLinksVisibleAsync(ticket);
         if (ticket.Id == Guid.Empty)
         {
             ticket.Id = Guid.NewGuid();
@@ -133,6 +161,7 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
     {
         var existing = await _context.MaintenanceTickets.FindAsync(ticket.Id);
         if (existing == null) return null;
+        await EnsureLinksVisibleAsync(ticket, existing);
 
         existing.Title = ticket.Title;
         existing.Description = ticket.Description;

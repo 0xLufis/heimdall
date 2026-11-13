@@ -56,11 +56,15 @@ public class TicketingComprehensiveTests
     [Fact]
     public async Task CreateTicket_WithRobotCollision_TriggersAutomaticEscalationAndHandOff()
     {
+        // The ticket's machine must exist (and be visible to the caller).
+        var robot = new Machine { Id = Guid.NewGuid(), Name = "KUKA-R2" };
+        _context.Machines.Add(robot);
+        await _context.SaveChangesAsync();
         var ticket = new MaintenanceTicket
         {
             Title = "Emergency: KUKA Robot Collision on Axis 2",
             Description = "Impact sensor triggered during welding fixture movement",
-            MachineId = Guid.NewGuid(),
+            MachineId = robot.Id,
             ResponsibleDepartment = "Robotics",
             IsLineStop = true
         };
