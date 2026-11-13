@@ -318,11 +318,15 @@ export interface AssetTemplateDefinition {
 // --------------------------------------------------------------------------
 
 export interface MachineDocumentImportItem {
+  /** The id the document gives the part (`externalId` / `id`); otherwise the BFF derives a stable one. */
+  externalId?: string
   name: string
   category: 'Hardware' | 'Software'
   manufacturer: string
   modelNumber?: string
   serialNumber?: string
+  /** Software version / firmware (Software parts). */
+  version?: string
   quantity: number
   location?: string
   estimatedPriceEur?: number
@@ -330,22 +334,56 @@ export interface MachineDocumentImportItem {
   specs?: Record<string, any>
 }
 
+/**
+ * Body of `POST /api/inventory/machine-import` (BFF): the machine is addressed by its external id
+ * (backend `POST /api/v1/inventory/machine-import` creates or updates by external id); `dryRun`
+ * previews without writing.
+ */
 export interface MachineDocumentImportPayload {
-  machineId: string
-  machineName: string
-  source: 'chatgpt' | 'llm' | 'bom_text' | 'json'
-  rawContent: string
+  machine: {
+    externalId: string
+    name: string
+    customIdentifier?: string
+    machineType?: string
+    serialNumber?: string
+    plantId?: string
+  }
+  source: 'chatgpt' | 'llm' | 'bom_text' | 'json' | 'erp' | 'bom'
+  rawContent?: string
   parsedItems?: MachineDocumentImportItem[]
+  dryRun?: boolean
 }
 
+export type MachineImportAction = 'Create' | 'Update' | 'Unchanged'
+
+/** The backend's `MachineImportResultDto` (also for the dry run), plus the BFF's part count. */
 export interface MachineDocumentImportResult {
   success: boolean
-  machineId: string
-  machineName: string
-  importedAssetCount: number
-  splitAssetCount: number
-  createdAssets: any[]
-  errors?: string[]
+  /** Parts sent, children included. */
+  partCount: number
+  dryRun: boolean
+  machinesCreated: number
+  machinesUpdated: number
+  machinesUnchanged: number
+  partsCreated: number
+  partsUpdated: number
+  partsUnchanged: number
+  machines: Array<{
+    externalId: string
+    action: MachineImportAction
+    /** Null for a machine a dry run would create. */
+    machineId: string | null
+    name: string
+    parts: Array<{
+      externalId: string
+      parentExternalId: string | null
+      action: MachineImportAction
+      /** Null for a part a dry run would create. */
+      partId: string | null
+      name: string
+      category: string
+    }>
+  }>
 }
 
 // --------------------------------------------------------------------------

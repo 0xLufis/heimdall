@@ -268,6 +268,7 @@ describe('Parts Inventory UI & Component Integration Tests', () => {
   // -------------------------------------------------------------------------
   describe('MachineDocumentImportModal.vue', () => {
     it('parses ChatGPT BOM output with split modular controller IPC assets preview', () => {
+      vi.stubGlobal('$fetch', vi.fn(async () => ({ success: true, machines: [] })))
       const wrapper = mount(MachineDocumentImportModal, {
         props: { open: true }
       })
@@ -276,6 +277,7 @@ describe('Parts Inventory UI & Component Integration Tests', () => {
       expect(wrapper.text()).toContain('ChatGPT JSON & BOM')
       expect(wrapper.text()).toContain('Parsed Asset Tree Preview')
       expect(wrapper.text()).toContain('Split Modular Child Components')
+      vi.unstubAllGlobals()
     })
   })
 

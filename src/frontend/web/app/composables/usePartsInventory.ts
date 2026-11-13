@@ -30,7 +30,7 @@ export function usePartsInventory() {
     categories: string[]
     locations: string[]
     costCenters: string[]
-    machines: Array<{ id: string; name: string }>
+    machines: Array<{ id: string; name: string; externalId?: string | null }>
   }>({
     manufacturers: [],
     suppliers: [],
@@ -448,17 +448,15 @@ export function usePartsInventory() {
   // -------------------------------------------------------------------------
   // Machine Document Import (ChatGPT / AI JSON / BOM)
   // -------------------------------------------------------------------------
+  /** Machine document import into the backend (`dryRun: true` previews without writing). */
   const importMachineDocument = async (payload: MachineDocumentImportPayload): Promise<MachineDocumentImportResult> => {
     loading.value = true
     try {
       const res = await $fetch<MachineDocumentImportResult>('/api/inventory/machine-import', {
         method: 'POST',
-        body: {
-          ...payload,
-          actor: getActor()
-        }
+        body: payload
       })
-      await fetchParts()
+      if (!payload.dryRun) await fetchParts()
       return res
     } finally {
       loading.value = false

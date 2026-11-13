@@ -9,7 +9,7 @@ const unique = (values: Array<string | undefined | null>) =>
 export default defineEventHandler(async (event) => {
   const [raw, machines] = await Promise.all([
     loadBackendParts(event),
-    backendFetch<Array<{ id: string; name?: string; customIdentifier?: string; groupId?: string }>>(event, 'inventory/machines').catch(() => [])
+    backendFetch<Array<{ id: string; name?: string; customIdentifier?: string; groupId?: string; externalId?: string | null }>>(event, 'inventory/machines').catch(() => [])
   ])
   const parts = raw.map(r => toInventoryPart(r))
   return {
@@ -19,6 +19,7 @@ export default defineEventHandler(async (event) => {
     categories: unique(parts.map(p => p.subCategory)),
     locations: unique(parts.map(p => p.location)),
     costCenters: unique(machines.map(m => m.groupId)),
-    machines: machines.map(m => ({ id: m.id, name: m.customIdentifier || m.name || m.id }))
+    // externalId: machine import (POST inventory/machine-import) addresses machines by it.
+    machines: machines.map(m => ({ id: m.id, name: m.customIdentifier || m.name || m.id, externalId: m.externalId ?? null }))
   }
 })

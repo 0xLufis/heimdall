@@ -7,9 +7,6 @@ import type {
   PartUsageCostCenter,
   PartAuditRecord,
   AssetTemplateDefinition,
-  MachineDocumentImportPayload,
-  MachineDocumentImportResult,
-  MachineDocumentImportItem,
   KnownTag,
   InventoryItemTag
 } from '../../app/types/inventory'
@@ -918,142 +915,8 @@ class PartsInventoryStore {
     }
   }
 
-  // -------------------------------------------------------------------------
-  // Machine Document Import (ChatGPT / LLM / BOM JSON Parser)
-  // -------------------------------------------------------------------------
-  public importMachineDocument(payload: MachineDocumentImportPayload, actor: { id: string; name: string }): MachineDocumentImportResult {
-    let parsedList: MachineDocumentImportItem[] = []
-
-    if (payload.parsedItems && payload.parsedItems.length > 0) {
-      parsedList = payload.parsedItems
-    } else if (payload.rawContent) {
-      parsedList = this.parseDocumentContent(payload.rawContent)
-    }
-
-    if (parsedList.length === 0) {
-      return {
-        success: false,
-        machineId: payload.machineId,
-        machineName: payload.machineName,
-        importedAssetCount: 0,
-        splitAssetCount: 0,
-        createdAssets: [],
-        errors: ['No valid assets could be extracted from the machine document. Check JSON or BOM format.']
-      }
-    }
-
-    const createdParts: InventoryPart[] = []
-    let splitCount = 0
-
-    // Process top-level items and modular split child components (e.g. IPC controller splitting into SSD/TwinCAT)
-    for (const item of parsedList) {
-      const topLevelPart = this.logPart({
-        name: item.name,
-        category: item.category || 'Hardware',
-        trackingType: 'serialized',
-        condition: 'new',
-        operationalState: 'working',
-        manufacturer: { name: item.manufacturer || 'OEM' },
-        location: item.location || `${payload.machineName} Cabinet`,
-        priceEur: item.estimatedPriceEur || 1000,
-        serialNumber: item.serialNumber,
-        isMachineLinked: true,
-        linkedMachineId: payload.machineId,
-        linkedMachineName: payload.machineName,
-        tags: ['Imported', 'MachineDocument', payload.machineName]
-      }, actor)
-
-      createdParts.push(topLevelPart)
-
-      // Handle split child components (e.g. IPC controller with modular sub-components)
-      if (item.childComponents && item.childComponents.length > 0) {
-        for (const child of item.childComponents) {
-          splitCount++
-          const childPart = this.logPart({
-            name: `${item.name} > ${child.name}`,
-            category: child.category || 'Hardware',
-            trackingType: 'serialized',
-            condition: 'new',
-            operationalState: 'working',
-            manufacturer: { name: child.manufacturer || item.manufacturer || 'OEM' },
-            location: `${topLevelPart.customIdentifier} Sub-Assembly`,
-            priceEur: child.estimatedPriceEur || 300,
-            serialNumber: child.serialNumber,
-            isMachineLinked: true,
-            linkedMachineId: payload.machineId,
-            linkedMachineName: payload.machineName,
-            tags: ['SplitAsset', topLevelPart.customIdentifier]
-          }, actor)
-          createdParts.push(childPart)
-        }
-      }
-    }
-
-    return {
-      success: true,
-      machineId: payload.machineId,
-      machineName: payload.machineName,
-      importedAssetCount: createdParts.length,
-      splitAssetCount: splitCount,
-      createdAssets: createdParts
-    }
-  }
-
-  /**
-   * Robust parser that accepts ChatGPT JSON (including markdown fences) or tabular BOM text
-   */
-  public parseDocumentContent(content: string): MachineDocumentImportItem[] {
-    const trimmed = content.trim()
-
-    // 1. Try JSON extraction (handles markdown ```json ... ``` fences)
-    const jsonMatch = trimmed.match(/```(?:json)?\s*([\s\S]*?)\s*```/) || [null, trimmed]
-    const candidateJson = (jsonMatch[1] || trimmed).trim()
-
-    try {
-      const parsed = JSON.parse(candidateJson)
-      const list = Array.isArray(parsed) ? parsed : (parsed.items || parsed.components || [parsed])
-      return list.map((item: any) => ({
-        name: item.name || item.description || item.partName || 'Unknown Component',
-        category: (item.category || item.type || 'Hardware').toLowerCase().includes('soft') ? 'Software' : 'Hardware',
-        manufacturer: item.manufacturer || item.brand || item.oem || 'Generic OEM',
-        modelNumber: item.modelNumber || item.model || item.partNumber,
-        serialNumber: item.serialNumber || item.serial,
-        quantity: Number(item.quantity) || 1,
-        location: item.location || 'Control Cabinet',
-        estimatedPriceEur: Number(item.priceEur || item.cost || item.estimatedPrice || 500),
-        childComponents: Array.isArray(item.childComponents || item.children) 
-          ? (item.childComponents || item.children).map((c: any) => ({
-              name: c.name || c.description,
-              category: (c.category || 'Hardware').toLowerCase().includes('soft') ? 'Software' : 'Hardware',
-              manufacturer: c.manufacturer || item.manufacturer,
-              quantity: 1,
-              estimatedPriceEur: Number(c.priceEur || 250)
-            }))
-          : undefined
-      }))
-    } catch {
-      // 2. Fallback: Parse line-by-line BOM text (e.g. "Siemens S7-1500 PLC | Siemens | 1 | Control Cabinet")
-      const lines = trimmed.split('\n').filter(l => l.trim().length > 0 && !l.startsWith('#'))
-      const extracted: MachineDocumentImportItem[] = []
-
-      for (const line of lines) {
-        const [name, manufacturer, quantity, location] = line.split(/[|;,]/).map(s => s.trim())
-        if (name && manufacturer) {
-          const lowerName = name.toLowerCase()
-          extracted.push({
-            name,
-            manufacturer,
-            quantity: quantity ? parseInt(quantity, 10) || 1 : 1,
-            category: lowerName.includes('license') || lowerName.includes('twincat') ? 'Software' : 'Hardware',
-            location: location || 'Cabinet',
-            estimatedPriceEur: 500
-          })
-        }
-      }
-
-      return extracted
-    }
-  }
+  // Machine document import: backend `POST /api/v1/inventory/machine-import`, document parsing in
+  // server/utils/machineDocumentImport.ts (no BFF-local parts any more).
 
   // -------------------------------------------------------------------------
   // Machine Spare Parts & Policy System

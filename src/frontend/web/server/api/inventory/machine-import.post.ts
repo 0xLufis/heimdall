@@ -1,47 +1,51 @@
 import { defineEventHandler, readBody, createError } from 'h3'
-import { partsInventoryStoreFor } from '../../utils/partsInventoryStore'
-import { organizationKeyFor } from '../../utils/organizationPartitions'
 import { requirePolicy } from '../../utils/authz'
+import { backendFetch } from '../../utils/backendFetch'
+import {
+  buildMachineImportRequest,
+  countImportParts,
+  parseMachineDocument,
+  type MachineImportResult
+} from '../../utils/machineDocumentImport'
 
+/**
+ * Machine document import (ChatGPT / LLM JSON, BOM text) into the backend inventory:
+ * `POST /api/v1/inventory/machine-import` as the caller (its organisation).
+ *
+ * Body: `{ machine: { externalId, name, customIdentifier?, machineType?, serialNumber?, plantId? },
+ * rawContent | parsedItems, source?, dryRun? }`. The BFF parses the document and maps it to parts
+ * and children with stable external ids (server/utils/machineDocumentImport.ts); the backend creates
+ * or updates the machine and its parts by external id. `dryRun: true` answers the same result
+ * (Create / Update / Unchanged per machine and part) without writing: the modal's preview step.
+ * Backend 400 (invalid import, conflicting items) keeps its status and problem list.
+ */
 export default defineEventHandler(async (event) => {
   await requirePolicy(event, 'ComponentManagement')
-  // The caller's organisation's store, never another tenant's (server/utils/organizationPartitions.ts).
-  const store = partsInventoryStoreFor(await organizationKeyFor(event))
-  const body = await readBody(event)
-  if (!body) {
-    throw createError({ statusCode: 400, message: 'Request payload is required.' })
+  const body = await readBody(event).catch(() => null)
+  if (!body || typeof body !== 'object') {
+    throw createError({ statusCode: 400, statusMessage: 'Request payload is required.' })
   }
 
-  if (!body.machineId || !body.machineName) {
-    throw createError({
-      statusCode: 400,
-      message: 'machineId and machineName are required to import machine assets.'
-    })
+  const machine = body.machine && typeof body.machine === 'object' ? body.machine : null
+  const externalId = typeof machine?.externalId === 'string' ? machine.externalId.trim() : ''
+  const name = typeof machine?.name === 'string' ? machine.name.trim() : ''
+  if (!externalId || !name) {
+    throw createError({ statusCode: 400, statusMessage: 'machine.externalId and machine.name are required: the backend imports machines by their external id.' })
   }
 
-  if (!body.rawContent && (!body.parsedItems || body.parsedItems.length === 0)) {
-    throw createError({
-      statusCode: 400,
-      message: 'Either rawContent (ChatGPT JSON or BOM text) or parsedItems array is required.'
-    })
+  const items = Array.isArray(body.parsedItems) && body.parsedItems.length > 0
+    ? body.parsedItems
+    : parseMachineDocument(typeof body.rawContent === 'string' ? body.rawContent : '')
+  if (items.length === 0) {
+    throw createError({ statusCode: 400, statusMessage: 'No parts could be read from the document (ChatGPT / JSON parts list or BOM lines "name | manufacturer | quantity | location").' })
   }
 
-  const actor = body.actor || { id: 'usr-current', name: 'Inventory Manager' }
-
-  try {
-    const result = store.importMachineDocument({
-      machineId: body.machineId,
-      machineName: body.machineName,
-      source: body.source || 'chatgpt',
-      rawContent: body.rawContent || '',
-      parsedItems: body.parsedItems
-    }, actor)
-
-    return result
-  } catch (err: any) {
-    throw createError({
-      statusCode: 400,
-      message: err.message || 'Failed to process machine document import.'
-    })
-  }
+  const request = buildMachineImportRequest({
+    machine: { ...machine, externalId, name },
+    items,
+    source: body.source,
+    dryRun: body.dryRun === true
+  })
+  const result = await backendFetch<MachineImportResult>(event, 'inventory/machine-import', { method: 'POST', body: request })
+  return { success: true, partCount: countImportParts(request.machines[0]!.parts), ...result }
 })
