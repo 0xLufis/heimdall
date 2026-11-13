@@ -278,8 +278,9 @@ public class PluginService : IPluginService
             byte[] sigBytes = Convert.FromBase64String(manifest.Signature);
             return _signer.VerifyData(hashBytes, sigBytes);
         }
-        catch
+        catch (FormatException)
         {
+            // Signature is not Base64: not a valid signature.
             return false;
         }
     }

@@ -19,7 +19,7 @@ public class AgentSpoolEncryptionTests : IDisposable
 
     public void Dispose()
     {
-        try { Directory.Delete(_root, recursive: true); } catch { /* best effort */ }
+        TestDirectory.TryDelete(_root);
     }
 
     private (LocalTelemetrySpooler Spooler, ConfigurationService Config, string SpoolDir, string KeyFile) Create(string mode, string? keyFile = null)

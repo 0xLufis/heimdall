@@ -136,7 +136,10 @@ public sealed class FileSystemScanner : IFileSystemScanner
 
                     stack.Push(subDir);
                 }
-                catch { }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // Vanished or unreadable directory: skip it like the listing failures above.
+                }
             }
 
             string[] files;
@@ -166,14 +169,14 @@ public sealed class FileSystemScanner : IFileSystemScanner
                     fi = new FileInfo(filePath);
                     if (!fi.Exists || fi.Length > _options.MaxFileSizeBytes) continue;
                 }
-                catch { continue; }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
 
                 string hash;
                 try
                 {
                     hash = ComputeStreamingSha256(filePath, ct);
                 }
-                catch { continue; }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
 
                 yield return new DiscoveredAsset(
                     FilePath: filePath,
@@ -218,7 +221,7 @@ public sealed class FileSystemScanner : IFileSystemScanner
             }
             catch (RegexMatchTimeoutException)
             {
-                // Disallow pattern execution on regex catastrophic backtracking
+                // Catastrophic backtracking counts as "no match" for this pattern.
             }
         }
 

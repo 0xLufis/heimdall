@@ -135,9 +135,10 @@ public class MqttIngestionHostedService : BackgroundService, IMqttIngestionServi
                 await _mqttClient.DisconnectAsync(cancellationToken: cancellationToken);
                 _mqttClient.Dispose();
             }
-            catch
+            catch (Exception ex)
             {
-                // Ignore cleanup errors
+                // The old client is replaced either way; a failed DISCONNECT only drops the stale session.
+                _logger.LogDebug(ex, "Cleaning up the previous MQTT ingestion client failed");
             }
         }
 
@@ -400,9 +401,10 @@ public class MqttIngestionHostedService : BackgroundService, IMqttIngestionServi
                     await _mqttClient.DisconnectAsync(cancellationToken: cancellationToken);
                 }
             }
-            catch
+            catch (Exception ex)
             {
-                // Ignore disconnect errors
+                // Host shutdown continues with the dispatcher and broker even when the DISCONNECT fails.
+                _logger.LogDebug(ex, "Disconnecting the MQTT ingestion client on stop failed");
             }
         }
 
@@ -423,9 +425,10 @@ public class MqttIngestionHostedService : BackgroundService, IMqttIngestionServi
         {
             await _brokerService.StopAsync(cancellationToken);
         }
-        catch
+        catch (Exception ex)
         {
-            // Ignore broker stop errors during host shutdown
+            // Host shutdown must not fail on the embedded broker; its sockets close with the process.
+            _logger.LogWarning(ex, "Stopping the embedded MQTT broker failed");
         }
 
         try
@@ -434,7 +437,7 @@ public class MqttIngestionHostedService : BackgroundService, IMqttIngestionServi
         }
         catch (OperationCanceledException)
         {
-            // Normal shutdown cancellation
+            // The host's stop deadline passed while waiting for ExecuteAsync.
         }
         catch (Exception ex)
         {

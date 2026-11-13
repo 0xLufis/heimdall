@@ -189,7 +189,7 @@ public sealed class PlcDriverConfigValidatorTests
         }
         finally
         {
-            try { Directory.Delete(root, recursive: true); } catch (IOException) { }
+            TestDirectory.TryDelete(root);
         }
     }
 

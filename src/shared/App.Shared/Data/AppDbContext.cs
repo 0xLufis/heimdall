@@ -76,8 +76,9 @@ public class EncryptedStringConverter : ValueConverter<string?, string?>
 
             return Encoding.UTF8.GetString(plainBytes);
         }
-        catch
+        catch (Exception ex) when (ex is FormatException or CryptographicException)
         {
+            // Not Base64 or not our ciphertext: a value stored before encryption was enabled, read as plain text.
             return encryptedText;
         }
     }
@@ -1271,7 +1272,7 @@ public class AppDbContext : DbContext
         {
             return System.Text.Json.JsonSerializer.Deserialize<T>(json, (System.Text.Json.JsonSerializerOptions?)null);
         }
-        catch
+        catch (System.Text.Json.JsonException)
         {
             return null;
         }

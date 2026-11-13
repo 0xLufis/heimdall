@@ -124,7 +124,7 @@ public sealed class SecureIndustrialFileScanner : ISecureIndustrialFileScanner
             {
                 subDirs = Directory.GetDirectories(currentDir);
             }
-            catch (Exception)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 continue;
             }
@@ -138,7 +138,10 @@ public sealed class SecureIndustrialFileScanner : ISecureIndustrialFileScanner
                     if ((dirInfo.Attributes & FileAttributes.ReparsePoint) != 0) continue;
                     stack.Push(dir);
                 }
-                catch { }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // Vanished or unreadable directory: skip it.
+                }
             }
 
             // 3. Discover Files in Current Directory
@@ -147,7 +150,7 @@ public sealed class SecureIndustrialFileScanner : ISecureIndustrialFileScanner
             {
                 files = Directory.GetFiles(currentDir);
             }
-            catch
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 continue;
             }
@@ -191,7 +194,10 @@ public sealed class SecureIndustrialFileScanner : ISecureIndustrialFileScanner
                         Sha256Hash: sha256
                     );
                 }
-                catch { /* Handle file locks or access restrictions gracefully */ }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // Locked or access-restricted file: skip it, the next scan retries.
+                }
 
                 if (asset != null)
                 {

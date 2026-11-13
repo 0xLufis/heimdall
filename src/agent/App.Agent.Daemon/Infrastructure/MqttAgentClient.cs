@@ -95,15 +95,11 @@ public class MqttAgentClient : IMqttAgentClient
         var config = _configService.Config;
         if (!string.IsNullOrEmpty(config.BackendUrl))
         {
-            try
+            if (Uri.TryCreate(config.BackendUrl, UriKind.Absolute, out var uri))
             {
-                var uri = new Uri(config.BackendUrl);
                 return (uri.Host, defaultPort);
             }
-            catch
-            {
-                // Fall through to default
-            }
+            // Unparsable BackendUrl: fall through to the default.
         }
 
         return ("127.0.0.1", defaultPort);
@@ -457,9 +453,10 @@ public class MqttAgentClient : IMqttAgentClient
                 }
                 _client.Dispose();
             }
-            catch
+            catch (Exception ex)
             {
-                // Ignore disposal errors
+                // Disposal must not throw; a failed DISCONNECT only means the broker sees a dropped connection.
+                _logger.LogDebug(ex, "MQTT client disconnect during disposal failed");
             }
         }
         _connectionLock.Dispose();

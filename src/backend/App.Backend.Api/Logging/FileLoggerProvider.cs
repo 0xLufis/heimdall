@@ -384,7 +384,14 @@ public sealed class FileLoggerProvider : ILoggerProvider
         }
         finally
         {
-            try { stream.Dispose(); } catch (Exception) { /* the buffer could not be written; already reported */ }
+            try
+            {
+                stream.Dispose();
+            }
+            catch (Exception)
+            {
+                // The logger must never throw; the buffer could not be written, which ReportError already reported.
+            }
         }
     }
 
@@ -401,7 +408,7 @@ public sealed class FileLoggerProvider : ILoggerProvider
         }
         catch (Exception)
         {
-            // nowhere left to report to
+            // stderr itself failed (closed console, any type): there is nowhere left to report to.
         }
     }
 

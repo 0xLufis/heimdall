@@ -80,6 +80,7 @@ public sealed class PlcDriverHost : BackgroundService, IPlcDriverHost
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
+            // Host shutdown.
         }
         finally
         {

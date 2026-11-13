@@ -28,7 +28,7 @@ public class AgentDurablePersistenceTests : IDisposable
 
     public void Dispose()
     {
-        try { Directory.Delete(_root, true); } catch { }
+        TestDirectory.TryDelete(_root);
     }
 
     [Fact]

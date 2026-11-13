@@ -485,8 +485,9 @@ public class ConfigurationService : IConfigurationService
                     var bytes = Convert.FromBase64String(key);
                     rsa.ImportSubjectPublicKeyInfo(bytes, out _);
                 }
-                catch
+                catch (Exception ex) when (ex is FormatException or CryptographicException)
                 {
+                    // Not Base64 SPKI: legacy XML key without a leading '<' check.
                     rsa.FromXmlString(key);
                 }
             }

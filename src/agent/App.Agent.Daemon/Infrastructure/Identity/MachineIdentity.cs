@@ -373,8 +373,10 @@ public sealed class MachineIdentityResolver : IMachineIdentity
             {
                 mac = string.Join(":", nic.GetPhysicalAddress().GetAddressBytes().Select(b => b.ToString("X2")));
             }
-            catch
+            catch (Exception)
             {
+                // Platform-specific probe (NetworkInformationException, PlatformNotSupportedException, I/O):
+                // an adapter whose address cannot be read is not a candidate.
                 continue;
             }
 
@@ -383,9 +385,9 @@ public sealed class MachineIdentityResolver : IMachineIdentity
             {
                 speed = nic.Speed;
             }
-            catch
+            catch (Exception)
             {
-                // Not reported for this adapter type; it simply ranks last.
+                // Not reported for this adapter type (platform-specific exception); it simply ranks last.
             }
 
             bool virtualOnly = nic.NetworkInterfaceType is NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel;

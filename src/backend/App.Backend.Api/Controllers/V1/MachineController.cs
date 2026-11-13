@@ -427,7 +427,10 @@ public class MachineController : ControllerBase
                     var parsed = System.Text.Json.JsonSerializer.Deserialize<List<string>>(setting.ValueJson);
                     if (parsed != null) enabledCategories = parsed;
                 }
-                catch { }
+                catch (System.Text.Json.JsonException)
+                {
+                    // Unreadable setting: treated as "nothing configured", i.e. all categories below.
+                }
             }
         }
 

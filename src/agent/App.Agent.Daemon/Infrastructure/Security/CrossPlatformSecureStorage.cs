@@ -112,7 +112,10 @@ public sealed class CrossPlatformSecureStorage
                 var guid = key?.GetValue("MachineGuid")?.ToString();
                 if (!string.IsNullOrEmpty(guid)) return guid;
             }
-            catch { }
+            catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException)
+            {
+                // Registry not readable for this account: fall back to the machine name below.
+            }
         }
 
         return Environment.MachineName;
@@ -180,7 +183,7 @@ public sealed class CrossPlatformSecureStorage
             }
             seed = File.ReadAllBytes(path);
         }
-        catch
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             defect = "unreadable";
             return false;
@@ -214,7 +217,7 @@ public sealed class CrossPlatformSecureStorage
         {
             AtomicFile.Write(path, seed, keepPreviousAsBackup: false, ownerOnly: true);
         }
-        catch
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // Read-only location: the seed in memory is still valid for this run.
         }

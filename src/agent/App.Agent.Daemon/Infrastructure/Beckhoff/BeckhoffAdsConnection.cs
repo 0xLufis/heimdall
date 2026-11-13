@@ -109,11 +109,25 @@ public sealed class BeckhoffAdsConnection : IAdsConnection
         {
             foreach (var (symbol, handler) in _subscriptions)
             {
-                try { symbol.ValueChanged -= handler; } catch (AdsException) { }
+                try
+                {
+                    symbol.ValueChanged -= handler;
+                }
+                catch (AdsException)
+                {
+                    // The notification handle is gone with the lost connection; nothing to release.
+                }
             }
             _subscriptions.Clear();
         }
-        try { _client.Disconnect(); } catch (AdsException) { }
+        try
+        {
+            _client.Disconnect();
+        }
+        catch (AdsException)
+        {
+            // Already disconnected (router or PLC gone); Dispose below releases the client.
+        }
         _client.Dispose();
         return ValueTask.CompletedTask;
     }

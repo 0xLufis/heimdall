@@ -32,7 +32,7 @@ public class AgentCrashReportTests : IDisposable
 
     public void Dispose()
     {
-        try { Directory.Delete(_root, recursive: true); } catch { /* best effort */ }
+        TestDirectory.TryDelete(_root);
     }
 
     private static AppDbContext NewDb() =>

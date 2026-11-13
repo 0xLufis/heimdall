@@ -715,8 +715,9 @@ public class GenericTemplateService : IGenericTemplateService
             }
             return list;
         }
-        catch
+        catch (JsonException)
         {
+            // Unreadable stored field schema: the template behaves as one without fields.
             return new List<TemplateFieldDefinitionDto>();
         }
     }
@@ -734,8 +735,9 @@ public class GenericTemplateService : IGenericTemplateService
             }
             return result;
         }
-        catch
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException)
         {
+            // Unreadable or non-object stored values: treated as no values.
             return new Dictionary<string, object?>();
         }
     }

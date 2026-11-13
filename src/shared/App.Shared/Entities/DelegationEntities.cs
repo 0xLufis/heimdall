@@ -125,7 +125,7 @@ public class DelegationRecipe
                     list.Insert(0, PrimaryPersonnelGroupId.Value);
                 return list;
             }
-            catch { return PrimaryPersonnelGroupId.HasValue ? new List<Guid> { PrimaryPersonnelGroupId.Value } : new(); }
+            catch (System.Text.Json.JsonException) { return PrimaryPersonnelGroupId.HasValue ? new List<Guid> { PrimaryPersonnelGroupId.Value } : new(); }
         }
         set => MaintenanceGroupIdsJson = System.Text.Json.JsonSerializer.Serialize(value ?? new());
     }

@@ -1742,7 +1742,10 @@ public class MachineGroup : IMachineGroup
             {
                 result = JsonSerializer.Deserialize<List<Guid>>(MachineIdsJson) ?? new();
             }
-            catch { }
+            catch (JsonException)
+            {
+                // Unreadable legacy column: only the membership rows below count.
+            }
         }
         if (Memberships != null && Memberships.Count > 0)
         {

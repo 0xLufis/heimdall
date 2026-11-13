@@ -145,7 +145,7 @@ public static class AtomicFile
             Write(destination, File.ReadAllBytes(source), keepPreviousAsBackup: false);
             return true;
         }
-        catch
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return false;
         }
@@ -242,7 +242,7 @@ public static class AtomicFile
 
             return target;
         }
-        catch
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return null;
         }
@@ -271,13 +271,13 @@ public static class AtomicFile
                     File.Delete(file);
                     removed++;
                 }
-                catch
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
                     // In use or protected: leave it for the next start.
                 }
             }
         }
-        catch
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // Directory vanished or is not listable: nothing to clean.
         }
@@ -290,9 +290,9 @@ public static class AtomicFile
         {
             if (File.Exists(path)) File.Delete(path);
         }
-        catch
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // Best effort.
+            // Best effort: a locked or protected file is left for the next cleanup.
         }
     }
 
@@ -317,7 +317,7 @@ public static class AtomicFile
                 _ = close(fd);
             }
         }
-        catch
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
         {
             // libc not resolvable or fsync not permitted on this mount: the data file itself is flushed,
             // only the rename could be replayed, which leaves the previous good file in place.

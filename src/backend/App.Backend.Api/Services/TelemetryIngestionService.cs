@@ -145,9 +145,10 @@ public class TelemetryIngestionService : ITelemetryIngestionService
                                 parentId = pGuid;
                         }
                     }
-                    catch
+                    catch (JsonException ex)
                     {
-                        // Keep item without metadata
+                        // Agent-supplied payload: keep the item without metadata.
+                        _logger.LogDebug(ex, "Component {Component} has unreadable DataJson", c.Name);
                     }
                 }
 
@@ -208,8 +209,10 @@ public class TelemetryIngestionService : ITelemetryIngestionService
                     }
                     clientPc.SystemMetadata = JsonSerializer.Deserialize<JsonDocument>(metaNode.ToJsonString());
                 }
-                catch
+                catch (Exception ex) when (ex is JsonException or InvalidOperationException)
                 {
+                    // Industrial-OT block unreadable or of the wrong shape: store the OS block alone.
+                    _logger.LogDebug(ex, "Could not merge the industrial OT component of {Hostname}", request.Hostname);
                     clientPc.SystemMetadata = JsonSerializer.Deserialize<JsonDocument>(osComp.DataJson);
                 }
 
@@ -224,9 +227,9 @@ public class TelemetryIngestionService : ITelemetryIngestionService
                         clientPc.IpAddress = ipProp2.GetString();
                     }
                 }
-                catch
+                catch (InvalidOperationException)
                 {
-                    // Fallback
+                    // SystemMetadata root is not an object: the components below may still carry the address.
                 }
             }
 
@@ -249,9 +252,10 @@ public class TelemetryIngestionService : ITelemetryIngestionService
                             break;
                         }
                     }
-                    catch
+                    catch (Exception ex) when (ex is JsonException or InvalidOperationException)
                     {
-                        // Ignore malformed individual components
+                        // Agent-supplied payload: a malformed component is skipped, the next may carry the address.
+                        _logger.LogDebug(ex, "Component {Component} has unreadable DataJson", c.Name);
                     }
                 }
             }
@@ -286,9 +290,10 @@ public class TelemetryIngestionService : ITelemetryIngestionService
                         clientPc.ResourceAverages.RamUsageAverage = ramVal;
                     }
                 }
-                catch
+                catch (Exception ex) when (ex is JsonException or InvalidOperationException)
                 {
-                    // Fallback to initialized empty averages
+                    // Agent-supplied payload: keep the empty averages initialised above.
+                    _logger.LogDebug(ex, "Live telemetry component of {Hostname} is unreadable", request.Hostname);
                 }
             }
 

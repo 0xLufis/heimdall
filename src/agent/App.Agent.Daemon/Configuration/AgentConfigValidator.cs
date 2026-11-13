@@ -265,8 +265,9 @@ public static class AgentConfigValidator
             }
             return true;
         }
-        catch
+        catch (Exception ex) when (ex is CryptographicException or FormatException or ArgumentException or System.Xml.XmlException)
         {
+            // Not a parsable RSA public key in any accepted encoding.
             return false;
         }
     }

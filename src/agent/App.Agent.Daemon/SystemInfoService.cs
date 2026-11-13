@@ -312,7 +312,11 @@ public class SystemInfoService : ISystemInfoService
             var line = File.ReadAllLines("/proc/cpuinfo").FirstOrDefault(l => l.StartsWith("model name"));
             return line?.Split(':')[1].Trim() ?? "Linux CPU";
         }
-        catch { return "Linux CPU"; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogDebug(ex, "Reading /proc/cpuinfo failed");
+            return "Linux CPU";
+        }
     }
 
     private string GetLinuxRamInfo()
@@ -327,7 +331,11 @@ public class SystemInfoService : ISystemInfoService
                     return $"{Math.Round(kb / (1024.0 * 1024.0), 0)} GB";
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            // Optional probe (platform-specific exception types): keep the fallback value.
+            _logger.LogDebug(ex, "Reading /proc/meminfo failed");
+        }
         return "Linux RAM";
     }
 
@@ -357,7 +365,11 @@ public class SystemInfoService : ISystemInfoService
                 info.IPAddress = ip;
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            // Optional probe (platform-specific exception types): keep the fallback value.
+            _logger.LogDebug(ex, "Enumerating network interfaces failed");
+        }
 
         if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
         {
@@ -366,7 +378,11 @@ public class SystemInfoService : ISystemInfoService
                 using var searcher = new ManagementObjectSearcher("SELECT Domain FROM Win32_ComputerSystem");
                 foreach (var obj in searcher.Get()) info.Domain = obj["Domain"]?.ToString() ?? string.Empty;
             }
-            catch { }
+            catch (Exception ex)
+            {
+                // Optional probe (platform-specific exception types): keep the fallback value.
+                _logger.LogDebug(ex, "WMI domain query failed");
+            }
         }
 
         _cachedSoftware = info;
@@ -382,18 +398,15 @@ public class SystemInfoService : ISystemInfoService
         }
 
         var packages = new HashSet<string>();
-        try
+        // File.Exists never throws.
+        if (File.Exists("/usr/bin/dpkg"))
         {
-            if (File.Exists("/usr/bin/dpkg"))
-            {
-                packages.Add("dpkg-based system");
-            }
-            else if (File.Exists("/usr/bin/rpm"))
-            {
-                packages.Add("rpm-based system");
-            }
+            packages.Add("dpkg-based system");
         }
-        catch { }
+        else if (File.Exists("/usr/bin/rpm"))
+        {
+            packages.Add("rpm-based system");
+        }
 
         return packages.OrderBy(p => p).ToList();
     }
@@ -591,7 +604,11 @@ public class SystemInfoService : ISystemInfoService
                     }
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                // Optional probe (platform-specific exception types): keep the fallback value.
+                _logger.LogDebug(ex, "Reading Windows CPU times failed");
+            }
         }
         else
         {
@@ -627,7 +644,11 @@ public class SystemInfoService : ISystemInfoService
                     }
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                // Optional probe (platform-specific exception types): keep the fallback value.
+                _logger.LogDebug(ex, "Reading /proc/stat failed");
+            }
         }
         return 15.0;
     }
@@ -645,7 +666,11 @@ public class SystemInfoService : ISystemInfoService
                     return memStatus.dwMemoryLoad;
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                // Optional probe (platform-specific exception types): keep the fallback value.
+                _logger.LogDebug(ex, "GlobalMemoryStatusEx failed");
+            }
         }
         else
         {
@@ -665,7 +690,11 @@ public class SystemInfoService : ISystemInfoService
                     return Math.Round(((total - avail) / (double)total) * 100.0, 1);
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                // Optional probe (platform-specific exception types): keep the fallback value.
+                _logger.LogDebug(ex, "Reading /proc/meminfo failed");
+            }
         }
         return 25.0;
     }

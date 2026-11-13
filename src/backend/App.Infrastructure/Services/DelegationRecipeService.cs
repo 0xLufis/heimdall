@@ -469,15 +469,7 @@ public class DelegationRecipeService : IDelegationRecipeService
         var allMemberUserIds = allMembers.Select(m => m.UserId).ToList();
 
         // Check required skills against member user qualifications
-        List<string> requiredSkills = new();
-        if (!string.IsNullOrWhiteSpace(recipe.RequiredSkillCodesJson))
-        {
-            try
-            {
-                requiredSkills = JsonSerializer.Deserialize<List<string>>(recipe.RequiredSkillCodesJson) ?? new();
-            }
-            catch { }
-        }
+        var requiredSkills = DeserializeListOrEmpty<string>(recipe.RequiredSkillCodesJson);
 
         if (allMemberUserIds.Count > 0 && requiredSkills.Count > 0)
         {
@@ -853,40 +845,27 @@ public class DelegationRecipeService : IDelegationRecipeService
         return true;
     }
 
+    /// <summary>Reads a stored JSON list column; a missing or unreadable value is an empty list.</summary>
+    private static List<T> DeserializeListOrEmpty<T>(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return new();
+        try
+        {
+            return JsonSerializer.Deserialize<List<T>>(json) ?? new();
+        }
+        catch (JsonException)
+        {
+            // Legacy or hand-edited rows: an unreadable list behaves like an unset one.
+            return new();
+        }
+    }
+
     private static DelegationRecipeDto MapToDto(DelegationRecipe entity)
     {
-        List<Guid> skillIds = new();
-        List<string> skillCodes = new();
-        List<Guid> maintenanceGroupIds = new();
-        List<Guid> machineGroupIds = new();
-
-        try
-        {
-            if (!string.IsNullOrWhiteSpace(entity.RequiredSkillIdsJson))
-                skillIds = JsonSerializer.Deserialize<List<Guid>>(entity.RequiredSkillIdsJson) ?? new();
-        }
-        catch { }
-
-        try
-        {
-            if (!string.IsNullOrWhiteSpace(entity.RequiredSkillCodesJson))
-                skillCodes = JsonSerializer.Deserialize<List<string>>(entity.RequiredSkillCodesJson) ?? new();
-        }
-        catch { }
-
-        try
-        {
-            if (!string.IsNullOrWhiteSpace(entity.MaintenanceGroupIdsJson))
-                maintenanceGroupIds = JsonSerializer.Deserialize<List<Guid>>(entity.MaintenanceGroupIdsJson) ?? new();
-        }
-        catch { }
-
-        try
-        {
-            if (!string.IsNullOrWhiteSpace(entity.MachineGroupIdsJson))
-                machineGroupIds = JsonSerializer.Deserialize<List<Guid>>(entity.MachineGroupIdsJson) ?? new();
-        }
-        catch { }
+        var skillIds = DeserializeListOrEmpty<Guid>(entity.RequiredSkillIdsJson);
+        var skillCodes = DeserializeListOrEmpty<string>(entity.RequiredSkillCodesJson);
+        var maintenanceGroupIds = DeserializeListOrEmpty<Guid>(entity.MaintenanceGroupIdsJson);
+        var machineGroupIds = DeserializeListOrEmpty<Guid>(entity.MachineGroupIdsJson);
 
         // Also incorporate junction references if loaded
         if (entity.MaintenanceGroups != null && entity.MaintenanceGroups.Count > 0)

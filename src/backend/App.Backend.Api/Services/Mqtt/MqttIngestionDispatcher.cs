@@ -309,14 +309,8 @@ public sealed class MqttIngestionDispatcher : IAsyncDisposable
     /// <summary>Stops accepting work, lets in-flight items finish (bounded by <paramref name="drainTimeout"/>) and stops the workers.</summary>
     public async Task StopAsync(TimeSpan drainTimeout)
     {
-        try
-        {
-            await WaitForIdleAsync(drainTimeout).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-            // ignore
-        }
+        // No token: the drain is bounded by its timeout and cannot be cancelled.
+        await WaitForIdleAsync(drainTimeout).ConfigureAwait(false);
         _ready.Writer.TryComplete();
         _cts.Cancel();
         try
@@ -325,7 +319,7 @@ public sealed class MqttIngestionDispatcher : IAsyncDisposable
         }
         catch (OperationCanceledException)
         {
-            // expected
+            // Workers end through the cancellation just requested.
         }
     }
 

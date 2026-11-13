@@ -23,7 +23,14 @@ public sealed class FileLoggingTests : IDisposable
 
     public void Dispose()
     {
-        try { Directory.Delete(_dir, recursive: true); } catch (DirectoryNotFoundException) { }
+        try
+        {
+            Directory.Delete(_dir, recursive: true);
+        }
+        catch (DirectoryNotFoundException)
+        {
+            // Some tests never create it. Any other failure (a file the logger still holds) fails the test.
+        }
     }
 
     private FileLoggerOptions Options(double maxFileKb = 1024, double maxTotalKb = 10 * 1024, int capacity = 20_000, double flushSeconds = 1) => new()

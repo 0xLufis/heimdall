@@ -38,9 +38,10 @@ public sealed class OsShutdownEvidenceProvider : IOsShutdownEvidenceProvider
             if (OperatingSystem.IsWindows()) return ReadWindowsEventLog(sinceUtc, timeout);
             if (OperatingSystem.IsLinux()) return ParseLinuxJournal(RunCommand("journalctl", "-b -1 -q --no-pager -o short-iso -n 400", timeout), sinceUtc);
         }
-        catch
+        catch (Exception)
         {
-            // Evidence is optional; the classification works without it.
+            // Evidence is optional (event-log and journal readers throw platform-specific types);
+            // the classification works without it.
         }
         return Array.Empty<OsEvidence>();
     }
@@ -250,13 +251,23 @@ public sealed class OsShutdownEvidenceProvider : IOsShutdownEvidenceProvider
             _ = process.StandardError.ReadToEndAsync();
             if (!process.WaitForExit((int)Math.Max(1, timeout.TotalMilliseconds)))
             {
-                try { process.Kill(entireProcessTree: true); } catch { }
+                try
+                {
+                    process.Kill(entireProcessTree: true);
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
+                {
+                    // Exited between the timeout and the kill, or not ours to kill.
+                }
                 return null;
             }
+            // Deliberately blocking: callers run on the synchronous stop/classification path (no async
+            // context to return to). The process has exited, so stdout is at EOF and the wait is bounded.
             return output.Wait(TimeSpan.FromMilliseconds(200)) ? output.Result : null;
         }
-        catch
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or IOException or AggregateException)
         {
+            // Command missing (Win32Exception) or its output unreadable: no evidence.
             return null;
         }
     }

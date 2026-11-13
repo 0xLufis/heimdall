@@ -249,9 +249,11 @@ public class Worker : BackgroundService
 
     public override void Dispose()
     {
-        try { _adsServer?.Dispose(); } catch { }
-        try { _opcServer?.Dispose(); } catch { }
-        try { _wakeUpSignal?.Dispose(); } catch { }
+        // The simulators' Dispose and AutoResetEvent.Dispose do not throw (the Stop paths catch the
+        // socket and token races themselves), so no guard is needed here.
+        _adsServer?.Dispose();
+        _opcServer?.Dispose();
+        _wakeUpSignal?.Dispose();
         base.Dispose();
     }
 }

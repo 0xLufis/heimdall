@@ -197,9 +197,13 @@ public class MinimalOpcServer : IMinimalOpcServer
         {
             _cts?.Cancel();
             _tcpListener?.Stop();
-            IsListening = false;
         }
-        catch { }
+        catch (Exception ex) when (ex is ObjectDisposedException or AggregateException or SocketException)
+        {
+            // Stop is idempotent: an already disposed token or closed socket means it is stopped.
+            _logger?.LogDebug(ex, "OPC UA Simulation Server stop raised an error");
+        }
+        IsListening = false;
     }
 
     public void Dispose()

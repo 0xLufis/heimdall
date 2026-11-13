@@ -340,9 +340,10 @@ public class DaemonSupervisorService : IHostedService, IDaemonSupervisor, IDispo
             await Task.Delay(2000); // Allow network sockets to initialize
             await FlushPendingCrashTelemetryAsync(_configService.Config.BackendUrl);
         }
-        catch
+        catch (Exception ex)
         {
-            // Silent fallback on startup
+            // Startup flush is opportunistic; pending crash telemetry stays on disk for the next flush.
+            _logger.LogDebug(ex, "Startup flush of pending crash telemetry failed");
         }
     }
 

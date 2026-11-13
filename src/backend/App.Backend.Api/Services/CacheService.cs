@@ -65,9 +65,9 @@ public class CacheService : ICacheService
                 {
                     return JsonSerializer.Deserialize<T>(strVal, JsonOptions);
                 }
-                catch
+                catch (JsonException)
                 {
-                    // Ignore deserialization error
+                    // A stale entry of another shape: treated as a miss, the L2/source value replaces it.
                 }
             }
         }

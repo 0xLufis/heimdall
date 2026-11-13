@@ -36,7 +36,7 @@ public static class BootInfoProvider
                 if (id != null) return new BootInfo(id, VolatileRegistry, bootTime, uptimeMs);
             }
         }
-        catch
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
             // Fall through to the clock-derived identifier.
         }
@@ -64,8 +64,9 @@ public static class BootInfoProvider
             key.SetValue("BootId", created);
             return created;
         }
-        catch
+        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException)
         {
+            // No write access to HKLM: the caller falls back to the clock-derived identifier.
             return null;
         }
     }
