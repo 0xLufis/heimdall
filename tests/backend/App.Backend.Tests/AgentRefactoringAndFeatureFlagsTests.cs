@@ -61,9 +61,15 @@ public class AgentRefactoringAndFeatureFlagsTests
             ["AgentFeatureFlags:EnableDebugFeatures"] = "true"
         };
 
-        var flags = AgentFeatureFlags.FromProvider(key => dict.GetValueOrDefault(key), "Production");
+        var flags = AgentFeatureFlags.FromProvider(key => dict.GetValueOrDefault(key), "Staging");
         Assert.True(flags.EnableDevFeatures);
         Assert.True(flags.EnableDebugFeatures);
+
+        // Production never runs dev features, whatever the flags say (fail closed).
+        var production = AgentFeatureFlags.FromProvider(key => dict.GetValueOrDefault(key), "Production");
+        Assert.False(production.EnableDevFeatures);
+        Assert.True(production.DevFeaturesRefusedInProduction);
+        Assert.True(production.EnableDebugFeatures);
     }
 
 #pragma warning disable CA1416 // Testing Windows PInvoke constants across cross-platform test runner

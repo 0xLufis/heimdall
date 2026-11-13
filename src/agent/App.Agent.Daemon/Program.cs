@@ -140,7 +140,7 @@ builder.Services.AddHostedService(sp => sp.GetRequiredService<Worker>());
 
 var app = builder.Build();
 
-LogLocalApiExposure(app, agentUrls);
+LogSecurityPosture(app, agentUrls);
 
 // Local HTTP API: dashboard, status, diagnostics, configuration (writes need the local API key).
 app.MapLocalApi();
@@ -150,11 +150,15 @@ App.Agent.Daemon.Extensions.ExtensionApiEndpoints.MapExtensionApi(app);
 app.Run();
 
 // Resolves the local API key eagerly (so a generated key exists before the first call) and states
-// where the API listens and where its key comes from.
-static void LogLocalApiExposure(WebApplication app, string urls)
+// where the API listens, where its key comes from and whether dev features were refused.
+static void LogSecurityPosture(WebApplication app, string urls)
 {
     var logger = app.Services.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>().CreateLogger("LocalApi");
     var key = app.Services.GetRequiredService<ILocalApiKey>();
+    if (app.Services.GetRequiredService<AgentFeatureFlags>().DevFeaturesRefusedInProduction)
+    {
+        logger.LogWarning("Dev features (ADS / OPC UA simulation, ADS toggle) were requested but stay off in the Production environment.");
+    }
     var exposed = LocalApiBinding.NonLoopbackUrls(urls);
     if (exposed.Count > 0)
     {

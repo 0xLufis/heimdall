@@ -3,6 +3,7 @@ namespace App.Backend.Api.Services.Mqtt;
 using System;
 using System.Threading;
 using System.Threading.Tasks;
+using App.Backend.Api.Security;
 using App.Contracts.Mqtt;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
@@ -83,6 +84,11 @@ public class MqttBrokerService : IMqttBrokerService
             _server.ClientDisconnectedAsync += OnClientDisconnectedAsync;
             _server.ValidatingConnectionAsync += OnValidatingConnectionAsync;
 
+            if (string.IsNullOrEmpty(_configuration["HEIMDALL_AGENT_KEY"]) && !_environment.IsDevelopmentOrTest())
+            {
+                _logger.LogError("HEIMDALL_AGENT_KEY is not set: the embedded MQTT broker refuses every client in the {Environment} environment.", _environment.EnvironmentName);
+            }
+
             await _server.StartAsync();
             _logger.LogInformation("Heimdall Embedded MQTT Broker started on port {Port} (TCP)", _options.EmbeddedBrokerPort);
         }
@@ -109,29 +115,24 @@ public class MqttBrokerService : IMqttBrokerService
 
     private Task OnValidatingConnectionAsync(ValidatingConnectionEventArgs args)
     {
-        // Optional client credentials authentication
-        var requiredKey = _configuration["HEIMDALL_AGENT_KEY"];
-        if (!string.IsNullOrEmpty(requiredKey))
-        {
-            // Allow dev bypass in Dev or Test environments if key is default or empty
-            if (_environment.IsDevelopment() || _environment.IsEnvironment("Test"))
-            {
-                if (string.IsNullOrEmpty(args.Password) || args.Password == requiredKey || args.Password == "heimdall-dev-agent-key")
-                {
-                    args.ReasonCode = MQTTnet.Protocol.MqttConnectReasonCode.Success;
-                    return Task.CompletedTask;
-                }
-            }
+        var decision = MqttConnectionAuthorizer.Decide(
+            _configuration["HEIMDALL_AGENT_KEY"], args.Password, _environment.IsDevelopmentOrTest());
 
-            if (args.Password != requiredKey)
-            {
+        switch (decision)
+        {
+            case MqttConnectionDecision.Accepted:
+            case MqttConnectionDecision.AcceptedDevelopmentBypass:
+                args.ReasonCode = MQTTnet.Protocol.MqttConnectReasonCode.Success;
+                break;
+            case MqttConnectionDecision.RejectedNoKeyConfigured:
+                _logger.LogWarning("Rejecting MQTT connection from ClientId={ClientId}: HEIMDALL_AGENT_KEY is not configured.", args.ClientId);
+                args.ReasonCode = MQTTnet.Protocol.MqttConnectReasonCode.NotAuthorized;
+                break;
+            default:
                 _logger.LogWarning("Rejecting unauthorized MQTT connection from ClientId={ClientId}", args.ClientId);
                 args.ReasonCode = MQTTnet.Protocol.MqttConnectReasonCode.BadUserNameOrPassword;
-                return Task.CompletedTask;
-            }
+                break;
         }
-
-        args.ReasonCode = MQTTnet.Protocol.MqttConnectReasonCode.Success;
         return Task.CompletedTask;
     }
 

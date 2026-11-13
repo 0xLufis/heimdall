@@ -542,11 +542,14 @@ public class CopiaIntegrationService : ICopiaIntegrationService
     {
         _logger.LogInformation("Copia Integration: Processing event '{EventType}'", eventType);
 
-        if (!string.IsNullOrEmpty(signature) && !string.IsNullOrEmpty(secret))
+        // With a secret, the signature is mandatory (a missing header used to skip verification).
+        // Whether an unsigned webhook may be processed without a secret is the caller's decision
+        // (CopiaController: Development / Test only).
+        if (!string.IsNullOrEmpty(secret))
         {
-            if (!VerifyWebhookSignature(jsonPayload, signature, secret))
+            if (string.IsNullOrEmpty(signature) || !VerifyWebhookSignature(jsonPayload, signature, secret))
             {
-                _logger.LogWarning("Copia Integration: Invalid HMAC signature rejected");
+                _logger.LogWarning("Copia Integration: missing or invalid HMAC signature rejected");
                 return false;
             }
         }

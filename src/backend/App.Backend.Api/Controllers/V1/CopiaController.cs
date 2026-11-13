@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using App.Backend.Api.Security;
 using App.Backend.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -9,11 +10,18 @@ namespace App.Backend.Api.Controllers.V1;
 [Route("api/v1/[controller]")]
 public class CopiaController : ControllerBase
 {
-    private readonly ICopiaIntegrationService _copiaService;
+    /// <summary>Environment variable holding the HMAC secret Copia signs webhooks with.</summary>
+    public const string WebhookSecretEnvironmentVariable = "COPIA_WEBHOOK_SECRET";
 
-    public CopiaController(ICopiaIntegrationService copiaService)
+    private readonly ICopiaIntegrationService _copiaService;
+    private readonly IHostEnvironment _environment;
+    private readonly ILogger<CopiaController> _logger;
+
+    public CopiaController(ICopiaIntegrationService copiaService, IHostEnvironment environment, ILogger<CopiaController> logger)
     {
         _copiaService = copiaService;
+        _environment = environment;
+        _logger = logger;
     }
 
     /// <summary>
@@ -138,7 +146,24 @@ public class CopiaController : ControllerBase
     {
         using var reader = new StreamReader(Request.Body);
         var jsonPayload = await reader.ReadToEndAsync(cancellationToken);
-        var secret = Environment.GetEnvironmentVariable("COPIA_WEBHOOK_SECRET");
+        var secret = Environment.GetEnvironmentVariable(WebhookSecretEnvironmentVariable);
+
+        // Fail closed: without a secret only Development / Test accept unsigned webhooks.
+        if (string.IsNullOrEmpty(secret))
+        {
+            if (!_environment.IsDevelopmentOrTest())
+            {
+                _logger.LogError("Copia webhook refused: {Variable} is not configured.", WebhookSecretEnvironmentVariable);
+                return StatusCode(StatusCodes.Status503ServiceUnavailable, new { success = false, error = "Webhook secret is not configured." });
+            }
+            _logger.LogWarning("Copia webhook accepted without signature verification ({Variable} unset, {Environment}).",
+                WebhookSecretEnvironmentVariable, _environment.EnvironmentName);
+        }
+        else if (string.IsNullOrEmpty(signature) || !_copiaService.VerifyWebhookSignature(jsonPayload, signature, secret))
+        {
+            _logger.LogWarning("Copia webhook refused: missing or invalid X-Copia-Signature-256.");
+            return Unauthorized(new { success = false, error = "Missing or invalid webhook signature." });
+        }
 
         var success = await _copiaService.ProcessWebhookAsync(
             eventType ?? "push",

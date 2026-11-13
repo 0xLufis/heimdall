@@ -1,0 +1,48 @@
+namespace App.Backend.Api.Security;
+
+using System;
+using App.Contracts.Configuration;
+using App.Infrastructure.Security;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+
+/// <summary>
+/// States at start-up which security-relevant secrets are missing and what the backend refuses
+/// because of it, so an operator sees it in the first lines of the log instead of on the first failure.
+/// </summary>
+public static class StartupSecurityPosture
+{
+    /// <summary>Logs the posture; resolves the command signer so its key status is logged too.</summary>
+    public static void Log(WebApplication app)
+    {
+        var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("SecurityPosture");
+        var environment = app.Environment;
+        var configuration = app.Configuration;
+        var flags = app.Services.GetRequiredService<BackendFeatureFlags>();
+        bool permissive = environment.IsDevelopmentOrTest();
+
+        if (flags.DevFeaturesRefusedInProduction)
+        {
+            logger.LogWarning("Dev features were requested ({Variable}) but stay off in the Production environment.", BackendFeatureFlags.EnableDevEnvVar);
+        }
+
+        if (string.IsNullOrEmpty(configuration["HEIMDALL_AGENT_KEY"]))
+        {
+            if (permissive)
+                logger.LogWarning("HEIMDALL_AGENT_KEY is not set: agents connect and report without a key ({Environment} only).", environment.EnvironmentName);
+            else
+                logger.LogError("HEIMDALL_AGENT_KEY is not set: the embedded MQTT broker refuses every client and telemetry is rejected.");
+        }
+
+        if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("COPIA_WEBHOOK_SECRET")) && !permissive)
+        {
+            logger.LogWarning("COPIA_WEBHOOK_SECRET is not set: the Copia webhook answers 503.");
+        }
+
+        // Constructing the signer logs whether HEIMDALL_MASTER_PRIVATE_KEY is configured.
+        _ = app.Services.GetRequiredService<ICommandSigner>();
+    }
+}

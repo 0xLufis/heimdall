@@ -28,6 +28,13 @@ public sealed class AgentFeatureFlags
     public bool EnableDebugFeatures { get; set; }
 
     /// <summary>
+    /// True when dev features were requested (<c>HEIMDALL_ENABLE_DEV</c> or configuration) but refused because
+    /// the environment is Production. Dev features need the Development environment, or an explicit flag in
+    /// an environment other than Production (e.g. Staging).
+    /// </summary>
+    public bool DevFeaturesRefusedInProduction { get; private set; }
+
+    /// <summary>
     /// Factory creating feature flags from environment variables.
     /// </summary>
     public static AgentFeatureFlags FromEnvironment(string? environmentName = null)
@@ -60,7 +67,7 @@ public sealed class AgentFeatureFlags
         {
             EnableDevFeatures = devFeatures,
             EnableDebugFeatures = debugFeatures
-        };
+        }.EnforceProductionPolicy(environmentName);
     }
 
     /// <summary>
@@ -92,7 +99,21 @@ public sealed class AgentFeatureFlags
             flags.EnableDebugFeatures = debugParsed;
         }
 
-        return flags;
+        return flags.EnforceProductionPolicy(environmentName);
+    }
+
+    /// <summary>Turns dev features off in the Production environment (fail closed); see <see cref="DevFeaturesRefusedInProduction"/>.</summary>
+    public AgentFeatureFlags EnforceProductionPolicy(string? environmentName)
+    {
+        var env = environmentName
+                  ?? Environment.GetEnvironmentVariable(AspNetCoreEnvVar)
+                  ?? Environment.GetEnvironmentVariable(DotNetEnvVar);
+        if (EnableDevFeatures && string.Equals(env, "Production", StringComparison.OrdinalIgnoreCase))
+        {
+            EnableDevFeatures = false;
+            DevFeaturesRefusedInProduction = true;
+        }
+        return this;
     }
 
     public static bool IsTruthy(string value)

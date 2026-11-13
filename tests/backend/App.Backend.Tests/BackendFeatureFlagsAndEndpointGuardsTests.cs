@@ -76,9 +76,15 @@ public class BackendFeatureFlagsAndEndpointGuardsTests
             ["BackendFeatureFlags:EnableDebugFeatures"] = "true"
         };
 
-        var flags = BackendFeatureFlags.FromProvider(key => dict.GetValueOrDefault(key), "Production");
+        var flags = BackendFeatureFlags.FromProvider(key => dict.GetValueOrDefault(key), "Staging");
         Assert.True(flags.EnableDevFeatures);
         Assert.True(flags.EnableDebugFeatures);
+
+        // Production never runs dev features, whatever the flags say (fail closed).
+        var production = BackendFeatureFlags.FromProvider(key => dict.GetValueOrDefault(key), "Production");
+        Assert.False(production.EnableDevFeatures);
+        Assert.True(production.DevFeaturesRefusedInProduction);
+        Assert.True(production.EnableDebugFeatures);
     }
 
     [Fact]

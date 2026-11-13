@@ -354,6 +354,8 @@ builder.Services.AddSwaggerGen(c =>
 
 var app = builder.Build();
 
+App.Backend.Api.Security.StartupSecurityPosture.Log(app);
+
 app.UseCors("HeimdallCorsPolicy");
 
 if (featureFlags.EnableDevFeatures)

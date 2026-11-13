@@ -37,6 +37,13 @@ public sealed class BackendFeatureFlags
     public bool EnableDebugFeatures { get; set; }
 
     /// <summary>
+    /// True when dev features were requested (<c>HEIMDALL_ENABLE_DEV</c> or configuration) but refused because
+    /// the environment is Production. Dev features need the Development environment, or an explicit flag in
+    /// an environment other than Production (e.g. Staging).
+    /// </summary>
+    public bool DevFeaturesRefusedInProduction { get; private set; }
+
+    /// <summary>
     /// Governs maintenance work orders, technician dispatch, and ticketing endpoints.
     /// Enabled by default; can be disabled via HEIMDALL_MODULE_TICKETING, HEIMDALL_ENABLE_TICKETING, or ENABLE_TICKETING.
     /// </summary>
@@ -180,7 +187,7 @@ public sealed class BackendFeatureFlags
             EnableTicketing = ticketing,
             EnableInventory = inventory,
             EnableTelemetry = telemetry
-        };
+        }.EnforceProductionPolicy(environmentName);
     }
 
     /// <summary>
@@ -242,7 +249,21 @@ public sealed class BackendFeatureFlags
             else if (IsTruthy(telVal)) flags.EnableTelemetry = true;
         }
 
-        return flags;
+        return flags.EnforceProductionPolicy(environmentName);
+    }
+
+    /// <summary>Turns dev features off in the Production environment (fail closed); see <see cref="DevFeaturesRefusedInProduction"/>.</summary>
+    public BackendFeatureFlags EnforceProductionPolicy(string? environmentName)
+    {
+        var env = environmentName
+                  ?? Environment.GetEnvironmentVariable(AspNetCoreEnvVar)
+                  ?? Environment.GetEnvironmentVariable(DotNetEnvVar);
+        if (EnableDevFeatures && string.Equals(env, "Production", StringComparison.OrdinalIgnoreCase))
+        {
+            EnableDevFeatures = false;
+            DevFeaturesRefusedInProduction = true;
+        }
+        return this;
     }
 
     public static bool IsTruthy(string value)

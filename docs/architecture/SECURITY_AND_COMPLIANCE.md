@@ -156,6 +156,13 @@ This envelope scheme ensures that even if a disk image or configuration file is 
 ### 3.3 Local HTTP API Key
 The agent's local HTTP API (port 5998, `docs/architecture/EDGE_AGENT_AND_PROTOCOLS.md` section 1.3) listens on loopback unless `AGENT_URLS` widens it. Configuration writes, report triggers, the simulated ADS toggle and the diagnostic dump require `X-Heimdall-Local-Key`: `HEIMDALL_LOCAL_API_KEY`, or a 256-bit key the agent generates into `<state dir>/local-api.key` (0600 on Linux; on Windows an explicit ACL for SYSTEM, Administrators and the service account with inheritance removed, applied before the content is written). Keys are compared in constant time and refused calls are logged with the caller's address. `GET /api/config` returns the configuration with secrets redacted.
 
+### 3.4 Fail-Closed Defaults Outside Development / Test
+A missing secret never opens a path in any environment other than Development and Test (the backend logs each at start-up, `StartupSecurityPosture`):
+* **`HEIMDALL_AGENT_KEY` unset**: the embedded MQTT broker refuses every client (`NotAuthorized`) and ingestion rejects reports. With a key, clients must present it (constant-time comparison); only Development / Test also accept an empty password or `heimdall-dev-agent-key` (`MqttConnectionAuthorizer`).
+* **`COPIA_WEBHOOK_SECRET` unset**: `POST /api/v1/Copia/webhook` answers 503. With a secret, `X-Copia-Signature-256` is required (401 when missing or wrong; a missing header used to skip verification).
+* **`HEIMDALL_MASTER_PRIVATE_KEY` unset**: commands are not queued (503), see section 4.
+* **Dev features** (`HEIMDALL_ENABLE_DEV`, `*FeatureFlags:EnableDevFeatures`) stay off in the Production environment on the backend and the agent (`DevFeaturesRefusedInProduction`, logged); they need Development, or an explicit flag in another environment such as Staging. This covers every dev-only endpoint, including the agent's simulated ADS toggle. Debug features are not affected.
+
 ---
 
 ## 4. Signed Remote Command Execution Pipeline
