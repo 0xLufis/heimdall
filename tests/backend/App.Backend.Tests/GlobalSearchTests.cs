@@ -211,6 +211,18 @@ public class GlobalSearchTests
     }
 
     [Theory]
+    [InlineData(500)]   // station names resolved to ids up front (index-friendly single-table predicate)
+    [InlineData(0)]     // too many stations match: the station name is matched through the join
+    public async Task TicketSearch_ByStationName_SameResultEitherWay(int stationIdLimit)
+    {
+        var options = new GlobalSearchOptions { TicketStationIdLimit = stationIdLimit };
+        var ticket = Assert.Single((await SearchAsync("l01-op020 servo", options: options)).Tickets);
+        Assert.Equal("Servo Drive Fault", ticket.Title);
+        Assert.Equal("L01-OP020", ticket.StationName);
+        Assert.Empty((await SearchAsync("l01-op020 laser", options: options)).Tickets);
+    }
+
+    [Theory]
     [InlineData("SN-FAKE-SIEM-0073", "SPARE-SIEM-S7-1500-0073")]
     [InlineData("s7-1500", "SPARE-SIEM-S7-1500-0073")]
     [InlineData("aisle c", "SPARE-SIEM-S7-1500-0073")]
@@ -579,6 +591,52 @@ public class GlobalSearchPostgresTests
         Assert.True(index > 0, "SearchTrigramIndexes is not discovered");
         Assert.Equal("20261109211514_AddLuaScripts", migrations[index - 1]);
         Assert.Equal("20261112014542_MachineGroupOrganization", migrations[index + 1]);
+
+        var tickets = migrations.IndexOf("20261113030000_TicketSearchTrigramIndexes");
+        Assert.True(tickets > 0, "TicketSearchTrigramIndexes is not discovered");
+        Assert.Equal("20261113024139_TicketNumbers", migrations[tickets - 1]);
+    }
+
+    [PostgresFact]
+    public async Task TicketSearch_IsServedByIndexes_OnceTheMigrationSqlIsApplied()
+    {
+        await using var database = await ScratchPostgresDatabase.CreateAsync("heimdall_ticket_search");
+        await using (var db = Context(database.ConnectionString))
+        {
+            await db.Database.ExecuteSqlRawAsync("CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public;");
+            foreach (var (index, column) in App.Shared.Migrations.TicketSearchTrigramIndexes.TicketIndexes)
+            {
+                await db.Database.ExecuteSqlRawAsync($"CREATE INDEX IF NOT EXISTS {index} ON backend.maintenance_tickets USING gin ({column} public.gin_trgm_ops);");
+            }
+            var station = new Machine { Id = Guid.NewGuid(), Name = "L09-OP777", CustomIdentifier = "LINE-09-OP777" };
+            db.Machines.Add(station);
+            db.MaintenanceTickets.AddRange(Enumerable.Range(0, 300).Select(i => new MaintenanceTicket
+            {
+                Title = i == 7 ? "Hydraulic leak at clamp" : $"Routine check {i}",
+                Description = "Weekly inspection",
+                AssignedTo = i % 2 == 0 ? "Ada" : "Grace",
+                MachineId = i == 8 ? station.Id : null
+            }));
+            await db.SaveChangesAsync();
+            await db.Database.ExecuteSqlRawAsync("ANALYZE backend.maintenance_tickets;");
+        }
+
+        // Plain seqscans are disabled: the per-token OR must be answerable from indexes alone.
+        await using var search = Context(database.ConnectionString);
+        await search.Database.OpenConnectionAsync();
+        await search.Database.ExecuteSqlRawAsync("SET enable_seqscan = off;");
+        var service = new GlobalSearchService(search);
+        var byTitle = await service.SearchAsync(new GlobalSearchQuery { Text = "hydraulic", Limit = 5, Kinds = new[] { "tickets" } });
+        Assert.Equal(new[] { "Hydraulic leak at clamp" }, byTitle.Tickets.Select(t => t.Title));
+        var byStation = await service.SearchAsync(new GlobalSearchQuery { Text = "op777", Limit = 5, Kinds = new[] { "tickets" } });
+        Assert.Equal(new[] { "Routine check 8" }, byStation.Tickets.Select(t => t.Title));
+
+        var plan = string.Join("\n", await search.Database.SqlQueryRaw<string>(
+            "EXPLAIN SELECT id FROM backend.maintenance_tickets WHERE ticket_number ILIKE '%hydraulic%' OR title ILIKE '%hydraulic%' OR assigned_to ILIKE '%hydraulic%' " +
+            "OR tags ILIKE '%hydraulic%' OR alarm_code ILIKE '%hydraulic%' OR description ILIKE '%hydraulic%' OR machine_id = ANY (ARRAY['00000000-0000-0000-0000-000000000001'::uuid])").ToListAsync());
+        Assert.True(plan.Contains("BitmapOr"), plan);
+        Assert.Contains("ix_maintenance_tickets_title_trgm", plan);
+        Assert.DoesNotContain("Seq Scan", plan);
     }
 
     [PostgresFact]

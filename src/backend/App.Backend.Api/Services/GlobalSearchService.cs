@@ -119,6 +119,13 @@ public sealed class GlobalSearchOptions
 
     /// <summary>Overrides the pg_trgm availability probe (tests).</summary>
     public bool? TrigramsAvailable { get; init; }
+
+    /// <summary>
+    /// Most stations a ticket-search token may resolve to by name. Up to this many, tickets are matched on
+    /// their station id (the ticket predicate stays on one table, so trigram and btree indexes can serve it);
+    /// beyond it the station name is matched through the join.
+    /// </summary>
+    public int TicketStationIdLimit { get; init; } = 500;
 }
 
 public interface IGlobalSearchService
@@ -262,17 +269,34 @@ public sealed class GlobalSearchService : IGlobalSearchService
 
     private async Task<List<TicketSearchHit>> SearchTicketsAsync(SearchRun run, CancellationToken ct)
     {
+        // Stations matching each token are resolved up front (a station name index serves it), so the
+        // ticket predicate is an OR over maintenance_tickets columns plus machine_id = ANY(...): every arm
+        // has an index (trigram migration TicketSearchTrigramIndexes, the machine_id foreign-key index).
+        var stationIds = new Dictionary<string, List<Guid?>>(StringComparer.Ordinal);
+        var joinStationName = false;
+        foreach (var token in run.Tokens.Distinct(StringComparer.Ordinal))
+        {
+            var ids = await _db.Machines.AsNoTracking()
+                .Where(ContainsPredicate<Machine>(m => m.Name, token))
+                .Select(m => (Guid?)m.Id)
+                .Take(_options.TicketStationIdLimit + 1)
+                .ToListAsync(ct);
+            if (ids.Count > _options.TicketStationIdLimit)
+            {
+                joinStationName = true;
+                break;
+            }
+            stationIds[token] = ids;
+        }
+
         var spec = new KindSpec<MaintenanceTicket, TicketRow>
         {
             Source = _db.MaintenanceTickets.AsNoTracking(),
-            Columns = Columns<MaintenanceTicket>(
-                t => t.TicketNumber,
-                t => t.Title,
-                t => t.Machine!.Name,
-                t => t.AssignedTo,
-                t => t.Tags,
-                t => t.AlarmCode,
-                t => t.Description),
+            Columns = joinStationName
+                ? Columns<MaintenanceTicket>(t => t.TicketNumber, t => t.Title, t => t.Machine!.Name, t => t.AssignedTo, t => t.Tags, t => t.AlarmCode, t => t.Description)
+                : Columns<MaintenanceTicket>(t => t.TicketNumber, t => t.Title, t => t.AssignedTo, t => t.Tags, t => t.AlarmCode, t => t.Description),
+            ExtraMatch = joinStationName ? null : (token, _) =>
+                stationIds.TryGetValue(token, out var ids) && ids.Count > 0 ? t => ids.Contains(t.MachineId) : null,
             TextColumns = Columns<MaintenanceTicket>(t => t.Title, t => t.AssignedTo),
             ThenBy = q => q.ThenByDescending(t => t.CreatedAt),
             Projection = t => new TicketRow
@@ -680,6 +704,14 @@ public sealed class GlobalSearchService : IGlobalSearchService
         if (extra != null) body = Expression.OrElse(body!, Rebind(extra, row));
 
         return Expression.Lambda<Func<TEntity, bool>>(body!, row);
+    }
+
+    /// <summary>Case-insensitive "column contains <paramref name="token"/>" (ILIKE on PostgreSQL), as a query predicate.</summary>
+    private Expression<Func<T, bool>> ContainsPredicate<T>(Expression<Func<T, string?>> column, string token)
+    {
+        var row = Expression.Parameter(typeof(T), "row");
+        var like = Expression.Call(_likeMethod, EfFunctions, Rebind(column, row), AsParameter(LikePattern(token)), Expression.Constant("\\"));
+        return Expression.Lambda<Func<T, bool>>(like, row);
     }
 
     /// <summary>0 when the main column starts with the first token, 1 when it contains it, 2 otherwise.</summary>
