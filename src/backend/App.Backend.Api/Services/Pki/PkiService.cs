@@ -134,6 +134,22 @@ public class PkiService
         return row;
     }
 
+    /// <summary>
+    /// Removes a CA certificate (and, for a Heimdall CA, its key) from the trust store. The active Heimdall issuing CA
+    /// cannot be removed (replace it first: a new self-signed root or a completed subordinate CA).
+    /// </summary>
+    public async Task<TrustStoreRemoval> RemoveTrustedCaAsync(Guid id, string? removedBy)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var row = await db.TrustedCaCertificates.FirstOrDefaultAsync(c => c.Id == id);
+        if (row == null) return TrustStoreRemoval.NotFound;
+        if (TrustSources.IsHeimdall(row.Source) && row.Status == "Active") return TrustStoreRemoval.ActiveHeimdallCa;
+        db.TrustedCaCertificates.Remove(row);
+        await db.SaveChangesAsync();
+        _logger.LogWarning("Removed {Source} CA {Subject} ({Thumbprint}, {Status}) from the trust store by {User}", row.Source, row.Subject, row.Thumbprint, row.Status, removedBy);
+        return TrustStoreRemoval.Removed;
+    }
+
     private static Task<bool> HasOtherActiveHeimdallCa(AppDbContext db, Guid id) =>
         db.TrustedCaCertificates.AnyAsync(c => c.Id != id && c.Status == "Active" &&
             (c.Source == TrustSources.HeimdallSelfSigned || c.Source == TrustSources.HeimdallSubordinate));
@@ -621,6 +637,15 @@ public class IssueCertificateRequest
     public string? ProfileName { get; set; }
     /// <summary>Optional PKCS#10 request; when given, the key stays with the requester.</summary>
     public string? CsrPem { get; set; }
+}
+
+/// <summary>Outcome of <see cref="PkiService.RemoveTrustedCaAsync"/>.</summary>
+public enum TrustStoreRemoval
+{
+    Removed,
+    NotFound,
+    /// <summary>The CA is the active Heimdall issuing CA, which cannot be removed.</summary>
+    ActiveHeimdallCa
 }
 
 public sealed record IssuedCertificate(ClientCertificateRecord Record, string CertificatePem, string IssuerPem, string? Pkcs12Base64, string? Pkcs12Password);

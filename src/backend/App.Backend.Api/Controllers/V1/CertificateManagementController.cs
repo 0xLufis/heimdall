@@ -245,6 +245,26 @@ public class CertificateManagementController : ControllerBase
     }
 
     /// <summary>
+    /// Removes a CA certificate from the trust store (a pending subordinate CSR included). 409 for the active Heimdall
+    /// CA: replace it first. Certificates chaining only to the removed CA stop validating; agents get the new bundle.
+    /// </summary>
+    [HttpDelete("trust-store/{id:guid}")]
+    public async Task<IActionResult> RemoveTrustedCa(Guid id)
+    {
+        switch (await _pki.RemoveTrustedCaAsync(id, CurrentUser))
+        {
+            case TrustStoreRemoval.NotFound:
+                return NotFound();
+            case TrustStoreRemoval.ActiveHeimdallCa:
+                return Conflict(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.InvalidInput,
+                    "The active Heimdall CA cannot be removed; create a new root or complete a subordinate CA first."));
+            default:
+                await TrustChangedAsync("trust-store delete");
+                return NoContent();
+        }
+    }
+
+    /// <summary>
     /// Queues the current trust bundle for agents as a signed <c>SET_MASTER_POLICY</c> carrying only
     /// <c>TrustedCaCertificatesPem</c>. Scoped like the master policy push: tenant IT administrators reach their own
     /// organization's agents; platform administrators choose <c>organizationId</c> (default: their active organization)
@@ -618,7 +638,7 @@ public class CertificateManagementController : ControllerBase
         var cert = await VisibleCertificates(db).FirstOrDefaultAsync(c => c.Id == id);
         if (cert == null) return NotFound();
 
-        CertificateRevocationService.MarkRevoked(cert, CertificateRevocationService.ParseReason(request?.Reason), DateTimeOffset.UtcNow);
+        CertificateRevocationService.MarkRevoked(cert, CertificateRevocationService.ParseReason(request?.Reason), DateTimeOffset.UtcNow, CurrentUser);
         await db.SaveChangesAsync();
 
         _logger.LogInformation("Revoked client certificate {Id} (Thumbprint: {Thumbprint})", id, cert.Thumbprint);

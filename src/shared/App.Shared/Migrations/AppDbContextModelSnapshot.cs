@@ -896,6 +896,11 @@ namespace App.Shared.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("revoked_at");
 
+                    b.Property<string>("RevokedBy")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("revoked_by");
+
                     b.Property<string>("SerialNumber")
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)")

@@ -335,11 +335,11 @@ to it). Each CA certificate has a source and a status:
 | `imported` | any other CA certificate |
 
 Statuses: `Active` and `Superseded` are trusted (only the active Heimdall CA issues), `Disabled` and
-`PendingSignature` are not. Endpoints live under `/api/v1/certificatemanagement` (policy `ItAdministration`);
+`PendingSignature` are not. `DELETE trust-store/{id}` removes a CA (and a Heimdall CA's key; a pending subordinate CSR too), never the active Heimdall CA (`409`: replace it first). Endpoints live under `/api/v1/certificatemanagement` (policy `ItAdministration`);
 `GET trust-bundle` (anonymous, public CA certificates) gives agents their `TrustedCaCertificatesPem`. **Distribution** (`TrustBundleDistributor`): every trust-store change (import, disable, enable, delete, a new self-signed root, a completed subordinate CA) queues a signed `SET_MASTER_POLICY` carrying only `{ TrustedCaCertificatesPem }` for every organization's agents (the trust store is global); the agent merges it into its configuration (other settings unchanged). An undelivered earlier bundle command is replaced, client PCs without a machine identifier are skipped, an empty trust store is never pushed, and without a signing key the change is only logged. `POST trust-bundle/push` `{ organizationId?, allOrganizations? }` (`ItAdministration`) pushes on demand, scoped like the master policy push: tenant IT administrators reach their own organization's agents, platform administrators choose an organization (default: active) or all; answers `{ dispatchedCount, skippedCount, replacedCount, organizationId, bundleSha256 }`, `503` without a signer, `409` with an empty trust store. Chosen over adding the bundle to the agent's registration answer because the command path is already signed, bound to the machine, replay-protected and reaches running agents without a re-registration.
 
 **Revocation** (`CertificateRevocationService`): `POST {id}/revoke` `{ reason? }` (RFC 5280 name, default
-`Unspecified`) records `revoked_at` and `revocation_reason` in `client_certificates`. Relying parties outside the backend
+`Unspecified`) records `revoked_at`, `revocation_reason` and `revoked_by` (the administrator; a repeated revoke changes only the reason) in `client_certificates`. Relying parties outside the backend
 read the status anonymously: `GET crl?ca=&format=pem` is the CRL of the active Heimdall CA (or of a superseded one by
 thumbprint), signed by that CA, valid 7 days, CRL number = milliseconds since the epoch; `POST ocsp`
 (`application/ocsp-request`) and `GET ocsp/{base64}` form a minimal OCSP responder (RFC 6960, lightweight RFC 5019

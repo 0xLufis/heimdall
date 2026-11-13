@@ -1304,6 +1304,10 @@ public class ClientCertificateRecord
     /// <summary>When the certificate was revoked (CRL / OCSP revocation time); null while not revoked.</summary>
     public DateTimeOffset? RevokedAt { get; set; }
 
+    /// <summary>Who revoked the certificate (the administrator's e-mail or name); null while not revoked or for older rows.</summary>
+    [MaxLength(255)]
+    public string? RevokedBy { get; set; }
+
     /// <summary>RFC 5280 CRLReason name (<see cref="System.Security.Cryptography.X509Certificates.X509RevocationReason"/>), e.g. KeyCompromise.</summary>
     [MaxLength(32)]
     public string? RevocationReason { get; set; }

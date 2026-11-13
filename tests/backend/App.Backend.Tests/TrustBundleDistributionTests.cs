@@ -102,4 +102,26 @@ public class TrustBundleDistributionTests
         Assert.Equal(2, everyone.DispatchedCount);
         Assert.Equal(1, everyone.ReplacedCount);
     }
+
+    [Fact]
+    public async Task Revoke_RecordsWhoRevoked_AndKeepsTheFirstRevocation()
+    {
+        var factory = TestSupport.NewFactory("revoked-by");
+        var cert = new ClientCertificateRecord { CommonName = "PC-R", Thumbprint = "R", OrganizationId = "org-a" };
+        await using (var db = factory.CreateDbContext())
+        {
+            db.ClientCertificates.Add(cert);
+            await db.SaveChangesAsync();
+        }
+        var controller = Controller(factory, "org-a", null).Controller;
+        Assert.IsType<OkObjectResult>(await controller.RevokeCertificate(cert.Id, new RevokeCertificateRequest { Reason = "KeyCompromise" }));
+
+        var other = Controller(factory, "org-a", null).Controller;
+        other.ControllerContext.HttpContext.User = TestSupport.Caller("org-a", "someone-else", HeimdallRoles.ItAdmin);
+        Assert.IsType<OkObjectResult>(await other.RevokeCertificate(cert.Id, new RevokeCertificateRequest { Reason = "Superseded" }));
+
+        await using var check = factory.CreateDbContext();
+        var stored = await check.ClientCertificates.SingleAsync();
+        Assert.Equal(("u-it", "Superseded"), (stored.RevokedBy, stored.RevocationReason));
+    }
 }
