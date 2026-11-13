@@ -32,6 +32,16 @@ These guidelines represent the engineering standard of truth for the Heimdall pr
 - **Type safety:** Cross-service type safety is preferred when viable (e.g., Protobuf, shared DTOs, Zod).
 - **Configurability:** High customizability and configurability is necessary, but always keep sane defaults.
 
+### 2.1 Frontend naming and layout (`src/frontend/web`)
+
+- **Components:** `app/components/<feature>/<PascalCase>.vue`, one feature folder per domain (`tickets`, `inventory`, `machines`, ...); shadcn primitives only in `app/components/ui`. Import components explicitly (`import X from '~/components/<feature>/X.vue'`); do not rely on Nuxt's path-prefixed auto-import names, which hide usages from search.
+- **Composables:** `app/composables/useX.ts` exporting `useX()`; state shared across callers is declared at module level on purpose and documented.
+- **Pure helpers:** `app/utils/<camelCase>.ts`, named after what they hold, no Vue state, unit-tested. The BFF reuses them by relative import (`../../app/utils/...`), so one rule has one implementation (roles: `utils/roles.ts`; backend ticket fields, enums and ticket numbers: `utils/backendTicketFields.ts`; Tailwind class merging: `cn` from `lib/utils.ts`; relative times: `utils/dateFormat.ts`).
+- **BFF:** routes in `server/api/<domain>/...` stay thin; request-bound logic in `server/utils/<domain>Access.ts` / `<domain>Backend.ts`, in-process state in `server/utils/<domain>Store.ts`. A store holding tenant data is partitioned by the session's organisation (`organizationPartitions.ts`, or the ticket cache's `TicketScope`), never keyed by a request value; install-wide stores say so in their header comment.
+- **Names say what is there:** rename a module when its content changes (e.g. `skillsStore.ts`, formerly `componentsAndDelegationsStore.ts`). No hard-coded domain lists that the backend or the fleet already knows (machine types come from the fleet, `useFleetMachineTypes`).
+- **Dead code:** delete it instead of keeping it "for later"; before deleting, search for the file path, the export names and the Nuxt auto-import names (`<Folder><Name>`, kebab-case).
+- **Tests:** `tests/frontend/unit/<Feature>.test.ts`; run with `bun x vitest run --maxWorkers=2`.
+
 ---
 
 ## 3. Security, Compliance & Data Governance

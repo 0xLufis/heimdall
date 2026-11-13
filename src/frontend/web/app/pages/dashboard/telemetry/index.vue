@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { relativeTimeLabel } from '~/utils/dateFormat'
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
@@ -200,15 +201,7 @@ const fmt = (value: number | null | undefined, digits = 1) =>
 const fmtInt = (value: number | null | undefined) =>
   typeof value === 'number' && Number.isFinite(value) ? Math.round(value).toLocaleString() : '—'
 
-const relativeTime = (iso: string | null) => {
-  if (!iso) return 'never'
-  const ms = clock.value - Date.parse(iso)
-  if (!Number.isFinite(ms)) return 'unknown'
-  if (ms < 60_000) return 'just now'
-  if (ms < 3_600_000) return `${Math.floor(ms / 60_000)} min ago`
-  if (ms < 86_400_000) return `${Math.floor(ms / 3_600_000)} h ago`
-  return `${Math.floor(ms / 86_400_000)} d ago`
-}
+const relativeTime = (iso: string | null | undefined) => relativeTimeLabel(iso, clock.value)
 
 const STATUS_DOT: Record<string, string> = {
   RUNNING: 'bg-emerald-500',
