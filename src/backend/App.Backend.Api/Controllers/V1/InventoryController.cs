@@ -226,8 +226,15 @@ public class InventoryController : ControllerBase
         if (condition == null) return BadRequest($"condition must be one of {string.Join(", ", InventoryConditions.All)}.");
         item.Condition = condition;
 
+        // A tenant caller's item belongs to its organisation whatever the body says; a tenant user without an
+        // organisation cannot create items (it would otherwise choose any organisation, or a global row).
         var scope = App.Backend.Api.Security.TenantScopeMiddleware.RequestScope(HttpContext);
-        if (scope != null && scope != App.Backend.Api.Security.TenantScopeMiddleware.NoOrganizationSentinel) item.OrganizationId = scope;
+        if (scope == App.Backend.Api.Security.TenantScopeMiddleware.NoOrganizationSentinel)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.AccessDenied,
+                "Your account has no organisation; inventory items cannot be created for it."));
+        }
+        if (scope != null) item.OrganizationId = scope;
         item.TemplateId = null;
         if (!string.IsNullOrEmpty(templateRef))
         {

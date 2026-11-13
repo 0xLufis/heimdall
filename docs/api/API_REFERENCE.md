@@ -193,7 +193,7 @@ Creates a new maintenance incident. Triggers real-time SignalR broadcasts.
 }
 ```
 * **Response `201 Created`**: Returns the complete `MaintenanceTicketDto`.
-* `assignedTo` must name an existing user (id, name or e-mail): an unknown name is `400`, no account is created (accounts come from user administration only). The same holds for `technicianId` / `backupTechnicianId` of `POST /api/v1/Technician/rules`.
+* `createdBy` is the caller (a body value is ignored). `assignedTo` must name an existing user (id, name or e-mail): an unknown name is `400`, no account is created (accounts come from user administration only). The same holds for `technicianId` / `backupTechnicianId` of `POST /api/v1/Technician/rules`.
 * `slaDueAt` is set by the backend (creation time plus the priority's target from the `TicketSlaPolicy` system setting, default Critical 12 h, High 24 h, Medium 72 h, Low 168 h; a client value is ignored) and recomputed when `PUT` changes the priority. Machine-raised tickets get one as well.
 
 #### Kiosk terminals (`/api/v1/terminal/*`, `/api/v1/pki/workstation-identity`)
@@ -426,7 +426,7 @@ Returns the hierarchical component tree for a designated production station on d
 ```
 
 #### `POST /api/v1/inventory`
-Creates a new physical or logical equipment component.
+Creates a new physical or logical equipment component. A tenant caller's item belongs to its organisation (a body `organizationId` is ignored); a tenant user without an organisation gets `403`.
 * **Request Body**:
 ```json
 {

@@ -140,16 +140,15 @@ public class MaintenanceTicketController : ControllerBase
             ticket.OrganizationId = scope == App.Backend.Api.Security.TenantScopeMiddleware.NoOrganizationSentinel ? null : scope;
         }
 
-        // People named on the ticket must be existing users: unknown names are refused, never created as
-        // accounts (users are created through user administration only).
-        foreach (var (field, value) in new[] { ("createdBy", ticket.CreatedBy), ("assignedTo", ticket.AssignedTo) })
+        // The reporter is the caller, never the body.
+        ticket.CreatedBy = CallerName();
+
+        // The assignee must be an existing user: an unknown name is refused, never created as an account
+        // (users are created through user administration only).
+        if (!string.IsNullOrWhiteSpace(ticket.AssignedTo) && !await UserExistsAsync(ticket.AssignedTo))
         {
-            if (string.IsNullOrWhiteSpace(value)) continue;
-            if (!await UserExistsAsync(value))
-            {
-                return BadRequest(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.InvalidInput,
-                    $"{field} '{value}' is not a known user."));
-            }
+            return BadRequest(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.InvalidInput,
+                $"assignedTo '{ticket.AssignedTo}' is not a known user."));
         }
 
         if (string.IsNullOrWhiteSpace(ticket.TelemetrySnapshot) && (ticket.MachineId != null || ticket.ClientPcId != null))
