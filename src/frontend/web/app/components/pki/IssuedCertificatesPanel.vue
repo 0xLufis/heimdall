@@ -7,7 +7,7 @@ import { Button } from '~/components/ui/button'
 import { Badge } from '~/components/ui/badge'
 import { Input } from '~/components/ui/input'
 import RbacButton from '~/components/common/RbacButton.vue'
-import { buildIssueRequest, expiryState, type IssuedCertificateRecord, type IssuedCertificateResult, type IssueKind } from '~/utils/pki'
+import { REVOCATION_REASONS, buildIssueRequest, crlDownloadPath, expiryState, revocationReasonLabel, type IssuedCertificateRecord, type IssuedCertificateResult, type IssueKind } from '~/utils/pki'
 import { downloadBase64, downloadText, safeFileName } from '~/utils/fileDownload'
 import { pkiErrorMessage } from '~/composables/usePki'
 
@@ -19,8 +19,10 @@ import { pkiErrorMessage } from '~/composables/usePki'
 const props = defineProps<{
   certificates: IssuedCertificateRecord[]
   issue: (request: Record<string, unknown>) => Promise<IssuedCertificateResult>
-  revoke: (id: string) => Promise<void>
+  revoke: (id: string, reason?: string) => Promise<void>
 }>()
+
+const revokeReason = ref<string>('Unspecified')
 
 const showIssue = ref(false)
 const kind = ref<IssueKind>('computer')
@@ -92,10 +94,10 @@ function downloadIssued() {
 }
 
 async function handleRevoke(c: IssuedCertificateRecord) {
-  if (confirmRevokeId.value !== c.id) { confirmRevokeId.value = c.id; return }
+  if (confirmRevokeId.value !== c.id) { confirmRevokeId.value = c.id; revokeReason.value = 'Unspecified'; return }
   try {
-    await props.revoke(c.id)
-    toast.success(`Revoked ${c.commonName}.`)
+    await props.revoke(c.id, revokeReason.value)
+    toast.success(`Revoked ${c.commonName} (${revocationReasonLabel(revokeReason.value)}).`)
   } catch (e) {
     toast.error(pkiErrorMessage(e, 'The certificate could not be revoked.'))
   } finally {
@@ -110,13 +112,22 @@ async function handleRevoke(c: IssuedCertificateRecord) {
       <div>
         <CardTitle class="text-base">Issued certificates</CardTitle>
         <CardDescription class="text-xs">
-          User and computer certificates signed by the Heimdall CA. Revocation is checked by Heimdall at validation time;
-          the backend publishes no CRL or OCSP endpoint yet.
+          User and computer certificates signed by the Heimdall CA. Revoked certificates are refused at validation and
+          published in the CA's CRL and by its OCSP responder (certificates issued while <code>HEIMDALL_PKI_PUBLIC_URL</code>
+          is set carry both addresses).
         </CardDescription>
       </div>
+      <div class="flex flex-wrap items-center gap-2 shrink-0">
+        <Button as="a" :href="crlDownloadPath('der')" download="heimdall-ca.crl" size="sm" variant="outline" class="text-xs" data-testid="pki-crl-download" title="Certificate revocation list of the active Heimdall CA (DER)">
+          <Download class="w-3.5 h-3.5 mr-1" /> CRL
+        </Button>
+        <Button as="a" :href="crlDownloadPath('pem')" download="heimdall-ca.crl.pem" size="sm" variant="ghost" class="text-xs" title="The same CRL, PEM encoded">
+          PEM
+        </Button>
       <RbacButton size="sm" capability="canManageActiveDirectory" class="text-xs shrink-0" data-testid="pki-issue-toggle" @click="showIssue = !showIssue">
         <Plus class="w-3.5 h-3.5 mr-1.5" /> Issue certificate
       </RbacButton>
+      </div>
     </CardHeader>
     <CardContent class="space-y-4">
       <div v-if="showIssue" class="space-y-3 rounded-xl border border-border p-4" data-testid="pki-issue-form">
@@ -177,11 +188,25 @@ async function handleRevoke(c: IssuedCertificateRecord) {
               </td>
               <td class="py-2 pr-3">{{ c.profileName || '-' }}</td>
               <td class="py-2 pr-3">{{ fmt(c.validTo) }}</td>
-              <td class="py-2 pr-3"><Badge variant="outline" :class="statusClass(c)">{{ expiryState(c.validTo) === 'expired' && c.status === 'Active' ? 'Expired' : c.status }}</Badge></td>
+              <td class="py-2 pr-3">
+                <Badge variant="outline" :class="statusClass(c)">{{ expiryState(c.validTo) === 'expired' && c.status === 'Active' ? 'Expired' : c.status }}</Badge>
+                <div v-if="c.status === 'Revoked'" class="text-[10px] text-muted-foreground mt-0.5" data-testid="pki-revocation-reason">
+                  {{ revocationReasonLabel(c.revocationReason) }}<template v-if="c.revokedAt"> · {{ fmt(c.revokedAt) }}</template>
+                </div>
+              </td>
               <td class="py-2 pr-3 text-right whitespace-nowrap">
                 <Button v-if="c.rawPem" size="sm" variant="ghost" class="text-xs h-7" title="Download PEM" @click="downloadText(c.rawPem!, `${safeFileName(c.commonName)}.crt`, 'application/x-x509-user-cert')">
                   <Download class="w-3.5 h-3.5" />
                 </Button>
+                <select
+                  v-if="confirmRevokeId === c.id"
+                  v-model="revokeReason"
+                  class="h-7 mr-1 text-xs rounded-md border border-input bg-background px-1"
+                  aria-label="Revocation reason"
+                  data-testid="pki-revoke-reason"
+                >
+                  <option v-for="r in REVOCATION_REASONS" :key="r.value" :value="r.value">{{ r.label }}</option>
+                </select>
                 <RbacButton
                   v-if="c.status !== 'Revoked'"
                   size="sm" variant="outline" capability="canManageActiveDirectory"

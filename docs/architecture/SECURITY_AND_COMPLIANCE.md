@@ -354,7 +354,7 @@ profile): answers are signed by the issuing CA itself (responder id = key hash),
 Both are cached 5 minutes per process, and a revocation in the same process clears the cache at once (other backend
 instances catch up within 5 minutes). With `HEIMDALL_PKI_PUBLIC_URL` set, newly issued certificates carry a CRL
 distribution point (`{url}/api/v1/certificatemanagement/crl?ca=<thumbprint>`) and an OCSP URL (authority information
-access); the BFF or reverse proxy must forward those anonymous paths. Verified against OpenSSL (`openssl crl`,
+access). When that URL is the web app's origin, the BFF serves exactly these anonymous paths (`GET /api/v1/certificatemanagement/crl`, `POST .../ocsp`, `GET .../ocsp/{base64}`; listed in `PUBLIC_API_ROUTES`) and forwards them to the backend without any caller credentials (`server/utils/pkiPublicProxy.ts`; the OCSP GET path must be base64, a POST at most 64 kB); the PKI page links the CRL (DER / PEM) and revokes with an RFC 5280 reason (`{ reason }`: `KeyCompromise`, `Superseded`, `CessationOfOperation` ...), shown with the revocation time on revoked rows. Verified against OpenSSL (`openssl crl`,
 `openssl verify -crl_check`, `openssl ocsp -respin`).
 
 **Issuance** (`POST issue`, OU sync, `generate`): user and computer certificates from the active Heimdall CA,

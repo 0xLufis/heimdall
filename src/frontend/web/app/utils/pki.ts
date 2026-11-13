@@ -51,6 +51,44 @@ export interface IssuedCertificateRecord {
   isRootCa: boolean
   rawPem: string | null
   createdAt: string | null
+  /** Set once revoked. */
+  revokedAt: string | null
+  /** RFC 5280 CRLReason name (`KeyCompromise`, `Superseded` ...). */
+  revocationReason: string | null
+}
+
+/**
+ * RFC 5280 revocation reasons the backend accepts (`X509RevocationReason` names, without
+ * `RemoveFromCrl`); anything else is stored as `Unspecified`.
+ */
+export const REVOCATION_REASONS = [
+  { value: 'Unspecified', label: 'Unspecified' },
+  { value: 'KeyCompromise', label: 'Key compromise' },
+  { value: 'CACompromise', label: 'CA compromise' },
+  { value: 'AffiliationChanged', label: 'Affiliation changed' },
+  { value: 'Superseded', label: 'Superseded' },
+  { value: 'CessationOfOperation', label: 'Cessation of operation' },
+  { value: 'CertificateHold', label: 'Certificate hold' },
+  { value: 'PrivilegeWithdrawn', label: 'Privilege withdrawn' },
+  { value: 'AACompromise', label: 'AA compromise' }
+] as const
+export type RevocationReason = (typeof REVOCATION_REASONS)[number]['value']
+
+/** A known revocation reason (case-insensitive) in its canonical spelling, or null. */
+export function normalizeRevocationReason(input: unknown): RevocationReason | null {
+  if (typeof input !== 'string') return null
+  const wanted = input.trim().toLowerCase()
+  return REVOCATION_REASONS.find(r => r.value.toLowerCase() === wanted)?.value ?? null
+}
+
+/** Display label of a stored reason. */
+export function revocationReasonLabel(reason: string | null | undefined): string {
+  return REVOCATION_REASONS.find(r => r.value === reason)?.label ?? (reason || 'Unspecified')
+}
+
+/** Public CRL of the active Heimdall CA, served through the web app (DER, or PEM with `pem`). */
+export function crlDownloadPath(format: 'der' | 'pem' = 'der'): string {
+  return format === 'pem' ? '/api/v1/certificatemanagement/crl?format=pem' : '/api/v1/certificatemanagement/crl'
 }
 
 /** Result of `POST certificatemanagement/issue`; the PKCS#12 key bundle is returned once only. */
@@ -109,7 +147,9 @@ export function normalizeIssuedCertificate(row: any): IssuedCertificateRecord {
     adOuPath: text(pickField(row, 'adOuPath', 'AdOuPath')),
     isRootCa: pickField(row, 'isRootCa', 'IsRootCa') === true,
     rawPem: text(pickField(row, 'rawPem', 'RawPem')),
-    createdAt: text(pickField(row, 'createdAt', 'CreatedAt'))
+    createdAt: text(pickField(row, 'createdAt', 'CreatedAt')),
+    revokedAt: text(pickField(row, 'revokedAt', 'RevokedAt')),
+    revocationReason: text(pickField(row, 'revocationReason', 'RevocationReason'))
   }
 }
 

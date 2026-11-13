@@ -81,8 +81,8 @@ export function usePki() {
     return result
   }
 
-  async function revoke(id: string) {
-    await $fetch(`/api/pki/certificates/${encodeURIComponent(id)}/revoke`, { method: 'POST' })
+  async function revoke(id: string, reason?: string) {
+    await $fetch(`/api/pki/certificates/${encodeURIComponent(id)}/revoke`, { method: 'POST', body: reason ? { reason } : {} })
     await loadCertificates()
   }
 

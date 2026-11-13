@@ -32,10 +32,10 @@ describe('API session guard (deny by default)', () => {
   })
 
   it('treats only the listed routes as public', () => {
-    for (const p of ['/api/auth/get-session', '/api/auth/sso/status', '/api/health', '/api/ready/', '/api/terminal/ticket', '/api/terminal/machine/1', '/API/Terminal/x', '/api/v1/automation/security-groups/mappings', '/api/dev/seed-admin', '/api/ad-mock/ous']) {
+    for (const p of ['/api/auth/get-session', '/api/auth/sso/status', '/api/health', '/api/ready/', '/api/terminal/ticket', '/api/terminal/machine/1', '/API/Terminal/x', '/api/v1/automation/security-groups/mappings', '/api/dev/seed-admin', '/api/ad-mock/ous', '/api/v1/certificatemanagement/crl', '/api/v1/certificatemanagement/ocsp', '/api/v1/certificatemanagement/ocsp/MEow']) {
       expect(isPublicApiPath(p), p).toBe(true)
     }
-    for (const p of ['/api/tickets', '/api/healthz', '/api/health/x', '/api/terminalx', '/api/authx', '/api/v1/templates', '/api/analytics/audit-logs', '/api//terminal/x']) {
+    for (const p of ['/api/tickets', '/api/healthz', '/api/health/x', '/api/terminalx', '/api/authx', '/api/v1/templates', '/api/analytics/audit-logs', '/api//terminal/x', '/api/v1/certificatemanagement/crl/x', '/api/v1/certificatemanagement', '/api/v1/certificatemanagement/trust-store', '/api/v1/certificatemanagement/crlx']) {
       expect(isPublicApiPath(p), p).toBe(false)
     }
   })
