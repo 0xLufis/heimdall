@@ -107,12 +107,13 @@ public class IndustrialOtComponentContributor : IComponentContributor
 {
     public InventoryComponent? CreateComponent(SystemInfoData data)
     {
-        if (data.IndustrialOt == null || string.IsNullOrEmpty(data.IndustrialOt.AdsAmsNetId)) return null;
+        if (data.IndustrialOt == null ||
+            (string.IsNullOrEmpty(data.IndustrialOt.AdsAmsNetId) && data.IndustrialOt.PlcDrivers.Count == 0)) return null;
 
         return new InventoryComponent
         {
             Name = "IndustrialOT",
-            Technology = "Beckhoff TwinCAT ADS / OPC UA",
+            Technology = "Beckhoff TwinCAT ADS / OPC UA / Modbus TCP",
             Type = "ot_runtime",
             DataJson = JsonSerializer.Serialize(data.IndustrialOt)
         };

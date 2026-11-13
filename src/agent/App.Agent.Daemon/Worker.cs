@@ -13,8 +13,10 @@ using App.Agent.Daemon.Infrastructure.Opc;
 using App.Agent.Daemon.Reporting.Triggers;
 
 /// <summary>
-/// Background worker driving trigger-based endpoint telemetry reporting,
-/// Beckhoff TwinCAT ADS simulation, minimal OPC UA polling, and command processing.
+/// Background worker driving trigger-based endpoint telemetry reporting, the dev-only Beckhoff
+/// TwinCAT ADS simulation, and command processing. Real PLC values are published by
+/// <see cref="App.Agent.Daemon.Infrastructure.Plc.PlcDriverHost"/>; the worker only reports the
+/// drivers' health in the system report.
 /// </summary>
 public class Worker : BackgroundService
 {
@@ -24,11 +26,11 @@ public class Worker : BackgroundService
     private readonly ICommandHandler _commandHandler;
     private readonly IAdsSimulationServer _adsServer;
     private readonly IMinimalOpcServer _opcServer;
-    private readonly IMinimalOpcClient _opcClient;
     private readonly ITelemetryTriggerEngine _triggerEngine;
     private readonly App.Contracts.Configuration.AgentFeatureFlags _featureFlags;
     private readonly IAdsMemoryReporter? _adsMemoryReporter;
     private readonly IMqttAgentClient? _mqttClient;
+    private readonly App.Agent.Daemon.Infrastructure.Plc.IPlcDriverHost? _plcDrivers;
 
     private DateTimeOffset _lastReportedTime = DateTimeOffset.MinValue;
     private ushort _lastAdsState = AdsSimulationServer.ADSSTATE_RUN;
@@ -39,7 +41,6 @@ public class Worker : BackgroundService
 
     public IAdsSimulationServer AdsServer => _adsServer;
     public IMinimalOpcServer OpcServer => _opcServer;
-    public IMinimalOpcClient OpcClient => _opcClient;
     public ITelemetryTriggerEngine TriggerEngine => _triggerEngine;
     public App.Contracts.Configuration.AgentFeatureFlags FeatureFlags => _featureFlags;
     public IAdsMemoryReporter? AdsMemoryReporter => _adsMemoryReporter;
@@ -52,13 +53,14 @@ public class Worker : BackgroundService
         ICommandHandler commandHandler,
         IAdsSimulationServer? adsServer = null,
         IMinimalOpcServer? opcServer = null,
-        IMinimalOpcClient? opcClient = null,
         ITelemetryTriggerEngine? triggerEngine = null,
         App.Contracts.Configuration.AgentFeatureFlags? featureFlags = null,
         IAdsMemoryReporter? adsMemoryReporter = null,
         IMqttAgentClient? mqttClient = null,
-        App.Agent.Daemon.Lifecycle.IAgentLifecycle? lifecycle = null)
+        App.Agent.Daemon.Lifecycle.IAgentLifecycle? lifecycle = null,
+        App.Agent.Daemon.Infrastructure.Plc.IPlcDriverHost? plcDrivers = null)
     {
+        _plcDrivers = plcDrivers;
         _lifecycle = lifecycle;
         _logger = logger;
         _systemInfoService = systemInfoService;
@@ -67,7 +69,6 @@ public class Worker : BackgroundService
 
         _adsServer = adsServer ?? new AdsSimulationServer();
         _opcServer = opcServer ?? new MinimalOpcServer();
-        _opcClient = opcClient ?? new MinimalOpcClient();
         _triggerEngine = triggerEngine ?? new TelemetryTriggerEngine();
         _featureFlags = featureFlags ?? App.Contracts.Configuration.AgentFeatureFlags.FromEnvironment();
         _adsMemoryReporter = adsMemoryReporter;
@@ -113,16 +114,6 @@ public class Worker : BackgroundService
             _logger.LogInformation("Production mode active: Industrial OT mock simulation servers (TwinCAT ADS, Minimal OPC UA) are disabled (EnableDevFeatures = false).");
         }
 
-        try
-        {
-            _opcClient.Start(pollIntervalMs: 2000);
-            _logger.LogInformation("Industrial OT OPC Client initialized (Endpoint: {OpcEndpoint})", _opcClient.EndpointUrl);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Error starting OPC Client");
-        }
-
         if (_mqttClient != null)
         {
             try
@@ -152,7 +143,10 @@ public class Worker : BackgroundService
                 App.Agent.Daemon.Lifecycle.AgentActivity.Set("collecting system info");
                 var systemInfo = _systemInfoService.GetSystemInfo();
 
-                // Populate Industrial OT telemetry
+                // Populate Industrial OT telemetry (ADS: dev simulation; OPC UA and drivers: real connections)
+                var driverHealth = _plcDrivers?.GetHealth() ?? Array.Empty<App.Agent.Daemon.Infrastructure.Plc.PlcDriverHealth>();
+                var opcDrivers = _plcDrivers?.Drivers.Where(d => d.Config.Kind == App.Agent.Daemon.Configuration.PlcDriverKinds.OpcUa).ToList()
+                    ?? new List<App.Agent.Daemon.Infrastructure.Plc.IPlcDriver>();
                 systemInfo.IndustrialOt = new IndustrialOtData
                 {
                     AdsAmsNetId = _featureFlags.EnableDevFeatures ? $"{_adsServer.AmsNetId}:{_adsServer.AmsPort}" : string.Empty,
@@ -161,9 +155,12 @@ public class Worker : BackgroundService
                                _adsServer.CurrentAdsState == AdsSimulationServer.ADSSTATE_STOP ? "STOP" :
                                $"State_{_adsServer.CurrentAdsState}") : "DISABLED",
                     AdsSymbols = _featureFlags.EnableDevFeatures ? new Dictionary<string, object>(_adsServer.SimulatedVariables) : new Dictionary<string, object>(),
-                    OpcEndpoint = _opcClient.EndpointUrl,
-                    OpcConnected = _opcClient.IsConnected,
-                    OpcNodes = new Dictionary<string, object>(_opcClient.MonitoredNodes)
+                    OpcEndpoint = opcDrivers.FirstOrDefault()?.Config.Endpoint ?? string.Empty,
+                    OpcConnected = opcDrivers.Count > 0 && opcDrivers.All(d => d.GetHealth().Connected),
+                    OpcNodes = opcDrivers
+                        .SelectMany(d => d.Values.Values.Where(v => v.IsGood && v.Value != null).Select(v => (Key: $"{d.Config.Name}.{v.Field}", v.Value)))
+                        .ToDictionary(v => v.Key, v => v.Value!),
+                    PlcDrivers = driverHealth.ToList()
                 };
 
                 // Build trigger context
@@ -173,7 +170,6 @@ public class Worker : BackgroundService
                     CurrentAdsState = _adsServer.CurrentAdsState,
                     PreviousAdsState = _lastAdsState,
                     PlcVariables = _adsServer.SimulatedVariables,
-                    OpcNodes = _opcClient.MonitoredNodes,
                     LastReportedTime = _lastReportedTime,
                     ForceReport = _forceReportRequested,
                     ForceReason = _forceReportReason
@@ -249,14 +245,12 @@ public class Worker : BackgroundService
             _adsServer.Stop();
             _opcServer.Stop();
         }
-        _opcClient.Stop();
     }
 
     public override void Dispose()
     {
         try { _adsServer?.Dispose(); } catch { }
         try { _opcServer?.Dispose(); } catch { }
-        try { _opcClient?.Dispose(); } catch { }
         try { _wakeUpSignal?.Dispose(); } catch { }
         base.Dispose();
     }

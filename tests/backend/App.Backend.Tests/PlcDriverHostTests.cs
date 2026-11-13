@@ -1,0 +1,228 @@
+using App.Agent.Daemon;
+using App.Agent.Daemon.Configuration;
+using App.Agent.Daemon.Infrastructure.Identity;
+using App.Agent.Daemon.Infrastructure.Plc;
+using App.Backend.Api.Services;
+using App.Shared.Protos.Telemetry;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace App.Backend.Tests;
+
+/// <summary>
+/// The shared PLC driver machinery: connection loop with back-off, value scaling, the plc_memory
+/// block a driver's values become (and that the backend's station extractor understands), and the
+/// host that runs the configured drivers and publishes them.
+/// </summary>
+public sealed class PlcDriverHostTests : IDisposable
+{
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "heimdall-plchost-" + Guid.NewGuid().ToString("N"));
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_root, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+    }
+
+    private static PlcDriverConfig Config(string name = "line1", params string[] fields) => new()
+    {
+        Name = name,
+        Kind = PlcDriverKinds.OpcUa,
+        Endpoint = "opc.tcp://plc:4840",
+        PublishIntervalMs = 100,
+        Points = (fields.Length == 0 ? new[] { "SpindleRpm", "TemperatureC" } : fields)
+            .Select(f => new PlcPointConfig { Field = f, Address = $"ns=2;s={f}" }).ToList()
+    };
+
+    [Fact]
+    public void Backoff_DoublesFromOneSecond_AndIsCappedAtSixtySeconds()
+    {
+        Assert.InRange(PlcDriverBase.DefaultBackoff(0).TotalSeconds, 0.8, 1.2);
+        Assert.InRange(PlcDriverBase.DefaultBackoff(3).TotalSeconds, 6.4, 9.6);
+        Assert.InRange(PlcDriverBase.DefaultBackoff(30).TotalSeconds, 48, 60);
+    }
+
+    [Fact]
+    public async Task Driver_ReconnectsWithGrowingBackoff_AndResetsItAfterASessionDeliveredValues()
+    {
+        var attempts = new List<int>();
+        var delivered = new TaskCompletionSource();
+        var driver = new ScriptedPlcDriver(Config(), async (d, session, ct) =>
+        {
+            if (session <= 3) throw new IOException($"refused {session}");
+            d.Connected();
+            d.Store("SpindleRpm", 1200.0);
+            if (session == 4) throw new IOException("lost after delivering");
+            delivered.TrySetResult();
+            await Task.Delay(Timeout.Infinite, ct);
+        }, backoff: attempt => { lock (attempts) attempts.Add(attempt); return TimeSpan.FromMilliseconds(5); });
+
+        using var cts = new CancellationTokenSource();
+        var run = driver.RunAsync(cts.Token);
+        await delivered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        var health = driver.GetHealth();
+        Assert.True(health.Connected);
+        Assert.Equal(4, health.ErrorCount);
+        Assert.Equal(4, health.ReconnectCount);
+        Assert.Equal("lost after delivering", health.LastError);
+        // Three failures in a row back off further each time; the session that delivered resets it.
+        lock (attempts) Assert.Equal(new[] { 0, 1, 2, 0 }, attempts);
+
+        cts.Cancel();
+        await run.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(nameof(PlcConnectionState.Stopped), driver.GetHealth().State);
+        Assert.False(driver.Values["SpindleRpm"].IsGood); // a stopped connection does not keep "good" values
+    }
+
+    [Fact]
+    public void Scaling_AppliesToNumbersOnly()
+    {
+        var point = new PlcPointConfig { Field = "t", Scale = 0.1, Offset = -40 };
+        Assert.Equal(10.0, (double)PlcValueScaling.Apply(point, (short)500)!, 6);
+        Assert.Equal("text", PlcValueScaling.Apply(point, "text"));
+        Assert.Equal(true, PlcValueScaling.Apply(point, true));
+        Assert.Equal((ushort)7, PlcValueScaling.Apply(new PlcPointConfig { Field = "n" }, (ushort)7));
+    }
+
+    [Fact]
+    public void Block_CarriesGoodValuesInConfigurationOrder_AndTheBackendExtractsStationFields()
+    {
+        var config = Config("line1", "SpindleRpm", "TemperatureC", "MachineState", "PartsProduced");
+        config.StationId = "CNC-07";
+        var now = DateTimeOffset.UtcNow;
+        var values = new Dictionary<string, PlcPointSample>
+        {
+            ["PartsProduced"] = new("PartsProduced", 1234u, true, now),
+            ["TemperatureC"] = new("TemperatureC", 61.5, true, now.AddSeconds(-1)),
+            ["SpindleRpm"] = new("SpindleRpm", 1480.0, true, now),
+            ["MachineState"] = new("MachineState", "Running", false, now)
+        };
+
+        var block = PlcMemoryBlockBuilder.Build(config, values)!;
+
+        Assert.Equal(new[] { "SpindleRpm", "TemperatureC", "PartsProduced" }, block.StructuredValue.StructValue.Fields.Keys);
+        Assert.Equal(QualityCode.QualityUncertain, block.Quality); // one point is bad
+        Assert.Equal("CNC-07", block.Metadata["StationId"]);
+        Assert.Equal("line1", block.Metadata["Driver"]);
+        Assert.Equal("OpcUa.line1", block.SymbolName);
+        Assert.Equal(0, block.RawMemory.Length);
+
+        var snapshot = StationTelemetryExtractor.Extract(block, out var metrics);
+        Assert.NotNull(snapshot);
+        Assert.Equal(1480.0, snapshot!.SpindleRpm);
+        Assert.Equal(61.5, snapshot.TemperatureC);
+        Assert.Equal(1234, snapshot.TotalPartsProduced);
+        Assert.Contains(metrics, m => m.Metric == "spindle_rpm");
+    }
+
+    [Fact]
+    public void Block_IsNotBuilt_WithoutAGoodValue()
+    {
+        var values = new Dictionary<string, PlcPointSample> { ["SpindleRpm"] = new("SpindleRpm", 1.0, false, DateTimeOffset.UtcNow) };
+        Assert.Null(PlcMemoryBlockBuilder.Build(Config(), values));
+    }
+
+    [Fact]
+    public void AdsAddress_IsSplitIntoNetIdAndPort()
+    {
+        Assert.Equal(("5.80.201.44.1.1", 852u), PlcMemoryBlockBuilder.SplitAmsAddress("5.80.201.44.1.1:852"));
+        Assert.Equal(("5.80.201.44.1.1", 851u), PlcMemoryBlockBuilder.SplitAmsAddress("5.80.201.44.1.1"));
+    }
+
+    private sealed class StubIdentity : IMachineIdentity
+    {
+        public string MachineIdentifier => "ipc-test-1";
+        public string Source => "test";
+        public string ResolveMacAddress(IEnumerable<NetworkAdapterInfo>? adapters = null) => string.Empty;
+    }
+
+    private sealed class ScriptedFactory : IPlcDriverFactory
+    {
+        public List<ScriptedPlcDriver> Created { get; } = new();
+
+        public IPlcDriver? Create(PlcDriverConfig config, AgentConfig agentConfig)
+        {
+            var driver = new ScriptedPlcDriver(config, async (d, _, ct) =>
+            {
+                d.Connected();
+                foreach (var p in d.Config.Points) d.Store(p.Field, 42.0);
+                await Task.Delay(Timeout.Infinite, ct);
+            });
+            lock (Created) Created.Add(driver);
+            return driver;
+        }
+    }
+
+    private (PlcDriverHost Host, ConfigurationService Config, ScriptedFactory Factory, RecordingMqttClient Mqtt) CreateHost(params PlcDriverConfig[] drivers)
+    {
+        var config = new AgentConfig { PlcDrivers = drivers.ToList() };
+        var service = new ConfigurationService(NullLogger<ConfigurationService>.Instance, config,
+            App.Agent.Daemon.Infrastructure.Persistence.AgentPaths.ForRoot(_root));
+        var factory = new ScriptedFactory();
+        var mqtt = new RecordingMqttClient();
+        return (new PlcDriverHost(service, factory, mqtt, new StubIdentity(), NullLogger<PlcDriverHost>.Instance), service, factory, mqtt);
+    }
+
+    [Fact]
+    public async Task Host_RunsEnabledDrivers_AndPublishesTheirValuesOnPlcMemory()
+    {
+        var disabled = Config("spare");
+        disabled.Enabled = false;
+        var (host, _, factory, mqtt) = CreateHost(Config("line1"), disabled);
+
+        await host.ApplyConfigurationAsync(CancellationToken.None);
+        Assert.Equal(new[] { "line1" }, host.Drivers.Select(d => d.Config.Name));
+        await PlcTestWait.UntilAsync(() => host.Drivers[0].GetHealth().PointsGood == 2, TimeSpan.FromSeconds(5), "driver values");
+
+        await host.PublishDueAsync(CancellationToken.None);
+        var (topic, message, qos) = Assert.Single(mqtt.Published);
+        Assert.Equal("heimdall/devices/ipc-test-1/plc_memory", topic);
+        Assert.Equal(0, qos);
+        var block = Assert.IsType<AdsPlcMemoryBlock>(message);
+        Assert.Equal(42.0, block.StructuredValue.StructValue.Fields["SpindleRpm"].DoubleValue);
+        Assert.Equal(1, host.GetHealth()[0].PublishCount);
+
+        // Not due again yet: nothing new is published.
+        await host.PublishDueAsync(CancellationToken.None);
+        Assert.Single(mqtt.Published);
+
+        await host.StopDriversAsync();
+        Assert.Single(factory.Created);
+        Assert.Equal(PlcConnectionState.Stopped, factory.Created[0].State);
+    }
+
+    [Fact]
+    public async Task Host_DoesNotPublish_WhileMqttIsDisconnected()
+    {
+        var (host, _, _, mqtt) = CreateHost(Config("line1"));
+        mqtt.IsConnected = false;
+        await host.ApplyConfigurationAsync(CancellationToken.None);
+        await PlcTestWait.UntilAsync(() => host.Drivers[0].GetHealth().PointsGood == 2, TimeSpan.FromSeconds(5), "driver values");
+
+        await host.PublishDueAsync(CancellationToken.None);
+
+        Assert.Empty(mqtt.Published);
+        Assert.Equal(0, host.GetHealth()[0].PublishCount);
+        await host.StopDriversAsync();
+    }
+
+    [Fact]
+    public async Task Host_RestartsDrivers_WhenTheirConfigurationChanges_AndStopsRemovedOnes()
+    {
+        var (host, service, factory, _) = CreateHost(Config("line1"));
+        await host.ApplyConfigurationAsync(CancellationToken.None);
+        await host.ApplyConfigurationAsync(CancellationToken.None); // unchanged: no restart
+        Assert.Single(factory.Created);
+
+        Assert.True(service.TryUpdate(c => c.PlcDrivers = new List<PlcDriverConfig> { Config("line1", "SpindleRpm"), Config("line2") }, out var problems), string.Join("; ", problems));
+        await host.ApplyConfigurationAsync(CancellationToken.None);
+
+        Assert.Equal(3, factory.Created.Count);
+        Assert.Equal(new[] { "line1", "line2" }, host.Drivers.Select(d => d.Config.Name));
+        await PlcTestWait.UntilAsync(() => factory.Created[0].State == PlcConnectionState.Stopped, TimeSpan.FromSeconds(5), "the old driver to stop");
+
+        Assert.True(service.TryUpdate(c => c.PlcDrivers = new List<PlcDriverConfig>(), out _));
+        await host.ApplyConfigurationAsync(CancellationToken.None);
+        Assert.Empty(host.Drivers);
+        Assert.All(factory.Created, d => Assert.Equal(PlcConnectionState.Stopped, d.State));
+    }
+}

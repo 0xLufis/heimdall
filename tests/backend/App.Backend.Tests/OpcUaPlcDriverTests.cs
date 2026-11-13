@@ -1,0 +1,295 @@
+using System.Diagnostics;
+using System.Security.Cryptography.X509Certificates;
+using App.Agent.Daemon.Configuration;
+using App.Agent.Daemon.Infrastructure.Opc;
+using App.Agent.Daemon.Infrastructure.Plc;
+using App.Shared.Protos.Telemetry;
+using Microsoft.Extensions.Logging.Abstractions;
+using Opc.Ua;
+
+namespace App.Backend.Tests;
+
+/// <summary>
+/// OPC UA driver: endpoint selection, node id parsing, deadband filters and value conversion
+/// (hermetic), and sessions against a real OPC UA server (opc-plc, gated by HEIMDALL_TEST_OPCUA).
+/// </summary>
+public sealed class OpcUaPlcDriverTests : IDisposable
+{
+    private const string PlcNamespace = "http://microsoft.com/Opc/OpcPlc/";
+    private readonly string _stateDir = Path.Combine(Path.GetTempPath(), "heimdall-opcua-" + Guid.NewGuid().ToString("N"));
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_stateDir, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+    }
+
+    private static EndpointDescription Endpoint(string url, string policy, MessageSecurityMode mode, byte level = 0) =>
+        new() { EndpointUrl = url, SecurityPolicyUri = policy, SecurityMode = mode, SecurityLevel = level };
+
+    [Fact]
+    public void SelectEndpoint_PicksConfiguredPolicyAndMode_AndRewritesAnnouncedHost()
+    {
+        var endpoints = new[]
+        {
+            Endpoint("opc.tcp://plc-container:50000", SecurityPolicies.None, MessageSecurityMode.None),
+            Endpoint("opc.tcp://plc-container:50000", SecurityPolicies.Basic256Sha256, MessageSecurityMode.Sign, 5),
+            Endpoint("opc.tcp://plc-container:50000", SecurityPolicies.Basic256Sha256, MessageSecurityMode.SignAndEncrypt, 10),
+            Endpoint("https://plc-container:50001", SecurityPolicies.Basic256Sha256, MessageSecurityMode.SignAndEncrypt, 20)
+        };
+
+        var selected = OpcUaPlcDriver.SelectEndpoint(endpoints, new Uri("opc.tcp://10.0.0.5:4840"), "Basic256Sha256", "SignAndEncrypt");
+
+        Assert.Equal(MessageSecurityMode.SignAndEncrypt, selected.SecurityMode);
+        Assert.Equal(SecurityPolicies.Basic256Sha256, selected.SecurityPolicyUri);
+        Assert.Equal("opc.tcp://10.0.0.5:4840/", selected.EndpointUrl);
+    }
+
+    [Fact]
+    public void SelectEndpoint_RefusesToDowngrade_WhenTheServerLacksTheConfiguredSecurity()
+    {
+        var endpoints = new[] { Endpoint("opc.tcp://plc:4840", SecurityPolicies.None, MessageSecurityMode.None) };
+
+        var ex = Assert.Throws<InvalidOperationException>(() =>
+            OpcUaPlcDriver.SelectEndpoint(endpoints, new Uri("opc.tcp://plc:4840"), "Basic256Sha256", "SignAndEncrypt"));
+        Assert.Contains("None/None", ex.Message);
+    }
+
+    [Theory]
+    [InlineData("None", "http://opcfoundation.org/UA/SecurityPolicy#None")]
+    [InlineData("basic256sha256", "http://opcfoundation.org/UA/SecurityPolicy#Basic256Sha256")]
+    [InlineData("Aes256_Sha256_RsaPss", "http://opcfoundation.org/UA/SecurityPolicy#Aes256_Sha256_RsaPss")]
+    public void SecurityPolicyUri_MapsConfigurationNames(string name, string uri) =>
+        Assert.Equal(uri, OpcUaPlcDriver.SecurityPolicyUri(name));
+
+    [Fact]
+    public void ParseNodeId_AcceptsNumericStringAndNamespaceUriForms()
+    {
+        var table = new NamespaceTable();
+        table.Append(PlcNamespace);
+
+        Assert.Equal(new NodeId(2258u), OpcUaPlcDriver.ParseNodeId("i=2258", table));
+        Assert.Equal(new NodeId("Line1.Speed", 2), OpcUaPlcDriver.ParseNodeId(" ns=2;s=Line1.Speed ", table));
+        Assert.Equal(new NodeId("StepUp", 1), OpcUaPlcDriver.ParseNodeId($"nsu={PlcNamespace};s=StepUp", table));
+        Assert.Throws<ArgumentException>(() => OpcUaPlcDriver.ParseNodeId("nsu=urn:unknown;s=X", table));
+    }
+
+    [Fact]
+    public void CreateFilter_MapsDeadbands()
+    {
+        Assert.Null(OpcUaPlcDriver.CreateFilter(new PlcPointConfig { Field = "a", Address = "i=1" }));
+        Assert.Null(OpcUaPlcDriver.CreateFilter(new PlcPointConfig { Field = "a", Address = "i=1", DeadbandType = "Absolute" }));
+
+        var absolute = OpcUaPlcDriver.CreateFilter(new PlcPointConfig { Field = "a", Address = "i=1", DeadbandType = "Absolute", DeadbandValue = 0.5 })!;
+        Assert.Equal((uint)DeadbandType.Absolute, absolute.DeadbandType);
+        Assert.Equal(0.5, absolute.DeadbandValue);
+        Assert.Equal(DataChangeTrigger.StatusValue, absolute.Trigger);
+
+        var percent = OpcUaPlcDriver.CreateFilter(new PlcPointConfig { Field = "a", Address = "i=1", DeadbandType = "percent", DeadbandValue = 2 })!;
+        Assert.Equal((uint)DeadbandType.Percent, percent.DeadbandType);
+    }
+
+    [Fact]
+    public void ValueConverter_FlattensOpcUaTypes()
+    {
+        Assert.Equal(42, OpcUaValueConverter.ToPlain(new Variant(42)));
+        Assert.Equal("Running", OpcUaValueConverter.ToPlain(new LocalizedText("en", "Running")));
+        Assert.Equal("ns=2;s=X", OpcUaValueConverter.ToPlain(new NodeId("X", 2)));
+        var list = Assert.IsType<List<object?>>(OpcUaValueConverter.ToPlain(new[] { 1.5, 2.5 }));
+        Assert.Equal(new object?[] { 1.5, 2.5 }, list);
+        var time = Assert.IsType<DateTimeOffset>(OpcUaValueConverter.ToPlain(new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc)));
+        Assert.Equal(TimeSpan.Zero, time.Offset);
+    }
+
+    [Fact]
+    public async Task ClientApplication_RewritesTheDriverTrustListFromConfiguration()
+    {
+        using var rsa = System.Security.Cryptography.RSA.Create(2048);
+        var request = new CertificateRequest("CN=Test PLC", rsa, System.Security.Cryptography.HashAlgorithmName.SHA256, System.Security.Cryptography.RSASignaturePadding.Pkcs1);
+        using var cert = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(30));
+        var application = new OpcUaClientApplication(_stateDir, NullLoggerFactory.Instance);
+
+        application.WriteTrustList("line-1", null, cert.ExportCertificatePem());
+        var trusted = Path.Combine(application.TrustedStorePath("line-1"), "certs");
+        Assert.Equal(new[] { $"{cert.Thumbprint}.der" }, Directory.GetFiles(trusted).Select(Path.GetFileName));
+
+        application.WriteTrustList("line-1", null, null);
+        Assert.Empty(Directory.GetFiles(trusted));
+
+        // The application certificate is created once, in the agent's state directory.
+        var configuration = await application.CreateConfigurationAsync(OpcConfig("opc.tcp://localhost:1", "None", "None"), null, CancellationToken.None);
+        Assert.NotEmpty(Directory.GetFiles(Path.Combine(application.OwnStorePath, "certs")));
+        Assert.False(configuration.SecurityConfiguration.AutoAcceptUntrustedCertificates);
+    }
+
+    [Fact]
+    public async Task Driver_CountsErrorsAndBacksOff_WhenTheServerIsUnreachable()
+    {
+        var driver = new OpcUaPlcDriver(OpcConfig("opc.tcp://127.0.0.1:1", "None", "None"),
+            new OpcUaClientApplication(_stateDir, NullLoggerFactory.Instance), null, NullLogger.Instance);
+        using var cts = new CancellationTokenSource();
+        var run = driver.RunAsync(cts.Token);
+
+        await PlcTestWait.UntilAsync(() => driver.GetHealth().ErrorCount > 0, TimeSpan.FromSeconds(30), "a connection error");
+        var health = driver.GetHealth();
+        Assert.False(health.Connected);
+        Assert.NotNull(health.LastError);
+        Assert.Empty(driver.Values);
+
+        cts.Cancel();
+        await run.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(nameof(PlcConnectionState.Stopped), driver.GetHealth().State);
+    }
+
+    // --- Real server (opc-plc) ------------------------------------------------------------------
+
+    private static string ServerUrl => Environment.GetEnvironmentVariable(OpcUaFactAttribute.EnvironmentVariable)!;
+
+    private static PlcDriverConfig OpcConfig(string endpoint, string policy, string mode, string? trustedPem = null) => new()
+    {
+        Name = "opcplc",
+        Kind = PlcDriverKinds.OpcUa,
+        Endpoint = endpoint,
+        PublishIntervalMs = 500,
+        StationId = "ST-01",
+        OpcUa = new OpcUaDriverOptions
+        {
+            SecurityPolicy = policy,
+            SecurityMode = mode,
+            AllowUnsecured = policy == "None",
+            TrustedServerCertificatesPem = trustedPem,
+            KeepAliveIntervalMs = 1000
+        },
+        Points =
+        {
+            new PlcPointConfig { Field = "PartsProduced", Address = $"nsu={PlcNamespace};s=StepUp", SamplingIntervalMs = 250 },
+            new PlcPointConfig { Field = "MachineRunning", Address = $"nsu={PlcNamespace};s=AlternatingBoolean", SamplingIntervalMs = 250 },
+            new PlcPointConfig { Field = "TemperatureC", Address = $"nsu={PlcNamespace};s=RandomSignedInt32", Scale = 0.001, Offset = 20 }
+        }
+    };
+
+    private async Task<(OpcUaPlcDriver Driver, CancellationTokenSource Cts, Task Run)> StartAsync(PlcDriverConfig config)
+    {
+        var driver = new OpcUaPlcDriver(config, new OpcUaClientApplication(_stateDir, NullLoggerFactory.Instance), null, NullLogger.Instance);
+        var cts = new CancellationTokenSource();
+        var run = Task.Run(() => driver.RunAsync(cts.Token));
+        await Task.Yield();
+        return (driver, cts, run);
+    }
+
+    private static async Task StopAsync(OpcUaPlcDriver driver, CancellationTokenSource cts, Task run)
+    {
+        cts.Cancel();
+        await run.WaitAsync(TimeSpan.FromSeconds(15));
+        await driver.DisposeAsync();
+        cts.Dispose();
+    }
+
+    [OpcUaFact]
+    public async Task RealServer_Unsecured_ReadsAndSubscribes_AndBuildsAStationBlock()
+    {
+        var (driver, cts, run) = await StartAsync(OpcConfig(ServerUrl, "None", "None"));
+        try
+        {
+            await PlcTestWait.UntilAsync(() => driver.Values.Count == 3 && driver.Values.Values.All(v => v.IsGood), TimeSpan.FromSeconds(30), "three good values");
+            var first = Convert.ToDouble(driver.Values["PartsProduced"].Value);
+            await PlcTestWait.UntilAsync(() => Convert.ToDouble(driver.Values["PartsProduced"].Value) != first, TimeSpan.FromSeconds(15), "a data change notification");
+
+            var health = driver.GetHealth();
+            Assert.True(health.Connected);
+            Assert.Equal(3, health.PointsGood);
+            Assert.True(health.ReadCount >= 4);
+            Assert.IsType<bool>(driver.Values["MachineRunning"].Value);
+            Assert.IsType<double>(driver.Values["TemperatureC"].Value); // scaled
+
+            var block = PlcMemoryBlockBuilder.Build(driver.Config, driver.Values)!;
+            Assert.Equal(QualityCode.QualityGood, block.Quality);
+            Assert.Equal("OpcUa.opcplc", block.SymbolName);
+            Assert.Equal("ST-01", block.Metadata["StationId"]);
+            Assert.Equal(TelemetryValue.ValueOneofCase.StructValue, block.StructuredValue.ValueCase);
+            Assert.True(block.StructuredValue.StructValue.Fields.ContainsKey("PartsProduced"));
+        }
+        finally
+        {
+            await StopAsync(driver, cts, run);
+        }
+    }
+
+    [OpcUaFact]
+    public async Task RealServer_UnknownNode_IsReportedWhileTheOtherNodesKeepFlowing()
+    {
+        var config = OpcConfig(ServerUrl, "None", "None");
+        config.Points.Add(new PlcPointConfig { Field = "Missing", Address = "ns=3;s=DoesNotExist" });
+        var (driver, cts, run) = await StartAsync(config);
+        try
+        {
+            await PlcTestWait.UntilAsync(() => driver.Values.TryGetValue("PartsProduced", out var v) && v.IsGood, TimeSpan.FromSeconds(30), "a good value");
+            await PlcTestWait.UntilAsync(() => driver.GetHealth().LastError?.Contains("DoesNotExist") == true, TimeSpan.FromSeconds(10), "the node error");
+            Assert.False(driver.Values.TryGetValue("Missing", out var missing) && missing.IsGood);
+            Assert.Equal(QualityCode.QualityUncertain, PlcMemoryBlockBuilder.Build(driver.Config, driver.Values)!.Quality);
+        }
+        finally
+        {
+            await StopAsync(driver, cts, run);
+        }
+    }
+
+    [OpcUaFact]
+    public async Task RealServer_SignAndEncrypt_RefusesAnUntrustedServer_AndConnectsOnceItIsTrusted()
+    {
+        // Untrusted: the session is refused and the server certificate lands in the rejected store.
+        var (driver, cts, run) = await StartAsync(OpcConfig(ServerUrl, "Basic256Sha256", "SignAndEncrypt"));
+        var application = new OpcUaClientApplication(_stateDir, NullLoggerFactory.Instance);
+        try
+        {
+            await PlcTestWait.UntilAsync(() => driver.GetHealth().ErrorCount > 0, TimeSpan.FromSeconds(30), "the refused session");
+            Assert.False(driver.GetHealth().Connected);
+            Assert.Empty(driver.Values);
+        }
+        finally
+        {
+            await StopAsync(driver, cts, run);
+        }
+
+        var rejected = Directory.GetFiles(Path.Combine(application.RejectedStorePath, "certs"), "*.der");
+        Assert.NotEmpty(rejected);
+        using var serverCertificate = X509CertificateLoader.LoadCertificate(File.ReadAllBytes(rejected[0]));
+
+        // Trusted through TrustedServerCertificatesPem: signed and encrypted session with values.
+        var (trustedDriver, trustedCts, trustedRun) = await StartAsync(OpcConfig(ServerUrl, "Basic256Sha256", "SignAndEncrypt", serverCertificate.ExportCertificatePem()));
+        try
+        {
+            await PlcTestWait.UntilAsync(() => trustedDriver.Values.Count == 3 && trustedDriver.Values.Values.All(v => v.IsGood), TimeSpan.FromSeconds(30), "values over SignAndEncrypt");
+            Assert.True(trustedDriver.GetHealth().Connected);
+        }
+        finally
+        {
+            await StopAsync(trustedDriver, trustedCts, trustedRun);
+        }
+    }
+
+    [OpcUaFact]
+    public async Task RealServer_Restart_ReconnectsAndResumesValues()
+    {
+        var container = Environment.GetEnvironmentVariable(OpcUaFactAttribute.ContainerVariable);
+        if (string.IsNullOrWhiteSpace(container)) return; // needs a container this test may restart
+
+        var (driver, cts, run) = await StartAsync(OpcConfig(ServerUrl, "None", "None"));
+        try
+        {
+            await PlcTestWait.UntilAsync(() => driver.GetHealth().PointsGood == 3, TimeSpan.FromSeconds(30), "initial values");
+
+            using (var restart = Process.Start(new ProcessStartInfo("docker", $"restart {container}") { RedirectStandardOutput = true, RedirectStandardError = true })!)
+            {
+                await restart.WaitForExitAsync();
+                Assert.Equal(0, restart.ExitCode);
+            }
+
+            await PlcTestWait.UntilAsync(() => driver.GetHealth().ReconnectCount > 0, TimeSpan.FromSeconds(60), "the lost session");
+            await PlcTestWait.UntilAsync(() => driver.GetHealth().Connected && driver.GetHealth().PointsGood == 3, TimeSpan.FromSeconds(90), "values after the restart");
+        }
+        finally
+        {
+            await StopAsync(driver, cts, run);
+        }
+    }
+}

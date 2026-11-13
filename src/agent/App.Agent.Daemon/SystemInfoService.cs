@@ -60,6 +60,8 @@ public class IndustrialOtData
     public string OpcEndpoint { get; set; } = string.Empty;
     public bool OpcConnected { get; set; }
     public Dictionary<string, object> OpcNodes { get; set; } = new();
+    /// <summary>Health of the configured PLC drivers (connection state, last read, error counts).</summary>
+    public List<App.Agent.Daemon.Infrastructure.Plc.PlcDriverHealth> PlcDrivers { get; set; } = new();
     public string LastTriggerReason { get; set; } = string.Empty;
     public string TriggerPriority { get; set; } = string.Empty;
 }

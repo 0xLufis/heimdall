@@ -291,12 +291,15 @@ During network partitions or central server maintenance, the agent keeps every s
   For vanilla TwinCAT projects not using TcOpen, Heimdall provides a drop-in Function Block (`FB_HeimdallTelemetryBridge.TcPOU`) implementing lock-free double buffering (`stTelemetryBuffer[0..1]`). While the PLC cyclic task writes to buffer index $i$, external ADS clients read from index $1 - i$. A sequence counter validates that no torn reads occurred during copy.
 
 ### 7.3 OPC UA Client Driver
-Design, not implemented. What exists is `MinimalOpcClient` (section 10): it performs the binary HEL/ACK handshake and then fills its monitored nodes with simulated values, whether or not a server answered. The planned driver:
-* **Protocol Implementation**: Utilizes the OPC Foundation standard stack (`OPCFoundation.NetStandard.Opc.Ua`).
-* **Security Policies Supported**: `Basic256Sha256`, `Aes128_Sha256_RsaOaep`, and `None` (test environments).
-* **Session Resilience**: Keepalive heartbeat loop monitors server reachability and triggers automated reconnection sequences with session state recovery upon PLC reboots.
-* **Address Space Traversal**: Uses continuation points to paginate large address spaces without exceeding server PDU limits.
-* **Subscription Management**: Configures server-side analog deadbands to minimize network events at the source.
+`OpcUaPlcDriver` (`Infrastructure/Opc/`), on the OPC Foundation .NET Standard stack (`OPCFoundation.NetStandard.Opc.Ua.Client` 1.5.378.182, MIT). One driver per `PlcDrivers` entry with `Kind: "OpcUa"`; it runs in every environment and never produces simulated values (section 7.6 for the shared driver host).
+* **Endpoint selection**: `GetEndpoints` on the configured `opc.tcp://` URL, then the endpoint with exactly the configured `SecurityPolicy` (`None`, `Basic256Sha256`, `Aes128_Sha256_RsaOaep`, `Aes256_Sha256_RsaPss`) and `SecurityMode` (`None`, `Sign`, `SignAndEncrypt`); there is no downgrade when the server lacks it (the error lists what it offers). The announced host name is replaced by the configured one (servers in containers or behind NAT announce names the agent cannot resolve). Defaults: `Basic256Sha256` / `SignAndEncrypt`. `None` in the Production environment needs `AllowUnsecured: true` on the driver (section 7.6, validation).
+* **Certificates** (`OpcUaClientApplication`, under `<state dir>/opcua/pki`): `own/` holds the agent's application instance certificate (RSA 2048, SHA-256, self-signed, created on first connect; application URI `urn:<host>:Heimdall:EdgeAgent`). The server must trust it for `Sign` / `SignAndEncrypt`: copy `own/certs/*.der` into the server's trusted store. `trusted/<driver>/` and `issuers/<driver>/` are rewritten from the configuration at every connect: the agent's `TrustedCaCertificatesPem` plus the driver's `OpcUa.TrustedServerCertificatesPem` (server certificates or their CAs). Untrusted server certificates are never accepted automatically; a refused one is copied to `rejected/` and logged with its thumbprint, so an operator can review it and add it to `TrustedServerCertificatesPem`.
+* **Session**: anonymous, or `UserName` / `Password` (the password is redacted by the local API). Session timeout, keep-alive interval and operation timeout are configurable (60 s / 5 s / 15 s).
+* **Reads and subscriptions**: every configured node (`Points[].Address`: `ns=2;s=...`, `i=2258`, or `nsu=<namespace URI>;s=...`, resolved against the server's namespace table) is read once at connect, then one subscription (publishing interval `OpcUa.PublishingIntervalMs`, default the driver's `PublishIntervalMs`) monitors each node with its `SamplingIntervalMs`, queue size 1 and an optional data change filter (`DeadbandType` `Absolute` or `Percent` with `DeadbandValue`). A node the server rejects (unknown node id, bad status) is counted as an error in the driver health and has no value; the other nodes keep flowing and the published block is `QUALITY_UNCERTAIN`.
+* **Reconnect**: a keep-alive with a bad status ends the session; the driver host marks the values bad and reconnects with back-off (1 s doubling to 60 s, +/- 20 % jitter, reset after a session delivered values), creating a new session and subscription. Subscriptions are not transferred.
+* **Values**: OPC UA built-in types become plain values (numbers and booleans as such, `LocalizedText` as text, `DateTime` as timestamp, arrays as lists of at most 256 elements, structures as their string form); `Scale` / `Offset` apply to numbers.
+* **Not implemented**: address space browsing with continuation points (node ids are configured explicitly; find them with a client such as UaExpert), events and alarms, method calls, writes, reverse connect, GDS certificate management, and the 2.0 line of the stack (1.5.378 is the maintained 1.x line; moving to 2.0 is an API migration).
+* **Verified** against the OPC PLC simulation server (`mcr.microsoft.com/iotedge/opc-plc:2.15.13`) by the gated tests in `OpcUaPlcDriverTests` (`HEIMDALL_TEST_OPCUA`): unsecured read and subscription, an unknown node next to good ones, `Basic256Sha256` / `SignAndEncrypt` refused for an untrusted server and accepted once its certificate is configured, and reconnect after a server restart.
 
 ### 7.4 Modbus TCP Driver
 Design, not implemented: there is no Modbus TCP client. `ModbusEndiannessConverter` provides the register decoders and the contiguous-block optimizer described below (unit-tested).
@@ -442,17 +445,9 @@ The agent daemon includes a high-performance in-memory Beckhoff TwinCAT ADS simu
 
 ---
 
-## 10. Minimal OPC UA Client (Port 4840)
+## 10. OPC UA Simulation Listener (Port 4840, dev features)
 
-To connect with third-party controllers without external heavy SDK dependencies, the agent provides `MinimalOpcClient.cs`:
-* **OPC UA Binary Protocol**: Implements standard binary socket communication (`HEL`/`ACK` handshake with message sizing and buffer negotiation).
-* **Virtual Simulation Fallback**: When an external OPC UA server is offline, the client automatically engages simulated telemetry generation, ensuring uninterrupted local diagnostics.
-* **Monitored Node Registry**:
-  * `ns=2;s=Line01.DriveSpeed`: Main motor speed (RPM)
-  * `ns=2;s=Line01.MotorCurrent`: Load current (Amperes)
-  * `ns=2;s=Line01.QualityOk`: Automated yield qualification (Boolean)
-  * `ns=2;s=Line01.PartCount`: Batch cycle accumulation
-* **Telemetry Pipeline Integration**: Polled OPC metrics are attached to `IndustrialOtData` and published over MQTT to the central ingestion service.
+`MinimalOpcServer` listens on port 4840 with dev features and answers only the binary `HEL` with an `ACK`; it is a port placeholder, not an OPC UA server, and no agent component reads values from it. The former `MinimalOpcClient`, which performed `HEL`/`ACK` and then filled four `ns=2;s=Line01.*` nodes with simulated values whether or not a server answered, was removed in November 2026: OPC UA values now come only from configured `OpcUaPlcDriver` connections (section 7.3). For a local OPC UA server use the OPC PLC simulation container (section 7.3, *Verified*).
 
 ---
 
