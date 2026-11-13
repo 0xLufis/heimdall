@@ -1,5 +1,5 @@
 import { relations } from "drizzle-orm";
-import { pgTable, text, timestamp, boolean, index, pgSchema } from "drizzle-orm/pg-core";
+import { text, timestamp, boolean, index, uniqueIndex, bigint, pgSchema } from "drizzle-orm/pg-core";
 
 /**
  * Defines the 'auth' schema used by Better-Auth for user and session management.
@@ -218,3 +218,54 @@ export const authEvents = hbSchema.table(
   ]
 );
 
+
+/**
+ * A user's TOTP (authenticator-app) enrollment. One row per user; written only through
+ * `server/utils/userMfaStore.ts`.
+ *
+ * Secrets are AES-256-GCM ciphertext (`server/utils/fieldEncryption.ts`, key from
+ * HEIMDALL_ENCRYPTION_KEY) bound to the user id, never clear text. A setup in progress keeps its
+ * secret and backup-code digests in the `pending_*` columns until the user proves the authenticator
+ * works, so starting a new setup never disturbs an active enrollment.
+ */
+export const mfaEnrollment = hbSchema.table("mfa_enrollment", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  enabled: boolean("enabled").default(false).notNull(),
+  secretEncrypted: text("secret_encrypted"),
+  enrolledAt: timestamp("enrolled_at", { withTimezone: true }),
+  lastVerifiedAt: timestamp("last_verified_at", { withTimezone: true }),
+  // RFC 6238 time step of the last accepted code: a code is accepted once (no replay).
+  lastUsedTimeStep: bigint("last_used_time_step", { mode: "number" }),
+  pendingSecretEncrypted: text("pending_secret_encrypted"),
+  // JSON array of keyed digests of the backup codes shown with the pending setup.
+  pendingBackupCodeDigests: text("pending_backup_code_digests"),
+  pendingCreatedAt: timestamp("pending_created_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .defaultNow()
+    .$onUpdate(() => /* @__PURE__ */ new Date())
+    .notNull(),
+});
+
+/**
+ * One-time MFA backup (recovery) codes. Only a keyed digest (HMAC-SHA-256, key derived from
+ * HEIMDALL_ENCRYPTION_KEY) is stored, so the codes are shown once - at setup or regeneration.
+ */
+export const mfaBackupCode = hbSchema.table(
+  "mfa_backup_code",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    codeDigest: text("code_digest").notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("mfa_backup_code_user_id_idx").on(table.userId),
+    uniqueIndex("mfa_backup_code_user_digest_idx").on(table.userId, table.codeDigest),
+  ]
+);

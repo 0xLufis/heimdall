@@ -1,6 +1,6 @@
 import { defineEventHandler, readBody, createError } from 'h3'
 import { verifyMfaChallenge } from '../../../utils/userMfaStore'
-import { requireMfaCaller } from '../../../utils/mfaCaller'
+import { requireMfaCaller, rethrowMfaError } from '../../../utils/mfaCaller'
 
 export default defineEventHandler(async (event) => {
   const body = await readBody(event).catch(() => ({}))
@@ -10,8 +10,8 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: 'Authentication code is required.' })
   }
   try {
-    return verifyMfaChallenge(user.id, code)
-  } catch (err: any) {
-    throw createError({ statusCode: 400, message: err.message || 'Challenge failed.' })
+    return await verifyMfaChallenge(user.id, code)
+  } catch (err) {
+    rethrowMfaError(err)
   }
 })

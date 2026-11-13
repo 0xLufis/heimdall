@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest'
 
 // The MFA routes must act on the session user only; a body/query userId cannot redirect them.
 const state = vi.hoisted(() => ({ betterAuthUser: null as any, body: {} as any, query: {} as any }))
@@ -6,7 +6,6 @@ const state = vi.hoisted(() => ({ betterAuthUser: null as any, body: {} as any, 
 vi.mock('~~/server/utils/auth', () => ({
   auth: { api: { getSession: vi.fn(async () => (state.betterAuthUser ? { user: state.betterAuthUser } : null)) } }
 }))
-vi.mock('~~/server/utils/db', () => ({ useDb: () => { throw new Error('no database in this test') } }))
 import challengeHandler from '~~/server/api/user/mfa/challenge.post'
 import verifyHandler from '~~/server/api/user/mfa/verify.post'
 import setupHandler from '~~/server/api/user/mfa/setup.post'
@@ -14,6 +13,9 @@ import stateHandler from '~~/server/api/user/mfa/index.get'
 import disableHandler from '~~/server/api/user/mfa/disable.post'
 import backupCodesHandler from '~~/server/api/user/mfa/backup-codes.post'
 import { generateTotpCode, disableUserMfa, getUserMfaState } from '~~/server/utils/userMfaStore'
+import { useDb } from '~~/server/utils/db'
+import * as hbSchema from '~~/server/database/drizzle/schema'
+import { openTestDatabase, TEST_DATABASE_STARTUP_TIMEOUT_MS } from '~~/vitest.database'
 
 const ORIGINAL_ENV = { ...process.env }
 
@@ -36,7 +38,16 @@ function signedInAs(id: string) {
   return event(true)
 }
 
-beforeEach(() => {
+// Enrollments are rows of auth.mfa_enrollment (in-memory test database), keyed to existing users.
+beforeAll(async () => {
+  await openTestDatabase()
+  await useDb().insert(hbSchema.user).values([
+    { id: 'mfa-alice', name: 'Alice', email: 'mfa-alice@factory.test' },
+    { id: 'mfa-bob', name: 'Bob', email: 'mfa-bob@factory.test' }
+  ])
+}, TEST_DATABASE_STARTUP_TIMEOUT_MS)
+
+beforeEach(async () => {
   state.betterAuthUser = null
   state.body = {}
   state.query = {}
@@ -44,8 +55,8 @@ beforeEach(() => {
   delete process.env.VITEST
   delete process.env.HEIMDALL_ENABLE_DEV
   process.env.NODE_ENV = 'development'
-  disableUserMfa('mfa-alice')
-  disableUserMfa('mfa-bob')
+  await disableUserMfa('mfa-alice')
+  await disableUserMfa('mfa-bob')
 })
 
 afterEach(() => {
@@ -77,12 +88,13 @@ describe('/api/user/mfa/*: session user only', () => {
       await expect((handler as any)(signedInAs('mfa-alice'))).rejects.toMatchObject({ statusCode: 403 })
     }
     // Bob's enrollment is untouched
-    expect(getUserMfaState('mfa-bob').enabled).toBe(true)
+    expect((await getUserMfaState('mfa-bob')).enabled).toBe(true)
   })
 
   it('accepts a matching userId and acts on the session user', async () => {
     const secret = await enroll('mfa-alice')
-    state.body = { userId: 'mfa-alice', code: generateTotpCode(secret) }
+    // The enrolment consumed the current time step; the next step's code is still within the drift.
+    state.body = { userId: 'mfa-alice', code: generateTotpCode(secret, 1) }
     const res: any = await challengeHandler(signedInAs('mfa-alice'))
     expect(res.success).toBe(true)
     state.query = {}
@@ -110,5 +122,23 @@ describe('/api/user/mfa/*: session user only', () => {
     const setup: any = await setupHandler(signedInAs('mfa-alice'))
     expect(setup.otpauthUrl).toContain(encodeURIComponent('mfa-alice@factory.test'))
     expect(setup.otpauthUrl).not.toContain('evil')
+  })
+
+  it('refuses a TOTP code a second time (replay)', async () => {
+    const secret = await enroll('mfa-alice')
+    state.body = { code: generateTotpCode(secret, 1) }
+    expect(((await challengeHandler(signedInAs('mfa-alice'))) as any).success).toBe(true)
+    await expect(challengeHandler(signedInAs('mfa-alice'))).rejects.toMatchObject({ statusCode: 400 })
+  })
+
+  it('shows backup codes only when they are issued', async () => {
+    await enroll('mfa-alice')
+    state.body = {}
+    const listed: any = await backupCodesHandler(signedInAs('mfa-alice'))
+    expect(listed.backupCodes).toEqual([])
+    expect(listed.backupCodesRemaining).toBe(10)
+    state.body = { action: 'regenerate' }
+    const regenerated: any = await backupCodesHandler(signedInAs('mfa-alice'))
+    expect(regenerated.backupCodes).toHaveLength(10)
   })
 })

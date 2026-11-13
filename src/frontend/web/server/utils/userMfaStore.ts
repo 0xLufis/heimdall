@@ -1,16 +1,44 @@
 import crypto from 'node:crypto'
 import QRCode from 'qrcode'
+import { and, count, eq, isNull, lt, or } from 'drizzle-orm'
+import { useDb } from './db'
+import { mfaBackupCode, mfaEnrollment } from '../database/drizzle/schema'
+import { decryptField, encryptField, keyedDigest } from './fieldEncryption'
+import { generateBase32Secret, matchTotpTimeStep, TOTP_DIGITS, TOTP_STEP_SECONDS } from './totp'
+import { createDrizzleEventsProvider } from './studioEventsProvider'
 
-const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
+export { generateBase32Secret, generateTotpCode, verifyTotpCode } from './totp'
 
-export interface UserMfaRecord {
-  userId: string
-  enabled: boolean
-  secret: string
-  enrolledAt: string | null
-  lastVerifiedAt: string | null
-  backupCodes: string[]
-  usedBackupCodes: string[]
+/**
+ * TOTP enrollments of Heimdall accounts, persisted in `auth.mfa_enrollment` / `auth.mfa_backup_code`
+ * (they used to live in Nitro memory and vanished on every restart).
+ *
+ * - Secrets are stored AES-256-GCM encrypted, bound to the user id (`fieldEncryption.ts`).
+ * - Backup codes are stored as keyed digests and shown exactly once: at setup and on regeneration.
+ *   Each works once; consuming one is a single conditional UPDATE, so two parallel requests cannot
+ *   both use it.
+ * - A TOTP code is accepted once: the matched time step is recorded and that step and earlier ones
+ *   are refused afterwards.
+ * - A setup in progress lives in the `pending_*` columns for {@link PENDING_SETUP_TTL_MS}; an active
+ *   enrollment keeps working until the new authenticator is verified.
+ *
+ * Callers pass the signed-in user's id only (`requireMfaCaller`); nothing here trusts client input
+ * for whose enrollment it touches.
+ */
+
+/** Backup codes issued per setup / regeneration. */
+export const BACKUP_CODE_COUNT = 10
+/** How long a started setup can be completed. */
+export const PENDING_SETUP_TTL_MS = 15 * 60 * 1000
+/** 40 random bits per backup code (8 base32 characters). */
+const BACKUP_CODE_RANDOM_BYTES = 5
+
+/** A refusal the user can act on (wrong code, nothing to verify): routes answer 400 with the message. */
+export class MfaError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'MfaError'
+  }
 }
 
 export interface PendingMfaSetup {
@@ -18,231 +46,251 @@ export interface PendingMfaSetup {
   secret: string
   otpauthUrl: string
   qrCode: string
+  /** Shown once; only their digests are stored. */
   backupCodes: string[]
   createdAt: number
 }
 
-const userMfaStore = new Map<string, UserMfaRecord>()
-const pendingSetupStore = new Map<string, PendingMfaSetup>()
-
-export function generateBase32Secret(length = 20): string {
-  const bytes = crypto.randomBytes(length)
-  let bits = 0
-  let value = 0
-  let output = ''
-  for (let i = 0; i < bytes.length; i++) {
-    value = (value << 8) | bytes[i]
-    bits += 8
-    while (bits >= 5) {
-      output += BASE32_ALPHABET[(value >>> (bits - 5)) & 31]
-      bits -= 5
-    }
-  }
-  if (bits > 0) {
-    output += BASE32_ALPHABET[(value << (5 - bits)) & 31]
-  }
-  return output
+export interface UserMfaState {
+  userId: string
+  enabled: boolean
+  enrolledAt: string | null
+  lastVerifiedAt: string | null
+  backupCodesRemaining: number
+  hasPendingSetup: boolean
 }
 
-function base32ToBuffer(base32: string): Buffer {
-  const clean = base32.toUpperCase().replace(/=+$/, '').replace(/\s+/g, '')
-  let bits = 0
-  let value = 0
-  const bytes: number[] = []
-  for (let i = 0; i < clean.length; i++) {
-    const idx = BASE32_ALPHABET.indexOf(clean[i])
-    if (idx === -1) continue
-    value = (value << 5) | idx
-    bits += 5
-    if (bits >= 8) {
-      bytes.push((value >>> (bits - 8)) & 255)
-      bits -= 8
-    }
-  }
-  return Buffer.from(bytes)
+/** `XXXX-XXXX` from 40 random bits (base32, so no 0/1/8/9 lookalikes to mistype). */
+export function generateBackupCodes(n = BACKUP_CODE_COUNT): string[] {
+  return Array.from({ length: n }, () => {
+    const raw = generateBase32Secret(BACKUP_CODE_RANDOM_BYTES)
+    return `${raw.slice(0, 4)}-${raw.slice(4)}`
+  })
 }
 
-export function generateTotp(secret: string, timeStepWindow = 0, stepSeconds = 30): string {
-  const key = base32ToBuffer(secret)
-  const epoch = Math.floor(Date.now() / 1000)
-  const timeStep = Math.floor(epoch / stepSeconds) + timeStepWindow
-  const buffer = Buffer.alloc(8)
-  buffer.writeBigInt64BE(BigInt(timeStep), 0)
-
-  const hmac = crypto.createHmac('sha1', key).update(buffer).digest()
-  const offset = hmac[hmac.length - 1] & 0xf
-  const binary =
-    ((hmac[offset] & 0x7f) << 24) |
-    ((hmac[offset + 1] & 0xff) << 16) |
-    ((hmac[offset + 2] & 0xff) << 8) |
-    (hmac[offset + 3] & 0xff)
-
-  const otp = binary % 1000000
-  return otp.toString().padStart(6, '0')
+/** Upper-case, separators and spaces removed: what the user typed and what was issued compare equal. */
+function normalizeBackupCode(code: string): string {
+  return code.toUpperCase().replace(/[^A-Z0-9]/g, '')
 }
 
-export const generateTotpCode = generateTotp
-
-export function verifyTotpCode(secret: string, token: string): boolean {
-  if (!secret || !token) return false
-  const cleaned = token.trim().replace(/\s+/g, '')
-  for (const window of [-1, 0, 1]) {
-    if (generateTotp(secret, window) === cleaned) {
-      return true
-    }
-  }
-  return false
+function backupCodeDigest(userId: string, code: string): string {
+  // The user id is part of the digest input, so equal codes of two users never share a digest.
+  return keyedDigest(`${userId}:${normalizeBackupCode(code)}`, 'mfa-backup-code')
 }
 
-export function generateBackupCodes(count = 10): string[] {
-  const codes: string[] = []
-  for (let i = 0; i < count; i++) {
-    const raw = crypto.randomBytes(4).toString('hex').toUpperCase()
-    codes.push(`${raw.slice(0, 4)}-${raw.slice(4)}`)
-  }
-  return codes
+function encryptSecret(userId: string, secret: string): string {
+  return encryptField(secret, 'mfa-secret', `mfa_enrollment:${userId}`)
 }
 
-export function getUserMfaState(userId: string) {
-  const rec = userMfaStore.get(userId)
-  if (!rec || !rec.enabled) {
-    return {
+function decryptSecret(userId: string, encrypted: string): string {
+  return decryptField(encrypted, 'mfa-secret', `mfa_enrollment:${userId}`)
+}
+
+function toIso(value: Date | string | null | undefined): string | null {
+  if (!value) return null
+  return (value instanceof Date ? value : new Date(value)).toISOString()
+}
+
+async function audit(type: string, userId: string, message: string, severity: 'info' | 'success' | 'warning' = 'info'): Promise<void> {
+  try {
+    await createDrizzleEventsProvider().ingest({
+      id: crypto.randomUUID(),
+      type,
+      timestamp: new Date(),
+      status: 'success',
       userId,
-      enabled: false,
-      enrolledAt: null,
-      lastVerifiedAt: null,
-      backupCodesRemaining: 0,
-      hasPendingSetup: pendingSetupStore.has(userId)
-    }
+      source: 'app',
+      display: { message, severity }
+    })
+  } catch (err) {
+    console.error('[userMfaStore] audit event failed:', (err as Error)?.message || err)
+  }
+}
+
+async function loadEnrollment(userId: string) {
+  const rows = await useDb().select().from(mfaEnrollment).where(eq(mfaEnrollment.userId, userId)).limit(1)
+  return rows[0]
+}
+
+async function countUnusedBackupCodes(userId: string): Promise<number> {
+  const rows = await useDb()
+    .select({ n: count() })
+    .from(mfaBackupCode)
+    .where(and(eq(mfaBackupCode.userId, userId), isNull(mfaBackupCode.usedAt)))
+  return Number(rows[0]?.n ?? 0)
+}
+
+function isPendingValid(pendingCreatedAt: Date | string | null | undefined): boolean {
+  if (!pendingCreatedAt) return false
+  return Date.now() - new Date(pendingCreatedAt).getTime() < PENDING_SETUP_TTL_MS
+}
+
+export async function getUserMfaState(userId: string): Promise<UserMfaState> {
+  const rec = await loadEnrollment(userId)
+  const hasPendingSetup = Boolean(rec?.pendingSecretEncrypted) && isPendingValid(rec?.pendingCreatedAt)
+  if (!rec || !rec.enabled) {
+    return { userId, enabled: false, enrolledAt: null, lastVerifiedAt: null, backupCodesRemaining: 0, hasPendingSetup }
   }
   return {
     userId,
     enabled: true,
-    enrolledAt: rec.enrolledAt,
-    lastVerifiedAt: rec.lastVerifiedAt,
-    backupCodesRemaining: rec.backupCodes.length,
-    hasPendingSetup: false
+    enrolledAt: toIso(rec.enrolledAt),
+    lastVerifiedAt: toIso(rec.lastVerifiedAt),
+    backupCodesRemaining: await countUnusedBackupCodes(userId),
+    hasPendingSetup
   }
 }
 
+/** Starts (or restarts) a setup: new secret and backup codes, stored as pending until verified. */
 export async function initiateMfaSetup(userId: string, email: string): Promise<PendingMfaSetup> {
-  const secret = generateBase32Secret(20)
-  const safeEmail = email || 'user@heimdall.dev'
-  const otpauthUrl = `otpauth://totp/Heimdall:${encodeURIComponent(safeEmail)}?secret=${secret}&issuer=Heimdall&algorithm=SHA1&digits=6&period=30`
+  const secret = generateBase32Secret()
+  const label = encodeURIComponent(email || userId)
+  const otpauthUrl = `otpauth://totp/Heimdall:${label}?secret=${secret}&issuer=Heimdall&algorithm=SHA1&digits=${TOTP_DIGITS}&period=${TOTP_STEP_SECONDS}`
   const qrCode = await QRCode.toDataURL(otpauthUrl, {
     margin: 2,
     width: 256,
-    color: {
-      dark: '#1e232a',
-      light: '#ffffff'
-    }
+    color: { dark: '#1e232a', light: '#ffffff' }
   })
-  const backupCodes = generateBackupCodes(10)
-  const pending: PendingMfaSetup = {
-    userId,
-    secret,
-    otpauthUrl,
-    qrCode,
-    backupCodes,
-    createdAt: Date.now()
+  const backupCodes = generateBackupCodes()
+  const now = new Date()
+  const pending = {
+    pendingSecretEncrypted: encryptSecret(userId, secret),
+    pendingBackupCodeDigests: JSON.stringify(backupCodes.map(code => backupCodeDigest(userId, code))),
+    pendingCreatedAt: now
   }
-  pendingSetupStore.set(userId, pending)
-  return pending
+
+  await useDb()
+    .insert(mfaEnrollment)
+    .values({ userId, enabled: false, ...pending })
+    .onConflictDoUpdate({ target: mfaEnrollment.userId, set: { ...pending, updatedAt: now } })
+
+  return { userId, secret, otpauthUrl, qrCode, backupCodes, createdAt: now.getTime() }
 }
 
-export function verifyAndEnableMfa(userId: string, code: string) {
-  const pending = pendingSetupStore.get(userId)
-  if (!pending) {
-    throw new Error('No pending MFA setup found. Please restart the setup process.')
+/** Completes a setup with a code from the new authenticator: the pending secret becomes active. */
+export async function verifyAndEnableMfa(userId: string, code: string) {
+  const rec = await loadEnrollment(userId)
+  const pendingSecret = rec?.pendingSecretEncrypted
+  if (!rec || !pendingSecret || !isPendingValid(rec.pendingCreatedAt)) {
+    throw new MfaError('No pending MFA setup found. Please restart the setup process.')
   }
 
-  const cleanedCode = code.trim().replace(/\s+/g, '')
   // Only a valid RFC 6238 code for the pending secret; there is no bypass code in any environment.
-  if (!verifyTotpCode(pending.secret, cleanedCode)) {
-    throw new Error('Invalid verification code. Please check your authenticator app and try again.')
+  const step = matchTotpTimeStep(decryptSecret(userId, pendingSecret), code)
+  if (step === null) {
+    throw new MfaError('Invalid verification code. Please check your authenticator app and try again.')
   }
 
-  const record: UserMfaRecord = {
-    userId,
-    enabled: true,
-    secret: pending.secret,
-    enrolledAt: new Date().toISOString(),
-    lastVerifiedAt: new Date().toISOString(),
-    backupCodes: [...pending.backupCodes],
-    usedBackupCodes: []
-  }
-  userMfaStore.set(userId, record)
-  pendingSetupStore.delete(userId)
+  const digests: string[] = JSON.parse(rec.pendingBackupCodeDigests || '[]')
+  const now = new Date()
+  await useDb().transaction(async (tx) => {
+    const updated = await tx.update(mfaEnrollment)
+      .set({
+        enabled: true,
+        secretEncrypted: pendingSecret,
+        enrolledAt: now,
+        lastVerifiedAt: now,
+        lastUsedTimeStep: step,
+        pendingSecretEncrypted: null,
+        pendingBackupCodeDigests: null,
+        pendingCreatedAt: null,
+        updatedAt: now
+      })
+      // Same pending secret as read above: a setup restarted meanwhile is not activated by this code.
+      .where(and(eq(mfaEnrollment.userId, userId), eq(mfaEnrollment.pendingSecretEncrypted, pendingSecret)))
+      .returning({ userId: mfaEnrollment.userId })
+    if (updated.length === 0) {
+      throw new MfaError('The MFA setup changed meanwhile. Please restart the setup process.')
+    }
+    await tx.delete(mfaBackupCode).where(eq(mfaBackupCode.userId, userId))
+    if (digests.length > 0) {
+      await tx.insert(mfaBackupCode).values(digests.map(codeDigest => ({ id: crypto.randomUUID(), userId, codeDigest })))
+    }
+  })
+  await audit('mfa.enabled', userId, 'Authenticator app MFA enabled', 'success')
 
   return {
     success: true,
     enabled: true,
-    enrolledAt: record.enrolledAt,
-    lastVerifiedAt: record.lastVerifiedAt,
-    backupCodesRemaining: record.backupCodes.length
+    enrolledAt: now.toISOString(),
+    lastVerifiedAt: now.toISOString(),
+    backupCodesRemaining: digests.length
   }
 }
 
-export function verifyMfaChallenge(userId: string, code: string) {
-  const rec = userMfaStore.get(userId)
-  const cleanedCode = code.trim().replace(/\s+/g, '')
-
+/** Re-verifies an enrolled user with a TOTP code or an unused backup code. */
+export async function verifyMfaChallenge(userId: string, code: string) {
+  const rec = await loadEnrollment(userId)
   // Nothing to verify against: an unenrolled user can never pass a challenge.
-  if (!rec || !rec.enabled) {
-    throw new Error('MFA is not enabled for this user.')
+  if (!rec || !rec.enabled || !rec.secretEncrypted) {
+    throw new MfaError('MFA is not enabled for this user.')
+  }
+  const db = useDb()
+  const now = new Date()
+
+  // 1. TOTP (no bypass code in any environment), each time step once.
+  const step = matchTotpTimeStep(decryptSecret(userId, rec.secretEncrypted), code)
+  if (step !== null) {
+    const accepted = await db.update(mfaEnrollment)
+      .set({ lastUsedTimeStep: step, lastVerifiedAt: now, updatedAt: now })
+      .where(and(
+        eq(mfaEnrollment.userId, userId),
+        or(isNull(mfaEnrollment.lastUsedTimeStep), lt(mfaEnrollment.lastUsedTimeStep, step))
+      ))
+      .returning({ userId: mfaEnrollment.userId })
+    if (accepted.length === 0) {
+      throw new MfaError('This authentication code was already used. Wait for the next code.')
+    }
+    return { success: true, lastVerifiedAt: now.toISOString(), usedBackupCode: false }
   }
 
-  // 1. Check TOTP (no bypass code in any environment)
-  if (verifyTotpCode(rec.secret, cleanedCode)) {
-    rec.lastVerifiedAt = new Date().toISOString()
-    return {
-      success: true,
-      lastVerifiedAt: rec.lastVerifiedAt,
-      usedBackupCode: false
+  // 2. Backup code: consumed atomically, so it works exactly once.
+  if (normalizeBackupCode(code).length > 0) {
+    const consumed = await db.update(mfaBackupCode)
+      .set({ usedAt: now })
+      .where(and(
+        eq(mfaBackupCode.userId, userId),
+        eq(mfaBackupCode.codeDigest, backupCodeDigest(userId, code)),
+        isNull(mfaBackupCode.usedAt)
+      ))
+      .returning({ id: mfaBackupCode.id })
+    if (consumed.length > 0) {
+      await db.update(mfaEnrollment).set({ lastVerifiedAt: now, updatedAt: now }).where(eq(mfaEnrollment.userId, userId))
+      const backupCodesRemaining = await countUnusedBackupCodes(userId)
+      await audit('mfa.backup_code_used', userId, `MFA backup code used (${backupCodesRemaining} left)`, 'warning')
+      return { success: true, lastVerifiedAt: now.toISOString(), usedBackupCode: true, backupCodesRemaining }
     }
   }
 
-  // 2. Check Backup Codes (format: XXXX-XXXX)
-  const normalizedBackup = cleanedCode.toUpperCase().replace(/[^A-Z0-9]/g, '')
-  const foundIndex = rec.backupCodes.findIndex(
-    b => b.replace(/[^A-Z0-9]/g, '') === normalizedBackup
-  )
-
-  if (foundIndex !== -1) {
-    const usedCode = rec.backupCodes.splice(foundIndex, 1)[0]
-    rec.usedBackupCodes.push(usedCode)
-    rec.lastVerifiedAt = new Date().toISOString()
-    return {
-      success: true,
-      lastVerifiedAt: rec.lastVerifiedAt,
-      usedBackupCode: true,
-      backupCodesRemaining: rec.backupCodes.length
-    }
-  }
-
-  throw new Error('Invalid authentication code or backup recovery code.')
+  throw new MfaError('Invalid authentication code or backup recovery code.')
 }
 
-export function disableUserMfa(userId: string) {
-  userMfaStore.delete(userId)
-  pendingSetupStore.delete(userId)
+export async function disableUserMfa(userId: string) {
+  const db = useDb()
+  const removed = await db.delete(mfaEnrollment).where(eq(mfaEnrollment.userId, userId)).returning({ enabled: mfaEnrollment.enabled })
+  await db.delete(mfaBackupCode).where(eq(mfaBackupCode.userId, userId))
+  if (removed[0]?.enabled) await audit('mfa.disabled', userId, 'Authenticator app MFA disabled', 'warning')
   return { success: true, enabled: false }
 }
 
-export function regenerateBackupCodes(userId: string): string[] {
-  const rec = userMfaStore.get(userId)
+/** Replaces every backup code; the new codes are returned once and only their digests are kept. */
+export async function regenerateBackupCodes(userId: string): Promise<string[]> {
+  const rec = await loadEnrollment(userId)
   if (!rec || !rec.enabled) {
-    throw new Error('MFA is not enabled.')
+    throw new MfaError('MFA is not enabled.')
   }
-  rec.backupCodes = generateBackupCodes(10)
-  rec.usedBackupCodes = []
-  return [...rec.backupCodes]
+  const codes = generateBackupCodes()
+  await useDb().transaction(async (tx) => {
+    await tx.delete(mfaBackupCode).where(eq(mfaBackupCode.userId, userId))
+    await tx.insert(mfaBackupCode).values(codes.map(code => ({ id: crypto.randomUUID(), userId, codeDigest: backupCodeDigest(userId, code) })))
+  })
+  await audit('mfa.backup_codes_regenerated', userId, 'MFA backup codes regenerated')
+  return codes
 }
 
-export function getBackupCodes(userId: string): string[] {
-  const rec = userMfaStore.get(userId)
-  if (!rec || !rec.enabled) {
-    return []
-  }
-  return [...rec.backupCodes]
+/** Unused backup codes of an enrolled user (the codes themselves cannot be shown again). */
+export async function getBackupCodesRemaining(userId: string): Promise<number> {
+  const rec = await loadEnrollment(userId)
+  if (!rec || !rec.enabled) return 0
+  return countUnusedBackupCodes(userId)
 }

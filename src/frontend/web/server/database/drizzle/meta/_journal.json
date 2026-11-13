@@ -57,6 +57,13 @@
       "when": 1794447788417,
       "tag": "0007_sync_auth_plugin_fields",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1794528958388,
+      "tag": "0008_mfa_enrollment",
+      "breakpoints": true
     }
   ]
 }
