@@ -727,7 +727,7 @@ PLC memory blocks pass `PlcMemoryChangeGate` (unchanged blocks dropped, keep-ali
 
 ## 3. SignalR Maintenance Hub (`/hubs/maintenance`)
 
-The hub has no client-invokable methods; group membership (`org:{id}`, `platform-admins`) is assigned by the server from the caller's claims. Browsers connect to the hub directly. The server-to-client events and their sources are listed under *Real-time events* in section 1.9 (ticket events, `TelemetryReceived`, `PlcMemoryReceived`, `StationTelemetryReceived`, `StationOscillationReceived`, `AlertRaised` (section 1.13)).
+Group membership (`org:{id}`, `platform-admins`) is assigned by the server from the caller's claims. Station telemetry (`StationTelemetryReceived`, `StationOscillationReceived`) goes to `org-stations:{id}` / `platform-admins-stations`, which every connection joins on connect, and to `station:{stationId}`. Client-invokable methods: `SubscribeStations(Guid[] stationIds)` narrows the connection's station telemetry to those stations (it leaves the scope-wide station group; stations of another organization or unknown ones are skipped; at most 500; returns the subscribed ids) and `Unsubscribe(Guid[]? stationIds)` drops some or (null / empty) all subscriptions, after which the connection receives every station of its scope again. Clients that never subscribe keep receiving every station of their organization. All other events are unchanged. Browsers connect to the hub directly. The server-to-client events and their sources are listed under *Real-time events* in section 1.9 (ticket events, `TelemetryReceived`, `PlcMemoryReceived`, `StationTelemetryReceived`, `StationOscillationReceived`, `AlertRaised` (section 1.13)).
 
 ---
 

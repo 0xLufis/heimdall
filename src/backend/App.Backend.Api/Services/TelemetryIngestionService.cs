@@ -880,7 +880,7 @@ public class TelemetryIngestionService : ITelemetryIngestionService
         {
             try
             {
-                var clients = MaintenanceHubGroups.ForOrganization(_hubContext.Clients, machine.OrganizationId);
+                var clients = MaintenanceHubGroups.ForStation(_hubContext.Clients, machine.OrganizationId, machine.Id);
                 var stationId = machine.Id.ToString();
                 var sampleTime = sample.LastTelemetryAt ?? DateTimeOffset.UtcNow;
                 if (sample.HasDynamics)

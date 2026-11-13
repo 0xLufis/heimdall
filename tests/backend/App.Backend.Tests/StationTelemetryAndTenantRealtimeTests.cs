@@ -91,15 +91,59 @@ public class StationTelemetryAndTenantRealtimeTests
         Assert.Empty(await MaintenanceHub.ResolveGroupsAsync(new ClaimsPrincipal(new ClaimsIdentity()), auth));
     }
 
+    private sealed class RecordingGroups : Microsoft.AspNetCore.SignalR.IGroupManager
+    {
+        public HashSet<string> Groups { get; } = new();
+        public Task AddToGroupAsync(string connectionId, string groupName, CancellationToken cancellationToken = default) { Groups.Add(groupName); return Task.CompletedTask; }
+        public Task RemoveFromGroupAsync(string connectionId, string groupName, CancellationToken cancellationToken = default) { Groups.Remove(groupName); return Task.CompletedTask; }
+    }
+
+    private sealed class TestCallerContext(ClaimsPrincipal user) : Microsoft.AspNetCore.SignalR.HubCallerContext
+    {
+        public override string ConnectionId => "c1";
+        public override string? UserIdentifier => "u1";
+        public override ClaimsPrincipal? User => user;
+        public override IDictionary<object, object?> Items { get; } = new Dictionary<object, object?>();
+        public override Microsoft.AspNetCore.Http.Features.IFeatureCollection Features { get; } = new Microsoft.AspNetCore.Http.Features.FeatureCollection();
+        public override CancellationToken ConnectionAborted => CancellationToken.None;
+        public override void Abort() { }
+    }
+
     [Fact]
-    public void Hub_ExposesNoClientInvokableGroupOrBroadcastMethods()
+    public async Task Hub_StationSubscriptions_NarrowStationTelemetry_ToVisibleStations()
+    {
+        var factory = new TestDbContextFactory(NewDb());
+        var own = Guid.NewGuid();
+        var foreign = Guid.NewGuid();
+        await using (var db = factory.CreateDbContext())
+        {
+            db.Machines.AddRange(new Machine { Id = own, Name = "Own", OrganizationId = "org-a" }, new Machine { Id = foreign, Name = "Foreign", OrganizationId = "org-b" });
+            await db.SaveChangesAsync();
+        }
+        var groups = new RecordingGroups();
+        var hub = new MaintenanceHub(new RoleAuthorizationService(), factory) { Context = new TestCallerContext(Principal("org-a")), Groups = groups };
+
+        await hub.OnConnectedAsync();
+        Assert.Equal(new[] { "org-stations:org-a", "org:org-a" }, groups.Groups.OrderBy(g => g));
+
+        var subscribed = await hub.SubscribeStations(new[] { own, foreign, Guid.NewGuid() });
+        Assert.Equal(new[] { own }, subscribed);
+        Assert.Equal(new[] { "org:org-a", MaintenanceHubGroups.Station(own) }, groups.Groups.OrderBy(g => g));
+
+        Assert.Empty(await hub.Unsubscribe());
+        Assert.Equal(new[] { "org-stations:org-a", "org:org-a" }, groups.Groups.OrderBy(g => g));
+    }
+
+    [Fact]
+    public void Hub_ExposesNoClientInvokableGroupOrBroadcastMethods_ExceptStationSubscriptions()
     {
         var invokable = typeof(MaintenanceHub)
             .GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.DeclaredOnly)
             .Where(m => !m.IsSpecialName && m.Name != nameof(MaintenanceHub.OnConnectedAsync))
             .Select(m => m.Name)
+            .OrderBy(n => n)
             .ToList();
-        Assert.Empty(invokable);
+        Assert.Equal(new[] { nameof(MaintenanceHub.SubscribeStations), nameof(MaintenanceHub.Unsubscribe) }, invokable);
     }
 
     [Fact]
@@ -198,7 +242,10 @@ public class StationTelemetryAndTenantRealtimeTests
 
         // Every broadcast (PLC memory + both station events) addressed to org-a + admins only
         Assert.DoesNotContain("All", hub.TestClients.Audiences);
-        Assert.All(hub.TestClients.Audiences, a => Assert.Equal($"Groups:org:org-a,{MaintenanceHubGroups.PlatformAdminGroup}", a));
+        // PLC memory to the organization; station events to its unsubscribed connections and the station's subscribers.
+        Assert.Equal($"Groups:org:org-a,{MaintenanceHubGroups.PlatformAdminGroup}", hub.TestClients.Audiences[0]);
+        Assert.All(hub.TestClients.Audiences.Skip(1), a => Assert.Equal(
+            $"Groups:org-stations:org-a,{MaintenanceHubGroups.PlatformAdminStationsGroup},{MaintenanceHubGroups.Station(machine.Id)}", a));
 
         var (oscStation, osc) = Assert.Single(hub.TestClients.TestClient.StationOscillations);
         Assert.Equal(machine.Id.ToString(), oscStation);
@@ -243,13 +290,15 @@ public class StationTelemetryAndTenantRealtimeTests
     [Fact]
     public async Task OrgLessStation_IsPublishedToAdminsOnly()
     {
-        var (factory, _, _) = await SeedStationAsync(orgId: null);
+        var (factory, machine, _) = await SeedStationAsync(orgId: null);
         var hub = new TestHubContext();
 
         await CreateIngestion(factory, hub, new FakeMemoryCacheService(), null).ProcessPlcMemoryAsync("IPC-20", StationBlock(DateTimeOffset.UtcNow));
 
         Assert.NotEmpty(hub.TestClients.Audiences);
-        Assert.All(hub.TestClients.Audiences, a => Assert.Equal($"Group:{MaintenanceHubGroups.PlatformAdminGroup}", a));
+        Assert.Equal($"Group:{MaintenanceHubGroups.PlatformAdminGroup}", hub.TestClients.Audiences[0]);
+        Assert.All(hub.TestClients.Audiences.Skip(1), a => Assert.Equal(
+            $"Groups:{MaintenanceHubGroups.PlatformAdminStationsGroup},{MaintenanceHubGroups.Station(machine.Id)}", a));
     }
 
     // ---------------------------------------------------------------- PLC memory change gate
