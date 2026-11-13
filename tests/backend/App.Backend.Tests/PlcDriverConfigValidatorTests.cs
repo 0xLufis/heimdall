@@ -199,7 +199,8 @@ public sealed class PlcDriverConfigValidatorTests
         var path = Path.Combine(RepoRoot(), "packaging", "agent", "plc-drivers.example.json");
         var config = System.Text.Json.JsonSerializer.Deserialize<AgentConfig>(File.ReadAllText(path))!;
 
-        Assert.Equal(3, config.PlcDrivers.Count);
+        Assert.Equal(4, config.PlcDrivers.Count);
+        Assert.Equal(PlcDriverKinds.All.OrderBy(k => k), config.PlcDrivers.Select(d => d.Kind).OrderBy(k => k));
         Assert.Empty(Errors(config));
     }
 

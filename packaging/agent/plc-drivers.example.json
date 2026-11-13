@@ -49,6 +49,39 @@
         { "Field": "TemperatureC", "Address": "MAIN.fbBridge.stLatest.fBearingTempC", "SamplingIntervalMs": 100 },
         { "Field": "SpindleRpm", "Address": "MAIN.fbBridge.stLatest.fSpindleVelocity" }
       ]
+    },
+    {
+      "Name": "mill-pubsub",
+      "Kind": "OpcUaPubSub",
+      "Endpoint": "mqtts://broker.plant.local:8883",
+      "StationId": "MILL-04",
+      "PublishIntervalMs": 1000,
+      "OpcUaPubSub": {
+        "Encoding": "Json",
+        "Topic": "plant/hall2/mill4/pubsub/data",
+        "MetaDataTopic": "plant/hall2/mill4/pubsub/metadata",
+        "PublisherId": "mill4-plc",
+        "DataSetWriterId": 1,
+        "MetaDataSource": "Configured",
+        "ConfigurationMajorVersion": 1,
+        "DataSetFields": [
+          { "Name": "Spindle.Speed", "DataType": "Double" },
+          { "Name": "Spindle.BearingTemp", "DataType": "Double" },
+          { "Name": "Counters.Good", "DataType": "UInt32" },
+          { "Name": "State", "DataType": "String" }
+        ],
+        "FieldEncoding": "Variant",
+        "MessageTimeoutMs": 30000,
+        "UserName": "heimdall-pubsub",
+        "Password": "change-me",
+        "TrustedBrokerCertificatesPem": ""
+      },
+      "Points": [
+        { "Field": "SpindleRpm", "Address": "Spindle.Speed" },
+        { "Field": "TemperatureC", "Address": "Spindle.BearingTemp" },
+        { "Field": "PartsProduced", "Address": "Counters.Good" },
+        { "Field": "MachineState", "Address": "State" }
+      ]
     }
   ]
 }
