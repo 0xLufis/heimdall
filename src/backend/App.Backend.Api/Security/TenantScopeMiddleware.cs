@@ -69,4 +69,30 @@ public sealed class TenantScopeMiddleware
         var orgId = user.FindFirst(OrgClaimType)?.Value;
         return string.IsNullOrWhiteSpace(orgId) ? NoOrganizationSentinel : orgId;
     }
+
+    /// <summary>
+    /// The tenant scope this middleware resolved for the request: null for platform administrators and
+    /// for requests it did not scope (anonymous), otherwise the organization id or <see cref="NoOrganizationSentinel"/>.
+    /// </summary>
+    public static string? RequestScope(HttpContext? context) =>
+        context?.Items[ScopeItemKey] is string scope && scope != UnscopedCacheScope ? scope : null;
+}
+
+/// <summary>
+/// Tenant scoping for contexts created through <see cref="IDbContextFactory{TContext}"/> in request code,
+/// which <see cref="TenantScopeMiddleware"/> does not reach.
+/// </summary>
+public static class TenantScopedDbContextFactoryExtensions
+{
+    /// <summary>
+    /// Creates a context whose organization query filters use the request's tenant scope
+    /// (<see cref="TenantScopeMiddleware.RequestScope"/>), like the request-scoped <see cref="AppDbContext"/>.
+    /// </summary>
+    public static async Task<AppDbContext> CreateTenantScopedDbContextAsync(
+        this Microsoft.EntityFrameworkCore.IDbContextFactory<AppDbContext> factory, HttpContext? context, CancellationToken cancellationToken = default)
+    {
+        var db = await factory.CreateDbContextAsync(cancellationToken);
+        db.CurrentOrganizationId = TenantScopeMiddleware.RequestScope(context);
+        return db;
+    }
 }

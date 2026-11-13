@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
+using App.Backend.Api.Security;
 using App.Backend.Api.Services.Pki;
 using App.Contracts.Security;
 using App.Shared.Data;
@@ -63,13 +64,30 @@ public class CertificateManagementController : ControllerBase
     };
 
     /// <summary>
-    /// Retrieves all client and machine certificates ordered by creation date.
+    /// Certificates a tenant-scoped caller may see: those without a client PC (user certificates carry no
+    /// organization yet) and those of client PCs in the caller's organization. Platform administrators see all.
+    /// <paramref name="db"/> must be tenant scoped (<see cref="TenantScopedDbContextFactoryExtensions"/>).
+    /// </summary>
+    private static IQueryable<ClientCertificateRecord> VisibleCertificates(AppDbContext db) =>
+        db.CurrentOrganizationId == null
+            ? db.ClientCertificates
+            : db.ClientCertificates.Where(c => c.ClientPcId == null || db.ClientPcs.Any(p => p.Id == c.ClientPcId));
+
+    /// <summary>True when the client PC exists in the caller's tenant scope.</summary>
+    private async Task<bool> IsVisibleClientPcAsync(Guid clientPcId)
+    {
+        await using var db = await _dbContextFactory.CreateTenantScopedDbContextAsync(HttpContext);
+        return await db.ClientPcs.AsNoTracking().AnyAsync(p => p.Id == clientPcId);
+    }
+
+    /// <summary>
+    /// Retrieves the client and machine certificates visible to the caller, newest first.
     /// </summary>
     [HttpGet]
     public async Task<IActionResult> GetAll()
     {
-        await using var db = await _dbContextFactory.CreateDbContextAsync();
-        var certs = await db.ClientCertificates
+        await using var db = await _dbContextFactory.CreateTenantScopedDbContextAsync(HttpContext);
+        var certs = await VisibleCertificates(db)
             .OrderByDescending(c => c.CreatedAt)
             .ToListAsync();
         return Ok(certs);
@@ -214,6 +232,8 @@ public class CertificateManagementController : ControllerBase
         if (request == null) return BadRequest(new { Message = "Request body is required." });
         if (string.Equals(request.Kind, "server", StringComparison.OrdinalIgnoreCase))
             return BadRequest(new { Message = "The server certificate is created by Heimdall itself." });
+        if (request.ClientPcId is { } requestedPc && !await IsVisibleClientPcAsync(requestedPc))
+            return NotFound(new { Message = $"Client PC {requestedPc} was not found." });
         try
         {
             return Ok(await _pki.IssueAsync(request, CurrentUser));
@@ -364,7 +384,8 @@ public class CertificateManagementController : ControllerBase
     [HttpPost("sync-ou-certificates")]
     public async Task<IActionResult> SyncOuCertificates()
     {
-        await using var db = await _dbContextFactory.CreateDbContextAsync();
+        // Tenant IT administrators reconcile only their organization's client PCs.
+        await using var db = await _dbContextFactory.CreateTenantScopedDbContextAsync(HttpContext);
         var rules = await db.OuCertificateRules.Where(r => r.AutoEnroll).ToListAsync();
         var pcs = await db.ClientPcs.Where(p => !string.IsNullOrEmpty(p.AdOuPath)).ToListAsync();
 
@@ -428,10 +449,11 @@ public class CertificateManagementController : ControllerBase
         string? machineIdentifier = null;
         if (request.ClientPcId is { } pcId)
         {
-            await using var db = await _dbContextFactory.CreateDbContextAsync();
+            await using var db = await _dbContextFactory.CreateTenantScopedDbContextAsync(HttpContext);
             var pc = await db.ClientPcs.AsNoTracking().FirstOrDefaultAsync(p => p.Id == pcId);
-            hostname = pc?.Hostname ?? hostname;
-            machineIdentifier = pc?.MachineIdentifier;
+            if (pc == null) return NotFound(new { Message = $"Client PC {pcId} was not found." });
+            hostname = pc.Hostname ?? hostname;
+            machineIdentifier = pc.MachineIdentifier;
         }
 
         var issued = await _pki.IssueAsync(new IssueCertificateRequest
@@ -455,8 +477,8 @@ public class CertificateManagementController : ControllerBase
     [HttpPost("{id}/revoke")]
     public async Task<IActionResult> RevokeCertificate(Guid id)
     {
-        await using var db = await _dbContextFactory.CreateDbContextAsync();
-        var cert = await db.ClientCertificates.FindAsync(id);
+        await using var db = await _dbContextFactory.CreateTenantScopedDbContextAsync(HttpContext);
+        var cert = await VisibleCertificates(db).FirstOrDefaultAsync(c => c.Id == id);
         if (cert == null) return NotFound();
 
         cert.Status = "Revoked";

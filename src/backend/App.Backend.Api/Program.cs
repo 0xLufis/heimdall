@@ -177,6 +177,12 @@ builder.Services.AddScoped<Microsoft.AspNetCore.Authentication.IClaimsTransforma
 
 builder.Services.AddAuthorization(options =>
 {
+    // Deny by default: an endpoint without [Authorize] / [AllowAnonymous] (a new controller or action
+    // that forgot its attribute) needs an authenticated caller instead of being public.
+    options.FallbackPolicy = new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder()
+        .RequireAuthenticatedUser()
+        .Build();
+
     // God user (system_admin) and Heimdall platform administrators (heimdall_admin, legacy admin, plant_director)
     options.AddPolicy(AuthorizationPolicies.SystemAdministration, policy =>
         policy.RequireRole(HeimdallRoles.SystemAdmin, HeimdallRoles.HeimdallAdmin, HeimdallRoles.Admin, HeimdallRoles.PlantDirector));
@@ -406,9 +412,9 @@ if (featureFlags.EnableDevFeatures)
     });
 
     // Swagger route redirects
-    app.MapGet("/", () => Results.Redirect("/swagger"));
-    app.MapGet("/api-docs", () => Results.Redirect("/swagger"));
-    app.MapGet("/api-docs/{**catchall}", () => Results.Redirect("/swagger"));
+    app.MapGet("/", () => Results.Redirect("/swagger")).AllowAnonymous();
+    app.MapGet("/api-docs", () => Results.Redirect("/swagger")).AllowAnonymous();
+    app.MapGet("/api-docs/{**catchall}", () => Results.Redirect("/swagger")).AllowAnonymous();
 }
 else
 {
@@ -429,7 +435,7 @@ app.MapHub<MaintenanceHub>("/hubs/maintenance").RequireCors("HeimdallCorsPolicy"
 
 if (!featureFlags.EnableDevFeatures)
 {
-    app.MapGet("/error", () => Results.Problem(statusCode: StatusCodes.Status500InternalServerError, title: "An unexpected error occurred."));
+    app.MapGet("/error", () => Results.Problem(statusCode: StatusCodes.Status500InternalServerError, title: "An unexpected error occurred.")).AllowAnonymous();
 }
 
 if (app.Environment.IsDevelopment())

@@ -44,11 +44,38 @@ public class SecurityGroupMappingController : ControllerBase
             ? (await _authorization.AuthorizeAsync(User, AuthorizationPolicies.SystemAdministration)).Succeeded
             : HeimdallRoles.PlatformAdministration.Any(User.IsInRole);
 
+    /// <summary>
+    /// The caller's tenant scope: null for platform administrators, otherwise the active organization
+    /// (or <see cref="TenantScopeMiddleware.NoOrganizationSentinel"/>). A mapping's organization becomes the
+    /// <c>OrgId</c> of everyone in the group, so tenant IT administrators read and write only their own.
+    /// </summary>
+    private async Task<string?> CallerScopeAsync()
+    {
+        if (_authorization != null) return await TenantScopeMiddleware.ResolveScopeAsync(User, _authorization);
+        if (HeimdallRoles.PlatformAdministration.Any(User.IsInRole)) return null;
+        var organizationId = User.FindFirstValue(TenantScopeMiddleware.OrgClaimType);
+        return string.IsNullOrWhiteSpace(organizationId) ? TenantScopeMiddleware.NoOrganizationSentinel : organizationId;
+    }
+
+    private static IQueryable<SecurityGroupMapping> Visible(AppDbContext db, string? scope) =>
+        scope == null ? db.SecurityGroupMappings : db.SecurityGroupMappings.Where(m => m.OrganizationId == scope);
+
+    /// <summary>Null when the caller may write a mapping for <paramref name="requestedOrganizationId"/>, otherwise the refusal.</summary>
+    private ObjectResult? RefuseForeignOrganization(string? scope, string? requestedOrganizationId)
+    {
+        if (scope == null) return null;
+        if (scope == TenantScopeMiddleware.NoOrganizationSentinel)
+            return StatusCode(StatusCodes.Status403Forbidden, new ApiError(ErrorCode.AccessDenied, "Select an active organization to manage its group mappings."));
+        if (requestedOrganizationId != null && requestedOrganizationId != scope)
+            return StatusCode(StatusCodes.Status403Forbidden, new ApiError(ErrorCode.AccessDenied, "Mappings can only be written for your own organization."));
+        return null;
+    }
+
     [HttpGet]
     public async Task<IActionResult> GetAll()
     {
         await using var db = await _dbContextFactory.CreateDbContextAsync();
-        var list = await db.SecurityGroupMappings
+        var list = await Visible(db, await CallerScopeAsync())
             .OrderByDescending(m => m.CreatedAt)
             .ToListAsync();
         return Ok(list);
@@ -58,8 +85,11 @@ public class SecurityGroupMappingController : ControllerBase
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] SecurityGroupMappingWriteDto dto)
     {
+        var scope = await CallerScopeAsync();
+        if (RefuseForeignOrganization(scope, SecurityGroupMappingWriteDto.Optional(dto.OrganizationId)) is { } refused) return refused;
         var mapping = new SecurityGroupMapping();
         dto.ApplyTo(mapping);
+        mapping.OrganizationId = scope ?? mapping.OrganizationId;
         mapping.SourceSystem ??= ManualSourceSystem;
         var error = SecurityGroupMappingRules.Validate(mapping, await IsPlatformAdminAsync());
         if (error != null) return BadRequest(new ApiError(ErrorCode.InvalidInput, error));
@@ -82,8 +112,10 @@ public class SecurityGroupMappingController : ControllerBase
     [HttpPut("{id}")]
     public async Task<IActionResult> Update(Guid id, [FromBody] SecurityGroupMappingWriteDto dto)
     {
+        var scope = await CallerScopeAsync();
+        if (RefuseForeignOrganization(scope, SecurityGroupMappingWriteDto.Optional(dto.OrganizationId)) is { } refused) return refused;
         await using var db = await _dbContextFactory.CreateDbContextAsync();
-        var existing = await db.SecurityGroupMappings.FindAsync(id);
+        var existing = await Visible(db, scope).FirstOrDefaultAsync(m => m.Id == id);
         if (existing == null) return NotFound();
 
         var before = SecurityGroupMappingRules.Snapshot(existing);
@@ -94,6 +126,7 @@ public class SecurityGroupMappingController : ControllerBase
                 "Only platform administrators can change a mapping that grants platform administration."));
         }
         dto.ApplyTo(existing);
+        existing.OrganizationId = scope ?? existing.OrganizationId;
         existing.SourceSystem ??= ManualSourceSystem;
         var error = SecurityGroupMappingRules.Validate(existing, mayGrantPlatformAdministration);
         if (error != null) return BadRequest(new ApiError(ErrorCode.InvalidInput, error));
@@ -111,7 +144,7 @@ public class SecurityGroupMappingController : ControllerBase
     public async Task<IActionResult> Delete(Guid id)
     {
         await using var db = await _dbContextFactory.CreateDbContextAsync();
-        var existing = await db.SecurityGroupMappings.FindAsync(id);
+        var existing = await Visible(db, await CallerScopeAsync()).FirstOrDefaultAsync(m => m.Id == id);
         if (existing == null) return NotFound();
         if (HeimdallRoles.PlatformAdministration.Contains(existing.MappedRole) && !await IsPlatformAdminAsync())
         {
@@ -133,7 +166,7 @@ public class SecurityGroupMappingController : ControllerBase
     public async Task<IActionResult> TestEvaluate([FromBody] TestEvaluateRequest request)
     {
         await using var db = await _dbContextFactory.CreateDbContextAsync();
-        var activeMappings = await db.SecurityGroupMappings.AsNoTracking()
+        var activeMappings = await Visible(db, await CallerScopeAsync()).AsNoTracking()
             .Where(m => m.IsEnabled)
             .ToListAsync();
 
