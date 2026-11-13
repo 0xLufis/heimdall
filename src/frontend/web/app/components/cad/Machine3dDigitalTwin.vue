@@ -22,6 +22,8 @@ import { Badge } from '@/components/ui/badge'
 import { useCadModelViewer, type CadNodeStatus } from '~/composables/useCadModelViewer'
 import { useStationTelemetry } from '~/composables/useStationTelemetry'
 import { computeOverlayPlacement } from '~/utils/telemetryOverlayPlacement'
+import { useComponentTelemetry } from '~/composables/useComponentTelemetry'
+import { componentTelemetryForNode, formatComponentValue } from '~/utils/componentTelemetry'
 
 const props = withDefaults(
   defineProps<{
@@ -62,6 +64,10 @@ const VIBRATION_ALERT_MM_S = 2.8
  * CAD node, so the HUD labels it as station-level; null when nothing has been received.
  */
 const stationOscillation = computed(() => (props.stationId ? getStationOscillation(props.stationId) : null))
+
+/** Metrics bound to the station's components (backend component telemetry), matched to 3D nodes by CAD handle / slot / device tag. */
+const { telemetry: componentTelemetry } = useComponentTelemetry(computed(() => props.stationId))
+const nodeTelemetry = (nodeName: string) => componentTelemetryForNode(componentTelemetry.value, nodeName)
 
 const findComponentForNode = (nodeName: string) => {
   const target = nodeName.toUpperCase()
@@ -415,6 +421,19 @@ const handleMouseLeave = () => {
 
             <div class="text-[10px] text-slate-300 truncate">
               {{ findComponentForNode(String(nodeName))?.displayName || findComponentForNode(String(nodeName))?.name || 'No component bound to this slot' }}
+            </div>
+
+            <!-- Metrics bound to this component (per-component telemetry) -->
+            <div v-if="nodeTelemetry(String(nodeName))?.values.length" class="grid grid-cols-2 gap-1.5 text-center" data-testid="hud-component-values">
+              <div
+                v-for="v in nodeTelemetry(String(nodeName))!.values"
+                :key="v.metric"
+                class="bg-slate-900/80 p-1 rounded border border-cyan-900/60 text-[10px] font-mono"
+                :title="v.timestamp ? `${v.metric} · ${v.source ?? ''} · ${v.timestamp}` : `${v.metric} · no value yet`"
+              >
+                <span class="text-[8px] uppercase text-slate-400 block font-sans truncate">{{ v.label || v.metric }}</span>
+                <span class="font-bold" :class="v.source === 'live' ? 'text-cyan-300' : 'text-slate-300'">{{ formatComponentValue(v) }}</span>
+              </div>
             </div>
 
             <!-- Station-level live dynamics (telemetry is reported per station, not per CAD node) -->

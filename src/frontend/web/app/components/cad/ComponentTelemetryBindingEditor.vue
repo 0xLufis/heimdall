@@ -1,0 +1,108 @@
+<script setup lang="ts">
+/**
+ * Binds station metrics to the station's components (`GET/PUT /api/machines/{id}/component-telemetry/bindings`),
+ * so the 3D twin shows them on the component's node. Saving replaces every binding of the station.
+ * Endpoint managers only (the BFF and the backend check EndpointConfigManagement).
+ */
+import { ref, onMounted, watch } from 'vue'
+import { Activity, Plus, Trash2 } from 'lucide-vue-next'
+import { Button } from '~/components/ui/button'
+import { Input } from '~/components/ui/input'
+import { normalizeComponentTelemetryBindings, type ComponentTelemetryBinding } from '~/utils/componentTelemetry'
+
+const props = defineProps<{ stationId: string }>()
+const emit = defineEmits<{ (e: 'saved', bindings: ComponentTelemetryBinding[]): void }>()
+
+interface StationComponentOption { id: string; label: string }
+
+const rows = ref<ComponentTelemetryBinding[]>([])
+const components = ref<StationComponentOption[]>([])
+const loading = ref(false)
+const saving = ref(false)
+const error = ref('')
+const message = ref('')
+
+async function load() {
+  loading.value = true
+  error.value = ''
+  try {
+    const [bindings, comps] = await Promise.all([
+      $fetch<ComponentTelemetryBinding[]>(`/api/machines/${encodeURIComponent(props.stationId)}/component-telemetry/bindings`),
+      $fetch<any[]>(`/api/proxy/v1/Component/machine/${encodeURIComponent(props.stationId)}`).catch(() => [])
+    ])
+    rows.value = (bindings ?? []).map(b => ({ componentId: b.componentId, metric: b.metric, label: b.label ?? '', unit: b.unit ?? '' }))
+    components.value = (Array.isArray(comps) ? comps : [])
+      .map(c => ({ id: String(c.id), label: [c.functionalSlotIdentifier, c.name].filter(Boolean).join(' · ') || String(c.id) }))
+      .sort((a, b) => a.label.localeCompare(b.label))
+  } catch (err: any) {
+    error.value = err?.data?.message || err?.statusMessage || 'Bindings could not be loaded.'
+  } finally {
+    loading.value = false
+  }
+}
+
+function addRow() {
+  rows.value.push({ componentId: components.value[0]?.id ?? '', metric: '', label: '', unit: '' })
+}
+
+async function save() {
+  error.value = ''
+  message.value = ''
+  const check = normalizeComponentTelemetryBindings(rows.value)
+  if (!check.ok) {
+    error.value = check.error
+    return
+  }
+  saving.value = true
+  try {
+    const saved = await $fetch<ComponentTelemetryBinding[]>(`/api/machines/${encodeURIComponent(props.stationId)}/component-telemetry/bindings`, {
+      method: 'PUT',
+      body: { bindings: check.bindings }
+    })
+    message.value = `${check.bindings.length} binding${check.bindings.length === 1 ? '' : 's'} saved.`
+    emit('saved', saved ?? check.bindings)
+  } catch (err: any) {
+    error.value = err?.data?.message || err?.statusMessage || 'Bindings could not be saved.'
+  } finally {
+    saving.value = false
+  }
+}
+
+onMounted(load)
+watch(() => props.stationId, load)
+</script>
+
+<template>
+  <form class="mt-3 p-3 rounded-xl border border-border bg-card space-y-2" data-testid="component-telemetry-bindings" @submit.prevent="save">
+    <div class="flex items-center justify-between gap-2">
+      <span class="text-xs font-semibold text-foreground flex items-center gap-1.5">
+        <Activity class="w-3.5 h-3.5 text-muted-foreground" />
+        Component telemetry
+      </span>
+      <Button type="button" size="sm" variant="outline" class="h-7 text-xs gap-1" :disabled="loading || saving" @click="addRow">
+        <Plus class="w-3 h-3" /> Add metric
+      </Button>
+    </div>
+    <p class="text-[11px] text-muted-foreground">Show a station metric on a component's 3D node (by its CAD handle, slot or device tag).</p>
+    <div v-if="loading" class="text-[11px] text-muted-foreground">Loading…</div>
+    <div v-else-if="rows.length === 0" class="text-[11px] text-muted-foreground italic">No metrics bound to components.</div>
+    <div v-for="(row, i) in rows" :key="i" class="flex flex-wrap items-center gap-1.5" data-testid="component-telemetry-row">
+      <select v-model="row.componentId" class="h-8 max-w-48 text-xs rounded-md border border-input bg-background px-2" aria-label="Component">
+        <option value="" disabled>Component…</option>
+        <option v-for="c in components" :key="c.id" :value="c.id">{{ c.label }}</option>
+        <option v-if="row.componentId && !components.some(c => c.id === row.componentId)" :value="row.componentId">{{ row.componentId }}</option>
+      </select>
+      <Input v-model="row.metric" placeholder="metric (temperature_c)" class="h-8 text-xs font-mono w-40" aria-label="Metric" />
+      <Input v-model="row.label" placeholder="label" class="h-8 text-xs w-28" aria-label="Label" />
+      <Input v-model="row.unit" placeholder="unit" class="h-8 text-xs w-16" aria-label="Unit" />
+      <Button type="button" size="sm" variant="ghost" class="h-8 px-2 text-destructive" :aria-label="`Remove ${row.metric || 'row'}`" @click="rows.splice(i, 1)">
+        <Trash2 class="w-3.5 h-3.5" />
+      </Button>
+    </div>
+    <div class="flex items-center gap-2">
+      <Button type="submit" size="sm" class="h-8 text-xs" :disabled="loading || saving">{{ saving ? 'Saving…' : 'Save bindings' }}</Button>
+      <span v-if="message" class="text-[11px] text-muted-foreground">{{ message }}</span>
+    </div>
+    <p v-if="error" class="text-[11px] text-destructive" role="alert">{{ error }}</p>
+  </form>
+</template>

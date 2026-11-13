@@ -39,6 +39,7 @@ import type { MachineDedications } from '~/types/maintenance'
 import DynamicUiExtensions from '~/components/lua/DynamicUiExtensions.vue'
 import Machine3dDigitalTwin from '~/components/cad/Machine3dDigitalTwin.vue'
 import StationModelLinkEditor from '~/components/cad/StationModelLinkEditor.vue'
+import ComponentTelemetryBindingEditor from '~/components/cad/ComponentTelemetryBindingEditor.vue'
 import RemoteQuickViewModal from '~/components/controllers/RemoteQuickViewModal.vue'
 import RbacTooltip from '~/components/common/RbacTooltip.vue'
 import { useControllers } from '~/composables/useControllers'
@@ -719,6 +720,10 @@ const handleLifecycleSubmit = async () => {
               :station-id="machine.id"
               :model-url="treeData?.model3dUrl || null"
               @saved="onModelLinkSaved"
+            />
+            <ComponentTelemetryBindingEditor
+              v-if="canManageEndpoints && machine?.id"
+              :station-id="machine.id"
             />
           </div>
 
