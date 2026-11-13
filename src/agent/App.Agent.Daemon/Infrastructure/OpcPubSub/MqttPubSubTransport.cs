@@ -70,6 +70,7 @@ public sealed class MqttPubSubTransport : IOpcUaPubSubTransport
         var builder = factory.CreateClientOptionsBuilder()
             .WithTcpServer(_endpoint.Host, _endpoint.Port)
             .WithClientId(string.IsNullOrWhiteSpace(options.ClientId) ? $"heimdall-pubsub-{_config.Name}-{Guid.NewGuid().ToString("N")[..8]}" : options.ClientId.Trim())
+            .WithProtocolVersion(MQTTnet.Formatter.MqttProtocolVersion.V311)
             .WithCleanSession()
             .WithKeepAlivePeriod(TimeSpan.FromSeconds(15))
             .WithTimeout(TimeSpan.FromSeconds(10));

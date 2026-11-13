@@ -163,6 +163,17 @@ public sealed class OpcUaPubSubPlcDriverTests
     }
 
     [Fact]
+    public void LocalApi_RedactsTheBrokerAndClientCertificatePasswords()
+    {
+        var driver = Config(endpoint: "mqtts://broker:8883", configure: o => { o.UserName = "reader"; o.Password = "broker-secret"; o.ClientCertificatePassword = "pfx-secret"; });
+        var json = App.Agent.Daemon.LocalApi.AgentConfigRedactor.Redact(new AgentConfig { PlcDrivers = { driver } }).ToJsonString();
+
+        Assert.DoesNotContain("broker-secret", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("pfx-secret", json, StringComparison.Ordinal);
+        Assert.Contains("\"reader\"", json, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ConfiguredMetaData_FollowsDataSetFields_OrThePoints()
     {
         var withFields = OpcUaPubSubDecoder.BuildConfiguredMetaData(Config().OpcUaPubSub!, Config().Points);
