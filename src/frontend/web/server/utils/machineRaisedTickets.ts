@@ -18,18 +18,15 @@ export interface MachineRaisedTicketRequest {
   targetComponentDeviceTag?: string
 }
 
-/** The backend's `MachineRaisedTicketResponseDto`. */
-export interface MachineRaisedTicketResponse {
+/**
+ * The backend's `MachineRaisedTicketReceiptDto`: the ticket's id and number only. Assignee, group and
+ * delegation recipe are not echoed (the endpoint skips the user session); a caller that shows more
+ * reads the ticket as the session user (`GET /api/v1/tickets/{id}` with `backendAuthHeaders(event)`).
+ */
+export interface MachineRaisedTicketReceipt {
   ticketId: string
   /** `TKT-000042`, allocated when the backend saved the ticket; null only from a backend that predates it. */
   ticketNumber: string | null
-  ticketTitle: string
-  status: string
-  assignedTo?: string | null
-  assignedGroupName?: string | null
-  isEscalated?: boolean
-  delegationRecipeName?: string | null
-  createdAt: string
 }
 
 /**
@@ -39,7 +36,7 @@ export interface MachineRaisedTicketResponse {
  * backend files the ticket in the machine's organisation. Backend 4xx keeps its status, anything
  * else is 502: never a silent local ticket.
  */
-export async function raiseMachineTicket(request: MachineRaisedTicketRequest): Promise<MachineRaisedTicketResponse> {
+export async function raiseMachineTicket(request: MachineRaisedTicketRequest): Promise<MachineRaisedTicketReceipt> {
   let res: any
   try {
     res = await $fetch<any>(`${backendBaseUrl()}/api/v1/tickets/machine-raised`, {
@@ -59,17 +56,8 @@ export async function raiseMachineTicket(request: MachineRaisedTicketRequest): P
   }
   const ticketId = res?.ticketId ?? res?.TicketId
   if (!ticketId) throw createError({ statusCode: 502, statusMessage: 'The Heimdall backend did not return the raised ticket.' })
-  return {
-    ticketId: String(ticketId),
-    ticketNumber: (res.ticketNumber ?? res.TicketNumber) ? String(res.ticketNumber ?? res.TicketNumber) : null,
-    ticketTitle: String(res.ticketTitle ?? res.TicketTitle ?? ''),
-    status: String(res.status ?? res.Status ?? 'Open'),
-    assignedTo: res.assignedTo ?? res.AssignedTo ?? null,
-    assignedGroupName: res.assignedGroupName ?? res.AssignedGroupName ?? null,
-    isEscalated: Boolean(res.isEscalated ?? res.IsEscalated),
-    delegationRecipeName: res.delegationRecipeName ?? res.DelegationRecipeName ?? null,
-    createdAt: String(res.createdAt ?? res.CreatedAt ?? new Date().toISOString())
-  }
+  const ticketNumber = res.ticketNumber ?? res.TicketNumber
+  return { ticketId: String(ticketId), ticketNumber: ticketNumber ? String(ticketNumber) : null }
 }
 
 /** The backend machine (GUID) an alert's identifier or hostname names: directly, or through the fleet cache (id, custom identifier, controller hostname). */

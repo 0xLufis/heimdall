@@ -41,7 +41,7 @@ beforeEach(() => {
   process.env.HEIMDALL_BFF_SERVICE_KEY = KEY
   answer = (url) => {
     if (url.endsWith(`/api/v1/Machine/${MACHINE}`)) return { id: MACHINE }
-    if (url.endsWith('/api/v1/tickets/machine-raised')) return { ticketId: TICKET, ticketNumber: 'TKT-000042', ticketTitle: 'x', status: 'Open', createdAt: '2026-11-13T08:00:00Z' }
+    if (url.endsWith('/api/v1/tickets/machine-raised')) return { ticketId: TICKET, ticketNumber: 'TKT-000042' }
     if (url.endsWith(`/api/v1/tickets/${TICKET}`)) return { id: TICKET, ticketNumber: 'TKT-000042', organizationId: 'org-a', title: 'x', status: 'Open', priority: 'Medium' }
     throw httpError(404)
   }
@@ -80,7 +80,7 @@ describe('infrastructure alerts on backend machines', () => {
   it('reads the ticket back only when the backend response has no number (older backend)', async () => {
     const current = answer
     answer = (url, opts) => url.endsWith('/api/v1/tickets/machine-raised')
-      ? { ticketId: TICKET, ticketTitle: 'x', status: 'Open', createdAt: '2026-11-13T08:00:00Z' }
+      ? { ticketId: TICKET }
       : current(url, opts)
     const res: any = await post({ alertType: 'certificate_expiring', machineIdentifier: MACHINE, hostname: 'IPC-1' })
     expect(res.ticket).toMatchObject({ ticketId: TICKET, ticketNumber: 'TKT-000042' })
@@ -89,12 +89,13 @@ describe('infrastructure alerts on backend machines', () => {
     expect(listCachedTickets(SYSTEM_TICKET_SCOPE).map(t => t.ticketNumber)).toEqual(['TKT-000042'])
   })
 
-  it('maps the machine-raised response, ticket number included', async () => {
+  it('maps the machine-raised receipt to id and number only', async () => {
     await expect(raiseMachineTicket({ machineId: MACHINE, alarmCode: 'A', title: 't', priority: 'High', isLineStop: false }))
-      .resolves.toMatchObject({ ticketId: TICKET, ticketNumber: 'TKT-000042' })
-    answer = () => ({ TicketId: TICKET, TicketNumber: 'TKT-000043', TicketTitle: 'y' })
+      .resolves.toEqual({ ticketId: TICKET, ticketNumber: 'TKT-000042' })
+    // PascalCase bodies map too; anything beyond id and number (an older backend's assignee) is dropped.
+    answer = () => ({ TicketId: TICKET, TicketNumber: 'TKT-000043', AssignedTo: 'someone' })
     await expect(raiseMachineTicket({ machineId: MACHINE, alarmCode: 'A', title: 't', priority: 'High', isLineStop: false }))
-      .resolves.toMatchObject({ ticketNumber: 'TKT-000043', ticketTitle: 'y' })
+      .resolves.toEqual({ ticketId: TICKET, ticketNumber: 'TKT-000043' })
   })
 
   it('404s a machine the backend does not return to the caller and raises nothing', async () => {
