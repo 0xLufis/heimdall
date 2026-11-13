@@ -129,6 +129,7 @@ public class CertificateManagementController : ControllerBase
     /// changed; use root-ca/subordinate/* to make Heimdall's CA subordinate to an enterprise CA.
     /// </summary>
     /// <param name="request">Request containing raw PEM (or Base64 DER) certificate text and profile metadata.</param>
+    [Authorize(Policy = AuthorizationPolicies.SystemAdministration)] // global trust: platform administrators only (also ItAdministration from the class)
     [HttpPost("root-ca/import")]
     public async Task<IActionResult> ImportRootCertificate([FromBody] ImportRootCertRequest request)
     {
@@ -165,6 +166,7 @@ public class CertificateManagementController : ControllerBase
     }
 
     /// <summary>Creates a new self-signed Heimdall root CA; the previous Heimdall CA stays trusted (Superseded).</summary>
+    [Authorize(Policy = AuthorizationPolicies.SystemAdministration)] // global trust: platform administrators only (also ItAdministration from the class)
     [HttpPost("root-ca/self-signed")]
     public async Task<IActionResult> CreateSelfSignedRoot([FromBody] CreateCaRequest? request)
     {
@@ -177,6 +179,7 @@ public class CertificateManagementController : ControllerBase
     /// Subordinate root, step 1: generates the Heimdall CA key and returns a PKCS#10 CSR to be signed by
     /// an AD / enterprise CA (SubCA template).
     /// </summary>
+    [Authorize(Policy = AuthorizationPolicies.SystemAdministration)] // global trust: platform administrators only (also ItAdministration from the class)
     [HttpPost("root-ca/subordinate/csr")]
     public async Task<IActionResult> CreateSubordinateCsr([FromBody] CreateCaRequest? request)
     {
@@ -188,6 +191,7 @@ public class CertificateManagementController : ControllerBase
     /// Subordinate root, step 2: imports the CA-signed certificate and its chain (PEM, up to the root).
     /// Validated on import (key match, CA flag, chain); the chain is added to the trust store as "ad".
     /// </summary>
+    [Authorize(Policy = AuthorizationPolicies.SystemAdministration)] // global trust: platform administrators only (also ItAdministration from the class)
     [HttpPost("root-ca/subordinate/complete")]
     public async Task<IActionResult> CompleteSubordinate([FromBody] CompleteSubordinateRequest request)
     {
@@ -210,6 +214,7 @@ public class CertificateManagementController : ControllerBase
     public async Task<IActionResult> GetTrustStore() => Ok(await _pki.ListTrustStoreAsync());
 
     /// <summary>Imports CA certificate(s) into the trust store (Source "ad" or "imported").</summary>
+    [Authorize(Policy = AuthorizationPolicies.SystemAdministration)] // global trust: platform administrators only (also ItAdministration from the class)
     [HttpPost("trust-store/import")]
     public async Task<IActionResult> ImportTrustedCa([FromBody] ImportTrustedCaRequest request)
     {
@@ -227,6 +232,7 @@ public class CertificateManagementController : ControllerBase
     }
 
     /// <summary>Stops trusting a CA certificate (certificates chaining only to it no longer validate).</summary>
+    [Authorize(Policy = AuthorizationPolicies.SystemAdministration)] // global trust: platform administrators only (also ItAdministration from the class)
     [HttpPost("trust-store/{id:guid}/disable")]
     public async Task<IActionResult> DisableTrustedCa(Guid id)
     {
@@ -236,6 +242,7 @@ public class CertificateManagementController : ControllerBase
     }
 
     /// <summary>Trusts a previously disabled CA certificate again.</summary>
+    [Authorize(Policy = AuthorizationPolicies.SystemAdministration)] // global trust: platform administrators only (also ItAdministration from the class)
     [HttpPost("trust-store/{id:guid}/enable")]
     public async Task<IActionResult> EnableTrustedCa(Guid id)
     {
@@ -248,6 +255,7 @@ public class CertificateManagementController : ControllerBase
     /// Removes a CA certificate from the trust store (a pending subordinate CSR included). 409 for the active Heimdall
     /// CA: replace it first. Certificates chaining only to the removed CA stop validating; agents get the new bundle.
     /// </summary>
+    [Authorize(Policy = AuthorizationPolicies.SystemAdministration)] // global trust: platform administrators only (also ItAdministration from the class)
     [HttpDelete("trust-store/{id:guid}")]
     public async Task<IActionResult> RemoveTrustedCa(Guid id)
     {

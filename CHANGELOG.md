@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Parts catalogues in the backend** (`inventory_suppliers`, `inventory_asset_templates`, `inventory_spare_part_policies`; `api/v1/parts-catalogue`, ComponentManagement writes, `POST import` for the canonical seed; spare-part requirement and coverage computed server-side).
+- `POST api/v1/automation/security-groups/sync` (`security_groups:write`): adds `member` memberships from the key's visible mappings (never removes; platform-admin mappings skipped), audited.
+- **Automatic trust bundle distribution**: every trust-store change queues a signed `SET_MASTER_POLICY` `{TrustedCaCertificatesPem}` to the agents (undelivered bundles replaced, never empty); `POST certificatemanagement/trust-bundle/push`; `DELETE trust-store/{id}` (409 for the active Heimdall CA); `client_certificates.revoked_by`.
+- `agent_events` keeps `event_id`, `phase`, `session_id`, `payload_json`; `GET api/v1/ClientPc/{id}/agent-events`.
+- Windows UWF: `Set-HeimdallUwfExclusions.ps1` (no-op without UWF) excludes config, state (identity, `local-api.key`, `spool.key`, `command-nonces.json`), spool and the machine DPAPI keys; run by `install-service.ps1` and the dev VM setup (DEPLOYMENT_HA §4).
+- `StoredFileOrphanSweeper` (every 6 h) removes attachments and models whose owner is gone; deleting a station deletes its model.
 - **Certificates & Trust** (`/dashboard/admin/pki`, IT administrators): Heimdall CA status and download, new self-signed root, subordinate CA flow (CSR → signed certificate + chain), trust store import / disable / enable, user / computer issuance (PKCS#12 shown once, `no-store`) and revocation, trust bundle download and push to the agents (`POST /api/pki/trust-bundle/push`, signed `SET_MASTER_POLICY` carrying only `TrustedCaCertificatesPem`, read from the backend, never from the request).
 - Agent trust bundle editing in the agent command dialog; agent lifecycle timeline in the client details panel (previous-run classification, stop reason and initiator, last will, reconnects).
 - Fleet simulator agent lifecycle (`heimdall.lifecycle/1`): one MQTT connection per IPC with a `connection_lost` last will, `started` with the previous-run classification, `online`, `stopping` on SIGTERM; `POST /api/agent/power-loss`; `SIM_LIFECYCLE=0` disables.
@@ -57,6 +63,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Bounded logging**: backend file logs with size / age rotation and a non-blocking spool, runtime verbosity via `/api/v1/admin/logging`; dev logs in `<repo>/.logs` through `tools/logpipe.py`.
 
 ### Security
+- **Global trust is platform-only**: trust-store and Heimdall CA writes need `SystemAdministration` in addition to `ItAdministration`; a tenant IT administrator could import, disable or delete CAs for every tenant (and, with automatic distribution, push the change to every tenant's agents).
+- **Tenant gaps closed**: `client_certificates.organization_id` (backfilled, strict filter; platform certificates hidden from tenants); OU certificate rules and AD OU approvals are tenant-owned with read-only global rows; AD discovery / import see and write only the caller's client PCs (cross-tenant hostname disclosure and updates); generic template codes unique per organisation.
 - PKI BFF routes `/api/pki/*` check `ItAdministration` before every backend call and validate PEM / CSR / subject input; the agent command dialog requires EndpointConfigManagement for `UPDATE_CONFIG` (was RemoteExecution), like the backend.
 - **Backend deny-by-default**: an authorization fallback policy requires an authenticated caller on every endpoint without `[Authorize]` / `[AllowAnonymous]`; `AnonymousEndpointAuditTests` pins every anonymous action and its credential.
 - `HEIMDALL_AUTOMATION_API_KEYS` (keys acting as system administrator) removed; only database-backed `hmd_auto_` keys authenticate. `POST /api/v1/tickets/machine-raised` requires `X-Heimdall-Agent-Key` or `X-Heimdall-Service-Key` (it was anonymous); the fleet simulator sends the agent key.
@@ -94,6 +102,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `SignIn.vue` no longer logs the e-mail, password length or sign-in response.
 
 ### Changed
+- **Operator action (tenancy)**: apply TenantScopedCertificatesOuGovernanceTemplateCodes, PartsInventoryCatalogues, AuthMemberRoleMapping, AgentEventLifecycleColumns, CertificateRevokedBy. Certificates with no client PC and no single-organisation user become platform-only; trust-store changes now queue commands to every agent; UWF devices need a restart after install.
 - **Operator action (hardening)**: apply the EF migrations CertificateRevocation, PluginPackages, TicketNumbers, StoredFiles (uploads are stored in PostgreSQL), TicketSearchTrigramIndexes (needs `pg_trgm`; on large tables create the indexes `CONCURRENTLY` first), SkillsAndTicketTemplatesTenancy, ComponentTelemetryBindings; unset `HEIMDALL_AUTOMATION_API_KEYS`; raise the reverse proxy body limit to 50 MB for model uploads.
 - Numeric data points of MQTT telemetry batches reach alert rules, minute history and Lua as `dp.<symbol path>` metrics (at most 200 per batch); ticket search is index-backed (255 ms → 0.9 ms at 100,000 tickets); plugin packages persist in `plugin_packages` (hash-checked, shared by instances).
 - Backend layout: namespaces match folders, controller DTOs live in `Dtos/`, service interfaces in their own files, dead code removed, build warning-free (14 → 0); `docs/ENGINEERING_GUIDELINES.md` section 7 "Backend Naming and Layout".
@@ -195,6 +204,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Reduced main `settings.vue` controller to 88 lines.
 
 ### Removed
+- Agent `EtherCatDiagnosticsHelper` (no caller, no data source) and the drifted `RecipeDocument` models (the JSON schema in EDGE_AGENT §2.1 is the recipe definition).
 - Unreferenced agent `ProcessInventoryService` and `AuthMode`, `CopiaCommitRecord`, and the unused contract DTOs `InventoryUpdatedNotificationDto`, `SecurityGroupDto`, `FunctionalSettingDto`, `DiagnosticRoutineRequest`.
 - `autoAssignTickets` and `/api/tickets/settings`; caller-less BFF routes `/api/analytics/kpis`, `/api/components/*`, `/api/delegations/*`, `/api/pki/validate-endpoint`, `/api/skills/user*`, `/api/inventory/tags`, `/api/inventory/spare-parts/report`, `/api/tickets/templates/export-tcdut`, `/api/integrations/copia/{commit-runtime,extract-config,notify-pending}` (with the BFF Copia demo pipeline) and `/api/v1/automation/security-groups/sync`.
 - 17 unused components (DarkToggle, ForgotPassword, OTPForm ×3, DateRangePicker, InventoryAddModal / EditModal, SearchCard, StationComponentTreeModal, PartsInventoryList, DecommissionMachineModal, StationDetailModal, StationListTable, MachineGroupManagerModal, TicketTemplateCatalogModal, PreferredTechniciansModal), the composables `useInventory` / `useInventoryAssets`, the no-op `devTicketGenerator` plugin and the hard-coded `localhost:5001` backend fallbacks.
