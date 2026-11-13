@@ -10,6 +10,8 @@ import {
 } from 'lucide-vue-next'
 import AgentCrashReportsPanel from '~/components/diagnostics/AgentCrashReportsPanel.vue'
 import { useAuthSession } from '~/composables/useAuthSession'
+import { useAgentLifecycleHistory } from '~/composables/useAgentLifecycleHistory'
+import { mergeTimelines } from '~/utils/agentLifecycle'
 import { Badge } from '~/components/ui/badge'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
@@ -30,6 +32,10 @@ const emit = defineEmits<{
 // Crash reports and agent commands (config update, file check) are endpoint management
 // (EndpointConfigManagement; the backend checks it again). Formerly in the unused ClientDetailsModal.
 const { canManageEndpoints } = useAuthSession()
+
+// Full lifecycle history (stored agent events) merged with the per-phase summary and live reports.
+const lifecycleHistory = useAgentLifecycleHistory(computed(() => props.controller.id))
+const lifecycleTimeline = computed(() => mergeTimelines(lifecycleHistory.entries.value, props.controller.agentLifecycleTimeline))
 
 type PropertyCategory = 'Identity & Network' | 'Resources' | 'PLC & Runtime' | 'Reported System Info' | 'Installed Components' | 'Stations & Ownership'
 
@@ -462,7 +468,13 @@ const getStatusColor = (status?: string) => {
 
     <!-- Agent lifecycle: start / stop / last will, with the previous run's classification -->
     <div class="rounded-xl border border-border bg-muted/20 p-4">
-      <AgentLifecycleTimeline :entries="controller.agentLifecycleTimeline" :state="controller.agentLifecycle?.state" />
+      <AgentLifecycleTimeline
+        :entries="lifecycleTimeline"
+        :state="controller.agentLifecycle?.state"
+        :has-more="lifecycleHistory.hasMore.value"
+        :loading="lifecycleHistory.loading.value"
+        @load-older="lifecycleHistory.loadOlder"
+      />
     </div>
 
     <!-- Crash reports of this client PC (endpoint managers) -->

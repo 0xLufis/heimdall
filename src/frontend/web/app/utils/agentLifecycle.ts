@@ -206,9 +206,10 @@ const byTimeDesc = (a: AgentLifecycleTimelineEntry, b: AgentLifecycleTimelineEnt
   (Date.parse(b.at ?? '') || 0) - (Date.parse(a.at ?? '') || 0)
 
 /**
- * The lifecycle timeline the backend keeps per client PC (`systemMetadata.AgentLifecycle`): the
+ * The lifecycle summary the backend keeps per client PC (`systemMetadata.AgentLifecycle`): the
  * last report of each phase (start with the previous run's classification, stop, last will,
- * reconnect), newest first. The full history is in `agent_events`, which has no read endpoint yet.
+ * reconnect), newest first. The full history comes from `GET /api/v1/ClientPc/{id}/agent-events`
+ * ({@link timelineEntryFromStoredEvent}); this is what the controller list shows before it loads.
  */
 export function lifecycleTimelineFromSystemMetadata(systemMetadata: any): AgentLifecycleTimelineEntry[] {
   const state = pickField(systemMetadata, 'AgentLifecycle', 'agentLifecycle')
@@ -223,6 +224,44 @@ export function lifecycleTimelineFromSystemMetadata(systemMetadata: any): AgentL
     .map(([phase, pascal, camel]) => entryFromSummary(phase, pickField(state, pascal, camel)))
     .filter((e): e is AgentLifecycleTimelineEntry => e !== null)
     .sort(byTimeDesc)
+}
+
+/** Page size of the lifecycle history (`agent-events?take=`; the backend allows 1-500). */
+export const LIFECYCLE_HISTORY_PAGE = 50
+
+/**
+ * A stored agent event (`StoredAgentEventDto` of `GET /api/v1/ClientPc/{id}/agent-events?source=AgentLifecycle`:
+ * `{ id, clientPcId, source, level, message, timestamp, eventId, phase, sessionId, payload }`) as a
+ * timeline entry, with the same payload reading as the stored phase summaries; null without a phase.
+ */
+export function timelineEntryFromStoredEvent(dto: any): AgentLifecycleTimelineEntry | null {
+  const phase = str(pickField(dto, 'phase', 'Phase'))
+  if (!phase) return null
+  const timestamp = str(pickField(dto, 'timestamp', 'Timestamp'))
+  return entryFromSummary(phase, {
+    AtUtc: timestamp && !/(?:[zZ]|[+-]\d\d:?\d\d)$/.test(timestamp) ? `${timestamp}Z` : timestamp,
+    SessionId: pickField(dto, 'sessionId', 'SessionId'),
+    Level: pickField(dto, 'level', 'Level'),
+    Message: pickField(dto, 'message', 'Message'),
+    Payload: pickField(dto, 'payload', 'Payload') ?? {}
+  })
+}
+
+/**
+ * Merges timeline lists (stored history, the per-phase summary, live reports): newest first, each
+ * report once (same phase, session and time); a richer entry (with payload detail) wins.
+ */
+export function mergeTimelines(...lists: Array<AgentLifecycleTimelineEntry[] | undefined>): AgentLifecycleTimelineEntry[] {
+  const byKey = new Map<string, AgentLifecycleTimelineEntry>()
+  const detail = (e: AgentLifecycleTimelineEntry) => [e.agentVersion, e.previousCause, e.crash, e.downtimeSeconds, e.stopInitiatedBy].filter(v => v !== null).length
+  for (const list of lists) {
+    for (const entry of list ?? []) {
+      const key = `${entry.phase}|${entry.sessionId ?? ''}|${Date.parse(entry.at ?? '') || entry.at}`
+      const existing = byKey.get(key)
+      if (!existing || detail(entry) > detail(existing)) byKey.set(key, entry)
+    }
+  }
+  return [...byKey.values()].sort(byTimeDesc)
 }
 
 /** A live `AgentLifecycleChanged` event as a timeline entry (the hub payload carries no crash detail). */

@@ -110,6 +110,7 @@ describe('agent lifecycle', () => {
     expect(entries[2]!.text()).toContain('Service restart by operator')
     expect(mount(AgentLifecycleTimeline, { props: { entries: [] } }).text()).toContain('No lifecycle report')
     const card = fs.readFileSync(path.resolve(__dirname, '../../../src/frontend/web/app/components/controllers/ControllerTelemetryCard.vue'), 'utf-8')
-    expect(card).toContain('<AgentLifecycleTimeline :entries="controller.agentLifecycleTimeline"')
+    expect(card).toMatch(/<AgentLifecycleTimeline[\s\S]*?:entries="lifecycleTimeline"/)
+    expect(card).toContain('mergeTimelines(lifecycleHistory.entries.value, props.controller.agentLifecycleTimeline)')
   })
 })

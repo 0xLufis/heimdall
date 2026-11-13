@@ -10,13 +10,17 @@ import {
 /**
  * Agent lifecycle timeline of one client PC: starts (with how the previous run ended: orderly stop,
  * crash, kill, power loss / OS crash), graceful stops (reason and initiator), the MQTT last will
- * (connection lost) and reconnects. Built from `systemMetadata.AgentLifecycle` (the last report of
- * each phase) plus the live `AgentLifecycleChanged` reports of this session.
+ * (connection lost) and reconnects: the stored history (`agent-events`, paged with "Older reports")
+ * merged with `systemMetadata.AgentLifecycle` and the live `AgentLifecycleChanged` reports.
  */
 const props = defineProps<{
   entries: AgentLifecycleTimelineEntry[] | undefined
   state?: string | null
+  /** More stored reports exist before the oldest shown. */
+  hasMore?: boolean
+  loading?: boolean
 }>()
+const emit = defineEmits<{ (e: 'load-older'): void }>()
 
 const list = computed(() => props.entries ?? [])
 
@@ -96,5 +100,15 @@ function by(initiator: string | null, initiatedBy: string | null) {
         </div>
       </li>
     </ol>
+    <button
+      v-if="hasMore"
+      type="button"
+      class="ml-6 text-[11px] text-primary hover:underline disabled:opacity-50"
+      :disabled="loading"
+      data-testid="agent-lifecycle-older"
+      @click="emit('load-older')"
+    >
+      {{ loading ? 'Loading…' : 'Older reports' }}
+    </button>
   </section>
 </template>
