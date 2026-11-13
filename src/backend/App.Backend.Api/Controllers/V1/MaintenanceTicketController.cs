@@ -26,7 +26,7 @@ public record SetPendingRequest(PendingReason PendingReason, string? PendingDeta
 public record ReserveTicketRequest(string Technician);
 public record QrPickupRequest(string Technician);
 public record AutoCloseTicketRequest(string? MachineId, string? ControllerId, string? ClearedReason, string? ResolutionNotes);
-public record RetractTicketRequest(string RetractedBy, string Reason);
+public record RetractTicketRequest(string? RetractedBy, string? Reason);
 
 public record StoppageDepartmentSummary(string Department, double StoppageMinutes, int IncidentCount);
 public record StoppageStatsResponse(
@@ -328,7 +328,7 @@ public class MaintenanceTicketController : ControllerBase
     {
         var actor = request.ControllerId ?? request.MachineId ?? "Machine PLC";
         var reason = request.ClearedReason ?? "Machine condition cleared automatically";
-        var updated = await _repository.AutoCloseAsync(id, actor, reason, request.ResolutionNotes);
+        var updated = await _repository.AutoCloseAsync(id, actor, reason, request.ResolutionNotes, CallerName());
         if (updated == null) return NotFound(new App.Shared.Errors.ApiError(App.Shared.Errors.ErrorCode.TicketNotFound));
 
         await InvalidateTicketCachesAsync();
@@ -344,7 +344,9 @@ public class MaintenanceTicketController : ControllerBase
     [Authorize(Policy = AuthorizationPolicies.MaintenanceOperations)]
     public async Task<IActionResult> RetractTicket(Guid id, [FromBody] RetractTicketRequest request)
     {
-        var updated = await _repository.RetractAsync(id, request.RetractedBy, request.Reason);
+        var retractedBy = string.IsNullOrWhiteSpace(request.RetractedBy) ? CallerName() ?? "Kiosk Operator" : request.RetractedBy;
+        var reason = string.IsNullOrWhiteSpace(request.Reason) ? "Retracted from terminal kiosk" : request.Reason;
+        var updated = await _repository.RetractAsync(id, retractedBy, reason, CallerName());
         if (updated == null) return NotFound(new App.Shared.Errors.ApiError(App.Shared.Errors.ErrorCode.TicketNotFound));
 
         await InvalidateTicketCachesAsync();
@@ -383,6 +385,12 @@ public class MaintenanceTicketController : ControllerBase
         await MaintenanceHubGroups.ForOrganization(_hubContext.Clients, existing?.OrganizationId).TicketDeleted(id);
         return NoContent();
     }
+
+    /// <summary>The authenticated caller's display name (or id), recorded in ticket history.</summary>
+    private string? CallerName()
+        => User?.FindFirst(System.Security.Claims.ClaimTypes.Name)?.Value
+           ?? User?.FindFirst("name")?.Value
+           ?? User?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
 
     /// <summary>Drops every tenant's ticket lists and dashboard aggregates (namespace generations, all instances).</summary>
     private async Task InvalidateTicketCachesAsync()

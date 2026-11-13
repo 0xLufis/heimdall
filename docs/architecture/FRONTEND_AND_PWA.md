@@ -78,7 +78,7 @@ The backend stores exactly five statuses (`Open`, `InProgress`, `Pending`, `Reso
 * **`In Progress`** (`InProgress`): Active diagnostics or repair by the designated technician; set by a status change or a QR pickup, which also records the reaction time.
 * **`Pending`**: Paused, with a reason: `Parts` (awaiting components or seals), `ExternalOk` (external sign-off, e.g. AOK calibration), `Action`, `SignOff`, `Custom`, plus free-text details. Resuming moves it back to `In Progress`.
 * **`Resolved`**: Verified operational and documented, with MTTR metrics.
-* **`Closed`**: Retired, either from `Resolved` (manually or by auto-close) or by retracting the ticket (e.g., duplicate, obsolete station).
+* **`Closed`**: Retired, either from `Resolved` (manually or by auto-close) or by retracting the ticket (e.g., duplicate, obsolete station). The backend endpoints (`POST /api/v1/tickets/{id}/auto-close`, `.../retract`) append the change-history entry (`ChangeHistory` JSON, same item shape as the BFF's `changeHistory`) and the transition comment (`ticket_comments`) themselves (`TicketAuditTrail`), so direct backend calls are recorded too. On retract the authenticated caller is the author of record and the name sent in `retractedBy` is kept in the note ("on behalf of ...").
 
 **Escalation** is orthogonal to the status: a ticket in any column can be escalated (`POST /api/v1/tickets/{id}/escalate`, handover state `Notification`, `HandOff` or `ParallelWork`; e.g. safety lockouts or an external vendor) and de-escalated without moving it.
 

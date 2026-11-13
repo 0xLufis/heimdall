@@ -246,12 +246,13 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
         return existing;
     }
 
-    public async Task<MaintenanceTicket?> AutoCloseAsync(Guid id, string actor, string reason, string? resolutionNotes = null)
+    public async Task<MaintenanceTicket?> AutoCloseAsync(Guid id, string actor, string reason, string? resolutionNotes = null, string? requestedBy = null)
     {
         var existing = await _context.MaintenanceTickets.FindAsync(id);
         if (existing == null) return null;
 
         var now = DateTimeOffset.UtcNow;
+        string previousStatus = existing.Status;
         existing.Status = "Closed";
         existing.ResolvedAt = now;
         if (existing.IsLineStop)
@@ -260,23 +261,40 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
             existing.LineStopDurationMinutes ??= (now - existing.CreatedAt).TotalMinutes;
         }
 
+        string reportedBy = ReportedBySuffix(requestedBy, actor);
+        TicketAuditTrail.AppendChange(existing, actor, "status", previousStatus, "Closed", $"Auto-closed by machine: {reason}{reportedBy}", now);
+        _context.TicketComments.Add(TicketAuditTrail.Comment(existing, actor,
+            resolutionNotes ?? $"Ticket automatically closed by controller. Fault condition cleared: {reason}", now));
+
         await _context.SaveChangesAsync();
         return existing;
     }
 
-    public async Task<MaintenanceTicket?> RetractAsync(Guid id, string retractedBy, string reason)
+    public async Task<MaintenanceTicket?> RetractAsync(Guid id, string retractedBy, string reason, string? requestedBy = null)
     {
         var existing = await _context.MaintenanceTickets.FindAsync(id);
         if (existing == null) return null;
 
+        var now = DateTimeOffset.UtcNow;
+        string previousStatus = existing.Status;
         existing.Status = "Closed";
         existing.PendingReason = App.Contracts.Enums.PendingReason.None;
         existing.PendingDetails = $"Retracted by {retractedBy}: {reason}";
-        existing.ResolvedAt = DateTimeOffset.UtcNow;
+        existing.ResolvedAt = now;
+
+        // The authenticated caller is the author of record; the name given in the request is kept in the text.
+        string author = string.IsNullOrWhiteSpace(requestedBy) ? retractedBy : requestedBy;
+        TicketAuditTrail.AppendChange(existing, author, "status", previousStatus, "Closed",
+            $"Ticket retracted: {reason}{ReportedBySuffix(retractedBy, author, "on behalf of")}", now);
+        _context.TicketComments.Add(TicketAuditTrail.Comment(existing, author, $"Ticket retracted by {retractedBy}. Reason: {reason}", now));
 
         await _context.SaveChangesAsync();
         return existing;
     }
+
+    /// <summary>" (reported by X)" when <paramref name="other"/> is known and differs from <paramref name="actor"/>.</summary>
+    private static string ReportedBySuffix(string? other, string actor, string verb = "reported by")
+        => string.IsNullOrWhiteSpace(other) || string.Equals(other, actor, StringComparison.Ordinal) ? string.Empty : $" ({verb} {other})";
 
     public async Task<bool> DeleteAsync(Guid id)
     {
