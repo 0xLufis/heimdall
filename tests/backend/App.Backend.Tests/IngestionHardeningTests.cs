@@ -3,12 +3,12 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using App.Backend.Api.Services.Plugins;
 using App.Infrastructure.Repositories;
+using App.Infrastructure.Security;
 using App.Shared.Data;
 using App.Shared.Entities;
 using App.Shared.Plugins;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting.Internal;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -40,8 +40,8 @@ public class IngestionHardeningTests
     private static PluginService ServiceIn(string environment)
     {
         var scopes = new ServiceCollection().BuildServiceProvider().GetRequiredService<IServiceScopeFactory>();
-        return new PluginService(scopes, NullLogger<PluginService>.Instance, pki: null,
-            environment: new HostingEnvironment { EnvironmentName = environment });
+        var signer = CommandSigner.FromEnvironment(CommandSigner.AllowsTemporaryKey(environment));
+        return new PluginService(scopes, NullLogger<PluginService>.Instance, signer, pki: null);
     }
 
     private static PluginManifest Manifest() => new() { PluginId = "sig-check", Name = "Sig check", Version = "1.0.0", Entrypoint = "main.py" };

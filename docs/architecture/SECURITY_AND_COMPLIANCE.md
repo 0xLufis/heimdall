@@ -166,11 +166,11 @@ To eliminate the risk of unauthorized remote command execution, edge agents exec
 [ Backend API ]                                                    [ Edge Daemon ]
        │                                                                  │
        │ 1. Admin queues a command (e.g. UPDATE_CONFIG, INSTALL_PLUGIN)   │
-       │ 2. Payload is signed:                                            │
+       │ 2. The backend signs the payload (ICommandSigner):               │
        │    Signature = Sign_RSA(SHA256(Payload), PrivateKey)             │
-       │    config / policy commands: signature supplied by the caller;   │
-       │    plugin installs: PluginService (HEIMDALL_MASTER_PRIVATE_KEY;  │
-       │    temporary RSA-2048 key only in Development / Test)            │
+       │    one key for every command type and for plugin manifests:      │
+       │    HEIMDALL_MASTER_PRIVATE_KEY; temporary RSA-2048 key only in   │
+       │    Development / Test, elsewhere queuing answers 503             │
        │ 3. Enqueues in backend.queued_agent_commands                     │
        │                                                                  │
        │────── 4. Next system_info report: commands topic (MQTT 5) ──────►│
@@ -192,10 +192,11 @@ To eliminate the risk of unauthorized remote command execution, edge agents exec
        │                                                                  │◄┘
 ```
 
-1. **Signing** (RSA-SHA256, PKCS#1 v1.5):
-   * `UPDATE_CONFIG` (`POST /api/v1/AgentCommand/{clientPcId}/update-config`) and `SET_MASTER_POLICY` (`POST /api/v1/SystemSettings/push-agent-master-policy`): the backend stores the signature that comes with the request; it does not sign these itself.
-   * `INSTALL_PLUGIN`: `PluginService` signs the payload with the key from `HEIMDALL_MASTER_PRIVATE_KEY`, or, in Development and Test only, with a temporary RSA-2048 key generated at startup when that variable is not set (agents cannot verify it after a backend restart). In every other environment signing without the variable fails (`SigningKeyUnavailableException`, HTTP 503 from the `/api/v1/Plugin` register and push endpoints). RSA-4096 is not used for command signing; the 4096-bit keys are the Heimdall CA keys (section 9).
-   * `FILE_CHECK` (`POST /api/v1/AgentCommand/{clientPcId}/file-check`) is queued without a signature, so agents with a `ServerPublicKey` reject it.
+1. **Signing** (RSA-SHA256, PKCS#1 v1.5, over the UTF-8 payload): every command is signed by the backend when it is queued, with the single key behind `ICommandSigner` (`App.Infrastructure/Security/CommandSigner.cs`). Callers cannot supply a signature.
+   * `UPDATE_CONFIG` (`POST /api/v1/AgentCommand/{clientPcId}/update-config`), `FILE_CHECK` (`POST /api/v1/AgentCommand/{clientPcId}/file-check`), `SET_MASTER_POLICY` (`POST /api/v1/SystemSettings/push-agent-master-policy`), `INSTALL_PLUGIN` (`PluginService`) and `TRIGGER_DIAGNOSTIC_SNAPSHOT` (`ControllerRepository.CreateDiagnosticSnapshotAsync`).
+   * The key is `HEIMDALL_MASTER_PRIVATE_KEY` (PEM). Without it, a temporary RSA-2048 key is generated at startup and used in Development and Test only (agents cannot verify it after a backend restart). In every other environment the endpoints that queue commands answer 503 (`SigningKeyUnavailableException` for the plugin endpoints) and the diagnostic-snapshot trigger is queued unsigned. RSA-4096 is not used for command signing; the 4096-bit keys are the Heimdall CA keys (section 9).
+   * Commands are not signed when they are dispatched: a row written straight into `queued_agent_commands` stays unsigned and agents reject it.
+   * The signature covers the payload only, not the command type, target or a nonce, so a captured signed payload could be replayed or sent as another command type with the same payload. Binding type, target and expiry into the signed data needs a matching agent change.
 2. **Transmission**: The base64-encoded signature is attached to `ServerCommand.Signature` and delivered in the `SystemInfoResponse` published on the device's `commands` topic after its next `system_info` report.
 3. **Edge Verification**: `ConfigurationService.VerifyCommandSignature` validates the signature against the pre-configured `ServerPublicKey`.
 4. **Fail-Secure Rejection**: If the signature does not match or is empty, the command is rejected (`ErrorCode.SignatureVerificationFailed`). Without a `ServerPublicKey` every command is rejected, unless the development switch `AllowUnsignedCommands` is set. The agent logs the rejection locally; no event is sent to `backend.agent_events` and the payload is not recorded.

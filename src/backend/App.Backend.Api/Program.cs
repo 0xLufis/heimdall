@@ -148,10 +148,17 @@ builder.Services.AddScoped<App.Backend.Api.Services.Pki.PkiService>(sp =>
         sp.GetRequiredService<IDbContextFactory<App.Shared.Data.AppDbContext>>(),
         sp.GetRequiredService<ILogger<App.Backend.Api.Services.Pki.PkiService>>(),
         sp.GetRequiredService<IConfiguration>()));
+// One signing key for every command an agent verifies (HEIMDALL_MASTER_PRIVATE_KEY; a temporary key
+// only in Development / Test, otherwise queuing a command answers 503).
+builder.Services.AddSingleton<App.Infrastructure.Security.ICommandSigner>(sp =>
+    App.Infrastructure.Security.CommandSigner.FromEnvironment(
+        App.Infrastructure.Security.CommandSigner.AllowsTemporaryKey(builder.Environment.EnvironmentName),
+        sp.GetRequiredService<ILoggerFactory>().CreateLogger("CommandSigner")));
 builder.Services.AddSingleton<App.Backend.Api.Services.Plugins.IPluginService>(sp =>
     new App.Backend.Api.Services.Plugins.PluginService(
         sp.GetRequiredService<IServiceScopeFactory>(),
-        sp.GetRequiredService<ILogger<App.Backend.Api.Services.Plugins.PluginService>>()));
+        sp.GetRequiredService<ILogger<App.Backend.Api.Services.Plugins.PluginService>>(),
+        sp.GetRequiredService<App.Infrastructure.Security.ICommandSigner>()));
 builder.Services.AddScoped<App.Shared.Lua.Bridge.ILuaPlantDataProvider, App.Infrastructure.Services.DbPlantDataProvider>();
 builder.Services.AddSingleton<App.Backend.Api.Services.ILuaAutomationService>(sp =>
     new App.Backend.Api.Services.LuaAutomationService(

@@ -4,6 +4,8 @@ using Microsoft.EntityFrameworkCore;
 using System.Text.Json;
 using App.Shared.Data;
 using App.Shared.Entities;
+using App.Shared.Errors;
+using App.Infrastructure.Security;
 
 namespace App.Backend.Api.Controllers.V1;
 
@@ -16,16 +18,19 @@ public class SystemSettingsController : ControllerBase
     private readonly ILogger<SystemSettingsController> _logger;
     private readonly Microsoft.Extensions.Caching.Memory.IMemoryCache? _memoryCache;
     private readonly App.Contracts.Configuration.BackendFeatureFlags _featureFlags;
+    private readonly ICommandSigner? _commandSigner;
 
     public SystemSettingsController(
         IDbContextFactory<AppDbContext> dbContextFactory, 
         ILogger<SystemSettingsController> logger,
         Microsoft.Extensions.Caching.Memory.IMemoryCache? memoryCache = null,
-        App.Contracts.Configuration.BackendFeatureFlags? featureFlags = null)
+        App.Contracts.Configuration.BackendFeatureFlags? featureFlags = null,
+        ICommandSigner? commandSigner = null)
     {
         _dbContextFactory = dbContextFactory;
         _logger = logger;
         _memoryCache = memoryCache;
+        _commandSigner = commandSigner;
         _featureFlags = featureFlags ?? new App.Contracts.Configuration.BackendFeatureFlags { EnableDevFeatures = true, EnableDebugFeatures = true };
     }
 
@@ -132,21 +137,33 @@ public class SystemSettingsController : ControllerBase
         return Ok(setting);
     }
 
+    /// <summary>
+    /// Queues SET_MASTER_POLICY for every agent, signed by the backend (<see cref="ICommandSigner"/>).
+    /// 503 when no signing key is available in this environment.
+    /// </summary>
     [HttpPost("push-agent-master-policy")]
     public async Task<IActionResult> PushAgentMasterPolicy([FromBody] PushMasterPolicyDto dto)
     {
+        if (_commandSigner == null || !_commandSigner.CanSign)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new ApiError(ErrorCode.SignatureVerificationFailed,
+                "Command signing is unavailable: HEIMDALL_MASTER_PRIVATE_KEY is not configured."));
+        }
+
         await using var db = await _dbContextFactory.CreateDbContextAsync();
         
         var activePcs = await db.ClientPcs
             .Select(p => p.Id)
             .ToListAsync();
 
+        string payload = dto.PolicyJson ?? "{}";
+        string signature = _commandSigner.SignPayload(payload);
         var commands = activePcs.Select(pcId => new QueuedAgentCommand
         {
             ClientPcId = pcId,
             Type = "SET_MASTER_POLICY",
-            Payload = dto.PolicyJson ?? "{}",
-            Signature = dto.Signature,
+            Payload = payload,
+            Signature = signature,
             CreatedAt = DateTimeOffset.UtcNow
         }).ToList();
 
@@ -500,10 +517,10 @@ public class UpdateSettingDto
     public string ValueJson { get; set; } = "{}";
 }
 
+/// <summary>Master policy to push; the backend signs it (a client-supplied signature is not accepted).</summary>
 public class PushMasterPolicyDto
 {
     public string PolicyJson { get; set; } = "{}";
-    public string? Signature { get; set; }
 }
 
 public class MfaPolicyDto

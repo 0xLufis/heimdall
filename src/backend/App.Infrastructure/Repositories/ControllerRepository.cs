@@ -7,6 +7,7 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using App.Shared.Data;
 using App.Shared.Entities;
+using App.Infrastructure.Security;
 using Microsoft.EntityFrameworkCore;
 
 namespace App.Infrastructure.Repositories;
@@ -14,10 +15,14 @@ namespace App.Infrastructure.Repositories;
 public class ControllerRepository : IControllerRepository
 {
     private readonly AppDbContext _context;
+    private readonly ICommandSigner? _commandSigner;
 
-    public ControllerRepository(AppDbContext context)
+    /// <param name="context">Database context.</param>
+    /// <param name="commandSigner">Signs queued agent commands; without it (or without a usable key) they are queued unsigned and agents with a <c>ServerPublicKey</c> reject them.</param>
+    public ControllerRepository(AppDbContext context, ICommandSigner? commandSigner = null)
     {
         _context = context;
+        _commandSigner = commandSigner;
     }
 
     public async Task<List<ClientPc>> GetAllAsync()
@@ -374,6 +379,7 @@ public class ControllerRepository : IControllerRepository
             CreatedAt = DateTimeOffset.UtcNow,
             OrganizationId = orgId ?? pc.OrganizationId
         };
+        if (_commandSigner is { CanSign: true }) _commandSigner.Sign(cmd);
         _context.QueuedAgentCommands.Add(cmd);
 
         await _context.SaveChangesAsync();

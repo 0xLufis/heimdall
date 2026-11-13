@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using System.Security.Claims;
 using App.Backend.Api.Services.Plugins;
 using App.Contracts.Security;
+using App.Infrastructure.Security;
 using App.Shared.Errors;
 using App.Shared.Plugins;
 using Microsoft.AspNetCore.Authorization;

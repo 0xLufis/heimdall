@@ -5,6 +5,8 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using App.Infrastructure.Security;
+using Microsoft.AspNetCore.Http;
 using App.Shared.Data;
 using App.Shared.Entities;
 using App.Shared.Errors;
@@ -17,12 +19,18 @@ public class AgentCommandController : ControllerBase
 {
     private readonly IDbContextFactory<AppDbContext> _dbContextFactory;
     private readonly ILogger<AgentCommandController> _logger;
+    private readonly ICommandSigner _commandSigner;
 
-    public AgentCommandController(IDbContextFactory<AppDbContext> dbContextFactory, ILogger<AgentCommandController> logger)
+    public AgentCommandController(IDbContextFactory<AppDbContext> dbContextFactory, ILogger<AgentCommandController> logger, ICommandSigner commandSigner)
     {
         _dbContextFactory = dbContextFactory;
         _logger = logger;
+        _commandSigner = commandSigner;
     }
+
+    /// <summary>503 answer when this environment has no signing key (agents would reject the command).</summary>
+    private ObjectResult SigningUnavailable() => StatusCode(StatusCodes.Status503ServiceUnavailable,
+        new ApiError(ErrorCode.SignatureVerificationFailed, "Command signing is unavailable: HEIMDALL_MASTER_PRIVATE_KEY is not configured."));
 
     [HttpPost("{clientPcId}/update-config")]
     [Authorize(Policy = "EndpointConfigManagement")]
@@ -33,16 +41,18 @@ public class AgentCommandController : ControllerBase
             return BadRequest(new ApiError(ErrorCode.MissingRequiredField, "Configuration payload is required."));
         }
 
+        if (!_commandSigner.CanSign) return SigningUnavailable();
+
         await using var dbContext = await _dbContextFactory.CreateDbContextAsync();
-        
-        var command = new QueuedAgentCommand
+
+        // Signed by the backend: a client-supplied signature is not accepted.
+        var command = _commandSigner.Sign(new QueuedAgentCommand
         {
             ClientPcId = clientPcId,
             Type = "UPDATE_CONFIG",
             Payload = System.Text.Json.JsonSerializer.Serialize(update.Config),
-            Signature = update.Signature,
             CreatedAt = DateTimeOffset.UtcNow
-        };
+        });
 
         dbContext.QueuedAgentCommands.Add(command);
         await dbContext.SaveChangesAsync();
@@ -67,15 +77,17 @@ public class AgentCommandController : ControllerBase
             return BadRequest(new ApiError(errorCode, $"File path failed security validation: {errorCode}"));
         }
 
+        if (!_commandSigner.CanSign) return SigningUnavailable();
+
         await using var dbContext = await _dbContextFactory.CreateDbContextAsync();
-        
-        var command = new QueuedAgentCommand
+
+        var command = _commandSigner.Sign(new QueuedAgentCommand
         {
             ClientPcId = clientPcId,
             Type = "FILE_CHECK",
             Payload = safePath,
             CreatedAt = DateTimeOffset.UtcNow
-        };
+        });
 
         dbContext.QueuedAgentCommands.Add(command);
         await dbContext.SaveChangesAsync();
@@ -85,8 +97,8 @@ public class AgentCommandController : ControllerBase
     }
 }
 
+/// <summary>Configuration to push to an agent; the backend signs it (a client-supplied signature is not accepted).</summary>
 public class AgentConfigUpdateDto
 {
     public object Config { get; set; } = null!;
-    public string? Signature { get; set; }
 }
