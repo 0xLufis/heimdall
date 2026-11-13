@@ -54,6 +54,7 @@ afterEach(() => {
 function prodLike() {
   delete process.env.VITEST
   delete process.env.HEIMDALL_ENABLE_DEV
+  delete process.env.HEIMDALL_TERMINAL_DEV_BYPASS
   delete process.env.HEIMDALL_TERMINAL_TOKENS
   delete process.env.HEIMDALL_TRUST_CLIENT_CERT_HEADER
   delete process.env.HEIMDALL_TRUSTED_PROXIES
@@ -175,6 +176,15 @@ describe('terminal sessions and the dev / demo bypass', () => {
     expect(isTerminalAuthBypassEnabled()).toBe(true)
     const result = await requireTerminalAuth(kioskEvent())
     expect(result.method).toBe('dev-bypass')
+  })
+
+  it('keeps the bypass off with HEIMDALL_TERMINAL_DEV_BYPASS=false while dev mode stays on', async () => {
+    prodLike()
+    process.env.HEIMDALL_ENABLE_DEV = 'true'
+    process.env.HEIMDALL_TERMINAL_DEV_BYPASS = 'false'
+    expect(isTerminalAuthBypassEnabled()).toBe(false)
+    expect(isExplicitDevMode()).toBe(true)
+    await expect(requireTerminalAuth(kioskEvent())).rejects.toMatchObject({ statusCode: 401 })
   })
 
   it('never bypasses under NODE_ENV=production, whatever else is set', async () => {

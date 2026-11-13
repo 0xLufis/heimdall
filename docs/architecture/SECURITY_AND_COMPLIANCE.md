@@ -381,7 +381,8 @@ first label), else the registered `certificate_thumbprint`.
 `/api/terminal/*` accepts, in this order: a workstation token from `HEIMDALL_TERMINAL_TOKENS` (documented
 fallback), a signed-in session (Better-Auth or the dev SSO simulation), the workstation certificate, and
 in dev / demo (`HEIMDALL_ENABLE_DEV=true`, never with `NODE_ENV=production`, logged at startup) no
-authentication at all.
+authentication at all; `HEIMDALL_TERMINAL_DEV_BYPASS=false` turns that last step off while the other dev
+features stay on.
 
 Workstation kiosks are station-bound whichever way they authenticate. A certificate kiosk may open only
 the stations the backend lists for its controller; a token kiosk only the stations bound to its ClientPc.

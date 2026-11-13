@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, watch } from 'vue'
 import {
   Dialog,
   DialogContent,
@@ -72,12 +72,23 @@ const errorMessage = ref('')
 const successMessage = ref('')
 const copiedToken = ref('')
 
-onMounted(() => {
-  if (props.ous && props.ous.length > 0) {
-    selectedOuPaths.value = props.ous.map(o => o.ouPath)
-    generatePreview()
-  }
-})
+/**
+ * The backend imports hosts only from OUs an IT administrator approved for Read/Write (Security
+ * Groups page, `ad_ou_governances`); any other OU in the request fails the whole import with 403.
+ */
+function isImportable(ou: any): boolean {
+  return Boolean(ou?.isApproved) && String(ou?.accessLevel || '').toLowerCase() === 'read_write'
+}
+
+// Each time the wizard opens: preselect the importable OUs (the OU list loads after the page mounts
+// this component, so this cannot happen on mount).
+watch(() => props.open, (open) => {
+  if (!open) return
+  successMessage.value = ''
+  errorMessage.value = ''
+  selectedOuPaths.value = (props.ous || []).filter(isImportable).map(o => o.ouPath)
+  generatePreview()
+}, { immediate: true })
 
 function toggleOu(path: string) {
   const idx = selectedOuPaths.value.indexOf(path)
@@ -142,8 +153,14 @@ function copyToken(token: string) {
 }
 
 async function generatePreview() {
-  previewLoading.value = true
   errorMessage.value = ''
+  // The backend previews every OU for an empty selection; the wizard imports only what is selected.
+  if (selectedOuPaths.value.length === 0) {
+    previewResults.value = []
+    totalFound.value = 0
+    return
+  }
+  previewLoading.value = true
   try {
     const validRules = tagRules.value
       .filter(r => r.keyTemplate.trim().length > 0)
@@ -285,12 +302,23 @@ async function executeImport() {
                 </div>
               </div>
 
-              <Badge
-                variant="outline"
-                class="shrink-0 text-[10px] border-cyan-500/40 text-cyan-700 dark:text-cyan-400 font-mono"
-              >
-                VLAN {{ ou.vlanId }}
-              </Badge>
+              <div class="flex shrink-0 items-center gap-1">
+                <Badge
+                  v-if="!isImportable(ou)"
+                  variant="outline"
+                  class="text-[10px] border-amber-500/40 text-amber-700 dark:text-amber-400"
+                  title="Not approved for Read/Write: an IT administrator approves OUs on the Security Groups page. The import refuses unapproved OUs."
+                  data-testid="ou-not-approved"
+                >
+                  Not approved
+                </Badge>
+                <Badge
+                  variant="outline"
+                  class="text-[10px] border-cyan-500/40 text-cyan-700 dark:text-cyan-400 font-mono"
+                >
+                  VLAN {{ ou.vlanId }}
+                </Badge>
+              </div>
             </div>
           </div>
         </div>

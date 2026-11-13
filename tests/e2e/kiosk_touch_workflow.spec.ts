@@ -21,14 +21,15 @@ test.describe('Shopfloor Kiosk Touch Workflow E2E', () => {
     await expect(page.locator('button:has-text("Mechanical Jam")').first()).toBeVisible()
     await expect(page.locator('button:has-text("Spindle Overheat")').first()).toBeVisible()
 
-    // Click 1: Select Fault Preset
+    // Click 1: Select Fault Preset (a click before hydration is lost: click until the dispatch button shows)
     const safetyPreset = page.locator('button:has-text("E-STOP / Safety Interlock")').first()
-    await safetyPreset.click()
-    await page.waitForTimeout(300)
+    const dispatchBtn = page.locator('button:has-text("CLICK 2: DISPATCH")')
+    await expect(async () => {
+      await safetyPreset.click()
+      await expect(dispatchBtn).toBeVisible({ timeout: 2000 })
+    }).toPass({ timeout: 30_000 })
 
     // Verify Dispatch button updates text to reflect selection
-    const dispatchBtn = page.locator('button:has-text("CLICK 2: DISPATCH")')
-    await expect(dispatchBtn).toBeVisible()
     await expect(dispatchBtn).toContainText('ERR-SAFETY-01')
 
     // Click 2: Dispatch Ticket
@@ -51,31 +52,38 @@ test.describe('Shopfloor Kiosk Touch Workflow E2E', () => {
     await expect(ackBanner).not.toBeVisible({ timeout: 3000 })
   })
 
-  // The pairing screen shows only without the dev terminal bypass (terminalAuth.ts returns dev-bypass in dev
-  // mode), and outside dev mode the demo token is refused: it needs a real HEIMDALL_TERMINAL_TOKENS binding.
-  test('supports PIN / token authentication pairing screen when unauthenticated', async ({ page }) => {
-    test.skip(!process.env.E2E_TERMINAL_TOKEN, 'needs E2E_TERMINAL_TOKEN (a HEIMDALL_TERMINAL_TOKENS entry for LINE1-OP20) and the dev terminal bypass off')
-    // Open a fresh unauthenticated station with clean storage
-    await page.goto('/terminal/machine/LINE1-OP20')
-    await page.evaluate(() => localStorage.clear())
-    await page.reload()
-    await page.waitForLoadState('domcontentloaded')
+  // The pairing screen shows only to a kiosk without credentials: no session cookie (a signed-in session
+  // authenticates terminal requests too) and the dev terminal bypass off (HEIMDALL_TERMINAL_DEV_BYPASS=false
+  // on the Nuxt server; HEIMDALL_ENABLE_DEV alone lets every kiosk through). The token must be a
+  // HEIMDALL_TERMINAL_TOKENS entry of that server bound to the ClientPc controlling E2E_TERMINAL_STATION
+  // (default LINE-01-OP020, bound to IPC-L01-CONVEYOR-MAIN in the seeded dev data); see DEV_GUIDE 5.4.
+  test.describe('without a session', () => {
+    test.use({ storageState: { cookies: [], origins: [] } })
 
-    // Should prompt for Workstation Terminal Pairing
-    await expect(page.getByRole('heading', { name: /workstation terminal pairing/i })).toBeVisible({ timeout: 10000 })
-    // No on-screen keypad: the IPC's hardware or OS touch keyboard types into a normal input
-    await expect(page.getByRole('button', { name: '1', exact: true })).toHaveCount(0)
+    test('supports PIN / token authentication pairing screen when unauthenticated', async ({ page }) => {
+      test.skip(!process.env.E2E_TERMINAL_TOKEN, 'needs E2E_TERMINAL_TOKEN (a HEIMDALL_TERMINAL_TOKENS entry bound to E2E_TERMINAL_STATION) and HEIMDALL_TERMINAL_DEV_BYPASS=false on the server')
+      const station = process.env.E2E_TERMINAL_STATION || 'LINE-01-OP020'
 
-    // Fill in pairing token
-    const tokenInput = page.locator('input[placeholder*="token"], input[placeholder*="Token"]').first()
-    await expect(tokenInput).toBeVisible()
-    await tokenInput.fill(process.env.E2E_TERMINAL_TOKEN!)
+      // Open a fresh unauthenticated station with clean storage
+      await page.goto(`/terminal/machine/${station}`)
+      await page.evaluate(() => localStorage.clear())
+      await page.reload()
+      await page.waitForLoadState('domcontentloaded')
 
-    // Click Authenticate
-    const authBtn = page.getByRole('button', { name: /authenticate & bind/i })
-    await authBtn.click()
+      // Should prompt for Workstation Terminal Pairing
+      await expect(page.getByRole('heading', { name: /workstation terminal pairing/i })).toBeVisible({ timeout: 10000 })
+      // No on-screen keypad: the IPC's hardware or OS touch keyboard types into a normal input
+      await expect(page.getByRole('button', { name: '1', exact: true })).toHaveCount(0)
 
-    // Should bind and load telemetry dashboard
-    await expect(page.getByText(/Live PLC Telemetry/i)).toBeVisible({ timeout: 10000 })
+      // Fill in pairing token (a fill before hydration is lost: fill until the button takes it)
+      const tokenInput = page.locator('input[placeholder*="token"], input[placeholder*="Token"]').first()
+      const authBtn = page.getByRole('button', { name: /authenticate & bind/i })
+      await expect(async () => {
+        await tokenInput.fill(process.env.E2E_TERMINAL_TOKEN!)
+        await authBtn.click()
+        // Should bind and load telemetry dashboard
+        await expect(page.getByText(/Live PLC Telemetry/i)).toBeVisible({ timeout: 5000 })
+      }).toPass({ timeout: 30_000 })
+    })
   })
 })

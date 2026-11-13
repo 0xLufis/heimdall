@@ -1,4 +1,12 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
+
+/**
+ * Lets the page finish its first requests. The tickets pages keep polling and hold a SignalR
+ * connection, so the network is not always idle within the test timeout: wait at most 15 s.
+ */
+async function settle(page: Page) {
+  await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => {})
+}
 
 test.describe('Tickets Lifecycle & Incident Studio E2E', () => {
   test.beforeEach(async ({ context, page }) => {
@@ -6,7 +14,7 @@ test.describe('Tickets Lifecycle & Incident Studio E2E', () => {
       { name: 'heimdall_test_session', value: 'true', domain: 'localhost', path: '/' }
     ])
     await page.goto('/dashboard/tickets')
-    await page.waitForLoadState('networkidle')
+    await settle(page)
   })
 
   test('renders tickets management dashboard with rollups and filter actions', async ({ page }) => {
@@ -32,7 +40,7 @@ test.describe('Tickets Lifecycle & Incident Studio E2E', () => {
 
   test('navigates to /dashboard/tickets/new dedicated studio and dispatches incident', async ({ page }) => {
     await page.goto('/dashboard/tickets/new')
-    await page.waitForLoadState('networkidle')
+    await settle(page)
 
     // Verify Page Header and Breadcrumbs
     await expect(page.getByRole('heading', { name: /report maintenance incident/i })).toBeVisible({ timeout: 10000 })
@@ -72,9 +80,12 @@ test.describe('Tickets Lifecycle & Incident Studio E2E', () => {
 
   test('navigates to dedicated /dashboard/tickets/[id] resolution page with zero modal dialogs', async ({ page }) => {
     // Ticket ids are backend GUIDs and numbers TKT-<hex>: open the first ticket of the list.
-    await page.locator('table tbody tr').first().click()
-    await page.waitForURL(/\/dashboard\/tickets\/[0-9a-f-]{36}/i)
-    await page.waitForLoadState('networkidle')
+    // The row is not a link: a click before hydration does nothing, so click until the page changes.
+    await expect(async () => {
+      await page.locator('table tbody tr').first().click()
+      await page.waitForURL(/\/dashboard\/tickets\/[0-9a-f-]{36}/i, { timeout: 3000 })
+    }).toPass({ timeout: 30_000 })
+    await settle(page)
 
     // Verify the ticket number (TKT-<hex>)
     await expect(page.getByText(/TKT-[0-9A-F]{6,}/).first()).toBeVisible({ timeout: 10000 })
@@ -115,7 +126,7 @@ test.describe('Tickets Lifecycle & Incident Studio E2E', () => {
 
   test('navigates to /dashboard/tickets/templates full page and opens drawer workbench', async ({ page }) => {
     await page.goto('/dashboard/tickets/templates')
-    await page.waitForLoadState('networkidle')
+    await settle(page)
 
     // Verify Template Manager Header
     await expect(page.getByRole('heading', { name: /ticket templates catalog|ticket templates/i })).toBeVisible({ timeout: 10000 })

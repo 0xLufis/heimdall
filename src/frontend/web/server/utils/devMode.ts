@@ -15,9 +15,12 @@ export function isExplicitDevMode(): boolean {
  * Kiosk terminal routes (`/api/terminal/*`) skip authentication entirely. Only with an explicit
  * `HEIMDALL_ENABLE_DEV=true`, and never when `NODE_ENV=production`, whatever else is set.
  * Vitest does not enable it, so the tests exercise the real authentication paths.
+ * `HEIMDALL_TERMINAL_DEV_BYPASS=false` turns it off while the other dev features stay on (the SSO
+ * simulation, the demo kiosk tokens): a dev stack that tests the real workstation pairing.
  */
 export function isTerminalAuthBypassEnabled(): boolean {
   if (process.env.NODE_ENV === 'production') return false
+  if (process.env.HEIMDALL_TERMINAL_DEV_BYPASS === 'false') return false
   return process.env.HEIMDALL_ENABLE_DEV === 'true'
 }
 
