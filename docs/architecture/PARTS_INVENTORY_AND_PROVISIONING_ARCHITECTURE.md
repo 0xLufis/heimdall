@@ -112,9 +112,18 @@ The inventory module provides 6 primary workspaces with an interactive Hero KPI 
 
 ---
 
+## 4a. Backend Stock Movements, Ledger & Lifecycle
+
+`InventoryStockService` (`App.Infrastructure/Services`) owns every stock movement; each writes an `InventoryUsageRecord` (`backend.inventory_usage_records`: kind `Consume` / `Restock` / `Adjust` / `Serialize` / `Lifecycle`, signed quantity delta, stock afterwards, cost center `productionLine` / `project` / `department` / `technician`, ticket, machine, notes, performer, time; tenant-filtered, kept after the item is deleted).
+* **Atomic takes**: on PostgreSQL a bulk movement is one conditional `UPDATE inventory_items SET stock_quantity = stock_quantity + delta ... WHERE ... AND stock_quantity + delta >= 0 RETURNING stock_quantity` in the same transaction as its ledger row. Concurrent takes serialize on the row lock, so no update is lost and stock never goes below zero (`409` instead). Verified against PostgreSQL 18 with 80 concurrent takes of 50 units (50 succeed, 30 refused, stock 0, 50 ledger rows). The component swap (`ComponentInventoryBridge.AssignPartAsync`) takes its part through the same path and fails when none is left.
+* **Serialized parts**: `use` on a serialized part (quantity 1) sets the condition to `Used` and the status to `InMachine` (with `machineId`) or `Consumed`; scrapped, consumed or decommissioned parts are refused. `serialize` splits one unit off a bulk item into a new serialized item (name, model data, manufacturer, supplier, technology, organization copied; condition `New`).
+* **Lifecycle condition** (`inventory_items.condition`: `New`, `Used`, `Refurbished`, `Donor`, `Obsolete`, `Scrap`) is independent of the location (`equipment_status`); `Scrap` / `Obsolete` decommission the item unless a status is given. Existing rows were backfilled from their status (`InStorage` = New, decommissioned = Obsolete, else Used).
+* `inventory_items.created_at` / `updated_at` are set by the backend (backfilled from the purchase date); stock movements update `updated_at`.
+* `PUT /api/v1/inventory/{id}` additionally takes `minStockThreshold` (alias `minQuantity`, null clears), `manufacturer` / `manufacturerId` (id or name, created when unknown, null clears), `supplierId`, `condition` and `costInHUF`; an absolute `stockQuantity` change is booked as an `Adjust` ledger row; negative stock is refused.
+
 ## 5. REST & Nitro BFF API Endpoints
 
-The parts routes read and write the backend inventory (`/api/v1/inventory`); the template, spare-part and machine-import routes use the BFF's in-memory store.
+The parts routes read and write the backend inventory (`/api/v1/inventory`); the template, spare-part and machine-import routes use the BFF's in-memory store. Backend endpoints for the stock movements (`ComponentManagement`): `POST /api/v1/inventory/{id}/use|restock|serialize|lifecycle` with `InventoryMovementRequestDto` (`quantity`, cost center flat or as `costCenter { prodLine, project, department, technician, notes }`, `ticketId`, `machineId`, `serialNumber`, `condition`, `equipmentStatus`) answering `{ item, record, serializedItem }`, `409` when stock is short, `400` for an unknown machine or condition; the ledger: `GET /api/v1/inventory/{id}/usage?limit=` and `GET /api/v1/inventory/usage?from=&to=&limit=`. The BFF routes below that still answer 501 or use read-then-write can move to these.
 
 | Method | Endpoint | Description |
 |---|---|---|

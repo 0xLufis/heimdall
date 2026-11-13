@@ -229,7 +229,9 @@ public class AgentDurablePersistenceTests : IDisposable
         Assert.Equal(500, result.Config.MaxSpoolDiskMb);
         Assert.Equal(1_048_576, result.Config.MaxMemoryMb);
         Assert.Equal(30, result.Config.PluginExecutionTimeoutSeconds);
-        Assert.Equal(100, result.Config.DeadbandTolerancePercentage);
+        // Removed settings still load (kept as unknown properties) and are not validated any more.
+        Assert.DoesNotContain(result.Issues, i => i.Field == "DeadbandTolerancePercentage");
+        Assert.True(result.Config.AdditionalProperties?.ContainsKey("DeadbandTolerancePercentage"));
         Assert.Equal("Production", result.Config.Environment); // an unreadable environment must not relax plugin policy
         Assert.Equal("http://localhost:5001", result.Config.BackendUrl);
         Assert.NotNull(result.Config.RecipeWatchDirectories);

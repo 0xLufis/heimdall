@@ -42,6 +42,13 @@ public static class StartupSecurityPosture
             logger.LogWarning("COPIA_WEBHOOK_SECRET is not set: the Copia webhook answers 503.");
         }
 
+        var serviceKey = configuration[BffServiceKey.EnvironmentVariable];
+        if ((string.IsNullOrEmpty(serviceKey) || serviceKey.Length < BffServiceKey.MinLength) && !permissive)
+        {
+            logger.LogWarning("{Variable} is not set (or shorter than {Min} characters): kiosk workstation identity and terminal tickets answer 503.",
+                BffServiceKey.EnvironmentVariable, BffServiceKey.MinLength);
+        }
+
         // Constructing the signer logs whether HEIMDALL_MASTER_PRIVATE_KEY is configured.
         _ = app.Services.GetRequiredService<ICommandSigner>();
     }

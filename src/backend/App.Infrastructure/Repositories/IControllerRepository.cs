@@ -2,12 +2,22 @@ using App.Shared.Entities;
 
 namespace App.Infrastructure.Repositories;
 
+/// <summary>Outcome of <see cref="IControllerRepository.UpsertByMacAddressAsync"/>.</summary>
+/// <param name="ClientPc">The stored client PC.</param>
+/// <param name="InventoryChanged">True when the PC is new or its identity, address, system metadata or hardware items changed.</param>
+public sealed record ClientPcUpsertResult(ClientPc ClientPc, bool InventoryChanged);
+
 public interface IControllerRepository
 {
     Task<List<ClientPc>> GetAllAsync();
     Task<ClientPc?> GetByIdAsync(Guid id);
     Task<ClientPc> CreateAsync(ClientPc pc);
-    Task<ClientPc> UpsertByMacAddressAsync(ClientPc pc);
+    /// <summary>
+    /// Creates or updates the client PC a report describes (matched by MAC address, then hostname).
+    /// <see cref="ClientPcUpsertResult.InventoryChanged"/> tells whether anything cached inventory lists
+    /// show beyond the volatile live values (last seen, free disk, CPU / RAM averages) changed.
+    /// </summary>
+    Task<ClientPcUpsertResult> UpsertByMacAddressAsync(ClientPc pc);
     Task<ClientPc?> UpdateAsync(Guid id, string? name, string? hostname, string? macAddress, string? pinnedObjectHandle, List<Guid>? controlledMachineIds);
     /// <summary>Sets (or clears, when null) the VNC endpoint linked to a controller. Returns null when the controller does not exist.</summary>
     Task<ClientPc?> SetVncEndpointAsync(Guid id, App.Contracts.Inventory.RemoteAccessEndpointDto? vnc);

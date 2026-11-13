@@ -48,6 +48,7 @@ public class TelemetryIngestionService : ITelemetryIngestionService
     private readonly ICacheService? _cache;
     private readonly ILuaAutomationService? _luaAutomation;
     private readonly IStationFreshnessTracker _freshness;
+    private readonly IReadOnlyList<IStationTelemetrySink> _stationSinks;
 
     public TelemetryIngestionService(
         ILogger<TelemetryIngestionService> logger,
@@ -58,7 +59,8 @@ public class TelemetryIngestionService : ITelemetryIngestionService
         IHubContext<MaintenanceHub, IMaintenanceClient>? hubContext = null,
         ICacheService? cache = null,
         ILuaAutomationService? luaAutomation = null,
-        IStationFreshnessTracker? freshness = null)
+        IStationFreshnessTracker? freshness = null,
+        IEnumerable<IStationTelemetrySink>? stationSinks = null)
     {
         _logger = logger;
         _repository = repository;
@@ -69,6 +71,7 @@ public class TelemetryIngestionService : ITelemetryIngestionService
         _cache = cache;
         _luaAutomation = luaAutomation;
         _freshness = freshness ?? StationFreshnessTracker.Shared;
+        _stationSinks = stationSinks?.ToList() ?? new List<IStationTelemetrySink>();
     }
 
     public bool ValidateCallerAuthentication(string? callerAuthKey)
@@ -286,10 +289,13 @@ public class TelemetryIngestionService : ITelemetryIngestionService
             }
 
             // 2. Perform Upsert
-            var dbClientPc = await _repository.UpsertByMacAddressAsync(clientPc);
+            var upsert = await _repository.UpsertByMacAddressAsync(clientPc);
+            var dbClientPc = upsert.ClientPc;
 
-            // Invalidate Redis inventory caches so client requests fetch fresh data
-            if (_cache != null)
+            // Invalidate the inventory namespace only when something the cached lists show beyond the
+            // live values changed: invalidating on every report (every few seconds per agent) made the
+            // inventory caches useless and cost a cache round trip per report.
+            if (_cache != null && upsert.InventoryChanged)
             {
                 try
                 {
@@ -308,7 +314,12 @@ public class TelemetryIngestionService : ITelemetryIngestionService
                 try
                 {
                     var tenantClients = MaintenanceHubGroups.ForOrganization(_hubContext.Clients, dbClientPc.OrganizationId);
-                    await tenantClients.InventoryUpdated("MQTT_Telemetry", request.Hostname, request.MacAddress);
+                    // Clients refetch their inventory lists on InventoryUpdated, so it follows the cache
+                    // invalidation; the live values travel in TelemetryReceived with every report.
+                    if (upsert.InventoryChanged)
+                    {
+                        await tenantClients.InventoryUpdated("MQTT_Telemetry", request.Hostname, request.MacAddress);
+                    }
                     await tenantClients.TelemetryReceived(request.Hostname, request.MacAddress, new TelemetryBroadcastDto
                     {
                         Hostname = request.Hostname,
@@ -380,18 +391,22 @@ public class TelemetryIngestionService : ITelemetryIngestionService
 
             if (pendingCommands.Any())
             {
+                var now = DateTimeOffset.UtcNow;
+                var attached = 0;
                 foreach (var cmd in pendingCommands)
                 {
-                    response.Commands.Add(new ServerCommand
-                    {
-                        Type = cmd.Type,
-                        Payload = cmd.Payload,
-                        Signature = cmd.Signature ?? string.Empty
-                    });
                     cmd.IsProcessed = true;
+                    if (cmd.ExpiresAt is { } expiresAt && expiresAt <= now)
+                    {
+                        _logger.LogWarning("Dropping expired {Type} command {CommandId} for {Hostname} (expired {ExpiresAt:O})",
+                            cmd.Type, cmd.Id, request.Hostname, expiresAt);
+                        continue;
+                    }
+                    response.Commands.Add(ToServerCommand(cmd));
+                    attached++;
                 }
                 dataChanged = true;
-                _logger.LogInformation("Attached {Count} pending commands for {Hostname}", pendingCommands.Count, request.Hostname);
+                _logger.LogInformation("Attached {Count} pending commands for {Hostname}", attached, request.Hostname);
             }
 
             if (dataChanged)
@@ -411,6 +426,19 @@ public class TelemetryIngestionService : ITelemetryIngestionService
             };
         }
     }
+
+    /// <summary>The wire form of a queued command: payload, legacy signature and the signed envelope fields.</summary>
+    public static ServerCommand ToServerCommand(QueuedAgentCommand command) => new()
+    {
+        Type = command.Type,
+        Payload = command.Payload,
+        Signature = command.Signature ?? string.Empty,
+        EnvelopeSignature = command.EnvelopeSignature ?? string.Empty,
+        Nonce = command.Nonce ?? string.Empty,
+        IssuedAtUnixMs = command.CreatedAt.ToUnixTimeMilliseconds(),
+        ExpiresAtUnixMs = command.ExpiresAt?.ToUnixTimeMilliseconds() ?? 0,
+        TargetMachineIdentifier = command.TargetMachineIdentifier ?? string.Empty
+    };
 
     public async Task<bool> ProcessPlcMemoryAsync(string machineIdentifier, AdsPlcMemoryBlock memoryBlock, string? callerAuthKey = null, DateTimeOffset? receivedAt = null)
     {
@@ -763,18 +791,19 @@ public class TelemetryIngestionService : ITelemetryIngestionService
         };
     }
 
-    /// <summary>
-    /// Station telemetry path: PLC block with station fields → merged snapshot in the distributed
-    /// cache (read by GET /api/v1/analytics/station-kpis) → SignalR StationOscillationReceived /
-    /// StationTelemetryReceived to the station's organization group → Lua TelemetryChange scripts.
-    /// Every stage is failure-isolated: none of them can fail the ingestion itself. Returns the
-    /// station the block was attributed to (null when it carries no station telemetry or no unique
-    /// station is bound), so the change gate can attribute later unchanged copies of the block.
-    /// </summary>
     /// <summary>Striped per-station locks for the snapshot read-merge-write (this process only).</summary>
     private static readonly SemaphoreSlim[] StationSnapshotLocks =
         Enumerable.Range(0, 64).Select(_ => new SemaphoreSlim(1, 1)).ToArray();
 
+    /// <summary>
+    /// Station telemetry path: PLC block with station fields → merged snapshot in the distributed
+    /// cache (read by GET /api/v1/analytics/station-kpis) → SignalR StationOscillationReceived /
+    /// StationTelemetryReceived to the station's organization group → station telemetry sinks
+    /// (alert rules, telemetry history) → Lua TelemetryChange scripts.
+    /// Every stage is failure-isolated: none of them can fail the ingestion itself. Returns the
+    /// station the block was attributed to (null when it carries no station telemetry or no unique
+    /// station is bound), so the change gate can attribute later unchanged copies of the block.
+    /// </summary>
     private async Task<Guid?> PublishStationTelemetryAsync(AppDbContext db, ClientPc pc, AdsPlcMemoryBlock block)
     {
         StationTelemetrySnapshot? sample;
@@ -851,7 +880,7 @@ public class TelemetryIngestionService : ITelemetryIngestionService
         {
             try
             {
-                var clients = MaintenanceHubGroups.ForOrganization(_hubContext.Clients, machine.OrganizationId);
+                var clients = MaintenanceHubGroups.ForStation(_hubContext.Clients, machine.OrganizationId, machine.Id);
                 var stationId = machine.Id.ToString();
                 var sampleTime = sample.LastTelemetryAt ?? DateTimeOffset.UtcNow;
                 if (sample.HasDynamics)
@@ -896,6 +925,23 @@ public class TelemetryIngestionService : ITelemetryIngestionService
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "Failed to broadcast station telemetry for {Machine}", machine.Id);
+            }
+        }
+
+        if (_stationSinks.Count > 0)
+        {
+            var stationSample = new StationTelemetrySample(machine.Id, machine.OrganizationId, metrics,
+                sample.LastTelemetryAt ?? DateTimeOffset.UtcNow, snapshot);
+            foreach (var sink in _stationSinks)
+            {
+                try
+                {
+                    await sink.OnSampleAsync(stationSample);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Station telemetry sink {Sink} failed for {Machine}", sink.GetType().Name, machine.Id);
+                }
             }
         }
 

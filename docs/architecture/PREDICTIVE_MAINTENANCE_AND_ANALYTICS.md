@@ -88,6 +88,8 @@ MqttIngestionHostedService  ──▶  MqttIngestionDispatcher (per-device FIFO,
                                        ├─▶ Redis / ICacheService  telemetry:station:{machineId}  (merged snapshot, 24 h)
                                        ├─▶ SignalR /hubs/maintenance → group org:{OrganizationId} (+ platform-admins)
                                        │     StationOscillationReceived / StationTelemetryReceived
+                                       ├─▶ IStationTelemetrySink: AlertEvaluator (alert rules), TelemetryHistoryRecorder (per-minute history)
+                                       ├─▶ IStationTelemetrySink: AlertEvaluator (alert rules), TelemetryHistoryRecorder (per-minute history)
                                        └─▶ ILuaAutomationService.EvaluateTelemetryChangeAsync (Lua ring buffer + scripts)
 
 GET /api/v1/analytics/station-kpis  ◀── machines (tenant-filtered) + snapshots + open tickets
@@ -96,6 +98,8 @@ Nitro BFF /api/telemetry/station-kpis (proxyToBackend: session token + session o
         ▲
 useStationTelemetry (REST load + hub events) ──▶ plant map pins + station card (StationTelemetryBubble) / map.vue / Machine3dDigitalTwin
 ```
+
+Operating hours: `totalMachineHours`, `machineHours`, `operatingHours`, `runtimeHours`, `runHours` map to `machine_hours`.
 
 Recognised PLC fields (case-insensitive, separators and a one-letter IEC prefix ignored, any struct depth):
 vibration (`VibrationRms`, `VibrationMmS`), spindle speed (`SpindleRpm`), power (`PowerKw`), temperature
@@ -137,7 +141,7 @@ reported per CAD node).
   between consecutive incidents per machine), and A/P/Q/OEE averaged over stations that report them.
 * Fleet summary: controller online share, backlog, stock depletion, top-faulting machines from tickets.
   `totalMachineHours` and `slaCompliancePercentage` are `null` until runtime counters / ticket due dates are stored.
-* Trend series come from ingested station metrics (Lua telemetry buffer, in-process, last 200 samples per metric).
+* Trend series come from the persisted per-minute history (`station_telemetry_minutes`, minute averages, `Telemetry:HistoryRetentionDays`, default 30). Fleet station rows carry `runtimeMtbfHours` from the PLC's operating hours counter (`machine_hours`: fields such as `fTotalMachineHours`, `OperatingHours`) over the window's incidents; the older repeat-incident interval (`averageMtbfHours`) remains for stations without that counter.
   Recipe-based wear forecasting has no data source and returns no forecast.
 
 ---

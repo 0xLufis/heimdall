@@ -53,6 +53,8 @@ public sealed class AgentPaths
     public string SpoolKeyFile => Path.Combine(StateDirectory, "spool.key");
     /// <summary>Generated key of the local HTTP API (when <c>HEIMDALL_LOCAL_API_KEY</c> is not set).</summary>
     public string LocalApiKeyFile => Path.Combine(StateDirectory, "local-api.key");
+    /// <summary>Nonces of accepted commands, kept until they expire (replay protection across restarts).</summary>
+    public string CommandNonceFile => Path.Combine(StateDirectory, "command-nonces.json");
 
     /// <summary>Resolves the production layout for this machine. Never throws.</summary>
     public static AgentPaths Resolve() => Resolve(Environment.GetEnvironmentVariable, AppContext.BaseDirectory);

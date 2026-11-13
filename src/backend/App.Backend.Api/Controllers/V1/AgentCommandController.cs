@@ -2,17 +2,23 @@ namespace App.Backend.Api.Controllers.V1;
 
 using System;
 using System.Threading.Tasks;
-using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
+using App.Backend.Api.Security;
+using App.Contracts.Security;
 using App.Infrastructure.Security;
-using Microsoft.AspNetCore.Http;
 using App.Shared.Data;
 using App.Shared.Entities;
 using App.Shared.Errors;
 using App.Shared.Sanitization;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
+/// <summary>
+/// Queues signed commands for one agent. Every command is signed by the backend over its envelope
+/// (type, target machine identifier, payload, issue time, expiry, nonce; <see cref="CommandEnvelope"/>).
+/// </summary>
 [ApiController]
 [Route("api/v1/[controller]")]
 public class AgentCommandController : ControllerBase
@@ -20,12 +26,18 @@ public class AgentCommandController : ControllerBase
     private readonly IDbContextFactory<AppDbContext> _dbContextFactory;
     private readonly ILogger<AgentCommandController> _logger;
     private readonly ICommandSigner _commandSigner;
+    private readonly IAuthorizationService? _authorization;
 
-    public AgentCommandController(IDbContextFactory<AppDbContext> dbContextFactory, ILogger<AgentCommandController> logger, ICommandSigner commandSigner)
+    public AgentCommandController(
+        IDbContextFactory<AppDbContext> dbContextFactory,
+        ILogger<AgentCommandController> logger,
+        ICommandSigner commandSigner,
+        IAuthorizationService? authorization = null)
     {
         _dbContextFactory = dbContextFactory;
         _logger = logger;
         _commandSigner = commandSigner;
+        _authorization = authorization;
     }
 
     /// <summary>503 answer when this environment has no signing key (agents would reject the command).</summary>
@@ -33,7 +45,7 @@ public class AgentCommandController : ControllerBase
         new ApiError(ErrorCode.SignatureVerificationFailed, "Command signing is unavailable: HEIMDALL_MASTER_PRIVATE_KEY is not configured."));
 
     [HttpPost("{clientPcId}/update-config")]
-    [Authorize(Policy = "EndpointConfigManagement")]
+    [Authorize(Policy = AuthorizationPolicies.EndpointConfigManagement)]
     public async Task<IActionResult> UpdateConfig(Guid clientPcId, [FromBody] AgentConfigUpdateDto? update)
     {
         if (update == null || update.Config == null)
@@ -41,28 +53,16 @@ public class AgentCommandController : ControllerBase
             return BadRequest(new ApiError(ErrorCode.MissingRequiredField, "Configuration payload is required."));
         }
 
-        if (!_commandSigner.CanSign) return SigningUnavailable();
-
-        await using var dbContext = await _dbContextFactory.CreateDbContextAsync();
-
-        // Signed by the backend: a client-supplied signature is not accepted.
-        var command = _commandSigner.Sign(new QueuedAgentCommand
+        var result = await QueueAsync(clientPcId, "UPDATE_CONFIG", System.Text.Json.JsonSerializer.Serialize(update.Config));
+        if (result is OkObjectResult)
         {
-            ClientPcId = clientPcId,
-            Type = "UPDATE_CONFIG",
-            Payload = System.Text.Json.JsonSerializer.Serialize(update.Config),
-            CreatedAt = DateTimeOffset.UtcNow
-        });
-
-        dbContext.QueuedAgentCommands.Add(command);
-        await dbContext.SaveChangesAsync();
-
-        _logger.LogInformation("Authorized user queued UPDATE_CONFIG for agent {ClientPcId}", clientPcId);
-        return Ok(new { Message = "Command queued successfully" });
+            _logger.LogInformation("Authorized user queued UPDATE_CONFIG for agent {ClientPcId}", clientPcId);
+        }
+        return result;
     }
 
     [HttpPost("{clientPcId}/file-check")]
-    [Authorize(Policy = "RemoteExecution")]
+    [Authorize(Policy = AuthorizationPolicies.RemoteExecution)]
     public async Task<IActionResult> FileCheck(Guid clientPcId, [FromBody] string? filePath)
     {
         if (string.IsNullOrWhiteSpace(filePath))
@@ -77,22 +77,48 @@ public class AgentCommandController : ControllerBase
             return BadRequest(new ApiError(errorCode, $"File path failed security validation: {errorCode}"));
         }
 
+        var result = await QueueAsync(clientPcId, "FILE_CHECK", safePath);
+        if (result is OkObjectResult)
+        {
+            _logger.LogInformation("Authorized user queued FILE_CHECK for agent {ClientPcId} on path {Path}", clientPcId, safePath);
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// Signs and queues a command for <paramref name="clientPcId"/>: 503 without a signing key, 404 when
+    /// the client PC does not exist or belongs to another organization than the caller's (platform
+    /// administrators: any), 409 when it never reported a machine identifier to bind the envelope to.
+    /// </summary>
+    private async Task<IActionResult> QueueAsync(Guid clientPcId, string type, string payload)
+    {
         if (!_commandSigner.CanSign) return SigningUnavailable();
 
         await using var dbContext = await _dbContextFactory.CreateDbContextAsync();
+        var clientPc = await dbContext.ClientPcs.AsNoTracking().FirstOrDefaultAsync(p => p.Id == clientPcId);
+        var scope = _authorization == null ? null : await TenantScopeMiddleware.ResolveScopeAsync(User, _authorization);
+        if (clientPc == null || (scope != null && clientPc.OrganizationId != scope))
+        {
+            return NotFound(new ApiError(ErrorCode.ClientPcNotFound, $"Client PC {clientPcId} was not found."));
+        }
+        if (string.IsNullOrWhiteSpace(clientPc.MachineIdentifier))
+        {
+            return Conflict(new ApiError(ErrorCode.InvalidInput,
+                "The client PC has not reported a machine identifier yet; the command cannot be bound to it."));
+        }
 
+        // Signed by the backend: a client-supplied signature is not accepted.
         var command = _commandSigner.Sign(new QueuedAgentCommand
         {
             ClientPcId = clientPcId,
-            Type = "FILE_CHECK",
-            Payload = safePath,
+            OrganizationId = clientPc.OrganizationId,
+            Type = type,
+            Payload = payload,
             CreatedAt = DateTimeOffset.UtcNow
-        });
+        }, clientPc.MachineIdentifier);
 
         dbContext.QueuedAgentCommands.Add(command);
         await dbContext.SaveChangesAsync();
-
-        _logger.LogInformation("Authorized user queued FILE_CHECK for agent {ClientPcId} on path {Path}", clientPcId, safePath);
         return Ok(new { Message = "Command queued successfully" });
     }
 }

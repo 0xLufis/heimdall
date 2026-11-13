@@ -58,6 +58,9 @@ public class FakeMaintenanceTicketRepository : IMaintenanceTicketRepository
     public Task<MaintenanceTicket?> AutoCloseAsync(Guid id, string actor, string reason, string? resolutionNotes = null, string? requestedBy = null) => Task.FromResult<MaintenanceTicket?>(null);
     public Task<MaintenanceTicket?> RetractAsync(Guid id, string retractedBy, string reason, string? requestedBy = null) => Task.FromResult<MaintenanceTicket?>(null);
     public Task<bool> DeleteAsync(Guid id) => Task.FromResult(true);
+    public Task<List<TicketComment>?> GetCommentsAsync(Guid ticketId) => Task.FromResult<List<TicketComment>?>(new());
+    public Task<TicketComment?> AddCommentAsync(Guid ticketId, string author, string content) => Task.FromResult<TicketComment?>(null);
+    public Task<List<MachineServiceLog>?> GetServiceLogsAsync(Guid ticketId) => Task.FromResult<List<MachineServiceLog>?>(new());
     public Task<int> GetPendingAlertsCountAsync(TimeSpan timeSpan) => Task.FromResult(Tickets.Count(t => t.Status == "Open"));
     public Task<List<AgentEvent>> GetRecentAgentEventsAsync(int count) => Task.FromResult(new List<AgentEvent>());
 }

@@ -207,6 +207,32 @@ public class MachineController : ControllerBase
         return Ok(machine);
     }
 
+    /// <summary>Longest page of service log entries.</summary>
+    public const int MaxServiceLogPage = 500;
+
+    /// <summary>
+    /// The machine's service journal (<c>machine_service_logs</c>), newest first, optionally only
+    /// entries before <paramref name="before"/> (paging). 404 when the machine is unknown or outside
+    /// the caller's organization.
+    /// </summary>
+    [HttpGet("{id}/service-logs")]
+    public async Task<ActionResult<IReadOnlyList<App.Backend.Api.Dtos.MachineServiceLogDto>>> GetServiceLogs(
+        string id, [FromQuery] int limit = 100, [FromQuery] DateTimeOffset? before = null)
+    {
+        if (_context == null) return StatusCode(StatusCodes.Status503ServiceUnavailable);
+        var machineId = Guid.TryParse(id, out var g) ? g : await FindMachineIdByIdentifierAsync(id);
+        // Machines are tenant-filtered (BaseInventoryItem); the journal rows carry no organization.
+        if (!machineId.HasValue || !await _context.Machines.AnyAsync(m => m.Id == machineId.Value)) return NotFound();
+
+        var query = _context.MachineServiceLogs.AsNoTracking().Where(l => l.MachineId == machineId.Value);
+        if (before.HasValue) query = query.Where(l => l.Timestamp < before.Value);
+        var logs = await query
+            .OrderByDescending(l => l.Timestamp)
+            .Take(Math.Clamp(limit, 1, MaxServiceLogPage))
+            .ToListAsync();
+        return Ok(logs.Select(App.Backend.Api.Dtos.MachineServiceLogDto.From).ToList());
+    }
+
     [HttpGet("{id}/sub-machines")]
     public async Task<ActionResult<List<App.Backend.Api.Dtos.SubMachineSummaryDto>>> GetSubMachines(string id)
     {

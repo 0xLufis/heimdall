@@ -15,7 +15,7 @@ The REST Web API is hosted on port `5099` (HTTP; dev also `5001`) behind the Nux
 
 ### 1.1 Authentication & Tenant Context
 All non-public endpoints require session authentication and tenant identification headers:
-* `Authorization: Bearer <session_token>`
+* `Authorization: Bearer <session_token>`, or the Better-Auth session cookie (`better-auth.session_token`, on HTTPS deployments `__Secure-better-auth.session_token`; the SignalR hub also takes `access_token`)
 * `X-Organization-Id: <organization_uuid>`
 
 When making calls through the frontend Nitro proxy, these headers are injected automatically from the verified user session cookie.
@@ -177,6 +177,7 @@ Creates a new maintenance incident. Triggers real-time SignalR broadcasts.
 }
 ```
 * **Response `201 Created`**: Returns the complete `MaintenanceTicketDto`.
+* `slaDueAt` is set by the backend (creation time plus the priority's target from the `TicketSlaPolicy` system setting, default Critical 12 h, High 24 h, Medium 72 h, Low 168 h; a client value is ignored) and recomputed when `PUT` changes the priority. Machine-raised tickets get one as well.
 
 #### `PATCH /api/v1/tickets/{id}/status` and `PUT /api/v1/tickets/{id}`
 `PATCH .../status` changes the status; the body is the new status as a JSON string (e.g. `"InProgress"`). `PUT` replaces the editable fields of the ticket (body: the full ticket, whose `id` must match the route), e.g. priority or technician assignment:
@@ -241,7 +242,7 @@ Directly picks up a ticket at the physical machine via action QR scan, timestamp
 ```
 
 #### `POST /api/v1/tickets/{id}/auto-close`
-Automatically transitions an active ticket to `Closed` when a machine PLC or watchdog condition clears.
+Automatically transitions an active ticket to `Closed` when a machine PLC or watchdog condition clears. Like `retract`, the answer is the ticket with its `comments` (including the transition comment just written).
 * **Request Body**:
 ```json
 {
@@ -282,14 +283,17 @@ Aggregates weekly line stoppage downtime, departmental stoppage minutes, and top
 }
 ```
 
-#### `POST /api/v1/tickets/{id}/comments`
-Appends a technician note or resolution observation.
+#### `GET /api/v1/tickets/{id}/comments` and `POST /api/v1/tickets/{id}/comments`
+`GET` lists the ticket's comments (`ticket_comments`, including the transition comments of auto-close and retract) oldest first: `[{ id, ticketId, author, content, createdAt }]`. `POST` (`MaintenanceOperations`) appends a note as the signed-in caller (the author is not client-chosen; content 1-10000 characters) and answers `201` with the comment. Both `404` when the ticket is unknown or outside the caller's organization.
 * **Request Body**:
 ```json
 {
   "content": "Lubrication replenished. Thermographic camera shows temperature drop to 54C."
 }
 ```
+
+#### `GET /api/v1/tickets/{id}/service-logs`
+Machine service journal entries linked to the ticket (`machine_service_logs.linked_ticket_id`), newest first: `[{ id, machineId, timestamp, author, entryType, summary, details, linkedTicketId }]`. The whole journal of a machine: `GET /api/v1/Machine/{id}/service-logs?limit=100&before=` (id or custom identifier; `limit` 1-500; `before` pages backwards; `404` outside the caller's organization).
 
 
 ---
@@ -407,6 +411,11 @@ Creates a new physical or logical equipment component.
 }
 ```
 
+#### Stock movements and usage ledger
+* `POST /api/v1/inventory/{id}/use`, `/restock`, `/serialize`, `/lifecycle` (`ComponentManagement`): atomic stock movements booked in the usage ledger (details and body: `architecture/PARTS_INVENTORY_AND_PROVISIONING_ARCHITECTURE.md` section 4a). `409` when the stock is short.
+* `GET /api/v1/inventory/{id}/usage?limit=100`, `GET /api/v1/inventory/usage?from=&to=&limit=200`: ledger rows newest first (`InventoryUsageRecord`).
+* Items carry `condition`, `createdAt`, `updatedAt`; `PUT /api/v1/inventory/{id}` also changes `minStockThreshold`, `manufacturer` / `manufacturerId`, `supplierId`, `condition`, `costInHUF`.
+
 ---
 
 ### 1.6 Production Machines & Lines (`/api/v1/machine`)
@@ -455,6 +464,12 @@ Retrieves production lines with nested stations, controller associations, and he
 ```
 
 ---
+
+#### `/api/v1/MachineGroup`
+Machine groups (business units, projects, lines, sub-lines, technology fleets, customer and manual groups). Reads are global; writes (`EndpointConfigManagement`) are scoped by the group's organization: platform administrators any group, an organization's groups its members, platform-managed groups (no organization) platform and engineering administrators.
+* `GET` / `GET {id}`: `MachineGroupDto` (the group's columns, `groupType` as number plus `groupTypeName`, and `machineIds`: the explicit members from `machine_ids_json` and `machine_group_memberships`).
+* `POST`, `PUT {id}`: `MachineGroupWriteDto` (`name`, `description`, `parentId`, `color`, `icon`, `leadEngineerId`, `leadEngineerName`, `groupType` as name or number, `interfaceContract`, `technologyKey`, `machineIds` or `machineIdsJson`, `machineTypes` or `machineTypesJson`, `organizationId`). `PUT` replaces the fields including `groupType`; members only when the body names them. Added members must be machines the caller can see (`400` with `unknownMachineIds`; members already in the group are not re-checked). New groups belong to the caller's active organization; only platform administrators pick another (or none with `""`) or move a group.
+* `POST {id}/members` `{ machineIds }`, `DELETE {id}/members/{machineId}`: add / remove explicit members (both stores; Lua `add_member` / `remove_member` use the same path).
 
 ### 1.7 Active Directory & OU Governance (`/api/activedirectory`)
 
@@ -604,6 +619,8 @@ averages and standard-deviation corridors. `points` is empty when nothing was in
   * `recipeId` (`string`, optional): Accepted for compatibility. Recipe forecasting has no data source, so
     `recipeForecast` is `null` and `availableRecipes` is `[]`.
 * `nominalValue` / `upperTolerance` / `lowerTolerance` are the catalog limits of the metric (configuration, not measurements).
+* Source: the persisted per-minute history (`station_telemetry_minutes`, `source: "history"`, `resolutionSeconds: 60`): one point per minute (its average), up to 7 days (10 080 points) and the retention period; `availableMetrics[].sampleCount` and `bufferedSampleCount` count minutes. Without the history store (tests) the in-process Lua buffer is used (`source: "buffer"`).
+* `GET /api/v1/analytics/fleet-stations` rows additionally carry `totalMachineHours` (the PLC's operating hours counter, metric `machine_hours`), `runtimeHoursInWindow` (how far it advanced in the window) and `runtimeMtbfHours` (that runtime per incident in the window).
 
 #### `GET /api/v1/analytics/fleet-summary`
 Fleet maintenance figures (`FleetSummaryDto`, `Dtos/AnalyticsDtos.cs`) for a look-back window (`windowDays`, query, optional). Figures without data are `null` and their sample size is reported next to them.
@@ -611,7 +628,8 @@ Fleet maintenance figures (`FleetSummaryDto`, `Dtos/AnalyticsDtos.cs`) for a loo
 * Controller connectivity: `controllerCount`, `controllersOnline`, `controllerOnlinePercentage` (agent connectivity, not production availability; `null` without controllers), `controllerOnlineWindowSeconds`.
 * Incidents: `incidentCount`, `resolvedIncidentCount`, `averageMttrMinutes` (creation to resolution of resolved tickets).
 * `averageMtbfHours` with `mtbfMachineCount`: mean gap between consecutive tickets per machine (repeat-incident interval, not runtime MTBF).
-* `criticalSlaHours`: an open Critical ticket older than this counts as SLA breached.
+* `criticalSlaHours`: SLA target of Critical tickets (`TicketSlaPolicy`).
+* SLA (tickets' `slaDueAt`): `slaTicketCount` (window tickets with a due date), `slaBreachedCount` (resolved after, or still open past, the due date), `slaCompliancePercentage` (`null` without such tickets), `slaWarnings` (open tickets `Breached` or `AtRisk` = less than 25 % of the window left, soonest due first, capped at 20: `ticketId`, `title`, `priority`, `machineId`, `machineName`, `slaDueAt`, `minutesRemaining`, `state`) and `slaWarningTotal`. `maintenanceBacklog.criticalBreached` and the stations' `hasSlaBreach` count open tickets past their due date (tickets stored before due dates existed: Critical and older than `criticalSlaHours`).
 * `topFaultingMachines`: machine id, name, identifier, line, `incidentCount`, `openTicketCount`, `totalDowntimeMinutes`, `primaryAlarmCode`.
 * `maintenanceBacklog`: `under24Hours`, `oneToThreeDays`, `overThreeDays`, `criticalBreached`.
 * `stockDepletion` (worst first, capped) with `stockDepletionTotal`: part number, description, current stock, minimum threshold, criticality.
@@ -620,7 +638,7 @@ Fleet maintenance figures (`FleetSummaryDto`, `Dtos/AnalyticsDtos.cs`) for a loo
 Fleet analytics station list (`FleetStationsDto`): one row per tenant-visible machine. Query: `windowDays`, `includeDecommissioned` (default `false`).
 * Envelope: `generatedAt`, `windowDays`, `windowStart`, stale-threshold settings (`telemetryStaleAfterSeconds`, `staleAfterMissedSamples`, `staleFloorSeconds`, `staleCeilingSeconds`), `controllerOnlineWindowSeconds`, `criticalSlaHours`, `stations`.
 * Each station extends the station KPI overlay with grouping dimensions (organization, line, sub-line, project, business unit, machine type, cell type, lifecycle status), ticket figures for the window (`incidentCount`, `mttrMinutes`, `downtimeMinutes`, `lastIncidentAt`, `oldestOpenTicketAt`) and controller connectivity (`controllerCount`, `controllersOnline`, `controllerLastSeenAt`).
-* `liveState`: `RUNNING | IDLE | WARNING | FAULTED | MAINTENANCE` (PLC state, telemetry fresh), `UNKNOWN` (fresh, no state), `STALE` (older than the station's own threshold: 3 missed samples of its learned interval, clamped 3 s to 5 min; see `staleAfterSeconds`, `sampleIntervalSeconds`, `telemetryAgeSeconds`), `OFFLINE` (every bound controller's agent sent its MQTT last will or stopped gracefully and no data arrived since), `NO_DATA` (never reported).
+* `liveState`: `RUNNING | IDLE | WARNING | FAULTED | MAINTENANCE` (PLC state, telemetry fresh), `UNKNOWN` (fresh, no state), `STALE` (older than the station's own threshold: 3 missed samples of its learned interval, clamped 3 s to 5 min; see `staleAfterSeconds`, `sampleIntervalSeconds`, `telemetryAgeSeconds`), `OFFLINE` (every bound controller's agent sent its MQTT last will or stopped gracefully and no data arrived since), `NO_DATA` (never reported). Arrival times and learned intervals are shared between backend instances (`SharedStationFreshness`: stations with new blocks are published to Redis every 5 s as `freshness:station:{id}`, read without the L1 copy), so behind a load balancer every instance computes the same verdict, at most 5 s behind.
 
 #### Real-time events (`/hubs/maintenance`)
 Connections are placed in groups by the server from the caller's claims: organization members join `org:{OrgId}`,
@@ -631,7 +649,7 @@ events for entities without an organization go to `platform-admins` only.
 | Event | Arguments | Source |
 | :--- | :--- | :--- |
 | `TicketCreated` / `TicketUpdated` / `TicketDeleted` / `StatusChanged` | ticket / id | Ticket controller |
-| `InventoryUpdated`, `TelemetryReceived` | IPC system info | MQTT system-info ingestion |
+| `InventoryUpdated`, `TelemetryReceived` | IPC system info (`InventoryUpdated` only when the report changed inventory-relevant data; `TelemetryReceived` with every report) | MQTT system-info ingestion |
 | `PlcMemoryReceived` | PLC block summary | MQTT ADS ingestion |
 | `StationOscillationReceived` | `stationId`, `StationOscillationBroadcastDto` | ADS block with dynamics fields (vibration, rpm, power, temperature, cycle time, frequency) |
 | `StationTelemetryReceived` | `stationId`, `StationTelemetryBroadcastDto` | ADS block with production fields (merged snapshot values) |
@@ -673,12 +691,30 @@ Receives automated Git commit notifications when PLC control logic or TwinCAT pr
 
 ### 1.11 Search, PKI, Plugins and Logging
 
-* `GET /api/v1/search?q=&kinds=&limit=`: global search (PostgreSQL `ILIKE` with `pg_trgm`) over `stations`, `controllers`, `tickets`, `users`, `inventory`. `q` needs at least 2 characters, `limit` is per kind (1-50, default 6). The user directory is visible to every signed-in user. It takes no attribute filters, so the inventory filter tags (`mfr:`, `status:`, `type:` ...) still use `GET /api/v1/inventory/search` (via `/api/proxy/inventory/search`); moving them needs a `filters` parameter on `/api/v1/search` for the `inventory` kind (e.g. `manufacturer`, `status`, `itemType`) with the same deterministic ranking. A submitted `user:` search opens `/dashboard/users?q=<term>`.
+* `GET /api/v1/search?q=&kinds=&limit=`: global search (PostgreSQL `ILIKE` with `pg_trgm`) over `stations`, `controllers`, `tickets`, `users`, `inventory`. `q` needs at least 2 characters, `limit` is per kind (1-50, default 6). The user directory is visible to every signed-in user. `filters` (inventory kind): `manufacturer:Siemens|Festo,status:InStorage,itemType:HardwareComponent,condition:New` (manufacturer name or id; item types `HardwareComponent`, `PcHardware`, `SoftwareAsset`, `SoftwareComponent`; `|` = OR within a key, `,` = AND across keys; `400` for an unknown key); with filters the inventory kind also answers without `q` (filtered items by name).
 * `/api/v1/certificatemanagement/*`: PKI. Trust store (`GET trust-store`, `POST trust-store/import`, `trust-store/{id}/disable|enable`, `GET trust-bundle`), Heimdall CA (`root-ca/import`, `root-ca/self-signed`, `root-ca/subordinate/csr` and `/complete`), issuance (`POST issue`, `POST generate`), `POST validate`, revocation, OU rules and `sync-ou-certificates`.
-* `POST /api/v1/pki/workstation-identity`: validates a computer certificate (PEM) and returns the mapped client PC and its bound stations (used by the kiosk terminal).
+* `POST /api/v1/pki/workstation-identity` (BFF only: `X-Heimdall-Service-Key` = `HEIMDALL_BFF_SERVICE_KEY`; 401 wrong key, 503 unset outside Development / Test): validates a computer certificate (PEM) and returns the mapped client PC and its bound stations (used by the kiosk terminal).
+* `POST /api/v1/terminal/tickets` (BFF only, same key): kiosk ticket `{ certificatePem? | clientPcId?, stationId, title?, description?, category?, errorCode?, priority?, isLineStop?, operatorName? }` for a station bound to the workstation; `201` with the ticket, `401` invalid certificate / unknown workstation, `403` station not bound.
 * `POST /api/v1/plugin/signed`: installs a plugin package carrying the calling user's signature; the backend verifies the signature, certificate chain and certificate-to-user mapping, then countersigns it. `403` when any check fails.
 * `GET /api/v1/DiagnosticSnapshot/crash-reports?clientPcId=&machineIdentifier=&limit=` (`EndpointConfigManagement`, newest first, limit 1-200, default 50): agent post-mortem crash reports. The BFF exposes it as `GET /api/diagnostics/crash-reports` (same query, caller's session); the client's details dialog (admin tab) lists the reports of that client PC.
+* `POST /api/v1/SystemSettings/push-agent-master-policy` (`SystemAdministration`): body `{ policyJson, organizationId?, allOrganizations? }`. Queues a signed `SET_MASTER_POLICY` for the client PCs of `organizationId` (default: the caller's active organization; `400` when there is neither); every organization only with `allOrganizations: true`. Answers `{ message, dispatchedCount, skippedCount, organizationId }` (client PCs without machine identifier are skipped).
+* `POST /api/v1/AgentCommand/{clientPcId}/update-config|file-check`: `404` for an unknown client PC or one of another organization, `409` when it never reported a machine identifier, `503` without signing key. Commands are signed over their envelope (`architecture/SECURITY_AND_COMPLIANCE.md` section 4).
 * `GET/PUT/DELETE /api/v1/admin/logging[/levels]`: effective log levels, runtime overrides per category and output (`All`, `Console`, `File`), and the state of the bounded file logger.
+
+### 1.12 Identity Settings, Security Groups & Automation
+
+* `GET/PUT /api/v1/systemsettings/admin-role-delegation` (`SystemAdministration`): `{ heimdallAdminIsPseudoItAdmin, allowEngineeringAdminUserCreation }`. Both switches are off until an administrator saves them; a missing or malformed row reads as off here, in the effective read and in `DynamicSecurityGroupClaimsTransformer` (`AdminRoleDelegationSettings.Parse`).
+* `GET /api/v1/systemsettings/admin-role-delegation/effective` (any signed-in user): the two switches plus `pseudoItAdminAppliesToCaller` (caller is `heimdall_admin`/`admin` and the switch is on) and `userCreationAppliesToCaller` (caller is `engineering_admin` and the switch is on).
+* `GET/POST /api/v1/automation-api-keys`, `DELETE /api/v1/automation-api-keys/{id}`, `POST /api/v1/automation-api-keys/verify` (`ItAdministration`): outside IT automation keys of the caller's active organization (platform administrators: all, and keys without organization). `POST` body `{ name, description?, systemType?, scopes?, organizationId?, expiresInDays? }` answers `201 { apiKey, rawKey }`; the raw key is never returned again. `DELETE` revokes (the key stays listed with `revokedAt`). `verify` takes `{ rawKey, requiredScope? }` and answers `{ valid, message, key? }`.
+* `/api/v1/automation/security-groups/*`: authenticated only by an automation key (`X-Api-Key: hmd_auto_...` or `Authorization: Bearer hmd_auto_...`); `401` without a valid key, `403` without the scope. `GET mappings?identityProvider=&role=&organizationId=` (`security_groups:read`) answers `{ count, keyId, data }`; `POST evaluate` `{ groupIdentifiers[] }` (`security_groups:evaluate`) answers `{ inputCount, matchedMappings, resolvedRoles, targetOrganizations, resolvedOrganizationId }`. Writes (`security_groups:write`): `POST mappings` creates or updates (same identity provider, group and organization; `201` / `200` `{ created, keyId, mapping }`) with provenance `sourceTicketId` (alias `ticketId`), `sourceSystem` (default: the key's system type), `requestedBy`, `approvedBy`, `reason`; `PATCH mappings/{id}` (null fields unchanged) and `DELETE mappings/{id}`. A key bound to an organization only sees and writes that organization's mappings (`403` for another `organizationId`, `404` for another organization's id). Automation never maps to, changes or deletes a role that grants platform administration (`system_admin`, `heimdall_admin`, `admin`, `plant_director`); unknown roles are `400`. Every write is audited (`AUTOMATION_CREATE|UPDATE|DELETE`, actor `automation-key:{id}`).
+* `/api/v1/SecurityGroupMapping` (`ItAdministration`, session): `POST`/`PUT {id}` take `SecurityGroupMappingWriteDto` (the fields above, `sourceSystem` defaults to `Heimdall`); mapping to, changing or deleting a platform-administration role needs `SystemAdministration`. Writes are audited (`CREATE|UPDATE|DELETE`).
+
+### 1.13 Alert Rules (`/api/v1/alert-rules`, `/api/v1/alerts`)
+
+Rules (`alert_rules`) belong to the caller's active organization; platform administrators may pick another organization or none (`organizationId: ""`, applies to every station). Reads are tenant-filtered; writes need `EndpointConfigManagement` (rules without organization: `SystemAdministration`).
+* `GET/POST /api/v1/alert-rules`, `GET/PUT/DELETE /api/v1/alert-rules/{id}`: `{ name, description, isEnabled, conditionType, machineId?, metric, comparison, threshold, staleAfterSeconds, openTicketThreshold, ticketPriority, severity, cooldownSeconds (10-604800, default 300), organizationId }`. `conditionType`: `MetricThreshold` (needs `metric` = an ingestion metric key such as `oee_pct`, `temperature_c`, `vibration_mms`, plus `comparison` `GreaterThan|GreaterOrEqual|LessThan|LessOrEqual|Equal|NotEqual` and `threshold`; evaluated on every ingested station sample), `TelemetryStale` (`staleAfterSeconds`; stations that reported before and went silent) and `OpenTickets` (`openTicketThreshold`, optional `ticketPriority`); the last two run in the 30 s alert sweep. `severity`: `Info|Warning|Critical`.
+* `GET /api/v1/alerts?machineId=&since=&unacknowledged=&limit=` (newest first, at most 500) and `POST /api/v1/alerts/{id}/acknowledge` (`MaintenanceOperations`).
+* A firing rule stores an `alert_events` row and sends SignalR `AlertRaised` (`AlertRaisedBroadcastDto`) to the station's organization group and platform administrators. One alert per rule and station per cooldown (in-memory check, plus the newest stored alert after a restart or from another instance). Rule changes apply on this instance at once and on others within 30 s (`AlertRuleCache`).
 
 ---
 
@@ -701,7 +737,7 @@ PLC memory blocks pass `PlcMemoryChangeGate` (unchanged blocks dropped, keep-ali
 
 ## 3. SignalR Maintenance Hub (`/hubs/maintenance`)
 
-The hub has no client-invokable methods; group membership (`org:{id}`, `platform-admins`) is assigned by the server from the caller's claims. Browsers connect with the httpOnly session cookie (no access token from script): same-origin `/hubs/maintenance`, whose HTTP legs (negotiate, SSE, long polling) the BFF forwards with the session bearer (`server/routes/hubs/[...path].ts`) and whose WebSocket the reverse proxy (or Vite in development) sends to the backend. The server-to-client events and their sources are listed under *Real-time events* in section 1.9 (ticket events, `TelemetryReceived`, `PlcMemoryReceived`, `StationTelemetryReceived`, `StationOscillationReceived`).
+Group membership (`org:{id}`, `platform-admins`) is assigned by the server from the caller's claims. Station telemetry (`StationTelemetryReceived`, `StationOscillationReceived`) goes to `org-stations:{id}` / `platform-admins-stations`, which every connection joins on connect, and to `station:{stationId}`. Client-invokable methods: `SubscribeStations(Guid[] stationIds)` narrows the connection's station telemetry to those stations (it leaves the scope-wide station group; stations of another organization or unknown ones are skipped; at most 500; returns the subscribed ids) and `Unsubscribe(Guid[]? stationIds)` drops some or (null / empty) all subscriptions, after which the connection receives every station of its scope again. Clients that never subscribe keep receiving every station of their organization. All other events are unchanged. Browsers connect to the hub directly. The server-to-client events and their sources are listed under *Real-time events* in section 1.9 (ticket events, `TelemetryReceived`, `PlcMemoryReceived`, `StationTelemetryReceived`, `StationOscillationReceived`, `AlertRaised` (section 1.13)). Browsers connect with the httpOnly session cookie (no access token from script): same-origin `/hubs/maintenance`, whose HTTP legs (negotiate, SSE, long polling) the BFF forwards with the session bearer (`server/routes/hubs/[...path].ts`) and whose WebSocket the reverse proxy (or Vite in development) sends to the backend. The server-to-client events and their sources are listed under *Real-time events* in section 1.9 (ticket events, `TelemetryReceived`, `PlcMemoryReceived`, `StationTelemetryReceived`, `StationOscillationReceived`).
 
 ---
 

@@ -96,6 +96,15 @@ builder.Services.AddSingleton<App.Agent.Daemon.Infrastructure.Plugins.IPluginMan
 
 builder.Services.AddSingleton<App.Shared.Drivers.IDriverDiscoveryService, App.Agent.Daemon.Infrastructure.Drivers.DriverDiscoveryService>();
 builder.Services.AddSingleton<App.Agent.Daemon.Interfaces.IFileSystemScanner, App.Agent.Daemon.Infrastructure.FileSystem.FileSystemScanner>();
+builder.Services.AddSingleton<App.Agent.Daemon.CommandHandling.ICommandReplayGuard>(sp =>
+    new App.Agent.Daemon.CommandHandling.CommandReplayGuard(agentPaths.CommandNonceFile,
+        sp.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>().CreateLogger("CommandReplayGuard")));
+builder.Services.AddSingleton<App.Agent.Daemon.CommandHandling.ICommandAuthenticator>(sp =>
+    new App.Agent.Daemon.CommandHandling.CommandAuthenticator(
+        sp.GetRequiredService<App.Agent.Daemon.Interfaces.IConfigurationService>(),
+        sp.GetRequiredService<App.Agent.Daemon.Infrastructure.Identity.IMachineIdentity>(),
+        sp.GetRequiredService<App.Agent.Daemon.CommandHandling.ICommandReplayGuard>(),
+        logger: sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<App.Agent.Daemon.CommandHandling.CommandAuthenticator>>()));
 builder.Services.AddSingleton<App.Agent.Daemon.Interfaces.ICommandHandler, App.Agent.Daemon.CommandHandling.CommandHandler>();
 
 builder.Services.AddSingleton<IComponentContributor, HardwareComponentContributor>();

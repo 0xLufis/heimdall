@@ -202,6 +202,8 @@ public class AssetRepository : IAssetRepository
 
     public async Task<BaseInventoryItem> CreateAsync(BaseInventoryItem item)
     {
+        if (item.CreatedAt == default) item.CreatedAt = DateTimeOffset.UtcNow;
+        item.UpdatedAt = item.CreatedAt;
         _context.InventoryItems.Add(item);
         await _context.SaveChangesAsync();
         return item;

@@ -265,13 +265,13 @@ To handle frequent telemetry queries without saturating the database, a two-leve
 2. **L2 Distributed Cache (`IDistributedCache` on Redis, instance prefix `heimdall:`)**: Shared cache across API instances.
 3. **Resilient Offline Bypass**: If Redis is unreachable, `CacheService` catches connection exceptions, logs a warning, and falls back to L1 local memory without failing incoming user requests.
 4. **Tenant-scoped keys**: results of tenant-filtered queries (tickets, dashboard metrics, inventory, client PCs) are cached per tenant scope (`TenantScopeMiddleware.ScopedCacheKey`: `{key}:tenant:{OrgId | all}`) through `CacheServiceExtensions.TenantKeyAsync`. Keys and namespaces are defined in `CacheKeyFactory`.
-5. **Namespace generations instead of wildcard deletion**: every key is stored as `{namespace}@{generation}:{key}` (`ICacheService.NamespacedKeyAsync`). `InvalidateNamespaceAsync("tickets")` writes a new generation token to Redis (and L1), so every instance and every tenant stops reading the old entries, which then expire with their TTL. An instance trusts its L1 copy of a token for 2 seconds, which bounds how long another instance can serve an invalidated entry. Ticket writes invalidate `tickets` and `dashboard`; inventory writes and telemetry ingestion invalidate `inventory`.
+5. **Namespace generations instead of wildcard deletion**: every key is stored as `{namespace}@{generation}:{key}` (`ICacheService.NamespacedKeyAsync`). `InvalidateNamespaceAsync("tickets")` writes a new generation token to Redis (and L1), so every instance and every tenant stops reading the old entries, which then expire with their TTL. An instance trusts its L1 copy of a token for 2 seconds, which bounds how long another instance can serve an invalidated entry. Ticket writes invalidate `tickets` and `dashboard`; inventory writes invalidate `inventory`, and so does a `system_info` report, but only when it changes inventory-relevant data (new controller, hostname, MAC, machine identifier, IP address, system metadata or hardware items; `ClientPcUpsertResult.InventoryChanged`). Last seen, free disk space and CPU / RAM averages arrive with every report: they are stored, pushed live in `TelemetryReceived`, and shown by cached lists with up to their 2-minute TTL of delay. `InventoryUpdated` is sent only together with such an invalidation.
 
 ### 4.2 Real-Time Event Broadcasting
 Modifications to maintenance tickets or incoming critical alarms trigger real-time notifications:
 1. Controller or service updates entity in the database.
 2. Relevant cache keys are evicted.
-3. `IHubContext<MaintenanceHub, IMaintenanceClient>` broadcasts the event to the owning organization's group (`org:{id}`) and to `platform-admins`, never to all clients. Events (`IMaintenanceClient`): `TicketCreated`, `TicketUpdated`, `TicketDeleted`, `StatusChanged`, `ReceiveNotification`, `InventoryUpdated`, `TelemetryReceived`, `PlcMemoryReceived` (only when a PLC block's descriptor changes), `StationTelemetryReceived`, `StationOscillationReceived`. The hub exposes no client-callable methods.
+3. `IHubContext<MaintenanceHub, IMaintenanceClient>` broadcasts the event to the owning organization's group (`org:{id}`) and to `platform-admins`, never to all clients. Events (`IMaintenanceClient`): `TicketCreated`, `TicketUpdated`, `TicketDeleted`, `StatusChanged`, `ReceiveNotification`, `InventoryUpdated`, `TelemetryReceived`, `PlcMemoryReceived` (only when a PLC block's descriptor changes), `StationTelemetryReceived`, `StationOscillationReceived`, `AlertRaised` (alert rules, evaluated by `AlertEvaluator` as an `IStationTelemetrySink` on the ingestion path and by `AlertSweepService` every 30 s). The hub's only client-callable methods are `SubscribeStations(ids)` / `Unsubscribe(ids)`, which narrow station telemetry from the organization-wide `org-stations:{id}` group to `station:{id}` groups of stations the caller can see.
 
 
 ### 4.3 Telemetry Ingestion Pipeline
@@ -284,7 +284,7 @@ flowchart LR
     Broker --> Ingest["MqttIngestionHostedService"]
     Ingest --> Service["TelemetryIngestionService"]
     Service --> Gate["PlcMemoryChangeGate<br/>(SHA-256 of the block: drop unchanged,<br/>keep-alive 10 s)"]
-    Gate -.->|"arrival, also of dropped blocks"| Fresh["StationFreshnessTracker<br/>(STALE / OFFLINE)"]
+    Gate -.->|"arrival, also of dropped blocks"| Fresh["StationFreshnessTracker<br/>(STALE / OFFLINE)<br/>shared via Redis every 5 s"]
     Gate --> Extract["StationTelemetryExtractor"]
     Extract --> Cache[("Station snapshot<br/>L1 memory + L2 Redis")]
     Extract --> Hub["SignalR /hubs/maintenance<br/>org:{id} + platform-admins"]

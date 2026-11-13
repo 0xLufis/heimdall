@@ -4,28 +4,45 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using App.Shared.Data;
 using App.Shared.Entities;
+using System.Security.Claims;
+using App.Backend.Api.Dtos;
 using App.Backend.Api.Security;
+using App.Contracts.Security;
+using App.Shared.Errors;
 
 namespace App.Backend.Api.Controllers.V1;
 
 [ApiController]
 [Route("api/v1/[controller]")]
-[Authorize(Policy = "ItAdministration")]
+[Authorize(Policy = AuthorizationPolicies.ItAdministration)]
 public class SecurityGroupMappingController : ControllerBase
 {
     private readonly IDbContextFactory<AppDbContext> _dbContextFactory;
     private readonly IMemoryCache _memoryCache;
     private readonly ILogger<SecurityGroupMappingController> _logger;
+    private readonly IAuthorizationService? _authorization;
+
+    /// <summary><see cref="SecurityGroupMapping.SourceSystem"/> of mappings created in the Heimdall UI.</summary>
+    public const string ManualSourceSystem = "Heimdall";
 
     public SecurityGroupMappingController(
         IDbContextFactory<AppDbContext> dbContextFactory,
         IMemoryCache memoryCache,
-        ILogger<SecurityGroupMappingController> logger)
+        ILogger<SecurityGroupMappingController> logger,
+        IAuthorizationService? authorization = null)
     {
         _dbContextFactory = dbContextFactory;
         _memoryCache = memoryCache;
         _logger = logger;
+        _authorization = authorization;
     }
+
+    private string CallerId => User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.Identity?.Name ?? "unknown";
+
+    private async Task<bool> IsPlatformAdminAsync() =>
+        _authorization != null
+            ? (await _authorization.AuthorizeAsync(User, AuthorizationPolicies.SystemAdministration)).Succeeded
+            : HeimdallRoles.PlatformAdministration.Any(User.IsInRole);
 
     [HttpGet]
     public async Task<IActionResult> GetAll()
@@ -37,20 +54,22 @@ public class SecurityGroupMappingController : ControllerBase
         return Ok(list);
     }
 
+    /// <summary>Creates a mapping. Roles granting platform administration need a platform administrator.</summary>
     [HttpPost]
-    public async Task<IActionResult> Create([FromBody] SecurityGroupMapping mapping)
+    public async Task<IActionResult> Create([FromBody] SecurityGroupMappingWriteDto dto)
     {
-        if (string.IsNullOrWhiteSpace(mapping.GroupIdentifier) || string.IsNullOrWhiteSpace(mapping.MappedRole))
-        {
-            return BadRequest(new { Message = "GroupIdentifier and MappedRole are required." });
-        }
+        var mapping = new SecurityGroupMapping();
+        dto.ApplyTo(mapping);
+        mapping.SourceSystem ??= ManualSourceSystem;
+        var error = SecurityGroupMappingRules.Validate(mapping, await IsPlatformAdminAsync());
+        if (error != null) return BadRequest(new ApiError(ErrorCode.InvalidInput, error));
 
         mapping.Id = Guid.NewGuid();
-        mapping.CreatedAt = DateTimeOffset.UtcNow;
-        mapping.UpdatedAt = DateTimeOffset.UtcNow;
+        mapping.CreatedAt = mapping.UpdatedAt = DateTimeOffset.UtcNow;
 
         await using var db = await _dbContextFactory.CreateDbContextAsync();
         db.SecurityGroupMappings.Add(mapping);
+        db.AuditLogs.Add(SecurityGroupMappingRules.Audit("CREATE", mapping, CallerId, User.Identity?.Name));
         await db.SaveChangesAsync();
 
         DynamicSecurityGroupClaimsTransformer.InvalidateCache(_memoryCache);
@@ -59,21 +78,28 @@ public class SecurityGroupMappingController : ControllerBase
         return CreatedAtAction(nameof(GetAll), new { id = mapping.Id }, mapping);
     }
 
+    /// <summary>Replaces a mapping's fields (same rules as <see cref="Create"/>).</summary>
     [HttpPut("{id}")]
-    public async Task<IActionResult> Update(Guid id, [FromBody] SecurityGroupMapping update)
+    public async Task<IActionResult> Update(Guid id, [FromBody] SecurityGroupMappingWriteDto dto)
     {
         await using var db = await _dbContextFactory.CreateDbContextAsync();
         var existing = await db.SecurityGroupMappings.FindAsync(id);
         if (existing == null) return NotFound();
 
-        existing.DisplayName = update.DisplayName;
-        existing.IdentityProvider = update.IdentityProvider;
-        existing.GroupIdentifier = update.GroupIdentifier;
-        existing.MappedRole = update.MappedRole;
-        existing.OrganizationId = update.OrganizationId;
-        existing.IsEnabled = update.IsEnabled;
+        var before = SecurityGroupMappingRules.Snapshot(existing);
+        var mayGrantPlatformAdministration = await IsPlatformAdminAsync();
+        if (!mayGrantPlatformAdministration && HeimdallRoles.PlatformAdministration.Contains(existing.MappedRole))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new ApiError(ErrorCode.AccessDenied,
+                "Only platform administrators can change a mapping that grants platform administration."));
+        }
+        dto.ApplyTo(existing);
+        existing.SourceSystem ??= ManualSourceSystem;
+        var error = SecurityGroupMappingRules.Validate(existing, mayGrantPlatformAdministration);
+        if (error != null) return BadRequest(new ApiError(ErrorCode.InvalidInput, error));
         existing.UpdatedAt = DateTimeOffset.UtcNow;
 
+        db.AuditLogs.Add(SecurityGroupMappingRules.Audit("UPDATE", existing, CallerId, User.Identity?.Name, before));
         await db.SaveChangesAsync();
         DynamicSecurityGroupClaimsTransformer.InvalidateCache(_memoryCache);
         _logger.LogInformation("Updated security group mapping {Id}", id);
@@ -87,8 +113,14 @@ public class SecurityGroupMappingController : ControllerBase
         await using var db = await _dbContextFactory.CreateDbContextAsync();
         var existing = await db.SecurityGroupMappings.FindAsync(id);
         if (existing == null) return NotFound();
+        if (HeimdallRoles.PlatformAdministration.Contains(existing.MappedRole) && !await IsPlatformAdminAsync())
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new ApiError(ErrorCode.AccessDenied,
+                "Only platform administrators can delete a mapping that grants platform administration."));
+        }
 
         db.SecurityGroupMappings.Remove(existing);
+        db.AuditLogs.Add(SecurityGroupMappingRules.Audit("DELETE", existing, CallerId, User.Identity?.Name));
         await db.SaveChangesAsync();
 
         DynamicSecurityGroupClaimsTransformer.InvalidateCache(_memoryCache);
@@ -101,25 +133,18 @@ public class SecurityGroupMappingController : ControllerBase
     public async Task<IActionResult> TestEvaluate([FromBody] TestEvaluateRequest request)
     {
         await using var db = await _dbContextFactory.CreateDbContextAsync();
-        var activeMappings = await db.SecurityGroupMappings
+        var activeMappings = await db.SecurityGroupMappings.AsNoTracking()
             .Where(m => m.IsEnabled)
             .ToListAsync();
 
-        var inputGroups = request.GroupIdentifiers?.ToHashSet(StringComparer.OrdinalIgnoreCase) ?? new HashSet<string>();
-        var matches = activeMappings
-            .Where(m => inputGroups.Contains(m.GroupIdentifier))
-            .ToList();
-
-        var resolvedRoles = matches.Select(m => m.MappedRole).Distinct().ToList();
-        var resolvedOrg = matches.FirstOrDefault(m => !string.IsNullOrEmpty(m.OrganizationId))?.OrganizationId;
-
+        var evaluation = SecurityGroupMappingEvaluator.Evaluate(activeMappings, request.GroupIdentifiers ?? new List<string>());
         return Ok(new
         {
-            InputCount = inputGroups.Count,
-            MatchedCount = matches.Count,
-            MatchedMappings = matches,
-            ResolvedRoles = resolvedRoles,
-            ResolvedOrganizationId = resolvedOrg
+            evaluation.InputCount,
+            MatchedCount = evaluation.MatchedMappings.Count,
+            evaluation.MatchedMappings,
+            evaluation.ResolvedRoles,
+            evaluation.ResolvedOrganizationId
         });
     }
 }

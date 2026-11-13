@@ -235,19 +235,23 @@ public class PluginService : IPluginService
             var clientPc = await db.ClientPcs.FindAsync(clientPcId);
             if (clientPc == null) return false;
 
-            string payloadJson = JsonSerializer.Serialize(bundle);
-            string commandSignature = _signer.SignPayload(payloadJson);
+            if (string.IsNullOrWhiteSpace(clientPc.MachineIdentifier))
+            {
+                _logger.LogWarning("Not queuing INSTALL_PLUGIN for client PC {ClientPcId}: it has not reported a machine identifier yet.", clientPcId);
+                return false;
+            }
 
-            var command = new QueuedAgentCommand
+            string payloadJson = JsonSerializer.Serialize(bundle);
+            var command = _signer.Sign(new QueuedAgentCommand
             {
                 Id = Guid.NewGuid(),
                 ClientPcId = clientPc.Id,
+                OrganizationId = clientPc.OrganizationId,
                 Type = "INSTALL_PLUGIN",
                 Payload = payloadJson,
-                Signature = commandSignature,
                 IsProcessed = false,
-                CreatedAt = DateTime.UtcNow
-            };
+                CreatedAt = DateTimeOffset.UtcNow
+            }, clientPc.MachineIdentifier);
 
             db.QueuedAgentCommands.Add(command);
             await db.SaveChangesAsync();

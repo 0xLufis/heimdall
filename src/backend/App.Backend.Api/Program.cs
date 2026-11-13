@@ -139,6 +139,7 @@ builder.Services.AddScoped<ReportExportService>(sp => (ReportExportService)sp.Ge
 builder.Services.AddScoped<IPredictiveMaintenanceService, PredictiveMaintenanceService>();
 builder.Services.AddScoped<PredictiveMaintenanceService>(sp => (PredictiveMaintenanceService)sp.GetRequiredService<IPredictiveMaintenanceService>());
 builder.Services.AddScoped<IComponentInventoryBridge, ComponentInventoryBridge>();
+builder.Services.AddScoped<IInventoryStockService, InventoryStockService>();
 builder.Services.AddScoped<IDelegationRecipeService, DelegationRecipeService>();
 builder.Services.AddScoped<IMachineRaisedTicketService, MachineRaisedTicketService>();
 builder.Services.AddScoped<IGenericTemplateService, GenericTemplateService>();
@@ -166,8 +167,11 @@ builder.Services.AddSingleton<App.Backend.Api.Services.ILuaAutomationService>(sp
         sp.GetRequiredService<ILogger<App.Backend.Api.Services.LuaAutomationService>>()));
 
 // --- 3. Authentication & Authorization ---
+builder.Services.AddScoped<App.Infrastructure.Security.IAutomationApiKeyService, App.Infrastructure.Security.AutomationApiKeyService>();
 builder.Services.AddAuthentication("BetterAuth")
-    .AddScheme<BetterAuthOptions, BetterAuthHandler>("BetterAuth", options => { });
+    .AddScheme<BetterAuthOptions, BetterAuthHandler>("BetterAuth", options => { })
+    // Outside IT automation keys (automation_api_keys); only endpoints naming the scheme accept them.
+    .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, AutomationApiKeyHandler>(AutomationApiKeyDefaults.Scheme, options => { });
 
 builder.Services.AddScoped<Microsoft.AspNetCore.Authentication.IClaimsTransformation, DynamicSecurityGroupClaimsTransformer>();
 
@@ -241,6 +245,17 @@ builder.Services.AddAuthorization(options =>
         policy.RequireAssertion(ctx =>
             ctx.User.HasClaim(HeimdallClaimTypes.Permission, HeimdallPermissions.OrganizationsManage) ||
             OrganizationManagementRules.Roles.Any(ctx.User.IsInRole)));
+
+    // Outside IT automation: an automation API key holding the scope (no session principal qualifies).
+    AddAutomationScopePolicy(options, AuthorizationPolicies.AutomationSecurityGroupsRead, AutomationApiScopes.SecurityGroupsRead);
+    AddAutomationScopePolicy(options, AuthorizationPolicies.AutomationSecurityGroupsWrite, AutomationApiScopes.SecurityGroupsWrite);
+    AddAutomationScopePolicy(options, AuthorizationPolicies.AutomationSecurityGroupsEvaluate, AutomationApiScopes.SecurityGroupsEvaluate);
+
+    static void AddAutomationScopePolicy(Microsoft.AspNetCore.Authorization.AuthorizationOptions options, string policyName, string scope) =>
+        options.AddPolicy(policyName, policy => policy
+            .AddAuthenticationSchemes(AutomationApiKeyDefaults.Scheme)
+            .RequireAuthenticatedUser()
+            .RequireClaim(AutomationApiKeyDefaults.ScopeClaimType, scope));
 });
 
 // --- 4. Controllers & SignalR & Swagger & CORS & RateLimiting ---
@@ -309,6 +324,25 @@ builder.Services.AddControllers()
 builder.Services.Configure<MqttOptions>(builder.Configuration.GetSection(MqttOptions.SectionName));
 builder.Services.AddSingleton<IMqttBrokerService, MqttBrokerService>();
 builder.Services.AddScoped<ITelemetryIngestionService, TelemetryIngestionService>();
+
+// Alert rules: evaluated on ingestion (metric thresholds) and by a 30 s sweep (staleness, open tickets).
+builder.Services.AddSingleton<App.Backend.Api.Services.Alerts.IAlertRuleCache, App.Backend.Api.Services.Alerts.AlertRuleCache>();
+builder.Services.AddSingleton<App.Backend.Api.Services.Alerts.IAlertDispatcher, App.Backend.Api.Services.Alerts.AlertDispatcher>();
+builder.Services.AddSingleton<IStationTelemetrySink, App.Backend.Api.Services.Alerts.AlertEvaluator>();
+builder.Services.AddSingleton<App.Backend.Api.Services.Alerts.AlertSweepService>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<App.Backend.Api.Services.Alerts.AlertSweepService>());
+
+// Station freshness shared across instances (changed stations published every 5 s).
+builder.Services.AddSingleton<SharedStationFreshness>();
+builder.Services.AddSingleton<IStationFreshnessView>(sp => sp.GetRequiredService<SharedStationFreshness>());
+builder.Services.AddHostedService(sp => sp.GetRequiredService<SharedStationFreshness>());
+
+// Station telemetry history: per-minute aggregates in PostgreSQL (Telemetry:HistoryRetentionDays), the trend source.
+builder.Services.AddSingleton<App.Backend.Api.Services.TelemetryHistory.TelemetryHistoryRecorder>();
+builder.Services.AddSingleton<IStationTelemetrySink>(sp => sp.GetRequiredService<App.Backend.Api.Services.TelemetryHistory.TelemetryHistoryRecorder>());
+builder.Services.AddSingleton<App.Backend.Api.Services.TelemetryHistory.IPendingTelemetryHistory>(sp => sp.GetRequiredService<App.Backend.Api.Services.TelemetryHistory.TelemetryHistoryRecorder>());
+builder.Services.AddHostedService(sp => sp.GetRequiredService<App.Backend.Api.Services.TelemetryHistory.TelemetryHistoryRecorder>());
+builder.Services.AddScoped<App.Backend.Api.Services.TelemetryHistory.ITelemetryHistoryReader, App.Backend.Api.Services.TelemetryHistory.TelemetryHistoryReader>();
 builder.Services.AddSingleton<MqttIngestionHostedService>();
 builder.Services.AddSingleton<IMqttIngestionService>(sp => sp.GetRequiredService<MqttIngestionHostedService>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<MqttIngestionHostedService>());

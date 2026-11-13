@@ -2,7 +2,11 @@ using System;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Threading.Tasks;
+using System.Collections.Generic;
 using App.Agent.Daemon;
+using App.Agent.Daemon.CommandHandling;
+using App.Agent.Daemon.Infrastructure.Identity;
+using App.Backend.Api.Services;
 using App.Backend.Api.Controllers.V1;
 using App.Infrastructure.Security;
 using App.Shared.Data;
@@ -16,8 +20,10 @@ using Xunit;
 namespace App.Backend.Tests;
 
 /// <summary>
-/// Every queued agent command is signed by the backend with the one <see cref="ICommandSigner"/> key,
-/// in the format the agent verifies (RSA-SHA256 PKCS#1 over the UTF-8 payload).
+/// Every queued agent command is signed by the backend with the one <see cref="ICommandSigner"/> key over
+/// its envelope (type, target machine, payload, validity, nonce), which the agent's
+/// <see cref="CommandAuthenticator"/> verifies; the legacy payload-only signature is emitted alongside
+/// during the compatibility window.
 /// </summary>
 public class CommandSigningTests
 {
@@ -58,12 +64,37 @@ public class CommandSigningTests
         Assert.False(agent.VerifySignature("{\"a\":2}", signature));
     }
 
+    private const string MachineId = "HMD-MACHINE-1";
+
+    private static async Task<Guid> SeedPcAsync(TestDbContextFactory factory, string? machineIdentifier = MachineId, string? organizationId = null)
+    {
+        var id = Guid.NewGuid();
+        await using var db = factory.CreateDbContext();
+        db.ClientPcs.Add(new ClientPc { Id = id, Hostname = "ipc-" + id.ToString("N")[..6], MacAddress = "00:00:00:00:00:09", MachineIdentifier = machineIdentifier, OrganizationId = organizationId });
+        await db.SaveChangesAsync();
+        return id;
+    }
+
+    /// <summary>The agent's command authentication for the machine <paramref name="machineIdentifier"/>.</summary>
+    internal static CommandAuthenticator AgentAuthenticator(ICommandSigner signer, string machineIdentifier = MachineId,
+        AgentConfig? config = null, TimeProvider? clock = null) =>
+        new(new ConfigurationService(NullLogger<ConfigurationService>.Instance,
+                config ?? new AgentConfig { ServerPublicKey = signer.PublicKeyPem, AllowUnsignedCommands = false }),
+            new FixedIdentity(machineIdentifier), new CommandReplayGuard(), clock);
+
+    internal sealed class FixedIdentity(string machineIdentifier) : IMachineIdentity
+    {
+        public string MachineIdentifier => machineIdentifier;
+        public string Source => "test";
+        public string ResolveMacAddress(IEnumerable<NetworkAdapterInfo>? adapters = null) => "00:00:00:00:00:09";
+    }
+
     [Fact]
     public async Task FileCheck_IsQueuedSigned_AndVerifiesOnTheAgent()
     {
         var factory = NewFactory();
         var controller = new AgentCommandController(factory, NullLogger<AgentCommandController>.Instance, DevSigner);
-        var pcId = Guid.NewGuid();
+        var pcId = await SeedPcAsync(factory);
 
         var result = await controller.FileCheck(pcId, "C:\\Recipes\\line1.csv");
         Assert.IsType<OkObjectResult>(result);
@@ -71,8 +102,9 @@ public class CommandSigningTests
         await using var db = factory.CreateDbContext();
         var command = await db.QueuedAgentCommands.SingleAsync();
         Assert.Equal("FILE_CHECK", command.Type);
-        Assert.False(string.IsNullOrEmpty(command.Signature));
-        Assert.True(AgentTrusting(DevSigner).VerifySignature(command.Payload, command.Signature));
+        Assert.Equal(MachineId, command.TargetMachineIdentifier);
+        Assert.False(string.IsNullOrEmpty(command.EnvelopeSignature));
+        Assert.True(AgentAuthenticator(DevSigner).Authenticate(TelemetryIngestionService.ToServerCommand(command)).Accepted);
     }
 
     [Fact]
@@ -80,14 +112,39 @@ public class CommandSigningTests
     {
         var factory = NewFactory();
         var controller = new AgentCommandController(factory, NullLogger<AgentCommandController>.Instance, DevSigner);
+        var pcId = await SeedPcAsync(factory);
 
-        var result = await controller.UpdateConfig(Guid.NewGuid(), new AgentConfigUpdateDto { Config = new { BackendUrl = "http://backend:5001" } });
+        var result = await controller.UpdateConfig(pcId, new AgentConfigUpdateDto { Config = new { BackendUrl = "http://backend:5001" } });
         Assert.IsType<OkObjectResult>(result);
 
         await using var db = factory.CreateDbContext();
         var command = await db.QueuedAgentCommands.SingleAsync();
         Assert.Equal("UPDATE_CONFIG", command.Type);
+        Assert.True(AgentAuthenticator(DevSigner).Authenticate(TelemetryIngestionService.ToServerCommand(command)).Accepted);
+        // Legacy payload-only signature during the compatibility window.
         Assert.True(AgentTrusting(DevSigner).VerifySignature(command.Payload, command.Signature));
+    }
+
+    [Fact]
+    public async Task Commands_ForUnknownPcsOrPcsWithoutIdentifier_AreNotQueued()
+    {
+        var factory = NewFactory();
+        var controller = new AgentCommandController(factory, NullLogger<AgentCommandController>.Instance, DevSigner);
+        Assert.IsType<NotFoundObjectResult>(await controller.FileCheck(Guid.NewGuid(), "C:\\Recipes\\line1.csv"));
+        var anonymousPc = await SeedPcAsync(factory, machineIdentifier: null);
+        Assert.IsType<ConflictObjectResult>(await controller.FileCheck(anonymousPc, "C:\\Recipes\\line1.csv"));
+        await using var db = factory.CreateDbContext();
+        Assert.Empty(db.QueuedAgentCommands);
+    }
+
+    [Fact]
+    public async Task Commands_ForAnotherOrganizationsPc_AreNotQueued()
+    {
+        var factory = NewFactory();
+        var pcId = await SeedPcAsync(factory, organizationId: "org-b");
+        var controller = new AgentCommandController(factory, NullLogger<AgentCommandController>.Instance, DevSigner,
+            MachineGroupWriteScopeTests.BuildAuthorization()).As(TestSupport.Caller("org-a", "u-eng", App.Contracts.Security.HeimdallRoles.Engineer));
+        Assert.IsType<NotFoundObjectResult>(await controller.FileCheck(pcId, "C:\\Recipes\\line1.csv"));
     }
 
     [Fact]
@@ -107,24 +164,40 @@ public class CommandSigningTests
     }
 
     [Fact]
-    public async Task MasterPolicy_IsSignedForEveryAgent()
+    public async Task MasterPolicy_IsScopedToTheCallersOrganization_UnlessAllOrganizationsIsExplicit()
     {
         var factory = NewFactory();
         await using (var seed = factory.CreateDbContext())
         {
-            seed.ClientPcs.Add(new ClientPc { Id = Guid.NewGuid(), Hostname = "ipc-1", MacAddress = "00:00:00:00:00:01" });
-            seed.ClientPcs.Add(new ClientPc { Id = Guid.NewGuid(), Hostname = "ipc-2", MacAddress = "00:00:00:00:00:02" });
+            seed.ClientPcs.Add(new ClientPc { Id = Guid.NewGuid(), Hostname = "ipc-a1", MacAddress = "00:00:00:00:00:01", MachineIdentifier = "M-A1", OrganizationId = "org-a" });
+            seed.ClientPcs.Add(new ClientPc { Id = Guid.NewGuid(), Hostname = "ipc-a2", MacAddress = "00:00:00:00:00:02", MachineIdentifier = null, OrganizationId = "org-a" });
+            seed.ClientPcs.Add(new ClientPc { Id = Guid.NewGuid(), Hostname = "ipc-b1", MacAddress = "00:00:00:00:00:03", MachineIdentifier = "M-B1", OrganizationId = "org-b" });
             await seed.SaveChangesAsync();
         }
-        var controller = new SystemSettingsController(factory, NullLogger<SystemSettingsController>.Instance, commandSigner: DevSigner);
+        SystemSettingsController Controller(string? org) =>
+            new SystemSettingsController(factory, NullLogger<SystemSettingsController>.Instance, commandSigner: DevSigner)
+                .As(TestSupport.Caller(org, "u-admin", App.Contracts.Security.HeimdallRoles.SystemAdmin));
+        var policy = "{\"AllowRemoteExecution\":false}";
 
-        Assert.IsType<OkObjectResult>(await controller.PushAgentMasterPolicy(new PushMasterPolicyDto { PolicyJson = "{\"AllowRemoteExecution\":false}" }));
+        // No target at all: refused instead of reaching every tenant.
+        Assert.IsType<BadRequestObjectResult>(await Controller(null).PushAgentMasterPolicy(new PushMasterPolicyDto { PolicyJson = policy }));
 
-        await using var db = factory.CreateDbContext();
-        var commands = await db.QueuedAgentCommands.ToListAsync();
-        Assert.Equal(2, commands.Count);
-        var agent = AgentTrusting(DevSigner);
-        Assert.All(commands, c => Assert.True(agent.VerifySignature(c.Payload, c.Signature)));
+        Assert.IsType<OkObjectResult>(await Controller("org-a").PushAgentMasterPolicy(new PushMasterPolicyDto { PolicyJson = policy }));
+        await using (var db = factory.CreateDbContext())
+        {
+            var command = await db.QueuedAgentCommands.SingleAsync();
+            Assert.Equal("M-A1", command.TargetMachineIdentifier);
+            Assert.True(AgentAuthenticator(DevSigner, "M-A1").Authenticate(TelemetryIngestionService.ToServerCommand(command)).Accepted);
+            // The same signed command does not execute on another machine.
+            Assert.False(AgentAuthenticator(DevSigner, "M-B1").Authenticate(TelemetryIngestionService.ToServerCommand(command)).Accepted);
+        }
+
+        Assert.IsType<OkObjectResult>(await Controller(null).PushAgentMasterPolicy(new PushMasterPolicyDto { PolicyJson = policy, AllOrganizations = true }));
+        await using (var db = factory.CreateDbContext())
+        {
+            Assert.Equal(3, await db.QueuedAgentCommands.CountAsync());
+            Assert.Contains(await db.QueuedAgentCommands.ToListAsync(), c => c.TargetMachineIdentifier == "M-B1");
+        }
     }
 
     [Fact]
@@ -132,7 +205,7 @@ public class CommandSigningTests
     {
         var options = new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase("snapshot-sign-" + Guid.NewGuid().ToString("N")).Options;
         await using var db = new AppDbContext(options);
-        var pc = new ClientPc { Id = Guid.NewGuid(), Hostname = "ipc-1", MacAddress = "00:00:00:00:00:03" };
+        var pc = new ClientPc { Id = Guid.NewGuid(), Hostname = "ipc-1", MacAddress = "00:00:00:00:00:03", MachineIdentifier = MachineId };
         db.ClientPcs.Add(pc);
         await db.SaveChangesAsync();
 
@@ -140,6 +213,6 @@ public class CommandSigningTests
         await repo.CreateDiagnosticSnapshotAsync(pc.Id, "user-1", "User One", null);
 
         var command = db.QueuedAgentCommands.Single(c => c.Type == "TRIGGER_DIAGNOSTIC_SNAPSHOT");
-        Assert.True(AgentTrusting(DevSigner).VerifySignature(command.Payload, command.Signature));
+        Assert.True(AgentAuthenticator(DevSigner).Authenticate(TelemetryIngestionService.ToServerCommand(command)).Accepted);
     }
 }

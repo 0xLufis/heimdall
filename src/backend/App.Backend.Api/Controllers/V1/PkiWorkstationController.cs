@@ -1,3 +1,4 @@
+using App.Backend.Api.Security;
 using App.Backend.Api.Services.Pki;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -7,13 +8,14 @@ namespace App.Backend.Api.Controllers.V1;
 /// <summary>
 /// Kiosk terminal workstation identity for the BFF (production path): the TLS-terminating reverse
 /// proxy verifies the workstation's client certificate, the BFF forwards the PEM here and allows the
-/// terminal only for the stations returned. Anonymous because the kiosk has no user session: the
-/// caller must present a certificate that validates against Heimdall's trust store, and the answer
-/// only names the controller it maps to and that controller's stations.
+/// terminal only for the stations returned. No user session (the kiosk has none), but the caller must
+/// be the BFF (<see cref="BffServiceKey"/>): the answer reveals station bindings, so it is not open to
+/// any holder of a valid certificate.
 /// </summary>
 [ApiController]
 [Route("api/v1/pki")]
 [AllowAnonymous]
+[App.Backend.Api.Security.RequireBffServiceKey]
 public class PkiWorkstationController : ControllerBase
 {
     private readonly PkiService _pki;

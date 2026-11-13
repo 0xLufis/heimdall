@@ -28,10 +28,13 @@ public class PredictiveMaintenanceService : IPredictiveMaintenanceService
     public static readonly TimeSpan MaxIncidentWindow = TimeSpan.FromDays(365);
 
     /// <summary>
-    /// Backend SLA rule (the only one the backend has; tickets carry no due date): an open
-    /// Critical ticket older than this is breached. Same rule as the fleet backlog's CriticalBreached.
+    /// Fallback SLA rule for tickets stored before due dates existed (no <see cref="MaintenanceTicket.SlaDueAt"/>):
+    /// an open Critical ticket older than this is breached. Tickets with a due date are breached once it passed.
     /// </summary>
     public static readonly TimeSpan CriticalSlaWindow = TimeSpan.FromHours(12);
+
+    /// <summary>SLA warnings listed in the fleet summary (the totals are reported separately).</summary>
+    private const int SlaWarningLimit = 20;
 
     /// <summary>A controller whose agent reported within this window counts as online.</summary>
     public static readonly TimeSpan ControllerOnlineWindow = TimeSpan.FromMinutes(5);
@@ -58,6 +61,8 @@ public class PredictiveMaintenanceService : IPredictiveMaintenanceService
     private readonly ILuaPlantDataProvider? _telemetryHistory;
     private readonly AppDbContext? _db;
     private readonly IStationFreshnessTracker _freshness;
+    private readonly App.Backend.Api.Services.TelemetryHistory.ITelemetryHistoryReader? _history;
+    private readonly IStationFreshnessView? _freshnessView;
     private readonly TimeProvider _clock;
 
     public PredictiveMaintenanceService(
@@ -70,8 +75,12 @@ public class PredictiveMaintenanceService : IPredictiveMaintenanceService
         ILuaPlantDataProvider? telemetryHistory = null,
         AppDbContext? db = null,
         IStationFreshnessTracker? freshness = null,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        App.Backend.Api.Services.TelemetryHistory.ITelemetryHistoryReader? history = null,
+        IStationFreshnessView? freshnessView = null)
     {
+        _history = history;
+        _freshnessView = freshnessView;
         _assetRepository = assetRepository;
         _controllerRepository = controllerRepository;
         _ticketRepository = ticketRepository;
@@ -143,10 +152,20 @@ public class PredictiveMaintenanceService : IPredictiveMaintenanceService
         DateTimeOffset CreatedAt,
         DateTimeOffset? ResolvedAt,
         double? LineStopDurationMinutes,
-        string? AlarmCode)
+        string? AlarmCode,
+        Guid Id = default,
+        string Title = "",
+        DateTimeOffset? SlaDueAt = null)
     {
         public bool IsOpen => Status is not ("Closed" or "Resolved");
-        public bool IsSlaBreached(DateTimeOffset now) => IsOpen && Priority == "Critical" && now - CreatedAt > CriticalSlaWindow;
+
+        /// <summary>Open and past its due date (legacy tickets without one: Critical and older than <see cref="CriticalSlaWindow"/>).</summary>
+        public bool IsSlaBreached(DateTimeOffset now) => IsOpen && (SlaDueAt is { } due
+            ? now > due
+            : Priority == "Critical" && now - CreatedAt > CriticalSlaWindow);
+
+        /// <summary>Met or missed its due date: resolved after it, or still open after it. Null without a due date.</summary>
+        public bool? MissedSla(DateTimeOffset now) => SlaDueAt is { } due ? (ResolvedAt ?? now) > due : null;
     }
 
     /// <summary>A client PC with the machines it controls and its agent's lifecycle connection state.</summary>
@@ -156,7 +175,7 @@ public class PredictiveMaintenanceService : IPredictiveMaintenanceService
     }
 
     private static TicketFact ToFact(MaintenanceTicket t) =>
-        new(t.MachineId, t.Status, t.Priority, t.CreatedAt, t.ResolvedAt, t.LineStopDurationMinutes, t.AlarmCode);
+        new(t.MachineId, t.Status, t.Priority, t.CreatedAt, t.ResolvedAt, t.LineStopDurationMinutes, t.AlarmCode, t.Id, t.Title, t.SlaDueAt);
 
     /// <summary>
     /// Tenant-visible tickets. With a DbContext only the needed columns are read; the repository
@@ -167,10 +186,10 @@ public class PredictiveMaintenanceService : IPredictiveMaintenanceService
         if (_db != null)
         {
             var rows = await _db.MaintenanceTickets.AsNoTracking()
-                .Select(t => new { t.MachineId, t.Status, t.Priority, t.CreatedAt, t.ResolvedAt, t.LineStopDurationMinutes, t.AlarmCode })
+                .Select(t => new { t.MachineId, t.Status, t.Priority, t.CreatedAt, t.ResolvedAt, t.LineStopDurationMinutes, t.AlarmCode, t.Id, t.Title, t.SlaDueAt })
                 .ToListAsync(cancellationToken);
             return rows
-                .Select(t => new TicketFact(t.MachineId, t.Status, t.Priority, t.CreatedAt, t.ResolvedAt, t.LineStopDurationMinutes, t.AlarmCode))
+                .Select(t => new TicketFact(t.MachineId, t.Status, t.Priority, t.CreatedAt, t.ResolvedAt, t.LineStopDurationMinutes, t.AlarmCode, t.Id, t.Title, t.SlaDueAt))
                 .ToList();
         }
         return (await _ticketRepository.GetAllAsync()).Select(ToFact).ToList();
@@ -342,8 +361,12 @@ public class PredictiveMaintenanceService : IPredictiveMaintenanceService
             new StationFreshnessOptions { FixedThreshold = staleAfter > TimeSpan.Zero ? staleAfter : DefaultTelemetryStaleAfter }).LiveState;
 
     /// <summary>Latest data time of a station: its snapshot or, if newer, the last block this instance received.</summary>
-    private DateTimeOffset? LastDataAt(Guid machineId, StationTelemetrySnapshot? snapshot) =>
-        StationFreshnessPolicy.Latest(snapshot?.LastTelemetryAt, _freshness.Get(machineId)?.LastArrivalAt);
+    private async Task<DateTimeOffset?> LastDataAtAsync(Guid machineId, StationTelemetrySnapshot? snapshot, CancellationToken cancellationToken) =>
+        StationFreshnessPolicy.Latest(snapshot?.LastTelemetryAt, (await ArrivalsAsync(machineId, cancellationToken))?.LastArrivalAt);
+
+    /// <summary>A station's arrivals across instances (shared view), else this instance's.</summary>
+    private async Task<StationArrivals?> ArrivalsAsync(Guid machineId, CancellationToken cancellationToken) =>
+        _freshnessView != null ? await _freshnessView.GetAsync(machineId, cancellationToken) : _freshness.Get(machineId);
 
     // ------------------------------------------------------------------ fleet summary
 
@@ -394,6 +417,40 @@ public class PredictiveMaintenanceService : IPredictiveMaintenanceService
             .ToList();
 
         var machineById = machines.GroupBy(m => m.Id).ToDictionary(g => g.Key, g => g.First());
+
+        // SLA: compliance over the window's tickets that have a due date (met = resolved by it, or
+        // open and not yet due); warnings for open tickets that are breached or in the last
+        // TicketSlaPolicy.AtRiskRemainingFraction of their window.
+        var slaPolicy = _db != null ? await App.Infrastructure.Services.TicketSlaPolicy.LoadAsync(_db, cancellationToken) : App.Infrastructure.Services.TicketSlaPolicy.Default;
+        var slaTickets = windowTickets.Where(t => t.SlaDueAt.HasValue).ToList();
+        var slaMissed = slaTickets.Count(t => t.MissedSla(now) == true);
+        var slaWarnings = openTickets
+            .Where(t => t.SlaDueAt.HasValue)
+            .Select(t =>
+            {
+                var due = t.SlaDueAt!.Value;
+                var window = due - t.CreatedAt;
+                var remaining = due - now;
+                string? state = remaining < TimeSpan.Zero ? "Breached"
+                    : window > TimeSpan.Zero && remaining.TotalMinutes < window.TotalMinutes * App.Infrastructure.Services.TicketSlaPolicy.AtRiskRemainingFraction ? "AtRisk"
+                    : null;
+                return (Ticket: t, Due: due, Remaining: remaining, State: state);
+            })
+            .Where(x => x.State != null)
+            .OrderBy(x => x.Due)
+            .Select(x => new SlaWarningDto
+            {
+                TicketId = x.Ticket.Id,
+                Title = x.Ticket.Title,
+                Priority = x.Ticket.Priority,
+                MachineId = x.Ticket.MachineId,
+                MachineName = x.Ticket.MachineId is { } mid && machineById.TryGetValue(mid, out var wm) ? MachineLabel(wm) : null,
+                SlaDueAt = x.Due,
+                MinutesRemaining = Math.Round(x.Remaining.TotalMinutes, 1),
+                State = x.State!
+            })
+            .ToList();
+
         var topFaulting = windowTickets
             .Where(t => t.MachineId.HasValue && machineById.ContainsKey(t.MachineId.Value))
             .GroupBy(t => t.MachineId!.Value)
@@ -437,7 +494,12 @@ public class PredictiveMaintenanceService : IPredictiveMaintenanceService
             AverageMttrMinutes = MttrMinutes(windowTickets),
             AverageMtbfHours = MtbfHours(windowTickets),
             MtbfMachineCount = RepeatIncidentGapsHours(windowTickets).Count,
-            CriticalSlaHours = CriticalSlaWindow.TotalHours,
+            CriticalSlaHours = slaPolicy.CriticalHours,
+            SlaTicketCount = slaTickets.Count,
+            SlaBreachedCount = slaMissed,
+            SlaCompliancePercentage = slaTickets.Count > 0 ? Math.Round((slaTickets.Count - slaMissed) * 100.0 / slaTickets.Count, 1) : null,
+            SlaWarningTotal = slaWarnings.Count,
+            SlaWarnings = slaWarnings.Take(SlaWarningLimit).ToList(),
             TopFaultingMachines = topFaulting,
             MaintenanceBacklog = backlog,
             StockDepletion = depletedStock,
@@ -458,6 +520,7 @@ public class PredictiveMaintenanceService : IPredictiveMaintenanceService
         ("target_parts_per_hour", "Target throughput", "parts/h"),
         ("cycle_time_ms", "Cycle time", "ms"),
         ("cycle_time_s", "Cycle time", "s"),
+        ("machine_hours", "Machine hours", "h"),
         ("target_cycle_time_s", "Target cycle time", "s"),
         ("parts_produced", "Parts produced", "parts"),
         ("scrap_parts", "Scrap parts", "parts"),
@@ -528,7 +591,7 @@ public class PredictiveMaintenanceService : IPredictiveMaintenanceService
             Unit = metric?.Unit ?? string.Empty,
             BufferCapacity = TrendBufferCapacity
         };
-        if (_telemetryHistory == null || string.IsNullOrWhiteSpace(machineId)) return result;
+        if ((_history == null && _telemetryHistory == null) || string.IsNullOrWhiteSpace(machineId)) return result;
 
         // Resolve through the tenant-filtered repository so one tenant cannot read another's series.
         var machines = await _assetRepository.GetMachinesAsync();
@@ -537,6 +600,12 @@ public class PredictiveMaintenanceService : IPredictiveMaintenanceService
             string.Equals(m.CustomIdentifier, machineId, StringComparison.OrdinalIgnoreCase) ||
             string.Equals(m.Name, machineId, StringComparison.OrdinalIgnoreCase));
         if (machine == null) return result;
+
+        if (_history != null)
+        {
+            await FillFromStoredHistoryAsync(result, machine, metric, timeRange, cancellationToken);
+            return result;
+        }
 
         var historyId = machine.Id.ToString();
         foreach (var candidate in TrendMetrics)
@@ -574,6 +643,47 @@ public class PredictiveMaintenanceService : IPredictiveMaintenanceService
             .ToList();
         result.Points = points;
         if (points.Count == 0) return result;
+        ApplyStatistics(result, points);
+        return result;
+    }
+
+    /// <summary>
+    /// Trend from the persisted per-minute history (<c>station_telemetry_minutes</c>): one point per
+    /// minute (its average) inside <paramref name="timeRange"/>, so it survives restarts and covers
+    /// up to the retention period instead of the last 200 samples of this process.
+    /// </summary>
+    private async Task FillFromStoredHistoryAsync(MachineTrendSeriesDto result, Machine machine, (string Key, string Name, string Unit)? metric,
+        TimeSpan timeRange, CancellationToken cancellationToken)
+    {
+        var since = DateTimeOffset.UtcNow - timeRange;
+        result.Source = "history";
+        result.ResolutionSeconds = 60;
+        result.BufferCapacity = App.Backend.Api.Services.TelemetryHistory.TelemetryHistoryReader.MaxMinutes;
+        var counts = await _history!.GetMetricMinuteCountsAsync(machine.Id, since, cancellationToken);
+        foreach (var candidate in TrendMetrics)
+        {
+            if (counts.TryGetValue(candidate.Key, out var count) && count > 0)
+            {
+                result.AvailableMetrics.Add(new TrendMetricOptionDto { Key = candidate.Key, Name = candidate.Name, Unit = candidate.Unit, SampleCount = count });
+            }
+        }
+        if (metric == null) return;
+
+        result.NominalValue = StationTarget(metric.Value.Key, await GetSnapshotAsync(machine.Id));
+        var minutes = await _history.GetMinutesAsync(machine.Id, metric.Value.Key, since, cancellationToken);
+        result.BufferedSampleCount = minutes.Count;
+        if (minutes.Count == 0) return;
+        result.BufferedFrom = minutes[0].BucketStart.UtcDateTime;
+        result.BufferedTo = minutes[^1].BucketStart.UtcDateTime;
+        result.Points = minutes
+            .Select(m => new TelemetryPointDto { Timestamp = m.BucketStart.UtcDateTime, Value = Math.Round(m.Average, 3) })
+            .ToList();
+        ApplyStatistics(result, result.Points);
+    }
+
+    /// <summary>Anomalies, regression, moving average and corridor over <paramref name="points"/> (at least one).</summary>
+    private void ApplyStatistics(MachineTrendSeriesDto result, List<TelemetryPointDto> points)
+    {
 
         var anomalies = DetectAnomalies(result.MetricName, points);
 
@@ -654,7 +764,6 @@ public class PredictiveMaintenanceService : IPredictiveMaintenanceService
             LowerStdDevCorridor = lowerCorridor,
             TrendDirection = direction
         };
-        return result;
     }
 
     // ------------------------------------------------------------------ line KPIs
@@ -788,7 +897,7 @@ public class PredictiveMaintenanceService : IPredictiveMaintenanceService
             var snap = await GetSnapshotAsync(m.Id);
             var open = openByMachine.TryGetValue(m.Id, out var list) ? list : new List<TicketFact>();
             var dto = new StationKpiDto();
-            FillStationKpi(dto, m, line, snap, open, now, LastDataAt(m.Id, snap));
+            FillStationKpi(dto, m, line, snap, open, now, await LastDataAtAsync(m.Id, snap, cancellationToken));
             result.Add(dto);
         }
         return result;
@@ -824,7 +933,9 @@ public class PredictiveMaintenanceService : IPredictiveMaintenanceService
             StaleFloorSeconds = perStation ? options.Floor.TotalSeconds : null,
             StaleCeilingSeconds = perStation ? options.Ceiling.TotalSeconds : null,
             ControllerOnlineWindowSeconds = (int)ControllerOnlineWindow.TotalSeconds,
-            CriticalSlaHours = CriticalSlaWindow.TotalHours
+            CriticalSlaHours = _db != null
+                ? (await App.Infrastructure.Services.TicketSlaPolicy.LoadAsync(_db, cancellationToken)).CriticalHours
+                : App.Infrastructure.Services.TicketSlaPolicy.Default.CriticalHours
         };
 
         var machines = (await _assetRepository.GetMachinesAsync())
@@ -832,6 +943,12 @@ public class PredictiveMaintenanceService : IPredictiveMaintenanceService
             .ToList();
         if (machines.Count == 0) return result;
 
+        var arrivalsById = _freshnessView != null
+            ? await _freshnessView.GetManyAsync(machines.Select(m => m.Id), cancellationToken)
+            : new Dictionary<Guid, StationArrivals>();
+        var runtimeRanges = _history != null
+            ? await _history.GetRangesAsync(machines.Select(m => m.Id).ToList(), "machine_hours", windowStart, cancellationToken)
+            : new Dictionary<Guid, (double Min, double Max)>();
         var hierarchy = await LoadHierarchyAsync(cancellationToken);
         var ticketsByMachine = (await LoadTicketsAsync(cancellationToken))
             .Where(t => t.MachineId.HasValue)
@@ -859,7 +976,7 @@ public class PredictiveMaintenanceService : IPredictiveMaintenanceService
             var inWindow = tickets.Where(t => t.CreatedAt >= windowStart).ToList();
             var controllers = controllersByMachine.TryGetValue(m.Id, out var bound) ? bound : new List<ControllerFact>();
             var lastSeen = controllers.Where(c => c.LastOnline.HasValue).Select(c => c.LastOnline!.Value).DefaultIfEmpty().Max();
-            var verdict = StationFreshnessPolicy.Evaluate(snap, _freshness.Get(m.Id), controllers.Select(c => c.Connection).ToList(), now, options);
+            var verdict = StationFreshnessPolicy.Evaluate(snap, arrivalsById.TryGetValue(m.Id, out var arrivals) ? arrivals : _freshness.Get(m.Id), controllers.Select(c => c.Connection).ToList(), now, options);
 
             var dto = new FleetStationDto
             {
@@ -893,6 +1010,13 @@ public class PredictiveMaintenanceService : IPredictiveMaintenanceService
                 ControllerLastSeenAt = lastSeen == default ? null : lastSeen
             };
             FillStationKpi(dto, m, placement.Line, snap, open, now, verdict.LastDataAt);
+            dto.TotalMachineHours = snap?.TotalMachineHours;
+            if (runtimeRanges.TryGetValue(m.Id, out var range) && range.Max > range.Min)
+            {
+                // Runtime-based MTBF: operating hours the station's own counter advanced in the window per incident.
+                dto.RuntimeHoursInWindow = Math.Round(range.Max - range.Min, 2);
+                dto.RuntimeMtbfHours = inWindow.Count > 0 ? Math.Round(dto.RuntimeHoursInWindow.Value / inWindow.Count, 2) : null;
+            }
             result.Stations.Add(dto);
         }
         return result;

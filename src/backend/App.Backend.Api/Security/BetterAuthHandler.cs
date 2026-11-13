@@ -29,6 +29,12 @@ public class BetterAuthHandler : AuthenticationHandler<BetterAuthOptions>
     public const string SessionCookieName = "better-auth.session_token";
 
     /// <summary>
+    /// Better-Auth's cookie name on HTTPS deployments (<c>useSecureCookies</c>: the <c>__Secure-</c>
+    /// prefix). Browsers send it to the hub when it is reached directly.
+    /// </summary>
+    public const string SecureSessionCookieName = "__Secure-" + SessionCookieName;
+
+    /// <summary>
     /// Comma-separated list of outside-IT automation API keys the backend accepts
     /// (each must start with <c>hmd_</c> and be at least <see cref="MinAutomationApiKeyLength"/> characters).
     /// When unset, no API key is accepted.
@@ -71,13 +77,14 @@ public class BetterAuthHandler : AuthenticationHandler<BetterAuthOptions>
     public static string SessionCacheKey(string token) => $"better-auth:session:{token}";
 
     /// <summary>
-    /// Extracts the bare Better-Auth session token from the cookie, the Authorization header or the
+    /// Extracts the bare Better-Auth session token from the cookie (plain or <c>__Secure-</c> prefixed), the Authorization header or the
     /// SignalR <c>access_token</c> query parameter. Signed cookies are formatted as
     /// "&lt;token&gt;.&lt;signature&gt;"; the <c>auth.session</c> table stores only the raw token.
     /// </summary>
     public static string? ResolveSessionToken(HttpRequest request)
     {
-        if (!request.Cookies.TryGetValue(SessionCookieName, out var token))
+        if (!request.Cookies.TryGetValue(SessionCookieName, out var token)
+            && !request.Cookies.TryGetValue(SecureSessionCookieName, out token))
         {
             var authHeader = request.Headers["Authorization"].FirstOrDefault();
             if (authHeader != null && authHeader.StartsWith("Bearer "))
@@ -146,6 +153,12 @@ public class BetterAuthHandler : AuthenticationHandler<BetterAuthOptions>
         {
             if (!IsConfiguredAutomationKey(apiKey.Trim()))
             {
+                if (apiKey.StartsWith(AutomationApiKeyDefaults.KeyPrefix, StringComparison.Ordinal))
+                {
+                    // A database-backed key (automation_api_keys): AutomationApiKeyHandler decides on the
+                    // endpoints that accept it; everywhere else the request stays anonymous.
+                    return AuthenticateResult.NoResult();
+                }
                 Logger.LogWarning("Rejected an automation API key that is not configured in {ConfigKey}.", AutomationApiKeysConfigKey);
                 return AuthenticateResult.Fail("Invalid automation API key");
             }
@@ -182,8 +195,15 @@ public class BetterAuthHandler : AuthenticationHandler<BetterAuthOptions>
             return Success(autoClaims);
         }
 
-        // 2. Session token from Cookie, Authorization header, or SignalR access_token query parameter
+        // 2. Session token from Cookie, Authorization header, or SignalR access_token query parameter.
+        // A database-backed automation key ("Bearer hmd_auto_...") is not a session: it is
+        // authenticated by AutomationApiKeyHandler on the endpoints that accept it, and must not fall
+        // through to the Development administrator here.
         var token = ResolveSessionToken(Request);
+        if (token != null && token.StartsWith(AutomationApiKeyDefaults.KeyPrefix, StringComparison.Ordinal))
+        {
+            return AuthenticateResult.NoResult();
+        }
         if (token == null)
         {
             return DevFallbackEnabled ? await DevAdminAsync() : AuthenticateResult.NoResult();

@@ -81,10 +81,9 @@ public interface IStationFreshnessTracker
 /// blocks per cycle); gaps longer than <see cref="MaxLearnedGap"/> are outages, not intervals.
 /// Memory is bounded: a fixed ring per station, and stations silent for <see cref="Retention"/> are dropped.
 /// <para>
-/// Limitation: the map lives in this process. With several backend instances each one only knows
-/// the blocks it ingested itself; another instance (or this one after a restart) falls back to the
-/// shared snapshot timestamp (<see cref="StationTelemetrySnapshot.LastTelemetryAt"/>, refreshed on
-/// forwarded blocks / keep-alives) and the fallback threshold of <see cref="StationFreshnessOptions"/>.
+/// The map lives in this process; <see cref="SharedStationFreshness"/> publishes the stations that
+/// changed every few seconds to the distributed cache, so other instances (and this one after a
+/// restart) see arrivals and learned intervals of blocks they did not ingest themselves.
 /// </para>
 /// </summary>
 public sealed class StationFreshnessTracker : IStationFreshnessTracker
@@ -110,6 +109,8 @@ public sealed class StationFreshnessTracker : IStationFreshnessTracker
     }
 
     private readonly ConcurrentDictionary<Guid, Entry> _entries = new();
+    /// <summary>Stations with arrivals since the last <see cref="DrainChanged"/> (what the shared view publishes).</summary>
+    private readonly ConcurrentDictionary<Guid, byte> _changed = new();
     private long _records;
 
     /// <summary>Stations currently tracked.</summary>
@@ -144,7 +145,19 @@ public sealed class StationFreshnessTracker : IStationFreshnessTracker
             }
         }
 
+        _changed.TryAdd(stationId, 0);
         if (Interlocked.Increment(ref _records) % PruneEvery == 0) Prune(at);
+    }
+
+    /// <summary>The stations that received arrivals since the previous call (and forgets them).</summary>
+    public IReadOnlyList<Guid> DrainChanged()
+    {
+        var ids = new List<Guid>(_changed.Count);
+        foreach (var id in _changed.Keys)
+        {
+            if (_changed.TryRemove(id, out _)) ids.Add(id);
+        }
+        return ids;
     }
 
     public StationArrivals? Get(Guid stationId)

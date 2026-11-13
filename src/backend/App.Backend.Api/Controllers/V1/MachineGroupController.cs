@@ -5,6 +5,8 @@ using System.Collections.Generic;
 using System.Security.Claims;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Linq;
+using App.Backend.Api.Dtos;
 using App.Backend.Api.Security;
 using App.Contracts.Security;
 using App.Infrastructure.Repositories;
@@ -28,6 +30,8 @@ using Microsoft.AspNetCore.Mvc;
 /// </list>
 /// New groups belong to the caller's active organization; only platform administrators may pick
 /// another one (or none, by posting an empty <c>organizationId</c>) or move a group between organizations.
+/// Members are machines visible to the caller; they are kept in both member stores
+/// (<c>machine_ids_json</c> and <c>machine_group_memberships</c>) and returned as <c>machineIds</c>.
 /// </summary>
 [ApiController]
 [Route("api/v1/[controller]")]
@@ -44,37 +48,34 @@ public class MachineGroupController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<ActionResult<List<MachineGroup>>> GetAll(CancellationToken cancellationToken)
+    public async Task<ActionResult<List<MachineGroupDto>>> GetAll(CancellationToken cancellationToken)
     {
         var groups = await _repository.GetAllAsync(cancellationToken);
-        return Ok(groups);
+        return Ok(groups.Select(MachineGroupDto.From).ToList());
     }
 
     [HttpGet("{id}")]
-    public async Task<ActionResult<MachineGroup>> GetById(Guid id, CancellationToken cancellationToken)
+    public async Task<ActionResult<MachineGroupDto>> GetById(Guid id, CancellationToken cancellationToken)
     {
         var group = await _repository.GetByIdAsync(id, cancellationToken);
         if (group == null) return NotFound();
-        return Ok(group);
+        return Ok(MachineGroupDto.From(group));
     }
 
+    /// <summary>Creates a group with its type and explicit members (machines visible to the caller only).</summary>
     [HttpPost]
-    [Authorize(Policy = "EndpointConfigManagement")]
-    public async Task<ActionResult<MachineGroup>> Create([FromBody] MachineGroup group, CancellationToken cancellationToken)
+    [Authorize(Policy = AuthorizationPolicies.EndpointConfigManagement)]
+    public async Task<ActionResult<MachineGroupDto>> Create([FromBody] MachineGroupWriteDto dto, CancellationToken cancellationToken)
     {
-        // Only the group's own columns are taken from the client: a posted parent / children /
-        // membership graph would otherwise be inserted along with it.
-        group.Parent = null;
-        group.Children = new();
-        group.Memberships = new();
-        group.Machines = new();
+        var group = dto.ToEntity();
+        if (string.IsNullOrWhiteSpace(group.Name)) return BadRequest(new { message = "name is required." });
 
         var isPlatformAdmin = await SatisfiesAsync(AuthorizationPolicies.SystemAdministration);
         string? organizationId;
-        if (isPlatformAdmin && group.OrganizationId != null)
+        if (isPlatformAdmin && dto.OrganizationId != null)
         {
             // A platform administrator picks the organization; an empty value means platform-managed.
-            organizationId = string.IsNullOrWhiteSpace(group.OrganizationId) ? null : group.OrganizationId.Trim();
+            organizationId = string.IsNullOrWhiteSpace(dto.OrganizationId) ? null : dto.OrganizationId.Trim();
             if (organizationId != null && !await _repository.OrganizationExistsAsync(organizationId, cancellationToken))
             {
                 return BadRequest(new { message = $"Organization '{organizationId}' does not exist." });
@@ -92,23 +93,37 @@ public class MachineGroupController : ControllerBase
                 : $"Only members of organization '{organizationId}' may create machine groups for it.");
         }
 
+        var (members, memberError) = await ValidateMembersAsync(dto, cancellationToken);
+        if (memberError != null) return memberError;
+
         group.OrganizationId = organizationId;
         var created = await _repository.CreateAsync(group, cancellationToken);
-        return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
+        if (members is { Count: > 0 })
+        {
+            await _repository.SetMembersAsync(created.Id, members, CallerId, cancellationToken);
+        }
+        var stored = await _repository.GetByIdAsync(created.Id, cancellationToken) ?? created;
+        return CreatedAtAction(nameof(GetById), new { id = created.Id }, MachineGroupDto.From(stored));
     }
 
+    /// <summary>
+    /// Replaces the group's fields, including its type. Members are replaced when the body names
+    /// them (<c>machineIds</c> / <c>machineIdsJson</c>) and kept otherwise.
+    /// </summary>
     [HttpPut("{id}")]
-    [Authorize(Policy = "EndpointConfigManagement")]
-    public async Task<ActionResult<MachineGroup>> Update(Guid id, [FromBody] MachineGroup updates, CancellationToken cancellationToken)
+    [Authorize(Policy = AuthorizationPolicies.EndpointConfigManagement)]
+    public async Task<ActionResult<MachineGroupDto>> Update(Guid id, [FromBody] MachineGroupWriteDto dto, CancellationToken cancellationToken)
     {
         var existing = await _repository.GetByIdAsync(id, cancellationToken);
         if (existing == null) return NotFound();
         if (!await CanWriteAsync(existing.OrganizationId, cancellationToken)) return ForbiddenFor(existing);
 
+        var updates = dto.ToEntity();
+        if (string.IsNullOrWhiteSpace(updates.Name)) return BadRequest(new { message = "name is required." });
         if (await SatisfiesAsync(AuthorizationPolicies.SystemAdministration))
         {
             // PUT replaces every field: the posted organization (null / empty = platform-managed) applies.
-            var target = string.IsNullOrWhiteSpace(updates.OrganizationId) ? null : updates.OrganizationId.Trim();
+            var target = string.IsNullOrWhiteSpace(dto.OrganizationId) ? null : dto.OrganizationId.Trim();
             if (target != null && target != existing.OrganizationId && !await _repository.OrganizationExistsAsync(target, cancellationToken))
             {
                 return BadRequest(new { message = $"Organization '{target}' does not exist." });
@@ -121,21 +136,56 @@ public class MachineGroupController : ControllerBase
             updates.OrganizationId = existing.OrganizationId;
         }
 
-        MachineGroup? updated;
+        var (members, memberError) = await ValidateMembersAsync(dto, cancellationToken, existing.GetMachineIds());
+        if (memberError != null) return memberError;
+        // The entity column is written by SetMembersAsync; UpdateAsync keeps it as it is.
+        updates.MachineIdsJson = existing.MachineIdsJson;
+
         try
         {
-            updated = await _repository.UpdateAsync(id, updates, cancellationToken);
+            if (await _repository.UpdateAsync(id, updates, cancellationToken) == null) return NotFound();
         }
         catch (InvalidOperationException ex)
         {
             return BadRequest(new { message = ex.Message });
         }
-        if (updated == null) return NotFound();
-        return Ok(updated);
+        if (members != null)
+        {
+            await _repository.SetMembersAsync(id, members, CallerId, cancellationToken);
+        }
+        var stored = await _repository.GetByIdAsync(id, cancellationToken);
+        return stored == null ? NotFound() : Ok(MachineGroupDto.From(stored));
+    }
+
+    /// <summary>Adds explicit members (same write scope as an update).</summary>
+    [HttpPost("{id}/members")]
+    [Authorize(Policy = AuthorizationPolicies.EndpointConfigManagement)]
+    public async Task<ActionResult<MachineGroupDto>> AddMembers(Guid id, [FromBody] MachineGroupMembersDto dto, CancellationToken cancellationToken)
+    {
+        var existing = await _repository.GetByIdAsync(id, cancellationToken);
+        if (existing == null) return NotFound();
+        if (!await CanWriteAsync(existing.OrganizationId, cancellationToken)) return ForbiddenFor(existing);
+        var (members, memberError) = await ValidateMembersAsync(new MachineGroupWriteDto { MachineIds = dto.MachineIds }, cancellationToken, existing.GetMachineIds());
+        if (memberError != null) return memberError;
+
+        await _repository.AddMembersAsync(id, members!, CallerId, cancellationToken);
+        var stored = await _repository.GetByIdAsync(id, cancellationToken);
+        return stored == null ? NotFound() : Ok(MachineGroupDto.From(stored));
+    }
+
+    /// <summary>Removes an explicit member; 404 when the machine was none.</summary>
+    [HttpDelete("{id}/members/{machineId}")]
+    [Authorize(Policy = AuthorizationPolicies.EndpointConfigManagement)]
+    public async Task<IActionResult> RemoveMember(Guid id, Guid machineId, CancellationToken cancellationToken)
+    {
+        var existing = await _repository.GetByIdAsync(id, cancellationToken);
+        if (existing == null) return NotFound();
+        if (!await CanWriteAsync(existing.OrganizationId, cancellationToken)) return ForbiddenFor(existing);
+        return await _repository.RemoveMemberAsync(id, machineId, cancellationToken) ? NoContent() : NotFound();
     }
 
     [HttpDelete("{id}")]
-    [Authorize(Policy = "EndpointConfigManagement")]
+    [Authorize(Policy = AuthorizationPolicies.EndpointConfigManagement)]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
     {
         var existing = await _repository.GetByIdAsync(id, cancellationToken);
@@ -145,6 +195,35 @@ public class MachineGroupController : ControllerBase
         var success = await _repository.DeleteAsync(id, cancellationToken);
         if (!success) return NotFound();
         return NoContent();
+    }
+
+    private string? CallerId => User?.FindFirstValue(ClaimTypes.NameIdentifier);
+
+    /// <summary>
+    /// The member list the body asks for (null: none named), or a 400 when it is malformed or names
+    /// machines the caller cannot see (unknown, or another organization's).
+    /// </summary>
+    private async Task<(List<Guid>? Members, ActionResult? Error)> ValidateMembersAsync(
+        MachineGroupWriteDto dto, CancellationToken cancellationToken, IReadOnlyCollection<Guid>? currentMembers = null)
+    {
+        List<Guid>? members;
+        try
+        {
+            members = dto.RequestedMembers();
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return (null, BadRequest(new { message = "machineIdsJson must be a JSON array of machine ids." }));
+        }
+        if (members == null) return (null, null);
+        members = members.Distinct().ToList();
+        // Only machines being added are checked: a member that was deleted since, or that a platform
+        // administrator added from another organization, must not block every later edit.
+        var added = currentMembers == null ? members : members.Where(m => !currentMembers.Contains(m)).ToList();
+        var unknown = await _repository.FindUnknownMachineIdsAsync(added, cancellationToken);
+        return unknown.Count > 0
+            ? (null, BadRequest(new { message = "Unknown machines: " + string.Join(", ", unknown), unknownMachineIds = unknown }))
+            : (members, null);
     }
 
     /// <summary>The write rule described on the class. Fails closed without an authorization service.</summary>

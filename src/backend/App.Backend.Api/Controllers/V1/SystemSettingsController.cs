@@ -91,54 +91,11 @@ public class SystemSettingsController : ControllerBase
         return Ok(setting);
     }
 
-    [HttpGet("admin-role-delegation")]
-    public async Task<IActionResult> GetAdminRoleDelegation()
-    {
-        await using var db = await _dbContextFactory.CreateDbContextAsync();
-        var setting = await db.SystemSettings
-            .FirstOrDefaultAsync(s => s.Category == "AdminRoleDelegation" || s.Key == "AdminRoleDelegation");
-        if (setting == null)
-        {
-            return Ok(new { heimdallAdminIsPseudoItAdmin = true, allowEngineeringAdminUserCreation = true });
-        }
-        return Ok(JsonSerializer.Deserialize<object>(setting.ValueJson) ?? new { heimdallAdminIsPseudoItAdmin = true });
-    }
-
-    [HttpPut("admin-role-delegation")]
-    public async Task<IActionResult> UpdateAdminRoleDelegation([FromBody] JsonElement payload)
-    {
-        await using var db = await _dbContextFactory.CreateDbContextAsync();
-        var setting = await db.SystemSettings
-            .FirstOrDefaultAsync(s => s.Category == "AdminRoleDelegation" || s.Key == "AdminRoleDelegation");
-        var jsonStr = payload.GetRawText();
-        if (setting == null)
-        {
-            setting = new SystemSetting
-            {
-                Key = "AdminRoleDelegation",
-                Category = "AdminRoleDelegation",
-                ValueJson = jsonStr,
-                UpdatedBy = User?.Identity?.Name ?? "system_admin",
-                UpdatedAt = DateTimeOffset.UtcNow
-            };
-            db.SystemSettings.Add(setting);
-        }
-        else
-        {
-            setting.ValueJson = jsonStr;
-            setting.UpdatedBy = User?.Identity?.Name ?? "system_admin";
-            setting.UpdatedAt = DateTimeOffset.UtcNow;
-        }
-        await db.SaveChangesAsync();
-        if (_memoryCache != null)
-        {
-            App.Backend.Api.Security.DynamicSecurityGroupClaimsTransformer.InvalidateCache(_memoryCache);
-        }
-        return Ok(setting);
-    }
-
     /// <summary>
-    /// Queues SET_MASTER_POLICY for every agent, signed by the backend (<see cref="ICommandSigner"/>).
+    /// Queues SET_MASTER_POLICY, signed per agent by the backend (<see cref="ICommandSigner"/>), for the
+    /// client PCs of one organization: <c>organizationId</c>, else the caller's active organization.
+    /// Every organization's agents only with an explicit <c>allOrganizations: true</c>. Client PCs that
+    /// never reported a machine identifier are skipped (the envelope cannot be bound to them).
     /// 503 when no signing key is available in this environment.
     /// </summary>
     [HttpPost("push-agent-master-policy")]
@@ -150,28 +107,48 @@ public class SystemSettingsController : ControllerBase
                 "Command signing is unavailable: HEIMDALL_MASTER_PRIVATE_KEY is not configured."));
         }
 
+        var organizationId = string.IsNullOrWhiteSpace(dto.OrganizationId)
+            ? User?.FindFirst(App.Backend.Api.Security.TenantScopeMiddleware.OrgClaimType)?.Value
+            : dto.OrganizationId.Trim();
+        if (!dto.AllOrganizations && string.IsNullOrWhiteSpace(organizationId))
+        {
+            return BadRequest(new ApiError(ErrorCode.MissingRequiredField,
+                "Choose the target: organizationId (or an active organization), or allOrganizations: true for every organization's agents."));
+        }
+
         await using var db = await _dbContextFactory.CreateDbContextAsync();
-        
-        var activePcs = await db.ClientPcs
-            .Select(p => p.Id)
+        var targets = await db.ClientPcs.AsNoTracking()
+            .Where(p => dto.AllOrganizations || p.OrganizationId == organizationId)
+            .Select(p => new { p.Id, p.MachineIdentifier, p.OrganizationId })
             .ToListAsync();
 
         string payload = dto.PolicyJson ?? "{}";
-        string signature = _commandSigner.SignPayload(payload);
-        var commands = activePcs.Select(pcId => new QueuedAgentCommand
-        {
-            ClientPcId = pcId,
-            Type = "SET_MASTER_POLICY",
-            Payload = payload,
-            Signature = signature,
-            CreatedAt = DateTimeOffset.UtcNow
-        }).ToList();
+        var now = DateTimeOffset.UtcNow;
+        var commands = targets
+            .Where(t => !string.IsNullOrWhiteSpace(t.MachineIdentifier))
+            .Select(t => _commandSigner.Sign(new QueuedAgentCommand
+            {
+                ClientPcId = t.Id,
+                OrganizationId = t.OrganizationId,
+                Type = "SET_MASTER_POLICY",
+                Payload = payload,
+                CreatedAt = now
+            }, t.MachineIdentifier))
+            .ToList();
+        var skipped = targets.Count - commands.Count;
 
         db.QueuedAgentCommands.AddRange(commands);
         await db.SaveChangesAsync();
 
-        _logger.LogInformation("Dispatched SET_MASTER_POLICY to {Count} edge agents.", commands.Count);
-        return Ok(new { Message = $"Master policy queued for {commands.Count} edge nodes.", DispatchedCount = commands.Count });
+        _logger.LogInformation("{User} dispatched SET_MASTER_POLICY to {Count} edge agents of {Scope} ({Skipped} without machine identifier skipped).",
+            User?.Identity?.Name ?? "unknown", commands.Count, dto.AllOrganizations ? "every organization" : organizationId, skipped);
+        return Ok(new
+        {
+            Message = $"Master policy queued for {commands.Count} edge nodes.",
+            DispatchedCount = commands.Count,
+            SkippedCount = skipped,
+            OrganizationId = dto.AllOrganizations ? null : organizationId
+        });
     }
 
     [HttpGet("mfa-policy")]
@@ -521,6 +498,10 @@ public class UpdateSettingDto
 public class PushMasterPolicyDto
 {
     public string PolicyJson { get; set; } = "{}";
+    /// <summary>Target organization; defaults to the caller's active organization.</summary>
+    public string? OrganizationId { get; set; }
+    /// <summary>Explicit opt-in to push to every organization's agents (ignores <see cref="OrganizationId"/>).</summary>
+    public bool AllOrganizations { get; set; }
 }
 
 public class MfaPolicyDto

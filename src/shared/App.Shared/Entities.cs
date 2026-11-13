@@ -107,6 +107,19 @@ public abstract partial class BaseInventoryItem
     [MaxLength(100)]
     public string? Technology { get; set; }
 
+    /// <summary>
+    /// Lifecycle condition (<c>InventoryConditions</c>: New, Used, Refurbished, Donor, Obsolete, Scrap),
+    /// independent of where the part is (<see cref="EquipmentStatus"/>).
+    /// </summary>
+    [MaxLength(32)]
+    public string Condition { get; set; } = "New";
+
+    /// <summary>When the item was registered (set by the backend).</summary>
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+
+    /// <summary>Last change of the item, including stock movements (set by the backend).</summary>
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+
     /// <summary>Helper property for identifying the concrete class name in UI layers.</summary>
     [NotMapped]
     public virtual string ItemType => this.GetType().Name;
@@ -531,8 +544,21 @@ public class QueuedAgentCommand
     public string Type { get; set; } = string.Empty;
     /// <summary>The command payload (usually a JSON string).</summary>
     public string Payload { get; set; } = string.Empty;
-    /// <summary>Optional cryptographic signature for command validation.</summary>
+    /// <summary>
+    /// Legacy payload-only signature (version 1), kept while the compatibility window is open
+    /// (<c>HEIMDALL_LEGACY_COMMAND_SIGNATURES</c>); null otherwise.
+    /// </summary>
     public string? Signature { get; set; }
+    /// <summary>Signature over the command envelope (<c>CommandEnvelope.Canonicalize</c>); null when the command is unsigned.</summary>
+    public string? EnvelopeSignature { get; set; }
+    /// <summary>Single-use nonce of the envelope (hex).</summary>
+    [MaxLength(64)]
+    public string? Nonce { get; set; }
+    /// <summary>Machine identifier of the agent the envelope is bound to.</summary>
+    [MaxLength(128)]
+    public string? TargetMachineIdentifier { get; set; }
+    /// <summary>After this instant the command is neither delivered nor accepted by the agent.</summary>
+    public DateTimeOffset? ExpiresAt { get; set; }
     /// <summary>Timestamp when the command was created.</summary>
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     /// <summary>Whether the command has been retrieved and processed by the Agent.</summary>
@@ -814,6 +840,12 @@ public partial class MaintenanceTicket
 
     /// <summary>Timestamp when ticket was resolved.</summary>
     public DateTimeOffset? ResolvedAt { get; set; }
+
+    /// <summary>
+    /// Resolution due time: creation time plus the SLA target of the ticket's priority
+    /// (<c>TicketSlaPolicy</c>). Set by the backend on create and when the priority changes; not client-settable.
+    /// </summary>
+    public DateTimeOffset? SlaDueAt { get; set; }
 
     /// <summary>Flexible JSONB metadata for extra ticket context.</summary>
     public JsonDocument? Metadata { get; set; }
@@ -1175,6 +1207,26 @@ public class SecurityGroupMapping
     
     /// <summary>Whether this mapping rule is active.</summary>
     public bool IsEnabled { get; set; } = true;
+
+    /// <summary>Change or request ticket that authorised the mapping (e.g. "CHG0030192", "JIRA-4819").</summary>
+    [MaxLength(128)]
+    public string? SourceTicketId { get; set; }
+
+    /// <summary>System the mapping came from ("Heimdall UI", "ServiceNow", the automation key's system type).</summary>
+    [MaxLength(64)]
+    public string? SourceSystem { get; set; }
+
+    /// <summary>Who requested the mapping (as reported by the source system).</summary>
+    [MaxLength(255)]
+    public string? RequestedBy { get; set; }
+
+    /// <summary>Who approved the mapping (as reported by the source system).</summary>
+    [MaxLength(255)]
+    public string? ApprovedBy { get; set; }
+
+    /// <summary>Business justification.</summary>
+    [MaxLength(1000)]
+    public string? Reason { get; set; }
     
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
