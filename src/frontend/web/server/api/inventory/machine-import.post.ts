@@ -5,6 +5,9 @@ import { isBackendId } from '../../utils/inventoryBackend'
 import {
   buildMachineImportRequest,
   countImportParts,
+  MACHINE_IMPORT_MAX_DOCUMENT_CHARS,
+  MACHINE_IMPORT_MAX_PARTS,
+  MACHINE_IMPORT_TIMEOUT_MS,
   parseMachineDocument,
   type MachineImportResult
 } from '../../utils/machineDocumentImport'
@@ -22,6 +25,13 @@ import {
  * and part, `matchedBy`, `externalIdAdopted`) without writing: the modal's preview step.
  * Backend 400 (invalid import, conflicting items), 404 (machine not in the organisation) and 409
  * (machine has another external id) keep their status and details.
+ *
+ * Size and time: one request is one machine. A document over {@link MACHINE_IMPORT_MAX_DOCUMENT_CHARS}
+ * characters or with more than {@link MACHINE_IMPORT_MAX_PARTS} parts (children included, the backend's
+ * per-machine limit) is refused with 413 before the backend is called; split it into several imports.
+ * Within those limits the backend writes everything in one transaction, which can take longer than the
+ * default backend timeout, so this call waits up to {@link MACHINE_IMPORT_TIMEOUT_MS} (504 after).
+ * Batching in the BFF was not chosen: it would break the all-or-nothing import and the dry-run preview.
  */
 export default defineEventHandler(async (event) => {
   await requirePolicy(event, 'ComponentManagement')
@@ -41,9 +51,13 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'machine.externalId and machine.name (or machine.machineId) are required: the backend imports machines by their external id.' })
   }
 
+  const rawContent = typeof body.rawContent === 'string' ? body.rawContent : ''
+  if (rawContent.length > MACHINE_IMPORT_MAX_DOCUMENT_CHARS) {
+    throw createError({ statusCode: 413, statusMessage: `The document has ${rawContent.length} characters; one import takes at most ${MACHINE_IMPORT_MAX_DOCUMENT_CHARS}. Split it into several imports.` })
+  }
   const items = Array.isArray(body.parsedItems) && body.parsedItems.length > 0
     ? body.parsedItems
-    : parseMachineDocument(typeof body.rawContent === 'string' ? body.rawContent : '')
+    : parseMachineDocument(rawContent)
   if (items.length === 0) {
     throw createError({ statusCode: 400, statusMessage: 'No parts could be read from the document (ChatGPT / JSON parts list or BOM lines "name | manufacturer | quantity | location").' })
   }
@@ -54,6 +68,10 @@ export default defineEventHandler(async (event) => {
     source: body.source,
     dryRun: body.dryRun === true
   })
-  const result = await backendFetch<MachineImportResult>(event, 'inventory/machine-import', { method: 'POST', body: request })
-  return { success: true, partCount: countImportParts(request.machines[0]!.parts), ...result }
+  const partCount = countImportParts(request.machines[0]!.parts)
+  if (partCount > MACHINE_IMPORT_MAX_PARTS) {
+    throw createError({ statusCode: 413, statusMessage: `The document lists ${partCount} parts (children included); one machine import takes at most ${MACHINE_IMPORT_MAX_PARTS}. Split it into several imports.` })
+  }
+  const result = await backendFetch<MachineImportResult>(event, 'inventory/machine-import', { method: 'POST', body: request, timeoutMs: MACHINE_IMPORT_TIMEOUT_MS })
+  return { success: true, partCount, ...result }
 })

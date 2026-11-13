@@ -10,6 +10,9 @@ vi.mock('../../../src/frontend/web/server/utils/authz', () => ({ requirePolicy: 
 import handler from '../../../src/frontend/web/server/api/inventory/machine-import.post'
 import {
   buildMachineImportRequest,
+  MACHINE_IMPORT_MAX_DOCUMENT_CHARS,
+  MACHINE_IMPORT_MAX_PARTS,
+  MACHINE_IMPORT_TIMEOUT_MS,
   externalIdSegment,
   importSource,
   parseMachineDocument,
@@ -152,6 +155,23 @@ describe('POST /api/inventory/machine-import (BFF)', () => {
   it('keeps a backend 409 (the machine has another external id) as a 409', async () => {
     backendFetch.mockRejectedValueOnce(Object.assign(new Error('conflict'), { statusCode: 409 }))
     await expect(handler(ev({ machine: { machineId: '30303030-3030-4030-8030-303030303030', externalId: 'E', name: '' }, rawContent: IPC_DOC }))).rejects.toMatchObject({ statusCode: 409 })
+  })
+
+  it('gives the backend import a longer timeout than the default backend call', async () => {
+    await handler(ev({ machine: { externalId: 'ERP-4711', name: 'OP10 CNC' }, rawContent: IPC_DOC, dryRun: true }))
+    expect(backendFetch.mock.calls[0]![2].timeoutMs).toBe(MACHINE_IMPORT_TIMEOUT_MS)
+    const actual = await vi.importActual<typeof import('../../../src/frontend/web/server/utils/backendFetch')>('../../../src/frontend/web/server/utils/backendFetch')
+    expect(MACHINE_IMPORT_TIMEOUT_MS).toBeGreaterThan(actual.BACKEND_FETCH_TIMEOUT_MS)
+  })
+
+  it('refuses an oversized document or too many parts with 413, before the backend', async () => {
+    const huge = 'x'.repeat(MACHINE_IMPORT_MAX_DOCUMENT_CHARS + 1)
+    await expect(handler(ev({ machine: { externalId: 'E', name: 'OP10' }, rawContent: huge }))).rejects.toMatchObject({ statusCode: 413 })
+    const parsedItems = Array.from({ length: MACHINE_IMPORT_MAX_PARTS + 1 }, (_, i) => ({ name: `Sensor ${i}`, manufacturer: 'Sick', category: 'Hardware', quantity: 1 }))
+    const err: any = await handler(ev({ machine: { externalId: 'E', name: 'OP10' }, parsedItems })).catch(e => e)
+    expect(err.statusCode).toBe(413)
+    expect(err.statusMessage).toContain(`at most ${MACHINE_IMPORT_MAX_PARTS}`)
+    expect(backendFetch).not.toHaveBeenCalled()
   })
 
   it('keeps a backend 400 (invalid import) as a 400', async () => {

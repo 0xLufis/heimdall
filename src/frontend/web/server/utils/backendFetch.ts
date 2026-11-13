@@ -3,6 +3,9 @@ import { createError } from 'h3'
 import { backendAuthHeaders, sanitizeProxyPath } from './backendProxy'
 import { backendBaseUrl } from './backendBaseUrl'
 
+/** Default time a backend call may take before the BFF gives up (504). */
+export const BACKEND_FETCH_TIMEOUT_MS = 10_000
+
 /**
  * Server-side JSON call to the .NET backend on behalf of the current user, for BFF routes
  * that need to reshape the request/response (pure pass-throughs should use `proxyToBackend`).
@@ -12,7 +15,9 @@ import { backendBaseUrl } from './backendBaseUrl'
  *   client-supplied tenant header is never forwarded);
  * - the path is validated so it cannot escape `/api/v1`;
  * - backend errors (401/403/404/...) are re-thrown with their status instead of being
- *   swallowed, so the BFF never silently "succeeds" against local state.
+ *   swallowed, so the BFF never silently "succeeds" against local state;
+ * - a call that does not answer within `timeoutMs` (default {@link BACKEND_FETCH_TIMEOUT_MS}) is a
+ *   504; routes with known long-running backend work (machine import) pass a longer one.
  */
 export async function backendFetch<T = unknown>(
   event: H3Event,
@@ -23,6 +28,8 @@ export async function backendFetch<T = unknown>(
     query?: Record<string, unknown>
     /** 'text' for endpoints answering PEM or other non-JSON text (default: by content type). */
     responseType?: 'json' | 'text'
+    /** Overrides {@link BACKEND_FETCH_TIMEOUT_MS} for this call. */
+    timeoutMs?: number
   } = {}
 ): Promise<T> {
   const safePath = sanitizeProxyPath(path)
@@ -44,7 +51,7 @@ export async function backendFetch<T = unknown>(
       headers,
       ...(options.responseType ? { responseType: options.responseType } : {}),
       redirect: 'manual',
-      timeout: 10000
+      timeout: options.timeoutMs ?? BACKEND_FETCH_TIMEOUT_MS
     })
   } catch (err: any) {
     const statusCode = err?.response?.status || err?.statusCode
@@ -54,6 +61,11 @@ export async function backendFetch<T = unknown>(
         statusMessage: err?.data?.title || err?.data?.message || err?.statusMessage || 'Backend request rejected.',
         data: err?.data
       })
+    }
+    const timeoutMs = options.timeoutMs ?? BACKEND_FETCH_TIMEOUT_MS
+    if (err?.name === 'TimeoutError' || err?.cause?.name === 'TimeoutError') {
+      console.warn(`[BackendFetch] /api/v1/${safePath} timed out after ${timeoutMs} ms`)
+      throw createError({ statusCode: 504, statusMessage: `The Heimdall backend did not answer within ${Math.round(timeoutMs / 1000)} s.` })
     }
     console.warn(`[BackendFetch] /api/v1/${safePath} failed:`, err?.message || err)
     throw createError({ statusCode: 502, statusMessage: 'The Heimdall backend is currently unavailable.' })

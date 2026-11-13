@@ -70,6 +70,13 @@ export interface MachineImportResult {
   }>
 }
 
+/** Parts (children included) of one machine: the backend's `MachineImportService.MaxPartsPerMachine`. */
+export const MACHINE_IMPORT_MAX_PARTS = 2000
+/** Largest document (characters) the BFF parses for one import (~2 MB). */
+export const MACHINE_IMPORT_MAX_DOCUMENT_CHARS = 2_000_000
+/** How long the BFF waits for the backend import (one transaction for up to {@link MACHINE_IMPORT_MAX_PARTS} parts). */
+export const MACHINE_IMPORT_TIMEOUT_MS = 120_000
+
 /** Backend limits (`MachineImportService`): text fields 200 characters, source 64. */
 const MAX_TEXT = 200
 const MAX_SOURCE = 64
