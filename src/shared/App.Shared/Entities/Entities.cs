@@ -1177,6 +1177,11 @@ public class AuthMember
     public string UserId { get; set; } = string.Empty;
     /// <summary>Navigation property for the user.</summary>
     public AuthUser User { get; set; } = null!;
+    /// <summary>
+    /// Better-Auth membership role in the organization (owner, admin, member; NOT NULL without a default). The
+    /// table's <c>created_at</c> defaults to now() and is left unmapped.
+    /// </summary>
+    public string Role { get; set; } = "member";
 }
 
 // --- SYSTEM GOVERNANCE, RBAC & ENTERPRISE IDENTITY ENTITIES ---

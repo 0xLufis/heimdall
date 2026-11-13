@@ -480,6 +480,11 @@ namespace App.Shared.Migrations
                         .HasColumnType("text")
                         .HasColumnName("organization_id");
 
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("role");
+
                     b.Property<string>("UserId")
                         .IsRequired()
                         .HasColumnType("text")
