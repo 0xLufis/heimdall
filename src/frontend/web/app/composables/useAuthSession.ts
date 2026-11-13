@@ -3,9 +3,12 @@ import { authClient } from '~/utils/auth-client'
 import { useFeatureFlags } from '~/composables/useFeatureFlags'
 import {
   DEFAULT_ROLE,
+  dedicationTierOf,
   isOrganizationAdminRole,
+  roleInTier,
   roleSatisfies,
-  splitRoles
+  splitRoles,
+  type DedicationTier
 } from '~/utils/roles'
 import {
   actsAsItAdmin,
@@ -261,12 +264,6 @@ export const useAuthSession = () => {
     ? useState<boolean>('admin_role_delegation_loaded', () => false)
     : fallbackAdminRoleDelegationLoaded
 
-  // Lean & mean regex pattern matching helper
-  const match = (...patterns: (RegExp | string)[]) => {
-    const r = (userRole.value || '').toLowerCase()
-    return patterns.some(p => typeof p === 'string' ? r === p.toLowerCase() : p.test(r))
-  }
-
   // Exact role names, never substrings: a role such as `not_an_admin` must not read as an admin.
   const hasRole = (...roles: readonly string[]) => splitRoles(userRole.value).some(r => roles.includes(r))
 
@@ -278,26 +275,19 @@ export const useAuthSession = () => {
   const isItSiteAdmin = computed(() => isItAdmin.value)
   const isEngineeringAdmin = computed(() => roleSatisfies(userRole.value, 'EngineeringAdministration'))
   const isPlantDirector = computed(() => hasRole('system_admin', 'plant_director'))
-  const isPlantEngineeringManager = computed(() => isPlantDirector.value || match(/plant_engineering_manager/))
-  const isSeniorEngineeringManager = computed(() => isPlantEngineeringManager.value || match(/senior_engineering_manager/))
-  const isOperativePlanner = computed(() => isSystemAdmin.value || match(/operative_planner/, /manager/, /plant_director/))
+  // Non-admin tiers: exact role sets from app/utils/roles.ts (UI_ROLE_TIERS), not substring regexes.
+  const isPlantEngineeringManager = computed(() => roleInTier(userRole.value, 'plantEngineeringManager'))
+  const isSeniorEngineeringManager = computed(() => roleInTier(userRole.value, 'seniorEngineeringManager'))
+  const isOperativePlanner = computed(() => roleInTier(userRole.value, 'operativePlanner'))
+  const isAdmin = computed(() => roleInTier(userRole.value, 'administrator'))
+  const isEngineeringManager = computed(() => roleInTier(userRole.value, 'engineeringManager'))
+  const isGroupLeader = computed(() => roleInTier(userRole.value, 'groupLeader'))
+  const isShiftLeader = computed(() => roleInTier(userRole.value, 'shiftLeader'))
+  const isEngineer = computed(() => roleInTier(userRole.value, 'engineer'))
+  const isTechnician = computed(() => roleInTier(userRole.value, 'technician'))
 
-  // Broad role groups (pattern-driven)
-  // Every administrator role plus the plant director (was a `/admin/` substring match).
-  const isAdmin = computed(() => hasRole('system_admin', 'heimdall_admin', 'admin', 'plant_director', 'it_admin', 'it_site_admin', 'engineering_admin'))
-  const isEngineeringManager = computed(() => isAdmin.value || match(/manager/, /operative_planner/))
-  const isGroupLeader = computed(() => isEngineeringManager.value || match(/group_leader/, /lead_engineer/, /team_lead/))
-  const isShiftLeader = computed(() => isEngineeringManager.value || match(/shift_leader/, /group_leader/))
-  const isEngineer = computed(() => isAdmin.value || isEngineeringManager.value || match(/engineer/, /team_lead/))
-  const isTechnician = computed(() => isEngineer.value || match(/technician/, /shift_leader/))
-
-  // Plant Line Management Dedication Tier
-  const dedicationTier = computed<'self' | 'shift' | 'group' | 'manager'>(() => {
-    if (match(/manager|operative_planner|admin/)) return 'manager'
-    if (match(/group_leader|lead_engineer|team_lead/)) return 'group'
-    if (match(/shift_leader/)) return 'shift'
-    return 'self'
-  })
+  // Plant line management dedication tier
+  const dedicationTier = computed<DedicationTier>(() => dedicationTierOf(userRole.value))
 
   // User administration goes through Better-Auth's admin plugin, which accepts USER_ADMIN_ROLES only.
   // Engineering administrators additionally depend on the delegation switch (enforced by adminGuard).
