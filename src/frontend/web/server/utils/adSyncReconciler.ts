@@ -1,5 +1,3 @@
-import { activeDirectoryStore } from './activeDirectoryStore'
-
 /**
  * AD Sync Reconciler enforces strict read-only synchronization from enterprise
  * directories. Heimdall never writes back to AD/LDAP/Entra ID. This module

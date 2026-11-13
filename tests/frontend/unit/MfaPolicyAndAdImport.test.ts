@@ -8,8 +8,6 @@ import {
   getActiveDirectoryOus,
   resolvePattern,
   previewAdImport,
-  commitImportedHosts,
-  setOuGovernance,
 } from '../../../src/frontend/web/server/utils/activeDirectoryStore'
 
 describe('MFA Policy Governance & Timeout Thresholds', () => {
@@ -121,7 +119,7 @@ describe('Active Directory VLAN Host Discovery & Templating', () => {
     expect(resolved).toContain('Line 06 - Hall A')
   })
 
-  it('should generate preview and commit mass import with extracted OU tags', () => {
+  it('should generate an import preview with extracted OU tags', () => {
     const preview = previewAdImport({
       selectedOuPaths: ['OU=Robotics,OU=VLAN10-Production,DC=factory,DC=corp'],
       tagTemplates: {
@@ -138,41 +136,7 @@ describe('Active Directory VLAN Host Discovery & Templating', () => {
     expect(first.ouTags.location).toBe('Line 06 - Hall A')
     expect(first.ouTags.purpose).toContain('Robotic')
     expect(first.ouTags.vlan).toBe('VLAN-10')
-
-    // IT Admin approves OU for Read/Write
-    setOuGovernance('OU=Robotics,OU=VLAN10-Production,DC=factory,DC=corp', 'read_write', 'it_admin')
-
-    const commitRes = commitImportedHosts(preview.preview)
-    expect(commitRes.totalProcessed).toBe(preview.preview.length)
-  })
-
-  it('should enforce IT Admin Read/Write OU approval before committing hosts', () => {
-    const unapprovedOu = 'OU=Unapproved-Zone,OU=VLAN99,DC=factory,DC=corp'
-    const mockHost = {
-      hostname: 'CPC-UNAPPROVED-01',
-      name: 'Unapproved Host',
-      macAddress: 'AA:BB:CC:DD:EE:99',
-      ipAddress: '10.99.0.10',
-      machineIdentifier: 'HW-UNAPPROVED-01',
-      osVersion: 'Windows 11',
-      vlanId: 99,
-      vlanName: 'VLAN 99 - Unapproved',
-      subnet: '10.99.0.0/24',
-      adOuPath: unapprovedOu,
-      ouTags: {}
-    }
-
-    // 1. Unapproved OU must throw 403
-    expect(() => commitImportedHosts([mockHost])).toThrow(/not approved for Read\/Write/)
-
-    // 2. Read-Only approved OU must also throw 403
-    setOuGovernance(unapprovedOu, 'read_only', 'it_admin')
-    expect(() => commitImportedHosts([mockHost])).toThrow(/not approved for Read\/Write/)
-
-    // 3. Read-Write approved OU must succeed
-    setOuGovernance(unapprovedOu, 'read_write', 'it_admin')
-    const res = commitImportedHosts([mockHost])
-    expect(res.totalProcessed).toBe(1)
+    // Approval and the import itself are backend operations (ActiveDirectoryBackendProxy.test.ts).
   })
 
   it('should support dynamic key and value templating in tagRules', () => {
