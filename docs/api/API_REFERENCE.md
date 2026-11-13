@@ -15,7 +15,7 @@ The REST Web API is hosted on port `5099` (HTTP; dev also `5001`) behind the Nux
 
 ### 1.1 Authentication & Tenant Context
 All non-public endpoints require session authentication and tenant identification headers:
-* `Authorization: Bearer <session_token>`
+* `Authorization: Bearer <session_token>`, or the Better-Auth session cookie (`better-auth.session_token`, on HTTPS deployments `__Secure-better-auth.session_token`; the SignalR hub also takes `access_token`)
 * `X-Organization-Id: <organization_uuid>`
 
 When making calls through the frontend Nitro proxy, these headers are injected automatically from the verified user session cookie.

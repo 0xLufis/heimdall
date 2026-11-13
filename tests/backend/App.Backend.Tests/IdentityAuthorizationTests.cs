@@ -285,6 +285,17 @@ public class IdentityAuthorizationTests
     }
 
     [Fact]
+    public async Task SecurePrefixedCookie_OfHttpsDeployments_IsAccepted()
+    {
+        var factory = NewDatabase();
+        await SeedSessionAsync(factory, "tok-5", "u5", HeimdallRoles.Technician);
+        var ctx = Request(r => r.Headers["Cookie"] = $"{BetterAuthHandler.SecureSessionCookieName}=tok-5.signature");
+
+        Assert.Equal("tok-5", BetterAuthHandler.ResolveSessionToken(ctx.Request));
+        Assert.Equal(new[] { HeimdallRoles.Technician }, Roles(await AuthenticateAsync(ctx, factory, "Production")));
+    }
+
+    [Fact]
     public async Task BearerToken_IsAcceptedLikeTheCookie()
     {
         var factory = NewDatabase();

@@ -29,6 +29,12 @@ public class BetterAuthHandler : AuthenticationHandler<BetterAuthOptions>
     public const string SessionCookieName = "better-auth.session_token";
 
     /// <summary>
+    /// Better-Auth's cookie name on HTTPS deployments (<c>useSecureCookies</c>: the <c>__Secure-</c>
+    /// prefix). Browsers send it to the hub when it is reached directly.
+    /// </summary>
+    public const string SecureSessionCookieName = "__Secure-" + SessionCookieName;
+
+    /// <summary>
     /// Comma-separated list of outside-IT automation API keys the backend accepts
     /// (each must start with <c>hmd_</c> and be at least <see cref="MinAutomationApiKeyLength"/> characters).
     /// When unset, no API key is accepted.
@@ -71,13 +77,14 @@ public class BetterAuthHandler : AuthenticationHandler<BetterAuthOptions>
     public static string SessionCacheKey(string token) => $"better-auth:session:{token}";
 
     /// <summary>
-    /// Extracts the bare Better-Auth session token from the cookie, the Authorization header or the
+    /// Extracts the bare Better-Auth session token from the cookie (plain or <c>__Secure-</c> prefixed), the Authorization header or the
     /// SignalR <c>access_token</c> query parameter. Signed cookies are formatted as
     /// "&lt;token&gt;.&lt;signature&gt;"; the <c>auth.session</c> table stores only the raw token.
     /// </summary>
     public static string? ResolveSessionToken(HttpRequest request)
     {
-        if (!request.Cookies.TryGetValue(SessionCookieName, out var token))
+        if (!request.Cookies.TryGetValue(SessionCookieName, out var token)
+            && !request.Cookies.TryGetValue(SecureSessionCookieName, out token))
         {
             var authHeader = request.Headers["Authorization"].FirstOrDefault();
             if (authHeader != null && authHeader.StartsWith("Bearer "))
