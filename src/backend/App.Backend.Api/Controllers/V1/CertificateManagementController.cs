@@ -36,11 +36,15 @@ public class CertificateManagementController : ControllerBase
     /// <param name="dbContextFactory">Factory for creating database context instances.</param>
     /// <param name="logger">Structured logger instance.</param>
     /// <param name="pki">PKI service (trust store, issuance, validation); built from the factory when not injected.</param>
-    public CertificateManagementController(IDbContextFactory<AppDbContext> dbContextFactory, ILogger<CertificateManagementController> logger, PkiService? pki = null)
+    private readonly CertificateRevocationService _revocation;
+
+    public CertificateManagementController(IDbContextFactory<AppDbContext> dbContextFactory, ILogger<CertificateManagementController> logger, PkiService? pki = null,
+        CertificateRevocationService? revocation = null)
     {
         _dbContextFactory = dbContextFactory;
         _logger = logger;
         _pki = pki ?? new PkiService(dbContextFactory, NullLogger<PkiService>.Instance);
+        _revocation = revocation ?? new CertificateRevocationService(dbContextFactory, NullLogger<CertificateRevocationService>.Instance);
     }
 
     private string CurrentUser => User?.FindFirstValue(ClaimTypes.Email) ?? User?.Identity?.Name ?? "system";
@@ -220,6 +224,53 @@ public class CertificateManagementController : ControllerBase
     [HttpGet("trust-bundle")]
     public async Task<IActionResult> GetTrustBundle() =>
         Content(await _pki.GetTrustBundlePemAsync(), "application/x-pem-file");
+
+    /// <summary>
+    /// Certificate revocation list of the active Heimdall CA (or of the CA with thumbprint <paramref name="ca"/>),
+    /// DER (<c>application/pkix-crl</c>) or PEM with <c>format=pem</c>. Public, like the CA certificates.
+    /// </summary>
+    [AllowAnonymous]
+    [HttpGet("crl")]
+    public async Task<IActionResult> GetCrl([FromQuery] string? ca, [FromQuery] string? format, CancellationToken cancellationToken)
+    {
+        var crl = await _revocation.GetCrlAsync(string.IsNullOrWhiteSpace(ca) ? null : ca.Trim(), cancellationToken);
+        if (crl == null) return NotFound(new { Message = "No Heimdall CA with a signing key matches." });
+        return string.Equals(format, "pem", StringComparison.OrdinalIgnoreCase)
+            ? Content(PemEncoding.WriteString("X509 CRL", crl) + "\n", "application/x-pem-file")
+            : File(crl, CertificateRevocationService.CrlContentType, "heimdall-ca.crl");
+    }
+
+    /// <summary>OCSP responder (RFC 6960, POST with <c>application/ocsp-request</c>) for Heimdall-issued certificates.</summary>
+    [AllowAnonymous]
+    [HttpPost("ocsp")]
+    [RequestSizeLimit(CertificateRevocationService.MaxOcspRequestBytes)]
+    [Consumes(CertificateRevocationService.OcspRequestContentType)]
+    public async Task<IActionResult> Ocsp(CancellationToken cancellationToken)
+    {
+        using var buffer = new MemoryStream();
+        await Request.Body.CopyToAsync(buffer, cancellationToken);
+        return File(await _revocation.RespondAsync(buffer.ToArray(), cancellationToken), CertificateRevocationService.OcspResponseContentType);
+    }
+
+    /// <summary>OCSP over GET (RFC 6960 appendix A.1): the DER request base64- and URL-encoded in the path.</summary>
+    [AllowAnonymous]
+    [HttpGet("ocsp/{**request}")]
+    public async Task<IActionResult> OcspGet(string request, CancellationToken cancellationToken)
+    {
+        byte[] der;
+        try
+        {
+            der = Convert.FromBase64String(Uri.UnescapeDataString(request ?? string.Empty));
+        }
+        catch (FormatException)
+        {
+            der = Array.Empty<byte>();
+        }
+        var response = der.Length is 0 or > CertificateRevocationService.MaxOcspRequestBytes
+            ? CertificateRevocationService.StatusOnly(CertificateRevocationService.OcspResponseStatus.MalformedRequest)
+            : await _revocation.RespondAsync(der, cancellationToken);
+        return File(response, CertificateRevocationService.OcspResponseContentType);
+    }
 
     /// <summary>
     /// Issues a user or computer certificate from the Heimdall CA (SAN conventions: users UPN / e-mail,
@@ -474,19 +525,27 @@ public class CertificateManagementController : ControllerBase
     /// Revokes an issued client certificate by its unique identifier.
     /// </summary>
     /// <param name="id">Unique identifier of the certificate record to revoke.</param>
+    /// <param name="request">Optional RFC 5280 reason (<c>KeyCompromise</c>, <c>Superseded</c>, <c>CessationOfOperation</c> ...).</param>
     [HttpPost("{id}/revoke")]
-    public async Task<IActionResult> RevokeCertificate(Guid id)
+    public async Task<IActionResult> RevokeCertificate(Guid id,
+        [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] RevokeCertificateRequest? request = null)
     {
         await using var db = await _dbContextFactory.CreateTenantScopedDbContextAsync(HttpContext);
         var cert = await VisibleCertificates(db).FirstOrDefaultAsync(c => c.Id == id);
         if (cert == null) return NotFound();
 
-        cert.Status = "Revoked";
+        CertificateRevocationService.MarkRevoked(cert, CertificateRevocationService.ParseReason(request?.Reason), DateTimeOffset.UtcNow);
         await db.SaveChangesAsync();
 
         _logger.LogInformation("Revoked client certificate {Id} (Thumbprint: {Thumbprint})", id, cert.Thumbprint);
         return Ok(new { Message = "Certificate revoked successfully", Certificate = cert });
     }
+}
+
+/// <summary>Optional body of a revocation: the RFC 5280 reason name.</summary>
+public class RevokeCertificateRequest
+{
+    public string? Reason { get; set; }
 }
 
 /// <summary>

@@ -1274,6 +1274,13 @@ public class ClientCertificateRecord
     
     [MaxLength(50)]
     public string Status { get; set; } = "Active"; // Active, Revoked, Expired
+
+    /// <summary>When the certificate was revoked (CRL / OCSP revocation time); null while not revoked.</summary>
+    public DateTimeOffset? RevokedAt { get; set; }
+
+    /// <summary>RFC 5280 CRLReason name (<see cref="System.Security.Cryptography.X509Certificates.X509RevocationReason"/>), e.g. KeyCompromise.</summary>
+    [MaxLength(32)]
+    public string? RevocationReason { get; set; }
     
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 

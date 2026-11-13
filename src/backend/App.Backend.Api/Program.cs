@@ -149,6 +149,11 @@ builder.Services.AddScoped<App.Backend.Api.Services.Pki.PkiService>(sp =>
         sp.GetRequiredService<IDbContextFactory<App.Shared.Data.AppDbContext>>(),
         sp.GetRequiredService<ILogger<App.Backend.Api.Services.Pki.PkiService>>(),
         sp.GetRequiredService<IConfiguration>()));
+builder.Services.AddScoped<App.Backend.Api.Services.Pki.CertificateRevocationService>(sp =>
+    new App.Backend.Api.Services.Pki.CertificateRevocationService(
+        sp.GetRequiredService<IDbContextFactory<App.Shared.Data.AppDbContext>>(),
+        sp.GetRequiredService<ILogger<App.Backend.Api.Services.Pki.CertificateRevocationService>>(),
+        sp.GetService<Microsoft.Extensions.Caching.Memory.IMemoryCache>()));
 // One signing key for every command an agent verifies (HEIMDALL_MASTER_PRIVATE_KEY; a temporary key
 // only in Development / Test, otherwise queuing a command answers 503).
 builder.Services.AddSingleton<App.Infrastructure.Security.ICommandSigner>(sp =>

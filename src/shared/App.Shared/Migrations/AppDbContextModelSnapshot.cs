@@ -850,6 +850,15 @@ namespace App.Shared.Migrations
                         .HasColumnType("text")
                         .HasColumnName("raw_pem");
 
+                    b.Property<string>("RevocationReason")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("revocation_reason");
+
+                    b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("revoked_at");
+
                     b.Property<string>("SerialNumber")
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)")

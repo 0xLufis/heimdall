@@ -338,6 +338,19 @@ Statuses: `Active` and `Superseded` are trusted (only the active Heimdall CA iss
 `PendingSignature` are not. Endpoints live under `/api/v1/certificatemanagement` (policy `ItAdministration`);
 `GET trust-bundle` (anonymous, public CA certificates) gives agents their `TrustedCaCertificatesPem`.
 
+**Revocation** (`CertificateRevocationService`): `POST {id}/revoke` `{ reason? }` (RFC 5280 name, default
+`Unspecified`) records `revoked_at` and `revocation_reason` in `client_certificates`. Relying parties outside the backend
+read the status anonymously: `GET crl?ca=&format=pem` is the CRL of the active Heimdall CA (or of a superseded one by
+thumbprint), signed by that CA, valid 7 days, CRL number = milliseconds since the epoch; `POST ocsp`
+(`application/ocsp-request`) and `GET ocsp/{base64}` form a minimal OCSP responder (RFC 6960, lightweight RFC 5019
+profile): answers are signed by the issuing CA itself (responder id = key hash), valid 1 hour, `good` / `revoked`
+(time and reason) / `unknown` from the registry, `unauthorized` for a non-Heimdall issuer; request nonces are not echoed.
+Both are cached 5 minutes per process, and a revocation in the same process clears the cache at once (other backend
+instances catch up within 5 minutes). With `HEIMDALL_PKI_PUBLIC_URL` set, newly issued certificates carry a CRL
+distribution point (`{url}/api/v1/certificatemanagement/crl?ca=<thumbprint>`) and an OCSP URL (authority information
+access); the BFF or reverse proxy must forward those anonymous paths. Verified against OpenSSL (`openssl crl`,
+`openssl verify -crl_check`, `openssl ocsp -respin`).
+
 **Issuance** (`POST issue`, OU sync, `generate`): user and computer certificates from the active Heimdall CA,
 or from AD CS auto-enrolment with the same conventions:
 

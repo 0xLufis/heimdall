@@ -29,6 +29,13 @@ public class PkiService
     private readonly IDbContextFactory<AppDbContext> _dbFactory;
     private readonly ILogger<PkiService> _logger;
     private readonly X509RevocationMode _externalRevocationMode;
+    private readonly string? _publicBaseUrl;
+
+    /// <summary>
+    /// Public base URL under which relying parties reach the backend's PKI endpoints. When set, issued
+    /// certificates carry a CRL distribution point and an OCSP responder URL (<see cref="CertificateRevocationService"/>).
+    /// </summary>
+    public const string PublicUrlConfigKey = "HEIMDALL_PKI_PUBLIC_URL";
 
     public PkiService(IDbContextFactory<AppDbContext> dbFactory, ILogger<PkiService> logger, IConfiguration? configuration = null)
     {
@@ -37,6 +44,7 @@ public class PkiService
         _externalRevocationMode = Enum.TryParse<X509RevocationMode>(configuration?["Heimdall:Pki:ExternalRevocationMode"], true, out var mode)
             ? mode
             : X509RevocationMode.NoCheck;
+        _publicBaseUrl = configuration?[PublicUrlConfigKey];
     }
 
     // ------------------------------------------------------------------ trust store
@@ -358,6 +366,10 @@ public class PkiService
             certRequest.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(eku, false));
             certRequest.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(certRequest.PublicKey, false));
             certRequest.CertificateExtensions.Add(X509AuthorityKeyIdentifierExtension.CreateFromCertificate(issuer, true, false));
+            foreach (var extension in CertificateRevocationService.DistributionExtensions(_publicBaseUrl, issuer.Thumbprint))
+            {
+                certRequest.CertificateExtensions.Add(extension);
+            }
 
             var notBefore = DateTimeOffset.UtcNow.AddMinutes(-5);
             var notAfter = DateTimeOffset.UtcNow.AddDays(request.ValidityDays is > 0 and <= 3650 ? request.ValidityDays.Value : 365);
