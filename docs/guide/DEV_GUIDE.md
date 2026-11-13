@@ -400,7 +400,30 @@ still need the seeded backend.
 | Nuxt dev server only (dev features, inventory / ticketing modules on) | `auth_and_navigation`, `controllers_and_map`, `omnisearch_and_autotagging`, `qr_generator_and_scanner`, `maintenance_and_kanban`, `all_pages_deep_audit`, `inventory_and_assets` (tests 1-4), `inventory_details_and_lifecycle` (not-found test), `tickets_lifecycle_and_studio` (dashboard, templates) |
 | Backend + seeded data | `machines_and_cad_topology_navigation`, `inventory_details_and_lifecycle` (asset detail, drawers), `security_groups_and_ad_sim`, `tickets_lifecycle_and_studio` (studio, ticket page, inspector), `tickets_teams_escalation_tree`, `kiosk_touch_workflow` (dispatch) |
 | Writes data | `kiosk_touch_workflow` and `tickets_lifecycle_and_studio` create tickets; `tickets_teams_escalation_tree` escalates one |
-| Opt-in | `mfa_ad_and_pki_governance` replaces the project root CA, imports AD hosts, adds MFA / OU rules: `E2E_ALLOW_MUTATIONS=1`, disposable database only. The kiosk pairing test needs `E2E_TERMINAL_TOKEN` (a `HEIMDALL_TERMINAL_TOKENS` entry for `LINE1-OP20`) with the dev terminal bypass off. |
+| Opt-in | `mfa_ad_and_pki_governance` adds an MFA group rule, approves the Robotics OU (global, Read/Write) and imports its two hosts, adds the demo CA to the global trust store (which queues a trust bundle push to every agent; Heimdall's own issuing CA stays), adds a Milling OU rule and issues fleet certificates: `E2E_ALLOW_MUTATIONS=1`, disposable database only. The kiosk pairing test needs `E2E_TERMINAL_TOKEN` and a Nuxt server with the terminal bypass off (below). |
+
+**Running the writing suites.** Dump the database first (`docker exec postgres_heimdall pg_dump -U postgres -Fc
+heimdall_dev_db > /var/tmp/heimdall_dev_db-before-e2e.dump`). The kiosk pairing test needs a Nuxt server whose terminal
+routes ask for credentials: with `HEIMDALL_ENABLE_DEV=true` every kiosk passes unauthenticated. Start a second dev
+server (or restart the main one) with the usual dev variables plus `HEIMDALL_TERMINAL_DEV_BYPASS=false` (turns off only
+the kiosk bypass; the SSO simulation and the demo kiosk tokens stay) and a workstation token bound to the ClientPc of
+the station the test opens (`E2E_TERMINAL_STATION`, default `LINE-01-OP020`, controlled by `IPC-L01-CONVEYOR-MAIN` in
+the seeded data). A station's ClientPc, in SQL:
+`select sc.client_pc_id from backend."StationControllers" sc join backend.stations s on s.id = sc.machine_id where s.custom_identifier = 'LINE-01-OP020'`.
+```bash
+# second Nuxt server on :3100 next to the main one (from src/frontend/web, same backend)
+HEIMDALL_ENABLE_DEV=true HEIMDALL_ENABLE_DEBUG=true HEIMDALL_DEBUG=true NUXT_PUBLIC_ENABLE_DEV_FEATURES=true \
+NUXT_PUBLIC_ENABLE_DEBUG_FEATURES=true ENABLE_DEV_HTTP_SEED=true HEIMDALL_TERMINAL_DEV_BYPASS=false \
+HEIMDALL_TERMINAL_TOKENS='e2e-kiosk-l01-op020-token@<clientPcId of LINE-01-OP020>' \
+  nice -n 10 bun x nuxt dev --host 127.0.0.1 --port 3100
+
+E2E_BASE_URL=http://127.0.0.1:3100 E2E_ALLOW_MUTATIONS=1 E2E_TERMINAL_TOKEN=e2e-kiosk-l01-op020-token \
+  just test-e2e --workers=1 kiosk_touch_workflow tickets_lifecycle_and_studio tickets_teams_escalation_tree mfa_ad_and_pki_governance
+```
+Tokens are at least 16 characters; `<token>@<clientPcId>` takes the stations the backend binds to that ClientPc,
+`<token>@<clientPcId>:<stationKey>|<stationKey>` pins them. A second server in the same checkout shares the main
+one's Vite optimizer cache (`node_modules/.cache`); run it from a separate worktree whose `node_modules` links every
+entry of the main one except `.cache`. Each run leaves a 7-day SSO simulation session in `auth.session`.
 
 ### 5.5 Sequence Diagram Verification
 ```bash
