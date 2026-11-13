@@ -4,6 +4,7 @@ import { useDb } from './db'
 import * as hbSchema from '../database/drizzle/schema'
 import { evaluateAdminAction } from './adminGuard'
 import { DEFAULT_ROLE, isOrganizationAdminRole, isUserAdminRole, normalizeRole, splitRoles } from '../../app/utils/roles'
+import { userAdministrationNeedsDelegation } from '../../app/utils/adminRoleDelegation'
 
 /**
  * Write guard for Identity Studio (better-auth-studio, mounted at `/admin/studio`).
@@ -123,6 +124,9 @@ export function evaluateStudioWrite(request: StudioWriteKind, caller: StudioCall
     case 'user':
     case 'session': {
       if (!isUserAdminRole(caller.role)) return 'Your role may not administer users.'
+      // Engineering administrators depend on the Admin Role Delegation switch, which Studio cannot
+      // read as them; they administer users in the main app (adminGuard.ts) instead.
+      if (userAdministrationNeedsDelegation(caller.role)) return 'In Identity Studio only platform administrators administer users.'
       if (request.kind === 'user' && !request.createsUser && !target?.id) return 'Unknown user.'
       return evaluateAdminAction({
         path: `studio:${request.kind}`,

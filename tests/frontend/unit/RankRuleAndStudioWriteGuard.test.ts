@@ -78,13 +78,15 @@ describe('Identity Studio write guard', () => {
   })
 
   it('applies the admin-endpoint rules to user administrators', async () => {
-    expect((await request('PUT', '/api/users/st-tech', { role: 'engineer' }, 'st-eng')).status).toBe(200)
-    expect((await request('PUT', '/api/users/st-tech', { role: 'it_admin' }, 'st-eng')).status).toBe(403)
-    expect((await request('PUT', '/api/users/st-eng', { role: 'system_admin' }, 'st-eng')).status).toBe(403)
-    expect((await request('PUT', '/api/users/st-it', { name: 'Renamed' }, 'st-eng')).status).toBe(403)
+    expect((await request('PUT', '/api/users/st-tech', { role: 'engineer' }, 'st-platform')).status).toBe(200)
+    expect((await request('PUT', '/api/users/st-tech', { role: 'system_admin' }, 'st-platform')).status).toBe(403)
+    expect((await request('PUT', '/api/users/st-platform', { role: 'technician' }, 'st-platform')).status).toBe(403)
     expect((await request('POST', '/api/admin/ban-user', { userId: 'st-root' }, 'st-platform')).status).toBe(403)
-    expect((await request('DELETE', '/api/sessions/st-root-session', undefined, 'st-eng')).status).toBe(403)
+    expect((await request('DELETE', '/api/sessions/st-root-session', undefined, 'st-platform')).status).toBe(403)
     expect((await request('PUT', '/api/users/st-it', { role: 'technician' }, 'st-platform')).status).toBe(200)
+    // Engineering administrators administer users only in the main app (delegation switch).
+    expect((await request('PUT', '/api/users/st-tech', { role: 'engineer' }, 'st-eng')).status).toBe(403)
+    expect((await request('PUT', '/api/users/st-it', { name: 'Renamed' }, 'st-eng')).status).toBe(403)
     expect((await request('PUT', '/api/users/st-platform', { role: 'heimdall_admin' }, 'st-root')).status).toBe(200)
   })
 
