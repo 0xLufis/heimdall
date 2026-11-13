@@ -158,7 +158,6 @@ const loadAuditLogs = async () => {
       localAuditLogs.value = [
         {
           id: `aud-${props.part.id}-init`,
-          partId: props.part.id,
           action: 'intake',
           performedBy: 'System Automation',
           previousQuantity: 0,

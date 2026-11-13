@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { relativeTimeLabel } from '~/utils/dateFormat'
 import { ref, computed, onMounted } from 'vue'
 import type { IndustrialController } from '~/types/domain'
 import { 
@@ -93,15 +94,7 @@ const stringify = (value: unknown): string => {
   try { return JSON.stringify(value) } catch { return String(value) }
 }
 
-const relativeTime = (iso: string | null | undefined) => {
-  if (!iso) return 'never'
-  const ms = Date.now() - Date.parse(iso)
-  if (!Number.isFinite(ms)) return 'unknown'
-  if (ms < 60_000) return 'just now'
-  if (ms < 3_600_000) return `${Math.floor(ms / 60_000)} min ago`
-  if (ms < 86_400_000) return `${Math.floor(ms / 3_600_000)} h ago`
-  return `${Math.floor(ms / 86_400_000)} d ago`
-}
+const relativeTime = (iso: string | null | undefined) => relativeTimeLabel(iso)
 
 /** `system_metadata` keys that are rendered in a dedicated section (or are internal links). */
 const STRUCTURED_METADATA_KEYS = new Set(['AdsPlcMemory', 'RemoteAccess', 'BeckhoffRT', 'IPAddress', 'ipAddress'])

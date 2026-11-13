@@ -1,9 +1,12 @@
 import { defineEventHandler, readBody, createError } from 'h3'
-import { partsInventoryStore } from '../../utils/partsInventoryStore'
+import { partsInventoryStoreFor } from '../../utils/partsInventoryStore'
+import { organizationKeyFor } from '../../utils/organizationPartitions'
 import { requirePolicy } from '../../utils/authz'
 
 export default defineEventHandler(async (event) => {
   await requirePolicy(event, 'ComponentManagement')
+  // The caller's organisation's store, never another tenant's (server/utils/organizationPartitions.ts).
+  const store = partsInventoryStoreFor(await organizationKeyFor(event))
   const body = await readBody(event)
   if (!body || !body.name) {
     throw createError({
@@ -12,5 +15,5 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  return partsInventoryStore.createSupplier(body)
+  return store.createSupplier(body)
 })

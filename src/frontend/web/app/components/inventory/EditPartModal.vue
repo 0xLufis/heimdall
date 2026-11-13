@@ -89,7 +89,7 @@ watch(
       displayName.value = props.part.displayName || ''
       location.value = props.part.location
       condition.value = props.part.condition
-      operationalState.value = props.part.operationalState
+      operationalState.value = props.part.operationalState ?? 'working'
       wearDepreciation.value = props.part.wearDepreciationPercentage || 0
       resellPriceOverride.value = props.part.resellPriceOverrideEur
       minQuantity.value = props.part.minQuantity

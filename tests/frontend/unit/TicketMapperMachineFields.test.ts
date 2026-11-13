@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 
 vi.mock('~~/server/utils/authProfiles', () => ({ ensureBetterAuthProfile: vi.fn(async () => undefined) }))
 
-import { mapBackendTicketToStore, upsertTicketInStore, findTicketById } from '~~/server/utils/ticketsStore'
+import { mapBackendTicketToStore, upsertTicketInStore, findCachedTicket , SYSTEM_TICKET_SCOPE } from '~~/server/utils/ticketsStore'
 import { machineAlarmFields } from '~/utils/backendTicketFields'
 
 // The backend stores probes, the snapshot and the change history as JSON strings; the BFF mapper
@@ -47,7 +47,7 @@ describe('backend ticket mapping: machine-raised fields', () => {
   it('a backend response without comments does not wipe the cached ones', () => {
     upsertTicketInStore({ ...mapBackendTicketToStore({ id: 't-keep', title: 'x' }), comments: [{ id: 'c', ticketId: 't-keep', authorUserId: 'u', authorName: 'U', content: 'hi', createdAt: 't' }] })
     upsertTicketInStore(mapBackendTicketToStore({ id: 't-keep', title: 'y' }))
-    expect(findTicketById('t-keep')).toMatchObject({ title: 'y', comments: [expect.objectContaining({ content: 'hi' })] })
+    expect(findCachedTicket(SYSTEM_TICKET_SCOPE, 't-keep')).toMatchObject({ title: 'y', comments: [expect.objectContaining({ content: 'hi' })] })
   })
 
   it('the SignalR provider reads the same fields', () => {

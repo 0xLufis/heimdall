@@ -2,7 +2,7 @@
 import type { HTMLAttributes } from 'vue'
 import { ref, computed, watch, useAttrs } from 'vue'
 import { ArrowUp, ArrowDown, ArrowUpDown } from 'lucide-vue-next'
-import { cn } from '~/utils/cn'
+import { cn } from '~/lib/utils'
 
 const props = withDefaults(
   defineProps<{

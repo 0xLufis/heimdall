@@ -1,11 +1,6 @@
 import { defineEventHandler, readBody, createError } from 'h3'
-import {
-  addAttachmentToTicket,
-  findTicketById,
-  fetchAndCacheBackendTicket
-} from '../../../utils/ticketsStore'
-import type { TicketAttachment } from '../../../utils/ticketsStore'
-import { backendAuthHeaders } from '../../../utils/backendProxy'
+import { addAttachmentToTicket, type TicketAttachment } from '../../../utils/ticketsStore'
+import { requireTicketForCaller, ticketCallerFor } from '../../../utils/ticketAccess'
 
 export default defineEventHandler(async (event) => {
   const id = event.context.params?.id
@@ -18,16 +13,9 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'fileName is required' })
   }
 
-  // Backend calls run as the caller: session bearer and the session's organisation, never raw client headers.
-  const authHeaders = await backendAuthHeaders(event)
-  let ticket = findTicketById(id)
-  if (!ticket) {
-    ticket = await fetchAndCacheBackendTicket(id, authHeaders)
-  }
-  if (!ticket) {
-    // Unknown here and in the backend: 404, never a placeholder ticket.
-    throw createError({ statusCode: 404, statusMessage: `Ticket with ID '${id}' not found` })
-  }
+  // Read as the caller (backend tenant filter); 404 when unknown or not theirs, never a placeholder.
+  const caller = await ticketCallerFor(event)
+  const ticket = await requireTicketForCaller(caller, id)
 
   const attachment: TicketAttachment = {
     id: body.id || `att_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`,
@@ -40,7 +28,7 @@ export default defineEventHandler(async (event) => {
     url: body.url || undefined
   }
 
-  addAttachmentToTicket(ticket.id, attachment)
+  addAttachmentToTicket(caller.scope, ticket.id, attachment)
 
   return {
     success: true,

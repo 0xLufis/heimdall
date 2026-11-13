@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted, computed, nextTick, watch } from 'vue'
+import { AVAILABLE_FLOOR_PLANS, DEFAULT_FLOOR_PLAN, resolveFloorPlan, type FloorPlanOption } from '~/utils/floorPlans'
 import { useRouter, useRoute } from 'vue-router'
 import InteractiveMapCanvas from '~/components/map/InteractiveMapCanvas.vue'
 import MapPinningDialog from '~/components/dashboard/MapPinningDialog.vue'
@@ -95,7 +96,7 @@ const resetMapView = () => {
   activePin.value = null
   activeBlockName.value = null
   selectedAssetId.value = null
-  currentPlanId.value = 'production_hall'
+  currentPlanId.value = DEFAULT_FLOOR_PLAN.id
   router.push('/dashboard/map')
   fetchStations()
   fetchControllers()
@@ -103,23 +104,9 @@ const resetMapView = () => {
   fetchStationKpis()
 }
 
-const availableFloorPlans = [
-  { id: 'production_hall', name: 'Master Production Hall', url: '/sample/production_hall.dxf', badge: 'Integrated Hall' },
-  { id: 'line_a', name: 'Line A - Pre-Assembly', url: '/sample/LINE-A.dxf', badge: 'Cell Line' },
-  { id: 'line_b', name: 'Line B - Screwing & Fastening', url: '/sample/LINE-B.dxf', badge: 'Cell Line' },
-  { id: 'line_c', name: 'Line C - Vision & Quality', url: '/sample/LINE-C.dxf', badge: 'Cell Line' },
-  { id: 'line_d', name: 'Line D - Dispensing & Bonding', url: '/sample/LINE-D.dxf', badge: 'Cell Line' },
-  { id: 'line_e', name: 'Line E - Robotic Welding', url: '/sample/LINE-E.dxf', badge: 'Cell Line' },
-  { id: 'line_f', name: 'Line F - Mechanical Assembly', url: '/sample/LINE-F.dxf', badge: 'Cell Line' },
-  { id: 'line_g', name: 'Line G - High Voltage Battery', url: '/sample/LINE-G.dxf', badge: 'Cell Line' },
-  { id: 'line_h', name: 'Line H - Powertrain Cells', url: '/sample/LINE-H.dxf', badge: 'Cell Line' },
-  { id: 'line_i', name: 'Line I - Subassembly Line', url: '/sample/LINE-I.dxf', badge: 'Cell Line' },
-  { id: 'line_j', name: 'Line J - EOL Final Testing', url: '/sample/LINE-J.dxf', badge: 'Cell Line' },
-  { id: 'assembly_line', name: 'Assembly Line Overview', url: '/sample/assembly_line.dxf', badge: 'Overview' }
-]
-
-const currentPlanId = ref('production_hall')
-const currentPlan = computed(() => availableFloorPlans.find(p => p.id === currentPlanId.value) || availableFloorPlans[0])
+const availableFloorPlans = AVAILABLE_FLOOR_PLANS
+const currentPlanId = ref(DEFAULT_FLOOR_PLAN.id)
+const currentPlan = computed<FloorPlanOption>(() => resolveFloorPlan(currentPlanId.value))
 
 const activePin = ref<string | null>(null)
 const activeBlockName = ref<string | null>(null)
@@ -221,22 +208,23 @@ const handleObjectContextMenu = (handle: string, blockName: string, e: MouseEven
   const controller = controllers.value.find(c => c.pinnedObjectHandle === handle || c.hostname === handle || c.name === handle)
 
   let resolvedController = controller
-  if (!resolvedController && station?.controllers && station.controllers.length > 0) {
-    const cid = station.controllers[0].controllerId || (station.controllers[0] as any).id
+  const firstControllerLink = station?.controllers?.[0]
+  if (!resolvedController && firstControllerLink) {
+    const cid = firstControllerLink.controllerId || firstControllerLink.id
     resolvedController = controllers.value.find(c => c.id === cid)
   }
 
   let resolvedStation = station
-  if (!resolvedStation && controller?.controlledMachines && controller.controlledMachines.length > 0) {
-    const mid = controller.controlledMachines[0].id
+  const firstControlledMachine = controller?.controlledMachines?.[0]
+  if (!resolvedStation && firstControlledMachine) {
+    const mid = firstControlledMachine.id
     resolvedStation = stations.value.find(s => s.id === mid)
   }
 
   let ownerTeam: { id?: string; name: string } | undefined
-  if (resolvedStation?.responsibleTeams && resolvedStation.responsibleTeams.length > 0) {
-    ownerTeam = { name: resolvedStation.responsibleTeams[0].name }
-  } else if (resolvedController?.responsibleTeams && resolvedController.responsibleTeams.length > 0) {
-    ownerTeam = { name: resolvedController.responsibleTeams[0].name }
+  const firstOwningTeam = resolvedStation?.responsibleTeams?.[0] ?? resolvedController?.responsibleTeams?.[0]
+  if (firstOwningTeam) {
+    ownerTeam = { name: firstOwningTeam.name }
   }
 
   let ownerPerson: { id?: string; name: string } | undefined

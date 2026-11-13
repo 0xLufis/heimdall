@@ -1,5 +1,5 @@
 import { normalizeAgentLifecycleEvent } from '~/utils/agentLifecycle'
-import { machineAlarmFields, parseJsonColumn } from '~/utils/backendTicketFields'
+import { backendTicketNumber, escalationHandoverStateName, machineAlarmFields, parseJsonColumn, pendingReasonName } from '~/utils/backendTicketFields'
 import { ticketApiPath } from '~/utils/ticketApiPaths'
 import { HubConnection, HubConnectionBuilder, LogLevel, HttpTransportType } from '@microsoft/signalr'
 import type {
@@ -196,7 +196,7 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
   private normalizeTicket(raw: any): MaintenanceTicket {
     return {
       id: raw.id || raw.Id,
-      ticketNumber: raw.ticketNumber || raw.ticket_number || `TKT-${(raw.id || '').substring(0, 8)}`,
+      ticketNumber: raw.ticketNumber || raw.ticket_number || backendTicketNumber(raw.id || raw.Id),
       stationId: raw.stationId || raw.machineId || raw.MachineId,
       stationName: raw.stationName || raw.machine?.name || raw.machine?.customIdentifier || raw.stationId || 'Production Station',
       machineType: raw.machineType || raw.MachineType,
@@ -216,7 +216,9 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
       cameraInspection: raw.cameraInspection,
       telemetrySnapshot: parseJsonColumn(raw.telemetrySnapshot ?? raw.TelemetrySnapshot, undefined),
       ...machineAlarmFields(raw),
-      pendingReason: raw.pendingReason || raw.PendingReason || 'None',
+      // Numeric on the wire (App.Contracts.Enums), names from the BFF.
+      pendingReason: pendingReasonName(raw.pendingReason ?? raw.PendingReason) as MaintenanceTicket['pendingReason'],
+      escalationHandoverState: escalationHandoverStateName(raw.escalationHandoverState ?? raw.EscalationHandoverState),
       pendingDetails: raw.pendingDetails || raw.PendingDetails || null,
       isEscalated: Boolean(raw.isEscalated ?? raw.IsEscalated ?? false),
       escalationReason: raw.escalationReason || raw.EscalationReason || null,

@@ -168,20 +168,23 @@ const handleKeydown = (e: KeyboardEvent) => {
   // 6. Tab: complete the top suggestion; with nothing to complete, Tab keeps its native
   //    behaviour so keyboard users can leave the field.
   if (e.key === 'Tab' && !e.shiftKey && showDropdown.value) {
-    if (activePendingKey.value && valueSuggestions.value.length > 0) {
+    const firstValue = valueSuggestions.value[0]
+    const firstAuto = autoSuggestions.value[0]
+    const firstKey = matchingKeys.value[0]
+    if (activePendingKey.value && firstValue) {
       e.preventDefault()
-      selectValueSuggestion(valueSuggestions.value[0].value)
+      selectValueSuggestion(firstValue.value)
       emit('search', effectiveQueryString.value)
       return
-    } else if (autoSuggestions.value.length > 0) {
+    } else if (firstAuto) {
       e.preventDefault()
-      addTag(autoSuggestions.value[0].tag)
+      addTag(firstAuto.tag)
       rawInput.value = ''
       isMenuExplicitlyClosed.value = false
       return
-    } else if (rawInput.value.trim().length > 0 && matchingKeys.value.length > 0 && !activePendingKey.value) {
+    } else if (rawInput.value.trim().length > 0 && firstKey && !activePendingKey.value) {
       e.preventDefault()
-      selectKeySuggestion(matchingKeys.value[0].key)
+      selectKeySuggestion(firstKey.key)
       inputRef.value?.focus()
       return
     }
@@ -192,8 +195,9 @@ const handleKeydown = (e: KeyboardEvent) => {
     e.preventDefault()
     // A pending `key:` completion is what the user is typing right now: it wins over
     // results that are still listed from the previous query.
-    if (activePendingKey.value && valueSuggestions.value.length > 0) {
-      selectValueSuggestion(valueSuggestions.value[0].value)
+    const firstValue = valueSuggestions.value[0]
+    if (activePendingKey.value && firstValue) {
+      selectValueSuggestion(firstValue.value)
       emit('search', effectiveQueryString.value)
       return
     }
@@ -202,8 +206,9 @@ const handleKeydown = (e: KeyboardEvent) => {
       handleResultSelect(selected)
       return
     }
-    if (autoSuggestions.value.length > 0) {
-      addTag(autoSuggestions.value[0].tag)
+    const firstAuto = autoSuggestions.value[0]
+    if (firstAuto) {
+      addTag(firstAuto.tag)
       rawInput.value = ''
       isMenuExplicitlyClosed.value = false
     } else {
@@ -216,7 +221,8 @@ const handleKeydown = (e: KeyboardEvent) => {
       inputRef.value?.blur()
     }
   } else if (e.key === 'Backspace' && rawInput.value === '' && tags.value.length > 0) {
-    removeTag(tags.value[tags.value.length - 1].id)
+    const lastTag = tags.value[tags.value.length - 1]
+    if (lastTag) removeTag(lastTag.id)
     emit('search', effectiveQueryString.value)
   } else if (e.key === 'Escape') {
     isMenuExplicitlyClosed.value = true

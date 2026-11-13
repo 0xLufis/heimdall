@@ -31,6 +31,7 @@ export function reorderAndPrioritize<T extends PrioritizedItem>(
 
   const copy = [...items]
   const [movedItem] = copy.splice(fromIndex, 1)
+  if (movedItem === undefined) return copy
   copy.splice(toIndex, 0, movedItem)
 
   return copy.map((item, idx) => ({

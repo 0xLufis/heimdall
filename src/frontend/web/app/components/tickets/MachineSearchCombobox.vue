@@ -206,10 +206,12 @@ function onKeyDown(e: KeyboardEvent) {
     }
   } else if (e.key === 'Enter') {
     e.preventDefault()
-    if (highlightedIndex.value >= 0 && highlightedIndex.value < filteredMachines.value.length) {
-      selectMachine(filteredMachines.value[highlightedIndex.value])
-    } else if (filteredMachines.value.length > 0) {
-      selectMachine(filteredMachines.value[0])
+    const highlighted = highlightedIndex.value >= 0 ? filteredMachines.value[highlightedIndex.value] : undefined
+    const firstMachine = filteredMachines.value[0]
+    if (highlighted) {
+      selectMachine(highlighted)
+    } else if (firstMachine) {
+      selectMachine(firstMachine)
     } else if (searchQuery.value.trim()) {
       selectCustomText()
     } else {

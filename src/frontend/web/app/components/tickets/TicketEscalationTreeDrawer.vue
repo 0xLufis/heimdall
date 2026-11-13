@@ -404,7 +404,7 @@ watch(
     if (t) {
       escalationReason.value = ''
       // Default to Controls Specialist or Plant Operations
-      selectedTarget.value = departments[1].targets[0] // Engineer Sally
+      selectedTarget.value = departments[1]?.targets[0] ?? null // Engineer Sally
       handoverState.value = 'Notification'
       showAdaptiveCardPreview.value = false
     }

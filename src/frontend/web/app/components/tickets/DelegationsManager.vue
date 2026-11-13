@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, reactive, onMounted, computed, watch } from 'vue'
+import { ref, shallowRef, reactive, onMounted, computed, watch } from 'vue'
 import {
   Clock, UserCheck, GitBranch, X, Plus, Trash2, Check,
   ChevronDown, ChevronUp, AlertTriangle, RefreshCw, Shield,
@@ -20,6 +20,7 @@ import RbacTooltip from '~/components/common/RbacTooltip.vue'
 import { useAuthSession, DEMO_PERSONAS, type DemoPersona } from '~/composables/useAuthSession'
 import { toast } from 'vue-sonner'
 import { listItemContext } from '~/utils/contextMenuActions'
+import { useFleetMachineTypes } from '~/composables/useFleetMachineTypes'
 
 const props = withDefaults(defineProps<{
   isModal?: boolean
@@ -32,19 +33,6 @@ const emit = defineEmits<{
 }>()
 
 // ─── Constants ───────────────────────────────────────────────────────────────
-const MACHINE_TYPES = [
-  'Automatic Optical Inspection',
-  'Gap Filler',
-  'Screwing Station',
-  'Soldering',
-  'Milling',
-  'Fitting',
-  'Pressing',
-  'Manipulator',
-  'Tester Cell',
-  'Painting',
-]
-
 const STANDARD_CATEGORIES = [
   'Mechanical',
   'Electrical',
@@ -183,7 +171,7 @@ async function loadAttendanceData() {
     const [absData, oooData, candData] = await Promise.all([
       $fetch<AbsenceRecord[]>('/api/technicians/absences').catch(() => []),
       $fetch<any>('/api/integrations/teams/ooo').catch(() => []),
-      $fetch<any[]>('/api/technicians/candidates').catch(() => [])
+      $fetch<Array<{ name?: string }>>('/api/technicians/candidates').catch((): Array<{ name?: string }> => [])
     ])
     absences.value = Array.isArray(absData) ? absData : []
     const statusList = Array.isArray(oooData) ? oooData : (oooData?.statuses ?? [])
@@ -195,7 +183,7 @@ async function loadAttendanceData() {
       }
     }
     if (candData && candData.length > 0) {
-      const names = candData.map(c => c.name).filter(Boolean)
+      const names = candData.map(c => c.name).filter((n): n is string => Boolean(n))
       if (names.length > 0) {
         knownTechnicians.value = [...new Set(names)]
       }
@@ -243,7 +231,8 @@ function formatDisplayDate(dateStr?: string): string {
 }
 
 const attendanceViewMode = ref<'table' | 'calendar'>('table')
-const selectedCalendarDate = ref<DateValue>(today(getLocalTimeZone()))
+// shallowRef: DateValue classes have private fields that a deep ref would strip from the type.
+const selectedCalendarDate = shallowRef<DateValue>(today(getLocalTimeZone()))
 
 const selectedDateString = computed(() => {
   return selectedCalendarDate.value ? selectedCalendarDate.value.toString() : ''
@@ -392,10 +381,10 @@ async function queryBackupTechnicians(q: string): Promise<TargetItem[]> {
 }
 
 const technologyOptions = computed<TargetItem[]>(() => {
-  return MACHINE_TYPES.map(mt => ({
+  return fleetMachineTypes.value.map(mt => ({
     id: mt,
     label: mt,
-    sublabel: 'Standard Machine Technology Group',
+    sublabel: 'Machine type in the fleet',
     category: 'Technology',
     badge: 'Tech'
   }))
@@ -682,9 +671,16 @@ async function loadGroups() {
   } finally { groupsLoading.value = false }
 }
 
+// Machine types come from the fleet (and the types groups and Technology rules already use), not a fixed list.
+const { machineTypes: fleetMachineTypes, load: loadFleetMachineTypes } = useFleetMachineTypes(() => [
+  ...rules.value.filter(r => r.scopeType.toLowerCase() === 'technology').map(r => r.target),
+  ...editForm.machineTypes,
+  ...createForm.machineTypes
+])
+
 // ─── Lifecycle ───────────────────────────────────────────────────────────────
 onMounted(async () => {
-  await Promise.all([loadAttendanceData(), loadRules(), loadGroups()])
+  await Promise.all([loadAttendanceData(), loadRules(), loadGroups(), loadFleetMachineTypes()])
 })
 
 // ─── Style helpers ───────────────────────────────────────────────────────────
@@ -1273,9 +1269,10 @@ const scopeColor: Record<string, string> = {
 
             <div>
               <label class="text-[10px] font-black uppercase text-muted-foreground block mb-2">Machine Types</label>
+              <p v-if="fleetMachineTypes.length === 0" class="text-[11px] text-muted-foreground">No machine types in the fleet yet.</p>
               <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 <button
-                  v-for="mt in MACHINE_TYPES"
+                  v-for="mt in fleetMachineTypes"
                   :key="mt"
                   type="button"
                   @click="toggleCreateMachineType(mt)"
@@ -1398,9 +1395,10 @@ const scopeColor: Record<string, string> = {
 
                 <div>
                   <label class="text-[10px] font-black uppercase text-muted-foreground block mb-1.5">Machine Types</label>
+                  <p v-if="fleetMachineTypes.length === 0" class="text-[11px] text-muted-foreground">No machine types in the fleet yet.</p>
                   <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
                     <button
-                      v-for="mt in MACHINE_TYPES"
+                      v-for="mt in fleetMachineTypes"
                       :key="mt"
                       type="button"
                       @click="toggleEditMachineType(mt)"

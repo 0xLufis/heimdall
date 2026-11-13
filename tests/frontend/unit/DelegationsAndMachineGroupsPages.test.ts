@@ -192,5 +192,26 @@ describe('Frontend Reorganization: Delegations and Machine Groups', () => {
     expect(wrapper.text()).toContain('Shift Attendance Calendar')
     expect(wrapper.text()).toContain('Roster for')
   })
-})
 
+  it('offers the fleet\'s machine types for clusters, not a fixed list', async () => {
+    vi.stubGlobal('$fetch', vi.fn((url: string) => {
+      if (url === '/api/machines') return Promise.resolve([{ id: 'm-1', machineType: 'Laser Marker' }, { id: 'm-2', machineType: 'Milling' }, { id: 'm-3' }])
+      if (url === '/api/machine-groups') return Promise.resolve(mockGroups)
+      if (url === '/api/technicians/rules') return Promise.resolve(mockRules)
+      return Promise.resolve([])
+    }))
+    const wrapper = mount(DelegationsManager, {
+      props: { isModal: false },
+      global: { stubs: { NuxtLink: { template: '<a><slot /></a>' }, SearchableTargetCombobox: { template: '<div></div>' } } }
+    })
+    await new Promise(r => setTimeout(r, 20))
+    await wrapper.findAll('button').find(b => b.text().includes('Machine Group Clusters'))!.trigger('click')
+    await wrapper.findAll('button').find(b => b.text().trim() === 'Edit')!.trigger('click')
+
+    const typeButtons = wrapper.findAll('button').map(b => b.text().trim())
+    // From the fleet and the groups; the old hard-coded list's types are gone unless the fleet has them.
+    for (const t of ['Laser Marker', 'Milling', 'Fitting', 'Screwing Station', 'AOI']) expect(typeButtons).toContain(t)
+    expect(typeButtons).not.toContain('Painting')
+    expect(typeButtons).not.toContain('Tester Cell')
+  })
+})

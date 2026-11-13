@@ -120,7 +120,7 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
 import { Check, ChevronsUpDown, PlusIcon, X, Sparkles } from 'lucide-vue-next'
-import { cn } from '~/utils/cn'
+import { cn } from '~/lib/utils'
 import { Button } from '~/components/ui/button'
 import {
   Command,
@@ -196,8 +196,9 @@ function handleSelect(optionIdOrCustomText: string) {
 }
 
 function handleEnterKey() {
-  if (filteredOptions.value.length > 0) {
-    handleSelect(filteredOptions.value[0].id)
+  const firstOption = filteredOptions.value[0]
+  if (firstOption) {
+    handleSelect(firstOption.id)
   } else if (searchQuery.value.trim()) {
     handleSelect(searchQuery.value.trim())
   }

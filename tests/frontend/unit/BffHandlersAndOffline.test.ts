@@ -1,11 +1,12 @@
 import { describe, it, expect } from 'vitest'
 import {
-  getTicketsStore,
+  listCachedTickets,
   addTicketToStore,
-  findTicketById,
+  findCachedTicket,
   updateTicketInStore,
   addCommentToTicket,
-  type MaintenanceTicket
+  type MaintenanceTicket,
+  SYSTEM_TICKET_SCOPE
 } from '~~/server/utils/ticketsStore'
 
 describe('Nitro BFF Handlers & Ticket Store Logic', () => {
@@ -28,18 +29,18 @@ describe('Nitro BFF Handlers & Ticket Store Logic', () => {
   }
 
   it('initializes ticket store and manages industrial maintenance tickets', () => {
-    const store = getTicketsStore()
+    const store = listCachedTickets(SYSTEM_TICKET_SCOPE)
     expect(Array.isArray(store)).toBe(true)
 
     addTicketToStore({ ...sampleTicket })
-    const op10Ticket = findTicketById('tkt-001')
+    const op10Ticket = findCachedTicket(SYSTEM_TICKET_SCOPE, 'tkt-001')
     expect(op10Ticket).toBeDefined()
     expect(op10Ticket?.stationId).toBe('STATION-OP10-01')
     expect(op10Ticket?.priority).toBe('Critical')
   })
 
   it('adds a new ticket to store and generates correct properties', () => {
-    const initialCount = getTicketsStore().length
+    const initialCount = listCachedTickets(SYSTEM_TICKET_SCOPE).length
     const newTkt = addTicketToStore({
       id: 'tkt-test-99',
       ticketNumber: 'TKT-2026-9999',
@@ -58,7 +59,7 @@ describe('Nitro BFF Handlers & Ticket Store Logic', () => {
       attachments: []
     })
 
-    expect(getTicketsStore().length).toBe(initialCount + 1)
+    expect(listCachedTickets(SYSTEM_TICKET_SCOPE).length).toBe(initialCount + 1)
     expect(newTkt.id).toBe('tkt-test-99')
   })
 
@@ -69,14 +70,14 @@ describe('Nitro BFF Handlers & Ticket Store Logic', () => {
       ticketNumber: 'TKT-2026-0003',
       status: 'InProgress'
     })
-    const updated = updateTicketInStore('tkt-003', { status: 'Resolved' })
+    const updated = updateTicketInStore(SYSTEM_TICKET_SCOPE, 'tkt-003', { status: 'Resolved' })
     expect(updated).toBeDefined()
     expect(updated?.status).toBe('Resolved')
     expect(updated?.resolvedAt).toBeDefined()
   })
 
   it('adds technician comments to ticket timeline', () => {
-    const comment = addCommentToTicket('tkt-001', {
+    const comment = addCommentToTicket(SYSTEM_TICKET_SCOPE, 'tkt-001', {
       id: 'c-test-1',
       ticketId: 'tkt-001',
       authorUserId: 'usr-tech-01',
@@ -86,7 +87,7 @@ describe('Nitro BFF Handlers & Ticket Store Logic', () => {
     })
 
     expect(comment).toBeDefined()
-    const tkt = findTicketById('tkt-001')
+    const tkt = findCachedTicket(SYSTEM_TICKET_SCOPE, 'tkt-001')
     expect(tkt?.comments.some(c => c.id === 'c-test-1')).toBe(true)
   })
 })

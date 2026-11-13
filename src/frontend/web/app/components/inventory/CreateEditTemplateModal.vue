@@ -25,7 +25,9 @@ import { toast } from 'vue-sonner'
 import type {
   AssetTemplateDefinition,
   AssetTemplateSchemaField,
-  AssetTemplateFixedFields
+  AssetTemplateFixedFields,
+  AssetTemplateFieldType,
+  PartOwnerType
 } from '~/types/inventory'
 import { usePartsInventory } from '~/composables/usePartsInventory'
 
@@ -66,7 +68,7 @@ const formManufacturer = ref('')
 const formSupplier = ref('')
 const formCategory = ref('')
 const formBasePriceEur = ref(0)
-const formDefaultOwnerType = ref<'organization' | 'machine' | 'user'>('organization')
+const formDefaultOwnerType = ref<PartOwnerType>('organization')
 const formDefaultOwnerName = ref('Heimdall Manufacturing Org')
 const dynamicSpecs = ref<Array<{ key: string; value: string }>>([])
 
@@ -74,7 +76,7 @@ const dynamicSpecs = ref<Array<{ key: string; value: string }>>([])
 const schemaFields = ref<Array<{
   key: string
   label: string
-  type: 'string' | 'number' | 'boolean' | 'date' | 'select'
+  type: AssetTemplateFieldType
   required: boolean
   defaultValue?: string
   options?: string
@@ -271,8 +273,9 @@ const handleSave = async () => {
     emit('saved', result)
     emit('update:open', false)
   } catch (err: any) {
-    errorMessage.value = err.message || 'Failed to save template.'
-    toast.error(errorMessage.value)
+    const message: string = err.message || 'Failed to save template.'
+    errorMessage.value = message
+    toast.error(message)
   } finally {
     isSaving.value = false
   }
@@ -515,7 +518,6 @@ const handleSave = async () => {
                   class="w-full h-8 px-2.5 bg-background border border-border rounded-md text-xs text-foreground focus:outline-hidden focus:border-primary"
                 >
                   <option value="organization">Plant Organization</option>
-                  <option value="machine">Machine Host</option>
                   <option value="user">Individual Custodian</option>
                 </select>
               </div>

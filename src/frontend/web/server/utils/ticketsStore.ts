@@ -1,8 +1,16 @@
 import { randomUUID } from 'node:crypto'
-import { featureFlags } from './featureFlags'
 import { ensureBetterAuthProfile } from './authProfiles'
 import type { TicketTelemetryProbe } from '../../app/types/maintenance'
-import { machineAlarmFields, parseJsonColumn, pickField as pick } from '../../app/utils/backendTicketFields'
+import {
+  backendTicketNumber,
+  escalationHandoverStateName,
+  escalationHandoverStateNumber,
+  machineAlarmFields,
+  parseJsonColumn,
+  pendingReasonName,
+  pendingReasonNumber,
+  pickField as pick
+} from '../../app/utils/backendTicketFields'
 
 export interface StateTransitionMeta {
   fromStatus: string
@@ -118,45 +126,127 @@ export interface MaintenanceTicket {
   attachments: TicketAttachment[]
   changeHistory?: TicketChangeRecord[]
   metadata?: Record<string, any>
+  /**
+   * Organisation the ticket belongs to, as the backend's tenant filter sees it: `null` is a global
+   * ticket (visible to every organisation, like an organisation-less backend row),
+   * {@link UNASSIGNED_ORGANIZATION} a BFF ticket whose organisation is unknown (platform
+   * administrators only). Set by the store, never from a request body.
+   */
+  organizationId?: string | null
+}
+
+// ─── Tenancy ──────────────────────────────────────────────────────────────────
+
+/**
+ * Organisation of BFF-created tickets whose organisation is not known (a token-authenticated kiosk
+ * at a station without an organisation, an automation audit ticket for a global mapping). It
+ * matches no real organisation, so only unscoped callers (platform administrators) see them: an
+ * unknown organisation fails closed instead of becoming a global ticket.
+ */
+export const UNASSIGNED_ORGANIZATION = '__heimdall_unassigned__'
+
+/**
+ * Whose tickets a request may see, mirroring the backend's TenantScopeMiddleware: platform
+ * administrators are unscoped; everyone else sees their organisation's tickets plus global ones
+ * (`organizationId` null); a caller without an organisation sees only global ones.
+ */
+export interface TicketScope {
+  organizationId: string | null
+  unscoped: boolean
+}
+
+/** Scope of system jobs that act on every organisation (readiness checks, tests). Never derive it from a request. */
+export const SYSTEM_TICKET_SCOPE: Readonly<TicketScope> = Object.freeze({ organizationId: null, unscoped: true })
+
+/** True when the ticket is inside the scope (see {@link TicketScope}). */
+export function canSeeTicket(scope: TicketScope, ticket: Pick<MaintenanceTicket, 'organizationId'>): boolean {
+  if (scope.unscoped) return true
+  const organizationId = ticket.organizationId ?? null
+  return organizationId === null || organizationId === scope.organizationId
 }
 
 // ─── Store ────────────────────────────────────────────────────────────────────
 
 // Starts empty: tickets come from the backend (GET /api/v1/tickets, filled by real use and by the
-// fleet simulator's maintenance desk). The list caches them and holds BFF-only edits.
-let ticketsInMemoryList: MaintenanceTicket[] = []
+// fleet simulator's maintenance desk). The cache holds what the backend has no column for
+// (comments, attachments, change history, station names, SLA) and BFF-only tickets, partitioned by
+// organisation: every lookup names a scope and only searches the partitions that scope may see.
+const GLOBAL_PARTITION = ''
+const ticketPartitions = new Map<string, Map<string, MaintenanceTicket>>()
+/** Ticket id -> partition key, so an upsert that changes the organisation moves the ticket. */
+const ticketPartitionIndex = new Map<string, string>()
 
+function partitionKeyOf(ticket: Pick<MaintenanceTicket, 'organizationId'>): string {
+  return ticket.organizationId ?? GLOBAL_PARTITION
+}
+
+function visiblePartitions(scope: TicketScope): Array<Map<string, MaintenanceTicket>> {
+  if (scope.unscoped) return [...ticketPartitions.values()]
+  const keys = scope.organizationId ? [GLOBAL_PARTITION, scope.organizationId] : [GLOBAL_PARTITION]
+  return keys.map(k => ticketPartitions.get(k)).filter((p): p is Map<string, MaintenanceTicket> => Boolean(p))
+}
+
+function placeTicket(ticket: MaintenanceTicket): void {
+  const key = partitionKeyOf(ticket)
+  const previous = ticketPartitionIndex.get(ticket.id)
+  if (previous !== undefined && previous !== key) ticketPartitions.get(previous)?.delete(ticket.id)
+  let partition = ticketPartitions.get(key)
+  if (!partition) {
+    partition = new Map()
+    ticketPartitions.set(key, partition)
+  }
+  partition.set(ticket.id, ticket)
+  ticketPartitionIndex.set(ticket.id, key)
+}
+
+/** Newest first, like the list the UI shows before sorting. */
+function byCreatedDesc(a: MaintenanceTicket, b: MaintenanceTicket): number {
+  return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+}
 
 // ─── Settings ─────────────────────────────────────────────────────────────────
 
 export interface TicketSettings {
   autoAssignTickets: boolean
-  devTicketGenEnabled: boolean
 }
 
 let ticketSettings: TicketSettings = {
-  autoAssignTickets: false,
-  devTicketGenEnabled: featureFlags.enableDevFeatures
+  autoAssignTickets: false
 }
 
 export function getTicketSettings(): TicketSettings {
   return ticketSettings
 }
 
-export function updateTicketSettings(updates: Partial<TicketSettings>): TicketSettings {
-  ticketSettings = { ...ticketSettings, ...updates }
+/** Applies the known settings only (a request body's other keys are ignored). */
+export function updateTicketSettings(updates: Partial<Record<keyof TicketSettings, unknown>>): TicketSettings {
+  if (typeof updates.autoAssignTickets === 'boolean') ticketSettings = { ...ticketSettings, autoAssignTickets: updates.autoAssignTickets }
   return ticketSettings
 }
 
 // ─── Store Functions ──────────────────────────────────────────────────────────
 
-export function getTicketsStore(): MaintenanceTicket[] {
-  return ticketsInMemoryList
+/** The cached tickets the scope may see (BFF-only tickets and the last backend copies), newest first. */
+export function listCachedTickets(scope: TicketScope): MaintenanceTicket[] {
+  return visiblePartitions(scope).flatMap(p => [...p.values()]).sort(byCreatedDesc)
 }
 
-export const getTickets = getTicketsStore
+/** Number of cached tickets across all organisations (readiness only; reveals no ticket). */
+export function cachedTicketCount(): number {
+  return ticketPartitionIndex.size
+}
 
-export function addTicketToStore(ticket: MaintenanceTicket): MaintenanceTicket {
+/** Empties the cache (tests). */
+export function resetTicketsStore(): void {
+  ticketPartitions.clear()
+  ticketPartitionIndex.clear()
+}
+
+/**
+ * Adds a BFF-created ticket. The organisation is required: `null` for a global ticket,
+ * {@link UNASSIGNED_ORGANIZATION} when it is unknown.
+ */
+export function addTicketToStore(ticket: MaintenanceTicket & { organizationId: string | null }): MaintenanceTicket {
   // Guarantee reporter and assigned technician have Better-Auth user profiles
   if (ticket.reportedByUserId) {
     ensureBetterAuthProfile(ticket.reportedByUserId, {
@@ -170,7 +260,7 @@ export function addTicketToStore(ticket: MaintenanceTicket): MaintenanceTicket {
       role: 'technician'
     }).catch(() => {})
   }
-  ticketsInMemoryList.unshift(ticket)
+  placeTicket(ticket)
   return ticket
 }
 
@@ -195,9 +285,12 @@ function mapBackendComments(ticketId: string, comments: unknown): TicketComment[
  */
 export function mapBackendTicketToStore(t: any): MaintenanceTicket {
   const id = t.id || t.Id
+  const organizationId = pick(t, 'organizationId', 'OrganizationId')
   return {
     id,
-    ticketNumber: t.ticketNumber || t.TicketNumber || `TKT-${(t.id || t.Id || '').substring(0, 8).toUpperCase()}`,
+    // Only when the backend sent it: a missing field must not turn the ticket global.
+    ...(organizationId !== undefined ? { organizationId: organizationId === null ? null : String(organizationId) } : {}),
+    ticketNumber: t.ticketNumber || t.TicketNumber || backendTicketNumber(id),
     stationId: t.machineId || t.stationId || t.MachineId || '',
     stationName: t.machine?.name || t.machine?.customIdentifier || t.stationName || '',
     machineType: t.machineType || t.MachineType,
@@ -229,7 +322,7 @@ export function mapBackendTicketToStore(t: any): MaintenanceTicket {
     isEscalated: Boolean(t.isEscalated ?? t.IsEscalated ?? false),
     escalationReason: t.escalationReason || t.EscalationReason || null,
     escalationTarget: t.escalationTarget || t.EscalationTarget || null,
-    escalationHandoverState: escalationHandoverStateName(t.escalationHandoverState ?? t.EscalationHandoverState),
+    escalationHandoverState: escalationHandoverStateName(t.escalationHandoverState ?? t.EscalationHandoverState) as MaintenanceTicket['escalationHandoverState'],
     escalatedAt: t.escalatedAt || t.EscalatedAt || null,
     escalatedBy: t.escalatedBy || t.EscalatedBy || null,
     telemetrySnapshot: parseJsonColumn(pick(t, 'telemetrySnapshot', 'TelemetrySnapshot'), null as any),
@@ -249,79 +342,27 @@ export function mapBackendTicketToStore(t: any): MaintenanceTicket {
 }
 
 /**
- * Caches a ticket. Backend list / update responses usually carry no comments, attachments or
- * history; an empty list there keeps the cached one instead of wiping it.
+ * Caches a backend ticket (the backend's copy wins). Backend list / update responses carry no
+ * comments, attachments or history; an empty list there keeps the cached one instead of wiping it.
+ * A ticket without an `organizationId` keeps the cached one, or `fallbackOrganizationId` when new
+ * (the caller's organisation; {@link UNASSIGNED_ORGANIZATION} when unknown, so it fails closed).
  */
-export function upsertTicketInStore(ticket: MaintenanceTicket): MaintenanceTicket {
-  const idx = ticketsInMemoryList.findIndex(t => t.id === ticket.id || (ticket.ticketNumber && t.ticketNumber === ticket.ticketNumber))
-  const existing = idx !== -1 ? ticketsInMemoryList[idx] : undefined
-  if (existing) {
-    const keep = <T>(incoming: T[] | undefined, cached: T[] | undefined): T[] =>
-      incoming && incoming.length > 0 ? incoming : (cached ?? incoming ?? [])
-    const merged: MaintenanceTicket = {
-      ...existing,
-      ...ticket,
-      comments: keep(ticket.comments, existing.comments),
-      attachments: keep(ticket.attachments, existing.attachments),
-      changeHistory: keep(ticket.changeHistory, existing.changeHistory)
-    }
-    ticketsInMemoryList[idx] = merged
-    return merged
-  } else {
-    ticketsInMemoryList.unshift(ticket)
-    return ticket
-  }
-}
-
-export function upsertTicketsInStore(tickets: MaintenanceTicket[]): void {
-  for (const t of tickets) {
-    upsertTicketInStore(t)
-  }
-}
-
-// App.Contracts.Enums.EscalationHandoverState travels as a number: the backend has no string-enum
-// converter, so "None" / "HandOff" made every ticket update and escalation fail with 400.
-const ESCALATION_HANDOVER_STATES = ['None', 'Notification', 'HandOff', 'ParallelWork', 'HandedOffToField']
-
-/** The backend's numeric EscalationHandoverState for a name or number from the BFF store. */
-export function escalationHandoverStateNumber(value: unknown, fallback = 0): number {
-  if (typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < ESCALATION_HANDOVER_STATES.length) return value
-  const index = ESCALATION_HANDOVER_STATES.indexOf(String(value ?? ''))
-  return index >= 0 ? index : fallback
-}
-
-/**
- * The BFF store's name for the backend's numeric EscalationHandoverState (or a name). `None` (0) and
- * unknown values read as `null`, as before, so an escalation without a handover state still
- * defaults to `Notification`.
- */
-export function escalationHandoverStateName(value: unknown): MaintenanceTicket['escalationHandoverState'] {
-  if (value === null || value === undefined || value === '') return null
-  const index = escalationHandoverStateNumber(value, -1)
-  return index > 0 ? (ESCALATION_HANDOVER_STATES[index] as MaintenanceTicket['escalationHandoverState']) : null
-}
-
-// App.Contracts.Enums.PendingReason, also numeric on the wire.
-const PENDING_REASONS = ['None', 'Parts', 'ExternalOk', 'Action', 'SignOff', 'Custom']
-const PENDING_REASON_CUSTOM = 5
-
-/**
- * The backend's numeric PendingReason. Reasons the backend does not know (BFF-only ones such as
- * `Retracted`) travel as `Custom`; empty values as `None`.
- */
-export function pendingReasonNumber(value: unknown): number {
-  if (typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < PENDING_REASONS.length) return value
-  const text = String(value ?? '').trim()
-  if (!text) return 0
-  const index = PENDING_REASONS.findIndex(r => r.toLowerCase() === text.toLowerCase())
-  return index >= 0 ? index : PENDING_REASON_CUSTOM
-}
-
-/** The BFF store's name for the backend's numeric PendingReason (names pass through). */
-export function pendingReasonName(value: unknown): string {
-  if (typeof value === 'number') return PENDING_REASONS[value] ?? 'None'
-  const text = String(value ?? '').trim()
-  return text || 'None'
+export function upsertTicketInStore(ticket: MaintenanceTicket, fallbackOrganizationId: string | null = UNASSIGNED_ORGANIZATION): MaintenanceTicket {
+  const existing = findCachedTicket(SYSTEM_TICKET_SCOPE, ticket.id)
+  const keep = <T>(incoming: T[] | undefined, cached: T[] | undefined): T[] =>
+    incoming && incoming.length > 0 ? incoming : (cached ?? incoming ?? [])
+  const merged: MaintenanceTicket = existing
+    ? {
+        ...existing,
+        ...ticket,
+        organizationId: ticket.organizationId !== undefined ? ticket.organizationId : existing.organizationId,
+        comments: keep(ticket.comments, existing.comments),
+        attachments: keep(ticket.attachments, existing.attachments),
+        changeHistory: keep(ticket.changeHistory, existing.changeHistory)
+      }
+    : { ...ticket, organizationId: ticket.organizationId !== undefined ? ticket.organizationId : fallbackOrganizationId }
+  placeTicket(merged)
+  return merged
 }
 
 const GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -380,44 +421,40 @@ export function toBackendTicketPayload(t: Partial<MaintenanceTicket>): Record<st
   return payload
 }
 
-/** Loads a ticket from the backend as the caller (`headers` from `backendAuthHeaders`) and caches it. */
-export async function fetchAndCacheBackendTicket(id: string, headers: Record<string, string> = {}): Promise<MaintenanceTicket | undefined> {
-  const existing = findTicketById(id)
-  if (existing) return existing
-
-  const backendBase = process.env.BACKEND_API_URL || 'http://localhost:5099'
-  try {
-    const raw = await $fetch<any>(`${backendBase}/api/v1/tickets/${id}`, { headers })
-    if (raw && (raw.id || raw.Id)) {
-      const mapped = mapBackendTicketToStore(raw)
-      return upsertTicketInStore(mapped)
+/** A cached ticket by id or ticket number, only within the scope's partitions. */
+export function findCachedTicket(scope: TicketScope, idOrNumber: string): MaintenanceTicket | undefined {
+  for (const partition of visiblePartitions(scope)) {
+    const byId = partition.get(idOrNumber)
+    if (byId) return byId
+  }
+  for (const partition of visiblePartitions(scope)) {
+    for (const ticket of partition.values()) {
+      if (ticket.ticketNumber === idOrNumber) return ticket
     }
-  } catch {
-    // If 5099 failed, try 5001 fallback
-    try {
-      const raw = await $fetch<any>(`http://localhost:5001/api/v1/tickets/${id}`, { headers })
-      if (raw && (raw.id || raw.Id)) {
-        const mapped = mapBackendTicketToStore(raw)
-        return upsertTicketInStore(mapped)
-      }
-    } catch {}
   }
   return undefined
 }
 
-export function findTicketById(id: string): MaintenanceTicket | undefined {
-  return ticketsInMemoryList.find(t => t.id === id || t.ticketNumber === id)
+/** Fields an edit (PATCH body) may never set: identity, tenancy and the BFF-kept collections. */
+const PROTECTED_TICKET_FIELDS = ['id', 'organizationId', 'comments', 'attachments', 'changeHistory'] as const
+
+/** The edit without {@link PROTECTED_TICKET_FIELDS}. */
+export function editableTicketFields(updates: Partial<MaintenanceTicket>): Partial<MaintenanceTicket> {
+  const editable: Partial<MaintenanceTicket> = { ...updates }
+  for (const field of PROTECTED_TICKET_FIELDS) delete editable[field]
+  return editable
 }
 
 export function updateTicketInStore(
+  scope: TicketScope,
   id: string,
   updates: Partial<MaintenanceTicket>
 ): MaintenanceTicket | undefined {
-  const ticket = findTicketById(id)
+  const ticket = findCachedTicket(scope, id)
   if (!ticket) return undefined
 
   const oldStatus = ticket.status
-  Object.assign(ticket, updates, { updatedAt: new Date().toISOString() })
+  Object.assign(ticket, editableTicketFields(updates), { updatedAt: new Date().toISOString() })
 
   if (updates.status === 'Resolved' && !ticket.resolvedAt) {
     ticket.resolvedAt = new Date().toISOString()
@@ -447,11 +484,12 @@ export function updateTicketInStore(
 
 /** Update ticket status with an explicit actor label, auto-appending a system comment. */
 export function updateTicketStatus(
+  scope: TicketScope,
   id: string,
   newStatus: TicketStatus,
   actor: string = 'System'
 ): MaintenanceTicket | undefined {
-  const ticket = findTicketById(id)
+  const ticket = findCachedTicket(scope, id)
   if (!ticket) return undefined
 
   const oldStatus = ticket.status
@@ -484,10 +522,11 @@ export function updateTicketStatus(
  * (e.g. the machine auto-close path) does not supply them.
  */
 export function addCommentToTicket(
+  scope: TicketScope,
   ticketId: string,
   input: Omit<TicketComment, 'id' | 'ticketId' | 'createdAt'> & Partial<Pick<TicketComment, 'id' | 'ticketId' | 'createdAt'>>
 ): TicketComment | undefined {
-  const ticket = findTicketById(ticketId)
+  const ticket = findCachedTicket(scope, ticketId)
   if (!ticket) return undefined
   const comment: TicketComment = {
     ...input,
@@ -507,11 +546,12 @@ export function addCommentToTicket(
 }
 
 export function addAttachmentToTicket(
+  scope: TicketScope,
   ticketId: string,
   attachment: Omit<TicketAttachment, 'id' | 'ticketId' | 'uploadedAt'> & { id?: string },
   commentId?: string
 ): TicketAttachment | undefined {
-  const ticket = findTicketById(ticketId)
+  const ticket = findCachedTicket(scope, ticketId)
   if (!ticket) return undefined
 
   const fullAttachment: TicketAttachment = {
@@ -540,10 +580,11 @@ export function addAttachmentToTicket(
 }
 
 export function reserveTicketInStore(
+  scope: TicketScope,
   ticketId: string,
   technicianName: string
 ): MaintenanceTicket | undefined {
-  const ticket = findTicketById(ticketId)
+  const ticket = findCachedTicket(scope, ticketId)
   if (!ticket) return undefined
 
   ticket.reservedBy = technicianName
@@ -553,10 +594,11 @@ export function reserveTicketInStore(
 }
 
 export function qrPickupTicketInStore(
+  scope: TicketScope,
   ticketId: string,
   technicianName?: string
 ): MaintenanceTicket | undefined {
-  const ticket = findTicketById(ticketId)
+  const ticket = findCachedTicket(scope, ticketId)
   if (!ticket) return undefined
 
   const now = new Date()
@@ -576,12 +618,13 @@ export function qrPickupTicketInStore(
 }
 
 export function editTicketWithHistoryInStore(
+  scope: TicketScope,
   ticketId: string,
   updates: Partial<MaintenanceTicket>,
   editorName: string,
   reason?: string
 ): MaintenanceTicket | undefined {
-  const ticket = findTicketById(ticketId)
+  const ticket = findCachedTicket(scope, ticketId)
   if (!ticket) return undefined
 
   if (!ticket.changeHistory) ticket.changeHistory = []
@@ -606,15 +649,16 @@ export function editTicketWithHistoryInStore(
     }
   }
 
-  Object.assign(ticket, updates, { updatedAt: now })
+  Object.assign(ticket, editableTicketFields(updates), { updatedAt: now })
   return ticket
 }
 
 export function autoCloseTicketInStore(
+  scope: TicketScope,
   ticketId: string,
   details?: { machineId?: string; controllerId?: string; clearedReason?: string; resolutionNotes?: string }
 ): MaintenanceTicket | undefined {
-  const ticket = findTicketById(ticketId)
+  const ticket = findCachedTicket(scope, ticketId)
   if (!ticket) return undefined
 
   const now = new Date().toISOString()
@@ -640,7 +684,7 @@ export function autoCloseTicketInStore(
     note: `Auto-closed by machine: ${reason}`
   })
 
-  addCommentToTicket(ticketId, {
+  addCommentToTicket(scope, ticket.id, {
     authorUserId: 'system-plc-autoclose',
     authorName: actor,
     content: details?.resolutionNotes || `Ticket automatically closed by controller. Fault condition cleared: ${reason}`,
@@ -656,11 +700,12 @@ export function autoCloseTicketInStore(
 }
 
 export function retractTicketInStore(
+  scope: TicketScope,
   ticketId: string,
   retractedBy: string,
   reason?: string
 ): MaintenanceTicket | undefined {
-  const ticket = findTicketById(ticketId)
+  const ticket = findCachedTicket(scope, ticketId)
   if (!ticket) return undefined
 
   const now = new Date().toISOString()
@@ -681,7 +726,7 @@ export function retractTicketInStore(
     note: `Ticket retracted: ${reason || 'Retracted from workstation kiosk'}`
   })
 
-  addCommentToTicket(ticketId, {
+  addCommentToTicket(scope, ticket.id, {
     authorUserId: 'terminal-retract',
     authorName: retractedBy,
     content: `Ticket retracted by ${retractedBy}. ${reason ? `Reason: ${reason}` : ''}`,
@@ -696,8 +741,11 @@ export function retractTicketInStore(
   return ticket
 }
 
-export function getStoppageStatsFromStore() {
-  const allTickets = getTicketsStore()
+/**
+ * Line-stop minutes of the last week, per department and the five worst machines, over the given
+ * tickets (the caller's own: the backend's `stoppage-stats` is used when reachable).
+ */
+export function computeStoppageStats(allTickets: MaintenanceTicket[]) {
   const oneWeekAgo = Date.now() - 7 * 24 * 3600 * 1000
   const weeklyLineStopTickets = allTickets.filter(
     t => t.isLineStop && new Date(t.createdAt).getTime() >= oneWeekAgo
@@ -747,26 +795,3 @@ export function getStoppageStatsFromStore() {
     topWorstMachines
   }
 }
-
-export const ticketsStore = {
-  getTickets: getTicketsStore,
-  getAllTickets: getTicketsStore,
-  getTicketsStore,
-  addTicketToStore,
-  upsertTicketInStore,
-  upsertTicketsInStore,
-  fetchAndCacheBackendTicket,
-  findTicketById,
-  updateTicketInStore,
-  updateTicketStatus,
-  addCommentToTicket,
-  addAttachmentToTicket,
-  reserveTicketInStore,
-  qrPickupTicketInStore,
-  editTicketWithHistoryInStore,
-  autoCloseTicketInStore,
-  retractTicketInStore,
-  getStoppageStatsFromStore
-}
-
-

@@ -1,8 +1,6 @@
 import type { H3Event } from 'h3'
-import { createError, getHeader } from 'h3'
-import { auth } from './auth'
-import { readSessionCookie } from './sessionCookie'
-import { backendBaseUrl, sanitizeProxyPath } from './backendProxy'
+import { createError } from 'h3'
+import { backendAuthHeaders, backendBaseUrl, sanitizeProxyPath } from './backendProxy'
 
 /**
  * Server-side JSON call to the .NET backend on behalf of the current user, for BFF routes
@@ -25,25 +23,11 @@ export async function backendFetch<T = unknown>(
     throw createError({ statusCode: 400, statusMessage: 'Invalid backend path.' })
   }
 
-  const rawToken =
-    readSessionCookie(event) ||
-    getHeader(event, 'authorization')?.replace(/^Bearer\s+/i, '')
-  if (!rawToken) {
+  // Same caller headers as every other backend call (session bearer + session organisation only).
+  const headers = await backendAuthHeaders(event)
+  if (!headers.Authorization) {
     throw createError({ statusCode: 401, statusMessage: 'Unauthorized: Authentication required' })
   }
-
-  let token = rawToken.trim().split('.')[0]
-  let orgId: string | undefined
-  try {
-    const sessionData = await auth.api.getSession({ headers: event.headers })
-    orgId = (sessionData?.session as { activeOrganizationId?: string } | undefined)?.activeOrganizationId ?? undefined
-    if (sessionData?.session?.token) token = sessionData.session.token
-  } catch {
-    // Forward the token as-is and let the backend reject it.
-  }
-
-  const headers: Record<string, string> = { Authorization: `Bearer ${token}` }
-  if (orgId) headers['X-Organization-Id'] = orgId
 
   try {
     return await $fetch<T>(`${backendBaseUrl()}/api/v1/${safePath}`, {

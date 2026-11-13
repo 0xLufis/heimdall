@@ -1,9 +1,12 @@
 import { defineEventHandler, readBody, createError } from 'h3'
-import { partsInventoryStore } from '../../utils/partsInventoryStore'
+import { partsInventoryStoreFor } from '../../utils/partsInventoryStore'
+import { organizationKeyFor } from '../../utils/organizationPartitions'
 import { requirePolicy } from '../../utils/authz'
 
 export default defineEventHandler(async (event) => {
   await requirePolicy(event, 'ComponentManagement')
+  // The caller's organisation's store, never another tenant's (server/utils/organizationPartitions.ts).
+  const store = partsInventoryStoreFor(await organizationKeyFor(event))
   const body = await readBody(event)
   if (!body) {
     throw createError({ statusCode: 400, message: 'Request payload is required.' })
@@ -26,7 +29,7 @@ export default defineEventHandler(async (event) => {
   const actor = body.actor || { id: 'usr-current', name: 'Inventory Manager' }
 
   try {
-    const result = partsInventoryStore.importMachineDocument({
+    const result = store.importMachineDocument({
       machineId: body.machineId,
       machineName: body.machineName,
       source: body.source || 'chatgpt',

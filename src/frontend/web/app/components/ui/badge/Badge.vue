@@ -26,7 +26,7 @@ export type BadgeVariants = VariantProps<typeof badgeVariants>
 
 <script setup lang="ts">
 import type { HTMLAttributes } from 'vue'
-import { cn } from '~/utils/cn'
+import { cn } from '~/lib/utils'
 
 interface Props {
   variant?: BadgeVariants['variant']

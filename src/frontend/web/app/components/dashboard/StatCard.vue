@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Card, CardContent } from '~/components/ui/card'
-import { cn } from '~/utils/cn'
+import { cn } from '~/lib/utils'
 
 defineProps<{
   title: string

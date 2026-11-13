@@ -20,11 +20,14 @@ const activeCriticalTickets = computed(() => {
     t.status !== 'Closed'
   )
 })
+
+/** The ticket the banner headlines and triages; absent when nothing is critical. */
+const leadCriticalTicket = computed<MaintenanceTicket | undefined>(() => activeCriticalTickets.value[0])
 </script>
 
 <template>
   <div
-    v-if="activeCriticalTickets.length > 0"
+    v-if="leadCriticalTicket"
     class="border border-rose-500/40 bg-rose-950/30 text-rose-200 rounded-xl p-3.5 shadow-lg shadow-rose-950/20 animate-pulse flex flex-col sm:flex-row sm:items-center justify-between gap-3"
   >
     <div class="flex items-center gap-3">
@@ -41,7 +44,7 @@ const activeCriticalTickets = computed(() => {
           </Badge>
         </div>
         <p class="text-xs text-rose-300/90 font-mono mt-0.5 truncate max-w-xl">
-          Station: {{ activeCriticalTickets[0].stationName || activeCriticalTickets[0].stationId }} — {{ activeCriticalTickets[0].title }}
+          Station: {{ leadCriticalTicket.stationName || leadCriticalTicket.stationId }} — {{ leadCriticalTicket.title }}
         </p>
       </div>
     </div>
@@ -49,7 +52,7 @@ const activeCriticalTickets = computed(() => {
     <Button
       variant="outline"
       size="sm"
-      @click="emit('selectTicket', activeCriticalTickets[0])"
+      @click="emit('selectTicket', leadCriticalTicket)"
       class="border-rose-500/50 text-rose-200 hover:bg-rose-900/40 text-xs gap-1.5 h-8 shrink-0 cursor-pointer"
     >
       <span>Triage Incident</span>

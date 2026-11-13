@@ -1,4 +1,5 @@
 import type { TagPill, AutoTagResult } from '~/types/search'
+import { calculateLevenshteinDistance } from './fuzzy'
 
 export interface KnownEntityDictionary {
   manufacturers: string[]
@@ -52,38 +53,8 @@ export const DEFAULT_DICTIONARY: KnownEntityDictionary = {
   technologies: ['Assembly', 'Test', 'SMT', 'Welding', 'Fastening', 'Dispensing', 'Robotics']
 }
 
-/**
- * Calculates Damerau-Levenshtein edit distance between two strings.
- */
-export function calculateLevenshteinDistance(a: string, b: string): number {
-  const al = a.length
-  const bl = b.length
-  if (al === 0) return bl
-  if (bl === 0) return al
-
-  const matrix: number[][] = []
-  for (let i = 0; i <= al; i++) {
-    matrix[i] = [i]
-  }
-  for (let j = 0; j <= bl; j++) {
-    matrix[0][j] = j
-  }
-
-  for (let i = 1; i <= al; i++) {
-    for (let j = 1; j <= bl; j++) {
-      const cost = a[i - 1].toLowerCase() === b[j - 1].toLowerCase() ? 0 : 1
-      matrix[i][j] = Math.min(
-        matrix[i - 1][j] + 1, // deletion
-        matrix[i][j - 1] + 1, // insertion
-        matrix[i - 1][j - 1] + cost // substitution
-      )
-      if (i > 1 && j > 1 && a[i - 1].toLowerCase() === b[j - 2].toLowerCase() && a[i - 2].toLowerCase() === b[j - 1].toLowerCase()) {
-        matrix[i][j] = Math.min(matrix[i][j], matrix[i - 2][j - 2] + cost) // transposition
-      }
-    }
-  }
-  return matrix[al][bl]
-}
+/** Re-exported for existing callers; the single implementation lives in `fuzzy.ts`. */
+export { calculateLevenshteinDistance }
 
 export class AutoTagEngine {
   private dictionary: KnownEntityDictionary
@@ -158,7 +129,8 @@ export class AutoTagEngine {
     // 4. Numeric Specs with Units (e.g. 15kW, 400V, 30A, 12MP, 10Bar, 1000Nm, 12000RPM)
     const specRegex = /\b(\d+(?:\.\d+)?)\s*(kW|MW|V|kV|A|mA|MP|GB|TB|Nm|Bar|RPM|Hz|kHz|ms)\b/gi
     while ((match = specRegex.exec(text)) !== null) {
-      const fullUnit = `${match[1]}${match[2].toUpperCase()}`
+      const [, amount = '', unit = ''] = match
+      const fullUnit = `${amount}${unit.toUpperCase()}`
       results.push({
         tag: {
           id: `tag-spec-${fullUnit}`,
@@ -177,12 +149,13 @@ export class AutoTagEngine {
     // 5. Price / Cost constraints (e.g. cost:>100k, cost:500k, >500000HUF, <2M)
     const costRegex = /\b(?:cost|price|huf)(?::|:>=|:<=|:>|:<|:=|>=|<=|=|>|<)\s*(\d+(?:\.\d+)?(?:k|m|huf)?)\b/gi
     while ((match = costRegex.exec(text)) !== null) {
+      const [, amount = ''] = match
       results.push({
         tag: {
-          id: `tag-cost-${match[1]}`,
+          id: `tag-cost-${amount}`,
           key: 'cost',
-          value: match[1],
-          label: `Cost: ${match[1]}`,
+          value: amount,
+          label: `Cost: ${amount}`,
           color: 'rose',
           isAutoDetected: true
         },
@@ -378,8 +351,9 @@ export class AutoTagEngine {
     let match: RegExpExecArray | null
 
     while ((match = tagRegex.exec(input)) !== null) {
-      const key = match[1]
-      const value = match[2] || match[3]
+      const [, key, quotedValue, bareValue] = match
+      const value = quotedValue || bareValue
+      if (!key || !value) continue
       tags.push({
         id: `tag-${key}-${value}`,
         key,
@@ -392,8 +366,9 @@ export class AutoTagEngine {
     // Telescope-style scoping prefix tags: @machine, #ticket, !controller, *part, %alarm
     const prefixRegex = /(?:^|\s)([@#!*%])(?:"([^"]+)"|([a-zA-Z0-9_-]+))/g
     while ((match = prefixRegex.exec(input)) !== null) {
-      const prefix = match[1]
-      const rawVal = match[2] || match[3]
+      const [, prefix, quotedVal, bareVal] = match
+      const rawVal = quotedVal || bareVal
+      if (!prefix || !rawVal) continue
       let key = 'keyword'
       let value = rawVal
 

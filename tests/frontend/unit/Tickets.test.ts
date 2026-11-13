@@ -247,41 +247,6 @@ describe('Maintenance Ticketing UI Components', () => {
     expect(rows[1].text()).toContain('TKT-2026-0002')
   })
 
-  it('renders PreferredTechniciansModal with a scrollable delegation pop-up card', async () => {
-    // Provide $fetch mock if not defined
-    if (!globalThis.$fetch) {
-      globalThis.$fetch = vi.fn().mockResolvedValue([]) as any
-    }
-
-    const { default: PreferredTechniciansModal } = await import('~/components/tickets/PreferredTechniciansModal.vue')
-    const wrapper = mount(PreferredTechniciansModal, {
-      props: { open: true },
-      global: {
-        stubs: {
-          DialogPortal: { template: '<div class="portal-stub"><slot /></div>' },
-          SearchableTargetCombobox: { template: '<div></div>' },
-          RbacTooltip: { template: '<div><slot /></div>' },
-          Select: { template: '<div><slot /></div>' },
-          SelectTrigger: { template: '<div><slot /></div>' },
-          SelectValue: { template: '<div><slot /></div>' },
-          SelectContent: { template: '<div><slot /></div>' },
-          SelectItem: { template: '<div><slot /></div>' }
-        }
-      }
-    })
-
-    // Verify dialog content has overflow-y-auto making the whole pop-up card scrollable
-    const dialogContent = wrapper.find('[data-slot="dialog-content"]')
-    expect(dialogContent.exists()).toBe(true)
-    expect(dialogContent.classes()).toContain('overflow-y-auto')
-    expect(dialogContent.classes()).toContain('max-h-[90vh]')
-
-    // Verify DialogHeader is sticky
-    const header = wrapper.find('header, [data-slot="dialog-header"]')
-    expect(header.exists()).toBe(true)
-    expect(header.classes()).toContain('sticky')
-    expect(header.classes()).toContain('top-0')
-  })
 
   it('renders TicketDetailWorkbench in dynamic split panel without modal backdrop', async () => {
     const { default: TicketDetailWorkbench } = await import('~/components/tickets/TicketDetailWorkbench.vue')

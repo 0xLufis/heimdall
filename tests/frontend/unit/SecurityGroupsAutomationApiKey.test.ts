@@ -16,7 +16,7 @@ import {
   deleteSecurityGroupMapping,
   resetSecurityGroupMappings
 } from '~~/server/utils/securityGroupMappingsStore'
-import { getTicketsStore } from '~~/server/utils/ticketsStore'
+import { listCachedTickets , SYSTEM_TICKET_SCOPE } from '~~/server/utils/ticketsStore'
 
 describe('Outside IT Automation & API Key Integration Suite', () => {
   beforeEach(() => {
@@ -125,7 +125,7 @@ describe('Outside IT Automation & API Key Integration Suite', () => {
     })
 
     it('provisions mapping via external ticketing automation and auto-creates audit ticket', () => {
-      const initialTicketsCount = getTicketsStore().length
+      const initialTicketsCount = listCachedTickets(SYSTEM_TICKET_SCOPE).length
 
       const { mapping, auditTicket } = createSecurityGroupMapping({
         identityProvider: 'EntraID',
@@ -161,7 +161,7 @@ describe('Outside IT Automation & API Key Integration Suite', () => {
       expect(auditTicket?.tags).toContain('ServiceNow')
       expect(auditTicket?.tags).toContain('INC0091823')
 
-      const ticketsAfter = getTicketsStore()
+      const ticketsAfter = listCachedTickets(SYSTEM_TICKET_SCOPE)
       expect(ticketsAfter.length).toBe(initialTicketsCount + 1)
       const foundInStore = ticketsAfter.find(t => t.ticketNumber === 'TKT-GOV-INC0091823')
       expect(foundInStore).toBeDefined()

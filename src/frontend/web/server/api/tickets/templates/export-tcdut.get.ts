@@ -1,8 +1,11 @@
 import { defineEventHandler, setHeader } from 'h3'
-import { exportTwinCatDut, getTemplatesStore } from '../../../utils/ticketTemplatesStore'
+import { exportTwinCatDut, ticketTemplateCatalogFor } from '../../../utils/ticketTemplatesStore'
+import { organizationKeyFor } from '../../../utils/organizationPartitions'
 
-export default defineEventHandler((event) => {
-  const templates = getTemplatesStore()
+export default defineEventHandler(async (event) => {
+  // The caller's organisation's catalogue, never another tenant's.
+  const catalog = ticketTemplateCatalogFor(await organizationKeyFor(event))
+  const templates = catalog.list()
   const dutXml = exportTwinCatDut(templates)
 
   setHeader(event, 'Content-Type', 'application/xml; charset=utf-8')

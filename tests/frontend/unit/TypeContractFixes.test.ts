@@ -10,7 +10,8 @@ import {
   addTicketToStore,
   addCommentToTicket,
   autoCloseTicketInStore,
-  type MaintenanceTicket
+  type MaintenanceTicket,
+  SYSTEM_TICKET_SCOPE
 } from '~~/server/utils/ticketsStore'
 
 /** Contracts the typecheck pass (vue-tsc) surfaced as real bugs, pinned at runtime. */
@@ -42,12 +43,12 @@ describe('type contract fixes', () => {
       createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), slaDueAt: new Date().toISOString(),
       comments: [], attachments: []
     } as MaintenanceTicket)
-    autoCloseTicketInStore(ticket.id, { clearedReason: 'cleared' })
+    autoCloseTicketInStore(SYSTEM_TICKET_SCOPE, ticket.id, { clearedReason: 'cleared' })
     const comment = ticket.comments.at(-1)!
     expect(comment.id).toBeTruthy()
     expect(comment.ticketId).toBe(ticket.id)
     expect(Date.parse(comment.createdAt)).not.toBeNaN()
-    const explicit = addCommentToTicket(ticket.id, { id: 'c-1', authorUserId: 'u', authorName: 'U', content: 'hi' })
+    const explicit = addCommentToTicket(SYSTEM_TICKET_SCOPE, ticket.id, { id: 'c-1', authorUserId: 'u', authorName: 'U', content: 'hi' })
     expect(explicit?.id).toBe('c-1')
   })
 })

@@ -89,8 +89,9 @@ function loadTemplateIntoEditor(template: TelemetryTemplate) {
 
 onMounted(async () => {
   await fetchTemplates()
-  if (allTemplates.value.length > 0) {
-    loadTemplateIntoEditor(allTemplates.value[0])
+  const firstTemplate = allTemplates.value[0]
+  if (firstTemplate) {
+    loadTemplateIntoEditor(firstTemplate)
   }
 })
 

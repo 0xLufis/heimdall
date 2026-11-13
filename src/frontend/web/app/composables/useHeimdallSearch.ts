@@ -8,7 +8,8 @@ import type {
   SearchGroup,
   KeyLookupSuggestion,
   HeimdallSearchOptions,
-  RankedIndexingTableRef
+  RankedIndexingTableRef,
+  SearchConfig
 } from '~/types/search'
 import { autoTagEngine } from '~/utils/search/AutoTagEngine'
 import { 
@@ -70,7 +71,7 @@ export const useHeimdallSearch = (
 ) => {
   // Normalize options whether caller passed HeimdallSearchOptions or SearchInstanceConfig
   const isParameterized = 'dataSource' in optionsOrConfig || 'data' in optionsOrConfig || 'indexingTables' in optionsOrConfig || 'template' in optionsOrConfig
-  const topConfig = optionsOrConfig.config || {}
+  const topConfig: SearchConfig = ('config' in optionsOrConfig ? optionsOrConfig.config : undefined) ?? {}
   
   const config: SearchInstanceConfig = {
     ...DEFAULT_CONFIG,
@@ -515,7 +516,7 @@ export const useHeimdallSearch = (
     // 1. Check if user is typing `key:` or `key:partial`
     const keyMatch = value.match(/(?:^|\s)([a-zA-Z0-9_-]+):([^\s]*)$/)
     if (keyMatch) {
-      const activeKey = keyMatch[1].toLowerCase()
+      const activeKey = (keyMatch[1] ?? '').toLowerCase()
       const partialVal = (keyMatch[2] || '').toLowerCase()
       activePendingKey.value = activeKey
 

@@ -1,10 +1,10 @@
 import { defineEventHandler } from 'h3'
 import { machinesStore } from '../utils/machinesStore'
-import { getTicketsStore } from '../utils/ticketsStore'
+import { cachedTicketCount } from '../utils/ticketsStore'
 
 export default defineEventHandler(async () => {
   const machineCount = machinesStore.getAllMachines({ includeDecommissioned: true }).length
-  const ticketCount = getTicketsStore().length
+  const ticketCount = cachedTicketCount()
   const memoryUsage = process.memoryUsage()
 
   return {

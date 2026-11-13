@@ -125,7 +125,7 @@ export function extractVariablesFromTemplate(obj: any): string[] {
       let match: RegExpExecArray | null
       while ((match = regex.exec(val)) !== null) {
         const varName = match[1]
-        if (!varName.startsWith('$')) {
+        if (varName && !varName.startsWith('$')) {
           vars.add(varName)
         }
       }
@@ -153,8 +153,7 @@ export function evaluateExpression(expr: string, context: Record<string, any>): 
   // Check if expression is a pure single variable reference: `{{var}}`
   const pureMatch = expr.match(/^\{\{\s*([a-zA-Z0-9_$.]+)(?:\s*\|\s*([^}]+))?\s*\}\}$/)
   if (pureMatch) {
-    const varName = pureMatch[1]
-    const filterChain = pureMatch[2]
+    const [, varName = '', filterChain] = pureMatch
     let value = mergedContext[varName]
 
     if (filterChain) {
@@ -185,7 +184,7 @@ function applyFilterChain(initialValue: any, filterChain: string): any {
     const trimmed = filterPart.trim()
     if (!trimmed) continue
 
-    const [filterName, ...argParts] = trimmed.split(':')
+    const [filterName = '', ...argParts] = trimmed.split(':')
     const cleanFilterName = filterName.trim()
     let filterArg = argParts.join(':').trim()
 

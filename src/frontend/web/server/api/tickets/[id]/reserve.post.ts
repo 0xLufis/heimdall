@@ -1,10 +1,7 @@
 import { defineEventHandler, readBody, createError } from 'h3'
-import {
-  reserveTicketInStore,
-  findTicketById,
-  fetchAndCacheBackendTicket
-} from '../../../utils/ticketsStore'
-import { backendAuthHeaders } from '../../../utils/backendProxy'
+import { isGuid, reserveTicketInStore } from '../../../utils/ticketsStore'
+import { backendBaseUrl } from '../../../utils/backendProxy'
+import { requireTicketForCaller, ticketCallerFor } from '../../../utils/ticketAccess'
 
 export default defineEventHandler(async (event) => {
   const id = event.context.params?.id
@@ -16,35 +13,22 @@ export default defineEventHandler(async (event) => {
   const sessionUser = (event.context as any)?.auth?.user
   const technician = body?.technician || sessionUser?.name || 'Assigned Technician'
 
-  // Backend calls run as the caller: session bearer and the session's organisation, never raw client headers.
-  const authHeaders = await backendAuthHeaders(event)
-  let ticket = findTicketById(id)
-  if (!ticket) {
-    ticket = await fetchAndCacheBackendTicket(id, authHeaders)
-  }
-  if (!ticket) {
-    // Unknown here and in the backend: 404, never a placeholder ticket.
-    throw createError({ statusCode: 404, statusMessage: `Ticket with ID '${id}' not found` })
-  }
+  // Read as the caller (backend tenant filter); 404 when unknown or not theirs, never a placeholder.
+  const caller = await ticketCallerFor(event)
+  const ticket = await requireTicketForCaller(caller, id)
 
-  const updated = reserveTicketInStore(id, technician)
+  const updated = reserveTicketInStore(caller.scope, ticket.id, technician)
   if (!updated) {
     throw createError({ statusCode: 404, statusMessage: 'Ticket not found' })
   }
 
-  const backendBase = process.env.BACKEND_API_URL || 'http://localhost:5099'
-  $fetch(`${backendBase}/api/v1/tickets/${id}/reserve`, {
+  // Mirror backend tickets to the backend as the caller after the response; a failure leaves the BFF copy only.
+  if (isGuid(ticket.id)) $fetch(`${backendBaseUrl()}/api/v1/tickets/${encodeURIComponent(ticket.id)}/reserve`, {
     method: 'POST',
-    headers: authHeaders,
+    headers: caller.headers,
     body: { technician }
-  }).catch(() => {
-    if (backendBase.includes('5099')) {
-      $fetch(`http://localhost:5001/api/v1/tickets/${id}/reserve`, {
-        method: 'POST',
-        headers: authHeaders,
-        body: { technician }
-      }).catch(() => {})
-    }
+  }).catch((err: unknown) => {
+    console.warn(`[tickets] backend reserve of ${ticket.id} failed: ${(err as Error)?.message || err}`)
   })
 
   return {

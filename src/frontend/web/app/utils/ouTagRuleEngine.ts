@@ -239,8 +239,8 @@ export function evaluateHostAgainstRule(
 
       // Check key-value pairs (e.g. tag: "role:controller")
       if (!tagFound && tag.includes(':')) {
-        const [k, v] = tag.split(':').map(s => s.trim())
-        if (host.tagKeyValues[k] && host.tagKeyValues[k].includes(v)) {
+        const [k = '', v = ''] = tag.split(':').map(s => s.trim())
+        if (host.tagKeyValues[k]?.includes(v)) {
           tagFound = true
         }
       }

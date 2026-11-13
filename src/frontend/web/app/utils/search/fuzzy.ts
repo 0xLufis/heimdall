@@ -3,39 +3,44 @@
  * for Heimdall entity matching and key-value autocomplete.
  */
 
+/**
+ * Calculates the case-insensitive Damerau-Levenshtein (optimal string alignment)
+ * edit distance between two strings.
+ *
+ * The DP matrix is stored as a flat array indexed via {@link cell}, which keeps the
+ * implementation free of unchecked index access.
+ */
 export function calculateLevenshteinDistance(a: string, b: string): number {
   const al = a.length
   const bl = b.length
   if (al === 0) return bl
   if (bl === 0) return al
 
-  const matrix: number[][] = []
-  for (let i = 0; i <= al; i++) {
-    matrix[i] = [i]
-  }
-  for (let j = 0; j <= bl; j++) {
-    matrix[0][j] = j
-  }
+  const width = bl + 1
+  const matrix = new Array<number>((al + 1) * width).fill(0)
+  const idx = (i: number, j: number): number => i * width + j
+  const cell = (i: number, j: number): number => matrix[idx(i, j)] ?? Number.POSITIVE_INFINITY
+  const charA = (i: number): string => a.charAt(i).toLowerCase()
+  const charB = (j: number): string => b.charAt(j).toLowerCase()
+
+  for (let i = 0; i <= al; i++) matrix[idx(i, 0)] = i
+  for (let j = 0; j <= bl; j++) matrix[idx(0, j)] = j
 
   for (let i = 1; i <= al; i++) {
     for (let j = 1; j <= bl; j++) {
-      const cost = a[i - 1].toLowerCase() === b[j - 1].toLowerCase() ? 0 : 1
-      matrix[i][j] = Math.min(
-        matrix[i - 1][j] + 1, // deletion
-        matrix[i][j - 1] + 1, // insertion
-        matrix[i - 1][j - 1] + cost // substitution
+      const cost = charA(i - 1) === charB(j - 1) ? 0 : 1
+      let best = Math.min(
+        cell(i - 1, j) + 1, // deletion
+        cell(i, j - 1) + 1, // insertion
+        cell(i - 1, j - 1) + cost // substitution
       )
-      if (
-        i > 1 &&
-        j > 1 &&
-        a[i - 1].toLowerCase() === b[j - 2].toLowerCase() &&
-        a[i - 2].toLowerCase() === b[j - 1].toLowerCase()
-      ) {
-        matrix[i][j] = Math.min(matrix[i][j], matrix[i - 2][j - 2] + cost) // transposition
+      if (i > 1 && j > 1 && charA(i - 1) === charB(j - 2) && charA(i - 2) === charB(j - 1)) {
+        best = Math.min(best, cell(i - 2, j - 2) + cost) // transposition
       }
+      matrix[idx(i, j)] = best
     }
   }
-  return matrix[al][bl]
+  return cell(al, bl)
 }
 
 /**

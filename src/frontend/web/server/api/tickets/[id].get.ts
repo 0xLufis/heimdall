@@ -1,6 +1,5 @@
 import { defineEventHandler, createError } from 'h3'
-import { findTicketById, fetchAndCacheBackendTicket } from '../../utils/ticketsStore'
-import { backendAuthHeaders } from '../../utils/backendProxy'
+import { requireTicketForCaller, ticketCallerFor } from '../../utils/ticketAccess'
 
 export default defineEventHandler(async (event) => {
   const id = event.context.params?.id
@@ -8,17 +7,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'Ticket ID is required' })
   }
 
-  // Backend calls run as the caller: session bearer and the session's organisation, never raw client headers.
-  const authHeaders = await backendAuthHeaders(event)
-  let ticket = findTicketById(id)
-  if (!ticket) {
-    ticket = await fetchAndCacheBackendTicket(id, authHeaders)
-  }
-  if (!ticket) {
-    throw createError({ statusCode: 404, statusMessage: `Ticket with ID '${id}' not found` })
-  }
-
-  return {
-    ticket
-  }
+  // Read as the caller: the backend's tenant filter decides, never another caller's cached copy.
+  const ticket = await requireTicketForCaller(await ticketCallerFor(event), id)
+  return { ticket }
 })

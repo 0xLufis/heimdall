@@ -72,8 +72,9 @@ async function loadStations() {
 
 onMounted(async () => {
   await Promise.all([fetchScripts(), loadStations()])
-  if (scripts.value.length > 0) {
-    selectScript(scripts.value[0])
+  const firstScript = scripts.value[0]
+  if (firstScript) {
+    selectScript(firstScript)
   }
 })
 
@@ -184,8 +185,9 @@ async function handleDelete() {
   if (!selectedScriptId.value) return
   if (confirm(`Delete script "${editorName.value}"?`)) {
     await deleteScript(selectedScriptId.value)
-    if (scripts.value.length > 0) {
-      selectScript(scripts.value[0])
+    const firstScript = scripts.value[0]
+    if (firstScript) {
+      selectScript(firstScript)
     } else {
       handleNewScript()
     }

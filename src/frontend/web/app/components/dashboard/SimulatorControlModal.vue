@@ -67,9 +67,8 @@ const selectedStation = ref<string>('')
 const selectedLine = ref<string>('')
 const driftProfile = ref<string>('laser_drift')
 const driftMinutes = ref<number>(10)
-const ticketSettings = ref<{ autoAssignTickets: boolean; devTicketGenEnabled: boolean }>({
-  autoAssignTickets: false,
-  devTicketGenEnabled: true
+const ticketSettings = ref<{ autoAssignTickets: boolean }>({
+  autoAssignTickets: false
 })
 const ticketCount = ref<number>(0)
 let timer: any = null
@@ -205,22 +204,6 @@ async function toggleAutoAssign() {
   } catch (err: any) {
     actionFailed.value = true
     actionMessage.value = errorText(err, 'Could not change ticket assignment setting')
-  }
-}
-
-async function toggleDevGen() {
-  const newVal = !ticketSettings.value.devTicketGenEnabled
-  try {
-    await $fetch('/api/tickets/settings', {
-      method: 'POST',
-      body: { devTicketGenEnabled: newVal }
-    })
-    ticketSettings.value.devTicketGenEnabled = newVal
-    actionFailed.value = false
-    actionMessage.value = `Dev 40s Ticket Generator ${newVal ? 'Enabled' : 'Paused'}`
-  } catch (err: any) {
-    actionFailed.value = true
-    actionMessage.value = errorText(err, 'Could not change ticket generator setting')
   }
 }
 
@@ -686,25 +669,6 @@ function close() {
               class="p-1 rounded-lg text-muted-foreground hover:text-foreground transition-colors"
             >
               <ToggleRight v-if="ticketSettings.autoAssignTickets" class="h-6 w-6 text-indigo-600 dark:text-indigo-400" />
-              <ToggleLeft v-else class="h-6 w-6 text-muted-foreground" />
-            </button>
-          </div>
-
-          <!-- Setting 2: Dev 40s Ticket Generator -->
-          <div class="flex items-center justify-between py-2 border-b border-border">
-            <div>
-              <div class="text-xs font-bold text-foreground">Autonomous Incident Generator (~40s)</div>
-              <div class="text-[10px] text-muted-foreground">
-                Pushes realistic floor incidents automatically (stops at 50 max)
-              </div>
-            </div>
-
-            <button
-              type="button"
-              @click="toggleDevGen"
-              class="p-1 rounded-lg text-muted-foreground hover:text-foreground transition-colors"
-            >
-              <ToggleRight v-if="ticketSettings.devTicketGenEnabled" class="h-6 w-6 text-indigo-600 dark:text-indigo-400" />
               <ToggleLeft v-else class="h-6 w-6 text-muted-foreground" />
             </button>
           </div>

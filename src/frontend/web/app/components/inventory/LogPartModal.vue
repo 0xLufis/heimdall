@@ -365,7 +365,7 @@ const handleSubmit = () => {
               </Label>
               <Input
                 v-model="specValues[field.key]"
-                :type="field.type === 'number' ? 'number' : 'text'"
+                :type="field.type === 'number' ? 'number' : field.type === 'date' ? 'date' : 'text'"
                 :placeholder="`Enter ${field.label}...`"
                 :required="field.required"
                 class="h-8 text-xs"

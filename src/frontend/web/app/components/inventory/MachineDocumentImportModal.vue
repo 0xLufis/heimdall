@@ -47,11 +47,12 @@ const targetMachineName = ref('Line 1 - OP10 CNC Milling Cell')
 watch(() => props.open, async (isOpen) => {
   if (isOpen) {
     await fetchIndexedFields()
-    if (availableMachines.value.length > 0) {
+    const firstMachine = availableMachines.value[0]
+    if (firstMachine) {
       const current = availableMachines.value.find(m => m.id === targetMachineId.value)
       if (!current) {
-        targetMachineId.value = availableMachines.value[0].id
-        targetMachineName.value = availableMachines.value[0].name
+        targetMachineId.value = firstMachine.id
+        targetMachineName.value = firstMachine.name
       }
     }
   }

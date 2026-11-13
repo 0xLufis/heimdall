@@ -82,7 +82,8 @@ sequenceDiagram
     Note over Tech,Operators: Flow 2: Maintenance Ticket Lifecycle & State Transition Flow
 
     Tech->>+NitroBFF: PATCH /api/tickets/{id} { status: "InProgress" }
-    NitroBFF->>NitroBFF: ticketsStore: apply the change and record edit history
+    NitroBFF->>Controller: GET /api/v1/tickets/{id} as the caller (tenant filter decides; 404 for another organisation's ticket)
+    NitroBFF->>NitroBFF: ticketsStore (caller's organisation partition): apply the change and record edit history
     NitroBFF-->>-Tech: 200 OK { success, ticket }
     NitroBFF-)+Controller: Background sync: PATCH /api/v1/tickets/{id}/status ("InProgress")
 
