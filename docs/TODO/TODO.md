@@ -8,7 +8,7 @@ Consolidated after the plant-simulation / hardening work on branch `feature/simu
 |---|---|---|
 | User directory is global | Every signed-in user lists and searches all users (`/api/users`, `GET /api/v1/auth/users`, search) | Fine inside one company; e-mail and role become visible to operators too (TISAX data minimisation: acceptable, note it in the ISMS). |
 | Organisations are managed by Heimdall admins, middle managers and up, and anyone granted the right | `OrganizationManagement` policy: `system_admin`, `heimdall_admin`, `admin` manage all; `plant_director`, `engineering_admin`, `plant_engineering_manager`, `senior_engineering_manager`, `group_leader`, `manager` and holders of `organizations.manage` manage the organisations they belong to | Consistent in backend, BFF and Better-Auth. Open: should `plant_director` manage every organisation like a Heimdall admin? It currently cannot write any machine group (not in `EndpointConfigManagement`). |
-| KPI Builder removed, Lua is the KPI tool | Builder deleted; "New KPI" wizard with five templates, API reference, station test runs | OK. A test run still executes write calls for real (warning shown); a true dry-run needs backend support. |
+| KPI Builder removed, Lua is the KPI tool | Builder deleted; "New KPI" wizard with five templates, API reference, station test runs | OK. Test runs are dry runs (writes recorded, not applied). |
 | Stale threshold below 60 s | Per station: stale after 3 missed samples (`clamp(3 x interval, 3 s, 5 min)`), freshness by arrival including unchanged blocks; OFFLINE on the agent's MQTT last will | 4 s sampling gives ~12 s with no extra traffic. A 5 s threshold needs sampling every <= 1.7 s (~2.4x MQTT and SignalR traffic). Freshness uses the MQTT receive time (since 2026-11-12), so an ingestion backlog no longer makes old data look fresh. |
 | Global search lists stations first | Stations, controllers, tickets, people, inventory; page-scoped searches keep their own entity first | OK. |
 | Logs bounded by size and age, spooled to disk, verbosity configurable | File logger with rotation and a bounded spool; dev logs off the RAM-backed `/tmp` | See the logging section of `docs/guide/DEV_GUIDE.md`. |
@@ -54,7 +54,7 @@ Consolidated after the plant-simulation / hardening work on branch `feature/simu
 - [x] Frontend unit tests write to the dev database (`useDb` default) - e.g. `usr-test-entra-001`.
 - [x] Smaller: `technicianRulesStore.ts` client `callerRole`, `SignIn.vue` logging, backend `CreateRule` role escalation, `DelegationController` client organisation, `activeDirectoryStore.ts` approvers as `it_admin`.
 - [x] Security-group mappings and automation keys live in the backend; the BFF proxies them.
-- [ ] PKI: no admin UI for the trust store or the subordinate CA; no CRL / OCSP published by Heimdall; plugins are stored in backend memory.
+- [ ] PKI: CRL / OCSP published and plugins persisted (done); admin UI for the trust store and the subordinate CA in progress.
 - [x] Command signing (`PluginService.cs`) refuses a temporary key outside Development / Test (`SigningKeyUnavailableException`, 503).
 - [x] `UPDATE_CONFIG` signatures are supplied by the caller, not made by the server.
 - [x] Ticket auto-close / retract comments and change history are written only by the BFF route; calls straight to the backend endpoint skip them.

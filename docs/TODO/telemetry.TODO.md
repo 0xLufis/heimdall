@@ -44,11 +44,11 @@
 - [x] PLC operating-hours counters give `totalMachineHours` and runtime-based MTBF.
 - [x] SLA due dates stored on tickets; compliance and warnings computed server-side.
 - [x] `ProcessTelemetryBatchAsync` decodes batches (`TelemetryBatchDecoder`: gzip / deflate / zlib / brotli, protobuf or JSON points) and counts them.
-- [ ] Store or route decoded generic data points (no consumer yet; station telemetry arrives as PLC blocks).
-- [ ] Per-CAD-node telemetry binding (current live values are station-level).
+- [x] Decoded numeric data points reach alert rules, minute history and Lua (`dp.<symbol>`).
+- [x] Per-component telemetry bindings with CAD handles (backend; UI binding editor pending).
 - [x] Remote-desktop gateway (`HEIMDALL_REMOTE_DESKTOP_GATEWAY`, authenticated BFF relay): the per-controller VNC link is opened directly from the browser; add an authenticated
   websocket relay in the BFF so controllers on OT VLANs are reachable without exposing noVNC ports.
-- [ ] UI to edit a station's `model3dUrl` and model upload/storage (today the link is set in station metadata / seeds).
+- [ ] Station model upload / `model3dUrl`: backend storage and endpoints done, URL editor done; upload UI pending.
 
 ## Future Enhancements
 - [ ] Direct OPC UA PubSub binary gateway for hardware PLCs without MQTT broker.
