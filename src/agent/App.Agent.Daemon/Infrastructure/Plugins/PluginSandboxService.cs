@@ -118,6 +118,18 @@ public class PluginSandboxService : IPluginSandboxService
         }
 
         string entrypointPath = Path.GetFullPath(Path.Combine(sandboxDir, manifest.Entrypoint));
+        // An absolute or ../ entrypoint would start any program on the host instead of the staged files.
+        if (!PathSanitizer.IsWithinRoot(entrypointPath, sandboxDir))
+        {
+            return new PluginExecutionResult(
+                Success: false,
+                PluginId: safePluginId,
+                ExitCode: -1,
+                StandardOutput: string.Empty,
+                StandardError: $"Sandbox violation: Entrypoint '{manifest.Entrypoint}' escapes sandbox root.",
+                IsSandboxed: true,
+                ErrorCode: ErrorCode.SandboxViolation);
+        }
         if (!File.Exists(entrypointPath))
         {
             return new PluginExecutionResult(
@@ -184,6 +196,13 @@ public class PluginSandboxService : IPluginSandboxService
         {
             using var process = new Process { StartInfo = startInfo };
             process.Start();
+            // A timed-out plugin is stopped, not left running with the agent's privileges.
+            using var killOnTimeout = cts.Token.Register(() =>
+            {
+                try { if (!process.HasExited) process.Kill(entireProcessTree: true); }
+                catch (InvalidOperationException) { /* already exited */ }
+                catch (System.ComponentModel.Win32Exception ex) { _logger.LogWarning(ex, "Could not stop timed-out plugin '{PluginId}'", safePluginId); }
+            });
 
             var stdoutTask = process.StandardOutput.ReadToEndAsync(cts.Token);
             var stderrTask = process.StandardError.ReadToEndAsync(cts.Token);

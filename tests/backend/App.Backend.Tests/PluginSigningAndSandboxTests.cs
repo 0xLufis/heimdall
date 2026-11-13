@@ -283,4 +283,24 @@ public class PluginSigningAndSandboxTests : IDisposable
         Assert.Equal(ErrorCode.SandboxViolation, execResult.ErrorCode);
         Assert.Contains("escapes sandbox root", execResult.StandardError);
     }
+
+    [Theory]
+    [InlineData("/bin/sh")]
+    [InlineData("../../escape.sh")]
+    public async Task Sandbox_RejectsAnEntrypointOutsideTheSandbox(string entrypoint)
+    {
+        var config = new AgentConfig { Environment = "Development", SandboxesDirectory = _testTempDir };
+        var configService = new ConfigurationService(NullLogger<ConfigurationService>.Instance, config);
+        var sandboxService = new PluginSandboxService(configService, NullLogger<PluginSandboxService>.Instance);
+        var bundle = new PluginPackageBundle
+        {
+            Manifest = new PluginManifest { PluginId = "escape", Name = "Escape", Version = "1.0.0", Entrypoint = entrypoint, IsSigned = false },
+            Files = new Dictionary<string, string> { ["main.sh"] = "echo hi" }
+        };
+
+        var result = await sandboxService.ExecuteSandboxedAsync(bundle);
+
+        Assert.False(result.Success);
+        Assert.Equal(ErrorCode.SandboxViolation, result.ErrorCode);
+    }
 }
