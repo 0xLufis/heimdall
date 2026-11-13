@@ -13,24 +13,38 @@ namespace App.Agent.Daemon.Infrastructure.Spooling;
 /// truncated is moved to <c>corrupt/</c> and skipped: it neither blocks the records behind it nor
 /// stops the agent.
 /// </para>
+/// <para>
+/// Payloads are encrypted at rest according to <c>SpoolEncryptionMode</c> (<see cref="SpoolPayloadProtector"/>);
+/// plaintext records from earlier versions are still drained. A record that cannot be encrypted is
+/// rejected rather than written in clear.
+/// </para>
 /// </summary>
 public class LocalTelemetrySpooler : ITelemetrySpooler
 {
     private readonly ILogger<LocalTelemetrySpooler> _logger;
     private readonly IConfigurationService _configService;
     private readonly DurableRecordQueue _queue;
+    private readonly ISpoolPayloadProtector _protector;
     private readonly SemaphoreSlim _drainGate = new(1, 1);
 
+    /// <param name="logger">Diagnostic logger.</param>
+    /// <param name="configService">Supplies the quota and <c>SpoolEncryptionMode</c> (read per record).</param>
+    /// <param name="spoolDirectory">Spool location; <c>&lt;install dir&gt;/telemetry_spool</c> when null.</param>
+    /// <param name="recoveryJournal">Receives notices about records set aside.</param>
+    /// <param name="protector">At-rest encryption; without one the data key lives in the spool directory
+    /// (the agent passes one keyed in its state directory).</param>
     public LocalTelemetrySpooler(
         ILogger<LocalTelemetrySpooler> logger,
         IConfigurationService configService,
         string? spoolDirectory = null,
-        IRecoveryJournal? recoveryJournal = null)
+        IRecoveryJournal? recoveryJournal = null,
+        ISpoolPayloadProtector? protector = null)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _configService = configService ?? throw new ArgumentNullException(nameof(configService));
         string directory = spoolDirectory ?? Path.Combine(AppContext.BaseDirectory, "telemetry_spool");
         _queue = new DurableRecordQueue(directory, "spool_", "spool", logger, recoveryJournal);
+        _protector = protector ?? new SpoolPayloadProtector(Path.Combine(directory, SpoolPayloadProtector.KeyFileName), logger);
     }
 
     /// <summary>
@@ -40,7 +54,20 @@ public class LocalTelemetrySpooler : ITelemetrySpooler
     {
         long maxBytes = (long)Math.Max(1, _configService.Config.MaxSpoolDiskMb) * 1024 * 1024;
 
-        string? fileName = _queue.TryEnqueue(payloadJson, maxBytes, out var error);
+        string stored;
+        try
+        {
+            stored = _protector.Protect(payloadJson, _configService.Config.SpoolEncryptionMode);
+        }
+        catch (Exception ex)
+        {
+            // Fail closed: the configuration asks for encryption, so never fall back to clear text.
+            Interlocked.Increment(ref _rejectedRecords);
+            _logger.LogError(ex, "Could not encrypt telemetry for the spool ({Mode}); record dropped.", _configService.Config.SpoolEncryptionMode);
+            return Task.CompletedTask;
+        }
+
+        string? fileName = _queue.TryEnqueue(stored, maxBytes, out var error);
         if (fileName != null)
         {
             _logger.LogInformation("Spooled telemetry payload to {Path} ({Bytes} bytes)", fileName, payloadJson.Length);
@@ -124,10 +151,20 @@ public class LocalTelemetrySpooler : ITelemetrySpooler
                     continue;
                 }
 
+                if (!_protector.TryUnprotect(record.Payload!, out var payload, out var decryptError))
+                {
+                    // Key lost or record tampered with: it can never be sent, so it must not block the spool.
+                    _queue.SetAside(file, FileDefect.Invalid, decryptError);
+                    setAside++;
+                    firstBadFile ??= Path.GetFileName(file);
+                    if (setAside == 1) { firstDefect = FileDefect.Invalid; firstDetail = decryptError; }
+                    continue;
+                }
+
                 bool sent;
                 try
                 {
-                    sent = await sendFunction(record.Payload!);
+                    sent = await sendFunction(payload);
                 }
                 catch (Exception ex)
                 {

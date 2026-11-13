@@ -153,6 +153,9 @@ $$\text{IKM} = \text{MachineIdentifier} \mathbin{\Vert} \text{LocalMasterSeed}$$
    ```
 This envelope scheme ensures that even if a disk image or configuration file is copied to another machine, it cannot be decrypted without the source machine's hardware identity.
 
+### 3.2a Spool Encryption at Rest
+Offline telemetry spool records are encrypted with AES-256-GCM (`SpoolEncryptionMode` `AES_256_GCM` / `DPAPI`; `Plaintext` disables it). The data key lives in `<state dir>/spool.key`, DPAPI-protected (`LocalMachine`, application entropy) with an administrators-only ACL on Windows and mode 0600 on Linux; details in `docs/architecture/EDGE_AGENT_AND_PROTOCOLS.md` section 6.
+
 ### 3.3 Local HTTP API Key
 The agent's local HTTP API (port 5998, `docs/architecture/EDGE_AGENT_AND_PROTOCOLS.md` section 1.3) listens on loopback unless `AGENT_URLS` widens it. Configuration writes, report triggers, the simulated ADS toggle and the diagnostic dump require `X-Heimdall-Local-Key`: `HEIMDALL_LOCAL_API_KEY`, or a 256-bit key the agent generates into `<state dir>/local-api.key` (0600 on Linux; on Windows an explicit ACL for SYSTEM, Administrators and the service account with inheritance removed, applied before the content is written). Keys are compared in constant time and refused calls are logged with the caller's address. `GET /api/config` returns the configuration with secrets redacted.
 

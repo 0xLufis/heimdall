@@ -84,7 +84,10 @@ builder.Services.AddSingleton<App.Agent.Daemon.Interfaces.ITelemetrySpooler>(sp 
     sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<App.Agent.Daemon.Infrastructure.Spooling.LocalTelemetrySpooler>>(),
     sp.GetRequiredService<App.Agent.Daemon.Interfaces.IConfigurationService>(),
     agentPaths.SpoolDirectory,
-    recoveryJournal));
+    recoveryJournal,
+    new App.Agent.Daemon.Infrastructure.Spooling.SpoolPayloadProtector(
+        agentPaths.SpoolKeyFile,
+        sp.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>().CreateLogger("SpoolEncryption"))));
 builder.Services.AddSingleton<App.Agent.Daemon.Infrastructure.Spooling.LocalTelemetrySpooler>(sp => (App.Agent.Daemon.Infrastructure.Spooling.LocalTelemetrySpooler)sp.GetRequiredService<App.Agent.Daemon.Interfaces.ITelemetrySpooler>());
 
 builder.Services.AddSingleton<App.Agent.Daemon.Extensions.IExtensionRegistry, App.Agent.Daemon.Extensions.ExtensionRegistry>();

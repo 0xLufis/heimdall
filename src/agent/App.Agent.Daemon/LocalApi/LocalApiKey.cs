@@ -2,12 +2,10 @@ namespace App.Agent.Daemon.LocalApi;
 
 using System;
 using System.IO;
-using System.Runtime.Versioning;
-using System.Security.AccessControl;
 using System.Security.Cryptography;
-using System.Security.Principal;
 using System.Text;
 using App.Agent.Daemon.Infrastructure.Persistence;
+using App.Agent.Daemon.Infrastructure.Security;
 using Microsoft.Extensions.Logging;
 
 /// <summary>Where the key that protects the agent's local HTTP API came from.</summary>
@@ -88,7 +86,7 @@ public sealed class LocalApiKey : ILocalApiKey
 
     /// <summary>Resolves the key for the production layout. Never throws.</summary>
     public static LocalApiKey Resolve(AgentPaths paths, ILogger? logger = null)
-        => Resolve(System.Environment.GetEnvironmentVariable, Path.Combine(paths.StateDirectory, KeyFileName), logger);
+        => Resolve(System.Environment.GetEnvironmentVariable, paths.LocalApiKeyFile, logger);
 
     /// <summary>Resolves the key with the given environment lookup and key file (tests). Never throws.</summary>
     public static LocalApiKey Resolve(Func<string, string?> getEnvironmentVariable, string keyFilePath, ILogger? logger = null)
@@ -138,77 +136,7 @@ public sealed class LocalApiKey : ILocalApiKey
         => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
     private static void WriteRestricted(string path, string key)
-    {
-        byte[] content = Encoding.UTF8.GetBytes(key + "\n");
-        if (OperatingSystem.IsWindows())
-        {
-            WriteRestrictedWindows(path, content);
-            return;
-        }
-        AtomicFile.Write(path, content, keepPreviousAsBackup: false, ownerOnly: true);
-    }
+        => RestrictedFile.Write(path, Encoding.UTF8.GetBytes(key + "\n"));
 
-    /// <summary>
-    /// Creates the file with its restricted ACL from the start (a temp file in the same directory,
-    /// then a rename, which keeps the explicit ACL), so it is never readable by Users in between.
-    /// </summary>
-    [SupportedOSPlatform("windows")]
-    private static void WriteRestrictedWindows(string path, byte[] content)
-    {
-        string fullPath = Path.GetFullPath(path);
-        Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
-        string tempPath = fullPath + ".tmp-" + Guid.NewGuid().ToString("N");
-        try
-        {
-            using (var stream = new FileInfo(tempPath).Create(
-                FileMode.CreateNew, FileSystemRights.Write | FileSystemRights.ReadData, FileShare.None, 4096,
-                FileOptions.WriteThrough, CreateAdministratorsOnlySecurity()))
-            {
-                stream.Write(content);
-                stream.Flush(flushToDisk: true);
-            }
-            File.Move(tempPath, fullPath, overwrite: true);
-        }
-        catch
-        {
-            try { File.Delete(tempPath); } catch { /* best effort */ }
-            throw;
-        }
-    }
-
-    private static void RestrictExistingFile(string path)
-    {
-        try
-        {
-            if (OperatingSystem.IsWindows())
-            {
-                new FileInfo(path).SetAccessControl(CreateAdministratorsOnlySecurity());
-            }
-            else
-            {
-                File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-            }
-        }
-        catch
-        {
-            // Not the owner (e.g. a file provisioned by an administrator): leave the permissions as they are.
-        }
-    }
-
-    [SupportedOSPlatform("windows")]
-    private static FileSecurity CreateAdministratorsOnlySecurity()
-    {
-        var security = new FileSecurity();
-        security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
-        security.AddAccessRule(new FileSystemAccessRule(
-            new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null), FileSystemRights.FullControl, AccessControlType.Allow));
-        security.AddAccessRule(new FileSystemAccessRule(
-            new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null), FileSystemRights.FullControl, AccessControlType.Allow));
-        var serviceAccount = WindowsIdentity.GetCurrent().User;
-        if (serviceAccount != null)
-        {
-            security.AddAccessRule(new FileSystemAccessRule(serviceAccount, FileSystemRights.FullControl, AccessControlType.Allow));
-        }
-        return security;
-    }
+    private static void RestrictExistingFile(string path) => RestrictedFile.Restrict(path);
 }

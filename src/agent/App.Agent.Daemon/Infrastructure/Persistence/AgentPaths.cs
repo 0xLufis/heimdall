@@ -9,7 +9,7 @@ using System.Runtime.InteropServices;
 /// <list type="bullet">
 /// <item><b>Configuration</b> (<c>agent.json</c>, <c>master.seed</c>): <c>%ProgramData%\Heimdall</c> on Windows,
 /// <c>/etc/heimdall</c> on Linux, the install directory when neither can be created (unchanged from earlier versions).</item>
-/// <item><b>State</b> (identity, session marker, crash record, pending notices, event outbox):
+/// <item><b>State</b> (identity, session marker, crash record, pending notices, event outbox, spool and local API keys):
 /// <c>HEIMDALL_STATE_DIR</c> when set, otherwise <c>%ProgramData%\Heimdall\state</c> / <c>/var/lib/heimdall</c>,
 /// falling back to <c>&lt;config dir&gt;/state</c> and finally <c>&lt;install dir&gt;/state</c> - the first one that is writable.</item>
 /// <item><b>Spool</b>: <c>HEIMDALL_SPOOL_DIR</c> when set, otherwise <c>&lt;install dir&gt;/telemetry_spool</c> as before,
@@ -49,6 +49,10 @@ public sealed class AgentPaths
     public string RecoveryNoticesFile => Path.Combine(StateDirectory, "recovery-notices.json");
     public string EventOutboxDirectory => Path.Combine(StateDirectory, "outbox");
     public string CrashDumpDirectory => Path.Combine(SpoolDirectory, "crash_dumps");
+    /// <summary>Data key of the spool encryption (DPAPI-wrapped on Windows, 0600 on Linux).</summary>
+    public string SpoolKeyFile => Path.Combine(StateDirectory, "spool.key");
+    /// <summary>Generated key of the local HTTP API (when <c>HEIMDALL_LOCAL_API_KEY</c> is not set).</summary>
+    public string LocalApiKeyFile => Path.Combine(StateDirectory, "local-api.key");
 
     /// <summary>Resolves the production layout for this machine. Never throws.</summary>
     public static AgentPaths Resolve() => Resolve(Environment.GetEnvironmentVariable, AppContext.BaseDirectory);
