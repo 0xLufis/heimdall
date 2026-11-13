@@ -1,4 +1,4 @@
-import { ref, onMounted, onUnmounted, getCurrentInstance } from 'vue'
+import { ref, shallowRef, onMounted, onUnmounted, getCurrentInstance } from 'vue'
 import { getMaintenanceService } from '~/services/maintenance'
 import { asFetchError } from '~/utils/fetchError'
 
@@ -6,7 +6,8 @@ let maintenanceEventUnsub: (() => void) | null = null
 let pollTimer: ReturnType<typeof setInterval> | null = null
 const subscribers = new Set<() => void>()
 const isLiveConnected = ref<boolean>(false)
-const lastEvent = ref<any>(null)
+// Shallow: every hub message (~60 a second) lands here, and nothing reads into it deeply.
+const lastEvent = shallowRef<any>(null)
 const lastSyncedAt = ref<Date>(new Date())
 let activeInstances = 0
 
@@ -102,6 +103,10 @@ export const useInventoryLive = () => {
 
   if (getCurrentInstance()) {
     onMounted(() => {
+      // Every consumer loads its data on mount, so that counts as a refresh: an update arriving
+      // right after (the hub sends them several times a second) becomes the trailing refresh
+      // instead of an immediate second fetch of the same list.
+      lastRefreshAt = Date.now()
       activeInstances++
       connectSignalR()
       startPolling()

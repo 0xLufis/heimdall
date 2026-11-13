@@ -2,7 +2,8 @@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '~/components/ui/table'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select'
 import { Button } from '~/components/ui/button'
-import { Eye, Ban, CheckCircle2, Users } from 'lucide-vue-next'
+import { nextTick, ref } from 'vue'
+import { Eye, Ban, CheckCircle2, Users, ChevronDown } from 'lucide-vue-next'
 import DashboardUserAvatar from './UserAvatar.vue'
 import DashboardRoleBadge from './RoleBadge.vue'
 import RbacTooltip from '~/components/common/RbacTooltip.vue'
@@ -23,6 +24,23 @@ function canChangeRoleOf(user: any): boolean {
 }
 
 defineEmits(['update-role', 'ban-user', 'unban-user'])
+
+/**
+ * The role picker of one row at a time. A reka Select per row renders its options into a hidden
+ * fragment while closed; 112 of them were a 4-5 s long task before the table showed. Each row shows
+ * a button styled as the Select's trigger, and clicking it mounts that row's Select already open.
+ */
+const roleMenuUserId = ref<string | null>(null)
+const ROLE_TRIGGER = 'flex h-7 w-full max-w-[130px] items-center justify-between rounded-md border border-border bg-background px-3 py-2 text-xs font-medium text-foreground hover:bg-muted transition-colors shadow-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1'
+
+function onRoleMenuOpenChange(userId: string, open: boolean) {
+  if (open || roleMenuUserId.value !== userId) return
+  roleMenuUserId.value = null
+  // The Select (and the trigger it returned focus to) is gone: focus the row's button instead.
+  void nextTick(() => {
+    document.querySelector<HTMLElement>(`[data-role-trigger="${CSS.escape(userId)}"]`)?.focus()
+  })
+}
 
 function formatDate(date: string | Date) {
   return new Date(date).toLocaleDateString(undefined, {
@@ -63,9 +81,12 @@ function formatDate(date: string | Date) {
               <div class="flex items-center gap-2">
                 <DashboardRoleBadge :role="user.role" />
                 <RbacTooltip :disabled="!canManageUsers" :tooltip="RBAC_TOOLTIPS.USER_MANAGEMENT">
-                  <Select 
+                  <Select
+                    v-if="roleMenuUserId === user.id"
+                    :open="true"
                     :disabled="!canChangeRoleOf(user)"
-                    :model-value="user.role || 'user'" 
+                    :model-value="user.role || 'user'"
+                    @update:open="(open: boolean) => onRoleMenuOpenChange(user.id, open)"
                     @update:model-value="(val) => canChangeRoleOf(user) && $emit('update-role', user.id, val)"
                   >
                     <SelectTrigger :disabled="!canChangeRoleOf(user)" class="h-7 w-full max-w-[130px] text-xs bg-background border-border font-medium text-foreground hover:bg-muted rounded-md transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed">
@@ -77,6 +98,21 @@ function formatDate(date: string | Date) {
                       </SelectItem>
                     </SelectContent>
                   </Select>
+                  <button
+                    v-else
+                    type="button"
+                    role="combobox"
+                    aria-expanded="false"
+                    aria-haspopup="listbox"
+                    :aria-label="`Role of ${user.name || user.email}`"
+                    :data-role-trigger="user.id"
+                    :disabled="!canChangeRoleOf(user)"
+                    :class="ROLE_TRIGGER"
+                    @click="roleMenuUserId = user.id"
+                  >
+                    <span>{{ user.role || 'user' }}</span>
+                    <ChevronDown class="h-4 w-4 opacity-50" />
+                  </button>
                 </RbacTooltip>
               </div>
             </TableCell>

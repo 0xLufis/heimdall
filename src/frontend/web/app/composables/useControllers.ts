@@ -4,6 +4,7 @@ import { getMaintenanceService } from '~/services/maintenance'
 import { applyAgentLifecycleEvent, lifecycleFromSystemMetadata, lifecycleTimelineFromSystemMetadata } from '~/utils/agentLifecycle'
 import { applyTelemetryBroadcast } from '~/utils/controllerTelemetry'
 import { asFetchError } from '~/utils/fetchError'
+import { reconcileById } from '~/utils/reconcileById'
 
 let pollTimer: ReturnType<typeof setInterval> | null = null
 // Components currently relying on the shared poll timer; it stops with the last one.
@@ -37,7 +38,9 @@ export const useControllers = (options: UseControllersOptions = {}) => {
     error.value = null
     try {
       const data = await $fetch<any[]>('/api/proxy/ClientPc')
-      controllers.value = (data || []).map((c: any) => ({
+      // Merged into the list on screen (reconcileById): the 5 s poll used to replace every
+      // controller object and re-render every card of the fleet, whether anything changed or not.
+      const fetched: IndustrialController[] = (data || []).map((c: any) => ({
         id: c.id || c.Id,
         name: c.name || c.hostname || 'Controller',
         displayName: c.displayName || c.hostname,
@@ -71,6 +74,7 @@ export const useControllers = (options: UseControllersOptions = {}) => {
           isOnline: isOnline(c.lastOnline || c.lastSeen)
         }
       }))
+      controllers.value = reconcileById(controllers.value, fetched)
       lastSyncedAt.value = new Date()
 
       // If a controller is selected, update its reference in place

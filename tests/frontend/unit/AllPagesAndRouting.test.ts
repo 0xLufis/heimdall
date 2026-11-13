@@ -119,6 +119,26 @@ describe('All Pages, Components, and Table Selectors Test Suite', () => {
     expect(wrapper.text()).toContain('Access Level')
   })
 
+  it('mounts the role Select of one row only, when its trigger is clicked', async () => {
+    nuxtStates.set('auth_user_session', ref({ authenticated: true, user: { id: 'admin', name: 'Admin', email: 'admin@heimdall.dev', role: 'system_admin' } }))
+    const mockUsers = Array.from({ length: 40 }, (_, i) => ({ id: `u-${i}`, name: `User ${i}`, email: `u${i}@heimdall.dev`, role: 'engineer', banned: false }))
+    const wrapper = mount(UserTable, {
+      props: { users: mockUsers, roles: ['admin', 'engineer', 'technician'], loading: false },
+      attachTo: document.body
+    })
+    const triggers = wrapper.findAll('[data-role-trigger]')
+    expect(triggers).toHaveLength(40)
+    expect(triggers[0]!.text()).toBe('engineer')
+    // No reka Select (its trigger carries no data-role-trigger) until a row asks for one.
+    expect(wrapper.findAll('button[role="combobox"]:not([data-role-trigger])')).toHaveLength(0)
+
+    await triggers[5]!.trigger('click')
+    expect(wrapper.find('[data-role-trigger="u-5"]').exists()).toBe(false)
+    expect(wrapper.findAll('[data-role-trigger]')).toHaveLength(39)
+    expect(wrapper.findAll('button[role="combobox"]:not([data-role-trigger])')).toHaveLength(1)
+    wrapper.unmount()
+  })
+
   it('renders OrgCard with organization details and management actions', async () => {
     const mockOrg = {
       id: 'org-1',

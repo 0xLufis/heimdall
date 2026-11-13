@@ -1,10 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import { nextTick, ref } from 'vue'
+import { nextTick, reactive, ref } from 'vue'
 import MachineCardGrid from '../../../src/frontend/web/app/components/machines/MachineCardGrid.vue'
 import MachineLineHierarchy from '../../../src/frontend/web/app/components/machines/MachineLineHierarchy.vue'
 import StationPhysicalView from '../../../src/frontend/web/app/components/inventory/StationPhysicalView.vue'
 import ControllerTelemetryCard from '../../../src/frontend/web/app/components/controllers/ControllerTelemetryCard.vue'
+import ControllerGrid from '../../../src/frontend/web/app/components/controllers/ControllerGrid.vue'
+import ControllerCard from '../../../src/frontend/web/app/components/controllers/ControllerCard.vue'
+import MachineCard from '../../../src/frontend/web/app/components/machines/MachineCard.vue'
 import { handleStationTelemetryEvent } from '../../../src/frontend/web/app/composables/useStationTelemetry'
 
 const stubs = {
@@ -238,5 +241,85 @@ describe('Controller detail card', () => {
     const wrapper = mount(ControllerTelemetryCard, { props: { controller: { ...base, pinnedObjectHandle: 'IPC-L02', telemetry: { isOnline: true } } as any }, global: { stubs } })
     await wrapper.findAll('button').find(b => b.text().includes('Unpin'))!.trigger('click')
     expect((wrapper.emitted('unpin-dxf')![0][0] as any).id).toBe('ipc-a')
+  })
+})
+
+// A live update re-renders the card of the station / controller it concerns, not the whole grid
+// (a component re-render replaces its subTree vnode, so unchanged subTrees mean no re-render).
+/** The subTree of an instance and of every component rendered under it (slot content included). */
+const renderTrees = (instance: any): unknown[] => {
+  const out: unknown[] = []
+  const walk = (vnode: any) => {
+    if (!vnode || typeof vnode !== 'object') return
+    if (vnode.component) {
+      out.push(vnode.component.subTree)
+      walk(vnode.component.subTree)
+    }
+    if (Array.isArray(vnode.children)) vnode.children.forEach(walk)
+  }
+  out.push(instance.subTree)
+  walk(instance.subTree)
+  return out
+}
+const sameTrees = (a: unknown[], b: unknown[]) => a.length === b.length && a.every((t, i) => t === b[i])
+
+describe('Per-card live updates', () => {
+  beforeEach(() => {
+    vi.stubGlobal('$fetch', vi.fn(async () => []))
+    vi.stubGlobal('useState', (_key: string, init?: () => any) => ref(init ? init() : undefined))
+    vi.stubGlobal('useRuntimeConfig', () => ({ public: {} }))
+  })
+
+  it('a station KPI commit re-renders only that station\'s machine card', async () => {
+    handleStationTelemetryEvent({
+      type: 'StationTelemetryReceived',
+      stationName: 'st-cnc',
+      summary: { stationId: 'st-cnc', handle: 'NV-L3-OP020', operationalStatus: 'RUNNING', oee: 80, lastTelemetryAt: new Date().toISOString() },
+      timestamp: ''
+    } as any)
+    const wrapper = mount(MachineCardGrid, { props: { machines }, global: { stubs } })
+    await flushPromises()
+    const [laser, cnc] = wrapper.findAllComponents(MachineCard)
+    const gridTree = wrapper.vm.$.subTree
+    const laserTrees = renderTrees(laser!.vm.$)
+    const cncTrees = renderTrees(cnc!.vm.$)
+
+    handleStationTelemetryEvent({
+      type: 'StationTelemetryReceived',
+      stationName: 'st-cnc',
+      summary: { stationId: 'st-cnc', handle: 'NV-L3-OP020', operationalStatus: 'FAULTED', oee: 42, lastTelemetryAt: new Date().toISOString() },
+      timestamp: ''
+    } as any)
+    await flushPromises()
+    await nextTick()
+
+    expect(cnc!.text()).toContain('Faulted')
+    expect(sameTrees(renderTrees(cnc!.vm.$), cncTrees)).toBe(false)
+    expect(sameTrees(renderTrees(laser!.vm.$), laserTrees)).toBe(true)
+    expect(wrapper.vm.$.subTree).toBe(gridTree)
+    wrapper.unmount()
+  })
+
+  it('a controller telemetry change re-renders only that controller\'s card', async () => {
+    const controllers = reactive([
+      { id: 'pc-1', hostname: 'ipc-1', macAddress: 'aa', telemetry: { isOnline: true, cpuUsagePercent: 10 }, controlledMachines: [] },
+      { id: 'pc-2', hostname: 'ipc-2', macAddress: 'bb', telemetry: { isOnline: true, cpuUsagePercent: 20 }, controlledMachines: [] }
+    ]) as any[]
+    const wrapper = mount(ControllerGrid, { props: { controllers }, global: { stubs } })
+    await flushPromises()
+    await nextTick()
+    const [first, second] = wrapper.findAllComponents(ControllerCard)
+    const gridTree = wrapper.vm.$.subTree
+    const firstTrees = renderTrees(first!.vm.$)
+    const secondTrees = renderTrees(second!.vm.$)
+
+    controllers[1].telemetry = { ...controllers[1].telemetry, cpuUsagePercent: 77 }
+    await nextTick()
+
+    expect(second!.text()).toContain('77%')
+    expect(sameTrees(renderTrees(second!.vm.$), secondTrees)).toBe(false)
+    expect(sameTrees(renderTrees(first!.vm.$), firstTrees)).toBe(true)
+    expect(wrapper.vm.$.subTree).toBe(gridTree)
+    wrapper.unmount()
   })
 })

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
+import { useIncrementalList } from '~/composables/useIncrementalList'
 import {
   Clock,
   Cpu,
@@ -323,6 +324,20 @@ const processedTickets = computed(() => {
 
   return list
 })
+
+// A page of rows at a time (the next one as the end of the table nears the viewport): all 229
+// tickets of the enterprise dataset were ~15,000 DOM nodes and a 0.7-0.9 s render before the list
+// showed. Filters and sorting still apply to the whole list; changing them starts at page one.
+const loadMoreSentinel = ref<HTMLElement | null>(null)
+const {
+  visible: shownTickets,
+  remaining: hiddenTicketCount,
+  showMore: showMoreTickets
+} = useIncrementalList(processedTickets, {
+  pageSize: 50,
+  sentinel: loadMoreSentinel,
+  resetKey: () => [activeStatusTab.value, activePriorityFilter.value, activeGroupFilter.value, searchQuery.value, pendingSubFilter.value, sortMode.value, activeSortColumn.value, activeSortDirection.value].join('|')
+})
 </script>
 
 <template>
@@ -571,7 +586,7 @@ const processedTickets = computed(() => {
 
           <template v-else>
             <TableRow 
-              v-for="tkt in processedTickets" 
+              v-for="tkt in shownTickets" 
               :key="tkt.id"
               v-ctx:ticket="tkt"
               class="border-b border-border hover:bg-muted/50 transition-colors group cursor-pointer"
@@ -816,6 +831,17 @@ const processedTickets = computed(() => {
           </template>
         </TableBody>
       </Table>
+      <div
+        v-if="hiddenTicketCount > 0"
+        ref="loadMoreSentinel"
+        class="flex items-center justify-center gap-3 border-t border-border py-3 text-xs text-muted-foreground"
+        data-testid="ticket-list-more"
+      >
+        <span>Showing {{ shownTickets.length }} of {{ processedTickets.length }} tickets</span>
+        <Button size="sm" variant="outline" class="h-7 px-3 text-xs cursor-pointer" @click="showMoreTickets">
+          Show {{ Math.min(50, hiddenTicketCount) }} more
+        </Button>
+      </div>
     </div>
   </div>
 </template>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import type { MaintenanceTicket, TicketStatus, PendingReason } from '~/types/maintenance'
 import { setDragImageAtClickPoint } from '~/utils/reorderList'
 import { Badge } from '~/components/ui/badge'
@@ -106,6 +106,22 @@ const getTicketsByColumn = (colId: TicketStatus) => {
     }
     return true
   })
+}
+
+// Each column's tickets, filtered once per change instead of three times per render, and shown a
+// page at a time: every card of every column (229 tickets on the enterprise dataset) made opening
+// the board a 0.7-0.8 s render. Dropping onto a column works whatever it shows.
+const columnTickets = computed(() => {
+  const byColumn = {} as Record<TicketStatus, MaintenanceTicket[]>
+  for (const col of columns) byColumn[col.id] = getTicketsByColumn(col.id)
+  return byColumn
+})
+const KANBAN_COLUMN_PAGE = 25
+const columnPages = ref<Partial<Record<TicketStatus, number>>>({})
+const shownInColumn = (colId: TicketStatus) =>
+  (columnTickets.value[colId] ?? []).slice(0, (columnPages.value[colId] ?? 1) * KANBAN_COLUMN_PAGE)
+const showMoreInColumn = (colId: TicketStatus) => {
+  columnPages.value = { ...columnPages.value, [colId]: (columnPages.value[colId] ?? 1) + 1 }
 }
 
 const getPendingCountByReason = (reason: PendingReason | 'All') => {
@@ -254,7 +270,7 @@ function handleResolveEscalation(event: Event, ticket: MaintenanceTicket) {
               class="px-2.5 py-0.5 rounded-full text-[10px] font-black font-mono border"
               :class="ANDON_STYLES[col.andonType].badgeClass"
             >
-              {{ getTicketsByColumn(col.id).length }}
+              {{ columnTickets[col.id]!.length }}
             </span>
           </div>
 
@@ -302,7 +318,7 @@ function handleResolveEscalation(event: Event, ticket: MaintenanceTicket) {
         <div class="space-y-3 flex-1 overflow-y-auto pr-1">
           <!-- Empty State -->
           <div
-            v-if="getTicketsByColumn(col.id).length === 0"
+            v-if="columnTickets[col.id]!.length === 0"
             class="h-32 flex flex-col items-center justify-center gap-1 text-[10px] font-bold uppercase tracking-widest text-muted-foreground border border-dashed border-border rounded-2xl bg-muted/20"
           >
             <span class="size-2 rounded-full opacity-40" :class="ANDON_STYLES[col.andonType].dotClass" />
@@ -311,7 +327,7 @@ function handleResolveEscalation(event: Event, ticket: MaintenanceTicket) {
 
           <!-- Card -->
           <div
-            v-for="ticket in getTicketsByColumn(col.id)"
+            v-for="ticket in shownInColumn(col.id)"
             :key="ticket.id"
             v-ctx:ticket="ticket"
             draggable="true"
@@ -487,6 +503,17 @@ function handleResolveEscalation(event: Event, ticket: MaintenanceTicket) {
               </div>
             </div>
           </div>
+          <!-- The next cards of a long column, on request -->
+          <button
+            v-if="columnTickets[col.id]!.length > shownInColumn(col.id).length"
+            type="button"
+            class="w-full py-2 rounded-2xl border border-dashed border-border text-[11px] font-semibold text-muted-foreground hover:text-foreground hover:bg-muted/40 transition-colors cursor-pointer"
+            :data-testid="`kanban-more-${col.id}`"
+            @click="showMoreInColumn(col.id)"
+          >
+            Show {{ Math.min(KANBAN_COLUMN_PAGE, columnTickets[col.id]!.length - shownInColumn(col.id).length) }} more
+            ({{ columnTickets[col.id]!.length - shownInColumn(col.id).length }} not shown)
+          </button>
         </div>
       </div>
     </div>
