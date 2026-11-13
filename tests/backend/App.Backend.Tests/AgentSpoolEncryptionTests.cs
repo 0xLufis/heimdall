@@ -121,8 +121,10 @@ public class AgentSpoolEncryptionTests : IDisposable
     {
         var protector = new SpoolPayloadProtector(Path.Combine(_root, "k", SpoolPayloadProtector.KeyFileName));
         string stored = protector.Protect("{\"n\":1}", "AES_256_GCM");
+        // Flip one bit in the middle of the encrypted blob. (The second-to-last base64 character, used
+        // before, can carry only padding bits, which decoding ignores: the test was flaky.)
         char[] chars = stored.ToCharArray();
-        int i = chars.Length - 2;
+        int i = (stored.Length + SpoolPayloadProtector.EncryptedPrefix.Length) / 2;
         chars[i] = chars[i] == 'A' ? 'B' : 'A';
 
         Assert.False(protector.TryUnprotect(new string(chars), out _, out var error));
