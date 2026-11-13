@@ -343,9 +343,15 @@ public class ConfigurationService : IConfigurationService
                 break;
         }
 
-        if (result.Issues.Count > 0)
+        foreach (var unknown in result.Issues.Where(i => i.IsUnknownSetting))
         {
-            foreach (var issue in result.Issues)
+            _logger.LogWarning("Unknown configuration setting in {Path}: {Issue}", _store.Path, unknown.ToString());
+        }
+
+        var rejected = result.Issues.Where(i => !i.IsUnknownSetting).ToList();
+        if (rejected.Count > 0)
+        {
+            foreach (var issue in rejected)
             {
                 _logger.LogWarning("Configuration value rejected: {Issue}", issue.ToString());
             }
@@ -357,7 +363,7 @@ public class ConfigurationService : IConfigurationService
                 Defect = "invalid",
                 RecoveredFrom = "defaults",
                 Severity = "Warning",
-                Detail = "values outside sane limits: " + string.Join("; ", result.Issues.Select(i => i.ToString()))
+                Detail = "values outside sane limits: " + string.Join("; ", rejected.Select(i => i.ToString()))
             });
         }
     }

@@ -126,4 +126,41 @@ public class AgentWindowsServiceTests
         Assert.Contains(@"dist\agent-msi\publish\heimdall-agent.exe", Read("deployment", "agent", "wix", "HeimdallAgent.wxs"));
         Assert.Contains(@"Join-Path $RepoRoot ""dist\agent-msi""", msi);
     }
+
+    [Fact]
+    public void PackagedDefaultConfig_MapsOntoAgentConfig_WithoutUnknownKeys()
+    {
+        // It used nested "Agent" / "Scanning" / "Logging" sections, which AgentConfig (flat) kept as unknown
+        // properties: the installed agent.json configured nothing.
+        string path = Path.Combine(RepoRoot(), "packaging", "agent", "default-config.json");
+        var store = new App.Agent.Daemon.Configuration.AgentConfigStore(Path.Combine(Path.GetTempPath(), "heimdall_defcfg_" + Guid.NewGuid().ToString("N"), "agent.json"));
+        Directory.CreateDirectory(Path.GetDirectoryName(store.Path)!);
+        try
+        {
+            File.Copy(path, store.Path);
+            var load = store.Load();
+            Assert.Equal(App.Agent.Daemon.Configuration.ConfigOrigin.Primary, load.Origin);
+            Assert.True(load.Config.AdditionalProperties == null || load.Config.AdditionalProperties.Count == 0,
+                "unknown keys: " + string.Join(", ", load.Config.AdditionalProperties?.Keys ?? Enumerable.Empty<string>()));
+            Assert.Empty(load.Issues);
+            Assert.Empty(App.Agent.Daemon.Configuration.AgentConfigValidator.Validate(load.Config));
+            Assert.Equal(10, load.Config.HeartbeatIntervalSeconds);
+            Assert.Empty(load.Config.PlcDrivers);
+        }
+        finally
+        {
+            Directory.Delete(Path.GetDirectoryName(store.Path)!, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Validator_WarnsAboutUnknownTopLevelKeys_WithoutRejectingTheConfiguration()
+    {
+        var config = System.Text.Json.JsonSerializer.Deserialize<App.Agent.Daemon.AgentConfig>(
+            """{ "HeartbeatIntervalSeconds": 15, "Agent": { "HeartbeatIntervalSeconds": 10 }, "Hearbeat": 5 }""")!;
+        var issues = App.Agent.Daemon.Configuration.AgentConfigValidator.Validate(config);
+        Assert.Equal(new[] { "Agent", "Hearbeat" }, issues.Where(i => i.IsUnknownSetting).Select(i => i.Field));
+        Assert.All(issues, i => Assert.False(i.IsError));
+        Assert.Equal(15, config.HeartbeatIntervalSeconds);
+    }
 }

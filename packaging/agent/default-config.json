@@ -1,29 +1,18 @@
 {
-  "Agent": {
-    "TelemetryIntervalSeconds": 30,
-    "HeartbeatIntervalSeconds": 10,
-    "DiagnosticSnapshotOnStartup": false,
-    "EnableCrashResistantSpooling": true,
-    "MaxSpoolSizeBytes": 104857600
-  },
-  "Scanning": {
-    "EnableFileSystemScanner": true,
-    "EnableDriverDiscovery": true,
-    "EnableProcessInspection": true,
-    "ExcludePaths": [
-      "/proc",
-      "/sys",
-      "/dev",
-      "/var/lib/docker",
-      "/var/lib/containerd"
-    ]
-  },
-  "PlcDrivers": [],
-  "Logging": {
-    "LogLevel": {
-      "Default": "Information",
-      "Microsoft": "Warning",
-      "Microsoft.Hosting.Lifetime": "Information"
-    }
-  }
+  "ConfigSchemaVersion": "1.0.0",
+  "BackendUrl": "http://localhost:5001",
+  "AuthType": "NoAuth",
+  "MqttUseTls": false,
+  "TrustedCaCertificatesPem": null,
+  "Environment": "Production",
+  "HeartbeatIntervalSeconds": 10,
+  "HardwarePollIntervalSeconds": 30,
+  "SessionHeartbeatSeconds": 60,
+  "WatchdogEnabled": true,
+  "MaxMemoryMb": 512,
+  "MaxSpoolDiskMb": 500,
+  "SpoolEncryptionMode": "AES_256_GCM",
+  "MaxReportPayloadBytes": 1048576,
+  "PiiScrubberStrictLevel": "Strict",
+  "PlcDrivers": []
 }
