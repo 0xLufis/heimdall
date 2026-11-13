@@ -27,7 +27,9 @@ export function useLauncherBuiltIns() {
   const { register } = useLauncherProviders()
   const { context, frecency, userName } = useLauncherMatchContext()
 
-  const client = createEntitySearchClient((url, { signal }) => $fetch(url, { signal }))
+  // A plain string signature: the typed-route inference of `$fetch` explodes on a computed URL.
+  const fetchJson = $fetch as unknown as (url: string, options?: { signal?: AbortSignal }) => Promise<unknown>
+  const client = createEntitySearchClient((url, { signal }) => fetchJson(url, { signal }))
   const providers: LauncherProvider[] = [
     ...createEntityProviders(client),
     createPagesProvider(() => launcherPagesFromNav(navMenu, navMenuBottom, {

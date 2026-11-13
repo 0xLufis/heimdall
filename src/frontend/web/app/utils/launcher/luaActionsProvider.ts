@@ -1,4 +1,4 @@
-import type { LauncherProvider, LauncherResult } from '~/types/launcher'
+import type { LauncherProvider, LauncherResult, LauncherRunContext } from '~/types/launcher'
 import type { LuaUiExtension } from '~/types/lua'
 
 /**
@@ -31,7 +31,7 @@ export function luaActionResult(extension: LuaUiExtension, source: LuaActionsSou
       id: 'run',
       label: 'Run Lua action',
       icon: 'i-lucide-play',
-      run: async (ctx) => {
+      run: async (ctx: LauncherRunContext) => {
         try {
           const res = await source.invoke(extension.id)
           if (res.success) ctx.notify(res.output?.trim() ? `${extension.title}: ${res.output.trim().slice(0, 200)}` : `${extension.title} ran.`)
