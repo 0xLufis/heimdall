@@ -215,6 +215,9 @@ const stationKpisError = ref<string | null>(null)
 const isLiveStreamSubscribed = ref(false)
 const lastRefreshedAt = ref<Date | null>(null)
 let unsubscribeMaintenanceEvents: (() => void) | null = null
+// The station KPI store serves fleet views (map, station grid, telemetry hub): while it streams, the
+// hub connection keeps organisation-wide station telemetry (utils/stationSubscriptions.ts).
+let releaseFleetTelemetry: (() => void) | null = null
 // Incremented on every stop so a subscription that resolves after stop is discarded.
 let liveStreamGeneration = 0
 let liveStreamStarting = false
@@ -504,6 +507,7 @@ export const useStationTelemetry = () => {
       const svc = getMaintenanceService()
       if (svc && typeof svc.subscribeToEvents === 'function') {
         unsubscribeMaintenanceEvents = svc.subscribeToEvents(queueStationTelemetryEvent)
+        releaseFleetTelemetry = svc.holdFleetTelemetry?.() ?? null
         isLiveStreamSubscribed.value = true
       }
     }).catch(() => {
@@ -519,6 +523,10 @@ export const useStationTelemetry = () => {
         unsubscribeMaintenanceEvents()
       } catch { /* listener already gone */ }
       unsubscribeMaintenanceEvents = null
+    }
+    if (releaseFleetTelemetry) {
+      releaseFleetTelemetry()
+      releaseFleetTelemetry = null
     }
     // Keep what already arrived (the store outlives its subscribers), but stop the timer.
     cancelScheduledCommit()

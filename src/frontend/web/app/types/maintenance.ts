@@ -557,4 +557,8 @@ export interface IMaintenanceService {
   /** Offline-capable providers: number of queued mutations not yet synced to the backend. */
   getPendingSyncCount?(): Promise<number>
   subscribeToEvents(listener: (event: MaintenanceEvent) => void): () => void
+  /** Live providers: narrow station telemetry to these stations until the returned function is called. */
+  subscribeStations?(stationIds: Iterable<string | null | undefined>): () => void
+  /** Live providers: keep organisation-wide station telemetry (fleet views) until released. */
+  holdFleetTelemetry?(): () => void
 }

@@ -407,4 +407,13 @@ export class OfflineQueueMaintenanceProvider implements IMaintenanceService {
       this.eventListeners.delete(listener)
     }
   }
+
+  /** Station subscriptions belong to the live connection of the inner provider. */
+  public subscribeStations(stationIds: Iterable<string | null | undefined>): () => void {
+    return this.innerProvider.subscribeStations?.(stationIds) ?? (() => {})
+  }
+
+  public holdFleetTelemetry(): () => void {
+    return this.innerProvider.holdFleetTelemetry?.() ?? (() => {})
+  }
 }
