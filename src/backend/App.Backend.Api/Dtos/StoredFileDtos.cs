@@ -28,3 +28,10 @@ public sealed class StoredFileDto
         Url = url
     };
 }
+
+/// <summary>Body and answer of <c>PUT api/v1/machine/{id}/model-3d</c>.</summary>
+public sealed class Model3dUrlDto
+{
+    /// <summary>Same-origin path of the model, or null to clear it.</summary>
+    public string? Model3dUrl { get; set; }
+}

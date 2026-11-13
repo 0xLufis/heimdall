@@ -140,4 +140,43 @@ public class StoredFileTests : IClassFixture<CustomWebApplicationFactory>
             Assert.False(station.Metadata!.RootElement.TryGetProperty("model3dUrl", out _));
         }
     }
+
+    [Theory]
+    [InlineData("/api/v1/machine/x/model", true)]
+    [InlineData("/models/cell.glb?v=2", true)]
+    [InlineData("https://evil.example/cell.glb", false)]
+    [InlineData("//evil.example/cell.glb", false)]
+    [InlineData("/\\evil.example/cell.glb", false)]
+    [InlineData("javascript:alert(1)", false)]
+    [InlineData("models/cell.glb", false)]
+    [InlineData("/a b.glb", false)]
+    public void ModelUrl_MustBeASameOriginPath(string url, bool accepted) =>
+        Assert.Equal(accepted, App.Backend.Api.Controllers.V1.StationModelController.IsSameOriginPath(url));
+
+    [Fact]
+    public async Task Model3dUrl_IsSetAndCleared()
+    {
+        var stationId = Guid.NewGuid();
+        await using (var db = await _factory.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync())
+        {
+            db.Machines.Add(new Machine { Id = stationId, Name = "Url station" });
+            await db.SaveChangesAsync();
+        }
+        var client = _factory.CreateClient();
+        var url = $"/api/v1/Machine/{stationId}/model-3d";
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync(url, new { model3dUrl = "https://cdn.example/x.glb" })).StatusCode);
+        var set = await client.PutAsJsonAsync(url, new { model3dUrl = "/models/cell.glb" });
+        Assert.Equal("/models/cell.glb", (await set.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("model3dUrl").GetString());
+        await using (var db = await _factory.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync())
+        {
+            Assert.Equal("/models/cell.glb", (await db.Machines.SingleAsync(m => m.Id == stationId)).Metadata!.RootElement.GetProperty("model3dUrl").GetString());
+        }
+        Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync(url, new { model3dUrl = (string?)null })).StatusCode);
+        await using (var db = await _factory.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync())
+        {
+            Assert.False((await db.Machines.SingleAsync(m => m.Id == stationId)).Metadata!.RootElement.TryGetProperty("model3dUrl", out _));
+        }
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PutAsJsonAsync($"/api/v1/Machine/{Guid.NewGuid()}/model-3d", new { model3dUrl = "/x" })).StatusCode);
+    }
 }
