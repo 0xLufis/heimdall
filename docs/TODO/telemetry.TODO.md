@@ -51,5 +51,5 @@
 - [x] Station model upload / `model3dUrl` (backend storage, upload and URL editor, twin loads stored models).
 
 ## Future Enhancements
-- [ ] Direct OPC UA PubSub binary gateway: deliberately deferred (needs the PubSub stack package, multicast or a broker, and a publisher to test against; design note in `EDGE_AGENT_AND_PROTOCOLS.md` 7.7).
+- [x] OPC UA PubSub subscriber driver (`Kind: "OpcUaPubSub"`, MQTT JSON / UADP and UDP UADP); unsecured messages only, UDP multicast unverified on this host.
 - [x] User-customizable bubble widget presets saved per user profile.
