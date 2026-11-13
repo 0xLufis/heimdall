@@ -7,8 +7,8 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using App.Agent.Daemon.Interfaces;
-using App.Shared.Extensions;
-using App.Shared.Sanitization;
+using App.Contracts.Extensions;
+using App.Contracts.Sanitization;
 using Microsoft.Extensions.Logging;
 
 public class ExtensionRegistry : IExtensionRegistry

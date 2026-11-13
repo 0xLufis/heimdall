@@ -1,4 +1,4 @@
-namespace App.Shared.Drivers;
+namespace App.Contracts.Drivers;
 
 using System.Collections.Generic;
 

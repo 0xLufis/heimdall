@@ -6,7 +6,7 @@ using App.Infrastructure.Repositories;
 using App.Infrastructure.Security;
 using App.Shared.Data;
 using App.Shared.Entities;
-using App.Shared.Plugins;
+using App.Contracts.Plugins;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;

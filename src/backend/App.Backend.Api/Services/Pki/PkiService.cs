@@ -328,7 +328,7 @@ public class PkiService
         {
             if (string.IsNullOrWhiteSpace(request.Hostname) && string.IsNullOrWhiteSpace(request.MachineIdentifier))
                 throw new ArgumentException("A computer certificate needs a Hostname and/or a MachineIdentifier.");
-            if (kind != "server" && string.Equals(request.MachineIdentifier?.Trim(), App.Shared.Plugins.PluginSignatures.ServerMachineIdentifier, StringComparison.OrdinalIgnoreCase))
+            if (kind != "server" && string.Equals(request.MachineIdentifier?.Trim(), App.Contracts.Plugins.PluginSignatures.ServerMachineIdentifier, StringComparison.OrdinalIgnoreCase))
                 throw new ArgumentException("The machine identifier is reserved for the Heimdall server certificate.");
             if (!string.IsNullOrWhiteSpace(request.Hostname)) san.AddDnsName(request.Hostname.Trim());
             if (!string.IsNullOrWhiteSpace(request.MachineIdentifier)) san.AddUri(new Uri(CertificateIdentity.MachineUri(request.MachineIdentifier)));
@@ -446,7 +446,7 @@ public class PkiService
             Kind = "server",
             CommonName = $"Heimdall Server ({host})",
             Hostname = host,
-            MachineIdentifier = App.Shared.Plugins.PluginSignatures.ServerMachineIdentifier,
+            MachineIdentifier = App.Contracts.Plugins.PluginSignatures.ServerMachineIdentifier,
             ValidityDays = 730
         }, "system");
         await using var db2 = await _dbFactory.CreateDbContextAsync();

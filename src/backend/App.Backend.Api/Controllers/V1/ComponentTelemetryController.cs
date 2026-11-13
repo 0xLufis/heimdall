@@ -7,7 +7,7 @@ using App.Contracts.Machine;
 using App.Contracts.Security;
 using App.Shared.Data;
 using App.Shared.Entities;
-using App.Shared.Errors;
+using App.Contracts.Errors;
 using App.Shared.Lua.Bridge;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;

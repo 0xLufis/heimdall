@@ -3,7 +3,7 @@ using App.Backend.Api.Dtos;
 using App.Backend.Api.Security;
 using App.Contracts.Security;
 using App.Infrastructure.Security;
-using App.Shared.Errors;
+using App.Contracts.Errors;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 

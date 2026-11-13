@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 using App.Agent.Daemon;
 using App.Agent.Daemon.Extensions;
 using App.Agent.Daemon.Reporting;
-using App.Shared.Extensions;
+using App.Contracts.Extensions;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 

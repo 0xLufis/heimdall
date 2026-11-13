@@ -10,7 +10,7 @@ using App.Agent.Daemon.Infrastructure.Persistence;
 using App.Agent.Daemon.Interfaces;
 using App.Contracts.Mqtt;
 using App.Shared.Protos;
-using App.Shared.Sanitization;
+using App.Contracts.Sanitization;
 using Google.Protobuf;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;

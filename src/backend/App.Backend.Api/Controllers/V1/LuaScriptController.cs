@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 using App.Backend.Api.Services;
 using App.Contracts.Security;
 using App.Shared.Entities;
-using App.Shared.Errors;
+using App.Contracts.Errors;
 using App.Shared.Lua.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;

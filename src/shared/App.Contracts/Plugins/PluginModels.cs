@@ -1,8 +1,8 @@
-namespace App.Shared.Plugins;
+namespace App.Contracts.Plugins;
 
 using System;
 using System.Collections.Generic;
-using App.Shared.Errors;
+using App.Contracts.Errors;
 
 /// <summary>
 /// Metadata manifest describing an agent plugin package, its runtime constraints,

@@ -1,7 +1,7 @@
 namespace App.Agent.Daemon.Interfaces;
 
 using System.Threading.Tasks;
-using App.Shared.Errors;
+using App.Contracts.Errors;
 using App.Shared.Protos;
 
 /// <summary>

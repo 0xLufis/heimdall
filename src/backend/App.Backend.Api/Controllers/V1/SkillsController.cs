@@ -13,7 +13,7 @@ using App.Contracts.Personnel;
 using App.Contracts.Security;
 using App.Shared.Data;
 using App.Shared.Entities;
-using App.Shared.Errors;
+using App.Contracts.Errors;
 
 public record AssignSkillRequest(
     string UserId,

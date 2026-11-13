@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using System.Text.Json;
 using App.Shared.Data;
 using App.Shared.Entities;
-using App.Shared.Errors;
+using App.Contracts.Errors;
 using App.Infrastructure.Security;
 
 namespace App.Backend.Api.Controllers.V1;
@@ -401,8 +401,8 @@ public class SystemSettingsController : ControllerBase
     {
         if (!_featureFlags.EnableDevFeatures)
         {
-            return StatusCode(StatusCodes.Status403Forbidden, new App.Shared.Errors.ApiError(
-                App.Shared.Errors.ErrorCode.AccessDenied,
+            return StatusCode(StatusCodes.Status403Forbidden, new App.Contracts.Errors.ApiError(
+                App.Contracts.Errors.ErrorCode.AccessDenied,
                 "Dev settings override is disabled in production mode. Set HEIMDALL_ENABLE_DEV=true to enable."));
         }
 
@@ -451,8 +451,8 @@ public class SystemSettingsController : ControllerBase
     {
         if (!_featureFlags.EnableDevFeatures)
         {
-            return StatusCode(StatusCodes.Status403Forbidden, new App.Shared.Errors.ApiError(
-                App.Shared.Errors.ErrorCode.AccessDenied,
+            return StatusCode(StatusCodes.Status403Forbidden, new App.Contracts.Errors.ApiError(
+                App.Contracts.Errors.ErrorCode.AccessDenied,
                 "Dev reset defaults is disabled in production mode. Set HEIMDALL_ENABLE_DEV=true to enable."));
         }
 

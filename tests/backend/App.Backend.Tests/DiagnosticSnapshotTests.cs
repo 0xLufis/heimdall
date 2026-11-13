@@ -11,7 +11,7 @@ using App.Agent.Daemon.Interfaces;
 using App.Infrastructure.Repositories;
 using App.Shared.Data;
 using App.Shared.Entities;
-using App.Shared.Errors;
+using App.Contracts.Errors;
 using App.Shared.Protos;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;

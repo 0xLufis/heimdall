@@ -8,9 +8,9 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using App.Agent.Daemon.Interfaces;
-using App.Shared.Errors;
-using App.Shared.Plugins;
-using App.Shared.Sanitization;
+using App.Contracts.Errors;
+using App.Contracts.Plugins;
+using App.Contracts.Sanitization;
 using Microsoft.Extensions.Logging;
 
 public class PluginSandboxService : IPluginSandboxService

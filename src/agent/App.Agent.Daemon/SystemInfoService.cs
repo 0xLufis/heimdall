@@ -13,8 +13,8 @@ using Microsoft.Win32;
 using App.Agent.Daemon.Infrastructure.Identity;
 using App.Agent.Daemon.Interfaces;
 using App.Contracts.Enums;
-using App.Shared.Drivers;
-using App.Shared.Sanitization;
+using App.Contracts.Drivers;
+using App.Contracts.Sanitization;
 
 public class SystemInfoData
 {

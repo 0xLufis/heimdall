@@ -1,6 +1,6 @@
 using App.Backend.Api.Services.Plugins;
 using App.Shared.Data;
-using App.Shared.Plugins;
+using App.Contracts.Plugins;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;

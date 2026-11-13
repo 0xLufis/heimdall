@@ -2,7 +2,7 @@ namespace App.Agent.Daemon.Infrastructure.Plugins;
 
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using App.Shared.Plugins;
+using App.Contracts.Plugins;
 
 /// <summary>
 /// Service contract for managing, verifying, installing, and executing agent plugins.

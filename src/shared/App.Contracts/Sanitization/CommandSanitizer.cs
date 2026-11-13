@@ -1,8 +1,8 @@
-namespace App.Shared.Sanitization;
+namespace App.Contracts.Sanitization;
 
 using System;
 using System.Linq;
-using App.Shared.Errors;
+using App.Contracts.Errors;
 
 /// <summary>
 /// Command input sanitizer protecting against shell injection, process argument tampering,

@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 using App.Agent.Daemon.Infrastructure.Beckhoff;
 using App.Agent.Daemon.Runtime.Evaluation;
 using App.Shared.Protos.Telemetry;
-using App.Shared.TypeSystem;
+using App.Contracts.TypeSystem;
 using StructValue = App.Shared.Protos.Telemetry.StructValue;
 using ListValue = App.Shared.Protos.Telemetry.ListValue;
 using Xunit;

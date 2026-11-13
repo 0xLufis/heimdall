@@ -8,10 +8,10 @@ using System.Threading.Tasks;
 using App.Agent.Daemon.Infrastructure.Plugins;
 using App.Agent.Daemon.Interfaces;
 using App.Contracts.Enums;
-using App.Shared.Errors;
-using App.Shared.Plugins;
+using App.Contracts.Errors;
+using App.Contracts.Plugins;
 using App.Shared.Protos;
-using App.Shared.Sanitization;
+using App.Contracts.Sanitization;
 using Microsoft.Extensions.Logging;
 
 /// <summary>

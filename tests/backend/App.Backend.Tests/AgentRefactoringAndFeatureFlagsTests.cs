@@ -14,7 +14,7 @@ using App.Agent.Daemon.Interfaces;
 using App.Agent.Daemon.Reporting.Triggers;
 using App.Contracts.Configuration;
 using App.Contracts.Enums;
-using App.Shared.Errors;
+using App.Contracts.Errors;
 using App.Shared.Protos;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -253,7 +253,7 @@ public class AgentRefactoringAndFeatureFlagsTests
     private class MockSystemInfoService : ISystemInfoService
     {
         public SystemInfoData GetSystemInfo() => new SystemInfoData();
-        public List<App.Shared.Drivers.DeviceDriver> GetInstalledDrivers() => new();
+        public List<App.Contracts.Drivers.DeviceDriver> GetInstalledDrivers() => new();
     }
 
     private class MockAdsServer : IAdsSimulationServer

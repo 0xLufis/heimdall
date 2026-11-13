@@ -8,7 +8,7 @@ using System.Security.Claims;
 using App.Backend.Api.Dtos;
 using App.Backend.Api.Security;
 using App.Contracts.Security;
-using App.Shared.Errors;
+using App.Contracts.Errors;
 
 namespace App.Backend.Api.Controllers.V1;
 

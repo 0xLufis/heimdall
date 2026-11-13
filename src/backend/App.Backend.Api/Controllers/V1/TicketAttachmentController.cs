@@ -5,7 +5,7 @@ using App.Backend.Api.Services.Files;
 using App.Contracts.Security;
 using App.Infrastructure.Repositories;
 using App.Shared.Entities;
-using App.Shared.Errors;
+using App.Contracts.Errors;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 

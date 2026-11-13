@@ -3,7 +3,7 @@ namespace App.Backend.Api.Services.Plugins;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using App.Shared.Plugins;
+using App.Contracts.Plugins;
 
 public interface IPluginService
 {

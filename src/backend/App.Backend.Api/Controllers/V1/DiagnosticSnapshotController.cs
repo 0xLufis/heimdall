@@ -8,7 +8,7 @@ using App.Contracts.Configuration;
 using App.Contracts.Security;
 using App.Infrastructure.Repositories;
 using App.Shared.Entities;
-using App.Shared.Errors;
+using App.Contracts.Errors;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;

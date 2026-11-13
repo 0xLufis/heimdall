@@ -44,7 +44,7 @@ public class DaemonSupervisorAndRecipeWatcherTests : IDisposable
             Hostname = "IPC-STATION-01",
             MachineIdentifier = "TEST-LINE1-OP10"
         };
-        public List<App.Shared.Drivers.DeviceDriver> GetInstalledDrivers() => new();
+        public List<App.Contracts.Drivers.DeviceDriver> GetInstalledDrivers() => new();
     }
 
     [Fact]

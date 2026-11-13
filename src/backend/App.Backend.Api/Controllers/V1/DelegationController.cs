@@ -11,7 +11,7 @@ using App.Contracts.Enums;
 using App.Contracts.Personnel;
 using App.Backend.Api.Security;
 using App.Contracts.Security;
-using App.Shared.Errors;
+using App.Contracts.Errors;
 using Microsoft.AspNetCore.Http;
 using App.Infrastructure.Services;
 using App.Shared.Data;

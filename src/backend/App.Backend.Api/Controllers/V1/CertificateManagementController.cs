@@ -119,7 +119,7 @@ public class CertificateManagementController : ControllerBase
     {
         if (string.IsNullOrWhiteSpace(request.RawPem))
         {
-            return BadRequest(new App.Shared.Errors.ApiError(App.Shared.Errors.ErrorCode.MissingRequiredField, "Raw certificate PEM or CRT text is required."));
+            return BadRequest(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.MissingRequiredField, "Raw certificate PEM or CRT text is required."));
         }
 
         var pem = request.RawPem.Contains("-----BEGIN", StringComparison.Ordinal)
