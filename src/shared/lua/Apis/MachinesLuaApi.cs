@@ -12,6 +12,12 @@ using MoonSharp.Interpreter;
 /// Lua API exposed under the global 'machines' table.
 /// Exposes Machine query, lifecycle mutation, operational state, and dynamic tagging.
 /// </summary>
+/// <remarks>
+/// MoonSharp calls CLR functions synchronously, so the async provider calls are awaited with
+/// <c>GetAwaiter().GetResult()</c>. Scripts run on a thread-pool thread (<c>LuaScriptEngine.ExecuteAsync</c>
+/// uses <c>Task.Run</c>) and the backend has no synchronization context, so this cannot deadlock; it only
+/// holds that thread for the duration of the provider call.
+/// </remarks>
 public class MachinesLuaApi
 {
     private readonly ILuaPlantDataProvider _provider;

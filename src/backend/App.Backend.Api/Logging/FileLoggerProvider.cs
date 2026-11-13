@@ -211,6 +211,7 @@ public sealed class FileLoggerProvider : ILoggerProvider
             var stopping = _stopping;
             if (!stopping)
             {
+                // Blocking by design: WriterLoop runs on its own dedicated background thread, not the pool.
                 _wake.Wait(_flushInterval);
                 _wake.Reset();
             }

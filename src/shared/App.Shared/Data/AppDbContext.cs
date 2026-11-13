@@ -140,6 +140,9 @@ public class AppDbContext : DbContext
     /// <inheritdoc />
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
+        // Deliberately blocking: the synchronous EF API has to stay synchronous, and the allocator only
+        // exists as async. ASP.NET Core has no synchronization context, so this cannot deadlock; request
+        // code uses SaveChangesAsync.
         TicketNumberAllocator.AssignAsync(this, CancellationToken.None).GetAwaiter().GetResult();
         return base.SaveChanges(acceptAllChangesOnSuccess);
     }

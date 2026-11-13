@@ -13,6 +13,12 @@ using MoonSharp.Interpreter;
 /// Exposes automatic ticket generation, predictive analytics integration,
 /// SLA preventive maintenance triggers, status transitions, and escalation workflows.
 /// </summary>
+/// <remarks>
+/// MoonSharp calls CLR functions synchronously, so the async provider calls are awaited with
+/// <c>GetAwaiter().GetResult()</c>. Scripts run on a thread-pool thread (<c>LuaScriptEngine.ExecuteAsync</c>
+/// uses <c>Task.Run</c>) and the backend has no synchronization context, so this cannot deadlock; it only
+/// holds that thread for the duration of the provider call.
+/// </remarks>
 public class TicketsLuaApi
 {
     private readonly ILuaPlantDataProvider _provider;
