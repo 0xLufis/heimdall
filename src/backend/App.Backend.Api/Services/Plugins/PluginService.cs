@@ -33,13 +33,17 @@ public class PluginService : IPluginService
     private readonly ICommandSigner _signer;
     private readonly App.Backend.Api.Services.Pki.PkiService? _pki;
 
+    private readonly Microsoft.AspNetCore.Http.IHttpContextAccessor? _httpContextAccessor;
+
     [ActivatorUtilitiesConstructor]
-    public PluginService(IServiceScopeFactory scopeFactory, ILogger<PluginService> logger, ICommandSigner signer, App.Backend.Api.Services.Pki.PkiService? pki = null)
+    public PluginService(IServiceScopeFactory scopeFactory, ILogger<PluginService> logger, ICommandSigner signer, App.Backend.Api.Services.Pki.PkiService? pki = null,
+        Microsoft.AspNetCore.Http.IHttpContextAccessor? httpContextAccessor = null)
     {
         _scopeFactory = scopeFactory;
         _logger = logger;
         _signer = signer;
         _pki = pki;
+        _httpContextAccessor = httpContextAccessor;
     }
 
     /// <summary>Direct-context constructor (tests); without a signer it uses <c>HEIMDALL_MASTER_PRIVATE_KEY</c> or a temporary key.</summary>
@@ -61,6 +65,9 @@ public class PluginService : IPluginService
         {
             var scope = _scopeFactory.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            // This singleton's own scope bypasses TenantScopeMiddleware: apply the calling request's tenant
+            // scope, so a tenant can push plugins only to its own client PCs and machines.
+            db.CurrentOrganizationId = App.Backend.Api.Security.TenantScopeMiddleware.RequestScope(_httpContextAccessor?.HttpContext);
             return (db, scope);
         }
         throw new InvalidOperationException("Neither AppDbContext nor IServiceScopeFactory was provided to PluginService.");

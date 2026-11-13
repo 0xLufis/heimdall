@@ -171,7 +171,8 @@ builder.Services.AddSingleton<App.Backend.Api.Services.Plugins.IPluginService>(s
     new App.Backend.Api.Services.Plugins.PluginService(
         sp.GetRequiredService<IServiceScopeFactory>(),
         sp.GetRequiredService<ILogger<App.Backend.Api.Services.Plugins.PluginService>>(),
-        sp.GetRequiredService<App.Infrastructure.Security.ICommandSigner>()));
+        sp.GetRequiredService<App.Infrastructure.Security.ICommandSigner>(),
+        httpContextAccessor: sp.GetRequiredService<IHttpContextAccessor>()));
 builder.Services.AddScoped<App.Shared.Lua.Bridge.ILuaPlantDataProvider, App.Infrastructure.Services.DbPlantDataProvider>();
 builder.Services.AddSingleton<App.Backend.Api.Services.ILuaAutomationService>(sp =>
     new App.Backend.Api.Services.LuaAutomationService(

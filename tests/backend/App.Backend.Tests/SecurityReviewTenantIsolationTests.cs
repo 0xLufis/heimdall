@@ -187,6 +187,41 @@ public class SecurityReviewTenantIsolationTests
     }
 
     [Fact]
+    public async Task Plugins_CannotBePushedToAnotherOrganizationsAgentsOrMachines()
+    {
+        var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
+        var dbName = $"plugin_tenant_{Guid.NewGuid():N}";
+        Microsoft.Extensions.DependencyInjection.EntityFrameworkServiceCollectionExtensions.AddDbContext<AppDbContext>(services,
+            o => Microsoft.EntityFrameworkCore.InMemoryDbContextOptionsExtensions.UseInMemoryDatabase(o, dbName));
+        await using var provider = Microsoft.Extensions.DependencyInjection.ServiceCollectionContainerBuilderExtensions.BuildServiceProvider(services);
+        var foreignPc = new ClientPc { Id = Guid.NewGuid(), Name = "PC-B", Hostname = "PC-B", MacAddress = "02:00:00:00:00:0B", MachineIdentifier = "m-b", OrganizationId = "org-b" };
+        var foreignMachine = new Machine { Id = Guid.NewGuid(), Name = "ST-B", OrganizationId = "org-b", Controllers = { foreignPc } };
+        using (var scope = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.CreateScope(provider))
+        {
+            var db = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<AppDbContext>(scope.ServiceProvider);
+            db.Machines.Add(foreignMachine);
+            await db.SaveChangesAsync();
+        }
+        var scopeFactory = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<Microsoft.Extensions.DependencyInjection.IServiceScopeFactory>(provider);
+        var signer = App.Infrastructure.Security.CommandSigner.FromEnvironment(allowTemporaryKey: true, NullLogger.Instance);
+        App.Backend.Api.Services.Plugins.PluginService Service(string? scope) =>
+            new(scopeFactory, NullLogger<App.Backend.Api.Services.Plugins.PluginService>.Instance, signer, httpContextAccessor: RequestScopedTo(scope));
+        await Service(null).RegisterAndSignPluginAsync(
+            new App.Contracts.Plugins.PluginManifest { PluginId = "p", Name = "P", Version = "1.0.0", Entrypoint = "main.py" },
+            new Dictionary<string, string> { ["main.py"] = "print(1)" });
+
+        Assert.False(await Service("org-a").PushPluginToAgentAsync("p", foreignPc.Id));
+        Assert.False(await Service("org-a").PushPluginToMachineAsync("p", foreignMachine.Id));
+        using (var scope = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.CreateScope(provider))
+        {
+            var db = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<AppDbContext>(scope.ServiceProvider);
+            Assert.Empty(db.QueuedAgentCommands);
+        }
+
+        Assert.True(await Service("org-b").PushPluginToAgentAsync("p", foreignPc.Id));
+    }
+
+    [Fact]
     public async Task DiagnosticSnapshot_TakenByAPlatformAdministrator_BelongsToTheClientPcsOrganization()
     {
         var (factory, _, foreign) = TwoTenants("snapshot-owner");
