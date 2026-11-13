@@ -3,6 +3,7 @@ namespace App.Shared.Lua.Core;
 using System;
 using System.Collections.Generic;
 using System.Text.Json.Serialization;
+using App.Shared.Lua.Bridge;
 using App.Shared.Lua.Models;
 
 /// <summary>
@@ -27,6 +28,15 @@ public record LuaExecutionResult
 
     /// <summary>List of logs captured during execution.</summary>
     public List<string> Logs { get; init; } = new();
+
+    /// <summary>True for a dry run: the script's writes were recorded in <see cref="RecordedWrites"/>, not applied.</summary>
+    public bool DryRun { get; init; }
+
+    /// <summary>Writes a dry run recorded instead of applying (empty for a real run).</summary>
+    public IReadOnlyList<LuaRecordedWrite> RecordedWrites { get; init; } = Array.Empty<LuaRecordedWrite>();
+
+    /// <summary>Writes beyond <see cref="DryRunLuaPlantDataProvider.MaxRecordedWrites"/> a dry run did not record (still not applied).</summary>
+    public int DroppedWrites { get; init; }
 
     /// <summary>UI extensions declared by the script during this run (consumed by the automation service).</summary>
     [JsonIgnore]

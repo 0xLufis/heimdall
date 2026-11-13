@@ -12,9 +12,13 @@ using App.Shared.Lua.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
+/// <param name="Code">Lua source.</param>
+/// <param name="Context">Globals passed to the script (<c>context_machine_id</c>, <c>context_test_mode</c> ...).</param>
+/// <param name="DryRun">Default true: writes are recorded in <c>recordedWrites</c>, not applied. False executes them for real.</param>
 public record ExecuteLuaRequestDto(
     string Code,
-    Dictionary<string, object?>? Context = null
+    Dictionary<string, object?>? Context = null,
+    bool DryRun = true
 );
 
 public record InvokeUiActionRequestDto(
@@ -126,16 +130,17 @@ public class LuaScriptController : ControllerBase
     }
 
     /// <summary>
-    /// Executes a registered script by ID.
+    /// Executes a registered script by ID. <c>?dryRun=true</c> records its writes instead of applying them.
     /// </summary>
     [HttpPost("scripts/{id:guid}/run")]
     [Authorize(Policy = AuthorizationPolicies.RemoteExecution)]
     public async Task<IActionResult> RunScript(
         Guid id,
         [FromBody] Dictionary<string, object?>? context,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        [FromQuery] bool dryRun = false)
     {
-        var result = await _luaService.RunScriptAsync(id, context, cancellationToken);
+        var result = await _luaService.RunScriptAsync(id, context, dryRun, cancellationToken);
         if (result == null)
         {
             return NotFound(new ApiError(ErrorCode.None, $"Script with ID '{id}' was not found."));
@@ -144,7 +149,8 @@ public class LuaScriptController : ControllerBase
     }
 
     /// <summary>
-    /// Tests/evaluates an arbitrary Lua script snippet in the sandbox with optional context.
+    /// Test run: evaluates an arbitrary Lua snippet in the sandbox with optional context. A dry run unless
+    /// <c>dryRun: false</c>: reads see live data, writes are returned in <c>recordedWrites</c> and not applied.
     /// Ad-hoc code has the same power as a stored script (it can mutate machines and tickets), so it
     /// requires the script-authoring policy rather than the broader RemoteExecution policy.
     /// </summary>
@@ -159,7 +165,7 @@ public class LuaScriptController : ControllerBase
             return BadRequest(new ApiError(ErrorCode.InvalidInput, "Lua code is required."));
         }
 
-        var result = await _luaService.TestExecuteAsync(request.Code, request.Context, cancellationToken);
+        var result = await _luaService.TestExecuteAsync(request.Code, request.Context, request.DryRun, cancellationToken);
         return Ok(result);
     }
 

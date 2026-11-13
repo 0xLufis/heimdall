@@ -179,6 +179,9 @@ Creates a new maintenance incident. Triggers real-time SignalR broadcasts.
 * **Response `201 Created`**: Returns the complete `MaintenanceTicketDto`.
 * `slaDueAt` is set by the backend (creation time plus the priority's target from the `TicketSlaPolicy` system setting, default Critical 12 h, High 24 h, Medium 72 h, Low 168 h; a client value is ignored) and recomputed when `PUT` changes the priority. Machine-raised tickets get one as well.
 
+#### `POST /api/v1/tickets/machine-raised`
+A machine (edge agent, PLC gateway, fleet simulator) raises a ticket for a fault condition; the assignee comes from the delegation rules. No user session: requires `X-Heimdall-Agent-Key` (`HEIMDALL_AGENT_KEY`) or `X-Heimdall-Service-Key` (`HEIMDALL_BFF_SERVICE_KEY`); the header that is sent decides which secret is checked. `401` for a wrong or missing key, `503` outside Development / Test when neither secret is configured. Development / Test without configured keys accept the call.
+
 #### `PATCH /api/v1/tickets/{id}/status` and `PUT /api/v1/tickets/{id}`
 `PATCH .../status` changes the status; the body is the new status as a JSON string (e.g. `"InProgress"`). `PUT` replaces the editable fields of the ticket (body: the full ticket, whose `id` must match the route), e.g. priority or technician assignment:
 ```json
@@ -715,6 +718,13 @@ Rules (`alert_rules`) belong to the caller's active organization; platform admin
 * `GET/POST /api/v1/alert-rules`, `GET/PUT/DELETE /api/v1/alert-rules/{id}`: `{ name, description, isEnabled, conditionType, machineId?, metric, comparison, threshold, staleAfterSeconds, openTicketThreshold, ticketPriority, severity, cooldownSeconds (10-604800, default 300), organizationId }`. `conditionType`: `MetricThreshold` (needs `metric` = an ingestion metric key such as `oee_pct`, `temperature_c`, `vibration_mms`, plus `comparison` `GreaterThan|GreaterOrEqual|LessThan|LessOrEqual|Equal|NotEqual` and `threshold`; evaluated on every ingested station sample), `TelemetryStale` (`staleAfterSeconds`; stations that reported before and went silent) and `OpenTickets` (`openTicketThreshold`, optional `ticketPriority`); the last two run in the 30 s alert sweep. `severity`: `Info|Warning|Critical`.
 * `GET /api/v1/alerts?machineId=&since=&unacknowledged=&limit=` (newest first, at most 500) and `POST /api/v1/alerts/{id}/acknowledge` (`MaintenanceOperations`).
 * A firing rule stores an `alert_events` row and sends SignalR `AlertRaised` (`AlertRaisedBroadcastDto`) to the station's organization group and platform administrators. One alert per rule and station per cooldown (in-memory check, plus the newest stored alert after a restart or from another instance). Rule changes apply on this instance at once and on others within 30 s (`AlertRuleCache`).
+
+### 1.14 Lua Automation (`/api/v1/lua`)
+
+* `POST /api/v1/lua/execute` (`EngineeringAdministration`) `{ code, context?, dryRun = true }`: the editor / KPI test run. A **dry run** by default: reads (`machines.get`, `tickets.list`, `telemetry.get_history` ...) see live data, writes (`tickets.create|update_status|escalate`, `machines.update_status|set_property`, `groupings.add_member|remove_member`, `telemetry.emit`) are recorded and not applied. A write answers what the real one would when its target exists, and a ticket created in the run can be read back by id; other reads do not see recorded writes. The script sees the global `context_dry_run = true`. `dryRun: false` executes the writes for real.
+* `POST /api/v1/lua/scripts/{id}/run?dryRun=` (`RemoteExecution`): runs a stored script, for real unless `dryRun=true` (a dry run leaves `lastExecutedAt` / `lastExecutionSuccess` unchanged).
+* Result (`LuaExecutionResult`): `{ success, returnValue, output, error, duration, logs, dryRun, recordedWrites: [{ operation, target, arguments, wouldSucceed }], droppedWrites }`; at most 500 writes are recorded per run, `droppedWrites` counts the rest.
+* UI-extension scripts are executed dry when the extension registry is (re)built; invoking an extension action runs for real.
 
 ---
 
