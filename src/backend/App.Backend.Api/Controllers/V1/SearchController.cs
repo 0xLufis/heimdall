@@ -32,13 +32,21 @@ public class SearchController : ControllerBase
     /// <param name="q">Free text; every whitespace-separated token has to match. At least two characters.</param>
     /// <param name="kinds">Comma-separated subset of stations, controllers, tickets, users, inventory. Default: all.</param>
     /// <param name="limit">Maximum hits per kind (1-50, default 6).</param>
+    /// <param name="filters">
+    /// Inventory filter tags: <c>manufacturer:Siemens|Festo,status:InStorage,itemType:HardwareComponent,condition:New</c>
+    /// (OR within a key, AND across keys). With filters the inventory kind also answers without <paramref name="q"/>.
+    /// </param>
     [HttpGet]
     public async Task<ActionResult<GlobalSearchResponse>> Search(
         [FromQuery] string? q,
         [FromQuery] string? kinds = null,
         [FromQuery] int? limit = null,
+        [FromQuery] string? filters = null,
         CancellationToken cancellationToken = default)
     {
+        var inventoryFilters = InventorySearchFilters.Parse(filters, out var filterError);
+        if (inventoryFilters == null) return BadRequest(new { error = filterError });
+
         List<string>? requestedKinds = null;
         if (!string.IsNullOrWhiteSpace(kinds))
         {
@@ -60,7 +68,8 @@ public class SearchController : ControllerBase
             Kinds = requestedKinds,
             Limit = limit ?? GlobalSearchService.DefaultLimit,
             // The user directory is open to every signed-in user ([Authorize] keeps anonymous callers out).
-            CanSearchUsers = User?.Identity?.IsAuthenticated == true
+            CanSearchUsers = User?.Identity?.IsAuthenticated == true,
+            InventoryFilters = inventoryFilters
         }, cancellationToken);
 
         return Ok(response);

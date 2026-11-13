@@ -47,6 +47,60 @@ public sealed class GlobalSearchQuery
 
     /// <summary>Whether the caller may see the user directory (decided by the controller).</summary>
     public bool CanSearchUsers { get; init; }
+
+    /// <summary>Restrictions of the inventory kind; with any set, the inventory kind also answers without text.</summary>
+    public InventorySearchFilters? InventoryFilters { get; init; }
+}
+
+/// <summary>
+/// Inventory filter tags of <c>GET api/v1/search?filters=</c>: values of one key are alternatives
+/// (OR), different keys must all match (AND). Comparison is case-insensitive.
+/// </summary>
+public sealed class InventorySearchFilters
+{
+    /// <summary>Manufacturer names or ids.</summary>
+    public List<string> Manufacturers { get; } = new();
+    /// <summary>Equipment statuses (InStorage, InMachine, UnderRepair, ...).</summary>
+    public List<string> Statuses { get; } = new();
+    /// <summary>Item types: HardwareComponent, SoftwareAsset, SoftwareComponent, PcHardware.</summary>
+    public List<string> ItemTypes { get; } = new();
+    /// <summary>Lifecycle conditions (New, Used, ...).</summary>
+    public List<string> Conditions { get; } = new();
+
+    public const int MaxValues = 50;
+
+    public bool IsEmpty => Manufacturers.Count == 0 && Statuses.Count == 0 && ItemTypes.Count == 0 && Conditions.Count == 0;
+
+    /// <summary>
+    /// Parses <c>key:value[|value...]</c> pairs separated by <c>,</c> or <c>;</c> (keys: manufacturer,
+    /// status, itemType, condition). Null with <paramref name="error"/> on an unknown key.
+    /// </summary>
+    public static InventorySearchFilters? Parse(string? raw, out string? error)
+    {
+        error = null;
+        var filters = new InventorySearchFilters();
+        if (string.IsNullOrWhiteSpace(raw)) return filters;
+        foreach (var pair in raw.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var colon = pair.IndexOf(':');
+            if (colon <= 0) { error = $"Filter '{pair}' is not key:value."; return null; }
+            var key = pair[..colon].Trim().ToLowerInvariant();
+            var target = key switch
+            {
+                "manufacturer" or "manufacturers" => filters.Manufacturers,
+                "status" or "equipmentstatus" => filters.Statuses,
+                "itemtype" or "type" => filters.ItemTypes,
+                "condition" => filters.Conditions,
+                _ => null
+            };
+            if (target == null) { error = $"Unknown filter '{key}'. Valid: manufacturer, status, itemType, condition."; return null; }
+            foreach (var value in pair[(colon + 1)..].Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                if (target.Count < MaxValues && !target.Contains(value, StringComparer.OrdinalIgnoreCase)) target.Add(value);
+            }
+        }
+        return filters;
+    }
 }
 
 public sealed class GlobalSearchOptions
@@ -129,13 +183,21 @@ public sealed class GlobalSearchService : IGlobalSearchService
 
         var response = new GlobalSearchResponse { Query = text, Kinds = kinds };
         var tokens = SearchRanker.Tokenize(text);
+        var inventoryFilters = query.InventoryFilters is { IsEmpty: false } f ? f : null;
+        if ((text.Length < MinQueryLength || tokens.Length == 0) && inventoryFilters != null && kinds.Contains(SearchKinds.Inventory))
+        {
+            // Filter tags alone: the filtered inventory, by name.
+            response.Inventory = await FilteredInventoryAsync(inventoryFilters, Math.Clamp(query.Limit, 1, MaxLimit), cancellationToken);
+            response.TookMs = Math.Round(stopwatch.Elapsed.TotalMilliseconds, 2);
+            return response;
+        }
         if (text.Length < MinQueryLength || tokens.Length == 0)
         {
             response.TookMs = stopwatch.Elapsed.TotalMilliseconds;
             return response;
         }
 
-        var run = new SearchRun(tokens, Math.Clamp(query.Limit, 1, MaxLimit));
+        var run = new SearchRun(tokens, Math.Clamp(query.Limit, 1, MaxLimit)) { InventoryFilters = inventoryFilters };
 
         if (kinds.Contains(SearchKinds.Stations)) response.Stations = await SearchStationsAsync(run, cancellationToken);
         if (kinds.Contains(SearchKinds.Controllers)) response.Controllers = await SearchControllersAsync(run, cancellationToken);
@@ -286,7 +348,7 @@ public sealed class GlobalSearchService : IGlobalSearchService
         var spec = new KindSpec<BaseInventoryItem, InventorySearchHit>
         {
             // Stations share the inventory table (TPT); they are their own search kind.
-            Source = _db.InventoryItems.AsNoTracking().Where(i => !(i is Machine)),
+            Source = await ApplyInventoryFiltersAsync(_db.InventoryItems.AsNoTracking().Where(i => !(i is Machine)), run.InventoryFilters, ct),
             Columns = Columns<BaseInventoryItem>(i => i.Name, i => i.DisplayName, i => i.SerialNumber, i => i.StorageLocation),
             TextColumns = Columns<BaseInventoryItem>(i => i.Name, i => i.DisplayName),
             ExtraMatch = (token, fuzzy) =>
@@ -298,7 +360,13 @@ public sealed class GlobalSearchService : IGlobalSearchService
                 return ids.Count == 0 ? null : i => ids.Contains(i.ManufacturerId);
             },
             ThenBy = q => q.ThenBy(i => i.Name),
-            Projection = i => new InventorySearchHit
+            Projection = InventoryProjection,
+            RankFields = h => new[] { h.Name, h.DisplayName, h.SerialNumber, h.ManufacturerName, h.StorageLocation }
+        };
+        return await SearchKindAsync(spec, run, ct);
+    }
+
+    private static readonly Expression<Func<BaseInventoryItem, InventorySearchHit>> InventoryProjection = i => new InventorySearchHit
             {
                 Id = i.Id,
                 Name = i.Name,
@@ -314,16 +382,55 @@ public sealed class GlobalSearchService : IGlobalSearchService
                 EquipmentStatus = i.EquipmentStatus,
                 IsStockItem = i.IsStockItem,
                 StockQuantity = i.StockQuantity
-            },
-            RankFields = h => new[] { h.Name, h.DisplayName, h.SerialNumber, h.ManufacturerName, h.StorageLocation }
-        };
-        return await SearchKindAsync(spec, run, ct);
+            };
+
+    private async Task<List<InventorySearchHit>> FilteredInventoryAsync(InventorySearchFilters filters, int limit, CancellationToken ct)
+    {
+        var source = await ApplyInventoryFiltersAsync(_db.InventoryItems.AsNoTracking().Where(i => !(i is Machine)), filters, ct);
+        return await source.OrderBy(i => i.Name).Take(limit).Select(InventoryProjection).ToListAsync(ct);
+    }
+
+    /// <summary>Applies the inventory filter tags (manufacturers resolved by name or id up front).</summary>
+    private async Task<IQueryable<BaseInventoryItem>> ApplyInventoryFiltersAsync(IQueryable<BaseInventoryItem> source, InventorySearchFilters? filters, CancellationToken ct)
+    {
+        if (filters == null || filters.IsEmpty) return source;
+        if (filters.Manufacturers.Count > 0)
+        {
+            var names = filters.Manufacturers.Select(m => m.ToLowerInvariant()).ToList();
+            var ids = await _db.Manufacturers.AsNoTracking()
+                .Where(m => names.Contains(m.Name.ToLower()) || names.Contains(m.Id.ToString()))
+                .Select(m => (Guid?)m.Id)
+                .ToListAsync(ct);
+            source = source.Where(i => ids.Contains(i.ManufacturerId));
+        }
+        if (filters.Statuses.Count > 0)
+        {
+            var statuses = filters.Statuses.Select(v => v.ToLowerInvariant()).ToList();
+            source = source.Where(i => statuses.Contains(i.EquipmentStatus.ToLower()));
+        }
+        if (filters.Conditions.Count > 0)
+        {
+            var conditions = filters.Conditions.Select(v => v.ToLowerInvariant()).ToList();
+            source = source.Where(i => conditions.Contains(i.Condition.ToLower()));
+        }
+        if (filters.ItemTypes.Count > 0)
+        {
+            var types = filters.ItemTypes.Select(t => t.ToLowerInvariant()).ToHashSet();
+            bool hardware = types.Contains("hardwarecomponent"), pc = types.Contains("pchardware"),
+                software = types.Contains("softwareasset"), component = types.Contains("softwarecomponent");
+            source = source.Where(i => (hardware && i is HardwareComponent) || (pc && i is PcHardware)
+                                       || (component && i is SoftwareComponent) || (software && i is SoftwareAsset && !(i is SoftwareComponent)));
+        }
+        return source;
     }
 
     // ------------------------------------------------------------------ engine
 
     private sealed class SearchRun
     {
+        /// <summary>Inventory filter tags of the request (inventory kind only).</summary>
+        public InventorySearchFilters? InventoryFilters { get; init; }
+
         public SearchRun(string[] tokens, int limit)
         {
             Tokens = tokens;
