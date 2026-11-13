@@ -141,6 +141,7 @@ credentials `heimdall_agent` / `HEIMDALL_AGENT_KEY`, user property `x-agent-key`
 |---|---|---|
 | `heimdall/devices/{machineIdentifier}/system_info` | `SystemInfoRequest` | IPC heartbeat: online state, CPU/RAM, disks |
 | `heimdall/devices/{machineIdentifier}/plc_memory` | `AdsPlcMemoryBlock` | Station process data: live dynamics + production KPIs (station KPIs, plant-map HUD, `StationOscillationReceived` / `StationTelemetryReceived`, Lua `TelemetryChange`) |
+| `heimdall/devices/{machineIdentifier}/events` | `AgentEventMessage` (source `AgentLifecycle`) | Agent lifecycle (contract `heimdall.lifecycle/1`): `started` with the previous run's classification, `online` after a reconnect, `stopping` on SIGTERM / Ctrl+C, `connection_lost` as each IPC's MQTT last will (client details → lifecycle timeline, `AgentLifecycleChanged`) |
 
 It needs `paho-mqtt` and `protobuf` (`pip install -r simulators/fleet/requirements.txt` into `./venv`; the `just`
 recipes use `venv/bin/python` when it exists).
@@ -194,6 +195,17 @@ Lifecycle calls need a maintenance role: a Development backend accepts unauthent
 otherwise pass a session token (`--api-token` / `HEIMDALL_SIM_API_TOKEN`). The REST worker queues and retries while the
 backend restarts; MQTT reconnects on its own. Progress: `GET /api/status` → `maintenance`.
 
+**Agent lifecycle** (default on; `--no-lifecycle` / `SIM_LIFECYCLE=0` turns it off, `agent_lifecycle.py`). Every
+simulated IPC gets its own MQTT connection, like one agent process: it registers the IPC's last will
+(`connection_lost`, QoS 1, `x-agent-key` will user property) and reports `started` on connect (`online` on a
+reconnect). The previous-run classification comes from session markers in `SIM_LIFECYCLE_STATE` (default
+`<tmp>/heimdall-fleet-sim/lifecycle-<dataset>.json`): the first run reports `first_start`, a run stopped with
+SIGTERM / Ctrl+C (`just stop simulator`) says goodbye (`stopping`, `service_stop`) and the next start reports
+`service_stop`; a killed simulator leaves the broker to publish every IPC's last will and the next start reports
+`agent_killed`. `POST /api/agent/power-loss {hostname, duration_s?}` cuts one IPC: its connection drops without a
+goodbye (last will), its heartbeats stop, and after `duration_s` (default 30) it boots with a new boot id and reports
+`unexpected_shutdown` / `power_loss_or_reset`. Status: `GET /api/status` → `lifecycle`.
+
 **Control API** (`http://127.0.0.1:5055`, loopback only unless `HTTP_HOST` is set; no authentication, dev only).
 The web UI reaches it through the BFF proxy `/api/simulator/*` (`SIMULATOR_HOST`, simulation feature flag).
 
@@ -212,6 +224,7 @@ The web UI reaches it through the BFF proxy `/api/simulator/*` (`SIMULATOR_HOST`
 | `POST /api/fault` | `{hostname?}` or `{station?, duration_s?}` | IPC heartbeat fault (random node when empty) or station fault |
 | `POST /api/clear-faults` | `{}` | clear all IPC and station faults |
 | `POST /api/rate` | `{fault_rate}` | random IPC heartbeat anomaly rate (0 – 1) |
+| `POST /api/agent/power-loss` | `{hostname, duration_s?}` | cut one IPC's power: last will now, `started` / `unexpected_shutdown` after `duration_s` (default 30) |
 
 `station` accepts the station id, name or floor-plan handle (`NV-L2-OP060`, `L02-OP060`).
 

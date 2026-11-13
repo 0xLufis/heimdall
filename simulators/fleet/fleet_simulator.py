@@ -27,6 +27,13 @@ Scenarios (faults, drifts, line stops, speed) are controlled at runtime through 
   POST /api/speed             {speed}
   POST /api/scenario          {name}
   POST /api/activity          {incident_rate}   failures per station and simulated hour
+  POST /api/agent/power-loss  {hostname, duration_s?}   cut one IPC's power (last will, then a start
+                              report classified unexpected_shutdown / power_loss_or_reset)
+
+Agent lifecycle (contract heimdall.lifecycle/1, agent_lifecycle.py): every IPC has its own MQTT
+connection with a last will and reports started (with the previous run's classification), online and,
+on SIGTERM / Ctrl+C, stopping on heimdall/devices/{machineIdentifier}/events. --no-lifecycle or
+SIM_LIFECYCLE=0 turns it off.
 
 With --activity (default for continuous runs) a maintenance desk turns station faults into work through
 the backend REST API: machine-raised tickets, reservation, pickup, spare-part consumption, escalation,
@@ -34,6 +41,7 @@ resolution and closure (maintenance.py, backend_client.py).
 """
 
 import argparse
+import signal
 import concurrent.futures
 import csv
 import datetime
@@ -64,6 +72,7 @@ import system_info_pb2
 import topology
 from mqtt_transport import (MqttPublisher, PLC_MEMORY_CHANNEL, SYSTEM_INFO_CHANNEL,
                             broker_from_env, parse_broker)
+from agent_lifecycle import FleetLifecycle, LifecycleStateStore, default_state_path
 from backend_client import dispatcher_from_env
 from maintenance import MaintenanceDesk
 from plc_encoding import build_station_block
@@ -314,6 +323,16 @@ class SimulatorHttpHandler(BaseHTTPRequestHandler):
                 sim.publish_station_now(station)
                 return self._ok(msg, target=station.spec.station_id)
 
+            if path == "/api/agent/power-loss":
+                if sim.lifecycle is None:
+                    return self._fail(409, "Agent lifecycle reporting is off (start without --no-lifecycle)")
+                duration = self._duration(payload) or 30.0
+                node = sim.power_loss(payload.get("hostname"), duration)
+                if node is None:
+                    return self._fail(404, f"Unknown IPC '{payload.get('hostname')}'")
+                return self._ok(f"Power cut on {node.hostname} for {duration:g}s (last will now, start report after)",
+                                target=node.hostname)
+
             return self._fail(404, "unknown endpoint")
         except (ValueError, TypeError) as e:
             return self._fail(400, str(e))
@@ -349,7 +368,7 @@ class IndustrialFleetSimulator:
                  station_interval: float = 2.0, heartbeat_interval: float = 10.0,
                  stations_enabled: bool = True, speed: float = 1.0, station_fault_rate: float = 0.0,
                  activity: bool = False, incident_rate: float = 0.05, backend_url: Optional[str] = None,
-                 api_token: Optional[str] = None):
+                 api_token: Optional[str] = None, lifecycle: bool = False):
         self.broker_host, self.broker_port = parse_broker(broker) if broker else broker_from_env()
         self.fault_rate = fault_rate
         self.client = client
@@ -410,6 +429,8 @@ class IndustrialFleetSimulator:
         self.dispatcher = dispatcher_from_env(lambda: self.plant.speed, base_url=backend_url, token=api_token) if activity else None
 
         self.mqtt: Optional[MqttPublisher] = None
+        self.lifecycle_enabled = lifecycle
+        self.lifecycle: Optional[FleetLifecycle] = None
         self.total_dispatched = 0
         self.total_errors = 0
         self.station_blocks_dispatched = 0
@@ -492,7 +513,33 @@ class IndustrialFleetSimulator:
             self.mqtt.start()
         return self.mqtt.wait_connected(timeout)
 
+    def start_lifecycle(self) -> Optional[FleetLifecycle]:
+        """One MQTT connection per IPC with its last will; start reports with the previous run (agent_lifecycle.py)."""
+        if not self.lifecycle_enabled or self.lifecycle is not None:
+            return self.lifecycle
+        host, port = self.broker_host, self.broker_port
+        self.lifecycle = FleetLifecycle(
+            self.nodes,
+            lambda name, will, on_connected: MqttPublisher(host, port, client_name=name, will=will, on_connected=on_connected),
+            LifecycleStateStore(default_state_path(self.dataset)))
+        self.lifecycle.start()
+        return self.lifecycle
+
+    def stop_lifecycle(self, signal_name: str = "SIGTERM") -> int:
+        """Graceful goodbye of every simulated agent (stopping / service_stop); returns how many were delivered."""
+        if self.lifecycle is None:
+            return 0
+        return self.lifecycle.stop(reason="service_stop", initiator="operator", signal=signal_name)
+
+    def power_loss(self, hostname: Optional[str], duration_s: float = 30.0) -> Optional[IndustrialDeviceNode]:
+        node = next((n for n in self.nodes if hostname and n.hostname.upper() == str(hostname).upper()), None)
+        if node is None or self.lifecycle is None:
+            return None
+        return node if self.lifecycle.power_loss(node.machine_identifier, duration_s) else None
+
     def send_node_heartbeat(self, node: IndustrialDeviceNode, wait: float = 0.0) -> bool:
+        if self.lifecycle is not None and self.lifecycle.is_powered_off(node.machine_identifier):
+            return False
         try:
             req = node.generate_telemetry(self.fault_rate)
             ok = bool(self.mqtt and self.mqtt.publish(node.machine_identifier, SYSTEM_INFO_CHANNEL,
@@ -580,6 +627,7 @@ class IndustrialFleetSimulator:
             ],
             "stations": stations,
             "maintenance": self._maintenance_status(),
+            "lifecycle": self.lifecycle.describe() if self.lifecycle else {"enabled": False},
         }
 
     def _maintenance_status(self) -> dict:
@@ -605,6 +653,15 @@ class IndustrialFleetSimulator:
               f"{ok_stations}/{len(sample_stations)} station blocks acknowledged by the broker.")
         print("Note: a broker acknowledgement (QoS 1) confirms delivery to the broker, not that the backend ingested the message.")
         return ok_nodes == len(sample_nodes) and ok_stations == len(sample_stations)
+
+    def _lifecycle_heartbeat_loop(self, interval: float = 30.0):
+        """Keeps the session markers' lastSeenAlive current (the downtime of the next start report)."""
+        while self.lifecycle is not None:
+            time.sleep(interval)
+            try:
+                self.lifecycle.heartbeat()
+            except OSError:
+                pass
 
     def _station_loop(self):
         """Fixed-step station simulation: every tick advances station_interval * speed simulated seconds."""
@@ -640,6 +697,20 @@ class IndustrialFleetSimulator:
 
         if not self.connect(timeout=5.0):
             print("  MQTT broker not reachable yet - retrying in the background (start the backend).")
+        if self.start_lifecycle() is not None:
+            print(f"  Agent lifecycle: {len(self.nodes)} agent connections with last will "
+                  f"(session markers in {self.lifecycle.store.path})")
+            threading.Thread(target=self._lifecycle_heartbeat_loop, daemon=True).start()
+        # SIGTERM (docker stop, just restart) is a graceful stop like Ctrl+C: the agents say goodbye.
+        stop_signal = {"name": "SIGINT"}
+
+        def on_sigterm(signum, frame):
+            stop_signal["name"] = "SIGTERM"
+            raise KeyboardInterrupt
+        try:
+            signal.signal(signal.SIGTERM, on_sigterm)
+        except ValueError:
+            pass  # not the main thread
 
         if self.dispatcher is not None:
             if os.environ.get("SIM_CLEANUP_TICKETS", "1").lower() not in ("0", "false", "no"):
@@ -688,6 +759,9 @@ class IndustrialFleetSimulator:
                             last_log_time = now
             except KeyboardInterrupt:
                 print("\nStopping Edge Fleet Simulator...")
+                said = self.stop_lifecycle(stop_signal["name"])
+                if self.lifecycle is not None:
+                    print(f"  {said}/{len(self.nodes)} agents said goodbye (stopping / service_stop).")
                 os._exit(0)
 
 
@@ -719,6 +793,9 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--seed", type=int, default=None, help="Seed for reproducible station behaviour")
     parser.add_argument("--scenario", choices=SCENARIOS, default=None, help="Scenario to apply at start-up")
     parser.add_argument("--no-stations", action="store_true", help="Only send IPC heartbeats")
+    parser.add_argument("--no-lifecycle", dest="lifecycle", action="store_false",
+                        default=os.environ.get("SIM_LIFECYCLE", "1").lower() not in ("0", "false", "no"),
+                        help="Do not emit agent lifecycle reports / last wills (default on; SIM_LIFECYCLE=0 disables)")
     parser.add_argument("--smoke-test", action="store_true", help="Publish one round to the broker and exit")
     parser.add_argument("--count", type=int, default=10, help="Number of nodes / stations for the smoke test")
     return parser
@@ -735,7 +812,8 @@ if __name__ == "__main__":
         seed=args.seed, station_interval=args.station_interval, heartbeat_interval=args.heartbeat_interval,
         stations_enabled=not args.no_stations, speed=args.speed, station_fault_rate=args.station_fault_rate,
         activity=args.activity and not args.smoke_test, incident_rate=args.incident_rate,
-        backend_url=args.backend_url, api_token=args.api_token)
+        backend_url=args.backend_url, api_token=args.api_token,
+        lifecycle=args.lifecycle and not args.smoke_test)
     if args.smoke_test:
         success = simulator.run_smoke_test(count=args.count)
         sys.exit(0 if success else 1)

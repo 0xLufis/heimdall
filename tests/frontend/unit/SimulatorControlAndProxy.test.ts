@@ -238,6 +238,13 @@ describe('Simulator BFF proxy', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
+  it('forwards the agent power-loss scenario (lifecycle last will + unexpected_shutdown)', async () => {
+    fetchMock.mockResolvedValue({ success: true, target: 'IPC-1' })
+    await expect(simulatorHandler(event('agent/power-loss', 'POST'))).resolves.toMatchObject({ target: 'IPC-1' })
+    expect(fetchMock.mock.calls[0][0]).toBe('http://127.0.0.1:5055/api/agent/power-loss')
+    await expect(simulatorHandler(event('agent/power-loss', 'GET'))).rejects.toMatchObject({ statusCode: 404 })
+  })
+
   it('only forwards known actions with the right method', async () => {
     for (const [action, method] of [['../admin', 'GET'], ['status/../x', 'GET'], ['station/fault', 'GET'], ['status', 'POST'], ['shutdown', 'POST']]) {
       await expect(simulatorHandler(event(action, method))).rejects.toMatchObject({ statusCode: 404 })
