@@ -7,13 +7,21 @@
 #>
 param (
     [string]$Configuration = "Release",
-    [string]$OutputDir = "$PSScriptRoot\..\..\dist\agent-msi"
+    # Default set below: Windows PowerShell 5.1 leaves the script root empty in param() defaults.
+    [string]$OutputDir
 )
 
 $ErrorActionPreference = "Stop"
 
+$ScriptDir = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
+$RepoRoot = (Resolve-Path (Join-Path $ScriptDir "..\..")).Path
+if (-not $OutputDir) {
+    # HeimdallAgent.wxs takes the binary from dist\agent-msi\publish (relative to the repository root).
+    $OutputDir = Join-Path $RepoRoot "dist\agent-msi"
+}
+
 Write-Host ">> Publishing Standalone Windows Edge Agent..."
-dotnet publish "$PSScriptRoot\..\..\agent\App.Agent.Daemon\App.Agent.Daemon.csproj" `
+dotnet publish (Join-Path $RepoRoot "src\agent\App.Agent.Daemon\App.Agent.Daemon.csproj") `
     -c $Configuration `
     -r win-x64 `
     --self-contained true `
@@ -22,8 +30,13 @@ dotnet publish "$PSScriptRoot\..\..\agent\App.Agent.Daemon\App.Agent.Daemon.cspr
 
 Write-Host ">> Compiling WiX MSI Package..."
 if (Get-Command wix -ErrorAction SilentlyContinue) {
-    wix build "$PSScriptRoot\wix\HeimdallAgent.wxs" `
-        -o "$OutputDir\HeimdallAgent.msi"
+    Push-Location $RepoRoot
+    try {
+        wix build (Join-Path $ScriptDir "wix\HeimdallAgent.wxs") `
+            -o "$OutputDir\HeimdallAgent.msi"
+    } finally {
+        Pop-Location
+    }
     Write-Host ">> MSI created successfully: $OutputDir\HeimdallAgent.msi"
 } else {
     Write-Host "Note: WiX toolset CLI not detected on build host. Manifest ready for automated CI runner."

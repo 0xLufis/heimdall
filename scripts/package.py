@@ -17,6 +17,7 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 DIST_DIR = ROOT_DIR / "dist"
 STAGING_DIR = DIST_DIR / "staging"
 VERSION = os.environ.get("VERSION", "1.0.0")
+AGENT_PROJ = ROOT_DIR / "src" / "agent" / "App.Agent.Daemon" / "App.Agent.Daemon.csproj"
 
 
 def run_cmd(cmd, cwd=None):
@@ -71,9 +72,8 @@ def package_agent_linux():
         shutil.rmtree(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    agent_proj = ROOT_DIR / "agent" / "App.Agent.Daemon" / "App.Agent.Daemon.csproj"
     run_cmd([
-        "dotnet", "publish", str(agent_proj),
+        "dotnet", "publish", str(AGENT_PROJ),
         "-c", "Release",
         "-r", "linux-x64",
         "--self-contained", "true",
@@ -91,7 +91,7 @@ def package_agent_linux():
 
     # Copy service and configuration templates
     pkg_agent_dir = ROOT_DIR / "packaging" / "agent"
-    for item in ["heimdall-agent.service", "install-service.sh", "uninstall-service.sh", "default-config.json", "agent.env.example"]:
+    for item in ["heimdall-agent.service", "install-service.sh", "uninstall-service.sh", "default-config.json", "agent.env.example", "plc-drivers.example.json"]:
         src = pkg_agent_dir / item
         if src.exists():
             dst = out_dir / item
@@ -114,9 +114,8 @@ def package_agent_windows():
         shutil.rmtree(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    agent_proj = ROOT_DIR / "agent" / "App.Agent.Daemon" / "App.Agent.Daemon.csproj"
     run_cmd([
-        "dotnet", "publish", str(agent_proj),
+        "dotnet", "publish", str(AGENT_PROJ),
         "-c", "Release",
         "-r", "win-x64",
         "--self-contained", "true",
@@ -138,7 +137,7 @@ def package_agent_windows():
     shutil.copy2(target_exe, out_dir / "HeimdallAgent.exe")
 
     pkg_agent_dir = ROOT_DIR / "packaging" / "agent"
-    for item in ["install-service.ps1", "uninstall-service.ps1", "default-config.json"]:
+    for item in ["install-service.ps1", "uninstall-service.ps1", "default-config.json", "plc-drivers.example.json"]:
         src = pkg_agent_dir / item
         if src.exists():
             shutil.copy2(src, out_dir / item)
@@ -159,7 +158,7 @@ def package_backend():
         shutil.rmtree(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    backend_proj = ROOT_DIR / "backend" / "App.Backend.Api" / "App.Backend.Api.csproj"
+    backend_proj = ROOT_DIR / "src" / "backend" / "App.Backend.Api" / "App.Backend.Api.csproj"
     run_cmd([
         "dotnet", "publish", str(backend_proj),
         "-c", "Release",
@@ -181,7 +180,7 @@ def package_frontend():
         shutil.rmtree(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    web_dir = ROOT_DIR / "frontend" / "web"
+    web_dir = ROOT_DIR / "src" / "frontend" / "web"
     run_cmd(["bun", "run", "build"], cwd=str(web_dir))
     shutil.copytree(web_dir / ".output", out_dir / ".output")
 
@@ -211,15 +210,17 @@ def generate_sha256sums():
 
 def main():
     parser = argparse.ArgumentParser(description="Heimdall Packaging Tool")
-    parser.add_argument("target", nargs="?", default="agent", choices=["agent", "backend", "frontend", "all"],
-                        help="Target to package (default: agent)")
+    parser.add_argument("target", nargs="?", default="agent",
+                        choices=["agent", "agent-linux", "agent-win", "backend", "frontend", "all"],
+                        help="Target to package (default: agent = agent-linux + agent-win)")
     args = parser.parse_args()
 
     DIST_DIR.mkdir(parents=True, exist_ok=True)
     STAGING_DIR.mkdir(parents=True, exist_ok=True)
 
-    if args.target in ("agent", "all"):
+    if args.target in ("agent", "agent-linux", "all"):
         package_agent_linux()
+    if args.target in ("agent", "agent-win", "all"):
         package_agent_windows()
     if args.target in ("backend", "all"):
         package_backend()

@@ -64,4 +64,66 @@ public class AgentWindowsServiceTests
         Assert.Equal(expected, ServiceStopExitCode.Resolve(requestedByScm, restartRequested, current: 0));
         Assert.Equal(75, DaemonSupervisorService.SupervisedRestartExitCode);
     }
+
+    private static string ParamBlock(string script)
+    {
+        int start = script.IndexOf("param (", StringComparison.Ordinal);
+        Assert.True(start >= 0, "no param() block");
+        int depth = 0;
+        for (int i = start + "param ".Length; i < script.Length; i++)
+        {
+            if (script[i] == '(') depth++;
+            else if (script[i] == ')' && --depth == 0) return script[start..(i + 1)];
+        }
+        throw new InvalidOperationException("unbalanced param() block");
+    }
+
+    [Theory]
+    [InlineData("packaging", "agent", "install-service.ps1")]
+    [InlineData("deployment", "agent", "build-agent-msi.ps1")]
+    public void WindowsScripts_DoNotUsePSScriptRootInParamDefaults(params string[] path)
+    {
+        // Windows PowerShell 5.1 leaves $PSScriptRoot empty there: install-service.ps1 failed with
+        // "Binary not found at '\HeimdallAgent.exe'" unless -BinaryPath was given.
+        var script = Read(path);
+        Assert.DoesNotContain("$PSScriptRoot", ParamBlock(script));
+        Assert.Contains("$ScriptDir = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }", script);
+    }
+
+    [Fact]
+    public void InstallService_InstallsTheDefaultConfigWhereTheAgentReadsIt_WithoutOverwriting()
+    {
+        var script = Read("packaging", "agent", "install-service.ps1");
+        Assert.Contains("$BinaryPath = Join-Path $ScriptDir \"HeimdallAgent.exe\"", script);
+        // AgentPaths: agent.json lives in %ProgramData%\Heimdall on Windows, not in the install directory.
+        Assert.Contains("$ConfigDir = Join-Path $env:ProgramData \"Heimdall\"", script);
+        Assert.Contains("$TargetConfig = Join-Path $ConfigDir \"agent.json\"", script);
+        Assert.DoesNotContain("Join-Path $InstallDir \"agent.json\"", script);
+        Assert.Contains("if (Test-Path $TargetConfig)", script);
+        // A reinstall / upgrade stops the running service before it replaces the binary (the file is in use).
+        Assert.True(script.IndexOf("Stop-Service -Name $ServiceName", StringComparison.Ordinal) <
+                    script.IndexOf("Copy-Item -Path $BinaryPath -Destination $TargetExe", StringComparison.Ordinal));
+        Assert.Equal("agent.json", App.Agent.Daemon.Infrastructure.Persistence.AgentPaths.ConfigFileName);
+    }
+
+    [Fact]
+    public void PackagingScripts_PointAtTheAgentProjectThatExists()
+    {
+        Assert.True(File.Exists(Path.Combine(RepoRoot(), "src", "agent", "App.Agent.Daemon", "App.Agent.Daemon.csproj")));
+
+        var packagePy = Read("scripts", "package.py");
+        Assert.Contains("ROOT_DIR / \"src\" / \"agent\" / \"App.Agent.Daemon\" / \"App.Agent.Daemon.csproj\"", packagePy);
+        Assert.Contains("ROOT_DIR / \"src\" / \"backend\" / \"App.Backend.Api\" / \"App.Backend.Api.csproj\"", packagePy);
+        Assert.Contains("ROOT_DIR / \"src\" / \"frontend\" / \"web\"", packagePy);
+        Assert.DoesNotContain("ROOT_DIR / \"agent\"", packagePy);
+
+        Assert.Contains("${ROOT_DIR}/src/agent/App.Agent.Daemon/App.Agent.Daemon.csproj", Read("scripts", "package.sh"));
+
+        var msi = Read("deployment", "agent", "build-agent-msi.ps1");
+        Assert.Contains(@"src\agent\App.Agent.Daemon\App.Agent.Daemon.csproj", msi);
+        Assert.DoesNotContain(@"..\..\agent\App.Agent.Daemon", msi);
+        // The WiX source takes the binary from dist\agent-msi\publish relative to the repository root.
+        Assert.Contains(@"dist\agent-msi\publish\heimdall-agent.exe", Read("deployment", "agent", "wix", "HeimdallAgent.wxs"));
+        Assert.Contains(@"Join-Path $RepoRoot ""dist\agent-msi""", msi);
+    }
 }
