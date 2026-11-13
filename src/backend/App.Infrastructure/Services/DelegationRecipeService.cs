@@ -132,13 +132,21 @@ public partial class DelegationRecipeService : IDelegationRecipeService
 
         if (entity == null)
         {
+            // Server-assigned id and owner: a tenant's recipe belongs to its organisation.
             entity = new DelegationRecipe
             {
-                Id = dto.Id != Guid.Empty ? dto.Id : Guid.NewGuid(),
+                Id = Guid.NewGuid(),
+                OrganizationId = TenantWriteScope.OwnerForNewRow(_context, dto.OrganizationId),
                 CreatedAt = DateTimeOffset.UtcNow
             };
             _context.DelegationRecipes.Add(entity);
         }
+        else
+        {
+            TenantWriteScope.EnsureMayChange(_context, entity.OrganizationId);
+        }
+
+        await EnsureGroupsVisibleAsync(dto, cancellationToken);
 
         entity.Name = dto.Name;
         entity.Description = dto.Description;
@@ -266,6 +274,7 @@ public partial class DelegationRecipeService : IDelegationRecipeService
     {
         var recipe = await _context.DelegationRecipes.FirstOrDefaultAsync(r => r.Id == recipeId, cancellationToken);
         if (recipe == null) return false;
+        TenantWriteScope.EnsureMayChange(_context, recipe.OrganizationId);
 
         // Remove dependents explicitly instead of relying on provider-specific cascade behaviour.
         _context.MachineDelegationBindings.RemoveRange(
@@ -282,6 +291,7 @@ public partial class DelegationRecipeService : IDelegationRecipeService
     public async Task<PersonnelGroupDeleteResult> DeletePersonnelGroupAsync(Guid groupId, CancellationToken cancellationToken = default)
     {
         var group = await _context.PersonnelGroups.FirstOrDefaultAsync(g => g.Id == groupId, cancellationToken);
+        if (group != null) TenantWriteScope.EnsureMayChange(_context, group.OrganizationId);
         if (group == null) return PersonnelGroupDeleteResult.NotFound;
 
         var idText = groupId.ToString();
@@ -324,6 +334,29 @@ public partial class DelegationRecipeService : IDelegationRecipeService
         {
             // Legacy or hand-edited rows: an unreadable list behaves like an unset one.
             return new();
+        }
+    }
+
+    /// <summary>
+    /// A recipe may reference only personnel groups and machine groups the caller can see (its own
+    /// organisation's or global ones); anything else is an <see cref="ArgumentException"/>.
+    /// </summary>
+    private async Task EnsureGroupsVisibleAsync(DelegationRecipeDto dto, CancellationToken cancellationToken)
+    {
+        var personnel = new HashSet<Guid>(dto.MaintenanceGroupIds ?? new List<Guid>());
+        if (dto.PrimaryPersonnelGroupId is { } primary) personnel.Add(primary);
+        if (dto.EscalationGroupId is { } escalation) personnel.Add(escalation);
+        if (personnel.Count > 0 && await _context.PersonnelGroups.CountAsync(g => personnel.Contains(g.Id), cancellationToken) != personnel.Count)
+        {
+            throw new ArgumentException("A referenced personnel group does not exist or belongs to another organisation.");
+        }
+
+        var machineGroups = new HashSet<Guid>(dto.MachineGroupIds ?? new List<Guid>());
+        var scope = _context.CurrentOrganizationId;
+        if (machineGroups.Count > 0 && await _context.MachineGroups.CountAsync(g => machineGroups.Contains(g.Id) &&
+                (scope == null || g.OrganizationId == null || g.OrganizationId == scope), cancellationToken) != machineGroups.Count)
+        {
+            throw new ArgumentException("A referenced machine group does not exist or belongs to another organisation.");
         }
     }
 
@@ -373,6 +406,7 @@ public partial class DelegationRecipeService : IDelegationRecipeService
         return new DelegationRecipeDto
         {
             Id = entity.Id,
+            OrganizationId = entity.OrganizationId,
             Name = entity.Name,
             Description = entity.Description,
             Discipline = entity.Discipline,

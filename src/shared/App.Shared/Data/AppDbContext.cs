@@ -340,6 +340,17 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<GenericTemplate>()
             .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
 
+        // Catalogues: global rows (no organisation) are shared and read-only for tenants (TenantWriteScope);
+        // each organisation's own rows stay private.
+        modelBuilder.Entity<DelegationRecipe>()
+            .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
+        modelBuilder.Entity<ComponentRecipe>()
+            .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
+        modelBuilder.Entity<TechnicianRule>()
+            .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
+        modelBuilder.Entity<ShiftAbsence>()
+            .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
+
         // Global (platform-owned) Lua scripts are visible to every tenant (read-only); tenant scripts stay private.
         modelBuilder.Entity<LuaScriptRecord>()
             .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);

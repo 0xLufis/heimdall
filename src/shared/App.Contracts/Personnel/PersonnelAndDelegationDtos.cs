@@ -65,6 +65,8 @@ public class PersonnelGroupDto
 public class DelegationRecipeDto
 {
     public Guid Id { get; set; }
+    /// <summary>Owning organisation (null = global). Set by the server: a tenant's recipe is its own; only platform administrators choose.</summary>
+    public string? OrganizationId { get; set; }
     public string Name { get; set; } = string.Empty;
     public string? Description { get; set; }
     public DelegationDiscipline Discipline { get; set; } = DelegationDiscipline.General;

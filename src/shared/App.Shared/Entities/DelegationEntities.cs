@@ -35,10 +35,15 @@ public class MachineDelegationBinding
 /// Recipe for responsibility defining who acts upon an event, machine, or component.
 /// </summary>
 [Table("delegation_recipes", Schema = "backend")]
+[Microsoft.EntityFrameworkCore.Index(nameof(OrganizationId))]
 public class DelegationRecipe
 {
     [Key]
     public Guid Id { get; set; } = Guid.NewGuid();
+
+    /// <summary>Owning organisation; null = global (platform-owned, read-only for tenants).</summary>
+    [MaxLength(128)]
+    public string? OrganizationId { get; set; }
 
     [Required, MaxLength(255)]
     public string Name { get; set; } = string.Empty;

@@ -27,7 +27,7 @@ namespace App.Backend.Api.Security;
 public sealed class TenantScopeMiddleware
 {
     public const string OrgClaimType = "OrgId";
-    public const string NoOrganizationSentinel = "__heimdall_no_organization__";
+    public const string NoOrganizationSentinel = App.Shared.Data.TenantWriteScope.NoOrganizationScope;
 
     /// <summary><see cref="HttpContext.Items"/> key holding the tenant scope resolved for the request.</summary>
     public const string ScopeItemKey = "Heimdall.TenantScope";

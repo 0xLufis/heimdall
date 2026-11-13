@@ -104,6 +104,8 @@ public class PdfNodeLocation
 public class ComponentRecipeDto
 {
     public Guid Id { get; set; }
+    /// <summary>Owning organisation (null = global). Set by the server: a tenant's recipe is its own; only platform administrators choose.</summary>
+    public string? OrganizationId { get; set; }
     public string RecipeCode { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
     public string? Description { get; set; }

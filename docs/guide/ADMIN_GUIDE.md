@@ -37,9 +37,14 @@ administrators (`system_admin`, `heimdall_admin`) see everything.
 
 - **Manage organisations** at `/dashboard/organizations` (Heimdall admins; middle managers and up for the
   organisations they belong to; anyone granted `organizations.manage`).
-- **Global rows are read-only for tenants**: OU certificate rules, AD OU approvals and generic templates
-  without an organisation can only be changed by platform administrators; a tenant's own row of the same
-  key takes precedence.
+- **Global rows are read-only for tenants**: OU certificate rules, AD OU approvals, generic templates,
+  delegation recipes, component recipes, technician rules, absences and personnel groups without an
+  organisation can only be changed by platform administrators (tenants get 403); a tenant's own row of the
+  same key takes precedence. What a tenant creates in these catalogues belongs to its organisation and is
+  invisible to other organisations. Catalogue entries that existed before 2026-11-13 became global, except
+  machine dedications (technician rules of a machine), which took their machine's organisation; a platform
+  administrator can recreate an entry for an organisation (body `organizationId`) if it should be that
+  organisation's own.
 - **Lua scripts** belong to the organisation of the user who created them; scripts that existed before
   2026-11-13 and scripts created by platform administrators without an organisation are global: every
   tenant sees and runs them, only platform administrators change them. Automatic triggers run a script

@@ -32,7 +32,7 @@ public class DbPlantDataProvider : ILuaPlantDataProvider
     private const int MaxListResults = 1000;
 
     /// <summary>The tenant scope of a user without an organisation (<c>TenantScopeMiddleware.NoOrganizationSentinel</c>).</summary>
-    private const string NoOrganizationScope = "__heimdall_no_organization__";
+    private const string NoOrganizationScope = TenantWriteScope.NoOrganizationScope;
     private const int MaxTelemetryMachines = 10_000;
     private const int MaxTelemetryMetricsPerMachine = 200;
     private const int MaxTelemetryPointsPerSeries = 200;
