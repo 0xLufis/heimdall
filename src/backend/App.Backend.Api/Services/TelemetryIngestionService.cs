@@ -684,7 +684,8 @@ public class TelemetryIngestionService : ITelemetryIngestionService
                 try
                 {
                     // Feeds the Lua telemetry ring buffer and runs TelemetryChange-triggered scripts.
-                    await _luaAutomation.EvaluateTelemetryChangeAsync(machineKey, metric, value);
+                    // The machine's organisation's scripts and the global ones only, each in its owner's scope.
+                    await _luaAutomation.EvaluateTelemetryChangeForMachineAsync(machineKey, sample.OrganizationId, metric, value);
                 }
                 catch (Exception ex)
                 {

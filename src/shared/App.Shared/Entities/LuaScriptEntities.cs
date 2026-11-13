@@ -28,10 +28,18 @@ public enum LuaScriptTriggerType
 /// </summary>
 [Table("lua_scripts", Schema = "backend")]
 [Index(nameof(TriggerType), nameof(IsActive))]
+[Index(nameof(OrganizationId))]
 public class LuaScriptRecord
 {
     [Key]
     public Guid Id { get; set; } = Guid.NewGuid();
+
+    /// <summary>
+    /// Owning organisation. Null = a global (platform-owned) script: tenants see it read-only and only
+    /// platform administrators change it. Trigger runs execute a script in its owner's scope.
+    /// </summary>
+    [MaxLength(128)]
+    public string? OrganizationId { get; set; }
 
     /// <summary>Human-readable name of the script / automation rule.</summary>
     [Required, MaxLength(255)]

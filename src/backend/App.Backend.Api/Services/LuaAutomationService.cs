@@ -32,7 +32,7 @@ public class LuaAutomationService : ILuaAutomationService
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<LuaAutomationService> _logger;
     private readonly LuaSandboxOptions _options;
-    private readonly ConcurrentDictionary<string, (LuaUiExtension Extension, Guid ScriptId)> _uiRegistry = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, (LuaUiExtension Extension, Guid ScriptId, string? OrganizationId)> _uiRegistry = new(StringComparer.OrdinalIgnoreCase);
     private readonly SemaphoreSlim _uiInitLock = new(1, 1);
     private volatile bool _uiInitialized;
 
@@ -43,7 +43,10 @@ public class LuaAutomationService : ILuaAutomationService
     /// how long an edit made elsewhere (another backend instance, SQL) takes to be picked up.
     /// </summary>
     internal static readonly TimeSpan ActiveScriptIdsTtl = TimeSpan.FromSeconds(10);
-    private readonly ConcurrentDictionary<LuaScriptTriggerType, (IReadOnlyList<Guid> Ids, long LoadedAtMs)> _activeScriptIds = new();
+    private readonly ConcurrentDictionary<LuaScriptTriggerType, (IReadOnlyList<ActiveScript> Scripts, long LoadedAtMs)> _activeScriptIds = new();
+
+    /// <summary>An active script of a trigger and its owner (null = global, platform-owned).</summary>
+    private readonly record struct ActiveScript(Guid Id, string? OrganizationId);
     private long _scriptsVersion;
 
     private readonly IHttpContextAccessor? _httpContextAccessor;
@@ -63,16 +66,37 @@ public class LuaAutomationService : ILuaAutomationService
     /// <summary>
     /// A DI scope whose <see cref="AppDbContext"/> carries the tenant scope of the request that called this
     /// singleton (<see cref="TenantScopeMiddleware.RequestScope"/>): a script run by a tenant user reads and
-    /// writes only that organization's machines and tickets. Runs without a request (telemetry ingestion)
-    /// stay unscoped, as do platform administrators.
+    /// writes only that organization's machines and tickets (plus shared rows). Platform administrators and
+    /// runs without a request stay unscoped.
     /// </summary>
     private AsyncServiceScope CreateScope()
     {
         var scope = _scopeFactory.CreateAsyncScope();
-        var tenant = TenantScopeMiddleware.RequestScope(_httpContextAccessor?.HttpContext);
+        var tenant = RequestTenant;
         if (tenant != null) scope.ServiceProvider.GetRequiredService<AppDbContext>().CurrentOrganizationId = tenant;
         return scope;
     }
+
+    /// <summary>
+    /// A DI scope for running a script on its owner's behalf (triggers): an organisation's script sees that
+    /// organisation's rows (and shared ones) and writes only its own; a global script runs in the platform
+    /// scope and writes only rows without an organisation (<see cref="AppDbContext.EnforceWriteScope"/>).
+    /// </summary>
+    private AsyncServiceScope CreateOwnerScope(string? organizationId)
+    {
+        var scope = _scopeFactory.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        db.CurrentOrganizationId = organizationId;
+        db.EnforceWriteScope = true;
+        return scope;
+    }
+
+    /// <summary>The calling request's tenant scope; null for platform administrators and background runs.</summary>
+    private string? RequestTenant => TenantScopeMiddleware.RequestScope(_httpContextAccessor?.HttpContext);
+
+    /// <summary>Whether a caller with <paramref name="tenant"/> scope may see a script owned by <paramref name="organizationId"/>.</summary>
+    private static bool Visible(string? tenant, string? organizationId) =>
+        tenant == null || organizationId == null || organizationId == tenant;
 
     /// <summary>Global set to <c>true</c> in a dry run, so a script can tell (in addition to the caller's <c>context_test_mode</c>).</summary>
     public const string DryRunGlobal = "context_dry_run";
@@ -108,11 +132,20 @@ public class LuaAutomationService : ILuaAutomationService
 
     public async Task<LuaScriptRecord> CreateScriptAsync(LuaScriptRecord script, string? createdBy = null, CancellationToken cancellationToken = default)
     {
+        // A tenant's script belongs to its organisation whatever the payload says; only platform
+        // administrators create global scripts (or choose an organisation).
+        var tenant = RequestTenant;
+        if (tenant == TenantScopeMiddleware.NoOrganizationSentinel)
+        {
+            throw new LuaScriptAccessDeniedException("A user without an organisation cannot create scripts.");
+        }
+
         // Only user-editable fields are taken from the payload; identity, audit and execution fields are server-owned.
         var now = DateTimeOffset.UtcNow;
         var entity = new LuaScriptRecord
         {
             Id = Guid.NewGuid(),
+            OrganizationId = tenant ?? (string.IsNullOrWhiteSpace(script.OrganizationId) ? null : script.OrganizationId.Trim()),
             Name = script.Name,
             Description = script.Description ?? string.Empty,
             TriggerType = script.TriggerType,
@@ -144,7 +177,9 @@ public class LuaAutomationService : ILuaAutomationService
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             existing = await db.LuaScripts.FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
             if (existing == null) return null;
+            EnsureWritable(existing);
 
+            // The owner never changes through an update.
             existing.Name = string.IsNullOrWhiteSpace(script.Name) ? existing.Name : script.Name;
             existing.Description = script.Description ?? string.Empty;
             existing.TriggerType = script.TriggerType;
@@ -166,12 +201,22 @@ public class LuaAutomationService : ILuaAutomationService
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var existing = await db.LuaScripts.FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
         if (existing == null) return false;
+        EnsureWritable(existing);
 
         db.LuaScripts.Remove(existing);
         await db.SaveChangesAsync(cancellationToken);
         InvalidateActiveScriptIds();
         RemoveUiRegistrations(id);
         return true;
+    }
+
+    /// <summary>Global scripts are read-only for tenant users (the query filter already hid other organisations' scripts).</summary>
+    private void EnsureWritable(LuaScriptRecord script)
+    {
+        if (script.OrganizationId == null && RequestTenant != null)
+        {
+            throw new LuaScriptAccessDeniedException("Global scripts are read-only for organisation users; only platform administrators change them.");
+        }
     }
 
     public async Task<LuaExecutionResult?> RunScriptAsync(Guid id, Dictionary<string, object?>? context = null, bool dryRun = false, CancellationToken cancellationToken = default)
@@ -196,7 +241,9 @@ public class LuaAutomationService : ILuaAutomationService
     public async Task<IReadOnlyCollection<LuaUiExtension>> GetUiExtensionsAsync(LuaUiTargetZone? zone = null, CancellationToken cancellationToken = default)
     {
         await EnsureUiRegistryInitializedAsync(cancellationToken);
+        var tenant = RequestTenant;
         return _uiRegistry.Values
+            .Where(v => Visible(tenant, v.OrganizationId))
             .Select(v => v.Extension)
             .Where(e => !zone.HasValue || e.TargetZone == zone.Value)
             .OrderBy(e => e.Title, StringComparer.OrdinalIgnoreCase)
@@ -207,14 +254,14 @@ public class LuaAutomationService : ILuaAutomationService
     {
         await EnsureUiRegistryInitializedAsync(cancellationToken);
         if (string.IsNullOrWhiteSpace(extensionId) || !_uiRegistry.TryGetValue(extensionId, out var entry) ||
-            entry.Extension.ExtensionType != LuaUiExtensionType.ActionButton)
+            entry.Extension.ExtensionType != LuaUiExtensionType.ActionButton || !Visible(RequestTenant, entry.OrganizationId))
         {
             return null;
         }
 
         await using var scope = CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var script = await db.LuaScripts.AsNoTracking().FirstOrDefaultAsync(s => s.Id == entry.ScriptId, cancellationToken);
+        var script = await db.LuaScripts.AsNoTracking().IgnoreQueryFilters().FirstOrDefaultAsync(s => s.Id == entry.ScriptId, cancellationToken);
         if (script == null || !script.IsActive || script.TriggerType != LuaScriptTriggerType.UiExtension)
         {
             RemoveUiRegistrations(entry.ScriptId);
@@ -225,6 +272,24 @@ public class LuaAutomationService : ILuaAutomationService
     }
 
     public async Task<IReadOnlyList<LuaExecutionResult>> EvaluateTelemetryChangeAsync(string machineId, string metric, double value, CancellationToken cancellationToken = default)
+    {
+        // Through the API: the caller's scope. A tenant may only feed (and trigger on) machines it can see.
+        var tenant = RequestTenant;
+        if (tenant != null)
+        {
+            await using var scope = CreateScope();
+            if (await scope.ServiceProvider.GetRequiredService<ILuaPlantDataProvider>().GetMachineAsync(machineId, cancellationToken) == null)
+            {
+                return Array.Empty<LuaExecutionResult>();
+            }
+        }
+        return await EvaluateTelemetryChangeCoreAsync(machineId, tenant, metric, value, cancellationToken);
+    }
+
+    public Task<IReadOnlyList<LuaExecutionResult>> EvaluateTelemetryChangeForMachineAsync(string machineId, string? machineOrganizationId, string metric, double value, CancellationToken cancellationToken = default)
+        => EvaluateTelemetryChangeCoreAsync(machineId, string.IsNullOrEmpty(machineOrganizationId) ? null : machineOrganizationId, metric, value, cancellationToken);
+
+    private async Task<IReadOnlyList<LuaExecutionResult>> EvaluateTelemetryChangeCoreAsync(string machineId, string? machineOrganizationId, string metric, double value, CancellationToken cancellationToken)
     {
         var context = new Dictionary<string, object?>
         {
@@ -240,61 +305,93 @@ public class LuaAutomationService : ILuaAutomationService
                 .EmitTelemetryAsync(machineId, metric, value, null, cancellationToken);
         }
 
-        return await RunActiveScriptsAsync(LuaScriptTriggerType.TelemetryChange, context, cancellationToken);
+        // Only the machine's organisation's scripts and the global ones see its telemetry; a machine without
+        // an organisation triggers only global scripts.
+        return await RunActiveScriptsAsync(LuaScriptTriggerType.TelemetryChange, context,
+            script => script.OrganizationId == null || (machineOrganizationId != null && script.OrganizationId == machineOrganizationId),
+            cancellationToken);
     }
 
     public Task<IReadOnlyList<LuaExecutionResult>> EvaluateSlaPreventiveRulesAsync(CancellationToken cancellationToken = default)
-        => RunActiveScriptsAsync(LuaScriptTriggerType.SlaPreventiveCheck, null, cancellationToken);
+    {
+        var tenant = RequestTenant;
+        return RunActiveScriptsAsync(LuaScriptTriggerType.SlaPreventiveCheck, null,
+            script => Visible(tenant, script.OrganizationId), cancellationToken);
+    }
 
+    /// <summary>
+    /// Runs the active scripts of <paramref name="trigger"/> that <paramref name="eligible"/> selects. Without a
+    /// tenant request (ingestion, sweeps, platform administrators) each script runs in its owner's scope
+    /// (<see cref="CreateOwnerScope"/>); a tenant request runs them in that tenant's scope, writes included.
+    /// </summary>
     private async Task<IReadOnlyList<LuaExecutionResult>> RunActiveScriptsAsync(
         LuaScriptTriggerType trigger,
         Dictionary<string, object?>? context,
+        Func<ActiveScript, bool> eligible,
         CancellationToken cancellationToken)
     {
-        var ids = await GetActiveScriptIdsAsync(trigger, cancellationToken);
-        if (ids.Count == 0) return Array.Empty<LuaExecutionResult>();
+        var scripts = await GetActiveScriptsAsync(trigger, cancellationToken);
+        if (scripts.Count == 0) return Array.Empty<LuaExecutionResult>();
 
+        var tenant = RequestTenant;
         var results = new List<LuaExecutionResult>();
-        foreach (var id in ids)
+        foreach (var active in scripts)
         {
+            if (!eligible(active)) continue;
             cancellationToken.ThrowIfCancellationRequested();
             // One scope per script: an abandoned (timed-out) run can never share a DbContext with the next one.
-            await using var scope = CreateScope();
+            await using var scope = tenant != null ? CreateTenantRunScope(tenant) : CreateOwnerScope(active.OrganizationId);
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var script = await db.LuaScripts.FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
-            if (script == null) continue;
+            var script = await db.LuaScripts.IgnoreQueryFilters().FirstOrDefaultAsync(s => s.Id == active.Id, cancellationToken);
+            if (script == null || script.OrganizationId != active.OrganizationId) continue;
             results.Add(await ExecuteAndRecordAsync(scope.ServiceProvider, db, script, context, cancellationToken));
         }
         return results;
     }
 
-    /// <summary>Ids of the active scripts for <paramref name="trigger"/>, oldest first (see <see cref="ActiveScriptIdsTtl"/>).</summary>
-    private async Task<IReadOnlyList<Guid>> GetActiveScriptIdsAsync(LuaScriptTriggerType trigger, CancellationToken cancellationToken)
+    /// <summary>A tenant-initiated trigger run: the tenant's read scope, writes limited to its own rows (a global script's status is recorded separately).</summary>
+    private AsyncServiceScope CreateTenantRunScope(string tenant)
+    {
+        var scope = _scopeFactory.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        db.CurrentOrganizationId = tenant;
+        db.EnforceWriteScope = true;
+        return scope;
+    }
+
+    /// <summary>
+    /// The active scripts for <paramref name="trigger"/> with their owners, oldest first (see
+    /// <see cref="ActiveScriptIdsTtl"/>). Loaded unscoped, so the cache is the same for every organisation
+    /// and each caller filters it by owner.
+    /// </summary>
+    private async Task<IReadOnlyList<ActiveScript>> GetActiveScriptsAsync(LuaScriptTriggerType trigger, CancellationToken cancellationToken)
     {
         if (_activeScriptIds.TryGetValue(trigger, out var cached) &&
             Environment.TickCount64 - cached.LoadedAtMs < (long)ActiveScriptIdsTtl.TotalMilliseconds)
         {
-            return cached.Ids;
+            return cached.Scripts;
         }
 
         // A write that lands while this query runs bumps the version, and the (possibly stale) result is not cached.
         var version = Interlocked.Read(ref _scriptsVersion);
-        List<Guid> ids;
-        await using (var scope = CreateScope())
+        List<ActiveScript> scripts;
+        await using (var scope = _scopeFactory.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            ids = await db.LuaScripts.AsNoTracking()
-                .Where(s => s.IsActive && s.TriggerType == trigger)
-                .OrderBy(s => s.CreatedAt)
-                .Select(s => s.Id)
-                .ToListAsync(cancellationToken);
+            scripts = (await db.LuaScripts.AsNoTracking().IgnoreQueryFilters()
+                    .Where(s => s.IsActive && s.TriggerType == trigger)
+                    .OrderBy(s => s.CreatedAt)
+                    .Select(s => new { s.Id, s.OrganizationId })
+                    .ToListAsync(cancellationToken))
+                .Select(s => new ActiveScript(s.Id, s.OrganizationId))
+                .ToList();
         }
 
         if (Interlocked.Read(ref _scriptsVersion) == version)
         {
-            _activeScriptIds[trigger] = (ids, Environment.TickCount64);
+            _activeScriptIds[trigger] = (scripts, Environment.TickCount64);
         }
-        return ids;
+        return scripts;
     }
 
     private void InvalidateActiveScriptIds()
@@ -318,8 +415,22 @@ public class LuaAutomationService : ILuaAutomationService
 
         try
         {
-            // Persist LastExecutedAt / LastExecutionSuccess / LastExecutionError set by the engine.
-            await db.SaveChangesAsync(CancellationToken.None);
+            // Persist LastExecutedAt / LastExecutionSuccess / LastExecutionError set by the engine. The script
+            // row is the service's bookkeeping, not a write of the script: it is saved outside the write scope.
+            var enforce = db.EnforceWriteScope;
+            db.EnforceWriteScope = false;
+            try
+            {
+                foreach (var entry in db.ChangeTracker.Entries().Where(e => e.Entity is not LuaScriptRecord && e.State != EntityState.Unchanged).ToList())
+                {
+                    entry.State = EntityState.Detached; // anything else the script left pending is not saved here
+                }
+                await db.SaveChangesAsync(CancellationToken.None);
+            }
+            finally
+            {
+                db.EnforceWriteScope = enforce;
+            }
         }
         catch (Exception ex)
         {
@@ -339,10 +450,11 @@ public class LuaAutomationService : ILuaAutomationService
             if (_uiInitialized) return;
 
             List<LuaScriptRecord> uiScripts;
-            await using (var scope = CreateScope())
+            // The registry serves every organisation: load all scripts, filter per caller when listing.
+            await using (var scope = _scopeFactory.CreateAsyncScope())
             {
                 var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-                uiScripts = await db.LuaScripts.AsNoTracking()
+                uiScripts = await db.LuaScripts.AsNoTracking().IgnoreQueryFilters()
                     .Where(s => s.IsActive && s.TriggerType == LuaScriptTriggerType.UiExtension)
                     .ToListAsync(cancellationToken);
             }
@@ -370,9 +482,9 @@ public class LuaAutomationService : ILuaAutomationService
 
     private async Task RegisterUiExtensionsAsync(LuaScriptRecord script, CancellationToken cancellationToken)
     {
-        // Registration only needs the ui.register calls: run it dry so the script's writes are not applied
-        // every time the registry is (re)built.
-        await using var scope = CreateScope();
+        // Registration only needs the ui.register calls: run it dry (in its owner's scope) so the script's
+        // writes are not applied every time the registry is (re)built.
+        await using var scope = CreateOwnerScope(script.OrganizationId);
         var result = await DryRunAsync(scope.ServiceProvider, script.Code, null, cancellationToken);
         if (!result.Success)
         {
@@ -382,7 +494,13 @@ public class LuaAutomationService : ILuaAutomationService
 
         foreach (var ext in result.UiExtensions)
         {
-            _uiRegistry[ext.Id] = (ext, script.Id);
+            // Extension ids are global: an organisation cannot take over an id another owner registered.
+            if (_uiRegistry.TryGetValue(ext.Id, out var taken) && taken.ScriptId != script.Id && taken.OrganizationId != script.OrganizationId)
+            {
+                _logger.LogWarning("UI extension id '{ExtensionId}' of script {Id} is already registered by another organisation's script; ignored", ext.Id, script.Id);
+                continue;
+            }
+            _uiRegistry[ext.Id] = (ext, script.Id, script.OrganizationId);
         }
     }
 

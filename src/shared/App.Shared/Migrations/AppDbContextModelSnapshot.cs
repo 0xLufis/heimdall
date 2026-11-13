@@ -2290,6 +2290,11 @@ namespace App.Shared.Migrations
                         .HasColumnType("character varying(255)")
                         .HasColumnName("name");
 
+                    b.Property<string>("OrganizationId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("organization_id");
+
                     b.Property<int>("TriggerType")
                         .HasColumnType("integer")
                         .HasColumnName("trigger_type");
@@ -2300,6 +2305,9 @@ namespace App.Shared.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_lua_scripts");
+
+                    b.HasIndex("OrganizationId")
+                        .HasDatabaseName("ix_lua_scripts_organization_id");
 
                     b.HasIndex("TriggerType", "IsActive")
                         .HasDatabaseName("ix_lua_scripts_trigger_type_is_active");

@@ -40,6 +40,12 @@ administrators (`system_admin`, `heimdall_admin`) see everything.
 - **Global rows are read-only for tenants**: OU certificate rules, AD OU approvals and generic templates
   without an organisation can only be changed by platform administrators; a tenant's own row of the same
   key takes precedence.
+- **Lua scripts** belong to the organisation of the user who created them; scripts that existed before
+  2026-11-13 and scripts created by platform administrators without an organisation are global: every
+  tenant sees and runs them, only platform administrators change them. Automatic triggers run a script
+  in its owner's scope: a station's telemetry triggers only its organisation's scripts and the global
+  ones, and a global script may change only rows without an organisation (to act on a tenant's machines,
+  create the script in that organisation).
 - **Items created by a tenant user always belong to that user's organisation**, whatever the request says.
   Items created before 2026-11-13 through the web app may have no organisation (visible to every tenant):
   assign them in the inventory editor.
