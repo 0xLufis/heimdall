@@ -193,8 +193,8 @@ export function resolveSubmitRoute(query: string, currentPath = ''): string | nu
   if (parsed.keys.has('part') || parsed.prefixes.has('*')) return inventory()
 
   if (/^ipc[-_]/.test(lower) || /^\d{1,3}(\.\d{1,3}){1,3}$/.test(lower)) return clients()
-  // Ticket numbers: "TKT-20260928-0001" as well as the id-derived "TKT-F2AF7680" (hex, may start with a letter).
-  if (/^(tck|tkt|inc|sfc)([-_ ]?\d|[-_][0-9a-f]{4,})/.test(lower)) return tickets()
+  // Ticket numbers: the backend's per-organisation "TKT-000042" (and older dated "TKT-20260928-0001").
+  if (/^(tck|tkt|inc|sfc)[-_ ]?\d/.test(lower)) return tickets()
 
   if (currentPath.startsWith('/dashboard/machines')) return machines()
   if (currentPath.startsWith('/dashboard/clients')) return clients()

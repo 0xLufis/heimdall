@@ -160,7 +160,9 @@ describe('Submitted query routing', () => {
     // Free text goes to the ticket list's own `?query=` (it used to be squeezed into `?stationId=`).
     expect(resolveSubmitRoute('ticket:"all" drift')).toBe('/dashboard/tickets?query=drift')
     expect(resolveSubmitRoute('#ticket laser')).toBe('/dashboard/tickets?query=laser')
-    expect(resolveSubmitRoute('TKT-F2AF7680')).toBe('/dashboard/tickets?query=TKT-F2AF7680')
+    expect(resolveSubmitRoute('TKT-000042')).toBe('/dashboard/tickets?query=TKT-000042')
+    // The id-derived `TKT-<hex>` numbers are gone; such a term is no longer read as a ticket number.
+    expect(resolveSubmitRoute('TKT-F2AF7680')).not.toContain('/dashboard/tickets')
     expect(resolveSubmitRoute('user:"all" tensor')).toBe('/dashboard/users?q=tensor')
     expect(resolveSubmitRoute('user:"Anna Szabo"')).toBe('/dashboard/users?q=Anna%20Szabo')
     expect(resolveSubmitRoute('@machine')).toBe('/dashboard/machines')

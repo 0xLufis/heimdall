@@ -270,7 +270,7 @@ export function mapBackendTicketToStore(t: any): MaintenanceTicket {
     id,
     // Only when the backend sent it: a missing field must not turn the ticket global.
     ...(organizationId !== undefined ? { organizationId: organizationId === null ? null : String(organizationId) } : {}),
-    ticketNumber: t.ticketNumber || t.TicketNumber || backendTicketNumber(id),
+    ticketNumber: backendTicketNumber(t),
     stationId: t.machineId || t.stationId || t.MachineId || '',
     stationName: t.machine?.name || t.machine?.customIdentifier || t.stationName || '',
     machineType: t.machineType || t.MachineType,

@@ -144,7 +144,8 @@ Directional fieldbus and network connections between edge nodes:
 
 ### 2.8 Incident Maintenance Tickets (`maintenance_tickets`)
 Tracks equipment malfunctions, maintenance requests, and repairs:
-* `id` (`uuid`, PK): Unique ticket identifier. There is no separate ticket number column.
+* `id` (`uuid`, PK): Unique ticket identifier.
+* `ticket_number` (`varchar`): Display number `TKT-000042`, sequential per organisation (assigned on save from `ticket_number_counters`). The web app shows only this number; it no longer derives `TKT-<first eight id characters>`.
 * `title` (`varchar(255)`): Short summary of the defect or task.
 * `description` (`text`): Detailed observations, error codes, or symptoms.
 * `status` (`text`): Lifecycle state, one of five (`Open`, `InProgress`, `Pending`, `Resolved`, `Closed`).

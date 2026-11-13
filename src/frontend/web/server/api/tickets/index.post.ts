@@ -112,7 +112,8 @@ export default defineEventHandler(async (event) => {
   // date is the backend's (TicketSlaPolicy by priority), never computed here.
   const newTicket = {
     ...fromBackend,
-    ticketNumber: body.ticketNumber || fromBackend.ticketNumber,
+    // The backend's per-organisation number only; a client-sent number is ignored.
+    ticketNumber: fromBackend.ticketNumber,
     stationId: fromBackend.stationId || requested.stationId!,
     stationName: fromBackend.stationName || requested.stationName!,
     machineType: requested.machineType ?? fromBackend.machineType,

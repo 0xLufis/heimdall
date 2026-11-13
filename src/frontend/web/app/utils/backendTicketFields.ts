@@ -60,11 +60,14 @@ export function machineAlarmFields(t: any): Pick<MaintenanceTicket, 'alarmCode' 
 }
 
 /**
- * Display number of a backend ticket without one: `TKT-` and the first eight characters of the
- * id, upper case. The BFF list and SignalR updates must agree, or one ticket shows two numbers.
+ * The ticket number the backend assigned (`TKT-000042`, sequential per organisation), from either
+ * JSON casing; `''` when the payload carries none. The number is never derived from the id any
+ * more: the old `TKT-<first eight id characters>` form matched nothing in the backend's search.
  */
-export function backendTicketNumber(id: unknown): string {
-  return `TKT-${String(id ?? '').substring(0, 8).toUpperCase()}`
+export function backendTicketNumber(raw: unknown): string {
+  const t = (raw ?? {}) as Record<string, unknown>
+  const value = t.ticketNumber ?? t.TicketNumber ?? t.ticket_number
+  return typeof value === 'string' ? value.trim() : ''
 }
 
 // App.Contracts.Enums.EscalationHandoverState travels as a number: the backend has no string-enum

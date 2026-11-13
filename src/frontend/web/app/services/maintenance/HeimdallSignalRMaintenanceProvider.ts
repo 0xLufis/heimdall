@@ -263,7 +263,7 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
   private normalizeTicket(raw: any): MaintenanceTicket {
     return {
       id: raw.id || raw.Id,
-      ticketNumber: raw.ticketNumber || raw.ticket_number || backendTicketNumber(raw.id || raw.Id),
+      ticketNumber: backendTicketNumber(raw),
       stationId: raw.stationId || raw.machineId || raw.MachineId,
       stationName: raw.stationName || raw.machine?.name || raw.machine?.customIdentifier || raw.stationId || 'Production Station',
       machineType: raw.machineType || raw.MachineType,

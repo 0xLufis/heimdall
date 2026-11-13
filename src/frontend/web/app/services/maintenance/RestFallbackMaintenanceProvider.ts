@@ -1,4 +1,5 @@
 import { ticketApiPath } from '~/utils/ticketApiPaths'
+import { backendTicketNumber } from '~/utils/backendTicketFields'
 import type {
   IMaintenanceService,
   MaintenanceTicket,
@@ -80,7 +81,7 @@ export class RestFallbackMaintenanceProvider implements IMaintenanceService {
 
     return (rawList || []).map(r => ({
       id: r.id || r.Id,
-      ticketNumber: r.ticketNumber || `TKT-${(r.id || '').substring(0, 8)}`,
+      ticketNumber: backendTicketNumber(r),
       stationId: r.stationId || r.machineId,
       stationName: r.stationName || r.machine?.name || 'Production Station',
       machineType: r.machineType || r.MachineType,
@@ -124,7 +125,7 @@ export class RestFallbackMaintenanceProvider implements IMaintenanceService {
       if (r && (r.id || r.ticketNumber)) {
         return {
           id: r.id || r.Id,
-          ticketNumber: r.ticketNumber || `TKT-${(r.id || '').substring(0, 8)}`,
+          ticketNumber: backendTicketNumber(r),
           stationId: r.stationId || r.machineId,
           stationName: r.stationName || r.machine?.name,
           machineType: r.machineType || r.MachineType,
@@ -167,7 +168,7 @@ export class RestFallbackMaintenanceProvider implements IMaintenanceService {
       if (!r) return null
       return {
         id: r.id || r.Id,
-        ticketNumber: r.ticketNumber || `TKT-${(r.id || '').substring(0, 8)}`,
+        ticketNumber: backendTicketNumber(r),
         stationId: r.machineId,
         stationName: r.machine?.name,
         controllerId: r.clientPcId,
@@ -229,7 +230,7 @@ export class RestFallbackMaintenanceProvider implements IMaintenanceService {
 
     return {
       id: r.id,
-      ticketNumber: r.ticketNumber || `TKT-${r.id.substring(0, 8)}`,
+      ticketNumber: backendTicketNumber(r),
       title: r.title,
       description: r.description,
       status: 'Open',

@@ -130,25 +130,25 @@ describe('ticket routes read as the caller', () => {
   })
 
   it('404s another tenant\'s ticket even when it is cached', async () => {
-    upsertTicketInStore(mapBackendTicketToStore({ id: TICKET_B, organizationId: ORG_B }))
+    upsertTicketInStore(mapBackendTicketToStore({ id: TICKET_B, organizationId: ORG_B, ticketNumber: 'TKT-000007' }))
     vi.stubGlobal('$fetch', vi.fn(async () => { throw httpError(404) }))
     await expect(getHandler(requestAs(ORG_A, { context: { params: { id: TICKET_B } } }))).rejects.toMatchObject({ statusCode: 404 })
     // ... also by ticket number, which never reaches the backend lookup for a foreign cached ticket.
     vi.stubGlobal('$fetch', vi.fn(async () => []))
-    await expect(getHandler(requestAs(ORG_A, { context: { params: { id: 'TKT-0B0B0B0B' } } }))).rejects.toMatchObject({ statusCode: 404 })
+    await expect(getHandler(requestAs(ORG_A, { context: { params: { id: 'TKT-000007' } } }))).rejects.toMatchObject({ statusCode: 404 })
   })
 
   it('re-reads a cached ticket from the backend as the caller', async () => {
-    upsertTicketInStore(mapBackendTicketToStore({ id: TICKET_A, organizationId: ORG_A, title: 'cached' }))
+    upsertTicketInStore(mapBackendTicketToStore({ id: TICKET_A, organizationId: ORG_A, ticketNumber: 'TKT-000042', title: 'cached' }))
     const fetchMock = vi.fn(async () => ({ id: TICKET_A, organizationId: ORG_A, title: 'fresh' }))
     vi.stubGlobal('$fetch', fetchMock)
-    const res: any = await getHandler(requestAs(ORG_A, { context: { params: { id: 'TKT-0A0A0A0A' } } }))
+    const res: any = await getHandler(requestAs(ORG_A, { context: { params: { id: 'TKT-000042' } } }))
     expect(res.ticket.title).toBe('fresh')
     expect(fetchMock).toHaveBeenCalledWith(`http://backend:5099/api/v1/tickets/${TICKET_A}`, expect.anything())
   })
 
   it('does not let another tenant comment on or edit a ticket', async () => {
-    upsertTicketInStore(mapBackendTicketToStore({ id: TICKET_B, organizationId: ORG_B }))
+    upsertTicketInStore(mapBackendTicketToStore({ id: TICKET_B, organizationId: ORG_B, ticketNumber: 'TKT-000007' }))
     vi.stubGlobal('$fetch', vi.fn(async () => { throw httpError(404) }))
     await expect(commentHandler(requestAs(ORG_A, { method: 'POST', context: { params: { id: TICKET_B } }, _requestBody: JSON.stringify({ content: 'hi' }) })))
       .rejects.toMatchObject({ statusCode: 404 })
