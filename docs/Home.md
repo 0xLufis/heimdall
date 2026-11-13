@@ -89,6 +89,7 @@ Welcome to the Heimdall technical documentation suite. The documentation is orga
 * [Configuration Reference](guide/CONFIGURATION_REFERENCE.md): every environment variable and setting, per component
 * [Administrator Guide](guide/ADMIN_GUIDE.md): roles, organisations, MFA, directory integration, PKI, kiosks, agents, monitoring
 * [Edge Agent Guide](guide/EDGE_AGENT_GUIDE.md): install, connect, PLC drivers (OPC UA, PubSub, Modbus, ADS), local API, files to keep
+* [Integration Guide](guide/INTEGRATION_GUIDE.md): REST with sessions or automation keys, publishing over MQTT, live events, certificate status, webhooks
 * [Troubleshooting](guide/TROUBLESHOOTING.md): symptoms, checks and fixes for the web app, sign-in, kiosks, ingestion, agents and deployment
   * Authentication, session management, and organization switching.
   * Navigating and interacting with the plant floor CAD map.

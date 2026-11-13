@@ -718,7 +718,7 @@ Ingested station metrics are also fed to Lua `TelemetryChange` scripts (`ILuaAut
 
 ---
 
-### 1.10 Copia Automation Git Webhook (`/api/v1/integrations/copia/webhook`)
+### 1.10 Copia Automation Git Webhook (`/api/v1/Copia/webhook`)
 
 Receives automated Git commit notifications when PLC control logic or TwinCAT projects are pushed to Copia Automation repositories.
 * **Headers**: `X-Copia-Signature: sha256=...`
@@ -774,6 +774,15 @@ Rules (`alert_rules`) belong to the caller's active organization; platform admin
 * `GET/POST /api/v1/alert-rules`, `GET/PUT/DELETE /api/v1/alert-rules/{id}`: `{ name, description, isEnabled, conditionType, machineId?, metric, comparison, threshold, staleAfterSeconds, openTicketThreshold, ticketPriority, severity, cooldownSeconds (10-604800, default 300), organizationId }`. `conditionType`: `MetricThreshold` (needs `metric` = an ingestion metric key such as `oee_pct`, `temperature_c`, `vibration_mms`, plus `comparison` `GreaterThan|GreaterOrEqual|LessThan|LessOrEqual|Equal|NotEqual` and `threshold`; evaluated on every ingested station sample), `TelemetryStale` (`staleAfterSeconds`; stations that reported before and went silent) and `OpenTickets` (`openTicketThreshold`, optional `ticketPriority`); the last two run in the 30 s alert sweep. `severity`: `Info|Warning|Critical`.
 * `GET /api/v1/alerts?machineId=&since=&unacknowledged=&limit=` (newest first, at most 500) and `POST /api/v1/alerts/{id}/acknowledge` (`MaintenanceOperations`).
 * A firing rule stores an `alert_events` row and sends SignalR `AlertRaised` (`AlertRaisedBroadcastDto`) to the station's organization group and platform administrators. One alert per rule and station per cooldown (in-memory check, plus the newest stored alert after a restart or from another instance). Rule changes apply on this instance at once and on others within 30 s (`AlertRuleCache`).
+
+### 1.14 Lua Automation (`/api/v1/lua`)
+
+* `POST /api/v1/lua/execute` (`EngineeringAdministration`) `{ code, context?, dryRun = true }`: the editor / KPI test run. A **dry run** by default: reads (`machines.get`, `tickets.list`, `telemetry.get_history` ...) see live data, writes (`tickets.create|update_status|escalate`, `machines.update_status|set_property`, `groupings.add_member|remove_member`, `telemetry.emit`) are recorded and not applied. A write answers what the real one would when its target exists, and a ticket created in the run can be read back by id; other reads do not see recorded writes. The script sees the global `context_dry_run = true`. `dryRun: false` executes the writes for real. The web app's script editor (`/dashboard/scripts`) test-runs dry and lists `recordedWrites` (and `droppedWrites`); its **Run for real** button (EngineeringAdministration roles, with a confirmation) sends `dryRun: false`. `POST /api/v1/lua/scripts/{id}/run?dryRun=true` dry-runs a stored script (`useLuaExtensions().runScript(id, ctx, { dryRun: true })`).
+* `POST /api/v1/lua/scripts/{id}/run?dryRun=` (`RemoteExecution`): runs a stored script, for real unless `dryRun=true` (a dry run leaves `lastExecutedAt` / `lastExecutionSuccess` unchanged).
+* Result (`LuaExecutionResult`): `{ success, returnValue, output, error, duration, logs, dryRun, recordedWrites: [{ operation, target, arguments, wouldSucceed }], droppedWrites }`; at most 500 writes are recorded per run, `droppedWrites` counts the rest.
+* UI-extension scripts are executed dry when the extension registry is (re)built; invoking an extension action runs for real.
+
+---
 
 ### 1.15 Skills Catalogue, Ticket Error Templates and Parts Catalogue
 
@@ -833,15 +842,6 @@ create. A caller without an active organization gets `403` on writes.
     rejected[] }`; invalid entries, templates whose parent is neither imported nor visible, and ids of shared entries
     are rejected per entry.
 
-### 1.14 Lua Automation (`/api/v1/lua`)
-
-* `POST /api/v1/lua/execute` (`EngineeringAdministration`) `{ code, context?, dryRun = true }`: the editor / KPI test run. A **dry run** by default: reads (`machines.get`, `tickets.list`, `telemetry.get_history` ...) see live data, writes (`tickets.create|update_status|escalate`, `machines.update_status|set_property`, `groupings.add_member|remove_member`, `telemetry.emit`) are recorded and not applied. A write answers what the real one would when its target exists, and a ticket created in the run can be read back by id; other reads do not see recorded writes. The script sees the global `context_dry_run = true`. `dryRun: false` executes the writes for real. The web app's script editor (`/dashboard/scripts`) test-runs dry and lists `recordedWrites` (and `droppedWrites`); its **Run for real** button (EngineeringAdministration roles, with a confirmation) sends `dryRun: false`. `POST /api/v1/lua/scripts/{id}/run?dryRun=true` dry-runs a stored script (`useLuaExtensions().runScript(id, ctx, { dryRun: true })`).
-* `POST /api/v1/lua/scripts/{id}/run?dryRun=` (`RemoteExecution`): runs a stored script, for real unless `dryRun=true` (a dry run leaves `lastExecutedAt` / `lastExecutionSuccess` unchanged).
-* Result (`LuaExecutionResult`): `{ success, returnValue, output, error, duration, logs, dryRun, recordedWrites: [{ operation, target, arguments, wouldSucceed }], droppedWrites }`; at most 500 writes are recorded per run, `droppedWrites` counts the rest.
-* UI-extension scripts are executed dry when the extension registry is (re)built; invoking an extension action runs for real.
-
----
-
 ## 2. MQTT Telemetry Ingestion
 
 There is no gRPC service. Agents and the fleet simulator publish protobuf messages (`src/shared/App.Contracts/Protos`, messages only) to the MQTTnet broker embedded in the backend (port `1883`), using MQTT 5, credentials `heimdall_agent` / agent key and the user property `x-agent-key`. `MqttIngestionHostedService` subscribes at QoS 1 and passes messages to `TelemetryIngestionService`. Protocol details: `architecture/EDGE_AGENT_AND_PROTOCOLS.md` section 1.4.
@@ -853,7 +853,7 @@ There is no gRPC service. Agents and the fleet simulator publish protobuf messag
 | `heimdall/devices/{id}/telemetry` | agent to backend | `TelemetryBatchRequest` |
 | `heimdall/devices/{id}/events` | agent to backend | `AgentEventMessage` (source `AgentLifecycle` for lifecycle and last will) |
 | `heimdall/devices/{id}/commands` | backend to agent | `SystemInfoResponse` (queued `ServerCommand`s) |
-| `heimdall/devices/{id}/recipes/request` / `recipes/response` | both | recipe sync |
+| `heimdall/devices/{id}/recipes/request` / `recipes/response` | reserved | `RecipeSyncRequest` / `RecipeSyncResponse` are defined, but nothing publishes them and the backend does not subscribe |
 
 PLC memory blocks pass `PlcMemoryChangeGate` (unchanged blocks dropped, keep-alive every 10 s; arrival is still recorded for freshness), then `StationTelemetryExtractor`; the station snapshot is cached and pushed over SignalR (see 1.9 and section 3).
 
