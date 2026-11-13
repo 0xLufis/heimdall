@@ -19,7 +19,9 @@ Every action uses an existing endpoint, the same ones the web UI and a machine c
 Authentication: the lifecycle endpoints need a session with a maintenance role. A Development backend
 accepts unauthenticated calls as the dev administrator; otherwise pass a Better-Auth session token
 (HEIMDALL_SIM_API_TOKEN / --api-token). The machine-raised endpoint takes no session: it requires the agent
-key (HEIMDALL_AGENT_KEY, the same one the MQTT publisher uses) in the X-Heimdall-Agent-Key header.
+key (HEIMDALL_AGENT_KEY, the same one the MQTT publisher uses) in the X-Heimdall-Agent-Key header and the
+station's controller machine identifier in X-Heimdall-Machine-Identifier (the backend raises the ticket only
+for a station bound to that controller) and answers with the ticket id and number only.
 
 The dispatcher is a FIFO worker: when the backend is unreachable it keeps the action and retries, so
 a backend restart only delays the simulated work.
@@ -43,6 +45,7 @@ from maintenance import Action
 PENDING_PARTS = 1            # App.Contracts.Enums.PendingReason.Parts
 HANDOVER_NOTIFICATION = 1    # EscalationHandoverState.Notification
 AGENT_KEY_HEADER = "X-Heimdall-Agent-Key"   # App.Contracts.Security.AgentCredentials.HttpHeaderName
+MACHINE_IDENTIFIER_HEADER = "X-Heimdall-Machine-Identifier"   # AgentCredentials.MachineIdentifierHeaderName
 DEFAULT_AGENT_KEY = "heimdall-dev-agent-key"  # AgentCredentials.DevelopmentKey (same default as mqtt_transport)
 SWAP_FAILURE = 1             # PartSwapReason.FailureBreakdown
 DISPOSITION_SENT_FOR_REPAIR = 5
@@ -69,8 +72,10 @@ class BackendApi:
         self.timeout = timeout
         self.agent_key = agent_key if agent_key is not None else os.environ.get("HEIMDALL_AGENT_KEY", DEFAULT_AGENT_KEY)
 
-    def call(self, method: str, path: str, body: Any = None, as_agent: bool = False) -> Any:
-        """as_agent: send the agent key (machine endpoints) instead of relying on a user session."""
+    def call(self, method: str, path: str, body: Any = None, as_agent: bool = False,
+             machine_identifier: Optional[str] = None) -> Any:
+        """as_agent: send the agent key (machine endpoints) instead of relying on a user session, with the
+        calling device's machine identifier when given."""
         data = json.dumps(body).encode("utf-8") if body is not None else None
         req = urllib.request.Request(self.base + path, data=data, method=method)
         req.add_header("Accept", "application/json")
@@ -79,6 +84,8 @@ class BackendApi:
             req.add_header("Content-Type", "application/json")
         if as_agent and self.agent_key:
             req.add_header(AGENT_KEY_HEADER, self.agent_key)
+            if machine_identifier:
+                req.add_header(MACHINE_IDENTIFIER_HEADER, machine_identifier)
         elif self.token:
             req.add_header("Authorization", f"Bearer {self.token}")
         try:
@@ -260,7 +267,8 @@ class ActionDispatcher:
                 res = self.api.call("POST", "/api/v1/tickets/machine-raised", {
                     "machineId": machine["id"], "alarmCode": d["alarm_code"], "title": d["title"], "description": d["description"],
                     "priority": d["priority"], "isLineStop": bool(d["is_line_stop"]), "controllerSource": d.get("controller"),
-                    "targetComponentDeviceTag": d.get("slot"), "probes": probes}, as_agent=True)
+                    "targetComponentDeviceTag": d.get("slot"), "probes": probes}, as_agent=True,
+                    machine_identifier=d.get("controller"))
                 ticket_id = res["ticketId"]
             self.tickets[a.incident] = ticket_id
             return self._done(a, ticket=ticket_id)

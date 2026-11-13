@@ -67,14 +67,23 @@ public class MaintenanceTicketController : ControllerBase
     /// <summary>
     /// A machine (edge agent, PLC gateway, fleet simulator) or the BFF raises a ticket for a fault condition;
     /// no user session, but the agent key (<c>X-Heimdall-Agent-Key</c>) or the BFF service key is required.
+    /// With the agent key the caller names its device in <c>X-Heimdall-Machine-Identifier</c> and the station
+    /// must be bound to that device (station controller); the BFF checked the session's visibility of the
+    /// station itself. The answer carries only the ticket id and number.
     /// </summary>
     [HttpPost("machine-raised")]
     [AllowAnonymous]
     [App.Backend.Api.Security.RequireAgentOrBffServiceKey]
-    public async Task<ActionResult<MachineRaisedTicketResponseDto>> CreateMachineRaisedTicket(
+    public async Task<ActionResult<MachineRaisedTicketReceiptDto>> CreateMachineRaisedTicket(
         [FromBody] MachineRaisedTicketRequestDto request,
         [FromServices] IMachineRaisedTicketService machineRaisedService)
     {
+        if (App.Backend.Api.Security.MachineCallerKeys.Of(HttpContext) == App.Backend.Api.Security.MachineCallerDecision.Agent)
+        {
+            var refusal = await RefuseUnboundStationAsync(request.MachineId);
+            if (refusal != null) return refusal;
+        }
+
         try
         {
             var response = await machineRaisedService.CreateMachineRaisedTicketAsync(request);
@@ -84,16 +93,39 @@ public class MaintenanceTicketController : ControllerBase
             {
                 await MaintenanceHubGroups.ForOrganization(_hubContext.Clients, ticket.OrganizationId).TicketCreated(ticket);
             }
-            return CreatedAtAction(nameof(GetTicket), new { id = response.TicketId }, response);
+            var receipt = new MachineRaisedTicketReceiptDto { TicketId = response.TicketId, TicketNumber = response.TicketNumber };
+            return CreatedAtAction(nameof(GetTicket), new { id = response.TicketId }, receipt);
         }
-        catch (KeyNotFoundException ex)
+        catch (KeyNotFoundException)
         {
-            return NotFound(new { error = ex.Message });
+            return NotFound(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.InvalidInput, "Unknown station."));
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or DbUpdateException)
         {
-            return BadRequest(new { error = ex.Message });
+            return BadRequest(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.InvalidInput, "The machine ticket could not be created."));
         }
+    }
+
+    /// <summary>
+    /// An agent-key caller may raise tickets only for a station bound to its own device: 400 without
+    /// <c>X-Heimdall-Machine-Identifier</c>, 403 when no station controller links that device to the station.
+    /// </summary>
+    private async Task<ActionResult?> RefuseUnboundStationAsync(Guid stationId)
+    {
+        var machineIdentifier = HttpContext.Request.Headers[AgentCredentials.MachineIdentifierHeaderName].FirstOrDefault()?.Trim();
+        if (string.IsNullOrEmpty(machineIdentifier))
+        {
+            return BadRequest(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.InvalidInput,
+                $"{AgentCredentials.MachineIdentifierHeaderName} is required with the agent key."));
+        }
+        if (_dbContextFactory == null) return StatusCode(StatusCodes.Status503ServiceUnavailable);
+
+        await using var db = await _dbContextFactory.CreateDbContextAsync();
+        var bound = await db.StationControllers.AsNoTracking()
+            .AnyAsync(sc => sc.MachineId == stationId && sc.ClientPc != null && sc.ClientPc.MachineIdentifier == machineIdentifier);
+        if (bound) return null;
+        return StatusCode(StatusCodes.Status403Forbidden, new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.AccessDenied,
+            "The station is not bound to the calling device."));
     }
 
     [HttpPost]
