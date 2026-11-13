@@ -161,7 +161,8 @@ async function handleSubmitForm() {
     .map(t => (t.startsWith('#') ? t : `#${t}`))
 
   const payload: any = {
-    id: editingTemplateId.value || form.value.errorCode.trim(),
+    // The backend's GUID when editing; a new template gets one from the backend.
+    ...(editingTemplateId.value ? { id: editingTemplateId.value } : {}),
     errorCode: form.value.errorCode.trim(),
     category: form.value.category,
     errorGroup: form.value.errorGroup.trim() || 'General',
@@ -200,6 +201,43 @@ async function handleSubmitForm() {
     formError.value = err?.statusCode === 403
       ? 'Saving error templates needs the functional settings permission.'
       : err?.data?.message || err?.message || 'Failed to save template.'
+  } finally {
+    isSubmitting.value = false
+  }
+}
+
+const isImporting = ref(false)
+const importMessage = ref<string | null>(null)
+
+/** Loads the standard catalogue into the organisation (backend upsert by error code; existing codes are updated). */
+async function importStandardCatalogue() {
+  if (!confirm('Import the standard error template catalogue into this organisation? Templates with the same error code are overwritten.')) return
+  isImporting.value = true
+  importMessage.value = null
+  try {
+    const res = await $fetch<{ created: number; updated: number; rejected: string[] }>('/api/tickets/templates/import', { method: 'POST', body: { seed: true } })
+    importMessage.value = `Imported: ${res.created} created, ${res.updated} updated${res.rejected?.length ? `, ${res.rejected.length} rejected` : ''}.`
+    await fetchTemplates()
+  } catch (err: any) {
+    importMessage.value = err?.data?.message || err?.statusMessage || 'Import failed.'
+  } finally {
+    isImporting.value = false
+  }
+}
+
+async function handleDeleteTemplate() {
+  if (!editingTemplateId.value) return
+  if (!confirm(`Delete template ${form.value.errorCode}?`)) return
+  isSubmitting.value = true
+  formError.value = null
+  try {
+    await $fetch(`/api/tickets/templates/${encodeURIComponent(editingTemplateId.value)}`, { method: 'DELETE' })
+    showForm.value = false
+    await fetchTemplates()
+  } catch (err: any) {
+    formError.value = err?.statusCode === 403
+      ? 'This template cannot be deleted with your permissions (shared templates: platform administrators only).'
+      : err?.data?.message || err?.message || 'Failed to delete template.'
   } finally {
     isSubmitting.value = false
   }
@@ -305,6 +343,20 @@ onMounted(() => {
 
         <RbacButton
           size="sm"
+          variant="outline"
+          capability="canManageFunctionalSettings"
+          :disabled="isImporting"
+          data-testid="templates-import-standard"
+          title="Import the standard error template catalogue into this organisation"
+          class="rounded-lg px-3 h-8 text-xs font-medium flex items-center gap-1.5"
+          @click="importStandardCatalogue"
+        >
+          <RefreshCw class="size-3.5" :class="{ 'animate-spin': isImporting }" />
+          <span>Import standard catalogue</span>
+        </RbacButton>
+
+        <RbacButton
+          size="sm"
           capability="canManageFunctionalSettings"
           @click="openCreateForm"
           class="bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg px-3.5 h-8 text-xs font-medium flex items-center gap-1.5 shadow-sm transition-colors"
@@ -314,6 +366,8 @@ onMounted(() => {
         </RbacButton>
       </div>
     </div>
+
+    <p v-if="importMessage" class="text-xs text-muted-foreground" data-testid="templates-import-message">{{ importMessage }}</p>
 
     <!-- Filter & Scope Bar -->
     <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-card border border-border p-4 rounded-2xl shadow-xs">
@@ -576,6 +630,9 @@ onMounted(() => {
           </div>
 
           <div class="pt-3 border-t border-border flex items-center justify-end gap-2">
+            <Button v-if="isEditing" type="button" variant="ghost" size="sm" :disabled="isSubmitting" class="mr-auto rounded-lg h-8 text-xs text-destructive" @click="handleDeleteTemplate">
+              Delete
+            </Button>
             <Button type="button" variant="outline" size="sm" @click="showForm = false" class="rounded-lg h-8 text-xs">
               Cancel
             </Button>

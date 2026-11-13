@@ -1,7 +1,10 @@
-import { randomUUID } from 'node:crypto'
-import { organizationPartitions } from './organizationPartitions'
-
-export interface ServerErrorTemplate {
+/**
+ * The standard ticket (error) template catalogue the BFF used to hold in memory, kept only as the
+ * seed for `POST /api/tickets/templates/import` (backend `POST /api/v1/ticket-templates/import`,
+ * upsert by error code into the caller's organisation). The catalogue itself lives in the backend.
+ */
+export interface TicketTemplateSeed {
+  /** The former BFF id (the error code); the backend assigns GUIDs and upserts by error code. */
   id: string
   category: 'Prevention' | 'Error' | 'Improvement' | 'ETC'
   errorGroup: string
@@ -24,7 +27,7 @@ export interface ServerErrorTemplate {
   assignedMachineIds?: string[]
 }
 
-const INITIAL_TEMPLATES: ServerErrorTemplate[] = [
+export const TICKET_TEMPLATE_SEED: TicketTemplateSeed[] = [
   // ── CATEGORY: ERROR ──────────────────────────────────────────────────────
   // Motion & Drive
   {
@@ -272,85 +275,3 @@ const INITIAL_TEMPLATES: ServerErrorTemplate[] = [
     assignedTechnologies: ['Assembly', 'Robotics', 'Test']
   },
 ]
-
-/**
- * The ticket (error) template catalogue of one organisation: seeded with the default templates,
- * then edited through `/api/tickets/templates`. Routes use `ticketTemplateCatalogFor(await
- * organizationKeyFor(event))`, so one tenant's templates never reach another.
- */
-export class TicketTemplateCatalog {
-  private templates: ServerErrorTemplate[] = [...INITIAL_TEMPLATES]
-
-  list(): ServerErrorTemplate[] {
-    return this.templates
-  }
-
-  /** By id or (case-insensitive) error code. */
-  find(id: string): ServerErrorTemplate | undefined {
-    return this.templates.find(t => t.id === id || t.errorCode.toLowerCase() === id.toLowerCase())
-  }
-
-  /** Adds a template, replacing one with the same id or error code. */
-  add(template: Partial<ServerErrorTemplate>): ServerErrorTemplate {
-    const newTemplate: ServerErrorTemplate = {
-      id: template.id || template.errorCode || randomUUID(),
-      category: template.category || 'Error',
-      errorGroup: template.errorGroup || 'General',
-      errorCode: template.errorCode || `CUSTOM-${Date.now().toString().slice(-4)}`,
-      shortDescription: template.shortDescription || 'Custom Template',
-      detailedDescription: template.detailedDescription || '',
-      targetKanbanState: 'Open', // Ticket templates can only start in Open
-      externalEscalationTarget: template.externalEscalationTarget,
-      defaultTags: Array.isArray(template.defaultTags) ? template.defaultTags : [],
-      sampleFbState: template.sampleFbState,
-      sampleTelemetryKeys: Array.isArray(template.sampleTelemetryKeys) ? template.sampleTelemetryKeys : [],
-      affectedMachineTypes: Array.isArray(template.affectedMachineTypes) ? template.affectedMachineTypes : [],
-      assignedTechnologies: Array.isArray(template.assignedTechnologies) ? template.assignedTechnologies : [],
-      assignedMachineGroups: Array.isArray(template.assignedMachineGroups) ? template.assignedMachineGroups : [],
-      assignedMachineIds: Array.isArray(template.assignedMachineIds) ? template.assignedMachineIds : [],
-    }
-
-    const existingIdx = this.templates.findIndex(t => t.id === newTemplate.id || t.errorCode === newTemplate.errorCode)
-    if (existingIdx >= 0) {
-      this.templates[existingIdx] = newTemplate
-    } else {
-      this.templates.unshift(newTemplate)
-    }
-    return newTemplate
-  }
-
-  update(id: string, updates: Partial<ServerErrorTemplate>): ServerErrorTemplate | null {
-    const existingIdx = this.templates.findIndex(t => t.id === id || t.errorCode.toLowerCase() === id.toLowerCase())
-    const existing = existingIdx === -1 ? undefined : this.templates[existingIdx]
-    if (!existing) return null
-    const updated: ServerErrorTemplate = {
-      ...existing,
-      ...updates,
-      id: existing.id,
-      targetKanbanState: 'Open', // Enforce strict Open state
-      defaultTags: updates.defaultTags ? (Array.isArray(updates.defaultTags) ? updates.defaultTags : []) : existing.defaultTags,
-      affectedMachineTypes: updates.affectedMachineTypes ? (Array.isArray(updates.affectedMachineTypes) ? updates.affectedMachineTypes : []) : existing.affectedMachineTypes,
-      assignedTechnologies: updates.assignedTechnologies !== undefined ? updates.assignedTechnologies : existing.assignedTechnologies,
-      assignedMachineGroups: updates.assignedMachineGroups !== undefined ? updates.assignedMachineGroups : existing.assignedMachineGroups,
-      assignedMachineIds: updates.assignedMachineIds !== undefined ? updates.assignedMachineIds : existing.assignedMachineIds,
-    }
-    this.templates[existingIdx] = updated
-    return updated
-  }
-
-  delete(id: string): boolean {
-    const initialLen = this.templates.length
-    this.templates = this.templates.filter(t => t.id !== id && t.errorCode.toLowerCase() !== id.toLowerCase())
-    return this.templates.length < initialLen
-  }
-
-  reset(): void {
-    this.templates = [...INITIAL_TEMPLATES]
-  }
-}
-
-/** The no-organisation catalogue (tests, callers without an organisation). */
-export const ticketTemplateCatalog = new TicketTemplateCatalog()
-
-/** The organisation's catalogue. */
-export const ticketTemplateCatalogFor = organizationPartitions(() => new TicketTemplateCatalog(), ticketTemplateCatalog)
