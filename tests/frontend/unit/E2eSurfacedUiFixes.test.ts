@@ -56,7 +56,7 @@ describe('Asset inspector -> full record', () => {
 
 describe('Security group claims sandbox', () => {
   it('lists the matched rules by display name, not only their count', () => {
-    const page = read('app/pages/dashboard/security-groups.vue')
+    const page = read('app/components/admin/ClaimsEvaluationSandbox.vue')
     const list = page.slice(page.indexOf('data-testid="sandbox-matched-rules"'))
     expect(page).toContain('data-testid="sandbox-matched-rules"')
     expect(list).toMatch(/v-for="m in testResult\.matchedMappings"/)
