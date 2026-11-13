@@ -18,7 +18,8 @@ using System.Runtime.InteropServices;
 /// </list>
 /// State must live on a volume that survives a reboot. On machines with a write filter (UWF/EWF) the
 /// state directory has to be excluded from the filter (or pointed at a persistent volume with
-/// <c>HEIMDALL_STATE_DIR</c>), otherwise identity and session history are discarded with the overlay.
+/// <c>HEIMDALL_STATE_DIR</c>), otherwise identity and session history are discarded with the overlay
+/// (<c>infra/windows/oem/Set-HeimdallUwfExclusions.ps1</c>, run by <c>install-service.ps1</c>, adds the UWF exclusions).
 /// </summary>
 public sealed class AgentPaths
 {

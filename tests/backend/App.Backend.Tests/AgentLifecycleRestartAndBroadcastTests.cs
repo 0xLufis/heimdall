@@ -128,4 +128,39 @@ public class AgentLifecycleRestartAndBroadcastTests : IDisposable
         Assert.Equal("supervisor", change.StopInitiator);
         Assert.Contains("Groups:org:org-a,platform-admins", hub.TestClients.Audiences);
     }
+
+    [Fact]
+    public async Task IngestedLifecycleReport_IsStoredWithItsIds_AndReadableThroughTheClientPcApi()
+    {
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase("lifecycle-events-" + Guid.NewGuid().ToString("N")).Options;
+        var factory = new TestDbContextFactory(options);
+        var pcId = Guid.NewGuid();
+        await using (var db = new AppDbContext(options))
+        {
+            db.ClientPcs.Add(new ClientPc { Id = pcId, Hostname = "ipc-7", MacAddress = "00:00:00:00:00:07", MachineIdentifier = "HW-EVENTS-7", OrganizationId = "org-a" });
+            db.AgentEvents.Add(new AgentEvent { Id = Guid.NewGuid(), ClientPcId = pcId, Source = "AgentCrash", Level = "Critical", Message = "crash", OrganizationId = "org-a", Timestamp = DateTime.UtcNow.AddHours(-1) });
+            await db.SaveChangesAsync();
+        }
+        var ingestion = new TelemetryIngestionService(NullLogger<TelemetryIngestionService>.Instance, new FakeControllerRepository(), factory,
+            new TestEnvironment(), new ConfigurationBuilder().Build(), new TestHubContext(), new FakeMemoryCacheService());
+        var stopping = LifecycleReportBuilder.Stopping("HW-EVENTS-7", "ipc-7", new AgentSession("sess-7", "1.0.0"), BootInfoProvider.Read(),
+            new StopInfo { Reason = LifecycleContract.StopReason.ServiceStop, Initiator = LifecycleContract.Initiator.Operator, Planned = true });
+        Assert.True(await ingestion.ProcessAgentEventAsync(stopping));
+
+        App.Backend.Api.Controllers.V1.ClientPcController Controller() =>
+            new(new FakeControllerRepository(), NullLogger<App.Backend.Api.Controllers.V1.ClientPcController>.Instance);
+        await using (var db = new AppDbContext(options) { CurrentOrganizationId = "org-a" })
+        {
+            var all = (await Controller().GetAgentEvents(pcId, db)).Value!;
+            Assert.Equal(2, all.Count);
+            var lifecycle = Assert.Single((await Controller().GetAgentEvents(pcId, db, source: "AgentLifecycle", take: 50)).Value!);
+            Assert.Equal(stopping.EventId, lifecycle.EventId);
+            Assert.Equal(("stopping", "sess-7"), (lifecycle.Phase, lifecycle.SessionId));
+            Assert.Equal("service_stop", lifecycle.Payload!.Value.GetProperty("stop").GetProperty("reason").GetString());
+        }
+        await using (var other = new AppDbContext(options) { CurrentOrganizationId = "org-b" })
+        {
+            Assert.IsType<Microsoft.AspNetCore.Mvc.NotFoundResult>((await Controller().GetAgentEvents(pcId, other)).Result);
+        }
+    }
 }

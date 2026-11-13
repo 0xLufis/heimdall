@@ -135,6 +135,16 @@ $DefaultConfig = @{
 Set-Content -Path "$DataDir\agent.json" -Value $DefaultConfig -Force
 Write-Output "[Heimdall] Default agent.json written to $DataDir\agent.json"
 
+# 4b. Keep the agent's configuration, state and spool across restarts on write-filtered images (UWF).
+# No-op without UWF (the stock dev VM); see docs/DEPLOYMENT_HA.md section 4.
+if (Test-Path "C:\OEM\Set-HeimdallUwfExclusions.ps1") {
+    try {
+        & "C:\OEM\Set-HeimdallUwfExclusions.ps1" -ConfigDir $DataDir -StateDir "$DataDir\state" -SpoolDir "$AppDir\telemetry_spool"
+    } catch {
+        Write-Warning "[Heimdall] UWF exclusions could not be added: $_"
+    }
+}
+
 # 5. Copy Tray Icon Runner and Register for Interactive Login
 if (Test-Path "C:\OEM\HeimdallTrayRunner.ps1") {
     Copy-Item -Path "C:\OEM\HeimdallTrayRunner.ps1" -Destination "C:\Heimdall\HeimdallTrayRunner.ps1" -Force

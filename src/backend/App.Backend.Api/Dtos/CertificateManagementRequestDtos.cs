@@ -95,3 +95,12 @@ public class SaveOuRuleDto
     /// <summary>Cryptographic key algorithm to use (e.g., RSA-2048, ECDSA-P256).</summary>
     public string? KeyAlgorithm { get; set; } = "RSA-2048";
 }
+
+/// <summary>Body of <c>POST certificatemanagement/trust-bundle/push</c> (optional).</summary>
+public class TrustBundlePushRequest
+{
+    /// <summary>Target organization (platform administrators; tenants always reach their own).</summary>
+    public string? OrganizationId { get; set; }
+    /// <summary>Every organization's agents (platform administrators only).</summary>
+    public bool AllOrganizations { get; set; }
+}

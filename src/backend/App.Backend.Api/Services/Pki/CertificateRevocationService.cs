@@ -72,9 +72,11 @@ public sealed class CertificateRevocationService
     }
 
     /// <summary>Marks a certificate revoked (time and RFC 5280 reason) and drops cached CRL / OCSP answers.</summary>
-    public static void MarkRevoked(ClientCertificateRecord record, X509RevocationReason reason, DateTimeOffset at)
+    public static void MarkRevoked(ClientCertificateRecord record, X509RevocationReason reason, DateTimeOffset at, string? revokedBy = null)
     {
         record.Status = RevokedStatus;
+        // The first revocation's time and actor stay (a later call only changes the reason).
+        if (record.RevokedAt == null) record.RevokedBy = revokedBy;
         record.RevokedAt ??= at;
         record.RevocationReason = reason.ToString();
         Interlocked.Increment(ref _revocationVersion);

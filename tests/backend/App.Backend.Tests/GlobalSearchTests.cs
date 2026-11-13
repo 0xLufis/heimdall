@@ -651,7 +651,7 @@ public class GlobalSearchPostgresTests
             await db.Database.ExecuteSqlRawAsync(
                 "CREATE TABLE IF NOT EXISTS auth.organization (id text PRIMARY KEY, name text NOT NULL);" +
                 "CREATE TABLE IF NOT EXISTS auth.\"user\" (id text PRIMARY KEY, name text NOT NULL, email text NOT NULL, role text, permissions text);" +
-                "CREATE TABLE IF NOT EXISTS auth.member (id text PRIMARY KEY, organization_id text NOT NULL, user_id text NOT NULL);");
+                "CREATE TABLE IF NOT EXISTS auth.member (id text PRIMARY KEY, organization_id text NOT NULL, user_id text NOT NULL, role text NOT NULL);");
             GlobalSearchTests.Seed(db);
 
             async Task<GlobalSearchResponse> Search(string text, string? org = null, GlobalSearchOptions? options = null)

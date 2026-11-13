@@ -475,6 +475,17 @@ public class AgentEvent
     /// <summary>Optional organization or plant floor assignment for multi-tenant scoping.</summary>
     [MaxLength(128)]
     public string? OrganizationId { get; set; }
+    /// <summary>The agent's event id (de-duplication key of lifecycle reports); null for events without one.</summary>
+    [MaxLength(200)]
+    public string? EventId { get; set; }
+    /// <summary>Lifecycle phase (started, online, stopping, connection_lost) of an <c>AgentLifecycle</c> event.</summary>
+    [MaxLength(32)]
+    public string? Phase { get; set; }
+    /// <summary>Agent session (process run) of an <c>AgentLifecycle</c> event.</summary>
+    [MaxLength(100)]
+    public string? SessionId { get; set; }
+    /// <summary>The event's JSON payload (lifecycle report: previous-run classification, stop reason, versions ...).</summary>
+    public string? PayloadJson { get; set; }
 }
 
 /// <summary>
@@ -1177,6 +1188,11 @@ public class AuthMember
     public string UserId { get; set; } = string.Empty;
     /// <summary>Navigation property for the user.</summary>
     public AuthUser User { get; set; } = null!;
+    /// <summary>
+    /// Better-Auth membership role in the organization (owner, admin, member; NOT NULL without a default). The
+    /// table's <c>created_at</c> defaults to now() and is left unmapped.
+    /// </summary>
+    public string Role { get; set; } = "member";
 }
 
 // --- SYSTEM GOVERNANCE, RBAC & ENTERPRISE IDENTITY ENTITIES ---
@@ -1265,6 +1281,13 @@ public class ClientCertificateRecord
 {
     public Guid Id { get; set; } = Guid.NewGuid();
     public Guid? ClientPcId { get; set; }
+
+    /// <summary>
+    /// Owning organization: the client PC's, else the issuing caller's. Null for platform certificates (the server's
+    /// countersigning identity, certificates issued by a platform administrator), which tenants do not see.
+    /// </summary>
+    [MaxLength(255)]
+    public string? OrganizationId { get; set; }
     
     [Required, MaxLength(255)]
     public string CommonName { get; set; } = string.Empty;
@@ -1280,6 +1303,10 @@ public class ClientCertificateRecord
 
     /// <summary>When the certificate was revoked (CRL / OCSP revocation time); null while not revoked.</summary>
     public DateTimeOffset? RevokedAt { get; set; }
+
+    /// <summary>Who revoked the certificate (the administrator's e-mail or name); null while not revoked or for older rows.</summary>
+    [MaxLength(255)]
+    public string? RevokedBy { get; set; }
 
     /// <summary>RFC 5280 CRLReason name (<see cref="System.Security.Cryptography.X509Certificates.X509RevocationReason"/>), e.g. KeyCompromise.</summary>
     [MaxLength(32)]
@@ -1378,6 +1405,10 @@ public class TrustedCaCertificate
 public class OuCertificateRule
 {
     public Guid Id { get; set; } = Guid.NewGuid();
+
+    /// <summary>Owning organization; null = a global rule maintained by platform administrators and applied to every tenant.</summary>
+    [MaxLength(255)]
+    public string? OrganizationId { get; set; }
 
     [Required, MaxLength(500)]
     public string OuPath { get; set; } = string.Empty;
@@ -1510,6 +1541,14 @@ public class AdOuGovernance
     [Column("ou_path")]
     [MaxLength(256)]
     public string OuPath { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Organization the approval belongs to; null = a global approval by a platform administrator. A tenant's own
+    /// approval of the same OU takes precedence over the global one for that tenant.
+    /// </summary>
+    [Column("organization_id")]
+    [MaxLength(255)]
+    public string? OrganizationId { get; set; }
 
     [Required]
     [Column("access_level")]

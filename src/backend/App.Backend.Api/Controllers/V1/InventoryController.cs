@@ -379,12 +379,14 @@ public class InventoryController : ControllerBase
         return Ok(new InventoryMovementResultDto { Item = result.Item!, Record = result.Record!, SerializedItem = result.SerializedItem });
     }
 
+    /// <summary>Deletes an inventory item (a station included) and its stored files (a station's 3D model).</summary>
     [HttpDelete("{id}")]
     [Authorize(Policy = "EndpointConfigManagement")]
-    public async Task<IActionResult> DeleteItem(Guid id)
+    public async Task<IActionResult> DeleteItem(Guid id, [FromServices] App.Backend.Api.Services.Files.IFileStorageService? files = null)
     {
         var success = await _assetRepository.DeleteAsync(id);
         if (!success) return NotFound();
+        if (files != null) await files.DeleteAllAsync(StoredFileKinds.StationModel, id);
 
         await _cache.InvalidateNamespaceAsync(CacheKeyFactory.Inventory.Namespace);
         return NoContent();

@@ -38,14 +38,22 @@ public class CertificateManagementController : ControllerBase
     /// <param name="logger">Structured logger instance.</param>
     /// <param name="pki">PKI service (trust store, issuance, validation); built from the factory when not injected.</param>
     private readonly CertificateRevocationService _revocation;
+    private readonly ITrustBundleDistributor? _distributor;
 
     public CertificateManagementController(IDbContextFactory<AppDbContext> dbContextFactory, ILogger<CertificateManagementController> logger, PkiService? pki = null,
-        CertificateRevocationService? revocation = null)
+        CertificateRevocationService? revocation = null, ITrustBundleDistributor? distributor = null)
     {
+        _distributor = distributor;
         _dbContextFactory = dbContextFactory;
         _logger = logger;
         _pki = pki ?? new PkiService(dbContextFactory, NullLogger<PkiService>.Instance);
         _revocation = revocation ?? new CertificateRevocationService(dbContextFactory, NullLogger<CertificateRevocationService>.Instance);
+    }
+
+    /// <summary>Pushes the changed trust bundle to every organization's agents (the trust store is global); never fails the request.</summary>
+    private async Task TrustChangedAsync(string reason)
+    {
+        if (_distributor != null) await _distributor.QueueAfterTrustChangeAsync(reason, CurrentUser, HttpContext?.RequestAborted ?? default);
     }
 
     private string CurrentUser => User?.FindFirstValue(ClaimTypes.Email) ?? User?.Identity?.Name ?? "system";
@@ -68,15 +76,21 @@ public class CertificateManagementController : ControllerBase
         CreatedAt = ca.CreatedAt
     };
 
+    /// <summary>Tenant scope of the request: null for platform administrators (see <see cref="TenantScopeMiddleware"/>).</summary>
+    private string? Scope => TenantScopeMiddleware.RequestScope(HttpContext);
+
+    /// <summary>A tenant-scoped caller without an active organization may read but not create or change tenant rows.</summary>
+    private bool HasNoOrganization => Scope == TenantScopeMiddleware.NoOrganizationSentinel;
+
+    private ObjectResult Forbidden(string message) =>
+        StatusCode(StatusCodes.Status403Forbidden, new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.AccessDenied, message));
+
     /// <summary>
-    /// Certificates a tenant-scoped caller may see: those without a client PC (user certificates carry no
-    /// organization yet) and those of client PCs in the caller's organization. Platform administrators see all.
+    /// Certificates the caller may see: those of the caller's organization (the <c>client_certificates</c> query
+    /// filter, organization from the client PC or the issuing caller). Platform administrators see all.
     /// <paramref name="db"/> must be tenant scoped (<see cref="TenantScopedDbContextFactoryExtensions"/>).
     /// </summary>
-    private static IQueryable<ClientCertificateRecord> VisibleCertificates(AppDbContext db) =>
-        db.CurrentOrganizationId == null
-            ? db.ClientCertificates
-            : db.ClientCertificates.Where(c => c.ClientPcId == null || db.ClientPcs.Any(p => p.Id == c.ClientPcId));
+    private static IQueryable<ClientCertificateRecord> VisibleCertificates(AppDbContext db) => db.ClientCertificates;
 
     /// <summary>True when the client PC exists in the caller's tenant scope.</summary>
     private async Task<bool> IsVisibleClientPcAsync(Guid clientPcId)
@@ -129,6 +143,7 @@ public class CertificateManagementController : ControllerBase
         try
         {
             var imported = await _pki.ImportTrustedCasAsync(pem, request.Source ?? TrustSources.Imported, request.Description ?? request.ProfileName, CurrentUser);
+            await TrustChangedAsync("CA import");
             var first = AsRootRecord(imported[0]);
             first.ProfileName = request.ProfileName ?? imported[0].Source;
             return Ok(first);
@@ -154,6 +169,7 @@ public class CertificateManagementController : ControllerBase
     public async Task<IActionResult> CreateSelfSignedRoot([FromBody] CreateCaRequest? request)
     {
         var ca = await _pki.CreateSelfSignedRootAsync(CurrentUser, string.IsNullOrWhiteSpace(request?.Subject) ? null : request!.Subject);
+        await TrustChangedAsync("new self-signed root");
         return Ok(AsRootRecord(ca));
     }
 
@@ -180,6 +196,7 @@ public class CertificateManagementController : ControllerBase
         try
         {
             var ca = await _pki.CompleteSubordinateAsync(request.CertificatePem, request.ChainPem, CurrentUser);
+            await TrustChangedAsync("subordinate CA completed");
             return Ok(AsRootRecord(ca));
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or CryptographicException)
@@ -199,7 +216,9 @@ public class CertificateManagementController : ControllerBase
         if (string.IsNullOrWhiteSpace(request?.Pem)) return BadRequest(new { Message = "Pem is required." });
         try
         {
-            return Ok(await _pki.ImportTrustedCasAsync(request.Pem, request.Source ?? TrustSources.Imported, request.Notes, CurrentUser));
+            var imported = await _pki.ImportTrustedCasAsync(request.Pem, request.Source ?? TrustSources.Imported, request.Notes, CurrentUser);
+            await TrustChangedAsync("trust-store import");
+            return Ok(imported);
         }
         catch (ArgumentException ex)
         {
@@ -209,13 +228,84 @@ public class CertificateManagementController : ControllerBase
 
     /// <summary>Stops trusting a CA certificate (certificates chaining only to it no longer validate).</summary>
     [HttpPost("trust-store/{id:guid}/disable")]
-    public async Task<IActionResult> DisableTrustedCa(Guid id) =>
-        await _pki.SetTrustStatusAsync(id, enabled: false) is { } row ? Ok(row) : NotFound();
+    public async Task<IActionResult> DisableTrustedCa(Guid id)
+    {
+        if (await _pki.SetTrustStatusAsync(id, enabled: false) is not { } row) return NotFound();
+        await TrustChangedAsync("trust-store disable");
+        return Ok(row);
+    }
 
     /// <summary>Trusts a previously disabled CA certificate again.</summary>
     [HttpPost("trust-store/{id:guid}/enable")]
-    public async Task<IActionResult> EnableTrustedCa(Guid id) =>
-        await _pki.SetTrustStatusAsync(id, enabled: true) is { } row ? Ok(row) : NotFound();
+    public async Task<IActionResult> EnableTrustedCa(Guid id)
+    {
+        if (await _pki.SetTrustStatusAsync(id, enabled: true) is not { } row) return NotFound();
+        await TrustChangedAsync("trust-store enable");
+        return Ok(row);
+    }
+
+    /// <summary>
+    /// Removes a CA certificate from the trust store (a pending subordinate CSR included). 409 for the active Heimdall
+    /// CA: replace it first. Certificates chaining only to the removed CA stop validating; agents get the new bundle.
+    /// </summary>
+    [HttpDelete("trust-store/{id:guid}")]
+    public async Task<IActionResult> RemoveTrustedCa(Guid id)
+    {
+        switch (await _pki.RemoveTrustedCaAsync(id, CurrentUser))
+        {
+            case TrustStoreRemoval.NotFound:
+                return NotFound();
+            case TrustStoreRemoval.ActiveHeimdallCa:
+                return Conflict(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.InvalidInput,
+                    "The active Heimdall CA cannot be removed; create a new root or complete a subordinate CA first."));
+            default:
+                await TrustChangedAsync("trust-store delete");
+                return NoContent();
+        }
+    }
+
+    /// <summary>
+    /// Queues the current trust bundle for agents as a signed <c>SET_MASTER_POLICY</c> carrying only
+    /// <c>TrustedCaCertificatesPem</c>. Scoped like the master policy push: tenant IT administrators reach their own
+    /// organization's agents; platform administrators choose <c>organizationId</c> (default: their active organization)
+    /// or <c>allOrganizations: true</c>. 503 when commands cannot be signed. Trust-store changes push automatically.
+    /// </summary>
+    [HttpPost("trust-bundle/push")]
+    public async Task<IActionResult> PushTrustBundle([FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] TrustBundlePushRequest? request = null)
+    {
+        if (_distributor is not { CanDistribute: true })
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.SignatureVerificationFailed,
+                "Command signing is unavailable: HEIMDALL_MASTER_PRIVATE_KEY is not configured."));
+        }
+        string? organizationId;
+        var all = false;
+        if (Scope != null)
+        {
+            if (HasNoOrganization) return Forbidden("Select an active organization to push the trust bundle to its agents.");
+            if (request?.AllOrganizations == true || (!string.IsNullOrWhiteSpace(request?.OrganizationId) && request!.OrganizationId.Trim() != Scope))
+                return Forbidden("Only platform administrators push to other organizations' agents.");
+            organizationId = Scope;
+        }
+        else
+        {
+            all = request?.AllOrganizations == true;
+            organizationId = string.IsNullOrWhiteSpace(request?.OrganizationId)
+                ? User?.FindFirst(TenantScopeMiddleware.OrgClaimType)?.Value
+                : request!.OrganizationId.Trim();
+            if (!all && string.IsNullOrWhiteSpace(organizationId))
+                return BadRequest(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.MissingRequiredField,
+                    "Choose the target: organizationId (or an active organization), or allOrganizations: true."));
+        }
+        try
+        {
+            return Ok(await _distributor.QueueAsync(organizationId, all, CurrentUser, HttpContext.RequestAborted));
+        }
+        catch (TrustBundleEmptyException ex)
+        {
+            return Conflict(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.InvalidInput, ex.Message));
+        }
+    }
 
     /// <summary>
     /// PEM bundle of the trusted CA certificates. Public data (CA certificates); agents use it as
@@ -286,9 +376,10 @@ public class CertificateManagementController : ControllerBase
             return BadRequest(new { Message = "The server certificate is created by Heimdall itself." });
         if (request.ClientPcId is { } requestedPc && !await IsVisibleClientPcAsync(requestedPc))
             return NotFound(new { Message = $"Client PC {requestedPc} was not found." });
+        if (HasNoOrganization) return Forbidden("Select an active organization to issue certificates.");
         try
         {
-            return Ok(await _pki.IssueAsync(request, CurrentUser));
+            return Ok(await _pki.IssueAsync(request, CurrentUser, Scope));
         }
         catch (ArgumentException ex)
         {
@@ -307,17 +398,21 @@ public class CertificateManagementController : ControllerBase
     /// <summary>
     /// Retrieves all configured Active Directory OU certificate assignment and auto-enrollment rules.
     /// </summary>
+    /// <remarks>
+    /// Tenants see the global rules (no organization, maintained by platform administrators) and their own; the
+    /// example rules are seeded as global rules once, when the table is empty.
+    /// </remarks>
     [HttpGet("ou-rules")]
     public async Task<IActionResult> GetOuRules()
     {
-        await using var db = await _dbContextFactory.CreateDbContextAsync();
+        await using var db = await _dbContextFactory.CreateTenantScopedDbContextAsync(HttpContext);
         var rules = await db.OuCertificateRules
             .OrderBy(r => r.OuPath)
             .ToListAsync();
 
-        if (rules.Count == 0)
+        if (rules.Count == 0 && !await db.OuCertificateRules.IgnoreQueryFilters().AnyAsync())
         {
-            // Seed initial industrial OU rules if none exist
+            // Seed initial industrial OU rules (global) if none exist
             var defaultRules = new List<OuCertificateRule>
             {
                 new()
@@ -375,12 +470,15 @@ public class CertificateManagementController : ControllerBase
             return BadRequest(new { Message = "OuPath and ProfileName are required." });
         }
 
-        await using var db = await _dbContextFactory.CreateDbContextAsync();
+        if (HasNoOrganization) return Forbidden("Select an active organization to manage its OU certificate rules.");
+        await using var db = await _dbContextFactory.CreateTenantScopedDbContextAsync(HttpContext);
 
         OuCertificateRule? rule = null;
         if (dto.Id.HasValue && dto.Id.Value != Guid.Empty)
         {
-            rule = await db.OuCertificateRules.FindAsync(dto.Id.Value);
+            rule = await db.OuCertificateRules.FirstOrDefaultAsync(r => r.Id == dto.Id.Value);
+            if (rule != null && Scope != null && rule.OrganizationId != Scope)
+                return Forbidden("Global OU certificate rules can only be changed by platform administrators.");
         }
 
         if (rule == null)
@@ -388,6 +486,7 @@ public class CertificateManagementController : ControllerBase
             rule = new OuCertificateRule
             {
                 Id = Guid.NewGuid(),
+                OrganizationId = Scope,
                 OuPath = dto.OuPath.Trim(),
                 ProfileName = dto.ProfileName.Trim(),
                 ValidityYears = dto.ValidityYears > 0 ? dto.ValidityYears : 2,
@@ -420,9 +519,11 @@ public class CertificateManagementController : ControllerBase
     [HttpDelete("ou-rules/{id}")]
     public async Task<IActionResult> DeleteOuRule(Guid id)
     {
-        await using var db = await _dbContextFactory.CreateDbContextAsync();
-        var rule = await db.OuCertificateRules.FindAsync(id);
+        await using var db = await _dbContextFactory.CreateTenantScopedDbContextAsync(HttpContext);
+        var rule = await db.OuCertificateRules.FirstOrDefaultAsync(r => r.Id == id);
         if (rule == null) return NotFound();
+        if (Scope != null && rule.OrganizationId != Scope)
+            return Forbidden("Global OU certificate rules can only be changed by platform administrators.");
 
         db.OuCertificateRules.Remove(rule);
         await db.SaveChangesAsync();
@@ -438,7 +539,8 @@ public class CertificateManagementController : ControllerBase
     {
         // Tenant IT administrators reconcile only their organization's client PCs.
         await using var db = await _dbContextFactory.CreateTenantScopedDbContextAsync(HttpContext);
-        var rules = await db.OuCertificateRules.Where(r => r.AutoEnroll).ToListAsync();
+        // A tenant's own rules take precedence over global ones for the same OU.
+        var rules = await db.OuCertificateRules.Where(r => r.AutoEnroll).OrderBy(r => r.OrganizationId == null).ToListAsync();
         var pcs = await db.ClientPcs.Where(p => !string.IsNullOrEmpty(p.AdOuPath)).ToListAsync();
 
         int syncedCount = 0;
@@ -467,7 +569,7 @@ public class CertificateManagementController : ControllerBase
                     ClientPcId = pc.Id,
                     ProfileName = matchingRule.ProfileName,
                     ValidityDays = matchingRule.ValidityYears * 365
-                }, CurrentUser);
+                }, CurrentUser, Scope);
 
                 pc.CertificateThumbprint = issued.Record.Thumbprint;
                 pc.CertificateProfileName = matchingRule.ProfileName;
@@ -497,6 +599,7 @@ public class CertificateManagementController : ControllerBase
             return BadRequest(new { Message = "CommonName is required." });
         }
 
+        if (HasNoOrganization) return Forbidden("Select an active organization to issue certificates.");
         string? hostname = request.CommonName;
         string? machineIdentifier = null;
         if (request.ClientPcId is { } pcId)
@@ -516,7 +619,7 @@ public class CertificateManagementController : ControllerBase
             MachineIdentifier = machineIdentifier,
             ClientPcId = request.ClientPcId,
             ValidityDays = (request.ValidityYears > 0 ? request.ValidityYears : 1) * 365
-        }, CurrentUser);
+        }, CurrentUser, Scope);
 
         _logger.LogInformation("Generated client certificate for {CommonName} (Thumbprint: {Thumbprint})", issued.Record.CommonName, issued.Record.Thumbprint);
         return Ok(issued.Record);
@@ -535,7 +638,7 @@ public class CertificateManagementController : ControllerBase
         var cert = await VisibleCertificates(db).FirstOrDefaultAsync(c => c.Id == id);
         if (cert == null) return NotFound();
 
-        CertificateRevocationService.MarkRevoked(cert, CertificateRevocationService.ParseReason(request?.Reason), DateTimeOffset.UtcNow);
+        CertificateRevocationService.MarkRevoked(cert, CertificateRevocationService.ParseReason(request?.Reason), DateTimeOffset.UtcNow, CurrentUser);
         await db.SaveChangesAsync();
 
         _logger.LogInformation("Revoked client certificate {Id} (Thumbprint: {Thumbprint})", id, cert.Thumbprint);

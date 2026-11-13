@@ -193,4 +193,95 @@ public class AutomationApiKeyTests : IClassFixture<CustomWebApplicationFactory>
         Assert.Contains(HeimdallRoles.Technician, json);
         Assert.DoesNotContain("\"" + HeimdallRoles.Engineer + "\"", json);
     }
+
+    [Fact]
+    public async Task Sync_EnrollsTheUserInTheKeysMappedOrganizations_Additively_AndNeedsTheWriteScope()
+    {
+        var userId = "u-sync-" + Guid.NewGuid().ToString("N")[..6];
+        string Org(string suffix) => $"org-sync-{suffix}-{userId}";
+        using (var scope = _factory.Services.CreateScope())
+        {
+            await using var db = await scope.ServiceProvider.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
+            db.AuthUsers.Add(new AuthUser { Id = userId, Email = $"{userId}@factory.corp", Name = "Sync User" });
+            db.AuthOrganizations.AddRange(new AuthOrganization { Id = Org("a"), Name = "Line A" }, new AuthOrganization { Id = Org("b"), Name = "Line B" });
+            db.AuthMembers.Add(new AuthMember { Id = Guid.NewGuid().ToString("N"), OrganizationId = Org("b"), UserId = userId, Role = "owner" });
+            db.SecurityGroupMappings.AddRange(
+                new SecurityGroupMapping { GroupIdentifier = $"grp-a-{userId}", DisplayName = "sync", MappedRole = HeimdallRoles.Engineer, OrganizationId = Org("a") },
+                new SecurityGroupMapping { GroupIdentifier = $"grp-b-{userId}", DisplayName = "sync", MappedRole = HeimdallRoles.Technician, OrganizationId = Org("b") },
+                new SecurityGroupMapping { GroupIdentifier = $"grp-admin-{userId}", DisplayName = "sync", MappedRole = HeimdallRoles.SystemAdmin, OrganizationId = Org("admin") },
+                new SecurityGroupMapping { GroupIdentifier = $"grp-gone-{userId}", DisplayName = "sync", MappedRole = HeimdallRoles.Engineer, OrganizationId = Org("gone") });
+            await db.SaveChangesAsync();
+        }
+
+        HttpRequestMessage Sync(string key, object body)
+        {
+            var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/automation/security-groups/sync") { Content = JsonContent.Create(body) };
+            request.Headers.Add(AutomationApiKeyDefaults.HeaderName, key);
+            return request;
+        }
+        var groups = new[] { $"grp-a-{userId}", $"grp-b-{userId}", $"grp-admin-{userId}", $"grp-gone-{userId}", "grp-unmapped" };
+        var client = _factory.CreateClient();
+
+        var readOnly = await SeedKeyAsync(null, AutomationApiScopes.SecurityGroupsRead, AutomationApiScopes.SecurityGroupsEvaluate);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.SendAsync(Sync(readOnly, new { userId, groupIdentifiers = groups }))).StatusCode);
+
+        var writer = await SeedKeyAsync(null, AutomationApiScopes.SecurityGroupsWrite);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.SendAsync(Sync(writer, new { userId = "nobody", groupIdentifiers = groups }))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.SendAsync(Sync(writer, new { userId, groupIdentifiers = Array.Empty<string>() }))).StatusCode);
+
+        var response = await client.SendAsync(Sync(writer, new { email = $"{userId.ToUpperInvariant()}@FACTORY.CORP", groupIdentifiers = groups, ticketId = "RITM0042" }));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var result = (await response.Content.ReadFromJsonAsync<AutomationMembershipSyncResponseDto>())!;
+        Assert.Equal("RITM0042", result.TicketReference);
+        var enrolled = result.SyncResult.EnrolledOrganizations.ToDictionary(o => o.OrganizationId);
+        Assert.Equal(("member", true), (enrolled[Org("a")].Role, enrolled[Org("a")].IsNew));
+        // An existing membership keeps its role; platform administration and unknown organizations are skipped.
+        Assert.Equal(("owner", false), (enrolled[Org("b")].Role, enrolled[Org("b")].IsNew));
+        Assert.Equal(2, enrolled.Count);
+        Assert.Equal(2, result.SyncResult.Skipped.Count);
+
+        // A key bound to an organization only acts on that organization's mappings.
+        var boundKey = await SeedKeyAsync(Org("b"), AutomationApiScopes.SecurityGroupsWrite);
+        var bound = (await (await client.SendAsync(Sync(boundKey, new { userId, groupIdentifiers = groups }))).Content.ReadFromJsonAsync<AutomationMembershipSyncResponseDto>())!;
+        Assert.Equal(new[] { Org("b") }, bound.SyncResult.EnrolledOrganizations.Select(o => o.OrganizationId));
+
+        using var check = _factory.Services.CreateScope();
+        await using var verify = await check.ServiceProvider.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
+        Assert.Equal(2, await verify.AuthMembers.CountAsync(m => m.UserId == userId));
+        Assert.True(await verify.AuditLogs.AnyAsync(a => a.Action == "AUTOMATION_MEMBERSHIP_SYNC" && a.EntityId == userId));
+    }
+
+    [PostgresFact]
+    public async Task Sync_InsertsBetterAuthMemberRows_OnPostgres()
+    {
+        await using var database = await ScratchPostgresDatabase.CreateAsync("heimdall_membership_sync");
+        await using (var db = ScratchPostgresDatabase.Context(database.ConnectionString))
+        {
+            // The BFF's Better-Auth DDL (Drizzle): role NOT NULL without a default, created_at defaulting to now().
+            await db.Database.ExecuteSqlRawAsync("""
+                DROP TABLE IF EXISTS auth.member, auth.session, auth."user", auth.organization CASCADE;
+                CREATE TABLE auth."user" (id text PRIMARY KEY, name text NOT NULL, email text NOT NULL UNIQUE, role text, permissions text,
+                    created_at timestamp NOT NULL DEFAULT now());
+                CREATE TABLE auth.organization (id text PRIMARY KEY, name text NOT NULL, slug text UNIQUE, created_at timestamp NOT NULL DEFAULT now());
+                CREATE TABLE auth.member (id text PRIMARY KEY, organization_id text NOT NULL REFERENCES auth.organization(id) ON DELETE CASCADE,
+                    user_id text NOT NULL REFERENCES auth."user"(id) ON DELETE CASCADE, role text NOT NULL, created_at timestamp NOT NULL DEFAULT now());
+                INSERT INTO auth."user" (id, name, email) VALUES ('u1', 'Jane', 'jane@factory.corp');
+                INSERT INTO auth.organization (id, name) VALUES ('org-a', 'Line A');
+                """);
+            db.SecurityGroupMappings.Add(new SecurityGroupMapping { GroupIdentifier = "grp-a", DisplayName = "pg", MappedRole = HeimdallRoles.Engineer, OrganizationId = "org-a" });
+            await db.SaveChangesAsync();
+        }
+
+        var factory = new TestDbContextFactory(new DbContextOptionsBuilder<AppDbContext>()
+            .UseNpgsql(database.ConnectionString).UseSnakeCaseNamingConvention().Options);
+        var controller = new AutomationSecurityGroupController(factory, new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions()),
+            NullLogger<AutomationSecurityGroupController>.Instance).As(new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity("Test")));
+        var result = Assert.IsType<OkObjectResult>((await controller.SyncMemberships(
+            new AutomationMembershipSyncRequest { UserId = "u1", GroupIdentifiers = { "grp-a" } }, default)).Result);
+        Assert.True(((AutomationMembershipSyncResponseDto)result.Value!).SyncResult.EnrolledOrganizations.Single().IsNew);
+
+        await using var check = ScratchPostgresDatabase.Context(database.ConnectionString);
+        var member = await check.AuthMembers.SingleAsync();
+        Assert.Equal(("org-a", "u1", "member"), (member.OrganizationId, member.UserId, member.Role));
+    }
 }

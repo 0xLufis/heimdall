@@ -38,9 +38,9 @@ public class TenantScopedFactoryContextTests
         var factory = TestSupport.NewFactory("certs");
         var own = new ClientPc { Id = Guid.NewGuid(), Hostname = "PC-A", MacAddress = "02:00:00:00:00:0A", MachineIdentifier = "m-a", OrganizationId = "org-a" };
         var foreign = new ClientPc { Id = Guid.NewGuid(), Hostname = "PC-B", MacAddress = "02:00:00:00:00:0B", MachineIdentifier = "m-b", OrganizationId = "org-b" };
-        var ownCert = new ClientCertificateRecord { CommonName = "PC-A", Thumbprint = "A", ClientPcId = own.Id };
-        var foreignCert = new ClientCertificateRecord { CommonName = "PC-B", Thumbprint = "B", ClientPcId = foreign.Id };
-        var userCert = new ClientCertificateRecord { CommonName = "user@example.com", Thumbprint = "U" };
+        var ownCert = new ClientCertificateRecord { CommonName = "PC-A", Thumbprint = "A", ClientPcId = own.Id, OrganizationId = "org-a" };
+        var foreignCert = new ClientCertificateRecord { CommonName = "PC-B", Thumbprint = "B", ClientPcId = foreign.Id, OrganizationId = "org-b" };
+        var userCert = new ClientCertificateRecord { CommonName = "user@example.com", Thumbprint = "U", OrganizationId = "org-a" };
         await using (var db = factory.CreateDbContext())
         {
             db.ClientPcs.AddRange(own, foreign);

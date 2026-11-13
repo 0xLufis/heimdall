@@ -4,12 +4,18 @@ using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using App.Backend.Api.Security;
 using App.Contracts.Configuration;
 using App.Shared.Data;
 using App.Shared.Entities;
 
 namespace App.Backend.Api.Controllers.V1;
 
+/// <summary>
+/// Active Directory OU discovery, OU approval (governance) and host import. Tenant scoped: a tenant sees whether
+/// candidate hosts exist among its own client PCs only, imports into its own organization, and keeps its own OU
+/// approvals; global approvals (no organization, by platform administrators) apply to tenants without their own.
+/// </summary>
 [ApiController]
 [Route("api/v1/[controller]")]
 [Authorize(Policy = "ItAdministration")]
@@ -29,6 +35,20 @@ public class ActiveDirectoryController : ControllerBase
         _featureFlags = featureFlags ?? new BackendFeatureFlags { EnableDevFeatures = true, EnableDebugFeatures = true };
     }
 
+    /// <summary>Tenant scope of the request: null for platform administrators.</summary>
+    private string? Scope => TenantScopeMiddleware.RequestScope(HttpContext);
+
+    /// <summary>
+    /// Governance rows that apply to the caller, the caller's own before the global ones. Platform administrators
+    /// (unscoped) work on the global rows only.
+    /// </summary>
+    private async Task<List<AdOuGovernance>> ApplicableGovernancesAsync(AppDbContext db)
+    {
+        var scope = Scope;
+        var rows = await db.AdOuGovernances.Where(g => scope != null || g.OrganizationId == null).ToListAsync();
+        return rows.OrderBy(g => g.OrganizationId == null).ToList();
+    }
+
     [HttpGet("ous")]
     public async Task<IActionResult> GetOrganizationalUnits()
     {
@@ -39,13 +59,14 @@ public class ActiveDirectoryController : ControllerBase
                 "Simulated Active Directory Organizational Unit discovery is disabled in production. Set HEIMDALL_ENABLE_DEV=true to enable."));
         }
 
-        await using var db = await _dbContextFactory.CreateDbContextAsync();
+        // Only the caller's client PCs: "already imported" must not reveal other tenants' hostnames.
+        await using var db = await _dbContextFactory.CreateTenantScopedDbContextAsync(HttpContext);
         var existingHostnames = await db.ClientPcs
             .Where(p => p.Hostname != null)
             .Select(p => p.Hostname!.ToLower())
             .ToListAsync();
 
-        var governances = await db.AdOuGovernances.ToListAsync();
+        var governances = await ApplicableGovernancesAsync(db);
         var ous = GetFactoryActiveDirectoryOUs();
 
         // Mark existing status on candidate hosts and attach IT governance
@@ -183,10 +204,18 @@ public class ActiveDirectoryController : ControllerBase
             return BadRequest(new { Message = "OU path must be specified." });
         }
 
-        await using var db = await _dbContextFactory.CreateDbContextAsync();
+        var scope = Scope;
+        if (scope == TenantScopeMiddleware.NoOrganizationSentinel)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new App.Contracts.Errors.ApiError(
+                App.Contracts.Errors.ErrorCode.AccessDenied, "Select an active organization to approve OUs for it."));
+        }
+
+        // Tenants record their own approval (never change a global one); platform administrators the global one.
+        await using var db = await _dbContextFactory.CreateTenantScopedDbContextAsync(HttpContext);
         var normalizedPath = request.OuPath.Trim();
         var gov = await db.AdOuGovernances
-            .FirstOrDefaultAsync(g => g.OuPath.ToLower() == normalizedPath.ToLower());
+            .FirstOrDefaultAsync(g => g.OrganizationId == scope && g.OuPath.ToLower() == normalizedPath.ToLower());
 
         var isApproved = !string.Equals(request.AccessLevel, "unapproved", StringComparison.OrdinalIgnoreCase);
         var actorName = ControllerContext?.HttpContext?.User?.Identity?.Name ?? "it_admin";
@@ -196,6 +225,7 @@ public class ActiveDirectoryController : ControllerBase
             gov = new AdOuGovernance
             {
                 Id = Guid.NewGuid(),
+                OrganizationId = scope,
                 OuPath = normalizedPath,
                 AccessLevel = request.AccessLevel,
                 IsApproved = isApproved,
@@ -235,9 +265,17 @@ public class ActiveDirectoryController : ControllerBase
             return BadRequest(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.MissingRequiredField, "No hosts provided for import."));
         }
 
-        await using var db = await _dbContextFactory.CreateDbContextAsync();
-        var ouRules = await db.OuCertificateRules.Where(r => r.AutoEnroll).ToListAsync();
-        var governances = await db.AdOuGovernances.ToListAsync();
+        var scope = Scope;
+        if (scope == TenantScopeMiddleware.NoOrganizationSentinel)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new App.Contracts.Errors.ApiError(
+                App.Contracts.Errors.ErrorCode.AccessDenied, "Select an active organization to import hosts into it."));
+        }
+
+        await using var db = await _dbContextFactory.CreateTenantScopedDbContextAsync(HttpContext);
+        // A tenant's own rules and approvals take precedence over the global ones.
+        var ouRules = await db.OuCertificateRules.Where(r => r.AutoEnroll).OrderBy(r => r.OrganizationId == null).ToListAsync();
+        var governances = await ApplicableGovernancesAsync(db);
 
         // Enforce IT Admin Read/Write OU Approval check
         var targetOuPaths = request.Hosts
@@ -262,7 +300,9 @@ public class ActiveDirectoryController : ControllerBase
 
         foreach (var hostItem in request.Hosts)
         {
+            // Tenants update only their own client PCs (not shared, organization-less ones).
             var existing = await db.ClientPcs
+                .Where(p => scope == null || p.OrganizationId == scope)
                 .FirstOrDefaultAsync(p => p.MacAddress == hostItem.MacAddress || (p.Hostname != null && p.Hostname == hostItem.Hostname));
 
             var tagsJson = hostItem.OuTags != null ? JsonSerializer.Serialize(hostItem.OuTags) : "{}";
@@ -290,6 +330,7 @@ public class ActiveDirectoryController : ControllerBase
                 var newPc = new ClientPc
                 {
                     Id = Guid.NewGuid(),
+                    OrganizationId = scope,
                     Name = hostItem.Name,
                     MacAddress = hostItem.MacAddress,
                     IpAddress = hostItem.IpAddress,

@@ -142,6 +142,8 @@ def package_agent_windows():
         src = pkg_agent_dir / item
         if src.exists():
             shutil.copy2(src, out_dir / item)
+    # UWF exclusions (write-filtered Windows devices); install-service.ps1 runs it. Shared with the dev VM's OEM setup.
+    shutil.copy2(ROOT_DIR / "infra" / "windows" / "oem" / "Set-HeimdallUwfExclusions.ps1", out_dir / "Set-HeimdallUwfExclusions.ps1")
 
     versioned_base = DIST_DIR / f"heimdall-agent-v{VERSION}-win-x64"
     unversioned_base = DIST_DIR / "heimdall-agent-win-x64"

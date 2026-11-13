@@ -363,6 +363,11 @@ public class TelemetryIngestionService : ITelemetryIngestionService
                             e.ClientPcId = dbClientPc.Id;
                             e.Id = Guid.NewGuid();
                             e.OrganizationId = dbClientPc.OrganizationId;
+                            // Lifecycle columns are set only from validated lifecycle reports (PayloadJson is jsonb).
+                            e.Phase = null;
+                            e.SessionId = null;
+                            e.PayloadJson = null;
+                            if (e.EventId is { Length: > 200 }) e.EventId = null;
                         }
                         dbContext.AgentEvents.AddRange(agentEvents);
                         dataChanged = true;
@@ -641,6 +646,7 @@ public class TelemetryIngestionService : ITelemetryIngestionService
                 Source = eventMessage.Source,
                 Level = eventMessage.Level,
                 Message = !string.IsNullOrEmpty(eventMessage.Message) ? eventMessage.Message : eventMessage.PayloadJson,
+                EventId = string.IsNullOrWhiteSpace(eventMessage.EventId) || eventMessage.EventId.Length > 200 ? null : eventMessage.EventId.Trim(),
                 Timestamp = eventMessage.Timestamp != null ? eventMessage.Timestamp.ToDateTime() : DateTime.UtcNow
             };
 
@@ -706,6 +712,10 @@ public class TelemetryIngestionService : ITelemetryIngestionService
                 Source = AgentLifecycleIngestor.Source,
                 Level = report.Level,
                 Message = report.Message,
+                EventId = report.EventId,
+                Phase = report.Phase,
+                SessionId = report.SessionId,
+                PayloadJson = report.Payload.ToJsonString(),
                 // A last will is stamped when its connection opened; it happened when it was delivered.
                 Timestamp = (report.Phase == "connection_lost" ? now : report.At).UtcDateTime
             });
