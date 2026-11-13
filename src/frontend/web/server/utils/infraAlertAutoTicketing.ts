@@ -1,4 +1,5 @@
 import { addTicketToStore, type MaintenanceTicket } from './ticketsStore'
+import type { MachineRaisedTicketRequest } from './machineRaisedTickets'
 
 /**
  * Infrastructure Alert Auto-Ticketing Engine.
@@ -62,23 +63,81 @@ const DEDUP_WINDOW_MS = 15 * 60 * 1000
  */
 const recentAlerts = new Map<string, { ticketId: string; ticketNumber: string; timestamp: number }>()
 
+function dedupKeyOf(alert: InfraAlert, organizationId: string | null): string {
+  return `${organizationId ?? ''}:${alert.alertType}:${alert.machineIdentifier}`
+}
+
+/** The deduplicated result when a ticket for the same alert was raised within the window, else null. */
+function deduplicated(dedupKey: string, now: number): InfraTicketResult | null {
+  const existing = recentAlerts.get(dedupKey)
+  if (!existing || (now - existing.timestamp) >= DEDUP_WINDOW_MS) return null
+  return {
+    generated: false,
+    reason: `Deduplicated: existing ticket ${existing.ticketNumber} covers this alert (within ${Math.round(DEDUP_WINDOW_MS / 60000)}m dedup window)`,
+    deduplicatedWith: existing.ticketNumber
+  }
+}
+
+/** Alarm code an infrastructure alert raises a machine ticket with (`INFRA-DISK-SPOOL-CRITICAL`). */
+export function infraAlarmCode(alertType: InfraAlertType): string {
+  return `INFRA-${alertType.replace(/_/g, '-').toUpperCase()}`
+}
+
+function alertDescription(alert: InfraAlert): string {
+  return `${alert.message}\n\nDetected: ${alert.detectedAt}\nMetric: ${alert.metricValue ?? 'N/A'} (Threshold: ${alert.thresholdValue ?? 'N/A'})`
+}
+
+/** Raises a ticket in the backend and reads its number back; supplied by the route (session + service key). */
+export type BackendInfraTicketRaiser = (request: MachineRaisedTicketRequest) => Promise<{ ticketId: string; ticketNumber: string }>
+
 /**
- * Raises (or deduplicates) the ticket for an alert. `organizationId` is the organisation the ticket
- * is filed in: the reporting caller's (`null` for a global ticket, UNASSIGNED_ORGANIZATION when unknown).
+ * Raises (or deduplicates) the ticket for an alert on a machine the backend knows
+ * (`machineId`, a GUID the caller may see): `POST /api/v1/tickets/machine-raised` through `raise`,
+ * which sends the BFF service key. The backend files it in the machine's organisation and assigns
+ * the number; nothing is kept in the BFF ticket cache but the dedup entry.
+ */
+export async function evaluateInfraAlertOnBackend(
+  alert: InfraAlert,
+  organizationId: string | null,
+  machineId: string,
+  raise: BackendInfraTicketRaiser
+): Promise<InfraTicketResult> {
+  const dedupKey = dedupKeyOf(alert, organizationId)
+  const now = Date.now()
+  const dup = deduplicated(dedupKey, now)
+  if (dup) return dup
+
+  const classification = ALERT_PRIORITY_MAP[alert.alertType]
+  if (!classification) return { generated: false, reason: `Unknown alert type: ${alert.alertType}` }
+
+  const { ticketId, ticketNumber } = await raise({
+    machineId,
+    alarmCode: infraAlarmCode(alert.alertType),
+    title: `[INFRA] ${ALERT_TITLE_MAP[alert.alertType] || alert.alertType}: ${alert.hostname}`,
+    description: alertDescription(alert),
+    priority: classification.priority as MachineRaisedTicketRequest['priority'],
+    isLineStop: classification.priority === 'Critical',
+    controllerSource: alert.hostname
+  })
+  recentAlerts.set(dedupKey, { ticketId, ticketNumber: ticketNumber || ticketId, timestamp: now })
+  return {
+    generated: true,
+    ticketId,
+    ticketNumber,
+    reason: `Infrastructure ticket raised in the backend: ${classification.priority} priority (backend delegation assigns it)`
+  }
+}
+
+/**
+ * Raises (or deduplicates) a BFF-only ticket for an alert on a host the backend does not know as a
+ * machine. `organizationId` is the organisation the ticket is filed in: the reporting caller's
+ * (`null` for a global ticket, UNASSIGNED_ORGANIZATION when unknown).
  */
 export function evaluateInfraAlert(alert: InfraAlert, organizationId: string | null): InfraTicketResult {
-  const dedupKey = `${organizationId ?? ''}:${alert.alertType}:${alert.machineIdentifier}`
+  const dedupKey = dedupKeyOf(alert, organizationId)
   const now = Date.now()
-
-  // Check deduplication window
-  const existing = recentAlerts.get(dedupKey)
-  if (existing && (now - existing.timestamp) < DEDUP_WINDOW_MS) {
-    return {
-      generated: false,
-      reason: `Deduplicated: existing ticket ${existing.ticketNumber} covers this alert (within ${Math.round(DEDUP_WINDOW_MS / 60000)}m dedup window)`,
-      deduplicatedWith: existing.ticketNumber
-    }
-  }
+  const dup = deduplicated(dedupKey, now)
+  if (dup) return dup
 
   const classification = ALERT_PRIORITY_MAP[alert.alertType]
   if (!classification) {
@@ -102,7 +161,7 @@ export function evaluateInfraAlert(alert: InfraAlert, organizationId: string | n
     stationId: alert.machineIdentifier,
     stationName: alert.hostname,
     title: `[INFRA] ${titlePrefix}: ${alert.hostname}`,
-    description: `${alert.message}\n\nDetected: ${alert.detectedAt}\nMetric: ${alert.metricValue ?? 'N/A'} (Threshold: ${alert.thresholdValue ?? 'N/A'})`,
+    description: alertDescription(alert),
     status: 'Open' as const,
     priority: classification.priority,
     category: 'Infrastructure',
@@ -147,18 +206,6 @@ export function evaluateInfraAlert(alert: InfraAlert, organizationId: string | n
   }
 }
 
-export function getRecentAlertCount(): number {
-  return recentAlerts.size
-}
-
 export function clearDedupWindow(): void {
   recentAlerts.clear()
-}
-
-export function getAlertPriorityMap() {
-  return { ...ALERT_PRIORITY_MAP }
-}
-
-export function getAlertTitleMap() {
-  return { ...ALERT_TITLE_MAP }
 }
