@@ -25,11 +25,10 @@ Welcome to the Heimdall technical documentation suite. The documentation is orga
   * Edge daemon lifecycle, scheduling jitter, and background worker loops.
   * Cryptographically signed plugin verification pipeline (RSA-2048) and process sandboxing (`sandboxes/{pluginId}`).
   * Secured local Extension REST API (`/api/v1/extensions/*`) and custom hardware sensor attachment to station component trees.
-  * Declarative Recipe JSON Schema and Multi-Recipe Runtime Merger DAG algorithm (CSTK deduplication).
-  * Deadband & Delta Evaluator (Absolute, Percentage, `xxHash64` memory hashing, heartbeat TTL).
-  * 4-tier dynamic bandwidth throttler, token bucket rate limiter, and adaptive Zstandard compression.
-  * Store-and-forward local SQLite WAL spooling with exponential backoff jitter.
-  * Comprehensive protocol driver specifications: Beckhoff TwinCAT ADS, EtherCAT master/slave diagnostics, TcOpen OOP `_data` payload standard, standalone `FB_HeimdallTelemetryBridge`, OPC UA, Modbus TCP (endianness conversions), and native OS probes.
+  * Declarative recipe JSON schema; the recipe merger, deadband evaluator and bandwidth throttler are kept as a design (not part of the running agent, which filters through the backend change gate).
+  * Store-and-forward spool, AES-256-GCM encrypted at rest, drained with exponential back-off.
+  * Agent lifecycle and power reports, signed command envelopes with replay protection, local API key.
+  * PLC drivers: OPC UA (client and PubSub), Modbus TCP (word orders, scaling), Beckhoff TwinCAT ADS (symbols, notifications, embedded AMS router), the standalone `FB_HeimdallTelemetryBridge`, and native OS probes.
 
 * [Predictive Maintenance, SPC Goals & Fleet Analytics](architecture/PREDICTIVE_MAINTENANCE_AND_ANALYTICS.md)
   * Fleet degradation modeling, remaining useful life (RUL) estimates, and MTBF/MTTR computations.

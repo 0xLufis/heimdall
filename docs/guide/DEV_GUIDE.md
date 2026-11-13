@@ -396,7 +396,7 @@ still need the seeded backend.
 
 | Needs | Suites |
 |---|---|
-| Nuxt dev server only (dev features, inventory / ticketing modules on) | `auth_and_navigation`, `controllers_and_map`, `omnisearch_and_autotagging`, `qr_generator_and_scanner`, `maintenance_and_kanban`, `all_pages_deep_audit`, `inventory_and_assets` (tests 1-4), `inventory_details_and_lifecycle` (not-found test), `tickets_lifecycle_and_studio` (dashboard, templates) |
+| Nuxt dev server only (dev features, inventory / ticketing modules on) | `auth_and_navigation`, `controllers_and_map`, `launcher`, `qr_generator_and_scanner`, `maintenance_and_kanban`, `all_pages_deep_audit`, `inventory_and_assets` (tests 1-4), `inventory_details_and_lifecycle` (not-found test), `tickets_lifecycle_and_studio` (dashboard, templates) |
 | Backend + seeded data | `machines_and_cad_topology_navigation`, `inventory_details_and_lifecycle` (asset detail, drawers), `security_groups_and_ad_sim`, `tickets_lifecycle_and_studio` (studio, ticket page, inspector), `tickets_teams_escalation_tree`, `kiosk_touch_workflow` (dispatch) |
 | Writes data | `kiosk_touch_workflow` and `tickets_lifecycle_and_studio` create tickets; `tickets_teams_escalation_tree` escalates one |
 | Opt-in | `mfa_ad_and_pki_governance` adds an MFA group rule, approves the Robotics OU (global, Read/Write) and imports its two hosts, adds the demo CA to the global trust store (which queues a trust bundle push to every agent; Heimdall's own issuing CA stays), adds a Milling OU rule and issues fleet certificates: `E2E_ALLOW_MUTATIONS=1`, disposable database only. The kiosk pairing test needs `E2E_TERMINAL_TOKEN` and a Nuxt server with the terminal bypass off (below). |
