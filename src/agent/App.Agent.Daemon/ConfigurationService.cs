@@ -51,6 +51,15 @@ public class AgentConfig
     /// </summary>
     public string? TrustedCaCertificatesPem { get; set; }
 
+    /// <summary>
+    /// TLS to the MQTT broker, independent of client-certificate authentication. The broker certificate is
+    /// checked against <see cref="TrustedCaCertificatesPem"/> (host name and chain), or by the operating
+    /// system's trust store when that is empty. Without an explicit port (<c>MQTT_BROKER_PORT</c>) the agent
+    /// then connects to 8883. The environment variable <c>MQTT_USE_TLS</c> (true/false) overrides it.
+    /// <c>AuthType</c> <c>HeimdallCert</c> / <c>UserCert</c> with a client certificate implies TLS.
+    /// </summary>
+    public bool MqttUseTls { get; set; }
+
     // Master Governance & Encryption Template Flags
     /// <summary>
     /// Enforces hardware-bound key derivation for local encrypted secrets.

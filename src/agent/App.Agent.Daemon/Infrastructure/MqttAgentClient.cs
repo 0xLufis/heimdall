@@ -37,25 +37,53 @@ public class MqttAgentClient : IMqttAgentClient
     public string BrokerHost => ResolveBrokerEndpoint().Host;
     public int BrokerPort => ResolveBrokerEndpoint().Port;
 
+    public const int DefaultPort = 1883;
+    public const int DefaultTlsPort = 8883;
+
+    private readonly Func<string, string?> _environment;
+
+    /// <param name="environment">Reads environment variables (tests pass their own; default: the process environment).</param>
     public MqttAgentClient(
         ILogger<MqttAgentClient> logger,
         IConfigurationService configService,
-        RepeatedFailureLog? connectFailures = null)
+        RepeatedFailureLog? connectFailures = null,
+        Func<string, string?>? environment = null)
     {
         _logger = logger;
         _configService = configService;
         _connectFailures = connectFailures ?? new RepeatedFailureLog();
+        _environment = environment ?? Environment.GetEnvironmentVariable;
+    }
+
+    /// <summary>
+    /// TLS to the broker: <c>MQTT_USE_TLS</c> when set (true/false, 1/0, yes/no), otherwise
+    /// <see cref="AgentConfig.MqttUseTls"/>. Client-certificate authentication adds TLS on its own.
+    /// </summary>
+    public bool UseTls
+    {
+        get
+        {
+            string? env = _environment("MQTT_USE_TLS")?.Trim();
+            if (!string.IsNullOrEmpty(env))
+            {
+                if (env is "1" || env.Equals("true", StringComparison.OrdinalIgnoreCase) || env.Equals("yes", StringComparison.OrdinalIgnoreCase)) return true;
+                if (env is "0" || env.Equals("false", StringComparison.OrdinalIgnoreCase) || env.Equals("no", StringComparison.OrdinalIgnoreCase)) return false;
+            }
+            return _configService.Config.MqttUseTls;
+        }
     }
 
     private (string Host, int Port) ResolveBrokerEndpoint()
     {
+        int defaultPort = UseTls ? DefaultTlsPort : DefaultPort;
+
         // 1. Explicit environment variables
-        var envHost = Environment.GetEnvironmentVariable("MQTT_BROKER_HOST");
-        var envPortStr = Environment.GetEnvironmentVariable("MQTT_BROKER_PORT");
+        var envHost = _environment("MQTT_BROKER_HOST");
+        var envPortStr = _environment("MQTT_BROKER_PORT");
 
         if (!string.IsNullOrEmpty(envHost))
         {
-            int port = 1883;
+            int port = defaultPort;
             if (!string.IsNullOrEmpty(envPortStr) && int.TryParse(envPortStr, out var parsedPort))
             {
                 port = parsedPort;
@@ -70,7 +98,7 @@ public class MqttAgentClient : IMqttAgentClient
             try
             {
                 var uri = new Uri(config.BackendUrl);
-                return (uri.Host, 1883);
+                return (uri.Host, defaultPort);
             }
             catch
             {
@@ -78,7 +106,7 @@ public class MqttAgentClient : IMqttAgentClient
             }
         }
 
-        return ("127.0.0.1", 1883);
+        return ("127.0.0.1", defaultPort);
     }
 
     public async Task<bool> EnsureConnectedAsync(CancellationToken cancellationToken = default)
@@ -118,10 +146,10 @@ public class MqttAgentClient : IMqttAgentClient
 
             ApplyLastWill(clientOptionsBuilder, agentKey);
 
-            // Handle client certificates if configured
+            // Client certificate (HeimdallCert / UserCert) and TLS to the broker
+            var certificates = new X509Certificate2Collection();
             if (config.AuthType == "HeimdallCert" || config.AuthType == "UserCert")
             {
-                var certificates = new X509Certificate2Collection();
                 if (!string.IsNullOrEmpty(config.ClientCertificatePath))
                 {
                     try
@@ -144,15 +172,20 @@ public class MqttAgentClient : IMqttAgentClient
                         certificates.Add(certs[0]);
                     }
                 }
+            }
 
-                if (certificates.Count > 0)
+            if (UseTls || certificates.Count > 0)
+            {
+                // Same check as the OPC UA PubSub transport: the agent's CA bundle when configured, else the OS.
+                var trusted = App.Agent.Daemon.Infrastructure.OpcPubSub.MqttPubSubTransport.TrustedCertificates(null, config.TrustedCaCertificatesPem);
+                clientOptionsBuilder.WithTlsOptions(o =>
                 {
-                    clientOptionsBuilder.WithTlsOptions(o =>
-                    {
-                        o.UseTls();
-                        o.WithClientCertificates(certificates);
-                    });
-                }
+                    o.UseTls();
+                    o.WithTargetHost(host);
+                    o.WithCertificateValidationHandler(e =>
+                        App.Agent.Daemon.Infrastructure.OpcPubSub.MqttPubSubTransport.ValidateBrokerCertificate(e.Certificate, e.Chain, e.SslPolicyErrors, trusted));
+                    if (certificates.Count > 0) o.WithClientCertificates(certificates);
+                });
             }
 
             var connectResult = await _client.ConnectAsync(clientOptionsBuilder.Build(), cancellationToken);
