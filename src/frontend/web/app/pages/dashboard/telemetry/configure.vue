@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { describeAgentCommandError } from '~/utils/agentCommandErrors'
 import { ref, computed, onMounted, watch } from 'vue'
 import {
   SlidersHorizontal,
@@ -490,8 +491,7 @@ async function dispatchConfigToHost(controller: any, silent: boolean = false) {
       method: 'POST',
       body: {
         clientPcId: controller.id,
-        config: configPayload,
-        signature: 'ED25519-SIG-APPROVED-ADMIN'
+        config: configPayload
       }
     })
 
@@ -511,7 +511,7 @@ async function dispatchConfigToHost(controller: any, silent: boolean = false) {
       toast.error(res?.error || 'Failed to dispatch configuration')
     }
   } catch (err: any) {
-    if (!silent) toast.error(err?.message || 'Error communicating with backend')
+    if (!silent) toast.error(describeAgentCommandError(err, 'Error communicating with backend'))
   } finally {
     if (!silent) dispatchingHostId.value = null
   }

@@ -72,13 +72,14 @@ export const useControllers = (options: UseControllersOptions = {}) => {
     }
   }
 
-  const queueAgentCommand = async (controllerId: string, commandType: string, payload: any, signature?: string) => {
-    return await $fetch(`/api/proxy/AgentCommand/${controllerId}/update-config`, {
+  /**
+   * Queues UPDATE_CONFIG for one agent. The backend signs the command (no client signature); a 503
+   * means it has no signing key - see describeAgentCommandError.
+   */
+  const queueAgentCommand = async (controllerId: string, payload: unknown) => {
+    return await $fetch(`/api/proxy/AgentCommand/${encodeURIComponent(controllerId)}/update-config`, {
       method: 'POST',
-      body: {
-        config: payload,
-        signature
-      }
+      body: { config: payload }
     })
   }
 

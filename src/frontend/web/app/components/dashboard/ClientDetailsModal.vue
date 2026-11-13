@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label'
 import { HardDrive, Cpu, Package, Settings, ShieldAlert, FileSearch, X } from 'lucide-vue-next'
 import { toast } from 'vue-sonner'
 import { useAuthSession } from '~/composables/useAuthSession'
+import { describeAgentCommandError } from '~/utils/agentCommandErrors'
 
 const props = defineProps<{
   client: any
@@ -65,10 +66,9 @@ const sendConfigUpdate = async () => {
         config: configUpdate.value
       }
     })
-    toast.success('Config update queued for admin approval/agent sync')
+    toast.success('Config update queued; the agent applies it on its next sync')
   } catch (e) {
-    console.error(e)
-    toast.error('Failed to queue config update')
+    toast.error(describeAgentCommandError(e, 'Failed to queue config update'))
   }
 }
 
@@ -81,8 +81,7 @@ const sendFileCheck = async () => {
     })
     toast.success('File check queued')
   } catch (e) {
-    console.error(e)
-    toast.error('Failed to queue file check')
+    toast.error(describeAgentCommandError(e, 'Failed to queue file check'))
   }
 }
 
