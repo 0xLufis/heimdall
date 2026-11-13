@@ -145,6 +145,48 @@ public class SecurityReviewTenantIsolationTests
     }
 
     [Fact]
+    public async Task LuaRunsOfATenantUser_SeeAndChangeOnlyTheCallersOrganization()
+    {
+        var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
+        services.AddLogging();
+        var dbName = $"lua_tenant_{Guid.NewGuid():N}";
+        Microsoft.Extensions.DependencyInjection.EntityFrameworkServiceCollectionExtensions.AddDbContext<AppDbContext>(services,
+            o => Microsoft.EntityFrameworkCore.InMemoryDbContextOptionsExtensions.UseInMemoryDatabase(o, dbName));
+        Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddScoped<IMachineGroupRepository, MachineGroupRepository>(services);
+        Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddScoped<IMaintenanceTicketRepository, MaintenanceTicketRepository>(services);
+        Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddScoped<App.Shared.Lua.Bridge.ILuaPlantDataProvider, App.Infrastructure.Services.DbPlantDataProvider>(services);
+        await using var provider = Microsoft.Extensions.DependencyInjection.ServiceCollectionContainerBuilderExtensions.BuildServiceProvider(services);
+        var foreign = new Machine { Id = Guid.NewGuid(), Name = "ST-B", CustomIdentifier = "ST-B", OrganizationId = "org-b", Status = "active" };
+        using (var scope = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.CreateScope(provider))
+        {
+            var db = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<AppDbContext>(scope.ServiceProvider);
+            db.Machines.AddRange(new Machine { Id = Guid.NewGuid(), Name = "ST-A", CustomIdentifier = "ST-A", OrganizationId = "org-a", Status = "active" }, foreign);
+            await db.SaveChangesAsync();
+        }
+        var scopeFactory = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<Microsoft.Extensions.DependencyInjection.IServiceScopeFactory>(provider);
+
+        var tenant = new App.Backend.Api.Services.LuaAutomationService(scopeFactory, NullLogger<App.Backend.Api.Services.LuaAutomationService>.Instance,
+            httpContextAccessor: RequestScopedTo("org-a"));
+        var listed = await tenant.TestExecuteAsync("return #machines.list()", dryRun: false);
+        Assert.True(listed.Success, listed.Error);
+        Assert.Equal(1.0, Convert.ToDouble(listed.ReturnValue));
+        var write = await tenant.TestExecuteAsync($"return machines.update_status('{foreign.Id}', 'stopped', 'x')", dryRun: false);
+        Assert.True(write.Success, write.Error);
+        using (var scope = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.CreateScope(provider))
+        {
+            var db = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<AppDbContext>(scope.ServiceProvider);
+            Assert.Equal("active", (await db.Machines.FindAsync(foreign.Id))!.Status);
+        }
+
+        // Without a request (telemetry ingestion) and for platform administrators the run stays unscoped.
+        var background = new App.Backend.Api.Services.LuaAutomationService(scopeFactory, NullLogger<App.Backend.Api.Services.LuaAutomationService>.Instance);
+        Assert.Equal(2.0, Convert.ToDouble((await background.TestExecuteAsync("return #machines.list()", dryRun: false)).ReturnValue));
+        var admin = new App.Backend.Api.Services.LuaAutomationService(scopeFactory, NullLogger<App.Backend.Api.Services.LuaAutomationService>.Instance,
+            httpContextAccessor: RequestScopedTo(null));
+        Assert.Equal(2.0, Convert.ToDouble((await admin.TestExecuteAsync("return #machines.list()", dryRun: false)).ReturnValue));
+    }
+
+    [Fact]
     public async Task DiagnosticSnapshot_TakenByAPlatformAdministrator_BelongsToTheClientPcsOrganization()
     {
         var (factory, _, foreign) = TwoTenants("snapshot-owner");

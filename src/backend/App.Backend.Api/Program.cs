@@ -176,7 +176,8 @@ builder.Services.AddScoped<App.Shared.Lua.Bridge.ILuaPlantDataProvider, App.Infr
 builder.Services.AddSingleton<App.Backend.Api.Services.ILuaAutomationService>(sp =>
     new App.Backend.Api.Services.LuaAutomationService(
         sp.GetRequiredService<IServiceScopeFactory>(),
-        sp.GetRequiredService<ILogger<App.Backend.Api.Services.LuaAutomationService>>()));
+        sp.GetRequiredService<ILogger<App.Backend.Api.Services.LuaAutomationService>>(),
+        httpContextAccessor: sp.GetRequiredService<IHttpContextAccessor>()));
 
 // --- 3. Authentication & Authorization ---
 builder.Services.AddScoped<App.Infrastructure.Security.IAutomationApiKeyService, App.Infrastructure.Security.AutomationApiKeyService>();

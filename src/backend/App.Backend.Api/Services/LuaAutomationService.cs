@@ -6,11 +6,13 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using App.Backend.Api.Security;
 using App.Shared.Data;
 using App.Shared.Entities;
 using App.Shared.Lua.Bridge;
 using App.Shared.Lua.Core;
 using App.Shared.Lua.Models;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -44,14 +46,32 @@ public class LuaAutomationService : ILuaAutomationService
     private readonly ConcurrentDictionary<LuaScriptTriggerType, (IReadOnlyList<Guid> Ids, long LoadedAtMs)> _activeScriptIds = new();
     private long _scriptsVersion;
 
+    private readonly IHttpContextAccessor? _httpContextAccessor;
+
     public LuaAutomationService(
         IServiceScopeFactory scopeFactory,
         ILogger<LuaAutomationService> logger,
-        LuaSandboxOptions? options = null)
+        LuaSandboxOptions? options = null,
+        IHttpContextAccessor? httpContextAccessor = null)
     {
         _scopeFactory = scopeFactory;
         _logger = logger;
         _options = options ?? new LuaSandboxOptions();
+        _httpContextAccessor = httpContextAccessor;
+    }
+
+    /// <summary>
+    /// A DI scope whose <see cref="AppDbContext"/> carries the tenant scope of the request that called this
+    /// singleton (<see cref="TenantScopeMiddleware.RequestScope"/>): a script run by a tenant user reads and
+    /// writes only that organization's machines and tickets. Runs without a request (telemetry ingestion)
+    /// stay unscoped, as do platform administrators.
+    /// </summary>
+    private AsyncServiceScope CreateScope()
+    {
+        var scope = _scopeFactory.CreateAsyncScope();
+        var tenant = TenantScopeMiddleware.RequestScope(_httpContextAccessor?.HttpContext);
+        if (tenant != null) scope.ServiceProvider.GetRequiredService<AppDbContext>().CurrentOrganizationId = tenant;
+        return scope;
     }
 
     /// <summary>Global set to <c>true</c> in a dry run, so a script can tell (in addition to the caller's <c>context_test_mode</c>).</summary>
@@ -72,7 +92,7 @@ public class LuaAutomationService : ILuaAutomationService
 
     public async Task<IReadOnlyList<LuaScriptRecord>> ListScriptsAsync(CancellationToken cancellationToken = default)
     {
-        await using var scope = _scopeFactory.CreateAsyncScope();
+        await using var scope = CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         return await db.LuaScripts.AsNoTracking()
             .OrderByDescending(s => s.UpdatedAt)
@@ -81,7 +101,7 @@ public class LuaAutomationService : ILuaAutomationService
 
     public async Task<LuaScriptRecord?> GetScriptAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        await using var scope = _scopeFactory.CreateAsyncScope();
+        await using var scope = CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         return await db.LuaScripts.AsNoTracking().FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
     }
@@ -104,7 +124,7 @@ public class LuaAutomationService : ILuaAutomationService
             UpdatedAt = now
         };
 
-        await using (var scope = _scopeFactory.CreateAsyncScope())
+        await using (var scope = CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             db.LuaScripts.Add(entity);
@@ -119,7 +139,7 @@ public class LuaAutomationService : ILuaAutomationService
     public async Task<LuaScriptRecord?> UpdateScriptAsync(Guid id, LuaScriptRecord script, CancellationToken cancellationToken = default)
     {
         LuaScriptRecord? existing;
-        await using (var scope = _scopeFactory.CreateAsyncScope())
+        await using (var scope = CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             existing = await db.LuaScripts.FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
@@ -142,7 +162,7 @@ public class LuaAutomationService : ILuaAutomationService
 
     public async Task<bool> DeleteScriptAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        await using var scope = _scopeFactory.CreateAsyncScope();
+        await using var scope = CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var existing = await db.LuaScripts.FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
         if (existing == null) return false;
@@ -156,7 +176,7 @@ public class LuaAutomationService : ILuaAutomationService
 
     public async Task<LuaExecutionResult?> RunScriptAsync(Guid id, Dictionary<string, object?>? context = null, bool dryRun = false, CancellationToken cancellationToken = default)
     {
-        await using var scope = _scopeFactory.CreateAsyncScope();
+        await using var scope = CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var script = await db.LuaScripts.FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
         if (script == null) return null;
@@ -167,7 +187,7 @@ public class LuaAutomationService : ILuaAutomationService
 
     public async Task<LuaExecutionResult> TestExecuteAsync(string code, Dictionary<string, object?>? context = null, bool dryRun = true, CancellationToken cancellationToken = default)
     {
-        await using var scope = _scopeFactory.CreateAsyncScope();
+        await using var scope = CreateScope();
         return dryRun
             ? await DryRunAsync(scope.ServiceProvider, code, context, cancellationToken)
             : await CreateEngine(scope.ServiceProvider).ExecuteAsync(code, context, cancellationToken);
@@ -192,7 +212,7 @@ public class LuaAutomationService : ILuaAutomationService
             return null;
         }
 
-        await using var scope = _scopeFactory.CreateAsyncScope();
+        await using var scope = CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var script = await db.LuaScripts.AsNoTracking().FirstOrDefaultAsync(s => s.Id == entry.ScriptId, cancellationToken);
         if (script == null || !script.IsActive || script.TriggerType != LuaScriptTriggerType.UiExtension)
@@ -213,7 +233,7 @@ public class LuaAutomationService : ILuaAutomationService
             ["context_value"] = value
         };
 
-        await using (var scope = _scopeFactory.CreateAsyncScope())
+        await using (var scope = CreateScope())
         {
             // Record the incoming point so telemetry.get_latest/get_history observe it.
             await scope.ServiceProvider.GetRequiredService<ILuaPlantDataProvider>()
@@ -239,7 +259,7 @@ public class LuaAutomationService : ILuaAutomationService
         {
             cancellationToken.ThrowIfCancellationRequested();
             // One scope per script: an abandoned (timed-out) run can never share a DbContext with the next one.
-            await using var scope = _scopeFactory.CreateAsyncScope();
+            await using var scope = CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var script = await db.LuaScripts.FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
             if (script == null) continue;
@@ -260,7 +280,7 @@ public class LuaAutomationService : ILuaAutomationService
         // A write that lands while this query runs bumps the version, and the (possibly stale) result is not cached.
         var version = Interlocked.Read(ref _scriptsVersion);
         List<Guid> ids;
-        await using (var scope = _scopeFactory.CreateAsyncScope())
+        await using (var scope = CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             ids = await db.LuaScripts.AsNoTracking()
@@ -319,7 +339,7 @@ public class LuaAutomationService : ILuaAutomationService
             if (_uiInitialized) return;
 
             List<LuaScriptRecord> uiScripts;
-            await using (var scope = _scopeFactory.CreateAsyncScope())
+            await using (var scope = CreateScope())
             {
                 var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
                 uiScripts = await db.LuaScripts.AsNoTracking()
@@ -352,7 +372,7 @@ public class LuaAutomationService : ILuaAutomationService
     {
         // Registration only needs the ui.register calls: run it dry so the script's writes are not applied
         // every time the registry is (re)built.
-        await using var scope = _scopeFactory.CreateAsyncScope();
+        await using var scope = CreateScope();
         var result = await DryRunAsync(scope.ServiceProvider, script.Code, null, cancellationToken);
         if (!result.Success)
         {
