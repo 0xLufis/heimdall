@@ -97,7 +97,7 @@ The extension API (`/api/v1/...`, section 8.4) requires `X-Extension-Key` (or a 
 
 A **Recipe** is a declarative configuration document specifying what data points to collect, from which hardware driver, at what frequency, and under what deadband thresholds.
 
-**Implementation status**: designed, not wired in. The recipe models exist (`Domain/Recipes/RecipeModels.cs`), and the runtime merger, deadband evaluator and egress throttler that would execute them (sections 3 to 5) are unit-tested, but none of them is registered in `Program.cs`. The running agent does not load or execute recipes, and nothing verifies a recipe signature. Signed commands (section 1.4) use RSA-SHA256 only; `Ed25519` in the schema below is not implemented.
+**Implementation status**: design only. The recipe models exist (`Domain/Recipes/RecipeModels.cs`; the trigger engine uses some of their enums). The runtime merger, deadband evaluator and egress throttler sketched in sections 3 to 5 were removed in November 2026 because nothing produced readings for them (no recipe loader, no probe executors, no PLC driver) and the throttler's gzip/JSON batches had no backend consumer; they are in the git history (`MultiRecipeRuntimeMerger`, `DeadbandEvaluator`, `PriorityBandwidthThrottler`) for when the recipe engine is built. The running agent does not load or execute recipes, and nothing verifies a recipe signature. Signed commands (section 1.4) use RSA-SHA256 only; `Ed25519` in the schema below is not implemented.
 
 ### 2.1 JSON Schema
 ```json
@@ -176,7 +176,7 @@ Multiple operational teams (e.g., Quality Assurance, Maintenance, Controls Engin
 
 The **Multi-Recipe Runtime Merger** consolidates multiple recipes into a single execution Directed Acyclic Graph (DAG):
 
-**Implementation status**: `Runtime/Merger/MultiRecipeRuntimeMerger.cs` builds the merged probe set (deduplication, minimum interval, property union, deepest inspection level) and is covered by `AgentRecipeMergerTests`, but it is not registered in `Program.cs` and does not poll or dispatch readings yet.
+**Implementation status**: not implemented (design reference; an unwired prototype was removed, see section 2).
 
 ### 3.1 Canonical Source Target Key (CSTK) Deduplication
 Every data point target is normalized into a deterministic string key:
@@ -201,7 +201,7 @@ Design (not implemented): when a sample arrives, it is dispatched immediately to
 
 To prevent transmission of unchanged readings, every incoming measurement is meant to pass through the `DeadbandEvaluator`.
 
-**Implementation status**: `Runtime/Evaluation/DeadbandEvaluator.cs` is unit-tested (`DeadbandAndThrottlingTests`) but not registered in `Program.cs`, so the running agent does not filter readings. Unchanged PLC memory blocks are filtered on the backend instead: `PlcMemoryChangeGate` compares a SHA-256 hash of each block with the previous one and forwards an unchanged block only as a keep-alive every 10 seconds.
+**Implementation status**: not implemented on the agent (an unwired prototype was removed, see section 2), so the running agent does not filter readings. Unchanged PLC memory blocks are filtered on the backend instead: `PlcMemoryChangeGate` compares a SHA-256 hash of each block with the previous one and forwards an unchanged block only as a keep-alive every 10 seconds.
 
 1. **Absolute Deadband**:
    Suppresses readings where:
@@ -220,7 +220,7 @@ To prevent transmission of unchanged readings, every incoming measurement is mea
 
 The agent design uses a 4-tier prioritized queue architecture to protect factory network bandwidth.
 
-**Implementation status**: `Runtime/Throttling/PriorityBandwidthThrottler.cs` implements the queues, batching and token accounting below and is unit-tested, but it is not registered in `Program.cs`: live reports are published directly over MQTT 5 (QoS 1) without priority queues, rate limiting or compression. The trigger engine's priority (section 11) is only recorded in the report.
+**Implementation status**: not implemented (an unwired prototype that never actually delayed a send was removed, see section 2): live reports are published directly over MQTT 5 (QoS 1) without priority queues, rate limiting or compression. The trigger engine's priority (section 11) is only recorded in the report.
 
 | Priority Tier | Max Queue Size | Target Flush Latency | Flush Trigger Condition | Typical Payload Types |
 | :--- | :--- | :--- | :--- | :--- |
@@ -233,10 +233,10 @@ The agent design uses a 4-tier prioritized queue architecture to protect factory
 Design (not implemented): if a standard metric in tier `P2` (e.g., motor temperature) breaches an alarm threshold ($T > 85^\circ\text{C}$), the evaluator promotes that specific telemetry packet to **`P0_CriticalAlarm`**, flushing it to the network immediately. No code promotes packets yet; the live trigger engine (section 11) escalates whole reports instead.
 
 ### Token Bucket Rate Limiter
-Designed ceiling: 256 KB/s by default (constructor default; `AgentConfig.MaxNetworkEgressBytesPerSec` defaults to 1 MB/s but is not read). Tokens refill continuously based on elapsed wall-clock time. The current code only accounts for tokens: every packet, `P0` included, consumes them, and a send is never delayed when the bucket is empty, so egress is not limited yet.
+Design: a token bucket fed by `AgentConfig.MaxNetworkEgressBytesPerSec` (1 MB/s default; not read by any code today), refilled continuously by elapsed wall-clock time, delaying sends when empty (`P0` exempt).
 
 ### Adaptive Compression
-Outgoing batch payloads ≥ 256 bytes are compressed with **GZip** (`GZipStream`, `CompressionLevel.Fastest`). Zstandard is not used, and no compression ratio has been measured.
+Design: batch payloads ≥ 256 bytes compressed with GZip. Live reports are protobuf over MQTT without compression.
 
 ---
 
