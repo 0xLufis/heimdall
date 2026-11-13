@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { useGlobalSearchModal } from '~/composables/useGlobalSearchModal'
+import { useLauncher } from '~/composables/useLauncher'
 import { useShortcuts } from '~/composables/useShortcuts'
 import { getFeatureFlags, featureFlags } from '~~/server/utils/featureFlags'
 import { listCachedTickets , SYSTEM_TICKET_SCOPE } from '~~/server/utils/ticketsStore'
@@ -18,23 +18,24 @@ describe('Composables Review and Dev Gating Suite', () => {
     process.env = { ...originalEnv }
   })
 
-  describe('useGlobalSearchModal Composable', () => {
-    it('initializes and manages modal state correctly', () => {
-      const { isOpen, openModal, closeModal, toggleModal } = useGlobalSearchModal()
+  describe('useLauncher Composable', () => {
+    it('opens with a query and scope, closes and toggles', () => {
+      const { isOpen, openRequest, open, close, toggle } = useLauncher()
 
-      closeModal()
+      close()
       expect(isOpen.value).toBe(false)
 
-      openModal()
+      const before = openRequest.value.nonce
+      open({ raw: 'op30', scope: 'stations' })
       expect(isOpen.value).toBe(true)
+      expect(openRequest.value).toMatchObject({ raw: 'op30', scope: 'stations', nonce: before + 1 })
 
-      closeModal()
+      close()
       expect(isOpen.value).toBe(false)
 
-      toggleModal()
+      toggle()
       expect(isOpen.value).toBe(true)
-
-      toggleModal()
+      toggle()
       expect(isOpen.value).toBe(false)
     })
   })

@@ -249,18 +249,13 @@ The web layer (`src/frontend/web`) utilizes Nuxt 4 (with compatibility version 4
 - **Offline Progressive Web App (PWA):** Utilizes service workers and local storage to allow mobile technicians to view cached tickets and spare parts and to draft tickets offline in air-gapped factory areas; the drafts are synchronized when the connection returns.
 - **Operator Kiosk Terminals:** A compact, always-on-top overlay (`?overlay=1`) on the machine HMI. In production, the TLS-terminating reverse proxy verifies the workstation's computer certificate and passes it to the BFF (`X-Client-Cert`), which asks the backend PKI (`POST /api/v1/pki/workstation-identity`) for the mapped controller; the terminal then serves only the stations bound to that controller.
 
-### 3.6 Tag-Context Omnisearch Engine
-To enable rapid navigation across tens of thousands of factory assets, the platform combines a server-side, tenant-scoped search (`GET /api/v1/search`, `GlobalSearchService`: PostgreSQL `ILIKE`, with `pg_trgm` word similarity for typos where the extension is installed; proxied by the BFF as `/api/search`) with a specialized tag-context search engine in the browser (`useHeimdallSearch`, `AutoTagEngine`), whose client-side ranking is the fallback:
+### 3.6 Keyboard-First Launcher
+To enable rapid navigation across tens of thousands of factory assets, the platform combines a server-side, tenant-scoped search (`GET /api/v1/search`, `GlobalSearchService`: PostgreSQL `ILIKE`, with `pg_trgm` word similarity for typos where the extension is installed; proxied by the BFF as `/api/search`, paged per kind) with a launcher in the browser modelled on KRunner, Alfred and Raycast (`Ctrl/Cmd+K`):
 - **Engine Choice:** PostgreSQL was kept over OpenSearch, Meilisearch and Typesense after a measured evaluation (`docs/TODO/search.TODO.md`): on the development data set, one global search over all five entity kinds took 4.3 ms (2.9 ms with prepared statements) without any additional runtime.
-- **FZF-Inspired Fuzzy Scoring:** Client-side, Damerau-Levenshtein edit distance is combined with substring matching and fzf-style bonuses for word boundaries, camel case and consecutive matches, with gap penalties (`fuzzy.ts`).
-- **Prefix Scoping Tokens:**
-  - `@station` / `@machine`: Restricts query space to machines and stations (`[MCH]`).
-  - `#ticket`: Restricts query space to maintenance tickets (`[TKT]`).
-  - `!controller` / `!ipc`: Restricts query space to edge controllers and IPCs (`[IPC]`).
-  - `*part` / `*inventory`: Restricts query space to inventory spare parts (`[PART]`).
-  - `%alarm`: Restricts query space to units currently in fault, warning, or line-stop condition.
-- **Auto-Tag Tokenizer:** Automatically detects known industrial entities (e.g. manufacturer names "Beckhoff", technology categories "Robotics", part categories "Servo") as the user types, converting them into interactive filter pills.
-- **Cross-Domain Ranking:** Global search lists stations, controllers, tickets and people before inventory. Page-scoped searches rank the active page's entity first, while matches from the page's secondary indexing tables appear in a distinct, secondary result tier.
+- **Runners:** A provider registry answers each query; local runners (pages, commands, calculator and unit conversion) on every keystroke, remote ones (stations, controllers, tickets, people, inventory, Lua actions) debounced, aborted when stale and streamed in. Entity kinds asked together are coalesced into one request.
+- **Ranking:** fzf-style subsequence scoring (word-boundary, camel-case and consecutive bonuses, gap penalties), exact-identifier boosts (`TKT-000042`, CAD handles), provider weights, and per-user frecency (recency buckets times the logarithm of the use count), stored in the user's preferences.
+- **Keyword Scopes:** `t` tickets, `s` stations, `c` controllers, `i` inventory, `u` people, `g` pages, `>` commands, `=` calculator, `?` help.
+- **Actions:** Every result carries its action panel (the same rules as the right-click menu: open, plant map, telemetry, create ticket, assign to me, copy, QR) and a preview built from the search hit, so acting needs no further request.
 
 ### 3.7 Reactive Maintenance & Incident State Machine
 The maintenance subsystem implements a canonical 5-state lifecycle:

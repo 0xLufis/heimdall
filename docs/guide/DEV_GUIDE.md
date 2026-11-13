@@ -229,9 +229,8 @@ The web UI reaches it through the BFF proxy `/api/simulator/*` (`SIMULATOR_HOST`
 `station` accepts the station id, name or floor-plan handle (`NV-L2-OP060`, `L02-OP060`).
 
 ### 3.6 Frontend Architecture & Key Utilities
-* **HeimdallSearch Engine (`useHeimdallSearch.ts`)**:
-  * Composable exported as both `useHeimdallSearch` and `useFmfd`.
-  * Provides parameterized search indexing across clients, machines, tickets, and inventory with tag directives (`@`, `#`, `!`), fuzzy matching, and GDPR data diagnostics. UI components include `HeimdallSearchBar.vue` and `GlobalHeimdallSearchModal.vue`.
+* **Global launcher (`components/launcher/*`, `utils/launcher/*`)**:
+  * `Ctrl/Cmd+K` launcher with keyword scopes, streamed provider results, fzf-style ranking with per-user frecency and an action panel per result. Add a runner with `useLauncherProviders().register(...)`; see FRONTEND_AND_PWA.md section 7.
 * **Canonical 5-State Ticketing & Orthogonal Escalation (`types/maintenance.ts`)**:
   * Statuses strictly adhere to 5 canonical states: `Open`, `InProgress`, `Pending`, `Resolved`, and `Closed`.
   * `PendingReason`: Strongly typed to `None | Parts | ExternalOk | Action`, mapping directly to the backend enum.

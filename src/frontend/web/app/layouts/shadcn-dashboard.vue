@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useAuthSession } from '~/composables/useAuthSession'
-import GlobalHeimdallSearchModal from '~/components/search/GlobalHeimdallSearchModal.vue'
+import LauncherDialog from '~/components/launcher/LauncherDialog.vue'
 
 const { user } = useAuthSession()
 </script>
@@ -15,7 +15,7 @@ const { user } = useAuthSession()
           <slot />
         </div>
       </div>
-      <GlobalHeimdallSearchModal />
+      <LauncherDialog />
     </SidebarInset>
   </SidebarProvider>
 </template>

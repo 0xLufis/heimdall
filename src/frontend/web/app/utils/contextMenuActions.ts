@@ -1,4 +1,4 @@
-import { buildEntityLink, resolveEntityKind } from './search/searchNavigation'
+import { buildEntityLink, resolveEntityKind } from './entityLinks'
 import type {
   ContextEntityType,
   ContextIdentity,

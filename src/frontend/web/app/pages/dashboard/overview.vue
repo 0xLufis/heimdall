@@ -4,9 +4,8 @@ import { useAuthSession } from '~/composables/useAuthSession'
 import { useDashboard } from '~/composables/useDashboard'
 import { useTelemetryMetrics } from '~/composables/useTelemetryMetrics'
 import type { PinnedTelemetryWidget } from '~/types/telemetryMetrics'
-import HeimdallSearchBar from '~/components/search/HeimdallSearchBar.vue'
+import LauncherTrigger from '~/components/launcher/LauncherTrigger.vue'
 import FleetStationHealthMatrix from '~/components/dashboard/FleetStationHealthMatrix.vue'
-import type { SearchInstanceConfig } from '~/types/search'
 import { Pin, Activity, ExternalLink, X } from 'lucide-vue-next'
 import { Badge } from '~/components/ui/badge'
 import { Card, CardHeader, CardTitle, CardContent } from '~/components/ui/card'
@@ -40,13 +39,6 @@ onUnmounted(() => {
   }
 })
 
-const dashboardSearchConfig: SearchInstanceConfig = {
-  instanceId: 'dashboard',
-  placeholder: 'OmniSearch: Search stations, controllers, assets, telemetry, or incident numbers...',
-  defaultEndpoints: ['/api/proxy/inventory/search'],
-  enableAutoTagging: true,
-  showGlobalShortcut: true
-}
 </script>
 
 <template>
@@ -59,7 +51,7 @@ const dashboardSearchConfig: SearchInstanceConfig = {
 
     <!-- Quick Search Bar -->
     <div class="max-w-4xl mx-auto w-full">
-      <HeimdallSearchBar :config="dashboardSearchConfig" />
+      <LauncherTrigger variant="hero" placeholder="Search stations, controllers, tickets (TKT-000042), people, parts, or type > for commands" />
     </div>
 
     <!-- Pinned Critical Telemetry Section -->

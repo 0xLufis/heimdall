@@ -8,6 +8,7 @@ import { useAuthSession } from '~/composables/useAuthSession'
 import { useRbacPermission } from '~/composables/useRbacPermission'
 
 import { useFeatureFlags } from '~/composables/useFeatureFlags'
+import LauncherTrigger from '~/components/launcher/LauncherTrigger.vue'
 
 /**
  * Resolves the appropriate component for a given navigation item.
@@ -103,7 +104,7 @@ const { sidebar } = useAppSettings()
   <Sidebar :collapsible="sidebar?.collapsible" :side="sidebar?.side" :variant="sidebar?.variant">
     <SidebarHeader>
       <LayoutSidebarNavHeader :teams="teams" />
-      <Search />
+      <LauncherTrigger />
     </SidebarHeader>
     <SidebarContent>
       <SidebarGroup v-for="(nav, indexGroup) in visibleNavMenu" :key="indexGroup">
