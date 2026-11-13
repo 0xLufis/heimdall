@@ -144,9 +144,9 @@ test.describe('Launcher on a phone', () => {
       await page.getByTestId('launcher-trigger').first().click()
       await expect(dialog(page)).toBeVisible({ timeout: 1500 })
     }).toPass({ timeout: 30_000 })
-    const box = await dialog(page).boundingBox()
-    expect(box!.width).toBeGreaterThanOrEqual(389)
-    expect(box!.height).toBeGreaterThanOrEqual(800)
+    // Measured once the open animation (zoom-in) has finished.
+    await expect.poll(async () => (await dialog(page).boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(389)
+    await expect.poll(async () => (await dialog(page).boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(800)
     await page.getByRole('button', { name: 'Cancel' }).click()
     await expect(dialog(page)).toBeHidden()
   })
