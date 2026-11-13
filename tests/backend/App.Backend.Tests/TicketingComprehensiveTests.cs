@@ -54,6 +54,20 @@ public class TicketingComprehensiveTests
     }
 
     [Fact]
+    public async Task CreateTicket_NamingUnknownUsers_IsRefused_AndCreatesNoAccount()
+    {
+        _context.AuthUsers.Add(new AuthUser { Id = "usr-known", Name = "Known Tech", Email = "known@heimdall.local", Role = App.Contracts.Security.HeimdallRoles.Technician });
+        await _context.SaveChangesAsync();
+
+        var refused = await _controller.CreateTicket(new MaintenanceTicket { Title = "x", AssignedTo = "usr-mallory" });
+        Assert.IsType<BadRequestObjectResult>(refused.Result);
+        Assert.Equal(new[] { "usr-known" }, await _context.AuthUsers.AsNoTracking().Select(u => u.Id).ToArrayAsync());
+        Assert.Empty(await _context.MaintenanceTickets.AsNoTracking().ToListAsync());
+
+        Assert.IsType<CreatedAtActionResult>((await _controller.CreateTicket(new MaintenanceTicket { Title = "y", AssignedTo = "Known Tech" })).Result);
+    }
+
+    [Fact]
     public async Task CreateTicket_WithRobotCollision_TriggersAutomaticEscalationAndHandOff()
     {
         // The ticket's machine must exist (and be visible to the caller).

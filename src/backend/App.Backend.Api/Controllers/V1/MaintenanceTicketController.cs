@@ -140,38 +140,15 @@ public class MaintenanceTicketController : ControllerBase
             ticket.OrganizationId = scope == App.Backend.Api.Security.TenantScopeMiddleware.NoOrganizationSentinel ? null : scope;
         }
 
-        if (_dbContextFactory != null)
+        // People named on the ticket must be existing users: unknown names are refused, never created as
+        // accounts (users are created through user administration only).
+        foreach (var (field, value) in new[] { ("createdBy", ticket.CreatedBy), ("assignedTo", ticket.AssignedTo) })
         {
-            await using var db = await _dbContextFactory.CreateDbContextAsync();
-            if (!string.IsNullOrWhiteSpace(ticket.CreatedBy))
+            if (string.IsNullOrWhiteSpace(value)) continue;
+            if (!await UserExistsAsync(value))
             {
-                var userExists = await db.AuthUsers.AnyAsync(u => u.Id == ticket.CreatedBy || u.Name == ticket.CreatedBy || u.Email == ticket.CreatedBy);
-                if (!userExists)
-                {
-                    db.AuthUsers.Add(new AuthUser
-                    {
-                        Id = ticket.CreatedBy.StartsWith("usr-", StringComparison.Ordinal) ? ticket.CreatedBy : $"usr-{Guid.NewGuid():N}"[..12],
-                        Name = ticket.CreatedBy,
-                        Email = ticket.CreatedBy.Contains('@') ? ticket.CreatedBy : $"{ticket.CreatedBy.ToLowerInvariant().Replace(" ", ".")}@factory.corp",
-                        Role = HeimdallRoles.Operator
-                    });
-                    await db.SaveChangesAsync();
-                }
-            }
-            if (!string.IsNullOrWhiteSpace(ticket.AssignedTo))
-            {
-                var techExists = await db.AuthUsers.AnyAsync(u => u.Id == ticket.AssignedTo || u.Name == ticket.AssignedTo || u.Email == ticket.AssignedTo);
-                if (!techExists)
-                {
-                    db.AuthUsers.Add(new AuthUser
-                    {
-                        Id = ticket.AssignedTo.StartsWith("usr-", StringComparison.Ordinal) ? ticket.AssignedTo : $"usr-{Guid.NewGuid():N}"[..12],
-                        Name = ticket.AssignedTo,
-                        Email = ticket.AssignedTo.Contains('@') ? ticket.AssignedTo : $"{ticket.AssignedTo.ToLowerInvariant().Replace(" ", ".")}@factory.corp",
-                        Role = HeimdallRoles.Technician
-                    });
-                    await db.SaveChangesAsync();
-                }
+                return BadRequest(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.InvalidInput,
+                    $"{field} '{value}' is not a known user."));
             }
         }
 
@@ -219,6 +196,15 @@ public class MaintenanceTicketController : ControllerBase
         await InvalidateTicketCachesAsync();
         await MaintenanceHubGroups.ForOrganization(_hubContext.Clients, created.OrganizationId).TicketCreated(created);
         return CreatedAtAction(nameof(GetTicket), new { id = created.Id }, created);
+    }
+
+    /// <summary>Whether a user with this id, name or e-mail exists (false when no database factory is available).</summary>
+    private async Task<bool> UserExistsAsync(string user)
+    {
+        if (_dbContextFactory == null) return false;
+        await using var db = await _dbContextFactory.CreateDbContextAsync();
+        var value = user.Trim();
+        return await db.AuthUsers.AsNoTracking().AnyAsync(u => u.Id == value || u.Name == value || u.Email == value);
     }
 
     [HttpPut("{id}")]
