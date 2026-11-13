@@ -21,6 +21,13 @@ public class AdOrganizationalUnit
     public string? ApprovedBy { get; set; }
     public DateTimeOffset? ApprovedAt { get; set; }
     public string? ApprovalNotes { get; set; }
+
+    /// <summary>
+    /// Organisation whose approval applies: the caller's own, or null for a global approval (set by a
+    /// platform administrator), which a tenant can see but not change (it records its own instead).
+    /// Null as well when the OU is unapproved.
+    /// </summary>
+    public string? OrganizationId { get; set; }
 }
 
 public class AdOuApprovalRequest

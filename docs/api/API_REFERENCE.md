@@ -532,7 +532,7 @@ Machine groups (business units, projects, lines, sub-lines, technology fleets, c
 `POST /api/activedirectory/reconcile` (BFF-local role reconciliation) requires the `ItAdministration` policy. The other BFF routes require a signed-in user and proxy to the backend `ActiveDirectoryController` (`/api/v1/activedirectory/*`, `ItAdministration` policy, which honours the pseudo-IT-admin delegation) with the caller's session. Approval state lives in the backend table `ad_ou_governances`, the same table the import checks.
 
 #### `GET /api/activedirectory/ous`
-Lists the (simulated, dev features only) Active Directory Organizational Units with their approval status and access level (`unapproved`, `read_only`, `read_write`).
+Lists the (simulated, dev features only) Active Directory Organizational Units with their approval status and access level (`unapproved`, `read_only`, `read_write`). `organizationId` names whose approval applies: the caller's own organisation, or `null` for a global approval made by a platform administrator (tenants cannot change it; approving records their own) or for an unapproved OU.
 
 #### `POST /api/activedirectory/ous/approve`
 Approves, downgrades or revokes an OU. The backend records the caller as approver; there is no `approvedBy` field.

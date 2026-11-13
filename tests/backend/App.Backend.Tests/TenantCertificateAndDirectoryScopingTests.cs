@@ -132,6 +132,18 @@ public class TenantCertificateAndDirectoryScopingTests
         {
             Assert.Equal("org-a", (await db.AdOuGovernances.SingleAsync()).OrganizationId);
         }
+        // The listing names whose approval applies: the tenant's own, or null for a global one (read-only for tenants).
+        Assert.Equal("org-a", ((List<AdOrganizationalUnit>)((OkObjectResult)await Directory(factory, "org-a").GetOrganizationalUnits()).Value!)
+            .Single(o => o.OuPath == AoiOu).OrganizationId);
+        var otherOu = ousB.First(o => o.OuPath != AoiOu).OuPath;
+        await using (var db = factory.CreateDbContext())
+        {
+            db.AdOuGovernances.Add(new AdOuGovernance { Id = Guid.NewGuid(), OrganizationId = null, OuPath = otherOu, AccessLevel = "read_only", IsApproved = true, ApprovedBy = "platform-admin" });
+            await db.SaveChangesAsync();
+        }
+        var globalForB = ((List<AdOrganizationalUnit>)((OkObjectResult)await Directory(factory, "org-b").GetOrganizationalUnits()).Value!).Single(o => o.OuPath == otherOu);
+        Assert.True(globalForB.IsApproved);
+        Assert.Null(globalForB.OrganizationId);
 
         // Importing the same hostname creates org-a's own client PC and leaves org-b's untouched.
         var import = new AdHostImportRequest
