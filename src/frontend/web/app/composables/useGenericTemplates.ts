@@ -1,4 +1,5 @@
 import { ref, computed } from 'vue'
+import { genericTemplateErrorMessage } from '~/utils/genericTemplateErrors'
 import type {
   GenericTemplate,
   CreateGenericTemplateInput,
@@ -123,7 +124,7 @@ export function useGenericTemplates() {
       await loadEffectiveResolution(created.id)
       return created
     } catch (e: any) {
-      const msg = e?.data?.error || e?.message || 'Failed to create template'
+      const msg = genericTemplateErrorMessage(e, 'Failed to create template')
       error.value = msg
       throw new Error(msg)
     } finally {
@@ -148,7 +149,7 @@ export function useGenericTemplates() {
       }
       return updated
     } catch (e: any) {
-      const msg = e?.data?.error || e?.message || 'Failed to update template'
+      const msg = genericTemplateErrorMessage(e, 'Failed to update template')
       error.value = msg
       throw new Error(msg)
     } finally {
@@ -195,7 +196,7 @@ export function useGenericTemplates() {
       await loadEffectiveResolution(derived.id)
       return derived
     } catch (e: any) {
-      const msg = e?.data?.error || e?.message || 'Failed to derive template'
+      const msg = genericTemplateErrorMessage(e, 'Failed to derive template')
       error.value = msg
       throw new Error(msg)
     } finally {
