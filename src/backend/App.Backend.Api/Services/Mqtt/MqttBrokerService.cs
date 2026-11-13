@@ -25,6 +25,13 @@ public class MqttBrokerService : IMqttBrokerService
     private readonly IHostEnvironment _environment;
 
     private MqttServer? _server;
+    private PacketSizeLimitedTcpServerAdapter? _tcpAdapter;
+
+    /// <summary>Packet limit of the backend's own client: the MQTT protocol maximum (256 MiB).</summary>
+    public const int BackendMaxPacketSize = 268_435_455;
+
+    /// <summary>Connections closed since start because a packet exceeded <see cref="MqttOptions.MaxPacketSizeBytes"/>.</summary>
+    public long OversizedPackets => _tcpAdapter?.OversizedPackets ?? 0;
     private int _connectedClients;
     private long _refusedPublishes;
     private long _refusedSubscriptions;
@@ -80,6 +87,11 @@ public class MqttBrokerService : IMqttBrokerService
         {
             _options.RequireAgentIdentity = requireIdentity;
         }
+
+        if (int.TryParse(_configuration["MQTT_MAX_PACKET_SIZE"], out var maxPacket) && maxPacket > 0)
+        {
+            _options.MaxPacketSizeBytes = maxPacket;
+        }
     }
 
     public async Task StartAsync(CancellationToken cancellationToken = default)
@@ -103,7 +115,9 @@ public class MqttBrokerService : IMqttBrokerService
                 .WithDefaultEndpointPort(_options.EmbeddedBrokerPort)
                 .Build();
 
-            _server = serverFactory.CreateMqttServer(serverOptions);
+            // MQTTnet's server has no maximum packet size: the adapter enforces it on the read side.
+            _tcpAdapter = new PacketSizeLimitedTcpServerAdapter(_options.MaxPacketSizeBytes, _logger);
+            _server = serverFactory.CreateMqttServer(serverOptions, new IMqttServerAdapter[] { _tcpAdapter });
 
             _server.ClientConnectedAsync += OnClientConnectedAsync;
             _server.ClientDisconnectedAsync += OnClientDisconnectedAsync;
@@ -124,7 +138,8 @@ public class MqttBrokerService : IMqttBrokerService
             }
 
             await _server.StartAsync();
-            _logger.LogInformation("Heimdall Embedded MQTT Broker started on port {Port} (TCP)", _options.EmbeddedBrokerPort);
+            _logger.LogInformation("Heimdall Embedded MQTT Broker started on port {Port} (TCP, packets up to {MaxPacket} bytes)",
+                _options.EmbeddedBrokerPort, _options.MaxPacketSizeBytes);
         }
         catch (Exception ex)
         {
@@ -156,6 +171,8 @@ public class MqttBrokerService : IMqttBrokerService
             {
                 args.SessionItems[MqttClientIdentity.SessionItemKey] = MqttClientIdentity.Backend;
                 args.ReasonCode = MQTTnet.Protocol.MqttConnectReasonCode.Success;
+                // The backend publishes commands that can exceed the agents' limit (plugin packages).
+                _tcpAdapter?.SetMaxPacketSize(args.ChannelAdapter, BackendMaxPacketSize);
             }
             else
             {

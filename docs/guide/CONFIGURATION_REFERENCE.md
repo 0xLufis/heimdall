@@ -41,6 +41,9 @@ Related: [Production & Staging Guide](PRODUCTION_AND_STAGING_GUIDE.md) (deployme
 | `Mqtt:IngestionParallelism` | `0` (core count, 2..8) | Devices ingested at the same time; each device's messages stay in order. `1` = strictly sequential. |
 | `Mqtt:IngestionLaneCapacity` | `256` | Pending messages per device before the oldest PLC block is dropped (system info and events are never dropped). |
 | `Mqtt:CoalescePlcMemory` | `true` | A queued PLC block is replaced by a newer block of the same symbol. |
+| `Mqtt:IngestionMaxPendingBytes` | `268435456` (256 MiB) | Payload bytes all device lanes may hold; beyond it (or beyond twice `IngestionLaneCapacity` system info / events in one lane) incoming messages are dropped and counted (`overflowed`). |
+| `MQTT_MAX_PACKET_SIZE` (`Mqtt:MaxPacketSizeBytes`) | `4194304` (4 MiB) | Largest MQTT packet the embedded broker reads; a client announcing more is disconnected before the packet is buffered. |
+| `Telemetry:QuarantineRetentionDays` | `14` | Retention of `malformed_telemetry_quarantine` records (hourly sweep); stored payloads are capped at 64 KiB. |
 | `Ingestion:AutoRegistration:MaxPerMinute` | `30` | Client PCs created per minute for devices that report without being registered (organisation-less); `0` disables automatic registration. |
 | `Ingestion:AutoRegistration:MaxUnassigned` | `500` | Organisation-less client PCs that may exist; beyond it unknown devices are refused (logged) until some are assigned or deleted. |
 | `Telemetry:HistoryRetentionDays` | `30` | Retention of the per-minute station history (`station_telemetry_minutes`). |

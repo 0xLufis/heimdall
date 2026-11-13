@@ -222,7 +222,7 @@ public class TelemetryIngestionService : ITelemetryIngestionService
                 SourceIdentifier = hostname,
                 IngestionChannel = "MQTT_SystemInfo_Events",
                 ErrorReason = ex.Message,
-                RawPayload = eventsJson,
+                RawPayload = MalformedTelemetryRecord.CapPayload(eventsJson),
                 OrganizationId = dbClientPc.OrganizationId,
                 QuarantinedAt = DateTimeOffset.UtcNow
             });
@@ -596,7 +596,7 @@ public class TelemetryIngestionService : ITelemetryIngestionService
             SourceIdentifier = string.IsNullOrWhiteSpace(eventMessage.MachineIdentifier) ? eventMessage.Hostname : eventMessage.MachineIdentifier,
             IngestionChannel = AgentLifecycleIngestor.QuarantineChannel,
             ErrorReason = reason,
-            RawPayload = Convert.ToBase64String(Google.Protobuf.MessageExtensions.ToByteArray(eventMessage)),
+            RawPayload = MalformedTelemetryRecord.CapPayload(Google.Protobuf.MessageExtensions.ToByteArray(eventMessage)),
             OrganizationId = organizationId ?? string.Empty,
             QuarantinedAt = DateTimeOffset.UtcNow
         });

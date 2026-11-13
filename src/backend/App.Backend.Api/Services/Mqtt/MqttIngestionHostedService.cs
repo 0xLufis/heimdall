@@ -102,7 +102,8 @@ public sealed class MqttIngestionHostedService : BackgroundService, IMqttIngesti
         var parallelism = _options.IngestionParallelism > 0
             ? _options.IngestionParallelism
             : MqttIngestionDispatcher.DefaultParallelism;
-        _dispatcher = new MqttIngestionDispatcher(ProcessItemAsync, _logger, parallelism, _options.IngestionLaneCapacity);
+        _dispatcher = new MqttIngestionDispatcher(ProcessItemAsync, _logger, parallelism, _options.IngestionLaneCapacity,
+            maxPendingBytes: _options.IngestionMaxPendingBytes);
         _logger.LogInformation("MQTT ingestion: {Parallelism} devices in parallel, {Capacity} pending messages per device, PLC block coalescing {Coalesce}",
             parallelism, _options.IngestionLaneCapacity, _options.CoalescePlcMemory ? "on" : "off");
         var lastStatsLog = DateTimeOffset.UtcNow;
@@ -148,8 +149,8 @@ public sealed class MqttIngestionHostedService : BackgroundService, IMqttIngesti
         var stats = _dispatcher.GetStats();
         if (stats.LastQueueDelay < TimeSpan.FromSeconds(5)) return lastLog;
         _logger.LogWarning(
-            "MQTT ingestion is behind: {Pending} pending over {Lanes} devices, last queue delay {Delay:F1} s (max {Max:F1} s); {Coalesced} PLC blocks coalesced, {Dropped} dropped",
-            stats.Pending, stats.Lanes, stats.LastQueueDelay.TotalSeconds, stats.MaxQueueDelay.TotalSeconds, stats.Coalesced, stats.Dropped);
+            "MQTT ingestion is behind: {Pending} pending over {Lanes} devices, last queue delay {Delay:F1} s (max {Max:F1} s); {Coalesced} PLC blocks coalesced, {Dropped} dropped, {Overflowed} messages over the queue bounds",
+            stats.Pending, stats.Lanes, stats.LastQueueDelay.TotalSeconds, stats.MaxQueueDelay.TotalSeconds, stats.Coalesced, stats.Dropped, stats.Overflowed);
         return now;
     }
 

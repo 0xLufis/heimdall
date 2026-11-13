@@ -105,6 +105,20 @@ public class MqttOptions
     public int IngestionLaneCapacity { get; set; } = 256;
 
     /// <summary>
+    /// Payload bytes all device lanes may hold together before incoming messages are dropped (counted as
+    /// <c>overflowed</c>). Defaults to 256 MiB. A lane also never holds more than twice
+    /// <see cref="IngestionLaneCapacity"/> system info / event messages.
+    /// </summary>
+    public long IngestionMaxPendingBytes { get; set; } = 256L * 1024 * 1024;
+
+    /// <summary>
+    /// Largest MQTT packet the embedded broker reads (bytes, fixed header included). A client announcing a
+    /// larger packet is disconnected before the packet is buffered. Defaults to 4 MiB;
+    /// <c>MQTT_MAX_PACKET_SIZE</c> overrides it.
+    /// </summary>
+    public int MaxPacketSizeBytes { get; set; } = 4 * 1024 * 1024;
+
+    /// <summary>
     /// When true (default), a pending PLC block is replaced by a newer block of the same symbol, so a
     /// backlog skips intermediate samples instead of growing.
     /// </summary>

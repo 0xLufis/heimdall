@@ -33,7 +33,9 @@ public class MqttIngestionAdminController : ControllerBase
             failed = stats?.Failed,
             coalesced = stats?.Coalesced,
             dropped = stats?.Dropped,
+            overflowed = stats?.Overflowed,
             pending = stats?.Pending,
+            pendingBytes = stats?.PendingBytes,
             lastQueueDelayMs = stats?.LastQueueDelay.TotalMilliseconds,
             maxQueueDelayMs = stats?.MaxQueueDelay.TotalMilliseconds,
         });

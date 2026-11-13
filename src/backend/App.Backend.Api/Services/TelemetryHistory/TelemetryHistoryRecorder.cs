@@ -30,6 +30,8 @@ public sealed class TelemetryHistoryRecorder : BackgroundService, IStationTeleme
     public static readonly TimeSpan RetentionSweepInterval = TimeSpan.FromHours(1);
     public const int DefaultRetentionDays = 30;
     public const string RetentionConfigKey = "Telemetry:HistoryRetentionDays";
+    public const int DefaultQuarantineRetentionDays = 14;
+    public const string QuarantineRetentionConfigKey = "Telemetry:QuarantineRetentionDays";
     /// <summary>Unflushed buckets kept at most (back-pressure when the database is unreachable).</summary>
     public const int MaxPendingBuckets = 200_000;
     private const int UpsertBatchSize = 500;
@@ -44,6 +46,7 @@ public sealed class TelemetryHistoryRecorder : BackgroundService, IStationTeleme
     private readonly ILogger<TelemetryHistoryRecorder> _logger;
     private readonly TimeProvider _clock;
     private readonly TimeSpan _retention;
+    private readonly TimeSpan _quarantineRetention;
     private DateTimeOffset _lastRetentionSweep;
     private long _droppedSamples;
 
@@ -54,6 +57,8 @@ public sealed class TelemetryHistoryRecorder : BackgroundService, IStationTeleme
         _clock = clock ?? TimeProvider.System;
         var days = int.TryParse(configuration?[RetentionConfigKey], out var configured) && configured > 0 ? configured : DefaultRetentionDays;
         _retention = TimeSpan.FromDays(days);
+        var quarantineDays = int.TryParse(configuration?[QuarantineRetentionConfigKey], out var q) && q > 0 ? q : DefaultQuarantineRetentionDays;
+        _quarantineRetention = TimeSpan.FromDays(quarantineDays);
     }
 
     /// <summary>Start of the minute containing <paramref name="at"/> (UTC).</summary>
@@ -144,6 +149,7 @@ public sealed class TelemetryHistoryRecorder : BackgroundService, IStationTeleme
             if (now - _lastRetentionSweep >= RetentionSweepInterval)
             {
                 await DeleteExpiredAsync(now - _retention, cancellationToken);
+                await DeleteExpiredQuarantineAsync(now - _quarantineRetention, cancellationToken);
                 _lastRetentionSweep = now;
             }
         }
@@ -251,6 +257,29 @@ public sealed class TelemetryHistoryRecorder : BackgroundService, IStationTeleme
             db.StationTelemetryMinutes.RemoveRange(await db.StationTelemetryMinutes.IgnoreQueryFilters().Where(m => m.BucketStart < cutoff).ToListAsync(cancellationToken));
             await db.SaveChangesAsync(cancellationToken);
         }
+    }
+
+    /// <summary>
+    /// Malformed-payload quarantine records older than <c>Telemetry:QuarantineRetentionDays</c> (default 14)
+    /// go with the same hourly sweep: the table is fed by whatever reaches the broker and must not grow forever.
+    /// </summary>
+    private async Task DeleteExpiredQuarantineAsync(DateTimeOffset cutoff, CancellationToken cancellationToken)
+    {
+        using var scope = _scopeFactory.CreateScope();
+        await using var db = await scope.ServiceProvider.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync(cancellationToken);
+        int deleted;
+        if (db.Database.IsRelational())
+        {
+            deleted = await db.MalformedTelemetryRecords.Where(r => r.QuarantinedAt < cutoff).ExecuteDeleteAsync(cancellationToken);
+        }
+        else
+        {
+            var expired = await db.MalformedTelemetryRecords.Where(r => r.QuarantinedAt < cutoff).ToListAsync(cancellationToken);
+            db.MalformedTelemetryRecords.RemoveRange(expired);
+            await db.SaveChangesAsync(cancellationToken);
+            deleted = expired.Count;
+        }
+        if (deleted > 0) _logger.LogInformation("Deleted {Count} quarantined telemetry payloads older than {Cutoff:O}", deleted, cutoff);
     }
 
     internal static void Merge(StationTelemetryMinute target, StationTelemetryMinute source)
