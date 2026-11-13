@@ -144,6 +144,8 @@ builder.Services.AddScoped<IDelegationRecipeService, DelegationRecipeService>();
 builder.Services.AddScoped<IMachineRaisedTicketService, MachineRaisedTicketService>();
 builder.Services.AddScoped<IGenericTemplateService, GenericTemplateService>();
 builder.Services.AddScoped<App.Backend.Api.Services.Files.IFileStorageService, App.Backend.Api.Services.Files.FileStorageService>();
+// Safety net for stored files whose owner is gone (owner deletes clean up directly).
+builder.Services.AddHostedService<App.Backend.Api.Services.Files.StoredFileOrphanSweeper>();
 // Scoped: the DbContext factory is registered scoped. The singleton PluginService resolves it per call.
 builder.Services.AddScoped<App.Backend.Api.Services.Pki.PkiService>(sp =>
     new App.Backend.Api.Services.Pki.PkiService(

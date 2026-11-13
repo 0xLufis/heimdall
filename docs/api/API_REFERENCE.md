@@ -316,7 +316,7 @@ whoever may read the ticket; writes need `MaintenanceOperations`.
   .log .csv .json`, checked by extension and content signature (`400` otherwise), at most 10 MB (`413`) and 20 files per
   ticket (`409`). The file name is reduced to its last path segment.
 * `GET {attachmentId}`: the content, `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`.
-* `DELETE {attachmentId}` -> `204`. Deleting the ticket deletes its attachments.
+* `DELETE {attachmentId}` -> `204`. Deleting the ticket deletes its attachments. A background sweep (`StoredFileOrphanSweeper`, 5 minutes after start then every 6 hours, all organizations) deletes files older than one hour whose owner is gone (ticket attachments of missing tickets, station models of missing inventory items).
 
 #### `GET /api/v1/tickets/{id}/service-logs`
 Machine service journal entries linked to the ticket (`machine_service_logs.linked_ticket_id`), newest first: `[{ id, machineId, timestamp, author, entryType, summary, details, linkedTicketId }]`. The whole journal of a machine: `GET /api/v1/Machine/{id}/service-logs?limit=100&before=` (id or custom identifier; `limit` 1-500; `before` pages backwards; `404` outside the caller's organization).
@@ -497,7 +497,7 @@ Retrieves production lines with nested stations, controller associations, and he
   `metadata.model3dUrl` to `/api/v1/machine/{id}/model`, which the station tree returns as `model3dUrl` (the inventory
   cache is invalidated). Answers `StoredFileDto`.
 * `GET`: the model (`model/gltf-binary`, `model/gltf+json` or `model/stl`, `ETag` = SHA-256); `GET info`: its `StoredFileDto`.
-* `DELETE` (`EndpointConfigManagement`): removes the file and `metadata.model3dUrl`.
+* `DELETE` (`EndpointConfigManagement`): removes the file and `metadata.model3dUrl`. Deleting the station (`DELETE /api/v1/inventory/{id}`) deletes its stored model; models of stations removed otherwise go with the orphan sweep (ticket attachments above).
 * `PUT /api/v1/machine/{id}/model-3d` `{ model3dUrl: string | null }` (`EndpointConfigManagement`): points the station at a model by URL without uploading; only same-origin paths (`/...`; no scheme, host, `//`, backslash, whitespace or control characters, at most 2048 characters, `400` otherwise); null clears it. Answers `{ model3dUrl }`.
 
 #### `/api/v1/machine/{id}/component-telemetry` (per-component live values)

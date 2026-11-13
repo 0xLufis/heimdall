@@ -179,4 +179,85 @@ public class StoredFileTests : IClassFixture<CustomWebApplicationFactory>
         }
         Assert.Equal(HttpStatusCode.NotFound, (await client.PutAsJsonAsync($"/api/v1/Machine/{Guid.NewGuid()}/model-3d", new { model3dUrl = "/x" })).StatusCode);
     }
+
+    [Fact]
+    public async Task DeletingAStation_DeletesItsStoredModel()
+    {
+        var stationId = Guid.NewGuid();
+        await using (var db = await _factory.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync())
+        {
+            db.Machines.Add(new Machine { Id = stationId, Name = "Doomed station" });
+            await db.SaveChangesAsync();
+        }
+        var client = _factory.CreateClient();
+        Assert.Equal(HttpStatusCode.OK, (await client.PutAsync($"/api/v1/machine/{stationId}/model", Form(Glb, "cell.glb"))).StatusCode);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"/api/v1/inventory/{stationId}")).StatusCode);
+        await using var check = await _factory.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
+        Assert.False(await check.StoredFiles.AnyAsync(f => f.OwnerId == stationId));
+    }
+
+    [Fact]
+    public async Task OrphanSweep_DeletesFilesOfMissingOwnersOnly_AfterTheGracePeriod()
+    {
+        var clock = new ManualClock(DateTimeOffset.UtcNow);
+        var liveTicket = Guid.NewGuid();
+        var liveStation = Guid.NewGuid();
+        StoredFile File(string kind, Guid owner, TimeSpan age) => new()
+        {
+            Kind = kind, OwnerId = owner, OrganizationId = "org-sweep", FileName = "f.bin", Content = new byte[] { 1 }, CreatedAt = clock.GetUtcNow() - age
+        };
+        var old = TimeSpan.FromDays(1);
+        var keepTicketFile = File(StoredFileKinds.TicketAttachment, liveTicket, old);
+        var keepStationFile = File(StoredFileKinds.StationModel, liveStation, old);
+        var orphanTicketFile = File(StoredFileKinds.TicketAttachment, Guid.NewGuid(), old);
+        var orphanStationFile = File(StoredFileKinds.StationModel, Guid.NewGuid(), old);
+        var freshOrphan = File(StoredFileKinds.StationModel, Guid.NewGuid(), TimeSpan.FromMinutes(5));
+        var unknownKind = File("other-kind", Guid.NewGuid(), old);
+        await using (var db = await _factory.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync())
+        {
+            db.MaintenanceTickets.Add(new MaintenanceTicket { Id = liveTicket, Title = "Live", OrganizationId = "org-sweep" });
+            db.Machines.Add(new Machine { Id = liveStation, Name = "Live station", OrganizationId = "org-sweep" });
+            db.StoredFiles.AddRange(keepTicketFile, keepStationFile, orphanTicketFile, orphanStationFile, freshOrphan, unknownKind);
+            await db.SaveChangesAsync();
+        }
+
+        var sweeper = new StoredFileOrphanSweeper(_factory.Services.GetRequiredService<IServiceScopeFactory>(),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<StoredFileOrphanSweeper>.Instance, clock);
+        await sweeper.SweepAsync();
+
+        await using var check = await _factory.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
+        var ours = new[] { keepTicketFile.Id, keepStationFile.Id, orphanTicketFile.Id, orphanStationFile.Id, freshOrphan.Id, unknownKind.Id };
+        var left = await check.StoredFiles.Where(f => ours.Contains(f.Id)).Select(f => f.Id).ToListAsync();
+        Assert.Equal(new[] { keepTicketFile.Id, keepStationFile.Id, freshOrphan.Id, unknownKind.Id }.OrderBy(i => i), left.OrderBy(i => i));
+
+        clock.Advance(StoredFileOrphanSweeper.GracePeriod);
+        await sweeper.SweepAsync();
+        Assert.False(await check.StoredFiles.AnyAsync(f => f.Id == freshOrphan.Id));
+    }
+
+    [PostgresFact]
+    public async Task OrphanSweep_TranslatesOnPostgres()
+    {
+        await using var database = await ScratchPostgresDatabase.CreateAsync("heimdall_file_sweep");
+        var services = new ServiceCollection()
+            .AddDbContextFactory<AppDbContext>(o => o.UseNpgsql(database.ConnectionString).UseSnakeCaseNamingConvention())
+            .BuildServiceProvider();
+        var liveStation = Guid.NewGuid();
+        await using (var db = ScratchPostgresDatabase.Context(database.ConnectionString))
+        {
+            db.Machines.Add(new Machine { Id = liveStation, Name = "Live" });
+            db.StoredFiles.AddRange(
+                new StoredFile { Kind = StoredFileKinds.StationModel, OwnerId = liveStation, FileName = "a.glb", Content = new byte[] { 1 }, CreatedAt = DateTimeOffset.UtcNow.AddDays(-1) },
+                new StoredFile { Kind = StoredFileKinds.StationModel, OwnerId = Guid.NewGuid(), FileName = "b.glb", Content = new byte[] { 1 }, CreatedAt = DateTimeOffset.UtcNow.AddDays(-1) },
+                new StoredFile { Kind = StoredFileKinds.TicketAttachment, OwnerId = Guid.NewGuid(), FileName = "c.png", Content = new byte[] { 1 }, CreatedAt = DateTimeOffset.UtcNow.AddDays(-1) });
+            await db.SaveChangesAsync();
+        }
+
+        var sweeper = new StoredFileOrphanSweeper(services.GetRequiredService<IServiceScopeFactory>(),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<StoredFileOrphanSweeper>.Instance);
+        Assert.Equal(2, await sweeper.SweepAsync());
+        await using var check = ScratchPostgresDatabase.Context(database.ConnectionString);
+        Assert.Equal(liveStation, (await check.StoredFiles.SingleAsync()).OwnerId);
+    }
 }
