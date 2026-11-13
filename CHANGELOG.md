@@ -46,6 +46,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Bounded logging**: backend file logs with size / age rotation and a non-blocking spool, runtime verbosity via `/api/v1/admin/logging`; dev logs in `<repo>/.logs` through `tools/logpipe.py`.
 
 ### Security
+- **BFF tickets are tenant-scoped**: reads go to the backend as the caller (`server/utils/ticketAccess.ts`), so `GET /api/tickets` returns what the backend's tenant filter returns plus the caller's BFF-only tickets; single reads and every write re-read the ticket as the caller (404 for another tenant's ticket, also by number). The cache is split by `organizationId` (`TicketScope` mirrors `TenantScopeMiddleware`; unknown organisation fails closed) and answers alone only while the backend is unreachable. PATCH can no longer set `id` or `organizationId`. Before, one in-memory list served every session and tenant.
+- Parts inventory, skills and ticket templates are kept per organisation (`server/utils/organizationPartitions.ts`); every tenant read and wrote one shared instance. The unused `/api/notifications` API (one global list, any target user) is removed; the Teams out-of-office toggle matches ids exactly (a display-name substring match toggled other people); `POST /api/tickets/settings` applies known keys only.
 - **Agent commands are signed over an envelope** (type, target machine identifier, issue / expiry time, nonce, payload); agents check target, validity window and signature and reject replays through a persisted nonce ledger (`state/command-nonces.json`). Payload-only signatures are still emitted until `HEIMDALL_LEGACY_COMMAND_SIGNATURES=false`; new agents accept them only with `AllowLegacyCommandSignatures`.
 - `push-agent-master-policy` targets one organisation (given or the caller's; all only with `allOrganizations: true`); it queued to every client PC of every tenant. `AgentCommand` refuses client PCs of other organisations (404) and PCs without a machine identifier (409).
 - `POST /api/v1/pki/workstation-identity` requires the BFF service key (`HEIMDALL_BFF_SERVICE_KEY`, `X-Heimdall-Service-Key`); it was anonymous and revealed station bindings for any valid certificate. The backend accepts the `__Secure-better-auth.session_token` cookie (HTTPS hub 401).
@@ -75,6 +77,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `SignIn.vue` no longer logs the e-mail, password length or sign-in response.
 
 ### Changed
+- One backend ticket mapper (`app/utils/backendTicketFields.ts`) for the BFF and SignalR; delegation clusters offer the fleet's machine types (`useFleetMachineTypes`); `componentsAndDelegationsStore` renamed `skillsStore`; one `cn()` and one relative-time helper. `docs/ENGINEERING_GUIDELINES.md` §2.1 "Frontend naming and layout". vue-tsc 158 → 1 unique error.
 - **Operator action (domain work)**: apply the EF migrations AutomationApiKeys, SecurityGroupMappingProvenance, CommandEnvelopeSignatures, TicketSlaDueDates, InventoryLedgerAndLifecycle, AlertRules, StationTelemetryHistory; set `HEIMDALL_BFF_SERVICE_KEY` (backend and frontend; kiosks in production); set `HEIMDALL_LEGACY_COMMAND_SIGNATURES=false` once every agent is updated.
 - Station arrival times are shared between backend instances through Redis (every 5 s per changed station); station telemetry SignalR events go to `org-stations:{org}` / `station:{id}` groups (clients that never subscribe still get every station).
 - `system_info` reports invalidate the inventory cache and send `InventoryUpdated` only when inventory data changed; the machine group API takes and returns DTOs (`groupType` by name or number, `machineIds`). Removed unused agent settings `MaxNetworkEgressBytesPerSec`, `DeadbandTolerancePercentage`, `DeltaEvaluationAlgorithm` (old `agent.json` files still load).
@@ -91,6 +94,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The backend no longer subscribes to `heimdall/devices/+/recipes/request` (no publisher, no handler).
 
 ### Fixed
+- SignalR ticket pushes showed a different ticket number than the list and kept the numeric `pendingReason`; infrastructure-alert tickets never reached the store (a lazy `require` threw and was swallowed); duplicate `#tags` on new tickets; `/dashboard/tickets/monitor` asked for a missing layout; template Date fields rendered as text boxes; inventory amounts labelled GBP without conversion; crashes on empty lists and zero-touch events.
 - Admin role delegation read as enabled when never saved; machine group `PUT` ignored group type, interface contract and technology key; concurrent stock takes lost updates; every `system_info` report rewrote all hardware rows (JSON compared by reference); auto-close / retract responses lacked the transition comment; config updates delivered as signed commands were verified twice.
 - `useAuthSession` never read the Better-Auth session or active organisation (wrong Ref access); the client-details admin tab never showed (`role === 'admin'`); `authClient.admin.setRole` rejected Heimdall roles.
 - The BFF ticket mapper dropped alarm code, controller source and probes and passed `changeHistory` / `telemetrySnapshot` through as strings; list refreshes wiped cached comments.
@@ -165,6 +169,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Reduced main `settings.vue` controller to 88 lines.
 
 ### Removed
+- 17 unused components (DarkToggle, ForgotPassword, OTPForm ×3, DateRangePicker, InventoryAddModal / EditModal, SearchCard, StationComponentTreeModal, PartsInventoryList, DecommissionMachineModal, StationDetailModal, StationListTable, MachineGroupManagerModal, TicketTemplateCatalogModal, PreferredTechniciansModal), the composables `useInventory` / `useInventoryAssets`, the no-op `devTicketGenerator` plugin and the hard-coded `localhost:5001` backend fallbacks.
 - `simulators/fleet/wmic_simulator.py` (reported over gRPC, which the backend no longer serves) and its generated gRPC stubs.
 - **Legacy Code & Repository Hygiene**:
   - Removed deprecated root shell scripts (`run_dev.sh`, `run_simulators.sh`), migrating workflows to `justfile`.
