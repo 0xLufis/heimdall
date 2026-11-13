@@ -145,6 +145,8 @@ builder.Services.AddSingleton<App.Agent.Daemon.Infrastructure.FileSystem.IRecipe
 builder.Services.AddHostedService(sp => sp.GetRequiredService<App.Agent.Daemon.Infrastructure.FileSystem.RecipeWatcherService>());
 
 // Real PLC drivers (OPC UA, Modbus TCP, ADS) from AgentConfig.PlcDrivers, publishing on plc_memory.
+builder.Services.AddSingleton<App.Agent.Daemon.Infrastructure.Beckhoff.AdsRouterService>();
+builder.Services.AddSingleton<App.Agent.Daemon.Infrastructure.Beckhoff.IAdsConnectionFactory, App.Agent.Daemon.Infrastructure.Beckhoff.BeckhoffAdsConnectionFactory>();
 builder.Services.AddSingleton<App.Agent.Daemon.Infrastructure.Plc.IPlcDriverFactory, App.Agent.Daemon.Infrastructure.Plc.PlcDriverFactory>();
 builder.Services.AddSingleton<App.Agent.Daemon.Infrastructure.Plc.PlcDriverHost>();
 builder.Services.AddSingleton<App.Agent.Daemon.Infrastructure.Plc.IPlcDriverHost>(sp => sp.GetRequiredService<App.Agent.Daemon.Infrastructure.Plc.PlcDriverHost>());

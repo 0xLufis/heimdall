@@ -1,0 +1,130 @@
+namespace App.Agent.Daemon.Infrastructure.Beckhoff;
+
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
+using App.Agent.Daemon.Configuration;
+using App.Agent.Daemon.Infrastructure.Plc;
+using TwinCAT;
+using TwinCAT.Ads;
+using TwinCAT.Ads.TypeSystem;
+using TwinCAT.TypeSystem;
+
+/// <summary>
+/// <see cref="IAdsConnection"/> on Beckhoff's <c>TwinCAT.Ads.AdsClient</c> with the symbol loader
+/// (symbol access by instance path, typed values, on-change notifications). With
+/// <c>RouterMode = Embedded</c> the route to the target is registered with the agent's
+/// <see cref="AdsRouterService"/> first.
+/// <para>
+/// Not verified against a TwinCAT runtime (none is available to the test suite): symbol lookup of
+/// nested members, value types of structured symbols and notification behaviour after a PLC online
+/// change rely on Beckhoff's documented behaviour.
+/// </para>
+/// </summary>
+public sealed class BeckhoffAdsConnection : IAdsConnection
+{
+    private readonly PlcDriverConfig _config;
+    private readonly AdsRouterService _router;
+    private readonly AdsClient _client = new();
+    private readonly List<(IValueSymbol Symbol, EventHandler<ValueChangedEventArgs> Handler)> _subscriptions = new();
+    private ISymbolLoader? _loader;
+
+    public BeckhoffAdsConnection(PlcDriverConfig config, AdsRouterService router)
+    {
+        _config = config;
+        _router = router;
+    }
+
+    private AdsDriverOptions Options => _config.Ads ?? new AdsDriverOptions();
+
+    public async Task ConnectAsync(CancellationToken cancellationToken)
+    {
+        var (netId, port) = PlcMemoryBlockBuilder.SplitAmsAddress(_config.Endpoint);
+        var target = AmsNetId.Parse(netId);
+        if (string.Equals(Options.RouterMode, "Embedded", StringComparison.OrdinalIgnoreCase))
+        {
+            await _router.EnsureRouteAsync(_config, cancellationToken).ConfigureAwait(false);
+        }
+
+        _client.Timeout = Options.TimeoutMs;
+        await _client.ConnectAsync(target, (int)port, cancellationToken).ConfigureAwait(false);
+        _loader = SymbolLoaderFactory.Create(_client, SymbolLoaderSettings.Default);
+    }
+
+    public async Task<string> ReadStateAsync(CancellationToken cancellationToken)
+    {
+        var result = await _client.ReadStateAsync(cancellationToken).ConfigureAwait(false);
+        result.ThrowOnError();
+        return result.State.AdsState.ToString();
+    }
+
+    public async Task<object?> ReadAsync(string symbolPath, CancellationToken cancellationToken)
+    {
+        var symbol = Find(symbolPath);
+        var result = await symbol.ReadValueAsync(cancellationToken).ConfigureAwait(false);
+        var error = (AdsErrorCode)result.ErrorCode;
+        if (error is AdsErrorCode.DeviceSymbolNotFound or AdsErrorCode.DeviceInvalidOffset or AdsErrorCode.DeviceInvalidSize)
+        {
+            throw new AdsSymbolException($"symbol {symbolPath}: {error}");
+        }
+        if (error != AdsErrorCode.NoError) throw new AdsErrorException($"reading {symbolPath} failed", error);
+        return result.Value;
+    }
+
+    public Task SubscribeAsync(string symbolPath, int cycleMs, Action<object?> onChange, CancellationToken cancellationToken)
+    {
+        var symbol = Find(symbolPath);
+        symbol.NotificationSettings = new NotificationSettings(AdsTransMode.OnChange, Math.Max(1, cycleMs), 0);
+        EventHandler<ValueChangedEventArgs> handler = (_, e) => onChange(e.Value);
+        symbol.ValueChanged += handler;
+        lock (_subscriptions) _subscriptions.Add((symbol, handler));
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Finds a symbol by instance path, descending into sub-symbols (<c>MAIN.stData.fValue</c>).</summary>
+    private IValueSymbol Find(string symbolPath)
+    {
+        var loader = _loader ?? throw new InvalidOperationException("not connected");
+        var path = (symbolPath ?? string.Empty).Trim();
+        if (loader.Symbols.TryGetInstance(path, out var direct) && direct is IValueSymbol directValue) return directValue;
+
+        // Root symbols are "<POU or GVL>.<variable>"; members below them are sub-symbols.
+        var segments = path.Split('.');
+        for (int rootLength = Math.Min(2, segments.Length); rootLength >= 1; rootLength--)
+        {
+            if (!loader.Symbols.TryGetInstance(string.Join('.', segments[..rootLength]), out var current)) continue;
+            for (int i = rootLength; i < segments.Length && current != null; i++)
+            {
+                current = current.SubSymbols.TryGetInstance(string.Join('.', segments[..(i + 1)]), out var child) ? child : null;
+            }
+            if (current is IValueSymbol value) return value;
+        }
+        throw new AdsSymbolException($"symbol {symbolPath} not found on {_config.Endpoint}");
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        lock (_subscriptions)
+        {
+            foreach (var (symbol, handler) in _subscriptions)
+            {
+                try { symbol.ValueChanged -= handler; } catch (AdsException) { }
+            }
+            _subscriptions.Clear();
+        }
+        try { _client.Disconnect(); } catch (AdsException) { }
+        _client.Dispose();
+        return ValueTask.CompletedTask;
+    }
+}
+
+/// <summary>Creates <see cref="BeckhoffAdsConnection"/>s.</summary>
+public sealed class BeckhoffAdsConnectionFactory : IAdsConnectionFactory
+{
+    private readonly AdsRouterService _router;
+
+    public BeckhoffAdsConnectionFactory(AdsRouterService router) => _router = router;
+
+    public IAdsConnection Create(PlcDriverConfig config) => new BeckhoffAdsConnection(config, _router);
+}

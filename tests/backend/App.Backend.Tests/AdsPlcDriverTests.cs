@@ -1,0 +1,240 @@
+using System.Collections.Concurrent;
+using App.Agent.Daemon.Configuration;
+using App.Agent.Daemon.Infrastructure.Beckhoff;
+using App.Agent.Daemon.Infrastructure.Plc;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace App.Backend.Tests;
+
+/// <summary>
+/// ADS driver: connection management, symbol reads, notifications, keep-alive and reconnect against a
+/// fake <see cref="IAdsConnection"/> (no TwinCAT runtime is available to the suite), the value
+/// mapping, and the embedded router's configuration checks.
+/// </summary>
+public sealed class AdsPlcDriverTests
+{
+    /// <summary>A scripted TwinCAT target shared by every connection the driver opens.</summary>
+    private sealed class FakeTarget : IAdsConnectionFactory
+    {
+        public ConcurrentDictionary<string, object?> Symbols { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public string State { get; set; } = "Run";
+        public volatile bool Reachable = true;
+        public int Connections;
+        public ConcurrentDictionary<string, Action<object?>> Subscribers { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public ConcurrentBag<FakeConnection> Opened { get; } = new();
+
+        public IAdsConnection Create(PlcDriverConfig config)
+        {
+            var connection = new FakeConnection(this);
+            Opened.Add(connection);
+            return connection;
+        }
+
+        public void Notify(string symbol, object? value)
+        {
+            Symbols[symbol] = value;
+            if (Subscribers.TryGetValue(symbol, out var callback)) callback(value);
+        }
+    }
+
+    private sealed class FakeConnection : IAdsConnection
+    {
+        private readonly FakeTarget _target;
+        public bool Disposed { get; private set; }
+        public int Reads;
+
+        public FakeConnection(FakeTarget target) => _target = target;
+
+        public Task ConnectAsync(CancellationToken cancellationToken)
+        {
+            if (!_target.Reachable) throw new TimeoutException("target port not found (0x6)");
+            Interlocked.Increment(ref _target.Connections);
+            return Task.CompletedTask;
+        }
+
+        public Task<string> ReadStateAsync(CancellationToken cancellationToken) =>
+            _target.Reachable ? Task.FromResult(_target.State) : throw new IOException("ADS target lost (0x745)");
+
+        public Task<object?> ReadAsync(string symbolPath, CancellationToken cancellationToken)
+        {
+            if (!_target.Reachable) throw new IOException("ADS target lost");
+            Interlocked.Increment(ref Reads);
+            return _target.Symbols.TryGetValue(symbolPath, out var value)
+                ? Task.FromResult(value)
+                : throw new AdsSymbolException($"symbol {symbolPath} not found");
+        }
+
+        public Task SubscribeAsync(string symbolPath, int cycleMs, Action<object?> onChange, CancellationToken cancellationToken)
+        {
+            if (!_target.Symbols.ContainsKey(symbolPath)) throw new AdsSymbolException($"symbol {symbolPath} not found");
+            _target.Subscribers[symbolPath] = onChange;
+            return Task.CompletedTask;
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            Disposed = true;
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    private static PlcDriverConfig AdsConfig(string readMode = "Notification") => new()
+    {
+        Name = "cx-1",
+        Kind = PlcDriverKinds.Ads,
+        Endpoint = "5.80.201.44.1.1:851",
+        PublishIntervalMs = 50,
+        Ads = new AdsDriverOptions { ReadMode = readMode },
+        Points =
+        {
+            new PlcPointConfig { Field = "SpindleRpm", Address = "MAIN.fSpindleRpm" },
+            new PlcPointConfig { Field = "PartsProduced", Address = "GVL.nParts" },
+            new PlcPointConfig { Field = "CycleTimeMs", Address = "MAIN.tCycle" }
+        }
+    };
+
+    private static FakeTarget Target()
+    {
+        var target = new FakeTarget();
+        target.Symbols["MAIN.fSpindleRpm"] = 1480.5;
+        target.Symbols["GVL.nParts"] = 1200u;
+        target.Symbols["MAIN.tCycle"] = TimeSpan.FromMilliseconds(4200);
+        return target;
+    }
+
+    private static AdsPlcDriver Driver(PlcDriverConfig config, FakeTarget target) =>
+        new(config, target, NullLogger.Instance, backoff: _ => TimeSpan.FromMilliseconds(20), keepAliveInterval: TimeSpan.FromMilliseconds(50));
+
+    [Fact]
+    public async Task Notification_ReadsSymbolsByName_AndAppliesChanges()
+    {
+        var target = Target();
+        var driver = Driver(AdsConfig(), target);
+        using var cts = new CancellationTokenSource();
+        var run = Task.Run(() => driver.RunAsync(cts.Token));
+        try
+        {
+            await PlcTestWait.UntilAsync(() => driver.GetHealth().PointsGood == 3, TimeSpan.FromSeconds(5), "initial reads");
+            Assert.Equal(1480.5, driver.Values["SpindleRpm"].Value);
+            Assert.Equal(1200u, driver.Values["PartsProduced"].Value);
+            Assert.Equal(4200.0, driver.Values["CycleTimeMs"].Value); // TIME as milliseconds
+            Assert.Equal("ADS state Run", driver.GetHealth().Detail);
+
+            target.Notify("GVL.nParts", 1201u);
+            await PlcTestWait.UntilAsync(() => Equals(driver.Values["PartsProduced"].Value, 1201u), TimeSpan.FromSeconds(5), "the notification");
+
+            target.State = "Stop";
+            await PlcTestWait.UntilAsync(() => driver.GetHealth().Detail == "ADS state Stop", TimeSpan.FromSeconds(5), "the state change");
+            Assert.Equal("Stop", driver.RuntimeState);
+
+            var block = PlcMemoryBlockBuilder.Build(driver.Config, driver.Values)!;
+            Assert.Equal("5.80.201.44.1.1", block.AmsNetId);
+            Assert.Equal(851u, block.AmsPort);
+        }
+        finally
+        {
+            cts.Cancel();
+            await run.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+        Assert.All(target.Opened, c => Assert.True(c.Disposed));
+    }
+
+    [Fact]
+    public async Task UnknownSymbol_IsReported_WhileTheOthersKeepUpdating()
+    {
+        var target = Target();
+        var config = AdsConfig();
+        config.Points.Add(new PlcPointConfig { Field = "Missing", Address = "MAIN.bTypo" });
+        var driver = Driver(config, target);
+        using var cts = new CancellationTokenSource();
+        var run = Task.Run(() => driver.RunAsync(cts.Token));
+        try
+        {
+            await PlcTestWait.UntilAsync(() => driver.GetHealth().PointsGood == 3, TimeSpan.FromSeconds(5), "good symbols");
+            Assert.False(driver.Values["Missing"].IsGood);
+            Assert.Contains("MAIN.bTypo", driver.GetHealth().LastError);
+            Assert.True(driver.GetHealth().Connected);
+            Assert.Equal(1, target.Connections); // an unknown symbol does not cost the connection
+        }
+        finally
+        {
+            cts.Cancel();
+            await run.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+    }
+
+    [Fact]
+    public async Task PollMode_ReadsEveryInterval_WithoutNotifications()
+    {
+        var target = Target();
+        var driver = Driver(AdsConfig("Poll"), target);
+        using var cts = new CancellationTokenSource();
+        var run = Task.Run(() => driver.RunAsync(cts.Token));
+        try
+        {
+            await PlcTestWait.UntilAsync(() => driver.GetHealth().PointsGood == 3, TimeSpan.FromSeconds(5), "initial reads");
+            target.Symbols["MAIN.fSpindleRpm"] = 900.0;
+            await PlcTestWait.UntilAsync(() => Equals(driver.Values["SpindleRpm"].Value, 900.0), TimeSpan.FromSeconds(5), "the next poll");
+            Assert.Empty(target.Subscribers);
+        }
+        finally
+        {
+            cts.Cancel();
+            await run.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+    }
+
+    [Fact]
+    public async Task LostTarget_EndsTheSession_AndTheDriverReconnectsWhenItIsBack()
+    {
+        var target = Target();
+        var driver = Driver(AdsConfig(), target);
+        using var cts = new CancellationTokenSource();
+        var run = Task.Run(() => driver.RunAsync(cts.Token));
+        try
+        {
+            await PlcTestWait.UntilAsync(() => driver.GetHealth().PointsGood == 3, TimeSpan.FromSeconds(5), "initial reads");
+
+            target.Reachable = false;
+            await PlcTestWait.UntilAsync(() => driver.GetHealth().ReconnectCount > 0 && driver.GetHealth().PointsGood == 0, TimeSpan.FromSeconds(5), "the keep-alive failure");
+            Assert.False(driver.GetHealth().Connected);
+            await PlcTestWait.UntilAsync(() => driver.GetHealth().ErrorCount >= 2, TimeSpan.FromSeconds(5), "failed reconnect attempts");
+
+            target.Reachable = true;
+            await PlcTestWait.UntilAsync(() => driver.GetHealth().Connected && driver.GetHealth().PointsGood == 3, TimeSpan.FromSeconds(5), "the reconnect");
+            Assert.Equal(2, target.Connections);
+        }
+        finally
+        {
+            cts.Cancel();
+            await run.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+    }
+
+    [Fact]
+    public void ValueConverter_MapsIecTypes()
+    {
+        Assert.Equal(true, AdsValueConverter.ToPlain(true));
+        Assert.Equal((short)-3, AdsValueConverter.ToPlain((short)-3));
+        Assert.Equal(1500.0, AdsValueConverter.ToPlain(TimeSpan.FromSeconds(1.5)));
+        Assert.Equal(new List<object?> { 1, 2 }, AdsValueConverter.ToPlain(new[] { 1, 2 }));
+        Assert.Equal("ST_Custom", AdsValueConverter.ToPlain(new CustomStruct()));
+    }
+
+    private sealed class CustomStruct
+    {
+        public override string ToString() => "ST_Custom";
+    }
+
+    [Fact]
+    public async Task EmbeddedRouter_NeedsLocalNetIdAndRemoteHost()
+    {
+        await using var router = new AdsRouterService(NullLoggerFactory.Instance);
+        var config = AdsConfig();
+        config.Ads!.RouterMode = "Embedded";
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => router.EnsureRouteAsync(config, CancellationToken.None));
+        Assert.Contains("LocalAmsNetId", ex.Message);
+        Assert.False(router.IsRunning);
+    }
+}

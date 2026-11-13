@@ -39,6 +39,8 @@ public sealed record PlcDriverHealth
     public long PublishCount { get; init; }
     public string? LastError { get; init; }
     public DateTimeOffset? LastErrorAt { get; init; }
+    /// <summary>Protocol-specific status, e.g. <c>ADS state Run</c>.</summary>
+    public string? Detail { get; init; }
     public int PointsConfigured { get; init; }
     public int PointsGood { get; init; }
 }

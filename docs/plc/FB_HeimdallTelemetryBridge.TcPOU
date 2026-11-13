@@ -3,6 +3,19 @@
 (* ============================================================================== *)
 
 (*
+    READING WITH THE HEIMDALL AGENT (AdsPlcDriver, docs/architecture/EDGE_AGENT_AND_PROTOCOLS.md 7.1)
+    The agent reads symbols by instance path, one point per member, and names each
+    point after the station field it feeds, e.g. in agent.json "PlcDrivers":
+      { "Name": "cx-1", "Kind": "Ads", "Endpoint": "5.80.201.44.1.1:851",
+        "Points": [
+          { "Field": "SpindleRpm",   "Address": "MAIN.fbBridge.stLatest.fSpindleVelocity" },
+          { "Field": "TemperatureC", "Address": "MAIN.fbBridge.stLatest.fBearingTempC" } ] }
+    Member-wise reads are not one consistent snapshot: the agent does not yet read the
+    whole buffer in one request nor check nSequenceId (design, section 7.2). Expose the
+    last completed buffer as a plain variable (stLatest below) for the agent to read.
+*)
+
+(*
     STRUCTURE: ST_HeimdallTelemetrySnapshot
     Description:
     Contiguous telemetry buffer containing application state, sequence IDs, and
@@ -37,6 +50,7 @@ END_VAR
 VAR_OUTPUT
     nSnapshotsPublished : ULINT;
     nActiveBufferIndex  : INT;
+    stLatest            : ST_HeimdallTelemetrySnapshot; // last completed snapshot, for member-wise ADS reads
 END_VAR
 VAR
     // Double-buffered telemetry snapshot for atomic lock-free ADS reading
@@ -60,5 +74,6 @@ stTelemetryBuffer[nActiveBufferIdx].nSequenceId   := nSequenceCounter;
 stTelemetryBuffer[nActiveBufferIdx].dcTimestampNs := F_GetCurDcTaskTime64();
 
 // Export outputs
+stLatest            := stTelemetryBuffer[nActiveBufferIdx];
 nActiveBufferIndex  := nActiveBufferIdx;
 nSnapshotsPublished := nSequenceCounter;

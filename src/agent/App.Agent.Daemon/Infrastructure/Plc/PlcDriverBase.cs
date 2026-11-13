@@ -27,6 +27,7 @@ public abstract class PlcDriverBase : IPlcDriver
     private DateTimeOffset? _lastConnectedAt, _lastReadAt, _lastPublishedAt, _lastErrorAt;
     private long _readCount, _errorCount, _reconnectCount, _publishCount;
     private string? _lastError;
+    private string? _detail;
     private bool _deliveredThisSession;
 
     protected PlcDriverBase(PlcDriverConfig config, ILogger logger, TimeProvider? timeProvider = null, Func<int, TimeSpan>? backoff = null)
@@ -145,6 +146,12 @@ public abstract class PlcDriverBase : IPlcDriver
         }
     }
 
+    /// <summary>Protocol-specific status shown in the health (e.g. the ADS runtime state).</summary>
+    protected void SetDetail(string? detail)
+    {
+        lock (_healthLock) _detail = detail;
+    }
+
     protected void MarkAllBad()
     {
         foreach (var (field, sample) in _values)
@@ -192,6 +199,7 @@ public abstract class PlcDriverBase : IPlcDriver
                 PublishCount = _publishCount,
                 LastError = _lastError,
                 LastErrorAt = _lastErrorAt,
+                Detail = _detail,
                 PointsConfigured = Config.Points.Count,
                 PointsGood = _values.Values.Count(v => v.IsGood)
             };
