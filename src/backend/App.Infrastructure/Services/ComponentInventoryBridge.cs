@@ -78,9 +78,11 @@ public class ComponentInventoryBridge : IComponentInventoryBridge
 
         if (request.ExistingComponentId.HasValue && request.ExistingComponentId.Value != Guid.Empty)
         {
+            // The slot must belong to the (tenant-visible) target machine: a slot id of another machine,
+            // possibly another organization's, is "not found on machine".
             var existing = await _context.MachineComponents
                 .Include(c => c.CurrentPart)
-                .FirstOrDefaultAsync(c => c.Id == request.ExistingComponentId.Value, cancellationToken);
+                .FirstOrDefaultAsync(c => c.Id == request.ExistingComponentId.Value && c.MachineId == request.MachineId, cancellationToken);
 
             if (existing == null)
             {
@@ -234,11 +236,18 @@ public class ComponentInventoryBridge : IComponentInventoryBridge
         };
     }
 
+    /// <summary>
+    /// Components carry no organization: they are visible exactly when their machine is (the tenant filter
+    /// on <c>Machines</c> applies inside the subquery).
+    /// </summary>
+    private IQueryable<MachineComponent> VisibleComponents() =>
+        _context.MachineComponents.Where(c => _context.Machines.Any(m => m.Id == c.MachineId));
+
     public async Task<List<ComponentPartHistoryDto>> GetComponentPartHistoryAsync(Guid componentId, CancellationToken cancellationToken = default)
     {
         return await _context.ComponentPartHistories
             .AsNoTracking()
-            .Where(h => h.ComponentId == componentId)
+            .Where(h => h.ComponentId == componentId && VisibleComponents().Any(c => c.Id == h.ComponentId))
             .OrderByDescending(h => h.SwappedAt)
             .Select(h => new ComponentPartHistoryDto
             {
@@ -262,7 +271,7 @@ public class ComponentInventoryBridge : IComponentInventoryBridge
 
     public async Task<MachineComponentDto?> GetComponentByIdAsync(Guid componentId, CancellationToken cancellationToken = default)
     {
-        var component = await _context.MachineComponents
+        var component = await VisibleComponents()
             .AsNoTracking()
             .Include(c => c.ComponentRecipe)
             .Include(c => c.CurrentPart)
@@ -276,7 +285,7 @@ public class ComponentInventoryBridge : IComponentInventoryBridge
 
     public async Task<List<MachineComponentDto>> GetMachineComponentsAsync(Guid machineId, CancellationToken cancellationToken = default)
     {
-        var list = await _context.MachineComponents
+        var list = await VisibleComponents()
             .AsNoTracking()
             .Include(c => c.ComponentRecipe)
             .Include(c => c.CurrentPart)

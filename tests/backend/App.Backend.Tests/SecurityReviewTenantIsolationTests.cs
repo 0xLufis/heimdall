@@ -69,6 +69,45 @@ public class SecurityReviewTenantIsolationTests
     }
 
     [Fact]
+    public async Task MachineComponents_OfAnotherOrganizationsMachine_AreNeitherReadableNorSwappable()
+    {
+        var factory = TestSupport.NewFactory("components");
+        var ownMachine = new Machine { Id = Guid.NewGuid(), Name = "ST-A", OrganizationId = "org-a" };
+        var foreignMachine = new Machine { Id = Guid.NewGuid(), Name = "ST-B", OrganizationId = "org-b" };
+        var foreignComponent = new MachineComponent { Id = Guid.NewGuid(), MachineId = foreignMachine.Id, Name = "Drive", FunctionalSlotIdentifier = "=A1-K1" };
+        var history = new ComponentPartHistory { Id = Guid.NewGuid(), ComponentId = foreignComponent.Id, MachineId = foreignMachine.Id, SwappedByUserId = "u-b" };
+        var ownPart = new HardwareComponent { Id = Guid.NewGuid(), Name = "Spare drive", OrganizationId = "org-a" };
+        await using (var db = factory.CreateDbContext())
+        {
+            db.Machines.AddRange(ownMachine, foreignMachine);
+            db.MachineComponents.Add(foreignComponent);
+            db.ComponentPartHistories.Add(history);
+            db.InventoryItems.Add(ownPart);
+            await db.SaveChangesAsync();
+        }
+
+        await using var tenant = Scoped(factory, "org-a");
+        var bridge = new App.Infrastructure.Services.ComponentInventoryBridge(tenant);
+        Assert.Empty(await bridge.GetMachineComponentsAsync(foreignMachine.Id));
+        Assert.Null(await bridge.GetComponentByIdAsync(foreignComponent.Id));
+        Assert.Empty(await bridge.GetComponentPartHistoryAsync(foreignComponent.Id));
+
+        // A slot of another organization's machine cannot be filled by naming one's own machine.
+        var swap = await bridge.AssignPartAsync(new App.Contracts.Machine.AssignPartToComponentRequestDto
+        {
+            MachineId = ownMachine.Id, ExistingComponentId = foreignComponent.Id, PartId = ownPart.Id, SwappedByUserId = "u-a"
+        });
+        Assert.False(swap.Success);
+        await using var check = factory.CreateDbContext();
+        Assert.Null((await check.MachineComponents.FindAsync(foreignComponent.Id))!.CurrentPartId);
+
+        await using var owner = Scoped(factory, "org-b");
+        var ownerBridge = new App.Infrastructure.Services.ComponentInventoryBridge(owner);
+        Assert.Single(await ownerBridge.GetMachineComponentsAsync(foreignMachine.Id));
+        Assert.Single(await ownerBridge.GetComponentPartHistoryAsync(foreignComponent.Id));
+    }
+
+    [Fact]
     public async Task DiagnosticSnapshot_TakenByAPlatformAdministrator_BelongsToTheClientPcsOrganization()
     {
         var (factory, _, foreign) = TwoTenants("snapshot-owner");
