@@ -117,6 +117,8 @@ const copiedModalCodes = ref(false)
 const showDisableMfaModal = ref(false)
 const disablingMfa = ref(false)
 const disableError = ref('')
+// Disabling MFA needs a current authenticator or backup code (POST /api/user/mfa/disable).
+const disableCode = ref('')
 
 // Active sessions state
 const sessions = ref<any[]>([])
@@ -321,17 +323,23 @@ async function handleRegenerateBackupCodes() {
 
 function openDisableMfaModal() {
   disableError.value = ''
+  disableCode.value = ''
   showDisableMfaModal.value = true
 }
 
 async function handleDisableMfa() {
+  if (!disableCode.value.trim()) {
+    disableError.value = 'Enter your 6-digit code or a backup recovery code to disable 2FA.'
+    return
+  }
   disablingMfa.value = true
   disableError.value = ''
   try {
     await $fetch('/api/user/mfa/disable', {
       method: 'POST',
-      body: {}
+      body: { code: disableCode.value.trim() }
     })
+    disableCode.value = ''
     showDisableMfaModal.value = false
     await fetchMfaStatus()
     await evaluateUserMfaPolicy()
@@ -1100,11 +1108,23 @@ onMounted(() => {
             <span>Disable Two-Factor Authentication</span>
           </DialogTitle>
           <DialogDescription>
-            Are you sure you want to turn off Multi-Factor Authentication?
+            Are you sure you want to turn off Multi-Factor Authentication? Confirm with a current code.
           </DialogDescription>
         </DialogHeader>
 
         <div class="space-y-3 py-2">
+          <div class="space-y-2">
+            <label for="mfa-disable-code" class="text-xs font-semibold uppercase text-muted-foreground tracking-wider">Passcode or Recovery Code</label>
+            <Input
+              id="mfa-disable-code"
+              v-model="disableCode"
+              type="text"
+              autocomplete="one-time-code"
+              placeholder="e.g. 123456"
+              class="font-mono text-center text-lg tracking-widest uppercase font-bold"
+              @keyup.enter="handleDisableMfa"
+            />
+          </div>
           <div v-if="disableError" class="p-3 rounded-lg bg-destructive/15 border border-destructive/30 text-destructive text-xs flex items-center gap-2">
             <AlertCircleIcon class="h-4 w-4 shrink-0" />
             <span>{{ disableError }}</span>
@@ -1119,7 +1139,7 @@ onMounted(() => {
             size="sm" 
             variant="destructive"
             class="cursor-pointer"
-            :disabled="disablingMfa"
+            :disabled="disablingMfa || !disableCode.trim()"
             @click="handleDisableMfa"
           >
             <RefreshCwIcon v-if="disablingMfa" class="size-3.5 mr-2 animate-spin" />
