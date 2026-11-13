@@ -39,7 +39,7 @@ This research document details the architectural foundation, engineering princip
    - 3.3 [Backend Ingestion & MQTT Ingestion Engine](#33-backend-ingestion--mqtt-ingestion-engine)
    - 3.4 [Data Modeling: Graph-Relational M:N Topology & Dual-Schema Isolation](#34-data-modeling-graph-relational-mn-topology--dual-schema-isolation)
    - 3.5 [Web Frontend & Nitro BFF Architecture](#35-web-frontend--nitro-bff-architecture)
-   - 3.6 [Tag-Context Omnisearch Engine](#36-tag-context-omnisearch-engine)
+   - 3.6 [Keyboard-First Launcher](#36-keyboard-first-launcher)
    - 3.7 [Reactive Maintenance & Incident State Machine](#37-reactive-maintenance--incident-state-machine)
 4. [Critical Analysis & Engineering Evaluation](#4-critical-analysis--engineering-evaluation)
    - 4.1 [Anti-Patterns Identified and Refactored](#41-anti-patterns-identified-and-refactored)
