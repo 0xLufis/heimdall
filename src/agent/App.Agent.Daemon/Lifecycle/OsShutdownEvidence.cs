@@ -21,8 +21,8 @@ public interface IOsShutdownEvidenceProvider
 /// Windows: System event log - 1074 (User32: process/user initiated a shutdown or restart, with reason,
 /// reason code, planned flag and comment), 6006 (event log stopped = orderly shutdown), 6008 (previous
 /// shutdown was unexpected), 41 (Kernel-Power: rebooted without cleanly shutting down; bug check code
-/// when the OS crashed), 1001 (BugCheck: rebooted from a bug check), 7034 (the Heimdall service
-/// terminated unexpectedly).
+/// when the OS crashed), 1001 (BugCheck: rebooted from a bug check), 7034 / 7031 (the Heimdall service
+/// terminated unexpectedly, without / with recovery actions).
 /// Linux: journal of the previous boot (needs a persistent journal) - systemd-logind "System is
 /// rebooting/powering down", "Power key pressed", sudo commands running reboot/shutdown/poweroff
 /// (initiating user), kernel "reboot: Restarting system" / "Power down", kernel panics.
@@ -53,7 +53,7 @@ public sealed class OsShutdownEvidenceProvider : IOsShutdownEvidenceProvider
 
         var watch = Stopwatch.StartNew();
         string since = sinceUtc.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture);
-        string xpath = "*[System[(EventID=1074 or EventID=6006 or EventID=6008 or EventID=41 or EventID=1001 or EventID=7034)" +
+        string xpath = "*[System[(EventID=1074 or EventID=6006 or EventID=6008 or EventID=41 or EventID=1001 or EventID=7031 or EventID=7034)" +
                        $" and TimeCreated[@SystemTime>='{since}']]]";
 
         var query = new System.Diagnostics.Eventing.Reader.EventLogQuery("System", System.Diagnostics.Eventing.Reader.PathType.LogName, xpath)
@@ -123,15 +123,30 @@ public sealed class OsShutdownEvidenceProvider : IOsShutdownEvidenceProvider
                 evidence.Reason = "the computer has rebooted from a bug check";
                 return evidence;
 
-            case 7034 when (Prop(0) ?? string.Empty).Contains("heimdall", StringComparison.OrdinalIgnoreCase):
+            case 7034 when IsHeimdallService(provider, Prop(0)):
+                // 0 service, 1 times: no recovery action configured
                 evidence.Kind = OsEvidence.Kinds.ServiceCrashed;
                 evidence.Process = Prop(0);
                 evidence.Reason = "the service terminated unexpectedly";
+                return evidence;
+
+            case 7031 when IsHeimdallService(provider, Prop(0)):
+                // 0 service, 1 times, 2 delay (ms), 3 action number, 4 action: logged instead of 7034 when the
+                // service has recovery actions (install-service.ps1 configures them)
+                evidence.Kind = OsEvidence.Kinds.ServiceCrashed;
+                evidence.Process = Prop(0);
+                evidence.Reason = Prop(4) is { } action
+                    ? "the service terminated unexpectedly; recovery: " + action
+                    : "the service terminated unexpectedly";
                 return evidence;
         }
 
         return null;
     }
+
+    private static bool IsHeimdallService(string provider, string? service) =>
+        (provider.Length == 0 || provider.Contains("Service Control Manager", StringComparison.OrdinalIgnoreCase)) &&
+        (service ?? string.Empty).Contains("heimdall", StringComparison.OrdinalIgnoreCase);
 
     private static bool? ParsePlanned(string? reasonCode, string? reasonText)
     {

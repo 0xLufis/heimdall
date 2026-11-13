@@ -225,7 +225,7 @@ public sealed class AgentLifecycleService : BackgroundService, IAgentLifecycle
     public PreviousRunAssessment ClassifyAndQueueStartReport()
     {
         var context = _previousContext ?? new PreviousRunContext(null, false, null, null);
-        var since = context.Marker != null ? context.Marker.LastAliveAtUtc - TimeSpan.FromMinutes(30) : DateTimeOffset.UtcNow - TimeSpan.FromDays(7);
+        var since = context.Marker != null ? PreviousRunClassifier.EvidenceWindowStart(context.Marker) : DateTimeOffset.UtcNow - TimeSpan.FromDays(7);
 
         IReadOnlyList<OsEvidence> evidence = Array.Empty<OsEvidence>();
         if (context.Marker != null && !(context.Marker.CleanShutdown && PreviousRunClassifier.IsSameBoot(context.Marker, _boot)))

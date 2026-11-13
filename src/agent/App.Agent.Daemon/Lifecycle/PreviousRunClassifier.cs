@@ -209,9 +209,10 @@ public static class PreviousRunClassifier
             Crash = crash
         };
 
-        // Only what the OS logged around or after the end of that run says anything about it.
+        // Only what the OS logged during or after that run says anything about it.
+        var windowStart = EvidenceWindowStart(previous);
         var relevant = evidence
-            .Where(e => e.AtUtc >= previous.LastAliveAtUtc - TimeSpan.FromMinutes(30))
+            .Where(e => e.AtUtc >= windowStart)
             .OrderBy(e => e.AtUtc)
             .ToList();
         result.Evidence = relevant;
@@ -327,6 +328,18 @@ public static class PreviousRunClassifier
     /// 1.5-2 s before the stop and 6006 2-7 s after it.
     /// </summary>
     public static readonly TimeSpan OsShutdownCorrelationWindow = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// Start of the OS evidence that can concern a previous run: when it started (or its OS boot, if
+    /// later), so the 1074/6006 of earlier boots are not taken for its end.
+    /// </summary>
+    public static DateTimeOffset EvidenceWindowStart(SessionMarker previous)
+    {
+        var start = previous.ProcessStartedAtUtc > previous.OsBootedAtUtc ? previous.ProcessStartedAtUtc : previous.OsBootedAtUtc;
+        return start > DateTimeOffset.MinValue && start <= previous.LastAliveAtUtc
+            ? start
+            : previous.LastAliveAtUtc - TimeSpan.FromMinutes(30); // marker without start times
+    }
 
     private static bool IsNear(OsEvidence e, DateTimeOffset atUtc) => (e.AtUtc - atUtc).Duration() <= OsShutdownCorrelationWindow;
 

@@ -262,6 +262,33 @@ public class AgentLifecycleTests : IClassFixture<CustomWebApplicationFactory>, I
     }
 
     [Fact]
+    public void EvidenceWindow_StartsAtThePreviousRun_NotAtAFixedHalfHourBeforeItsEnd()
+    {
+        var (marker, boot, evidence) = RecordedConsoleAgentOsShutdown();
+        Assert.Equal(marker.ProcessStartedAtUtc, PreviousRunClassifier.EvidenceWindowStart(marker));
+
+        // A run that lasted only minutes: the shutdown of the boot before it is not about it.
+        marker.ProcessStartedAtUtc = marker.LastAliveAtUtc - TimeSpan.FromMinutes(2);
+        marker.OsBootedAtUtc = marker.ProcessStartedAtUtc - TimeSpan.FromSeconds(40);
+        marker.Stop = null;
+        marker.CleanShutdown = false; // ended abruptly
+        var earlierBoot = new[]
+        {
+            new OsEvidence { Kind = OsEvidence.Kinds.ShutdownInitiated, EventId = 1074, AtUtc = marker.OsBootedAtUtc - TimeSpan.FromMinutes(1), User = @"PLANT\jdoe" },
+            new OsEvidence { Kind = OsEvidence.Kinds.CleanShutdown, EventId = 6006, AtUtc = marker.OsBootedAtUtc - TimeSpan.FromSeconds(50) },
+            new OsEvidence { Kind = OsEvidence.Kinds.KernelPower, EventId = 41, AtUtc = boot.BootTimeUtc + TimeSpan.FromSeconds(20) }
+        };
+        var result = PreviousRunClassifier.Classify(marker, false, boot, null, earlierBoot, "0.1.0", boot.BootTimeUtc + TimeSpan.FromMinutes(1));
+        Assert.Equal(C.UnexpectedShutdown, result.Classification); // with the old 30-minute window: os_shutdown_unreported
+        Assert.Equal("power_loss_or_reset", result.Cause);
+        Assert.Single(result.Evidence);
+
+        // A marker without start times falls back to 30 minutes before the last sign of life.
+        var bare = new SessionMarker { LastAliveAtUtc = Now };
+        Assert.Equal(Now - TimeSpan.FromMinutes(30), PreviousRunClassifier.EvidenceWindowStart(bare));
+    }
+
+    [Fact]
     public void IsSameBoot_UsesUptimeRegression_StrongIds_AndBootTimeToleranceForClockDerivedIds()
     {
         Assert.False(PreviousRunClassifier.IsSameBoot(Marker(uptimeMs: 5_000_000), Boot("boot-A", 1_000))); // uptime went down: rebooted
@@ -313,6 +340,15 @@ public class AgentLifecycleTests : IClassFixture<CustomWebApplicationFactory>, I
         Assert.Equal(OsEvidence.Kinds.UnexpectedShutdown, OsShutdownEvidenceProvider.MapWindowsEvent(6008, "EventLog", Array.Empty<string>(), Now)!.Kind);
         Assert.Equal(OsEvidence.Kinds.Bugcheck, OsShutdownEvidenceProvider.MapWindowsEvent(1001, "Microsoft-Windows-WER-SystemErrorReporting", new[] { "0x0000009f (0x3, 0x0, 0x0, 0x0)" }, Now)!.Kind);
         Assert.Null(OsShutdownEvidenceProvider.MapWindowsEvent(7034, "Service Control Manager", new[] { "Print Spooler" }, Now));
+        Assert.Equal(OsEvidence.Kinds.ServiceCrashed, OsShutdownEvidenceProvider.MapWindowsEvent(7034, "Service Control Manager", new[] { "Heimdall Industrial Edge Telemetry Agent", "1" }, Now)!.Kind);
+
+        // With recovery actions (install-service.ps1) the SCM logs 7031 instead of 7034; layout as logged on the test VM.
+        var e7031 = OsShutdownEvidenceProvider.MapWindowsEvent(7031, "Service Control Manager",
+            new[] { "Heimdall Industrial Edge Telemetry Agent", "1", "5000", "1", "Restart the service" }, Now);
+        Assert.Equal(OsEvidence.Kinds.ServiceCrashed, e7031!.Kind);
+        Assert.Equal("Heimdall Industrial Edge Telemetry Agent", e7031.Process);
+        Assert.Contains("Restart the service", e7031.Reason);
+        Assert.Null(OsShutdownEvidenceProvider.MapWindowsEvent(7031, "Service Control Manager", new[] { "Windows Update", "1", "60000", "1", "Restart the service" }, Now));
     }
 
     [Fact]
