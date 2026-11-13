@@ -74,8 +74,8 @@ public static class PathSanitizer
         // 4. Guard against explicit traversal sequences
         string normalizedSlashes = rawPath.Replace('\\', '/');
         if (normalizedSlashes.Contains("/../") ||
-            normalizedSlashes.StartsWith("../") ||
-            normalizedSlashes.EndsWith("/..") ||
+            normalizedSlashes.StartsWith("../", StringComparison.Ordinal) ||
+            normalizedSlashes.EndsWith("/..", StringComparison.Ordinal) ||
             normalizedSlashes == ".." ||
             normalizedSlashes.Contains("/.../") ||
             normalizedSlashes.Contains("/..../"))

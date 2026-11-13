@@ -139,15 +139,15 @@ public class AssetRepository : IAssetRepository
                     dbQuery = dbQuery.Where(c => c.ResponsibleTeams.Any(t => t.Name.ToLower().Contains(val)));
                     break;
                 case "type":
-                    if (val.StartsWith("stat") || val.StartsWith("mach"))
+                    if (val.StartsWith("stat", StringComparison.Ordinal) || val.StartsWith("mach", StringComparison.Ordinal))
                     {
                         dbQuery = dbQuery.Where(c => false);
                     }
-                    else if (val.StartsWith("hard"))
+                    else if (val.StartsWith("hard", StringComparison.Ordinal))
                     {
                         dbQuery = dbQuery.OfType<HardwareComponent>();
                     }
-                    else if (val.StartsWith("soft"))
+                    else if (val.StartsWith("soft", StringComparison.Ordinal))
                     {
                         dbQuery = dbQuery.OfType<SoftwareComponent>();
                     }

@@ -26,7 +26,7 @@ using Microsoft.Extensions.DependencyInjection;
 /// Background hosted service that orchestrates MQTT ingestion subscriptions and command dispatching.
 /// Bridges incoming binary Protobuf streams into the strongly typed ITelemetryIngestionService.
 /// </summary>
-public class MqttIngestionHostedService : BackgroundService, IMqttIngestionService
+public sealed class MqttIngestionHostedService : BackgroundService, IMqttIngestionService
 {
     private readonly ILogger<MqttIngestionHostedService> _logger;
     private readonly IMqttBrokerService _brokerService;

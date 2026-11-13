@@ -229,7 +229,7 @@ public class InMemoryPlantDataProvider : ILuaPlantDataProvider
 
         string prefix = $"{groupType.ToLowerInvariant()}:";
         var groupKeys = _groupMemberships.Keys
-            .Where(k => k.StartsWith(prefix))
+            .Where(k => k.StartsWith(prefix, StringComparison.Ordinal))
             .Select(k => (object)new { Id = k[prefix.Length..], GroupType = groupType })
             .ToList();
 

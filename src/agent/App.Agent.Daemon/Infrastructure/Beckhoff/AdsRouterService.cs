@@ -98,7 +98,7 @@ public sealed class AdsRouterService : IAsyncDisposable
         try
         {
             router.Stop();
-            _routerCts?.Cancel();
+            if (_routerCts != null) await _routerCts.CancelAsync().ConfigureAwait(false);
             if (_routerTask != null) await _routerTask.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
         }
         catch (Exception ex)

@@ -1,5 +1,6 @@
 namespace App.Agent.Daemon;
 
+using System.Globalization;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -207,7 +208,7 @@ public class SystemInfoService : ISystemInfoService
                     {
                         Model = obj["Model"]?.ToString() ?? "Unknown",
                         SerialNumber = obj["SerialNumber"]?.ToString()?.Trim() ?? "Unknown",
-                        SizeBytes = Convert.ToInt64(obj["Size"]),
+                        SizeBytes = Convert.ToInt64(obj["Size"], CultureInfo.InvariantCulture),
                         InterfaceType = obj["InterfaceType"]?.ToString() ?? "Unknown"
                     });
                 }
@@ -272,7 +273,7 @@ public class SystemInfoService : ISystemInfoService
                 using var memSearcher = new ManagementObjectSearcher("SELECT TotalPhysicalMemory FROM Win32_ComputerSystem");
                 foreach (var obj in memSearcher.Get())
                 {
-                    var totalMemory = Convert.ToInt64(obj["TotalPhysicalMemory"]);
+                    var totalMemory = Convert.ToInt64(obj["TotalPhysicalMemory"], CultureInfo.InvariantCulture);
                     config.Ram = $"{Math.Round(totalMemory / (1024.0 * 1024.0 * 1024.0), 0)} GB";
                 }
 
@@ -309,7 +310,7 @@ public class SystemInfoService : ISystemInfoService
     {
         try
         {
-            var line = File.ReadAllLines("/proc/cpuinfo").FirstOrDefault(l => l.StartsWith("model name"));
+            var line = File.ReadAllLines("/proc/cpuinfo").FirstOrDefault(l => l.StartsWith("model name", StringComparison.Ordinal));
             return line?.Split(':')[1].Trim() ?? "Linux CPU";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -323,7 +324,7 @@ public class SystemInfoService : ISystemInfoService
     {
         try
         {
-            var line = File.ReadAllLines("/proc/meminfo").FirstOrDefault(l => l.StartsWith("MemTotal"));
+            var line = File.ReadAllLines("/proc/meminfo").FirstOrDefault(l => l.StartsWith("MemTotal", StringComparison.Ordinal));
             if (line != null)
             {
                 var parts = line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
@@ -614,7 +615,7 @@ public class SystemInfoService : ISystemInfoService
         {
             try
             {
-                var line = File.ReadAllLines("/proc/stat").FirstOrDefault(l => l.StartsWith("cpu "));
+                var line = File.ReadAllLines("/proc/stat").FirstOrDefault(l => l.StartsWith("cpu ", StringComparison.Ordinal));
                 if (line != null)
                 {
                     var parts = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -680,9 +681,9 @@ public class SystemInfoService : ISystemInfoService
                 long total = 0, avail = 0;
                 foreach (var line in lines)
                 {
-                    if (line.StartsWith("MemTotal:"))
+                    if (line.StartsWith("MemTotal:", StringComparison.Ordinal))
                         long.TryParse(line.Split(':', StringSplitOptions.TrimEntries)[1].Split(' ')[0], out total);
-                    else if (line.StartsWith("MemAvailable:"))
+                    else if (line.StartsWith("MemAvailable:", StringComparison.Ordinal))
                         long.TryParse(line.Split(':', StringSplitOptions.TrimEntries)[1].Split(' ')[0], out avail);
                 }
                 if (total > 0)

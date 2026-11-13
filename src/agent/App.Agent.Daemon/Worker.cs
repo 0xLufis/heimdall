@@ -18,7 +18,7 @@ using App.Agent.Daemon.Reporting.Triggers;
 /// <see cref="App.Agent.Daemon.Infrastructure.Plc.PlcDriverHost"/>; the worker only reports the
 /// drivers' health in the system report.
 /// </summary>
-public class Worker : BackgroundService
+public sealed class Worker : BackgroundService
 {
     private readonly ILogger<Worker> _logger;
     private readonly ISystemInfoService _systemInfoService;

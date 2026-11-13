@@ -470,7 +470,7 @@ public class ConfigurationService : IConfigurationService
             using var rsa = RSA.Create();
             string key = _config.ServerPublicKey.Trim();
 
-            if (key.StartsWith("<"))
+            if (key.StartsWith("<", StringComparison.Ordinal))
             {
                 rsa.FromXmlString(key);
             }

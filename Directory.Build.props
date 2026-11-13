@@ -8,5 +8,8 @@
     <Product>Heimdall</Product>
     <Copyright>Copyright (c) 2026 0xLufis, Heimdall Project</Copyright>
     <AllowMissingPrunePackageData>true</AllowMissingPrunePackageData>
+    <!-- .NET analyzers: latest rule set in default mode plus the curated warnings in .editorconfig
+         (docs/ENGINEERING_GUIDELINES.md §7, "Analyzers"). -->
+    <AnalysisLevel>latest</AnalysisLevel>
   </PropertyGroup>
 </Project>

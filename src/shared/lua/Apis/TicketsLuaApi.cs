@@ -1,5 +1,6 @@
 namespace App.Shared.Lua.Apis;
 
+using System.Globalization;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -48,7 +49,7 @@ public class TicketsLuaApi
             string? status = filter?["status"] as string;
             string? machineId = filter?["machine_id"] as string ?? filter?["machineId"] as string;
             string? priority = filter?["priority"] as string;
-            bool? isEscalated = filter?["is_escalated"] != null ? (bool?)Convert.ToBoolean(filter["is_escalated"]) : null;
+            bool? isEscalated = filter?["is_escalated"] != null ? (bool?)Convert.ToBoolean(filter["is_escalated"], CultureInfo.InvariantCulture) : null;
 
             var tickets = _provider.ListTicketsAsync(status, machineId, priority, isEscalated).GetAwaiter().GetResult();
             var result = new Table(script);

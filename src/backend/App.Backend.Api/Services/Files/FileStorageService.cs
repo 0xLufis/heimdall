@@ -193,7 +193,7 @@ public sealed class FileStorageService : IFileStorageService
             {
                 throw new StoredFileRejectedException(413, $"The file exceeds {maxBytes / (1024 * 1024)} MB.");
             }
-            buffer.Write(chunk, 0, read);
+            await buffer.WriteAsync(chunk.AsMemory(0, read), cancellationToken);
         }
         return buffer.ToArray();
     }

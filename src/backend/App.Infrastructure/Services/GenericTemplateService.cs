@@ -542,9 +542,9 @@ public class GenericTemplateService : IGenericTemplateService
         var sysTokens = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             { "$uuid", Guid.NewGuid().ToString() },
-            { "$timestamp", now.ToString("o") },
-            { "$date", now.ToString("yyyy-MM-dd") },
-            { "$year", now.Year.ToString() }
+            { "$timestamp", now.ToString("o", CultureInfo.InvariantCulture) },
+            { "$date", now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) },
+            { "$year", now.Year.ToString(CultureInfo.InvariantCulture) }
         };
 
         if (dto.ContextParameters != null)

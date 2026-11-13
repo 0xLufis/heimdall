@@ -1,5 +1,6 @@
 namespace App.Agent.Daemon.Infrastructure.Identity;
 
+using System.Globalization;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -371,7 +372,7 @@ public sealed class MachineIdentityResolver : IMachineIdentity
             string mac;
             try
             {
-                mac = string.Join(":", nic.GetPhysicalAddress().GetAddressBytes().Select(b => b.ToString("X2")));
+                mac = string.Join(":", nic.GetPhysicalAddress().GetAddressBytes().Select(b => b.ToString("X2", CultureInfo.InvariantCulture)));
             }
             catch (Exception)
             {

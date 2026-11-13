@@ -82,7 +82,7 @@ public class BetterAuthHandler : AuthenticationHandler<BetterAuthOptions>
             && !request.Cookies.TryGetValue(SecureSessionCookieName, out token))
         {
             var authHeader = request.Headers["Authorization"].FirstOrDefault();
-            if (authHeader != null && authHeader.StartsWith("Bearer "))
+            if (authHeader != null && authHeader.StartsWith("Bearer ", StringComparison.Ordinal))
             {
                 token = authHeader.Substring("Bearer ".Length);
             }

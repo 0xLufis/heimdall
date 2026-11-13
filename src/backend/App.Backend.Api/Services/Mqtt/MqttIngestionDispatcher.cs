@@ -312,7 +312,7 @@ public sealed class MqttIngestionDispatcher : IAsyncDisposable
         // No token: the drain is bounded by its timeout and cannot be cancelled.
         await WaitForIdleAsync(drainTimeout).ConfigureAwait(false);
         _ready.Writer.TryComplete();
-        _cts.Cancel();
+        await _cts.CancelAsync().ConfigureAwait(false);
         try
         {
             await Task.WhenAll(_workers).ConfigureAwait(false);

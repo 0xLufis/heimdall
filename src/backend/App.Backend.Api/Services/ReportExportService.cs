@@ -1,3 +1,4 @@
+using System.Globalization;
 using ClosedXML.Excel;
 using App.Shared.Data;
 using Microsoft.EntityFrameworkCore;
@@ -62,7 +63,7 @@ public class ReportExportService : IReportExportService
             ws.Cell(row, 7).Value = item.MinStockThreshold ?? 0;
             ws.Cell(row, 8).Value = item.StorageLocation ?? "Warehouse";
             ws.Cell(row, 9).Value = item.IsStockItem ? "Yes" : "No";
-            ws.Cell(row, 10).Value = item.PurchaseDate?.ToString("yyyy-MM-dd HH:mm:ss") ?? "N/A";
+            ws.Cell(row, 10).Value = item.PurchaseDate?.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) ?? "N/A";
 
             if (row % 2 == 1)
             {
@@ -115,7 +116,7 @@ public class ReportExportService : IReportExportService
             ws.Cell(row, 5).Value = pc.MacAddress;
             ws.Cell(row, 6).Value = pc.MachineIdentifier ?? "N/A";
             ws.Cell(row, 7).Value = pc.PinnedObjectHandle ?? "Unpinned";
-            ws.Cell(row, 8).Value = pc.LastOnline?.ToString("yyyy-MM-dd HH:mm:ss") ?? "N/A";
+            ws.Cell(row, 8).Value = pc.LastOnline?.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) ?? "N/A";
 
             if (row % 2 == 1)
             {

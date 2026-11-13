@@ -102,7 +102,9 @@ These guidelines represent the engineering standard of truth for the Heimdall pr
   `App.Contracts.Errors`, `App.Shared.Entities`). A file whose namespace differs from its folder moves, or its
   namespace changes; no exceptions for "shared" types.
 - **Projects:** `App.Contracts` holds what crosses process boundaries (DTOs, enums, protobuf, error codes, signing
-  helpers shared with the agent); `App.Shared` holds the EF model (`Entities/`, `Data/AppDbContext`, `Migrations/`);
+  helpers shared with the agent); `App.Shared` holds the EF model (`Entities/<Aggregate>Entities.cs`,
+  `Data/AppDbContext`, one `IEntityTypeConfiguration<T>` per entity in `Data/Configurations/<Aggregate>Configurations.cs`,
+  `Migrations/`); tenant query filters stay in `AppDbContext` because they must reference the context instance;
   `App.Infrastructure` holds repositories and domain services reused outside the API; `App.Backend.Api` holds
   controllers, hubs, API-only services, `Security/` and `Dtos/`.
 - **Controllers** (`Controllers/V1/<Name>Controller.cs`) contain only the controller class. Request and response
@@ -122,4 +124,13 @@ These guidelines represent the engineering standard of truth for the Heimdall pr
   replaces the session (agent key, BFF service key, HMAC, public data).
 - **Warnings:** the backend, agent and test projects build without warnings (nullable reference types enabled);
   fix a new warning instead of suppressing it, and justify any `#pragma` in a comment.
+- **Analyzers:** `Directory.Build.props` sets `AnalysisLevel=latest` (default mode); the root `.editorconfig` raises a
+  curated set to warnings: async correctness (CA2016 forward the `CancellationToken`, CA1849 no sync-over-async
+  calls in async methods, CA2012 `ValueTask` use, CA2008 explicit `TaskScheduler`), disposal (CA2000, CA1063,
+  CA1816) and culture/ordinal string handling (CA1305 `IFormatProvider`, CA1309/CA1310 `StringComparison`).
+  `AnalysisMode=Recommended` was measured and rejected as noise (about 2,000 findings, dominated by CA1707 test
+  names, CA1848 `LoggerMessage` and CA1861); CA1304/CA1311 are off because nearly every `ToLower()` sits in an EF
+  query translated to SQL, CA1001 because its hits are `SemaphoreSlim` gates in singletons, CA2213 because fields
+  released via `Interlocked.Exchange` are false positives. Fix a finding; a suppression goes into its own
+  `.editorconfig` section (a file or the `tests/` tree) with the reason, never a bare `#pragma`.
 - **Dead code** is removed once nothing references it (check DI registration, reflection, tests, the BFF and docs).

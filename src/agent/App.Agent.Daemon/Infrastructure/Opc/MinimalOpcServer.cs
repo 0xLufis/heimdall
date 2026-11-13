@@ -17,7 +17,7 @@ using Microsoft.Extensions.Logging;
 /// - HEL / ACK: Connection establishment & parameter negotiation
 /// - OPN / CLO: Channel lifecycle handling
 /// </summary>
-public class MinimalOpcServer : IMinimalOpcServer
+public sealed class MinimalOpcServer : IMinimalOpcServer
 {
     public const int DefaultPort = 4840;
     public const string DefaultEndpointUrl = "opc.tcp://0.0.0.0:4840";

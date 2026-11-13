@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using App.Backend.Api.Dtos;
 using System.Text.RegularExpressions;
@@ -386,7 +387,7 @@ public class ActiveDirectoryController : ControllerBase
             .Replace("{NAME}", host.Name)
             .Replace("{IP}", host.IpAddress)
             .Replace("{MAC}", host.MacAddress)
-            .Replace("{VLAN_ID}", ou.VlanId.ToString())
+            .Replace("{VLAN_ID}", ou.VlanId.ToString(CultureInfo.InvariantCulture))
             .Replace("{VLAN_NAME}", ou.VlanName)
             .Replace("{SUBNET}", ou.Subnet)
             .Replace("{LOCATION}", ou.Location)

@@ -33,7 +33,7 @@ public interface IRecipeWatcherService
     IReadOnlyDictionary<string, string> GetBaselineChecksums();
 }
 
-public class RecipeWatcherService : IHostedService, IRecipeWatcherService, IDisposable
+public sealed class RecipeWatcherService : IHostedService, IRecipeWatcherService, IDisposable
 {
     private readonly ConfigurationService _configService;
     private readonly ISystemInfoService? _systemInfoService;

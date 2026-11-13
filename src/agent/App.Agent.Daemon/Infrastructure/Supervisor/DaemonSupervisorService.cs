@@ -49,7 +49,7 @@ public interface IDaemonSupervisor
     bool CheckMemoryLimit();
 }
 
-public class DaemonSupervisorService : IHostedService, IDaemonSupervisor, IDisposable
+public sealed class DaemonSupervisorService : IHostedService, IDaemonSupervisor, IDisposable
 {
     private readonly ConfigurationService _configService;
     private readonly ISystemInfoService? _systemInfoService;
@@ -117,7 +117,7 @@ public class DaemonSupervisorService : IHostedService, IDaemonSupervisor, IDispo
     {
         if (_cts != null)
         {
-            _cts.Cancel();
+            await _cts.CancelAsync();
             if (_monitorTask != null)
             {
                 await Task.WhenAny(_monitorTask, Task.Delay(1000, cancellationToken));
@@ -288,46 +288,36 @@ public class DaemonSupervisorService : IHostedService, IDaemonSupervisor, IDispo
         var files = Directory.GetFiles(_dumpDirectory, "*.json");
         if (files.Length == 0) return 0;
 
-        bool createdClient = false;
-        if (client == null)
-        {
-            client = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
-            createdClient = true;
-        }
+        // A client created here is owned (and disposed) here; a caller's client is not.
+        using var ownedClient = client == null ? new HttpClient { Timeout = TimeSpan.FromSeconds(5) } : null;
+        var http = client ?? ownedClient!;
 
         int flushed = 0;
-        try
+        string endpoint = $"{backendUrl.TrimEnd('/')}/api/v1/DiagnosticSnapshot/crash-telemetry";
+
+        foreach (var file in files)
         {
-            string endpoint = $"{backendUrl.TrimEnd('/')}/api/v1/DiagnosticSnapshot/crash-telemetry";
-
-            foreach (var file in files)
+            try
             {
-                try
-                {
-                    string json = await File.ReadAllTextAsync(file);
-                    var dump = JsonSerializer.Deserialize<CrashDumpRecord>(json);
-                    if (dump == null) continue;
+                string json = await File.ReadAllTextAsync(file);
+                var dump = JsonSerializer.Deserialize<CrashDumpRecord>(json);
+                if (dump == null) continue;
 
-                    using var request = new HttpRequestMessage(HttpMethod.Post, endpoint) { Content = JsonContent.Create(dump) };
-                    request.Headers.Add(App.Contracts.Security.AgentCredentials.HttpHeaderName, App.Agent.Daemon.Infrastructure.AgentKey.Current());
-                    var response = await client.SendAsync(request);
-                    if (response.IsSuccessStatusCode)
-                    {
-                        File.Delete(file);
-                        flushed++;
-                        _logger.LogInformation("Successfully delivered crash telemetry report {File} to backend", Path.GetFileName(file));
-                    }
-                }
-                catch (Exception ex)
+                using var request = new HttpRequestMessage(HttpMethod.Post, endpoint) { Content = JsonContent.Create(dump) };
+                request.Headers.Add(App.Contracts.Security.AgentCredentials.HttpHeaderName, App.Agent.Daemon.Infrastructure.AgentKey.Current());
+                using var response = await http.SendAsync(request);
+                if (response.IsSuccessStatusCode)
                 {
-                    _logger.LogDebug("Transient failure sending crash telemetry: {Message}", ex.Message);
-                    break; // Stop iteration if backend is unreachable
+                    File.Delete(file);
+                    flushed++;
+                    _logger.LogInformation("Successfully delivered crash telemetry report {File} to backend", Path.GetFileName(file));
                 }
             }
-        }
-        finally
-        {
-            if (createdClient) client.Dispose();
+            catch (Exception ex)
+            {
+                _logger.LogDebug("Transient failure sending crash telemetry: {Message}", ex.Message);
+                break; // Stop iteration if backend is unreachable
+            }
         }
 
         return flushed;
