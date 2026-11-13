@@ -11,7 +11,7 @@ Prior to unification, several subsystems across the Heimdall platform referenced
 - **Legacy OU Approval Mappings**: Default approver strings (`it_admin`) or hardcoded mock references (`usr-sally-01`) lacked formal user profiles.
 - **Maintenance Ticketing**: Tickets and comments referenced author, reporter, and assigned technician IDs (`usr-op-01`..`06`, `usr-tech-01`..`04`, `usr-admin`) that were held only in client-side stores or mock arrays.
 - **Technician Routing & Candidate Management**: Routing rules and out-of-office delegations referenced candidate technician IDs (`tech-01`..`05`, `tech-alice`, `usr-sally`, `usr-kovacs`, etc.) that were not guaranteed to exist in the database.
-- **Dev & Outside IT Automation Bots**: API-key-authenticated service bots (`outside-it-automation-bot`, `usr-automation-bot`) and development bypass principals (`dev-admin-id`) operated without guaranteed database records.
+- **Dev principals**: the telemetry agent bot (`usr-autonomous-agent`) and the development bypass principal (`dev-admin-id`) operated without guaranteed database records. (The former `outside-it-automation-bot` / `usr-automation-bot` system-administrator profiles were removed: automation API keys carry scopes only, never a user.)
 
 ---
 
@@ -48,7 +48,7 @@ To eliminate orphaned references and foreign key violations while preserving sys
   - **14 Demo Personas**: `usr-sysadmin-1`, `usr-director-1`, `usr-plant-eng-1`, `usr-senior-eng-1`, `usr-heimdall-admin-1`, `usr-itadmin-1`, `usr-itsiteadmin-1`, `usr-engadmin-1`, `usr-op-planner-1`, `usr-gl-assy-1`, `usr-ferenc`, `usr-eng-robotics-1`, `usr-tech-welding-1`, `usr-manager-andras`.
   - **11 Ticketing Actors**: `usr-op-01` through `usr-op-06`, `usr-tech-01` through `usr-tech-04`, `usr-admin`.
   - **14 Technician Candidates & Dedication Users**: `tech-01` through `tech-05`, `tech-alice`, `tech-sally`, `tech-orwell`, `tech-kovacs`, `usr-sally`, `usr-orwell`, `usr-katalin`, `usr-varga`, `usr-nemeth`, `usr-horvath`, `usr-pap`.
-  - **4 Automation & Dev Identities**: `usr-automation-bot`, `outside-it-automation-bot`, `usr-autonomous-agent`, `dev-admin-id`.
+  - **2 Agent & Dev Identities**: `usr-autonomous-agent`, `dev-admin-id` (the two automation bot profiles were removed later).
 - **Functions**:
   - `resolveUserProfile(userId, hints)`: Resolves full name, email, role, username, and department from master profiles, synthetic plant dataset, or fallback synthesis.
   - `ensureBetterAuthProfile(userId, hints)`: Asynchronous DB assertion that checks `auth.user` and inserts the user record if not present.

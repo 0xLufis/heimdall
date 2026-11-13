@@ -192,9 +192,7 @@ ADDITIONAL_SYSTEM_USERS = [
     ("tech-orwell", "Engineer Orwell", "orwell.tech@heimdall.dev", "group_leader", ["org-audi-proj"]),
     ("tech-kovacs", "István Kovács", "kovacs.tech@heimdall.dev", "technician", ["org-maintenance"]),
 
-    # Automation Bots & Dev
-    ("usr-automation-bot", "Outside IT Automation Bot", "it-automation@heimdall.local", "system_admin", ["org-platform"]),
-    ("outside-it-automation-bot", "Outside IT Automation Bot", "it-automation-service@heimdall.local", "system_admin", ["org-platform"]),
+    # Agent bot & Dev (automation API keys carry scopes, not a user: no automation bot accounts)
     ("usr-autonomous-agent", "Autonomous Fleet Telemetry (Dev)", "telemetry-agent@heimdall.local", "technician", ["org-platform"]),
     ("dev-admin-id", "Dev Administrator", "admin-dev@heimdall.local", "system_admin", ["org-platform"]),
 ]

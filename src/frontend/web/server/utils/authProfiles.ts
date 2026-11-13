@@ -381,23 +381,8 @@ export const MASTER_SYSTEM_USER_PROFILES: AuthUserProfile[] = [
     department: 'Mechanical Maintenance'
   },
 
-  // Automation & Agent Bots
-  {
-    id: 'usr-automation-bot',
-    name: 'Outside IT Automation Bot',
-    email: 'it-automation@heimdall.local',
-    role: 'system_admin',
-    username: 'automation_bot',
-    department: 'Outside IT Automation'
-  },
-  {
-    id: 'outside-it-automation-bot',
-    name: 'Outside IT Automation Bot',
-    email: 'it-automation-service@heimdall.local',
-    role: 'system_admin',
-    username: 'outside_it_bot',
-    department: 'Enterprise IT Workflow'
-  },
+  // Agent bots. The former "Outside IT Automation Bot" system-administrator profiles are gone:
+  // automation API keys grant scopes only (backend AutomationApiKey scheme), never a user or role.
   {
     id: 'usr-autonomous-agent',
     name: 'Autonomous Fleet Telemetry (Dev)',

@@ -211,6 +211,8 @@ describe('bootstrap administrator role', () => {
     }
     expect(seedEndpoint).toContain('role: "system_admin"')
     expect(MASTER_SYSTEM_USER_PROFILES.find(p => p.id === 'usr-admin-primary')).toMatchObject({ email: 'admin@heimdall.dev', role: 'system_admin' })
+    // Automation keys carry scopes, never a user: no system-administrator automation bot profiles.
+    expect(MASTER_SYSTEM_USER_PROFILES.some(p => /automation/i.test(p.id) || /automation/i.test(p.name))).toBe(false)
   })
 })
 
