@@ -1,7 +1,9 @@
 services:
   # 1. Production Relational Database (PostgreSQL)
   postgres:
-    image: postgres:16-alpine
+    # PostgreSQL 18, as in dev and staging. An existing 16 data volume does not start on 18:
+    # run `just prod-pg-upgrade` once (dump, keep a copy of the old volume, restore into 18).
+    image: postgres:18-alpine
     container_name: heimdall_prod_postgres
     restart: unless-stopped
     environment:

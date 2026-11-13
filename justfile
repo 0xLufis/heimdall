@@ -606,6 +606,11 @@ prod-up:
     @docker compose -f docker-compose.prod.yml up -d
     @echo "✓ Production stack running with docker-compose.prod.yml."
 
+# Upgrade the production PostgreSQL volume to the image's major version (16 -> 18): dump with the old
+# server, keep a copy of the old volume, restore into a fresh 18 cluster (tools/prod_pg_upgrade.sh)
+prod-pg-upgrade:
+    @bash tools/prod_pg_upgrade.sh
+
 # Stop production container stack
 prod-down:
     @docker compose -f docker-compose.prod.yml down

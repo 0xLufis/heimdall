@@ -116,3 +116,14 @@ Restart-Computer
 
 Changing `agent.json` later needs no commit (the configuration directory is excluded); servicing the agent binary in
 `Program Files` does (`uwfmgr servicing enable` or `uwfmgr file commit`).
+
+## PostgreSQL major version
+
+Production runs PostgreSQL 18 (`postgres:18-alpine` in `docker-compose.prod.yml`), the version dev, staging and every migration test use. A data volume initialised by PostgreSQL 16 (the earlier production image) does not start on 18. Upgrade it once with `just prod-pg-upgrade` (`tools/prod_pg_upgrade.sh`), with the same environment as `just prod-up`:
+
+1. stops the stack and dumps the cluster with a PostgreSQL 16 container (`pg_dumpall`, to `./backups/heimdall-pg16-<time>.sql`);
+2. copies the old data directory into a backup volume (`<volume>_pg16_<time>`), then empties the data volume;
+3. starts PostgreSQL 18, restores the dump and compares the table count with the old cluster (it stops with an error and keeps the old data when they differ).
+
+Running it again on an upgraded volume does nothing. Start the stack with `just prod-up` afterwards and remove the backup volume once the application is verified. Tested on 2026-11-13 with a seeded 16 volume (data and roles restored on 18.7).
+

@@ -28,7 +28,7 @@ Consolidated after the plant-simulation / hardening work on branch `feature/simu
 - [x] (`SubscribeStations` / `Unsubscribe`; single-station views subscribe; fleet views keep the organisation feed by design) SignalR sends every station event to every dashboard of the organisation (~23 KiB/s, ~60 messages/s per dashboard for 100 stations). The browser now applies them per station and at most every 250 ms (`useStationTelemetry.ts`), but the bandwidth remains: subscribe per page or throttle per client.
 
 ### Edge agent and Windows
-- [ ] Firewall: allow the Docker range to reach the host backend (`sudo ufw allow proto tcp from 172.16.0.0/12 to any port 1883,5001`), otherwise the Windows VM agent cannot connect.
+- [x] Firewall: the developer allowed the Docker range to reach the host backend (2026-11-13); the Windows VM agent's lifecycle and crash reports now reach the backend over MQTT / HTTP.
 - [ ] Windows-only paths not exercised on a real Windows service: STOP vs SHUTDOWN, event-log evidence, volatile-registry boot id. (Identity recovery and previous-run classification were seen working in the VM.)
 - [x] `RecordStopIntent` is used by the supervisor's memory-overrun restart; `AgentLifecycleChanged` SignalR event added. Lifecycle timeline UI and simulator lifecycle reports added.
 - [x] Spool encryption (`SpoolEncryptionMode`) is not implemented; spool files are plaintext.
@@ -77,7 +77,7 @@ Consolidated after the plant-simulation / hardening work on branch `feature/simu
 - [x] About ten secondary lists have no right-click menu (machine groups, security groups, alert rules, templates, spare-part policies, delegations).
 - [x] Nuxt DevTools is opt-in (`HEIMDALL_NUXT_DEVTOOLS=true`); the Vite main process growth itself is toolchain.
 - [x] e2e (Playwright): the 56 non-writing tests pass against the live dev stack (`just test-e2e`). The four suites that write data (kiosk, tickets studio, escalation tree, MFA/AD/PKI governance) are opt-in and were not run.
-- [ ] `docker-compose.prod.yml` runs `postgres:16-alpine` while dev and staging run PostgreSQL 18; pick one (changing an existing production data directory needs a dump/restore or `pg_upgrade`).
+- [x] Production runs PostgreSQL 18 like dev and staging (owner decision 2026-11-13); existing 16 volumes upgrade with `just prod-pg-upgrade` (dump, backup volume, restore, table-count check; tested on a seeded 16 volume).
 
 ### UI
 - [x] The station slide-out panel (`StationDetailWorkbench.vue`) is not exposed as a dialog (`role="dialog"`, `aria-modal`, focus trap), and opening it for a new station loads topology, dedications and users twice (separate `open` and `machine` watchers).
