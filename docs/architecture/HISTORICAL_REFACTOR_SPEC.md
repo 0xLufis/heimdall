@@ -1,5 +1,7 @@
 # Heimdall Enterprise Refactoring Master Plan & Technical Specification
 
+> **Historical document.** File references below use the repository layout of the time (before the move to `src/`) and point at code that has since been changed or removed; they are kept as plain paths, not links.
+
 This document provides a comprehensive, senior-level architectural refactoring plan for the Heimdall industrial fleet monitoring and endpoint management platform. It identifies architectural smells, security risks, duplicate logic, and weak typing across all system layers, establishing concrete, actionable refactoring tasks.
 
 ---
@@ -7,7 +9,7 @@ This document provides a comprehensive, senior-level architectural refactoring p
 ## 1. Architectural Review & Guiding Principles
 
 ### 1.1 Guiding Principles & Architectural Invariants
-In accordance with the project engineering guidelines ([`AGENTS.MD`](file:///home/lufis/Projects/Heimdall/heimdall/AGENTS.MD)) and industrial compliance standards (IEC 62443, TISAX ISA 5.1, NIS2 Article 21):
+In accordance with the project engineering guidelines (`AGENTS.MD`) and industrial compliance standards (IEC 62443, TISAX ISA 5.1, NIS2 Article 21):
 
 1. **Layer Prioritization:** Refactoring tasks are strictly sequenced as **Agent > Middleware > Backend > Webapp**.
 2. **Zero Arbitrary Execution on Remote Endpoints:** When executing code remotely (such as agent commands, CMI queries, PowerShell scripts, or sandboxed plugins), arbitrary user string input is **strictly forbidden**. Execution must be restricted to a discrete whitelist of strongly-typed command enums, predefined routine templates, and schema-validated argument structures.
@@ -25,8 +27,8 @@ The edge agent runs with administrative privileges on industrial controllers (Be
 ### 2.1 Security Analysis: Arbitrary Remote Execution Risks
 
 #### Smell 1: Procedural Command Switching & Arbitrary Shell Execution
-- **Location:** [`agent/App.Agent.Daemon/CommandHandling/CommandHandler.cs#L58-L86`](file:///home/lufis/Projects/Heimdall/heimdall/agent/App.Agent.Daemon/CommandHandling/CommandHandler.cs#L58-L86) and [`#L144-L160`](file:///home/lufis/Projects/Heimdall/heimdall/agent/App.Agent.Daemon/CommandHandling/CommandHandler.cs#L144-L160)
-- **Issue:** The command handler switches on raw strings (`"UPDATE_CONFIG"`, `"SHELL_EXEC"`, `"FILE_CHECK"`). For `SHELL_EXEC`, it validates user input using [`CommandSanitizer.IsSafeCommandString`](file:///home/lufis/Projects/Heimdall/heimdall/shared/App.Contracts/Sanitization/CommandSanitizer.cs#L30), which relies on a blacklist of metacharacters and keyword substrings (`"rm -rf"`, `"curl http"`). Blacklists are inherently fragile and bypassable (e.g. encoded commands, alternative shell invocations, `python -c`).
+- **Location:** `agent/App.Agent.Daemon/CommandHandling/CommandHandler.cs#L58-L86` (`agent/App.Agent.Daemon/CommandHandling/CommandHandler.cs:58-86`) and `#L144-L160` (`agent/App.Agent.Daemon/CommandHandling/CommandHandler.cs:144-160`)
+- **Issue:** The command handler switches on raw strings (`"UPDATE_CONFIG"`, `"SHELL_EXEC"`, `"FILE_CHECK"`). For `SHELL_EXEC`, it validates user input using `CommandSanitizer.IsSafeCommandString` (`shared/App.Contracts/Sanitization/CommandSanitizer.cs:30`), which relies on a blacklist of metacharacters and keyword substrings (`"rm -rf"`, `"curl http"`). Blacklists are inherently fragile and bypassable (e.g. encoded commands, alternative shell invocations, `python -c`).
 - **Remediation:**
   - Deprecate arbitrary `SHELL_EXEC` entirely.
   - Introduce `AgentCommandType` enum in `App.Contracts.Enums`.
@@ -34,7 +36,7 @@ The edge agent runs with administrative privileges on industrial controllers (Be
   - Implement a polymorphic Command Dispatcher (`IAgentCommandDispatcher` + `IAgentCommandHandler<TCommand>`) replacing the procedural switch statement.
 
 #### Smell 2: Vulnerable Subprocess Execution in Fleet Simulator & Mock CMI
-- **Location:** [`simulators/fleet/wmic_simulator.py#L22-L35`](file:///home/lufis/Projects/Heimdall/heimdall/simulators/fleet/wmic_simulator.py#L22-L35) and [`simulators/fleet/mock_cmi_runner.py#L30-L109`](file:///home/lufis/Projects/Heimdall/heimdall/simulators/fleet/mock_cmi_runner.py#L30-L109)
+- **Location:** `simulators/fleet/wmic_simulator.py#L22-L35` (`simulators/fleet/wmic_simulator.py:22-35`) and `simulators/fleet/mock_cmi_runner.py#L30-L109` (`simulators/fleet/mock_cmi_runner.py:30-109`)
 - **Issue:** `run_command` executes:
   ```python
   subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, shell=True)
@@ -45,7 +47,7 @@ The edge agent runs with administrative privileges on industrial controllers (Be
   - Restrict `MockCmiEngine` to an explicit enum of supported CIM classes (`CimClass.Win32_OperatingSystem`, `CimClass.Win32_Processor`, `CimClass.Win32_PhysicalMemory`, etc.) with a property whitelist. Reject any query not matching the schema.
 
 #### Smell 3: Argument Concatenation & Incomplete Sandboxing in Plugins
-- **Location:** [`agent/App.Agent.Daemon/Infrastructure/Plugins/PluginSandboxService.cs#L133-L162`](file:///home/lufis/Projects/Heimdall/heimdall/agent/App.Agent.Daemon/Infrastructure/Plugins/PluginSandboxService.cs#L133-L162)
+- **Location:** `agent/App.Agent.Daemon/Infrastructure/Plugins/PluginSandboxService.cs#L133-L162` (`agent/App.Agent.Daemon/Infrastructure/Plugins/PluginSandboxService.cs:133-162`)
 - **Issue:** Plugin arguments are appended as a single concatenated space-delimited string:
   ```csharp
   argsBuilder.Append(' ');
@@ -60,7 +62,7 @@ The edge agent runs with administrative privileges on industrial controllers (Be
 ### 2.2 OOP Principles & Structural Integrity in Agent
 
 #### Smell 4: Direct Instantiation & Tight Coupling in Worker
-- **Location:** [`agent/App.Agent.Daemon/Worker.cs#L21-L60`](file:///home/lufis/Projects/Heimdall/heimdall/agent/App.Agent.Daemon/Worker.cs#L21-L60)
+- **Location:** `agent/App.Agent.Daemon/Worker.cs#L21-L60` (`agent/App.Agent.Daemon/Worker.cs:21-60`)
 - **Issue:** `Worker` directly takes or instantiates concrete classes:
   ```csharp
   _adsServer = adsServer ?? new AdsSimulationServer();
@@ -74,7 +76,7 @@ The edge agent runs with administrative privileges on industrial controllers (Be
   - Register these interfaces as singletons or scoped services in `Program.cs` and inject them into `Worker`.
 
 #### Smell 5: Dangerous Registry Side-Effects During Read Telemetry
-- **Location:** [`agent/App.Agent.Daemon/SystemInfoService.cs#L384-L420`](file:///home/lufis/Projects/Heimdall/heimdall/agent/App.Agent.Daemon/SystemInfoService.cs#L384-L420)
+- **Location:** `agent/App.Agent.Daemon/SystemInfoService.cs#L384-L420` (`agent/App.Agent.Daemon/SystemInfoService.cs:384-420`)
 - **Issue:** `GetSystemInfo()` -> `GetSoftwareConfig()` -> `GetInstalledPackages()` calls `EnsureIndustrialSoftwareRegistryKeys()`, which opens `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall` with write access (`writable: true`) and mutates registry keys. Telemetry gathering should be strictly read-only; write mutations in a read loop can trigger antivirus alerts, fail under least-privilege accounts, and corrupt host registry state.
 - **Remediation:**
   - Extract registry provisioning into an explicit provisioning command or test fixture initialization step.
@@ -84,14 +86,14 @@ The edge agent runs with administrative privileges on industrial controllers (Be
 
 | Task ID | Component | File & Lines | Description | Priority |
 | :--- | :--- | :--- | :--- | :--- |
-| **AGT-01** | Command Handling | [`CommandHandler.cs#L41-L86`](file:///home/lufis/Projects/Heimdall/heimdall/agent/App.Agent.Daemon/CommandHandling/CommandHandler.cs#L41-L86) | Replace procedural switch with polymorphic command handlers (`IAgentCommandHandler<T>`) and `AgentCommandType` enum. | Critical |
-| **AGT-02** | Security / Remote Exec | [`CommandHandler.cs#L144-L160`](file:///home/lufis/Projects/Heimdall/heimdall/agent/App.Agent.Daemon/CommandHandling/CommandHandler.cs#L144-L160) | Deprecate arbitrary shell execution (`SHELL_EXEC`). Replace with a discrete `DiagnosticRoutineType` enum (whitelisted routines only). | Critical |
-| **AGT-03** | CMI / Simulator Security | [`wmic_simulator.py#L22-L35`](file:///home/lufis/Projects/Heimdall/heimdall/simulators/fleet/wmic_simulator.py#L22-L35) | Eliminate `subprocess.run(shell=True)`. Enforce parameterized command lists and query validation. | Critical |
-| **AGT-04** | Mock CMI Engine | [`mock_cmi_runner.py#L30-L109`](file:///home/lufis/Projects/Heimdall/heimdall/simulators/fleet/mock_cmi_runner.py#L30-L109) | Restrict CMI queries to an explicit `CimClass` enum with property whitelists; reject arbitrary command strings. | High |
-| **AGT-05** | Plugin Sandbox | [`PluginSandboxService.cs#L153-L165`](file:///home/lufis/Projects/Heimdall/heimdall/agent/App.Agent.Daemon/Infrastructure/Plugins/PluginSandboxService.cs#L153-L165) | Replace string argument concatenation with `ProcessStartInfo.ArgumentList`; enforce strict signature checks regardless of environment. | High |
-| **AGT-06** | OOP DIP in Worker | [`Worker.cs#L21-L60`](file:///home/lufis/Projects/Heimdall/heimdall/agent/App.Agent.Daemon/Worker.cs#L21-L60) | Extract and inject `IAdsSimulationServer`, `IMinimalOpcServer`, `IMinimalOpcClient`, `ITelemetryTriggerEngine`. | High |
-| **AGT-07** | Read Telemetry Integrity | [`SystemInfoService.cs#L384-L420`](file:///home/lufis/Projects/Heimdall/heimdall/agent/App.Agent.Daemon/SystemInfoService.cs#L384-L420) | Remove registry write operations (`EnsureIndustrialSoftwareRegistryKeys`) from the read-only telemetry path. | Medium |
-| **AGT-08** | Hardcoded String Purge | [`SystemInfoService.cs#L33-L37`](file:///home/lufis/Projects/Heimdall/heimdall/agent/App.Agent.Daemon/SystemInfoService.cs#L33-L37) | Replace hardcoded string statuses (`"Online"`, `"0.0%"`, `"RUN"`, `"STOP"`) with domain enums (`ControllerStatus`, `PlcState`). | Medium |
+| **AGT-01** | Command Handling | `CommandHandler.cs#L41-L86` (`agent/App.Agent.Daemon/CommandHandling/CommandHandler.cs:41-86`) | Replace procedural switch with polymorphic command handlers (`IAgentCommandHandler<T>`) and `AgentCommandType` enum. | Critical |
+| **AGT-02** | Security / Remote Exec | `CommandHandler.cs#L144-L160` (`agent/App.Agent.Daemon/CommandHandling/CommandHandler.cs:144-160`) | Deprecate arbitrary shell execution (`SHELL_EXEC`). Replace with a discrete `DiagnosticRoutineType` enum (whitelisted routines only). | Critical |
+| **AGT-03** | CMI / Simulator Security | `wmic_simulator.py#L22-L35` (`simulators/fleet/wmic_simulator.py:22-35`) | Eliminate `subprocess.run(shell=True)`. Enforce parameterized command lists and query validation. | Critical |
+| **AGT-04** | Mock CMI Engine | `mock_cmi_runner.py#L30-L109` (`simulators/fleet/mock_cmi_runner.py:30-109`) | Restrict CMI queries to an explicit `CimClass` enum with property whitelists; reject arbitrary command strings. | High |
+| **AGT-05** | Plugin Sandbox | `PluginSandboxService.cs#L153-L165` (`agent/App.Agent.Daemon/Infrastructure/Plugins/PluginSandboxService.cs:153-165`) | Replace string argument concatenation with `ProcessStartInfo.ArgumentList`; enforce strict signature checks regardless of environment. | High |
+| **AGT-06** | OOP DIP in Worker | `Worker.cs#L21-L60` (`agent/App.Agent.Daemon/Worker.cs:21-60`) | Extract and inject `IAdsSimulationServer`, `IMinimalOpcServer`, `IMinimalOpcClient`, `ITelemetryTriggerEngine`. | High |
+| **AGT-07** | Read Telemetry Integrity | `SystemInfoService.cs#L384-L420` (`agent/App.Agent.Daemon/SystemInfoService.cs:384-420`) | Remove registry write operations (`EnsureIndustrialSoftwareRegistryKeys`) from the read-only telemetry path. | Medium |
+| **AGT-08** | Hardcoded String Purge | `SystemInfoService.cs#L33-L37` (`agent/App.Agent.Daemon/SystemInfoService.cs:33-37`) | Replace hardcoded string statuses (`"Online"`, `"0.0%"`, `"RUN"`, `"STOP"`) with domain enums (`ControllerStatus`, `PlcState`). | Medium |
 
 ---
 
@@ -102,7 +104,7 @@ Middleware coordinates data flow between distributed edge nodes and the backend.
 ### 3.1 Hardcoded Strings & Missing Domain Enums
 
 #### Smell 6: Ubiquitous Raw Strings in Contracts & Entities
-- **Location:** [`shared/App.Shared/Entities.cs`](file:///home/lufis/Projects/Heimdall/heimdall/shared/App.Shared/Entities.cs)
+- **Location:** `shared/App.Shared/Entities.cs`
 - **Issue:** Throughout the domain model, critical state machines and operational types are modeled as unbounded strings:
   - `BaseInventoryItem.EquipmentStatus` (default `"InStorage"`)
   - `BaseInventoryItem.Technology` (`string?`)
@@ -126,7 +128,7 @@ Middleware coordinates data flow between distributed edge nodes and the backend.
   Configure EF Core entity type configurations to store these as lowercase/snake_case strings via `EnumToStringConverter` to preserve database readability while guaranteeing compile-time type safety.
 
 #### Smell 7: Magic Strings in gRPC Telemetry Ingestion
-- **Location:** [`backend/App.Backend.Api/Services/SystemInfoCollectorService.cs#L149-L215`](file:///home/lufis/Projects/Heimdall/heimdall/backend/App.Backend.Api/Services/SystemInfoCollectorService.cs#L149-L215)
+- **Location:** `backend/App.Backend.Api/Services/SystemInfoCollectorService.cs#L149-L215` (`backend/App.Backend.Api/Services/SystemInfoCollectorService.cs:149-215`)
 - **Issue:** Component discovery relies on fragile string comparisons:
   ```csharp
   request.Components.Where(c => c.Name != "Events" && c.Name != "OS Environment" && c.Name != "Live Telemetry")
@@ -140,7 +142,7 @@ Middleware coordinates data flow between distributed edge nodes and the backend.
 ### 3.2 Authentication Middleware & Claims Pipeline
 
 #### Smell 8: Database Hammer in Authentication Handler
-- **Location:** [`backend/App.Backend.Api/Security/BetterAuthHandler.cs#L78-L90`](file:///home/lufis/Projects/Heimdall/heimdall/backend/App.Backend.Api/Security/BetterAuthHandler.cs#L78-L90)
+- **Location:** `backend/App.Backend.Api/Security/BetterAuthHandler.cs#L78-L90` (`backend/App.Backend.Api/Security/BetterAuthHandler.cs:78-90`)
 - **Issue:** For every incoming HTTP request, `BetterAuthHandler` executes an EF Core query against the PostgreSQL `auth.session` table (`dbContext.AuthSessions.Include(s => s.User)...`). In an industrial monitoring portal receiving frequent polling and WebSocket heartbeat traffic, this creates severe database contention.
 - **Remediation:**
   - Integrate `ICacheService` (L1 Memory + L2 Redis) into `BetterAuthHandler`.
@@ -148,14 +150,14 @@ Middleware coordinates data flow between distributed edge nodes and the backend.
   - When sessions are revoked or updated, invalidate `auth:session:{token}`.
 
 #### Smell 9: Hardcoded Roles and Unsafe Dev-Mode Fallbacks
-- **Location:** [`backend/App.Backend.Api/Security/BetterAuthHandler.cs#L45-L64`](file:///home/lufis/Projects/Heimdall/heimdall/backend/App.Backend.Api/Security/BetterAuthHandler.cs#L45-L64) and [`Program.cs#L126-L155`](file:///home/lufis/Projects/Heimdall/heimdall/backend/App.Backend.Api/Program.cs#L126-L155)
+- **Location:** `backend/App.Backend.Api/Security/BetterAuthHandler.cs#L45-L64` (`backend/App.Backend.Api/Security/BetterAuthHandler.cs:45-64`) and `Program.cs#L126-L155` (`backend/App.Backend.Api/Program.cs:126-155`)
 - **Issue:** Roles (`"admin"`, `"system_admin"`, `"plant_director"`, `"it_admin"`, `"controls_engineer"`) are defined as arbitrary string literals across policies and claims transformers. In Development/Test, if a request lacks an Authorization header, `BetterAuthHandler` automatically grants full God-mode permissions to every request without checking an explicit configuration flag (`AllowAnonymousDevAdmin`).
 - **Remediation:**
   - Create `HeimdallRoles` and `AuthorizationPolicies` strongly typed constant classes.
   - Require explicit configuration `Security:AllowDevBypass = true` before allowing unauthenticated mock claims injection.
 
 #### Smell 10: Anonymous Object Payloads in SignalR Broadcasts
-- **Location:** [`backend/App.Backend.Api/Services/SystemInfoCollectorService.cs#L344-L353`](file:///home/lufis/Projects/Heimdall/heimdall/backend/App.Backend.Api/Services/SystemInfoCollectorService.cs#L344-L353)
+- **Location:** `backend/App.Backend.Api/Services/SystemInfoCollectorService.cs#L344-L353` (`backend/App.Backend.Api/Services/SystemInfoCollectorService.cs:344-353`)
 - **Issue:** Broadcasts push anonymous types (`new { hostname = ..., macAddress = ..., ... }`) across SignalR. Clients cannot share or validate typings.
 - **Remediation:**
   - Create strongly typed contract DTOs: `TelemetryBroadcastDto` and `InventoryUpdatedEventDto` in `App.Contracts`.
@@ -165,13 +167,13 @@ Middleware coordinates data flow between distributed edge nodes and the backend.
 
 | Task ID | Component | File & Lines | Description | Priority |
 | :--- | :--- | :--- | :--- | :--- |
-| **MID-01** | Domain Enums | [`App.Contracts/Enums/`](file:///home/lufis/Projects/Heimdall/heimdall/shared/App.Contracts) | Create strongly-typed enums for `EquipmentStatus`, `InterconnectProtocol`, `TicketStatus`, `TicketPriority`, `AgentCommandType`, `EventSeverity`, `OuAccessLevel`. | High |
-| **MID-02** | Roles & Policies | [`Program.cs#L126-L155`](file:///home/lufis/Projects/Heimdall/heimdall/backend/App.Backend.Api/Program.cs#L126-L155) | Replace raw string role names and policies with `HeimdallRoles` and `AuthorizationPolicies` constant catalogs. | High |
-| **MID-03** | Auth Session Caching | [`BetterAuthHandler.cs#L78-L90`](file:///home/lufis/Projects/Heimdall/heimdall/backend/App.Backend.Api/Security/BetterAuthHandler.cs#L78-L90) | Cache validated session tokens in L1/L2 Redis cache to eliminate per-request database queries. | High |
-| **MID-04** | gRPC Matching | [`SystemInfoCollectorService.cs#L149-L215`](file:///home/lufis/Projects/Heimdall/heimdall/backend/App.Backend.Api/Services/SystemInfoCollectorService.cs#L149-L215) | Replace string-based component discrimination with enum-based pattern matching and strongly-typed DTOs. | High |
-| **MID-05** | SignalR Typing | [`SystemInfoCollectorService.cs#L344-L353`](file:///home/lufis/Projects/Heimdall/heimdall/backend/App.Backend.Api/Services/SystemInfoCollectorService.cs#L344-L353) | Replace anonymous object pushes with strongly typed `TelemetryBroadcastDto`. | Medium |
-| **MID-06** | Service DIP | [`Program.cs#L111-L115`](file:///home/lufis/Projects/Heimdall/heimdall/backend/App.Backend.Api/Program.cs#L111-L115) | Extract interfaces `IOpcUaGatewayService`, `ICopiaIntegrationService`, `IReportExportService`, `IPredictiveMaintenanceService`. | Medium |
-| **MID-07** | Cache Key Management | [`CacheService.cs`](file:///home/lufis/Projects/Heimdall/heimdall/backend/App.Backend.Api/Services/CacheService.cs) | Replace ad-hoc string formatting (`"inventory:tree"`, `"inventory:machines"`) with a centralized `CacheKeyFactory`. | Medium |
+| **MID-01** | Domain Enums | `App.Contracts/Enums/` (`shared/App.Contracts`) | Create strongly-typed enums for `EquipmentStatus`, `InterconnectProtocol`, `TicketStatus`, `TicketPriority`, `AgentCommandType`, `EventSeverity`, `OuAccessLevel`. | High |
+| **MID-02** | Roles & Policies | `Program.cs#L126-L155` (`backend/App.Backend.Api/Program.cs:126-155`) | Replace raw string role names and policies with `HeimdallRoles` and `AuthorizationPolicies` constant catalogs. | High |
+| **MID-03** | Auth Session Caching | `BetterAuthHandler.cs#L78-L90` (`backend/App.Backend.Api/Security/BetterAuthHandler.cs:78-90`) | Cache validated session tokens in L1/L2 Redis cache to eliminate per-request database queries. | High |
+| **MID-04** | gRPC Matching | `SystemInfoCollectorService.cs#L149-L215` (`backend/App.Backend.Api/Services/SystemInfoCollectorService.cs:149-215`) | Replace string-based component discrimination with enum-based pattern matching and strongly-typed DTOs. | High |
+| **MID-05** | SignalR Typing | `SystemInfoCollectorService.cs#L344-L353` (`backend/App.Backend.Api/Services/SystemInfoCollectorService.cs:344-353`) | Replace anonymous object pushes with strongly typed `TelemetryBroadcastDto`. | Medium |
+| **MID-06** | Service DIP | `Program.cs#L111-L115` (`backend/App.Backend.Api/Program.cs:111-115`) | Extract interfaces `IOpcUaGatewayService`, `ICopiaIntegrationService`, `IReportExportService`, `IPredictiveMaintenanceService`. | Medium |
+| **MID-07** | Cache Key Management | `backend/App.Backend.Api/Services/CacheService.cs` | Replace ad-hoc string formatting (`"inventory:tree"`, `"inventory:machines"`) with a centralized `CacheKeyFactory`. | Medium |
 
 ---
 
@@ -182,7 +184,7 @@ The backend ASP.NET Core API (`App.Backend.Api`) and persistence layer (`App.Inf
 ### 4.1 Missing Server-Side Logic & Frontend Duplication
 
 #### Smell 11: Missing Server-Side Filtering, Sorting & Aggregation
-- **Location:** [`backend/App.Backend.Api/Controllers/V1/InventoryController.cs#L88-L102`](file:///home/lufis/Projects/Heimdall/heimdall/backend/App.Backend.Api/Controllers/V1/InventoryController.cs#L88-L102) vs [`frontend/web/server/api/inventory/filter.ts`](file:///home/lufis/Projects/Heimdall/heimdall/frontend/web/server/api/inventory/filter.ts)
+- **Location:** `backend/App.Backend.Api/Controllers/V1/InventoryController.cs#L88-L102` (`backend/App.Backend.Api/Controllers/V1/InventoryController.cs:88-102`) vs `frontend/web/server/api/inventory/filter.ts`
 - **Issue:** The backend `InventoryController` only exposes a rudimentary `Search` endpoint returning 50 unpaged items. Because the backend lacked server-side pagination, sorting, tag parsing, and KPI aggregation, the frontend team wrote a **712-line backend-in-a-route** in Nitro (`filter.ts`), which connects directly to Redis, queries both `/api/v1/inventory` and `/api/v1/ClientPc`, and performs in-memory filtering.
 - **Remediation:**
   - Implement a comprehensive query endpoint on the backend:
@@ -195,7 +197,7 @@ The backend ASP.NET Core API (`App.Backend.Api`) and persistence layer (`App.Inf
   - Delete `frontend/web/server/api/inventory/filter.ts`.
 
 #### Smell 12: Missing Machine Groups & Technician Domain in Backend
-- **Location:** [`frontend/web/server/utils/machineGroupsStore.ts`](file:///home/lufis/Projects/Heimdall/heimdall/frontend/web/server/utils/machineGroupsStore.ts) and [`technicianRulesStore.ts`](file:///home/lufis/Projects/Heimdall/heimdall/frontend/web/server/utils/technicianRulesStore.ts)
+- **Location:** `frontend/web/server/utils/machineGroupsStore.ts` and `frontend/web/server/utils/technicianRulesStore.ts`
 - **Issue:** Machine Groups and Technician Assignment Rules only exist as in-memory state inside the frontend Nitro server. Any changes made through the UI are lost upon container restart and are invisible to the backend API.
 - **Remediation:**
   - Add EF Core entity definitions for `MachineGroup`, `TechnicianRule`, and `ShiftAbsence` in `App.Shared/Entities.cs`.
@@ -206,7 +208,7 @@ The backend ASP.NET Core API (`App.Backend.Api`) and persistence layer (`App.Inf
 ### 4.2 Entity Framework Core Anti-Patterns
 
 #### Smell 13: Manual Deep Eager Loading (Cartesian Explosion)
-- **Location:** [`backend/App.Infrastructure/Repositories/ControllerRepository.cs#L25-L33`](file:///home/lufis/Projects/Heimdall/heimdall/backend/App.Infrastructure/Repositories/ControllerRepository.cs#L25-L33)
+- **Location:** `backend/App.Infrastructure/Repositories/ControllerRepository.cs#L25-L33` (`backend/App.Infrastructure/Repositories/ControllerRepository.cs:25-33`)
 - **Issue:**
   ```csharp
   .Include(c => c.InventoryItems)
@@ -220,7 +222,7 @@ The backend ASP.NET Core API (`App.Backend.Api`) and persistence layer (`App.Inf
   - Load root entities and project hierarchy via recursive CTE or load flat items with parent IDs and assemble the hierarchy in memory using a dictionary lookup `O(N)` algorithm.
 
 #### Smell 14: Hardcoded SQL Schema and Magic Substrings in Repositories
-- **Location:** [`backend/App.Infrastructure/Repositories/AssetRepository.cs#L61-L63`](file:///home/lufis/Projects/Heimdall/heimdall/backend/App.Infrastructure/Repositories/AssetRepository.cs#L61-L63) and [`#L113-L126`](file:///home/lufis/Projects/Heimdall/heimdall/backend/App.Infrastructure/Repositories/AssetRepository.cs#L113-L126)
+- **Location:** `backend/App.Infrastructure/Repositories/AssetRepository.cs#L61-L63` (`backend/App.Infrastructure/Repositories/AssetRepository.cs:61-63`) and `#L113-L126` (`backend/App.Infrastructure/Repositories/AssetRepository.cs:113-126`)
 - **Issue:**
   ```csharp
   _context.Database.SqlQueryRaw<string>(@"SELECT DISTINCT jsonb_object_keys(metadata) FROM backend.inventory_items ...")
@@ -231,7 +233,7 @@ The backend ASP.NET Core API (`App.Backend.Api`) and persistence layer (`App.Inf
   - Replace `val.StartsWith()` with exact enum matching (`Enum.TryParse<InventoryItemType>`).
 
 #### Smell 15: Anonymous Types in Public Repository APIs
-- **Location:** [`backend/App.Infrastructure/Repositories/AssetRepository.cs#L285-L353`](file:///home/lufis/Projects/Heimdall/heimdall/backend/App.Infrastructure/Repositories/AssetRepository.cs#L285-L353)
+- **Location:** `backend/App.Infrastructure/Repositories/AssetRepository.cs#L285-L353` (`backend/App.Infrastructure/Repositories/AssetRepository.cs:285-353`)
 - **Issue:** `GetStationComponentTreeAsync` returns `Task<object?>` using an anonymous object structure. This prevents consumers from having compile-time type safety.
 - **Remediation:**
   - Create a strongly typed `StationComponentTreeDto` in `App.Backend.Api.Dtos` and return `Task<StationComponentTreeDto?>`.
@@ -240,13 +242,13 @@ The backend ASP.NET Core API (`App.Backend.Api`) and persistence layer (`App.Inf
 
 | Task ID | Component | File & Lines | Description | Priority |
 | :--- | :--- | :--- | :--- | :--- |
-| **BE-01** | Inventory Filter Query | [`InventoryController.cs#L88`](file:///home/lufis/Projects/Heimdall/heimdall/backend/App.Backend.Api/Controllers/V1/InventoryController.cs#L88) | Implement server-side filtering, sorting, pagination, and KPI aggregation endpoint (`GET /api/v1/inventory/filter`). | High |
+| **BE-01** | Inventory Filter Query | `InventoryController.cs#L88` (`backend/App.Backend.Api/Controllers/V1/InventoryController.cs:88`) | Implement server-side filtering, sorting, pagination, and KPI aggregation endpoint (`GET /api/v1/inventory/filter`). | High |
 | **BE-02** | Machine Group Domain | New Controller & Entity | Add `MachineGroup` EF entity, repository, and controller (`/api/v1/machinegroup`) to backend. | High |
 | **BE-03** | Technician Domain | New Controller & Entity | Add `TechnicianRule` and `ShiftAbsence` EF entities, repository, and controller (`/api/v1/technician`). | High |
-| **BE-04** | Hierarchy Query | [`ControllerRepository.cs#L25-L33`](file:///home/lufis/Projects/Heimdall/heimdall/backend/App.Infrastructure/Repositories/ControllerRepository.cs#L25-L33) | Replace manual 4-tier `.ThenInclude()` chaining with flat fetch + in-memory tree assembly. | High |
-| **BE-05** | Schema Parameterization | [`AssetRepository.cs#L61-L63`](file:///home/lufis/Projects/Heimdall/heimdall/backend/App.Infrastructure/Repositories/AssetRepository.cs#L61-L63) | Remove hardcoded `"backend.inventory_items"` SQL string; derive table name dynamically from EF model. | Medium |
-| **BE-06** | Strongly Typed DTOs | [`AssetRepository.cs#L285-L353`](file:///home/lufis/Projects/Heimdall/heimdall/backend/App.Infrastructure/Repositories/AssetRepository.cs#L285-L353) | Replace `Task<object?>` with `Task<StationComponentTreeDto?>` for `GetStationComponentTreeAsync`. | Medium |
-| **BE-07** | Polymorphic Deserialization | [`InventoryController.cs#L128-L160`](file:///home/lufis/Projects/Heimdall/heimdall/backend/App.Backend.Api/Controllers/V1/InventoryController.cs#L128-L160) | Replace `switch (itemType)` string dispatch with polymorphic `System.Text.Json` type discriminator attributes. | Medium |
+| **BE-04** | Hierarchy Query | `ControllerRepository.cs#L25-L33` (`backend/App.Infrastructure/Repositories/ControllerRepository.cs:25-33`) | Replace manual 4-tier `.ThenInclude()` chaining with flat fetch + in-memory tree assembly. | High |
+| **BE-05** | Schema Parameterization | `AssetRepository.cs#L61-L63` (`backend/App.Infrastructure/Repositories/AssetRepository.cs:61-63`) | Remove hardcoded `"backend.inventory_items"` SQL string; derive table name dynamically from EF model. | Medium |
+| **BE-06** | Strongly Typed DTOs | `AssetRepository.cs#L285-L353` (`backend/App.Infrastructure/Repositories/AssetRepository.cs:285-353`) | Replace `Task<object?>` with `Task<StationComponentTreeDto?>` for `GetStationComponentTreeAsync`. | Medium |
+| **BE-07** | Polymorphic Deserialization | `InventoryController.cs#L128-L160` (`backend/App.Backend.Api/Controllers/V1/InventoryController.cs:128-160`) | Replace `switch (itemType)` string dispatch with polymorphic `System.Text.Json` type discriminator attributes. | Medium |
 
 ---
 
@@ -257,7 +259,7 @@ The web application is built with Nuxt 3 and Vue 3. Currently, it suffers from a
 ### 5.1 Decommissioning the "Shadow BFF" & Direct DB/Redis Removal
 
 #### Smell 16: Direct Database Access from Frontend Server
-- **Location:** [`frontend/web/server/utils/db.ts`](file:///home/lufis/Projects/Heimdall/heimdall/frontend/web/server/utils/db.ts) and [`frontend/web/server/api/organizations.get.ts`](file:///home/lufis/Projects/Heimdall/heimdall/frontend/web/server/api/organizations.get.ts), [`users.get.ts`](file:///home/lufis/Projects/Heimdall/heimdall/frontend/web/server/api/users.get.ts)
+- **Location:** `frontend/web/server/utils/db.ts` and `frontend/web/server/api/organizations.get.ts`, `frontend/web/server/api/users.get.ts`
 - **Issue:** Nitro initializes a direct connection to PostgreSQL via `postgres` and Drizzle ORM. Nitro routes directly query `user`, `session`, `organization`, and `member` tables. Having two separate backend runtimes (C# ASP.NET Core and Node.js/Nitro) connecting to the same relational database creates connection pool exhaustion, schema synchronization hazards, and distributed transaction issues.
 - **Remediation:**
   - Route all organization and user queries through the ASP.NET Core backend (`/api/v1/organization` and `/api/v1/auth/users`).
@@ -265,7 +267,7 @@ The web application is built with Nuxt 3 and Vue 3. Currently, it suffers from a
   - Prohibit any direct SQL queries from frontend routes.
 
 #### Smell 17: Direct Redis Access from Frontend Server
-- **Location:** [`frontend/web/server/utils/redis.ts`](file:///home/lufis/Projects/Heimdall/heimdall/frontend/web/server/utils/redis.ts) and [`telemetryCacheStore.ts`](file:///home/lufis/Projects/Heimdall/heimdall/frontend/web/server/utils/telemetryCacheStore.ts)
+- **Location:** `frontend/web/server/utils/redis.ts` and `frontend/web/server/utils/telemetryCacheStore.ts`
 - **Issue:** Nitro opens an `ioredis` connection to Redis, managing cache keys directly (`heimdall:telemetry:series:...`). This duplicates the Redis caching logic already present in the backend (`CacheService.cs`).
 - **Remediation:**
   - Decommission `frontend/web/server/utils/redis.ts`.
@@ -274,10 +276,10 @@ The web application is built with Nuxt 3 and Vue 3. Currently, it suffers from a
 
 #### Smell 18: Shadow In-Memory Stores Duplicating Backend Logic
 - **Location:**
-  - [`frontend/web/server/utils/mfaPolicyStore.ts`](file:///home/lufis/Projects/Heimdall/heimdall/frontend/web/server/utils/mfaPolicyStore.ts) (duplicates `SystemSettingsController.cs`)
-  - [`frontend/web/server/utils/pkiStore.ts`](file:///home/lufis/Projects/Heimdall/heimdall/frontend/web/server/utils/pkiStore.ts) (duplicates `CertificateManagementController.cs`)
-  - [`frontend/web/server/utils/activeDirectoryStore.ts`](file:///home/lufis/Projects/Heimdall/heimdall/frontend/web/server/utils/activeDirectoryStore.ts) (duplicates `ActiveDirectoryController.cs`)
-  - [`frontend/web/server/utils/ticketsStore.ts`](file:///home/lufis/Projects/Heimdall/heimdall/frontend/web/server/utils/ticketsStore.ts) (duplicates `MaintenanceTicketController.cs`)
+  - `frontend/web/server/utils/mfaPolicyStore.ts` (duplicates `SystemSettingsController.cs`)
+  - `frontend/web/server/utils/pkiStore.ts` (duplicates `CertificateManagementController.cs`)
+  - `frontend/web/server/utils/activeDirectoryStore.ts` (duplicates `ActiveDirectoryController.cs`)
+  - `frontend/web/server/utils/ticketsStore.ts` (duplicates `MaintenanceTicketController.cs`)
 - **Issue:** These stores replicate business logic, calculations, and in-memory mock datasets in TypeScript that are already implemented (or should be implemented) in C# on the backend.
 - **Remediation:**
   - Replace each shadow endpoint under `frontend/web/server/api/` with a thin proxy route forwarding directly to `/api/proxy/v1/...`.
@@ -292,9 +294,9 @@ The web application is built with Nuxt 3 and Vue 3. Currently, it suffers from a
      The backend defines high-performance view queries / DTOs (e.g., `AssetReferenceViewDto`, `PlantTopologyViewDto`, `FleetSummaryViewDto`) computed via EF Core or compiled SQL views.
   2. **Client-Side Cache (No Direct DB/Redis Access):**
      The frontend fetches these views via `/api/proxy` and caches them locally using:
-     - [`useAssetReferenceCache.ts`](file:///home/lufis/Projects/Heimdall/heimdall/frontend/web/app/composables/useAssetReferenceCache.ts): Holds OEM, supplier, machine, technology, and metadata dictionaries in localStorage and reactive refs with TTL invalidation.
+     - `frontend/web/app/composables/useAssetReferenceCache.ts`: Holds OEM, supplier, machine, technology, and metadata dictionaries in localStorage and reactive refs with TTL invalidation.
      - Nuxt `useAsyncData` with `dedupe: 'defer'`, `transform`, and cached keys.
-     - [`OfflineQueueMaintenanceProvider.ts`](file:///home/lufis/Projects/Heimdall/heimdall/frontend/web/app/services/maintenance/OfflineQueueMaintenanceProvider.ts): Caches tickets in browser IndexedDB for offline operation.
+     - `frontend/web/app/services/maintenance/OfflineQueueMaintenanceProvider.ts`: Caches tickets in browser IndexedDB for offline operation.
   3. **Locality of Behavior (LoB):**
      - UI component state, filter controls, tab selection, and local view transitions remain colocated within Vue components (e.g. `machines.vue`, `inventory.vue`).
      - Domain state synchronization and network caching logic live in composables (`useAssetReferenceCache.ts`, `useMaintenance.ts`).
@@ -304,12 +306,12 @@ The web application is built with Nuxt 3 and Vue 3. Currently, it suffers from a
 
 | Task ID | Component | File & Lines | Description | Priority |
 | :--- | :--- | :--- | :--- | :--- |
-| **WEB-01** | Direct DB Removal | [`server/utils/db.ts`](file:///home/lufis/Projects/Heimdall/heimdall/frontend/web/server/utils/db.ts) | Decommission direct PostgreSQL connection in Nitro. Proxy all org and user queries to backend API. | High |
-| **WEB-02** | Direct Redis Removal | [`server/utils/redis.ts`](file:///home/lufis/Projects/Heimdall/heimdall/frontend/web/server/utils/redis.ts) | Decommission `ioredis` in Nitro. Route telemetry series through backend `AnalyticsController`. | High |
-| **WEB-03** | Inventory Filter Migration | [`server/api/inventory/filter.ts`](file:///home/lufis/Projects/Heimdall/heimdall/frontend/web/server/api/inventory/filter.ts) | Remove the 712-line Nitro filter route; replace with proxy to backend `/api/v1/inventory/filter`. | High |
-| **WEB-04** | Shadow Stores Removal | [`server/utils/*Store.ts`](file:///home/lufis/Projects/Heimdall/heimdall/frontend/web/server/utils) | Remove `mfaPolicyStore.ts`, `pkiStore.ts`, `activeDirectoryStore.ts`, `ticketsStore.ts`; forward to backend. | High |
-| **WEB-05** | View Cache Optimization | [`useAssetReferenceCache.ts`](file:///home/lufis/Projects/Heimdall/heimdall/frontend/web/app/composables/useAssetReferenceCache.ts) | Refactor reference cache to consume unified backend view DTO; retain client-side localStorage/IndexedDB caching. | Medium |
-| **WEB-06** | URL Normalization | [`app/pages/**`](file:///home/lufis/Projects/Heimdall/heimdall/frontend/web/app) | Standardize all frontend fetch calls to `/api/proxy/v1/[resource]` (eliminating inconsistent `/api/proxy/[Resource]` paths). | Medium |
+| **WEB-01** | Direct DB Removal | `frontend/web/server/utils/db.ts` | Decommission direct PostgreSQL connection in Nitro. Proxy all org and user queries to backend API. | High |
+| **WEB-02** | Direct Redis Removal | `frontend/web/server/utils/redis.ts` | Decommission `ioredis` in Nitro. Route telemetry series through backend `AnalyticsController`. | High |
+| **WEB-03** | Inventory Filter Migration | `frontend/web/server/api/inventory/filter.ts` | Remove the 712-line Nitro filter route; replace with proxy to backend `/api/v1/inventory/filter`. | High |
+| **WEB-04** | Shadow Stores Removal | `server/utils/*Store.ts` (`frontend/web/server/utils`) | Remove `mfaPolicyStore.ts`, `pkiStore.ts`, `activeDirectoryStore.ts`, `ticketsStore.ts`; forward to backend. | High |
+| **WEB-05** | View Cache Optimization | `frontend/web/app/composables/useAssetReferenceCache.ts` | Refactor reference cache to consume unified backend view DTO; retain client-side localStorage/IndexedDB caching. | Medium |
+| **WEB-06** | URL Normalization | `app/pages/**` (`frontend/web/app`) | Standardize all frontend fetch calls to `/api/proxy/v1/[resource]` (eliminating inconsistent `/api/proxy/[Resource]` paths). | Medium |
 
 ---
 
