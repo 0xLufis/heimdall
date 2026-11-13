@@ -495,7 +495,8 @@ export interface TicketMetrics {
   escalatedCount: number
   criticalCount: number
   overdueCount: number
-  slaCompliancePercent: number
+  /** Backend `slaCompliancePercentage` (fleet summary); null when unknown. */
+  slaCompliancePercent: number | null
 }
 
 export interface MaintenanceEvent {
@@ -512,6 +513,7 @@ export interface MaintenanceEvent {
     | 'StationTelemetryReceived'
     | 'StationOscillationReceived'
     | 'AgentLifecycleChanged'
+    | 'AlertRaised'
   ticketId?: string
   ticket?: MaintenanceTicket
   status?: TicketStatus
@@ -524,6 +526,8 @@ export interface MaintenanceEvent {
   summary?: any
   /** AgentLifecycleChanged: the client PC and its lifecycle report. */
   lifecycle?: AgentLifecycleEvent
+  /** AlertRaised: backend `AlertRaisedBroadcastDto` (alertId, ruleId, ruleName, stationId, severity, message, observedValue, threshold, triggeredAt). */
+  alert?: Record<string, unknown>
   timestamp: string
 }
 
@@ -553,4 +557,8 @@ export interface IMaintenanceService {
   /** Offline-capable providers: number of queued mutations not yet synced to the backend. */
   getPendingSyncCount?(): Promise<number>
   subscribeToEvents(listener: (event: MaintenanceEvent) => void): () => void
+  /** Live providers: narrow station telemetry to these stations until the returned function is called. */
+  subscribeStations?(stationIds: Iterable<string | null | undefined>): () => void
+  /** Live providers: keep organisation-wide station telemetry (fleet views) until released. */
+  holdFleetTelemetry?(): () => void
 }

@@ -188,6 +188,14 @@ export function useTelemetryStream(options: TelemetryStreamOptions = {}) {
 
   let unsubscribe: (() => void) | null = null
   let generation = 0
+  // A single-station view narrows the hub's station telemetry to its station (released on switch / leave).
+  let liveService: { subscribeStations?: (ids: Iterable<string | null | undefined>) => () => void } | null = null
+  let releaseStation: (() => void) | null = null
+  const followStation = () => {
+    if (releaseStation) { releaseStation(); releaseStation = null }
+    const id = target.value.stationId
+    if (liveService?.subscribeStations && id) releaseStation = liveService.subscribeStations([id])
+  }
   let clock: ReturnType<typeof setInterval> | null = null
 
   const connect = async () => {
@@ -200,6 +208,8 @@ export function useTelemetryStream(options: TelemetryStreamOptions = {}) {
       const svc = getMaintenanceService()
       if (svc && typeof svc.subscribeToEvents === 'function') {
         unsubscribe = svc.subscribeToEvents(handleEvent)
+        liveService = svc
+        followStation()
         isSubscribed.value = true
       }
     } catch (err) {
@@ -214,6 +224,8 @@ export function useTelemetryStream(options: TelemetryStreamOptions = {}) {
       try { unsubscribe() } catch { /* listener already gone */ }
       unsubscribe = null
     }
+    if (releaseStation) { releaseStation(); releaseStation = null }
+    liveService = null
     if (clock) {
       clearInterval(clock)
       clock = null
@@ -223,7 +235,9 @@ export function useTelemetryStream(options: TelemetryStreamOptions = {}) {
 
   // Following another station: its predecessor's values and trends must not linger.
   watch(() => targetKeys.value.join('|'), (next, prev) => {
-    if (next !== prev) reset()
+    if (next === prev) return
+    reset()
+    followStation()
   })
 
   const ageMs = computed<number | null>(() =>

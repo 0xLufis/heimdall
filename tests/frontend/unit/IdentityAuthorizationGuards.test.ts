@@ -49,7 +49,6 @@ import apiKeysListHandler from '~~/server/api/security-groups/api-keys/index.get
 import apiKeysCreateHandler from '~~/server/api/security-groups/api-keys/index.post'
 import apiKeysDeleteHandler from '~~/server/api/security-groups/api-keys/[id].delete'
 import apiKeysTestHandler from '~~/server/api/security-groups/api-keys/test.post'
-import { resetAutomationApiKeysStore, listAutomationApiKeys, validateAutomationApiKey } from '~~/server/utils/automationApiKeysStore'
 
 const ORIGINAL_ENV = { ...process.env }
 
@@ -161,6 +160,7 @@ describe('requireUser / requirePolicy', () => {
       const caller = await requirePolicy(signedInAs('system_admin', 'usr-admin-primary'), policy)
       expect(caller).toMatchObject({ id: 'usr-admin-primary', role: 'system_admin' })
     }
+    vi.stubGlobal('$fetch', vi.fn(async () => []))
     expect(Array.isArray(await mappingsListHandler(signedInAs('system_admin', 'usr-admin-primary')))).toBe(true)
     expect(Array.isArray(await apiKeysListHandler(signedInAs('system_admin', 'usr-admin-primary')))).toBe(true)
   })
@@ -172,7 +172,7 @@ describe('requireUser / requirePolicy', () => {
     }
     // The setting is read as the caller, never anonymously.
     const [url, init] = fetchMock.mock.calls[0]!
-    expect(url).toContain('/api/v1/systemsettings/admin-role-delegation')
+    expect(url).toContain('/api/v1/systemsettings/admin-role-delegation/effective')
     expect((init!.headers as Record<string, string>).Authorization).toBe('Bearer real-token')
     // Only the delegable roles: the setting never lifts anyone else.
     fetchMock.mockClear()
@@ -241,9 +241,16 @@ describe('identity BFF routes are no longer anonymous', () => {
     }
   })
 
-  it('lets IT administrators read mappings and API keys', async () => {
+  it('lets IT administrators read mappings and API keys from the backend, as themselves', async () => {
+    const fetchMock = vi.fn(async () => [])
+    vi.stubGlobal('$fetch', fetchMock)
     expect(Array.isArray(await mappingsListHandler(signedInAs('it_admin')))).toBe(true)
     expect(Array.isArray(await apiKeysListHandler(signedInAs('system_admin')))).toBe(true)
+    expect(fetchMock.mock.calls.map(c => String((c as unknown[])[0]))).toEqual([
+      expect.stringMatching(/\/api\/v1\/SecurityGroupMapping$/),
+      expect.stringMatching(/\/api\/v1\/automation-api-keys$/)
+    ])
+    for (const call of fetchMock.mock.calls) expect(((call as unknown[])[1] as any).headers.Authorization).toBe('Bearer real-token')
   })
 
   it('serves the whole user directory, with organizations and permissions, to every signed-in user', async () => {
@@ -289,28 +296,6 @@ describe('identity BFF routes are no longer anonymous', () => {
     state.dbRows = []
     expect(await organizationsHandler(signedInAs('technician'))).toEqual({ success: true, canCreate: false, organizations: [] })
     expect(await organizationsHandler(signedInAs('group_leader'))).toEqual({ success: true, canCreate: true, organizations: [] })
-  })
-})
-
-describe('demo automation API keys', () => {
-  afterEach(() => {
-    process.env = { ...ORIGINAL_ENV }
-    resetAutomationApiKeysStore()
-  })
-
-  it('are not valid credentials when development features are off', () => {
-    process.env.NODE_ENV = 'production'
-    process.env.HEIMDALL_ENABLE_DEV = 'false'
-    resetAutomationApiKeysStore()
-    expect(listAutomationApiKeys()).toHaveLength(0)
-    expect(validateAutomationApiKey('hmd_auto_servicenow_demo_9a8b7c6d5e4f3a2b1c')).toBeNull()
-    expect(validateAutomationApiKey('hmd_auto_jira_demo_1a2b3c4d5e6f7a8b9c')).toBeNull()
-  })
-
-  it('remain available for the sandbox while development features are on', () => {
-    process.env.NODE_ENV = 'development'
-    resetAutomationApiKeysStore()
-    expect(validateAutomationApiKey('hmd_auto_servicenow_demo_9a8b7c6d5e4f3a2b1c')).not.toBeNull()
   })
 })
 

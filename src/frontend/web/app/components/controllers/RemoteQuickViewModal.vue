@@ -13,6 +13,7 @@ import {
   useControllerRemoteAccess,
   normalizeVncEndpoint,
   buildVncWebSocketUrl,
+  buildGatewayWebSocketUrl,
   describeVncEndpoint,
   type VncEndpoint
 } from '~/composables/useControllerRemoteAccess'
@@ -52,6 +53,15 @@ const emit = defineEmits<{
 
 const { canExecuteRemote, canManageEndpoints } = useRbacPermission()
 const { fetchRemoteAccess, saveVncEndpoint, clearVncEndpoint } = useControllerRemoteAccess()
+
+/** `runtimeConfig.public.remoteDesktopGateway` (HEIMDALL_REMOTE_DESKTOP_GATEWAY); off outside a Nuxt app. */
+function remoteDesktopGatewayEnabled(): boolean {
+  try {
+    return useRuntimeConfig().public.remoteDesktopGateway === true
+  } catch {
+    return false
+  }
+}
 
 type RemoteProvider = 'vnc' | 'dameware' | 'rdp'
 const activeProvider = ref<RemoteProvider>('vnc')
@@ -289,8 +299,15 @@ const connectRfb = async () => {
       : 'The VNC endpoint is incomplete: a port between 1 and 65535 is required.'
     return
   }
-  const wsUrl = buildVncWebSocketUrl(endpoint, window.location)
-  const target = describeVncEndpoint(endpoint, window.location.hostname)
+  // Through the BFF relay when the deployment enables it (controllers on OT VLANs stay unexposed);
+  // the relay connects to the endpoint stored for this controller, not to the form's values.
+  const viaGateway = remoteDesktopGatewayEnabled() && !!props.controller?.id
+  const wsUrl = viaGateway
+    ? buildGatewayWebSocketUrl(props.controller!.id, window.location)
+    : buildVncWebSocketUrl(endpoint, window.location)
+  const target = viaGateway
+    ? `gateway → ${describeVncEndpoint(endpoint, window.location.hostname)}`
+    : describeVncEndpoint(endpoint, window.location.hostname)
 
   try {
     const rfb = await createRfbClient(container, wsUrl, {

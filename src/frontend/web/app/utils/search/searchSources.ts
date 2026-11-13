@@ -117,7 +117,40 @@ const INVENTORY_FILTER_KEYS: Record<string, string> = {
   location: 'location',
   shelf: 'shelf',
   serial: 'serial',
-  serialnumber: 'serialnumber'
+  serialnumber: 'serialnumber',
+  itemtype: 'type',
+  condition: 'condition'
+}
+
+/** Inventory filter keys the backend search understands (`GET /api/v1/search?filters=`), by tag key. */
+const SERVER_INVENTORY_FILTER_KEYS: Record<string, string> = {
+  manufacturer: 'manufacturer',
+  mfr: 'manufacturer',
+  status: 'status',
+  type: 'itemType',
+  itemtype: 'itemType',
+  condition: 'condition'
+}
+
+/**
+ * The backend's `filters=` value for inventory filter tags: `manufacturer:A|B,status:X` (OR within a
+ * key, AND across keys). Null when a tag has a key the backend cannot filter on (the per-source
+ * inventory search handles those) or there are no tags. Separators are stripped from values.
+ */
+export function serverInventoryFilterParam(filterTags: TagPill[]): string | null {
+  if (filterTags.length === 0) return null
+  const byKey = new Map<string, string[]>()
+  for (const tag of filterTags) {
+    const key = SERVER_INVENTORY_FILTER_KEYS[tag.key.toLowerCase()]
+    if (!key) return null
+    const value = String(tag.value ?? '').replace(/[,|:]/g, ' ').trim()
+    if (!value) continue
+    const values = byKey.get(key) ?? []
+    if (!values.includes(value)) values.push(value)
+    byKey.set(key, values)
+  }
+  if (byKey.size === 0) return null
+  return [...byKey.entries()].map(([k, v]) => `${k}:${v.join('|')}`).join(',')
 }
 
 export interface SearchScope {
@@ -196,9 +229,14 @@ export async function searchServer(
   term: string,
   kinds: ServerSearchKind[],
   limit: number,
-  fetcher: Fetcher = defaultFetcher
+  fetcher: Fetcher = defaultFetcher,
+  filters?: string | null
 ): Promise<ServerSearchResult> {
-  const params = new URLSearchParams({ q: term, kinds: kinds.join(','), limit: String(limit) })
+  const params = new URLSearchParams()
+  if (term) params.set('q', term)
+  params.set('kinds', kinds.join(','))
+  params.set('limit', String(limit))
+  if (filters) params.set('filters', filters)
   const res = await fetcher(`${SERVER_SEARCH_URL}?${params.toString()}`)
   if (!res || typeof res !== 'object' || Array.isArray(res) || !Array.isArray(res.kinds)) {
     throw new Error('Unexpected search response')

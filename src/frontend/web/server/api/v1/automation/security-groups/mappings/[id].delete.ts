@@ -1,38 +1,10 @@
-import { defineEventHandler, createError, getQuery } from 'h3'
-import { verifyAutomationApiKey } from '../../../../../utils/verifyApiKey'
-import { deleteSecurityGroupMapping, getSecurityGroupMappingById } from '../../../../../utils/securityGroupMappingsStore'
+import { defineEventHandler, getRouterParam, createError } from 'h3'
+import { automationBackendFetch } from '../../../../../utils/securityGroupBackend'
 
-export default defineEventHandler((event) => {
-  const keyRecord = verifyAutomationApiKey(event, 'security_groups:write')
-  const id = event.context.params?.id
-
-  if (!id) {
-    throw createError({
-      statusCode: 400,
-      statusMessage: 'Mapping ID parameter is required.'
-    })
-  }
-
-  const existing = getSecurityGroupMappingById(id)
-  if (!existing) {
-    throw createError({
-      statusCode: 404,
-      statusMessage: `Security group mapping '${id}' not found.`
-    })
-  }
-
-  const query = getQuery(event)
-  const ticketRef = query.ticketId as string | undefined
-
-  const success = deleteSecurityGroupMapping(id)
-
-  return {
-    success,
-    message: `Security group mapping '${existing.displayName}' (${id}) removed via IT automation.`,
-    ticketReference: ticketRef || null,
-    authenticatedKey: {
-      keyId: keyRecord.id,
-      name: keyRecord.name
-    }
-  }
+/** Outside-IT automation: deprovisions a mapping (`security_groups:write`). */
+export default defineEventHandler(async (event) => {
+  const id = getRouterParam(event, 'id')
+  if (!id) throw createError({ statusCode: 400, statusMessage: 'Mapping ID is required.' })
+  await automationBackendFetch(event, `mappings/${encodeURIComponent(id)}`, { method: 'DELETE' })
+  return { success: true, message: `Mapping '${id}' deleted.` }
 })

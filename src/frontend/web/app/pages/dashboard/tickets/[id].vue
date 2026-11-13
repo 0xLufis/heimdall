@@ -30,6 +30,7 @@ import {
   Factory
 } from 'lucide-vue-next'
 import { toast } from 'vue-sonner'
+import TicketServiceLog from '~/components/tickets/TicketServiceLog.vue'
 import { Button } from '~/components/ui/button'
 import { Badge } from '~/components/ui/badge'
 import { Input } from '~/components/ui/input'
@@ -994,6 +995,8 @@ async function handleAddComment() {
               </div>
             </CardContent>
           </Card>
+
+          <TicketServiceLog v-if="localTicket.id" :ticket-id="localTicket.id" />
         </div>
 
         <!-- Right: Equipment, Ownership & Live Telemetry -->

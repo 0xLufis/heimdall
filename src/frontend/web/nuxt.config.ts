@@ -90,6 +90,8 @@ export default defineNuxtConfig({
     enableTelemetry: resolveModuleFlagsFromEnv(process.env).enableTelemetry,
     public: {
       signalrHubUrl: process.env.SIGNALR_HUB_URL || (process.env.NODE_ENV !== 'production' ? 'http://localhost:5099/hubs/maintenance' : '/hubs/maintenance'),
+      // noVNC goes through the BFF's authenticated relay instead of straight to the controller.
+      remoteDesktopGateway: process.env.HEIMDALL_REMOTE_DESKTOP_GATEWAY === 'true',
       enableDevFeatures: parseEnvBoolean(process.env.HEIMDALL_ENABLE_DEV) ?? (process.env.NODE_ENV !== 'production' && process.env.HEIMDALL_ENABLE_DEV !== 'false'),
       enableDebugFeatures: parseEnvBoolean(process.env.HEIMDALL_ENABLE_DEBUG) ?? parseEnvBoolean(process.env.HEIMDALL_DEBUG) ?? false,
       enableSimulation: parseEnvBoolean(process.env.HEIMDALL_ENABLE_SIMULATION) ?? (process.env.NODE_ENV !== 'production' && process.env.HEIMDALL_ENABLE_SIMULATION !== 'false'),
@@ -99,6 +101,10 @@ export default defineNuxtConfig({
     }
   },
   nitro: {
+    // WebSocket routes (crossws): the remote-desktop gateway (server/api/remote-desktop/[controllerId].ts).
+    experimental: {
+      websocket: true
+    },
     // Ensure the pg module is externalized correctly for the server to avoid driver issues
     externals: {
       external: ['pg'],

@@ -248,7 +248,7 @@ function formatMinutes(mins: number): string {
           <div>
             <span class="text-xs font-medium text-indigo-700 dark:text-indigo-400">SLA Health</span>
             <div class="text-xl font-bold text-indigo-700 dark:text-indigo-400 mt-0.5">
-              {{ metrics?.slaCompliancePercent ?? 100 }}%
+              {{ metrics?.slaCompliancePercent != null ? `${metrics.slaCompliancePercent}%` : "—" }}
             </div>
           </div>
           <div class="p-2 rounded-lg bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 border border-indigo-500/20 group-hover:bg-indigo-500/20 transition-colors">

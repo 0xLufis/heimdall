@@ -462,15 +462,32 @@ describe('useHeimdallSearch execution', () => {
       expect(urls().at(-1)).toContain('/api/search?q=servo+15kw&')
     })
 
-    it('sends inventory filter tags to the inventory search under the backend key', async () => {
+    it('sends inventory filter tags the backend understands as filters= of the global search', async () => {
       const search = useHeimdallSearch({ instanceId: 'global' })
       search.addTag({ key: 'mfr', value: 'Siemens' })
+      search.addTag({ key: 'manufacturer', value: 'Festo' })
+      search.addTag({ key: 'condition', value: 'New' })
+      search.rawInput.value = 'cpu'
+      await search.executeSearch()
+      expect(decodeURIComponent(urls().at(-1)!)).toBe('/api/search?q=cpu&kinds=stations,controllers,tickets,users,inventory&limit=8&filters=manufacturer:Siemens|Festo,condition:New')
+      expect(urls().some(u => u.startsWith('/api/proxy/inventory/search'))).toBe(false)
+    })
+
+    it('answers filter tags without a term from the inventory kind alone', async () => {
+      const search = useHeimdallSearch({ instanceId: 'global' })
+      search.addTag({ key: 'status', value: 'InStorage' })
+      await search.executeSearch()
+      expect(decodeURIComponent(urls().at(-1)!)).toBe('/api/search?kinds=inventory&limit=8&filters=status:InStorage')
+    })
+
+    it('keeps the inventory search for filter keys the backend search cannot filter on', async () => {
+      const search = useHeimdallSearch({ instanceId: 'global' })
+      search.addTag({ key: 'location', value: 'Rack A' })
       search.rawInput.value = 'cpu'
       await search.executeSearch()
       const inventoryCalls = urls().filter(u => u.startsWith('/api/proxy/inventory/search'))
-      expect(decodeURIComponent(inventoryCalls.at(-1)!)).toBe('/api/proxy/inventory/search?query=manufacturer:"Siemens" cpu')
+      expect(decodeURIComponent(inventoryCalls.at(-1)!)).toBe('/api/proxy/inventory/search?query=location:"Rack A" cpu')
       expect(urls().some(u => u.startsWith('/api/search'))).toBe(false)
-      expect(search.primaryResults.value.map(r => r.id)).toEqual(['p-9'])
     })
 
     it('uses the station list for the machines instance and the controller list for the clients instance', async () => {

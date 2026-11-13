@@ -1,125 +1,166 @@
-import { defineEventHandler, readBody, getHeader, createError } from 'h3'
-import { requireTerminalAuth, assertTerminalStationAccess } from '../../utils/terminalAuth'
-import { addTicketToStore, UNASSIGNED_ORGANIZATION, type MaintenanceTicket } from '../../utils/ticketsStore'
-import { ticketScopeFor } from '../../utils/ticketAccess'
+import { defineEventHandler, readBody, createError } from 'h3'
+import { requireTerminalAuth, assertTerminalStationAccess, STATION_BOUND_METHODS } from '../../utils/terminalAuth'
+import {
+  addTicketToStore,
+  mapBackendTicketToStore,
+  toBackendTicketPayload,
+  upsertTicketInStore,
+  UNASSIGNED_ORGANIZATION,
+  type MaintenanceTicket
+} from '../../utils/ticketsStore'
+import { fallbackOrganizationOf, ticketCallerFor } from '../../utils/ticketAccess'
 import { machinesStore } from '../../utils/machinesStore'
-import { backendAuthHeaders, backendBaseUrl } from '../../utils/backendProxy'
+import { backendBaseUrl, bffServiceKeyHeaders } from '../../utils/backendProxy'
+import { workstationTicketRequest, type TerminalTicketFields } from '../../utils/terminalTickets'
 
+/** Backend refusal → same status (400/401/403/404/409); unreachable or 5xx → 502. Never a silent local ticket. */
+function backendCreateError(err: any): never {
+  const status = Number(err?.response?.status || err?.statusCode || err?.status) || 0
+  console.warn(`[terminal] backend ticket create failed: ${status || ''} ${err?.message || err}`)
+  if (status >= 400 && status < 500) {
+    throw createError({ statusCode: status, statusMessage: err?.data?.message || err?.data?.title || 'The backend rejected the terminal ticket.' })
+  }
+  throw createError({ statusCode: 502, statusMessage: 'The Heimdall backend is unavailable; the ticket was not created.' })
+}
+
+/**
+ * Kiosk 2-click issue report. The backend is the only store:
+ *  - workstation kiosks (certificate / bound token) → `POST /api/v1/terminal/tickets` with the BFF
+ *    service key; the backend checks the station is bound to that workstation;
+ *  - an operator session → `POST /api/v1/tickets` as the operator (backend tenant rules);
+ *  - dev token / dev bypass only → a BFF-local demo ticket (no workstation identity to send).
+ */
 export default defineEventHandler(async (event) => {
   const body = await readBody(event)
   if (!body) {
-    throw createError({
-      statusCode: 400,
-      statusMessage: 'Payload is required.'
-    })
+    throw createError({ statusCode: 400, statusMessage: 'Payload is required.' })
   }
 
-  // Workstation authentication (operator session, workstation certificate via the trusted proxy, or workstation token)
   const terminalAuth = await requireTerminalAuth(event, typeof body.token === 'string' ? body.token : undefined)
 
-  // Mandatory fields for 2-click issue reporting
-  const stationId = body.stationId || body.machineId
+  const stationId = String(body.stationId || body.machineId || '').trim()
   if (!stationId) {
-    throw createError({
-      statusCode: 400,
-      statusMessage: 'Station identifier is required.'
-    })
+    throw createError({ statusCode: 400, statusMessage: 'Station identifier is required.' })
   }
 
-  // Lookup machine name for clarity
   const machine = machinesStore.getMachineById(stationId)
   assertTerminalStationAccess(terminalAuth, stationId, machine?.id, machine?.customIdentifier)
   const stationName = machine?.displayName || machine?.name || stationId
 
-  const category = body.category || 'Mechanical'
-  const errorCode = body.errorCode || body.faultCode || 'ERR-GENERAL'
-  const priority = body.priority || (errorCode.includes('SAFETY') || body.isLineStop ? 'Critical' : 'High')
-  const title = body.title || `[${errorCode}] ${category} Issue reported from Terminal`
-  const description = body.description || body.operatorNote || `Station terminal 2-click issue submission for ${errorCode} at ${stationName}.`
-
-  const now = new Date()
-  const randomSuffix = Math.floor(1000 + Math.random() * 9000)
-  const dateStr = now.toISOString().slice(0, 10).replace(/-/g, '')
-  const ticketNumber = `TKT-${dateStr}-${randomSuffix}`
-
-  const isLineStop = Boolean(body.isLineStop ?? (priority === 'Critical'))
-
-  // An operator session files the ticket in its organisation; a workstation kiosk in the station's.
-  // Unknown stays unassigned (platform administrators and that station's kiosk only), never global.
-  const organizationId = terminalAuth.method === 'session'
-    ? (await ticketScopeFor(event)).organizationId ?? UNASSIGNED_ORGANIZATION
-    : machine?.organizationId ?? UNASSIGNED_ORGANIZATION
-
-  const newTicket: MaintenanceTicket & { organizationId: string } = {
-    id: `tkt-${Date.now()}-${randomSuffix}`,
-    organizationId,
-    ticketNumber,
-    stationId: machine?.id || stationId,
-    stationName,
-    machineType: machine?.machineType || 'Industrial Workstation',
-    groupId: machine?.groupId || 'Line 1',
-    controllerId: machine?.controllers?.[0]?.id,
+  const category = String(body.category || 'Mechanical')
+  const errorCode = String(body.errorCode || body.faultCode || 'ERR-GENERAL')
+  const isLineStop = body.isLineStop === true || body.priority === 'Critical'
+  const priority = String(body.priority || (errorCode.includes('SAFETY') || isLineStop ? 'Critical' : 'High'))
+  const title = String(body.title || `[${errorCode}] ${category} Issue reported from Terminal`)
+  const description = String(body.description || body.operatorNote || `Station terminal 2-click issue submission for ${errorCode} at ${stationName}.`)
+  const fields: TerminalTicketFields = {
+    stationId,
     title,
     description,
-    status: 'Open',
-    priority,
     category,
-    issueType: 'Maintenance',
-    // Raised by an operator at the kiosk; the `TerminalKiosk` tag keeps the channel visible.
-    originatorType: 'ManualUser',
-    isLineStop,
-    lineStopDurationMinutes: isLineStop ? 0 : undefined,
-    responsibleDepartment: machine?.responsibleTeams?.[0]?.name || 'Maintenance',
     errorCode,
-    errorGroup: category,
-    tags: ['TerminalKiosk', errorCode, category],
-    reportedByUserId: 'terminal-workstation-kiosk',
-    reportedByUserName: `Terminal @ ${stationName}`,
-    createdAt: now.toISOString(),
-    updatedAt: now.toISOString(),
-    slaDueAt: new Date(now.getTime() + (priority === 'Critical' ? 4 : 8) * 3600 * 1000).toISOString(),
-    comments: [],
-    attachments: [],
-    changeHistory: [],
-    telemetrySnapshot: {
-      timestamp: now.toISOString(),
-      source: `Terminal-${stationId}`,
-      metrics: {
-        faultCode: errorCode,
-        triggerMode: '2ClickTerminalSubmission',
-        station: stationName
-      }
-    }
+    priority,
+    isLineStop,
+    operatorName: typeof body.operatorName === 'string' ? body.operatorName : undefined
   }
 
-  // Enforce read-only / write-ticket security boundary: add strictly to ticket store
-  addTicketToStore(newTicket)
-
-  // Push to backend as the operator when the kiosk runs on a session. Workstation token /
-  // certificate kiosks have no backend credential yet, so their tickets stay BFF-local until the
-  // backend accepts workstation-authenticated ticket creation.
-  const backendHeaders = terminalAuth.method === 'session' ? await backendAuthHeaders(event) : {}
-  $fetch(`${backendBaseUrl()}/api/v1/tickets`, {
-    method: 'POST',
-    headers: backendHeaders,
-    body: {
-      ...newTicket,
-      machineId: newTicket.stationId,
-      clientPcId: newTicket.controllerId,
-      createdBy: newTicket.reportedByUserName
+  let ticket: MaintenanceTicket
+  if (STATION_BOUND_METHODS.has(terminalAuth.method)) {
+    let created: any
+    try {
+      created = await $fetch<any>(`${backendBaseUrl()}/api/v1/terminal/tickets`, {
+        method: 'POST',
+        headers: bffServiceKeyHeaders(),
+        body: workstationTicketRequest(terminalAuth, fields),
+        timeout: 10000
+      })
+    } catch (err) {
+      backendCreateError(err)
     }
-  }).catch(() => {})
+    if (!created?.id && !created?.Id) backendCreateError({ statusCode: 502 })
+    // Cached in the station's organisation so the kiosk's ticket list shows it at once.
+    const mapped = mapBackendTicketToStore(created)
+    ticket = upsertTicketInStore({ ...mapped, stationName, category, errorCode }, machine?.organizationId ?? UNASSIGNED_ORGANIZATION)
+  } else if (terminalAuth.method === 'session') {
+    const caller = await ticketCallerFor(event)
+    const requested: Partial<MaintenanceTicket> = {
+      stationId: machine?.id || stationId,
+      stationName,
+      controllerId: machine?.controllers?.[0]?.id,
+      title,
+      description,
+      status: 'Open',
+      priority: priority as MaintenanceTicket['priority'],
+      category,
+      issueType: 'Maintenance',
+      // Raised by the signed-in operator; the `TerminalKiosk` tag keeps the channel visible.
+      originatorType: 'ManualUser',
+      isLineStop,
+      errorCode,
+      alarmCode: errorCode,
+      errorGroup: category,
+      tags: ['TerminalKiosk', errorCode, category],
+      externalOperatorName: fields.operatorName
+    }
+    let created: any
+    try {
+      created = await $fetch<any>(`${backendBaseUrl()}/api/v1/tickets`, {
+        method: 'POST',
+        headers: caller.headers,
+        body: toBackendTicketPayload(requested),
+        timeout: 10000
+      })
+    } catch (err) {
+      backendCreateError(err)
+    }
+    if (!created?.id && !created?.Id) backendCreateError({ statusCode: 502 })
+    ticket = upsertTicketInStore({ ...mapBackendTicketToStore(created), stationName, category, errorCode }, fallbackOrganizationOf(caller))
+  } else {
+    // Dev token / dev bypass (never in production): a BFF-local demo ticket.
+    const now = new Date()
+    const suffix = Math.floor(1000 + Math.random() * 9000)
+    ticket = addTicketToStore({
+      id: `tkt-${now.getTime()}-${suffix}`,
+      organizationId: machine?.organizationId ?? UNASSIGNED_ORGANIZATION,
+      ticketNumber: `TKT-${now.toISOString().slice(0, 10).replace(/-/g, '')}-${suffix}`,
+      stationId: machine?.id || stationId,
+      stationName,
+      machineType: machine?.machineType || 'Industrial Workstation',
+      groupId: machine?.groupId || 'Line 1',
+      controllerId: machine?.controllers?.[0]?.id,
+      title,
+      description,
+      status: 'Open',
+      priority,
+      category,
+      issueType: 'Maintenance',
+      originatorType: 'ManualUser',
+      isLineStop,
+      lineStopDurationMinutes: isLineStop ? 0 : undefined,
+      responsibleDepartment: machine?.responsibleTeams?.[0]?.name || 'Maintenance',
+      errorCode,
+      errorGroup: category,
+      tags: ['TerminalKiosk', errorCode, category],
+      reportedByUserId: 'terminal-workstation-kiosk',
+      reportedByUserName: `Terminal @ ${stationName}`,
+      createdAt: now.toISOString(),
+      updatedAt: now.toISOString(),
+      comments: [],
+      attachments: [],
+      changeHistory: []
+    } as unknown as MaintenanceTicket & { organizationId: string })
+  }
 
   return {
     success: true,
-    ticketId: newTicket.id,
-    ticketNumber: newTicket.ticketNumber,
+    ticketId: ticket.id,
+    ticketNumber: ticket.ticketNumber,
     stationName,
     errorCode,
     category,
-    priority,
-    title,
-    dispatchedAt: now.toISOString(),
-    message: `Maintenance ticket ${ticketNumber} successfully dispatched to floor technicians.`
+    priority: ticket.priority || priority,
+    title: ticket.title || title,
+    dispatchedAt: ticket.createdAt || new Date().toISOString(),
+    message: `Maintenance ticket ${ticket.ticketNumber} successfully dispatched to floor technicians.`
   }
 })

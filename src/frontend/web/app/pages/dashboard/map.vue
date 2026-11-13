@@ -4,6 +4,8 @@ import { AVAILABLE_FLOOR_PLANS, DEFAULT_FLOOR_PLAN, resolveFloorPlan, type Floor
 import { useRouter, useRoute } from 'vue-router'
 import InteractiveMapCanvas from '~/components/map/InteractiveMapCanvas.vue'
 import MapPinningDialog from '~/components/dashboard/MapPinningDialog.vue'
+import TelemetryBubblePresetPicker from '~/components/map/TelemetryBubblePresetPicker.vue'
+import { BUILT_IN_BUBBLE_PRESETS, type BubbleFields } from '~/utils/telemetryBubblePresets'
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { MonitorIcon, MapPinIcon, Cpu, Layers, ChevronDown, Map as MapIcon } from 'lucide-vue-next'
@@ -34,11 +36,13 @@ const { stationKpis, stationKpiList, stationKpisError, fetchStationKpis, getStat
 // Overlay Controls
 const showTelemetryOverlays = ref(true)
 const overlayFilterMode = ref<'all' | 'alerts_only' | 'hover_only'>('alerts_only')
-const showOeeBadge = ref(true)
-const showYieldBadge = ref(true)
-const showPartsHourBadge = ref(true)
-const showSlaBadge = ref(true)
-const showOscillationBadge = ref(true)
+// Which readings the bubbles show: a built-in or the user's own saved preset (TelemetryBubblePresetPicker).
+const bubbleFields = ref<BubbleFields>({ ...BUILT_IN_BUBBLE_PRESETS[0]!.fields })
+const showOeeBadge = computed(() => bubbleFields.value.oee)
+const showYieldBadge = computed(() => bubbleFields.value.yield)
+const showPartsHourBadge = computed(() => bubbleFields.value.partsHour)
+const showSlaBadge = computed(() => bubbleFields.value.sla)
+const showOscillationBadge = computed(() => bubbleFields.value.oscillation)
 const expandedHandles = ref<string[]>([])
 
 const handleCreateTicket = (handle: string) => {
@@ -476,7 +480,7 @@ onMounted(() => {
 
               <button
                 type="button"
-                @click="showOscillationBadge = !showOscillationBadge"
+                @click="bubbleFields = { ...bubbleFields, oscillation: !bubbleFields.oscillation }"
                 class="px-2 py-1 rounded-lg text-[11px] font-medium transition-colors flex items-center gap-1"
                 :class="showOscillationBadge ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 font-semibold' : 'text-slate-400 hover:text-slate-200'"
                 title="Toggle sub-second machine oscillation & vibration readings"
@@ -484,6 +488,8 @@ onMounted(() => {
                 <Radio class="size-3" :class="showOscillationBadge ? 'animate-pulse text-cyan-400' : ''" />
                 <span>Dynamics</span>
               </button>
+
+              <TelemetryBubblePresetPicker v-model:fields="bubbleFields" />
             </template>
           </div>
 

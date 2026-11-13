@@ -17,17 +17,6 @@ export default defineEventHandler(async (event) => {
   const now = new Date()
   const priority = body.priority || 'Medium'
 
-  // Calculate SLA due timestamp based on user override or priority matrix
-  let slaHours = body.slaHours ?? 24
-  if (!body.slaHours) {
-    if (priority === 'Critical') slaHours = 4
-    else if (priority === 'High') slaHours = 8
-    else if (priority === 'Medium') slaHours = 24
-    else if (priority === 'Low') slaHours = 48
-  }
-
-  const slaDueAt = new Date(now.getTime() + slaHours * 3600 * 1000).toISOString()
-
   const sessionUser = (event.context as any)?.auth?.user
   const reportedByUserId = body.reportedByUserId || sessionUser?.id || 'usr-admin-primary'
   const reportedByUserName = body.reportedByUserName || sessionUser?.name || 'System Administrator'
@@ -92,7 +81,6 @@ export default defineEventHandler(async (event) => {
     reportedByUserName,
     assignedTechnicianId: body.assignedTechnicianId,
     assignedTechnicianName: body.assignedTechnicianName,
-    slaDueAt,
     attachments: body.attachments || []
   } as Partial<MaintenanceTicket>
 
@@ -120,7 +108,8 @@ export default defineEventHandler(async (event) => {
 
   const fromBackend = mapBackendTicketToStore(created)
   // Backend fields win; the BFF keeps what the backend entity has no column for (station names and
-  // custom identifiers, category, error code, SFC, SLA, attachments, the reporter's user id).
+  // custom identifiers, category, error code, SFC, attachments, the reporter's user id). The SLA due
+  // date is the backend's (TicketSlaPolicy by priority), never computed here.
   const newTicket = {
     ...fromBackend,
     ticketNumber: body.ticketNumber || fromBackend.ticketNumber,
@@ -138,7 +127,6 @@ export default defineEventHandler(async (event) => {
     reportedByUserName,
     assignedTechnicianId: requested.assignedTechnicianId || fromBackend.assignedTechnicianId,
     assignedTechnicianName: requested.assignedTechnicianName || fromBackend.assignedTechnicianName,
-    slaDueAt,
     attachments: requested.attachments || [],
     comments: [],
     changeHistory: []

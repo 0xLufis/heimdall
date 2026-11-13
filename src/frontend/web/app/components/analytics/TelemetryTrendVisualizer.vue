@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted } from 'vue'
+import { rangeForSource, trendCoverageText, trendRanges, trendSourceDescription, trendUnitNoun, type TrendRange } from '~/utils/trendSeries'
 import { Badge } from '~/components/ui/badge'
 import { Card } from '~/components/ui/card'
 import {
@@ -72,6 +73,10 @@ export interface TrendSeriesData {
   bufferedTo?: string | null
   /** Station metrics that currently have buffered samples. */
   availableMetrics?: TrendMetricOption[]
+  /** `history`: per-minute aggregates (counts are minutes); `buffer`: in-memory samples. */
+  source?: 'history' | 'buffer'
+  /** Spacing of the points in seconds (60 for history); null for raw samples. */
+  resolutionSeconds?: number | null
 }
 
 const props = defineProps<{
@@ -80,14 +85,8 @@ const props = defineProps<{
 
 const activeMachineId = ref<string>(props.initialMachineId || '')
 const activeMetric = ref<string>('cycle_time_ms')
-// The history is an in-memory buffer of the last samples per metric, so only short windows exist.
-const RANGES = [
-  { key: '5m', label: '5 min' },
-  { key: '15m', label: '15 min' },
-  { key: 'all', label: 'All buffered' }
-] as const
-type TrendRange = typeof RANGES[number]['key']
-const activeRange = ref<TrendRange>('all')
+// The windows depend on the source: stored minute history (hours / days) or the in-memory buffer.
+const activeRange = ref<TrendRange>('8h')
 const showLinearTrend = ref(true)
 const showCorridor = ref(true)
 const showMovingAverage = ref(true)
@@ -106,6 +105,7 @@ const emptySeries = (): TrendSeriesData => ({
   availableMetrics: []
 })
 const trendData = ref<TrendSeriesData>(emptySeries())
+const RANGES = computed(() => trendRanges(trendData.value))
 const hasLoaded = ref(false)
 const loadError = ref<string | null>(null)
 
@@ -140,6 +140,9 @@ const fetchTrends = async () => {
     if (!data || !Array.isArray(data.points)) throw new Error('Unexpected trend response')
     trendData.value = { ...emptySeries(), ...data }
     loadError.value = null
+    // A range the source does not offer (e.g. 8h on the buffer) moves to that source's default.
+    const fitted = rangeForSource(activeRange.value, data)
+    if (fitted !== activeRange.value) activeRange.value = fitted
     // The station may not report the selected metric: move to one it does report.
     const available = data.availableMetrics ?? []
     if (available.length > 0 && !available.some(m => m.key === activeMetric.value)) {
@@ -169,17 +172,9 @@ const limits = computed(() =>
   [trendData.value.nominalValue, trendData.value.upperTolerance, trendData.value.lowerTolerance]
     .filter((v): v is number => typeof v === 'number' && Number.isFinite(v))
 )
-const timeText = (iso?: string | null) => {
-  const at = iso ? new Date(iso) : null
-  return at && !Number.isNaN(at.getTime()) ? at.toLocaleTimeString() : null
-}
-const coverageText = computed(() => {
-  const d = trendData.value
-  if (!d.bufferedSampleCount) return null
-  const from = timeText(d.bufferedFrom)
-  const to = timeText(d.bufferedTo)
-  return `${d.points.length} of ${d.bufferedSampleCount} buffered samples shown${from && to ? ` · buffer covers ${from} – ${to}` : ''}`
-})
+const coverageText = computed(() => trendCoverageText(trendData.value))
+const sourceDescription = computed(() => trendSourceDescription(trendData.value))
+const unitNoun = computed(() => trendUnitNoun(trendData.value))
 
 // SVG Coordinates calculation
 const svgWidth = 800
@@ -305,7 +300,7 @@ const meanVal = computed<number | null>(() => {
         </div>
         <p class="text-xs text-muted-foreground">
           Recent samples of one station metric with linear regression, moving average and a ±1.5σ corridor.
-          The backend keeps the last {{ trendData.bufferCapacity || 200 }} samples per metric in memory, so only a short, recent window exists.
+          {{ sourceDescription }}
         </p>
       </div>
 
@@ -355,7 +350,7 @@ const meanVal = computed<number | null>(() => {
         <span>{{ m.name }}<template v-if="m.unit"> ({{ m.unit }})</template></span>
       </button>
       <span v-if="hasLoaded && metricTabs.length === 0" class="text-muted-foreground font-normal" data-testid="trend-no-metrics">
-        {{ loadError ? `Trend data could not be loaded: ${loadError}.` : 'This station has no buffered telemetry samples.' }}
+        {{ loadError ? `Trend data could not be loaded: ${loadError}.` : 'This station has no telemetry for any metric yet.' }}
       </span>
     </div>
 
@@ -510,8 +505,8 @@ const meanVal = computed<number | null>(() => {
         data-testid="trend-no-data"
       >
         {{ trendData.bufferedSampleCount
-          ? 'No sample of this metric falls inside the selected window.'
-          : 'No samples are buffered for this station and metric.' }}
+          ? `No ${trendUnitNoun(trendData, false)} of this metric falls inside the selected window.`
+          : `No ${unitNoun} exist for this station and metric.` }}
       </div>
 
       <!-- Hover Tooltip -->
@@ -543,7 +538,7 @@ const meanVal = computed<number | null>(() => {
         <span v-else class="text-muted-foreground text-sm">No data</span>
       </div>
       <div class="p-3 rounded-lg bg-muted/30 border border-border space-y-0.5">
-        <span class="text-muted-foreground block text-[11px]">Mean of shown samples (μ)</span>
+        <span class="text-muted-foreground block text-[11px]">Mean of shown {{ unitNoun }} (μ)</span>
         <span v-if="meanVal !== null" class="text-foreground font-bold text-sm">{{ meanVal }} {{ trendData.unit }}</span>
         <span v-else class="text-muted-foreground text-sm">No data</span>
       </div>
@@ -554,7 +549,7 @@ const meanVal = computed<number | null>(() => {
       </div>
       <div class="p-3 rounded-lg bg-muted/30 border border-border space-y-0.5">
         <span class="text-muted-foreground block text-[11px]">Outliers (|z| &gt; 2.5)</span>
-        <span v-if="hasPoints" class="text-foreground font-bold text-sm">{{ trendData.detectedAnomalies.length }} in {{ trendData.points.length }} samples</span>
+        <span v-if="hasPoints" class="text-foreground font-bold text-sm">{{ trendData.detectedAnomalies.length }} in {{ trendData.points.length }} {{ unitNoun }}</span>
         <span v-else class="text-muted-foreground text-sm">No data</span>
       </div>
     </div>

@@ -12,7 +12,7 @@ export const PUBLIC_API_ROUTES: ReadonlyArray<{ prefix: string; exact?: boolean;
   { prefix: '/api/health', exact: true, reason: 'Liveness probe for the container orchestrator.' },
   { prefix: '/api/ready', exact: true, reason: 'Readiness probe for the container orchestrator.' },
   { prefix: '/api/terminal', reason: 'Station kiosk: authenticates the workstation itself (session, certificate or token; server/utils/terminalAuth.ts).' },
-  { prefix: '/api/v1/automation', reason: 'Outside-IT automation: authenticated with automation API keys (server/utils/verifyApiKey.ts).' },
+  { prefix: '/api/v1/automation', reason: 'Outside-IT automation: the BFF forwards the presented automation API key to the backend, which authenticates it (server/utils/securityGroupBackend.ts).' },
   { prefix: '/api/dev', reason: 'Development bootstrap (seed admin) before any account exists; 404 unless dev features are on.' },
   { prefix: '/api/ad-mock', reason: 'Development Active Directory mock; 404 unless dev features are on.' }
 ]

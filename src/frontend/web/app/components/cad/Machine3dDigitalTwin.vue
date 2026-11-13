@@ -498,8 +498,8 @@ const handleMouseLeave = () => {
       <Box class="w-8 h-8 text-muted-foreground mb-2" />
       <span class="text-sm font-semibold text-foreground mb-1">No 3D model linked to this station</span>
       <span class="text-xs text-muted-foreground max-w-md">
-        Link a model by setting <code class="font-mono text-foreground">model3dUrl</code> in the station's metadata
-        (or on one of its component CAD references).
+        Link a glTF model with "3D model link" below the viewer (endpoint managers; stored as the station's
+        <code class="font-mono text-foreground">model3dUrl</code>) or on one of its component CAD references.
       </span>
     </div>
 

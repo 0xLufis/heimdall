@@ -113,7 +113,7 @@ export class ExternalEnterpriseMaintenanceAdapter implements IMaintenanceService
       escalatedCount: 0,
       criticalCount: 0,
       overdueCount: 0,
-      slaCompliancePercent: 100
+      slaCompliancePercent: null // backend figure, applied by useMaintenance (utils/ticketSla.ts)
     }
   }
 

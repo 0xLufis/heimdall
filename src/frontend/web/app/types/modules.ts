@@ -68,8 +68,7 @@ export const PLATFORM_MODULE_MANIFESTS: Record<PlatformModuleId, PlatformModuleM
       '/dashboard/delegations'
     ],
     apiPrefixes: [
-      '/api/tickets',
-      '/api/delegations'
+      '/api/tickets'
     ],
     icon: 'i-lucide-wrench'
   },

@@ -16,12 +16,15 @@ import {
 } from '~/utils/errorTemplateEngine'
 import type { ErrorTemplate } from '~/types/maintenance'
 import { listItemContext } from '~/utils/contextMenuActions'
+import RbacButton from '~/components/common/RbacButton.vue'
+import { useRbacPermission } from '~/composables/useRbacPermission'
 
 definePageMeta({
   layout: 'shadcn-dashboard'
 })
 
 const router = useRouter()
+const { canManageFunctionalSettings } = useRbacPermission()
 
 const activeCategory = ref<string>('All')
 const selectedMachineType = ref<string>('All')
@@ -194,7 +197,9 @@ async function handleSubmitForm() {
       showForm.value = false
     }, 600)
   } catch (err: any) {
-    formError.value = err?.message || 'Failed to save template.'
+    formError.value = err?.statusCode === 403
+      ? 'Saving error templates needs the functional settings permission.'
+      : err?.data?.message || err?.message || 'Failed to save template.'
   } finally {
     isSubmitting.value = false
   }
@@ -231,7 +236,7 @@ function instantiateTicket(tmpl: ErrorTemplate) {
 function templateContext(tmpl: ErrorTemplate) {
   return listItemContext('Ticket template', { id: tmpl.id, name: tmpl.shortDescription || tmpl.errorCode, code: tmpl.errorCode }, [
     { id: 'create-ticket', label: 'Create Ticket From Template', icon: 'add', run: () => instantiateTicket(tmpl) },
-    { id: 'edit', label: 'Edit Template', icon: 'edit', run: () => openEditForm(tmpl) }
+    ...(canManageFunctionalSettings.value ? [{ id: 'edit', label: 'Edit Template', icon: 'edit' as const, run: () => openEditForm(tmpl) }] : [])
   ])
 }
 
@@ -298,14 +303,15 @@ onMounted(() => {
           <span>Export TwinCAT .TcDUT</span>
         </Button>
 
-        <Button
+        <RbacButton
           size="sm"
+          capability="canManageFunctionalSettings"
           @click="openCreateForm"
           class="bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg px-3.5 h-8 text-xs font-medium flex items-center gap-1.5 shadow-sm transition-colors"
         >
           <Plus class="size-3.5" />
           <span>New Template</span>
-        </Button>
+        </RbacButton>
       </div>
     </div>
 
@@ -386,6 +392,7 @@ onMounted(() => {
             </div>
             <div class="flex items-center gap-1 opacity-80 group-hover:opacity-100 transition-opacity">
               <Button
+                v-if="canManageFunctionalSettings"
                 variant="ghost"
                 size="icon"
                 @click="openEditForm(tmpl)"

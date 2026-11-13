@@ -254,7 +254,7 @@ describe('Telemetry Metrics Registry & Cached Telemetry Store', () => {
       expect(wrapper.text()).toContain('Metric Trends')
       // Metric tabs now come from the station's own buffered history (`availableMetrics` of the
       // trend response), not from the metric catalog; this response lists none.
-      expect(wrapper.text()).toContain('This station has no buffered telemetry samples.')
+      expect(wrapper.text()).toContain('This station has no telemetry for any metric yet.')
       expect(wrapper.text()).toContain('Station target')
       expect(wrapper.text()).toContain('Mean of shown samples (μ)')
       expect(wrapper.text()).not.toContain('Nominal Target')

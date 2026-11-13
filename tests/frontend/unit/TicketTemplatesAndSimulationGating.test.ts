@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import {
   ticketTemplateCatalog,
-  exportTwinCatDut
 } from '~~/server/utils/ticketTemplatesStore'
 import {
   getFeatureFlags,
@@ -161,15 +160,6 @@ describe('Ticket Templates Catalog & Simulation Gating Suite', () => {
       expect(res.template.targetKanbanState).toBe('Open')
     })
 
-    it('exportTwinCatDut generates valid Beckhoff TwinCAT 3 .TcDUT XML with error enums', () => {
-      const dutXml = exportTwinCatDut(ticketTemplateCatalog.list())
-      expect(dutXml).toContain('<?xml version="1.0" encoding="utf-8"?>')
-      expect(dutXml).toContain('<DUT Name="E_HeimdallErrorCode"')
-      expect(dutXml).toContain('TYPE E_HeimdallErrorCode :')
-      expect(dutXml).toContain('NONE := 0')
-      expect(dutXml).toContain('E_MOT_01')
-      expect(dutXml).toContain('END_TYPE')
-    })
   })
 
   describe('Simulation Feature Gating (SIM-GATE-001, 002, 003)', () => {

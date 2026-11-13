@@ -397,7 +397,7 @@ export class OfflineQueueMaintenanceProvider implements IMaintenanceService {
       escalatedCount: tickets.filter(t => t.isEscalated && t.status !== 'Resolved' && t.status !== 'Closed').length,
       criticalCount: tickets.filter(t => t.priority === 'Critical').length,
       overdueCount: 0,
-      slaCompliancePercent: 100
+      slaCompliancePercent: null // backend figure, applied by useMaintenance (utils/ticketSla.ts)
     }
   }
 
@@ -406,5 +406,14 @@ export class OfflineQueueMaintenanceProvider implements IMaintenanceService {
     return () => {
       this.eventListeners.delete(listener)
     }
+  }
+
+  /** Station subscriptions belong to the live connection of the inner provider. */
+  public subscribeStations(stationIds: Iterable<string | null | undefined>): () => void {
+    return this.innerProvider.subscribeStations?.(stationIds) ?? (() => {})
+  }
+
+  public holdFleetTelemetry(): () => void {
+    return this.innerProvider.holdFleetTelemetry?.() ?? (() => {})
   }
 }

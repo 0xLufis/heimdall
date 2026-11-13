@@ -84,3 +84,30 @@ export function terminalTicketsForStation(
     .slice(0, TERMINAL_TICKET_LIMIT)
     .map(toTerminalTicketView)
 }
+
+/** What the kiosk reports; the backend clips the texts and picks defaults. */
+export interface TerminalTicketFields {
+  stationId: string
+  title?: string
+  description?: string
+  category?: string
+  errorCode?: string
+  priority?: string
+  isLineStop: boolean
+  operatorName?: string
+}
+
+/**
+ * `POST /api/v1/terminal/tickets` body for a workstation kiosk: the verified certificate (the
+ * backend re-validates it against the trust store) or, for a token kiosk, the ClientPc its token is
+ * bound to. The backend creates the ticket only for a station bound to that workstation.
+ */
+export function workstationTicketRequest(
+  workstation: { certificatePem?: string; clientPcId?: string },
+  fields: TerminalTicketFields
+): Record<string, unknown> {
+  const identity = workstation.certificatePem
+    ? { certificatePem: workstation.certificatePem }
+    : { clientPcId: workstation.clientPcId }
+  return { ...identity, ...fields }
+}

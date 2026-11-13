@@ -1,10 +1,10 @@
 import { defineEventHandler } from 'h3'
-import { getAllSecurityGroupMappings } from '../../../utils/securityGroupMappingsStore'
 import { requirePolicy } from '../../../utils/authz'
+import { backendFetch } from '../../../utils/backendFetch'
 
-// Directory-group -> role mappings are IT administration data (same policy as the backend's
-// SecurityGroupMappingController). This route used to be anonymous.
+// Directory-group -> role mappings are IT administration data, stored in the backend
+// (SecurityGroupMappingController, same policy). Read as the caller.
 export default defineEventHandler(async (event) => {
   await requirePolicy(event, 'ItAdministration')
-  return getAllSecurityGroupMappings()
+  return backendFetch<unknown[]>(event, 'SecurityGroupMapping')
 })

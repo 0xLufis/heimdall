@@ -22,7 +22,7 @@ export default defineEventHandler(() => {
         path: '/api/v1/automation/security-groups/mappings',
         method: 'POST',
         requiredScope: 'security_groups:write',
-        description: 'Register or update a security group mapping from a ticketing workflow, auto-creating a governance audit trail ticket.',
+        description: 'Register or update a security group mapping from a ticketing workflow (the key\'s organization; audited with the ticket reference).',
         samplePayload: {
           identityProvider: 'EntraID',
           groupIdentifier: '9a2f1c8e-3d4b-4f5a-8b1c-7e6d5a4f3b2c',
@@ -33,8 +33,7 @@ export default defineEventHandler(() => {
           ticketUrl: 'https://jira.corp.local/browse/JIRA-4819',
           requestedBy: 'sally.vance@plant.corp',
           approvedBy: 'lead.it.admin@plant.corp',
-          reason: 'Emergency temporary delegation for line commissioning',
-          autoCreateAuditTicket: true
+          reason: 'Emergency temporary delegation for line commissioning'
         }
       },
       {
@@ -62,12 +61,6 @@ export default defineEventHandler(() => {
           ticketId: 'INC-10928',
           userId: 'usr_49182'
         }
-      },
-      {
-        path: '/api/v1/automation/security-groups/sync',
-        method: 'POST',
-        requiredScope: 'security_groups:write',
-        description: 'Trigger organization enrollment and role sync for a user in Heimdall.'
       }
     ],
     examples: {

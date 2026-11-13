@@ -1,7 +1,8 @@
 import { normalizeAgentLifecycleEvent } from '~/utils/agentLifecycle'
 import { backendTicketNumber, escalationHandoverStateName, machineAlarmFields, parseJsonColumn, pendingReasonName } from '~/utils/backendTicketFields'
 import { ticketApiPath } from '~/utils/ticketApiPaths'
-import { HubConnection, HubConnectionBuilder, LogLevel, HttpTransportType } from '@microsoft/signalr'
+import { HubConnection, HubConnectionBuilder, HubConnectionState, LogLevel, HttpTransportType } from '@microsoft/signalr'
+import { StationSubscriptionRegistry, subscriptionCalls } from '~/utils/stationSubscriptions'
 import type {
   IMaintenanceService,
   MaintenanceTicket,
@@ -33,6 +34,10 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
   private eventListeners: Set<(event: MaintenanceEvent) => void> = new Set()
   private isConnecting = false
   private hubUrl: string
+  /** Station subscriptions wanted by mounted consumers, and what the live connection has applied. */
+  private stationRegistry = new StationSubscriptionRegistry()
+  private appliedStations = new Set<string>()
+  private subscriptionSync: Promise<void> = Promise.resolve()
 
   constructor(hubUrl?: string) {
     this.hubUrl = hubUrl || resolveHubUrl()
@@ -54,6 +59,11 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
         .withAutomaticReconnect([0, 2000, 5000, 10000, 30000])
         .configureLogging(LogLevel.Warning)
         .build()
+
+      // A reconnect is a new server connection: it is back in the organisation-wide station group,
+      // so the station subscriptions are applied again from scratch.
+      this.hubConnection.onreconnected(() => this.handleReconnected())
+      this.hubConnection.onclose(() => this.appliedStations.clear())
 
       this.hubConnection.on('TicketCreated', (ticket: any) => {
         const normalized = this.normalizeTicket(ticket)
@@ -169,6 +179,17 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
         })
       })
 
+      // A backend alert rule fired (AlertRaisedBroadcastDto); useAlertRules prepends it.
+      this.hubConnection.on('AlertRaised', (alert: Record<string, unknown>) => {
+        this.notifyListeners({
+          type: 'AlertRaised',
+          alert,
+          stationName: typeof alert?.stationId === 'string' ? alert.stationId : undefined,
+          message: typeof alert?.message === 'string' ? alert.message : undefined,
+          timestamp: new Date().toISOString()
+        })
+      })
+
       // The backend still broadcasts the raw per-block `PlcMemoryReceived` event, but the UI consumes
       // the station-level events derived from the same block (StationTelemetryReceived /
       // StationOscillationReceived). Without a registered handler SignalR logs a warning for every
@@ -176,11 +197,57 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
       this.hubConnection.on('PlcMemoryReceived', () => {})
 
       await this.hubConnection.start()
+      this.syncStationSubscriptions()
     } catch (err) {
       console.warn('SignalR Hub connection failed, fallback mode active:', err)
     } finally {
       this.isConnecting = false
     }
+  }
+
+  /**
+   * Narrows this connection's station telemetry to `stationIds` while the returned release function
+   * has not been called (see utils/stationSubscriptions.ts: any fleet-wide holder keeps it wide).
+   */
+  subscribeStations(stationIds: Iterable<string | null | undefined>): () => void {
+    const token = this.stationRegistry.acquire(stationIds)
+    this.syncStationSubscriptions()
+    return () => { this.stationRegistry.release(token); this.syncStationSubscriptions() }
+  }
+
+  /** Keeps the organisation-wide station telemetry for a consumer that shows the whole fleet. */
+  holdFleetTelemetry(): () => void {
+    const token = this.stationRegistry.acquireFleet()
+    this.syncStationSubscriptions()
+    return () => { this.stationRegistry.release(token); this.syncStationSubscriptions() }
+  }
+
+  /** The server forgot this connection's station groups: apply the plan from scratch. */
+  private handleReconnected() {
+    this.appliedStations.clear()
+    this.syncStationSubscriptions()
+  }
+
+  /** Applies the registry's plan to the connected hub; calls are serialized. */
+  private syncStationSubscriptions() {
+    this.subscriptionSync = this.subscriptionSync.then(async () => {
+      const connection = this.hubConnection
+      if (!connection || connection.state !== HubConnectionState.Connected) return
+      for (const call of subscriptionCalls(this.appliedStations, this.stationRegistry.plan())) {
+        try {
+          if (call.method === 'SubscribeStations') {
+            const now = await connection.invoke<string[]>('SubscribeStations', call.ids)
+            for (const id of now ?? call.ids ?? []) this.appliedStations.add(String(id).toLowerCase())
+          } else {
+            await connection.invoke('Unsubscribe', call.ids)
+            if (call.ids === null) this.appliedStations.clear()
+            else call.ids.forEach(id => this.appliedStations.delete(id))
+          }
+        } catch (err) {
+          console.warn(`[SignalR] ${call.method} failed:`, err)
+        }
+      }
+    })
   }
 
   private notifyListeners(event: MaintenanceEvent) {
@@ -545,8 +612,6 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
     const now = Date.now()
     const overdue = tickets.filter(t => t.slaDueAt && new Date(t.slaDueAt).getTime() < now && t.status !== 'Resolved' && t.status !== 'Closed').length
 
-    const slaCompliance = tickets.length > 0 ? Math.round(((tickets.length - overdue) / tickets.length) * 100) : 100
-
     return {
       totalTickets: tickets.length,
       openCount: open,
@@ -557,7 +622,8 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
       escalatedCount: tickets.filter(t => t.isEscalated && t.status !== 'Resolved' && t.status !== 'Closed').length,
       criticalCount: critical,
       overdueCount: overdue,
-      slaCompliancePercent: slaCompliance
+      // The backend's figure (fleet summary), applied by useMaintenance (utils/ticketSla.ts).
+      slaCompliancePercent: null
     }
   }
 

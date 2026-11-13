@@ -70,6 +70,9 @@ export interface SafeAutomationApiKey {
   keyPrefix: string
   scopes: string[]
   systemType: 'Jira' | 'ServiceNow' | 'Ansible' | 'PowerAutomate' | 'Custom'
+  /** Organisation the key acts for; null for a platform key over every organisation. */
+  organizationId?: string | null
+  revokedAt?: string | null
   createdBy: string
   createdAt: string
   expiresAt: string | null
@@ -266,52 +269,11 @@ async function fetchMappings() {
   loading.value = true
   error.value = ''
   try {
+    // Stored in the backend (SecurityGroupMappingController); no local or invented fallback.
     const res = await $fetch<SecurityGroupMapping[]>('/api/security-groups/mappings')
     mappings.value = res || []
   } catch (err: any) {
-    try {
-      const fallback = await $fetch<SecurityGroupMapping[]>('/api/proxy/v1/securitygroupmapping')
-      mappings.value = fallback || []
-    } catch {
-      // If backend is unavailable during SSR/test, use default seeds
-      if (mappings.value.length === 0) {
-        mappings.value = [
-          {
-            id: '1',
-            identityProvider: 'EntraID',
-            groupIdentifier: '9a2f1c8e-3d4b-4f5a-8b1c-7e6d5a4f3b2c',
-            displayName: 'OT Plant Administrators',
-            mappedRole: 'admin',
-            organizationId: 'Factory Operations',
-            isEnabled: true,
-            createdAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString()
-          },
-          {
-            id: '2',
-            identityProvider: 'ActiveDirectory',
-            groupIdentifier: 'CN=OT-Controls-Engineers,OU=Groups,DC=factory,DC=corp',
-            displayName: 'On-Prem Controls Engineers',
-            mappedRole: 'engineer',
-            organizationId: 'Line 06 – Battery Module Line',
-            isEnabled: true,
-            createdAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString()
-          },
-          {
-            id: '3',
-            identityProvider: 'ActiveDirectory',
-            groupIdentifier: 'CN=OT-Maintenance-Technicians,OU=Groups,DC=factory,DC=corp',
-            displayName: 'Plant Maintenance Technicians',
-            mappedRole: 'technician',
-            organizationId: null,
-            isEnabled: true,
-            createdAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString()
-          }
-        ]
-      }
-    }
+    error.value = err?.data?.message || err?.statusMessage || 'Security group mappings could not be loaded from the backend.'
   } finally {
     loading.value = false
   }
@@ -470,7 +432,13 @@ function copyToClipboard(text: string) {
 async function executeAutomationTest() {
   isCallingAutomation.value = true
   automationOutput.value = null
-  const authKey = generatedRawKey.value || 'hmd_auto_servicenow_demo_9a8b7c6d5e4f3a2b1c'
+  // Only a key generated in this session: the raw secret is never stored or listed again.
+  const authKey = generatedRawKey.value
+  if (!authKey) {
+    automationOutput.value = { status: 401, statusText: 'No key', data: 'Generate an API key first; its secret is shown only once.' }
+    isCallingAutomation.value = false
+    return
+  }
 
   try {
     if (testAction.value === 'create_mapping') {
@@ -487,16 +455,15 @@ async function executeAutomationTest() {
           organizationId: testOrg.value || null,
           ticketId: testTicketId.value,
           requestedBy: testRequester.value,
-          reason: testReason.value,
-          autoCreateAuditTicket: true
+          reason: testReason.value
         }
       })
       automationOutput.value = {
-        status: 201,
-        statusText: 'Created',
+        status: res?.created ? 201 : 200,
+        statusText: res?.created ? 'Created' : 'Updated',
         data: res
       }
-      successMsg.value = `Automation API call successful: Mapping provisioned with audit ticket ${res.auditTrail?.ticketNumber || ''}`
+      successMsg.value = `Automation API call successful: mapping ${res?.created ? 'created' : 'updated'} (audited with ticket ${testTicketId.value || 'n/a'}).`
       await fetchMappings()
     } else {
       const res = await $fetch<any>('/api/v1/automation/security-groups/evaluate', {
@@ -1451,7 +1418,7 @@ onMounted(() => {
           <!-- Tab Content: Code Snippet -->
           <div class="relative">
             <pre class="p-3.5 rounded-md bg-zinc-950 text-zinc-100 font-mono text-xs overflow-x-auto border border-zinc-800 leading-relaxed selection:bg-primary/30"><code><template v-if="activeDocTab === 'curl'">curl -X POST https://heimdall.plant.corp/api/v1/automation/security-groups/mappings \
-  -H "X-API-Key: {{ generatedRawKey || 'hmd_auto_servicenow_demo_9a8b7c6d5e4f3a2b1c' }}" \
+  -H "X-API-Key: {{ generatedRawKey || 'hmd_auto_your_key_here' }}" \
   -H "Content-Type: application/json" \
   -d '{
     "identityProvider": "EntraID",
@@ -1467,7 +1434,7 @@ onMounted(() => {
 var request = new sn_ws.RESTMessageV2();
 request.setEndpoint('https://heimdall.plant.corp/api/v1/automation/security-groups/mappings');
 request.setHttpMethod('POST');
-request.setRequestHeader('X-API-Key', '{{ generatedRawKey || "hmd_auto_servicenow_demo_9a8b7c6d5e4f3a2b1c" }}');
+request.setRequestHeader('X-API-Key', '{{ generatedRawKey || "hmd_auto_your_key_here" }}');
 request.setRequestHeader('Content-Type', 'application/json');
 
 var payload = {
@@ -1503,7 +1470,7 @@ var response = request.execute();</template><template v-else-if="activeDocTab ==
 }</span></template><template v-else-if="activeDocTab === 'python'">import requests
 
 HEIMDALL_URL = "https://heimdall.plant.corp"
-API_KEY = "{{ generatedRawKey || 'hmd_auto_servicenow_demo_9a8b7c6d5e4f3a2b1c' }}"
+API_KEY = "{{ generatedRawKey || 'hmd_auto_your_key_here' }}"
 
 response = requests.post(
     f"{HEIMDALL_URL}/api/v1/automation/security-groups/mappings",
@@ -1525,7 +1492,7 @@ response = requests.post(
     timeout=10
 )
 print("Response:", response.status_code, response.json())</template><template v-else-if="activeDocTab === 'powershell'">$headers = @{
-    "X-API-Key" = "{{ generatedRawKey || 'hmd_auto_servicenow_demo_9a8b7c6d5e4f3a2b1c' }}"
+    "X-API-Key" = "{{ generatedRawKey || 'hmd_auto_your_key_here' }}"
     "Content-Type" = "application/json"
 }
 
@@ -1636,10 +1603,6 @@ $response | ConvertTo-Json -Depth 4</template></code></pre>
                   </div>
                 </div>
 
-                <div v-if="automationOutput?.data?.auditTrail" class="pt-2 border-t border-border/40 text-[11px] text-emerald-500 font-mono flex items-center justify-between">
-                  <span>Linked Governance Ticket:</span>
-                  <span class="font-bold underline">{{ automationOutput.data.auditTrail.ticketNumber }}</span>
-                </div>
               </div>
             </div>
           </div>

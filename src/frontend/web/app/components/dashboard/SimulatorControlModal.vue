@@ -7,8 +7,6 @@ import {
   CheckCircle2,
   AlertTriangle,
   Sparkles,
-  ToggleLeft,
-  ToggleRight,
   Plus,
   Factory,
   Gauge,
@@ -67,9 +65,6 @@ const selectedStation = ref<string>('')
 const selectedLine = ref<string>('')
 const driftProfile = ref<string>('laser_drift')
 const driftMinutes = ref<number>(10)
-const ticketSettings = ref<{ autoAssignTickets: boolean }>({
-  autoAssignTickets: false
-})
 const ticketCount = ref<number>(0)
 let timer: any = null
 
@@ -131,13 +126,6 @@ async function fetchStatus() {
   }
 
   try {
-    const settingsRes = await $fetch<any>('/api/tickets/settings')
-    if (settingsRes && settingsRes.settings) {
-      ticketSettings.value = settingsRes.settings
-    }
-  } catch {}
-
-  try {
     const tktsRes = await $fetch<any>('/api/tickets')
     if (tktsRes && Array.isArray(tktsRes.tickets)) {
       ticketCount.value = tktsRes.tickets.length
@@ -190,22 +178,6 @@ const recoverLine = () => selectedLine.value && simAction('recover', { line: sel
 const setSpeed = (speed: number) => simAction('speed', { speed }, `Simulation speed ${speed}x`)
 
 const runScenario = (name: string) => simAction('scenario', { name }, 'Scenario applied')
-
-async function toggleAutoAssign() {
-  const newVal = !ticketSettings.value.autoAssignTickets
-  try {
-    await $fetch('/api/tickets/settings', {
-      method: 'POST',
-      body: { autoAssignTickets: newVal }
-    })
-    ticketSettings.value.autoAssignTickets = newVal
-    actionFailed.value = false
-    actionMessage.value = `Auto-Assign Tickets set to ${newVal ? 'ON' : 'OFF'}`
-  } catch (err: any) {
-    actionFailed.value = true
-    actionMessage.value = errorText(err, 'Could not change ticket assignment setting')
-  }
-}
 
 async function generateInstantDevTicket() {
   loading.value = true
@@ -652,25 +624,6 @@ function close() {
             <span class="text-xs font-mono font-bold text-muted-foreground">
               Cap: {{ ticketCount }} / 50
             </span>
-          </div>
-
-          <!-- Setting 1: Auto-Assign Tickets Setting -->
-          <div class="flex items-center justify-between py-2 border-b border-border">
-            <div>
-              <div class="text-xs font-bold text-foreground">Automatic Ticket Assignment</div>
-              <div class="text-[10px] text-muted-foreground">
-                Default is OFF (New tickets remain unassigned until claimed)
-              </div>
-            </div>
-
-            <button
-              type="button"
-              @click="toggleAutoAssign"
-              class="p-1 rounded-lg text-muted-foreground hover:text-foreground transition-colors"
-            >
-              <ToggleRight v-if="ticketSettings.autoAssignTickets" class="h-6 w-6 text-indigo-600 dark:text-indigo-400" />
-              <ToggleLeft v-else class="h-6 w-6 text-muted-foreground" />
-            </button>
           </div>
 
           <!-- Instant Trigger Button -->

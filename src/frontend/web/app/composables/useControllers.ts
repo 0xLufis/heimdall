@@ -2,6 +2,7 @@ import { ref, onMounted, onUnmounted, getCurrentInstance } from 'vue'
 import type { IndustrialController } from '~/types/domain'
 import { getMaintenanceService } from '~/services/maintenance'
 import { applyAgentLifecycleEvent, lifecycleFromSystemMetadata } from '~/utils/agentLifecycle'
+import { applyTelemetryBroadcast } from '~/utils/controllerTelemetry'
 
 let pollTimer: any = null
 // Components currently relying on the shared poll timer; it stops with the last one.
@@ -124,6 +125,12 @@ export const useControllers = (options: UseControllersOptions = {}) => {
         if (!lifecycleUnsubscribe) {
           try {
             lifecycleUnsubscribe = getMaintenanceService().subscribeToEvents((event) => {
+              // Every agent report: last seen, disk and CPU / RAM averages (InventoryUpdated only
+              // fires when the inventory changed). Unknown controllers wait for the next poll.
+              if (event.type === 'TelemetryReceived') {
+                applyTelemetryBroadcast(controllers.value, event.hostname, event.mac, event.summary)
+                return
+              }
               if (event.type !== 'AgentLifecycleChanged' || !event.lifecycle) return
               // Unknown controller (new agent): reload the list; otherwise update it in place.
               if (!applyAgentLifecycleEvent(controllers.value, event.lifecycle)) fetchControllers(true)

@@ -36,9 +36,8 @@ export default defineEventHandler(async (event) => {
   const overdueCount = allTickets.filter(
     t => t.slaDueAt && new Date(t.slaDueAt) < now && t.status !== 'Closed' && t.status !== 'Resolved'
   ).length
-  const slaCompliancePercent = allTickets.length > 0
-    ? Math.round(((allTickets.length - overdueCount) / allTickets.length) * 100)
-    : 100
+  // Compliance is the backend's (GET /api/v1/analytics/fleet-summary, utils/ticketSla.ts); not re-derived here.
+  const slaCompliancePercent = null
 
   let filtered = [...allTickets]
 

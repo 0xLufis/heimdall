@@ -1,15 +1,16 @@
 import { defineEventHandler, getRouterParam, readBody, createError } from 'h3'
 import { backendFetch } from '../../../../utils/backendFetch'
-import { loadBackendPart, requireCostCenter, stockAfterUse, toInventoryPart, type BackendInventoryItem } from '../../../../utils/inventoryBackend'
+import { isBackendId, movementCostCenter, requireCostCenter, toInventoryPart, toPartAuditRecord, type BackendMovementResult } from '../../../../utils/inventoryBackend'
 
 /**
- * Takes stock out of a bulk part. The backend has no decrement endpoint and no usage ledger:
- * this reads the current stock and writes the new level (`PUT /api/v1/inventory/{id}`), so the
- * cost center is validated but not stored.
+ * Uses a part: `POST /api/v1/inventory/{id}/use`. Bulk stock is decremented atomically (409 when
+ * there is not enough); a serialized part becomes Used (installed in `machineId` when given). The
+ * movement and its cost centre are booked in the backend's usage ledger.
  */
 export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, 'id')
   if (!id) throw createError({ statusCode: 400, statusMessage: 'Part ID parameter is required.' })
+  if (!isBackendId(id)) throw createError({ statusCode: 404, statusMessage: `Part "${id}" not found.` })
   const body = await readBody(event)
   if (!body) throw createError({ statusCode: 400, statusMessage: 'Request body is required.' })
 
@@ -20,8 +21,18 @@ export default defineEventHandler(async (event) => {
     technician: body.technician,
     notes: body.notes
   })
-  const existing = await loadBackendPart(event, id)
-  const stockQuantity = stockAfterUse(existing, Number(body.quantity ?? 1))
-  const saved = await backendFetch<BackendInventoryItem>(event, `inventory/${encodeURIComponent(id)}`, { method: 'PUT', body: { stockQuantity } })
-  return { success: true, part: toInventoryPart(saved), costCenter }
+  const quantity = Math.round(Number(body.quantity ?? 1))
+  if (!Number.isFinite(quantity) || quantity <= 0) throw createError({ statusCode: 400, statusMessage: 'Quantity must be a positive whole number.' })
+
+  const result = await backendFetch<BackendMovementResult>(event, `inventory/${encodeURIComponent(id)}/use`, {
+    method: 'POST',
+    body: {
+      quantity,
+      costCenter: movementCostCenter(costCenter),
+      machineId: isBackendId(String(body.machineId || '')) ? body.machineId : null,
+      ticketId: isBackendId(String(body.ticketId || '')) ? body.ticketId : null
+    }
+  })
+  const part = toInventoryPart(result.item)
+  return { success: true, part, costCenter, record: toPartAuditRecord(result.record, part) }
 })

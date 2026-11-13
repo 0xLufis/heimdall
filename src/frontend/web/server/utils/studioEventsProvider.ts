@@ -1,7 +1,12 @@
 import { eq, and, gt, lt, gte, desc, asc, count } from "drizzle-orm";
 import { useDb } from "./db";
 import { authEvents } from "../database/drizzle/schema";
+import type { AuthEvent as StudioAuthEvent, AuthEventType as StudioAuthEventType, EventIngestionProvider } from "better-auth-studio";
 
+/**
+ * A stored identity audit event (`auth.auth_events`). `type` is Better-Auth Studio's event type or
+ * one of Heimdall's own (`mfa.*`); Studio sees the latter through {@link studioEventsProviderFor}.
+ */
 export interface AuthEvent {
   id: string;
   type: string;
@@ -151,3 +156,63 @@ export const createDrizzleEventsProvider = () => {
     },
   };
 };
+
+// ─── Better-Auth Studio adapter ──────────────────────────────────────────────
+
+/**
+ * Event types Better-Auth Studio knows (`AuthEventType` of better-auth-studio). A `Record` so the
+ * compiler flags a Studio upgrade that adds or drops a type.
+ */
+const STUDIO_EVENT_TYPES: Record<StudioAuthEventType, true> = {
+  'user.joined': true, 'user.logged_in': true, 'user.updated': true, 'user.logged_out': true,
+  'user.password_changed': true, 'user.email_verified': true, 'user.banned': true, 'user.unbanned': true,
+  'user.deleted': true, 'user.delete_verification_requested': true,
+  'organization.created': true, 'organization.deleted': true, 'organization.updated': true,
+  'member.added': true, 'member.removed': true, 'member.role_changed': true,
+  'session.created': true, 'login.failed': true,
+  'password.reset_requested': true, 'password.reset_completed': true,
+  'password.reset_requested_otp': true, 'password.reset_completed_otp': true,
+  'oauth.linked': true, 'oauth.unlinked': true, 'oauth.sign_in': true,
+  'team.created': true, 'team.updated': true, 'team.deleted': true, 'team.member.added': true, 'team.member.removed': true,
+  'invitation.created': true, 'invitation.accepted': true, 'invitation.rejected': true, 'invitation.cancelled': true,
+  'phone_number.otp_requested': true, 'phone_number.verification': true
+}
+
+/** Heimdall's own audit types shown in Studio as the closest Studio type (the message and the original type are kept). */
+const HEIMDALL_TO_STUDIO_TYPE: Record<string, StudioAuthEventType> = {
+  'mfa.enabled': 'user.updated',
+  'mfa.disabled': 'user.updated',
+  'mfa.backup_codes_regenerated': 'user.updated',
+  'mfa.backup_code_used': 'user.logged_in'
+}
+
+/**
+ * One stored event as Studio shows it: Studio types unchanged, Heimdall MFA types mapped (with
+ * `metadata.heimdallEventType` and the original display message), anything else left out. The
+ * stored row is never changed, so Heimdall's own audit keeps every type.
+ */
+export function toStudioEvent(event: AuthEvent): StudioAuthEvent | null {
+  if (event.type in STUDIO_EVENT_TYPES) return event as StudioAuthEvent
+  const mapped = HEIMDALL_TO_STUDIO_TYPE[event.type]
+  if (!mapped) return null
+  return {
+    ...event,
+    type: mapped,
+    metadata: { ...(event.metadata ?? {}), heimdallEventType: event.type },
+    display: { message: event.display?.message || event.type, severity: event.display?.severity ?? 'info' }
+  }
+}
+
+/** The Heimdall events provider in the shape Better-Auth Studio expects (`StudioConfig.events.provider`). */
+export function studioEventsProviderFor(base: ReturnType<typeof createDrizzleEventsProvider>): EventIngestionProvider {
+  return {
+    ingest: event => base.ingest(event),
+    ingestBatch: events => base.ingestBatch(events),
+    async query(options) {
+      const result = await base.query(options)
+      return { ...result, events: result.events.map(toStudioEvent).filter((e): e is StudioAuthEvent => e !== null) }
+    },
+    count: () => base.count(),
+    healthCheck: () => base.healthCheck()
+  }
+}

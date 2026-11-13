@@ -9,7 +9,7 @@ import { useAlertRules } from '~/composables/useAlertRules'
 import { listItemContext } from '~/utils/contextMenuActions'
 import { useTelemetryMetrics } from '~/composables/useTelemetryMetrics'
 import { useFeatureFlags } from '~/composables/useFeatureFlags'
-import type { AlertRule, AlertEvent, RuleCategory, RuleOperator, AlertSeverity } from '~/types/alertRules'
+import type { AlertRule, RuleCategory, RuleOperator, AlertSeverity, AlertConditionType, TelemetryMetricSample } from '~/types/alertRules'
 import type { UserTelemetryMetric, CreateTelemetryMetricInput } from '~/types/telemetryMetrics'
 import {
   Bell,
@@ -19,7 +19,6 @@ import {
   Sliders,
   Play,
   Ticket,
-  ExternalLink,
   Plus,
   Trash2,
   Edit2,
@@ -46,14 +45,24 @@ const {
   activeAlertsCount,
   criticalAlertsCount,
   enabledRulesCount,
-  totalAutomatedTicketsCount,
+  loadError,
   acknowledgeAlert,
-  resolveAlert,
   toggleRule,
   deleteRule,
   addRule,
-  runSimulatedEvaluation
+  previewTelemetry
 } = useAlertRules()
+
+/** Backend refusals (EndpointConfigManagement for rule writes, MaintenanceOperations to acknowledge). */
+const actionError = ref('')
+async function runAction(action: () => Promise<unknown>) {
+  actionError.value = ''
+  try {
+    await action()
+  } catch (err: any) {
+    actionError.value = err?.data?.message || err?.statusMessage || 'The backend refused the change.'
+  }
+}
 
 const {
   metrics: telemetryMetrics,
@@ -69,7 +78,7 @@ onMounted(() => {
   fetchTelemetryMetrics()
 })
 
-type SubTab = 'alerts' | 'rules' | 'metrics' | 'sandbox' | 'ticket-log'
+type SubTab = 'alerts' | 'rules' | 'metrics' | 'sandbox'
 const activeSubTab = ref<SubTab>('alerts')
 
 // Filters
@@ -93,11 +102,6 @@ const filteredMetricsList = computed(() => {
   return telemetryMetrics.value
 })
 
-// Auto-ticket list
-const automatedTicketsList = computed(() => {
-  return alerts.value.filter(a => a.ticketNumber)
-})
-
 // Dynamic Metric Options (Built-in + User Defined)
 const metricOptions = computed(() => {
   return telemetryMetrics.value.map(m => ({
@@ -115,8 +119,9 @@ const isAddRuleOpen = ref(false)
 const newRuleForm = ref({
   name: '',
   description: '',
+  conditionType: 'MetricThreshold' as AlertConditionType,
   category: 'thermal' as RuleCategory,
-  targetType: 'all' as 'all' | 'machine' | 'controller',
+  targetType: 'all' as 'all' | 'machine',
   targetId: '',
   targetName: '',
   metricKey: 'motor_temp_c',
@@ -124,13 +129,12 @@ const newRuleForm = ref({
   condition: '>' as RuleOperator,
   threshold: 72.0,
   unit: '°C',
-  severity: 'High' as AlertSeverity,
+  staleAfterSeconds: 300,
+  openTicketThreshold: 3,
+  ticketPriority: '',
+  severity: 'Warning' as AlertSeverity,
   enabled: true,
-  autoCreateTicket: true,
-  errorCode: 'W-THERM-WARN',
-  ticketPriority: 'High' as const,
-  assignedTechnicianName: 'Plant Shift Technician',
-  cooldownMinutes: 30
+  cooldownMinutes: 5
 })
 
 // User-Defined Metric Modal State
@@ -192,66 +196,63 @@ const openCreateRuleForMetric = (m: UserTelemetryMetric) => {
   isAddRuleOpen.value = true
 }
 
-const handleCreateRule = () => {
+const handleCreateRule = async () => {
   if (!newRuleForm.value.name) return
-  addRule({
-    name: newRuleForm.value.name,
-    description: newRuleForm.value.description,
-    category: newRuleForm.value.category,
-    targetType: newRuleForm.value.targetType,
-    targetId: newRuleForm.value.targetId || undefined,
-    targetName: newRuleForm.value.targetName || undefined,
-    metricKey: newRuleForm.value.metricKey,
-    metricLabel: newRuleForm.value.metricLabel,
-    condition: newRuleForm.value.condition,
-    threshold: Number(newRuleForm.value.threshold),
-    unit: newRuleForm.value.unit,
-    severity: newRuleForm.value.severity,
-    enabled: newRuleForm.value.enabled,
-    autoCreateTicket: newRuleForm.value.autoCreateTicket,
-    errorCode: newRuleForm.value.errorCode,
-    ticketPriority: newRuleForm.value.ticketPriority,
-    assignedTechnicianName: newRuleForm.value.assignedTechnicianName,
-    cooldownMinutes: Number(newRuleForm.value.cooldownMinutes)
+  const f = newRuleForm.value
+  await runAction(async () => {
+    await addRule({
+      name: f.name,
+      description: f.description,
+      conditionType: f.conditionType,
+      targetType: f.targetId ? 'machine' : 'all',
+      targetId: f.targetId || undefined,
+      targetName: f.targetName || undefined,
+      metricKey: f.metricKey,
+      metricLabel: f.metricLabel,
+      condition: f.condition,
+      threshold: Number(f.threshold),
+      unit: f.unit,
+      staleAfterSeconds: Number(f.staleAfterSeconds),
+      openTicketThreshold: Number(f.openTicketThreshold),
+      ticketPriority: f.ticketPriority || undefined,
+      severity: f.severity,
+      enabled: f.enabled,
+      cooldownMinutes: Number(f.cooldownMinutes)
+    })
+    isAddRuleOpen.value = false
+    f.name = ''
+    f.description = ''
   })
-  isAddRuleOpen.value = false
-  // Reset form
-  newRuleForm.value.name = ''
-  newRuleForm.value.description = ''
 }
 
 // Sandbox test log
 const sandboxLogs = ref<Array<{ timestamp: string; message: string; type: 'info' | 'alert' | 'ticket' }>>([])
 
-const handleRunSandbox = async (preset?: 'thermal' | 'jitter' | 'pressure' | 'vibration') => {
+/** Sample telemetry for the preview (no alert, ticket or backend write). */
+const SANDBOX_SAMPLES: Record<'thermal' | 'jitter' | 'pressure' | 'vibration', TelemetryMetricSample> = {
+  thermal: { targetId: 'preview-op20', targetName: 'OP20 (preview)', targetType: 'machine', metrics: { motor_temp_c: 84.5, cycle_jitter_us: 18.0, vibration_rms_mms: 1.8 } },
+  jitter: { targetId: 'preview-ipc', targetName: 'IPC (preview)', targetType: 'controller', metrics: { cycle_jitter_us: 64.8, cpu_usage_pct: 72.0, ram_usage_pct: 64.0 } },
+  pressure: { targetId: 'preview-op10', targetName: 'OP10 (preview)', targetType: 'machine', metrics: { pneumatic_pressure_bar: 4.65, cycle_jitter_us: 12.0 } },
+  vibration: { targetId: 'preview-op50', targetName: 'OP50 (preview)', targetType: 'machine', metrics: { vibration_rms_mms: 3.45, motor_temp_c: 54.0 } }
+}
+
+const handleRunSandbox = async (preset: 'thermal' | 'jitter' | 'pressure' | 'vibration' = 'thermal') => {
+  const sample = SANDBOX_SAMPLES[preset]
   sandboxLogs.value.unshift({
     timestamp: new Date().toLocaleTimeString(),
-    message: `Running telemetry evaluation for preset: ${preset || 'thermal'}...`,
+    message: `Previewing ${preset} sample against the stored rules (nothing is raised or stored)...`,
     type: 'info'
   })
-
-  const res = await runSimulatedEvaluation(preset)
-  if (res && res.generated && res.generated.length > 0) {
-    for (const evt of res.generated) {
-      sandboxLogs.value.unshift({
-        timestamp: new Date().toLocaleTimeString(),
-        message: `🚨 Rule Breached: "${evt.ruleName}" on ${evt.targetName} (${evt.measuredValue} ${evt.unit} ${evt.condition} ${evt.threshold} ${evt.unit})`,
-        type: 'alert'
-      })
-      if (evt.ticketNumber) {
-        sandboxLogs.value.unshift({
-          timestamp: new Date().toLocaleTimeString(),
-          message: `🎫 Maintenance Ticket Auto-Dispatched: ${evt.ticketNumber} [Priority: ${evt.severity}]`,
-          type: 'ticket'
-        })
-      }
-    }
-  } else {
+  const matches = previewTelemetry(sample)
+  for (const rule of matches) {
     sandboxLogs.value.unshift({
       timestamp: new Date().toLocaleTimeString(),
-      message: `Evaluation completed: Rule cooldown active or metric within bounds. No tickets generated.`,
-      type: 'info'
+      message: `Would trip "${rule.name}" (${rule.metricKey} ${sample.metrics[rule.metricKey]} ${rule.condition} ${rule.threshold}${rule.unit ? ` ${rule.unit}` : ''}, ${rule.severity}; backend cooldown ${rule.cooldownMinutes} min)`,
+      type: 'alert'
     })
+  }
+  if (matches.length === 0) {
+    sandboxLogs.value.unshift({ timestamp: new Date().toLocaleTimeString(), message: 'No enabled metric rule matches this sample.', type: 'info' })
   }
 }
 
@@ -278,17 +279,19 @@ const getCategoryIcon = (cat: string) => {
 const getSeverityClass = (sev: AlertSeverity) => {
   switch (sev) {
     case 'Critical': return 'bg-rose-500/15 text-rose-700 dark:text-rose-400 border-rose-500/30'
-    case 'High': return 'bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30'
-    case 'Medium': return 'bg-blue-500/15 text-blue-700 dark:text-blue-400 border-blue-500/30'
-    case 'Low': return 'bg-muted text-muted-foreground border-border'
+    case 'Warning': return 'bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30'
+    default: return 'bg-muted text-muted-foreground border-border'
   }
 }
+
+const conditionTypeLabel = (t: AlertConditionType) =>
+  t === 'TelemetryStale' ? 'Telemetry stale' : t === 'OpenTickets' ? 'Open tickets' : 'Metric threshold'
 
 /** Right-click menu of a rule card: the card's own actions. */
 function ruleContext(rule: AlertRule) {
   return listItemContext('Alert rule', { id: rule.id, name: rule.name }, [
-    { id: 'toggle', label: rule.enabled ? 'Disable Rule' : 'Enable Rule', icon: 'toggle', run: () => toggleRule(rule.id) },
-    { id: 'delete', label: 'Delete Rule', icon: 'delete', danger: true, run: () => deleteRule(rule.id) }
+    { id: 'toggle', label: rule.enabled ? 'Disable Rule' : 'Enable Rule', icon: 'toggle', run: () => runAction(() => toggleRule(rule.id)) },
+    { id: 'delete', label: 'Delete Rule', icon: 'delete', danger: true, run: () => runAction(() => deleteRule(rule.id)) }
   ])
 }
 </script>
@@ -331,26 +334,24 @@ function ruleContext(rule: AlertRule) {
           <span class="text-xs text-muted-foreground">/ {{ rules.length }} enabled</span>
         </div>
         <div class="text-[11px] text-muted-foreground flex items-center gap-1">
-          <span>Rule definitions; edits are not saved</span>
+          <span>Stored in the backend for your organisation</span>
         </div>
       </Card>
 
-      <!-- 3. Automated Tickets -->
+      <!-- 3. Alert Events -->
       <Card
         class="bg-card border-border text-foreground p-5 rounded-2xl flex flex-col justify-between shadow-sm">
         <div class="flex items-center justify-between text-xs text-muted-foreground">
-          <span class="font-medium">Auto-Dispatched Tickets</span>
+          <span class="font-medium">Alert Events</span>
           <Ticket class="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
         </div>
         <div class="flex items-baseline gap-3 my-3">
-          <span class="text-3xl font-bold font-mono text-foreground">{{ totalAutomatedTicketsCount }}</span>
-          <Badge variant="outline" class="text-[10px] bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30">
-            Kanban Linked
-          </Badge>
+          <span class="text-3xl font-bold font-mono text-foreground">{{ alerts.length }}</span>
+          <span class="text-xs text-muted-foreground">latest loaded</span>
         </div>
         <div class="text-[11px] text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer flex items-center gap-1"
           @click="navigateToTickets()">
-          <span>View in Kanban Board</span>
+          <span>Open tickets board</span>
           <ChevronRight class="w-3 h-3" />
         </div>
       </Card>
@@ -365,13 +366,13 @@ function ruleContext(rule: AlertRule) {
         </div>
         <div class="flex items-baseline gap-3 my-3">
           <span class="text-sm font-semibold text-foreground flex items-center gap-1.5">
-            <span class="size-2 rounded-full bg-zinc-500"></span>
-            Not connected to live telemetry
+            <span class="size-2 rounded-full" :class="loadError ? 'bg-rose-500' : 'bg-emerald-500'"></span>
+            {{ loadError ? 'Backend unavailable' : 'Evaluated by the backend' }}
           </span>
         </div>
         <div class="text-[11px] text-muted-foreground flex items-center gap-1">
           <Clock class="w-3 h-3 shrink-0" />
-          <span>Rules live in this browser session and run only from the trigger sandbox.</span>
+          <span>Metric rules run on ingestion, stale / open-ticket rules in the alert sweep; new alerts arrive live.</span>
         </div>
       </Card>
     </div>
@@ -413,12 +414,6 @@ function ruleContext(rule: AlertRule) {
           <span>Trigger Sandbox</span>
         </button>
 
-        <button type="button" @click="activeSubTab = 'ticket-log'"
-          :class="activeSubTab === 'ticket-log' ? 'bg-indigo-600 text-white shadow-sm' : 'text-muted-foreground hover:text-foreground'"
-          class="px-4 py-2 rounded-lg transition-all flex items-center gap-2 cursor-pointer">
-          <Ticket class="w-4 h-4" />
-          <span>Auto-Ticket Log ({{ automatedTicketsList.length }})</span>
-        </button>
       </div>
 
       <!-- Right Action Button -->
@@ -435,6 +430,8 @@ function ruleContext(rule: AlertRule) {
         </Button>
       </div>
     </div>
+
+    <p v-if="loadError || actionError" class="text-xs text-destructive" role="alert">{{ actionError || loadError }}</p>
 
     <!-- ========================================== -->
     <!-- SUBTAB 1: ACTIVE ALERTS FEED -->
@@ -465,7 +462,7 @@ function ruleContext(rule: AlertRule) {
         class="p-12 text-center rounded-2xl bg-muted/20 border border-border text-muted-foreground space-y-2">
         <CheckCircle2 class="w-10 h-10 text-emerald-600 dark:text-emerald-400 mx-auto" />
         <h4 class="text-sm font-semibold text-foreground">No Alerts In Current View</h4>
-        <p class="text-xs">No rule evaluation has produced an alert in this browser session. Rules are not evaluated against live telemetry.</p>
+        <p class="text-xs">No alert in this view. The backend raises alerts when a rule fires; they appear here live.</p>
       </div>
 
       <div v-else class="grid grid-cols-1 gap-3">
@@ -492,10 +489,12 @@ function ruleContext(rule: AlertRule) {
               <span>Target:</span>
               <span class="font-medium text-foreground">{{ alert.targetName }}</span>
               <span class="text-muted-foreground/60">•</span>
-              <span>Observed:</span>
-              <span class="font-mono font-bold text-rose-600 dark:text-rose-400">{{ alert.measuredValue }} {{ alert.unit }}</span>
-              <span class="text-muted-foreground/60">(Threshold: {{ alert.condition }} {{ alert.threshold }} {{ alert.unit
-                }})</span>
+              <template v-if="alert.measuredValue !== null">
+                <span>Observed:</span>
+                <span class="font-mono font-bold text-rose-600 dark:text-rose-400">{{ alert.measuredValue }} {{ alert.unit }}</span>
+                <span v-if="alert.threshold !== null" class="text-muted-foreground/60">(Threshold: {{ alert.condition }} {{ alert.threshold }} {{ alert.unit }})</span>
+              </template>
+              <span v-if="alert.message" class="text-muted-foreground">{{ alert.message }}</span>
             </div>
 
             <div class="text-[11px] text-muted-foreground flex items-center gap-3 flex-wrap font-mono">
@@ -511,15 +510,8 @@ function ruleContext(rule: AlertRule) {
 
           <!-- Alert Actions & Ticket Jump -->
           <div class="flex items-center gap-2 shrink-0">
-            <button v-if="alert.ticketNumber" type="button" @click="navigateToTickets(alert.ticketNumber)"
-              class="px-3 py-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 text-xs font-mono font-medium flex items-center gap-1.5 transition-all cursor-pointer"
-              title="Open Ticket in Maintenance Kanban">
-              <Ticket class="w-3.5 h-3.5" />
-              <span>{{ alert.ticketNumber }}</span>
-              <ExternalLink class="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
-            </button>
 
-            <button v-if="alert.status === 'active'" type="button" @click="acknowledgeAlert(alert.id, 'Shift Operator')"
+            <button v-if="alert.status === 'active'" type="button" @click="runAction(() => acknowledgeAlert(alert.id))"
               class="px-3 py-1.5 rounded-lg bg-muted hover:bg-muted/80 text-foreground border border-border text-xs font-medium flex items-center gap-1 transition-all cursor-pointer">
               <Check class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
               <span>Acknowledge</span>
@@ -536,7 +528,7 @@ function ruleContext(rule: AlertRule) {
       <!-- Category Filter Pills -->
       <div class="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs">
         <span class="text-muted-foreground text-xs mr-1">Category:</span>
-        <button v-for="cat in ['all', 'thermal', 'vibration', 'jitter', 'resources', 'pneumatics', 'fieldbus']"
+        <button v-for="cat in ['all', 'thermal', 'vibration', 'jitter', 'resources', 'pneumatics', 'fieldbus', 'quality', 'staleness', 'tickets']"
           :key="cat" type="button" @click="ruleCategoryFilter = cat"
           :class="ruleCategoryFilter === cat ? 'bg-indigo-600 text-white' : 'bg-card text-muted-foreground hover:text-foreground border border-border'"
           class="px-3 py-1 rounded-lg text-xs font-medium capitalize transition-all cursor-pointer shrink-0">
@@ -575,12 +567,8 @@ function ruleContext(rule: AlertRule) {
                   rule.targetId) }}</span>
               </div>
               <div class="flex items-center justify-between">
-                <span class="text-muted-foreground">Auto-Dispatched Ticket:</span>
-                <span v-if="rule.autoCreateTicket"
-                  class="text-emerald-600 dark:text-emerald-400 flex items-center gap-1 font-sans text-[11px]">
-                  <Check class="w-3 h-3" /> Enabled ({{ rule.errorCode || 'E-GEN' }})
-                </span>
-                <span v-else class="text-muted-foreground font-sans text-[11px]">Disabled</span>
+                <span class="text-muted-foreground">Condition:</span>
+                <span class="font-sans text-[11px] text-foreground">{{ conditionTypeLabel(rule.conditionType) }}{{ rule.organizationId === null ? ' · every organisation' : '' }}</span>
               </div>
               <div class="flex items-center justify-between text-[11px] text-muted-foreground">
                 <span>Cooldown & Triggers:</span>
@@ -592,14 +580,14 @@ function ruleContext(rule: AlertRule) {
           <!-- Bottom rule actions -->
           <div class="flex items-center justify-between pt-2 border-t border-border text-xs">
             <div class="flex items-center gap-2">
-              <button type="button" @click="toggleRule(rule.id)"
+              <button type="button" @click="runAction(() => toggleRule(rule.id))"
                 :class="rule.enabled ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30' : 'bg-muted text-muted-foreground border-border'"
                 class="px-2.5 py-1 rounded border text-xs font-medium cursor-pointer transition-all">
                 {{ rule.enabled ? 'Active' : 'Disabled' }}
               </button>
             </div>
             <div class="flex items-center gap-1">
-              <button type="button" @click="deleteRule(rule.id)"
+              <button type="button" @click="runAction(() => deleteRule(rule.id))"
                 class="p-1.5 rounded hover:bg-rose-500/10 text-muted-foreground hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer"
                 title="Delete rule">
                 <Trash2 class="w-3.5 h-3.5" />
@@ -716,11 +704,11 @@ function ruleContext(rule: AlertRule) {
         <div>
           <h4 class="text-sm font-semibold text-foreground flex items-center gap-2">
             <Play class="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-            <span>Industrial Telemetry Sandbox & Rule Breaker</span>
+            <span>Rule Preview Sandbox</span>
           </h4>
           <p class="text-xs text-muted-foreground mt-1">
-            Simulate real-time hardware anomalies to test rule triggers, threshold boundaries, and automated ticket
-            generation without touching physical PLC lines.
+            Check which stored metric rules a sample would trip. A preview only: alerts are raised by the backend
+            from real telemetry, never from here.
           </p>
         </div>
 
@@ -786,69 +774,13 @@ function ruleContext(rule: AlertRule) {
           <div
             class="p-3 rounded-xl bg-muted/30 border border-border font-mono text-xs max-h-56 overflow-y-auto space-y-1.5">
             <div v-if="sandboxLogs.length === 0" class="text-muted-foreground italic">
-              Ready for simulation. Click a trigger above to evaluate telemetry and dispatch tickets.
+              Ready. Pick a sample above to preview the matching rules.
             </div>
             <div v-for="(log, idx) in sandboxLogs" :key="idx"
               :class="log.type === 'alert' ? 'text-rose-600 dark:text-rose-400' : (log.type === 'ticket' ? 'text-emerald-600 dark:text-emerald-400' : 'text-foreground')"
               class="flex items-start gap-2 text-[11px]">
               <span class="text-muted-foreground shrink-0">[{{ log.timestamp }}]</span>
               <span>{{ log.message }}</span>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- ========================================== -->
-    <!-- SUBTAB 4: AUTO-TICKET LOG -->
-    <!-- ========================================== -->
-    <div v-else-if="activeSubTab === 'ticket-log'" class="space-y-4">
-      <div class="p-5 rounded-2xl bg-card border border-border space-y-4">
-        <div class="flex items-center justify-between">
-          <div>
-            <h4 class="text-sm font-semibold text-foreground flex items-center gap-2">
-              <Ticket class="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-              <span>Automated Maintenance Ticket Audit Log</span>
-            </h4>
-            <p class="text-xs text-muted-foreground mt-1">
-              Every ticket created autonomously by the rules engine includes cryptographic telemetry snapshots and
-              standard error codes.
-            </p>
-          </div>
-          <Button size="sm" @click="navigateToTickets()"
-            class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs h-8 cursor-pointer">
-            <span>Open Kanban Board</span>
-            <ExternalLink class="w-3.5 h-3.5 ml-1.5" />
-          </Button>
-        </div>
-
-        <div class="divide-y divide-border border border-border rounded-xl overflow-hidden">
-          <div v-for="item in automatedTicketsList" :key="item.id"
-            class="p-4 bg-card flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-muted/40 transition-colors">
-            <div class="space-y-1">
-              <div class="flex items-center gap-2">
-                <span class="font-mono text-xs font-bold text-emerald-600 dark:text-emerald-400">{{ item.ticketNumber }}</span>
-                <Badge :class="getSeverityClass(item.severity)" class="text-[10px] font-mono border">
-                  {{ item.severity }}
-                </Badge>
-                <span class="text-xs font-semibold text-foreground">{{ item.ruleName }}</span>
-              </div>
-              <div class="text-xs text-muted-foreground flex items-center gap-2">
-                <span>Target: <strong class="text-foreground">{{ item.targetName }}</strong></span>
-                <span>•</span>
-                <span>Value: <strong class="text-rose-600 dark:text-rose-400 font-mono">{{ item.measuredValue }} {{ item.unit
-                    }}</strong></span>
-              </div>
-            </div>
-
-            <div class="flex items-center gap-3">
-              <span class="text-[11px] font-mono text-muted-foreground">{{ new Date(item.triggeredAt).toLocaleTimeString()
-                }}</span>
-              <button type="button" @click="navigateToTickets(item.ticketNumber)"
-                class="px-3 py-1 bg-muted hover:bg-muted/80 text-foreground text-xs rounded border border-border flex items-center gap-1 transition-all cursor-pointer">
-                <span>View Ticket</span>
-                <ChevronRight class="w-3 h-3" />
-              </button>
             </div>
           </div>
         </div>
@@ -864,7 +796,7 @@ function ruleContext(rule: AlertRule) {
             <span>Configure New Telemetry Alert Rule</span>
           </DialogTitle>
           <DialogDescription class="text-xs text-muted-foreground">
-            Define industrial threshold limits and assign automated maintenance actions upon rule breach.
+            Stored in the backend for your active organisation and evaluated on ingestion (metric) or in the alert sweep.
           </DialogDescription>
         </DialogHeader>
 
@@ -884,6 +816,47 @@ function ruleContext(rule: AlertRule) {
 
           <div class="grid grid-cols-2 gap-3">
             <div>
+              <label class="block text-foreground font-medium mb-1">Condition Type</label>
+              <select v-model="newRuleForm.conditionType" data-testid="rule-condition-type"
+                class="w-full bg-background border border-input rounded-lg px-2.5 py-1.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring cursor-pointer">
+                <option value="MetricThreshold">Metric threshold</option>
+                <option value="TelemetryStale">Telemetry stale</option>
+                <option value="OpenTickets">Open tickets</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-foreground font-medium mb-1">Station (optional)</label>
+              <input v-model="newRuleForm.targetId" type="text" placeholder="Station GUID; empty = all stations"
+                class="w-full bg-background border border-input rounded-lg px-3 py-1.5 text-xs text-foreground font-mono focus:outline-none focus:ring-2 focus:ring-ring" />
+            </div>
+          </div>
+
+          <div v-if="newRuleForm.conditionType === 'TelemetryStale'">
+            <label class="block text-foreground font-medium mb-1">Silence (seconds)</label>
+            <input v-model.number="newRuleForm.staleAfterSeconds" type="number" min="10"
+              class="w-full bg-background border border-input rounded-lg px-3 py-1.5 text-xs text-foreground font-mono focus:outline-none focus:ring-2 focus:ring-ring" />
+          </div>
+          <div v-else-if="newRuleForm.conditionType === 'OpenTickets'" class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-foreground font-medium mb-1">Open tickets at or above</label>
+              <input v-model.number="newRuleForm.openTicketThreshold" type="number" min="1"
+                class="w-full bg-background border border-input rounded-lg px-3 py-1.5 text-xs text-foreground font-mono focus:outline-none focus:ring-2 focus:ring-ring" />
+            </div>
+            <div>
+              <label class="block text-foreground font-medium mb-1">Priority (optional)</label>
+              <select v-model="newRuleForm.ticketPriority"
+                class="w-full bg-background border border-input rounded-lg px-2.5 py-1.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring cursor-pointer">
+                <option value="">Any</option>
+                <option value="Critical">Critical</option>
+                <option value="High">High</option>
+                <option value="Medium">Medium</option>
+                <option value="Low">Low</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div v-if="newRuleForm.conditionType === 'MetricThreshold'">
               <label class="block text-foreground font-medium mb-1">Telemetry Metric</label>
               <select :value="newRuleForm.metricKey" @change="handleMetricSelect"
                 class="w-full bg-background border border-input rounded-lg px-2.5 py-1.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring cursor-pointer">
@@ -898,14 +871,13 @@ function ruleContext(rule: AlertRule) {
               <select v-model="newRuleForm.severity"
                 class="w-full bg-background border border-input rounded-lg px-2.5 py-1.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring cursor-pointer">
                 <option value="Critical">Critical</option>
-                <option value="High">High</option>
-                <option value="Medium">Medium</option>
-                <option value="Low">Low</option>
+                <option value="Warning">Warning</option>
+                <option value="Info">Info</option>
               </select>
             </div>
           </div>
 
-          <div class="grid grid-cols-3 gap-3">
+          <div v-if="newRuleForm.conditionType === 'MetricThreshold'" class="grid grid-cols-3 gap-3">
             <div>
               <label class="block text-foreground font-medium mb-1">Condition</label>
               <select v-model="newRuleForm.condition"
@@ -930,31 +902,10 @@ function ruleContext(rule: AlertRule) {
             </div>
           </div>
 
-          <div class="p-3 rounded-xl bg-muted/30 border border-border space-y-2.5">
-            <div class="flex items-center justify-between">
-              <label class="font-medium text-foreground flex items-center gap-1.5 cursor-pointer">
-                <input v-model="newRuleForm.autoCreateTicket" type="checkbox"
-                  class="rounded bg-background border-input text-indigo-600 focus:ring-0 cursor-pointer" />
-                <span>Auto-Dispatch Maintenance Ticket</span>
-              </label>
-              <Badge variant="outline" class="text-[10px] border-indigo-500/30 text-indigo-600 dark:text-indigo-300">
-                Zero-Click Repair Flow
-              </Badge>
-            </div>
-
-            <div v-if="newRuleForm.autoCreateTicket" class="grid grid-cols-2 gap-3 pt-1">
-              <div>
-                <label class="block text-[11px] text-muted-foreground mb-1">Error Code</label>
-                <input v-model="newRuleForm.errorCode" type="text" placeholder="e.g., E-MOT-01"
-                  class="w-full bg-background border border-input rounded px-2.5 py-1 text-xs text-foreground font-mono focus:outline-none focus:ring-2 focus:ring-ring" />
-              </div>
-
-              <div>
-                <label class="block text-[11px] text-muted-foreground mb-1">Cooldown (Mins)</label>
-                <input v-model.number="newRuleForm.cooldownMinutes" type="number" min="5"
-                  class="w-full bg-background border border-input rounded px-2.5 py-1 text-xs text-foreground font-mono focus:outline-none focus:ring-2 focus:ring-ring" />
-              </div>
-            </div>
+          <div>
+            <label class="block text-foreground font-medium mb-1">Cooldown per station (minutes)</label>
+            <input v-model.number="newRuleForm.cooldownMinutes" type="number" min="1"
+              class="w-full bg-background border border-input rounded-lg px-3 py-1.5 text-xs text-foreground font-mono focus:outline-none focus:ring-2 focus:ring-ring" />
           </div>
         </div>
 

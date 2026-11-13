@@ -31,6 +31,7 @@ import {
   resolveSearchScope,
   inventoryFilterExpression,
   searchServer,
+  serverInventoryFilterParam,
   ticketToSearchItem,
   CATALOG_FIELDS,
   type CatalogName,
@@ -380,8 +381,12 @@ export const useHeimdallSearch = (
         // so those use the per-source path below, which is also the fallback when the search
         // endpoint cannot be reached (the catalogues are then ranked in the browser).
         let served = false
-        if (hasCriteria && term.length >= 2 && scope.filterTags.length === 0 && !rawDataSource) {
-          const wanted: ServerSearchKind[] = isMachinesInstance
+        // Inventory filter tags the backend understands go along as `filters=`; with them the
+        // inventory kind answers without a term (other kinds still need one).
+        const serverFilters = serverInventoryFilterParam(scope.filterTags)
+        const filtersServed = scope.filterTags.length === 0 || serverFilters !== null
+        if (hasCriteria && (term.length >= 2 || serverFilters) && filtersServed && !rawDataSource) {
+          const wantedKinds: ServerSearchKind[] = isMachinesInstance
             ? ['stations', 'inventory']
             : isNodesInstance
               ? ['controllers', 'stations']
@@ -392,10 +397,11 @@ export const useHeimdallSearch = (
                   inScope('users') && !isInventoryInstance && 'users',
                   inScope('inventory') && 'inventory'
                 ].filter(Boolean) as ServerSearchKind[])
+          const wanted = term.length >= 2 ? wantedKinds : wantedKinds.filter(k => k === 'inventory')
           const focused = !!scope.kinds || isMachinesInstance || isNodesInstance
           if (wanted.length > 0) {
             try {
-              const hits = await searchServer(term, wanted, focused ? FOCUSED_RESULT_LIMIT : MIXED_RESULT_LIMIT)
+              const hits = await searchServer(term.length >= 2 ? term : '', wanted, focused ? FOCUSED_RESULT_LIMIT : MIXED_RESULT_LIMIT, undefined, serverFilters)
               if (isMachinesInstance) {
                 primary = hits.stations
                 cross = asCross(hits.inventory.slice(0, 10))

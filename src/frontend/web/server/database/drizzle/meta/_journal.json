@@ -64,6 +64,13 @@
       "when": 1794528958388,
       "tag": "0008_mfa_enrollment",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1794539314733,
+      "tag": "0009_user_preference",
+      "breakpoints": true
     }
   ]
 }

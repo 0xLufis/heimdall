@@ -269,3 +269,23 @@ export const mfaBackupCode = hbSchema.table(
     uniqueIndex("mfa_backup_code_user_digest_idx").on(table.userId, table.codeDigest),
   ]
 );
+
+/**
+ * Per-user UI preferences of the web app (BFF only), one JSON document per user and key, e.g.
+ * `telemetry-bubble-presets`. Not shared with the backend.
+ */
+export const userPreference = hbSchema.table(
+  "user_preference",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    key: text("key").notNull(),
+    value: text("value").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .$onUpdate(() => /* @__PURE__ */ new Date())
+      .notNull(),
+  },
+  (table) => [uniqueIndex("user_preference_user_key_idx").on(table.userId, table.key)]
+);
