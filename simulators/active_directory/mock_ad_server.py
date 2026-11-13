@@ -12,11 +12,11 @@ import json
 import argparse
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
-from typing import Dict, List, Any, Optional
+from typing import Dict, List, Any
 
 # Add fleet directory to import dataset_loader
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '../fleet'))
-from dataset_loader import load_enterprise_dataset, get_all_client_pcs, get_all_users, get_all_security_groups, get_all_ous
+from dataset_loader import load_enterprise_dataset
 
 class MockActiveDirectoryService:
     def __init__(self):
@@ -224,11 +224,11 @@ class MockAdHttpHandler(BaseHTTPRequestHandler):
 
 def run_server(port: int = 5088):
     server = HTTPServer(("0.0.0.0", port), MockAdHttpHandler)
-    print(f"==================================================================")
+    print("==================================================================")
     print(f"  Mock Active Directory & Entra ID Server running on port {port}")
-    print(f"  Graph Endpoints: /v1.0/me/memberOf, /v1.0/users, /v1.0/groups, /v1.0/devices")
-    print(f"  LDAP Endpoint:   /ldap/search")
-    print(f"==================================================================")
+    print("  Graph Endpoints: /v1.0/me/memberOf, /v1.0/users, /v1.0/groups, /v1.0/devices")
+    print("  LDAP Endpoint:   /ldap/search")
+    print("==================================================================")
     try:
         server.serve_forever()
     except KeyboardInterrupt:

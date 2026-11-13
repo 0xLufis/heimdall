@@ -11,7 +11,6 @@ import sys
 import os
 import time
 import json
-import socket
 import datetime
 import threading
 from http.server import HTTPServer, BaseHTTPRequestHandler
@@ -27,7 +26,6 @@ import system_info_pb2
 
 from mqtt_transport import MqttPublisher, SYSTEM_INFO_CHANNEL, broker_from_env
 
-from dataset_loader import get_client_pc_by_hostname, load_enterprise_dataset
 from mock_cmi_runner import MockCmiEngine
 
 SIMULATED_HOSTNAME = os.environ.get('SIMULATED_HOSTNAME', 'IPC-L01-OP030-DEDICATED')
@@ -107,7 +105,6 @@ def build_system_info_request():
 
     disks_list = state.engine.cmi.get('disks', [])
     d0 = disks_list[0] if disks_list else {}
-    total_gb = d0.get('Size', 512110190592) / (1024 ** 3)
     free_gb = d0.get('FreeSpace', 342110190592) / (1024 ** 3)
 
     components = [
@@ -174,11 +171,11 @@ def telemetry_loop(interval: int = 10):
         time.sleep(interval)
 
 def main():
-    print(f"==================================================================")
+    print("==================================================================")
     print(f"  Heimdall Simulated Edge PC Container: {SIMULATED_HOSTNAME}")
     print(f"  Machine Type: {state.pc.get('machineType')} | VLAN: {state.pc.get('vlanId')}")
     print(f"  MQTT broker: {MQTT_BROKER_HOST}:{MQTT_BROKER_PORT} | AD Mock: {AD_SERVICE_URL}")
-    print(f"==================================================================")
+    print("==================================================================")
 
     # Check Active Directory enrollment
     check_ad_domain(AD_SERVICE_URL)

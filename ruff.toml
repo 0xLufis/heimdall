@@ -1,0 +1,7 @@
+# Python lint for the simulator, tooling, scripts and seed pipeline: `ruff check` (or `just lint-python`).
+# Pyflakes (F), syntax errors (E9) and bugbear (B); generated protobuf bindings are excluded.
+target-version = "py311"
+extend-exclude = ["**/proto/**", "**/*_pb2.py", "venv", "src/frontend", "infra/windows/storage"]
+
+[lint]
+select = ["F", "E9", "B"]

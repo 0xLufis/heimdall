@@ -8,7 +8,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
-from dataset_loader import load_enterprise_dataset, get_client_pc_by_hostname, get_all_client_pcs
+from dataset_loader import load_enterprise_dataset, get_all_client_pcs
 from mock_cmi_runner import MockCmiEngine
 
 class TestMockCmiRunner(unittest.TestCase):

@@ -399,9 +399,9 @@ class Dataset:
         try:
             return json.loads(path.read_text(encoding="utf-8"))
         except FileNotFoundError:
-            raise DemoError(f"missing dataset file {path}")
+            raise DemoError(f"missing dataset file {path}") from None
         except json.JSONDecodeError as exc:
-            raise DemoError(f"{path}: invalid JSON ({exc})")
+            raise DemoError(f"{path}: invalid JSON ({exc})") from exc
 
     def build(self) -> "Dataset":
         plant = self._load("plant.json")
@@ -421,7 +421,7 @@ class Dataset:
                 sections[k] = copy.deepcopy(v)
 
         # 1) register keys -> ids (duplicate detection)
-        for name, rows in sections.items():
+        for _name, rows in sections.items():
             for row in rows:
                 key = row.get("_key")
                 if key is None:
@@ -504,7 +504,7 @@ class Dataset:
                 spec_in = probes["$fromTelemetry"]
                 station, n = spec_in["station"], int(spec_in.get("bufferPoints", 24))
                 out = []
-                for i, metric in enumerate(spec_in["metrics"], start=1):
+                for _i, metric in enumerate(spec_in["metrics"], start=1):
                     spec, pts = self._series_points(station, metric)
                     if not pts:
                         continue
@@ -654,7 +654,7 @@ class Dataset:
                      "business_unit_group_id", "parent_machine_id", "manufacturer_id", "supplier_id", "current_part_id",
                      "skill_id", "personnel_group_id", "primary_personnel_group_id", "escalation_group_id", "delegation_recipe_id",
                      "maintenance_group_id", "machine_group_id", "maintenance_ticket_id", "linked_ticket_id", "target_component_id"}
-        for key, table, _ in LOAD_ORDER:
+        for key, _table, _ in LOAD_ORDER:
             for i, row in enumerate(p.get(key, [])):
                 for col in uuid_cols & set(row):
                     v = row[col]
@@ -1124,9 +1124,9 @@ class Api:
                 return json.loads(raw) if raw else None
         except urllib.error.HTTPError as exc:
             detail = exc.read().decode("utf-8", "replace")[:300]
-            raise DemoError(f"{method} {path} -> HTTP {exc.code}: {detail}")
+            raise DemoError(f"{method} {path} -> HTTP {exc.code}: {detail}") from exc
         except urllib.error.URLError as exc:
-            raise DemoError(f"{method} {path} -> backend unreachable ({exc.reason})")
+            raise DemoError(f"{method} {path} -> backend unreachable ({exc.reason})") from exc
 
 
 def push_runtime(ds: Dataset, api: Api, dry_run: bool) -> None:
@@ -1213,7 +1213,7 @@ def main(argv: list[str]) -> int:
         now = (datetime.fromisoformat(now_raw.replace("Z", "+00:00")).astimezone(timezone.utc) if now_raw
                else datetime.now(timezone.utc)).replace(microsecond=0)
     except ValueError:
-        raise DemoError(f"bad --now value {now_raw!r}")
+        raise DemoError(f"bad --now value {now_raw!r}") from None
     password = env.get("HEIMDALL_DEMO_PASSWORD") or DEFAULT_DEMO_PASSWORD
 
     ds = Dataset(now, with_logins=args.with_logins, demo_password=password).build()
@@ -1256,7 +1256,7 @@ def main(argv: list[str]) -> int:
             try:
                 transport = Psycopg(dsn)
             except ImportError:
-                raise DemoError("psycopg is not installed and the docker container is not running")
+                raise DemoError("psycopg is not installed and the docker container is not running") from None
         else:
             raise DemoError(f"docker container {container!r} is not running")
         info(f"transport: {transport.describe()}")

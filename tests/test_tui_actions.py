@@ -12,7 +12,7 @@ import time
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT_DIR)
 
-from tools.tui import STATE, handle_key, map_service_target, JUST_BIN, SERVICES
+from tools.tui import STATE, handle_key, map_service_target, JUST_BIN
 
 def test_tui_keys():
     print("=== Testing Heimdall TUI Keyboard Navigation and Action Stability ===")

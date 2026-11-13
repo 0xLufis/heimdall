@@ -200,7 +200,7 @@ def build_station_glb(output_path):
     buffer_views = []
 
     # 1 bufferView for positions, 1 for normals, 1 for indices per component
-    for idx, comp in enumerate(components):
+    for _idx, comp in enumerate(components):
         pos_b, norm_b, idx_b, v_cnt, i_cnt, b_min, b_max = merge_boxes(comp["boxes"])
 
         # Align to 4 bytes
@@ -214,7 +214,6 @@ def build_station_glb(output_path):
         pos_offset = len(bin_buffer)
         bin_buffer.extend(pos_b)
         align_4(bin_buffer)
-        pos_len = len(bin_buffer) - pos_offset
         bv_pos_idx = len(buffer_views)
         buffer_views.append({
             "buffer": 0,
@@ -305,7 +304,6 @@ def build_station_glb(output_path):
         })
 
         # Node
-        node_idx = len(nodes)
         nodes.append({
             "name": comp["name"],
             "mesh": mesh_idx

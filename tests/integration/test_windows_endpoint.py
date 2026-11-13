@@ -7,7 +7,6 @@ are reachable, operational, reporting telemetry, and executing commands.
 
 import sys
 import os
-import time
 import socket
 import json
 import urllib.request
@@ -129,7 +128,7 @@ def test_backend_windows_telemetry_ingestion():
             return False
 
         target = windows_pcs[0]
-        print(f"  ✓ Identified Windows Endpoint:")
+        print("  ✓ Identified Windows Endpoint:")
         print(f"    - Hostname:          {target.get('hostname')}")
         print(f"    - MachineIdentifier: {target.get('machineIdentifier')}")
         print(f"    - MAC Address:       {target.get('macAddress')}")

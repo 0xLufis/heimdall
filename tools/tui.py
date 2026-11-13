@@ -465,10 +465,6 @@ def curses_tui(stdscr):
                 pass
 
             # 2. Main Layout Sizing
-            services_h = min(len(STATE.services) + 4, max_y - 8)
-            if STATE.fullscreen_logs:
-                services_h = 0
-
             # Draw Services Table if not fullscreen logs
             curr_y = 1
             if not STATE.fullscreen_logs:

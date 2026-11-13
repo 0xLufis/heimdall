@@ -796,7 +796,7 @@ def build_model():
     groups = [dict(key=bu_key, id=uid(f"machine-group:{bu_key}"), name=bu_name, description=bu_desc, parent=None, type="BusinessUnit",
                    color="slate", icon="Building2", lead=users[bu_lead], machines=[], machine_types=None, technology_key=None,
                    org_id=None)]
-    for key, name, desc, line_nums, lead in PROJECTS:
+    for key, name, desc, _line_nums, lead in PROJECTS:
         groups.append(dict(key=key, id=uid(f"machine-group:{key}"), name=name, description=desc, parent=bu_key, type="Project",
                            color="indigo", icon="FolderKanban", lead=users[lead], machines=[], machine_types=None, technology_key=None,
                            org_id=None))
@@ -1717,14 +1717,14 @@ def check_model(model):
             err(f"absence {a['key']}: ends before it starts")
 
     # ---- directory mappings
-    for idp, gid, dname, role, org in SECURITY_GROUP_MAPPINGS:
+    for _idp, _gid, dname, role, org in SECURITY_GROUP_MAPPINGS:
         if role not in roles:
             err(f"security group mapping {dname}: role {role} is not a HeimdallRoles constant")
         if org not in org_ids:
             err(f"security group mapping {dname}: unknown organization {org}")
     org_names = {o["name"] for o in ORGANIZATIONS}
     fixture_group_idents = set()
-    for gid, ident, disp, idp, role, org_name, org_role, members in FIXTURE_SECURITY_GROUPS:
+    for gid, ident, _disp, _idp, role, org_name, _org_role, members in FIXTURE_SECURITY_GROUPS:
         fixture_group_idents.add(ident)
         if role not in roles:
             err(f"fixture security group {gid}: role {role} is not a HeimdallRoles constant")

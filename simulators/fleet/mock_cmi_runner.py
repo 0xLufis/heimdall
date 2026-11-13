@@ -13,9 +13,9 @@ import argparse
 from typing import Dict, List, Any, Optional
 
 try:
-    from dataset_loader import load_enterprise_dataset, get_client_pc_by_hostname, get_all_client_pcs
+    from dataset_loader import get_client_pc_by_hostname, get_all_client_pcs
 except ImportError:
-    from .dataset_loader import load_enterprise_dataset, get_client_pc_by_hostname, get_all_client_pcs
+    from .dataset_loader import get_client_pc_by_hostname, get_all_client_pcs
 
 class MockCmiEngine:
     def __init__(self, hostname: Optional[str] = None):

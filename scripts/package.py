@@ -6,7 +6,6 @@ Supports Authenticode code signing, semver archive naming, and SHA256SUMS manife
 """
 
 import os
-import sys
 import shutil
 import hashlib
 import subprocess

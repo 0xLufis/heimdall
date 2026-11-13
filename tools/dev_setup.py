@@ -12,7 +12,6 @@ import socket
 import subprocess
 import argparse
 import time
-import json
 import re
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -251,7 +250,7 @@ def bootstrap_databases(skip_seed=False):
 
     # Wait for database readiness
     ready = False
-    for attempt in range(25):
+    for _attempt in range(25):
         s = socket.socket()
         s.settimeout(0.5)
         try:
@@ -331,7 +330,7 @@ def main():
     print_banner()
 
     prereqs_ok, prereqs = check_prerequisites()
-    ports = check_ports()
+    check_ports()  # prints the port report
 
     if args.check_only:
         print("\nDiagnostic check complete.")

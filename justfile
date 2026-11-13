@@ -693,6 +693,10 @@ test-e2e *ARGS:
     fi
     cd src/frontend/web && NODE_PATH=./node_modules bun x playwright test {{ARGS}}
 
+# Lint the Python code (simulator, tools, scripts, seed pipeline) with ruff (`pipx install ruff` or any venv)
+lint-python:
+    @ruff check simulators tools scripts seed_data tests
+
 # Check that relative links and anchors in the markdown docs resolve
 docs-check:
     @python3 tools/check_doc_links.py

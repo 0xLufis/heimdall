@@ -88,10 +88,10 @@ class BackendApi:
         except urllib.error.HTTPError as exc:
             detail = exc.read().decode("utf-8", "replace")[:200]
             if exc.code >= 500 or exc.code == 429:
-                raise BackendUnavailable(f"{method} {path} -> HTTP {exc.code}: {detail}")
-            raise BackendRejected(f"{method} {path} -> HTTP {exc.code}: {detail}")
+                raise BackendUnavailable(f"{method} {path} -> HTTP {exc.code}: {detail}") from exc
+            raise BackendRejected(f"{method} {path} -> HTTP {exc.code}: {detail}") from exc
         except (urllib.error.URLError, OSError, ValueError) as exc:
-            raise BackendUnavailable(f"{method} {path} -> {exc}")
+            raise BackendUnavailable(f"{method} {path} -> {exc}") from exc
 
 
 class ActionDispatcher:

@@ -14,7 +14,6 @@ Validates that the staging environment is strictly isolated and correctly config
 import os
 import sys
 import subprocess
-import json
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT_DIR)

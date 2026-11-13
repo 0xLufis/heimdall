@@ -10,7 +10,6 @@ import os
 import subprocess
 import argparse
 import socket
-import time
 import shutil
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

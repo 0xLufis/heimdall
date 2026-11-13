@@ -189,7 +189,7 @@ def build_dxf():
     doc.saveas(assembly_path)
     doc.saveas(hall_path)
 
-    print(f"✓ Revamped CAD Plant Layout generated successfully!")
+    print("✓ Revamped CAD Plant Layout generated successfully!")
     print(f"✓ Total Stations with linked handles: {total_stations_generated} stations (8 lines)")
     print(f"✓ Output files: {assembly_path} and {hall_path}")
     return total_stations_generated

@@ -10,9 +10,8 @@ import sys
 sys.path.insert(0, os.path.dirname(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '../active_directory'))
 
-from dataset_loader import load_enterprise_dataset, get_client_pc_by_hostname
 from mock_ad_server import MockActiveDirectoryService
-from simulated_pc_daemon import SimulatedPcState, build_system_info_request, state
+from simulated_pc_daemon import SimulatedPcState, build_system_info_request
 
 class TestSimulatedPcIntegration(unittest.TestCase):
     def setUp(self):

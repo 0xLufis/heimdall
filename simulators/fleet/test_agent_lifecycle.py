@@ -171,7 +171,7 @@ class FleetLifecycleTests(unittest.TestCase):
         fleet = self.fleet()
         fleet.start()
         self.assertEqual([l.name for l in self.links], ["agent_IPC-1", "agent_IPC-2"])
-        for link, node in zip(self.links, self.nodes):
+        for link, node in zip(self.links, self.nodes, strict=True):
             self.assertEqual(link.will[:2], (node.machine_identifier, "events"))
             will = system_info_pb2.AgentEventMessage()
             will.ParseFromString(link.will_payload)

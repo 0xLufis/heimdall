@@ -9,11 +9,10 @@ Usage:
 """
 
 import sys
-import os
 import re
 import argparse
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import Dict, List
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 

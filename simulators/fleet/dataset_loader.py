@@ -40,7 +40,7 @@ def load_enterprise_dataset() -> Dict[str, Any]:
             _CACHED_DATASET = json.load(f)
             return _CACHED_DATASET
 
-    raise FileNotFoundError(f"Cannot find enterprise_plant_dataset.json in candidate locations.")
+    raise FileNotFoundError("Cannot find enterprise_plant_dataset.json in candidate locations.")
 
 def get_all_client_pcs() -> List[Dict[str, Any]]:
     return load_enterprise_dataset().get('clientPcs', [])
