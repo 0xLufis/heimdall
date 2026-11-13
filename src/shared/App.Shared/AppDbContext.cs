@@ -205,6 +205,7 @@ public class AppDbContext : DbContext
     public DbSet<ClientCertificateRecord> ClientCertificates { get; set; }
     public DbSet<PluginPackageRecord> PluginPackages { get; set; }
     public DbSet<TicketNumberCounter> TicketNumberCounters { get; set; }
+    public DbSet<StoredFile> StoredFiles { get; set; }
     public DbSet<OuCertificateRule> OuCertificateRules { get; set; }
     public DbSet<TrustedCaCertificate> TrustedCaCertificates { get; set; }
     public DbSet<SchemaVersionManifest> SchemaVersionManifests { get; set; }
@@ -741,6 +742,14 @@ public class AppDbContext : DbContext
             entity.HasIndex(e => e.Category);
         });
 
+        modelBuilder.Entity<StoredFile>(entity =>
+        {
+            entity.ToTable("stored_files");
+            entity.HasKey(e => e.Id);
+            entity.HasIndex(e => new { e.Kind, e.OwnerId });
+            entity.HasIndex(e => e.OrganizationId);
+        });
+
         modelBuilder.Entity<TicketNumberCounter>(entity =>
         {
             entity.ToTable("ticket_number_counters");
@@ -1078,6 +1087,9 @@ public class AppDbContext : DbContext
             .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
 
         modelBuilder.Entity<ClientPc>()
+            .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
+
+        modelBuilder.Entity<StoredFile>()
             .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
 
         modelBuilder.Entity<MaintenanceTicket>()

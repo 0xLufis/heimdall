@@ -594,7 +594,8 @@ public class GlobalSearchPostgresTests
 
         var tickets = migrations.IndexOf("20261113030000_TicketSearchTrigramIndexes");
         Assert.True(tickets > 0, "TicketSearchTrigramIndexes is not discovered");
-        Assert.Equal("20261113024139_TicketNumbers", migrations[tickets - 1]);
+        // It indexes ticket_number, so it must run after the migration that adds the column.
+        Assert.True(tickets > migrations.IndexOf("20261113024139_TicketNumbers"));
     }
 
     [PostgresFact]

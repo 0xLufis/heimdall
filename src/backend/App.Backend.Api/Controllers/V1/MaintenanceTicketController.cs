@@ -379,12 +379,13 @@ public class MaintenanceTicketController : ControllerBase
 
     [HttpDelete("{id}")]
     [Authorize(Policy = AuthorizationPolicies.MaintenanceOperations)]
-    public async Task<IActionResult> DeleteTicket(Guid id)
+    public async Task<IActionResult> DeleteTicket(Guid id, [FromServices] App.Backend.Api.Services.Files.IFileStorageService? files = null)
     {
         // Read the owner before deleting so the event goes to that tenant's group only.
         var existing = await _repository.GetByIdAsync(id);
         var success = await _repository.DeleteAsync(id);
         if (!success) return NotFound(new App.Shared.Errors.ApiError(App.Shared.Errors.ErrorCode.TicketNotFound));
+        if (files != null) await files.DeleteAllAsync(StoredFileKinds.TicketAttachment, id);
 
         await InvalidateTicketCachesAsync();
         await MaintenanceHubGroups.ForOrganization(_hubContext.Clients, existing?.OrganizationId).TicketDeleted(id);

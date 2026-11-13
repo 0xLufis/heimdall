@@ -299,6 +299,16 @@ Aggregates weekly line stoppage downtime, departmental stoppage minutes, and top
 }
 ```
 
+#### `/api/v1/tickets/{id}/attachments`
+Files attached to a ticket, stored in `stored_files` (content in PostgreSQL, SHA-256 checked when served). Visible to
+whoever may read the ticket; writes need `MaintenanceOperations`.
+* `GET` -> `StoredFileDto[]` `{ id, fileName, contentType, sizeBytes, sha256, createdBy, createdAt, url }`, newest first.
+* `POST` (multipart/form-data, field `file`) -> `201` `StoredFileDto`. Allowed: `.png .jpg .jpeg .webp .gif .pdf .txt
+  .log .csv .json`, checked by extension and content signature (`400` otherwise), at most 10 MB (`413`) and 20 files per
+  ticket (`409`). The file name is reduced to its last path segment.
+* `GET {attachmentId}`: the content, `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`.
+* `DELETE {attachmentId}` -> `204`. Deleting the ticket deletes its attachments.
+
 #### `GET /api/v1/tickets/{id}/service-logs`
 Machine service journal entries linked to the ticket (`machine_service_logs.linked_ticket_id`), newest first: `[{ id, machineId, timestamp, author, entryType, summary, details, linkedTicketId }]`. The whole journal of a machine: `GET /api/v1/Machine/{id}/service-logs?limit=100&before=` (id or custom identifier; `limit` 1-500; `before` pages backwards; `404` outside the caller's organization).
 
@@ -471,6 +481,14 @@ Retrieves production lines with nested stations, controller associations, and he
 ```
 
 ---
+
+#### `/api/v1/machine/{id}/model` (station 3D model)
+* `PUT` (multipart/form-data, field `file`; `EndpointConfigManagement`): stores or replaces the station's model (`.glb`
+  binary glTF, `.gltf`, `.stl`; signature-checked, at most 50 MB) in `stored_files` and sets the station's
+  `metadata.model3dUrl` to `/api/v1/machine/{id}/model`, which the station tree returns as `model3dUrl` (the inventory
+  cache is invalidated). Answers `StoredFileDto`.
+* `GET`: the model (`model/gltf-binary`, `model/gltf+json` or `model/stl`, `ETag` = SHA-256); `GET info`: its `StoredFileDto`.
+* `DELETE` (`EndpointConfigManagement`): removes the file and `metadata.model3dUrl`.
 
 #### `/api/v1/MachineGroup`
 Machine groups (business units, projects, lines, sub-lines, technology fleets, customer and manual groups). Reads are global; writes (`EndpointConfigManagement`) are scoped by the group's organization: platform administrators any group, an organization's groups its members, platform-managed groups (no organization) platform and engineering administrators.

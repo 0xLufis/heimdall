@@ -143,6 +143,7 @@ builder.Services.AddScoped<IInventoryStockService, InventoryStockService>();
 builder.Services.AddScoped<IDelegationRecipeService, DelegationRecipeService>();
 builder.Services.AddScoped<IMachineRaisedTicketService, MachineRaisedTicketService>();
 builder.Services.AddScoped<IGenericTemplateService, GenericTemplateService>();
+builder.Services.AddScoped<App.Backend.Api.Services.Files.IFileStorageService, App.Backend.Api.Services.Files.FileStorageService>();
 // Scoped: the DbContext factory is registered scoped. The singleton PluginService resolves it per call.
 builder.Services.AddScoped<App.Backend.Api.Services.Pki.PkiService>(sp =>
     new App.Backend.Api.Services.Pki.PkiService(
