@@ -1,0 +1,75 @@
+# Troubleshooting
+
+Symptoms seen on real Heimdall installations and dev stacks, how to confirm the cause, and the fix.
+Settings are explained in the [Configuration Reference](CONFIGURATION_REFERENCE.md); administration
+tasks in the [Administrator Guide](ADMIN_GUIDE.md).
+
+## Web app and BFF
+
+| Symptom | Check | Cause and fix |
+|---|---|---|
+| Every page and `/api/health` answer 500, message `Cannot access '<name>' before initialization` | the Nitro log (`.logs/frontend.log` in dev) | An import cycle among `server/` modules; Nitro evaluates a module before its exports exist. Break the cycle (move the shared helper into its own module without imports, as `server/utils/backendBaseUrl.ts`). `tests/frontend/unit/ServerImportCycles.test.ts` catches it in CI. |
+| Nuxt warns `Duplicated imports "<name>"` | dev server log | Two `server/utils` or `app/utils` files export the same name; Nuxt auto-imports only one of them. Rename one or import explicitly. |
+| A feature works in development but answers 401 elsewhere | the BFF route's backend call | In Development the backend treats unauthenticated calls as the dev administrator. Every BFF → backend call must send the caller's session through `backendAuthHeaders(event)` / `backendFetch`. |
+| Behind HTTPS all backend calls are anonymous / the hub answers 401 | cookie name in the browser | HTTPS deployments use `__Secure-better-auth.session_token`; both the BFF (`readSessionCookie`) and the backend accept it since 2026-11-13. Update both. |
+| Live updates never arrive in the browser | network tab: `/hubs/maintenance` negotiate | `SIGNALR_HUB_URL` must be same-origin (`/hubs/maintenance`) in production; an internal hostname is unreachable from browsers. |
+| `nuxt dev` grows to several GB after hours of edits | `ps -o rss` of the nuxt process | Toolchain growth with many HMR rebuilds. `just restart frontend`; keep `HEIMDALL_NUXT_DEVTOOLS` off. |
+| First navigation on a cold dev server is lost (page reloads once) | browser console: Vite "optimized dependencies changed, reloading" | Vite discovered a lazily imported dependency. Add it to `vite.optimizeDeps.include` in `nuxt.config.ts`. |
+
+## Sign-in, MFA and permissions
+
+| Symptom | Cause and fix |
+|---|---|
+| MFA challenge answers 429 | Five wrong codes per account (twenty per address) in 15 minutes; wait for the window or verify with a backup code. |
+| Existing MFA enrollments stopped verifying after a redeploy | `HEIMDALL_ENCRYPTION_KEY` changed; the TOTP secrets were encrypted with a key derived from it. Restore the key or have users enroll again. |
+| An administrator cannot grant a role or edit a user | Rank rule: only roles strictly below one's own rank, only users ranked below (section 1 of the Administrator Guide). |
+| An IT administrator cannot import or disable a trusted CA (403) | The trust store is global: writes need SystemAdministration as well. |
+| Simulated SSO sign-in missing | Only with `HEIMDALL_ENABLE_DEV=true` and never with `NODE_ENV=production`. |
+
+## Kiosks
+
+| Symptom | Cause and fix |
+|---|---|
+| Kiosk shows the pairing screen / 401 | The token is not in `HEIMDALL_TERMINAL_TOKENS` in the bound form (`<token>@<clientPcId>[:<station>...]`), or the reverse proxy does not forward the client certificate from an address in `HEIMDALL_TRUSTED_PROXIES`. |
+| Kiosk answers 403 for a station | The station is not bound to that workstation's client PC. |
+| Kiosk tickets fail with 503 | `HEIMDALL_BFF_SERVICE_KEY` is missing on the backend or the frontend (must match). |
+
+## MQTT ingestion and telemetry
+
+| Symptom | Check | Cause and fix |
+|---|---|---|
+| Stations flap between live and stale, data minutes old | `GET /api/v1/admin/mqtt-ingestion`: `lastQueueDelayMs`, `pending` | Ingestion cannot keep up. Raise `Mqtt__IngestionParallelism`, check database latency; `coalesced` growing means samples are being skipped as designed, `dropped` growing means per-device queues overflow. |
+| No agent connects; broker log shows rejected clients | backend start-up log (`StartupSecurityPosture`) | Outside Development the broker requires `HEIMDALL_AGENT_KEY`; agents must send the same key. |
+| A Docker-hosted agent (e.g. the Windows test VM) cannot reach a host-run backend | `nc -z <host gateway> 1883` from the container | Host firewall. On the dev machine: `sudo ufw allow proto tcp from 172.16.0.0/12 to any port 1883,5001`. |
+| Station shows no live values although the agent publishes PLC blocks | backend log at Debug level (`App.Backend.Api` = Debug via `/api/v1/admin/logging`): "carries station telemetry but no unique station is bound" | The controller is bound to no station, or to several; bind it in the station panel. |
+| Trends empty for a new station | trend response `source` | The minute history fills once per minute; until then the in-memory buffer is used. |
+
+## Edge agents
+
+| Symptom | Check | Cause and fix |
+|---|---|---|
+| Commands never apply; agent logs signature failures | agent log, backend queue response | The backend signs with `HEIMDALL_MASTER_PRIVATE_KEY`; the agent must trust the matching public key (`ServerPublicKey` / `HEIMDALL_MASTER_PUBLIC_KEY`). Queuing answers 503 when no key is configured. Agents older than the envelope format need `HEIMDALL_LEGACY_COMMAND_SIGNATURES=true` on the backend. |
+| Local API answers 401 | request headers | Writes and the diagnostic dump need `X-Heimdall-Local-Key` (`HEIMDALL_LOCAL_API_KEY` or `<state>/local-api.key`). |
+| Local API unreachable from another machine | `AGENT_URLS` | Loopback by default; set `AGENT_URLS=http://0.0.0.0:5998` deliberately (and keep the key). |
+| OPC UA driver stays disconnected with a certificate error | driver health `lastError`, `<state>/opcua/pki/rejected` | The server's certificate is not trusted (add it to the driver's trusted list or the agent trust bundle), or the server does not trust the agent's certificate in `<state>/opcua/pki/own/certs`. Untrusted certificates are never auto-accepted. |
+| PLC driver refused at start-up | agent log from `PlcDriverConfigValidator` | A broken enabled driver is disabled on load; OPC UA without security, plain `mqtt://` / `opc.udp://` PubSub need `AllowUnsecured: true` in Production. |
+| State lost after every reboot on a Windows HMI | `uwfmgr file get-exclusions` | Unified Write Filter discards the state directory; run `Set-HeimdallUwfExclusions.ps1` and restart. |
+| Previous run classified wrongly on Windows | `GET /api/status` → `diagnostics.lifecycle.previousRun.evidence` | The classification uses session markers, the volatile boot id and event-log entries (1074, 6006, 6008, Kernel-Power 41). See WINDOWS_AGENT_TESTING §9 for verified behaviour. |
+
+## Database and deployment
+
+| Symptom | Cause and fix |
+|---|---|
+| Production PostgreSQL container restarts with "database files are incompatible with server" | A 16 data volume under the 18 image: run `just prod-pg-upgrade` (keeps a backup volume and a dump). |
+| `docker compose up` stops with "required variable … is missing" | `docker-compose.prod.yml` refuses to start without `HEIMDALL_AGENT_KEY`, `HEIMDALL_ENCRYPTION_KEY`, `HEIMDALL_MASTER_PRIVATE_KEY`. |
+| A new feature answers 500 with "relation … does not exist" | Migrations not applied: `dotnet ef database update --project src/shared/App.Shared --startup-project src/backend/App.Backend.Api` and `bun x drizzle-kit migrate` (`just dev-setup` runs both in dev). |
+| Dev AD discovery shows only five OUs | The backend did not find `fixtures/enterprise_plant_dataset.json` (fixed 2026-11-13 for `dotnet watch`); check the working directory. |
+
+## Dev machine notes
+
+- Check whether dev services run with `ps -eo pid,args | grep -E "[d]otnet watch|[n]uxt dev"`; `pgrep -f`
+  with the same pattern also matches the shell that runs it.
+- Do not switch branches in the main checkout while `just` services run; `dotnet watch` exits when a watched
+  directory disappears. Use a git worktree and fast-forward.
+- Frontend unit tests: always `--maxWorkers=2` on a 15 GB machine; test files that use the database call
+  `useTestDatabase()` so PGlite starts in `beforeAll`.
