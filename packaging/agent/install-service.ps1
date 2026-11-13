@@ -72,6 +72,17 @@ Write-Host "Configuring automatic service recovery policy..."
 # Also apply them when the service stops itself with a non-zero exit code (supervised restart, exit code 75).
 & sc.exe failureflag $ServiceName 1 | Out-Null
 
+# Write-filtered devices (UWF): exclude the agent's configuration, state and spool so they survive restarts.
+# The script does nothing when UWF is not present.
+$UwfScript = Join-Path $PSScriptRoot "Set-HeimdallUwfExclusions.ps1"
+if (Test-Path $UwfScript) {
+    try {
+        & $UwfScript -SpoolDir (Join-Path $InstallDir "telemetry_spool")
+    } catch {
+        Write-Warning "UWF exclusions could not be added ($_). Add them before relying on this device: see docs/DEPLOYMENT_HA.md section 4."
+    }
+}
+
 # Start service
 Write-Host "Starting service '$ServiceName'..."
 Start-Service -Name $ServiceName

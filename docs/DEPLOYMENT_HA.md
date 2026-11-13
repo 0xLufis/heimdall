@@ -78,3 +78,41 @@ readinessProbe:
   initialDelaySeconds: 5
   periodSeconds: 10
 ```
+
+---
+
+## 4. Edge Agents on Write-Filtered Windows (UWF)
+
+Windows IoT Enterprise / LTSC kiosks and line PCs often run the Unified Write Filter: every write goes to an overlay
+that is discarded at restart. The agent's files must survive restarts, so they are excluded from the filter (or placed
+on an unfiltered volume with `HEIMDALL_STATE_DIR` / `HEIMDALL_SPOOL_DIR`). Without the exclusions every restart gives
+the agent a new identity and local API key, loses unsent telemetry, makes records spooled before the restart
+unreadable (new `spool.key`) and forgets the nonces of accepted commands (replay protection only within one session).
+
+Files that must persist (`AgentPaths`, Windows defaults):
+
+| Location | Files |
+| :--- | :--- |
+| Configuration `%ProgramData%\Heimdall` | `agent.json`, `master.seed` |
+| State `%ProgramData%\Heimdall\state` (`HEIMDALL_STATE_DIR`) | `identity.json`, `session.json`, `crash.json`, `recovery-notices.json`, `outbox\` (lifecycle reports), `spool.key` (spool data key, DPAPI machine scope), `local-api.key` (local HTTP API key), `command-nonces.json` (accepted command nonces) |
+| Spool `<install dir>\telemetry_spool` (`HEIMDALL_SPOOL_DIR`) | spooled records, `corrupt\`, `crash_dumps\` |
+| DPAPI machine keys `%SystemRoot%\System32\Microsoft\Protect\S-1-5-18` | Windows rotates them; a key created in the overlay is lost and `spool.key` can no longer be unwrapped |
+| Registry `HKLM\SECURITY\Policy\Secrets\$MACHINE.ACC` (domain members) | machine account password (AD sign-in, certificate auto-enrolment) |
+
+`Set-HeimdallUwfExclusions.ps1` (`infra/windows/oem/`, bundled with the Windows agent package) adds these with
+`uwfmgr file add-exclusion` / `uwfmgr registry add-exclusion`. It does nothing when UWF is not present (no
+`uwfmgr.exe` or no `UWF_Filter` WMI class), skips paths already excluded and directories nested in an excluded one,
+and fails loudly when an exclusion cannot be added. `install-service.ps1` runs it after registering the service
+(spool `<InstallDir>\telemetry_spool`), the dev VM's OEM `setup.ps1` as well; `-SkipDpapiKeys` leaves the DPAPI key
+directory filtered (only with `SpoolEncryptionMode` `Plaintext`, or when the data key is managed otherwise). Exclusions
+take effect after the next restart; a device imaged with UWF already enabled runs the script once (elevated) and
+restarts:
+
+```powershell
+.\Set-HeimdallUwfExclusions.ps1 -SpoolDir 'C:\Program Files\Heimdall\Agent\telemetry_spool'
+uwfmgr file get-exclusions next   # verify
+Restart-Computer
+```
+
+Changing `agent.json` later needs no commit (the configuration directory is excluded); servicing the agent binary in
+`Program Files` does (`uwfmgr servicing enable` or `uwfmgr file commit`).
