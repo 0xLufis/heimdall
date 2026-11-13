@@ -516,12 +516,18 @@ Comprehensive technical documentation is maintained in the [`docs/`](docs/Home.m
 - [Documentation Index](docs/Home.md) - Master documentation directory and overview.
 - [Master Sequence Diagrams Gallery](docs/architecture/SEQUENCE_DIAGRAMS.md) - Mermaid sequence diagrams for telemetry, maintenance lifecycle, AD discovery, PKI enrollment, and agent loops.
 - [System Architecture & Data Model](docs/architecture/SYSTEM_ARCHITECTURE.md) - Graph-relational Many-to-Many (M:N) domain model, database schemas, and caching architecture.
-- [Edge Agent & Protocols](docs/architecture/EDGE_AGENT_AND_PROTOCOLS.md) - Edge daemon lifecycle, DAG recipe merger, 4-tier bandwidth throttling, offline SQLite spooling, and industrial protocol drivers (TwinCAT ADS, EtherCAT, OPC UA, Modbus TCP).
+- [Edge Agent & Protocols](docs/architecture/EDGE_AGENT_AND_PROTOCOLS.md) - Edge daemon lifecycle and power reports, signed command envelopes, encrypted offline spool, MQTT transport, and the PLC drivers (OPC UA, OPC UA PubSub, Modbus TCP, Beckhoff ADS).
 - [Security, Encryption & Compliance](docs/architecture/SECURITY_AND_COMPLIANCE.md) - AES-256-GCM field-level encryption, signed remote command execution, PII exclusion engine, and TISAX (VDA ISA 6.0) / GDPR mappings.
 - [Frontend, Real-Time PWA & Spatial UI](docs/architecture/FRONTEND_AND_PWA.md) - Nuxt architecture, Nitro BFF proxying, SignalR live Kanban ticketing, offline IndexedDB sync, AutoCAD DXF floor plan engine, and dynamic asset templating.
 - [API & Interface Reference](docs/api/API_REFERENCE.md) - Complete REST API endpoints, MQTT topics and protobuf payloads, SignalR hub events, DTOs, and OPC UA address space.
 - [Developer & Operations Guide](docs/guide/DEV_GUIDE.md) - Local setup, environment prerequisites, building, testing, database migrations, and Docker workflows.
 - [User & Operator Guide](docs/guide/USER_GUIDE.md) - Plant floor operator guide for dashboard monitoring, spatial CAD inspection, and mobile maintenance ticketing.
+- [Administrator Guide](docs/guide/ADMIN_GUIDE.md) - Roles and the rank rule, organisations, MFA, AD / Entra governance, automation keys, PKI, kiosks, agents, monitoring.
+- [Edge Agent Guide](docs/guide/EDGE_AGENT_GUIDE.md) - Installing the agent, connecting it, and configuring PLC drivers.
+- [Integration Guide](docs/guide/INTEGRATION_GUIDE.md) - REST with sessions or automation keys, publishing over MQTT, live events, certificate status, webhooks.
+- [Configuration Reference](docs/guide/CONFIGURATION_REFERENCE.md) - Every environment variable and setting per component.
+- [Backup and Recovery](docs/guide/BACKUP_AND_RECOVERY.md) and [Troubleshooting](docs/guide/TROUBLESHOOTING.md) - Operating the installation.
+- [Contributing](CONTRIBUTING.md) - Worktrees, commits, what a change must update, checks before landing.
 
 ---
 
