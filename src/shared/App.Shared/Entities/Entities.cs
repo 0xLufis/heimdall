@@ -1265,6 +1265,13 @@ public class ClientCertificateRecord
 {
     public Guid Id { get; set; } = Guid.NewGuid();
     public Guid? ClientPcId { get; set; }
+
+    /// <summary>
+    /// Owning organization: the client PC's, else the issuing caller's. Null for platform certificates (the server's
+    /// countersigning identity, certificates issued by a platform administrator), which tenants do not see.
+    /// </summary>
+    [MaxLength(255)]
+    public string? OrganizationId { get; set; }
     
     [Required, MaxLength(255)]
     public string CommonName { get; set; } = string.Empty;
@@ -1378,6 +1385,10 @@ public class TrustedCaCertificate
 public class OuCertificateRule
 {
     public Guid Id { get; set; } = Guid.NewGuid();
+
+    /// <summary>Owning organization; null = a global rule maintained by platform administrators and applied to every tenant.</summary>
+    [MaxLength(255)]
+    public string? OrganizationId { get; set; }
 
     [Required, MaxLength(500)]
     public string OuPath { get; set; } = string.Empty;
@@ -1510,6 +1521,14 @@ public class AdOuGovernance
     [Column("ou_path")]
     [MaxLength(256)]
     public string OuPath { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Organization the approval belongs to; null = a global approval by a platform administrator. A tenant's own
+    /// approval of the same OU takes precedence over the global one for that tenant.
+    /// </summary>
+    [Column("organization_id")]
+    [MaxLength(255)]
+    public string? OrganizationId { get; set; }
 
     [Required]
     [Column("access_level")]

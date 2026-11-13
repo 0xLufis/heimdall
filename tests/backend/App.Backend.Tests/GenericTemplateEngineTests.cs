@@ -629,9 +629,12 @@ public class GenericTemplateEngineTests
         Assert.Null(await service.GetTemplateByIdAsync(foreign.Id));
         Assert.False(await service.DeleteTemplateAsync(foreign.Id));
 
-        // Codes are globally unique: a clash with an invisible template must still be a clean conflict.
+        // Codes are unique per organization: another tenant's code is free (and its existence is not revealed),
+        // while a clash with a global template is a clean conflict.
+        var own = await service.CreateTemplateAsync(new CreateGenericTemplateDto { Code = "org-b-only", Name = "Own" }, "Plant-A");
+        Assert.Equal("ORG-B-ONLY", own.Code);
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            service.CreateTemplateAsync(new CreateGenericTemplateDto { Code = "org-b-only", Name = "Clash" }, "Plant-A"));
+            service.CreateTemplateAsync(new CreateGenericTemplateDto { Code = "global-1", Name = "Clash" }, "Plant-A"));
     }
 
     [Fact]

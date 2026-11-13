@@ -309,7 +309,13 @@ public class PkiService
     /// With <see cref="IssueCertificateRequest.CsrPem"/> the requester keeps its key; otherwise a key is
     /// generated and returned once as PKCS#12 (never stored, except for the server's own certificate).
     /// </summary>
-    public async Task<IssuedCertificate> IssueAsync(IssueCertificateRequest request, string? issuedBy)
+    /// <param name="request">What to issue.</param>
+    /// <param name="issuedBy">Audit name of the issuer.</param>
+    /// <param name="organizationId">
+    /// Organization of the issuing caller, recorded when the certificate has no client PC (a client PC's own
+    /// organization wins); null for platform certificates.
+    /// </param>
+    public async Task<IssuedCertificate> IssueAsync(IssueCertificateRequest request, string? issuedBy, string? organizationId = null)
     {
         var kind = (request.Kind ?? "computer").Trim().ToLowerInvariant();
         if (kind is not ("user" or "computer" or "server")) throw new ArgumentException("Kind must be user, computer or server.");
@@ -399,11 +405,13 @@ public class PkiService
             };
 
             await using var db = await _dbFactory.CreateDbContextAsync();
+            record.OrganizationId = organizationId;
             db.ClientCertificates.Add(record);
             if (request.ClientPcId is { } pcId && await db.ClientPcs.FindAsync(pcId) is { } pc)
             {
                 pc.CertificateThumbprint = cert.Thumbprint;
                 pc.CertificateProfileName = record.ProfileName;
+                record.OrganizationId = pc.OrganizationId ?? organizationId;
             }
             await db.SaveChangesAsync();
 

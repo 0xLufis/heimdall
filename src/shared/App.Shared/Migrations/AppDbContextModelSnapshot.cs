@@ -61,6 +61,11 @@ namespace App.Shared.Migrations
                         .HasColumnType("character varying(512)")
                         .HasColumnName("notes");
 
+                    b.Property<string>("OrganizationId")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("organization_id");
+
                     b.Property<string>("OuPath")
                         .IsRequired()
                         .HasMaxLength(256)
@@ -837,6 +842,11 @@ namespace App.Shared.Migrations
                         .HasColumnType("character varying(64)")
                         .HasColumnName("key_algorithm");
 
+                    b.Property<string>("OrganizationId")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("organization_id");
+
                     b.Property<string>("PrivateKeyPem")
                         .HasColumnType("text")
                         .HasColumnName("private_key_pem");
@@ -892,6 +902,9 @@ namespace App.Shared.Migrations
 
                     b.HasIndex("CommonName")
                         .HasDatabaseName("ix_client_certificates_common_name");
+
+                    b.HasIndex("OrganizationId")
+                        .HasDatabaseName("ix_client_certificates_organization_id");
 
                     b.HasIndex("Thumbprint")
                         .HasDatabaseName("ix_client_certificates_thumbprint");
@@ -1739,7 +1752,6 @@ namespace App.Shared.Migrations
                         .HasDatabaseName("ix_generic_templates_category");
 
                     b.HasIndex("Code")
-                        .IsUnique()
                         .HasDatabaseName("ix_generic_templates_code");
 
                     b.HasIndex("ExtendsTemplateId")
@@ -1750,6 +1762,12 @@ namespace App.Shared.Migrations
 
                     b.HasIndex("TemplateType")
                         .HasDatabaseName("ix_generic_templates_template_type");
+
+                    b.HasIndex("OrganizationId", "Code")
+                        .IsUnique()
+                        .HasDatabaseName("ix_generic_templates_organization_id_code");
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("OrganizationId", "Code"), false);
 
                     b.ToTable("generic_templates", "backend");
                 });
@@ -2809,6 +2827,11 @@ namespace App.Shared.Migrations
                         .HasColumnType("character varying(50)")
                         .HasColumnName("key_algorithm");
 
+                    b.Property<string>("OrganizationId")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("organization_id");
+
                     b.Property<string>("OuPath")
                         .IsRequired()
                         .HasMaxLength(500)
@@ -2831,6 +2854,9 @@ namespace App.Shared.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_ou_certificate_rules");
+
+                    b.HasIndex("OrganizationId")
+                        .HasDatabaseName("ix_ou_certificate_rules_organization_id");
 
                     b.HasIndex("OuPath")
                         .HasDatabaseName("ix_ou_certificate_rules_ou_path");

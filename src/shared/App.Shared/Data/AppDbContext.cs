@@ -804,6 +804,7 @@ public class AppDbContext : DbContext
             entity.HasIndex(e => e.Thumbprint);
             entity.HasIndex(e => e.CommonName);
             entity.HasIndex(e => e.ClientPcId);
+            entity.HasIndex(e => e.OrganizationId);
             entity.Property(e => e.PrivateKeyPem).HasConversion(encryptedConverter);
         });
 
@@ -821,6 +822,7 @@ public class AppDbContext : DbContext
             entity.ToTable("ou_certificate_rules");
             entity.HasKey(e => e.Id);
             entity.HasIndex(e => e.OuPath);
+            entity.HasIndex(e => e.OrganizationId);
         });
 
         modelBuilder.Entity<SchemaVersionManifest>(entity =>
@@ -855,7 +857,9 @@ public class AppDbContext : DbContext
         {
             entity.ToTable("generic_templates");
             entity.HasKey(e => e.Id);
-            entity.HasIndex(e => e.Code).IsUnique();
+            // Codes are unique per organization (global templates: one null-organization scope).
+            entity.HasIndex(e => new { e.OrganizationId, e.Code }).IsUnique().AreNullsDistinct(false);
+            entity.HasIndex(e => e.Code);
             entity.HasIndex(e => e.TemplateType);
             entity.HasIndex(e => e.Category);
             entity.HasIndex(e => e.ExtendsTemplateId);
@@ -1172,6 +1176,18 @@ public class AppDbContext : DbContext
             .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
 
         modelBuilder.Entity<AuditLog>()
+            .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
+
+        // Certificates without an organization are platform certificates (the server's countersigning identity,
+        // issuance by platform administrators): unlike shared catalogue rows they stay hidden from tenants.
+        modelBuilder.Entity<ClientCertificateRecord>()
+            .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == CurrentOrganizationId);
+
+        // Global (null-organization) OU rules and approvals apply to every tenant; tenants add their own.
+        modelBuilder.Entity<OuCertificateRule>()
+            .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
+
+        modelBuilder.Entity<AdOuGovernance>()
             .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
 
         // Global (organization-less) templates are shared; organization templates stay tenant-private.
