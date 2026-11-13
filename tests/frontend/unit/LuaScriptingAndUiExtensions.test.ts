@@ -220,3 +220,34 @@ describe('Lua BFF proxy route', () => {
     expect(proxyToBackend).toHaveBeenCalledWith(event, 'v1/lua', '..%2F..%2Fadmin', 'LuaProxy')
   })
 })
+
+describe('Lua dry runs', () => {
+  it('test-runs dry by default, runs for real only when asked, and dry-runs stored scripts with ?dryRun=true', async () => {
+    const calls: Array<{ url: string; opts: any }> = []
+    ;(globalThis as any).$fetch = vi.fn((url: string, opts: any) => {
+      calls.push({ url, opts })
+      return Promise.resolve({ success: true, output: '', dryRun: opts?.body?.dryRun !== false, recordedWrites: [] })
+    })
+    const { testExecute, runScript } = useLuaExtensions()
+    await testExecute('tickets.create({})')
+    expect(calls[0].opts.body).toMatchObject({ code: 'tickets.create({})', dryRun: true })
+    await testExecute('tickets.create({})', {}, { dryRun: false })
+    expect(calls[1].opts.body.dryRun).toBe(false)
+    await runScript('script-1', {}, { dryRun: true })
+    expect(calls[2]).toMatchObject({ url: '/api/v1/lua/scripts/script-1/run', opts: { query: { dryRun: true } } })
+    await runScript('script-1')
+    expect(calls[3].opts.query).toBeUndefined()
+  })
+
+  it('describes recorded writes and summarises a dry run', async () => {
+    const { describeRecordedWrite, dryRunSummary } = await import('~/utils/lua/luaDryRun')
+    expect(describeRecordedWrite({ operation: 'tickets.create', target: 'm-1', arguments: { title: 'Leak', priority: 'High' }, wouldSucceed: true }))
+      .toBe('tickets.create → m-1 (title: "Leak", priority: "High")')
+    expect(describeRecordedWrite({ operation: 'machines.set_status', arguments: {}, wouldSucceed: false })).toBe('machines.set_status')
+    expect(dryRunSummary({ dryRun: true, recordedWrites: [], droppedWrites: 0 })).toBe('Dry run: the script made no writes.')
+    expect(dryRunSummary({ dryRun: true, recordedWrites: [{ operation: 'x', arguments: {}, wouldSucceed: true }], droppedWrites: 2 }))
+      .toBe('Dry run: 3 writes recorded, none applied (2 beyond the recording limit not listed).')
+    expect(dryRunSummary({ dryRun: false })).toBeNull()
+    expect(dryRunSummary(null)).toBeNull()
+  })
+})

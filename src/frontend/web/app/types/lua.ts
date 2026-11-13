@@ -48,6 +48,16 @@ export interface LuaUiExtension {
   properties?: Record<string, unknown>
 }
 
+/** A write a dry run recorded instead of applying (backend `LuaRecordedWrite`). */
+export interface LuaRecordedWrite {
+  /** Bridge call, e.g. `tickets.create`, `machines.set_status`. */
+  operation: string
+  target?: string | null
+  arguments: Record<string, unknown>
+  /** What the real write would have answered (its target exists). */
+  wouldSucceed: boolean
+}
+
 export interface LuaExecutionResult {
   success: boolean
   returnValue?: unknown
@@ -56,4 +66,9 @@ export interface LuaExecutionResult {
   /** .NET TimeSpan serialized as "hh:mm:ss.fffffff". */
   duration?: string
   logs?: string[]
+  /** True when writes were recorded in `recordedWrites`, not applied (test runs are dry by default). */
+  dryRun?: boolean
+  recordedWrites?: LuaRecordedWrite[]
+  /** Writes beyond the recording limit (also not applied). */
+  droppedWrites?: number
 }

@@ -111,12 +111,14 @@ export function useLuaExtensions() {
     }
   }
 
-  const runScript = async (id: string, context?: Record<string, any>) => {
+  /** Runs a stored script; `dryRun` records its writes instead of applying them (`?dryRun=true`). */
+  const runScript = async (id: string, context?: Record<string, any>, options: { dryRun?: boolean } = {}) => {
     executing.value = true
     try {
       const res = await $fetch<LuaExecutionResult>(`/api/v1/lua/scripts/${encodeURIComponent(id)}/run`, {
         method: 'POST',
-        body: context || {}
+        body: context || {},
+        query: options.dryRun ? { dryRun: true } : undefined
       })
       lastExecutionResult.value = res
       return res
@@ -133,12 +135,17 @@ export function useLuaExtensions() {
     }
   }
 
-  const testExecute = async (code: string, context?: Record<string, any>) => {
+  /**
+   * Test run of editor code. Dry by default: reads see live data, writes come back in
+   * `recordedWrites` and are not applied. `dryRun: false` applies them (EngineeringAdministration,
+   * checked by the backend).
+   */
+  const testExecute = async (code: string, context?: Record<string, any>, options: { dryRun?: boolean } = {}) => {
     executing.value = true
     try {
       const res = await $fetch<LuaExecutionResult>('/api/v1/lua/execute', {
         method: 'POST',
-        body: { code, context }
+        body: { code, context, dryRun: options.dryRun !== false }
       })
       lastExecutionResult.value = res
       return res

@@ -10,6 +10,9 @@ import LuaKpiWizard from '~/components/lua/LuaKpiWizard.vue'
 import LuaApiReferencePanel from '~/components/lua/LuaApiReferencePanel.vue'
 import { asKpiResult, explainLuaError } from '~/utils/lua/kpiTemplates'
 import { LUA_API_REFERENCE } from '~/utils/lua/luaApiReference'
+import { describeRecordedWrite, dryRunSummary } from '~/utils/lua/luaDryRun'
+import { useAuthSession } from '~/composables/useAuthSession'
+import { roleSatisfies } from '~/utils/roles'
 import {
   CodeIcon,
   PlayIcon,
@@ -78,9 +81,14 @@ onMounted(async () => {
   }
 })
 
-// A test run executes the script for real: name the calls that change plant data.
+// Test runs are dry (the backend records writes instead of applying them): name the calls that
+// would change plant data, so "Run for real" is a deliberate choice.
 const MUTATING_CALLS = LUA_API_REFERENCE.flatMap(g => g.functions.filter(f => f.mutates).map(f => `${g.global}.${f.name}`))
 const mutatingCalls = computed(() => MUTATING_CALLS.filter(call => editorCode.value.includes(`${call}(`)))
+// Applying writes from the editor is script authoring (EngineeringAdministration; the backend checks it too).
+const { userRole } = useAuthSession()
+const canRunForReal = computed(() => roleSatisfies(userRole.value, 'EngineeringAdministration'))
+const runSummary = computed(() => dryRunSummary(lastExecutionResult.value))
 
 const kpiResult = computed(() => asKpiResult(lastExecutionResult.value?.returnValue))
 const errorHint = computed(() => explainLuaError(lastExecutionResult.value?.error))
@@ -194,13 +202,24 @@ async function handleDelete() {
   }
 }
 
-async function handleRunTest() {
-  statusMessage.value = ''
-  await testExecute(editorCode.value, {
+function testContext() {
+  return {
     context_test_mode: true,
     context_simulated_time: new Date().toISOString(),
     ...(testStationId.value ? { context_machine_id: testStationId.value } : {})
-  })
+  }
+}
+
+async function handleRunTest() {
+  statusMessage.value = ''
+  await testExecute(editorCode.value, testContext())
+}
+
+async function handleRunForReal() {
+  const calls = mutatingCalls.value.length ? `\n\nWrites: ${mutatingCalls.value.join(', ')}` : ''
+  if (!confirm(`Run this script for real? Its writes are applied to plant data.${calls}`)) return
+  statusMessage.value = ''
+  await testExecute(editorCode.value, testContext(), { dryRun: false })
 }
 
 function loadTemplate(templateType: string) {
@@ -505,6 +524,20 @@ return true
                 </Button>
 
                 <Button
+                  v-if="canRunForReal"
+                  size="sm"
+                  variant="outline"
+                  class="gap-1.5 h-8 text-xs text-amber-600"
+                  :disabled="executing"
+                  data-testid="run-for-real-btn"
+                  title="Applies the script's writes (machines, tickets) instead of recording them"
+                  @click="handleRunForReal"
+                >
+                  <AlertTriangleIcon class="h-3.5 w-3.5" />
+                  Run for real
+                </Button>
+
+                <Button
                   size="sm"
                   class="gap-1.5 h-8 text-xs"
                   :disabled="loading"
@@ -540,9 +573,9 @@ return true
               ></textarea>
             </div>
           </CardContent>
-          <div v-if="mutatingCalls.length" class="border-t px-4 py-2 text-xs text-amber-500 flex items-center gap-2">
+          <div v-if="mutatingCalls.length" class="border-t px-4 py-2 text-xs text-muted-foreground flex items-center gap-2" data-testid="lua-dry-run-note">
             <AlertTriangleIcon class="h-3.5 w-3.5 shrink-0" />
-            <span>A test run executes for real: {{ mutatingCalls.join(', ') }} will change plant data.</span>
+            <span>Test runs are dry: {{ mutatingCalls.join(', ') }} are recorded below, not applied.</span>
           </div>
         </Card>
 
@@ -593,6 +626,18 @@ return true
                   <span v-for="(v, k) in kpiResult.details" :key="String(k)">{{ k }}: {{ formatDetail(v) }}</span>
                 </div>
               </div>
+              <div v-if="runSummary" class="font-sans text-amber-300" data-testid="lua-dry-run-summary">{{ runSummary }}</div>
+              <ul v-if="lastExecutionResult.recordedWrites?.length" class="mb-2 space-y-0.5" data-testid="lua-recorded-writes">
+                <li
+                  v-for="(w, i) in lastExecutionResult.recordedWrites"
+                  :key="i"
+                  class="whitespace-pre-wrap"
+                  :class="w.wouldSucceed ? 'text-amber-200' : 'text-red-300'"
+                >
+                  {{ w.wouldSucceed ? '•' : '✗' }} {{ describeRecordedWrite(w) }}<span v-if="!w.wouldSucceed" class="text-muted-foreground"> (would fail: target not found)</span>
+                </li>
+              </ul>
+              <div v-else-if="lastExecutionResult.dryRun === false" class="font-sans text-amber-300">Ran for real: writes were applied.</div>
               <div v-if="lastExecutionResult.output" class="whitespace-pre-wrap">
                 {{ lastExecutionResult.output }}
               </div>
