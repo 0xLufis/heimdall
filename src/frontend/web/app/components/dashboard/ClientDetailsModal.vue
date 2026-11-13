@@ -9,6 +9,7 @@ import { HardDrive, Cpu, Package, Settings, ShieldAlert, FileSearch, X } from 'l
 import { toast } from 'vue-sonner'
 import { useAuthSession } from '~/composables/useAuthSession'
 import { describeAgentCommandError } from '~/utils/agentCommandErrors'
+import AgentCrashReportsPanel from '~/components/diagnostics/AgentCrashReportsPanel.vue'
 
 const props = defineProps<{
   client: any
@@ -190,6 +191,8 @@ watch(() => props.client, (newClient) => {
              </div>
 
              <div class="grid grid-cols-1 gap-8">
+                <AgentCrashReportsPanel :client-pc-id="props.client.id" />
+
                 <div class="space-y-4">
                   <h5 class="text-xs font-black uppercase tracking-widest text-foreground flex items-center gap-2">
                     <Settings class="w-4 h-4" /> Auth & Connection Update
