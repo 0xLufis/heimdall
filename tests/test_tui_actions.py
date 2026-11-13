@@ -12,7 +12,31 @@ import time
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT_DIR)
 
-from tools.tui import STATE, handle_key, map_service_target, JUST_BIN
+import stat
+import tempfile
+import unittest
+
+import tools.tui as tui
+from tools.tui import STATE, handle_key, map_service_target
+
+# The keys below start, stop and restart services. Never let them reach the real `just`: that would
+# restart the developer's running stack. A fake `just` records each call instead (tui.JUST_BIN is
+# read at call time).
+_FAKE_DIR = tempfile.mkdtemp(prefix="heimdall-tui-test-")
+_CALLS = os.path.join(_FAKE_DIR, "calls.log")
+JUST_BIN = os.path.join(_FAKE_DIR, "just")
+with open(JUST_BIN, "w") as _f:
+    _f.write(f"#!/bin/sh\necho \"$*\" >> {_CALLS}\nexit 0\n")
+os.chmod(JUST_BIN, os.stat(JUST_BIN).st_mode | stat.S_IEXEC)
+tui.JUST_BIN = JUST_BIN
+
+
+def recorded_calls():
+    try:
+        with open(_CALLS) as f:
+            return [line.strip() for line in f if line.strip()]
+    except FileNotFoundError:
+        return []
 
 def test_tui_keys():
     print("=== Testing Heimdall TUI Keyboard Navigation and Action Stability ===")
@@ -119,8 +143,23 @@ def test_tui_keys():
     assert STATE.running, "TUI should still be running after cancelling quit dialog"
     print("   ✓ Modals opened and closed cleanly without detaching.")
 
+    # The actions went to the fake `just`, never to the real one.
+    deadline = time.time() + 5
+    while time.time() < deadline and not (
+            any(c.startswith("restart-service") for c in recorded_calls()) and "restart" in recorded_calls()):
+        time.sleep(0.05)
+    calls = recorded_calls()
+    assert any(c.startswith("restart-service") for c in calls), f"no restart recorded: {calls}"
+    assert any(c in ("restart",) for c in calls), f"'R' did not request a full restart: {calls}"
+
     print("\n✅ All TUI Keyboard & Lifecycle tests PASSED (0 crashes, 0 detaches)!")
     return True
+
+
+class TuiActionsTest(unittest.TestCase):
+    def test_keys_do_not_crash_and_use_the_fake_just(self):
+        self.assertTrue(test_tui_keys())
+
 
 if __name__ == "__main__":
     test_tui_keys()
