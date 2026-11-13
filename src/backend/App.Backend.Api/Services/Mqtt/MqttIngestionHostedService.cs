@@ -62,6 +62,34 @@ public sealed class MqttIngestionHostedService : BackgroundService, IMqttIngesti
 
         var envKey = _configuration["HEIMDALL_AGENT_KEY"];
         if (!string.IsNullOrEmpty(envKey)) _options.AgentKey = envKey;
+
+        var envUser = _configuration["MQTT_BACKEND_USERNAME"];
+        if (!string.IsNullOrEmpty(envUser)) _options.Username = envUser;
+
+        var envPassword = _configuration["MQTT_BACKEND_PASSWORD"];
+        if (!string.IsNullOrEmpty(envPassword)) _options.Password = envPassword;
+    }
+
+    /// <summary>
+    /// The ingestion client's credentials: the embedded broker's in-process secret while it runs; on an
+    /// external broker <c>MQTT_BACKEND_USERNAME</c> / <c>MQTT_BACKEND_PASSWORD</c>, else (older deployments)
+    /// <c>heimdall_backend</c> with the agent key. Null: connect without credentials.
+    /// </summary>
+    public static (string UserName, string Password)? IngestionCredentials(IMqttBrokerService broker, MqttOptions options)
+    {
+        if (broker.IsRunning && broker.InternalClientPassword is { } internalPassword)
+        {
+            return (MqttUserNames.BackendUserName, internalPassword);
+        }
+        if (!string.IsNullOrEmpty(options.Username))
+        {
+            return (options.Username, options.Password ?? string.Empty);
+        }
+        if (!string.IsNullOrEmpty(options.AgentKey))
+        {
+            return (MqttUserNames.BackendUserName, options.AgentKey);
+        }
+        return null;
     }
 
 
@@ -151,9 +179,9 @@ public sealed class MqttIngestionHostedService : BackgroundService, IMqttIngesti
             .WithCleanSession()
             .WithTimeout(TimeSpan.FromSeconds(_options.ConnectTimeoutSeconds));
 
-        if (!string.IsNullOrEmpty(_options.AgentKey))
+        if (IngestionCredentials(_brokerService, _options) is { } credentials)
         {
-            clientOptionsBuilder.WithCredentials("heimdall_backend", _options.AgentKey);
+            clientOptionsBuilder.WithCredentials(credentials.UserName, credentials.Password);
         }
 
         var clientOptions = clientOptionsBuilder.Build();

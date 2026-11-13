@@ -69,6 +69,12 @@ public static class MqttTopics
         return null;
     }
 
+    /// <summary>
+    /// The topic segment of a machine identifier: MQTT wildcards and the level separator become '_'. The
+    /// broker binds an agent connection to this form of the identifier it connected with.
+    /// </summary>
+    public static string SanitizeIdentifier(string identifier) => Sanitize(identifier);
+
     private static string Sanitize(string identifier)
     {
         if (string.IsNullOrWhiteSpace(identifier)) return "unknown";

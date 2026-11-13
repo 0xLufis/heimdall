@@ -150,7 +150,9 @@ def build_system_info_request():
 
 def telemetry_loop(interval: int = 10):
     print(f"[SimPC-{state.hostname}] Starting MQTT telemetry loop towards {MQTT_BROKER_HOST}:{MQTT_BROKER_PORT} (Interval: {interval}s)...")
-    publisher = MqttPublisher(MQTT_BROKER_HOST, MQTT_BROKER_PORT, client_name=f"simpc_{state.hostname}")
+    # The broker binds the connection to this machine identifier (the one every report carries).
+    publisher = MqttPublisher(MQTT_BROKER_HOST, MQTT_BROKER_PORT, client_name=f"simpc_{state.hostname}",
+                              machine_identifier=state.pc.get('machineIdentifier', f"ID-{state.hostname}"))
     publisher.start()
     while True:
         ok = False

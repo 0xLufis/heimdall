@@ -45,7 +45,7 @@ The Heimdall Agent runs as a continuous background daemon on edge compute hardwa
 │                                                      ▼                      ││
 │  ┌──────────────────────────┐   ┌─────────────────────────────────────────┐ ││
 │  │ CommandHandler           │   │ MqttAgentClient                         │◄┘│
-│  │ RSA-SHA256 signature     │   │ MQTT 5, heimdall_agent / agent key,     │  │
+│  │ RSA-SHA256 signature     │   │ MQTT 5, heimdall_agent:{id} / agent key,│  │
 │  │ check (ServerPublicKey), │◄──│ x-agent-key on every publish, QoS 1,    │  │
 │  │ then config, file check, │   │ last will on the events topic,          │  │
 │  │ diagnostics, plugins     │   │ subscribed to the commands topic        │  │
@@ -355,7 +355,32 @@ During network partitions or central server maintenance, the agent keeps every s
 
 There is no gRPC in Heimdall. Agents and the fleet simulator publish protobuf messages (`src/shared/App.Contracts/Protos`, messages only) to the MQTTnet broker embedded in the backend (port 1883). The backend's `MqttIngestionHostedService` subscribes with wildcards at QoS 1 and hands each message to `MqttIngestionDispatcher`, which feeds `TelemetryIngestionService` (see *Parallel ingestion* below).
 
-**Authentication**: MQTT credentials `heimdall_agent` / agent key, plus the MQTT 5 user property `x-agent-key` on every publish. There is no mTLS on this path; client certificates are used for kiosk terminals only (see `SECURITY_AND_COMPLIANCE.md`).
+**Authentication**: MQTT user name `heimdall_agent:{machineIdentifier}` with the agent key as password, plus the MQTT 5 user property `x-agent-key` on every publish. There is no mTLS on this path; client certificates are used for kiosk terminals only (see `SECURITY_AND_COMPLIANCE.md`).
+
+**Topic ACL** (embedded broker, `MqttBrokerService` / `MqttTopicAuthorization`): the connection validator binds an agent to the machine identifier in its user name (`MqttUserNames`; empty, over 200 characters or containing `/`, `+`, `#` is refused). That connection may publish (and leave as last will) only on `heimdall/devices/{its id}/system_info|plc_memory|telemetry|events` and subscribe only to `heimdall/devices/{its id}/commands` (topic segment = `MqttTopics.SanitizeIdentifier`); wildcards, shared subscriptions and other devices' topics are refused (`NotAuthorized` SUBACK; a refused publish is dropped and the client disconnected, counted and logged). A will on another device's topic is not delivered. The backend's own ingestion client connects as `heimdall_backend` with a per-process random secret (`IMqttBrokerService.InternalClientPassword`, never configured or logged); `heimdall_backend` with the agent key is refused, so no agent-key holder can read every device's `commands`. Agents older than the ACL connect as plain `heimdall_agent` and are refused (`NotAuthorized`, logged with the upgrade hint) unless `MQTT_REQUIRE_AGENT_IDENTITY=false` (`Mqtt:RequireAgentIdentity`), a compatibility switch for the upgrade window: such unbound connections may publish and subscribe on any single device's topics (still no wildcards), so the cross-device isolation does not hold for them. The fleet simulator opens one connection per simulated device (`MqttFleetTransport` in `simulators/fleet/mqtt_transport.py`, reusing the lifecycle connection that carries the device's will).
+
+**External broker** (`MQTT_EMBEDDED_BROKER=false`): the ACL above is the embedded broker's; configure the same on the external broker. Mosquitto example (`mosquitto.conf`: `allow_anonymous false`, `password_file`, `acl_file`; one password entry per agent user name or a plugin that checks the agent key):
+
+```
+# backend ingestion account (MQTT_BACKEND_USERNAME / MQTT_BACKEND_PASSWORD)
+user heimdall_backend
+topic read heimdall/devices/+/system_info
+topic read heimdall/devices/+/plc_memory
+topic read heimdall/devices/+/telemetry
+topic read heimdall/devices/+/events
+topic write heimdall/devices/+/commands
+
+# one block per agent: Mosquitto's %u pattern substitutes the whole user name
+# (heimdall_agent:{machineIdentifier}), not the identifier alone
+user heimdall_agent:HW-IPC-01
+topic write heimdall/devices/HW-IPC-01/system_info
+topic write heimdall/devices/HW-IPC-01/plc_memory
+topic write heimdall/devices/HW-IPC-01/telemetry
+topic write heimdall/devices/HW-IPC-01/events
+topic read heimdall/devices/HW-IPC-01/commands
+```
+
+EMQX / HiveMQ: an authorization rule per client that allows publish on `heimdall/devices/${id}/(system_info|plc_memory|telemetry|events)` and subscribe on `heimdall/devices/${id}/commands`, where `${id}` is the user name without the `heimdall_agent:` prefix, and a separate backend account with read on the four report wildcards and write on `heimdall/devices/+/commands`.
 
 **Topics** (`src/shared/App.Contracts/Mqtt/MqttTopics.cs`):
 
@@ -370,7 +395,7 @@ There is no gRPC in Heimdall. Agents and the fleet simulator publish protobuf me
 
 **Commands**: when a `system_info` report arrives and commands are queued for the device, the backend publishes them to the device's `commands` topic. The agent's `CommandAuthenticator` verifies the RSA-SHA256 envelope signature (type, target machine identifier, payload, issue/expiry time, nonce; `CommandEnvelope`) against its `ServerPublicKey`, rejects commands addressed to another machine, expired ones and replays (nonce ledger `state/command-nonces.json`), and applies the command, or rejects it. Expired commands are not delivered by the backend. Details and the compatibility window for payload-only signatures: `SECURITY_AND_COMPLIANCE.md` section 4. The outcome is only logged locally; no `AgentEventMessage` is sent for it.
 
-**Lifecycle and last will**: the agent sends `AgentEventMessage` with source `AgentLifecycle` on the `events` topic: `started` (with a classification of the previous run: clean stop, service stop, crash, killed, power loss / OS crash), `stopping`, and `connection_lost`, which is registered as the MQTT last will and published by the broker when the agent disappears. `AgentLifecycleIngestor` stores them in `agent_events` and `client_pcs.system_metadata.AgentLifecycle`; the field contract is the comment above `AgentEventMessage` in `system_info.proto`. Stations whose controllers' agents sent their last will are shown OFFLINE. Each applied report is also pushed over SignalR as `AgentLifecycleChanged` (`AgentLifecycleBroadcastDto`: client PC, phase, folded state, previous-run classification, stop reason and initiator) to the client PC's organisation group and platform administrators, followed by the existing `InventoryUpdated`. The fleet simulator emits the same reports per simulated IPC (`simulators/fleet/agent_lifecycle.py`, one MQTT connection with last will per IPC).
+**Lifecycle and last will**: the agent sends `AgentEventMessage` with source `AgentLifecycle` on the `events` topic: `started` (with a classification of the previous run: clean stop, service stop, crash, killed, power loss / OS crash), `stopping`, and `connection_lost`, which is registered as the MQTT last will and published by the broker when the agent disappears. `AgentLifecycleIngestor` stores them in `agent_events` and `client_pcs.system_metadata.AgentLifecycle`; the field contract is the comment above `AgentEventMessage` in `system_info.proto`. Stations whose controllers' agents sent their last will are shown OFFLINE. Each applied report is also pushed over SignalR as `AgentLifecycleChanged` (`AgentLifecycleBroadcastDto`: client PC, phase, folded state, previous-run classification, stop reason and initiator) to the client PC's organisation group and platform administrators, followed by the existing `InventoryUpdated`. The fleet simulator emits the same reports per simulated IPC (`simulators/fleet/agent_lifecycle.py`, one MQTT connection with last will per IPC, which also carries that IPC's reports).
 
 **Supervised restart**: when the working set stays above `MaxMemoryMb` for 3 consecutive supervisor checks, each after a full GC, `DaemonSupervisorService` records a stop intent (`service_restart`, initiator `supervisor`, planned) and stops the host; the process exits with code 75 so systemd (`Restart=always`) or the Windows recovery actions (`install-service.ps1` sets `sc failureflag 1`) start it again. The goodbye report and the next start's classification carry that reason.
 
@@ -393,7 +418,7 @@ sequenceDiagram
     participant Ingest as MqttIngestionHostedService / TelemetryIngestionService
     participant DB as PostgreSQL
 
-    Agent->>Broker: CONNECT (heimdall_agent / agent key), last will on events topic
+    Agent->>Broker: CONNECT (heimdall_agent:{id} / agent key, bound to {id}), last will on events topic
     Agent->>Broker: PUBLISH heimdall/devices/{id}/events (AgentLifecycle "started", from the durable outbox)
     loop Worker cycle every 10 s +/- 1 s (report when a trigger fires, heartbeat at least every 60 s)
         Agent->>Broker: PUBLISH heimdall/devices/{id}/system_info (SystemInfoRequest, QoS 1)

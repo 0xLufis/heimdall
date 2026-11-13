@@ -36,6 +36,8 @@ Related: [Production & Staging Guide](PRODUCTION_AND_STAGING_GUIDE.md) (deployme
 | `COPIA_API_URL`, `COPIA_DEVICE_LINK_ENABLED` | — | Optional Copia DeviceLink notification. |
 | `MQTT_EMBEDDED_BROKER`, `MQTT_EMBEDDED_PORT` | `true`, `1883` | Host the MQTTnet broker inside the backend. Set `false` to use an external broker. |
 | `MQTT_BROKER_HOST`, `MQTT_BROKER_PORT` | `127.0.0.1`, `1883` | Broker the ingestion client connects to. |
+| `MQTT_REQUIRE_AGENT_IDENTITY` (`Mqtt:RequireAgentIdentity`) | `true` | Embedded broker: agents must connect as `heimdall_agent:{machineIdentifier}` and are held to that device's topics. `false` admits agents older than the topic ACL (user `heimdall_agent`) for an upgrade window, without device isolation for them (`EDGE_AGENT_AND_PROTOCOLS.md` 1.4). |
+| `MQTT_BACKEND_USERNAME`, `MQTT_BACKEND_PASSWORD` (`Mqtt:Username`, `Mqtt:Password`) | — | Ingestion client account on an **external** broker (`MQTT_EMBEDDED_BROKER=false`); without them it falls back to `heimdall_backend` / the agent key. Ignored with the embedded broker, which trusts its in-process client by a per-process secret. |
 | `Mqtt:IngestionParallelism` | `0` (core count, 2..8) | Devices ingested at the same time; each device's messages stay in order. `1` = strictly sequential. |
 | `Mqtt:IngestionLaneCapacity` | `256` | Pending messages per device before the oldest PLC block is dropped (system info and events are never dropped). |
 | `Mqtt:CoalescePlcMemory` | `true` | A queued PLC block is replaced by a newer block of the same symbol. |
@@ -98,7 +100,7 @@ Most agent settings live in `agent.json` (`%ProgramData%\Heimdall\agent.json` on
 | Variable | Default | Purpose |
 |---|---|---|
 | `MQTT_BROKER` (`host:port`), else `MQTT_BROKER_HOST`, `MQTT_BROKER_PORT` | `127.0.0.1`, `1883` | Broker the simulated agents publish to. |
-| `HEIMDALL_AGENT_KEY` | — | Sent as MQTT credential and `X-Heimdall-Agent-Key`. |
+| `HEIMDALL_AGENT_KEY` | — | Sent as MQTT password (user name `heimdall_agent:{machineIdentifier}`) and `X-Heimdall-Agent-Key`. |
 | `BACKEND_API_URL`, `HEIMDALL_SIM_API_TOKEN`, `SIM_ALLOW_REMOTE_BACKEND` | `http://127.0.0.1:5099`, —, off | REST target for plant activity (tickets, spare parts); non-local backends need the explicit switch. |
 | `SIM_DATASET` | `enterprise` | Dataset (`enterprise`, `demo`). |
 | `SIM_ACTIVITY`, `SIM_INCIDENT_RATE`, `SIM_STATION_INTERVAL` | on, `0.05`, `2.0` s | Plant activity on/off, failures per station-hour, station sample interval. |

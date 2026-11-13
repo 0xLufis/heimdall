@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "pro
 
 import telemetry_pb2
 import topology
-from mqtt_transport import MqttPublisher, parse_broker, sanitize, topic
+from mqtt_transport import MqttFleetTransport, MqttPublisher, agent_user_name, parse_broker, sanitize, topic
 from plc_encoding import FIELD_MAP, STATE_FIELD, build_station_block
 from station_model import (DRIFT_PROFILES, FAULTED, IDLE, MAINTENANCE, RUNNING, STATES, WARNING,
                            PlantModel, StationProcess, StationSpec)
@@ -460,7 +460,7 @@ class MqttTransportTests(unittest.TestCase):
 
     def test_publishes_mqtt5_with_agent_key_like_the_real_agent(self):
         stub = Mqtt5Stub()
-        pub = MqttPublisher("127.0.0.1", stub.port, agent_key="heimdall-dev-agent-key")
+        pub = MqttPublisher("127.0.0.1", stub.port, agent_key="heimdall-dev-agent-key", machine_identifier="HW-NV-IPC-L2-LASER")
         try:
             pub.start()
             self.assertTrue(pub.wait_connected(5.0), pub.last_error)
@@ -473,7 +473,8 @@ class MqttTransportTests(unittest.TestCase):
             stub.close()
 
         self.assertEqual((stub.connect["protocol"], stub.connect["level"]), ("MQTT", 5))
-        self.assertEqual((stub.connect["user"], stub.connect["password"]), ("heimdall_agent", "heimdall-dev-agent-key"))
+        # The user name binds the connection to the device (the broker's topic ACL).
+        self.assertEqual((stub.connect["user"], stub.connect["password"]), ("heimdall_agent:HW-NV-IPC-L2-LASER", "heimdall-dev-agent-key"))
         msg = stub.publishes[0]
         self.assertEqual(msg["topic"], "heimdall/devices/HW-NV-IPC-L2-LASER/plc_memory")
         self.assertEqual(msg["qos"], 1)
@@ -485,6 +486,61 @@ class MqttTransportTests(unittest.TestCase):
     def test_publish_without_broker_reports_failure(self):
         pub = MqttPublisher("127.0.0.1", 1, agent_key="k")
         self.assertFalse(pub.publish("HW-X", "plc_memory", b"x"))
+
+    def test_agent_user_name_carries_the_machine_identifier(self):
+        self.assertEqual(agent_user_name("HW-1"), "heimdall_agent:HW-1")
+        self.assertEqual(agent_user_name(" HW-1 "), "heimdall_agent:HW-1")
+        self.assertEqual(agent_user_name(None), "heimdall_agent")
+        # A lifecycle connection is bound to its will's device.
+        pub = MqttPublisher("127.0.0.1", 1, agent_key="k", will=("HW-W", "events", lambda n: b""))
+        self.assertEqual(pub.machine_identifier, "HW-W")
+
+    def test_fleet_transport_opens_one_connection_per_device_and_adopts_existing_ones(self):
+        class FakeLink:
+            def __init__(self, machine_identifier):
+                self.machine_identifier = machine_identifier
+                self.connected = threading.Event()
+                self.last_error = None
+                self.sent = []
+                self.started = self.stopped = False
+
+            def start(self):
+                self.started = True
+                self.connected.set()
+
+            def wait_connected(self, timeout=5.0):
+                return self.connected.wait(timeout)
+
+            def publish(self, machine_identifier, channel, payload, qos=1, wait=0.0):
+                self.sent.append((machine_identifier, channel))
+                return True
+
+            def stop(self):
+                self.stopped = True
+
+        created = []
+
+        def factory(machine_identifier):
+            link = FakeLink(machine_identifier)
+            created.append(link)
+            return link
+
+        transport = MqttFleetTransport("127.0.0.1", 1, publisher_factory=factory)
+        lifecycle_link = FakeLink("HW-A")
+        lifecycle_link.start()
+        transport.adopt("HW-A", lifecycle_link)
+        transport.start(["HW-A", "HW-B"])
+        self.assertTrue(transport.wait_connected(1.0))
+        self.assertTrue(transport.publish("HW-A", "system_info", b"a"))
+        self.assertTrue(transport.publish("HW-B", "plc_memory", b"b"))
+        self.assertTrue(transport.publish("HW-C", "plc_memory", b"c"))
+        self.assertEqual([link.machine_identifier for link in created], ["HW-B", "HW-C"])
+        self.assertEqual(lifecycle_link.sent, [("HW-A", "system_info")])
+        self.assertEqual(created[0].sent, [("HW-B", "plc_memory")])
+        self.assertEqual(transport.connected_count(), 3)
+        transport.stop()
+        self.assertTrue(all(link.stopped for link in created))
+        self.assertFalse(lifecycle_link.stopped)  # owned by the lifecycle
 
 
 # ----------------------------------------------------------------------------- control API

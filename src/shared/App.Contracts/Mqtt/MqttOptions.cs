@@ -25,14 +25,25 @@ public class MqttOptions
     public string? ClientId { get; set; }
 
     /// <summary>
-    /// Optional username for MQTT connection authentication.
+    /// Backend: user name of the ingestion client on an external broker (<c>MQTT_BACKEND_USERNAME</c>).
+    /// Unused with the embedded broker, which trusts its in-process client by a per-process secret.
     /// </summary>
     public string? Username { get; set; }
 
     /// <summary>
-    /// Optional password for MQTT connection authentication.
+    /// Backend: password of the ingestion client on an external broker (<c>MQTT_BACKEND_PASSWORD</c>).
+    /// Without one the client falls back to <c>heimdall_backend</c> / the agent key.
     /// </summary>
     public string? Password { get; set; }
+
+    /// <summary>
+    /// Embedded broker: when true (default) an agent must connect as <c>heimdall_agent:{machineIdentifier}</c>
+    /// and is bound to that device's topics. False admits agents older than the topic ACL (user name
+    /// <c>heimdall_agent</c>) for an upgrade window: they may publish and subscribe on any single device's
+    /// topics (no wildcards), so the cross-device isolation does not hold for them.
+    /// <c>MQTT_REQUIRE_AGENT_IDENTITY</c> overrides it.
+    /// </summary>
+    public bool RequireAgentIdentity { get; set; } = true;
 
     /// <summary>
     /// Shared agent authentication key (validated against HEIMDALL_AGENT_KEY or MQTT 5 user properties).
