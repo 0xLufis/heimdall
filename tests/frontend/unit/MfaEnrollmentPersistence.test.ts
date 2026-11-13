@@ -4,7 +4,6 @@ import * as hbSchema from '~~/server/database/drizzle/schema'
 import { openTestDatabase, truncateTestDatabase, TEST_DATABASE_STARTUP_TIMEOUT_MS } from '~~/vitest.database'
 import {
   disableUserMfa,
-  generateTotpCode,
   getBackupCodesRemaining,
   getUserMfaState,
   initiateMfaSetup,
@@ -13,6 +12,8 @@ import {
   verifyAndEnableMfa,
   verifyMfaChallenge
 } from '~~/server/utils/userMfaStore'
+// The TOTP helpers are exported from totp.ts only (userMfaStore no longer re-exports them).
+import { generateTotpCode } from '~~/server/utils/totp'
 import { decryptField, encryptField, keyedDigest } from '~~/server/utils/fieldEncryption'
 
 /**
