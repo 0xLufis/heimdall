@@ -46,10 +46,10 @@
 - [x] `ProcessTelemetryBatchAsync` decodes batches (`TelemetryBatchDecoder`: gzip / deflate / zlib / brotli, protobuf or JSON points) and counts them.
 - [ ] Store or route decoded generic data points (no consumer yet; station telemetry arrives as PLC blocks).
 - [ ] Per-CAD-node telemetry binding (current live values are station-level).
-- [ ] Remote-desktop gateway: the per-controller VNC link is opened directly from the browser; add an authenticated
+- [x] Remote-desktop gateway (`HEIMDALL_REMOTE_DESKTOP_GATEWAY`, authenticated BFF relay): the per-controller VNC link is opened directly from the browser; add an authenticated
   websocket relay in the BFF so controllers on OT VLANs are reachable without exposing noVNC ports.
 - [ ] UI to edit a station's `model3dUrl` and model upload/storage (today the link is set in station metadata / seeds).
 
 ## Future Enhancements
 - [ ] Direct OPC UA PubSub binary gateway for hardware PLCs without MQTT broker.
-- [ ] User-customizable bubble widget presets saved per user profile.
+- [x] User-customizable bubble widget presets saved per user profile.
