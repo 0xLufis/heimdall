@@ -45,6 +45,9 @@ public sealed class GlobalSearchQuery
     /// <summary>Maximum hits per kind.</summary>
     public int Limit { get; init; } = GlobalSearchService.DefaultLimit;
 
+    /// <summary>Hits to skip per kind (paging of "show all"); clamped to <see cref="GlobalSearchService.MaxOffset"/>.</summary>
+    public int Offset { get; init; }
+
     /// <summary>Whether the caller may see the user directory (decided by the controller).</summary>
     public bool CanSearchUsers { get; init; }
 
@@ -151,6 +154,12 @@ public sealed class GlobalSearchService : IGlobalSearchService
     public const int MinQueryLength = 2;
     public const int MaxQueryLength = 200;
 
+    /// <summary>
+    /// Deepest page start. Paging ranks the literal matches of a kind in memory, so it reaches as far
+    /// as the candidates fetched for ranking (<see cref="GlobalSearchOptions.CandidateLimit"/> or more).
+    /// </summary>
+    public const int MaxOffset = 500;
+
     private static readonly TimeSpan TrigramProbeLifetime = TimeSpan.FromMinutes(5);
     private static readonly ConcurrentDictionary<string, (bool Available, DateTime CheckedUtc)> TrigramProbes = new();
 
@@ -183,13 +192,17 @@ public sealed class GlobalSearchService : IGlobalSearchService
             .Where(kind => requested.Contains(kind) && (kind != SearchKinds.Users || query.CanSearchUsers))
             .ToList();
 
-        var response = new GlobalSearchResponse { Query = text, Kinds = kinds };
+        var limit = Math.Clamp(query.Limit, 1, MaxLimit);
+        var offset = Math.Clamp(query.Offset, 0, MaxOffset);
+        var response = new GlobalSearchResponse { Query = text, Kinds = kinds, Limit = limit, Offset = offset };
         var tokens = SearchRanker.Tokenize(text);
         var inventoryFilters = query.InventoryFilters is { IsEmpty: false } f ? f : null;
         if ((text.Length < MinQueryLength || tokens.Length == 0) && inventoryFilters != null && kinds.Contains(SearchKinds.Inventory))
         {
             // Filter tags alone: the filtered inventory, by name.
-            response.Inventory = await FilteredInventoryAsync(inventoryFilters, Math.Clamp(query.Limit, 1, MaxLimit), cancellationToken);
+            var filtered = await FilteredInventoryAsync(inventoryFilters, offset, limit + 1, cancellationToken);
+            response.Inventory = filtered.Take(limit).ToList();
+            response.Paging[SearchKinds.Inventory] = new SearchKindPage { Offset = offset, Count = response.Inventory.Count, HasMore = filtered.Count > limit };
             response.TookMs = Math.Round(stopwatch.Elapsed.TotalMilliseconds, 2);
             return response;
         }
@@ -199,14 +212,15 @@ public sealed class GlobalSearchService : IGlobalSearchService
             return response;
         }
 
-        var run = new SearchRun(tokens, Math.Clamp(query.Limit, 1, MaxLimit)) { InventoryFilters = inventoryFilters };
+        var run = new SearchRun(tokens, limit, offset) { InventoryFilters = inventoryFilters };
 
-        if (kinds.Contains(SearchKinds.Stations)) response.Stations = await SearchStationsAsync(run, cancellationToken);
-        if (kinds.Contains(SearchKinds.Controllers)) response.Controllers = await SearchControllersAsync(run, cancellationToken);
+        if (kinds.Contains(SearchKinds.Stations)) response.Stations = await EnrichStationsAsync(await SearchStationsAsync(run, cancellationToken), cancellationToken);
+        if (kinds.Contains(SearchKinds.Controllers)) response.Controllers = await EnrichControllersAsync(await SearchControllersAsync(run, cancellationToken), cancellationToken);
         if (kinds.Contains(SearchKinds.Tickets)) response.Tickets = await SearchTicketsAsync(run, cancellationToken);
         if (kinds.Contains(SearchKinds.Users)) response.Users = await SearchUsersAsync(run, cancellationToken);
         if (kinds.Contains(SearchKinds.Inventory)) response.Inventory = await SearchInventoryAsync(run, cancellationToken);
 
+        foreach (var (kind, page) in run.Paging) response.Paging[kind] = page;
         response.TypoTolerance = run.TypoTolerance;
         response.TookMs = Math.Round(stopwatch.Elapsed.TotalMilliseconds, 2);
         return response;
@@ -218,6 +232,7 @@ public sealed class GlobalSearchService : IGlobalSearchService
     {
         var spec = new KindSpec<Machine, StationSearchHit>
         {
+            Kind = SearchKinds.Stations,
             Source = _db.Machines.AsNoTracking(),
             Columns = Columns<Machine>(m => m.Name, m => m.DisplayName, m => m.CustomIdentifier, m => m.PinnedObjectHandle, m => m.MachineType, m => m.GroupId, m => m.Technology),
             TextColumns = Columns<Machine>(m => m.Name, m => m.DisplayName, m => m.MachineType, m => m.GroupId, m => m.Technology),
@@ -243,6 +258,7 @@ public sealed class GlobalSearchService : IGlobalSearchService
     {
         var spec = new KindSpec<ClientPc, ControllerSearchHit>
         {
+            Kind = SearchKinds.Controllers,
             Source = _db.ClientPcs.AsNoTracking(),
             Columns = Columns<ClientPc>(c => c.Hostname, c => c.Name, c => c.IpAddress, c => c.MacAddress, c => c.MachineIdentifier),
             TextColumns = Columns<ClientPc>(c => c.Hostname, c => c.Name),
@@ -255,7 +271,8 @@ public sealed class GlobalSearchService : IGlobalSearchService
                 IpAddress = c.IpAddress,
                 MacAddress = c.MacAddress,
                 MachineIdentifier = c.MachineIdentifier,
-                LastOnline = c.LastOnline
+                LastOnline = c.LastOnline,
+                PinnedObjectHandle = c.PinnedObjectHandle
             },
             RankFields = h => new[] { h.Hostname, h.Name, h.IpAddress, h.MacAddress, h.MachineIdentifier }
         };
@@ -286,6 +303,7 @@ public sealed class GlobalSearchService : IGlobalSearchService
 
         var spec = new KindSpec<MaintenanceTicket, TicketRow>
         {
+            Kind = SearchKinds.Tickets,
             Source = _db.MaintenanceTickets.AsNoTracking(),
             Columns = joinStationName
                 ? Columns<MaintenanceTicket>(t => t.TicketNumber, t => t.Title, t => t.Machine!.Name, t => t.AssignedTo, t => t.Tags, t => t.AlarmCode, t => t.Description)
@@ -306,7 +324,14 @@ public sealed class GlobalSearchService : IGlobalSearchService
                 Tags = t.Tags,
                 AlarmCode = t.AlarmCode,
                 Description = t.Description,
-                CreatedAt = t.CreatedAt
+                CreatedAt = t.CreatedAt,
+                StationId = t.MachineId,
+                StationHandle = t.Machine != null ? t.Machine.PinnedObjectHandle : null,
+                ControllerId = t.ClientPcId,
+                ControllerHostname = t.ClientPc != null ? t.ClientPc.Hostname : null,
+                IsLineStop = t.IsLineStop,
+                SlaDueAt = t.SlaDueAt,
+                ReservedBy = t.ReservedBy
             },
             // The typo scan reads many rows: leave the (potentially long) description out of it.
             ScanProjection = t => new TicketRow
@@ -320,7 +345,14 @@ public sealed class GlobalSearchService : IGlobalSearchService
                 AssignedTo = t.AssignedTo,
                 Tags = t.Tags,
                 AlarmCode = t.AlarmCode,
-                CreatedAt = t.CreatedAt
+                CreatedAt = t.CreatedAt,
+                StationId = t.MachineId,
+                StationHandle = t.Machine != null ? t.Machine.PinnedObjectHandle : null,
+                ControllerId = t.ClientPcId,
+                ControllerHostname = t.ClientPc != null ? t.ClientPc.Hostname : null,
+                IsLineStop = t.IsLineStop,
+                SlaDueAt = t.SlaDueAt,
+                ReservedBy = t.ReservedBy
             },
             RankFields = r => new[] { r.TicketNumber, r.Title, r.StationName, r.AssignedTo, r.Tags, r.AlarmCode, r.Description }
         };
@@ -336,6 +368,13 @@ public sealed class GlobalSearchService : IGlobalSearchService
             StationName = r.StationName,
             AssignedTechnicianName = r.AssignedTo,
             CreatedAt = r.CreatedAt,
+            StationId = r.StationId,
+            StationHandle = r.StationHandle,
+            ControllerId = r.ControllerId,
+            ControllerHostname = r.ControllerHostname,
+            IsLineStop = r.IsLineStop,
+            SlaDueAt = r.SlaDueAt,
+            ReservedBy = r.ReservedBy,
             Score = r.Score
         }).ToList();
     }
@@ -349,6 +388,7 @@ public sealed class GlobalSearchService : IGlobalSearchService
 
         var spec = new KindSpec<AuthUser, UserSearchHit>
         {
+            Kind = SearchKinds.Users,
             Source = users,
             Columns = Columns<AuthUser>(u => u.Name, u => u.Email),
             TextColumns = Columns<AuthUser>(u => u.Name, u => u.Email),
@@ -367,6 +407,7 @@ public sealed class GlobalSearchService : IGlobalSearchService
 
         var spec = new KindSpec<BaseInventoryItem, InventorySearchHit>
         {
+            Kind = SearchKinds.Inventory,
             // Stations share the inventory table (TPT); they are their own search kind.
             Source = await ApplyInventoryFiltersAsync(_db.InventoryItems.AsNoTracking().Where(i => !(i is Machine)), run.InventoryFilters, ct),
             Columns = Columns<BaseInventoryItem>(i => i.Name, i => i.DisplayName, i => i.SerialNumber, i => i.StorageLocation),
@@ -401,13 +442,67 @@ public sealed class GlobalSearchService : IGlobalSearchService
                 StorageLocation = i.StorageLocation,
                 EquipmentStatus = i.EquipmentStatus,
                 IsStockItem = i.IsStockItem,
-                StockQuantity = i.StockQuantity
+                StockQuantity = i.StockQuantity,
+                MinStockThreshold = i.MinStockThreshold,
+                Condition = i.Condition,
+                MachineId = i.MachineId,
+                MachineName = i.Machine != null ? i.Machine.Name : null
             };
 
-    private async Task<List<InventorySearchHit>> FilteredInventoryAsync(InventorySearchFilters filters, int limit, CancellationToken ct)
+    private async Task<List<InventorySearchHit>> FilteredInventoryAsync(InventorySearchFilters filters, int offset, int take, CancellationToken ct)
     {
         var source = await ApplyInventoryFiltersAsync(_db.InventoryItems.AsNoTracking().Where(i => !(i is Machine)), filters, ct);
-        return await source.OrderBy(i => i.Name).Take(limit).Select(InventoryProjection).ToListAsync(ct);
+        return await source.OrderBy(i => i.Name).ThenBy(i => i.Id).Skip(offset).Take(take).Select(InventoryProjection).ToListAsync(ct);
+    }
+
+    // ------------------------------------------------------------------ enrichment (final page only)
+
+    /// <summary>Controller and open-ticket count of each station of the page (two queries, tenant-scoped).</summary>
+    private async Task<List<StationSearchHit>> EnrichStationsAsync(List<StationSearchHit> hits, CancellationToken ct)
+    {
+        if (hits.Count == 0) return hits;
+        var ids = hits.Select(h => h.Id).ToList();
+        var controllers = await _db.StationControllers.AsNoTracking()
+            .Where(sc => ids.Contains(sc.MachineId))
+            .Join(_db.ClientPcs.AsNoTracking(), sc => sc.ClientPcId, c => c.Id, (sc, c) => new { sc.MachineId, c.Id, c.Hostname, c.Name })
+            .ToListAsync(ct);
+        var openTickets = await _db.MaintenanceTickets.AsNoTracking()
+            .Where(t => t.MachineId != null && ids.Contains(t.MachineId.Value) && t.Status != "Resolved" && t.Status != "Closed")
+            .GroupBy(t => t.MachineId!.Value)
+            .Select(g => new { MachineId = g.Key, Count = g.Count() })
+            .ToListAsync(ct);
+        foreach (var hit in hits)
+        {
+            var controller = controllers.Where(c => c.MachineId == hit.Id).OrderBy(c => c.Hostname ?? c.Name).FirstOrDefault();
+            if (controller != null)
+            {
+                hit.ControllerId = controller.Id;
+                hit.ControllerHostname = controller.Hostname ?? controller.Name;
+            }
+            hit.OpenTicketCount = openTickets.FirstOrDefault(t => t.MachineId == hit.Id)?.Count ?? 0;
+        }
+        return hits;
+    }
+
+    /// <summary>First station each controller of the page controls (one query, tenant-scoped).</summary>
+    private async Task<List<ControllerSearchHit>> EnrichControllersAsync(List<ControllerSearchHit> hits, CancellationToken ct)
+    {
+        if (hits.Count == 0) return hits;
+        var ids = hits.Select(h => h.Id).ToList();
+        var stations = await _db.StationControllers.AsNoTracking()
+            .Where(sc => ids.Contains(sc.ClientPcId))
+            .Join(_db.Machines.AsNoTracking(), sc => sc.MachineId, m => m.Id, (sc, m) => new { sc.ClientPcId, m.Id, m.Name })
+            .ToListAsync(ct);
+        foreach (var hit in hits)
+        {
+            var station = stations.Where(s => s.ClientPcId == hit.Id).OrderBy(s => s.Name).FirstOrDefault();
+            if (station != null)
+            {
+                hit.StationId = station.Id;
+                hit.StationName = station.Name;
+            }
+        }
+        return hits;
     }
 
     /// <summary>Applies the inventory filter tags (manufacturers resolved by name or id up front).</summary>
@@ -451,16 +546,29 @@ public sealed class GlobalSearchService : IGlobalSearchService
         /// <summary>Inventory filter tags of the request (inventory kind only).</summary>
         public InventorySearchFilters? InventoryFilters { get; init; }
 
-        public SearchRun(string[] tokens, int limit)
+        public SearchRun(string[] tokens, int limit, int offset)
         {
             Tokens = tokens;
             Limit = limit;
+            Offset = offset;
             TypoTokens = tokens.Where(SearchRanker.IsTypoEligible).ToArray();
         }
 
         public string[] Tokens { get; }
         public string[] TypoTokens { get; }
         public int Limit { get; }
+        public int Offset { get; }
+
+        /// <summary>Paging of each searched kind.</summary>
+        public Dictionary<string, SearchKindPage> Paging { get; } = new();
+
+        /// <summary>The page of <paramref name="ranked"/> this run asks for; records the kind's paging.</summary>
+        public List<TRow> Page<TRow>(string kind, List<TRow> ranked)
+        {
+            var page = ranked.Skip(Offset).Take(Limit).ToList();
+            Paging[kind] = new SearchKindPage { Offset = Offset, Count = page.Count, HasMore = ranked.Count > Offset + Limit };
+            return page;
+        }
 
         /// <summary>Weakest typo coverage over the searched kinds: full &gt; trigram &gt; partial.</summary>
         public string TypoTolerance { get; private set; } = "full";
@@ -473,6 +581,9 @@ public sealed class GlobalSearchService : IGlobalSearchService
 
     private sealed class KindSpec<TEntity, TRow> where TEntity : class where TRow : class
     {
+        /// <summary>Canonical kind name (<see cref="SearchKinds"/>), the key of the kind's paging.</summary>
+        public required string Kind { get; init; }
+
         /// <summary>Tenant-scoped rows of the kind.</summary>
         public required IQueryable<TEntity> Source { get; init; }
 
@@ -508,15 +619,16 @@ public sealed class GlobalSearchService : IGlobalSearchService
             literal = literal.Where(TokenPredicate(spec, token, fuzzy: false));
         }
 
+        // Enough candidates for the requested page plus one row that tells whether another page follows.
         var candidates = await spec.ThenBy(literal.OrderBy(CoarseRank(spec.Columns[0], run.Tokens[0])))
-            .Take(_options.CandidateLimit)
+            .Take(Math.Max(_options.CandidateLimit, run.Offset + run.Limit + 1))
             .Select(spec.Projection)
             .ToListAsync(ct);
 
         var ranked = Rank(spec, candidates, run.Tokens);
         if (ranked.Count > 0 || run.TypoTokens.Length == 0)
         {
-            return ranked.Take(run.Limit).ToList();
+            return run.Page(spec.Kind, ranked);
         }
 
         // 2. Typo pass, only for a kind without any literal match (it reads many more rows):
@@ -562,7 +674,7 @@ public sealed class GlobalSearchService : IGlobalSearchService
             }
         }
 
-        return Rank(spec, scan, run.Tokens).Take(run.Limit).ToList();
+        return run.Page(spec.Kind, Rank(spec, scan, run.Tokens));
     }
 
     /// <summary>Rows that match every typo-eligible token literally or by pg_trgm word similarity.</summary>
@@ -753,5 +865,12 @@ public sealed class GlobalSearchService : IGlobalSearchService
         public string? AlarmCode { get; set; }
         public string? Description { get; set; }
         public DateTimeOffset CreatedAt { get; set; }
+        public Guid? StationId { get; set; }
+        public string? StationHandle { get; set; }
+        public Guid? ControllerId { get; set; }
+        public string? ControllerHostname { get; set; }
+        public bool IsLineStop { get; set; }
+        public DateTimeOffset? SlaDueAt { get; set; }
+        public string? ReservedBy { get; set; }
     }
 }
