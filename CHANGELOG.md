@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Certificates & Trust** (`/dashboard/admin/pki`, IT administrators): Heimdall CA status and download, new self-signed root, subordinate CA flow (CSR → signed certificate + chain), trust store import / disable / enable, user / computer issuance (PKCS#12 shown once, `no-store`) and revocation, trust bundle download and push to the agents (`POST /api/pki/trust-bundle/push`, signed `SET_MASTER_POLICY` carrying only `TrustedCaCertificatesPem`, read from the backend, never from the request).
+- Agent trust bundle editing in the agent command dialog; agent lifecycle timeline in the client details panel (previous-run classification, stop reason and initiator, last will, reconnects).
+- Fleet simulator agent lifecycle (`heimdall.lifecycle/1`): one MQTT connection per IPC with a `connection_lost` last will, `started` with the previous-run classification, `online`, `stopping` on SIGTERM; `POST /api/agent/power-loss`; `SIM_LIFECYCLE=0` disables.
+- `just test-e2e [args]`: Playwright suites headless with the system Chrome against the running dev stack (`E2E_BASE_URL`; `E2E_ALLOW_MUTATIONS=1` / `E2E_TERMINAL_TOKEN` opt-ins); specs follow the current UI.
 - Lua test runs are dry runs: reads see live data, writes are returned in `recordedWrites` and not applied (`dryRun:false` executes; stored scripts take `?dryRun=true`).
 - Stable per-organisation ticket numbers (`ticketNumber`, `TKT-000042`, counter table, backfilled, trigger for rows inserted outside EF).
 - Ticket attachments (`api/v1/tickets/{id}/attachments`, 10 MB) and station 3D models (`api/v1/machine/{id}/model`, 50 MB; `PUT .../model-3d`) on a database-backed file store with type / signature / size checks and SHA-256 integrity.
@@ -53,6 +57,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Bounded logging**: backend file logs with size / age rotation and a non-blocking spool, runtime verbosity via `/api/v1/admin/logging`; dev logs in `<repo>/.logs` through `tools/logpipe.py`.
 
 ### Security
+- PKI BFF routes `/api/pki/*` check `ItAdministration` before every backend call and validate PEM / CSR / subject input; the agent command dialog requires EndpointConfigManagement for `UPDATE_CONFIG` (was RemoteExecution), like the backend.
 - **Backend deny-by-default**: an authorization fallback policy requires an authenticated caller on every endpoint without `[Authorize]` / `[AllowAnonymous]`; `AnonymousEndpointAuditTests` pins every anonymous action and its credential.
 - `HEIMDALL_AUTOMATION_API_KEYS` (keys acting as system administrator) removed; only database-backed `hmd_auto_` keys authenticate. `POST /api/v1/tickets/machine-raised` requires `X-Heimdall-Agent-Key` or `X-Heimdall-Service-Key` (it was anonymous); the fleet simulator sends the agent key.
 - **Cross-tenant role grant closed**: a tenant IT administrator could write a security-group mapping into another organisation and so hand its `OrgId` to the group's members; mappings are scoped to the caller's organisation. Certificate list / revoke / issue / OU sync no longer reach other organisations' client PCs; inventory metadata keys repeat the organisation filter in raw SQL.
@@ -111,6 +116,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The backend no longer subscribes to `heimdall/devices/+/recipes/request` (no publisher, no handler).
 
 ### Fixed
+- `StudioIntegration` (and three more test files) opened the PGlite database inside a 5 s test: start-up plus migrations take ~5 s. Test files now open it in `beforeAll` (`useTestDatabase()`; a lazy open logs a warning).
+- The fleet simulator Docker image did not copy `maintenance.py` / `backend_client.py` (plant activity could not be imported in the container).
 - `Machine.CreatedAt` / `UpdatedAt` returned the current time instead of the stored timestamps; UI-extension registration applied the script's writes; flaky agent spool tamper test.
 - vue-tsc is clean (Better-Auth Studio event adapter maps Heimdall `mfa.*` types); the Security Groups page no longer invents seed mappings when the backend is unreachable.
 - SignalR ticket pushes showed a different ticket number than the list and kept the numeric `pendingReason`; infrastructure-alert tickets never reached the store (a lazy `require` threw and was swallowed); duplicate `#tags` on new tickets; `/dashboard/tickets/monitor` asked for a missing layout; template Date fields rendered as text boxes; inventory amounts labelled GBP without conversion; crashes on empty lists and zero-touch events.

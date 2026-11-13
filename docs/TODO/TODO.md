@@ -30,13 +30,13 @@ Consolidated after the plant-simulation / hardening work on branch `feature/simu
 ### Edge agent and Windows
 - [ ] Firewall: allow the Docker range to reach the host backend (`sudo ufw allow proto tcp from 172.16.0.0/12 to any port 1883,5001`), otherwise the Windows VM agent cannot connect.
 - [ ] Windows-only paths not exercised on a real Windows service: STOP vs SHUTDOWN, event-log evidence, volatile-registry boot id. (Identity recovery and previous-run classification were seen working in the VM.)
-- [x] `RecordStopIntent` is used by the supervisor's memory-overrun restart; `AgentLifecycleChanged` SignalR event added. Open: lifecycle UI; the simulator does not emit lifecycle reports.
+- [x] `RecordStopIntent` is used by the supervisor's memory-overrun restart; `AgentLifecycleChanged` SignalR event added. Lifecycle timeline UI and simulator lifecycle reports added.
 - [x] Spool encryption (`SpoolEncryptionMode`) is not implemented; spool files are plaintext.
 - [x] `ControllerRepository.UpsertByMacAddressAsync` and PLC ingestion only move `LastOnline` forward.
 - [x] `DiagnosticSnapshotController` persists crash telemetry (`agent_crash_reports`, `GET /api/v1/DiagnosticSnapshot/crash-reports`).
 - [ ] Deployment: exclude the agent state directory from UWF write filters.
 - [ ] `infra/windows/oem/setup.ps1` never copies `infra/windows/tray/` into the VM; the kiosk launcher (`Start-HeimdallTerminal.ps1`) is untested on Windows.
-- [ ] Trust bundle is not distributed to agents automatically (`AgentConfig.TrustedCaCertificatesPem`); the agent config UI cannot set it.
+- [ ] (manual push and per-agent editing done; automatic distribution in progress) Trust bundle is not distributed to agents automatically (`AgentConfig.TrustedCaCertificatesPem`); the agent config UI cannot set it.
 - [ ] No real PLC driver yet: the ADS endpoint is an in-process simulation server (dev features only), the OPC UA client stops after HEL/ACK and falls back to simulated values, Modbus is decoding helpers. In production mode an agent publishes no PLC memory; plant-scale data comes from the fleet simulator.
 - [x] The unwired deadband evaluator, recipe merger and bandwidth throttler were removed (no producers or consumers; design kept in `EDGE_AGENT_AND_PROTOCOLS.md`).
 - [x] The backend no longer subscribes to `recipes/request` (nothing published or answered it; agents load recipes from files). A server-side recipe sync needs a recipe store first.
@@ -54,7 +54,7 @@ Consolidated after the plant-simulation / hardening work on branch `feature/simu
 - [x] Frontend unit tests write to the dev database (`useDb` default) - e.g. `usr-test-entra-001`.
 - [x] Smaller: `technicianRulesStore.ts` client `callerRole`, `SignIn.vue` logging, backend `CreateRule` role escalation, `DelegationController` client organisation, `activeDirectoryStore.ts` approvers as `it_admin`.
 - [x] Security-group mappings and automation keys live in the backend; the BFF proxies them.
-- [ ] PKI: CRL / OCSP published and plugins persisted (done); admin UI for the trust store and the subordinate CA in progress.
+- [x] PKI: CRL / OCSP published, plugins persisted, admin UI for the trust store, issuance and the subordinate CA (`/dashboard/admin/pki`).
 - [x] Command signing (`PluginService.cs`) refuses a temporary key outside Development / Test (`SigningKeyUnavailableException`, 503).
 - [x] `UPDATE_CONFIG` signatures are supplied by the caller, not made by the server.
 - [x] Ticket auto-close / retract comments and change history are written only by the BFF route; calls straight to the backend endpoint skip them.
@@ -76,7 +76,7 @@ Consolidated after the plant-simulation / hardening work on branch `feature/simu
 ### Frontend and dev tooling
 - [x] About ten secondary lists have no right-click menu (machine groups, security groups, alert rules, templates, spare-part policies, delegations).
 - [x] Nuxt DevTools is opt-in (`HEIMDALL_NUXT_DEVTOOLS=true`); the Vite main process growth itself is toolchain.
-- [ ] e2e (Playwright) suites were not run in this round.
+- [ ] e2e (Playwright) suites are runnable (`just test-e2e`) but have not been run against the live stack yet.
 - [ ] `docker-compose.prod.yml` runs `postgres:16-alpine` while dev and staging run PostgreSQL 18; pick one (changing an existing production data directory needs a dump/restore or `pg_upgrade`).
 
 ### UI
