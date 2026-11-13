@@ -2,10 +2,41 @@
  * A station's 3D model link (`metadata.model3dUrl`). The viewer loads glTF only and only from the
  * web UI's own origin (`resolveSameOriginModelUrl`), so a link is stored as a same-origin path:
  * `/models/op20.glb`. An absolute URL on `origin` is reduced to its path; anything else is refused.
+ *
+ * An uploaded model is stored by the backend, which points the link at its own content path
+ * `/api/v1/machine/{id}/model`; the web UI serves that file at `/api/machines/{id}/model`
+ * (`stationModelViewUrl`). Both stored-model paths are accepted as links.
  */
 export type StationModelUrlCheck = { ok: true; value: string | null } | { ok: false; error: string }
 
 const MODEL_EXTENSIONS = /\.(glb|gltf)$/i
+const GUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
+/** Content path of an uploaded model: the backend's or the BFF's. */
+const STORED_MODEL_PATH = new RegExp(`^/api/(?:v1/machine|machines)/(${GUID})/model$`, 'i')
+
+/** File types the model upload accepts (the backend also stores STL, which the glTF viewer cannot show). */
+export const STATION_MODEL_UPLOAD_ACCEPT = '.glb,.gltf'
+export const MAX_STATION_MODEL_BYTES = 50 * 1024 * 1024
+
+/** True when the link points at an uploaded (stored) model rather than a static file. */
+export function isStoredStationModelPath(url: string | null | undefined): boolean {
+  return !!url && STORED_MODEL_PATH.test(url.trim())
+}
+
+/** The BFF path serving a station's uploaded model. */
+export function stationModelContentPath(stationId: string): string {
+  return `/api/machines/${encodeURIComponent(stationId)}/model`
+}
+
+/**
+ * The URL the browser loads a model link from: the backend's stored-model path becomes the BFF's
+ * (`/api/v1/machine/{id}/model` → `/api/machines/{id}/model`); other links are unchanged.
+ */
+export function stationModelViewUrl(url: string | null | undefined): string | null {
+  if (!url) return null
+  const match = STORED_MODEL_PATH.exec(url.trim())
+  return match ? stationModelContentPath(match[1]!.toLowerCase()) : url
+}
 
 export function validateStationModelUrl(input: unknown, origin?: string): StationModelUrlCheck {
   const raw = typeof input === 'string' ? input.trim() : ''
@@ -27,6 +58,7 @@ export function validateStationModelUrl(input: unknown, origin?: string): Statio
   }
   if (!path.startsWith('/') || path.startsWith('//')) return { ok: false, error: 'Use a path on this web UI, starting with /.' }
   if (path.includes('..') || path.includes('\\')) return { ok: false, error: 'The path may not contain .. or backslashes.' }
+  if (STORED_MODEL_PATH.test(path)) return { ok: true, value: path }
   if (!MODEL_EXTENSIONS.test(path.split('?')[0]!)) return { ok: false, error: 'The viewer loads glTF models (.glb or .gltf).' }
   return { ok: true, value: path }
 }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { stationModelViewUrl } from '~/utils/stationModelUrl'
 import { ref, onMounted, onUnmounted, watch, computed } from 'vue'
 import {
   RotateCcw,
@@ -153,7 +154,9 @@ let isMouseDown = false
 let dragStartPos = { x: 0, y: 0 }
 let didMove = false
 
-const hasModel = computed(() => typeof props.modelUrl === 'string' && props.modelUrl.trim().length > 0)
+// An uploaded model's backend path (`/api/v1/machine/{id}/model`) loads through the BFF route.
+const viewUrl = computed(() => stationModelViewUrl(props.modelUrl))
+const hasModel = computed(() => typeof viewUrl.value === 'string' && viewUrl.value.trim().length > 0)
 let viewerReady = false
 
 onMounted(async () => {
@@ -161,7 +164,7 @@ onMounted(async () => {
     setNodeStatuses(nodeStatusMap.value)
     viewerReady = true
     await initViewer(containerRef.value, canvasRef.value, {
-      modelUrl: props.modelUrl as string,
+      modelUrl: viewUrl.value as string,
       enableGrid: true
     })
 
@@ -196,7 +199,7 @@ const reloadModel = async (url: string | null | undefined) => {
 }
 
 // Watch modelUrl changes
-watch(() => props.modelUrl, (newUrl) => reloadModel(newUrl))
+watch(viewUrl, (newUrl) => reloadModel(newUrl))
 
 // Watch incoming selectedSlot prop
 watch(
@@ -522,7 +525,7 @@ const handleMouseLeave = () => {
       <AlertCircle class="w-8 h-8 text-destructive mb-2" />
       <span class="text-sm font-semibold text-destructive mb-1">Failed to Load CAD Model</span>
       <span class="text-xs text-muted-foreground max-w-md mb-4">{{ error }}</span>
-      <Button variant="outline" size="sm" @click="reloadModel(props.modelUrl)">
+      <Button variant="outline" size="sm" @click="reloadModel(viewUrl)">
         <RotateCcw class="w-3.5 h-3.5 mr-1.5" />
         Retry Load
       </Button>

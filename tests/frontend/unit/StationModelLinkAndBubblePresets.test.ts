@@ -13,7 +13,7 @@ vi.mock('~~/server/utils/userPreferencesStore', () => ({
 import modelPut from '~~/server/api/machines/[id]/model-3d.put'
 import presetsGet from '~~/server/api/user/preferences/telemetry-bubble-presets.get'
 import presetsPut from '~~/server/api/user/preferences/telemetry-bubble-presets.put'
-import { validateStationModelUrl } from '~/utils/stationModelUrl'
+import { validateStationModelUrl, stationModelViewUrl, isStoredStationModelPath } from '~/utils/stationModelUrl'
 import { normalizeBubblePresets, matchingPresetId, presetIdFor, BUILT_IN_BUBBLE_PRESETS, MAX_USER_BUBBLE_PRESETS } from '~/utils/telemetryBubblePresets'
 import { useTelemetryBubblePresets } from '~/composables/useTelemetryBubblePresets'
 
@@ -54,14 +54,58 @@ describe('station 3D model link', () => {
     await expect(modelPut(as('technician', { model3dUrl: '/m.glb' }))).rejects.toMatchObject({ statusCode: 403 })
     await expect(modelPut(as('engineer', { model3dUrl: 'https://evil/x.glb' }))).rejects.toMatchObject({ statusCode: 400 })
     expect(await modelPut(as('engineer', { model3dUrl: '/models/op20.glb' }))).toEqual({ model3dUrl: '/models/op20.glb' })
-    expect(calls[0]).toMatchObject({ url: `http://backend.test/api/v1/Machine/${ID}/model-3d`, opts: { method: 'PUT', body: { model3dUrl: '/models/op20.glb' }, headers: { Authorization: 'Bearer tok' } } })
+    expect(calls[0]).toMatchObject({ url: `http://backend.test/api/v1/machine/${ID}/model-3d`, opts: { method: 'PUT', body: { model3dUrl: '/models/op20.glb' }, headers: { Authorization: 'Bearer tok' } } })
   })
 
-  it('answers 501 while the backend has no endpoint for it, and keeps real refusals', async () => {
-    vi.stubGlobal('$fetch', vi.fn(async () => { throw Object.assign(new Error('nf'), { response: { status: 404 }, data: undefined }) }))
-    await expect(modelPut(as('engineer', { model3dUrl: '/m.glb' }))).rejects.toMatchObject({ statusCode: 501 })
+  it('passes the backend\'s refusals on (no 501 fallback any more)', async () => {
     vi.stubGlobal('$fetch', vi.fn(async () => { throw Object.assign(new Error('nf'), { response: { status: 404 }, data: { code: 'MachineNotFound', message: 'Machine not found.' } }) }))
     await expect(modelPut(as('engineer', { model3dUrl: '/m.glb' }))).rejects.toMatchObject({ statusCode: 404 })
+    vi.stubGlobal('$fetch', vi.fn(async () => { throw Object.assign(new Error('nf'), { response: { status: 404 }, data: undefined }) }))
+    await expect(modelPut(as('engineer', { model3dUrl: '/m.glb' }))).rejects.toMatchObject({ statusCode: 404 })
+  })
+
+  it('accepts and maps an uploaded model\'s stored path to the BFF route', () => {
+    expect(validateStationModelUrl(`/api/v1/machine/${ID}/model`)).toEqual({ ok: true, value: `/api/v1/machine/${ID}/model` })
+    expect(validateStationModelUrl(`/api/v1/machine/${ID}/model/../x`).ok).toBe(false)
+    expect(stationModelViewUrl(`/api/v1/machine/${ID.toUpperCase()}/model`)).toBe(`/api/machines/${ID}/model`)
+    expect(stationModelViewUrl('/models/op20.glb')).toBe('/models/op20.glb')
+    expect(stationModelViewUrl(null)).toBeNull()
+    expect(isStoredStationModelPath(`/api/machines/${ID}/model`)).toBe(true)
+    expect(isStoredStationModelPath('/models/op20.glb')).toBe(false)
+  })
+})
+
+describe('station 3D model upload', () => {
+  it('streams a multipart upload to the backend as the caller, endpoint managers only', async () => {
+    const proxied: any[] = []
+    vi.doMock('~~/server/utils/backendProxy', async (orig) => ({ ...(await orig() as object), proxyToBackend: vi.fn(async (...args: unknown[]) => { proxied.push(args); return { id: 'f', url: `/api/v1/machine/${ID}/model` } }) }))
+    vi.resetModules()
+    const { default: uploadPut } = await import('~~/server/api/machines/[id]/model.put')
+    const { default: modelGet } = await import('~~/server/api/machines/[id]/model.get')
+    const ev = (role: string, headers: Record<string, string>, params = { id: ID }) => {
+      const e = as(role, undefined, params)
+      for (const [k, v] of Object.entries(headers)) { e.headers.set(k, v); e.node.req.headers[k] = v }
+      return e
+    }
+    await expect(uploadPut(ev('technician', { 'content-type': 'multipart/form-data; boundary=x' }))).rejects.toMatchObject({ statusCode: 403 })
+    await expect(uploadPut(ev('engineer', { 'content-type': 'application/json' }))).rejects.toMatchObject({ statusCode: 415 })
+    await expect(uploadPut(ev('engineer', { 'content-type': 'multipart/form-data; boundary=x', 'content-length': String(60 * 1024 * 1024) }))).rejects.toMatchObject({ statusCode: 413 })
+    await expect(uploadPut(ev('engineer', { 'content-type': 'multipart/form-data; boundary=x' }, { id: '../admin' }))).rejects.toMatchObject({ statusCode: 404 })
+    await expect(uploadPut(ev('engineer', { 'content-type': 'multipart/form-data; boundary=x' }))).resolves.toMatchObject({ url: `/api/v1/machine/${ID}/model` })
+    expect(proxied[0].slice(1)).toEqual(['v1', `machine/${ID}/model`, 'StationModel'])
+    await modelGet(ev('technician', {}))
+    expect(proxied[1].slice(1)).toEqual(['v1', `machine/${ID}/model`, 'StationModel'])
+    vi.doUnmock('~~/server/utils/backendProxy')
+  })
+
+  it('reports no model when the backend has none, but passes an unknown station on', async () => {
+    const { default: infoGet } = await import('~~/server/api/machines/[id]/model/info.get')
+    vi.stubGlobal('$fetch', vi.fn(async () => ({ id: 'f', fileName: 'op20.glb', sizeBytes: 9, url: `/api/v1/machine/${ID}/model` })))
+    expect(await infoGet(as('technician'))).toMatchObject({ model: { fileName: 'op20.glb', url: `/api/machines/${ID}/model` } })
+    vi.stubGlobal('$fetch', vi.fn(async () => { throw Object.assign(new Error('nf'), { response: { status: 404 }, data: undefined }) }))
+    expect(await infoGet(as('technician'))).toEqual({ model: null })
+    vi.stubGlobal('$fetch', vi.fn(async () => { throw Object.assign(new Error('nf'), { response: { status: 404 }, data: { code: 1, message: 'Station not found.' } }) }))
+    await expect(infoGet(as('technician'))).rejects.toMatchObject({ statusCode: 404 })
   })
 })
 
