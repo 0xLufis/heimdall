@@ -134,7 +134,7 @@ Operators can select from predefined error templates covering:
 Heimdall delivers an industrial-grade, segmented inventory and provisioning platform built for factory maintenance, warehouse managers, and plant operations:
 
 ### 5.1 Six Dedicated Workspace Modes
-1. **Warehouse Inventory (`PartsInventoryList.vue`)**:
+1. **Warehouse Inventory (`/dashboard/inventory`)**:
    * Unified catalog of serialized discrete assets and bulk consumable hardware.
    * Real-time stock alerts (`optimal`, `low_stock`, `out_of_stock`).
    * Dynamic safety buffers with scalar floating multipliers (`effectiveMinQuantity = minQuantity * minQuantityScalar`).

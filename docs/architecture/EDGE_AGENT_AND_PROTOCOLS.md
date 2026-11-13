@@ -418,7 +418,7 @@ For local applications (e.g., Python vision algorithms, barcode scanners, propri
 Custom components registered via the Extension API are merged into the machine hierarchy:
 - `ExtensionComponentContributor` packages active sensors into the agent's telemetry payload.
 - `TelemetryIngestionService` links the sensor to its parent equipment using `BaseInventoryItem.ParentId`.
-- The Station Component Tree modal (`StationComponentTreeModal.vue`) displays custom sensors with `[Signed]` and `[Dev Sandbox]` trust badges, allowing operators to inspect dynamic JSON state directly from the CAD map or machinery views.
+- The station component views (`StationPhysicalView.vue`) display custom sensors with `[Signed]` and `[Dev Sandbox]` trust badges, allowing operators to inspect dynamic JSON state directly from the CAD map or machinery views.
 
 ---
 

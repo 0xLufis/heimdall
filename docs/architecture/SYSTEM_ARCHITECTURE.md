@@ -93,7 +93,7 @@ Heimdall enforces a strict distinction between two categories of inventory asset
    * Individual one-of serialized pieces of equipment (e.g., Siemens S7-1500 PLC, Cognex In-Sight 9000 camera, KUKA servo drive, Fanuc robot controller).
    * Tracked by unique `serial_number`.
    * Exactly located: either installed on a machine (`InMachine`, linked to `machine_id`), resting in central storage (`InStorage`, linked to `storage_location`), or in repair depot (`UnderRepair`).
-   * Tree visualization: Station component trees are rendered on-demand via modal dialog (`StationComponentTreeModal`) rather than cluttering the primary inventory view with an inflexible tree page.
+   * Tree visualization: Station component trees are rendered on demand (`StationPhysicalView` on the machines and inventory pages) rather than cluttering the primary inventory view with an inflexible tree page.
 2. **Bulk Stock Consumables (`is_stock_item = true`)**:
    * Quantity-tracked components and consumable hardware (e.g., M8 bolts, pneumatic quick couplers, dispenser nozzles, solder paste, fuses, terminal blocks).
    * Monitored via `stock_quantity` against `min_stock_threshold`.

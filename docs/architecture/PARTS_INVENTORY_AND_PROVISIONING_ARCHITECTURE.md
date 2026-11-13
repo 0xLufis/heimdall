@@ -13,7 +13,7 @@ The Heimdall Parts Inventory & Asset Provisioning system decouples factory equip
 flowchart TD
     subgraph Operations ["Shop-Floor Workstations & Workflows (usePartsInventory)"]
         PWS["PartProvisioningStation.vue<br/>(Cost Center: Line OR Project OR Dept)"]
-        PIL["PartsInventoryList.vue<br/>(Bulk & Serialized Inventory)"]
+        PIL["inventory/index.vue page<br/>(Bulk & Serialized Inventory)"]
         ATM["AssetTemplatesManager.vue<br/>+ CreateEditTemplateModal.vue"]
         SPM["SparePartsPolicyManager.vue<br/>(Coverage & Shortage Alerts)"]
     end
@@ -103,7 +103,7 @@ if (![cc.prodLine, cc.project, cc.department].some(v => v && String(v).trim())) 
 
 ### 4.1 Master Page (`pages/dashboard/inventory/index.vue`)
 The inventory module provides 6 primary workspaces with an interactive Hero KPI overview:
-1. **Warehouse Inventory** (`PartsInventoryList.vue`): Search, filters, bulk/serialized stock badges, and stock alert levels.
+1. **Warehouse Inventory** (`pages/dashboard/inventory/index.vue`): Search, filters, bulk/serialized stock badges, and stock alert levels.
 2. **Provisioning Station** (`PartProvisioningStation.vue`): Interactive workshop terminal for fast part lookup, wear inspection, scalar buffer verification, cost center allocation, and dispatch.
 3. **Asset Templates** (`AssetTemplatesManager.vue`): Blueprint manager with tree expansion, OOP inheritance, serialized instance counts, and `CreateEditTemplateModal.vue`.
 4. **Spare Parts & Policies** (`SparePartsPolicyManager.vue`): Machine spare coverage reporting, shortage alerts, and ratio/bound tuning.
