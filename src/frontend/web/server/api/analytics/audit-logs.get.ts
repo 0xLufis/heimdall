@@ -121,7 +121,9 @@ export default defineEventHandler(async (event) => {
         details: log
       })
     }
-  } catch {}
+  } catch (err) {
+    console.warn('[audit-logs] inventory audit records unavailable:', err)
+  }
 
   // 3. Fallback baseline records for machines and infrastructure governance
   entries.push({

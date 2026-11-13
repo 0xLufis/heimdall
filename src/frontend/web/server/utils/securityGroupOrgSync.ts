@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import { eq, inArray } from 'drizzle-orm'
+import { eq } from 'drizzle-orm'
 import { useDb } from './db'
 import * as hbSchema from '../database/drizzle/schema'
-import { getPlantSecurityGroups, getPlantOrganizations } from './datasetLoader'
+import { getPlantSecurityGroups } from './datasetLoader'
 import { ensureBetterAuthProfile } from './authProfiles'
 
 export interface OrgSyncResult {

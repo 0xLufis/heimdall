@@ -12,7 +12,7 @@ import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
 import { Label } from '~/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select'
-import { MonitorIcon, CpuIcon, LinkIcon, ZapIcon, CheckIcon, MapPin, Trash2, Sparkles, X } from 'lucide-vue-next'
+import { MonitorIcon, CpuIcon, ZapIcon, CheckIcon, MapPin, Trash2, X } from 'lucide-vue-next'
 
 const props = defineProps<{
   open: boolean

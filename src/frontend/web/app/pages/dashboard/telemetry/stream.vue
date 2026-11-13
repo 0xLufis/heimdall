@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   Activity,
@@ -11,14 +11,10 @@ import {
   RefreshCw,
   AlertTriangle,
   CheckCircle2,
-  Monitor,
-  Send,
   SlidersHorizontal,
-  Layers,
   Terminal,
   Search,
   Wifi,
-  WifiOff,
   Download,
   Eye,
   History,
@@ -26,7 +22,7 @@ import {
   Copy,
   Check,
   FileText,
-  X
+  X,
 } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -36,10 +32,10 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import RbacButton from '@/components/common/RbacButton.vue'
 import ControllerCommandModal from '~/components/controllers/ControllerCommandModal.vue'
 import { useControllers } from '~/composables/useControllers'
-import { useRbacPermission } from '~/composables/useRbacPermission'
 import { useFeatureFlags } from '~/composables/useFeatureFlags'
 import { useStationTelemetry } from '~/composables/useStationTelemetry'
 import type { IndustrialController } from '~/types/domain'
+import { asFetchError } from '~/utils/fetchError'
 
 definePageMeta({
   layout: 'shadcn-dashboard'
@@ -59,7 +55,6 @@ interface DiagnosticSnapshotSummary {
 }
 
 const { controllers, isLoading, fetchControllers } = useControllers()
-const { canManageEndpoints, canExecuteRemote } = useRbacPermission()
 const { enableDebugFeatures } = useFeatureFlags()
 const router = useRouter()
 const route = useRoute()
@@ -161,7 +156,8 @@ async function triggerDiagnosticSnapshot() {
       { method: 'POST' }
     )
     latestSnapshot.value = res
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     snapshotError.value = err?.data?.message || err?.message || 'Failed to capture diagnostic snapshot'
   } finally {
     isCapturingSnapshot.value = false
@@ -175,7 +171,7 @@ async function fetchSnapshotHistory() {
     snapshotHistory.value = await $fetch<DiagnosticSnapshotSummary[]>(
       `/api/proxy/ClientPc/${activeController.value.id}/snapshots`
     )
-  } catch (err: any) {
+  } catch (err) {
     console.error('Failed to load snapshot history', err)
   } finally {
     isLoadingHistory.value = false

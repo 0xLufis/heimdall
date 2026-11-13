@@ -1,5 +1,6 @@
 import { ref, watch, type Ref } from 'vue'
 import { LIFECYCLE_HISTORY_PAGE, timelineEntryFromStoredEvent, type AgentLifecycleTimelineEntry } from '~/utils/agentLifecycle'
+import { asFetchError } from '~/utils/fetchError'
 
 /**
  * The full agent lifecycle history of one client PC, newest first, paged backwards
@@ -33,7 +34,8 @@ export function useAgentLifecycleHistory(clientPcId: Ref<string | null | undefin
     cursor = null
     try {
       entries.value = await fetchPage(null)
-    } catch (err: any) {
+    } catch (caught) {
+      const err = asFetchError(caught)
       entries.value = []
       hasMore.value = false
       error.value = err?.statusCode === 403 ? null : (err?.data?.message || err?.message || 'Lifecycle history unavailable')
@@ -47,7 +49,8 @@ export function useAgentLifecycleHistory(clientPcId: Ref<string | null | undefin
     loading.value = true
     try {
       entries.value = [...entries.value, ...(await fetchPage(cursor))]
-    } catch (err: any) {
+    } catch (caught) {
+      const err = asFetchError(caught)
       error.value = err?.data?.message || err?.message || 'Lifecycle history unavailable'
     } finally {
       loading.value = false

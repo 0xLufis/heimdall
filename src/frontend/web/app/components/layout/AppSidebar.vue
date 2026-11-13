@@ -2,7 +2,6 @@
 import { computed, resolveComponent } from 'vue'
 import type { NavGroup, NavLink, NavSectionTitle } from '~/types/nav'
 import { navMenu, navMenuBottom } from '~/constants/menus'
-import { authClient } from "~/utils/auth-client"
 import { useAppSettings } from '~/composables/useAppSettings'
 import { useAuthSession } from '~/composables/useAuthSession'
 import { useRbacPermission } from '~/composables/useRbacPermission'

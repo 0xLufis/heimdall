@@ -5,15 +5,8 @@ import {
   Cpu,
   AlertOctagon,
   ShieldCheck,
-  Terminal,
-  BookOpen,
-  ExternalLink,
-  Keyboard,
-  Clock,
   Radio,
-  FileCode2,
-  CheckCircle2,
-  ArrowRight
+  ArrowRight,
 } from 'lucide-vue-next'
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '~/components/ui/card'
 import { Badge } from '~/components/ui/badge'

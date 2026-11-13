@@ -37,7 +37,7 @@ export interface ModuleFlagsResult {
  *    - HEIMDALL_MODULE_INVENTORY, HEIMDALL_ENABLE_INVENTORY, ENABLE_INVENTORY, NUXT_PUBLIC_ENABLE_INVENTORY
  *    - HEIMDALL_MODULE_TELEMETRY, HEIMDALL_ENABLE_TELEMETRY, ENABLE_TELEMETRY, NUXT_PUBLIC_ENABLE_TELEMETRY
  */
-export function resolveModuleFlagsFromEnv(env: Record<string, string | undefined> = typeof process !== 'undefined' ? (process.env as any) : {}): ModuleFlagsResult {
+export function resolveModuleFlagsFromEnv(env: Record<string, string | undefined> = typeof process !== 'undefined' ? process.env : {}): ModuleFlagsResult {
   let ticketing = true
   let inventory = true
   let telemetry = true

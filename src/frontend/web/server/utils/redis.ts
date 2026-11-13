@@ -2,7 +2,7 @@
 // Nitro now operates without maintaining persistent Redis TCP connections.
 // In-memory caching is maintained for local Nitro execution and test suites.
 
-const localMemoryCache = new Map<string, { value: any; expiresAt: number }>()
+const localMemoryCache = new Map<string, { value: unknown; expiresAt: number }>()
 
 export function getRedisClient(): null {
   return null

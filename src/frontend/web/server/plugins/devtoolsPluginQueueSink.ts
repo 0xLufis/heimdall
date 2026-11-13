@@ -5,6 +5,6 @@ import { installDevtoolsPluginQueueSink } from '../utils/devtoolsPluginQueue'
 // Without this, every SSR render in `nuxt dev` stayed in memory (see utils/devtoolsPluginQueue.ts).
 export default defineNitroPlugin(() => {
   if (import.meta.dev) {
-    installDevtoolsPluginQueueSink(globalThis as any)
+    installDevtoolsPluginQueueSink(globalThis)
   }
 })

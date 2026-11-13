@@ -6,7 +6,6 @@ import RoleBadge from '~/components/dashboard/RoleBadge.vue'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { Badge } from '@/components/ui/badge'
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar'
 import {
   CheckIcon,
@@ -14,6 +13,7 @@ import {
   RefreshCwIcon,
   CheckCircle2Icon
 } from 'lucide-vue-next'
+import { asFetchError } from '~/utils/fetchError'
 
 const { user, userRole } = useAuthSession()
 
@@ -48,20 +48,18 @@ async function handleSaveProfile() {
   profileSuccess.value = ''
   profileError.value = ''
   try {
-    if (authClient && (authClient as any).updateUser) {
-      await (authClient as any).updateUser({
+    if (authClient && authClient.updateUser) {
+      await authClient.updateUser({
         name: profileName.value,
         image: profileAvatar.value
       })
     }
     if (user.value) {
-      user.value.name = profileName.value
-      if (profileAvatar.value) {
-        (user.value as any).image = profileAvatar.value
-      }
+      Object.assign(user.value, { name: profileName.value, ...(profileAvatar.value ? { image: profileAvatar.value } : {}) })
     }
     profileSuccess.value = 'Profile information saved successfully.'
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     profileError.value = err.message || 'Failed to update profile.'
   } finally {
     savingProfile.value = false
@@ -87,8 +85,8 @@ async function handleChangePassword() {
   passwordError.value = ''
 
   try {
-    if (authClient && (authClient as any).changePassword) {
-      const { error: changeErr } = await (authClient as any).changePassword({
+    if (authClient && authClient.changePassword) {
+      const { error: changeErr } = await authClient.changePassword({
         currentPassword: currentPassword.value,
         newPassword: newPassword.value,
         revokeOtherSessions: true
@@ -102,7 +100,8 @@ async function handleChangePassword() {
     currentPassword.value = ''
     newPassword.value = ''
     confirmPassword.value = ''
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     passwordError.value = err.message || 'Failed to update password.'
   } finally {
     changingPassword.value = false

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
-import { Search, Cpu, Factory, X, Check, ChevronsUpDown } from 'lucide-vue-next'
+import { Search, Cpu, X, Check, ChevronsUpDown } from 'lucide-vue-next'
 
 export interface FoundMachine {
   id: string
@@ -104,7 +104,9 @@ async function loadMachines() {
         return
       }
     }
-  } catch (err) {}
+  } catch (err) {
+    console.warn('[MachineSearchCombobox] machine list unavailable; showing the built-in examples:', err)
+  }
   machines.value = fallbackMachines
   loading.value = false
 }

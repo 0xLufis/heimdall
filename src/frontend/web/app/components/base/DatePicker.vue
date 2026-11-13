@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { ref, shallowRef, computed, watch } from 'vue'
-import { CalendarDate, parseDate, today, getLocalTimeZone, DateFormatter, type DateValue } from '@internationalized/date'
+import { parseDate, today, getLocalTimeZone, DateFormatter, type DateValue } from '@internationalized/date'
 import { Calendar as CalendarIcon, X } from 'lucide-vue-next'
-import { Button } from '~/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '~/components/ui/popover'
 import { Calendar } from '~/components/ui/calendar'
 import { cn } from '~/lib/utils'
@@ -40,7 +39,9 @@ function parseModelDate(val?: string | null): DateValue | undefined {
     if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
       return parseDate(trimmed)
     }
-  } catch {}
+  } catch {
+    // Not a calendar date: shown as empty.
+  }
   return undefined
 }
 

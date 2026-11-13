@@ -1,8 +1,9 @@
 import { ref, onMounted, onUnmounted, getCurrentInstance } from 'vue'
 import { getMaintenanceService } from '~/services/maintenance'
+import { asFetchError } from '~/utils/fetchError'
 
 let maintenanceEventUnsub: (() => void) | null = null
-let pollTimer: any = null
+let pollTimer: ReturnType<typeof setInterval> | null = null
 const subscribers = new Set<() => void>()
 const isLiveConnected = ref<boolean>(false)
 const lastEvent = ref<any>(null)
@@ -64,7 +65,8 @@ export const useInventoryLive = () => {
           }
         })
         isLiveConnected.value = true
-      } catch (e: any) {
+      } catch (caught) {
+        const e = asFetchError(caught)
         connectionError.value = e?.message || 'Failed to initialize maintenance service'
       }
     }

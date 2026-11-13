@@ -24,7 +24,9 @@ function safeSetStorage(key: string, val: string) {
     if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined' && window.localStorage) {
       window.localStorage.setItem(key, val)
     }
-  } catch {}
+  } catch {
+    // Storage unavailable (private mode, quota): the offline cache is best effort.
+  }
 }
 
 function safeGetStorage(key: string): string | null {
@@ -32,7 +34,9 @@ function safeGetStorage(key: string): string | null {
     if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined' && window.localStorage) {
       return window.localStorage.getItem(key)
     }
-  } catch {}
+  } catch {
+    // Storage unavailable: behave as if nothing was cached.
+  }
   return null
 }
 
@@ -60,7 +64,9 @@ export function useOfflineCache() {
 
       const queueStr = safeGetStorage('heimdall_offline_queue')
       if (queueStr) offlineMutationQueue.value = JSON.parse(queueStr)
-    } catch {}
+    } catch (err) {
+      console.warn('[useOfflineCache] discarding an unreadable offline cache:', err)
+    }
   }
 
   function cacheActiveTickets(tickets: any[]) {

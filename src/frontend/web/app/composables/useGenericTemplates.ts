@@ -10,6 +10,7 @@ import type {
   TemplateValidationResult,
   TemplateTypeDefinition
 } from '~/types/templates'
+import { asFetchError } from '~/utils/fetchError'
 
 export function useGenericTemplates() {
   const templates = ref<GenericTemplate[]>([])
@@ -75,7 +76,8 @@ export function useGenericTemplates() {
         activeTemplateId.value = firstTemplate.id
         await loadEffectiveResolution(firstTemplate.id)
       }
-    } catch (e: any) {
+    } catch (caught) {
+      const e = asFetchError(caught)
       error.value = e?.data?.error || e?.message || 'Failed to load templates'
     } finally {
       isLoading.value = false
@@ -88,7 +90,7 @@ export function useGenericTemplates() {
       if (Array.isArray(data)) {
         templateTypes.value = data
       }
-    } catch (e: any) {
+    } catch (e) {
       console.warn('Failed to load template types:', e)
     }
   }
@@ -104,7 +106,7 @@ export function useGenericTemplates() {
       const res = await $fetch<TemplateResolutionResult>(`/api/v1/templates/${templateId}/resolve`)
       effectiveResolution.value = res
       return res
-    } catch (e: any) {
+    } catch (e) {
       console.warn(`Failed to resolve effective schema for template ${templateId}:`, e)
       effectiveResolution.value = null
       return null
@@ -123,10 +125,10 @@ export function useGenericTemplates() {
       activeTemplateId.value = created.id
       await loadEffectiveResolution(created.id)
       return created
-    } catch (e: any) {
+    } catch (e) {
       const msg = genericTemplateErrorMessage(e, 'Failed to create template')
       error.value = msg
-      throw new Error(msg)
+      throw new Error(msg, { cause: e })
     } finally {
       isSaving.value = false
     }
@@ -148,10 +150,10 @@ export function useGenericTemplates() {
         await loadEffectiveResolution(id)
       }
       return updated
-    } catch (e: any) {
+    } catch (e) {
       const msg = genericTemplateErrorMessage(e, 'Failed to update template')
       error.value = msg
-      throw new Error(msg)
+      throw new Error(msg, { cause: e })
     } finally {
       isSaving.value = false
     }
@@ -174,7 +176,8 @@ export function useGenericTemplates() {
         }
       }
       return true
-    } catch (e: any) {
+    } catch (caught) {
+      const e = asFetchError(caught)
       const msg = e?.data?.error || e?.message || 'Failed to delete template'
       error.value = msg
       return false
@@ -195,10 +198,10 @@ export function useGenericTemplates() {
       activeTemplateId.value = derived.id
       await loadEffectiveResolution(derived.id)
       return derived
-    } catch (e: any) {
+    } catch (e) {
       const msg = genericTemplateErrorMessage(e, 'Failed to derive template')
       error.value = msg
-      throw new Error(msg)
+      throw new Error(msg, { cause: e })
     } finally {
       isSaving.value = false
     }
@@ -210,7 +213,8 @@ export function useGenericTemplates() {
         method: 'POST',
         body: values
       })
-    } catch (e: any) {
+    } catch (caught) {
+      const e = asFetchError(caught)
       return {
         isValid: false,
         errors: [e?.data?.error || e?.message || 'Validation request failed'],
@@ -232,7 +236,8 @@ export function useGenericTemplates() {
           contextParameters
         }
       })
-    } catch (e: any) {
+    } catch (caught) {
+      const e = asFetchError(caught)
       return {
         success: false,
         instanceData: {},

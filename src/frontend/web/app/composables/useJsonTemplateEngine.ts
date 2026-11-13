@@ -1,4 +1,4 @@
-import { ref, computed, watch, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import {
   evaluateTemplate,
   extractVariablesFromTemplate,
@@ -11,6 +11,7 @@ import {
   type EvaluationResult
 } from '~/utils/jsonTemplatingEngine'
 import { DEFAULT_ASSET_TEMPLATES } from '~/utils/defaultAssetTemplates'
+import { asFetchError } from '~/utils/fetchError'
 
 const STORAGE_KEY_CUSTOM_TEMPLATES = 'heimdall_custom_asset_templates_v1'
 
@@ -240,7 +241,8 @@ export function useJsonTemplateEngine() {
       }
       saveCustomTemplatesToStorage()
       return { count }
-    } catch (e: any) {
+    } catch (caught) {
+      const e = asFetchError(caught)
       return { count: 0, error: e.message }
     }
   }

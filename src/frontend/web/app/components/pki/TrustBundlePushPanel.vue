@@ -8,6 +8,7 @@ import RbacButton from '~/components/common/RbacButton.vue'
 import { useAuthSession } from '~/composables/useAuthSession'
 import { pkiErrorMessage } from '~/composables/usePki'
 import { isPlatformAdminRole } from '~/utils/roles'
+import { asFetchError } from '~/utils/fetchError'
 
 /**
  * Re-pushes the current trust bundle to the agents (`POST /api/pki/trust-bundle/push` → the backend's
@@ -33,12 +34,13 @@ async function push() {
     const res = await $fetch<{ message?: string }>('/api/pki/trust-bundle/push', { method: 'POST', body })
     result.value = res?.message || 'Trust bundle queued for the agents.'
     toast.success(result.value)
-  } catch (e: any) {
+  } catch (caught) {
+    const e = asFetchError(caught)
     const status = e?.statusCode ?? e?.status
     toast.error(status === 503
       ? 'Command signing is unavailable (HEIMDALL_MASTER_PRIVATE_KEY is not configured).'
       : status === 409 ? 'The trust store holds no trusted CA certificate; nothing to push.'
-        : pkiErrorMessage(e, 'The trust bundle could not be pushed.'))
+        : pkiErrorMessage(caught, 'The trust bundle could not be pushed.'))
   } finally {
     pushing.value = false
   }

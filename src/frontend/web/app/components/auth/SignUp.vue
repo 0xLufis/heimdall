@@ -31,7 +31,7 @@ async function onSubmit(event: Event) {
     } else {
       navigateTo('/dashboard')
     }
-  } catch (e: any) {
+  } catch {
     error.value = 'An unexpected error occurred'
   } finally {
     isLoading.value = false

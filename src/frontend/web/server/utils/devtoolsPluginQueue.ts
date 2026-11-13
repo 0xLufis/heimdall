@@ -15,7 +15,7 @@
  */
 export const DEVTOOLS_PLUGIN_QUEUE_KEY = '__VUE_DEVTOOLS_PLUGINS__'
 
-export function installDevtoolsPluginQueueSink(target: Record<string, any> = globalThis as any): void {
+export function installDevtoolsPluginQueueSink(target: object = globalThis): void {
   const existing = Object.getOwnPropertyDescriptor(target, DEVTOOLS_PLUGIN_QUEUE_KEY)
   if (existing && 'value' in existing && Array.isArray(existing.value)) {
     existing.value.length = 0

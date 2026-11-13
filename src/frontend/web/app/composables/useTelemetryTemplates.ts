@@ -1,6 +1,7 @@
-import { ref, computed, onMounted } from 'vue'
-import type { TelemetryTemplate, DataPointDefinition } from '~/types/telemetry'
+import { ref, computed } from 'vue'
+import type { TelemetryTemplate } from '~/types/telemetry'
 import { BUILTIN_TELEMETRY_TEMPLATES } from '~/utils/defaultTelemetryTemplates'
+import { asFetchError } from '~/utils/fetchError'
 
 const customTemplates = ref<TelemetryTemplate[]>([])
 
@@ -21,7 +22,8 @@ export const useTelemetryTemplates = () => {
       if (Array.isArray(data)) {
         customTemplates.value = data
       }
-    } catch (e: any) {
+    } catch (caught) {
+      const e = asFetchError(caught)
       error.value = e?.message || 'Failed to fetch telemetry templates'
     } finally {
       isLoading.value = false
@@ -36,7 +38,8 @@ export const useTelemetryTemplates = () => {
         body: customTemplates.value
       })
       return true
-    } catch (e: any) {
+    } catch (caught) {
+      const e = asFetchError(caught)
       error.value = e?.message || 'Failed to persist templates'
       return false
     } finally {

@@ -6,15 +6,17 @@ import { ticketScopeFor } from '../../../utils/ticketAccess'
 import { requirePolicy } from '../../../utils/authz'
 import { backendFetch } from '../../../utils/backendFetch'
 import { backendMachineIdFor, raiseMachineTicket } from '../../../utils/machineRaisedTickets'
+import { asFetchError } from '../../../../app/utils/fetchError'
 
 /** True when the backend returns the machine to this caller (its tenant filter); 404 means another tenant's or none. */
 async function callerSeesMachine(event: H3Event, machineId: string): Promise<boolean> {
   try {
     await backendFetch(event, `Machine/${machineId}`)
     return true
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     if (err?.statusCode === 404) return false
-    throw err
+    throw caught
   }
 }
 

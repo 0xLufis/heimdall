@@ -1,5 +1,6 @@
 import { ref, watch, onUnmounted, type Ref } from 'vue'
 import type { StationComponentTelemetry } from '~/utils/componentTelemetry'
+import { asFetchError } from '~/utils/fetchError'
 
 /**
  * Per-component telemetry of one station (`GET /api/machines/{id}/component-telemetry`), refreshed
@@ -22,7 +23,8 @@ export function useComponentTelemetry(stationId: Ref<string | null | undefined>,
     try {
       telemetry.value = await $fetch<StationComponentTelemetry>(`/api/machines/${encodeURIComponent(id)}/component-telemetry`)
       error.value = null
-    } catch (err: any) {
+    } catch (caught) {
+      const err = asFetchError(caught)
       error.value = err?.statusMessage || err?.message || 'Component telemetry unavailable'
     }
   }

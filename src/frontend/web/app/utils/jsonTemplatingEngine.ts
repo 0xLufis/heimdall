@@ -1,3 +1,4 @@
+import { asFetchError } from '~/utils/fetchError'
 /**
  * Heimdall Industrial JSON Templating Engine
  * Evaluates template expressions, variables, filters, and dynamic functions for OT/IT asset modeling.
@@ -230,7 +231,8 @@ export function evaluateTemplate(templateObj: any, context: Record<string, any>)
           if (evalVal.trim() === 'false') return false
         }
         return evalVal
-      } catch (err: any) {
+      } catch (caught) {
+        const err = asFetchError(caught)
         errors.push(`Failed to evaluate string: "${val}": ${err.message}`)
         return val
       }
@@ -264,7 +266,8 @@ export function validateJsonString(jsonStr: string): { valid: boolean; error?: s
   try {
     const parsed = JSON.parse(jsonStr)
     return { valid: true, parsed }
-  } catch (e: any) {
+  } catch (caught) {
+    const e = asFetchError(caught)
     return { valid: false, error: e.message }
   }
 }

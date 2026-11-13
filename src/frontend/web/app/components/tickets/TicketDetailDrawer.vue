@@ -6,21 +6,16 @@ import {
   X,
   Clock,
   Cpu,
-  User,
   Send,
   Paperclip,
   CheckCircle2,
-  AlertCircle,
   Play,
   Package,
-  Layers,
   Archive,
   ArrowRightLeft,
-  Tag,
   Image as ImageIcon,
   ZoomIn,
   AlertTriangle,
-  ShieldAlert,
   RotateCcw,
   QrCode,
   Flame,
@@ -30,7 +25,7 @@ import {
   BookmarkCheck,
   ChevronDown,
   ChevronUp,
-  ExternalLink
+  ExternalLink,
 } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { Badge } from '~/components/ui/badge'
@@ -46,14 +41,9 @@ import type {
   TicketStatus,
   PendingReason,
   EscalationHandoverState,
-  ResponsibleDepartment
+  TicketPriority,
 } from '~/types/maintenance'
-import {
-  ANDON_STYLES,
-  getAndonColorForStatus,
-  getAndonPriorityStyle,
-  PENDING_REASON_CONFIGS
-} from '~/utils/andonColors'
+import { getAndonPriorityStyle, PENDING_REASON_CONFIGS } from '~/utils/andonColors'
 
 const props = defineProps<{
   ticket: MaintenanceTicket | null
@@ -110,7 +100,6 @@ const isSubmittingEscalation = ref(false)
 
 // QR Pickup state
 const isClaimingQr = ref(false)
-const showQrModal = ref(false)
 
 // Telemetry Snapshot state
 const showTelemetrySnapshot = ref(true)
@@ -120,7 +109,7 @@ const isEditingDetails = ref(false)
 const editTitle = ref('')
 const editDescription = ref('')
 const editDepartment = ref<string>('')
-const editPriority = ref<string>('Medium')
+const editPriority = ref<TicketPriority>('Medium')
 const editIsLineStop = ref(false)
 const editLineStopDuration = ref(0)
 const editReasonNote = ref('')
@@ -163,8 +152,8 @@ watch(() => props.ticket, (newVal) => {
 
 // ─── Computed ────────────────────────────────────────────────────────────────
 // Subscribe once at setup; calling useSession() inside a computed re-subscribes on every evaluation.
-const authSession = (authClient as any).useSession?.()
-const currentUser = computed(() => authSession?.data?.value?.user?.name || 'On-Duty Tech')
+const authSession = authClient.useSession?.()
+const currentUser = computed(() => authSession?.value?.data?.user?.name || 'On-Duty Tech')
 
 const ticketLevelAttachments = computed<TicketAttachment[]>(() => {
   return (localTicket.value?.attachments ?? []).filter(a => !a.commentId)
@@ -326,7 +315,7 @@ async function saveDetailsEdit() {
       title: editTitle.value.trim(),
       description: editDescription.value.trim(),
       responsibleDepartment: editDepartment.value || undefined,
-      priority: editPriority.value as any,
+      priority: editPriority.value,
       isLineStop: editIsLineStop.value,
       lineStopDurationMinutes: editIsLineStop.value ? Number(editLineStopDuration.value) : 0,
       editorName: techName,

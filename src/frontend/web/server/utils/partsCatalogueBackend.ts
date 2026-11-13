@@ -3,6 +3,7 @@ import { createError } from 'h3'
 import { backendFetch } from './backendFetch'
 import { convertCurrency } from './partsInventoryStore'
 import type { AssetTemplateDefinition, InventoryPart, MachineSparePartItem, SparePartsReportingSummary, Supplier } from '../../app/types/inventory'
+import { asFetchError } from '../../app/utils/fetchError'
 
 /**
  * Parts-inventory catalogues (suppliers, asset templates, machine spare-part policies) live in the
@@ -27,8 +28,8 @@ export function catalogueKey(id: unknown): string {
 }
 
 /** Writable body of a template (no instances, timestamps or organisation): the backend binds the template itself. */
-export function assetTemplateBody(t: Partial<AssetTemplateDefinition> & Record<string, unknown>): Record<string, unknown> {
-  const { instances: _instances, uuid: _uuid, createdAt: _c, updatedAt: _u, organizationId: _o, ...rest } = t as Record<string, unknown>
+export function assetTemplateBody(t: Partial<AssetTemplateDefinition>): Record<string, unknown> {
+  const { instances: _instances, uuid: _uuid, createdAt: _c, updatedAt: _u, organizationId: _o, ...rest } = t as Partial<AssetTemplateDefinition> & Record<string, unknown>
   return rest
 }
 
@@ -50,16 +51,17 @@ export const listAssetTemplates = (event: H3Event) => backendFetch<AssetTemplate
 export async function getAssetTemplate(event: H3Event, id: string): Promise<AssetTemplateDefinition | null> {
   try {
     return await backendFetch<AssetTemplateDefinition>(event, `${BASE}/asset-templates/${encodeURIComponent(id)}`)
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     if (err?.statusCode === 404) return null
-    throw err
+    throw caught
   }
 }
 
 export const createAssetTemplate = (event: H3Event, template: Partial<AssetTemplateDefinition>) =>
-  backendFetch<AssetTemplateDefinition>(event, `${BASE}/asset-templates`, { method: 'POST', body: assetTemplateBody(template as any) })
+  backendFetch<AssetTemplateDefinition>(event, `${BASE}/asset-templates`, { method: 'POST', body: assetTemplateBody(template) })
 export const patchAssetTemplate = (event: H3Event, id: string, updates: Partial<AssetTemplateDefinition>) =>
-  backendFetch<AssetTemplateDefinition>(event, `${BASE}/asset-templates/${encodeURIComponent(id)}`, { method: 'PATCH', body: assetTemplateBody(updates as any) })
+  backendFetch<AssetTemplateDefinition>(event, `${BASE}/asset-templates/${encodeURIComponent(id)}`, { method: 'PATCH', body: assetTemplateBody(updates) })
 export const deleteAssetTemplate = (event: H3Event, id: string) =>
   backendFetch(event, `${BASE}/asset-templates/${encodeURIComponent(id)}`, { method: 'DELETE' })
 
@@ -193,7 +195,7 @@ export function importPartsCatalogue(event: H3Event, body: PartsCatalogueImport,
     query: organizationId ? { organizationId } : undefined,
     body: {
       suppliers: body.suppliers ?? [],
-      templates: (body.templates ?? []).map(t => assetTemplateBody(t as any)),
+      templates: (body.templates ?? []).map(t => assetTemplateBody(t)),
       sparePartsPolicies: (body.sparePartsPolicies ?? []).map(sparePolicyBody)
     }
   })

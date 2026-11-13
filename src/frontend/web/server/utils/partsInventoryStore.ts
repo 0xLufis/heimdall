@@ -359,7 +359,6 @@ class PartsInventoryStore {
       throw new Error('Mandatory cost center tagging required: specify at least one of Production Line (prodLine), Project (project), or Department (department).')
     }
 
-    const previousQuantity = part.quantity
     const previousState = {
       quantity: part.quantity,
       operationalState: part.operationalState,
@@ -441,7 +440,7 @@ class PartsInventoryStore {
   public updatePartQuantities(
     partId: string,
     updates: { minQuantity?: number; minQuantityScalar?: number; quantity?: number },
-    actor?: { id: string; name: string }
+    _actor?: { id: string; name: string }
   ): InventoryPart {
     const part = this.parts.get(partId)
     if (!part) throw new Error(`Part "${partId}" not found.`)

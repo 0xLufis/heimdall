@@ -4,6 +4,7 @@ import { useDb } from '../../../utils/db'
 import { member, user } from '../../../database/drizzle/schema'
 import { requireUser } from '../../../utils/authz'
 import { isPlatformAdminRole } from '../../../../app/utils/roles'
+import { asFetchError } from '../../../../app/utils/fetchError'
 
 /**
  * Member roster of one organization.
@@ -44,7 +45,8 @@ export default defineEventHandler(async (event) => {
       .from(member)
       .innerJoin(user, eq(member.userId, user.id))
       .where(eq(member.organizationId, orgId))
-  } catch (error: any) {
+  } catch (caught) {
+    const error = asFetchError(caught)
     console.warn(`Failed to fetch members for org ${orgId}:`, error?.message)
     throw createError({ statusCode: 503, statusMessage: 'The organization roster is currently unavailable.' })
   }

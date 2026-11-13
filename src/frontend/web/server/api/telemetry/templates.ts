@@ -1,6 +1,7 @@
 import { defineEventHandler, readBody, getMethod, createError } from 'h3'
 import { backendAuthHeaders } from '../../utils/backendProxy'
 import { backendBaseUrl } from '../../utils/backendBaseUrl'
+import { asFetchError } from '../../../app/utils/fetchError'
 
 /** Shape of the backend's `GET/PUT /api/v1/SystemSettings/{key}` response. */
 interface SystemSettingResponse {
@@ -44,7 +45,8 @@ export default defineEventHandler(async (event) => {
         }
       })
       return { success: true, res }
-    } catch (e: any) {
+    } catch (caught) {
+      const e = asFetchError(caught)
       return { success: false, error: e?.message || 'Failed to save telemetry templates' }
     }
   }

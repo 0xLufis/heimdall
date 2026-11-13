@@ -28,12 +28,12 @@ export class ExternalEnterpriseMaintenanceAdapter implements IMaintenanceService
     this.config = config
   }
 
-  public async getTickets(filter?: TicketFilter): Promise<MaintenanceTicket[]> {
+  public async getTickets(_filter?: TicketFilter): Promise<MaintenanceTicket[]> {
     // Translates external enterprise work orders into Heimdall MaintenanceTicket contracts
     return []
   }
 
-  public async getTicketById(id: string): Promise<MaintenanceTicket | null> {
+  public async getTicketById(_id: string): Promise<MaintenanceTicket | null> {
     return null
   }
 
@@ -54,11 +54,11 @@ export class ExternalEnterpriseMaintenanceAdapter implements IMaintenanceService
   }
 
   public async updateTicket(id: string, updates: Partial<MaintenanceTicket>): Promise<MaintenanceTicket> {
-    return { id, ...updates } as any
+    return { id, ...updates } as MaintenanceTicket
   }
 
   public async updateTicketStatus(id: string, status: TicketStatus): Promise<MaintenanceTicket> {
-    return { id, status } as any
+    return { id, status } as MaintenanceTicket
   }
 
   // Workflow transitions map onto a plain work-order update until a concrete CMMS mapping exists.
@@ -117,7 +117,7 @@ export class ExternalEnterpriseMaintenanceAdapter implements IMaintenanceService
     }
   }
 
-  public subscribeToEvents(listener: (event: MaintenanceEvent) => void): () => void {
+  public subscribeToEvents(_listener: (event: MaintenanceEvent) => void): () => void {
     return () => { }
   }
 }

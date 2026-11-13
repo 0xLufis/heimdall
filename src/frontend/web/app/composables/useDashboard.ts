@@ -24,7 +24,7 @@ export const useDashboard = () => {
   const recentClients = useState<any[]>('dashboard_recent_clients', () => [])
   const securityEvents = useState<any[]>('dashboard_security_events', () => [])
   const loading = ref(false)
-  let pollTimer: any = null
+  let pollTimer: ReturnType<typeof setInterval> | null = null
 
   const fetchDashboardData = async (silent: boolean = false) => {
     if (!silent) loading.value = true

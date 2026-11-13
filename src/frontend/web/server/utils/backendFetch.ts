@@ -2,6 +2,7 @@ import type { H3Event } from 'h3'
 import { createError } from 'h3'
 import { backendAuthHeaders, sanitizeProxyPath } from './backendProxy'
 import { backendBaseUrl } from './backendBaseUrl'
+import { asFetchError } from '../../app/utils/fetchError'
 
 /** Default time a backend call may take before the BFF gives up (504). */
 export const BACKEND_FETCH_TIMEOUT_MS = 10_000
@@ -53,7 +54,8 @@ export async function backendFetch<T = unknown>(
       redirect: 'manual',
       timeout: options.timeoutMs ?? BACKEND_FETCH_TIMEOUT_MS
     })
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     const statusCode = err?.response?.status || err?.statusCode
     if (statusCode && statusCode < 500) {
       throw createError({
@@ -67,7 +69,7 @@ export async function backendFetch<T = unknown>(
       console.warn(`[BackendFetch] /api/v1/${safePath} timed out after ${timeoutMs} ms`)
       throw createError({ statusCode: 504, statusMessage: `The Heimdall backend did not answer within ${Math.round(timeoutMs / 1000)} s.` })
     }
-    console.warn(`[BackendFetch] /api/v1/${safePath} failed:`, err?.message || err)
+    console.warn(`[BackendFetch] /api/v1/${safePath} failed:`, err?.message || caught)
     throw createError({ statusCode: 502, statusMessage: 'The Heimdall backend is currently unavailable.' })
   }
 }

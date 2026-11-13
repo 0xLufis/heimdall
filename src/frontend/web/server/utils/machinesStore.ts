@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto'
 import { partsInventoryStore } from './partsInventoryStore'
 
 export type MachineOperationalStatus = 'active' | 'inactive' | 'maintenance' | 'decommissioned' | 'dismantled'
@@ -287,7 +286,7 @@ class MachinesStore {
   public updateMachineStatus(
     id: string,
     status: MachineOperationalStatus,
-    actor?: { id: string; name: string }
+    _actor?: { id: string; name: string }
   ): MachineEntity {
     const machine = this.getMachineById(id)
     if (!machine) {

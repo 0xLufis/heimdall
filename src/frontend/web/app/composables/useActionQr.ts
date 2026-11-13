@@ -1,4 +1,4 @@
-import { ref, computed, watch, unref } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { generateQrDataUrl, generateQrPngDataUrl } from '~/utils/qrSvgRenderer'
 import {
   generateQrUri,
@@ -7,6 +7,7 @@ import {
   type QrAction,
   type QrActionParams
 } from '~/utils/qrActionGenerator'
+import { asFetchError } from '~/utils/fetchError'
 
 /** Escape untrusted text before interpolating it into the print window's HTML. */
 function escapeHtml(value: unknown): string {
@@ -76,8 +77,9 @@ export function useActionQr(options: UseActionQrOptions = {}) {
         darkColor: qrDarkColor.value,
         lightColor: qrLightColor.value
       })
-    } catch (err: any) {
-      console.error('Failed to render action QR code:', err)
+    } catch (caught) {
+      const err = asFetchError(caught)
+      console.error('Failed to render action QR code:', caught)
       renderError.value = err?.message || 'QR render error'
     } finally {
       isRendering.value = false

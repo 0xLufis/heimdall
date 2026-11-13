@@ -2,6 +2,7 @@
 import { ref, onMounted, onUnmounted, computed, watch } from 'vue'
 import DxfParser from 'dxf-parser'
 import { Card, CardContent } from '~/components/ui/card'
+import { asFetchError } from '~/utils/fetchError'
 
 const props = defineProps<{
   dxfUrl: string
@@ -62,8 +63,9 @@ const loadDxf = async () => {
         }
       }
     }
-  } catch (e: any) {
-    console.error(e)
+  } catch (caught) {
+    const e = asFetchError(caught)
+    console.error(caught)
     error.value = "Failed to load DXF: " + e.message
   } finally {
     loading.value = false

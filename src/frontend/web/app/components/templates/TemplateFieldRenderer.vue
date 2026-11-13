@@ -3,7 +3,7 @@ import { computed, ref } from 'vue'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Check, X, Plus, AlertCircle, Info } from 'lucide-vue-next'
+import { Check, X, AlertCircle } from 'lucide-vue-next'
 import type { TemplateFieldDefinition } from '~/types/templates'
 
 const props = withDefaults(defineProps<{

@@ -5,16 +5,9 @@ import {
   SlidersHorizontal,
   Send,
   ShieldCheck,
-  Cpu,
   RefreshCw,
-  HardDrive,
-  Activity,
   CheckCircle2,
   Clock,
-  AlertTriangle,
-  Layers,
-  Lock,
-  Radio,
   Server,
   Search,
   X,
@@ -23,16 +16,13 @@ import {
   Edit2,
   ArrowUp,
   ArrowDown,
-  Tag,
-  Network,
   ChevronLeft,
   ChevronRight,
   ChevronsLeft,
   ChevronsRight,
   Undo2,
-  Filter,
   Sparkles,
-  GripVertical
+  GripVertical,
 } from 'lucide-vue-next'
 import { reorderAndPrioritize, setDragImageAtClickPoint } from '~/utils/reorderList'
 import { Button } from '@/components/ui/button'
@@ -48,18 +38,18 @@ import { useTelemetryTemplates } from '~/composables/useTelemetryTemplates'
 import { useFeatureFlags } from '~/composables/useFeatureFlags'
 import type { FleetAgentPolicy, OuTagRecipeRule } from '~/types/telemetry'
 import {
-  extractHostDna,
   evaluateFleetAssignments,
   filterAndPaginateControllers,
   type HostAssignmentEvaluation,
-  type PaginationResult
+  type PaginationResult,
 } from '~/utils/ouTagRuleEngine'
+import { asFetchError } from '~/utils/fetchError'
 
 definePageMeta({
   layout: 'shadcn-dashboard'
 })
 
-const { controllers, isLoading: isControllersLoading, fetchControllers } = useControllers()
+const { controllers, fetchControllers } = useControllers()
 const { allTemplates, fetchTemplates } = useTelemetryTemplates()
 const { enableDebugFeatures } = useFeatureFlags()
 
@@ -299,7 +289,8 @@ async function saveFleetPolicy() {
     saveSuccess.value = true
     setTimeout(() => { saveSuccess.value = false }, 3000)
     toast.success('Telemetry policy saved successfully')
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     toast.error(err?.message || 'Failed to save policy')
   } finally {
     isSavingPolicy.value = false
@@ -510,7 +501,7 @@ async function dispatchConfigToHost(controller: any, silent: boolean = false) {
     } else if (!silent) {
       toast.error(res?.error || 'Failed to dispatch configuration')
     }
-  } catch (err: any) {
+  } catch (err) {
     if (!silent) toast.error(describeAgentCommandError(err, 'Error communicating with backend'))
   } finally {
     if (!silent) dispatchingHostId.value = null

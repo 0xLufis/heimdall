@@ -1,8 +1,17 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
 import {
-  ArrowUpDown, ChevronUp, ChevronDown, CheckCircle2,
-  Clock, User, ZoomIn, ArrowRight, Activity, Database, Image, X
+  ArrowUpDown,
+  ChevronUp,
+  ChevronDown,
+  CheckCircle2,
+  Clock,
+  User,
+  ZoomIn,
+  ArrowRight,
+  Activity,
+  Image,
+  X,
 } from 'lucide-vue-next'
 import { Badge } from '~/components/ui/badge'
 import { Button } from '~/components/ui/button'

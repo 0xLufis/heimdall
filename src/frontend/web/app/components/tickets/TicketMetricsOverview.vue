@@ -2,7 +2,6 @@
 import { ref, onMounted, watch } from 'vue'
 import {
   AlertTriangle,
-  Clock,
   CheckCircle2,
   Wrench,
   Package,
@@ -11,14 +10,11 @@ import {
   Activity,
   QrCode,
   Laptop,
-  ChevronDown,
-  ChevronUp,
   Building2,
-  Cpu
+  Cpu,
 } from 'lucide-vue-next'
 import { Card, CardContent } from '~/components/ui/card'
 import { Badge } from '~/components/ui/badge'
-import { Button } from '~/components/ui/button'
 import type { TicketMetrics, StoppageStats } from '~/types/maintenance'
 
 const props = withDefaults(
@@ -49,7 +45,6 @@ const defaultStats: StoppageStats = {
 
 const localStoppageStats = ref<StoppageStats>(props.stoppageStats || defaultStats)
 const localRemoteStart = ref(props.allowRemoteStart)
-const showMonitorSection = ref(true)
 
 async function fetchStoppageStats() {
   try {
@@ -57,7 +52,9 @@ async function fetchStoppageStats() {
     if (res) {
       localStoppageStats.value = res
     }
-  } catch {}
+  } catch (err) {
+    console.warn('[TicketMetricsOverview] stoppage statistics unavailable:', err)
+  }
 }
 
 onMounted(() => {

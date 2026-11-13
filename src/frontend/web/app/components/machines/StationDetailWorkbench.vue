@@ -13,9 +13,6 @@ import {
   Cpu,
   Zap,
   Activity,
-  ShieldCheck,
-  AlertTriangle,
-  Radio,
   ExternalLink,
   Copy,
   Check,
@@ -28,7 +25,7 @@ import {
   Trash2,
   UserPlus,
   Sparkles,
-  Box
+  Box,
 } from 'lucide-vue-next'
 import { Badge } from '~/components/ui/badge'
 import { Button } from '~/components/ui/button'
@@ -46,11 +43,12 @@ import { useControllers } from '~/composables/useControllers'
 import { useStationTelemetry } from '~/composables/useStationTelemetry'
 import { useRbacPermission, RBAC_TOOLTIPS } from '~/composables/useRbacPermission'
 import type { IndustrialController } from '~/types/domain'
+import { asFetchError } from '~/utils/fetchError'
 
 const props = withDefaults(
   defineProps<{
-    open: boolean
-    machine: any | null
+    open?: boolean
+    machine?: any | null
     initialTab?: 'tree' | '3d-twin' | 'diagnostics' | 'lifecycle' | 'dedications'
   }>(),
   {
@@ -133,7 +131,7 @@ const loadDedications = async () => {
     dedicationsData.value = deds
     if (usersRes) availableUsers.value = usersRes.users || []
     if (groupsRes) availableGroups.value = groupsRes
-  } catch (err: any) {
+  } catch (err) {
     console.error('Failed to load dedications', err)
   } finally {
     dedicationsLoading.value = false
@@ -173,7 +171,8 @@ const handleAssignDedication = async () => {
     }
     await loadDedications()
     emit('refresh')
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     dedicationFeedback.value = err?.message || 'Failed to assign dedication.'
   } finally {
     isSubmittingDedication.value = false
@@ -189,7 +188,8 @@ const handleRemoveDedication = async (targetId?: string, technology?: string) =>
     dedicationFeedback.value = 'Machine dedication removed.'
     await loadDedications()
     emit('refresh')
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     dedicationFeedback.value = err?.message || 'Failed to remove dedication.'
   } finally {
     dedicationsLoading.value = false
@@ -425,7 +425,8 @@ const handleLifecycleSubmit = async () => {
     })
     lifecycleFeedback.value = 'Station lifecycle disposition updated successfully.'
     emit('refresh')
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     // Surface the failure instead of reporting a fake "logged" success.
     lifecycleFeedback.value = `Failed to update lifecycle disposition: ${err?.data?.statusMessage || err?.statusMessage || err?.message || 'unknown error'}`
   } finally {

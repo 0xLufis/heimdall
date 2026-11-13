@@ -20,7 +20,7 @@ const emit = defineEmits<{
   (e: 'actionInvoked', result: any): void
 }>()
 
-const { extensions, loading, fetchExtensions, invokeAction } = useLuaExtensions()
+const { extensions, fetchExtensions, invokeAction } = useLuaExtensions()
 const activeActionId = ref<string | null>(null)
 const invocationFeedback = ref<{ id: string; success: boolean; message: string } | null>(null)
 

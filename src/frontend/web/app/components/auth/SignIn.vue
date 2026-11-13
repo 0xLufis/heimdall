@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { Loader2 } from 'lucide-vue-next'
 import { authClient } from "~/utils/auth-client"
+import { asFetchError } from '~/utils/fetchError'
+import type { AuthSessionState } from '~/composables/useAuthSession'
 
 const email = ref('')
 const password = ref('')
@@ -61,11 +63,12 @@ async function onSubmit(event: Event) {
     if (res?.error) {
       error.value = res.error.message || 'Failed to sign in'
     } else {
-      const authSession = useState<{ authenticated: boolean; user?: any } | null>('auth_user_session', () => null)
+      const authSession = useState<AuthSessionState | null>('auth_user_session', () => null)
       authSession.value = { authenticated: true, user: res?.data?.user }
       await navigateTo('/dashboard')
     }
-  } catch (e: any) {
+  } catch (caught) {
+    const e = asFetchError(caught)
     // The error can carry request details; log its message only (never the sign-in response or credentials).
     console.error('[SignIn] Sign-in failed:', e?.message || 'unknown error')
     error.value = 'An unexpected error occurred'
@@ -95,7 +98,7 @@ async function handleAzureSso() {
       })
 
       if (res?.success) {
-        const authSession = useState<{ authenticated: boolean; user?: any } | null>('auth_user_session', () => null)
+        const authSession = useState<AuthSessionState | null>('auth_user_session', () => null)
         authSession.value = { authenticated: true, user: res.user }
         await navigateTo('/dashboard')
       } else {
@@ -107,8 +110,9 @@ async function handleAzureSso() {
         callbackURL: '/dashboard'
       })
     }
-  } catch (e: any) {
-    console.error('[SignIn] Microsoft SSO error:', e)
+  } catch (caught) {
+    const e = asFetchError(caught)
+    console.error('[SignIn] Microsoft SSO error:', caught)
     error.value = e?.message || 'Failed to authenticate via Microsoft Entra ID'
   } finally {
     isSsoLoading.value = false

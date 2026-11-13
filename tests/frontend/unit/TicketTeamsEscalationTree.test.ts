@@ -19,9 +19,10 @@ vi.mock('vue-sonner', () => ({
 // Mock auth client
 vi.mock('~/utils/auth-client', () => ({
   authClient: {
+    // better-auth's Vue client: a ref of { data, isPending, error }
     useSession: () => ({
-      data: {
-        value: {
+      value: {
+        data: {
           user: { name: 'Lead Specialist Orwell', email: 'lead@heimdall.dev' }
         }
       }

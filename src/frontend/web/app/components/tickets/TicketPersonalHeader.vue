@@ -1,18 +1,18 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import {
-  UserCheck, AlertTriangle, Flame, Clock, Play,
-  ChevronRight, Wrench, ShieldCheck, CheckCircle2
+  UserCheck,
+  AlertTriangle,
+  Flame,
+  Clock,
+  Play,
+  ChevronRight,
 } from 'lucide-vue-next'
 import { Badge } from '~/components/ui/badge'
 import { Button } from '~/components/ui/button'
 import { authClient } from '~/utils/auth-client'
 import type { MaintenanceTicket } from '~/types/maintenance'
-import {
-  ANDON_STYLES,
-  getAndonColorForStatus,
-  getAndonPriorityStyle
-} from '~/utils/andonColors'
+import { ANDON_STYLES, getAndonColorForStatus } from '~/utils/andonColors'
 
 const props = defineProps<{
   tickets: MaintenanceTicket[]
@@ -26,10 +26,10 @@ const emit = defineEmits<{
 }>()
 
 // Active logged in user
-const session = (authClient as any).useSession?.()
+const session = authClient.useSession?.()
 const loggedInUser = computed(() => {
   if (props.currentUserName) return props.currentUserName
-  return session?.data?.value?.user?.name || ''
+  return session?.value?.data?.user?.name || ''
 })
 
 // Filter tickets dedicated/assigned to the user

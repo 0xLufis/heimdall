@@ -5,6 +5,7 @@ import type {
   LuaUiTargetZone,
   LuaExecutionResult
 } from '~/types/lua'
+import { asFetchError } from '~/utils/fetchError'
 
 export function useLuaExtensions() {
   const extensions = ref<LuaUiExtension[]>([])
@@ -22,7 +23,8 @@ export function useLuaExtensions() {
         query: zone ? { zone } : undefined
       })
       extensions.value = data || []
-    } catch (err: any) {
+    } catch (caught) {
+      const err = asFetchError(caught)
       error.value = err?.message || 'Failed to fetch Lua UI extensions'
     } finally {
       loading.value = false
@@ -44,7 +46,8 @@ export function useLuaExtensions() {
       )
       lastExecutionResult.value = res
       return res
-    } catch (err: any) {
+    } catch (caught) {
+      const err = asFetchError(caught)
       const failResult: LuaExecutionResult = {
         success: false,
         error: err?.message || 'Failed to invoke Lua UI action',
@@ -63,7 +66,8 @@ export function useLuaExtensions() {
     try {
       const data = await $fetch<LuaScriptRecord[]>('/api/v1/lua/scripts')
       scripts.value = data || []
-    } catch (err: any) {
+    } catch (caught) {
+      const err = asFetchError(caught)
       error.value = err?.message || 'Failed to fetch Lua scripts'
     } finally {
       loading.value = false
@@ -90,9 +94,10 @@ export function useLuaExtensions() {
         scripts.value.unshift(created)
         return created
       }
-    } catch (err: any) {
+    } catch (caught) {
+      const err = asFetchError(caught)
       error.value = err?.message || 'Failed to save Lua script'
-      throw err
+      throw caught
     } finally {
       loading.value = false
     }
@@ -103,9 +108,10 @@ export function useLuaExtensions() {
     try {
       await $fetch(`/api/v1/lua/scripts/${encodeURIComponent(id)}`, { method: 'DELETE' })
       scripts.value = scripts.value.filter(s => s.id !== id)
-    } catch (err: any) {
+    } catch (caught) {
+      const err = asFetchError(caught)
       error.value = err?.message || 'Failed to delete Lua script'
-      throw err
+      throw caught
     } finally {
       loading.value = false
     }
@@ -122,7 +128,8 @@ export function useLuaExtensions() {
       })
       lastExecutionResult.value = res
       return res
-    } catch (err: any) {
+    } catch (caught) {
+      const err = asFetchError(caught)
       const failResult: LuaExecutionResult = {
         success: false,
         error: err?.message || 'Failed to run script',
@@ -149,7 +156,8 @@ export function useLuaExtensions() {
       })
       lastExecutionResult.value = res
       return res
-    } catch (err: any) {
+    } catch (caught) {
+      const err = asFetchError(caught)
       const failResult: LuaExecutionResult = {
         success: false,
         error: err?.message || 'Failed to execute code in sandbox',

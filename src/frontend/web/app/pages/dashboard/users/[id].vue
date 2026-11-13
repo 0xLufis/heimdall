@@ -10,7 +10,6 @@ import {
   RefreshCw,
   Ban,
   UserCheck,
-  ShieldCheck,
   Calendar,
   Mail,
   Activity,
@@ -20,7 +19,7 @@ import {
   Layers,
   Sparkles,
   Trash2,
-  Plus
+  Plus,
 } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { Badge } from '~/components/ui/badge'
@@ -29,6 +28,7 @@ import { useDedications } from '~/composables/useDedications'
 import { useAuthSession } from '~/composables/useAuthSession'
 import type { UserDedications } from '~/types/maintenance'
 import { GRANTABLE_PERMISSIONS, ORGANIZATIONS_MANAGE_PERMISSION, canManageOrganizations, roleSatisfies, roleLabel } from '~/utils/roles'
+import { asFetchError } from '~/utils/fetchError'
 
 definePageMeta({
   layout: 'shadcn-dashboard'
@@ -63,7 +63,8 @@ async function togglePermission(permission: string) {
     })
     user.value = { ...user.value, permissions: res.permissions }
     toast.success(granted ? 'Permission revoked' : 'Permission granted')
-  } catch (e: any) {
+  } catch (caught) {
+    const e = asFetchError(caught)
     toast.error(e?.data?.statusMessage || e?.statusMessage || e?.message || 'Failed to change the permission')
   } finally {
     savingPermission.value = null
@@ -82,7 +83,9 @@ async function fetchUserDetails() {
       if (res?.users) {
         foundUser = res.users.find((u: any) => u.id === userId || u.username === userId || u.email === userId)
       }
-    } catch {}
+    } catch (err) {
+      console.warn('[users/[id]] user directory unavailable; trying the auth admin list:', err)
+    }
 
     // 2. Try authClient admin listUsers if not found yet
     if (!foundUser) {
@@ -93,7 +96,9 @@ async function fetchUserDetails() {
         if (!allErr && allData?.users) {
           foundUser = allData.users.find((u: any) => u.id === userId || u.username === userId)
         }
-      } catch {}
+      } catch (err) {
+        console.warn('[users/[id]] auth admin user list unavailable:', err)
+      }
     }
 
     if (!foundUser) {
@@ -103,7 +108,8 @@ async function fetchUserDetails() {
 
     user.value = foundUser
     await fetchUserSessions()
-  } catch (e: any) {
+  } catch (caught) {
+    const e = asFetchError(caught)
     error.value = e.message || 'An unexpected error occurred.'
   } finally {
     loading.value = false
@@ -131,7 +137,8 @@ async function handleRevokeSession(sessionToken: string) {
     if (revokeError) throw revokeError
     toast.success('User session revoked successfully')
     await fetchUserSessions()
-  } catch (e: any) {
+  } catch (caught) {
+    const e = asFetchError(caught)
     toast.error(e.message || 'Failed to revoke session')
   }
 }
@@ -144,7 +151,8 @@ async function handleImpersonate() {
     if (impError) throw impError
     toast.info('Starting user impersonation session...')
     navigateTo('/dashboard')
-  } catch (e: any) {
+  } catch (caught) {
+    const e = asFetchError(caught)
     toast.error(e.message || 'Failed to impersonate user')
   }
 }
@@ -159,7 +167,8 @@ async function handleBan() {
     if (banError) throw banError
     toast.success('Account suspended successfully')
     await fetchUserDetails()
-  } catch (e: any) {
+  } catch (caught) {
+    const e = asFetchError(caught)
     toast.error(e.message || 'Failed to suspend account')
   }
 }
@@ -201,7 +210,7 @@ async function fetchUserDedicationsData() {
     ])
     userDedications.value = deds
     availableMachines.value = machines || []
-  } catch (err: any) {
+  } catch (err) {
     console.error('Failed to load user dedications', err)
   } finally {
     dedicationsLoading.value = false
@@ -220,7 +229,8 @@ async function handleDedicateToMachine() {
     } else {
       toast.error('Failed to dedicate user to machine')
     }
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     toast.error(err?.message || 'Failed to dedicate user')
   } finally {
     isDedicatingMachine.value = false
@@ -237,7 +247,8 @@ async function handleRemoveUserDedication(machineId: string, technology?: string
     } else {
       toast.error('Failed to remove dedication')
     }
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     toast.error(err?.message || 'Failed to remove dedication')
   } finally {
     dedicationsLoading.value = false

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import type { IndustrialController } from '~/types/domain'
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '~/components/ui/dialog'
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from '~/components/ui/dialog'
 import { Button } from '~/components/ui/button'
 import { Badge } from '~/components/ui/badge'
 import RbacButton from '~/components/common/RbacButton.vue'
@@ -30,17 +30,15 @@ import {
   ShieldCheck,
   Zap,
   Terminal,
-  Cpu,
-  Power,
   Settings2,
   AlertCircle,
   Play,
-  RotateCcw,
   Keyboard,
   Minimize2,
   Smartphone,
-  X
+  X,
 } from 'lucide-vue-next'
+import { asFetchError } from '~/utils/fetchError'
 
 const props = defineProps<{
   controller: IndustrialController | null
@@ -69,11 +67,9 @@ const isCopied = ref(false)
 const isConnected = ref(false)
 const isReadOnly = ref(true)
 const isFullscreen = ref(false)
-const canvasResolution = ref<'1024x768' | '1280x1024' | '1920x1080'>('1024x768')
 const damewarePort = ref(6129)
 const rdpPort = ref(3389)
 const latencyMs = ref(18)
-const fps = ref(30)
 
 // VNC & RFB State
 type VncMode = 'live' | 'simulation'
@@ -137,7 +133,9 @@ const toggleFullscreen = async () => {
   } else {
     try {
       await document.exitFullscreen()
-    } catch {}
+    } catch {
+      // Not in fullscreen (or the browser refused): nothing to undo.
+    }
     isFullscreen.value = false
   }
 }
@@ -173,7 +171,8 @@ const resolveEndpoint = async (): Promise<boolean> => {
     linkState.value = access.vnc ? 'linked' : 'unlinked'
     if (!access.vnc) showSettings.value = canManageEndpoints.value
     return !!access.vnc
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     if (generation !== resolveGeneration) return false
     linkState.value = 'error'
     linkError.value = err?.data?.message || err?.message || 'Could not resolve the remote access link for this controller.'
@@ -191,7 +190,8 @@ const handleSaveLink = async () => {
     const access = await saveVncEndpoint(controllerId, endpoint)
     applyEndpointToForm(access.vnc)
     linkState.value = access.vnc ? 'linked' : 'unlinked'
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     linkError.value = err?.data?.message || err?.message || 'Could not save the endpoint link.'
   } finally {
     isSavingLink.value = false
@@ -208,7 +208,8 @@ const handleUnlink = async () => {
     disconnectRfb()
     applyEndpointToForm(null)
     linkState.value = 'unlinked'
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     linkError.value = err?.data?.message || err?.message || 'Could not remove the endpoint link.'
   } finally {
     isSavingLink.value = false
@@ -346,7 +347,8 @@ const connectRfb = async () => {
     })
 
     rfbInstance = rfb
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     connectionState.value = 'error'
     isConnected.value = false
     errorMessage.value = err?.message || 'Failed to initialize @novnc/novnc RFB client.'

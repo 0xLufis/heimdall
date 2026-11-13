@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted } from 'vue'
-import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
+import { ref, watch, onMounted } from 'vue'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -16,7 +15,6 @@ import {
   Plus,
   Save,
   Trash2,
-  Copy,
   GitBranch,
   Play,
   Download,
@@ -24,7 +22,6 @@ import {
   Search,
   CheckCircle2,
   AlertTriangle,
-  Code2,
   Sparkles,
   Sliders,
   Eye,
@@ -34,18 +31,18 @@ import {
   X,
   Factory,
   Flame,
-  Wrench
+  Wrench,
 } from 'lucide-vue-next'
 import TemplateSchemaBuilder from './TemplateSchemaBuilder.vue'
 import TemplateFormRenderer from './TemplateFormRenderer.vue'
 import { useGenericTemplates } from '~/composables/useGenericTemplates'
 import type {
   GenericTemplate,
-  GenericTemplateType,
   TemplateFieldDefinition,
   CreateGenericTemplateInput,
-  DeriveTemplateInput
+  DeriveTemplateInput,
 } from '~/types/templates'
+import { asFetchError } from '~/utils/fetchError'
 
 const {
   templates,
@@ -55,11 +52,8 @@ const {
   effectiveResolution,
   isLoading,
   isSaving,
-  error,
   selectedTypeFilter,
-  selectedCategoryFilter,
   searchQuery,
-  availableCategories,
   filteredTemplates,
   fetchTemplates,
   fetchTemplateTypes,
@@ -69,7 +63,6 @@ const {
   deleteTemplate,
   deriveTemplate,
   instantiateTemplate,
-  validateInstanceData,
   exportTemplateAsJson,
   parseImportedJson
 } = useGenericTemplates()
@@ -164,8 +157,9 @@ const onRawJsonChange = () => {
       if (parsed.name) localTemplate.value.name = parsed.name
       if (parsed.description) localTemplate.value.description = parsed.description
     }
-  } catch (err: any) {
-    rawJsonError.value = err.message
+  } catch (caught) {
+    const err = asFetchError(caught)
+    rawJsonError.value = err.message ?? String(caught)
   }
 }
 
@@ -188,7 +182,8 @@ const saveCurrentTemplate = async () => {
       isActive: localTemplate.value.isActive
     })
     toast.success('Template saved successfully')
-  } catch (e: any) {
+  } catch (caught) {
+    const e = asFetchError(caught)
     toast.error(e?.message || 'Failed to save template')
   }
 }
@@ -214,8 +209,9 @@ const runTestInstantiation = async () => {
     } else {
       toast.success('Instantiation test executed successfully')
     }
-  } catch (err: any) {
-    sandboxErrors.value = [err.message]
+  } catch (caught) {
+    const err = asFetchError(caught)
+    sandboxErrors.value = [err.message ?? String(caught)]
     toast.error('Simulation failed')
   } finally {
     isSimulating.value = false
@@ -249,7 +245,8 @@ const submitCreateTemplate = async () => {
     const created = await createTemplate(newTemplateForm.value)
     showCreateModal.value = false
     toast.success(`Template ${created.code} created`)
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     toast.error(err.message || 'Creation failed')
   }
 }
@@ -272,7 +269,8 @@ const submitDeriveTemplate = async () => {
     const derived = await deriveTemplate(localTemplate.value.id, deriveForm.value)
     showDeriveModal.value = false
     toast.success(`Derived child template ${derived.code} created`)
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     toast.error(err.message || 'Derive failed')
   }
 }
@@ -311,7 +309,8 @@ const submitImportJson = async () => {
     showImportModal.value = false
     importJsonText.value = ''
     toast.success('Template imported successfully')
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     importError.value = err.message || 'Failed to parse JSON'
   }
 }

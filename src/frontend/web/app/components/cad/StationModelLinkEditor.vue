@@ -14,6 +14,7 @@ import {
   isStoredStationModelPath,
   validateStationModelUrl
 } from '~/utils/stationModelUrl'
+import { asFetchError } from '~/utils/fetchError'
 
 const props = defineProps<{ stationId: string; modelUrl: string | null }>()
 const emit = defineEmits<{ (e: 'saved', model3dUrl: string | null): void }>()
@@ -38,7 +39,8 @@ async function save(clear = false) {
     await $fetch(`/api/machines/${encodeURIComponent(props.stationId)}/model-3d`, { method: 'PUT', body: { model3dUrl: check.value } })
     draft.value = check.value ?? ''
     emit('saved', check.value)
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     error.value = err?.data?.message || err?.statusMessage || 'The model link could not be saved.'
   } finally {
     saving.value = false
@@ -68,7 +70,8 @@ async function upload(event: Event) {
     const link = stored?.url || `/api/v1/machine/${props.stationId}/model`
     draft.value = link
     emit('saved', link)
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     error.value = err?.data?.message || err?.statusMessage || 'The model could not be uploaded.'
   } finally {
     saving.value = false
@@ -83,7 +86,8 @@ async function removeStored() {
     await $fetch(`/api/machines/${encodeURIComponent(props.stationId)}/model`, { method: 'DELETE' })
     draft.value = ''
     emit('saved', null)
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     error.value = err?.data?.message || err?.statusMessage || 'The model could not be deleted.'
   } finally {
     saving.value = false

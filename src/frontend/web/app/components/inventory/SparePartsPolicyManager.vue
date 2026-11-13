@@ -4,14 +4,8 @@ import {
   Wrench,
   ShieldCheck,
   AlertTriangle,
-  DollarSign,
-  Edit2,
   X,
   Sliders,
-  Layers,
-  ArrowRight,
-  TrendingUp,
-  Cpu
 } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -19,8 +13,9 @@ import { toast } from 'vue-sonner'
 import type { MachineSparePartItem, SparePartsReportingSummary } from '~/types/inventory'
 import { usePartsInventory } from '~/composables/usePartsInventory'
 import { listItemContext } from '~/utils/contextMenuActions'
+import { asFetchError } from '~/utils/fetchError'
 
-const props = defineProps<{
+defineProps<{
   spareParts: MachineSparePartItem[]
   reporting: SparePartsReportingSummary | null
 }>()
@@ -29,7 +24,7 @@ const emit = defineEmits<{
   (e: 'refresh'): void
 }>()
 
-const { formatCurrency, activeCurrency, updateSparePartPolicy } = usePartsInventory()
+const { formatCurrency, updateSparePartPolicy } = usePartsInventory()
 
 const editingPolicy = ref<MachineSparePartItem | null>(null)
 const editFractionalRatio = ref<number>(0.333)
@@ -67,7 +62,8 @@ const savePolicy = async () => {
     toast.success(`Updated spares policy for ${editingPolicy.value.partName}`)
     editingPolicy.value = null
     emit('refresh')
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     toast.error(err?.message || 'Failed to update policy')
   }
 }

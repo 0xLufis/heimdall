@@ -14,6 +14,7 @@ import {
 } from 'lucide-vue-next'
 import { Badge } from '~/components/ui/badge'
 import { Button } from '~/components/ui/button'
+import { asFetchError } from '~/utils/fetchError'
 
 /**
  * Hardware schematic of ONE station, built from that station's own component tree
@@ -83,7 +84,8 @@ const loadStationOptions = async () => {
     if (!pickedStationId.value && firstStation) {
       pickedStationId.value = firstStation.id
     }
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     loadError.value = err?.data?.message || err?.message || 'Could not load the station list.'
   }
 }
@@ -99,7 +101,8 @@ const loadTree = async (stationId: string) => {
     const res = await $fetch<any>(`/api/proxy/v1/inventory/station-tree/${encodeURIComponent(stationId)}`)
     if (mine !== request) return
     tree.value = res ?? null
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     if (mine !== request) return
     loadError.value = err?.statusCode === 404 || err?.response?.status === 404
       ? 'This station is not registered in the machine directory.'

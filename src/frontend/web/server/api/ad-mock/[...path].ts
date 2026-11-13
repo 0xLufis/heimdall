@@ -1,11 +1,5 @@
 import { defineEventHandler, getQuery, readBody } from 'h3'
-import {
-  getEnterpriseDataset,
-  getPlantUsers,
-  getPlantSecurityGroups,
-  getPlantClientPcs,
-  getPlantActiveDirectoryOUs
-} from '../../utils/datasetLoader'
+import { getEnterpriseDataset } from '../../utils/datasetLoader'
 import { assertDevFeaturesEnabled } from '../../utils/featureFlags'
 
 export default defineEventHandler(async (event) => {

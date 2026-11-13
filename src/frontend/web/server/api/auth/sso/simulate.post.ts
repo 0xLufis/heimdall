@@ -7,6 +7,7 @@ import { getPlantUsers, getPlantMetadata } from '../../../utils/datasetLoader'
 import { syncUserSecurityGroupsToOrganizations } from '../../../utils/securityGroupOrgSync'
 import { isSsoSimulationEnabled } from '../../../utils/devMode'
 import { auth } from '../../../utils/auth'
+import { asFetchError } from '../../../../app/utils/fetchError'
 
 /** Security group of a new simulated user when neither the request nor the plant dataset names one. */
 const FALLBACK_SECURITY_GROUP = 'CN=SG-Line01-Controls,OU=AudiLine01,OU=ProductionLines,DC=factory,DC=corp'
@@ -97,8 +98,9 @@ export default defineEventHandler(async (event) => {
       const memberships = await db.select().from(hbSchema.member).where(eq(hbSchema.member.userId, finalUserId))
       activeOrganizationId = memberships[0]?.organizationId
     }
-  } catch (err: any) {
-    console.warn('[simulateAzureSso] provisioning the simulated user failed:', err?.message || err)
+  } catch (caught) {
+    const err = asFetchError(caught)
+    console.warn('[simulateAzureSso] provisioning the simulated user failed:', err?.message || caught)
     throw createError({ statusCode: 503, statusMessage: 'The auth database is unavailable; the SSO simulation needs it.' })
   }
 

@@ -5,9 +5,14 @@ import { setDragImageAtClickPoint } from '~/utils/reorderList'
 import { Badge } from '~/components/ui/badge'
 import { Button } from '~/components/ui/button'
 import {
-  Clock, ArrowRight, Layers,
-  ChevronDown, SlidersHorizontal, AlertTriangle, X,
-  Package, CheckCircle2, ShieldAlert
+  Clock,
+  ArrowRight,
+  Layers,
+  ChevronDown,
+  SlidersHorizontal,
+  AlertTriangle,
+  X,
+  Package,
 } from 'lucide-vue-next'
 import TicketEscalationTreeDrawer from '~/components/tickets/TicketEscalationTreeDrawer.vue'
 import {

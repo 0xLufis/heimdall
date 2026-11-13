@@ -4,18 +4,16 @@ import {
   Camera,
   X,
   RefreshCw,
-  Zap,
   CheckCircle2,
   AlertCircle,
   Upload,
   Sparkles,
-  Barcode,
-  Layers
 } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
 import { Badge } from '~/components/ui/badge'
 import jsQR from 'jsqr'
+import { asFetchError } from '~/utils/fetchError'
 
 const props = defineProps<{
   open?: boolean
@@ -40,7 +38,7 @@ const facingMode = ref<'environment' | 'user'>('environment')
 const lastScannedCode = ref<string | null>(null)
 
 let mediaStream: MediaStream | null = null
-let scanInterval: any = null
+let scanInterval: ReturnType<typeof setInterval> | null = null
 let simulationAnimFrame: number | null = null
 // Incremented whenever the stream is torn down so a late getUserMedia resolution
 // (e.g. permission prompt answered after unmount/close) is released instead of leaking.
@@ -115,8 +113,9 @@ async function startScanner() {
 
     // Start decoding loop (BarcodeDetector with jsQR fallback)
     startDecodingLoop()
-  } catch (err: any) {
-    console.warn('Real camera stream failed:', err)
+  } catch (caught) {
+    const err = asFetchError(caught)
+    console.warn('Real camera stream failed:', caught)
     isCameraStreamActive.value = false
     
     if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
@@ -283,7 +282,9 @@ function onCodeDetected(code: string) {
   if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
     try {
       navigator.vibrate([100, 50, 100])
-    } catch (_) {}
+    } catch {
+      // Vibration is optional feedback; some browsers refuse it outside a user gesture.
+    }
   }
 
   emit('scanned', code)

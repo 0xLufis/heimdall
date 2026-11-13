@@ -11,7 +11,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useAppI18n, type SupportedLocale } from '~/composables/useAppI18n'
 
-const props = withDefaults(defineProps<{
+withDefaults(defineProps<{
   variant?: 'dropdown' | 'inline'
   size?: 'sm' | 'default'
 }>(), {

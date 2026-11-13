@@ -1,7 +1,7 @@
 import { normalizeAgentLifecycleEvent } from '~/utils/agentLifecycle'
 import { backendTicketNumber, escalationHandoverStateName, machineAlarmFields, parseJsonColumn, pendingReasonName } from '~/utils/backendTicketFields'
 import { ticketApiPath } from '~/utils/ticketApiPaths'
-import { HubConnection, HubConnectionBuilder, HubConnectionState, LogLevel, HttpTransportType } from '@microsoft/signalr'
+import { type HubConnection, HubConnectionBuilder, HubConnectionState, LogLevel, HttpTransportType } from '@microsoft/signalr'
 import { StationSubscriptionRegistry, subscriptionCalls } from '~/utils/stationSubscriptions'
 import type {
   IMaintenanceService,
@@ -12,7 +12,9 @@ import type {
   MaintenanceEvent,
   TicketStatus,
   TicketComment,
-  PendingReason
+  PendingReason,
+  TicketPriority,
+  EscalationHandoverState
 } from '~/types/maintenance'
 
 /** Same-origin hub path: the BFF (HTTP legs) and the reverse proxy (WebSocket) route it to the backend. */
@@ -94,7 +96,7 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
         })
       })
 
-      this.hubConnection.on('NewTicketComment', (ticketId: string, comment: any) => {
+      this.hubConnection.on('NewTicketComment', (ticketId: string, comment: TicketComment) => {
         this.notifyListeners({
           type: 'NewComment',
           ticketId,
@@ -273,7 +275,7 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
       title: raw.title || raw.Title || 'Maintenance Incident',
       description: raw.description || raw.Description || '',
       status: (raw.status || raw.Status || 'Open') as TicketStatus,
-      priority: (raw.priority || raw.Priority || 'Medium') as any,
+      priority: (raw.priority || raw.Priority || 'Medium') as TicketPriority,
       category: raw.category || raw.Category,
       errorGroup: raw.errorGroup || raw.ErrorGroup,
       errorCode: raw.errorCode || raw.ErrorCode,
@@ -342,7 +344,9 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
           rawList = res.tickets
         }
       }
-    } catch {}
+    } catch {
+      // Fall through to the next source below (proxy / local fallback).
+    }
 
     // Fallback to proxy if BFF returned empty or in test environment
     if (!rawList || rawList.length === 0) {
@@ -351,7 +355,9 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
         if (proxyRes && Array.isArray(proxyRes) && proxyRes.length > 0) {
           rawList = proxyRes
         }
-      } catch {}
+      } catch {
+        // Fall through to the next source below (proxy / local fallback).
+      }
     }
 
     return (rawList || []).map(t => this.normalizeTicket(t))
@@ -362,7 +368,9 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
       const res = await $fetch<any>(`/api/tickets/${id}`)
       const raw = res?.ticket || res
       if (raw && (raw.id || raw.ticketNumber)) return this.normalizeTicket(raw)
-    } catch {}
+    } catch {
+      // Fall through to the next source below (proxy / local fallback).
+    }
 
     try {
       const raw = await $fetch<any>(`/api/proxy/MaintenanceTicket/${id}`)
@@ -392,7 +400,9 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
         body: payload
       })
       if (res?.ticket || res?.id) created = res?.ticket || res
-    } catch {}
+    } catch {
+      // Fall through to the next source below (proxy / local fallback).
+    }
 
     if (!created) {
       created = await $fetch<any>('/api/proxy/MaintenanceTicket', {
@@ -441,7 +451,7 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
       })
       return updated
     }
-    return { id, ...updates } as any
+    return { id, ...updates } as MaintenanceTicket
   }
 
   public async updateTicketStatus(id: string, status: TicketStatus, technicianName?: string, extra?: Record<string, any>): Promise<MaintenanceTicket> {
@@ -468,7 +478,7 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
     })
 
     const updated = await this.getTicketById(id)
-    return updated || ({ id, status, assignedTechnicianName: technicianName, ...extra } as any)
+    return updated || ({ id, status, assignedTechnicianName: technicianName, ...extra } as MaintenanceTicket)
   }
 
   public async setPending(id: string, reason: PendingReason, details?: string): Promise<MaintenanceTicket> {
@@ -479,7 +489,7 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
     id: string,
     reason: string,
     escalatedBy: string,
-    handoverState: any = 'Notification',
+    handoverState: EscalationHandoverState = 'Notification',
     target?: string
   ): Promise<MaintenanceTicket> {
     const payload = {
@@ -510,7 +520,9 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
         body: { technician: technicianName }
       })
       if (res?.ticket) return this.normalizeTicket(res.ticket)
-    } catch {}
+    } catch {
+      // Fall through to the next source below (proxy / local fallback).
+    }
     return this.updateTicket(id, {
       reservedBy: technicianName,
       assignedTechnicianName: technicianName
@@ -524,7 +536,9 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
         body: { technician: technicianName }
       })
       if (res?.ticket) return this.normalizeTicket(res.ticket)
-    } catch {}
+    } catch {
+      // Fall through to the next source below (proxy / local fallback).
+    }
     const now = new Date()
     return this.updateTicket(id, {
       status: 'InProgress',
@@ -547,7 +561,9 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
         body: { ...updates, editorName, changeReason: reason }
       })
       if (res?.ticket) return this.normalizeTicket(res.ticket)
-    } catch {}
+    } catch {
+      // Fall through to the next source below (proxy / local fallback).
+    }
     return this.updateTicket(id, updates)
   }
 
@@ -571,7 +587,9 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
           createdAt: res.comment.createdAt
         }
       }
-    } catch {}
+    } catch {
+      // Fall through to the next source below (proxy / local fallback).
+    }
 
     if (!comment) {
       comment = {
@@ -599,7 +617,9 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
       if (res?.metrics && typeof res.metrics.totalTickets === 'number') {
         return res.metrics
       }
-    } catch {}
+    } catch {
+      // Fall through to the next source below (proxy / local fallback).
+    }
 
     const tickets = await this.getTickets()
     const open = tickets.filter(t => t.status === 'Open').length

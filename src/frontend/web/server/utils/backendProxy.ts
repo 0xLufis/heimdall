@@ -115,7 +115,8 @@ export async function proxyToBackend(event: H3Event, prefix: string, subPath: st
 
   try {
     return await proxyRequest(event, target, opts)
-  } catch (err: unknown) {
+  } catch (firstErr: unknown) {
+    let err = firstErr
     if (RETRYABLE_METHODS.has(getMethod(event))) {
       // Single retry for transient backend restarts / hot reloads.
       await new Promise(resolve => setTimeout(resolve, 250))

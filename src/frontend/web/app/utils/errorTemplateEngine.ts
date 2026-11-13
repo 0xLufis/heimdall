@@ -1,4 +1,4 @@
-import type { ErrorTemplate, TicketStatus, FunctionBlockState } from '~/types/maintenance'
+import type { ErrorTemplate } from '~/types/maintenance'
 
 export const ERROR_TEMPLATES: ErrorTemplate[] = [
   // ── CATEGORY: ERROR ──────────────────────────────────────────────────────

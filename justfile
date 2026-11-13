@@ -693,6 +693,10 @@ test-e2e *ARGS:
     fi
     cd src/frontend/web && NODE_PATH=./node_modules bun x playwright test {{ARGS}}
 
+# Lint the Nuxt app and the BFF with ESLint (correctness rules; explicit `any` is reported as a warning)
+lint-frontend:
+    @(cd src/frontend/web && bun run lint)
+
 # Lint the Python code (simulator, tools, scripts, seed pipeline) with ruff (`pipx install ruff` or any venv)
 lint-python:
     @ruff check simulators tools scripts seed_data tests

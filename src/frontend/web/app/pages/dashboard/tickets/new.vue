@@ -5,7 +5,6 @@ import { normalizeTicketTag } from '~/utils/ticketTags'
 import { useRouter, useRoute } from 'vue-router'
 import {
   Wrench,
-  AlertTriangle,
   Camera,
   Layers,
   Sparkles,
@@ -18,10 +17,8 @@ import {
   Send,
   ArrowLeft,
   X,
-  WifiOff,
   CheckCircle2,
-  Cpu,
-  Factory
+  Factory,
 } from 'lucide-vue-next'
 import { toast } from 'vue-sonner'
 import { Button } from '~/components/ui/button'
@@ -66,6 +63,8 @@ definePageMeta({
 
 const router = useRouter()
 const route = useRoute()
+// Subscribe once at setup; calling useSession() in a handler re-subscribes and reads before the session loaded.
+const authSession = authClient.useSession?.()
 const { queueOfflineTicket } = useOfflineTickets()
 const { fetchTickets } = useMaintenance()
 
@@ -154,7 +153,9 @@ async function fetchRulesAndAbsences() {
     ])
     rules.value = r
     absences.value = a
-  } catch (_) {}
+  } catch (err) {
+    console.warn('[tickets/new] technician rules / absences unavailable; suggestions use none:', err)
+  }
 }
 
 const suggestedTech = computed(() => {
@@ -177,7 +178,7 @@ function useSuggestedTechnician() {
   }
 }
 
-async function queryCandidateTechnicians(q: string): Promise<TargetItem[]> {
+async function queryCandidateTechnicians(_q: string): Promise<TargetItem[]> {
   try {
     const cands = await $fetch<any[]>('/api/technicians/candidates')
     return cands.map(c => ({
@@ -333,9 +334,8 @@ async function handleSubmit() {
 
   isSubmitting.value = true
 
-  const session = (authClient as any).useSession?.()
-  const currentUserName = session?.data?.value?.user?.name || 'Floor Operator'
-  const currentUserId = session?.data?.value?.user?.id || 'usr-operator'
+  const currentUserName = authSession?.value?.data?.user?.name || 'Floor Operator'
+  const currentUserId = authSession?.value?.data?.user?.id || 'usr-operator'
 
   const payload = {
     stationId: form.value.stationId || 'UNKNOWN-STATION',
@@ -400,7 +400,7 @@ async function handleSubmit() {
     } else {
       toast.error('Failed to submit incident ticket.')
     }
-  } catch (err: any) {
+  } catch (err) {
     console.warn('Network request failed, queueing offline:', err)
     await queueOfflineTicket(payload)
     if (typeof localStorage !== 'undefined') localStorage.removeItem(DRAFT_KEY)

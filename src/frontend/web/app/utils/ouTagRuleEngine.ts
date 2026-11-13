@@ -21,7 +21,7 @@ export function tokenizeText(text: string | null | undefined): string[] {
   if (!text) return []
   return text
     .toLowerCase()
-    .split(/[\s,_\-./\\;:=+*#@!%^&|()\[\]{}]+/)
+    .split(/[\s,_\-./\\;:=+*#@!%^&|()[\]{}]+/)
     .map(t => t.trim())
     .filter(t => t.length > 0)
 }
@@ -430,8 +430,8 @@ export function filterAndPaginateControllers(
       const evalA = evaluations[a.id]
       const evalB = evaluations[b.id]
 
-      let valA: any = ''
-      let valB: any = ''
+      let valA: string
+      let valB: string
 
       switch (sortKey) {
         case 'hostname':

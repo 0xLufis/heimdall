@@ -1,16 +1,13 @@
 <script setup lang="ts">
 import { uploadTicketAttachment } from '~/utils/ticketAttachmentUpload'
-import { ticketApiPath } from '~/utils/ticketApiPaths'
 import { ref, computed, watch, onMounted } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 import {
   ArrowLeft,
-  Wrench,
   Clock,
   Flame,
   AlertTriangle,
   CheckCircle2,
-  Cpu,
   User,
   UserCheck,
   Send,
@@ -20,15 +17,11 @@ import {
   Play,
   RotateCcw,
   ShieldAlert,
-  Layers,
-  ChevronRight,
   ExternalLink,
   MessageSquare,
   Activity,
-  History,
   QrCode,
-  Tag,
-  Factory
+  Factory,
 } from 'lucide-vue-next'
 import { toast } from 'vue-sonner'
 import TicketServiceLog from '~/components/tickets/TicketServiceLog.vue'
@@ -44,33 +37,24 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator
 } from '~/components/ui/breadcrumb'
-import ImageAttachmentUploader from '~/components/tickets/ImageAttachmentUploader.vue'
 import TicketEscalationTreeDrawer from '~/components/tickets/TicketEscalationTreeDrawer.vue'
 import { useMaintenance } from '~/composables/useMaintenance'
 import { authClient } from '~/utils/auth-client'
 import { ANDON_STYLES, getAndonColorForStatus, getAndonPriorityStyle } from '~/utils/andonColors'
-import type {
-  MaintenanceTicket,
-  TicketStatus,
-  PendingReason,
-  TicketAttachment,
-  EscalationHandoverState
-} from '~/types/maintenance'
+import type { MaintenanceTicket, PendingReason, TicketAttachment } from '~/types/maintenance'
+import { asFetchError } from '~/utils/fetchError'
 
 definePageMeta({
   layout: 'shadcn-dashboard'
 })
 
 const route = useRoute()
-const router = useRouter()
 const ticketId = computed(() => route.params.id as string)
 
 const {
   tickets,
-  fetchTickets,
   updateStatus,
   setPending,
-  escalateTicket,
   resolveEscalation,
   reserveTicket,
   qrPickup
@@ -88,9 +72,6 @@ const pendingReason = ref<PendingReason>('Parts')
 const pendingDetails = ref('')
 
 const showEscalateForm = ref(false)
-const escalationReason = ref('')
-const escalationTarget = ref<'DedicatedEngineer' | 'Management'>('DedicatedEngineer')
-const escalationHandover = ref<EscalationHandoverState>('Notification')
 
 const showResolveForm = ref(false)
 const resolutionNote = ref('')
@@ -105,8 +86,8 @@ const previewImage = ref<{ url: string; name: string } | null>(null)
 
 // Current User
 // Subscribe once at setup; calling useSession() inside a computed re-subscribes on every evaluation.
-const authSession = (authClient as any).useSession?.()
-const currentUser = computed(() => authSession?.data?.value?.user?.name || 'On-Duty Specialist')
+const authSession = authClient.useSession?.()
+const currentUser = computed(() => authSession?.value?.data?.user?.name || 'On-Duty Specialist')
 
 // ── Fetching Data ───────────────────────────────────────────────────────────
 async function loadTicket() {
@@ -134,7 +115,8 @@ async function loadTicket() {
     } else if (!localTicket.value) {
       error.value = `Incident ticket '${ticketId.value}' could not be located.`
     }
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     if (!localTicket.value) {
       error.value = err?.statusMessage || 'Failed to fetch incident ticket.'
     }
@@ -209,7 +191,7 @@ async function handleStartWork() {
     await updateStatus(localTicket.value.id, 'InProgress', currentUser.value)
     toast.success('Investigation started. Status changed to In Progress.')
     await loadTicket()
-  } catch (e: any) {
+  } catch {
     toast.error('Failed to change status to In Progress.')
   } finally {
     isChangingStatus.value = false
@@ -225,7 +207,7 @@ async function handleConfirmPending() {
     showPendingForm.value = false
     pendingDetails.value = ''
     await loadTicket()
-  } catch (e: any) {
+  } catch {
     toast.error('Failed to put ticket in Pending state.')
   } finally {
     isChangingStatus.value = false
@@ -252,7 +234,7 @@ async function handleConfirmResolve() {
     showResolveForm.value = false
     resolutionNote.value = ''
     await loadTicket()
-  } catch (e: any) {
+  } catch {
     toast.error('Failed to resolve incident.')
   } finally {
     isChangingStatus.value = false
@@ -266,7 +248,7 @@ async function handleCloseTicket() {
     await updateStatus(localTicket.value.id, 'Closed', currentUser.value)
     toast.success('Ticket closed.')
     await loadTicket()
-  } catch (e: any) {
+  } catch {
     toast.error('Failed to close ticket.')
   } finally {
     isChangingStatus.value = false
@@ -280,39 +262,8 @@ async function handleReopenTicket() {
     await updateStatus(localTicket.value.id, 'Open', currentUser.value)
     toast.info('Ticket reopened.')
     await loadTicket()
-  } catch (e: any) {
+  } catch {
     toast.error('Failed to reopen ticket.')
-  } finally {
-    isChangingStatus.value = false
-  }
-}
-
-async function handleConfirmEscalate() {
-  if (!localTicket.value) return
-  if (!escalationReason.value.trim()) {
-    toast.error('Please specify an escalation reason.')
-    return
-  }
-
-  isChangingStatus.value = true
-  try {
-    await $fetch(ticketApiPath(localTicket.value.id), {
-      method: 'PATCH',
-      body: {
-        isEscalated: true,
-        escalationReason: escalationReason.value.trim(),
-        escalationTarget: escalationTarget.value,
-        escalationHandoverState: escalationHandover.value,
-        escalatedBy: currentUser.value,
-        escalatedAt: new Date().toISOString()
-      }
-    })
-    toast.error(`Incident escalated to ${escalationTarget.value}.`)
-    showEscalateForm.value = false
-    escalationReason.value = ''
-    await loadTicket()
-  } catch (e: any) {
-    toast.error('Failed to escalate incident.')
   } finally {
     isChangingStatus.value = false
   }
@@ -338,7 +289,7 @@ async function handleResolveEscalation() {
     await resolveEscalation(localTicket.value.id, currentUser.value)
     toast.success('Escalation cleared.')
     await loadTicket()
-  } catch (e: any) {
+  } catch {
     toast.error('Failed to resolve escalation.')
   } finally {
     isChangingStatus.value = false
@@ -351,7 +302,7 @@ async function handleSelfAssign() {
     await reserveTicket(localTicket.value.id, currentUser.value)
     toast.success(`Assigned to ${currentUser.value}`)
     await loadTicket()
-  } catch (e: any) {
+  } catch {
     toast.error('Failed to reserve ticket.')
   }
 }
@@ -362,7 +313,7 @@ async function handleQrPickup() {
     await qrPickup(localTicket.value.id, currentUser.value)
     toast.success(`QR Pickup logged: ${currentUser.value} responded to scene`)
     await loadTicket()
-  } catch (e: any) {
+  } catch {
     toast.error('Failed to log QR pickup.')
   }
 }
@@ -393,7 +344,7 @@ async function handleAddComment() {
     commentText.value = ''
     commentAttachments.value = []
     await loadTicket()
-  } catch (e: any) {
+  } catch {
     toast.error('Failed to post comment.')
   } finally {
     isSubmittingComment.value = false

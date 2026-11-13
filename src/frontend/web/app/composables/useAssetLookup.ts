@@ -1,4 +1,5 @@
 import { ref } from 'vue'
+import { asFetchError } from '~/utils/fetchError'
 
 export type AssetType = 'machine' | 'controller' | 'part' | 'unknown'
 
@@ -127,7 +128,8 @@ export function useAssetLookup() {
 
       lookupError.value = `Unrecognized barcode format: ${scannedContent}`
       return null
-    } catch (err: any) {
+    } catch (caught) {
+      const err = asFetchError(caught)
       lookupError.value = err?.message || 'Lookup failed.'
       return null
     } finally {

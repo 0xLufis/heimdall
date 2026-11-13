@@ -1,25 +1,21 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted, watch, nextTick } from 'vue'
+import { ref, onUnmounted, watch, nextTick } from 'vue'
 import {
   X,
   QrCode,
-  Radio,
-  Camera,
   Search,
   PackagePlus,
   Send,
-  CheckCircle2,
   AlertTriangle,
   Barcode,
-  Layers,
   MapPin,
-  Cpu
 } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import type { InventoryPart } from '~/types/inventory'
 import { usePartsInventory } from '~/composables/usePartsInventory'
 import jsQR from 'jsqr'
+import { asFetchError } from '~/utils/fetchError'
 
 const props = defineProps<{
   open: boolean
@@ -53,7 +49,7 @@ const QUICK_TEST_CODES = [
   { label: 'RFID Tag Payload', code: 'E280116060000204A1B2C301' }
 ]
 
-let scanInterval: any = null
+let scanInterval: ReturnType<typeof setInterval> | null = null
 // Bumped on every stopCamera() so a getUserMedia promise that resolves after the
 // drawer closed/unmounted releases its tracks instead of leaking the camera.
 let streamGeneration = 0
@@ -185,7 +181,8 @@ const handleCodeScan = async (code: string) => {
       scanError.value = `No inventory part found matching scanned code "${code}".`
       scannedPart.value = null
     }
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     scanError.value = err.message || 'Lookup failed.'
   } finally {
     isSearching.value = false

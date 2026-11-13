@@ -19,8 +19,9 @@ import {
   machineGroupSubtreeIds,
   machineTypeOptions
 } from '~/utils/machineGroupTree'
+import { asFetchError } from '~/utils/fetchError'
 
-const props = withDefaults(defineProps<{
+withDefaults(defineProps<{
   isModal?: boolean
 }>(), {
   isModal: false
@@ -92,8 +93,9 @@ async function fetchGroups() {
     const data = await $fetch<MachineGroup[]>('/api/machine-groups')
     groups.value = Array.isArray(data) ? data : []
     loadError.value = null
-  } catch (err: any) {
-    console.error('Failed to load machine groups', err)
+  } catch (caught) {
+    const err = asFetchError(caught)
+    console.error('Failed to load machine groups', caught)
     // Keep the last list; an empty tree would read as "no groups configured".
     loadError.value = err?.data?.message || err?.statusMessage || err?.message || 'Machine groups could not be loaded'
   } finally {
@@ -196,8 +198,9 @@ async function saveGroup() {
     await fetchGroups()
     isCreating.value = false
     isEditing.value = false
-  } catch (err: any) {
-    console.error('Failed to save machine group', err)
+  } catch (caught) {
+    const err = asFetchError(caught)
+    console.error('Failed to save machine group', caught)
     toast.error(err?.data?.message || err?.statusMessage || err?.message || 'Failed to save machine group')
   } finally {
     isSaving.value = false
@@ -226,8 +229,9 @@ async function confirmDelete() {
     }
     toast.success('Machine group deleted')
     pendingDelete.value = null
-  } catch (err: any) {
-    console.error('Failed to delete group', err)
+  } catch (caught) {
+    const err = asFetchError(caught)
+    console.error('Failed to delete group', caught)
     toast.error(err?.data?.message || err?.statusMessage || err?.message || 'Failed to delete group')
   } finally {
     isDeleting.value = false

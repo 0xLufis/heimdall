@@ -200,7 +200,7 @@ const handlePreview = async () => {
   errorMessage.value = null
   try {
     preview.value = await $fetch<MachineDocumentImportResult>('/api/inventory/machine-import', { method: 'POST', body: payload(true) })
-  } catch (err: any) {
+  } catch (err) {
     errorMessage.value = errorText(err)
   } finally {
     isBusy.value = false
@@ -216,7 +216,7 @@ const handleImport = async () => {
     emit('imported', res)
     emit('update:open', false)
     preview.value = null
-  } catch (err: any) {
+  } catch (err) {
     errorMessage.value = errorText(err)
   } finally {
     isBusy.value = false

@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, onMounted, watch } from 'vue'
 import { authClient } from '~/utils/auth-client'
 import { useAuthSession } from '~/composables/useAuthSession'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card'
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import {
@@ -15,7 +15,6 @@ import {
   DialogFooter
 } from '@/components/ui/dialog'
 import {
-  ShieldIcon,
   ShieldCheckIcon,
   ShieldAlertIcon,
   CheckIcon,
@@ -29,44 +28,12 @@ import {
   DownloadIcon,
   Trash2Icon,
   ArrowRightIcon,
-  ClockIcon,
   KeyRoundIcon,
   GitBranchIcon,
-  CloudIcon
 } from 'lucide-vue-next'
+import { asFetchError } from '~/utils/fetchError'
 
 const { user, userRole } = useAuthSession()
-
-// MFA Policy Requirement
-const mfaPolicyRequirement = computed(() => {
-  const r = userRole.value.toLowerCase()
-  if (['system_admin', 'heimdall_admin', 'it_admin'].includes(r)) {
-    return {
-      title: 'High-Security Administrator (Strict Enforcement)',
-      threshold: 'Every Sign-In',
-      description: 'MFA prompt is required on every single authentication event with no session grace period.'
-    }
-  }
-  if (['engineer', 'controls_engineer', 'lead_engineer', 'engineering_admin'].includes(r)) {
-    return {
-      title: 'Engineering Technical Tier',
-      threshold: '7 Days Grace Period',
-      description: 'MFA authentication remains valid for 7 days before requiring re-verification.'
-    }
-  }
-  if (r === 'technician') {
-    return {
-      title: 'Plant Operations / Technician Tier',
-      threshold: '30 Days Grace Period',
-      description: 'MFA authentication remains valid for 30 days before requiring re-verification.'
-    }
-  }
-  return {
-    title: 'Standard User Policy',
-    threshold: '30 Days Grace Period',
-    description: 'Standard session threshold applied to general platform members.'
-  }
-})
 
 // Multi-Factor Authentication (MFA) State
 const loadingMfa = ref(false)
@@ -158,7 +125,7 @@ async function fetchMfaStatus() {
         lastVerifiedAt: res.lastVerifiedAt || null
       }
     }
-  } catch (err: any) {
+  } catch (err) {
     console.error('Failed to load MFA state', err)
   } finally {
     loadingMfa.value = false
@@ -176,7 +143,7 @@ async function evaluateUserMfaPolicy() {
       }
     })
     mfaEvaluation.value = res
-  } catch (err: any) {
+  } catch (err) {
     console.error('Failed to evaluate MFA policy', err)
   } finally {
     evaluatingPolicy.value = false
@@ -196,7 +163,8 @@ async function startMfaSetup() {
     })
     mfaSetupData.value = res
     isSettingUpMfa.value = true
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     setupError.value = err.message || 'Failed to initialize MFA setup.'
   } finally {
     verifyingSetup.value = false
@@ -229,7 +197,8 @@ async function handleVerifyAndEnableMfa() {
     await fetchMfaStatus()
     await evaluateUserMfaPolicy()
     setupStep.value = 3
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     setupError.value = err.data?.message || err.message || 'Invalid verification code.'
   } finally {
     verifyingSetup.value = false
@@ -274,7 +243,8 @@ async function handleVerifyChallenge() {
       showChallengeModal.value = false
       challengeSuccess.value = ''
     }, 1800)
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     challengeError.value = err.data?.message || err.message || 'Verification challenge failed.'
   } finally {
     challengingMfa.value = false
@@ -294,7 +264,8 @@ async function openBackupCodesModal() {
     })
     userBackupCodes.value = []
     backupCodesRemaining.value = res.backupCodesRemaining ?? 0
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     backupCodesError.value = err.data?.message || err.message || 'Failed to retrieve recovery codes.'
   } finally {
     loadingBackupCodes.value = false
@@ -314,7 +285,8 @@ async function handleRegenerateBackupCodes() {
     userBackupCodes.value = res.backupCodes || []
     backupCodesRemaining.value = userBackupCodes.value.length
     await fetchMfaStatus()
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     backupCodesError.value = err.data?.message || err.message || 'Failed to regenerate recovery codes.'
   } finally {
     regeneratingBackupCodes.value = false
@@ -343,7 +315,8 @@ async function handleDisableMfa() {
     showDisableMfaModal.value = false
     await fetchMfaStatus()
     await evaluateUserMfaPolicy()
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     disableError.value = err.data?.message || err.message || 'Failed to disable MFA.'
   } finally {
     disablingMfa.value = false
@@ -394,10 +367,6 @@ const maskedCopiaKey = ref<string | null>(null)
 const savingCopiaKey = ref(false)
 const copiaKeySuccess = ref('')
 const copiaKeyError = ref('')
-const pendingCopiaSyncs = ref<any[]>([])
-const syncingCopiaId = ref<string | null>(null)
-const copiaSyncSuccess = ref('')
-const copiaSyncError = ref('')
 
 async function fetchCopiaKeyStatus() {
   try {
@@ -406,15 +375,6 @@ async function fetchCopiaKeyStatus() {
     maskedCopiaKey.value = res.maskedKey
   } catch {
     hasCopiaKey.value = false
-  }
-}
-
-async function fetchPendingCopiaSyncs() {
-  try {
-    const res = await $fetch<{ pendingSyncs: any[] }>('/api/integrations/copia/pending-syncs')
-    pendingCopiaSyncs.value = res?.pendingSyncs || []
-  } catch {
-    pendingCopiaSyncs.value = []
   }
 }
 
@@ -434,7 +394,8 @@ async function handleSaveCopiaKey() {
     maskedCopiaKey.value = res.maskedKey
     personalCopiaKey.value = ''
     copiaKeySuccess.value = res.message || 'Personal Copia API key saved successfully.'
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     copiaKeyError.value = err.data?.statusMessage || err.message || 'Failed to save Copia key.'
   } finally {
     savingCopiaKey.value = false
@@ -455,40 +416,19 @@ async function handleClearCopiaKey() {
     hasCopiaKey.value = false
     maskedCopiaKey.value = null
     copiaKeySuccess.value = 'Personal Copia API key removed.'
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     copiaKeyError.value = err.message || 'Failed to remove Copia key.'
   } finally {
     savingCopiaKey.value = false
   }
 }
 
-async function handleAuthorizeCopiaSync(syncId: string) {
-  syncingCopiaId.value = syncId
-  copiaSyncSuccess.value = ''
-  copiaSyncError.value = ''
-  try {
-    const res = await $fetch<any>('/api/integrations/copia/sync', {
-      method: 'POST',
-      body: {
-        syncId,
-        userEmail: user.value?.email || 'engineer@plant.heimdall.dev',
-        userDisplayName: user.value?.name || 'Engineer'
-      }
-    })
-    copiaSyncSuccess.value = `Successfully pulled/pushed local repo into Copia Cloud (Commit: ${res.cloudCommitHash}) under personal license.`
-    fetchPendingCopiaSyncs()
-  } catch (err: any) {
-    copiaSyncError.value = err.data?.statusMessage || err.message || 'Cloud sync failed. Make sure your personal Copia key is saved.'
-  } finally {
-    syncingCopiaId.value = null
-  }
-}
-
 async function fetchSessions() {
   loadingSessions.value = true
   try {
-    if (authClient && (authClient as any).listSessions) {
-      const res = await (authClient as any).listSessions()
+    if (authClient && authClient.listSessions) {
+      const res = await authClient.listSessions()
       if (Array.isArray(res?.data)) {
         sessions.value = res.data
       } else if (Array.isArray(res)) {
@@ -519,12 +459,13 @@ async function handleRevokeOtherSessions() {
   sessionSuccess.value = ''
   sessionError.value = ''
   try {
-    if (authClient && (authClient as any).revokeOtherSessions) {
-      await (authClient as any).revokeOtherSessions()
+    if (authClient && authClient.revokeOtherSessions) {
+      await authClient.revokeOtherSessions()
     }
     sessionSuccess.value = 'All concurrent sessions revoked.'
     sessions.value = (Array.isArray(sessions.value) ? sessions.value : []).filter(s => s && s.isCurrent)
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     sessionError.value = err.message || 'Failed to revoke concurrent sessions.'
   }
 }
@@ -539,7 +480,6 @@ onMounted(() => {
   evaluateUserMfaPolicy()
   fetchSsoStatus()
   fetchCopiaKeyStatus()
-  fetchPendingCopiaSyncs()
 })
 </script>
 

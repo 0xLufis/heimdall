@@ -16,22 +16,11 @@ import {
   Layers,
   Sparkles,
   Code,
-  HardDrive,
   Monitor,
   CheckCircle2,
-  AlertCircle,
   X,
-  Bot,
-  Eye,
-  Activity,
-  Pipette,
   Save,
-  Download,
-  Upload,
   ChevronRight,
-  ShieldCheck,
-  ExternalLink,
-  Database
 } from 'lucide-vue-next'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '~/components/ui/dialog'
 import { Button } from '~/components/ui/button'
@@ -74,9 +63,7 @@ const {
   technologies,
   modelNumbers,
   metadataKeys,
-  metadataValuesByKey,
   responsibleTeams: cachedTeams,
-  isLoading: isCacheLoading,
   fetchReferenceCache,
   registerAssetValues,
   getSuggestionsForKey
@@ -112,26 +99,18 @@ const availableSpecKeys = computed(() => {
 
 // Template Engine Composable
 const {
-  builtInTemplates,
-  customTemplates,
   filteredTemplates,
   selectedTemplateId,
   selectedCategory,
   activeTemplate,
   activeVariables,
   variableValues,
-  rawJsonText,
-  rawJsonError,
   evaluationResult,
   evaluatedJsonString,
   selectTemplate,
   setVariable,
   resetVariables,
-  updateFromRawJson,
   saveAsCustomTemplate,
-  deleteCustomTemplate,
-  exportTemplates,
-  importTemplates,
   mapTemplateToAssetForm
 } = useJsonTemplateEngine()
 

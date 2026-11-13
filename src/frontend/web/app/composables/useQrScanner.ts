@@ -1,4 +1,5 @@
 import { ref } from 'vue'
+import { asFetchError } from '~/utils/fetchError'
 
 export function useQrScanner() {
   const isScanning = ref(false)
@@ -83,7 +84,8 @@ export function useQrScanner() {
 
       isScanning.value = true
       return true
-    } catch (err: any) {
+    } catch (caught) {
+      const err = asFetchError(caught)
       cameraError.value = err?.message || 'Failed to acquire camera stream.'
       isScanning.value = false
       return false

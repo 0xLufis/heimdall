@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Users, ArrowLeft, Plus, FolderTree } from 'lucide-vue-next'
+import { Users, ArrowLeft, FolderTree } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import DelegationsManager from '~/components/tickets/DelegationsManager.vue'
 

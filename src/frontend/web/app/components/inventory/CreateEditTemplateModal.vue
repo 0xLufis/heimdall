@@ -12,14 +12,8 @@ import {
   Trash2,
   Check,
   AlertCircle,
-  Tag,
-  Boxes,
-  Server,
-  Camera,
-  Wrench,
-  ShieldCheck,
   Info,
-  X
+  X,
 } from 'lucide-vue-next'
 import { toast } from 'vue-sonner'
 import type {
@@ -30,6 +24,7 @@ import type {
   PartOwnerType
 } from '~/types/inventory'
 import { usePartsInventory } from '~/composables/usePartsInventory'
+import { asFetchError } from '~/utils/fetchError'
 
 const props = withDefaults(defineProps<{
   open: boolean
@@ -272,7 +267,8 @@ const handleSave = async () => {
     toast.success(props.mode === 'edit' ? `Template "${result.name}" updated successfully.` : `Template "${result.name}" created successfully.`)
     emit('saved', result)
     emit('update:open', false)
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     const message: string = err.message || 'Failed to save template.'
     errorMessage.value = message
     toast.error(message)

@@ -10,7 +10,8 @@ import {
 } from '~/components/ui/dialog'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
-import { KeyRoundIcon, NetworkIcon, CheckIcon } from 'lucide-vue-next'
+import { KeyRoundIcon, CheckIcon } from 'lucide-vue-next'
+import { asFetchError } from '~/utils/fetchError'
 
 const props = defineProps<{
   open: boolean
@@ -57,7 +58,6 @@ watch(
   { immediate: true }
 )
 
-const { enableDevFeatures } = useFeatureFlags()
 
 const defaultOus = [
   'OU=Milling,OU=VLAN30-Machining,DC=factory,DC=corp',
@@ -130,7 +130,8 @@ async function saveRule() {
 
     emit('saved', result)
     emit('close')
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     errorMessage.value = err?.data?.message || err?.message || 'Failed to save OU rule.'
   } finally {
     saving.value = false

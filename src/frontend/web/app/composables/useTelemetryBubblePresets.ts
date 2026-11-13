@@ -8,6 +8,7 @@ import {
   type BubbleFields,
   type BubblePreset
 } from '~/utils/telemetryBubblePresets'
+import { asFetchError } from '~/utils/fetchError'
 
 const PRESETS_URL = '/api/user/preferences/telemetry-bubble-presets'
 
@@ -42,7 +43,8 @@ export function useTelemetryBubblePresets(initial: BubbleFields = { ...BUILT_IN_
       const res = await $fetch<{ presets?: unknown }>(PRESETS_URL, { method: 'PUT', body: { presets: next } })
       userPresets.value = normalizeBubblePresets(res?.presets)
       return true
-    } catch (err: any) {
+    } catch (caught) {
+      const err = asFetchError(caught)
       error.value = err?.data?.message || err?.statusMessage || 'The preset could not be saved.'
       return false
     } finally {

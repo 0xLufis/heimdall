@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { FolderTree, ArrowLeft, Plus } from 'lucide-vue-next'
+import { FolderTree, ArrowLeft } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import MachineGroupManager from '~/components/tickets/MachineGroupManager.vue'
 

@@ -3,6 +3,7 @@ import { bffServiceKeyHeaders } from './backendProxy'
 import { backendBaseUrl } from './backendBaseUrl'
 import { machinesStore } from './machinesStore'
 import { isGuid } from './ticketsStore'
+import { asFetchError } from '../../app/utils/fetchError'
 
 /** Body of the backend's `POST /api/v1/tickets/machine-raised` (`MachineRaisedTicketRequestDto`). */
 export interface MachineRaisedTicketRequest {
@@ -47,9 +48,10 @@ export async function raiseMachineTicket(request: MachineRaisedTicketRequest): P
       body: request,
       timeout: 10000
     })
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     const status = Number(err?.response?.status || err?.statusCode || err?.status) || 0
-    console.warn(`[machine-raised] backend ticket create failed: ${status || ''} ${err?.message || err}`)
+    console.warn(`[machine-raised] backend ticket create failed: ${status || ''} ${err?.message || caught}`)
     if (status >= 400 && status < 500) {
       throw createError({ statusCode: status, statusMessage: err?.data?.error || err?.data?.title || 'The backend rejected the machine ticket.' })
     }

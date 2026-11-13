@@ -1,28 +1,38 @@
 <script setup lang="ts">
 import { ref, shallowRef, reactive, onMounted, computed, watch } from 'vue'
 import {
-  Clock, UserCheck, GitBranch, X, Plus, Trash2, Check,
-  ChevronDown, ChevronUp, AlertTriangle, RefreshCw, Shield,
-  Users, Edit2, CheckSquare, Square, Lock, Sparkles, User, Layers, Cpu,
-  Search, CheckCircle2, Calendar as CalendarIcon, PhoneCall, ArrowRight
+  Clock,
+  UserCheck,
+  GitBranch,
+  X,
+  Plus,
+  Trash2,
+  Check,
+  AlertTriangle,
+  RefreshCw,
+  Shield,
+  Users,
+  Edit2,
+  Sparkles,
+  User,
+  Search,
+  CheckCircle2,
+  Calendar as CalendarIcon,
 } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { Badge } from '~/components/ui/badge'
 import { Input } from '~/components/ui/input'
-import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue
-} from '~/components/ui/select'
 import { Calendar as CalendarWidget } from '~/components/ui/calendar'
 import DatePicker from '~/components/base/DatePicker.vue'
 import { today, getLocalTimeZone, type DateValue } from '@internationalized/date'
 import SearchableTargetCombobox, { type TargetItem } from '~/components/common/SearchableTargetCombobox.vue'
-import RbacTooltip from '~/components/common/RbacTooltip.vue'
-import { useAuthSession, DEMO_PERSONAS, type DemoPersona } from '~/composables/useAuthSession'
+import { useAuthSession, DEMO_PERSONAS } from '~/composables/useAuthSession'
 import { toast } from 'vue-sonner'
 import { listItemContext } from '~/utils/contextMenuActions'
 import { useFleetMachineTypes } from '~/composables/useFleetMachineTypes'
+import { asFetchError } from '~/utils/fetchError'
 
-const props = withDefaults(defineProps<{
+withDefaults(defineProps<{
   isModal?: boolean
 }>(), {
   isModal: false
@@ -33,18 +43,6 @@ const emit = defineEmits<{
 }>()
 
 // ─── Constants ───────────────────────────────────────────────────────────────
-const STANDARD_CATEGORIES = [
-  'Mechanical',
-  'Electrical',
-  'Controls & PLC',
-  'Robotics & Automation',
-  'Vision & Optics',
-  'Dispensing & Fluidics',
-  'Thermal & Soldering',
-  'Pneumatics & Hydraulics',
-  'MES & SAP Sync'
-]
-
 const ABSENCE_REASONS = ['Sick', 'Emergency', 'Vacation', 'Training', 'Unplanned']
 
 // ─── Session & Governance State ──────────────────────────────────────────────
@@ -52,9 +50,7 @@ const {
   user,
   userRole,
   dedicationTier,
-  simulatedPersona,
   setSimulatedPersona,
-  clearSimulatedPersona,
   isPersonaSimulationAllowed
 } = useAuthSession()
 
@@ -134,7 +130,8 @@ async function submitAbsence() {
     })
     closeAbsenceForm()
     await loadAttendanceData()
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     absenceError.value = err?.data?.message || 'Failed to mark absence.'
   } finally {
     absenceSubmitting.value = false
@@ -226,7 +223,9 @@ function formatDisplayDate(dateStr?: string): string {
       const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]))
       return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
     }
-  } catch {}
+  } catch {
+    // Unparseable date: shown as stored.
+  }
   return dateStr
 }
 
@@ -291,7 +290,7 @@ const ruleForm = reactive({
 watch([() => user.value, dedicationTier], () => {
   if (dedicationTier.value === 'self') {
     ruleForm.technicianName = user.value?.name || ''
-    ruleForm.technicianEmail = (user.value as any)?.email || ''
+    ruleForm.technicianEmail = user.value?.email || ''
     ruleForm.role = userRole.value === 'technician' ? 'Technician' : 'Engineer'
   } else if (dedicationTier.value === 'shift') {
     if (ruleForm.scopeType === 'Technology') {
@@ -311,7 +310,7 @@ function openAddRule() {
 
   if (dedicationTier.value === 'self') {
     ruleForm.technicianName = user.value?.name || ''
-    ruleForm.technicianEmail = (user.value as any)?.email || ''
+    ruleForm.technicianEmail = user.value?.email || ''
     ruleForm.role = userRole.value === 'technician' ? 'Technician' : 'Engineer'
     ruleForm.target = ''
     ruleForm.categoryFilter = ''
@@ -334,7 +333,7 @@ function openAddRule() {
   }
 }
 
-async function queryTechnicians(q: string): Promise<TargetItem[]> {
+async function queryTechnicians(_q: string): Promise<TargetItem[]> {
   try {
     let url = '/api/technicians/candidates'
     if (dedicationTier.value === 'shift') {
@@ -364,7 +363,7 @@ async function queryTechnicians(q: string): Promise<TargetItem[]> {
   }
 }
 
-async function queryBackupTechnicians(q: string): Promise<TargetItem[]> {
+async function queryBackupTechnicians(_q: string): Promise<TargetItem[]> {
   try {
     const cands = await $fetch<any[]>('/api/technicians/candidates')
     return cands.map(c => ({
@@ -390,7 +389,7 @@ const technologyOptions = computed<TargetItem[]>(() => {
   }))
 })
 
-async function queryScopeTargets(q: string): Promise<TargetItem[]> {
+async function queryScopeTargets(_q: string): Promise<TargetItem[]> {
   if (ruleForm.scopeType === 'Technology') {
     return technologyOptions.value
   }
@@ -409,7 +408,9 @@ async function queryScopeTargets(q: string): Promise<TargetItem[]> {
           raw: g
         }))
       }
-    } catch {}
+    } catch (err) {
+      console.warn('[DelegationsManager] machine groups unavailable; showing the built-in examples:', err)
+    }
     return [
       { id: 'grp-line06', label: 'Line 06 — Module Assembly', sublabel: 'Battery module assembly line', category: 'Line' },
       { id: 'grp-cell-a', label: 'Cell A — Dispensing & Fastening', sublabel: 'Dispensing and screwing cell', category: 'Cell' },
@@ -428,22 +429,15 @@ async function queryScopeTargets(q: string): Promise<TargetItem[]> {
         raw: s
       }))
     }
-  } catch {}
+  } catch (err) {
+    console.warn('[DelegationsManager] stations unavailable; showing the built-in examples:', err)
+  }
   return [
     { id: 'STATION-OP10-01', label: 'OP10 Machining Cell', sublabel: 'Battery Assembly Plant • Milling', badge: 'Milling' },
     { id: 'L06-OP150', label: 'Line 06 - Automated Battery Station 150', sublabel: 'Line 06 • Screwing Station', badge: 'Screwing' },
     { id: 'L09-OP270', label: 'Line 09 - AOI Optical Inspection 270', sublabel: 'Line 09 • AOI', badge: 'AOI' }
   ]
 }
-
-const categoryOptions = computed<TargetItem[]>(() => {
-  return STANDARD_CATEGORIES.map(cat => ({
-    id: cat,
-    label: cat,
-    sublabel: 'Standard Technical Discipline',
-    badge: 'Category'
-  }))
-})
 
 async function saveRule() {
   if (!ruleForm.target || !ruleForm.technicianName) {
@@ -469,7 +463,8 @@ async function saveRule() {
     })
     showAddRule.value = false
     await loadRules()
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     ruleError.value = err?.data?.message || err?.message || 'Failed to save rule.'
   } finally {
     ruleSubmitting.value = false
@@ -572,12 +567,14 @@ function closeEditGroup() {
 
 function toggleEditMachineType(mt: string) {
   const idx = editForm.machineTypes.indexOf(mt)
-  idx >= 0 ? editForm.machineTypes.splice(idx, 1) : editForm.machineTypes.push(mt)
+  if (idx >= 0) editForm.machineTypes.splice(idx, 1)
+  else editForm.machineTypes.push(mt)
 }
 
 function toggleCreateMachineType(mt: string) {
   const idx = createForm.machineTypes.indexOf(mt)
-  idx >= 0 ? createForm.machineTypes.splice(idx, 1) : createForm.machineTypes.push(mt)
+  if (idx >= 0) createForm.machineTypes.splice(idx, 1)
+  else createForm.machineTypes.push(mt)
 }
 
 async function saveGroupCluster(groupId: string) {
@@ -602,7 +599,8 @@ async function saveGroupCluster(groupId: string) {
     })
     closeEditGroup()
     await loadGroups()
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     groupError.value = err?.data?.message || 'Failed to save cluster.'
   } finally {
     groupSubmitting.value = false
@@ -626,7 +624,8 @@ async function deleteGroupCluster(groupId: string) {
     closeEditGroup()
     await loadGroups()
     toast.success('Machine group cluster deleted')
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     const msg = err?.data?.message || err?.message || 'Failed to delete cluster.'
     groupError.value = msg
     toast.error(msg)
@@ -658,7 +657,8 @@ async function createGroup() {
     })
     showCreateGroup.value = false
     await loadGroups()
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     groupError.value = err?.data?.message || 'Failed to create group.'
   } finally { groupSubmitting.value = false }
 }

@@ -3,17 +3,13 @@ import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   QrCode,
-  Flame,
   AlertTriangle,
   Cpu,
   CheckCircle2,
-  Clock,
   ArrowRight,
   ExternalLink,
   ShieldCheck,
   Building2,
-  Send,
-  RefreshCw
 } from 'lucide-vue-next'
 import { toast } from 'vue-sonner'
 import { Button } from '~/components/ui/button'
@@ -21,6 +17,7 @@ import { Badge } from '~/components/ui/badge'
 import { useMaintenance } from '~/composables/useMaintenance'
 import { authClient } from '~/utils/auth-client'
 import { isQrAction, type QrAction } from '~/utils/qrActionGenerator'
+import { asFetchError } from '~/utils/fetchError'
 
 definePageMeta({
   layout: false // Standalone lightweight mobile layout
@@ -53,11 +50,11 @@ const prefillTitle = computed<string>(() => (queryString('prefillTitle') || quer
 const isExecuting = ref(false)
 const checkInSuccess = ref(false)
 const autoRedirectCountdown = ref<number | null>(null)
-let countdownTimer: any = null
+let countdownTimer: ReturnType<typeof setInterval> | null = null
 
 // Subscribe once at setup; calling useSession() inside a computed re-subscribes on every evaluation.
-const session = (authClient as any).useSession?.()
-const currentUser = computed(() => session?.data?.value?.user?.name || 'On-Duty Floor Technician')
+const session = authClient.useSession?.()
+const currentUser = computed(() => session?.value?.data?.user?.name || 'On-Duty Floor Technician')
 
 function navigateToReport() {
   if (countdownTimer) clearInterval(countdownTimer)
@@ -121,7 +118,8 @@ async function handleCheckIn() {
     }
     checkInSuccess.value = true
     toast.success(`Check-in registered for ${stationId.value || 'Station'}`)
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     toast.error('Failed to complete check-in: ' + (err?.data?.message || err?.message || 'Network error'))
   } finally {
     isExecuting.value = false
@@ -136,7 +134,7 @@ onMounted(() => {
       if (autoRedirectCountdown.value !== null) {
         autoRedirectCountdown.value -= 1
         if (autoRedirectCountdown.value <= 0) {
-          clearInterval(countdownTimer)
+          clearInterval(countdownTimer ?? undefined)
           navigateToReport()
         }
       }
@@ -147,7 +145,7 @@ onMounted(() => {
       if (autoRedirectCountdown.value !== null) {
         autoRedirectCountdown.value -= 1
         if (autoRedirectCountdown.value <= 0) {
-          clearInterval(countdownTimer)
+          clearInterval(countdownTimer ?? undefined)
           navigateToTicket()
         }
       }

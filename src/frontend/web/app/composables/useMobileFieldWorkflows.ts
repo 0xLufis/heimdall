@@ -1,4 +1,4 @@
-import { ref, computed } from 'vue'
+import { ref } from 'vue'
 
 export type TicketSwipeDirection = 'left' | 'right' | 'none'
 export type TicketLifecycleState = 'Open' | 'InProgress' | 'Pending' | 'Resolved' | 'Closed'

@@ -4,6 +4,7 @@ import { useDb } from '../utils/db'
 import * as hbSchema from '../database/drizzle/schema'
 import { requireUser } from '../utils/authz'
 import { splitPermissions } from '../../app/utils/roles'
+import { asFetchError } from '../../app/utils/fetchError'
 
 /**
  * User directory for the administration pages, the user pickers and the user profile page.
@@ -67,8 +68,9 @@ export default defineEventHandler(async (event) => {
         }
       })
     }
-  } catch (err: any) {
-    console.warn('[users] Failed to read the user directory:', err?.message || err)
+  } catch (caught) {
+    const err = asFetchError(caught)
+    console.warn('[users] Failed to read the user directory:', err?.message || caught)
     throw createError({ statusCode: 503, statusMessage: 'The user directory is currently unavailable.' })
   }
 })

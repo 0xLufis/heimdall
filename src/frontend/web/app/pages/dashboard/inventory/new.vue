@@ -4,40 +4,31 @@ import { toast } from 'vue-sonner'
 import {
   PackagePlus,
   Boxes,
-  Layers,
   Cpu,
   FileSpreadsheet,
   Upload,
   ArrowLeft,
   CheckCircle2,
   AlertTriangle,
-  Info,
   Building,
   Barcode,
-  DollarSign,
-  Clock,
   Sparkles,
   Plus,
   Trash2,
   Hash,
   FileText,
-  Check,
   RotateCcw,
-  Code,
-  Wrench,
   ShieldCheck,
   SlidersHorizontal,
   ChevronRight,
-  Eye,
-  Server,
-  Network
 } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { Badge } from '~/components/ui/badge'
 import { Input } from '~/components/ui/input'
 import { Label } from '~/components/ui/label'
 import { usePartsInventory } from '~/composables/usePartsInventory'
-import type { InventoryPart, AssetTemplateDefinition } from '~/types/inventory'
+import type { InventoryPart, PartLifecycleCondition, PartOperationalState } from '~/types/inventory'
+import { asFetchError } from '~/utils/fetchError'
 
 definePageMeta({
   layout: 'shadcn-dashboard'
@@ -54,12 +45,10 @@ const navigate = (path: string) => {
 
 const {
   templates,
-  indexedFields,
   fetchTemplates,
   fetchIndexedFields,
   logPart,
-  bulkLogParts,
-  loading: storeLoading
+  bulkLogParts
 } = usePartsInventory()
 
 // Intake Mode: Single Asset Intake vs Batch CSV/JSON Import
@@ -284,8 +273,9 @@ const handleSubmitSingle = async () => {
     const created = await logPart(payload)
     toast.success(`Asset "${payload.name}" (${created?.customIdentifier || payload.customIdentifier}) successfully ingested!`)
     navigate('/dashboard/inventory')
-  } catch (err: any) {
-    console.error('Failed to log part:', err)
+  } catch (caught) {
+    const err = asFetchError(caught)
+    console.error('Failed to log part:', caught)
     toast.error(err?.data?.message || err?.message || 'Failed to ingest asset. Please check fields and retry.')
   } finally {
     isSingleSubmitting.value = false
@@ -392,7 +382,8 @@ const parsedBatchResult = computed(() => {
       }
       return { items, error: null }
     }
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     return { items: [], error: `Parsing error: ${err.message}` }
   }
 })
@@ -445,8 +436,8 @@ const handleSubmitBatch = async () => {
         displayName: String(name),
         category: cat,
         trackingType: tracking,
-        condition: (raw.condition || 'new') as any,
-        operationalState: (raw.operationalState || 'working') as any,
+        condition: (raw.condition || 'new') as PartLifecycleCondition,
+        operationalState: (raw.operationalState || 'working') as PartOperationalState,
         location: String(raw.location || 'Central Crib'),
         quantity: qty,
         minQuantity: Number(raw.minSafetyStock || raw.minQuantity) || 1,
@@ -464,8 +455,9 @@ const handleSubmitBatch = async () => {
     await bulkLogParts(normalizedParts)
     toast.success(`Successfully imported ${normalizedParts.length} assets into the registry!`)
     navigate('/dashboard/inventory')
-  } catch (err: any) {
-    console.error('Batch import failed:', err)
+  } catch (caught) {
+    const err = asFetchError(caught)
+    console.error('Batch import failed:', caught)
     toast.error(err?.data?.message || err?.message || 'Failed to complete batch import.')
   } finally {
     isBatchSubmitting.value = false

@@ -2,24 +2,34 @@
 import { uploadTicketAttachment } from '~/utils/ticketAttachmentUpload'
 import { ref, watch, computed, defineAsyncComponent, onMounted } from 'vue'
 import {
-  Plus, Camera, AlertTriangle, Check, X, ShieldAlert,
-  Sparkles, Layers, UserCheck, Paperclip, ChevronDown, ChevronUp, Flame
+  Plus,
+  Camera,
+  AlertTriangle,
+  X,
+  Sparkles,
+  Layers,
+  UserCheck,
+  Paperclip,
+  ChevronDown,
+  ChevronUp,
+  Flame,
 } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
-import { Badge } from '~/components/ui/badge'
 import MachineSearchCombobox from '~/components/tickets/MachineSearchCombobox.vue'
 import ImageAttachmentUploader from '~/components/tickets/ImageAttachmentUploader.vue'
 import SearchableTargetCombobox, { type TargetItem } from '~/components/common/SearchableTargetCombobox.vue'
 const QrScanner = defineAsyncComponent(() => import('~/components/ui/qr-scanner/QrScanner.vue'))
 import { useOfflineTickets } from '~/composables/useOfflineTickets'
 import {
-  ERROR_TEMPLATES, CATEGORIES, getGroupsByCategory,
-  getTemplatesByGroup, getTemplateById
+  CATEGORIES,
+  getGroupsByCategory,
+  getTemplatesByGroup,
+  getTemplateById,
 } from '~/utils/errorTemplateEngine'
 import { resolvePreferredTechnician } from '~/utils/technicianInheritance'
 import { parseQrUri } from '~/utils/qrActionGenerator'
-import type { TicketAttachment, TechnicianRule, ShiftAbsenceRecord, TicketIssueType, TicketOriginatorType, ResponsibleDepartment } from '~/types/maintenance'
+import type { TicketAttachment, TechnicianRule, ShiftAbsenceRecord, TicketIssueType, TicketOriginatorType } from '~/types/maintenance'
 
 const props = defineProps<{
   open: boolean
@@ -34,7 +44,7 @@ const emit = defineEmits<{
   (e: 'created', ticket: any): void
 }>()
 
-const { queueOfflineTickets: queueOfflineTicket } = useOfflineTickets() as any
+const { queueOfflineTicket } = useOfflineTickets()
 
 const showScanner = ref(false)
 const isSubmitting = ref(false)
@@ -132,7 +142,9 @@ async function fetchRulesAndAbsences() {
     ])
     rules.value = r
     absences.value = a
-  } catch (_) {}
+  } catch (err) {
+    console.warn('[TicketCreateModal] technician rules / absences unavailable; suggestions use none:', err)
+  }
 }
 
 onMounted(() => {
@@ -159,7 +171,7 @@ function useSuggestedTechnician() {
   }
 }
 
-async function queryCandidateTechnicians(q: string): Promise<TargetItem[]> {
+async function queryCandidateTechnicians(_q: string): Promise<TargetItem[]> {
   try {
     const cands = await $fetch<any[]>('/api/technicians/candidates')
     return cands.map(c => ({
@@ -258,7 +270,7 @@ async function handleSubmit() {
       emit('update:open', false)
       resetForm()
     }
-  } catch (err: any) {
+  } catch (err) {
     console.warn('Network request failed, queueing ticket offline:', err)
     const offlineTicket = await queueOfflineTicket(payload)
     emit('created', offlineTicket)

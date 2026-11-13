@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { agentStatusLabel, agentLifecycleSummary } from '~/utils/agentLifecycle'
 import type { IndustrialController } from '~/types/domain'
-import { Monitor, Activity, HardDrive, Cpu, Terminal, ChevronRight, MapPin, Link, Lock, Eye } from 'lucide-vue-next'
+import { Monitor, Activity, HardDrive, Cpu, Terminal, ChevronRight, MapPin, Lock, Eye } from 'lucide-vue-next'
 import { Badge } from '~/components/ui/badge'
 import RbacTooltip from '~/components/common/RbacTooltip.vue'
 import { useRbacPermission, RBAC_TOOLTIPS } from '~/composables/useRbacPermission'
 import { useGlobalContextMenu } from '~/composables/useGlobalContextMenu'
 
-const props = defineProps<{
+defineProps<{
   controllers: IndustrialController[]
   loading?: boolean
   selectedId?: string

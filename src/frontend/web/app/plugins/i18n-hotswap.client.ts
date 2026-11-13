@@ -1,7 +1,7 @@
 import { defineNuxtPlugin } from '#app'
 import { useAppI18n, type SupportedLocale } from '~/composables/useAppI18n'
 
-export default defineNuxtPlugin((nuxtApp) => {
+export default defineNuxtPlugin((_nuxtApp) => {
   const { locale, setLocale, t, formatDate, formatDateTime, formatCurrency, formatNumber } = useAppI18n()
 
   // Ensure DOM document language reflects current locale

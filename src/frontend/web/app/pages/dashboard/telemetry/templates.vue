@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, onMounted } from 'vue'
 import {
   FileCode2,
   Plus,
@@ -10,17 +10,11 @@ import {
   Upload,
   Trash2,
   Layers,
-  Sparkles,
-  Gauge,
   Sliders,
   Radio,
-  Cpu,
   RefreshCw,
-  HardDrive,
-  Eye,
   CheckCircle2,
-  Activity,
-  Code
+  Code,
 } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { toast } from 'vue-sonner'
@@ -31,7 +25,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useTelemetryTemplates } from '~/composables/useTelemetryTemplates'
 import { listItemContext } from '~/utils/contextMenuActions'
-import type { TelemetryTemplate, DataPointDefinition, RecipeSourceType, DataCategory, EgressPriority, DeadbandType, PollingStrategyType } from '~/types/telemetry'
+import type { TelemetryTemplate, DataPointDefinition, RecipeSourceType, DataCategory, EgressPriority, DeadbandType } from '~/types/telemetry'
 
 definePageMeta({
   layout: 'shadcn-dashboard'
@@ -39,19 +33,14 @@ definePageMeta({
 
 const {
   allTemplates,
-  customTemplates,
-  isLoading,
   isSaving,
   fetchTemplates,
   addTemplate,
   updateTemplate,
-  deleteTemplate,
-  duplicateTemplate,
   simulateEvaluation
 } = useTelemetryTemplates()
 
 const selectedTemplateId = ref<string>('tpl-motion-beckhoff-01')
-const isEditing = ref(false)
 const copied = ref(false)
 const activeTab = ref<'designer' | 'json' | 'simulator'>('designer')
 const simulationOutput = ref<any | null>(null)
@@ -75,10 +64,6 @@ const editorForm = ref<TelemetryTemplate>({
     signPayload: true
   },
   dataPoints: []
-})
-
-const currentSelected = computed(() => {
-  return allTemplates.value.find(t => t.recipeId === selectedTemplateId.value) || allTemplates.value[0]
 })
 
 function loadTemplateIntoEditor(template: TelemetryTemplate) {
@@ -127,13 +112,6 @@ const availableDeadbands: { label: string; value: DeadbandType }[] = [
   { label: 'Percentage Change (% Delta)', value: 'Percentage' },
   { label: 'Absolute Difference (Delta Units)', value: 'Absolute' },
   { label: 'State Change Only (Boolean / Enum)', value: 'StateChangeOnly' }
-]
-
-const availableStrategies: { label: string; value: PollingStrategyType }[] = [
-  { label: 'Periodic Fixed Interval', value: 'Periodic' },
-  { label: 'Change of Value (Interrupt)', value: 'ChangeOfValue' },
-  { label: 'Cron Expression Schedule', value: 'Cron' },
-  { label: 'On Demand RPC Trigger', value: 'OnDemand' }
 ]
 
 /** Right-click menu of a recipe card. */

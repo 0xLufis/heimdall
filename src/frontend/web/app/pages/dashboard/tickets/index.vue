@@ -2,9 +2,23 @@
 import { ref, computed, watch, defineAsyncComponent, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import {
-  Plus, Camera, RefreshCw, WifiOff, LayoutList, Columns,
-  Activity, QrCode, Users, FolderTree, History, CheckCircle2, Wrench,
-  Filter, X, FileText, Tv, SlidersHorizontal, Palette, Columns2
+  Plus,
+  Camera,
+  WifiOff,
+  LayoutList,
+  Columns,
+  QrCode,
+  Users,
+  FolderTree,
+  History,
+  Wrench,
+  Filter,
+  X,
+  FileText,
+  Tv,
+  SlidersHorizontal,
+  Palette,
+  Columns2,
 } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { Badge } from '~/components/ui/badge'
@@ -32,7 +46,6 @@ import TicketDetailWorkbench from '~/components/tickets/TicketDetailWorkbench.vu
 import MachineQrModal from '~/components/tickets/MachineQrModal.vue'
 const QrScanner = defineAsyncComponent(() => import('~/components/ui/qr-scanner/QrScanner.vue'))
 import { useMaintenance } from '~/composables/useMaintenance'
-import { useFeatureFlags } from '~/composables/useFeatureFlags'
 import { useStations } from '~/composables/useStations'
 import {
   parseTicketsQuery,
@@ -42,7 +55,7 @@ import {
 } from '~/utils/deepLinkQueries'
 import { parseQrUri } from '~/utils/qrActionGenerator'
 import { authClient } from '~/utils/auth-client'
-import type { MaintenanceTicket, TicketStatus } from '~/types/maintenance'
+import type { MaintenanceTicket, TicketStatus, PendingReason } from '~/types/maintenance'
 
 definePageMeta({
   layout: 'shadcn-dashboard'
@@ -50,6 +63,8 @@ definePageMeta({
 
 const router = useRouter()
 const route = useRoute()
+// Subscribe once at setup; calling useSession() in a handler re-subscribes and reads before the session loaded.
+const authSession = authClient.useSession?.()
 
 const {
   tickets,
@@ -72,7 +87,6 @@ const fillMode = ref<'outline' | 'semi-filled' | 'filled'>('semi-filled')
 const splitView = ref(false)
 
 // ── Feature Flags ──────────────────────────────────────────────────────────
-const { enableSimulation } = useFeatureFlags()
 
 // ── Overlays & Tools (Zero Blocking Overlays) ──────────────────────────────
 const showQrScanner = ref(false)
@@ -98,7 +112,8 @@ const activeMetricFilterLabel = computed(() => {
 })
 
 const onMetricFilterChange = (filter: string | null) => {
-  activeMetricFilter.value = filter as any
+  // TicketMetricsOverview only emits the metric keys above (or null).
+  activeMetricFilter.value = filter as typeof activeMetricFilter.value
   if (filter === 'resolved') {
     activeViewMode.value = 'resolved'
   } else if (activeViewMode.value === 'resolved' && filter !== null) {
@@ -271,7 +286,7 @@ function onMoveStatus(ticketId: string, status: TicketStatus) {
   updateStatus(ticketId, status)
 }
 
-function onSetPending(payload: { ticketId: string; reason: any; details?: string }) {
+function onSetPending(payload: { ticketId: string; reason: PendingReason; details?: string }) {
   setPending(payload.ticketId, payload.reason, payload.details)
 }
 
@@ -284,15 +299,13 @@ function onResolveEscalation(ticketId: string) {
 }
 
 async function onReserveTicket(ticketId: string) {
-  const session = (authClient as any).useSession?.()
-  const techName = session?.data?.value?.user?.name || 'On-Duty Tech'
+  const techName = authSession?.value?.data?.user?.name || 'On-Duty Tech'
   await reserveTicket(ticketId, techName)
   await fetchTickets()
 }
 
 async function onPickupTicket(ticketId: string) {
-  const session = (authClient as any).useSession?.()
-  const techName = session?.data?.value?.user?.name || 'On-Duty Tech'
+  const techName = authSession?.value?.data?.user?.name || 'On-Duty Tech'
   await qrPickup(ticketId, techName)
   await fetchTickets()
 }

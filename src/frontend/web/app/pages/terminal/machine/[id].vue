@@ -65,6 +65,7 @@ const liveTelemetry = ref<any>({
   feedRatePercentage: 0
 })
 import { useTelemetryStream } from '~/composables/useTelemetryStream'
+import { asFetchError, fetchErrorStatus } from '~/utils/fetchError'
 
 // The route id may be the machine id or its identifier; follow whichever the backend publishes under.
 const stream = useTelemetryStream({
@@ -115,8 +116,8 @@ function toggleStationQr() {
 
 // Real-time clock & heartbeat
 const currentTime = ref('')
-let clockTimer: any = null
-let pollTimer: any = null
+let clockTimer: ReturnType<typeof setInterval> | null = null
+let pollTimer: ReturnType<typeof setInterval> | null = null
 
 function updateClock() {
   const now = new Date()
@@ -278,7 +279,7 @@ const dispatchError = ref('')
 const showAckModal = ref(false)
 const ackData = ref<any>(null)
 const ackCountdown = ref(6)
-let ackInterval: any = null
+let ackInterval: ReturnType<typeof setInterval> | null = null
 
 function selectPreset(preset: FaultPreset) {
   selectedPreset.value = preset
@@ -303,11 +304,11 @@ async function fetchTerminalData() {
       notAssigned.value = false
       devBypass.value = isDevBypass(res)
     }
-  } catch (err: any) {
+  } catch (err) {
     const failure = describeTerminalLoadError(err, machineData.value?.customIdentifier || machineId.value)
     authError.value = failure.message
     notAssigned.value = failure.notAssigned
-    const status = err?.statusCode ?? err?.status
+    const status = fetchErrorStatus(err)
     if (status === 401 || status === 403) {
       isAuthenticated.value = false
       devBypass.value = false
@@ -361,7 +362,8 @@ async function submitIssue() {
       customNote.value = ''
       isLineStopOverride.value = null
     }
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     const msg = err?.statusMessage || err?.data?.message || err?.message || 'Failed to dispatch ticket. Please inform station lead.'
     dispatchError.value = msg
     toast.error(msg)

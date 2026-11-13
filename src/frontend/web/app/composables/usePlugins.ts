@@ -1,6 +1,5 @@
 import { ref, computed } from 'vue'
 import { useFeatureFlags, getAppFeatureFlags } from '~/composables/useFeatureFlags'
-import { PLATFORM_MODULE_MANIFESTS, type PlatformModuleId } from '~/types/modules'
 
 export type PluginCategory = 'core' | 'operations' | 'integration' | 'custom'
 
@@ -205,7 +204,9 @@ export function usePlugins() {
     const copy = { ...plugin }
     registeredPlugins.value.set(plugin.id, copy)
     if (copy.hooks?.onInstall) {
-      try { copy.hooks.onInstall() } catch {}
+      try { copy.hooks.onInstall() } catch (err) {
+        console.warn('[usePlugins] onInstall hook failed:', err)
+      }
     }
     persistPluginsState()
   }
@@ -214,7 +215,9 @@ export function usePlugins() {
     const plugin = registeredPlugins.value.get(pluginId)
     if (!plugin || plugin.isRequired) return false
     if (plugin.hooks?.onUninstall) {
-      try { plugin.hooks.onUninstall() } catch {}
+      try { plugin.hooks.onUninstall() } catch (err) {
+        console.warn('[usePlugins] onUninstall hook failed:', err)
+      }
     }
     registeredPlugins.value.delete(pluginId)
     persistPluginsState()
@@ -237,7 +240,9 @@ export function usePlugins() {
 
     plugin.enabled = true
     if (plugin.hooks?.onEnable) {
-      try { await plugin.hooks.onEnable() } catch {}
+      try { await plugin.hooks.onEnable() } catch (err) {
+        console.warn('[usePlugins] onEnable hook failed:', err)
+      }
     }
 
     // Sync with platform module flags if applicable
@@ -263,7 +268,9 @@ export function usePlugins() {
 
     plugin.enabled = false
     if (plugin.hooks?.onDisable) {
-      try { await plugin.hooks.onDisable() } catch {}
+      try { await plugin.hooks.onDisable() } catch (err) {
+        console.warn('[usePlugins] onDisable hook failed:', err)
+      }
     }
 
     // Sync with platform module flags if applicable

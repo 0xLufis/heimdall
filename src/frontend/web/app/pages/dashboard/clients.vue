@@ -3,9 +3,17 @@ import { ref, computed, onMounted, watch } from 'vue'
 import { AVAILABLE_FLOOR_PLANS, DEFAULT_FLOOR_PLAN, resolveFloorPlan, type FloorPlanOption } from '~/utils/floorPlans'
 import { useRouter, useRoute } from 'vue-router'
 import { Button } from '@/components/ui/button'
-import { 
-  RefreshCw, Map, Grid, Plus, X, Layers, ChevronDown, 
-  MapPin, CheckCircle2, Link2, Sparkles, ExternalLink, Monitor 
+import {
+  RefreshCw,
+  Map,
+  Grid,
+  X,
+  Layers,
+  ChevronDown,
+  MapPin,
+  CheckCircle2,
+  Sparkles,
+  Monitor,
 } from 'lucide-vue-next'
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
 import { useControllers } from '~/composables/useControllers'
@@ -23,7 +31,7 @@ definePageMeta({
   layout: 'shadcn-dashboard'
 })
 
-const { controllers, isLoading, lastSyncedAt, fetchControllers, updateControllerPin } = useControllers()
+const { controllers, isLoading, fetchControllers, updateControllerPin } = useControllers()
 const { stations, fetchStations, updateStationPin } = useStations()
 const router = useRouter()
 const route = useRoute()
@@ -133,7 +141,7 @@ const handleLocatePin = (handle: string) => {
 }
 
 // Click on Map Entity
-const handleMapObjectClick = (handle: string, blockName: string) => {
+const handleMapObjectClick = (handle: string, _blockName: string) => {
   activeMapPin.value = handle
   const match = controllers.value.find(c => c.pinnedObjectHandle === handle || c.hostname === handle)
   if (match) {

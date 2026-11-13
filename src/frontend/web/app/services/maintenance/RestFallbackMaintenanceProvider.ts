@@ -8,12 +8,15 @@ import type {
   TicketMetrics,
   MaintenanceEvent,
   TicketStatus,
-  TicketComment
+  TicketComment,
+  TicketPriority,
+  EscalationHandoverState,
+  PendingReason
 } from '~/types/maintenance'
 
 export class RestFallbackMaintenanceProvider implements IMaintenanceService {
   private eventListeners: Set<(event: MaintenanceEvent) => void> = new Set()
-  private pollingTimer: any = null
+  private pollingTimer: ReturnType<typeof setInterval> | null = null
   private lastTicketCount = 0
 
   constructor(private pollIntervalMs: number = 10000) {
@@ -68,7 +71,9 @@ export class RestFallbackMaintenanceProvider implements IMaintenanceService {
         if (Array.isArray(res)) rawList = res
         else if (Array.isArray(res.tickets)) rawList = res.tickets
       }
-    } catch {}
+    } catch {
+      // Fall through to the next source below (proxy / local fallback).
+    }
 
     if (!rawList || rawList.length === 0) {
       try {
@@ -76,7 +81,9 @@ export class RestFallbackMaintenanceProvider implements IMaintenanceService {
         if (proxyRes && Array.isArray(proxyRes) && proxyRes.length > 0) {
           rawList = proxyRes
         }
-      } catch {}
+      } catch {
+        // Fall through to the next source below (proxy / local fallback).
+      }
     }
 
     return (rawList || []).map(r => ({
@@ -91,7 +98,7 @@ export class RestFallbackMaintenanceProvider implements IMaintenanceService {
       title: r.title || r.Title || '',
       description: r.description || r.Description || '',
       status: (r.status || r.Status || 'Open') as TicketStatus,
-      priority: (r.priority || r.Priority || 'Medium') as any,
+      priority: (r.priority || r.Priority || 'Medium') as TicketPriority,
       category: r.category || r.Category,
       errorGroup: r.errorGroup || r.ErrorGroup,
       errorCode: r.errorCode || r.ErrorCode,
@@ -135,7 +142,7 @@ export class RestFallbackMaintenanceProvider implements IMaintenanceService {
           title: r.title,
           description: r.description,
           status: (r.status || 'Open') as TicketStatus,
-          priority: (r.priority || 'Medium') as any,
+          priority: (r.priority || 'Medium') as TicketPriority,
           category: r.category || r.Category,
           errorGroup: r.errorGroup || r.ErrorGroup,
           errorCode: r.errorCode || r.ErrorCode,
@@ -161,7 +168,9 @@ export class RestFallbackMaintenanceProvider implements IMaintenanceService {
           attachments: r.attachments || []
         }
       }
-    } catch {}
+    } catch {
+      // Fall through to the next source below (proxy / local fallback).
+    }
 
     try {
       const r = await $fetch<any>(`/api/proxy/MaintenanceTicket/${id}`)
@@ -176,7 +185,7 @@ export class RestFallbackMaintenanceProvider implements IMaintenanceService {
         title: r.title,
         description: r.description,
         status: (r.status || 'Open') as TicketStatus,
-        priority: (r.priority || 'Medium') as any,
+        priority: (r.priority || 'Medium') as TicketPriority,
         pendingReason: r.pendingReason || 'None',
         pendingDetails: r.pendingDetails || null,
         isEscalated: Boolean(r.isEscalated || false),
@@ -213,7 +222,9 @@ export class RestFallbackMaintenanceProvider implements IMaintenanceService {
         body: payload
       })
       if (res?.ticket || res?.id) r = res?.ticket || res
-    } catch {}
+    } catch {
+      // Fall through to the next source below (proxy / local fallback).
+    }
 
     if (!r) {
       r = await $fetch<any>('/api/proxy/MaintenanceTicket', {
@@ -272,10 +283,10 @@ export class RestFallbackMaintenanceProvider implements IMaintenanceService {
         body: JSON.stringify(status)
       }).catch(() => {})
     }
-    return (await this.getTicketById(id)) || ({ id, status, assignedTechnicianName: technicianName, ...extra } as any)
+    return (await this.getTicketById(id)) || ({ id, status, assignedTechnicianName: technicianName, ...extra } as MaintenanceTicket)
   }
 
-  public async setPending(id: string, reason: any, details?: string): Promise<MaintenanceTicket> {
+  public async setPending(id: string, reason: PendingReason, details?: string): Promise<MaintenanceTicket> {
     return this.updateTicketStatus(id, 'Pending', undefined, { pendingReason: reason, pendingDetails: details })
   }
 
@@ -283,7 +294,7 @@ export class RestFallbackMaintenanceProvider implements IMaintenanceService {
     id: string,
     reason: string,
     escalatedBy: string,
-    handoverState: any = 'Notification',
+    handoverState: EscalationHandoverState = 'Notification',
     target?: string
   ): Promise<MaintenanceTicket> {
     const payload = {
@@ -314,7 +325,9 @@ export class RestFallbackMaintenanceProvider implements IMaintenanceService {
         body: { technician: technicianName }
       })
       if (res?.ticket) return res.ticket
-    } catch {}
+    } catch {
+      // Fall through to the next source below (proxy / local fallback).
+    }
     return this.updateTicket(id, {
       reservedBy: technicianName,
       assignedTechnicianName: technicianName
@@ -328,7 +341,9 @@ export class RestFallbackMaintenanceProvider implements IMaintenanceService {
         body: { technician: technicianName }
       })
       if (res?.ticket) return res.ticket
-    } catch {}
+    } catch {
+      // Fall through to the next source below (proxy / local fallback).
+    }
     const now = new Date()
     return this.updateTicket(id, {
       status: 'InProgress',
@@ -351,7 +366,9 @@ export class RestFallbackMaintenanceProvider implements IMaintenanceService {
         body: { ...updates, editorName, changeReason: reason }
       })
       if (res?.ticket) return res.ticket
-    } catch {}
+    } catch {
+      // Fall through to the next source below (proxy / local fallback).
+    }
     return this.updateTicket(id, updates)
   }
 
@@ -366,7 +383,9 @@ export class RestFallbackMaintenanceProvider implements IMaintenanceService {
         body: { authorName, content }
       })
       if (res?.comment) return res.comment
-    } catch {}
+    } catch {
+      // Fall through to the next source below (proxy / local fallback).
+    }
 
     return {
       id: `c-${Date.now()}`,
@@ -383,7 +402,9 @@ export class RestFallbackMaintenanceProvider implements IMaintenanceService {
       if (res?.metrics && typeof res.metrics.totalTickets === 'number') {
         return res.metrics
       }
-    } catch {}
+    } catch {
+      // Fall through to the next source below (proxy / local fallback).
+    }
 
     const tickets = await this.getTickets()
     return {

@@ -1,4 +1,4 @@
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import type { AppSettings } from '~/types/appSettings'
 
 import { createDefu } from 'defu'

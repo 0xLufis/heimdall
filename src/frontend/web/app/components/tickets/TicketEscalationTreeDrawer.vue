@@ -12,15 +12,13 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
-  AlertTriangle,
-  Clock,
   Send,
   Calendar,
   Share2,
   MessageSquare,
   Sparkles,
   ArrowRight,
-  Info
+  Info,
 } from 'lucide-vue-next'
 import { toast } from 'vue-sonner'
 import { Button } from '~/components/ui/button'
@@ -29,6 +27,7 @@ import { useMaintenance } from '~/composables/useMaintenance'
 import { authClient } from '~/utils/auth-client'
 import { getAndonPriorityStyle } from '~/utils/andonColors'
 import type { MaintenanceTicket, EscalationHandoverState } from '~/types/maintenance'
+import { asFetchError } from '~/utils/fetchError'
 
 export interface EscalationTargetNode {
   id: string
@@ -69,8 +68,8 @@ const { escalateTicket, fetchTickets } = useMaintenance()
 
 // Current logged in user
 // Subscribe once at setup; calling useSession() inside a computed re-subscribes on every evaluation.
-const authSession = (authClient as any).useSession?.()
-const currentUser = computed(() => authSession?.data?.value?.user?.name || 'On-Duty Specialist')
+const authSession = authClient.useSession?.()
+const currentUser = computed(() => authSession?.value?.data?.user?.name || 'On-Duty Specialist')
 
 // Search query
 const searchQuery = ref('')
@@ -458,7 +457,8 @@ async function handleDispatchEscalation() {
 
     await fetchTickets()
     emit('close')
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     toast.error('Failed to dispatch escalation: ' + (err.message || 'Network error'))
   } finally {
     isSubmitting.value = false

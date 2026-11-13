@@ -3,6 +3,7 @@ import { bffServiceKeyHeaders } from './backendProxy'
 import { backendBaseUrl } from './backendBaseUrl'
 import type { TerminalAuthResult } from './terminalAuth'
 import type { TerminalTicketView } from './terminalTickets'
+import { asFetchError } from '../../app/utils/fetchError'
 
 /** One ticket of the backend's kiosk station view (`TerminalTicketSummaryDto`). */
 export interface TerminalStationTicket {
@@ -53,12 +54,13 @@ export async function fetchTerminalStation(auth: Pick<TerminalAuthResult, 'clien
   let raw: any
   try {
     raw = await $fetch<any>(`${backendBaseUrl()}/api/v1/terminal/stations/${encodeURIComponent(key)}`, { headers, query, timeout: 8000 })
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     const status = Number(err?.response?.status || err?.statusCode || err?.status) || 0
     if (status === 401 || status === 403 || status === 404) {
       throw createError({ statusCode: status, statusMessage: err?.data?.message || (status === 403 ? 'This workstation is not bound to the requested station.' : 'The station could not be opened for this workstation.') })
     }
-    console.warn(`[terminal] backend station view failed: ${status || ''} ${err?.message || err}`)
+    console.warn(`[terminal] backend station view failed: ${status || ''} ${err?.message || caught}`)
     return null
   }
   if (!raw || !(raw.id || raw.Id)) return null

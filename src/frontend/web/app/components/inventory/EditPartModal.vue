@@ -8,11 +8,7 @@ import {
   DollarSign,
   Tag,
   MapPin,
-  Cpu,
-  Layers,
-  Archive,
   RefreshCw,
-  Trash2
 } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -23,6 +19,7 @@ import type {
   PartOperationalState
 } from '~/types/inventory'
 import { usePartsInventory } from '~/composables/usePartsInventory'
+import { asFetchError } from '~/utils/fetchError'
 
 const props = defineProps<{
   open: boolean
@@ -35,7 +32,7 @@ const emit = defineEmits<{
   (e: 'edited', part: InventoryPart): void
 }>()
 
-const { editPart, transitionLifecycle, indexedFields, fetchIndexedFields, formatCurrency, activeCurrency } = usePartsInventory()
+const { editPart, transitionLifecycle, indexedFields, fetchIndexedFields } = usePartsInventory()
 
 // Form state
 const name = ref('')
@@ -165,7 +162,8 @@ const handleSubmit = async () => {
     setTimeout(() => {
       emit('update:open', false)
     }, 700)
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     errorMessage.value = err.data?.statusMessage || err.message || 'Failed to update part.'
   } finally {
     isSubmitting.value = false

@@ -60,7 +60,7 @@ export default defineEventHandler(async (event) => {
       }
     })
     return res
-  } catch (err: any) {
+  } catch {
     // Return simulated success in offline / mock environments
     return {
       success: true,

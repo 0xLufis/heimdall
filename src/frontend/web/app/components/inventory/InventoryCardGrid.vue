@@ -1,18 +1,12 @@
 <script setup lang="ts">
-import { computed } from 'vue'
 import {
   Boxes,
-  Cpu,
-  HardDrive,
   MapPin,
   Building,
-  Wrench,
-  AlertTriangle,
-  CheckCircle2,
   ExternalLink,
   Edit3,
   Send,
-  History
+  History,
 } from 'lucide-vue-next'
 import { Card, CardHeader, CardTitle, CardContent } from '~/components/ui/card'
 import { Badge } from '~/components/ui/badge'

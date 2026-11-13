@@ -1,5 +1,6 @@
 import { ref } from 'vue'
 import DxfParser from 'dxf-parser'
+import { asFetchError } from '~/utils/fetchError'
 
 export interface ViewBox {
   x: number
@@ -32,7 +33,8 @@ export const useDxfMap = (dxfUrl: string = '/sample/assembly_line.dxf') => {
         parsedBlocks.value = parsed.blocks || {}
         computeInitialViewBox(parsed.entities || [])
       }
-    } catch (e: any) {
+    } catch (caught) {
+      const e = asFetchError(caught)
       error.value = e.message || 'Failed to parse DXF layout'
     } finally {
       isLoading.value = false

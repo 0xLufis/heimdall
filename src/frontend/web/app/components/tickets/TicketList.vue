@@ -1,22 +1,20 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
-import { 
-  Clock, 
-  Cpu, 
-  ChevronRight, 
-  Search, 
-  Filter, 
-  ArrowUpDown, 
+import {
+  Clock,
+  Cpu,
+  ChevronRight,
+  Search,
+  Filter,
+  ArrowUpDown,
   AlertTriangle,
   Package,
   SlidersHorizontal,
   Flame,
-  UserCheck,
-  CheckCircle2,
   BookmarkCheck,
   Bot,
   User,
-  CalendarClock
+  CalendarClock,
 } from 'lucide-vue-next'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '~/components/ui/table'
 import { Badge } from '~/components/ui/badge'

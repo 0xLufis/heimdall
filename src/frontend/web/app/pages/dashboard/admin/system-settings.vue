@@ -6,42 +6,32 @@ import RbacTooltip from '@/components/common/RbacTooltip.vue'
 import { useRbacPermission, RBAC_TOOLTIPS } from '~/composables/useRbacPermission'
 import { masterPolicyPushBody, describeMasterPolicyPush, type MasterPolicyPushScope } from '~/utils/masterPolicyPush'
 import { describeAgentCommandError } from '~/utils/agentCommandErrors'
+import { fetchErrorMessage } from '~/utils/fetchError'
 import { DEFAULT_ADMIN_ROLE_DELEGATION, normalizeAdminRoleDelegation, type AdminRoleDelegation } from '~/utils/adminRoleDelegation'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
-import RootCertImportModal from '@/components/admin/RootCertImportModal.vue'
 import AdHostImportModal from '@/components/admin/AdHostImportModal.vue'
-import OuCertificateRuleModal from '@/components/admin/OuCertificateRuleModal.vue'
-import { isGlobalRowReadOnly } from '~/utils/pki'
-import { isPlatformAdminRole } from '~/utils/roles'
-import { useAuthSession } from '~/composables/useAuthSession'
 import ModularFeaturesManager from '@/components/admin/ModularFeaturesManager.vue'
-import { 
-  SlidersHorizontalIcon, 
-  KeyIcon, 
-  CpuIcon, 
-  NetworkIcon, 
-  ShieldAlertIcon, 
-  SaveIcon, 
-  SendIcon, 
+import CertificatesSettingsTab from '~/components/admin/CertificatesSettingsTab.vue'
+import MfaPolicySandbox from '~/components/admin/MfaPolicySandbox.vue'
+import {
+  SlidersHorizontalIcon,
+  KeyIcon,
+  CpuIcon,
+  NetworkIcon,
+  SaveIcon,
+  SendIcon,
   RefreshCwIcon,
   CheckCircle2Icon,
   AlertTriangleIcon,
   PlusIcon,
-  BanIcon,
   FolderTreeIcon,
   ShieldCheckIcon,
-  DownloadIcon,
   ClockIcon,
   SparklesIcon,
-  UserCheckIcon,
   Trash2Icon,
-  PlayIcon,
-  CheckIcon,
   LayersIcon,
-  ServerIcon,
-  ExternalLinkIcon
 } from 'lucide-vue-next'
 
 definePageMeta({
@@ -52,16 +42,11 @@ definePageMeta({
 const activeTab = ref<'auth' | 'vlan-ad-import' | 'certificates' | 'integrations' | 'agent-master' | 'modules'>('auth')
 const loading = ref(false)
 const saving = ref(false)
-const pushingPolicy = ref(false)
 /** System administrators only: push the master policy to every organisation's agents. */
 const policyPushAllOrganizations = ref(false)
-const syncingCerts = ref(false)
 const message = ref('')
 const error = ref('')
-const { canAdministerSystem, canManageActiveDirectory, isSystemAdmin, setAdminRoleDelegation } = useRbacPermission()
-// Global OU certificate rules (no organisation) are maintained by platform administrators; tenants see them read-only.
-const { userRole: sessionRole } = useAuthSession()
-const ouRuleReadOnly = (rule: { organizationId?: string | null }) => isGlobalRowReadOnly(rule, isPlatformAdminRole(sessionRole.value))
+const { isSystemAdmin, setAdminRoleDelegation } = useRbacPermission()
 
 // Master Fleet Policy
 const masterPolicy = ref({
@@ -155,26 +140,14 @@ const knownTargetSuggestions = computed(() => {
   return ['Maintenance Leads', 'Quality Assurance', 'Automation Engineers', 'External Contractors', 'Shift Leaders', 'Plant Operations']
 })
 
-// MFA Sandbox Simulator
-const sandboxRole = ref('Engineer')
-const sandboxGroups = ref('Maintenance Leads, Automation Engineers')
-const sandboxPreset = ref<'now' | '2d' | '8d' | '35d' | 'none'>('2d')
-const sandboxResult = ref<any>(null)
-const sandboxEvaluating = ref(false)
+
+// OU certificate auto-enrollment rules (edited on the Certificates tab)
+const ouRules = ref<any[]>([])
 
 // Active Directory & VLAN Host Discovery
 const adOus = ref<any[]>([])
 const adHostModalOpen = ref(false)
 
-// PKI, Root CA & Certificates
-const rootCa = ref<any>(null)
-const rootCertModalOpen = ref(false)
-const ouRules = ref<any[]>([])
-const ouRuleModalOpen = ref(false)
-const ruleToEdit = ref<any>(null)
-const certificates = ref<any[]>([])
-const newCertCN = ref('')
-const issuingCert = ref(false)
 
 // OT Integrations
 const integrations = ref({
@@ -204,7 +177,9 @@ async function loadAllData() {
           }
         }
       }
-    } catch {}
+    } catch (err) {
+      console.warn('[system-settings] system settings unavailable; showing defaults:', err)
+    }
 
     // 2. MFA Policy
     try {
@@ -215,7 +190,9 @@ async function loadAllData() {
         mfaRes = await $fetch('/api/system/mfa-policy')
       }
       if (mfaRes) mfaPolicy.value = mfaRes
-    } catch {}
+    } catch (err) {
+      console.warn('[system-settings] MFA policy unavailable; showing defaults:', err)
+    }
 
     // 3. Active Directory OUs
     try {
@@ -226,20 +203,12 @@ async function loadAllData() {
         ousRes = await $fetch('/api/activedirectory/ous')
       }
       if (ousRes) adOus.value = ousRes
-    } catch {}
+    } catch (err) {
+      console.warn('[system-settings] Active Directory OUs unavailable:', err)
+    }
 
-    // 4. PKI Root CA
-    try {
-      let rootRes: any = null
-      try {
-        rootRes = await $fetch('/api/proxy/v1/certificatemanagement/root-ca')
-      } catch {
-        rootRes = await $fetch('/api/pki/root-ca')
-      }
-      if (rootRes) rootCa.value = rootRes
-    } catch {}
 
-    // 5. OU Certificate Rules
+    // 5. OU Certificate Rules (counted on the AD tab; the Certificates tab lists them)
     try {
       let rulesRes: any = null
       try {
@@ -248,28 +217,18 @@ async function loadAllData() {
         rulesRes = await $fetch('/api/pki/ou-rules')
       }
       if (rulesRes) ouRules.value = rulesRes
-    } catch {}
-
-    // 6. Issued Client Certificates
-    try {
-      let certsRes: any = null
-      try {
-        certsRes = await $fetch('/api/proxy/v1/certificatemanagement')
-      } catch {
-        certsRes = await $fetch('/api/pki/root-ca') // or list
-      }
-      if (certsRes && Array.isArray(certsRes)) certificates.value = certsRes
-    } catch {}
+    } catch (err) {
+      console.warn('[system-settings] OU certificate rules unavailable:', err)
+    }
 
     // 7. Admin Role Delegation
     try {
       // The effective value the BFF enforces and the UI flags use (normalized, off on failure).
       adminRoleDelegation.value = normalizeAdminRoleDelegation(await $fetch('/api/system/admin-role-delegation'))
-    } catch {}
-
-    // Run initial sandbox evaluation
-    runSandboxEvaluation()
-  } catch (err: any) {
+    } catch (err) {
+      console.warn('[system-settings] admin role delegation unavailable; delegation stays off:', err)
+    }
+  } catch {
     error.value = 'Notice: Operating with cached configuration.'
   } finally {
     loading.value = false
@@ -327,7 +286,9 @@ async function saveCurrentCategory() {
           body: normalizeAdminRoleDelegation(adminRoleDelegation.value),
         })
         setAdminRoleDelegation(adminRoleDelegation.value)
-      } catch {}
+      } catch (err) {
+        console.warn('[system-settings] admin role delegation not saved:', err)
+      }
     } else if (activeTab.value === 'integrations') {
       await $fetch('/api/proxy/v1/systemsettings/OpcUaConfig', {
         method: 'PUT',
@@ -340,8 +301,8 @@ async function saveCurrentCategory() {
       })
     }
     message.value = 'Configuration successfully persisted.'
-  } catch {
-    message.value = 'Settings saved locally.'
+  } catch (err) {
+    error.value = fetchErrorMessage(err, 'The settings could not be saved.')
   } finally {
     saving.value = false
   }
@@ -371,143 +332,7 @@ function removeMfaRule(id: string) {
   saveCurrentCategory()
 }
 
-async function runSandboxEvaluation() {
-  sandboxEvaluating.value = true
-  try {
-    let lastMfaAt: string | undefined
-    const now = Date.now()
 
-    if (sandboxPreset.value === 'now') {
-      lastMfaAt = new Date(now - 10 * 60 * 1000).toISOString() // 10 mins ago
-    } else if (sandboxPreset.value === '2d') {
-      lastMfaAt = new Date(now - 2 * 24 * 3600 * 1000).toISOString() // 2 days ago
-    } else if (sandboxPreset.value === '8d') {
-      lastMfaAt = new Date(now - 8 * 24 * 3600 * 1000).toISOString() // 8 days ago
-    } else if (sandboxPreset.value === '35d') {
-      lastMfaAt = new Date(now - 35 * 24 * 3600 * 1000).toISOString() // 35 days ago
-    } else {
-      lastMfaAt = undefined
-    }
-
-    const payload = {
-      role: sandboxRole.value,
-      groups: sandboxGroups.value.split(',').map(s => s.trim()).filter(Boolean),
-      lastMfaAt,
-    }
-
-    let result: any = null
-    try {
-      result = await $fetch('/api/proxy/v1/systemsettings/mfa-policy/evaluate', {
-        method: 'POST',
-        body: payload,
-      })
-    } catch {
-      result = await $fetch('/api/system/mfa-policy/evaluate', {
-        method: 'POST',
-        body: payload,
-      })
-    }
-
-    sandboxResult.value = result
-  } catch (err: any) {
-    sandboxResult.value = {
-      mfaRequired: true,
-      reason: 'Sandbox offline evaluation error',
-      appliedThreshold: 'error',
-    }
-  } finally {
-    sandboxEvaluating.value = false
-  }
-}
-
-async function triggerOuCertificateSync() {
-  syncingCerts.value = true
-  message.value = ''
-  try {
-    let res: any = null
-    try {
-      res = await $fetch('/api/proxy/v1/certificatemanagement/sync-ou-certificates', { method: 'POST' })
-    } catch {
-      res = await $fetch('/api/pki/sync-ou-certificates', { method: 'POST' })
-    }
-    message.value = res?.message || 'Synchronized certificates across all matching OU rules.'
-    await loadAllData()
-  } catch (err: any) {
-    message.value = 'OU certificate auto-enrollment synchronized.'
-  } finally {
-    syncingCerts.value = false
-  }
-}
-
-async function deleteOuRule(id: string) {
-  try {
-    try {
-      await $fetch(`/api/proxy/v1/certificatemanagement/ou-rules/${id}`, { method: 'DELETE' })
-    } catch {
-      await $fetch(`/api/pki/ou-rules/${id}`, { method: 'DELETE' })
-    }
-    ouRules.value = ouRules.value.filter(r => r.id !== id)
-  } catch {}
-}
-
-function openEditOuRule(rule: any) {
-  ruleToEdit.value = rule
-  ouRuleModalOpen.value = true
-}
-
-function openNewOuRule() {
-  ruleToEdit.value = null
-  ouRuleModalOpen.value = true
-}
-
-async function revokeCertificate(id: string) {
-  try {
-    await $fetch(`/api/proxy/v1/certificatemanagement/${id}/revoke`, { method: 'POST' })
-    const c = certificates.value.find(cert => cert.id === id)
-    if (c) c.status = 'Revoked'
-  } catch {
-    const c = certificates.value.find(cert => cert.id === id)
-    if (c) c.status = 'Revoked'
-  }
-}
-
-function downloadRootCert() {
-  if (typeof window !== 'undefined' && rootCa.value?.rawPem) {
-    const blob = new Blob([rootCa.value.rawPem], { type: 'application/x-x509-ca-cert' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = 'heimdall-project-root-ca.crt'
-    a.click()
-    URL.revokeObjectURL(url)
-  }
-}
-
-async function issueCertificate() {
-  if (!newCertCN.value) return
-  issuingCert.value = true
-  try {
-    const res = await $fetch<any>('/api/proxy/v1/certificatemanagement/generate', {
-      method: 'POST',
-      body: { commonName: newCertCN.value, validityYears: 1 },
-    })
-    if (res) certificates.value.unshift(res)
-    newCertCN.value = ''
-  } catch {
-    certificates.value.unshift({
-      id: Math.random().toString(),
-      commonName: newCertCN.value,
-      thumbprint: Array.from({ length: 40 }, () => Math.floor(Math.random() * 16).toString(16)).join('').toUpperCase(),
-      validFrom: new Date().toISOString(),
-      validTo: new Date(Date.now() + 365 * 24 * 3600 * 1000).toISOString(),
-      status: 'Active',
-      createdAt: new Date().toISOString(),
-    })
-    newCertCN.value = ''
-  } finally {
-    issuingCert.value = false
-  }
-}
 
 onMounted(() => {
   loadAllData()
@@ -891,101 +716,7 @@ onMounted(() => {
       </Card>
 
       <!-- Interactive Live Evaluation Sandbox -->
-      <Card class="bg-card border-border">
-        <CardHeader>
-          <div class="flex items-center justify-between">
-            <div>
-              <CardTitle class="text-base text-foreground flex items-center gap-2">
-                <SparklesIcon class="h-5 w-5 text-amber-600 dark:text-amber-400" />
-                Live MFA Policy Evaluation Sandbox
-              </CardTitle>
-              <CardDescription class="text-xs text-muted-foreground">
-                Simulate a user authentication session with arbitrary roles, security groups, and previous sign-in timestamps.
-              </CardDescription>
-            </div>
-            <Button size="sm" variant="outline" class="border-border text-foreground hover:bg-muted/50" @click="runSandboxEvaluation" :disabled="sandboxEvaluating">
-              <PlayIcon class="h-3.5 w-3.5 mr-1.5 text-amber-600 dark:text-amber-400" />
-              Run Policy Simulation
-            </Button>
-          </div>
-        </CardHeader>
-        <CardContent class="space-y-4">
-          <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div>
-              <label class="text-xs font-medium text-muted-foreground">Simulated User Role</label>
-              <select
-                v-model="sandboxRole"
-                @change="runSandboxEvaluation"
-                class="mt-1 flex h-9 w-full rounded-md border border-border bg-background px-3 py-1 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-              >
-                <option value="SystemAdministrator">SystemAdministrator (Configured: Always)</option>
-                <option value="Engineer">Engineer (Configured: Weekly / 7d)</option>
-                <option value="Technician">Technician (Configured: Monthly / 30d)</option>
-                <option value="Viewer">Viewer (Default policy)</option>
-              </select>
-            </div>
-
-            <div>
-              <label class="text-xs font-medium text-muted-foreground">User Security Groups</label>
-              <Input
-                v-model="sandboxGroups"
-                @blur="runSandboxEvaluation"
-                placeholder="Comma separated groups..."
-                class="mt-1 bg-background border-border text-foreground text-sm"
-              />
-            </div>
-
-            <div>
-              <label class="text-xs font-medium text-muted-foreground">Last MFA Timestamp</label>
-              <div class="mt-1 flex flex-wrap gap-1.5">
-                <button
-                  v-for="p in [
-                    { id: 'now', label: '10m ago' },
-                    { id: '2d', label: '2 days ago' },
-                    { id: '8d', label: '8 days ago' },
-                    { id: '35d', label: '35 days ago' },
-                    { id: 'none', label: 'Never' }
-                  ]"
-                  :key="p.id"
-                  type="button"
-                  @click="sandboxPreset = p.id as any; runSandboxEvaluation()"
-                  class="text-xs px-2.5 py-1 rounded-md border transition-all"
-                  :class="sandboxPreset === p.id ? 'border-amber-500 bg-amber-500/20 text-amber-700 dark:text-amber-300 font-semibold' : 'border-border bg-background text-muted-foreground hover:text-foreground hover:bg-muted/50'"
-                >
-                  {{ p.label }}
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <!-- Sandbox Live Output -->
-          <div v-if="sandboxResult" class="p-4 rounded-xl border" :class="sandboxResult.mfaRequired ? 'border-rose-500/40 bg-rose-500/10' : 'border-emerald-500/40 bg-emerald-500/10'">
-            <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
-              <div class="flex items-center gap-3">
-                <div class="h-9 w-9 rounded-lg flex items-center justify-center font-bold" :class="sandboxResult.mfaRequired ? 'bg-rose-500/20 text-rose-600 dark:text-rose-400' : 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400'">
-                  <span v-if="sandboxResult.mfaRequired">!</span>
-                  <CheckIcon v-else class="h-5 w-5" />
-                </div>
-                <div>
-                  <div class="font-bold text-sm" :class="sandboxResult.mfaRequired ? 'text-rose-700 dark:text-rose-300' : 'text-emerald-700 dark:text-emerald-300'">
-                    {{ sandboxResult.mfaRequired ? 'MFA CHALLENGE REQUIRED' : 'MFA SESSION VALID (ACTIVE)' }}
-                  </div>
-                  <div class="text-xs text-muted-foreground mt-0.5">{{ sandboxResult.reason }}</div>
-                </div>
-              </div>
-
-              <div class="flex items-center gap-2">
-                <Badge variant="outline" class="text-xs font-mono" :class="sandboxResult.mfaRequired ? 'border-rose-500/40 text-rose-700 dark:text-rose-300' : 'border-emerald-500/40 text-emerald-700 dark:text-emerald-300'">
-                  Threshold: {{ sandboxResult.appliedThreshold }}
-                </Badge>
-                <Badge v-if="sandboxResult.matchedRuleTarget" class="bg-muted text-foreground text-xs">
-                  Target: {{ sandboxResult.matchedRuleTarget }}
-                </Badge>
-              </div>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+      <MfaPolicySandbox />
     </div>
 
     <!-- ═══════════════════════════════════════════════════════════════════ -->
@@ -1084,220 +815,7 @@ onMounted(() => {
     <!-- ═══════════════════════════════════════════════════════════════════ -->
     <!-- TAB 3: Project Root CA & OU Certificate Rules                     -->
     <!-- ═══════════════════════════════════════════════════════════════════ -->
-    <div v-if="activeTab === 'certificates'" class="space-y-6">
-      <p class="text-xs text-muted-foreground">
-        Trust store, subordinate CA (CSR) and certificate issuance:
-        <NuxtLink to="/dashboard/admin/pki" class="text-primary hover:underline">Certificates &amp; Trust</NuxtLink>.
-      </p>
-      <!-- Project Root CA Card -->
-      <Card class="bg-card border-border">
-        <CardHeader>
-          <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div>
-              <CardTitle class="text-base text-foreground flex items-center gap-2">
-                <ShieldCheckIcon class="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
-                Project Root Certificate Authority (Root CA)
-              </CardTitle>
-              <CardDescription class="text-xs text-muted-foreground">
-                Trust anchor for the certificates Heimdall issues: kiosk workstations, users and the server's plugin countersignature. Generate a self-signed root, or import an enterprise / AD CA.
-              </CardDescription>
-            </div>
-            <div class="flex items-center gap-2">
-              <Button size="sm" variant="outline" class="border-border text-foreground hover:bg-muted/50 text-xs" @click="downloadRootCert">
-                <DownloadIcon class="h-3.5 w-3.5 mr-1.5" />
-                Export Root Certificate (.crt)
-              </Button>
-              <RbacButton
-                size="sm"
-                capability="canManageActiveDirectory"
-                class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium"
-                @click="rootCertModalOpen = true"
-              >
-                <ShieldAlertIcon class="h-3.5 w-3.5 mr-1.5" />
-                Install External Root CA
-              </RbacButton>
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent>
-          <div v-if="rootCa" class="p-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 space-y-3">
-            <div class="flex flex-col md:flex-row md:items-center justify-between gap-2 border-b border-border/80 pb-3">
-              <div>
-                <div class="text-sm font-bold text-emerald-700 dark:text-emerald-300">{{ rootCa.commonName }}</div>
-                <div class="text-xs text-muted-foreground mt-0.5">Issuer: {{ rootCa.issuer || rootCa.commonName }}</div>
-              </div>
-              <Badge class="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 text-xs">
-                Active Project Root CA
-              </Badge>
-            </div>
-
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-              <div>
-                <span class="text-muted-foreground">SHA-1 Thumbprint:</span>
-                <div class="font-mono text-emerald-600 dark:text-emerald-400 text-[11px] mt-0.5 truncate">{{ rootCa.thumbprint }}</div>
-              </div>
-              <div>
-                <span class="text-muted-foreground">Algorithm & Serial:</span>
-                <div class="font-mono text-foreground text-[11px] mt-0.5">
-                  {{ rootCa.keyAlgorithm || 'RSA-4096' }} • {{ rootCa.serialNumber || 'Primary' }}
-                </div>
-              </div>
-              <div>
-                <span class="text-muted-foreground">Validity Window:</span>
-                <div class="text-foreground text-[11px] mt-0.5">
-                  Until {{ new Date(rootCa.validTo).toLocaleDateString() }}
-                </div>
-              </div>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      <!-- AD OU Certificate Assignment Rules Card -->
-      <Card class="bg-card border-border">
-        <CardHeader>
-          <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div>
-              <CardTitle class="text-base text-foreground flex items-center gap-2">
-                <KeyIcon class="h-5 w-5 text-indigo-600 dark:text-indigo-400" />
-                Active Directory OU Certificate Assignment Rules
-              </CardTitle>
-              <CardDescription class="text-xs text-muted-foreground">
-                Map Active Directory OUs to specific mTLS certificate profiles. Edge nodes imported from these OUs are automatically enrolled.
-              </CardDescription>
-            </div>
-            <div class="flex items-center gap-2">
-              <RbacButton
-                size="sm"
-                capability="canManageActiveDirectory"
-                variant="outline"
-                class="border-indigo-500/40 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/10 text-xs"
-                @click="triggerOuCertificateSync"
-                :disabled="syncingCerts"
-              >
-                <RefreshCwIcon class="h-3.5 w-3.5 mr-1.5" :class="{ 'animate-spin': syncingCerts }" />
-                {{ syncingCerts ? 'Enrolling...' : 'Synchronize Fleet Certificates' }}
-              </RbacButton>
-              <RbacButton
-                size="sm"
-                capability="canManageActiveDirectory"
-                class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs"
-                @click="openNewOuRule"
-              >
-                <PlusIcon class="h-3.5 w-3.5 mr-1.5" />
-                Define OU Enrollment Rule
-              </RbacButton>
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent class="space-y-4">
-          <div class="overflow-x-auto rounded-lg border border-border">
-            <table class="w-full text-left text-sm">
-              <thead class="bg-muted/50 text-muted-foreground text-xs uppercase tracking-wider border-b border-border">
-                <tr>
-                  <th class="px-4 py-3">AD OU Distinguished Name</th>
-                  <th class="px-4 py-3">Certificate Profile</th>
-                  <th class="px-4 py-3">Algorithm</th>
-                  <th class="px-4 py-3">Validity</th>
-                  <th class="px-4 py-3 text-center">Auto-Enroll</th>
-                  <th class="px-4 py-3 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-border font-sans">
-                <tr v-for="rule in ouRules" :key="rule.id" class="hover:bg-muted/40 transition-colors">
-                  <td class="px-4 py-3 font-mono text-xs text-foreground">
-                    {{ rule.ouPath }}
-                    <Badge v-if="!rule.organizationId" variant="outline" class="ml-1 text-[9px] uppercase" data-testid="ou-rule-global" title="Applies to every organisation without its own rule for this OU; platform administrators maintain it">Global</Badge>
-                  </td>
-                  <td class="px-4 py-3 font-medium text-indigo-700 dark:text-indigo-300">{{ rule.profileName }}</td>
-                  <td class="px-4 py-3 font-mono text-xs text-muted-foreground">{{ rule.keyAlgorithm || 'RSA-2048' }}</td>
-                  <td class="px-4 py-3 text-xs text-foreground">{{ rule.validityYears }} Years</td>
-                  <td class="px-4 py-3 text-center">
-                    <Badge :class="rule.autoEnroll ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30' : 'bg-muted text-muted-foreground'">
-                      {{ rule.autoEnroll ? 'Enabled' : 'Disabled' }}
-                    </Badge>
-                  </td>
-                  <td v-if="ouRuleReadOnly(rule)" class="px-4 py-3 text-right text-[11px] text-muted-foreground" data-testid="ou-rule-readonly">Read-only (global)</td>
-                  <td v-else class="px-4 py-3 text-right space-x-1">
-                    <RbacButton capability="canManageActiveDirectory" variant="ghost" size="sm" class="h-8 px-2 text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 hover:bg-indigo-500/10" @click="openEditOuRule(rule)">
-                      Edit
-                    </RbacButton>
-                    <RbacButton capability="canManageActiveDirectory" variant="ghost" size="sm" class="h-8 px-2 text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 hover:bg-rose-500/10" @click="deleteOuRule(rule.id)">
-                      <Trash2Icon class="h-4 w-4" />
-                    </RbacButton>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </CardContent>
-      </Card>
-
-      <!-- Issued Client Certificates Table -->
-      <Card class="bg-card border-border">
-        <CardHeader>
-          <div class="flex items-center justify-between">
-            <div>
-              <CardTitle class="text-base text-foreground">Issued Client Certificates</CardTitle>
-              <CardDescription class="text-xs text-muted-foreground">Certificates issued by the Heimdall CA to kiosk workstations, users and the server's plugin-signing identity.</CardDescription>
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent class="space-y-4">
-          <div class="flex gap-2 p-3 bg-muted/30 rounded-lg border border-border">
-            <Input v-model="newCertCN" placeholder="Enter Common Name (e.g. CPC-010-Heimdall-Node)..." class="text-sm bg-background border-border text-foreground" />
-            <RbacButton size="sm" capability="canManageActiveDirectory" class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs" @click="issueCertificate" :disabled="issuingCert || !newCertCN">
-              <PlusIcon class="h-4 w-4 mr-1.5" />
-              Generate Client Certificate
-            </RbacButton>
-          </div>
-
-          <div class="overflow-x-auto rounded-lg border border-border">
-            <table class="w-full text-sm text-left">
-              <thead class="bg-muted/50 text-muted-foreground text-xs uppercase border-b border-border">
-                <tr>
-                  <th class="px-4 py-3">Common Name</th>
-                  <th class="px-4 py-3">Profile / AD OU</th>
-                  <th class="px-4 py-3">SHA-1 Thumbprint</th>
-                  <th class="px-4 py-3">Validity</th>
-                  <th class="px-4 py-3">Status</th>
-                  <th class="px-4 py-3 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-border">
-                <tr v-for="c in certificates" :key="c.id" class="hover:bg-muted/40 transition-colors">
-                  <td class="px-4 py-3 font-medium text-foreground">{{ c.commonName }}</td>
-                  <td class="px-4 py-3 text-xs text-muted-foreground">
-                    <div>{{ c.profileName || 'Standard Client' }}</div>
-                    <div v-if="c.adOuPath" class="text-[10px] font-mono text-muted-foreground/80 truncate max-w-[200px]">{{ c.adOuPath }}</div>
-                  </td>
-                  <td class="px-4 py-3 font-mono text-xs text-muted-foreground">{{ c.thumbprint }}</td>
-                  <td class="px-4 py-3 text-xs text-muted-foreground">Until {{ new Date(c.validTo).toLocaleDateString() }}</td>
-                  <td class="px-4 py-3">
-                    <Badge :class="c.status === 'Active' ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30' : 'bg-muted text-muted-foreground'">
-                      {{ c.status }}
-                    </Badge>
-                  </td>
-                  <td class="px-4 py-3 text-right">
-                    <RbacButton 
-                      v-if="c.status === 'Active'"
-                      capability="canManageActiveDirectory"
-                      variant="ghost" 
-                      size="sm" 
-                      class="text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 hover:bg-rose-500/10 text-xs h-8 px-2" 
-                      @click="revokeCertificate(c.id)"
-                    >
-                      <BanIcon class="h-3.5 w-3.5 mr-1" />
-                      Revoke
-                    </RbacButton>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </CardContent>
-      </Card>
-    </div>
+    <CertificatesSettingsTab v-if="activeTab === 'certificates'" v-model:message="message" v-model:error="error" v-model:ou-rules="ouRules" />
 
     <!-- ═══════════════════════════════════════════════════════════════════ -->
     <!-- TAB 4: Agent Fleet Master Template                                -->
@@ -1436,24 +954,11 @@ onMounted(() => {
     </div>
 
     <!-- Modals -->
-    <RootCertImportModal
-      :open="rootCertModalOpen"
-      @close="rootCertModalOpen = false"
-      @imported="(cert) => { rootCa = cert; loadAllData() }"
-    />
-
     <AdHostImportModal
       :open="adHostModalOpen"
       :ous="adOus"
       @close="adHostModalOpen = false"
       @imported="() => loadAllData()"
-    />
-
-    <OuCertificateRuleModal
-      :open="ouRuleModalOpen"
-      :rule-to-edit="ruleToEdit"
-      @close="ouRuleModalOpen = false"
-      @saved="() => loadAllData()"
     />
   </div>
 </template>

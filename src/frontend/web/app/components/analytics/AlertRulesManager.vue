@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { Card, CardHeader, CardTitle, CardContent } from '~/components/ui/card'
+import { Card } from '~/components/ui/card'
 import { Badge } from '~/components/ui/badge'
 import { Button } from '~/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '~/components/ui/dialog'
@@ -13,16 +13,12 @@ import type { AlertRule, RuleCategory, RuleOperator, AlertSeverity, AlertConditi
 import type { UserTelemetryMetric, CreateTelemetryMetricInput } from '~/types/telemetryMetrics'
 import {
   Bell,
-  AlertTriangle,
-  ShieldAlert,
   CheckCircle2,
   Sliders,
   Play,
   Ticket,
   Plus,
   Trash2,
-  Edit2,
-  RefreshCw,
   Clock,
   Activity,
   Cpu,
@@ -31,17 +27,14 @@ import {
   Zap,
   Layers,
   ChevronRight,
-  Filter,
   Check,
-  RotateCcw
 } from 'lucide-vue-next'
+import { asFetchError } from '~/utils/fetchError'
 
 const router = useRouter()
 const {
   rules,
   alerts,
-  isEvaluating,
-  lastEvaluationTime,
   activeAlertsCount,
   criticalAlertsCount,
   enabledRulesCount,
@@ -59,7 +52,8 @@ async function runAction(action: () => Promise<unknown>) {
   actionError.value = ''
   try {
     await action()
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     actionError.value = err?.data?.message || err?.statusMessage || 'The backend refused the change.'
   }
 }

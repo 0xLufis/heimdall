@@ -3,7 +3,7 @@ import { useRouter } from 'vue-router'
 import { Card, CardContent, CardHeader, CardTitle } from '~/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '~/components/ui/table'
 import { Button } from '~/components/ui/button'
-import { Monitor, ChevronRight, Activity, ArrowUpRight } from 'lucide-vue-next'
+import { Monitor, ChevronRight, ArrowUpRight } from 'lucide-vue-next'
 
 interface Client {
   id: string
@@ -15,7 +15,7 @@ interface Client {
   ramUsage?: number | string
 }
 
-const props = defineProps<{
+defineProps<{
   clients: Client[]
 }>()
 

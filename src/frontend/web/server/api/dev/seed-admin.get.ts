@@ -1,12 +1,13 @@
 import { defineEventHandler } from 'h3'
 import { useDb } from "../../utils/db"
-import { eq, sql } from "drizzle-orm"
+import { eq } from "drizzle-orm"
 import { user, organization, member, account } from "../../database/drizzle/schema"
 import { auth } from "../../utils/auth"
 import { assertDevFeaturesEnabled } from "../../utils/featureFlags"
 import { ensureAllBetterAuthProfiles } from "../../utils/authProfiles"
+import { asFetchError } from '../../../app/utils/fetchError'
 
-export default defineEventHandler(async (event) => {
+export default defineEventHandler(async (_event) => {
    assertDevFeaturesEnabled();
 
    const db = useDb();
@@ -15,7 +16,6 @@ export default defineEventHandler(async (event) => {
    const adminUsername = "admin";
 
    try {
-      console.log("Ensuring System Admin exists with valid credential...");
       const existingUserRes = await db.select().from(user).where(eq(user.email, adminEmail));
 
       let adminId = "";
@@ -38,7 +38,7 @@ export default defineEventHandler(async (event) => {
             .set({ username: adminUsername, role: "system_admin" })
             .where(eq(user.id, adminId));
       } else {
-         let newUser = await auth.api.signUpEmail({
+         const newUser = await auth.api.signUpEmail({
             body: {
                email: adminEmail,
                password: adminPassword,
@@ -51,7 +51,6 @@ export default defineEventHandler(async (event) => {
             .where(eq(user.id, adminId));
       }
 
-      console.log("Seeding Mock Organizations...");
       const mockOrgs = [
          { name: "Heimdall Engineering", slug: "engineering" },
          { name: "Plant Operations", slug: "plant-ops" },
@@ -80,7 +79,6 @@ export default defineEventHandler(async (event) => {
          }
       }
 
-      console.log("Seeding 90 Enterprise Users (40 Engineers, 10 Managers, 39 Technicians, 1 Admin)...");
       const mockUsers: { name: string; email: string; role: string; username: string }[] = [];
 
       // 40 Engineers
@@ -144,8 +142,9 @@ export default defineEventHandler(async (event) => {
          technicians: 39,
          orgsCreated: mockOrgs.length
       };
-   } catch (error: any) {
-      console.error("Seeding error stack:", error);
+   } catch (caught) {
+      const error = asFetchError(caught)
+      console.error("Seeding caught stack:", caught);
       return {
          error: "Failed to seed data",
          message: error.message,

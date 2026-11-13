@@ -11,20 +11,19 @@ import {
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
 import { Badge } from '~/components/ui/badge'
-import { 
-  NetworkIcon, 
-  FolderTreeIcon, 
-  CpuIcon, 
-  TagIcon, 
-  EyeIcon, 
-  CheckCircle2Icon, 
-  AlertCircleIcon, 
+import {
+  NetworkIcon,
+  FolderTreeIcon,
+  CpuIcon,
+  EyeIcon,
+  CheckCircle2Icon,
+  AlertCircleIcon,
   SparklesIcon,
   DownloadIcon,
   PlusIcon,
   Trash2Icon,
-  LayersIcon
 } from 'lucide-vue-next'
+import { asFetchError } from '~/utils/fetchError'
 
 const props = defineProps<{
   open: boolean
@@ -193,7 +192,8 @@ async function generatePreview() {
       previewResults.value = res.preview || []
       totalFound.value = res.totalFound || previewResults.value.length
     }
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     errorMessage.value = err?.data?.message || err?.message || 'Failed to evaluate ingestion preview.'
   } finally {
     previewLoading.value = false
@@ -229,7 +229,8 @@ async function executeImport() {
     setTimeout(() => {
       emit('close')
     }, 1500)
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asFetchError(caught)
     errorMessage.value = err?.data?.message || err?.message || 'Failed to ingest hosts into fleet.'
   } finally {
     importing.value = false

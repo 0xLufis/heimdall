@@ -682,7 +682,7 @@ export default defineEventHandler(async (event) => {
   const totalCount = items.length
 
   let pageNum = parseInt(payload.page, 10)
-  let pageSizeNum = parseInt(payload.pageSize, 10)
+  const pageSizeNum = parseInt(payload.pageSize, 10)
 
   let pagedItems = items
   if (pageSizeNum > 0) {
