@@ -192,6 +192,103 @@ public class AutomationSecurityGroupController : ControllerBase
         return NoContent();
     }
 
+    /// <summary>
+    /// Membership sync from a directory / ticketing workflow: enrolls the user (by id or e-mail) as a <c>member</c> of
+    /// every organization that an enabled mapping visible to the key assigns to one of the given groups. Additive:
+    /// existing memberships and their roles stay, nothing is removed. Mappings granting platform administration and
+    /// unknown organizations are skipped. Audited as <c>AUTOMATION_MEMBERSHIP_SYNC</c> with the ticket reference.
+    /// </summary>
+    [HttpPost("sync")]
+    [Authorize(AuthenticationSchemes = AutomationApiKeyDefaults.Scheme, Policy = AuthorizationPolicies.AutomationSecurityGroupsWrite)]
+    public async Task<ActionResult<AutomationMembershipSyncResponseDto>> SyncMemberships([FromBody] AutomationMembershipSyncRequest request, CancellationToken cancellationToken)
+    {
+        var userId = SecurityGroupMappingWriteDto.Optional(request?.UserId);
+        var email = SecurityGroupMappingWriteDto.Optional(request?.Email);
+        if (request == null || (userId == null && email == null) || request.GroupIdentifiers == null || request.GroupIdentifiers.Count == 0)
+        {
+            return BadRequest(new ApiError(ErrorCode.MissingRequiredField, "userId (or email) and a non-empty groupIdentifiers array are required."));
+        }
+        if (request.GroupIdentifiers.Count > MaxSyncGroups)
+        {
+            return BadRequest(new ApiError(ErrorCode.InvalidInput, $"At most {MaxSyncGroups} group identifiers per sync."));
+        }
+
+        await using var db = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        var normalizedEmail = email?.ToLowerInvariant();
+        var user = await db.AuthUsers.AsNoTracking()
+            .Where(u => userId != null ? u.Id == userId : u.Email.ToLower() == normalizedEmail)
+            .Select(u => new { u.Id, u.Email })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (user == null) return NotFound(new ApiError(ErrorCode.EntityNotFound, "No such user."));
+
+        var mappings = await Visible(db).AsNoTracking().Where(m => m.IsEnabled).ToListAsync(cancellationToken);
+        var evaluation = SecurityGroupMappingEvaluator.Evaluate(mappings, request.GroupIdentifiers);
+        var skipped = new List<string>();
+        var targets = new List<string>();
+        foreach (var group in evaluation.MatchedMappings.Where(m => !string.IsNullOrEmpty(m.OrganizationId)).GroupBy(m => m.OrganizationId!))
+        {
+            if (group.Any(m => HeimdallRoles.PlatformAdministration.Contains(m.MappedRole))) skipped.Add($"{group.Key}: platform administration mapping");
+            else targets.Add(group.Key);
+        }
+
+        var organizations = await db.AuthOrganizations.AsNoTracking().Where(o => targets.Contains(o.Id)).ToDictionaryAsync(o => o.Id, o => o.Name, cancellationToken);
+        var memberships = await db.AuthMembers.AsNoTracking().Where(m => m.UserId == user.Id && targets.Contains(m.OrganizationId))
+            .ToDictionaryAsync(m => m.OrganizationId, m => m.Role, cancellationToken);
+        var enrolled = new List<AutomationEnrolledOrganizationDto>();
+        foreach (var organizationId in targets)
+        {
+            if (!organizations.TryGetValue(organizationId, out var name))
+            {
+                skipped.Add($"{organizationId}: unknown organization");
+                continue;
+            }
+            if (memberships.TryGetValue(organizationId, out var role))
+            {
+                enrolled.Add(new AutomationEnrolledOrganizationDto(organizationId, name, role, false));
+                continue;
+            }
+            db.AuthMembers.Add(new AuthMember { Id = Guid.NewGuid().ToString("N"), OrganizationId = organizationId, UserId = user.Id, Role = MemberRole });
+            enrolled.Add(new AutomationEnrolledOrganizationDto(organizationId, name, MemberRole, true));
+        }
+
+        var result = new AutomationMembershipSyncResultDto
+        {
+            UserId = user.Id,
+            MatchedGroups = evaluation.MatchedMappings.Select(m => m.GroupIdentifier).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
+            EnrolledOrganizations = enrolled,
+            Skipped = skipped
+        };
+        var ticket = SecurityGroupMappingWriteDto.Optional(request.TicketId);
+        db.AuditLogs.Add(new AuditLog
+        {
+            UserId = ActorId,
+            UserName = KeyName,
+            Action = AuditAction("MEMBERSHIP_SYNC"),
+            EntityType = "AuthMember",
+            EntityId = user.Id,
+            NewValuesJson = System.Text.Json.JsonSerializer.Serialize(new { result.MatchedGroups, Enrolled = enrolled.Where(e => e.IsNew).Select(e => e.OrganizationId), Skipped = skipped, Ticket = ticket }),
+            OrganizationId = KeyOrganizationId,
+            Timestamp = DateTimeOffset.UtcNow
+        });
+        await db.SaveChangesAsync(cancellationToken);
+        _logger.LogInformation("Automation key {KeyId} synced memberships of user {UserId}: {New} new of {Total} (ticket {Ticket})",
+            KeyId, user.Id, enrolled.Count(e => e.IsNew), enrolled.Count, ticket ?? "-");
+
+        return Ok(new AutomationMembershipSyncResponseDto
+        {
+            Message = $"Synchronized {enrolled.Count} organization(s) for user '{user.Id}'.",
+            SyncResult = result,
+            TicketReference = ticket,
+            KeyId = KeyId
+        });
+    }
+
+    /// <summary>Most group identifiers one sync may carry.</summary>
+    public const int MaxSyncGroups = 500;
+
+    /// <summary>Organization role of members enrolled by automation (never owner or admin).</summary>
+    public const string MemberRole = "member";
+
     /// <summary>Pre-flight: which roles and organizations the given directory groups resolve to (mappings visible to the key).</summary>
     [HttpPost("evaluate")]
     [Authorize(AuthenticationSchemes = AutomationApiKeyDefaults.Scheme, Policy = AuthorizationPolicies.AutomationSecurityGroupsEvaluate)]

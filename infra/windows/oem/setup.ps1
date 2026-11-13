@@ -135,9 +135,22 @@ $DefaultConfig = @{
 Set-Content -Path "$DataDir\agent.json" -Value $DefaultConfig -Force
 Write-Output "[Heimdall] Default agent.json written to $DataDir\agent.json"
 
-# 5. Copy Tray Icon Runner and Register for Interactive Login
+# 4b. Keep the agent's configuration, state and spool across restarts on write-filtered images (UWF).
+# No-op without UWF (the stock dev VM); see docs/DEPLOYMENT_HA.md section 4.
+if (Test-Path "C:\OEM\Set-HeimdallUwfExclusions.ps1") {
+    try {
+        & "C:\OEM\Set-HeimdallUwfExclusions.ps1" -ConfigDir $DataDir -StateDir "$DataDir\state" -SpoolDir "$AppDir\telemetry_spool"
+    } catch {
+        Write-Warning "[Heimdall] UWF exclusions could not be added: $_"
+    }
+}
+
+# 5. Copy Tray Icon Runner (+ the station terminal launcher it opens) and Register for Interactive Login
 if (Test-Path "C:\OEM\HeimdallTrayRunner.ps1") {
     Copy-Item -Path "C:\OEM\HeimdallTrayRunner.ps1" -Destination "C:\Heimdall\HeimdallTrayRunner.ps1" -Force
+    if (Test-Path "C:\OEM\Start-HeimdallTerminal.ps1") {
+        Copy-Item -Path "C:\OEM\Start-HeimdallTerminal.ps1" -Destination "C:\Heimdall\Start-HeimdallTerminal.ps1" -Force
+    }
     # Register in Run registry key so the tray icon appears when interactive desktop session starts
     $RunKey = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run"
     Set-ItemProperty -Path $RunKey -Name "HeimdallTrayIcon" -Value "powershell.exe -WindowStyle Hidden -NoProfile -ExecutionPolicy Bypass -File C:\Heimdall\HeimdallTrayRunner.ps1" -Force

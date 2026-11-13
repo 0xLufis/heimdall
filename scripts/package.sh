@@ -115,6 +115,7 @@ package_agent_windows() {
     cp -f "${ROOT_DIR}/packaging/agent/install-service.ps1" "${out_dir}/"
     cp -f "${ROOT_DIR}/packaging/agent/uninstall-service.ps1" "${out_dir}/"
     cp -f "${ROOT_DIR}/packaging/agent/default-config.json" "${out_dir}/"
+    cp -f "${ROOT_DIR}/infra/windows/oem/Set-HeimdallUwfExclusions.ps1" "${out_dir}/"
 
     local versioned_archive="${DIST_DIR}/heimdall-agent-v${VERSION}-win-x64.zip"
     local unversioned_archive="${DIST_DIR}/heimdall-agent-win-x64.zip"

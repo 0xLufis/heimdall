@@ -101,10 +101,25 @@ public class GenericTemplateService : IGenericTemplateService
         return MapToDto(entity, parent);
     }
 
+    /// <summary>
+    /// True when <paramref name="code"/> is in use where a template of <paramref name="organizationId"/> would clash:
+    /// within that organization or among the global templates (which every tenant sees). Other organizations' codes
+    /// are never consulted for a tenant, so the check does not reveal them; a new global code must be unused everywhere.
+    /// </summary>
+    private Task<bool> CodeTakenAsync(string code, string? organizationId, Guid? exceptId, CancellationToken ct) =>
+        _context.GenericTemplates.IgnoreQueryFilters().AnyAsync(t =>
+            t.Code.ToUpper() == code
+            && (exceptId == null || t.Id != exceptId)
+            && (organizationId == null || t.OrganizationId == null || t.OrganizationId == organizationId), ct);
+
     public async Task<GenericTemplateDto?> GetTemplateByCodeAsync(string code, CancellationToken ct = default)
     {
         var codeLower = code.Trim().ToLowerInvariant();
-        var entity = await _context.GenericTemplates.AsNoTracking().FirstOrDefaultAsync(t => t.Code.ToLower() == codeLower, ct);
+        // The caller's own template wins over a global template with the same code.
+        var entity = await _context.GenericTemplates.AsNoTracking()
+            .Where(t => t.Code.ToLower() == codeLower)
+            .OrderBy(t => t.OrganizationId == null)
+            .FirstOrDefaultAsync(ct);
         if (entity == null) return null;
 
         GenericTemplate? parent = null;
@@ -119,8 +134,7 @@ public class GenericTemplateService : IGenericTemplateService
     public async Task<GenericTemplateDto> CreateTemplateAsync(CreateGenericTemplateDto dto, string? organizationId = null, CancellationToken ct = default)
     {
         var cleanCode = dto.Code.Trim().ToUpperInvariant();
-        var exists = await _context.GenericTemplates.IgnoreQueryFilters().AnyAsync(t => t.Code.ToUpper() == cleanCode, ct);
-        if (exists)
+        if (await CodeTakenAsync(cleanCode, organizationId, null, ct))
         {
             throw new InvalidOperationException($"A template with code '{cleanCode}' already exists.");
         }
@@ -178,8 +192,7 @@ public class GenericTemplateService : IGenericTemplateService
             var cleanCode = dto.Code.Trim().ToUpperInvariant();
             if (!string.Equals(entity.Code, cleanCode, StringComparison.OrdinalIgnoreCase))
             {
-                var exists = await _context.GenericTemplates.IgnoreQueryFilters().AnyAsync(t => t.Id != id && t.Code.ToUpper() == cleanCode, ct);
-                if (exists)
+                if (await CodeTakenAsync(cleanCode, entity.OrganizationId, id, ct))
                 {
                     throw new InvalidOperationException($"A template with code '{cleanCode}' already exists.");
                 }
@@ -278,8 +291,7 @@ public class GenericTemplateService : IGenericTemplateService
         var sourceDefaults = ParseDictionary(source.DefaultValuesJson);
 
         var cleanCode = dto.NewCode.Trim().ToUpperInvariant();
-        var exists = await _context.GenericTemplates.IgnoreQueryFilters().AnyAsync(t => t.Code.ToUpper() == cleanCode, ct);
-        if (exists)
+        if (await CodeTakenAsync(cleanCode, organizationId, null, ct))
         {
             throw new InvalidOperationException($"A template with code '{cleanCode}' already exists.");
         }
