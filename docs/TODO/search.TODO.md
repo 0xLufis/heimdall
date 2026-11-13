@@ -114,7 +114,7 @@ source of truth and the tenant check repeated on the rows that are returned.
 - [x] Removed unused `AdvancedSearchUI.vue` and `useSearch.ts`.
 
 ## Open
-- [ ] Apply the migration when wanted: `dotnet ef database update --project src/shared/App.Shared` (or the usual
+- [x] (applied to the dev database on 2026-11-13, with `TicketSearchTrigramIndexes`) Apply the migration when wanted: `dotnet ef database update --project src/shared/App.Shared` (or the usual
   `just` target). Not applied to the dev database; the search works without it.
 - [x] (manufacturer / status / type / condition tags go through `/api/v1/search?filters=`; other tag keys still use `GET /api/v1/inventory/search`) Inventory filter tags (`mfr:`, `status:`, `type:` ...) still go through the older `GET /api/v1/inventory/search`,
   which has no ranking and no deterministic order; fold them into `/api/v1/search` as filters.
