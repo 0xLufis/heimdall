@@ -181,6 +181,7 @@ public class AppDbContext : DbContext
     
     // System Governance, Identity & PKI Sets
     public DbSet<SecurityGroupMapping> SecurityGroupMappings { get; set; }
+    public DbSet<AutomationApiKey> AutomationApiKeys { get; set; }
     public DbSet<SystemSetting> SystemSettings { get; set; }
     public DbSet<ClientCertificateRecord> ClientCertificates { get; set; }
     public DbSet<OuCertificateRule> OuCertificateRules { get; set; }
@@ -664,6 +665,13 @@ public class AppDbContext : DbContext
             entity.ToTable("security_group_mappings");
             entity.HasKey(e => e.Id);
             entity.HasIndex(e => e.GroupIdentifier);
+            entity.HasIndex(e => e.OrganizationId);
+        });
+
+        modelBuilder.Entity<AutomationApiKey>(entity =>
+        {
+            entity.ToTable("automation_api_keys");
+            entity.HasIndex(e => e.KeyHash).IsUnique();
             entity.HasIndex(e => e.OrganizationId);
         });
 

@@ -25,6 +25,20 @@ public static class HeimdallRoles
     public const string Operator = "operator";
     public const string Manager = "manager";
     public const string User = "user";
+
+    /// <summary>Every role above; mapping targets (security group mappings) must be one of them.</summary>
+    public static readonly string[] All =
+    {
+        SystemAdmin, HeimdallAdmin, Admin, PlantDirector, ItAdmin, ItSiteAdmin, EngineeringAdmin,
+        PlantEngineeringManager, SeniorEngineeringManager, GroupLeader, ShiftLeader, LeadEngineer,
+        ControlsEngineer, Engineer, Technician, OperativePlanner, Operator, Manager, User
+    };
+
+    /// <summary>
+    /// Roles that satisfy <see cref="AuthorizationPolicies.SystemAdministration"/>. Outside IT automation
+    /// cannot map a directory group to one of them.
+    /// </summary>
+    public static readonly string[] PlatformAdministration = { SystemAdmin, HeimdallAdmin, Admin, PlantDirector };
 }
 
 /// <summary>
@@ -49,6 +63,41 @@ public static class AuthorizationPolicies
     /// the explicit per-user grant <see cref="HeimdallPermissions.OrganizationsManage"/>.
     /// </summary>
     public const string OrganizationManagement = "OrganizationManagement";
+
+    /// <summary>Automation API key (<see cref="AutomationApiKeyDefaults.Scheme"/>) holding <see cref="AutomationApiScopes.SecurityGroupsRead"/>.</summary>
+    public const string AutomationSecurityGroupsRead = "AutomationSecurityGroupsRead";
+    /// <summary>Automation API key holding <see cref="AutomationApiScopes.SecurityGroupsWrite"/>.</summary>
+    public const string AutomationSecurityGroupsWrite = "AutomationSecurityGroupsWrite";
+    /// <summary>Automation API key holding <see cref="AutomationApiScopes.SecurityGroupsEvaluate"/>.</summary>
+    public const string AutomationSecurityGroupsEvaluate = "AutomationSecurityGroupsEvaluate";
+}
+
+/// <summary>Authentication scheme of outside IT automation API keys (table <c>automation_api_keys</c>).</summary>
+public static class AutomationApiKeyDefaults
+{
+    public const string Scheme = "AutomationApiKey";
+    /// <summary>Header carrying the key; <c>Authorization: Bearer hmd_auto_...</c> is accepted as well.</summary>
+    public const string HeaderName = "X-Api-Key";
+    /// <summary>Prefix of every generated key; distinguishes keys from Better-Auth session tokens.</summary>
+    public const string KeyPrefix = "hmd_auto_";
+    /// <summary>One claim per granted scope.</summary>
+    public const string ScopeClaimType = "heimdall:api_scope";
+    /// <summary>Id of the authenticated key.</summary>
+    public const string KeyIdClaimType = "heimdall:api_key_id";
+}
+
+/// <summary>Scopes an automation API key can be granted.</summary>
+public static class AutomationApiScopes
+{
+    public const string SecurityGroupsRead = "security_groups:read";
+    public const string SecurityGroupsWrite = "security_groups:write";
+    public const string SecurityGroupsEvaluate = "security_groups:evaluate";
+    public const string TicketsCreate = "tickets:create";
+
+    public static readonly string[] All = { SecurityGroupsRead, SecurityGroupsWrite, SecurityGroupsEvaluate, TicketsCreate };
+
+    /// <summary>Granted when a key is created without explicit scopes: read and evaluate only.</summary>
+    public static readonly string[] Default = { SecurityGroupsRead, SecurityGroupsEvaluate };
 }
 
 /// <summary>

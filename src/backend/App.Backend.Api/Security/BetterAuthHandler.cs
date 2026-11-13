@@ -146,6 +146,12 @@ public class BetterAuthHandler : AuthenticationHandler<BetterAuthOptions>
         {
             if (!IsConfiguredAutomationKey(apiKey.Trim()))
             {
+                if (apiKey.StartsWith(AutomationApiKeyDefaults.KeyPrefix, StringComparison.Ordinal))
+                {
+                    // A database-backed key (automation_api_keys): AutomationApiKeyHandler decides on the
+                    // endpoints that accept it; everywhere else the request stays anonymous.
+                    return AuthenticateResult.NoResult();
+                }
                 Logger.LogWarning("Rejected an automation API key that is not configured in {ConfigKey}.", AutomationApiKeysConfigKey);
                 return AuthenticateResult.Fail("Invalid automation API key");
             }
@@ -182,8 +188,15 @@ public class BetterAuthHandler : AuthenticationHandler<BetterAuthOptions>
             return Success(autoClaims);
         }
 
-        // 2. Session token from Cookie, Authorization header, or SignalR access_token query parameter
+        // 2. Session token from Cookie, Authorization header, or SignalR access_token query parameter.
+        // A database-backed automation key ("Bearer hmd_auto_...") is not a session: it is
+        // authenticated by AutomationApiKeyHandler on the endpoints that accept it, and must not fall
+        // through to the Development administrator here.
         var token = ResolveSessionToken(Request);
+        if (token != null && token.StartsWith(AutomationApiKeyDefaults.KeyPrefix, StringComparison.Ordinal))
+        {
+            return AuthenticateResult.NoResult();
+        }
         if (token == null)
         {
             return DevFallbackEnabled ? await DevAdminAsync() : AuthenticateResult.NoResult();

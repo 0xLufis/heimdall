@@ -166,8 +166,11 @@ builder.Services.AddSingleton<App.Backend.Api.Services.ILuaAutomationService>(sp
         sp.GetRequiredService<ILogger<App.Backend.Api.Services.LuaAutomationService>>()));
 
 // --- 3. Authentication & Authorization ---
+builder.Services.AddScoped<App.Infrastructure.Security.IAutomationApiKeyService, App.Infrastructure.Security.AutomationApiKeyService>();
 builder.Services.AddAuthentication("BetterAuth")
-    .AddScheme<BetterAuthOptions, BetterAuthHandler>("BetterAuth", options => { });
+    .AddScheme<BetterAuthOptions, BetterAuthHandler>("BetterAuth", options => { })
+    // Outside IT automation keys (automation_api_keys); only endpoints naming the scheme accept them.
+    .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, AutomationApiKeyHandler>(AutomationApiKeyDefaults.Scheme, options => { });
 
 builder.Services.AddScoped<Microsoft.AspNetCore.Authentication.IClaimsTransformation, DynamicSecurityGroupClaimsTransformer>();
 
@@ -241,6 +244,17 @@ builder.Services.AddAuthorization(options =>
         policy.RequireAssertion(ctx =>
             ctx.User.HasClaim(HeimdallClaimTypes.Permission, HeimdallPermissions.OrganizationsManage) ||
             OrganizationManagementRules.Roles.Any(ctx.User.IsInRole)));
+
+    // Outside IT automation: an automation API key holding the scope (no session principal qualifies).
+    AddAutomationScopePolicy(options, AuthorizationPolicies.AutomationSecurityGroupsRead, AutomationApiScopes.SecurityGroupsRead);
+    AddAutomationScopePolicy(options, AuthorizationPolicies.AutomationSecurityGroupsWrite, AutomationApiScopes.SecurityGroupsWrite);
+    AddAutomationScopePolicy(options, AuthorizationPolicies.AutomationSecurityGroupsEvaluate, AutomationApiScopes.SecurityGroupsEvaluate);
+
+    static void AddAutomationScopePolicy(Microsoft.AspNetCore.Authorization.AuthorizationOptions options, string policyName, string scope) =>
+        options.AddPolicy(policyName, policy => policy
+            .AddAuthenticationSchemes(AutomationApiKeyDefaults.Scheme)
+            .RequireAuthenticatedUser()
+            .RequireClaim(AutomationApiKeyDefaults.ScopeClaimType, scope));
 });
 
 // --- 4. Controllers & SignalR & Swagger & CORS & RateLimiting ---

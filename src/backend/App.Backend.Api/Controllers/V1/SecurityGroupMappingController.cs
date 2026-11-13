@@ -101,25 +101,18 @@ public class SecurityGroupMappingController : ControllerBase
     public async Task<IActionResult> TestEvaluate([FromBody] TestEvaluateRequest request)
     {
         await using var db = await _dbContextFactory.CreateDbContextAsync();
-        var activeMappings = await db.SecurityGroupMappings
+        var activeMappings = await db.SecurityGroupMappings.AsNoTracking()
             .Where(m => m.IsEnabled)
             .ToListAsync();
 
-        var inputGroups = request.GroupIdentifiers?.ToHashSet(StringComparer.OrdinalIgnoreCase) ?? new HashSet<string>();
-        var matches = activeMappings
-            .Where(m => inputGroups.Contains(m.GroupIdentifier))
-            .ToList();
-
-        var resolvedRoles = matches.Select(m => m.MappedRole).Distinct().ToList();
-        var resolvedOrg = matches.FirstOrDefault(m => !string.IsNullOrEmpty(m.OrganizationId))?.OrganizationId;
-
+        var evaluation = SecurityGroupMappingEvaluator.Evaluate(activeMappings, request.GroupIdentifiers ?? new List<string>());
         return Ok(new
         {
-            InputCount = inputGroups.Count,
-            MatchedCount = matches.Count,
-            MatchedMappings = matches,
-            ResolvedRoles = resolvedRoles,
-            ResolvedOrganizationId = resolvedOrg
+            evaluation.InputCount,
+            MatchedCount = evaluation.MatchedMappings.Count,
+            evaluation.MatchedMappings,
+            evaluation.ResolvedRoles,
+            evaluation.ResolvedOrganizationId
         });
     }
 }

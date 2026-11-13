@@ -34,3 +34,15 @@ internal static class TestSupport
     /// <summary>A platform administrator (system_admin) without an active organization.</summary>
     public static ClaimsPrincipal PlatformAdmin(string userId = "u-platform") => Caller(null, userId, HeimdallRoles.SystemAdmin);
 }
+
+/// <summary>A <see cref="TimeProvider"/> whose clock only moves when the test advances it.</summary>
+internal sealed class ManualClock : TimeProvider
+{
+    private DateTimeOffset _now;
+
+    public ManualClock(DateTimeOffset start) => _now = start;
+
+    public override DateTimeOffset GetUtcNow() => _now;
+
+    public void Advance(TimeSpan by) => _now += by;
+}
