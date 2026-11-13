@@ -642,6 +642,9 @@ class IndustrialFleetSimulator:
             print("  MQTT broker not reachable yet - retrying in the background (start the backend).")
 
         if self.dispatcher is not None:
+            if os.environ.get("SIM_CLEANUP_TICKETS", "1").lower() not in ("0", "false", "no"):
+                # A restart forgets the simulated faults; their tickets would otherwise stay open forever.
+                self.dispatcher.sweep_orphaned_tickets(list(self.plant.stations.keys()))
             self.dispatcher.start()
             print(f"  Plant activity: {self.desk.rate:g} failures per station-hour -> tickets / spare parts via {self.dispatcher.api.base}")
         if self.plant.stations:

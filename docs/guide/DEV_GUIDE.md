@@ -175,7 +175,8 @@ every seeded IPC sends heartbeats whose load and status follow the stations it r
 **Plant activity** (`--activity`, default for continuous runs; `--no-activity` / `SIM_ACTIVITY=0` turns it off).
 `maintenance.py` turns faults into maintenance work in simulated time (deterministic per seed): failures arrive at
 `--incident-rate` per station-hour (some through drifts, e.g. laser power, bearing wear), and so do faults injected via the
-control API. `backend_client.py` performs the work through the real REST API:
+control API. `backend_client.py` performs the work through the real REST API. On start it auto-closes machine-raised tickets that a previous run left open on the simulated stations
+(tickets without a controller source, i.e. raised by people, are left alone; `SIM_CLEANUP_TICKETS=0` keeps them):
 
 | Step | Endpoint |
 |---|---|
