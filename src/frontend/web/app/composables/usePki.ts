@@ -59,6 +59,12 @@ export function usePki() {
     await loadTrustStore()
   }
 
+  /** Removes a CA from the trust store (platform administrators; 409 for the active Heimdall CA). */
+  async function removeTrustedCa(id: string) {
+    await $fetch(`/api/pki/trust-store/${encodeURIComponent(id)}`, { method: 'DELETE' })
+    await loadTrustStore()
+  }
+
   async function createSelfSignedRoot(subject: string) {
     ca.value = normalizeIssuedCertificate(await $fetch('/api/pki/ca/self-signed', { method: 'POST', body: { subject } }))
     await loadTrustStore()
@@ -92,7 +98,7 @@ export function usePki() {
 
   return {
     ca, trustStore, certificates, pending, loading, error,
-    refresh, importTrustedCa, setTrust, createSelfSignedRoot, createSubordinateCsr, completeSubordinate,
+    refresh, importTrustedCa, setTrust, removeTrustedCa, createSelfSignedRoot, createSubordinateCsr, completeSubordinate,
     issue, revoke, fetchTrustBundle
   }
 }

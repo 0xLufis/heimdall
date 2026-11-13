@@ -13,14 +13,30 @@ import { pkiErrorMessage } from '~/composables/usePki'
 
 /**
  * The trust store (`trusted_ca_certificates`): every CA Heimdall trusts for chain validation of user
- * and computer certificates. Import AD / enterprise CA chains; disable a CA to stop trusting it
- * (rows are kept for the audit trail - the backend has no delete).
+ * and computer certificates. Import AD / enterprise CA chains; disable a CA to stop trusting it (the
+ * row stays for the audit trail) or, as a platform administrator, remove it (not the active Heimdall
+ * CA). Every change pushes the new trust bundle to the agents automatically.
  */
 const props = defineProps<{
   rows: TrustedCa[]
   importTrustedCa: (pem: string, source: string, notes: string) => Promise<number>
   setTrust: (id: string, enabled: boolean) => Promise<void>
+  removeTrustedCa?: (id: string) => Promise<void>
 }>()
+
+async function remove(row: TrustedCa) {
+  if (!props.removeTrustedCa) return
+  if (!confirm(`Remove ${row.subject} from the trust store? Certificates chaining only to it stop validating.`)) return
+  busyId.value = row.id
+  try {
+    await props.removeTrustedCa(row.id)
+    toast.success(`Removed ${row.subject}; agents get the new trust bundle.`)
+  } catch (e) {
+    toast.error(pkiErrorMessage(e, 'The CA could not be removed.'))
+  } finally {
+    busyId.value = ''
+  }
+}
 
 const showImport = ref(false)
 const pem = ref('')
@@ -79,7 +95,8 @@ async function toggle(row: TrustedCa) {
       <div>
         <CardTitle class="text-base">Trust store</CardTitle>
         <CardDescription class="text-xs">
-          CA certificates Heimdall trusts (Active and Superseded). Agents get the same set as their trust bundle.
+          CA certificates Heimdall trusts (Active and Superseded). Agents get the same set as their trust bundle: every change
+          here (add, disable, enable, remove) pushes the new bundle to them automatically.
         </CardDescription>
       </div>
       <RbacButton size="sm" capability="canManageActiveDirectory" class="text-xs shrink-0" data-testid="pki-trust-import-toggle" @click="showImport = !showImport">
@@ -138,6 +155,15 @@ async function toggle(row: TrustedCa) {
                   @click="toggle(row)"
                 >
                   {{ isTrusted(row.status) ? 'Disable' : 'Enable' }}
+                </RbacButton>
+                <RbacButton
+                  v-if="removeTrustedCa && !(isHeimdallSource(row.source) && row.status === 'Active')"
+                  size="sm" variant="ghost" capability="canAdministerSystem" class="text-xs h-7 text-destructive"
+                  :disabled="busyId === row.id"
+                  data-testid="pki-trust-remove"
+                  @click="remove(row)"
+                >
+                  Remove
                 </RbacButton>
               </td>
             </tr>

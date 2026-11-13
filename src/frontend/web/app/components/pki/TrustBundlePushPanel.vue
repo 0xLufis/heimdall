@@ -1,20 +1,25 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, computed } from 'vue'
 import { toast } from 'vue-sonner'
 import { Send } from 'lucide-vue-next'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '~/components/ui/card'
+import { Input } from '~/components/ui/input'
 import RbacButton from '~/components/common/RbacButton.vue'
 import { useAuthSession } from '~/composables/useAuthSession'
 import { pkiErrorMessage } from '~/composables/usePki'
+import { isPlatformAdminRole } from '~/utils/roles'
 
 /**
- * Pushes the current trust bundle to the agents (`POST /api/pki/trust-bundle/push`): a signed
- * configuration change that sets only `TrustedCaCertificatesPem`, for the active organisation or,
- * for a system administrator, every organisation. Agents do not fetch the bundle themselves, so a
- * trust store change reaches them only through this push (or a per-agent UPDATE_CONFIG).
+ * Re-pushes the current trust bundle to the agents (`POST /api/pki/trust-bundle/push` → the backend's
+ * `certificatemanagement/trust-bundle/push`): a signed configuration change that sets only
+ * `TrustedCaCertificatesPem`. Trust-store changes already push automatically; this covers agents
+ * that were offline or freshly enrolled. IT administrators reach their organisation's agents;
+ * platform administrators may name another organisation or all of them.
  */
-const { isSystemAdmin } = useAuthSession()
+const { userRole } = useAuthSession()
+const platformAdmin = computed(() => isPlatformAdminRole(userRole.value))
 const allOrganizations = ref(false)
+const organizationId = ref('')
 const pushing = ref(false)
 const result = ref('')
 
@@ -22,14 +27,18 @@ async function push() {
   pushing.value = true
   result.value = ''
   try {
-    const res = await $fetch<{ message?: string }>('/api/pki/trust-bundle/push', {
-      method: 'POST',
-      body: { allOrganizations: isSystemAdmin.value && allOrganizations.value }
-    })
+    const body = platformAdmin.value
+      ? (allOrganizations.value ? { allOrganizations: true } : organizationId.value.trim() ? { organizationId: organizationId.value.trim() } : {})
+      : {}
+    const res = await $fetch<{ message?: string }>('/api/pki/trust-bundle/push', { method: 'POST', body })
     result.value = res?.message || 'Trust bundle queued for the agents.'
     toast.success(result.value)
-  } catch (e) {
-    toast.error(pkiErrorMessage(e, 'The trust bundle could not be pushed.'))
+  } catch (e: any) {
+    const status = e?.statusCode ?? e?.status
+    toast.error(status === 503
+      ? 'Command signing is unavailable (HEIMDALL_MASTER_PRIVATE_KEY is not configured).'
+      : status === 409 ? 'The trust store holds no trusted CA certificate; nothing to push.'
+        : pkiErrorMessage(e, 'The trust bundle could not be pushed.'))
   } finally {
     pushing.value = false
   }
@@ -41,17 +50,26 @@ async function push() {
     <CardHeader>
       <CardTitle class="text-base">Distribute the trust bundle to agents</CardTitle>
       <CardDescription class="text-xs">
-        Agents verify plugin signatures against their own copy of the trust bundle (TrustedCaCertificatesPem). After a new root,
-        a subordinate CA or a trust store change, push the current bundle: each agent gets a signed configuration change that
-        replaces only that setting.
+        Agents verify plugin signatures against their own copy of the trust bundle (TrustedCaCertificatesPem). Every trust store
+        change pushes the new bundle automatically; push it again here for agents that were offline or were enrolled since.
+        Each agent gets a signed configuration change that replaces only that setting.
       </CardDescription>
     </CardHeader>
     <CardContent class="flex flex-col md:flex-row md:items-center gap-3">
-      <label v-if="isSystemAdmin" class="flex items-center gap-2 text-xs">
-        <input v-model="allOrganizations" type="checkbox" class="accent-primary" data-testid="pki-push-all-orgs" />
-        Every organisation (otherwise the active one)
-      </label>
-      <RbacButton size="sm" capability="canAdministerSystem" class="text-xs" :disabled="pushing" data-testid="pki-push-trust-bundle" @click="push">
+      <template v-if="platformAdmin">
+        <label class="flex items-center gap-2 text-xs">
+          <input v-model="allOrganizations" type="checkbox" class="accent-primary" data-testid="pki-push-all-orgs" />
+          Every organisation
+        </label>
+        <Input
+          v-if="!allOrganizations"
+          v-model="organizationId"
+          placeholder="Organisation id (default: the active one)"
+          class="text-xs h-8 max-w-64"
+          data-testid="pki-push-org"
+        />
+      </template>
+      <RbacButton size="sm" capability="canManageActiveDirectory" class="text-xs" :disabled="pushing" data-testid="pki-push-trust-bundle" @click="push">
         <Send class="w-3.5 h-3.5 mr-1.5" /> Push trust bundle
       </RbacButton>
       <p v-if="result" class="text-xs text-muted-foreground">{{ result }}</p>

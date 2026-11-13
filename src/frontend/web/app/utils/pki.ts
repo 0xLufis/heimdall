@@ -55,6 +55,18 @@ export interface IssuedCertificateRecord {
   revokedAt: string | null
   /** RFC 5280 CRLReason name (`KeyCompromise`, `Superseded` ...). */
   revocationReason: string | null
+  /** Who revoked it. */
+  revokedBy: string | null
+  /** Owning organisation; null = issued without one (platform administrators). */
+  organizationId: string | null
+}
+
+/**
+ * True when a tenant-scoped row (OU certificate rule, AD approval, certificate) is a global one
+ * (`organizationId` null) that only platform administrators may change; tenants see it read-only.
+ */
+export function isGlobalRowReadOnly(row: { organizationId?: string | null } | null | undefined, platformAdmin: boolean): boolean {
+  return !platformAdmin && !!row && (row.organizationId === null || row.organizationId === undefined || row.organizationId === '')
 }
 
 /**
@@ -149,7 +161,9 @@ export function normalizeIssuedCertificate(row: any): IssuedCertificateRecord {
     rawPem: text(pickField(row, 'rawPem', 'RawPem')),
     createdAt: text(pickField(row, 'createdAt', 'CreatedAt')),
     revokedAt: text(pickField(row, 'revokedAt', 'RevokedAt')),
-    revocationReason: text(pickField(row, 'revocationReason', 'RevocationReason'))
+    revocationReason: text(pickField(row, 'revocationReason', 'RevocationReason')),
+    revokedBy: text(pickField(row, 'revokedBy', 'RevokedBy')),
+    organizationId: text(pickField(row, 'organizationId', 'OrganizationId'))
   }
 }
 

@@ -4,7 +4,7 @@ import { normalizeTrustedCa } from '../../../../../app/utils/pki'
 
 /**
  * Stops trusting a CA (certificates chaining only to it no longer validate). The row stays for the
- * audit trail; the backend has no delete. ItAdministration.
+ * audit trail (`DELETE /api/pki/trust-store/{id}` removes it). ItAdministration.
  */
 export default defineEventHandler(async (event) => {
   const id = pkiRouteId(event)

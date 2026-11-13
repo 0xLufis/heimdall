@@ -1,33 +1,24 @@
 import { createError, defineEventHandler } from 'h3'
-import { requirePolicy } from '../../../utils/authz'
-import { backendFetch } from '../../../utils/backendFetch'
-import { pkiBody } from '../../../utils/pkiBackend'
-import { splitRoles } from '../../../../app/utils/roles'
-import { describeTrustBundlePush, trustBundleProblem, trustBundlePushBody } from '../../../../app/utils/agentTrustBundle'
-import type { MasterPolicyPushScope } from '../../../../app/utils/masterPolicyPush'
+import { pkiBackend, pkiBody, requirePkiAdmin } from '../../../utils/pkiBackend'
+import { isPlatformAdminRole } from '../../../../app/utils/roles'
+import { describeTrustBundlePush, trustBundlePushRequest, type TrustBundlePushResult } from '../../../../app/utils/agentTrustBundle'
 
 /**
- * Pushes the current trust bundle to the agents of the active organisation (or, for a system
- * administrator who asks for it, of every organisation) as a signed configuration change that sets
- * only `TrustedCaCertificatesPem`. The bundle is read from the backend at push time, never taken
- * from the request. Uses the backend's signed SET_MASTER_POLICY fan-out
- * (`systemsettings/push-agent-master-policy`, policy SystemAdministration).
+ * Queues the current trust bundle for agents through the backend's dedicated
+ * `POST certificatemanagement/trust-bundle/push` (signed SET_MASTER_POLICY carrying only
+ * `TrustedCaCertificatesPem`; the backend reads the bundle itself). ItAdministration: tenant IT
+ * administrators reach their own organisation's agents; platform administrators may name
+ * `organizationId` or `allOrganizations: true`. 503 without command signing, 409 for an empty trust
+ * store (passed on). Trust-store changes push automatically; this is the manual re-push.
  */
 export default defineEventHandler(async (event) => {
-  const user = await requirePolicy(event, 'SystemAdministration')
-  const { allOrganizations } = await pkiBody(event)
-  if (allOrganizations === true && !splitRoles(user.role).includes('system_admin')) {
-    throw createError({ statusCode: 403, statusMessage: 'Forbidden: only a system administrator may push to every organisation.' })
+  const user = await requirePkiAdmin(event)
+  const body = await pkiBody(event)
+  const allOrganizations = body.allOrganizations === true
+  const organizationId = typeof body.organizationId === 'string' ? body.organizationId : null
+  if ((allOrganizations || organizationId) && !isPlatformAdminRole(user.role)) {
+    throw createError({ statusCode: 403, statusMessage: "Forbidden: only platform administrators push to other organisations' agents." })
   }
-  const scope: MasterPolicyPushScope = allOrganizations === true ? { kind: 'all-organizations' } : { kind: 'active-organization' }
-
-  const pem = await backendFetch<string>(event, 'certificatemanagement/trust-bundle', { responseType: 'text' })
-  const problem = trustBundleProblem(pem)
-  if (problem) throw createError({ statusCode: 409, statusMessage: `The trust store has no CA certificate to push (${problem})` })
-
-  const res = await backendFetch<{ dispatchedCount?: number; skippedCount?: number }>(event, 'systemsettings/push-agent-master-policy', {
-    method: 'POST',
-    body: trustBundlePushBody(pem, scope)
-  })
-  return { ...res, message: describeTrustBundlePush(res, scope, pem) }
+  const res = await pkiBackend<TrustBundlePushResult>(event, 'trust-bundle/push', { method: 'POST', body: trustBundlePushRequest({ allOrganizations, organizationId }) })
+  return { ...res, message: describeTrustBundlePush(res, allOrganizations) }
 })

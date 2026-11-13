@@ -61,7 +61,7 @@ onMounted(() => {
         :complete-subordinate="pki.completeSubordinate"
         :fetch-trust-bundle="pki.fetchTrustBundle"
       />
-      <TrustStoreTable :rows="trustStore" :import-trusted-ca="pki.importTrustedCa" :set-trust="pki.setTrust" />
+      <TrustStoreTable :rows="trustStore" :import-trusted-ca="pki.importTrustedCa" :set-trust="pki.setTrust" :remove-trusted-ca="pki.removeTrustedCa" />
       <TrustBundlePushPanel />
       <IssuedCertificatesPanel :certificates="certificates" :issue="pki.issue" :revoke="pki.revoke" />
     </template>

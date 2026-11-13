@@ -186,12 +186,15 @@ async function handleRevoke(c: IssuedCertificateRecord) {
                 <div class="font-mono break-all">{{ c.commonName }}</div>
                 <div class="text-muted-foreground font-mono text-[10px] break-all">{{ c.thumbprint }}</div>
               </td>
-              <td class="py-2 pr-3">{{ c.profileName || '-' }}</td>
+              <td class="py-2 pr-3">
+                {{ c.profileName || '-' }}
+                <div class="text-[10px] text-muted-foreground" data-testid="pki-cert-org">{{ c.organizationId ? `Org ${c.organizationId}` : 'No organisation' }}</div>
+              </td>
               <td class="py-2 pr-3">{{ fmt(c.validTo) }}</td>
               <td class="py-2 pr-3">
                 <Badge variant="outline" :class="statusClass(c)">{{ expiryState(c.validTo) === 'expired' && c.status === 'Active' ? 'Expired' : c.status }}</Badge>
                 <div v-if="c.status === 'Revoked'" class="text-[10px] text-muted-foreground mt-0.5" data-testid="pki-revocation-reason">
-                  {{ revocationReasonLabel(c.revocationReason) }}<template v-if="c.revokedAt"> · {{ fmt(c.revokedAt) }}</template>
+                  {{ revocationReasonLabel(c.revocationReason) }}<template v-if="c.revokedAt"> · {{ fmt(c.revokedAt) }}</template><template v-if="c.revokedBy"> · by {{ c.revokedBy }}</template>
                 </div>
               </td>
               <td class="py-2 pr-3 text-right whitespace-nowrap">

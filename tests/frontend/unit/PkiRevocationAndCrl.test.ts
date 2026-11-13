@@ -54,7 +54,7 @@ describe('certificate revocation reason', () => {
     expect(normalizeRevocationReason('nope')).toBeNull()
     expect(revocationReasonLabel('CessationOfOperation')).toBe('Cessation of operation')
     expect(revocationReasonLabel(null)).toBe('Unspecified')
-    expect(normalizeIssuedCertificate({ Id: ID, RevocationReason: 'KeyCompromise', RevokedAt: 'x' })).toMatchObject({ revocationReason: 'KeyCompromise', revokedAt: 'x' })
+    expect(normalizeIssuedCertificate({ Id: ID, RevocationReason: 'KeyCompromise', RevokedAt: 'x', RevokedBy: 'it.admin', OrganizationId: 'org-a' })).toMatchObject({ revocationReason: 'KeyCompromise', revokedAt: 'x', revokedBy: 'it.admin', organizationId: 'org-a' })
     expect(crlDownloadPath('pem')).toBe('/api/v1/certificatemanagement/crl?format=pem')
   })
 })

@@ -13,6 +13,9 @@ import { Badge } from '@/components/ui/badge'
 import RootCertImportModal from '@/components/admin/RootCertImportModal.vue'
 import AdHostImportModal from '@/components/admin/AdHostImportModal.vue'
 import OuCertificateRuleModal from '@/components/admin/OuCertificateRuleModal.vue'
+import { isGlobalRowReadOnly } from '~/utils/pki'
+import { isPlatformAdminRole } from '~/utils/roles'
+import { useAuthSession } from '~/composables/useAuthSession'
 import ModularFeaturesManager from '@/components/admin/ModularFeaturesManager.vue'
 import { 
   SlidersHorizontalIcon, 
@@ -56,6 +59,9 @@ const syncingCerts = ref(false)
 const message = ref('')
 const error = ref('')
 const { canAdministerSystem, canManageActiveDirectory, isSystemAdmin, setAdminRoleDelegation } = useRbacPermission()
+// Global OU certificate rules (no organisation) are maintained by platform administrators; tenants see them read-only.
+const { userRole: sessionRole } = useAuthSession()
+const ouRuleReadOnly = (rule: { organizationId?: string | null }) => isGlobalRowReadOnly(rule, isPlatformAdminRole(sessionRole.value))
 
 // Master Fleet Policy
 const masterPolicy = ref({
@@ -1199,7 +1205,10 @@ onMounted(() => {
               </thead>
               <tbody class="divide-y divide-border font-sans">
                 <tr v-for="rule in ouRules" :key="rule.id" class="hover:bg-muted/40 transition-colors">
-                  <td class="px-4 py-3 font-mono text-xs text-foreground">{{ rule.ouPath }}</td>
+                  <td class="px-4 py-3 font-mono text-xs text-foreground">
+                    {{ rule.ouPath }}
+                    <Badge v-if="!rule.organizationId" variant="outline" class="ml-1 text-[9px] uppercase" data-testid="ou-rule-global" title="Applies to every organisation without its own rule for this OU; platform administrators maintain it">Global</Badge>
+                  </td>
                   <td class="px-4 py-3 font-medium text-indigo-700 dark:text-indigo-300">{{ rule.profileName }}</td>
                   <td class="px-4 py-3 font-mono text-xs text-muted-foreground">{{ rule.keyAlgorithm || 'RSA-2048' }}</td>
                   <td class="px-4 py-3 text-xs text-foreground">{{ rule.validityYears }} Years</td>
@@ -1208,7 +1217,8 @@ onMounted(() => {
                       {{ rule.autoEnroll ? 'Enabled' : 'Disabled' }}
                     </Badge>
                   </td>
-                  <td class="px-4 py-3 text-right space-x-1">
+                  <td v-if="ouRuleReadOnly(rule)" class="px-4 py-3 text-right text-[11px] text-muted-foreground" data-testid="ou-rule-readonly">Read-only (global)</td>
+                  <td v-else class="px-4 py-3 text-right space-x-1">
                     <RbacButton capability="canManageActiveDirectory" variant="ghost" size="sm" class="h-8 px-2 text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 hover:bg-indigo-500/10" @click="openEditOuRule(rule)">
                       Edit
                     </RbacButton>
