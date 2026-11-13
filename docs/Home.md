@@ -85,6 +85,8 @@ Welcome to the Heimdall technical documentation suite. The documentation is orga
   * Automated test execution: xUnit backend tests, Vitest frontend unit suites, Playwright browser tests.
 
 * [User & Operator Guide](guide/USER_GUIDE.md)
+* [Production & Staging Guide](guide/PRODUCTION_AND_STAGING_GUIDE.md)
+* [Configuration Reference](guide/CONFIGURATION_REFERENCE.md): every environment variable and setting, per component
   * Authentication, session management, and organization switching.
   * Navigating and interacting with the plant floor CAD map.
   * Monitoring edge fleet health and dispatching signed operational commands.

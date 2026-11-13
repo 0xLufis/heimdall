@@ -1,0 +1,116 @@
+# Configuration Reference
+
+Every environment variable and setting Heimdall reads, grouped by component, with what it does and
+what production needs. Variables marked **required (prod)** stop the service or a feature from working
+outside Development / Test when missing; the backend logs missing secrets at start-up
+(`StartupSecurityPosture`). Settings with a `:` are ASP.NET Core configuration keys: set them in
+`appsettings*.json` or as environment variables with `__` instead of `:` (`Mqtt__IngestionParallelism=4`).
+
+Related: [Production & Staging Guide](PRODUCTION_AND_STAGING_GUIDE.md) (deployment steps),
+[Developer Guide](DEV_GUIDE.md) (local stack), [Security & Compliance](../architecture/SECURITY_AND_COMPLIANCE.md)
+(why each secret exists), [Edge Agent & Protocols](../architecture/EDGE_AGENT_AND_PROTOCOLS.md) (agent configuration).
+
+## 1. Secrets shared by several components
+
+| Variable | Used by | Purpose | Production |
+|---|---|---|---|
+| `HEIMDALL_AGENT_KEY` | backend, agent, simulator | Shared key of edge agents: MQTT credential, `x-agent-key` user property, `X-Heimdall-Agent-Key` on the agent's HTTP calls (crash telemetry, recipe events, machine-raised tickets). `AgentKeyPolicy` compares it in constant time. | **required (prod)**: without it the broker refuses every client outside Development / Test. |
+| `HEIMDALL_ENCRYPTION_KEY` | backend, frontend (BFF) | Backend: AES-256-GCM column encryption. BFF: HKDF source for MFA secrets (`server/utils/fieldEncryption.ts`). Same value on both. 32+ bytes. | **required (prod)**; a built-in development key is used only in Development / Test. |
+| `HEIMDALL_BFF_SERVICE_KEY` | backend, frontend | `X-Heimdall-Service-Key` the BFF presents for workstation (kiosk) calls: `pki/workstation-identity`, `terminal/tickets`, `terminal/stations/{key}`, machine-raised tickets. 32+ characters. | **required (prod)** for kiosks; those endpoints answer 503 without it. |
+| `HEIMDALL_MASTER_PRIVATE_KEY` | backend | RSA private key (PEM) that signs every queued agent command envelope and plugin package (`ICommandSigner`). Agents trust its public key (`ServerPublicKey` / `HEIMDALL_MASTER_PUBLIC_KEY`). | **required (prod)**: command queuing and plugin registration answer 503 without it; a temporary key is used only in Development / Test. |
+| `BETTER_AUTH_SECRET` | frontend | Signs Better-Auth session cookies. | **required (prod)**, unique per installation. |
+
+## 2. Backend (`src/backend/App.Backend.Api`)
+
+| Variable / setting | Default | Purpose |
+|---|---|---|
+| `ASPNETCORE_ENVIRONMENT` | `Production` | `Development` and `Test` relax the fail-closed rules (dev administrator for unauthenticated requests, temporary signing key, open broker). |
+| `ASPNETCORE_URLS` | — | Listen addresses (compose: `http://+:5001`). |
+| `ConnectionStrings__DefaultConnection` | — | PostgreSQL connection string (runtime role `dotnet_backend`; migrations use `ef_admin`). |
+| `REDIS_CONNECTION_STRING` | — | Redis for the distributed cache, cache namespaces, shared station freshness. Without it an in-process cache is used (single instance only). |
+| `ALLOWED_ORIGINS` | — | Comma / semicolon separated CORS origins outside Development. |
+| `HEIMDALL_ENABLE_DEV` | `false` | Dev features (ADS toggle, dev endpoints, dev settings override). Ignored in the `Production` environment. |
+| `HEIMDALL_LEGACY_COMMAND_SIGNATURES` | `true` | Also emit the old payload-only command signature for agents older than the envelope format. Set `false` once every agent is updated. |
+| `HEIMDALL_PKI_PUBLIC_URL` | — | Public base URL put into new certificates as CRL distribution point / OCSP (AIA). |
+| `COPIA_WEBHOOK_SECRET` | — | HMAC secret of the Copia webhook; **required (prod)** if Copia is used (503 otherwise), and the signature header is mandatory when set. |
+| `COPIA_API_URL`, `COPIA_DEVICE_LINK_ENABLED` | — | Optional Copia DeviceLink notification. |
+| `MQTT_EMBEDDED_BROKER`, `MQTT_EMBEDDED_PORT` | `true`, `1883` | Host the MQTTnet broker inside the backend. Set `false` to use an external broker. |
+| `MQTT_BROKER_HOST`, `MQTT_BROKER_PORT` | `127.0.0.1`, `1883` | Broker the ingestion client connects to. |
+| `Mqtt:IngestionParallelism` | `0` (core count, 2..8) | Devices ingested at the same time; each device's messages stay in order. `1` = strictly sequential. |
+| `Mqtt:IngestionLaneCapacity` | `256` | Pending messages per device before the oldest PLC block is dropped (system info and events are never dropped). |
+| `Mqtt:CoalescePlcMemory` | `true` | A queued PLC block is replaced by a newer block of the same symbol. |
+| `Telemetry:HistoryRetentionDays` | `30` | Retention of the per-minute station history (`station_telemetry_minutes`). |
+| `Telemetry:PlcMemory:KeepAliveSeconds` | `10` | An unchanged PLC block is still forwarded this often. |
+| `Analytics:Freshness:*`, `Analytics:TelemetryStaleSeconds` | 3 missed samples, 3 s .. 5 min | Station staleness rule (`StationFreshness.cs`). |
+| `Logging:LogLevel:*`, `Logging:File:*` | — | Console / file log levels and rotation; runtime overrides through `GET/POST /api/v1/admin/logging`. |
+| `HEIMDALL_AUTOMATION_API_KEYS` | — | **Removed.** Start-up warns if still set; use database-backed automation keys (`/api/v1/automation-api-keys`). |
+
+Monitoring endpoints (system administrators): `GET /api/v1/admin/mqtt-ingestion` (ingestion backlog and
+counters), `GET /api/v1/admin/logging`.
+
+## 3. Frontend / BFF (`src/frontend/web`)
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `NODE_ENV` | — | `production` disables every dev path (SSO simulation, kiosk dev bypass, dev mocks) regardless of other flags. |
+| `DATABASE_URL` | — | PostgreSQL for the auth schema (Better-Auth, Drizzle; runtime role `nuxt_frontend`). |
+| `BETTER_AUTH_URL` | — | Public origin of the web app. |
+| `BACKEND_API_URL` | `http://localhost:5099` | Backend base URL the BFF calls (`server/utils/backendBaseUrl.ts`). |
+| `BACKEND_FETCH_TIMEOUT_MS` | `10000` | Default timeout of BFF → backend calls (machine import uses 120 s); a timeout answers 504. |
+| `SIGNALR_HUB_URL` | dev: `http://localhost:5099/hubs/maintenance`, prod: `/hubs/maintenance` | Hub URL the browser connects to; keep it same-origin in production. |
+| `HEIMDALL_ENABLE_DEV` | `false` | Dev features in the BFF (SSO simulation, kiosk dev bypass, dev routes). Never active with `NODE_ENV=production`. |
+| `HEIMDALL_ENABLE_DEBUG` / `HEIMDALL_DEBUG` | `false` | Debug features in the UI. |
+| `HEIMDALL_ENABLE_SIMULATION` | on outside production | Simulator control panel. |
+| `HEIMDALL_MODULE_PRESET`, `HEIMDALL_MODULE_TICKETING`, `HEIMDALL_MODULE_INVENTORY`, `HEIMDALL_MODULE_TELEMETRY`, `HEIMDALL_MODULES`, `HEIMDALL_DISABLED_MODULES` | preset `all` | Module toggles: preset (`all`, `telemetry-ticketing`, `ticketing-only`, `telemetry-only`, `core-only`), single switches or lists. |
+| `HEIMDALL_TERMINAL_TOKENS` | — | Kiosk tokens, comma separated, each bound to its workstation: `<token>@<clientPcId>` (stations from the backend) or `<token>@<clientPcId>:<station>\|<station>`. Unbound entries are ignored. |
+| `HEIMDALL_TRUST_CLIENT_CERT_HEADER`, `HEIMDALL_CLIENT_CERT_HEADER`, `HEIMDALL_TRUSTED_PROXIES` | off, `X-Client-Cert`, — | Kiosk client-certificate authentication behind a TLS-terminating proxy: trust the forwarded certificate header only from the listed proxy IPs / CIDRs. |
+| `HEIMDALL_REMOTE_DESKTOP_GATEWAY` | off | Enable the authenticated noVNC relay (`/api/remote-desktop/{controllerId}`). |
+| `HEIMDALL_REMOTE_DESKTOP_ALLOWED_TARGETS`, `HEIMDALL_REMOTE_DESKTOP_DEFAULT_HOST` | —, `127.0.0.1` | Optional allow-list of relay targets; host used when a controller's VNC endpoint has none. |
+| `AZURE_AD_CLIENT_ID`, `AZURE_AD_CLIENT_SECRET`, `AZURE_AD_TENANT_ID` (aliases `MICROSOFT_ENTRA_ID_*`, `AZURE_*`) | — | Entra ID single sign-on. |
+| `GITHUB_CLIENT_ID/SECRET`, `GOOGLE_CLIENT_ID/SECRET` | — | Optional social sign-in providers. |
+| `STUDIO_BASE_PATH`, `STUDIO_ALLOWED_IPS` | `/admin/studio`, — | Better-Auth Studio path and IP allow-list (writes also pass `studioWriteGuard.ts`). |
+| `HEIMDALL_NUXT_DEVTOOLS` | off | Nuxt DevTools in development (opt-in: they grow the dev server's memory). |
+| `TEST_DATABASE_URL` | — | Unit tests only: a real database to use instead of the per-file PGlite one. |
+
+## 4. Edge agent (`src/agent/App.Agent.Daemon`)
+
+Most agent settings live in `agent.json` (`%ProgramData%\Heimdall\agent.json` on Windows,
+`/etc/heimdall/agent.json` in the Linux package); PLC drivers in its `PlcDrivers` section
+(example: `packaging/agent/plc-drivers.example.json`). Environment variables:
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `AGENT_URLS` | `http://127.0.0.1:5998` | Local API / dashboard listen address. Non-loopback bindings are logged. |
+| `HEIMDALL_LOCAL_API_KEY` | generated `<state>/local-api.key` | `X-Heimdall-Local-Key` required for local API writes and the diagnostic dump. |
+| `HEIMDALL_AGENT_KEY` | — | See section 1. |
+| `HEIMDALL_MASTER_PUBLIC_KEY` | — | Backend command-signing public key (alternative to `ServerPublicKey` in `agent.json`). |
+| `HEIMDALL_STATE_DIR` | `%ProgramData%\Heimdall\state` / `/var/lib/heimdall` | Identity, session markers, crash records, `local-api.key`, `spool.key`, `command-nonces.json`, OPC UA PKI. Back it up; exclude it from write filters (`Set-HeimdallUwfExclusions.ps1`). |
+| `HEIMDALL_SPOOL_DIR` | `<install dir>/telemetry_spool` (writable fallbacks) | Offline spool (AES-256-GCM encrypted unless `SpoolEncryptionMode: Plaintext`). |
+| `HEIMDALL_ORGANIZATION_ID` | — | Organisation hint for registration. |
+| `HEIMDALL_ENABLE_DEV`, `HEIMDALL_ENABLE_DEBUG` | `false` | Dev features (ADS simulation server, toggles) and diagnostic dump; dev features stay off in the Production environment. |
+| `HEIMDALL_EXTENSION_KEY` | — | Key of the local extension API. |
+| `HEIMDALL_CUSTOM_DRIVER_GROUPS` | — | Extra hardware driver grouping patterns for inventory. |
+| `HEIMDALL_PRESERVE_USER_HOME_PATHS` | `false` | Keep user profile paths in scrubbed process data. |
+| `DOTNET_ENVIRONMENT` | `Production` | Agent environment (`Development` relaxes OPC UA security checks and enables dev features). |
+
+## 5. Fleet simulator (`simulators/fleet`)
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `MQTT_BROKER` (`host:port`), else `MQTT_BROKER_HOST`, `MQTT_BROKER_PORT` | `127.0.0.1`, `1883` | Broker the simulated agents publish to. |
+| `HEIMDALL_AGENT_KEY` | — | Sent as MQTT credential and `X-Heimdall-Agent-Key`. |
+| `BACKEND_API_URL`, `HEIMDALL_SIM_API_TOKEN`, `SIM_ALLOW_REMOTE_BACKEND` | `http://127.0.0.1:5099`, —, off | REST target for plant activity (tickets, spare parts); non-local backends need the explicit switch. |
+| `SIM_DATASET` | `enterprise` | Dataset (`enterprise`, `demo`). |
+| `SIM_ACTIVITY`, `SIM_INCIDENT_RATE`, `SIM_STATION_INTERVAL` | on, `0.05`, `2.0` s | Plant activity on/off, failures per station-hour, station sample interval. |
+| `SIM_CLEANUP_TICKETS` | on | Auto-close machine-raised tickets a previous run left open. |
+| `SIM_LIFECYCLE`, `SIM_LIFECYCLE_STATE` | on, — | Agent lifecycle reports per simulated IPC and where their session markers live. |
+| `HTTP_PORT` | `5055` | Control API. |
+
+## 6. Developer tooling
+
+| Variable | Purpose |
+|---|---|
+| `HEIMDALL_LOG_MAX_MB`, `HEIMDALL_LOG_BACKUPS`, `HEIMDALL_LOG_MAX_AGE_DAYS` | Rotation of the dev logs in `.logs/` (`tools/logpipe.py`; defaults 10 MB, 3 backups). |
+| `E2E_BASE_URL`, `E2E_SSO_EMAIL`, `E2E_STORAGE_STATE`, `E2E_ALLOW_MUTATIONS`, `E2E_TERMINAL_TOKEN`, `E2E_START_SERVER`, `PLAYWRIGHT_CHROME_PATH` | Playwright e2e (`just test-e2e`): target, sign-in user, stored session, opt-in for suites that change PKI / MFA / AD state, kiosk token, start a server, system Chrome. |
+| `HEIMDALL_TEST_POSTGRES`, `HEIMDALL_TEST_OPCUA`, `HEIMDALL_TEST_OPCUA_CONTAINER`, `HEIMDALL_TEST_OPCUA_PUBSUB_MULTICAST` | Gated backend / agent integration tests (throwaway PostgreSQL, OPC UA `opc-plc` container, UDP multicast). |
+| `OLD_PG_MAJOR`, `PG_UPGRADE_BACKUP_DIR` | `just prod-pg-upgrade` (`tools/prod_pg_upgrade.sh`). |
