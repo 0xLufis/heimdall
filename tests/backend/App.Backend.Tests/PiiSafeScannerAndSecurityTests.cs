@@ -22,7 +22,7 @@ public class PiiSafeScannerAndSecurityTests
     [InlineData(@"C:\ProgramData\Siemens\Automation", false)]
     public void FileScanner_CorrectlyIdentifiesBlacklistedDirectories(string path, bool expectedBlacklisted)
     {
-        bool isBlacklisted = SecureIndustrialFileScanner.IsDirectoryBlacklisted(path);
+        bool isBlacklisted = FileSystemScanner.IsDirectoryBlacklisted(path);
         Assert.Equal(expectedBlacklisted, isBlacklisted);
     }
 
