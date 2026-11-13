@@ -5,16 +5,6 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 
-public record CopiaCommitRecord(
-    string RepositoryName,
-    string Branch,
-    string CommitHash,
-    string Author,
-    string Message,
-    IReadOnlyList<string> ChangedPlcFiles,
-    DateTimeOffset Timestamp
-);
-
 public enum CloudSyncStatus
 {
     PendingUserAuthorization,

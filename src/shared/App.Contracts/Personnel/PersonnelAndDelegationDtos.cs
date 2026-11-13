@@ -138,32 +138,6 @@ public class ResolvedPersonnelDto
     public string DedicationSource { get; set; } = "default";
 }
 
-/// <summary>
-/// Multi-org hierarchical security group.
-/// </summary>
-public class SecurityGroupDto
-{
-    public Guid Id { get; set; }
-    public string Name { get; set; } = string.Empty;
-    public string? Description { get; set; }
-    public string? OrganizationId { get; set; }
-    public Guid? ParentGroupId { get; set; }
-    public List<string> Permissions { get; set; } = new();
-    public List<string> MemberUserIds { get; set; } = new();
-}
-
-/// <summary>
-/// Functional settings parameter.
-/// </summary>
-public class FunctionalSettingDto
-{
-    public string Key { get; set; } = string.Empty;
-    public string ValueJson { get; set; } = "{}";
-    public string Category { get; set; } = "General";
-    public string UpdatedBy { get; set; } = "admin";
-    public DateTimeOffset UpdatedAt { get; set; }
-}
-
 // ─────────────────────────────────────────────────────────────────────────────
 // Direct Dedications Architecture: Machines <-> Groups <-> Users
 // ─────────────────────────────────────────────────────────────────────────────
