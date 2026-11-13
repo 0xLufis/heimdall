@@ -52,8 +52,8 @@ const autoRedirectCountdown = ref<number | null>(null)
 let countdownTimer: any = null
 
 // Subscribe once at setup; calling useSession() inside a computed re-subscribes on every evaluation.
-const session = (authClient as any).useSession?.()
-const currentUser = computed(() => session?.data?.value?.user?.name || 'On-Duty Floor Technician')
+const session = authClient.useSession?.()
+const currentUser = computed(() => session?.value?.data?.user?.name || 'On-Duty Floor Technician')
 
 function navigateToReport() {
   if (countdownTimer) clearInterval(countdownTimer)

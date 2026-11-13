@@ -44,7 +44,7 @@ const emit = defineEmits<{
   (e: 'created', ticket: any): void
 }>()
 
-const { queueOfflineTickets: queueOfflineTicket } = useOfflineTickets() as any
+const { queueOfflineTicket } = useOfflineTickets()
 
 const showScanner = ref(false)
 const isSubmitting = ref(false)

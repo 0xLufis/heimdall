@@ -46,8 +46,8 @@ const pendingNote = ref('')
 const showEscalateDrawer = ref(false)
 
 // Subscribe once at setup; calling useSession() inside a computed re-subscribes on every evaluation.
-const authSession = (authClient as any).useSession?.()
-const currentUser = computed(() => authSession?.data?.value?.user?.name || 'On-Duty Specialist')
+const authSession = authClient.useSession?.()
+const currentUser = computed(() => authSession?.value?.data?.user?.name || 'On-Duty Specialist')
 
 const slaText = computed(() => {
   if (!props.ticket?.slaDueAt) return null

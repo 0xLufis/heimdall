@@ -63,6 +63,8 @@ definePageMeta({
 
 const router = useRouter()
 const route = useRoute()
+// Subscribe once at setup; calling useSession() in a handler re-subscribes and reads before the session loaded.
+const authSession = authClient.useSession?.()
 const { queueOfflineTicket } = useOfflineTickets()
 const { fetchTickets } = useMaintenance()
 
@@ -330,9 +332,8 @@ async function handleSubmit() {
 
   isSubmitting.value = true
 
-  const session = (authClient as any).useSession?.()
-  const currentUserName = session?.data?.value?.user?.name || 'Floor Operator'
-  const currentUserId = session?.data?.value?.user?.id || 'usr-operator'
+  const currentUserName = authSession?.value?.data?.user?.name || 'Floor Operator'
+  const currentUserId = authSession?.value?.data?.user?.id || 'usr-operator'
 
   const payload = {
     stationId: form.value.stationId || 'UNKNOWN-STATION',

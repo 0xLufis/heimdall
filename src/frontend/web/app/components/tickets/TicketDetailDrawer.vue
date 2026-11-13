@@ -151,8 +151,8 @@ watch(() => props.ticket, (newVal) => {
 
 // ─── Computed ────────────────────────────────────────────────────────────────
 // Subscribe once at setup; calling useSession() inside a computed re-subscribes on every evaluation.
-const authSession = (authClient as any).useSession?.()
-const currentUser = computed(() => authSession?.data?.value?.user?.name || 'On-Duty Tech')
+const authSession = authClient.useSession?.()
+const currentUser = computed(() => authSession?.value?.data?.user?.name || 'On-Duty Tech')
 
 const ticketLevelAttachments = computed<TicketAttachment[]>(() => {
   return (localTicket.value?.attachments ?? []).filter(a => !a.commentId)

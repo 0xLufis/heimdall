@@ -63,6 +63,8 @@ definePageMeta({
 
 const router = useRouter()
 const route = useRoute()
+// Subscribe once at setup; calling useSession() in a handler re-subscribes and reads before the session loaded.
+const authSession = authClient.useSession?.()
 
 const {
   tickets,
@@ -296,15 +298,13 @@ function onResolveEscalation(ticketId: string) {
 }
 
 async function onReserveTicket(ticketId: string) {
-  const session = (authClient as any).useSession?.()
-  const techName = session?.data?.value?.user?.name || 'On-Duty Tech'
+  const techName = authSession?.value?.data?.user?.name || 'On-Duty Tech'
   await reserveTicket(ticketId, techName)
   await fetchTickets()
 }
 
 async function onPickupTicket(ticketId: string) {
-  const session = (authClient as any).useSession?.()
-  const techName = session?.data?.value?.user?.name || 'On-Duty Tech'
+  const techName = authSession?.value?.data?.user?.name || 'On-Duty Tech'
   await qrPickup(ticketId, techName)
   await fetchTickets()
 }

@@ -26,10 +26,10 @@ const emit = defineEmits<{
 }>()
 
 // Active logged in user
-const session = (authClient as any).useSession?.()
+const session = authClient.useSession?.()
 const loggedInUser = computed(() => {
   if (props.currentUserName) return props.currentUserName
-  return session?.data?.value?.user?.name || ''
+  return session?.value?.data?.user?.name || ''
 })
 
 // Filter tickets dedicated/assigned to the user

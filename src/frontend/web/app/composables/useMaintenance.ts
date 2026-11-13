@@ -301,9 +301,10 @@ export const useMaintenance = () => {
     }
 
     try {
-      return await (service as any).resolveEscalation(ticketId, resolvedBy || 'Operator')
-    } catch (err) {
-      return await $fetch(ticketApiPath(ticketId), {
+      return await service.resolveEscalation(ticketId, resolvedBy || 'Operator')
+    } catch {
+      // The BFF answers `{ success, ticket }`; callers expect the ticket itself.
+      const res = await $fetch<{ success: boolean; ticket: MaintenanceTicket }>(ticketApiPath(ticketId), {
         method: 'PATCH',
         body: {
           isEscalated: false,
@@ -312,6 +313,7 @@ export const useMaintenance = () => {
           escalationClosedAt: new Date().toISOString()
         }
       })
+      return res.ticket
     }
   }
 
