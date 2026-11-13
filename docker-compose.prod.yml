@@ -52,8 +52,11 @@ services:
       - REDIS_CONNECTION_STRING=redis:6379,password=${REDIS_PASSWORD:-heimdall_redis_secure_password_change_me}
       - MQTT_EMBEDDED_BROKER=true
       - MQTT_EMBEDDED_PORT=1883
-      - HEIMDALL_AGENT_KEY=${HEIMDALL_AGENT_KEY:-heimdall_prod_agent_secret_key_change_me}
+      - HEIMDALL_AGENT_KEY=${HEIMDALL_AGENT_KEY:?set HEIMDALL_AGENT_KEY (shared agent / MQTT key)}
       - JWT_SIGNING_KEY=${JWT_SIGNING_KEY:-heimdall_prod_jwt_secret_must_be_long_and_secure_64_bytes}
+      # Required in Production: column encryption, and signing of every queued agent command (RSA PEM).
+      - HEIMDALL_ENCRYPTION_KEY=${HEIMDALL_ENCRYPTION_KEY:?set HEIMDALL_ENCRYPTION_KEY (32+ bytes, same value as the frontend)}
+      - HEIMDALL_MASTER_PRIVATE_KEY=${HEIMDALL_MASTER_PRIVATE_KEY:?set HEIMDALL_MASTER_PRIVATE_KEY (RSA private key PEM; agents trust its public key)}
     depends_on:
       postgres:
         condition: service_healthy
@@ -80,7 +83,7 @@ services:
       - REDIS_URL=redis://:${REDIS_PASSWORD:-heimdall_redis_secure_password_change_me}@redis:6379
       - BETTER_AUTH_SECRET=${BETTER_AUTH_SECRET:-heimdall_prod_auth_secret_minimum_32_characters_long}
       # Encrypts MFA secrets / backup-code digests in the auth schema; no default - MFA fails closed without it.
-      - HEIMDALL_ENCRYPTION_KEY=${HEIMDALL_ENCRYPTION_KEY}
+      - HEIMDALL_ENCRYPTION_KEY=${HEIMDALL_ENCRYPTION_KEY:?set HEIMDALL_ENCRYPTION_KEY}
       - DATABASE_URL=postgresql://${POSTGRES_USER:-heimdall_admin}:${POSTGRES_PASSWORD:-heimdall_secure_password_change_me}@postgres:5432/${POSTGRES_DB:-heimdall_db}
     depends_on:
       - backend
@@ -102,7 +105,7 @@ services:
       - DOTNET_ENVIRONMENT=Production
       - MQTT_BROKER_HOST=backend
       - MQTT_BROKER_PORT=1883
-      - HEIMDALL_AGENT_KEY=${HEIMDALL_AGENT_KEY:-heimdall_prod_agent_secret_key_change_me}
+      - HEIMDALL_AGENT_KEY=${HEIMDALL_AGENT_KEY:?set HEIMDALL_AGENT_KEY (shared agent / MQTT key)}
     depends_on:
       - backend
     networks:
