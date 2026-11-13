@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import RbacButton from '@/components/common/RbacButton.vue'
 import RbacTooltip from '@/components/common/RbacTooltip.vue'
 import { useRbacPermission, RBAC_TOOLTIPS } from '~/composables/useRbacPermission'
+import { DEFAULT_ADMIN_ROLE_DELEGATION, normalizeAdminRoleDelegation, type AdminRoleDelegation } from '~/utils/adminRoleDelegation'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
@@ -50,7 +51,7 @@ const pushingPolicy = ref(false)
 const syncingCerts = ref(false)
 const message = ref('')
 const error = ref('')
-const { canAdministerSystem, canManageActiveDirectory, isSystemAdmin } = useRbacPermission()
+const { canAdministerSystem, canManageActiveDirectory, isSystemAdmin, setAdminRoleDelegation } = useRbacPermission()
 
 // Master Fleet Policy
 const masterPolicy = ref({
@@ -76,11 +77,8 @@ const authPolicy = ref({
   maxFailedLoginAttempts: 5,
 })
 
-// Dynamic Admin Role Delegation (SysAdmin Privileged)
-const adminRoleDelegation = ref({
-  heimdallAdminIsPseudoItAdmin: true,
-  allowEngineeringAdminUserCreation: true,
-})
+// Admin Role Delegation (system_admin only). Off unless the backend value is exactly `true`.
+const adminRoleDelegation = ref<AdminRoleDelegation>({ ...DEFAULT_ADMIN_ROLE_DELEGATION })
 
 // MFA Policy with Group & Role Thresholds
 interface MfaRule {
@@ -255,10 +253,8 @@ async function loadAllData() {
 
     // 7. Admin Role Delegation
     try {
-      const delRes = await $fetch<any>('/api/proxy/v1/systemsettings/admin-role-delegation')
-      if (delRes) {
-        adminRoleDelegation.value = { ...adminRoleDelegation.value, ...delRes }
-      }
+      // The effective value the BFF enforces and the UI flags use (normalized, off on failure).
+      adminRoleDelegation.value = normalizeAdminRoleDelegation(await $fetch('/api/system/admin-role-delegation'))
     } catch {}
 
     // Run initial sandbox evaluation
@@ -299,12 +295,13 @@ async function saveCurrentCategory() {
           body: mfaPolicy.value,
         })
       }
-      // Save Admin Role Delegation
+      // Save Admin Role Delegation (always both switches, as explicit booleans)
       try {
         await $fetch('/api/proxy/v1/systemsettings/admin-role-delegation', {
           method: 'PUT',
-          body: adminRoleDelegation.value,
+          body: normalizeAdminRoleDelegation(adminRoleDelegation.value),
         })
+        setAdminRoleDelegation(adminRoleDelegation.value)
       } catch {}
     } else if (activeTab.value === 'integrations') {
       await $fetch('/api/proxy/v1/systemsettings/OpcUaConfig', {
@@ -643,7 +640,7 @@ onMounted(() => {
                 Engineering Admin Main App User Creation
               </div>
               <p class="text-xs text-muted-foreground mt-1">
-                Allows <code class="text-amber-700 dark:text-amber-300">engineering_admin</code> users to manage application accounts directly in <code class="text-foreground font-mono">/dashboard/users</code> without accessing Identity Studio.
+                Allows <code class="text-amber-700 dark:text-amber-300">engineering_admin</code> users to create and administer application accounts in <code class="text-foreground font-mono">/dashboard/users</code> (Identity Studio stays reserved to platform administrators). Off by default; enforced by the BFF.
               </p>
             </div>
             <RbacTooltip :disabled="!isSystemAdmin" :tooltip="RBAC_TOOLTIPS.SYSTEM_ADMIN">

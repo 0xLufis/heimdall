@@ -3,12 +3,20 @@ import { authClient } from '~/utils/auth-client'
 import { useFeatureFlags } from '~/composables/useFeatureFlags'
 import {
   DEFAULT_ROLE,
-  IT_ADMIN_DELEGABLE_ROLES,
+  dedicationTierOf,
   isOrganizationAdminRole,
-  isUserAdminRole,
+  roleInTier,
   roleSatisfies,
-  splitRoles
+  splitRoles,
+  type DedicationTier
 } from '~/utils/roles'
+import {
+  actsAsItAdmin,
+  DEFAULT_ADMIN_ROLE_DELEGATION,
+  mayAdministerUsers,
+  normalizeAdminRoleDelegation,
+  type AdminRoleDelegation
+} from '~/utils/adminRoleDelegation'
 
 export interface DemoPersona {
   id: string
@@ -150,10 +158,8 @@ export const DEMO_PERSONAS: DemoPersona[] = [
 ]
 
 const fallbackSimulatedPersona = ref<DemoPersona | null>(null)
-const fallbackAdminRoleDelegation = ref({
-  heimdallAdminIsPseudoItAdmin: true,
-  allowEngineeringAdminUserCreation: true
-})
+const fallbackAdminRoleDelegation = ref<AdminRoleDelegation>({ ...DEFAULT_ADMIN_ROLE_DELEGATION })
+const fallbackAdminRoleDelegationLoaded = ref(false)
 
 export const useAuthSession = () => {
   const { enableDevFeatures, enableDebugFeatures } = useFeatureFlags()
@@ -249,19 +255,14 @@ export const useAuthSession = () => {
   const userRole = computed<string>(() => (user.value as any)?.role || DEFAULT_ROLE)
   const activeOrg = computed(() => activeOrgQuery.data?.value || { id: 'org-platform', name: 'Platform Operations (Synthetic AI Guild)' })
 
-  // Dynamic Admin Role Delegation state (SysAdmin controlled)
+  // Admin Role Delegation (System Settings, system_admin controlled). Off until the backend value
+  // says otherwise - the same value the BFF and the backend enforce (app/utils/adminRoleDelegation.ts).
   const adminRoleDelegation = typeof useState !== 'undefined'
-    ? useState<{ heimdallAdminIsPseudoItAdmin: boolean; allowEngineeringAdminUserCreation: boolean }>('admin_role_delegation', () => ({
-        heimdallAdminIsPseudoItAdmin: true,
-        allowEngineeringAdminUserCreation: true
-      }))
+    ? useState<AdminRoleDelegation>('admin_role_delegation', () => ({ ...DEFAULT_ADMIN_ROLE_DELEGATION }))
     : fallbackAdminRoleDelegation
-
-  // Lean & mean regex pattern matching helper
-  const match = (...patterns: (RegExp | string)[]) => {
-    const r = (userRole.value || '').toLowerCase()
-    return patterns.some(p => typeof p === 'string' ? r === p.toLowerCase() : p.test(r))
-  }
+  const adminRoleDelegationLoaded = typeof useState !== 'undefined'
+    ? useState<boolean>('admin_role_delegation_loaded', () => false)
+    : fallbackAdminRoleDelegationLoaded
 
   // Exact role names, never substrings: a role such as `not_an_admin` must not read as an admin.
   const hasRole = (...roles: readonly string[]) => splitRoles(userRole.value).some(r => roles.includes(r))
@@ -270,41 +271,27 @@ export const useAuthSession = () => {
   // Program.cs), so the UI offers exactly what the backend will accept.
   const isSystemAdmin = computed(() => hasRole('system_admin'))
   const isHeimdallAdmin = computed(() => isOrganizationAdminRole(userRole.value))
-  const isItAdmin = computed(() => {
-    if (roleSatisfies(userRole.value, 'ItAdministration')) return true
-    return adminRoleDelegation.value.heimdallAdminIsPseudoItAdmin && hasRole(...IT_ADMIN_DELEGABLE_ROLES)
-  })
+  const isItAdmin = computed(() => actsAsItAdmin(userRole.value, adminRoleDelegation.value))
   const isItSiteAdmin = computed(() => isItAdmin.value)
   const isEngineeringAdmin = computed(() => roleSatisfies(userRole.value, 'EngineeringAdministration'))
   const isPlantDirector = computed(() => hasRole('system_admin', 'plant_director'))
-  const isPlantEngineeringManager = computed(() => isPlantDirector.value || match(/plant_engineering_manager/))
-  const isSeniorEngineeringManager = computed(() => isPlantEngineeringManager.value || match(/senior_engineering_manager/))
-  const isOperativePlanner = computed(() => isSystemAdmin.value || match(/operative_planner/, /manager/, /plant_director/))
+  // Non-admin tiers: exact role sets from app/utils/roles.ts (UI_ROLE_TIERS), not substring regexes.
+  const isPlantEngineeringManager = computed(() => roleInTier(userRole.value, 'plantEngineeringManager'))
+  const isSeniorEngineeringManager = computed(() => roleInTier(userRole.value, 'seniorEngineeringManager'))
+  const isOperativePlanner = computed(() => roleInTier(userRole.value, 'operativePlanner'))
+  const isAdmin = computed(() => roleInTier(userRole.value, 'administrator'))
+  const isEngineeringManager = computed(() => roleInTier(userRole.value, 'engineeringManager'))
+  const isGroupLeader = computed(() => roleInTier(userRole.value, 'groupLeader'))
+  const isShiftLeader = computed(() => roleInTier(userRole.value, 'shiftLeader'))
+  const isEngineer = computed(() => roleInTier(userRole.value, 'engineer'))
+  const isTechnician = computed(() => roleInTier(userRole.value, 'technician'))
 
-  // Broad role groups (pattern-driven)
-  // Every administrator role plus the plant director (was a `/admin/` substring match).
-  const isAdmin = computed(() => hasRole('system_admin', 'heimdall_admin', 'admin', 'plant_director', 'it_admin', 'it_site_admin', 'engineering_admin'))
-  const isEngineeringManager = computed(() => isAdmin.value || match(/manager/, /operative_planner/))
-  const isGroupLeader = computed(() => isEngineeringManager.value || match(/group_leader/, /lead_engineer/, /team_lead/))
-  const isShiftLeader = computed(() => isEngineeringManager.value || match(/shift_leader/, /group_leader/))
-  const isEngineer = computed(() => isAdmin.value || isEngineeringManager.value || match(/engineer/, /team_lead/))
-  const isTechnician = computed(() => isEngineer.value || match(/technician/, /shift_leader/))
-
-  // Plant Line Management Dedication Tier
-  const dedicationTier = computed<'self' | 'shift' | 'group' | 'manager'>(() => {
-    if (match(/manager|operative_planner|admin/)) return 'manager'
-    if (match(/group_leader|lead_engineer|team_lead/)) return 'group'
-    if (match(/shift_leader/)) return 'shift'
-    return 'self'
-  })
+  // Plant line management dedication tier
+  const dedicationTier = computed<DedicationTier>(() => dedicationTierOf(userRole.value))
 
   // User administration goes through Better-Auth's admin plugin, which accepts USER_ADMIN_ROLES only.
-  // Engineering administrators additionally depend on the delegation switch.
-  const canManageUsers = computed(() => {
-    if (!isUserAdminRole(userRole.value)) return false
-    if (hasRole('system_admin', 'heimdall_admin', 'admin')) return true
-    return adminRoleDelegation.value.allowEngineeringAdminUserCreation
-  })
+  // Engineering administrators additionally depend on the delegation switch (enforced by adminGuard).
+  const canManageUsers = computed(() => mayAdministerUsers(userRole.value, adminRoleDelegation.value))
   const canCreateUserRoles = computed(() => canManageUsers.value)
   const canCreateRoles = computed(() => canCreateUserRoles.value)
   const canManageActiveDirectory = computed(() => isItAdmin.value)
@@ -338,8 +325,28 @@ export const useAuthSession = () => {
     setSimulatedPersona(null)
   }
 
-  const setAdminRoleDelegation = (delegation: { heimdallAdminIsPseudoItAdmin?: boolean; allowEngineeringAdminUserCreation?: boolean }) => {
-    adminRoleDelegation.value = { ...adminRoleDelegation.value, ...delegation }
+  const setAdminRoleDelegation = (delegation: Partial<AdminRoleDelegation>) => {
+    adminRoleDelegation.value = normalizeAdminRoleDelegation({ ...adminRoleDelegation.value, ...delegation })
+  }
+
+  /** Loads the effective delegation once per app (BFF `/api/system/admin-role-delegation`); stays off on failure. */
+  const loadAdminRoleDelegation = async (force = false) => {
+    if ((adminRoleDelegationLoaded.value && !force) || typeof $fetch === 'undefined') return
+    adminRoleDelegationLoaded.value = true
+    try {
+      adminRoleDelegation.value = normalizeAdminRoleDelegation(await $fetch('/api/system/admin-role-delegation'))
+    } catch {
+      adminRoleDelegation.value = { ...DEFAULT_ADMIN_ROLE_DELEGATION }
+    }
+  }
+
+  // The delegation only changes the flags of Heimdall and engineering administrators.
+  if (typeof window !== 'undefined' && getCurrentInstance()) {
+    onMounted(() => {
+      if (isAuthenticated.value && !simulatedPersona.value && hasRole('heimdall_admin', 'admin', 'engineering_admin')) {
+        void loadAdminRoleDelegation()
+      }
+    })
   }
 
   const switchOrganization = async (organizationId: string) => {
@@ -407,6 +414,7 @@ export const useAuthSession = () => {
     isPersonaSimulationAllowed,
     adminRoleDelegation,
     setAdminRoleDelegation,
+    loadAdminRoleDelegation,
     canManageUsers,
     canCreateUserRoles,
     canCreateRoles,

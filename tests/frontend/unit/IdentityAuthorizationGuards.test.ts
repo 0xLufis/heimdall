@@ -106,34 +106,13 @@ describe('getAuthenticatedUser: who counts as signed in', () => {
     expect(state.dbCalls).toBe(0)
   })
 
-  it('accepts a development SSO-simulation session that exists, is unexpired and not banned', async () => {
+  it('never resolves a bare, unsigned session token from the database (the old SSO-simulation path)', async () => {
+    // The simulation used to set an unsigned `sso_...` cookie that authHelper looked up directly.
+    // It now issues signed Better-Auth sessions, so only Better-Auth's own check counts.
     state.dbRows = [{ id: 'usr-admin-primary', name: 'Admin', email: 'admin@heimdall.dev', role: 'system_admin', banned: null, expiresAt: new Date(Date.now() + 60_000) }]
-    const user = await getAuthenticatedUser(event({ cookie: sessionCookie('sso_0123456789abcdef') }), true)
-    expect(user).toMatchObject({ id: 'usr-admin-primary', role: 'system_admin' })
-  })
-
-  it('rejects forged, expired and banned SSO-simulation tokens', async () => {
-    const sso = () => event({ cookie: sessionCookie('sso_forged') })
-    state.dbRows = []
-    await expect(getAuthenticatedUser(sso(), true)).rejects.toMatchObject({ statusCode: 401 })
-
-    state.dbRows = [{ id: 'u', name: 'U', email: 'u@x', role: 'system_admin', banned: null, expiresAt: new Date(Date.now() - 1000) }]
-    await expect(getAuthenticatedUser(sso(), true)).rejects.toMatchObject({ statusCode: 401 })
-
-    state.dbRows = [{ id: 'u', name: 'U', email: 'u@x', role: 'system_admin', banned: true, expiresAt: new Date(Date.now() + 60_000) }]
-    await expect(getAuthenticatedUser(sso(), true)).rejects.toMatchObject({ statusCode: 401 })
-
-    state.dbFails = true
-    await expect(getAuthenticatedUser(sso(), true)).rejects.toMatchObject({ statusCode: 401 })
-  })
-
-  it('never looks up bare tokens that are not simulation tokens, and never in production', async () => {
-    state.dbRows = [{ id: 'u', name: 'U', email: 'u@x', role: 'system_admin', banned: null, expiresAt: new Date(Date.now() + 60_000) }]
-    await expect(getAuthenticatedUser(event({ cookie: sessionCookie('some-other-bare-token') }), true)).rejects.toMatchObject({ statusCode: 401 })
-    expect(state.dbCalls).toBe(0)
-
-    process.env.NODE_ENV = 'production'
-    await expect(getAuthenticatedUser(event({ cookie: sessionCookie('sso_0123456789abcdef') }), true)).rejects.toMatchObject({ statusCode: 401 })
+    for (const token of ['sso_0123456789abcdef', 'some-other-bare-token']) {
+      await expect(getAuthenticatedUser(event({ cookie: sessionCookie(token) }), true)).rejects.toMatchObject({ statusCode: 401 })
+    }
     expect(state.dbCalls).toBe(0)
   })
 
@@ -166,16 +145,15 @@ describe('requireUser / requirePolicy', () => {
     }
   })
 
-  it('lets the administrator signed in through the SSO simulation pass every policy', async () => {
+  it('lets the bootstrap system_admin (as signed in through the SSO simulation) pass every policy', async () => {
     // Regression: the bootstrap account was stored as the legacy `admin` role, which the BFF (like
     // the backend) refuses for ItAdministration - the admin got 403 on the Security Groups page.
-    state.dbRows = [{ id: 'usr-admin-primary', name: 'System Administrator', email: 'admin@heimdall.dev', role: 'system_admin', banned: null, expiresAt: new Date(Date.now() + 60_000) }]
     for (const policy of Object.keys(POLICY_ROLES) as Array<keyof typeof POLICY_ROLES>) {
-      const caller = await requirePolicy(event({ cookie: sessionCookie('sso_0123456789abcdef') }), policy)
+      const caller = await requirePolicy(signedInAs('system_admin', 'usr-admin-primary'), policy)
       expect(caller).toMatchObject({ id: 'usr-admin-primary', role: 'system_admin' })
     }
-    expect(Array.isArray(await mappingsListHandler(event({ cookie: sessionCookie('sso_0123456789abcdef') })))).toBe(true)
-    expect(Array.isArray(await apiKeysListHandler(event({ cookie: sessionCookie('sso_0123456789abcdef') })))).toBe(true)
+    expect(Array.isArray(await mappingsListHandler(signedInAs('system_admin', 'usr-admin-primary')))).toBe(true)
+    expect(Array.isArray(await apiKeysListHandler(signedInAs('system_admin', 'usr-admin-primary')))).toBe(true)
   })
 
   it('agrees with the backend that the legacy `admin` role is not an IT administrator', async () => {
@@ -320,9 +298,26 @@ describe('evaluateAdminAction: user administrators cannot escalate', () => {
 
   it('refuses acting on a more privileged user (role, password, ban, sessions, impersonation)', () => {
     for (const path of ['/admin/set-user-password', '/admin/ban-user', '/admin/remove-user', '/admin/list-user-sessions', '/admin/revoke-user-sessions', '/admin/revoke-user-session', '/admin/impersonate-user']) {
-      expect(act({ path, targetId: 'root', targetRole: 'system_admin' }), path).toMatch(/higher privilege/)
+      expect(act({ path, targetId: 'root', targetRole: 'system_admin' }), path).toMatch(/below your own privilege/)
     }
-    expect(act({ targetId: 'root', targetRole: 'system_admin', requestedRole: 'technician' })).toMatch(/higher privilege/)
+    expect(act({ targetId: 'root', targetRole: 'system_admin', requestedRole: 'technician' })).toMatch(/below your own privilege/)
+  })
+
+  it('refuses lateral grants and acting on peers, except for system / Heimdall administrators', () => {
+    // engineering_admin (rank 1) granting rank-1 roles: it_admin, engineering_admin, plant_engineering_manager
+    for (const requestedRole of ['it_admin', 'it_site_admin', 'engineering_admin', 'plant_engineering_manager', 'senior_engineering_manager']) {
+      expect(act({ targetId: 'other', targetRole: 'technician', requestedRole }), requestedRole).toMatch(/may not grant/)
+    }
+    expect(act({ path: '/admin/create-user', requestedRole: 'it_admin' })).toMatch(/may not grant/)
+    // ... and administering a peer (e.g. demoting or suspending the IT administrator)
+    expect(act({ targetId: 'it', targetRole: 'it_admin', requestedRole: 'technician' })).toMatch(/below your own privilege/)
+    expect(act({ path: '/admin/ban-user', targetId: 'eng2', targetRole: 'engineering_admin' })).toMatch(/below your own privilege/)
+    // legacy `admin` (rank 2) is not a peer granter
+    expect(act({ actorRole: 'admin', targetId: 'other', targetRole: 'user', requestedRole: 'plant_director' })).toMatch(/may not grant/)
+    expect(act({ actorRole: 'admin', targetId: 'other', targetRole: 'user', requestedRole: 'it_admin' })).toBeNull()
+    // system / Heimdall administrators may act at their own rank
+    expect(act({ actorRole: 'heimdall_admin', targetId: 'other', targetRole: 'user', requestedRole: 'heimdall_admin' })).toBeNull()
+    expect(act({ actorRole: 'system_admin', targetId: 'other', targetRole: 'user', requestedRole: 'system_admin' })).toBeNull()
   })
 
   it('refuses unknown, empty and multiple roles', () => {
@@ -331,9 +326,9 @@ describe('evaluateAdminAction: user administrators cannot escalate', () => {
     }
   })
 
-  it('allows ordinary user administration within the caller’s rank', () => {
+  it('allows ordinary user administration below the caller’s rank', () => {
     expect(act({ targetId: 'other', targetRole: 'technician', requestedRole: 'group_leader' })).toBeNull()
-    expect(act({ targetId: 'other', targetRole: 'user', requestedRole: 'plant_engineering_manager' })).toBeNull()
+    expect(act({ targetId: 'other', targetRole: 'user', requestedRole: 'lead_engineer' })).toBeNull()
     expect(act({ path: '/admin/ban-user', targetId: 'other', targetRole: 'engineer' })).toBeNull()
     expect(act({ actorRole: 'heimdall_admin', targetId: 'other', targetRole: 'admin', requestedRole: 'plant_director' })).toBeNull()
     expect(act({ actorRole: 'system_admin', targetId: 'other', targetRole: 'system_admin', requestedRole: 'system_admin' })).toBeNull()

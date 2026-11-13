@@ -454,23 +454,27 @@ Retrieves production lines with nested stations, controller associations, and he
 
 ### 1.7 Active Directory & OU Governance (`/api/activedirectory`)
 
+The BFF routes require a signed-in user and proxy to the backend `ActiveDirectoryController` (`/api/v1/activedirectory/*`, `ItAdministration` policy, which honours the pseudo-IT-admin delegation) with the caller's session. Approval state lives in the backend table `ad_ou_governances`, the same table the import checks.
+
 #### `GET /api/activedirectory/ous`
-Lists discovered and managed Active Directory Organizational Units along with their approval status and designated access levels (`unapproved`, `read_only`, `read_write`).
+Lists the (simulated, dev features only) Active Directory Organizational Units with their approval status and access level (`unapproved`, `read_only`, `read_write`).
 
 #### `POST /api/activedirectory/ous/approve`
-Approves or updates governance access for an OU. Requires `ITAdmin` or `SystemAdmin` role.
+Approves, downgrades or revokes an OU. The backend records the caller as approver; there is no `approvedBy` field.
 * **Request Body**:
 ```json
 {
   "ouPath": "OU=Robotics,OU=VLAN10-Production,DC=factory,DC=corp",
   "accessLevel": "read_write",
-  "approvedBy": "it.admin@factory.corp",
   "notes": "Approved for full telemetry ingestion and edge configuration sync"
 }
 ```
 
-#### `POST /api/activedirectory/ous/import`
-Commits discovered candidate IPC hosts from an approved OU into the active Heimdall fleet database.
+#### `POST /api/activedirectory/preview-import`
+Previews host names and tags for the selected OUs.
+
+#### `POST /api/activedirectory/import-hosts`
+Imports candidate hosts into the fleet; hosts of OUs not approved for `read_write` are refused.
 
 ---
 

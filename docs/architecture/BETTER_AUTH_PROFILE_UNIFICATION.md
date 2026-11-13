@@ -58,7 +58,7 @@ To eliminate orphaned references and foreign key violations while preserving sys
 ### 3.2 Directory Sync & Foreign Key Protection
 - **Module**: `frontend/web/server/utils/securityGroupOrgSync.ts`
 - Before inserting any mapping entry into `auth.member`, `syncUserSecurityGroupsToOrganizations` awaits `ensureBetterAuthProfile(userId, { role: targetOrg.role })`.
-- Active Directory OU governance (`activeDirectoryStore.ts` and `api/activedirectory/ous/approve.post.ts`) ensures that `approvedBy` and `requestedBy` IDs resolve to real Better-Auth profiles.
+- Active Directory OU governance lives in the backend (`ad_ou_governances`); the approver is the signed-in caller, so no profile is provisioned for it (approvers used to be created as `it_admin`).
 
 ### 3.3 Maintenance Ticketing Hardening
 - **Frontend BFF**: `frontend/web/server/utils/ticketsStore.ts`, `api/tickets/index.post.ts`, `api/tickets/[id]/comments.post.ts`

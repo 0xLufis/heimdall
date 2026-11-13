@@ -101,9 +101,9 @@ describe('terminal workstation authentication', () => {
 describe('terminal sessions and the dev / demo bypass', () => {
   it('accepts a signed-in session, including a development SSO simulation session', async () => {
     prodLike()
-    // resolveSessionUser is the resolution getAuthenticatedUser uses (Better-Auth + sso_ simulation rows).
+    // resolveSessionUser is the resolution getAuthenticatedUser uses (Better-Auth; the SSO simulation issues real sessions).
     state.sessionUser = { id: 'usr-admin-primary', role: 'system_admin' }
-    const result = await requireTerminalAuth(kioskEvent({ cookie: 'better-auth.session_token=sso_abc' }))
+    const result = await requireTerminalAuth(kioskEvent({ cookie: 'better-auth.session_token=simulated-token.signature' }))
     expect(result).toMatchObject({ method: 'session', principal: 'user:usr-admin-primary' })
   })
 

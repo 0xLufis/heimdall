@@ -79,6 +79,8 @@ services:
       - SIGNALR_HUB_URL=http://backend:5001/hubs/maintenance
       - REDIS_URL=redis://:${REDIS_PASSWORD:-heimdall_redis_secure_password_change_me}@redis:6379
       - BETTER_AUTH_SECRET=${BETTER_AUTH_SECRET:-heimdall_prod_auth_secret_minimum_32_characters_long}
+      # Encrypts MFA secrets / backup-code digests in the auth schema; no default - MFA fails closed without it.
+      - HEIMDALL_ENCRYPTION_KEY=${HEIMDALL_ENCRYPTION_KEY}
       - DATABASE_URL=postgresql://${POSTGRES_USER:-heimdall_admin}:${POSTGRES_PASSWORD:-heimdall_secure_password_change_me}@postgres:5432/${POSTGRES_DB:-heimdall_db}
     depends_on:
       - backend

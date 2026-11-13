@@ -105,7 +105,9 @@ const challengeSuccess = ref('')
 
 // Backup Codes View / Regenerate Modal state
 const showBackupCodesModal = ref(false)
+// Codes are stored as digests: they are only ever shown right after (re)generation.
 const userBackupCodes = ref<string[]>([])
+const backupCodesRemaining = ref(0)
 const loadingBackupCodes = ref(false)
 const regeneratingBackupCodes = ref(false)
 const backupCodesError = ref('')
@@ -288,7 +290,8 @@ async function openBackupCodesModal() {
         action: 'get'
       }
     })
-    userBackupCodes.value = res.backupCodes || []
+    userBackupCodes.value = []
+    backupCodesRemaining.value = res.backupCodesRemaining ?? 0
   } catch (err: any) {
     backupCodesError.value = err.data?.message || err.message || 'Failed to retrieve recovery codes.'
   } finally {
@@ -307,6 +310,7 @@ async function handleRegenerateBackupCodes() {
       }
     })
     userBackupCodes.value = res.backupCodes || []
+    backupCodesRemaining.value = userBackupCodes.value.length
     await fetchMfaStatus()
   } catch (err: any) {
     backupCodesError.value = err.data?.message || err.message || 'Failed to regenerate recovery codes.'
@@ -1049,7 +1053,12 @@ onMounted(() => {
             <RefreshCwIcon class="size-5 animate-spin mr-2" />
             Loading backup codes...
           </div>
+          <div v-else-if="userBackupCodes.length === 0" class="p-3 rounded-lg bg-muted/60 border border-border text-xs text-muted-foreground space-y-1">
+            <p><span class="font-bold text-foreground">{{ backupCodesRemaining }}</span> unused recovery codes remain.</p>
+            <p>Recovery codes are stored one-way (as digests) and shown only once. Regenerate to get a new set; the old codes stop working.</p>
+          </div>
           <div v-else class="space-y-3">
+            <p class="text-xs text-amber-500">Save these codes now - they will not be shown again.</p>
             <div class="grid grid-cols-2 gap-2 p-3 rounded-lg bg-muted/60 border border-border font-mono text-xs text-center font-bold">
               <div 
                 v-for="(code, idx) in userBackupCodes" 

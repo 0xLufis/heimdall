@@ -1,16 +1,28 @@
-import { defineEventHandler, readBody, createError, setCookie } from 'h3'
+import { defineEventHandler, readBody, createError, appendResponseHeader } from 'h3'
 import { randomUUID } from 'node:crypto'
 import { eq } from 'drizzle-orm'
 import { useDb } from '../../../utils/db'
 import * as hbSchema from '../../../database/drizzle/schema'
 import { getPlantUsers, getPlantMetadata } from '../../../utils/datasetLoader'
 import { syncUserSecurityGroupsToOrganizations } from '../../../utils/securityGroupOrgSync'
+import { isSsoSimulationEnabled } from '../../../utils/devMode'
+import { auth } from '../../../utils/auth'
 
+/** Security group of a new simulated user when neither the request nor the plant dataset names one. */
+const FALLBACK_SECURITY_GROUP = 'CN=SG-Line01-Controls,OU=AudiLine01,OU=ProductionLines,DC=factory,DC=corp'
+
+/**
+ * Development Azure SSO simulation: provisions the directory user (plant dataset or request body),
+ * syncs its security groups to organisations, and signs it in with a real Better-Auth session and
+ * signed cookie (`ssoSimulationPlugin.ts`), so Better-Auth's own endpoints - admin actions,
+ * sign-out - work exactly as after a password or OAuth sign-in. Disabled unless
+ * `isSsoSimulationEnabled()` (never under NODE_ENV=production).
+ */
 export default defineEventHandler(async (event) => {
-  if (process.env.NODE_ENV === 'production') {
+  if (!isSsoSimulationEnabled()) {
     throw createError({
       statusCode: 403,
-      statusMessage: 'Azure SSO simulation is disabled in production.'
+      statusMessage: 'Azure SSO simulation is disabled outside explicit development mode.'
     })
   }
 
@@ -27,16 +39,11 @@ export default defineEventHandler(async (event) => {
   let name = body?.name || matchedUser?.name || 'Azure SSO Simulated User'
   let role = body?.role || matchedUser?.primaryRole || 'controls_engineer'
   const tenantId = body?.tenantId || metadata.entraTenantId || '00000000-de70-4e1d-8000-00000000c0de'
-  const securityGroupIds = body?.groups || matchedUser?.securityGroupIds || [
-    'CN=SG-Line01-Controls,OU=AudiLine01,OU=ProductionLines,DC=factory,DC=corp'
-  ]
-
-  const userId = `usr-entra-${randomUUID().slice(0, 8)}`
-  const sessionToken = `sso_${randomUUID().replace(/-/g, '')}`
-  const expiresAt = new Date(Date.now() + 7 * 24 * 3600 * 1000)
+  const securityGroupIds = body?.groups || matchedUser?.securityGroupIds || [FALLBACK_SECURITY_GROUP]
 
   let syncResult: any = null
-  let finalUserId = userId
+  let finalUserId = `usr-entra-${randomUUID().slice(0, 8)}`
+  let activeOrganizationId: string | undefined
 
   try {
     const db = useDb()
@@ -74,16 +81,6 @@ export default defineEventHandler(async (event) => {
       })
     }
 
-    // Insert active session
-    await db.insert(hbSchema.session).values({
-      id: randomUUID(),
-      token: sessionToken,
-      userId: finalUserId,
-      expiresAt,
-      ipAddress: '127.0.0.1 (Azure SSO Simulation)',
-      userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Microsoft-Entra-ID-SSO'
-    })
-
     // Auto-sync directory security groups to organizations
     // The fallback Line01 group is only meant for brand-new sandbox users; applying it to an existing
     // account would silently enrol it in an unrelated organization.
@@ -94,27 +91,24 @@ export default defineEventHandler(async (event) => {
 
     // Without an active organization the backend receives no OrgId and fails closed (non-admins
     // then see no tenant-owned rows at all), so pin the session to an organization the user is in.
-    let activeOrganizationId: string | undefined = syncResult?.activeOrganizationId
+    activeOrganizationId = syncResult?.activeOrganizationId
     if (!activeOrganizationId) {
       const memberships = await db.select().from(hbSchema.member).where(eq(hbSchema.member.userId, finalUserId))
       activeOrganizationId = memberships[0]?.organizationId
     }
-    if (activeOrganizationId) {
-      await db.update(hbSchema.session)
-        .set({ activeOrganizationId })
-        .where(eq(hbSchema.session.token, sessionToken))
-    }
   } catch (err: any) {
-    console.warn('[simulateAzureSso] Database session write failed (offline mode):', err?.message || err)
+    console.warn('[simulateAzureSso] provisioning the simulated user failed:', err?.message || err)
+    throw createError({ statusCode: 503, statusMessage: 'The auth database is unavailable; the SSO simulation needs it.' })
   }
 
-  // Set the session cookie so the browser is authenticated immediately
-  setCookie(event, 'better-auth.session_token', sessionToken, {
-    path: '/',
-    httpOnly: false,
-    sameSite: 'lax',
-    maxAge: 7 * 24 * 3600
+  // A real Better-Auth session: signed, httpOnly cookie that sign-out and /api/auth/admin/* honour.
+  const { headers, response: session } = await auth.api.createSimulatedSsoSession({
+    body: { userId: finalUserId, ...(activeOrganizationId ? { activeOrganizationId } : {}) },
+    returnHeaders: true
   })
+  for (const cookie of headers.getSetCookie()) {
+    appendResponseHeader(event, 'set-cookie', cookie)
+  }
 
   return {
     success: true,
@@ -128,8 +122,7 @@ export default defineEventHandler(async (event) => {
       securityGroupIds
     },
     session: {
-      token: sessionToken,
-      expiresAt: expiresAt.toISOString()
+      expiresAt: new Date(session.expiresAt).toISOString()
     },
     enrolledOrganizations: syncResult?.enrolledOrganizations || []
   }

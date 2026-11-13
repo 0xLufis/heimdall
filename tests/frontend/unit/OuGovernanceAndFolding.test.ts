@@ -1,9 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import {
-  getActiveDirectoryOus,
-  setOuGovernance,
-  getOuGovernances
-} from '~~/server/utils/activeDirectoryStore'
+import { getActiveDirectoryOus } from '~~/server/utils/activeDirectoryStore'
+
+// OU approval state lives in the backend now (ad_ou_governances; ActiveDirectoryBackendProxy.test.ts).
 
 describe('OU Governance, Host Inspection, and Folding Actions Suite', () => {
   beforeEach(() => {
@@ -28,42 +26,6 @@ describe('OU Governance, Host Inspection, and Folding Actions Suite', () => {
         expect(host.machineIdentifier).toBeDefined()
       }
     }
-  })
-
-  it('updates OU governance level and reflects approval status in active directory store', () => {
-    const targetOu = 'OU=Robotics,OU=VLAN10-Production,DC=factory,DC=corp'
-    
-    // Set to read_write
-    const rwGov = setOuGovernance(targetOu, 'read_write', 'admin@heimdall.local', 'Approved for production line')
-    expect(rwGov.ouPath).toBe(targetOu)
-    expect(rwGov.accessLevel).toBe('read_write')
-    expect(rwGov.isApproved).toBe(true)
-
-    // Verify reflected in getActiveDirectoryOus
-    const ous = getActiveDirectoryOus()
-    const updated = ous.find(o => o.ouPath === targetOu)
-    expect(updated?.accessLevel).toBe('read_write')
-    expect(updated?.isApproved).toBe(true)
-    expect(updated?.approvedBy).toBe('admin@heimdall.local')
-  })
-
-  it('correctly transitions OU from read_write to read_only and unapproved', () => {
-    const targetOu = 'OU=VisionInspection,OU=VLAN20-Quality,DC=factory,DC=corp'
-
-    // Transition to read_only
-    const roGov = setOuGovernance(targetOu, 'read_only', 'it_admin')
-    expect(roGov.accessLevel).toBe('read_only')
-    expect(roGov.isApproved).toBe(true)
-
-    // Transition to unapproved (Revoke)
-    const revoked = setOuGovernance(targetOu, 'unapproved', 'it_admin')
-    expect(revoked.accessLevel).toBe('unapproved')
-    expect(revoked.isApproved).toBe(false)
-
-    const ous = getActiveDirectoryOus()
-    const updated = ous.find(o => o.ouPath === targetOu)
-    expect(updated?.accessLevel).toBe('unapproved')
-    expect(updated?.isApproved).toBe(false)
   })
 
   it('evaluates contextual button visibility rules to prevent redundant current-state buttons', () => {

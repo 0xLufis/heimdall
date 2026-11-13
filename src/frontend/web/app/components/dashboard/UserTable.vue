@@ -10,11 +10,17 @@ import { useRbacPermission, RBAC_TOOLTIPS } from '~/composables/useRbacPermissio
 
 const { canManageUsers } = useRbacPermission()
 
-defineProps<{
+const props = defineProps<{
   users: any[],
+  /** Roles the signed-in user may grant (rank rule); users holding any other role cannot be changed here. */
   roles: string[],
   loading: boolean
 }>()
+
+/** False for a user whose current role the signed-in user could not have granted (rank rule). */
+function canChangeRoleOf(user: any): boolean {
+  return canManageUsers.value && props.roles.includes(user.role || 'user')
+}
 
 defineEmits(['update-role', 'ban-user', 'unban-user'])
 
@@ -58,11 +64,11 @@ function formatDate(date: string | Date) {
                 <DashboardRoleBadge :role="user.role" />
                 <RbacTooltip :disabled="!canManageUsers" :tooltip="RBAC_TOOLTIPS.USER_MANAGEMENT">
                   <Select 
-                    :disabled="!canManageUsers"
+                    :disabled="!canChangeRoleOf(user)"
                     :model-value="user.role || 'user'" 
-                    @update:model-value="(val) => canManageUsers && $emit('update-role', user.id, val)"
+                    @update:model-value="(val) => canChangeRoleOf(user) && $emit('update-role', user.id, val)"
                   >
-                    <SelectTrigger :disabled="!canManageUsers" class="h-7 w-full max-w-[130px] text-xs bg-background border-border font-medium text-foreground hover:bg-muted rounded-md transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed">
+                    <SelectTrigger :disabled="!canChangeRoleOf(user)" class="h-7 w-full max-w-[130px] text-xs bg-background border-border font-medium text-foreground hover:bg-muted rounded-md transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed">
                       <SelectValue placeholder="Select Role" />
                     </SelectTrigger>
                     <SelectContent class="bg-popover border-border text-popover-foreground">

@@ -1,5 +1,7 @@
 import { APIError, createAuthMiddleware, getSessionFromCtx } from 'better-auth/api'
-import { canManageOrganizations, isKnownRole, normalizeRole, roleRank, roleSatisfies, splitRoles } from '../../app/utils/roles'
+import { canAdministerUser, canGrantRole, canManageOrganizations, isKnownRole, normalizeRole, roleSatisfies, splitRoles } from '../../app/utils/roles'
+import { mayAdministerUsers, userAdministrationNeedsDelegation, type AdminRoleDelegation } from '../../app/utils/adminRoleDelegation'
+import { fetchAdminRoleDelegation } from './adminRoleDelegation'
 
 /**
  * Privilege-escalation guard for Better-Auth's admin endpoints (`/api/auth/admin/*`).
@@ -10,12 +12,17 @@ import { canManageOrganizations, isKnownRole, normalizeRole, roleRank, roleSatis
  * privileged user's session tokens. The rules below close that:
  *
  *   1. Nobody changes their own role.
- *   2. A role can only be granted by a caller of at least that role's rank, and it must be one
- *      single role the backend knows.
- *   3. Any action on another user requires a rank at least as high as that user's.
+ *   2. A role can only be granted below the caller's own rank (`canGrantRole`), and it must be one
+ *      single role the backend knows. Only system / Heimdall administrators grant at their own
+ *      rank, so an engineering administrator cannot grant `it_admin` (a lateral grant).
+ *   3. Any action on another user requires the user to rank below the caller, or at the caller's
+ *      rank for system / Heimdall administrators (`canAdministerUser`).
+ *   4. Engineering administrators administer users only while the Admin Role Delegation switch
+ *      `allowEngineeringAdminUserCreation` is on (off by default).
  *
  * Ranks are defined in `app/utils/roles.ts` (system_admin > platform admins > IT/engineering
- * administration > everyone else).
+ * administration > everyone else). Identity Studio's writes go through the same function
+ * (`studioWriteGuard.ts`).
  */
 
 export interface AdminActionInput {
@@ -32,8 +39,6 @@ export interface AdminActionInput {
 
 /** Returns the reason the action must be refused, or `null` when it is allowed. */
 export function evaluateAdminAction(input: AdminActionInput): string | null {
-  const actorRank = roleRank(input.actorRole)
-
   if (input.requestedRole !== undefined) {
     const requested = splitRoles(input.requestedRole)
     if (requested.length !== 1 || !isKnownRole(requested[0])) {
@@ -42,16 +47,31 @@ export function evaluateAdminAction(input: AdminActionInput): string | null {
     if (input.targetId && input.targetId === input.actorId) {
       return 'You cannot change your own role.'
     }
-    if (roleRank(requested[0]) > actorRank) {
-      return `Your role may not grant the '${requested[0]}' role.`
+    if (!canGrantRole(input.actorRole, requested[0])) {
+      return `Your role may not grant the '${requested[0]}' role: only roles below your own privilege level.`
     }
   }
 
-  if (input.targetId && input.targetId !== input.actorId && roleRank(input.targetRole) > actorRank) {
-    return 'You cannot administer a user with a higher privilege level than your own.'
+  if (input.targetId && input.targetId !== input.actorId && !canAdministerUser(input.actorRole, input.targetRole)) {
+    return 'You can only administer users below your own privilege level.'
   }
 
   return null
+}
+
+/** Admin-plugin endpoints that only read or end the caller's own impersonation: never gated. */
+const UNGATED_ADMIN_PATHS = new Set(['/admin/has-permission', '/admin/list-users', '/admin/stop-impersonating'])
+
+/**
+ * The "Engineering Admin Main App User Creation" switch (`allowEngineeringAdminUserCreation`, off by
+ * default): user administrators below the platform administrators (`engineering_admin`) create and
+ * administer accounts only while it is on - the same rule the UI's `canManageUsers` shows. Returns
+ * the refusal, or `null`.
+ */
+export function evaluateUserAdministrationDelegation(path: string, actorRole: unknown, delegation: AdminRoleDelegation): string | null {
+  if (!path.startsWith('/admin/') || UNGATED_ADMIN_PATHS.has(path)) return null
+  if (!userAdministrationNeedsDelegation(actorRole) || mayAdministerUsers(actorRole, delegation)) return null
+  return 'User administration by engineering administrators is switched off (System Settings: Admin Role Delegation).'
 }
 
 function bodyOf(ctx: any): Record<string, any> {
@@ -114,8 +134,19 @@ export const adminEscalationGuard = createAuthMiddleware(async (ctx: any) => {
     return
   }
 
+  const actorRole = normalizeRole((session.user as any).role)
+  // Only engineering administrators depend on the switch, so only their calls read it.
+  if (!UNGATED_ADMIN_PATHS.has(path) && userAdministrationNeedsDelegation(actorRole)) {
+    // Read as the caller (bearer + active organisation), like every BFF -> backend call.
+    const headers: Record<string, string> = { Authorization: `Bearer ${session.session.token}` }
+    const orgId = (session.session as any)?.activeOrganizationId
+    if (orgId) headers['X-Organization-Id'] = orgId
+    const delegationRefusal = evaluateUserAdministrationDelegation(path, actorRole, await fetchAdminRoleDelegation(headers))
+    if (delegationRefusal) throw new APIError('FORBIDDEN', { message: delegationRefusal })
+  }
+
   const body = bodyOf(ctx)
-  const grantRefusal = permissionsRefusal(path, normalizeRole((session.user as any).role), body)
+  const grantRefusal = permissionsRefusal(path, actorRole, body)
   if (grantRefusal) throw new APIError('FORBIDDEN', { message: grantRefusal })
   let targetId: string | null = typeof body.userId === 'string' ? body.userId : null
   let targetRole: unknown
@@ -137,7 +168,7 @@ export const adminEscalationGuard = createAuthMiddleware(async (ctx: any) => {
   const refusal = evaluateAdminAction({
     path,
     actorId: session.user.id,
-    actorRole: normalizeRole((session.user as any).role),
+    actorRole,
     targetId,
     targetRole,
     requestedRole

@@ -1,4 +1,5 @@
-import { describe, it, expect } from 'vitest'
+import { beforeAll, describe, it, expect } from 'vitest'
+import { openTestDatabase, TEST_DATABASE_STARTUP_TIMEOUT_MS } from '~~/vitest.database'
 import {
   getEnterpriseDataset,
   getPlantMetadata,
@@ -13,6 +14,10 @@ import {
   evaluateSecurityGroupOrgMapping,
   syncUserSecurityGroupsToOrganizations,
 } from '~~/server/utils/securityGroupOrgSync'
+
+
+// The organisation sync writes the auth schema: the in-memory test database, never the dev one.
+beforeAll(openTestDatabase, TEST_DATABASE_STARTUP_TIMEOUT_MS)
 
 describe('Enterprise Plant Dataset Loader Suite', () => {
   it('loads canonical dataset with plant metadata', () => {

@@ -109,6 +109,8 @@ services:
       - SIGNALR_HUB_URL=http://backend:5099/hubs/maintenance
       - REDIS_URL=redis://:${REDIS_PASSWORD:-heimdall_redis_dev_secret}@redis:6379
       - BETTER_AUTH_SECRET=${BETTER_AUTH_SECRET:-heimdall_staging_auth_secret_minimum_32_characters_long!}
+      # Encrypts MFA secrets / backup-code digests in the auth schema (same variable as the backend).
+      - HEIMDALL_ENCRYPTION_KEY=${HEIMDALL_ENCRYPTION_KEY:-Heimdall_AES256_GCM_Staging_Key_2026_Secure32B!}
       - DATABASE_URL=postgresql://dotnet_backend:your_backend_pw@postgres:5432/${POSTGRES_DB:-heimdall_staging_db}
     depends_on:
       - backend

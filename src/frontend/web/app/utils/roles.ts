@@ -136,6 +136,56 @@ export const ROLE_DESCRIPTIONS: Record<HeimdallRole, string> = {
   user: 'User: Signed-in account without a plant role. Incident reporting and machine status overview.'
 }
 
+/**
+ * UI capability tiers that no single backend policy describes (dashboards, dedication pickers,
+ * menus). Exact role names - they replace the substring regexes `useAuthSession` used (`/manager/`,
+ * `/engineer/`, ...), which also matched any future role containing the word. Each tier lists the
+ * roles that hold it, higher tiers included where the UI treated them as included.
+ */
+const ADMINISTRATOR_ROLE_LIST = ['system_admin', 'heimdall_admin', 'admin', 'plant_director', 'it_admin', 'it_site_admin', 'engineering_admin'] as const
+const ENGINEERING_MANAGER_ROLE_LIST = [...ADMINISTRATOR_ROLE_LIST, 'plant_engineering_manager', 'senior_engineering_manager', 'manager', 'operative_planner'] as const
+const ENGINEER_ROLE_LIST = [...ENGINEERING_MANAGER_ROLE_LIST, 'lead_engineer', 'controls_engineer', 'engineer'] as const
+
+export const UI_ROLE_TIERS = {
+  /** Every administrator role plus the plant director. */
+  administrator: ADMINISTRATOR_ROLE_LIST,
+  plantEngineeringManager: ['system_admin', 'plant_director', 'plant_engineering_manager'],
+  seniorEngineeringManager: ['system_admin', 'plant_director', 'plant_engineering_manager', 'senior_engineering_manager'],
+  operativePlanner: ['system_admin', 'plant_director', 'plant_engineering_manager', 'senior_engineering_manager', 'manager', 'operative_planner'],
+  /** Administrators, managers and planners. */
+  engineeringManager: ENGINEERING_MANAGER_ROLE_LIST,
+  groupLeader: [...ENGINEERING_MANAGER_ROLE_LIST, 'group_leader', 'lead_engineer'],
+  shiftLeader: [...ENGINEERING_MANAGER_ROLE_LIST, 'group_leader', 'shift_leader'],
+  engineer: ENGINEER_ROLE_LIST,
+  technician: [...ENGINEER_ROLE_LIST, 'shift_leader', 'technician']
+} as const satisfies Record<string, readonly HeimdallRole[]>
+
+export type UiRoleTier = keyof typeof UI_ROLE_TIERS
+
+/** True when any of the given roles holds the UI tier. */
+export function roleInTier(role: unknown, tier: UiRoleTier): boolean {
+  const members = UI_ROLE_TIERS[tier] as readonly string[]
+  return splitRoles(role).some(r => members.includes(r))
+}
+
+/** Scope of the dedications a role manages: everyone below a manager, a group, a shift, or itself. */
+export type DedicationTier = 'self' | 'shift' | 'group' | 'manager'
+
+/** Roles that manage dedications at each tier (highest first); everyone else manages their own. */
+export const DEDICATION_TIER_ROLES: ReadonlyArray<readonly [DedicationTier, readonly HeimdallRole[]]> = [
+  ['manager', [...ADMINISTRATOR_ROLE_LIST, 'plant_engineering_manager', 'senior_engineering_manager', 'manager', 'operative_planner']],
+  ['group', ['group_leader', 'lead_engineer']],
+  ['shift', ['shift_leader']]
+]
+
+export function dedicationTierOf(role: unknown): DedicationTier {
+  const roles = splitRoles(role)
+  for (const [tier, members] of DEDICATION_TIER_ROLES) {
+    if (roles.some(r => (members as readonly string[]).includes(r))) return tier
+  }
+  return 'self'
+}
+
 /** Lower-cases and trims a role string; `null`/empty become an empty string. */
 export function normalizeRole(role: unknown): string {
   return typeof role === 'string' ? role.trim().toLowerCase() : ''
@@ -215,6 +265,43 @@ export function roleRank(role: unknown): number {
     ) rank = Math.max(rank, 1)
   }
   return rank
+}
+
+/**
+ * Roles that may grant roles of their own rank and administer peers of their own rank. Everyone
+ * else grants and administers strictly below their rank, so e.g. an engineering administrator
+ * (rank 1) can no longer make someone an `it_admin` or `engineering_admin` (also rank 1).
+ */
+export const PEER_GRANTING_ROLES = ['system_admin', 'heimdall_admin'] as const satisfies readonly HeimdallRole[]
+
+function mayActAtOwnRank(actorRole: unknown): boolean {
+  return splitRoles(actorRole).some(r => (PEER_GRANTING_ROLES as readonly string[]).includes(r))
+}
+
+/**
+ * The rank rule for granting: a role strictly below the granter's rank, or at the granter's rank for
+ * {@link PEER_GRANTING_ROLES}. Never above. Applies to every role-change path (Better-Auth admin
+ * endpoints, Identity Studio) and drives the UI role pickers.
+ */
+export function canGrantRole(actorRole: unknown, role: unknown): boolean {
+  const actorRank = roleRank(actorRole)
+  const grantedRank = roleRank(role)
+  return grantedRank < actorRank || (grantedRank === actorRank && mayActAtOwnRank(actorRole))
+}
+
+/**
+ * The rank rule for administering another user (role change, suspension, sessions, password): the
+ * target ranks strictly below the actor, or at the actor's rank for {@link PEER_GRANTING_ROLES}.
+ */
+export function canAdministerUser(actorRole: unknown, targetRole: unknown): boolean {
+  const actorRank = roleRank(actorRole)
+  const targetRank = roleRank(targetRole)
+  return targetRank < actorRank || (targetRank === actorRank && mayActAtOwnRank(actorRole))
+}
+
+/** The roles the actor may grant, in catalogue order (for role pickers). */
+export function grantableRoles(actorRole: unknown): HeimdallRole[] {
+  return HEIMDALL_ROLES.filter(role => canGrantRole(actorRole, role))
 }
 
 export function roleLabel(role: unknown): string {

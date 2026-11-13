@@ -1,5 +1,10 @@
-import { createError } from 'h3'
-
+/**
+ * Simulated Active Directory data of the plant dataset (OUs with candidate hosts) and the pure
+ * naming / tag preview helpers. OU approval, the import and its approval check belong to the
+ * backend (`ActiveDirectoryController`, table `ad_ou_governances`); the `/api/activedirectory/*`
+ * routes proxy there. Approval state used to live here as well, so the UI approved OUs in Nitro
+ * memory while the backend import checked its own table.
+ */
 export interface AdCandidateHost {
   hostname: string
   name: string
@@ -8,15 +13,6 @@ export interface AdCandidateHost {
   osVersion: string
   machineIdentifier: string
   alreadyImported?: boolean
-}
-
-export interface AdOuGovernance {
-  ouPath: string
-  accessLevel: 'read_write' | 'read_only' | 'unapproved'
-  isApproved: boolean
-  approvedBy?: string
-  approvedAt?: string
-  notes?: string
 }
 
 export interface AdOrganizationalUnit {
@@ -68,7 +64,6 @@ export interface AdHostImportRequest {
 }
 
 import { getPlantActiveDirectoryOUs, getPlantClientPcs } from './datasetLoader'
-import { ensureBetterAuthProfile } from './authProfiles'
 
 function buildActiveDirectoryOus(): AdOrganizationalUnit[] {
   try {
@@ -104,76 +99,12 @@ function buildActiveDirectoryOus(): AdOrganizationalUnit[] {
 }
 
 const AD_OUS: AdOrganizationalUnit[] = buildActiveDirectoryOus()
-const ouGovernanceMap = new Map<string, AdOuGovernance>()
-
-for (const ou of AD_OUS) {
-  ouGovernanceMap.set(ou.ouPath.toLowerCase(), {
-    ouPath: ou.ouPath,
-    accessLevel: 'read_write',
-    isApproved: true,
-    approvedBy: 'usr-itsiteadmin-1',
-    approvedAt: new Date().toISOString(),
-    notes: 'Default IT Admin automated approval'
-  })
-}
-
-const DEMO_OUS = [
-  'OU=Robotics,OU=VLAN10-Production,DC=factory,DC=corp',
-  'OU=Fastening,OU=VLAN50-Joining,DC=factory,DC=corp',
-  'OU=AOI-Vision,OU=VLAN20-Inspection,DC=factory,DC=corp',
-  'OU=Milling,OU=VLAN30-Machining,DC=factory,DC=corp',
-  'OU=Dispensing,OU=VLAN40-Chemical,DC=factory,DC=corp',
-]
-
-for (const p of DEMO_OUS) {
-  ouGovernanceMap.set(p.toLowerCase(), {
-    ouPath: p,
-    accessLevel: 'read_write',
-    isApproved: true,
-    approvedBy: 'usr-itsiteadmin-1',
-    approvedAt: new Date().toISOString(),
-    notes: 'Default IT Admin automated approval'
-  })
-}
-
-export function getOuGovernances(): AdOuGovernance[] {
-  return Array.from(ouGovernanceMap.values())
-}
-
-export function setOuGovernance(
-  ouPath: string,
-  accessLevel: 'read_write' | 'read_only' | 'unapproved',
-  approvedBy: string = 'usr-itsiteadmin-1',
-  notes?: string
-): AdOuGovernance {
-  const isApproved = accessLevel !== 'unapproved'
-  const record: AdOuGovernance = {
-    ouPath,
-    accessLevel,
-    isApproved,
-    approvedBy,
-    approvedAt: new Date().toISOString(),
-    notes
-  }
-  ouGovernanceMap.set(ouPath.toLowerCase(), record)
-  // Guarantee approver has a registered Better-Auth user profile
-  ensureBetterAuthProfile(approvedBy, { role: 'it_admin' }).catch(() => {})
-  return record
-}
-
+/**
+ * The simulated directory OUs of the plant dataset, without approval state: OU governance lives in
+ * the backend (`ad_ou_governances`, `GET /api/v1/activedirectory/ous`), which the BFF routes proxy.
+ */
 export function getActiveDirectoryOus(): AdOrganizationalUnit[] {
-  const list: AdOrganizationalUnit[] = JSON.parse(JSON.stringify(AD_OUS))
-  return list.map(ou => {
-    const gov = ouGovernanceMap.get(ou.ouPath.toLowerCase())
-    return {
-      ...ou,
-      accessLevel: gov?.accessLevel || 'unapproved',
-      isApproved: gov?.isApproved || false,
-      approvedBy: gov?.approvedBy,
-      approvedAt: gov?.approvedAt,
-      approvalNotes: gov?.notes
-    }
-  })
+  return JSON.parse(JSON.stringify(AD_OUS))
 }
 
 function extractOuTokens(ouPath: string): string[] {
@@ -265,50 +196,4 @@ export function previewAdImport(request: AdImportPreviewRequest): {
     selectedOusCount: selectedOus.length,
     preview,
   }
-}
-
-// In-memory imported hosts store for BFF fallback
-const importedHostsList: AdHostPreviewItem[] = []
-
-export function commitImportedHosts(hosts: AdHostPreviewItem[]): {
-  importedCount: number
-  updatedCount: number
-  totalProcessed: number
-} {
-  // Enforce IT Admin read_write approval check
-  for (const h of hosts) {
-    if (h.adOuPath) {
-      const gov = ouGovernanceMap.get(h.adOuPath.toLowerCase())
-      if (!gov || !gov.isApproved || gov.accessLevel !== 'read_write') {
-        throw createError({
-          statusCode: 403,
-          statusMessage: `Active Directory Organizational Unit '${h.adOuPath}' is not approved for Read/Write in Heimdall. Approval by an IT Administrator is required.`
-        })
-      }
-    }
-  }
-
-  let importedCount = 0
-  let updatedCount = 0
-
-  for (const h of hosts) {
-    const idx = importedHostsList.findIndex(x => x.macAddress === h.macAddress || x.hostname === h.hostname)
-    if (idx >= 0) {
-      importedHostsList[idx] = { ...h }
-      updatedCount++
-    } else {
-      importedHostsList.push({ ...h })
-      importedCount++
-    }
-  }
-
-  return {
-    importedCount,
-    updatedCount,
-    totalProcessed: hosts.length,
-  }
-}
-
-export function getImportedAdHosts(): AdHostPreviewItem[] {
-  return [...importedHostsList]
 }

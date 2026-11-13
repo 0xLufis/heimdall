@@ -1,7 +1,16 @@
 import { config, enableAutoUnmount } from '@vue/test-utils'
-import { afterEach } from 'vitest'
+import { afterAll, afterEach } from 'vitest'
 import { useAppI18n } from './app/composables/useAppI18n'
 import { vCtx } from './app/utils/contextMenuDirective'
+import { overrideDatabaseForTests } from './server/utils/db'
+import { closeTestDatabase, lazyTestDatabase } from './vitest.database'
+
+// Unit tests never reach a real database: `useDb()` answers with a per-file in-memory PGlite
+// database (created on first query). TEST_DATABASE_URL opts into a dedicated test server instead.
+if (!process.env.TEST_DATABASE_URL) {
+  overrideDatabaseForTests(() => lazyTestDatabase)
+  afterAll(closeTestDatabase)
+}
 
 // Automatically unmount every mounted component after each test to release DOM nodes, event listeners, and Vue VMs
 enableAutoUnmount(afterEach)

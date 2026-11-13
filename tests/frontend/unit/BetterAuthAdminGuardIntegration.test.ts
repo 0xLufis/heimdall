@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, it, expect, beforeAll } from 'vitest'
+import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest'
 import { betterAuth } from 'better-auth'
 import { memoryAdapter } from 'better-auth/adapters/memory'
 import { admin, organization } from 'better-auth/plugins'
@@ -32,6 +32,15 @@ const auth = betterAuth({
 
 const users: Record<string, { id: string; headers: Headers }> = {}
 
+/** The backend's Admin Role Delegation setting, as adminGuard reads it (fetch is stubbed). */
+const delegation = { allowEngineeringAdminUserCreation: true, heimdallAdminIsPseudoItAdmin: false }
+const backendFetch = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+  expect(String(url)).toContain('/api/v1/systemsettings/admin-role-delegation')
+  // Read as the caller, never anonymously.
+  expect(new Headers(init?.headers).get('authorization')).toMatch(/^Bearer /)
+  return new Response(JSON.stringify(delegation), { status: 200, headers: { 'content-type': 'application/json' } })
+})
+
 async function createUser(key: string, role: string) {
   const email = `${key}@factory.test`
   const password = 'Password-123456'
@@ -47,6 +56,11 @@ const setRole = (actor: string, target: string, role: string) =>
   auth.api.setRole({ headers: users[actor]!.headers, body: { userId: users[target]!.id, role: role as any } })
 
 describe('Better-Auth admin endpoints with the Heimdall role map and escalation guard', () => {
+  beforeEach(() => {
+    vi.stubGlobal('fetch', backendFetch)
+    delegation.allowEngineeringAdminUserCreation = true
+  })
+
   beforeAll(async () => {
     await createUser('root', 'system_admin')
     await createUser('platform', 'heimdall_admin')
@@ -86,6 +100,29 @@ describe('Better-Auth admin endpoints with the Heimdall role map and escalation 
     await expect(auth.api.banUser({ headers: users.platform!.headers, body: target })).rejects.toMatchObject({ status: 'FORBIDDEN' })
     await expect(auth.api.listUserSessions({ headers: users.engadmin!.headers, body: target })).rejects.toMatchObject({ status: 'FORBIDDEN' })
     expect(roleOf('root')).toBe('system_admin')
+  })
+
+  it('refuses lateral grants: an engineering administrator cannot grant it_admin or engineering_admin', async () => {
+    for (const role of ['it_admin', 'engineering_admin', 'plant_engineering_manager']) {
+      await expect(setRole('engadmin', 'tech', role), role).rejects.toMatchObject({ status: 'FORBIDDEN' })
+    }
+    expect(roleOf('tech')).toBe('technician')
+    // A Heimdall administrator may grant at their own rank
+    await setRole('platform', 'tech', 'plant_director')
+    expect(roleOf('tech')).toBe('plant_director')
+    await setRole('platform', 'tech', 'technician')
+  })
+
+  it('refuses user administration by an engineering administrator while the delegation switch is off', async () => {
+    delegation.allowEngineeringAdminUserCreation = false
+    await expect(setRole('engadmin', 'tech', 'engineer')).rejects.toMatchObject({ status: 'FORBIDDEN' })
+    await expect(auth.api.createUser({ headers: users.engadmin!.headers, body: { email: 'new@factory.test', password: 'Password-123456', name: 'New', role: 'technician' as any } })).rejects.toMatchObject({ status: 'FORBIDDEN' })
+    expect(roleOf('tech')).toBe('technician')
+    // Platform administrators do not depend on the switch (and do not read it)
+    backendFetch.mockClear()
+    await setRole('platform', 'tech', 'engineer')
+    expect(backendFetch).not.toHaveBeenCalled()
+    await setRole('platform', 'tech', 'technician')
   })
 
   it('still allows ordinary user administration', async () => {
