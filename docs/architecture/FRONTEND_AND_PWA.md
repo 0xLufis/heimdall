@@ -282,6 +282,11 @@ To avoid switching between analytics tabs and the shop-floor geography, the map 
 
 ---
 
+
+**Bubble presets.** Which readings the station bubbles show (OEE, yield, parts / h, SLA, dynamics) is chosen with `TelemetryBubblePresetPicker.vue`: built-in presets (Everything, Production, Maintenance), per-reading toggles and the user's own saved presets (at most 20, validated by `app/utils/telemetryBubblePresets.ts`), stored per user by the BFF (`GET/PUT /api/user/preferences/telemetry-bubble-presets`, own account only, table `auth.user_preference`, Drizzle migration `0009_user_preference`).
+
+**Station 3D model link.** Endpoint managers set a station's glTF model in the 3D twin tab (`StationModelLinkEditor.vue` → `PUT /api/machines/{id}/model-3d` → backend `PUT /api/v1/Machine/{id}/model-3d`, stored as `metadata.model3dUrl`). Same-origin `.glb` / `.gltf` paths only, as the viewer loads nothing else (`app/utils/stationModelUrl.ts`); while the backend has no such endpoint the BFF answers 501. There is no upload yet: the file has to be served by the web UI (e.g. `public/models/`).
+
 ## 6. Dynamic 5-Tab Asset Template Engine (`AssetTabbedEditor.vue`)
 
 Managing diverse industrial equipment (sensors, servo drives, IPCs, software licenses, dispensing nozzles) requires flexible data input without hardcoding rigid database columns.

@@ -68,6 +68,15 @@ export function buildVncWebSocketUrl(
   return `${scheme}//${host}:${endpoint.port}/${endpoint.path}`
 }
 
+/**
+ * Same-origin URL of the BFF's remote-desktop relay for a controller (`HEIMDALL_REMOTE_DESKTOP_GATEWAY`):
+ * the browser names the controller only; the BFF relays to that controller's registered endpoint.
+ */
+export function buildGatewayWebSocketUrl(controllerId: string, pageLocation: { protocol: string; host: string }): string {
+  const scheme = pageLocation.protocol === 'https:' ? 'wss:' : 'ws:'
+  return `${scheme}//${pageLocation.host}/api/remote-desktop/${encodeURIComponent(controllerId)}`
+}
+
 /** Human-readable `host:port/path` for status lines. */
 export function describeVncEndpoint(endpoint: VncEndpoint | null, pageHostname = ''): string {
   if (!endpoint) return 'not linked'

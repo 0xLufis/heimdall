@@ -38,6 +38,7 @@ import { useDedications } from '~/composables/useDedications'
 import type { MachineDedications } from '~/types/maintenance'
 import DynamicUiExtensions from '~/components/lua/DynamicUiExtensions.vue'
 import Machine3dDigitalTwin from '~/components/cad/Machine3dDigitalTwin.vue'
+import StationModelLinkEditor from '~/components/cad/StationModelLinkEditor.vue'
 import RemoteQuickViewModal from '~/components/controllers/RemoteQuickViewModal.vue'
 import RbacTooltip from '~/components/common/RbacTooltip.vue'
 import { useControllers } from '~/composables/useControllers'
@@ -73,7 +74,7 @@ const copiedControllerId = ref<string | null>(null)
 // Fleet controller store (CPU / RAM / last seen). Read once here; the workbench does not poll.
 const { controllers: fleetControllers, isOnline: isControllerOnline } = useControllers({ poll: false })
 const { getStationKpi, getStationOscillation } = useStationTelemetry()
-const { canExecuteRemote } = useRbacPermission()
+const { canExecuteRemote, canManageEndpoints } = useRbacPermission()
 
 // 3D Digital Twin state
 const selected3dSlot = ref<string | null>(null)
@@ -222,6 +223,13 @@ const collapseAll = () => {
 
 // Bumped per request so a slow response for a previously opened station cannot overwrite the current one.
 let topologyRequest = 0
+
+/** A new model link: show it at once (the viewer re-mounts on the URL), then re-read the station tree. */
+const onModelLinkSaved = (model3dUrl: string | null) => {
+  if (treeData.value) treeData.value = { ...treeData.value, model3dUrl: model3dUrl ?? undefined }
+  const stationId = props.machine?.id || props.machine?.customIdentifier
+  if (stationId) void fetchStationTopology(String(stationId))
+}
 
 const fetchStationTopology = async (stationId: string) => {
   if (!stationId) return
@@ -706,6 +714,12 @@ const handleLifecycleSubmit = async () => {
                 </div>
               </template>
             </ClientOnly>
+            <StationModelLinkEditor
+              v-if="canManageEndpoints && machine?.id"
+              :station-id="machine.id"
+              :model-url="treeData?.model3dUrl || null"
+              @saved="onModelLinkSaved"
+            />
           </div>
 
           <!-- Digital Twin Component Explorer / Inspector (4 cols on lg) -->

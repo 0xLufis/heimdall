@@ -405,6 +405,26 @@ The proxy must verify the client certificate against the same CAs and overwrite 
 (nginx: `proxy_set_header X-Client-Cert $ssl_client_escaped_cert;`). The header name is configurable
 (`HEIMDALL_CLIENT_CERT_HEADER`).
 
+### 9.1a Remote-desktop gateway (noVNC relay)
+
+Controllers on OT VLANs need not expose their VNC / websockify port to operator workstations: with
+`HEIMDALL_REMOTE_DESKTOP_GATEWAY=true` the web UI opens noVNC against the BFF
+(`wss://<web UI>/api/remote-desktop/{controllerId}`, `server/api/remote-desktop/[controllerId].ts`) and the BFF
+relays the frames unchanged to the controller's websockify endpoint. Only the BFF host needs a route into the
+OT network.
+
+* **No open proxy.** The browser names a controller id (GUID) only. On the WebSocket upgrade the BFF resolves
+  that controller's registered endpoint from the backend **as the caller** (`GET /api/v1/ClientPc/{id}/remote-access`:
+  404 for another organisation's or an unknown controller, none linked = refused) and connects to exactly that
+  endpoint; host-less endpoints mean the BFF host (`HEIMDALL_REMOTE_DESKTOP_DEFAULT_HOST`, default `127.0.0.1`).
+  Endpoints are registered by endpoint managers (`PUT .../remote-access/vnc`, `EndpointConfigManagement`).
+* **Who.** A signed-in session with `RemoteExecution`; refusals are HTTP 401 / 403 / 404 on the upgrade.
+* **Where.** `HEIMDALL_REMOTE_DESKTOP_ALLOWED_TARGETS` (IPv4 CIDRs, host names) pins the reachable networks;
+  an endpoint outside it is refused even if registered.
+* **Limits and audit.** At most 4 relays per user and 64 per BFF process; opening (user, controller, target) and
+  closing are logged. The gateway is off by default; without it the viewer connects straight to the endpoint
+  as before.
+
 ### 9.2 OU rules
 
 OU certificate rules (`ou_certificate_rules`) issue computer certificates for ClientPcs in matching AD OUs
