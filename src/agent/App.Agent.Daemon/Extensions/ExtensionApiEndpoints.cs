@@ -40,8 +40,21 @@ public class ExtensionAuthFilter : IEndpointFilter
             configuredKey = Environment.GetEnvironmentVariable("HEIMDALL_EXTENSION_KEY") ?? string.Empty;
         }
 
+        // Without a key only local callers are served: the container image and AGENT_URLS can bind the API to
+        // every interface, and an open extension API lets any network peer inject components, telemetry and
+        // events that the agent reports upstream as its own.
+        if (string.IsNullOrEmpty(configuredKey))
+        {
+            var remoteIp = context.HttpContext.Connection.RemoteIpAddress;
+            if (remoteIp != null && !IPAddress.IsLoopback(remoteIp))
+            {
+                return Results.Json(
+                    new ApiError(ErrorCode.AuthenticationRequired, "Set ExtensionApiKey (or HEIMDALL_EXTENSION_KEY) to use the extension API from another host."),
+                    statusCode: StatusCodes.Status401Unauthorized);
+            }
+        }
         // If a key is configured, caller MUST provide matching token
-        if (!string.IsNullOrEmpty(configuredKey))
+        else
         {
             string? providedKey = context.HttpContext.Request.Headers["X-Extension-Key"].FirstOrDefault();
             if (string.IsNullOrEmpty(providedKey))

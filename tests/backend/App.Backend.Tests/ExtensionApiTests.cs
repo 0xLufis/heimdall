@@ -185,4 +185,44 @@ public class ExtensionApiTests
         Assert.Contains("Drive-Inverter-Master", comp.DataJson);
         Assert.Contains("rpm", comp.DataJson);
     }
+
+    private static async Task<int?> FilterStatusAsync(AgentConfig config, string remoteIp, string? key = null)
+    {
+        var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
+        Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddSingleton<App.Agent.Daemon.Interfaces.IConfigurationService>(services,
+            new ConfigurationService(NullLogger<ConfigurationService>.Instance, config));
+        var http = new Microsoft.AspNetCore.Http.DefaultHttpContext
+        {
+            RequestServices = Microsoft.Extensions.DependencyInjection.ServiceCollectionContainerBuilderExtensions.BuildServiceProvider(services)
+        };
+        http.Connection.RemoteIpAddress = System.Net.IPAddress.Parse(remoteIp);
+        if (key != null) http.Request.Headers["X-Extension-Key"] = key;
+        var result = await new ExtensionAuthFilter().InvokeAsync(
+            new Microsoft.AspNetCore.Http.DefaultEndpointFilterInvocationContext(http),
+            _ => ValueTask.FromResult<object?>("passed"));
+        if (Equals(result, "passed")) return null;
+        return ((Microsoft.AspNetCore.Http.IStatusCodeHttpResult)result!).StatusCode;
+    }
+
+    [Fact]
+    public async Task ExtensionAuthFilter_WithoutAKey_ServesOnlyLoopbackCallers()
+    {
+        var open = new AgentConfig { ExtensionApiKey = string.Empty, RequireLoopbackForExtensions = false };
+        var previous = Environment.GetEnvironmentVariable("HEIMDALL_EXTENSION_KEY");
+        Environment.SetEnvironmentVariable("HEIMDALL_EXTENSION_KEY", null);
+        try
+        {
+            Assert.Null(await FilterStatusAsync(open, "127.0.0.1"));
+            Assert.Null(await FilterStatusAsync(open, "::1"));
+            Assert.Equal(401, await FilterStatusAsync(open, "10.20.30.40"));
+
+            var keyed = new AgentConfig { ExtensionApiKey = "k-0123456789abcdef", RequireLoopbackForExtensions = false };
+            Assert.Null(await FilterStatusAsync(keyed, "10.20.30.40", "k-0123456789abcdef"));
+            Assert.Equal(401, await FilterStatusAsync(keyed, "10.20.30.40", "wrong"));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("HEIMDALL_EXTENSION_KEY", previous);
+        }
+    }
 }

@@ -90,7 +90,7 @@ Routes that change state or dump diagnostics require the **local API key** in th
 * `POST /api/ads/toggle`: Switches the simulated ADS runtime between RUN and STOP (dev features). Key.
 * `POST /api/config`: Changes `BackendUrl` only (validated before it is applied). Key.
 
-The extension API (`/api/v1/...`, section 8.4) requires `X-Extension-Key` (or a Bearer token) once `ExtensionApiKey` or `HEIMDALL_EXTENSION_KEY` is set; without a key, and for `GET /api/v1/agent/status`, it is open. There is no `/api/health` endpoint.
+The extension API (`/api/v1/...`, section 8.4) requires `X-Extension-Key` (or a Bearer token) once `ExtensionApiKey` or `HEIMDALL_EXTENSION_KEY` is set; without a key it serves loopback callers only (401 for any other address, also when `AGENT_URLS` or the container image binds every interface). `GET /api/v1/agent/status` is open. There is no `/api/health` endpoint.
 
 ---
 
@@ -435,7 +435,7 @@ For local applications (e.g., Python vision algorithms, barcode scanners, propri
 - `POST /api/v1/extensions/telemetry`: Push custom time-series measurements.
 - `POST /api/v1/extensions/events`: Stream custom alarms and operational events.
 - `POST /api/v1/agent/sync`: Trigger immediate synchronization to the backend.
-- Guarded by `ExtensionAuthFilter` using constant-time token comparisons (`CryptographicOperations.FixedTimeEquals`) once `ExtensionApiKey` or `HEIMDALL_EXTENSION_KEY` is set; `GET /api/v1/agent/status` is not guarded.
+- Guarded by `ExtensionAuthFilter` using constant-time token comparisons (`CryptographicOperations.FixedTimeEquals`) once `ExtensionApiKey` or `HEIMDALL_EXTENSION_KEY` is set; without a key only loopback callers pass (401 otherwise). `GET /api/v1/agent/status` is not guarded.
 
 ### 8.5 Component Tree Integration & Inventory Attachment
 Custom components registered via the Extension API are merged into the machine hierarchy:
