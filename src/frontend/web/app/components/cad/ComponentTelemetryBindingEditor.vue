@@ -14,8 +14,10 @@ const props = defineProps<{ stationId: string }>()
 const emit = defineEmits<{ (e: 'saved', bindings: ComponentTelemetryBinding[]): void }>()
 
 interface StationComponentOption { id: string; label: string }
+/** An editor row: label and unit as plain strings (empty = none). */
+type BindingRow = { componentId: string; metric: string; label: string; unit: string }
 
-const rows = ref<ComponentTelemetryBinding[]>([])
+const rows = ref<BindingRow[]>([])
 const components = ref<StationComponentOption[]>([])
 const loading = ref(false)
 const saving = ref(false)
