@@ -110,7 +110,7 @@ public class MaintenanceTicketController : ControllerBase
                 {
                     db.AuthUsers.Add(new AuthUser
                     {
-                        Id = ticket.CreatedBy.StartsWith("usr-") ? ticket.CreatedBy : $"usr-{Guid.NewGuid():N}"[..12],
+                        Id = ticket.CreatedBy.StartsWith("usr-", StringComparison.Ordinal) ? ticket.CreatedBy : $"usr-{Guid.NewGuid():N}"[..12],
                         Name = ticket.CreatedBy,
                         Email = ticket.CreatedBy.Contains('@') ? ticket.CreatedBy : $"{ticket.CreatedBy.ToLowerInvariant().Replace(" ", ".")}@factory.corp",
                         Role = HeimdallRoles.Operator
@@ -125,7 +125,7 @@ public class MaintenanceTicketController : ControllerBase
                 {
                     db.AuthUsers.Add(new AuthUser
                     {
-                        Id = ticket.AssignedTo.StartsWith("usr-") ? ticket.AssignedTo : $"usr-{Guid.NewGuid():N}"[..12],
+                        Id = ticket.AssignedTo.StartsWith("usr-", StringComparison.Ordinal) ? ticket.AssignedTo : $"usr-{Guid.NewGuid():N}"[..12],
                         Name = ticket.AssignedTo,
                         Email = ticket.AssignedTo.Contains('@') ? ticket.AssignedTo : $"{ticket.AssignedTo.ToLowerInvariant().Replace(" ", ".")}@factory.corp",
                         Role = HeimdallRoles.Technician

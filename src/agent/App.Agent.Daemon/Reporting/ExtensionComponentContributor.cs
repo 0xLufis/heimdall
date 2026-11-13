@@ -41,8 +41,9 @@ public class ExtensionComponentContributor : IMultiComponentContributor
                 {
                     parsedData = JsonSerializer.Deserialize<JsonElement>(sub.DataJson);
                 }
-                catch
+                catch (JsonException)
                 {
+                    // Not JSON: the extension's raw text is reported as is.
                     parsedData = sub.DataJson;
                 }
             }

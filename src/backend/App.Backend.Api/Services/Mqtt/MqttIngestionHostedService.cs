@@ -26,7 +26,7 @@ using Microsoft.Extensions.DependencyInjection;
 /// Background hosted service that orchestrates MQTT ingestion subscriptions and command dispatching.
 /// Bridges incoming binary Protobuf streams into the strongly typed ITelemetryIngestionService.
 /// </summary>
-public class MqttIngestionHostedService : BackgroundService, IMqttIngestionService
+public sealed class MqttIngestionHostedService : BackgroundService, IMqttIngestionService
 {
     private readonly ILogger<MqttIngestionHostedService> _logger;
     private readonly IMqttBrokerService _brokerService;
@@ -135,9 +135,10 @@ public class MqttIngestionHostedService : BackgroundService, IMqttIngestionServi
                 await _mqttClient.DisconnectAsync(cancellationToken: cancellationToken);
                 _mqttClient.Dispose();
             }
-            catch
+            catch (Exception ex)
             {
-                // Ignore cleanup errors
+                // The old client is replaced either way; a failed DISCONNECT only drops the stale session.
+                _logger.LogDebug(ex, "Cleaning up the previous MQTT ingestion client failed");
             }
         }
 
@@ -259,7 +260,7 @@ public class MqttIngestionHostedService : BackgroundService, IMqttIngestionServi
                 case MqttTopics.SystemInfoChannel:
                 {
                     var request = SystemInfoRequest.Parser.ParseFrom(payload);
-                    var response = await ingestionService.ProcessSystemInfoAsync(request, callerAuthKey);
+                    var response = await ingestionService.ProcessSystemInfoAsync(request, callerAuthKey, cancellationToken);
 
                     // If commands are queued for this device, push them back immediately via MQTT
                     if (response.Commands != null && response.Commands.Count > 0)
@@ -278,13 +279,13 @@ public class MqttIngestionHostedService : BackgroundService, IMqttIngestionServi
                     try
                     {
                         var memoryBlock = AdsPlcMemoryBlock.Parser.ParseFrom(payload);
-                        await ingestionService.ProcessPlcMemoryAsync(machineId, memoryBlock, callerAuthKey, item.ReceivedAt);
+                        await ingestionService.ProcessPlcMemoryAsync(machineId, memoryBlock, callerAuthKey, item.ReceivedAt, cancellationToken);
                     }
                     catch (InvalidProtocolBufferException)
                     {
                         // Fallback attempt to parse as AdsPlcMemoryBatch
                         var memoryBatch = AdsPlcMemoryBatch.Parser.ParseFrom(payload);
-                        await ingestionService.ProcessPlcMemoryBatchAsync(memoryBatch, callerAuthKey, item.ReceivedAt);
+                        await ingestionService.ProcessPlcMemoryBatchAsync(memoryBatch, callerAuthKey, item.ReceivedAt, cancellationToken);
                     }
                     break;
                 }
@@ -292,14 +293,14 @@ public class MqttIngestionHostedService : BackgroundService, IMqttIngestionServi
                 case MqttTopics.TelemetryChannel:
                 {
                     var batch = TelemetryBatchRequest.Parser.ParseFrom(payload);
-                    await ingestionService.ProcessTelemetryBatchAsync(batch, callerAuthKey);
+                    await ingestionService.ProcessTelemetryBatchAsync(batch, callerAuthKey, cancellationToken);
                     break;
                 }
 
                 case MqttTopics.EventsChannel:
                 {
                     var ev = AgentEventMessage.Parser.ParseFrom(payload);
-                    await ingestionService.ProcessAgentEventAsync(ev, callerAuthKey);
+                    await ingestionService.ProcessAgentEventAsync(ev, callerAuthKey, cancellationToken);
                     break;
                 }
 
@@ -316,8 +317,8 @@ public class MqttIngestionHostedService : BackgroundService, IMqttIngestionServi
             try
             {
                 var dbFactory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<AppDbContext>>();
-                await using var db = await dbFactory.CreateDbContextAsync();
-                var pc = await db.ClientPcs.FirstOrDefaultAsync(p => p.MachineIdentifier == machineId);
+                await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+                var pc = await db.ClientPcs.FirstOrDefaultAsync(p => p.MachineIdentifier == machineId, cancellationToken);
 
                 db.MalformedTelemetryRecords.Add(new MalformedTelemetryRecord
                 {
@@ -328,7 +329,7 @@ public class MqttIngestionHostedService : BackgroundService, IMqttIngestionServi
                     OrganizationId = pc?.OrganizationId ?? string.Empty,
                     QuarantinedAt = DateTimeOffset.UtcNow
                 });
-                await db.SaveChangesAsync();
+                await db.SaveChangesAsync(cancellationToken);
             }
             catch (Exception qEx)
             {
@@ -400,9 +401,10 @@ public class MqttIngestionHostedService : BackgroundService, IMqttIngestionServi
                     await _mqttClient.DisconnectAsync(cancellationToken: cancellationToken);
                 }
             }
-            catch
+            catch (Exception ex)
             {
-                // Ignore disconnect errors
+                // Host shutdown continues with the dispatcher and broker even when the DISCONNECT fails.
+                _logger.LogDebug(ex, "Disconnecting the MQTT ingestion client on stop failed");
             }
         }
 
@@ -423,9 +425,10 @@ public class MqttIngestionHostedService : BackgroundService, IMqttIngestionServi
         {
             await _brokerService.StopAsync(cancellationToken);
         }
-        catch
+        catch (Exception ex)
         {
-            // Ignore broker stop errors during host shutdown
+            // Host shutdown must not fail on the embedded broker; its sockets close with the process.
+            _logger.LogWarning(ex, "Stopping the embedded MQTT broker failed");
         }
 
         try
@@ -434,7 +437,7 @@ public class MqttIngestionHostedService : BackgroundService, IMqttIngestionServi
         }
         catch (OperationCanceledException)
         {
-            // Normal shutdown cancellation
+            // The host's stop deadline passed while waiting for ExecuteAsync.
         }
         catch (Exception ex)
         {

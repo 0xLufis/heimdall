@@ -161,7 +161,8 @@ public class CertificateManagementController : ControllerBase
     public async Task<IActionResult> DownloadRootCertificate()
     {
         var ca = await _pki.EnsureHeimdallCaAsync(CurrentUser);
-        var pem = await _pki.BuildChainPemAsync(X509Certificate2.CreateFromPem(ca.RawPem!));
+        using var certificate = X509Certificate2.CreateFromPem(ca.RawPem!);
+        var pem = await _pki.BuildChainPemAsync(certificate);
         return File(Encoding.UTF8.GetBytes(pem), "application/x-x509-ca-cert", "heimdall-project-root-ca.crt");
     }
 

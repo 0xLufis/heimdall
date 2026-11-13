@@ -18,7 +18,7 @@ using App.Agent.Daemon.Reporting.Triggers;
 /// <see cref="App.Agent.Daemon.Infrastructure.Plc.PlcDriverHost"/>; the worker only reports the
 /// drivers' health in the system report.
 /// </summary>
-public class Worker : BackgroundService
+public sealed class Worker : BackgroundService
 {
     private readonly ILogger<Worker> _logger;
     private readonly ISystemInfoService _systemInfoService;
@@ -249,9 +249,11 @@ public class Worker : BackgroundService
 
     public override void Dispose()
     {
-        try { _adsServer?.Dispose(); } catch { }
-        try { _opcServer?.Dispose(); } catch { }
-        try { _wakeUpSignal?.Dispose(); } catch { }
+        // The simulators' Dispose and AutoResetEvent.Dispose do not throw (the Stop paths catch the
+        // socket and token races themselves), so no guard is needed here.
+        _adsServer?.Dispose();
+        _opcServer?.Dispose();
+        _wakeUpSignal?.Dispose();
         base.Dispose();
     }
 }

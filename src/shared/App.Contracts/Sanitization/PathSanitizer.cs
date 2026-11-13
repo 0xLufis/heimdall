@@ -74,8 +74,8 @@ public static class PathSanitizer
         // 4. Guard against explicit traversal sequences
         string normalizedSlashes = rawPath.Replace('\\', '/');
         if (normalizedSlashes.Contains("/../") ||
-            normalizedSlashes.StartsWith("../") ||
-            normalizedSlashes.EndsWith("/..") ||
+            normalizedSlashes.StartsWith("../", StringComparison.Ordinal) ||
+            normalizedSlashes.EndsWith("/..", StringComparison.Ordinal) ||
             normalizedSlashes == ".." ||
             normalizedSlashes.Contains("/.../") ||
             normalizedSlashes.Contains("/..../"))
@@ -114,8 +114,9 @@ public static class PathSanitizer
             errorCode = ErrorCode.None;
             return true;
         }
-        catch
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or IOException or System.Security.SecurityException)
         {
+            // Path.GetFullPath rejects the input (invalid characters, too long, unsupported format).
             sanitizedPath = string.Empty;
             errorCode = ErrorCode.InvalidPath;
             return false;
@@ -138,8 +139,9 @@ public static class PathSanitizer
             return fullTarget.Equals(fullRoot, StringComparison.OrdinalIgnoreCase) ||
                    fullTarget.StartsWith(fullRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
         }
-        catch
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or IOException or System.Security.SecurityException)
         {
+            // Path.GetFullPath rejects the input (invalid characters, too long, unsupported format).
             return false;
         }
     }

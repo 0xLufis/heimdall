@@ -23,3 +23,51 @@ indent_size = 2
 
 [*.md]
 trim_trailing_whitespace = false
+
+# .NET analyzers. Policy and rule selection: docs/ENGINEERING_GUIDELINES.md §7 ("Analyzers"). The build must
+# stay at 0 warnings: fix a finding; suppress only here, in a section with its justification.
+[*.cs]
+# Curated high-value rules on top of AnalysisLevel=latest (default mode), raised to warnings.
+# Async correctness
+dotnet_diagnostic.CA2016.severity = warning   # forward the CancellationToken
+dotnet_diagnostic.CA1849.severity = warning   # call async methods in async methods
+dotnet_diagnostic.CA2012.severity = warning   # use ValueTasks correctly
+dotnet_diagnostic.CA2008.severity = warning   # pass a TaskScheduler to ContinueWith/StartNew
+# Disposal
+dotnet_diagnostic.CA1063.severity = warning   # implement IDisposable correctly
+dotnet_diagnostic.CA1816.severity = warning   # Dispose calls GC.SuppressFinalize
+dotnet_diagnostic.CA2000.severity = warning   # dispose objects before losing scope
+# Culture and ordinal string handling
+dotnet_diagnostic.CA1305.severity = warning   # specify IFormatProvider
+dotnet_diagnostic.CA1309.severity = warning   # use ordinal StringComparison
+dotnet_diagnostic.CA1310.severity = warning   # specify StringComparison for correctness
+# Deliberately not enabled: CA1001 (types owning disposable fields): every hit is a SemaphoreSlim gate in a
+# process-lifetime singleton; SemaphoreSlim holds no OS handle unless AvailableWaitHandle is used, and
+# making the singletons disposable would let the container dispose a gate a late caller still awaits.
+# Deliberately not enabled: CA2213 (disposable fields are disposed): the drivers and transports release
+# their connection field with Interlocked.Exchange into a local that is then disposed (thread-safe
+# close), which the rule cannot follow; all of its hits were of that kind.
+# Deliberately not enabled: CA1304/CA1311 (ToLower/ToUpper without culture). Almost every hit is inside
+# an EF LINQ query, where the call is translated to SQL lower()/upper() and the CLR culture plays no
+# role (and ToLowerInvariant is not translatable everywhere). See ENGINEERING_GUIDELINES §7.
+
+[tests/**/*.cs]
+# Test code: objects live for one test and the fixture's Dispose tears down what matters; the sync
+# calls in async tests set up fixtures or exercise the sync APIs; formatting in assertions and test
+# data does not depend on the server culture. The rules stay on for production code.
+dotnet_diagnostic.CA2000.severity = none
+dotnet_diagnostic.CA1849.severity = none
+dotnet_diagnostic.CA1063.severity = none
+dotnet_diagnostic.CA1816.severity = none
+dotnet_diagnostic.CA1305.severity = none
+dotnet_diagnostic.CA1310.severity = none
+
+[src/agent/App.Agent.Daemon/Infrastructure/Opc/OpcUaPlcDriver.cs]
+# Ownership transfer: the UserIdentity is handed to the OPC UA session it authenticates and the
+# Subscription is added to the session (Session.AddSubscription); both are released with the session.
+dotnet_diagnostic.CA2000.severity = none
+
+[src/backend/App.Backend.Api/Services/Pki/PkiService.cs]
+# LoadTrustedCasAsync hands the parsed certificates to its callers inside TrustedCa records (ownership
+# transfer the rule cannot see). Follow-up: the callers do not dispose them yet, the finalizer does.
+dotnet_diagnostic.CA2000.severity = none

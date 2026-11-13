@@ -1,5 +1,6 @@
 namespace App.Shared.Lua.Core;
 
+using System.Globalization;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -96,7 +97,7 @@ public class LuaScriptEngine : ILuaScriptEngine
 
         if (value is sbyte or byte or short or ushort or int or uint or long or ulong or float or double or decimal)
         {
-            return DynValue.NewNumber(Convert.ToDouble(value));
+            return DynValue.NewNumber(Convert.ToDouble(value, CultureInfo.InvariantCulture));
         }
 
         if (value is IDictionary dict)
@@ -426,14 +427,14 @@ public class LuaScriptEngine : ILuaScriptEngine
         {
             var watchdog = Task.Delay(_options.MaxExecutionTime + _options.AbandonGracePeriod, delayCts.Token);
             var completed = await Task.WhenAny(executionTask, watchdog).ConfigureAwait(false);
-            delayCts.Cancel();
+            await delayCts.CancelAsync().ConfigureAwait(false);
 
             if (completed != executionTask)
             {
                 // The script is stuck inside a single CLR call the instruction guard cannot preempt.
                 // Mark it aborted so it stops at its next instruction and observe its eventual fault.
                 guard.Abort("Script execution was abandoned after exceeding its time budget.");
-                _ = executionTask.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+                _ = executionTask.ContinueWith(t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
                 _logger.LogWarning("Lua script exceeded its time budget inside a host call and was abandoned");
                 return Fail($"Script execution timed out after exceeding {_options.MaxExecutionTime.TotalSeconds:F1}s limit.");
             }

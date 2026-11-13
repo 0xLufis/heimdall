@@ -1,5 +1,6 @@
 namespace App.Shared.Lua.Apis;
 
+using System.Globalization;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -13,6 +14,12 @@ using MoonSharp.Interpreter;
 /// Exposes automatic ticket generation, predictive analytics integration,
 /// SLA preventive maintenance triggers, status transitions, and escalation workflows.
 /// </summary>
+/// <remarks>
+/// MoonSharp calls CLR functions synchronously, so the async provider calls are awaited with
+/// <c>GetAwaiter().GetResult()</c>. Scripts run on a thread-pool thread (<c>LuaScriptEngine.ExecuteAsync</c>
+/// uses <c>Task.Run</c>) and the backend has no synchronization context, so this cannot deadlock; it only
+/// holds that thread for the duration of the provider call.
+/// </remarks>
 public class TicketsLuaApi
 {
     private readonly ILuaPlantDataProvider _provider;
@@ -42,7 +49,7 @@ public class TicketsLuaApi
             string? status = filter?["status"] as string;
             string? machineId = filter?["machine_id"] as string ?? filter?["machineId"] as string;
             string? priority = filter?["priority"] as string;
-            bool? isEscalated = filter?["is_escalated"] != null ? (bool?)Convert.ToBoolean(filter["is_escalated"]) : null;
+            bool? isEscalated = filter?["is_escalated"] != null ? (bool?)Convert.ToBoolean(filter["is_escalated"], CultureInfo.InvariantCulture) : null;
 
             var tickets = _provider.ListTicketsAsync(status, machineId, priority, isEscalated).GetAwaiter().GetResult();
             var result = new Table(script);

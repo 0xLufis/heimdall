@@ -32,7 +32,7 @@ public class MqttIngestionDispatcherTests
             var now = Interlocked.Increment(ref active);
             int seen;
             while (now > (seen = Volatile.Read(ref maxActive)) && Interlocked.CompareExchange(ref maxActive, now, seen) != seen) { }
-            await Task.Delay(2);
+            await Task.Delay(2, CancellationToken.None);
             var list = perLane.GetOrAdd(item.Lane, _ => new List<int>());
             lock (list) list.Add(Seq(item));
             Interlocked.Decrement(ref active);
@@ -128,7 +128,7 @@ public class MqttIngestionDispatcherTests
         await using var dispatcher = new MqttIngestionDispatcher(async (item, _) =>
         {
             order.Enqueue(item.Lane);
-            await Task.Delay(1);
+            await Task.Delay(1, CancellationToken.None);
         }, NullLogger.Instance, parallelism: 1, laneCapacity: 10_000);
 
         for (var i = 0; i < 200; i++) dispatcher.Enqueue(Item("chatty", i));

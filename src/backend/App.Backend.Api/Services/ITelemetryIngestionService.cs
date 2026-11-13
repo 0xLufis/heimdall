@@ -1,3 +1,4 @@
+using System.Threading;
 using System;
 namespace App.Backend.Api.Services;
 
@@ -17,7 +18,7 @@ public interface ITelemetryIngestionService
     /// <param name="request">The Protobuf SystemInfoRequest payload.</param>
     /// <param name="callerAuthKey">Optional authentication key or token presented by caller.</param>
     /// <returns>A SystemInfoResponse containing processing status and any pending commands for the device.</returns>
-    Task<SystemInfoResponse> ProcessSystemInfoAsync(SystemInfoRequest request, string? callerAuthKey = null);
+    Task<SystemInfoResponse> ProcessSystemInfoAsync(SystemInfoRequest request, string? callerAuthKey = null, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Processes a high-speed Beckhoff TwinCAT ADS PLC memory block unmarshalled into typed data.
@@ -27,20 +28,20 @@ public interface ITelemetryIngestionService
     /// <param name="callerAuthKey">Optional authentication key presented by caller.</param>
     /// <param name="receivedAt">When the block reached the backend (MQTT receive time); station freshness and the
     /// change gate use it, so a processing backlog does not make old data look fresh. Null: now.</param>
-    Task<bool> ProcessPlcMemoryAsync(string machineIdentifier, AdsPlcMemoryBlock memoryBlock, string? callerAuthKey = null, DateTimeOffset? receivedAt = null);
+    Task<bool> ProcessPlcMemoryAsync(string machineIdentifier, AdsPlcMemoryBlock memoryBlock, string? callerAuthKey = null, DateTimeOffset? receivedAt = null, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Processes a batch of Beckhoff TwinCAT ADS PLC memory blocks.
     /// </summary>
-    Task<bool> ProcessPlcMemoryBatchAsync(AdsPlcMemoryBatch memoryBatch, string? callerAuthKey = null, DateTimeOffset? receivedAt = null);
+    Task<bool> ProcessPlcMemoryBatchAsync(AdsPlcMemoryBatch memoryBatch, string? callerAuthKey = null, DateTimeOffset? receivedAt = null, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Processes an agent event message (alarms, EtherCAT CRC errors, status notifications).
     /// </summary>
-    Task<bool> ProcessAgentEventAsync(AgentEventMessage eventMessage, string? callerAuthKey = null);
+    Task<bool> ProcessAgentEventAsync(AgentEventMessage eventMessage, string? callerAuthKey = null, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Processes a compressed or uncompressed telemetry batch request.
     /// </summary>
-    Task<TelemetryBatchResponse> ProcessTelemetryBatchAsync(TelemetryBatchRequest batchRequest, string? callerAuthKey = null);
+    Task<TelemetryBatchResponse> ProcessTelemetryBatchAsync(TelemetryBatchRequest batchRequest, string? callerAuthKey = null, CancellationToken cancellationToken = default);
 }

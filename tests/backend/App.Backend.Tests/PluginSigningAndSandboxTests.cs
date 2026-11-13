@@ -36,10 +36,7 @@ public class PluginSigningAndSandboxTests : IDisposable
     public void Dispose()
     {
         _dbContext.Dispose();
-        if (Directory.Exists(_testTempDir))
-        {
-            try { Directory.Delete(_testTempDir, recursive: true); } catch { }
-        }
+        TestDirectory.TryDelete(_testTempDir);
     }
 
     [Fact]

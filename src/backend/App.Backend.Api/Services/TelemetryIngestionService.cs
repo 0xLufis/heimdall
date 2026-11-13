@@ -21,6 +21,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using ComponentNames = App.Backend.Api.Services.SystemInfoReportMapper.ComponentNames;
 
 /// <summary>
 /// Core implementation of industrial telemetry ingestion, inventory merging,
@@ -28,18 +29,6 @@ using Microsoft.Extensions.Logging;
 /// </summary>
 public class TelemetryIngestionService : ITelemetryIngestionService
 {
-    private static class ComponentNames
-    {
-        public const string Events = "Events";
-        public const string OsEnvironment = "OS Environment";
-        public const string OsDriverTelemetry = "OS & Driver Telemetry";
-        public const string OperatingSystemAndCmi = "Operating System & CMI";
-        public const string Software = "Software";
-        public const string IndustrialOt = "IndustrialOT";
-        public const string LiveTelemetry = "Live Telemetry";
-        public const string RealTimeMetrics = "Real-Time Metrics";
-    }
-
     private readonly ILogger<TelemetryIngestionService> _logger;
     private readonly IControllerRepository _repository;
     private readonly IDbContextFactory<AppDbContext> _dbContextFactory;
@@ -81,7 +70,7 @@ public class TelemetryIngestionService : ITelemetryIngestionService
             callerAuthKey,
             App.Backend.Api.Security.HostEnvironmentSecurityExtensions.IsDevelopmentOrTest(_environment));
 
-    public async Task<SystemInfoResponse> ProcessSystemInfoAsync(SystemInfoRequest request, string? callerAuthKey = null)
+    public async Task<SystemInfoResponse> ProcessSystemInfoAsync(SystemInfoRequest request, string? callerAuthKey = null, CancellationToken cancellationToken = default)
     {
         if (!ValidateCallerAuthentication(callerAuthKey))
         {
@@ -99,198 +88,7 @@ public class TelemetryIngestionService : ITelemetryIngestionService
         try
         {
             // 1. Prepare ClientPc entity from request
-            var clientPc = new ClientPc
-            {
-                Name = request.Hostname,
-                Hostname = request.Hostname,
-                MachineIdentifier = request.MachineIdentifier,
-                MacAddress = request.MacAddress,
-                LastOnline = request.LastOnline != null ? request.LastOnline.ToDateTimeOffset() : DateTimeOffset.UtcNow,
-                FreeDiskSpace = request.DiskInfo != null ? new DiskSpaceInfo
-                {
-                    TotalFreeGB = request.DiskInfo.TotalFreeGb,
-                    OsDriveFreeGB = request.DiskInfo.OsDriveFreeGb,
-                    Drives = request.DiskInfo.Drives.ToDictionary(kvp => kvp.Key, kvp => kvp.Value)
-                } : null
-            };
-
-            var items = new List<BaseInventoryItem>();
-            var parentResolutions = new List<(BaseInventoryItem Item, string? ParentName, Guid? ParentId)>();
-
-            foreach (var c in request.Components.Where(c => c.Name != ComponentNames.Events && c.Name != ComponentNames.OsEnvironment && c.Name != ComponentNames.LiveTelemetry))
-            {
-                var item = new PcHardware
-                {
-                    Id = Guid.NewGuid(),
-                    Name = c.Name,
-                    Type = c.Type,
-                    Technology = c.Technology
-                };
-
-                string? parentName = null;
-                Guid? parentId = null;
-
-                if (!string.IsNullOrEmpty(c.DataJson))
-                {
-                    try
-                    {
-                        var doc = JsonSerializer.Deserialize<JsonDocument>(c.DataJson);
-                        item.Metadata = doc;
-
-                        if (doc != null && doc.RootElement.ValueKind == JsonValueKind.Object)
-                        {
-                            if (doc.RootElement.TryGetProperty("ParentComponentName", out var pn) && pn.ValueKind == JsonValueKind.String)
-                                parentName = pn.GetString();
-                            if (doc.RootElement.TryGetProperty("ParentComponentId", out var pid) && pid.TryGetGuid(out var pGuid))
-                                parentId = pGuid;
-                        }
-                    }
-                    catch
-                    {
-                        // Keep item without metadata
-                    }
-                }
-
-                items.Add(item);
-                if (!string.IsNullOrEmpty(parentName) || parentId.HasValue)
-                {
-                    parentResolutions.Add((item, parentName, parentId));
-                }
-            }
-
-            // Link parent-child hierarchy across components
-            foreach (var (childItem, parentName, parentId) in parentResolutions)
-            {
-                if (parentId.HasValue)
-                {
-                    childItem.ParentId = parentId.Value;
-                }
-                else if (!string.IsNullOrEmpty(parentName))
-                {
-                    var matchingParent = items.FirstOrDefault(i => string.Equals(i.Name, parentName, StringComparison.OrdinalIgnoreCase) && i.Id != childItem.Id);
-                    if (matchingParent != null)
-                    {
-                        childItem.ParentId = matchingParent.Id;
-                    }
-                }
-            }
-
-            clientPc.InventoryItems = items;
-
-            // Map abstract components to properties
-            var osComp = request.Components.FirstOrDefault(c =>
-                c.Name == ComponentNames.OsEnvironment ||
-                c.Name == ComponentNames.OsDriverTelemetry ||
-                c.Name == ComponentNames.OperatingSystemAndCmi ||
-                c.Name == ComponentNames.Software);
-            var industrialOtComp = request.Components.FirstOrDefault(c => c.Name == ComponentNames.IndustrialOt);
-
-            if (osComp != null && !string.IsNullOrEmpty(osComp.DataJson))
-            {
-                try
-                {
-                    var metaNode = JsonNode.Parse(osComp.DataJson)?.AsObject() ?? new JsonObject();
-                    if (industrialOtComp != null && !string.IsNullOrEmpty(industrialOtComp.DataJson))
-                    {
-                        using var otDoc = JsonDocument.Parse(industrialOtComp.DataJson);
-                        var otRoot = otDoc.RootElement;
-                        if (otRoot.TryGetProperty("AdsState", out var adsState))
-                            metaNode["TwinCAT_ADS_State"] = adsState.GetString();
-                        if (otRoot.TryGetProperty("AdsAmsNetId", out var netId))
-                            metaNode["AdsAmsNetId"] = netId.GetString();
-                        if (otRoot.TryGetProperty("OpcEndpoint", out var opcEp))
-                            metaNode["OpcEndpoint"] = opcEp.GetString();
-                        if (otRoot.TryGetProperty("OpcConnected", out var opcConn))
-                            metaNode["OpcConnected"] = opcConn.GetBoolean();
-                        // Per-driver health of the agent's PLC connections (state, last read, error counts).
-                        if (otRoot.TryGetProperty("PlcDrivers", out var plcDrivers) && plcDrivers.ValueKind == JsonValueKind.Array)
-                            metaNode["PlcDrivers"] = JsonNode.Parse(plcDrivers.GetRawText());
-                    }
-                    clientPc.SystemMetadata = JsonSerializer.Deserialize<JsonDocument>(metaNode.ToJsonString());
-                }
-                catch
-                {
-                    clientPc.SystemMetadata = JsonSerializer.Deserialize<JsonDocument>(osComp.DataJson);
-                }
-
-                try
-                {
-                    if (clientPc.SystemMetadata != null && clientPc.SystemMetadata.RootElement.TryGetProperty("IPAddress", out var ipProp) && ipProp.ValueKind == JsonValueKind.String)
-                    {
-                        clientPc.IpAddress = ipProp.GetString();
-                    }
-                    else if (clientPc.SystemMetadata != null && clientPc.SystemMetadata.RootElement.TryGetProperty("ipAddress", out var ipProp2) && ipProp2.ValueKind == JsonValueKind.String)
-                    {
-                        clientPc.IpAddress = ipProp2.GetString();
-                    }
-                }
-                catch
-                {
-                    // Fallback
-                }
-            }
-
-            if (string.IsNullOrEmpty(clientPc.IpAddress))
-            {
-                foreach (var c in request.Components)
-                {
-                    if (string.IsNullOrEmpty(c.DataJson)) continue;
-                    try
-                    {
-                        using var cDoc = JsonDocument.Parse(c.DataJson);
-                        if (cDoc.RootElement.TryGetProperty("IPAddress", out var p) && p.ValueKind == JsonValueKind.String)
-                        {
-                            clientPc.IpAddress = p.GetString();
-                            break;
-                        }
-                        if (cDoc.RootElement.TryGetProperty("ipAddress", out var p2) && p2.ValueKind == JsonValueKind.String)
-                        {
-                            clientPc.IpAddress = p2.GetString();
-                            break;
-                        }
-                    }
-                    catch
-                    {
-                        // Ignore malformed individual components
-                    }
-                }
-            }
-
-            var telemetryComp = request.Components.FirstOrDefault(c => c.Name == ComponentNames.LiveTelemetry || c.Name == ComponentNames.RealTimeMetrics);
-            if (telemetryComp != null && !string.IsNullOrEmpty(telemetryComp.DataJson))
-            {
-                clientPc.ResourceAverages = new ResourceAverages();
-                try
-                {
-                    using var doc = JsonDocument.Parse(telemetryComp.DataJson);
-                    var root = doc.RootElement;
-                    if (root.TryGetProperty("CpuLoad", out var cpuProp))
-                    {
-                        var str = cpuProp.GetString()?.Replace("%", "").Trim();
-                        if (double.TryParse(str, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var cpu))
-                            clientPc.ResourceAverages.CpuUsageAverage = cpu;
-                    }
-                    else if (root.TryGetProperty("CpuUsagePercent", out var cpuPct) && cpuPct.TryGetDouble(out var cpuVal))
-                    {
-                        clientPc.ResourceAverages.CpuUsageAverage = cpuVal;
-                    }
-
-                    if (root.TryGetProperty("RamUsage", out var ramProp))
-                    {
-                        var str = ramProp.GetString()?.Replace("%", "").Trim();
-                        if (double.TryParse(str, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var ram))
-                            clientPc.ResourceAverages.RamUsageAverage = ram;
-                    }
-                    else if (root.TryGetProperty("RamUsagePercent", out var ramPct) && ramPct.TryGetDouble(out var ramVal))
-                    {
-                        clientPc.ResourceAverages.RamUsageAverage = ramVal;
-                    }
-                }
-                catch
-                {
-                    // Fallback to initialized empty averages
-                }
-            }
+            var clientPc = SystemInfoReportMapper.ToClientPc(request, _logger);
 
             // 2. Perform Upsert
             var upsert = await _repository.UpsertByMacAddressAsync(clientPc);
@@ -348,84 +146,20 @@ public class TelemetryIngestionService : ITelemetryIngestionService
                 Message = $"Information for {request.Hostname} updated successfully."
             };
 
-            await using var dbContext = await _dbContextFactory.CreateDbContextAsync();
+            await using var dbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
 
-            // Handle Agent Events
             var eventsJson = request.Components.FirstOrDefault(c => c.Name == ComponentNames.Events)?.DataJson;
-            bool dataChanged = false;
-
-            if (!string.IsNullOrEmpty(eventsJson))
-            {
-                try
-                {
-                    var agentEvents = JsonSerializer.Deserialize<List<AgentEvent>>(eventsJson);
-                    if (agentEvents != null && agentEvents.Any())
-                    {
-                        foreach (var e in agentEvents)
-                        {
-                            e.ClientPcId = dbClientPc.Id;
-                            e.Id = Guid.NewGuid();
-                            e.OrganizationId = dbClientPc.OrganizationId;
-                            // Lifecycle columns are set only from validated lifecycle reports (PayloadJson is jsonb).
-                            e.Phase = null;
-                            e.SessionId = null;
-                            e.PayloadJson = null;
-                            if (e.EventId is { Length: > 200 }) e.EventId = null;
-                        }
-                        dbContext.AgentEvents.AddRange(agentEvents);
-                        dataChanged = true;
-                        _logger.LogInformation("Queued {Count} events for {Hostname}", agentEvents.Count, request.Hostname);
-                    }
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogWarning(ex, "Failed to parse agent events for {Hostname}. Quarantining malformed payload.", request.Hostname);
-                    dbContext.MalformedTelemetryRecords.Add(new MalformedTelemetryRecord
-                    {
-                        SourceIdentifier = request.Hostname,
-                        IngestionChannel = "MQTT_SystemInfo_Events",
-                        ErrorReason = ex.Message,
-                        RawPayload = eventsJson ?? string.Empty,
-                        OrganizationId = dbClientPc.OrganizationId,
-                        QuarantinedAt = DateTimeOffset.UtcNow
-                    });
-                    dataChanged = true;
-                }
-            }
-
-            // Check for pending commands
-            var pendingCommands = await dbContext.QueuedAgentCommands
-                .Where(c => c.ClientPcId == dbClientPc.Id && !c.IsProcessed)
-                .ToListAsync();
-
-            if (pendingCommands.Any())
-            {
-                var now = DateTimeOffset.UtcNow;
-                var attached = 0;
-                foreach (var cmd in pendingCommands)
-                {
-                    cmd.IsProcessed = true;
-                    if (cmd.ExpiresAt is { } expiresAt && expiresAt <= now)
-                    {
-                        _logger.LogWarning("Dropping expired {Type} command {CommandId} for {Hostname} (expired {ExpiresAt:O})",
-                            cmd.Type, cmd.Id, request.Hostname, expiresAt);
-                        continue;
-                    }
-                    response.Commands.Add(ToServerCommand(cmd));
-                    attached++;
-                }
-                dataChanged = true;
-                _logger.LogInformation("Attached {Count} pending commands for {Hostname}", attached, request.Hostname);
-            }
+            bool dataChanged = QueueReportedAgentEvents(dbContext, eventsJson, dbClientPc, request.Hostname);
+            dataChanged |= await AttachPendingCommandsAsync(dbContext, dbClientPc, response, request.Hostname, cancellationToken);
 
             if (dataChanged)
             {
-                await dbContext.SaveChangesAsync();
+                await dbContext.SaveChangesAsync(cancellationToken);
             }
 
             return response;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             _logger.LogError(ex, "Internal error processing system info report from {Hostname}", request.Hostname);
             return new SystemInfoResponse
@@ -434,6 +168,77 @@ public class TelemetryIngestionService : ITelemetryIngestionService
                 Message = "An internal error occurred while processing the telemetry report."
             };
         }
+    }
+
+    /// <summary>
+    /// Adds the agent events of a system-info report, or quarantines an unreadable payload. Returns whether
+    /// anything was added to <paramref name="dbContext"/>.
+    /// </summary>
+    private bool QueueReportedAgentEvents(AppDbContext dbContext, string? eventsJson, ClientPc dbClientPc, string hostname)
+    {
+        if (string.IsNullOrEmpty(eventsJson)) return false;
+        try
+        {
+            var agentEvents = JsonSerializer.Deserialize<List<AgentEvent>>(eventsJson);
+            if (agentEvents == null || !agentEvents.Any()) return false;
+            foreach (var e in agentEvents)
+            {
+                e.ClientPcId = dbClientPc.Id;
+                e.Id = Guid.NewGuid();
+                e.OrganizationId = dbClientPc.OrganizationId;
+                // Lifecycle columns are set only from validated lifecycle reports (PayloadJson is jsonb).
+                e.Phase = null;
+                e.SessionId = null;
+                e.PayloadJson = null;
+                if (e.EventId is { Length: > 200 }) e.EventId = null;
+            }
+            dbContext.AgentEvents.AddRange(agentEvents);
+            _logger.LogInformation("Queued {Count} events for {Hostname}", agentEvents.Count, hostname);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to parse agent events for {Hostname}. Quarantining malformed payload.", hostname);
+            dbContext.MalformedTelemetryRecords.Add(new MalformedTelemetryRecord
+            {
+                SourceIdentifier = hostname,
+                IngestionChannel = "MQTT_SystemInfo_Events",
+                ErrorReason = ex.Message,
+                RawPayload = eventsJson,
+                OrganizationId = dbClientPc.OrganizationId,
+                QuarantinedAt = DateTimeOffset.UtcNow
+            });
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Marks the agent's queued commands processed and attaches the unexpired ones to <paramref name="response"/>.
+    /// Returns whether any were pending (and so need saving).
+    /// </summary>
+    private async Task<bool> AttachPendingCommandsAsync(AppDbContext dbContext, ClientPc dbClientPc, SystemInfoResponse response, string hostname, CancellationToken cancellationToken)
+    {
+        var pendingCommands = await dbContext.QueuedAgentCommands
+            .Where(c => c.ClientPcId == dbClientPc.Id && !c.IsProcessed)
+            .ToListAsync(cancellationToken);
+        if (!pendingCommands.Any()) return false;
+
+        var now = DateTimeOffset.UtcNow;
+        var attached = 0;
+        foreach (var cmd in pendingCommands)
+        {
+            cmd.IsProcessed = true;
+            if (cmd.ExpiresAt is { } expiresAt && expiresAt <= now)
+            {
+                _logger.LogWarning("Dropping expired {Type} command {CommandId} for {Hostname} (expired {ExpiresAt:O})",
+                    cmd.Type, cmd.Id, hostname, expiresAt);
+                continue;
+            }
+            response.Commands.Add(ToServerCommand(cmd));
+            attached++;
+        }
+        _logger.LogInformation("Attached {Count} pending commands for {Hostname}", attached, hostname);
+        return true;
     }
 
     /// <summary>The wire form of a queued command: payload, legacy signature and the signed envelope fields.</summary>
@@ -449,7 +254,7 @@ public class TelemetryIngestionService : ITelemetryIngestionService
         TargetMachineIdentifier = command.TargetMachineIdentifier ?? string.Empty
     };
 
-    public async Task<bool> ProcessPlcMemoryAsync(string machineIdentifier, AdsPlcMemoryBlock memoryBlock, string? callerAuthKey = null, DateTimeOffset? receivedAt = null)
+    public async Task<bool> ProcessPlcMemoryAsync(string machineIdentifier, AdsPlcMemoryBlock memoryBlock, string? callerAuthKey = null, DateTimeOffset? receivedAt = null, CancellationToken cancellationToken = default)
     {
         if (!ValidateCallerAuthentication(callerAuthKey))
         {
@@ -484,8 +289,8 @@ public class TelemetryIngestionService : ITelemetryIngestionService
 
         try
         {
-            await using var db = await _dbContextFactory.CreateDbContextAsync();
-            var pc = await db.ClientPcs.FirstOrDefaultAsync(p => p.MachineIdentifier == machineIdentifier);
+            await using var db = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+            var pc = await db.ClientPcs.FirstOrDefaultAsync(p => p.MachineIdentifier == machineIdentifier, cancellationToken);
             if (pc == null)
             {
                 // Auto-provision basic ClientPc if not yet registered
@@ -499,7 +304,7 @@ public class TelemetryIngestionService : ITelemetryIngestionService
                     LastOnline = DateTimeOffset.UtcNow
                 };
                 db.ClientPcs.Add(pc);
-                await db.SaveChangesAsync();
+                await db.SaveChangesAsync(cancellationToken);
             }
 
             if (persistDue)
@@ -525,7 +330,7 @@ public class TelemetryIngestionService : ITelemetryIngestionService
                 metaObj["AdsPlcMemory"] = plcNode;
                 pc.SystemMetadata = JsonSerializer.Deserialize<JsonDocument>(metaObj.ToJsonString());
 
-                await db.SaveChangesAsync();
+                await db.SaveChangesAsync(cancellationToken);
 
             }
 
@@ -572,7 +377,7 @@ public class TelemetryIngestionService : ITelemetryIngestionService
 
             return true;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             _logger.LogError(ex, "Error processing ADS PLC memory block for {MachineId}", machineIdentifier);
             return false;
@@ -614,32 +419,32 @@ public class TelemetryIngestionService : ITelemetryIngestionService
         }
     }
 
-    public async Task<bool> ProcessPlcMemoryBatchAsync(AdsPlcMemoryBatch memoryBatch, string? callerAuthKey = null, DateTimeOffset? receivedAt = null)
+    public async Task<bool> ProcessPlcMemoryBatchAsync(AdsPlcMemoryBatch memoryBatch, string? callerAuthKey = null, DateTimeOffset? receivedAt = null, CancellationToken cancellationToken = default)
     {
         if (!ValidateCallerAuthentication(callerAuthKey)) return false;
 
         bool allOk = true;
         foreach (var block in memoryBatch.Blocks)
         {
-            var ok = await ProcessPlcMemoryAsync(memoryBatch.MachineIdentifier, block, callerAuthKey, receivedAt);
+            var ok = await ProcessPlcMemoryAsync(memoryBatch.MachineIdentifier, block, callerAuthKey, receivedAt, cancellationToken);
             if (!ok) allOk = false;
         }
         return allOk;
     }
 
-    public async Task<bool> ProcessAgentEventAsync(AgentEventMessage eventMessage, string? callerAuthKey = null)
+    public async Task<bool> ProcessAgentEventAsync(AgentEventMessage eventMessage, string? callerAuthKey = null, CancellationToken cancellationToken = default)
     {
         if (!ValidateCallerAuthentication(callerAuthKey)) return false;
 
         if (AgentLifecycleIngestor.IsLifecycleEvent(eventMessage))
         {
-            return await ProcessAgentLifecycleEventAsync(eventMessage);
+            return await ProcessAgentLifecycleEventAsync(eventMessage, cancellationToken);
         }
 
         try
         {
-            await using var db = await _dbContextFactory.CreateDbContextAsync();
-            var pc = await db.ClientPcs.FirstOrDefaultAsync(p => p.MachineIdentifier == eventMessage.MachineIdentifier);
+            await using var db = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+            var pc = await db.ClientPcs.FirstOrDefaultAsync(p => p.MachineIdentifier == eventMessage.MachineIdentifier, cancellationToken);
 
             var agentEvent = new AgentEvent
             {
@@ -654,10 +459,10 @@ public class TelemetryIngestionService : ITelemetryIngestionService
             };
 
             db.AgentEvents.Add(agentEvent);
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(cancellationToken);
             return true;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             _logger.LogError(ex, "Error processing AgentEventMessage from {MachineId}", eventMessage.MachineIdentifier);
             return false;
@@ -670,25 +475,25 @@ public class TelemetryIngestionService : ITelemetryIngestionService
     /// under <c>client_pcs.system_metadata.AgentLifecycle</c>. Duplicates (same event_id) are ignored;
     /// invalid reports and reports for unknown devices go to the malformed-telemetry quarantine.
     /// </summary>
-    private async Task<bool> ProcessAgentLifecycleEventAsync(AgentEventMessage eventMessage)
+    private async Task<bool> ProcessAgentLifecycleEventAsync(AgentEventMessage eventMessage, CancellationToken cancellationToken)
     {
         var now = DateTimeOffset.UtcNow;
         try
         {
-            await using var db = await _dbContextFactory.CreateDbContextAsync();
+            await using var db = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
 
             if (!AgentLifecycleIngestor.TryParse(eventMessage, now, out var report, out var error))
             {
                 _logger.LogWarning("Quarantining invalid lifecycle report from {MachineId}: {Error}", eventMessage.MachineIdentifier, error);
-                await QuarantineLifecycleAsync(db, eventMessage, error!, null);
+                await QuarantineLifecycleAsync(db, eventMessage, error!, null, cancellationToken);
                 return false;
             }
 
-            var pc = await db.ClientPcs.FirstOrDefaultAsync(p => p.MachineIdentifier == eventMessage.MachineIdentifier);
+            var pc = await db.ClientPcs.FirstOrDefaultAsync(p => p.MachineIdentifier == eventMessage.MachineIdentifier, cancellationToken);
             if (pc == null)
             {
                 _logger.LogWarning("Quarantining lifecycle report {EventId} for unknown device {MachineId}", report!.EventId, eventMessage.MachineIdentifier);
-                await QuarantineLifecycleAsync(db, eventMessage, $"lifecycle report for unknown device '{eventMessage.MachineIdentifier}'", null);
+                await QuarantineLifecycleAsync(db, eventMessage, $"lifecycle report for unknown device '{eventMessage.MachineIdentifier}'", null, cancellationToken);
                 return false;
             }
 
@@ -723,7 +528,7 @@ public class TelemetryIngestionService : ITelemetryIngestionService
                 Timestamp = (report.Phase == "connection_lost" ? now : report.At).UtcDateTime
             });
 
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(cancellationToken);
             _logger.LogInformation("Agent lifecycle {Phase} from {MachineId}: {Message}", report.Phase, eventMessage.MachineIdentifier, report.Message);
 
             if (_hubContext != null)
@@ -755,14 +560,14 @@ public class TelemetryIngestionService : ITelemetryIngestionService
 
             return true;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             _logger.LogError(ex, "Error processing lifecycle report from {MachineId}", eventMessage.MachineIdentifier);
             return false;
         }
     }
 
-    private static async Task QuarantineLifecycleAsync(AppDbContext db, AgentEventMessage eventMessage, string reason, string? organizationId)
+    private static async Task QuarantineLifecycleAsync(AppDbContext db, AgentEventMessage eventMessage, string reason, string? organizationId, CancellationToken cancellationToken)
     {
         db.MalformedTelemetryRecords.Add(new MalformedTelemetryRecord
         {
@@ -773,10 +578,10 @@ public class TelemetryIngestionService : ITelemetryIngestionService
             OrganizationId = organizationId ?? string.Empty,
             QuarantinedAt = DateTimeOffset.UtcNow
         });
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(cancellationToken);
     }
 
-    public async Task<TelemetryBatchResponse> ProcessTelemetryBatchAsync(TelemetryBatchRequest batchRequest, string? callerAuthKey = null)
+    public async Task<TelemetryBatchResponse> ProcessTelemetryBatchAsync(TelemetryBatchRequest batchRequest, string? callerAuthKey = null, CancellationToken cancellationToken = default)
     {
         if (!ValidateCallerAuthentication(callerAuthKey))
         {
@@ -795,15 +600,15 @@ public class TelemetryIngestionService : ITelemetryIngestionService
             batchRequest.PayloadBytes.ToByteArray(), batchRequest.IsCompressed, batchRequest.CompressionAlgorithm);
 
         RoutedDataPoints routed;
-        await using (var db = await _dbContextFactory.CreateDbContextAsync())
+        await using (var db = await _dbContextFactory.CreateDbContextAsync(cancellationToken))
         {
-            var pc = await db.ClientPcs.AsNoTracking().FirstOrDefaultAsync(p => p.MachineIdentifier == batchRequest.MachineIdentifier);
+            var pc = await db.ClientPcs.AsNoTracking().FirstOrDefaultAsync(p => p.MachineIdentifier == batchRequest.MachineIdentifier, cancellationToken);
             var stations = pc == null
                 ? new List<DataPointStation>()
                 : (await db.Machines.AsNoTracking()
                     .Where(m => m.StationControllers.Any(sc => sc.ClientPcId == pc.Id))
                     .Select(m => new { m.Id, m.OrganizationId, m.CustomIdentifier, m.PinnedObjectHandle, m.Name })
-                    .ToListAsync())
+                    .ToListAsync(cancellationToken))
                   .Select(m => new DataPointStation(m.Id, m.OrganizationId,
                       new[] { m.Id.ToString(), m.CustomIdentifier, m.PinnedObjectHandle, m.Name }
                           .Where(v => !string.IsNullOrWhiteSpace(v)).Select(v => v!.Trim()).ToList()))

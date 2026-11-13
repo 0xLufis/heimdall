@@ -19,7 +19,7 @@ public sealed class PlcDriverHostTests : IDisposable
 
     public void Dispose()
     {
-        try { Directory.Delete(_root, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        TestDirectory.TryDelete(_root);
     }
 
     private static PlcDriverConfig Config(string name = "line1", params string[] fields) => new()

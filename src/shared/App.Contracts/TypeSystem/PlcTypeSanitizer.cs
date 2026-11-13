@@ -57,8 +57,8 @@ public static partial class PlcTypeSanitizer
 
         var upper = plcType.Trim().ToUpperInvariant();
 
-        if (upper.StartsWith("ARRAY")) return DataTypeClassifier.TypeArray;
-        if (upper.StartsWith("STRING") || upper.StartsWith("WSTRING")) return DataTypeClassifier.TypeString;
+        if (upper.StartsWith("ARRAY", StringComparison.Ordinal)) return DataTypeClassifier.TypeArray;
+        if (upper.StartsWith("STRING", StringComparison.Ordinal) || upper.StartsWith("WSTRING", StringComparison.Ordinal)) return DataTypeClassifier.TypeString;
 
         return upper switch
         {

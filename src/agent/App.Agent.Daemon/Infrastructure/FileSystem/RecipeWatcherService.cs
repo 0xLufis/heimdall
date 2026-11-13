@@ -33,7 +33,7 @@ public interface IRecipeWatcherService
     IReadOnlyDictionary<string, string> GetBaselineChecksums();
 }
 
-public class RecipeWatcherService : IHostedService, IRecipeWatcherService, IDisposable
+public sealed class RecipeWatcherService : IHostedService, IRecipeWatcherService, IDisposable
 {
     private readonly ConfigurationService _configService;
     private readonly ISystemInfoService? _systemInfoService;
@@ -244,8 +244,9 @@ public class RecipeWatcherService : IHostedService, IRecipeWatcherService, IDisp
             var hashBytes = sha.ComputeHash(stream);
             return Convert.ToHexString(hashBytes).ToLowerInvariant();
         }
-        catch
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            // Locked by the editor that is still writing it, or gone: no hash for this event.
             return string.Empty;
         }
     }

@@ -1,5 +1,6 @@
 namespace App.Agent.Daemon.Infrastructure.Beckhoff;
 
+using System.Globalization;
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
@@ -85,7 +86,7 @@ public class AdsMemoryReporter : IAdsMemoryReporter
                 StructuredValue = structuredValue
             };
             block.Metadata["SimulationMode"] = "InMemoryTwinCAT";
-            block.Metadata["AmsPort"] = _adsServer.AmsPort.ToString();
+            block.Metadata["AmsPort"] = _adsServer.AmsPort.ToString(CultureInfo.InvariantCulture);
 
             var topic = MqttTopics.PlcMemory(machineIdentifier);
             bool published = await _mqttClient.PublishProtobufAsync(topic, block, qos: 1, cancellationToken);

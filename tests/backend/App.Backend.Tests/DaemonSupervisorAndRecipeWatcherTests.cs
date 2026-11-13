@@ -27,14 +27,7 @@ public class DaemonSupervisorAndRecipeWatcherTests : IDisposable
 
     public void Dispose()
     {
-        try
-        {
-            if (Directory.Exists(_testSandboxDir))
-            {
-                Directory.Delete(_testSandboxDir, true);
-            }
-        }
-        catch { }
+        TestDirectory.TryDelete(_testSandboxDir);
     }
 
     private class MockSystemInfoService : ISystemInfoService

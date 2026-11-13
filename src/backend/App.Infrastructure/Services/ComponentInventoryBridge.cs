@@ -297,9 +297,9 @@ public class ComponentInventoryBridge : IComponentInventoryBridge
             {
                 eplanRef = JsonSerializer.Deserialize<EplanCadReference>(component.EplanCadRefJson);
             }
-            catch
+            catch (JsonException)
             {
-                // Fallback to empty if parse fails
+                // Unreadable stored CAD reference: mapped as none.
             }
         }
 
@@ -310,9 +310,9 @@ public class ComponentInventoryBridge : IComponentInventoryBridge
             {
                 attributes = JsonDocument.Parse(component.AttributesJson);
             }
-            catch
+            catch (JsonException)
             {
-                // Fallback
+                // Unreadable stored attributes: mapped as none.
             }
         }
 

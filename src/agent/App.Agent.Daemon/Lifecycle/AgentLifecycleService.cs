@@ -349,9 +349,10 @@ public sealed class AgentLifecycleService : BackgroundService, IAgentLifecycle
                 faultDetail = $"{faulted.GetType().Name} failed: {inner.GetType().Name}: {inner.Message}";
             }
         }
-        catch
+        catch (Exception ex)
         {
-            // Diagnostics only.
+            // Diagnostics only: a failure inspecting other services must not change the stop classification.
+            _logger.LogDebug(ex, "Inspecting faulted background services failed");
         }
 
         var intent = _tracker.Current?.PendingIntent;
@@ -404,13 +405,14 @@ public sealed class AgentLifecycleService : BackgroundService, IAgentLifecycle
         }
         catch (OperationCanceledException)
         {
+            // The host's stop deadline passed; the goodbye and disconnect below are still attempted.
         }
 
         try
         {
             await _goodbye.WaitAsync(StopPathTimeout, cancellationToken);
         }
-        catch
+        catch (Exception ex) when (ex is TimeoutException or OperationCanceledException)
         {
             // Bounded: shutdown is never delayed by the goodbye.
         }
@@ -421,9 +423,10 @@ public sealed class AgentLifecycleService : BackgroundService, IAgentLifecycle
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(1));
             await _mqtt.DisconnectGracefullyAsync(timeout.Token);
         }
-        catch
+        catch (Exception ex)
         {
             // Disposal of the client disconnects as well.
+            _logger.LogDebug(ex, "Graceful MQTT disconnect on stop failed");
         }
     }
 }

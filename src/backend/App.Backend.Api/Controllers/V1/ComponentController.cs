@@ -75,13 +75,13 @@ public class ComponentController : ControllerBase
             JsonDocument? schema = null;
             if (!string.IsNullOrWhiteSpace(r.SpecificationSchemaJson))
             {
-                try { schema = JsonDocument.Parse(r.SpecificationSchemaJson); } catch { }
+                try { schema = JsonDocument.Parse(r.SpecificationSchemaJson); } catch (JsonException) { /* unreadable stored schema: returned as null */ }
             }
 
             EplanCadReference? eplanDefaults = null;
             if (!string.IsNullOrWhiteSpace(r.EplanCadDefaultsJson))
             {
-                try { eplanDefaults = JsonSerializer.Deserialize<EplanCadReference>(r.EplanCadDefaultsJson); } catch { }
+                try { eplanDefaults = JsonSerializer.Deserialize<EplanCadReference>(r.EplanCadDefaultsJson); } catch (JsonException) { /* unreadable stored defaults: returned as null */ }
             }
 
             return new ComponentRecipeDto
@@ -153,13 +153,13 @@ public class ComponentController : ControllerBase
         JsonDocument? schema = null;
         if (!string.IsNullOrWhiteSpace(r.SpecificationSchemaJson))
         {
-            try { schema = JsonDocument.Parse(r.SpecificationSchemaJson); } catch { }
+            try { schema = JsonDocument.Parse(r.SpecificationSchemaJson); } catch (JsonException) { /* unreadable stored schema: returned as null */ }
         }
 
         EplanCadReference? eplanDefaults = null;
         if (!string.IsNullOrWhiteSpace(r.EplanCadDefaultsJson))
         {
-            try { eplanDefaults = JsonSerializer.Deserialize<EplanCadReference>(r.EplanCadDefaultsJson); } catch { }
+            try { eplanDefaults = JsonSerializer.Deserialize<EplanCadReference>(r.EplanCadDefaultsJson); } catch (JsonException) { /* unreadable stored defaults: returned as null */ }
         }
 
         return Ok(new ComponentRecipeDto

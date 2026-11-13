@@ -1,5 +1,6 @@
 namespace App.Agent.Daemon.Infrastructure.Identity;
 
+using System.Globalization;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -371,10 +372,12 @@ public sealed class MachineIdentityResolver : IMachineIdentity
             string mac;
             try
             {
-                mac = string.Join(":", nic.GetPhysicalAddress().GetAddressBytes().Select(b => b.ToString("X2")));
+                mac = string.Join(":", nic.GetPhysicalAddress().GetAddressBytes().Select(b => b.ToString("X2", CultureInfo.InvariantCulture)));
             }
-            catch
+            catch (Exception)
             {
+                // Platform-specific probe (NetworkInformationException, PlatformNotSupportedException, I/O):
+                // an adapter whose address cannot be read is not a candidate.
                 continue;
             }
 
@@ -383,9 +386,9 @@ public sealed class MachineIdentityResolver : IMachineIdentity
             {
                 speed = nic.Speed;
             }
-            catch
+            catch (Exception)
             {
-                // Not reported for this adapter type; it simply ranks last.
+                // Not reported for this adapter type (platform-specific exception); it simply ranks last.
             }
 
             bool virtualOnly = nic.NetworkInterfaceType is NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel;

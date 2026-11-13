@@ -1,3 +1,4 @@
+using System.Globalization;
 using App.Infrastructure.Repositories;
 using App.Backend.Api.Dtos;
 using App.Backend.Api.Services;
@@ -92,9 +93,9 @@ public class DashboardController : ControllerBase
             {
                 Stats = new DashboardStatsDto
                 {
-                    TotalUsers = totalUsers.ToString(),
-                    ActiveClients = activeClients.ToString(),
-                    PendingAlerts = pendingAlerts.ToString(),
+                    TotalUsers = totalUsers.ToString(CultureInfo.InvariantCulture),
+                    ActiveClients = activeClients.ToString(CultureInfo.InvariantCulture),
+                    PendingAlerts = pendingAlerts.ToString(CultureInfo.InvariantCulture),
                     AvgUptime = $"{avgUptime:F0}%"
                 },
                 RecentClients = recentClients,

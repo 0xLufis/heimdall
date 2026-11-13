@@ -277,7 +277,7 @@ public class CopiaIntegrationService : ICopiaIntegrationService
         {
             try
             {
-                var client = _httpClientFactory.CreateClient();
+                using var client = _httpClientFactory.CreateClient();
                 client.DefaultRequestHeaders.Add("Authorization", $"Bearer {userApiKey.Trim()}");
                 var payload = new
                 {
@@ -287,12 +287,12 @@ public class CopiaIntegrationService : ICopiaIntegrationService
                     author_email = userEmail.Trim(),
                     author_name = userDisplayName?.Trim() ?? userEmail.Split('@')[0],
                 };
-                var content = new StringContent(
+                using var content = new StringContent(
                     JsonSerializer.Serialize(payload),
                     Encoding.UTF8,
                     "application/json"
                 );
-                var response = await client.PostAsync(
+                using var response = await client.PostAsync(
                     $"{copiaApiUrl}/devices/{pendingRecord.DeviceId}/sync",
                     content,
                     cancellationToken
@@ -444,7 +444,7 @@ public class CopiaIntegrationService : ICopiaIntegrationService
                 if (string.IsNullOrWhiteSpace(entryName) || entryName.EndsWith('/'))
                     continue;
 
-                var isVolatileDir = volatileDirs.Any(d => entryName.ToLowerInvariant().StartsWith(d) || entryName.ToLowerInvariant().Contains("/" + d));
+                var isVolatileDir = volatileDirs.Any(d => entryName.ToLowerInvariant().StartsWith(d, StringComparison.Ordinal) || entryName.ToLowerInvariant().Contains("/" + d));
                 var ext = Path.GetExtension(entryName);
                 var isVolatileExt = !string.IsNullOrEmpty(ext) && volatileExtensions.Contains(ext);
 

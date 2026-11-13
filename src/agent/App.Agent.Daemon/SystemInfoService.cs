@@ -1,5 +1,6 @@
 namespace App.Agent.Daemon;
 
+using System.Globalization;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -207,7 +208,7 @@ public class SystemInfoService : ISystemInfoService
                     {
                         Model = obj["Model"]?.ToString() ?? "Unknown",
                         SerialNumber = obj["SerialNumber"]?.ToString()?.Trim() ?? "Unknown",
-                        SizeBytes = Convert.ToInt64(obj["Size"]),
+                        SizeBytes = Convert.ToInt64(obj["Size"], CultureInfo.InvariantCulture),
                         InterfaceType = obj["InterfaceType"]?.ToString() ?? "Unknown"
                     });
                 }
@@ -272,7 +273,7 @@ public class SystemInfoService : ISystemInfoService
                 using var memSearcher = new ManagementObjectSearcher("SELECT TotalPhysicalMemory FROM Win32_ComputerSystem");
                 foreach (var obj in memSearcher.Get())
                 {
-                    var totalMemory = Convert.ToInt64(obj["TotalPhysicalMemory"]);
+                    var totalMemory = Convert.ToInt64(obj["TotalPhysicalMemory"], CultureInfo.InvariantCulture);
                     config.Ram = $"{Math.Round(totalMemory / (1024.0 * 1024.0 * 1024.0), 0)} GB";
                 }
 
@@ -309,17 +310,21 @@ public class SystemInfoService : ISystemInfoService
     {
         try
         {
-            var line = File.ReadAllLines("/proc/cpuinfo").FirstOrDefault(l => l.StartsWith("model name"));
+            var line = File.ReadAllLines("/proc/cpuinfo").FirstOrDefault(l => l.StartsWith("model name", StringComparison.Ordinal));
             return line?.Split(':')[1].Trim() ?? "Linux CPU";
         }
-        catch { return "Linux CPU"; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogDebug(ex, "Reading /proc/cpuinfo failed");
+            return "Linux CPU";
+        }
     }
 
     private string GetLinuxRamInfo()
     {
         try
         {
-            var line = File.ReadAllLines("/proc/meminfo").FirstOrDefault(l => l.StartsWith("MemTotal"));
+            var line = File.ReadAllLines("/proc/meminfo").FirstOrDefault(l => l.StartsWith("MemTotal", StringComparison.Ordinal));
             if (line != null)
             {
                 var parts = line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
@@ -327,7 +332,11 @@ public class SystemInfoService : ISystemInfoService
                     return $"{Math.Round(kb / (1024.0 * 1024.0), 0)} GB";
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            // Optional probe (platform-specific exception types): keep the fallback value.
+            _logger.LogDebug(ex, "Reading /proc/meminfo failed");
+        }
         return "Linux RAM";
     }
 
@@ -357,7 +366,11 @@ public class SystemInfoService : ISystemInfoService
                 info.IPAddress = ip;
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            // Optional probe (platform-specific exception types): keep the fallback value.
+            _logger.LogDebug(ex, "Enumerating network interfaces failed");
+        }
 
         if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
         {
@@ -366,7 +379,11 @@ public class SystemInfoService : ISystemInfoService
                 using var searcher = new ManagementObjectSearcher("SELECT Domain FROM Win32_ComputerSystem");
                 foreach (var obj in searcher.Get()) info.Domain = obj["Domain"]?.ToString() ?? string.Empty;
             }
-            catch { }
+            catch (Exception ex)
+            {
+                // Optional probe (platform-specific exception types): keep the fallback value.
+                _logger.LogDebug(ex, "WMI domain query failed");
+            }
         }
 
         _cachedSoftware = info;
@@ -382,18 +399,15 @@ public class SystemInfoService : ISystemInfoService
         }
 
         var packages = new HashSet<string>();
-        try
+        // File.Exists never throws.
+        if (File.Exists("/usr/bin/dpkg"))
         {
-            if (File.Exists("/usr/bin/dpkg"))
-            {
-                packages.Add("dpkg-based system");
-            }
-            else if (File.Exists("/usr/bin/rpm"))
-            {
-                packages.Add("rpm-based system");
-            }
+            packages.Add("dpkg-based system");
         }
-        catch { }
+        else if (File.Exists("/usr/bin/rpm"))
+        {
+            packages.Add("rpm-based system");
+        }
 
         return packages.OrderBy(p => p).ToList();
     }
@@ -591,13 +605,17 @@ public class SystemInfoService : ISystemInfoService
                     }
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                // Optional probe (platform-specific exception types): keep the fallback value.
+                _logger.LogDebug(ex, "Reading Windows CPU times failed");
+            }
         }
         else
         {
             try
             {
-                var line = File.ReadAllLines("/proc/stat").FirstOrDefault(l => l.StartsWith("cpu "));
+                var line = File.ReadAllLines("/proc/stat").FirstOrDefault(l => l.StartsWith("cpu ", StringComparison.Ordinal));
                 if (line != null)
                 {
                     var parts = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -627,7 +645,11 @@ public class SystemInfoService : ISystemInfoService
                     }
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                // Optional probe (platform-specific exception types): keep the fallback value.
+                _logger.LogDebug(ex, "Reading /proc/stat failed");
+            }
         }
         return 15.0;
     }
@@ -645,7 +667,11 @@ public class SystemInfoService : ISystemInfoService
                     return memStatus.dwMemoryLoad;
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                // Optional probe (platform-specific exception types): keep the fallback value.
+                _logger.LogDebug(ex, "GlobalMemoryStatusEx failed");
+            }
         }
         else
         {
@@ -655,9 +681,9 @@ public class SystemInfoService : ISystemInfoService
                 long total = 0, avail = 0;
                 foreach (var line in lines)
                 {
-                    if (line.StartsWith("MemTotal:"))
+                    if (line.StartsWith("MemTotal:", StringComparison.Ordinal))
                         long.TryParse(line.Split(':', StringSplitOptions.TrimEntries)[1].Split(' ')[0], out total);
-                    else if (line.StartsWith("MemAvailable:"))
+                    else if (line.StartsWith("MemAvailable:", StringComparison.Ordinal))
                         long.TryParse(line.Split(':', StringSplitOptions.TrimEntries)[1].Split(' ')[0], out avail);
                 }
                 if (total > 0)
@@ -665,7 +691,11 @@ public class SystemInfoService : ISystemInfoService
                     return Math.Round(((total - avail) / (double)total) * 100.0, 1);
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                // Optional probe (platform-specific exception types): keep the fallback value.
+                _logger.LogDebug(ex, "Reading /proc/meminfo failed");
+            }
         }
         return 25.0;
     }

@@ -22,7 +22,8 @@ Env.Load();
 var agentPaths = App.Agent.Daemon.Infrastructure.Persistence.AgentPaths.Resolve();
 var agentSession = new App.Agent.Daemon.Lifecycle.AgentSession();
 var crashRecorder = App.Agent.Daemon.Lifecycle.CrashRecorder.Install(agentPaths.CrashRecordFile, agentSession);
-var shutdownSignals = new App.Agent.Daemon.Lifecycle.ShutdownSignalMonitor();
+// Disposed when Main returns (the container does not dispose an instance it was handed).
+using var shutdownSignals = new App.Agent.Daemon.Lifecycle.ShutdownSignalMonitor();
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Configuration.AddEnvironmentVariables();

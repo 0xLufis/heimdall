@@ -39,7 +39,7 @@ public class PluginDoubleSigningTests : IDisposable
     public void Dispose()
     {
         _pluginDb.Dispose();
-        try { Directory.Delete(_sandbox, true); } catch { }
+        TestDirectory.TryDelete(_sandbox);
     }
 
     private static byte[] Package(string pluginId = "spindle-monitor", string code = "print('ok')") =>

@@ -82,7 +82,7 @@ public class BetterAuthHandler : AuthenticationHandler<BetterAuthOptions>
             && !request.Cookies.TryGetValue(SecureSessionCookieName, out token))
         {
             var authHeader = request.Headers["Authorization"].FirstOrDefault();
-            if (authHeader != null && authHeader.StartsWith("Bearer "))
+            if (authHeader != null && authHeader.StartsWith("Bearer ", StringComparison.Ordinal))
             {
                 token = authHeader.Substring("Bearer ".Length);
             }
@@ -269,7 +269,11 @@ public class BetterAuthHandler : AuthenticationHandler<BetterAuthOptions>
                     await dbContext.SaveChangesAsync();
                 }
             }
-            catch {}
+            catch (Exception ex)
+            {
+                // Dev bypass only: authentication still succeeds; FK-bound writes by the dev admin may fail later.
+                Logger.LogWarning(ex, "Could not ensure the dev admin user row exists");
+            }
         }
 
         return Success(new List<Claim>

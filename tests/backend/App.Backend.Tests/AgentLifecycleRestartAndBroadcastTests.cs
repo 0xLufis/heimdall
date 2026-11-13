@@ -31,7 +31,7 @@ public class AgentLifecycleRestartAndBroadcastTests : IDisposable
 
     public void Dispose()
     {
-        try { Directory.Delete(_root, recursive: true); } catch { /* best effort */ }
+        TestDirectory.TryDelete(_root);
     }
 
     private sealed class RecordingLifecycle : IAgentLifecycle

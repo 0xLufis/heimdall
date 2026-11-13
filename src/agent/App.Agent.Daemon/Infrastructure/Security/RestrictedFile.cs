@@ -39,7 +39,7 @@ public static class RestrictedFile
                 File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
             }
         }
-        catch
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // Not the owner (e.g. a file provisioned by an administrator).
         }
@@ -68,7 +68,7 @@ public static class RestrictedFile
         }
         catch
         {
-            try { File.Delete(tempPath); } catch { /* best effort */ }
+            AtomicFile.TryDelete(tempPath);
             throw;
         }
     }

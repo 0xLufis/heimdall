@@ -124,7 +124,7 @@ public sealed class AgentConfigStore
                         // Restore the primary from the good copy; the backup itself stays untouched.
                         AtomicFile.Write(Path, backupBytes, keepPreviousAsBackup: false);
                     }
-                    catch
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                     {
                         // Read-only location: the restored configuration is still used in memory.
                     }
@@ -278,7 +278,7 @@ public sealed class AgentConfigStore
             }
             AtomicFile.Write(BackupPath, primaryBytes, keepPreviousAsBackup: false);
         }
-        catch
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // Read-only configuration directory: run without a backup rather than fail the start.
         }

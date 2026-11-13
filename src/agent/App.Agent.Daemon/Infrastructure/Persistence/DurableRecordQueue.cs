@@ -110,7 +110,7 @@ public sealed class DurableRecordQueue
             {
                 return System.IO.Directory.Exists(Directory) ? System.IO.Directory.GetFiles(Directory, _prefix + "*.json").Length : 0;
             }
-            catch
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 return 0;
             }
@@ -126,7 +126,7 @@ public sealed class DurableRecordQueue
                 if (!System.IO.Directory.Exists(Directory)) return 0L;
                 return new DirectoryInfo(Directory).GetFiles(_prefix + "*.json").Sum(f => f.Length);
             }
-            catch
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 return 0L;
             }
@@ -143,7 +143,7 @@ public sealed class DurableRecordQueue
             Array.Sort(files, CompareRecordFiles);
             return files;
         }
-        catch
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return Array.Empty<string>();
         }

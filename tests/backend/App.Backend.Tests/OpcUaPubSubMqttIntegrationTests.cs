@@ -60,7 +60,7 @@ public sealed class OpcUaPubSubMqttIntegrationTests : IAsyncLifetime
             await _broker.StopAsync();
             _broker.Dispose();
         }
-        try { Directory.Delete(_root, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        TestDirectory.TryDelete(_root);
     }
 
     private static int FreeTcpPort()

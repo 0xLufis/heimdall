@@ -1,5 +1,6 @@
 namespace App.Backend.Api.Services.TelemetryHistory;
 
+using System.Globalization;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -120,8 +121,9 @@ public sealed class TelemetryHistoryRecorder : BackgroundService, IStationTeleme
                 await RunOnceAsync(includeOpenMinute: false, stoppingToken);
             }
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
+            // Host shutdown.
         }
     }
 
@@ -212,7 +214,7 @@ public sealed class TelemetryHistoryRecorder : BackgroundService, IStationTeleme
             var r = batch[i];
             var p = parameters.Count;
             if (i > 0) sql.Append(',');
-            sql.Append($"({{{p}}},{{{p + 1}}},{{{p + 2}}},{{{p + 3}}},{{{p + 4}}},{{{p + 5}}},{{{p + 6}}},{{{p + 7}}},{{{p + 8}}},{{{p + 9}}})");
+            sql.Append(CultureInfo.InvariantCulture, $"({{{p}}},{{{p + 1}}},{{{p + 2}}},{{{p + 3}}},{{{p + 4}}},{{{p + 5}}},{{{p + 6}}},{{{p + 7}}},{{{p + 8}}},{{{p + 9}}})");
             parameters.AddRange(new object?[] { r.MachineId, r.Metric, r.BucketStart, r.OrganizationId, r.SampleCount, r.Sum, r.Min, r.Max, r.Last, r.LastAt });
         }
         sql.Append(" ON CONFLICT (machine_id, metric, bucket_start) DO UPDATE SET " +

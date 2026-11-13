@@ -71,7 +71,14 @@ public sealed class OpcUaPubSubPlcDriver : PlcDriverBase
         finally
         {
             await session.CancelAsync().ConfigureAwait(false);
-            try { await watchdog.ConfigureAwait(false); } catch (OperationCanceledException) { }
+            try
+            {
+                await watchdog.ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                // The watchdog ends by cancellation of the session token cancelled just above.
+            }
         }
     }
 

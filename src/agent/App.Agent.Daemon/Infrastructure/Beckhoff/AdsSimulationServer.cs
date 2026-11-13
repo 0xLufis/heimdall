@@ -20,7 +20,7 @@ using Microsoft.Extensions.Logging;
 /// - 0x0005: Write Control (Change ADS State)
 /// - 0x0009: Read/Write by Symbol Name or Index Group
 /// </summary>
-public class AdsSimulationServer : IAdsSimulationServer
+public sealed class AdsSimulationServer : IAdsSimulationServer
 {
     public const int DefaultAdsPort = 48898;
     public const string DefaultAmsNetId = "5.80.201.44.1.1";
@@ -384,11 +384,24 @@ public class AdsSimulationServer : IAdsSimulationServer
                 _cts.Cancel();
             }
         }
-        catch (ObjectDisposedException) { }
-        catch (AggregateException) { }
+        catch (ObjectDisposedException)
+        {
+            // Already disposed by an earlier Dispose(): nothing left to cancel.
+        }
+        catch (AggregateException)
+        {
+            // A cancellation callback failed; the server is stopping regardless.
+        }
 
-        try { _tcpListener?.Stop(); } catch { }
-        try { _simulationTicker?.Dispose(); } catch { }
+        try
+        {
+            _tcpListener?.Stop();
+        }
+        catch (SocketException)
+        {
+            // The listener socket is already closed; stopping is idempotent.
+        }
+        _simulationTicker?.Dispose();
         IsListening = false;
     }
 
@@ -397,6 +410,6 @@ public class AdsSimulationServer : IAdsSimulationServer
         if (_disposed) return;
         _disposed = true;
         Stop();
-        try { _cts?.Dispose(); } catch { }
+        _cts?.Dispose();
     }
 }

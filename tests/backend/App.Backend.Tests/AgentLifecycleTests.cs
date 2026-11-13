@@ -47,7 +47,7 @@ public class AgentLifecycleTests : IClassFixture<CustomWebApplicationFactory>, I
 
     public void Dispose()
     {
-        try { Directory.Delete(_root, true); } catch { }
+        TestDirectory.TryDelete(_root);
     }
 
     // ------------------------------------------------------------------ classification matrix

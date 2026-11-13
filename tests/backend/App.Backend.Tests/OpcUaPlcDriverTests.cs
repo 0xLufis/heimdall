@@ -20,7 +20,7 @@ public sealed class OpcUaPlcDriverTests : IDisposable
 
     public void Dispose()
     {
-        try { Directory.Delete(_stateDir, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        TestDirectory.TryDelete(_stateDir);
     }
 
     private static EndpointDescription Endpoint(string url, string policy, MessageSecurityMode mode, byte level = 0) =>

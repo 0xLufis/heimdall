@@ -35,7 +35,7 @@ public sealed class DevelopmentPortWaitTests
     {
         var listener = Listen();
         var port = PortOf(listener);
-        var release = Task.Delay(300).ContinueWith(_ => listener.Stop());
+        var release = Task.Delay(300).ContinueWith(_ => listener.Stop(), TaskScheduler.Default);
 
         var watch = Stopwatch.StartNew();
         var busy = DevelopmentPortWait.WaitForFreePorts(new[] { port }, TimeSpan.FromSeconds(10), NullLogger.Instance, TimeSpan.FromMilliseconds(25));

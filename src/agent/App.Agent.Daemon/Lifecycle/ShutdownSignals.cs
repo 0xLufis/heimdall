@@ -47,7 +47,7 @@ public sealed class ShutdownSignalMonitor : IDisposable
             // Cancel is left untouched: the host lifetime's own handler still performs the stop.
             return PosixSignalRegistration.Create(signal, _ => Record(name));
         }
-        catch
+        catch (PlatformNotSupportedException)
         {
             return null; // signal not supported on this platform
         }

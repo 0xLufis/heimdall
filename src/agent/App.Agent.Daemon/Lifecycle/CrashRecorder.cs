@@ -94,8 +94,9 @@ public sealed class CrashRecorder
             var record = Build(exception, origin, terminating, _session, AgentActivity.Current);
             return _file.TrySave(record, out _);
         }
-        catch
+        catch (Exception)
         {
+            // Runs inside the unhandled-exception handler: recording must never throw, whatever failed.
             return false;
         }
     }
@@ -150,9 +151,10 @@ public sealed class CrashRecorder
                 .ToArray();
             if (frames.Length > 0) return frames;
         }
-        catch
+        catch (Exception)
         {
-            // Fall back to the textual trace.
+            // Reflection over frames can fail for trimmed/dynamic methods (any type); the crash path must
+            // not throw, so fall back to the textual trace.
         }
 
         return (exception.StackTrace ?? string.Empty)
