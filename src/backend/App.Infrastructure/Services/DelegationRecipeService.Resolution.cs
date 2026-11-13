@@ -69,13 +69,19 @@ public partial class DelegationRecipeService
                 effectiveTech = discipline.ToString();
         }
 
+        // Only the machine's organisation's catalogue rows and global ones apply to it, whatever the caller's
+        // scope (machine-raised tickets resolve without a tenant scope).
+        var owner = machine.OrganizationId;
+
         // Load active technician rules
         var techRules = await _context.TechnicianRules
             .AsNoTracking()
+            .Where(r => r.OrganizationId == null || r.OrganizationId == owner)
             .ToListAsync(cancellationToken);
 
         // Load all active delegation recipes (with maintenance & machine group junctions)
         var allRecipes = await _context.DelegationRecipes
+            .Where(r => r.OrganizationId == null || r.OrganizationId == owner)
             .Include(r => r.PrimaryPersonnelGroup).ThenInclude(g => g!.Members)
             .Include(r => r.EscalationGroup)
             .Include(r => r.MaintenanceGroups).ThenInclude(mg => mg.MaintenanceGroup).ThenInclude(g => g!.Members)
@@ -107,6 +113,7 @@ public partial class DelegationRecipeService
             // Find any technological personnel groups matching effectiveTech
             var techPersonnelGroups = await _context.PersonnelGroups
                 .Include(g => g.Members)
+                .Where(g => g.OrganizationId == null || g.OrganizationId == owner)
                 .Where(g => g.Discipline.ToString().ToLower() == effectiveTech.ToLower() ||
                             g.Name.ToLower().Contains(effectiveTech.ToLower()) ||
                             effectiveTech.ToLower().Contains(g.Discipline.ToString().ToLower()))

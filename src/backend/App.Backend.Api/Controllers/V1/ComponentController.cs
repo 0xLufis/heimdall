@@ -87,6 +87,7 @@ public class ComponentController : ControllerBase
             return new ComponentRecipeDto
             {
                 Id = r.Id,
+                OrganizationId = r.OrganizationId,
                 RecipeCode = r.RecipeCode,
                 Name = r.Name,
                 Description = r.Description,
@@ -110,15 +111,22 @@ public class ComponentController : ControllerBase
     [Authorize(Policy = AuthorizationPolicies.ComponentManagement)]
     public async Task<ActionResult<ComponentRecipeDto>> CreateRecipe([FromBody] ComponentRecipeDto dto)
     {
-        var exists = await _context.ComponentRecipes.AnyAsync(r => r.RecipeCode == dto.RecipeCode);
+        // A tenant's recipe belongs to its organisation; only platform administrators create global ones.
+        var owner = App.Shared.Data.TenantWriteScope.OwnerForNewRow(_context, dto.OrganizationId);
+        var exists = await _context.ComponentRecipes.IgnoreQueryFilters().AnyAsync(r => r.RecipeCode == dto.RecipeCode && r.OrganizationId == owner);
         if (exists)
         {
             return Conflict(new { error = $"Recipe with code '{dto.RecipeCode}' already exists." });
         }
+        if (dto.ExtendsRecipeId is { } parent && !await _context.ComponentRecipes.AnyAsync(r => r.Id == parent))
+        {
+            return BadRequest(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.InvalidInput, "The extended recipe does not exist."));
+        }
 
         var recipe = new ComponentRecipe
         {
-            Id = dto.Id != Guid.Empty ? dto.Id : Guid.NewGuid(),
+            Id = Guid.NewGuid(),
+            OrganizationId = owner,
             RecipeCode = dto.RecipeCode,
             Name = dto.Name,
             Description = dto.Description,
@@ -138,6 +146,7 @@ public class ComponentController : ControllerBase
         await _context.SaveChangesAsync();
 
         dto.Id = recipe.Id;
+        dto.OrganizationId = recipe.OrganizationId;
         dto.CreatedAt = recipe.CreatedAt;
         dto.UpdatedAt = recipe.UpdatedAt;
 
@@ -165,6 +174,7 @@ public class ComponentController : ControllerBase
         return Ok(new ComponentRecipeDto
         {
             Id = r.Id,
+            OrganizationId = r.OrganizationId,
             RecipeCode = r.RecipeCode,
             Name = r.Name,
             Description = r.Description,

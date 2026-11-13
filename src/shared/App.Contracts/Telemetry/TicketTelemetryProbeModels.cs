@@ -92,7 +92,19 @@ public class MachineRaisedTicketRequestDto
 }
 
 /// <summary>
-/// Response returned after successfully processing a machine-raised ticket.
+/// What <c>POST tickets/machine-raised</c> answers: the ticket's id and number only. The caller holds a
+/// machine key, not a user session, so assignee, group and delegation recipe names stay with the ticket
+/// (readable through the tenant-scoped ticket API).
+/// </summary>
+public class MachineRaisedTicketReceiptDto
+{
+    public Guid TicketId { get; set; }
+    /// <summary>Human-readable ticket number (<c>TKT-000042</c>, unique per organisation).</summary>
+    public string? TicketNumber { get; set; }
+}
+
+/// <summary>
+/// Result of <c>IMachineRaisedTicketService</c> (server side; the endpoint returns <see cref="MachineRaisedTicketReceiptDto"/>).
 /// </summary>
 public class MachineRaisedTicketResponseDto
 {

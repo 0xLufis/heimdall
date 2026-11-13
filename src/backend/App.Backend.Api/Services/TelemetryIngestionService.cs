@@ -39,6 +39,7 @@ public class TelemetryIngestionService : ITelemetryIngestionService
     private readonly ILuaAutomationService? _luaAutomation;
     private readonly IStationFreshnessTracker _freshness;
     private readonly IReadOnlyList<IStationTelemetrySink> _stationSinks;
+    private readonly UnassignedClientPcGate _autoRegistration;
 
     public TelemetryIngestionService(
         ILogger<TelemetryIngestionService> logger,
@@ -50,7 +51,8 @@ public class TelemetryIngestionService : ITelemetryIngestionService
         ICacheService? cache = null,
         ILuaAutomationService? luaAutomation = null,
         IStationFreshnessTracker? freshness = null,
-        IEnumerable<IStationTelemetrySink>? stationSinks = null)
+        IEnumerable<IStationTelemetrySink>? stationSinks = null,
+        UnassignedClientPcGate? autoRegistration = null)
     {
         _logger = logger;
         _repository = repository;
@@ -62,6 +64,8 @@ public class TelemetryIngestionService : ITelemetryIngestionService
         _luaAutomation = luaAutomation;
         _freshness = freshness ?? StationFreshnessTracker.Shared;
         _stationSinks = stationSinks?.ToList() ?? new List<IStationTelemetrySink>();
+        _autoRegistration = autoRegistration ?? new UnassignedClientPcGate(new DeviceAutoRegistrationOptions(),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<UnassignedClientPcGate>.Instance);
     }
 
     public bool ValidateCallerAuthentication(string? callerAuthKey)
@@ -90,8 +94,22 @@ public class TelemetryIngestionService : ITelemetryIngestionService
             // 1. Prepare ClientPc entity from request
             var clientPc = SystemInfoReportMapper.ToClientPc(request, _logger);
 
-            // 2. Perform Upsert
-            var upsert = await _repository.UpsertByMacAddressAsync(clientPc);
+            // 2. Perform Upsert (matched by machine identifier; never another device's PC)
+            var upsert = await _repository.UpsertReportedDeviceAsync(clientPc, async () =>
+            {
+                await using var countDb = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+                return await _autoRegistration.TryAdmitAsync(countDb, request.MachineIdentifier, cancellationToken);
+            });
+            if (upsert.Rejected)
+            {
+                _logger.LogWarning("Rejecting system info from {Hostname} ({MachineIdentifier}): {Reason}",
+                    request.Hostname, request.MachineIdentifier, upsert.Rejection);
+                return new SystemInfoResponse
+                {
+                    Success = false,
+                    Message = "The report was not applied: it conflicts with another registered device (MAC address), or unknown devices are not being registered right now."
+                };
+            }
             var dbClientPc = upsert.ClientPc;
 
             // Invalidate the inventory namespace only when something the cached lists show beyond the
@@ -150,7 +168,7 @@ public class TelemetryIngestionService : ITelemetryIngestionService
 
             var eventsJson = request.Components.FirstOrDefault(c => c.Name == ComponentNames.Events)?.DataJson;
             bool dataChanged = QueueReportedAgentEvents(dbContext, eventsJson, dbClientPc, request.Hostname);
-            dataChanged |= await AttachPendingCommandsAsync(dbContext, dbClientPc, response, request.Hostname, cancellationToken);
+            dataChanged |= await AttachPendingCommandsAsync(dbContext, dbClientPc, request.MachineIdentifier, response, request.Hostname, cancellationToken);
 
             if (dataChanged)
             {
@@ -204,7 +222,7 @@ public class TelemetryIngestionService : ITelemetryIngestionService
                 SourceIdentifier = hostname,
                 IngestionChannel = "MQTT_SystemInfo_Events",
                 ErrorReason = ex.Message,
-                RawPayload = eventsJson,
+                RawPayload = MalformedTelemetryRecord.CapPayload(eventsJson),
                 OrganizationId = dbClientPc.OrganizationId,
                 QuarantinedAt = DateTimeOffset.UtcNow
             });
@@ -214,12 +232,15 @@ public class TelemetryIngestionService : ITelemetryIngestionService
 
     /// <summary>
     /// Marks the agent's queued commands processed and attaches the unexpired ones to <paramref name="response"/>.
-    /// Returns whether any were pending (and so need saving).
+    /// Only commands addressed to the reporting device's machine identifier are delivered (a command queued
+    /// before the PC changed hands stays queued). Returns whether any were pending (and so need saving).
     /// </summary>
-    private async Task<bool> AttachPendingCommandsAsync(AppDbContext dbContext, ClientPc dbClientPc, SystemInfoResponse response, string hostname, CancellationToken cancellationToken)
+    private async Task<bool> AttachPendingCommandsAsync(AppDbContext dbContext, ClientPc dbClientPc, string reportedMachineIdentifier, SystemInfoResponse response, string hostname, CancellationToken cancellationToken)
     {
+        if (string.IsNullOrWhiteSpace(reportedMachineIdentifier)) return false;
+        var target = reportedMachineIdentifier.Trim();
         var pendingCommands = await dbContext.QueuedAgentCommands
-            .Where(c => c.ClientPcId == dbClientPc.Id && !c.IsProcessed)
+            .Where(c => c.ClientPcId == dbClientPc.Id && !c.IsProcessed && c.TargetMachineIdentifier == target)
             .ToListAsync(cancellationToken);
         if (!pendingCommands.Any()) return false;
 
@@ -293,7 +314,8 @@ public class TelemetryIngestionService : ITelemetryIngestionService
             var pc = await db.ClientPcs.FirstOrDefaultAsync(p => p.MachineIdentifier == machineIdentifier, cancellationToken);
             if (pc == null)
             {
-                // Auto-provision basic ClientPc if not yet registered
+                // Auto-provision basic ClientPc if not yet registered (bounded: rate and unassigned count)
+                if (!await _autoRegistration.TryAdmitAsync(db, machineIdentifier, cancellationToken)) return false;
                 pc = new ClientPc
                 {
                     Id = Guid.NewGuid(),
@@ -574,7 +596,7 @@ public class TelemetryIngestionService : ITelemetryIngestionService
             SourceIdentifier = string.IsNullOrWhiteSpace(eventMessage.MachineIdentifier) ? eventMessage.Hostname : eventMessage.MachineIdentifier,
             IngestionChannel = AgentLifecycleIngestor.QuarantineChannel,
             ErrorReason = reason,
-            RawPayload = Convert.ToBase64String(Google.Protobuf.MessageExtensions.ToByteArray(eventMessage)),
+            RawPayload = MalformedTelemetryRecord.CapPayload(Google.Protobuf.MessageExtensions.ToByteArray(eventMessage)),
             OrganizationId = organizationId ?? string.Empty,
             QuarantinedAt = DateTimeOffset.UtcNow
         });
@@ -662,7 +684,8 @@ public class TelemetryIngestionService : ITelemetryIngestionService
                 try
                 {
                     // Feeds the Lua telemetry ring buffer and runs TelemetryChange-triggered scripts.
-                    await _luaAutomation.EvaluateTelemetryChangeAsync(machineKey, metric, value);
+                    // The machine's organisation's scripts and the global ones only, each in its owner's scope.
+                    await _luaAutomation.EvaluateTelemetryChangeForMachineAsync(machineKey, sample.OrganizationId, metric, value);
                 }
                 catch (Exception ex)
                 {

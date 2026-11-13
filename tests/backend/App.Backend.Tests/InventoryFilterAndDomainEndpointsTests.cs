@@ -208,26 +208,29 @@ public class InventoryFilterAndDomainEndpointsTests
     }
 
     [Fact]
-    public async Task TechnicianController_CreateRule_ProvisionsUnknownTechnicianAsTechnician_IgnoringClientRole()
+    public async Task TechnicianController_CreateRule_RefusesUnknownTechnicians_InsteadOfCreatingAccounts()
     {
         var dbName = Guid.NewGuid().ToString();
         using var context = CreateInMemoryDbContext(dbName);
+        context.AuthUsers.Add(new AuthUser { Id = "tech-known", Name = "Known", Email = "k@heimdall.local", Role = HeimdallRoles.Technician });
+        await context.SaveChangesAsync();
         var factory = new TestDbContextFactory(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(dbName).Options);
         var controller = new TechnicianController(new TechnicianRepository(context), factory);
 
-        var rule = new TechnicianRule
+        var unknown = await controller.CreateRule(new TechnicianRule
         {
-            Name = "Escalation",
-            TechnicianId = "tech-new",
-            ScopeType = "technology",
-            TargetId = "Robotics",
-            AssignedByRole = "system_admin"
-        };
-        await controller.CreateRule(rule, CancellationToken.None);
+            Name = "Escalation", TechnicianId = "tech-new", TechnicianName = "Mallory", TechnicianEmail = "m@evil", ScopeType = "technology", TargetId = "Robotics", AssignedByRole = "system_admin"
+        }, CancellationToken.None);
+        Assert.IsType<BadRequestObjectResult>(unknown.Result);
+        var unknownBackup = await controller.CreateRule(new TechnicianRule
+        {
+            Name = "Escalation", TechnicianId = "tech-known", BackupTechnicianId = "tech-ghost", ScopeType = "technology", TargetId = "Robotics"
+        }, CancellationToken.None);
+        Assert.IsType<BadRequestObjectResult>(unknownBackup.Result);
 
         await using var check = factory.CreateDbContext();
-        var provisioned = await check.AuthUsers.SingleAsync(u => u.Id == "tech-new");
-        Assert.Equal(HeimdallRoles.Technician, provisioned.Role);
+        Assert.Equal(new[] { "tech-known" }, await check.AuthUsers.Select(u => u.Id).ToArrayAsync());
+        Assert.Empty(await check.TechnicianRules.ToListAsync());
     }
 
     [Fact]

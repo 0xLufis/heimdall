@@ -105,8 +105,15 @@ public class DelegationController : ControllerBase
     [Authorize(Policy = AuthorizationPolicies.DelegationManagement)]
     public async Task<ActionResult<DelegationRecipeDto>> CreateOrUpdateRecipe([FromBody] DelegationRecipeDto dto)
     {
-        var saved = await _delegationService.CreateOrUpdateRecipeAsync(dto);
-        return Ok(saved);
+        try
+        {
+            var saved = await _delegationService.CreateOrUpdateRecipeAsync(dto);
+            return Ok(saved);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new ApiError(ErrorCode.InvalidInput, ex.Message));
+        }
     }
 
     [HttpGet("resolve/{machineId}")]

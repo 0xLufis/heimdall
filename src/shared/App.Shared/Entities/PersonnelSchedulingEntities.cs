@@ -8,11 +8,16 @@ namespace App.Shared.Entities;
 /// Replaces in-memory shadow store.
 /// </summary>
 [Table("technician_rules", Schema = "backend")]
+[Microsoft.EntityFrameworkCore.Index(nameof(OrganizationId))]
 public class TechnicianRule
 {
     [Key]
     [Column("id")]
     public Guid Id { get; set; } = Guid.NewGuid();
+
+    /// <summary>Owning organisation; null = global (platform-owned, read-only for tenants).</summary>
+    [MaxLength(128)]
+    public string? OrganizationId { get; set; }
 
     [Required]
     [MaxLength(255)]
@@ -68,11 +73,16 @@ public class TechnicianRule
 /// Replaces in-memory shadow store.
 /// </summary>
 [Table("shift_absences", Schema = "backend")]
+[Microsoft.EntityFrameworkCore.Index(nameof(OrganizationId))]
 public class ShiftAbsence
 {
     [Key]
     [Column("id")]
     public Guid Id { get; set; } = Guid.NewGuid();
+
+    /// <summary>Owning organisation; null = global (platform-owned, read-only for tenants).</summary>
+    [MaxLength(128)]
+    public string? OrganizationId { get; set; }
 
     [Required]
     [MaxLength(128)]

@@ -335,7 +335,7 @@ sequenceDiagram
 |---|---|---|---|
 | `/api/v1/copia/track-local` | `POST` | Records a pending local change attributed to `heimdall-probe` (generated commit id, no Git operation) | Authenticated caller (`[Authorize]`); the edge agent does not call it yet |
 | `/api/v1/copia/ingest-current-config` | `POST` | Extracts an uploaded `CurrentConfig.tnzip`, filters volatile files and records a pending sync | Authenticated caller (`[Authorize]`) |
-| `/api/v1/copia/pending-syncs` | `GET` | Lists unpushed local changes pending user key | Authenticated User |
+| `/api/v1/copia/pending-syncs` | `GET` | Lists unpushed local changes pending user key: the caller's organisation's only (a record belongs to the tenant that created it, or for a platform administrator to the device's machine organisation; records without one are visible to platform administrators only). In-process list, at most 200 records per organisation and 2000 in total (oldest dropped); a backend restart empties it | Authenticated User |
 | `/api/v1/copia/sync-cloud` | `POST` | Synchronizes a pending sync to Copia Cloud (DeviceLink API when configured, otherwise simulated) | Personal User PAT (`userApiKey` required; service keys rejected) |
 | `/api/v1/copia/webhook` | `POST` | Receives push events from Copia Cloud | Anonymous; `X-Copia-Signature-256` HMAC checked only when `COPIA_WEBHOOK_SECRET` is set and the header is present |
 

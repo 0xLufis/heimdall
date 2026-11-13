@@ -49,37 +49,15 @@ public class TechnicianController : ControllerBase
     [Authorize(Policy = "MaintenanceOperations")]
     public async Task<ActionResult<TechnicianRule>> CreateRule([FromBody] TechnicianRule rule, CancellationToken cancellationToken)
     {
+        // A rule names existing users only: unknown ids are refused, never created as accounts (users are
+        // created through user administration).
         await using var db = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
-        if (!string.IsNullOrWhiteSpace(rule.TechnicianId))
+        foreach (var (field, id) in new[] { ("technicianId", rule.TechnicianId), ("backupTechnicianId", rule.BackupTechnicianId) })
         {
-            var userExists = await db.AuthUsers.AnyAsync(u => u.Id == rule.TechnicianId, cancellationToken);
-            if (!userExists)
+            if (string.IsNullOrWhiteSpace(id)) continue;
+            if (!await db.AuthUsers.AsNoTracking().AnyAsync(u => u.Id == id, cancellationToken))
             {
-                db.AuthUsers.Add(new AuthUser
-                {
-                    Id = rule.TechnicianId,
-                    Name = !string.IsNullOrWhiteSpace(rule.TechnicianName) ? rule.TechnicianName : rule.TechnicianId,
-                    Email = !string.IsNullOrWhiteSpace(rule.TechnicianEmail) ? rule.TechnicianEmail : $"{rule.TechnicianId.ToLowerInvariant()}@factory.corp",
-                    // Never from the request: AssignedByRole is client-supplied, and a placeholder
-                    // account created here must not carry more than technician rights.
-                    Role = HeimdallRoles.Technician
-                });
-                await db.SaveChangesAsync(cancellationToken);
-            }
-        }
-        if (!string.IsNullOrWhiteSpace(rule.BackupTechnicianId))
-        {
-            var backupExists = await db.AuthUsers.AnyAsync(u => u.Id == rule.BackupTechnicianId, cancellationToken);
-            if (!backupExists)
-            {
-                db.AuthUsers.Add(new AuthUser
-                {
-                    Id = rule.BackupTechnicianId,
-                    Name = !string.IsNullOrWhiteSpace(rule.BackupTechnicianName) ? rule.BackupTechnicianName : rule.BackupTechnicianId,
-                    Email = $"{rule.BackupTechnicianId.ToLowerInvariant()}@factory.corp",
-                    Role = HeimdallRoles.Technician
-                });
-                await db.SaveChangesAsync(cancellationToken);
+                return BadRequest(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.InvalidInput, $"{field} '{id}' is not a known user."));
             }
         }
 

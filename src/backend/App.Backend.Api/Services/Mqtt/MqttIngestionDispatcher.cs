@@ -36,7 +36,9 @@ public readonly record struct MqttIngestionStats(
     int Lanes,
     int Parallelism,
     TimeSpan LastQueueDelay,
-    TimeSpan MaxQueueDelay);
+    TimeSpan MaxQueueDelay,
+    long Overflowed = 0,
+    long PendingBytes = 0);
 
 /// <summary>
 /// Decouples MQTT receive from processing. Every device (lane) has its own FIFO, so messages of one
@@ -44,7 +46,10 @@ public readonly record struct MqttIngestionStats(
 /// <c>parallelism</c> devices are processed at the same time. Pending PLC blocks are coalesced: a newer
 /// block of the same symbol replaces the queued one, so a slow backend skips intermediate samples
 /// instead of falling further behind. Each lane holds at most <c>laneCapacity</c> items; on overflow the
-/// oldest coalescable item is dropped (system info and events are never dropped).
+/// oldest coalescable item is dropped. System info and events may overrun the capacity, but only up to
+/// twice the capacity per lane and while all lanes together hold less than <c>maxPendingBytes</c>
+/// payload bytes; beyond either bound the incoming message is dropped and counted (<c>Overflowed</c>), so a
+/// flood of non-coalescable messages cannot exhaust memory.
 /// <para>
 /// Fairness: a worker processes at most <see cref="SliceSize"/> items of a lane before putting the lane
 /// back at the end of the ready queue, so one chatty controller cannot starve the others.
@@ -75,7 +80,8 @@ public sealed class MqttIngestionDispatcher : IAsyncDisposable
     private readonly CancellationTokenSource _cts = new();
     private readonly Task[] _workers;
 
-    private long _received, _processed, _coalesced, _dropped, _failed, _pending;
+    private readonly long _maxPendingBytes;
+    private long _received, _processed, _coalesced, _dropped, _failed, _pending, _overflowed, _pendingBytes;
     private long _lastDelayTicks, _maxDelayTicks;
     private long _enqueues;
 
@@ -86,12 +92,14 @@ public sealed class MqttIngestionDispatcher : IAsyncDisposable
         ILogger logger,
         int parallelism,
         int laneCapacity,
-        Func<DateTimeOffset>? clock = null)
+        Func<DateTimeOffset>? clock = null,
+        long maxPendingBytes = DefaultMaxPendingBytes)
     {
         _process = process ?? throw new ArgumentNullException(nameof(process));
         _logger = logger;
         Parallelism = Math.Max(1, parallelism);
         _laneCapacity = Math.Max(1, laneCapacity);
+        _maxPendingBytes = maxPendingBytes > 0 ? maxPendingBytes : DefaultMaxPendingBytes;
         _clock = clock ?? (() => DateTimeOffset.UtcNow);
         _workers = new Task[Parallelism];
         for (var i = 0; i < Parallelism; i++)
@@ -99,6 +107,9 @@ public sealed class MqttIngestionDispatcher : IAsyncDisposable
             _workers[i] = Task.Run(() => WorkerAsync(_cts.Token));
         }
     }
+
+    /// <summary>Default bound of the payload bytes waiting in all lanes together: 256 MiB.</summary>
+    public const long DefaultMaxPendingBytes = 256L * 1024 * 1024;
 
     /// <summary>Default parallelism for <c>Mqtt:IngestionParallelism = 0</c>: the core count, between 2 and 8.</summary>
     public static int DefaultParallelism => Math.Clamp(Environment.ProcessorCount, 2, 8);
@@ -124,20 +135,34 @@ public sealed class MqttIngestionDispatcher : IAsyncDisposable
             if (item.CoalesceKey is { } key && lane.ByKey.TryGetValue(key, out var existing))
             {
                 // Keep the queue position of the superseded block (it was due first) but carry the newest data.
+                Interlocked.Add(ref _pendingBytes, item.Payload.Length - existing.Value.Payload.Length);
                 existing.Value = item;
                 Interlocked.Increment(ref _coalesced);
             }
             else
             {
-                if (lane.Items.Count >= _laneCapacity && !DropOldestCoalescable(lane))
+                var full = lane.Items.Count >= _laneCapacity && !DropOldestCoalescable(lane);
+                // Nothing droppable: the lane is full of system info / events. Accept a bounded overrun
+                // rather than lose a heartbeat or a lifecycle report, but never beyond twice the capacity
+                // or the global byte bound: then the incoming message is the one dropped.
+                if ((full && lane.Items.Count >= 2 * _laneCapacity) ||
+                    Interlocked.Read(ref _pendingBytes) + item.Payload.Length > _maxPendingBytes)
                 {
-                    // Nothing droppable: the lane is full of system info / events. Accept the overrun
-                    // rather than lose a heartbeat or a lifecycle report; this is logged by the stats.
+                    var overflowed = Interlocked.Increment(ref _overflowed);
+                    if (overflowed == 1 || overflowed % 1000 == 0)
+                    {
+                        _logger.LogWarning(
+                            "MQTT ingestion lane {Lane} or the ingestion queue is full ({Pending} pending, {Bytes} bytes); dropped a {Channel} message ({Overflowed} dropped so far)",
+                            lane.Name, lane.Items.Count, Interlocked.Read(ref _pendingBytes), item.Channel, overflowed);
+                    }
                 }
-
-                var node = lane.Items.AddLast(item);
-                if (item.CoalesceKey is { } k) lane.ByKey[k] = node;
-                Interlocked.Increment(ref _pending);
+                else
+                {
+                    var node = lane.Items.AddLast(item);
+                    if (item.CoalesceKey is { } k) lane.ByKey[k] = node;
+                    Interlocked.Increment(ref _pending);
+                    Interlocked.Add(ref _pendingBytes, item.Payload.Length);
+                }
             }
 
             if (!lane.Scheduled)
@@ -163,6 +188,7 @@ public sealed class MqttIngestionDispatcher : IAsyncDisposable
             lane.Items.Remove(node);
             lane.ByKey.Remove(key);
             Interlocked.Decrement(ref _pending);
+            Interlocked.Add(ref _pendingBytes, -node.Value.Payload.Length);
             var dropped = Interlocked.Increment(ref _dropped);
             if (dropped == 1 || dropped % 1000 == 0)
             {
@@ -211,6 +237,7 @@ public sealed class MqttIngestionDispatcher : IAsyncDisposable
                 item = first.Value;
             }
             Interlocked.Decrement(ref _pending);
+            Interlocked.Add(ref _pendingBytes, -item.Payload.Length);
 
             var delay = _clock() - item.ReceivedAt;
             if (delay < TimeSpan.Zero) delay = TimeSpan.Zero;
@@ -280,7 +307,9 @@ public sealed class MqttIngestionDispatcher : IAsyncDisposable
         _lanes.Count,
         Parallelism,
         TimeSpan.FromTicks(Interlocked.Read(ref _lastDelayTicks)),
-        TimeSpan.FromTicks(Interlocked.Read(ref _maxDelayTicks)));
+        TimeSpan.FromTicks(Interlocked.Read(ref _maxDelayTicks)),
+        Interlocked.Read(ref _overflowed),
+        Math.Max(0, Interlocked.Read(ref _pendingBytes)));
 
     /// <summary>Waits until nothing is pending or <paramref name="timeout"/> passes. Returns true when drained.</summary>
     public async Task<bool> WaitForIdleAsync(TimeSpan timeout, CancellationToken cancellationToken = default)

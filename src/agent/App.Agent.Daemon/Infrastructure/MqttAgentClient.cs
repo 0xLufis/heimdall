@@ -41,19 +41,32 @@ public class MqttAgentClient : IMqttAgentClient
     public const int DefaultTlsPort = 8883;
 
     private readonly Func<string, string?> _environment;
+    private readonly App.Agent.Daemon.Infrastructure.Identity.IMachineIdentity? _identity;
 
     /// <param name="environment">Reads environment variables (tests pass their own; default: the process environment).</param>
+    /// <param name="identity">The device identity the connection is bound to (user name <c>heimdall_agent:{machineIdentifier}</c>).</param>
     public MqttAgentClient(
         ILogger<MqttAgentClient> logger,
         IConfigurationService configService,
         RepeatedFailureLog? connectFailures = null,
-        Func<string, string?>? environment = null)
+        Func<string, string?>? environment = null,
+        App.Agent.Daemon.Infrastructure.Identity.IMachineIdentity? identity = null)
     {
         _logger = logger;
         _configService = configService;
         _connectFailures = connectFailures ?? new RepeatedFailureLog();
         _environment = environment ?? Environment.GetEnvironmentVariable;
+        _identity = identity;
     }
+
+    /// <summary>
+    /// The MQTT user name: <c>heimdall_agent:{machineIdentifier}</c>, which the embedded broker binds the
+    /// connection to (it may then publish and subscribe only on this device's topics). Without an identity
+    /// (tests) the legacy <c>heimdall_agent</c>.
+    /// </summary>
+    public string UserName => _identity is { MachineIdentifier.Length: > 0 } identity
+        ? App.Contracts.Mqtt.MqttUserNames.AgentUserName(identity.MachineIdentifier)
+        : App.Contracts.Mqtt.MqttUserNames.LegacyAgentUserName;
 
     /// <summary>
     /// TLS to the broker: <c>MQTT_USE_TLS</c> when set (true/false, 1/0, yes/no), otherwise
@@ -135,10 +148,8 @@ public class MqttAgentClient : IMqttAgentClient
                 .WithCleanSession()
                 .WithTimeout(TimeSpan.FromSeconds(10));
 
-            if (!string.IsNullOrEmpty(agentKey))
-            {
-                clientOptionsBuilder.WithCredentials("heimdall_agent", agentKey);
-            }
+            // Always a user name: it carries the device binding even when no agent key is configured (development).
+            clientOptionsBuilder.WithCredentials(UserName, agentKey);
 
             ApplyLastWill(clientOptionsBuilder, agentKey);
 

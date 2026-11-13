@@ -15,7 +15,9 @@ public enum MachineCallerDecision
     /// <summary>A key was presented and is wrong, or none was presented outside Development / Test.</summary>
     Unauthorized,
     /// <summary>Outside Development / Test neither key is configured: nobody can call (fail closed).</summary>
-    NotConfigured
+    NotConfigured,
+    /// <summary>Development / Test only: no key header at all (the agent policy's bypass); acts like the BFF.</summary>
+    DevelopmentBypass
 }
 
 /// <summary>
@@ -26,6 +28,13 @@ public enum MachineCallerDecision
 /// </summary>
 public static class MachineCallerKeys
 {
+    /// <summary><c>HttpContext.Items</c> key holding the <see cref="MachineCallerDecision"/> of an admitted call.</summary>
+    public const string DecisionItemKey = "heimdall.machineCaller";
+
+    /// <summary>The decision <see cref="RequireAgentOrBffServiceKeyAttribute"/> admitted the request with, if any.</summary>
+    public static MachineCallerDecision? Of(HttpContext? http) =>
+        http?.Items.TryGetValue(DecisionItemKey, out var value) == true && value is MachineCallerDecision decision ? decision : null;
+
     /// <summary>Decides the caller kind from the configured and presented secrets.</summary>
     public static MachineCallerDecision Decide(
         string? configuredAgentKey, string? presentedAgentKey,
@@ -47,7 +56,7 @@ public static class MachineCallerKeys
         }
 
         return AgentKeyPolicy.Decide(configuredAgentKey, null, isDevelopmentOrTest) == AgentKeyDecision.AcceptedDevelopmentBypass
-            ? MachineCallerDecision.Agent
+            ? MachineCallerDecision.DevelopmentBypass
             : NotConfiguredOr(configuredAgentKey, configuredServiceKey, isDevelopmentOrTest);
     }
 
@@ -79,7 +88,11 @@ public sealed class RequireAgentOrBffServiceKeyAttribute : Attribute, IAuthoriza
             configuration?[BffServiceKey.EnvironmentVariable],
             http.Request.Headers[BffServiceKey.HeaderName].FirstOrDefault(),
             environment?.IsDevelopmentOrTest() ?? false);
-        if (decision is MachineCallerDecision.Agent or MachineCallerDecision.BffService) return;
+        if (decision is MachineCallerDecision.Agent or MachineCallerDecision.BffService or MachineCallerDecision.DevelopmentBypass)
+        {
+            http.Items[MachineCallerKeys.DecisionItemKey] = decision;
+            return;
+        }
 
         services.GetService<ILoggerFactory>()?.CreateLogger("MachineCallerKeys")
             .LogWarning("Refused {Path} from {Remote}: {Outcome}.", http.Request.Path, http.Connection.RemoteIpAddress,

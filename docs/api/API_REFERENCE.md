@@ -193,6 +193,7 @@ Creates a new maintenance incident. Triggers real-time SignalR broadcasts.
 }
 ```
 * **Response `201 Created`**: Returns the complete `MaintenanceTicketDto`.
+* `createdBy` is the caller (a body value is ignored). `assignedTo` must name an existing user (id, name or e-mail): an unknown name is `400`, no account is created (accounts come from user administration only). The same holds for `technicianId` / `backupTechnicianId` of `POST /api/v1/Technician/rules`.
 * `slaDueAt` is set by the backend (creation time plus the priority's target from the `TicketSlaPolicy` system setting, default Critical 12 h, High 24 h, Medium 72 h, Low 168 h; a client value is ignored) and recomputed when `PUT` changes the priority. Machine-raised tickets get one as well.
 
 #### Kiosk terminals (`/api/v1/terminal/*`, `/api/v1/pki/workstation-identity`)
@@ -203,7 +204,7 @@ authenticated itself (kiosk token).
 * `GET /api/v1/terminal/stations/{idOrCustomIdentifier}?clientPcId=` (or the PEM, URL-encoded, in `X-Heimdall-Workstation-Certificate`) -> `{ id, name, customIdentifier, status, operationalState, workstationId, workstationHostname, recentTickets: [{ id, ticketNumber, title, status, priority, isLineStop, alarmCode, assignedTo, createdAt }] }` (newest 20). `403` for a station not bound to the workstation, `401` for an unknown workstation.
 
 #### `POST /api/v1/tickets/machine-raised`
-A machine (edge agent, PLC gateway, fleet simulator) raises a ticket for a fault condition; the assignee comes from the delegation rules. No user session: requires `X-Heimdall-Agent-Key` (`HEIMDALL_AGENT_KEY`) or `X-Heimdall-Service-Key` (`HEIMDALL_BFF_SERVICE_KEY`); the header that is sent decides which secret is checked. `401` for a wrong or missing key, `503` outside Development / Test when neither secret is configured. Development / Test without configured keys accept the call. Response `MachineRaisedTicketResponseDto`: `ticketId`, `ticketNumber` (the allocated `TKT-...` number), `ticketTitle`, `status`, `assignedTo`, `assignedGroupName`, `isEscalated`, `delegationRecipeName`, `createdAt`.
+A machine (edge agent, PLC gateway, fleet simulator) raises a ticket for a fault condition; the assignee comes from the delegation rules. No user session: requires `X-Heimdall-Agent-Key` (`HEIMDALL_AGENT_KEY`) or `X-Heimdall-Service-Key` (`HEIMDALL_BFF_SERVICE_KEY`); the header that is sent decides which secret is checked. `401` for a wrong or missing key, `503` outside Development / Test when neither secret is configured. With the agent key the caller names its device in `X-Heimdall-Machine-Identifier` (`400` without it) and the station (`machineId`) must be bound to that device through a station controller (`403` otherwise, nothing is created); with the BFF service key the BFF has checked that the session may see the station. Development / Test without any key header accept the call like the BFF. Response `201` `MachineRaisedTicketReceiptDto`: `ticketId` and `ticketNumber` (the allocated `TKT-...` number) only; the assignee, group and delegation recipe stay with the ticket (`GET /api/v1/tickets/{id}` with a session).
 
 #### `PATCH /api/v1/tickets/{id}/status` and `PUT /api/v1/tickets/{id}`
 `PATCH .../status` changes the status; the body is the new status as a JSON string (e.g. `"InProgress"`). `PUT` replaces the editable fields of the ticket (body: the full ticket, whose `id` must match the route), e.g. priority or technician assignment:
@@ -425,7 +426,7 @@ Returns the hierarchical component tree for a designated production station on d
 ```
 
 #### `POST /api/v1/inventory`
-Creates a new physical or logical equipment component.
+Creates a new physical or logical equipment component. A tenant caller's item belongs to its organisation (a body `organizationId` is ignored); a tenant user without an organisation gets `403`.
 * **Request Body**:
 ```json
 {
@@ -844,7 +845,7 @@ create. A caller without an active organization gets `403` on writes.
 
 ## 2. MQTT Telemetry Ingestion
 
-There is no gRPC service. Agents and the fleet simulator publish protobuf messages (`src/shared/App.Contracts/Protos`, messages only) to the MQTTnet broker embedded in the backend (port `1883`), using MQTT 5, credentials `heimdall_agent` / agent key and the user property `x-agent-key`. `MqttIngestionHostedService` subscribes at QoS 1 and passes messages to `TelemetryIngestionService`. Protocol details: `architecture/EDGE_AGENT_AND_PROTOCOLS.md` section 1.4.
+There is no gRPC service. Agents and the fleet simulator publish protobuf messages (`src/shared/App.Contracts/Protos`, messages only) to the MQTTnet broker embedded in the backend (port `1883`), using MQTT 5, user name `heimdall_agent:{machineIdentifier}` / agent key (the broker binds the connection to that device's topics) and the user property `x-agent-key`. `MqttIngestionHostedService` subscribes at QoS 1 and passes messages to `TelemetryIngestionService`. Protocol details: `architecture/EDGE_AGENT_AND_PROTOCOLS.md` section 1.4.
 
 | Topic | Direction | Message |
 | :--- | :--- | :--- |

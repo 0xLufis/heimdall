@@ -33,8 +33,9 @@ public class TechnicianRepository : ITechnicianRepository
 
     public async Task<TechnicianRule> CreateRuleAsync(TechnicianRule rule, CancellationToken cancellationToken = default)
     {
-        if (rule.Id == Guid.Empty)
-            rule.Id = Guid.NewGuid();
+        // Server-assigned id and owner: a tenant's rule belongs to its organisation.
+        rule.Id = Guid.NewGuid();
+        rule.OrganizationId = TenantWriteScope.OwnerForNewRow(_context, rule.OrganizationId);
         rule.CreatedAt = DateTimeOffset.UtcNow;
 
         _context.TechnicianRules.Add(rule);
@@ -46,6 +47,7 @@ public class TechnicianRepository : ITechnicianRepository
     {
         var existing = await _context.TechnicianRules.FirstOrDefaultAsync(r => r.Id == id, cancellationToken);
         if (existing == null) return null;
+        TenantWriteScope.EnsureMayChange(_context, existing.OrganizationId);
 
         existing.Name = updates.Name;
         existing.TechnicianId = updates.TechnicianId;
@@ -66,6 +68,7 @@ public class TechnicianRepository : ITechnicianRepository
     {
         var existing = await _context.TechnicianRules.FirstOrDefaultAsync(r => r.Id == id, cancellationToken);
         if (existing == null) return false;
+        TenantWriteScope.EnsureMayChange(_context, existing.OrganizationId);
 
         _context.TechnicianRules.Remove(existing);
         await _context.SaveChangesAsync(cancellationToken);
@@ -88,8 +91,8 @@ public class TechnicianRepository : ITechnicianRepository
 
     public async Task<ShiftAbsence> CreateAbsenceAsync(ShiftAbsence absence, CancellationToken cancellationToken = default)
     {
-        if (absence.Id == Guid.Empty)
-            absence.Id = Guid.NewGuid();
+        absence.Id = Guid.NewGuid();
+        absence.OrganizationId = TenantWriteScope.OwnerForNewRow(_context, absence.OrganizationId);
 
         _context.ShiftAbsences.Add(absence);
         await _context.SaveChangesAsync(cancellationToken);
@@ -100,6 +103,7 @@ public class TechnicianRepository : ITechnicianRepository
     {
         var existing = await _context.ShiftAbsences.FirstOrDefaultAsync(a => a.Id == id, cancellationToken);
         if (existing == null) return null;
+        TenantWriteScope.EnsureMayChange(_context, existing.OrganizationId);
 
         existing.TechnicianId = updates.TechnicianId;
         existing.TechnicianName = updates.TechnicianName;
@@ -119,6 +123,7 @@ public class TechnicianRepository : ITechnicianRepository
     {
         var existing = await _context.ShiftAbsences.FirstOrDefaultAsync(a => a.Id == id, cancellationToken);
         if (existing == null) return false;
+        TenantWriteScope.EnsureMayChange(_context, existing.OrganizationId);
 
         _context.ShiftAbsences.Remove(existing);
         await _context.SaveChangesAsync(cancellationToken);

@@ -12,6 +12,9 @@ using App.Shared.Lua.Models;
 /// Service coordinating sandboxed Lua script execution, plant rule lifecycle,
 /// telemetry hooks, SLA evaluations, and dynamic UI extensions.
 /// </summary>
+/// <summary>A tenant user tried to change a script it may only read (a global script), or to create one without an organisation.</summary>
+public sealed class LuaScriptAccessDeniedException(string message) : UnauthorizedAccessException(message);
+
 public interface ILuaAutomationService
 {
     Task<IReadOnlyList<LuaScriptRecord>> ListScriptsAsync(CancellationToken cancellationToken = default);
@@ -29,6 +32,14 @@ public interface ILuaAutomationService
 
     /// <summary>Invokes a registered UI action. Returns null when no active script registers the extension.</summary>
     Task<LuaExecutionResult?> InvokeUiActionAsync(string extensionId, Dictionary<string, object?>? context = null, CancellationToken cancellationToken = default);
+    /// <summary>TelemetryChange scripts for a point submitted through the API (the caller's scope; a tenant only for machines it sees).</summary>
     Task<IReadOnlyList<LuaExecutionResult>> EvaluateTelemetryChangeAsync(string machineId, string metric, double value, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// TelemetryChange scripts for an ingested point of a machine owned by <paramref name="machineOrganizationId"/>:
+    /// that organisation's scripts (in its scope) and the global ones (platform scope, writes only to rows
+    /// without an organisation). Other organisations' scripts never see it.
+    /// </summary>
+    Task<IReadOnlyList<LuaExecutionResult>> EvaluateTelemetryChangeForMachineAsync(string machineId, string? machineOrganizationId, string metric, double value, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<LuaExecutionResult>> EvaluateSlaPreventiveRulesAsync(CancellationToken cancellationToken = default);
 }

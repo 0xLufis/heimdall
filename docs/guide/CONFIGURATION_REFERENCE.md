@@ -14,7 +14,7 @@ Related: [Production & Staging Guide](PRODUCTION_AND_STAGING_GUIDE.md) (deployme
 
 | Variable | Used by | Purpose | Production |
 |---|---|---|---|
-| `HEIMDALL_AGENT_KEY` | backend, agent, simulator | Shared key of edge agents: MQTT credential, `x-agent-key` user property, `X-Heimdall-Agent-Key` on the agent's HTTP calls (crash telemetry, recipe events, machine-raised tickets). `AgentKeyPolicy` compares it in constant time. | **required (prod)**: without it the broker refuses every client outside Development / Test. |
+| `HEIMDALL_AGENT_KEY` | backend, agent, simulator | Shared key of edge agents: MQTT credential, `x-agent-key` user property, `X-Heimdall-Agent-Key` on the agent's HTTP calls (crash telemetry, recipe events, machine-raised tickets, which also name the device in `X-Heimdall-Machine-Identifier`). `AgentKeyPolicy` compares it in constant time. | **required (prod)**: without it the broker refuses every client outside Development / Test. |
 | `HEIMDALL_ENCRYPTION_KEY` | backend, frontend (BFF) | Backend: AES-256-GCM column encryption. BFF: HKDF source for MFA secrets (`server/utils/fieldEncryption.ts`). Same value on both. 32+ bytes. | **required (prod)**; a built-in development key is used only in Development / Test. |
 | `HEIMDALL_BFF_SERVICE_KEY` | backend, frontend | `X-Heimdall-Service-Key` the BFF presents for workstation (kiosk) calls: `pki/workstation-identity`, `terminal/tickets`, `terminal/stations/{key}`, machine-raised tickets. 32+ characters. | **required (prod)** for kiosks; those endpoints answer 503 without it. |
 | `HEIMDALL_MASTER_PRIVATE_KEY` | backend | RSA private key (PEM) that signs every queued agent command envelope and plugin package (`ICommandSigner`). Agents trust its public key (`ServerPublicKey` / `HEIMDALL_MASTER_PUBLIC_KEY`). | **required (prod)**: command queuing and plugin registration answer 503 without it; a temporary key is used only in Development / Test. |
@@ -36,9 +36,16 @@ Related: [Production & Staging Guide](PRODUCTION_AND_STAGING_GUIDE.md) (deployme
 | `COPIA_API_URL`, `COPIA_DEVICE_LINK_ENABLED` | — | Optional Copia DeviceLink notification. |
 | `MQTT_EMBEDDED_BROKER`, `MQTT_EMBEDDED_PORT` | `true`, `1883` | Host the MQTTnet broker inside the backend. Set `false` to use an external broker. |
 | `MQTT_BROKER_HOST`, `MQTT_BROKER_PORT` | `127.0.0.1`, `1883` | Broker the ingestion client connects to. |
+| `MQTT_REQUIRE_AGENT_IDENTITY` (`Mqtt:RequireAgentIdentity`) | `true` | Embedded broker: agents must connect as `heimdall_agent:{machineIdentifier}` and are held to that device's topics. `false` admits agents older than the topic ACL (user `heimdall_agent`) for an upgrade window, without device isolation for them (`EDGE_AGENT_AND_PROTOCOLS.md` 1.4). |
+| `MQTT_BACKEND_USERNAME`, `MQTT_BACKEND_PASSWORD` (`Mqtt:Username`, `Mqtt:Password`) | — | Ingestion client account on an **external** broker (`MQTT_EMBEDDED_BROKER=false`); without them it falls back to `heimdall_backend` / the agent key. Ignored with the embedded broker, which trusts its in-process client by a per-process secret. |
 | `Mqtt:IngestionParallelism` | `0` (core count, 2..8) | Devices ingested at the same time; each device's messages stay in order. `1` = strictly sequential. |
 | `Mqtt:IngestionLaneCapacity` | `256` | Pending messages per device before the oldest PLC block is dropped (system info and events are never dropped). |
 | `Mqtt:CoalescePlcMemory` | `true` | A queued PLC block is replaced by a newer block of the same symbol. |
+| `Mqtt:IngestionMaxPendingBytes` | `268435456` (256 MiB) | Payload bytes all device lanes may hold; beyond it (or beyond twice `IngestionLaneCapacity` system info / events in one lane) incoming messages are dropped and counted (`overflowed`). |
+| `MQTT_MAX_PACKET_SIZE` (`Mqtt:MaxPacketSizeBytes`) | `4194304` (4 MiB) | Largest MQTT packet the embedded broker reads; a client announcing more is disconnected before the packet is buffered. |
+| `Telemetry:QuarantineRetentionDays` | `14` | Retention of `malformed_telemetry_quarantine` records (hourly sweep); stored payloads are capped at 64 KiB. |
+| `Ingestion:AutoRegistration:MaxPerMinute` | `30` | Client PCs created per minute for devices that report without being registered (organisation-less); `0` disables automatic registration. |
+| `Ingestion:AutoRegistration:MaxUnassigned` | `500` | Organisation-less client PCs that may exist; beyond it unknown devices are refused (logged) until some are assigned or deleted. |
 | `Telemetry:HistoryRetentionDays` | `30` | Retention of the per-minute station history (`station_telemetry_minutes`). |
 | `Telemetry:PlcMemory:KeepAliveSeconds` | `10` | An unchanged PLC block is still forwarded this often. |
 | `Analytics:Freshness:*`, `Analytics:TelemetryStaleSeconds` | 3 missed samples, 3 s .. 5 min | Station staleness rule (`StationFreshness.cs`). |
@@ -98,7 +105,7 @@ Most agent settings live in `agent.json` (`%ProgramData%\Heimdall\agent.json` on
 | Variable | Default | Purpose |
 |---|---|---|
 | `MQTT_BROKER` (`host:port`), else `MQTT_BROKER_HOST`, `MQTT_BROKER_PORT` | `127.0.0.1`, `1883` | Broker the simulated agents publish to. |
-| `HEIMDALL_AGENT_KEY` | — | Sent as MQTT credential and `X-Heimdall-Agent-Key`. |
+| `HEIMDALL_AGENT_KEY` | — | Sent as MQTT password (user name `heimdall_agent:{machineIdentifier}`) and `X-Heimdall-Agent-Key`. |
 | `BACKEND_API_URL`, `HEIMDALL_SIM_API_TOKEN`, `SIM_ALLOW_REMOTE_BACKEND` | `http://127.0.0.1:5099`, —, off | REST target for plant activity (tickets, spare parts); non-local backends need the explicit switch. |
 | `SIM_DATASET` | `enterprise` | Dataset (`enterprise`, `demo`). |
 | `SIM_ACTIVITY`, `SIM_INCIDENT_RATE`, `SIM_STATION_INTERVAL` | on, `0.05`, `2.0` s | Plant activity on/off, failures per station-hour, station sample interval. |

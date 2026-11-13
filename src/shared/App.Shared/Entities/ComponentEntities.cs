@@ -16,6 +16,10 @@ public class ComponentRecipe
     [Key]
     public Guid Id { get; set; } = Guid.NewGuid();
 
+    /// <summary>Owning organisation; null = global (platform-owned, read-only for tenants).</summary>
+    [MaxLength(128)]
+    public string? OrganizationId { get; set; }
+
     [Required, MaxLength(100)]
     public string RecipeCode { get; set; } = string.Empty;
 

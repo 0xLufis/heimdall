@@ -17,6 +17,14 @@ public class AppDbContext : DbContext
     public string? CurrentOrganizationId { get; set; }
 
     /// <summary>
+    /// When true, <see cref="SaveChangesAsync(bool, CancellationToken)"/> refuses to add, change or delete a row
+    /// with an <c>OrganizationId</c> other than <see cref="CurrentOrganizationId"/> (null scope: only rows without
+    /// an organisation). Set for automated runs on someone else's behalf (Lua trigger scripts), whose writes must
+    /// stay inside the owner's scope even where the read filters show shared rows.
+    /// </summary>
+    public bool EnforceWriteScope { get; set; }
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="AppDbContext"/> class.
     /// </summary>
     /// <param name="options">The options to be used by this context.</param>
@@ -26,9 +34,31 @@ public class AppDbContext : DbContext
     /// <remarks>Assigns ticket numbers to new tickets first (<see cref="TicketNumberAllocator"/>).</remarks>
     public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
+        if (EnforceWriteScope) EnsureWritesInScope();
         await TicketNumberAllocator.AssignAsync(this, cancellationToken);
         return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
     }
+
+    /// <summary>Throws <see cref="WriteScopeViolationException"/> for a pending write outside <see cref="CurrentOrganizationId"/>.</summary>
+    private void EnsureWritesInScope()
+    {
+        foreach (var entry in ChangeTracker.Entries())
+        {
+            if (entry.State is not (EntityState.Added or EntityState.Modified or EntityState.Deleted)) continue;
+            if (entry.Metadata.FindProperty("OrganizationId") == null) continue;
+            var property = entry.Property("OrganizationId");
+            var current = property.CurrentValue as string;
+            var original = entry.State == EntityState.Added ? current : property.OriginalValue as string;
+            if (!InWriteScope(current) || !InWriteScope(original))
+            {
+                throw new WriteScopeViolationException(
+                    $"{entry.Metadata.ClrType.Name} of organisation '{original ?? current}' is outside the write scope '{CurrentOrganizationId ?? "(platform)"}'.");
+            }
+        }
+    }
+
+    private bool InWriteScope(string? organizationId) =>
+        string.IsNullOrEmpty(organizationId) ? CurrentOrganizationId == null : organizationId == CurrentOrganizationId;
 
     /// <inheritdoc />
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
@@ -36,6 +66,7 @@ public class AppDbContext : DbContext
         // Deliberately blocking: the synchronous EF API has to stay synchronous, and the allocator only
         // exists as async. ASP.NET Core has no synchronization context, so this cannot deadlock; request
         // code uses SaveChangesAsync.
+        if (EnforceWriteScope) EnsureWritesInScope();
         TicketNumberAllocator.AssignAsync(this, CancellationToken.None).GetAwaiter().GetResult();
         return base.SaveChanges(acceptAllChangesOnSuccess);
     }
@@ -307,6 +338,21 @@ public class AppDbContext : DbContext
 
         // Global (organization-less) templates are shared; organization templates stay tenant-private.
         modelBuilder.Entity<GenericTemplate>()
+            .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
+
+        // Catalogues: global rows (no organisation) are shared and read-only for tenants (TenantWriteScope);
+        // each organisation's own rows stay private.
+        modelBuilder.Entity<DelegationRecipe>()
+            .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
+        modelBuilder.Entity<ComponentRecipe>()
+            .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
+        modelBuilder.Entity<TechnicianRule>()
+            .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
+        modelBuilder.Entity<ShiftAbsence>()
+            .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
+
+        // Global (platform-owned) Lua scripts are visible to every tenant (read-only); tenant scripts stay private.
+        modelBuilder.Entity<LuaScriptRecord>()
             .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
     }
 

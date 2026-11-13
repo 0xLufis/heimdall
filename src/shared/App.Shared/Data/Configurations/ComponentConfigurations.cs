@@ -10,7 +10,8 @@ internal sealed class ComponentRecipeConfiguration : IEntityTypeConfiguration<Co
     {
         builder.ToTable("component_recipes");
         builder.HasKey(e => e.Id);
-        builder.HasIndex(e => e.RecipeCode).IsUnique();
+        // A recipe code is unique per owner: one global recipe per code, and one per organisation.
+        builder.HasIndex(e => new { e.OrganizationId, e.RecipeCode }).IsUnique().AreNullsDistinct(false);
         builder.Property(e => e.Category).HasConversion<string>();
 
         builder.HasOne(e => e.ExtendsRecipe)

@@ -53,20 +53,42 @@ public class ControllerRepository : IControllerRepository
         return pc;
     }
 
-    public async Task<ClientPcUpsertResult> UpsertByMacAddressAsync(ClientPc pc)
+    public async Task<ClientPcUpsertResult> UpsertReportedDeviceAsync(ClientPc pc, Func<Task<bool>>? admitNewDevice = null)
     {
-        var existingByMac = await _context.ClientPcs
+        // Agent reports run without a tenant scope: the identity rules below are what keeps one device
+        // from overwriting another. There is deliberately no host name fallback (host names are not unique
+        // and are chosen by whoever runs the agent).
+        var reportedId = pc.MachineIdentifier?.Trim();
+        ClientPc? targetPc = null;
+        if (!string.IsNullOrEmpty(reportedId))
+        {
+            targetPc = await _context.ClientPcs
+                .Include(x => x.InventoryItems)
+                .FirstOrDefaultAsync(x => x.MachineIdentifier == reportedId);
+        }
+
+        var existingByMac = string.IsNullOrEmpty(pc.MacAddress) ? null : await _context.ClientPcs
             .Include(x => x.InventoryItems)
             .FirstOrDefaultAsync(x => x.MacAddress == pc.MacAddress);
 
-        var existingByHostname = existingByMac != null ? null : await _context.ClientPcs
-            .Include(x => x.InventoryItems)
-            .Where(x => x.Hostname == pc.Hostname && x.MacAddress != pc.MacAddress)
-            .FirstOrDefaultAsync();
+        if (targetPc == null && existingByMac != null)
+        {
+            if (!string.IsNullOrEmpty(existingByMac.MachineIdentifier) && existingByMac.MachineIdentifier != reportedId)
+            {
+                return new ClientPcUpsertResult(pc, InventoryChanged: false,
+                    Rejection: $"MAC address {pc.MacAddress} belongs to client PC {existingByMac.Id}, which reports another machine identifier");
+            }
+            // Registered by an operator (MAC only) and reporting for the first time: adopt it.
+            targetPc = existingByMac;
+        }
 
-        var targetPc = existingByMac ?? existingByHostname;
         if (targetPc == null)
         {
+            if (admitNewDevice != null && !await admitNewDevice())
+            {
+                return new ClientPcUpsertResult(pc, InventoryChanged: false, Rejection: "automatic registration of unknown devices is at its limit");
+            }
+            pc.MachineIdentifier = string.IsNullOrEmpty(reportedId) ? pc.MachineIdentifier : reportedId;
             _context.ClientPcs.Add(pc);
             await _context.SaveChangesAsync();
             return new ClientPcUpsertResult(pc, InventoryChanged: true);
@@ -77,19 +99,21 @@ public class ControllerRepository : IControllerRepository
         bool changed = false;
         bool inventoryChanged = false;
 
-        // If matched by hostname but MAC differed, update the MAC to the new physical MAC
-        if (existingByMac == null && existingByHostname != null)
+        // A new network adapter on the device itself: take the MAC address unless another PC holds it.
+        if (!string.IsNullOrEmpty(pc.MacAddress) && targetPc.MacAddress != pc.MacAddress &&
+            (existingByMac == null || existingByMac.Id == targetPc.Id))
         {
-            existingByHostname.MacAddress = pc.MacAddress;
+            targetPc.MacAddress = pc.MacAddress;
+            inventoryChanged = true;
+        }
+
+        if (!string.IsNullOrEmpty(reportedId) && targetPc.MachineIdentifier != reportedId)
+        {
+            targetPc.MachineIdentifier = reportedId;
             inventoryChanged = true;
         }
 
         if (targetPc.Hostname != pc.Hostname) { targetPc.Hostname = pc.Hostname; inventoryChanged = true; }
-        if (!string.IsNullOrEmpty(pc.MachineIdentifier) && targetPc.MachineIdentifier != pc.MachineIdentifier)
-        {
-            targetPc.MachineIdentifier = pc.MachineIdentifier;
-            inventoryChanged = true;
-        }
 
         // Only forward in time: an agent draining its spool reports old heartbeats after newer ones.
         if (pc.LastOnline is { } reportedOnline && (targetPc.LastOnline is not { } knownOnline || reportedOnline > knownOnline))
@@ -396,6 +420,8 @@ public class ControllerRepository : IControllerRepository
             CreatedAt = DateTimeOffset.UtcNow,
             OrganizationId = organizationId
         };
+        // Commands are delivered only to the device whose machine identifier they name.
+        cmd.TargetMachineIdentifier = pc.MachineIdentifier;
         if (_commandSigner is { CanSign: true } && !string.IsNullOrWhiteSpace(pc.MachineIdentifier))
         {
             _commandSigner.Sign(cmd, pc.MachineIdentifier);

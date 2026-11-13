@@ -11,4 +11,10 @@ public static class AgentCredentials
 
     /// <summary>HTTP header carrying the agent key on agent-to-backend HTTP calls (crash telemetry, recipe events).</summary>
     public const string HttpHeaderName = "X-Heimdall-Agent-Key";
+
+    /// <summary>
+    /// HTTP header naming the calling device's machine identifier on agent-key calls that act for one device
+    /// (machine-raised tickets): the backend checks that the device is bound to the station it names.
+    /// </summary>
+    public const string MachineIdentifierHeaderName = "X-Heimdall-Machine-Identifier";
 }

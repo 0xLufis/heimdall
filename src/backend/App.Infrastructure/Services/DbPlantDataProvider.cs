@@ -30,6 +30,9 @@ public class DbPlantDataProvider : ILuaPlantDataProvider
     private const int MaxCustomFieldKeyLength = 64;
     private const int MaxCustomFieldValueBytes = 8 * 1024;
     private const int MaxListResults = 1000;
+
+    /// <summary>The tenant scope of a user without an organisation (<c>TenantScopeMiddleware.NoOrganizationSentinel</c>).</summary>
+    private const string NoOrganizationScope = TenantWriteScope.NoOrganizationScope;
     private const int MaxTelemetryMachines = 10_000;
     private const int MaxTelemetryMetricsPerMachine = 200;
     private const int MaxTelemetryPointsPerSeries = 200;
@@ -351,8 +354,17 @@ public class DbPlantDataProvider : ILuaPlantDataProvider
     }
 
     // --- TELEMETRY ---
-    public Task<double?> GetLatestTelemetryValueAsync(string machineId, string metric, CancellationToken cancellationToken = default)
+
+    /// <summary>
+    /// The telemetry ring buffer is process-wide: in a tenant scope a script reads and writes only the series
+    /// of machines that scope can see (an unscoped run sees all).
+    /// </summary>
+    private async Task<bool> TelemetryVisibleAsync(string machineId, CancellationToken cancellationToken) =>
+        _context.CurrentOrganizationId == null || await GetMachineAsync(machineId, cancellationToken) != null;
+
+    public async Task<double?> GetLatestTelemetryValueAsync(string machineId, string metric, CancellationToken cancellationToken = default)
     {
+        if (!await TelemetryVisibleAsync(machineId, cancellationToken)) return null;
         if (_telemetryBuffer.TryGetValue(machineId, out var metrics) &&
             metrics.TryGetValue(metric, out var series))
         {
@@ -360,49 +372,54 @@ public class DbPlantDataProvider : ILuaPlantDataProvider
             {
                 if (series.Count > 0)
                 {
-                    return Task.FromResult<double?>(series[^1].Value);
+                    return series[^1].Value;
                 }
             }
         }
-        return Task.FromResult<double?>(null);
+        return null;
     }
 
-    public Task<IReadOnlyList<(double Value, DateTimeOffset Timestamp)>> GetTelemetryHistoryAsync(string machineId, string metric, int count = 20, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<(double Value, DateTimeOffset Timestamp)>> GetTelemetryHistoryAsync(string machineId, string metric, int count = 20, CancellationToken cancellationToken = default)
     {
+        if (!await TelemetryVisibleAsync(machineId, cancellationToken)) return Array.Empty<(double, DateTimeOffset)>();
         if (_telemetryBuffer.TryGetValue(machineId, out var metrics) &&
             metrics.TryGetValue(metric, out var series))
         {
             lock (series)
             {
                 int take = Math.Clamp(count, 0, series.Count);
-                var slice = series.Skip(series.Count - take).ToList();
-                return Task.FromResult<IReadOnlyList<(double, DateTimeOffset)>>(slice);
+                return series.Skip(series.Count - take).ToList();
             }
         }
-        return Task.FromResult<IReadOnlyList<(double, DateTimeOffset)>>(Array.Empty<(double, DateTimeOffset)>());
+        return Array.Empty<(double, DateTimeOffset)>();
     }
 
-    public Task EmitTelemetryAsync(string machineId, string metric, double value, Dictionary<string, object?>? metadata = null, CancellationToken cancellationToken = default)
+    public async Task EmitTelemetryAsync(string machineId, string metric, double value, Dictionary<string, object?>? metadata = null, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(machineId) || string.IsNullOrWhiteSpace(metric) ||
             machineId.Length > 128 || metric.Length > 128)
         {
-            return Task.CompletedTask;
+            return;
         }
+        if (!await TelemetryVisibleAsync(machineId, cancellationToken)) return;
+        EmitToBuffer(machineId, metric, value);
+    }
 
+    private void EmitToBuffer(string machineId, string metric, double value)
+    {
         if (!_telemetryBuffer.TryGetValue(machineId, out var metrics))
         {
             if (_telemetryBuffer.Count >= MaxTelemetryMachines)
             {
                 _logger.LogWarning("Lua telemetry buffer machine limit reached; dropping point for {MachineId}/{Metric}", machineId, metric);
-                return Task.CompletedTask;
+                return;
             }
             metrics = _telemetryBuffer.GetOrAdd(machineId, _ => new ConcurrentDictionary<string, List<(double, DateTimeOffset)>>(StringComparer.OrdinalIgnoreCase));
         }
 
         if (!metrics.TryGetValue(metric, out var series))
         {
-            if (metrics.Count >= MaxTelemetryMetricsPerMachine) return Task.CompletedTask;
+            if (metrics.Count >= MaxTelemetryMetricsPerMachine) return;
             series = metrics.GetOrAdd(metric, _ => new List<(double, DateTimeOffset)>());
         }
 
@@ -414,7 +431,6 @@ public class DbPlantDataProvider : ILuaPlantDataProvider
                 series.RemoveAt(0);
             }
         }
-        return Task.CompletedTask;
     }
 
     // --- TICKETS ---
@@ -448,6 +464,10 @@ public class DbPlantDataProvider : ILuaPlantDataProvider
 
     public async Task<MaintenanceTicket> CreateTicketAsync(MaintenanceTicket ticket, CancellationToken cancellationToken = default)
     {
+        // A script's ticket belongs to the scope the script runs in (no organisation in the platform scope).
+        // A tenant user without an organisation (sentinel scope) files tickets without one.
+        var scope = _context.CurrentOrganizationId;
+        if (scope != null) ticket.OrganizationId = scope == NoOrganizationScope ? null : scope;
         return await _ticketRepository.CreateAsync(ticket);
     }
 

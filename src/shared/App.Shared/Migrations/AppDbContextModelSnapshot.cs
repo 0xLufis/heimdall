@@ -1217,6 +1217,11 @@ namespace App.Shared.Migrations
                         .HasColumnType("character varying(255)")
                         .HasColumnName("name");
 
+                    b.Property<string>("OrganizationId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("organization_id");
+
                     b.Property<string>("RecipeCode")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -1237,9 +1242,11 @@ namespace App.Shared.Migrations
                     b.HasIndex("ExtendsRecipeId")
                         .HasDatabaseName("ix_component_recipes_extends_recipe_id");
 
-                    b.HasIndex("RecipeCode")
+                    b.HasIndex("OrganizationId", "RecipeCode")
                         .IsUnique()
-                        .HasDatabaseName("ix_component_recipes_recipe_code");
+                        .HasDatabaseName("ix_component_recipes_organization_id_recipe_code");
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("OrganizationId", "RecipeCode"), false);
 
                     b.ToTable("component_recipes", "backend");
                 });
@@ -1432,6 +1439,11 @@ namespace App.Shared.Migrations
                         .HasColumnType("character varying(255)")
                         .HasColumnName("on_call_fallback_user_name");
 
+                    b.Property<string>("OrganizationId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("organization_id");
+
                     b.Property<Guid?>("PrimaryPersonnelGroupId")
                         .HasColumnType("uuid")
                         .HasColumnName("primary_personnel_group_id");
@@ -1475,6 +1487,9 @@ namespace App.Shared.Migrations
 
                     b.HasIndex("EscalationGroupId")
                         .HasDatabaseName("ix_delegation_recipes_escalation_group_id");
+
+                    b.HasIndex("OrganizationId")
+                        .HasDatabaseName("ix_delegation_recipes_organization_id");
 
                     b.HasIndex("PrimaryPersonnelGroupId")
                         .HasDatabaseName("ix_delegation_recipes_primary_personnel_group_id");
@@ -2290,6 +2305,11 @@ namespace App.Shared.Migrations
                         .HasColumnType("character varying(255)")
                         .HasColumnName("name");
 
+                    b.Property<string>("OrganizationId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("organization_id");
+
                     b.Property<int>("TriggerType")
                         .HasColumnType("integer")
                         .HasColumnName("trigger_type");
@@ -2300,6 +2320,9 @@ namespace App.Shared.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_lua_scripts");
+
+                    b.HasIndex("OrganizationId")
+                        .HasDatabaseName("ix_lua_scripts_organization_id");
 
                     b.HasIndex("TriggerType", "IsActive")
                         .HasDatabaseName("ix_lua_scripts_trigger_type_is_active");
@@ -3596,6 +3619,11 @@ namespace App.Shared.Migrations
                         .HasColumnType("character varying(255)")
                         .HasColumnName("marked_by");
 
+                    b.Property<string>("OrganizationId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("organization_id");
+
                     b.Property<string>("Reason")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -3620,6 +3648,9 @@ namespace App.Shared.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_shift_absences");
+
+                    b.HasIndex("OrganizationId")
+                        .HasDatabaseName("ix_shift_absences_organization_id");
 
                     b.ToTable("shift_absences", "backend");
                 });
@@ -4090,6 +4121,11 @@ namespace App.Shared.Migrations
                         .HasColumnType("character varying(255)")
                         .HasColumnName("name");
 
+                    b.Property<string>("OrganizationId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("organization_id");
+
                     b.Property<string>("ScopeType")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -4121,6 +4157,9 @@ namespace App.Shared.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_technician_rules");
+
+                    b.HasIndex("OrganizationId")
+                        .HasDatabaseName("ix_technician_rules_organization_id");
 
                     b.ToTable("technician_rules", "backend");
                 });

@@ -11,6 +11,7 @@ using App.Shared.Entities;
 using App.Contracts.Errors;
 using App.Shared.Lua.Models;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
 [ApiController]
@@ -68,7 +69,15 @@ public class LuaScriptController : ControllerBase
             return BadRequest(new ApiError(ErrorCode.InvalidInput, $"Script code exceeds {MaxStoredScriptLength} characters."));
         }
 
-        var created = await _luaService.CreateScriptAsync(script, User?.Identity?.Name, cancellationToken);
+        LuaScriptRecord created;
+        try
+        {
+            created = await _luaService.CreateScriptAsync(script, User?.Identity?.Name, cancellationToken);
+        }
+        catch (LuaScriptAccessDeniedException ex)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new ApiError(ErrorCode.AccessDenied, ex.Message));
+        }
         return CreatedAtAction(nameof(GetScript), new { id = created.Id }, created);
     }
 
@@ -88,7 +97,15 @@ public class LuaScriptController : ControllerBase
             return BadRequest(new ApiError(ErrorCode.InvalidInput, $"Script code exceeds {MaxStoredScriptLength} characters."));
         }
 
-        var updated = await _luaService.UpdateScriptAsync(id, script, cancellationToken);
+        LuaScriptRecord? updated;
+        try
+        {
+            updated = await _luaService.UpdateScriptAsync(id, script, cancellationToken);
+        }
+        catch (LuaScriptAccessDeniedException ex)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new ApiError(ErrorCode.AccessDenied, ex.Message));
+        }
         if (updated == null)
         {
             return NotFound(new ApiError(ErrorCode.None, $"Script with ID '{id}' was not found."));
@@ -103,7 +120,15 @@ public class LuaScriptController : ControllerBase
     [Authorize(Policy = AuthorizationPolicies.EngineeringAdministration)]
     public async Task<IActionResult> DeleteScript(Guid id, CancellationToken cancellationToken)
     {
-        bool deleted = await _luaService.DeleteScriptAsync(id, cancellationToken);
+        bool deleted;
+        try
+        {
+            deleted = await _luaService.DeleteScriptAsync(id, cancellationToken);
+        }
+        catch (LuaScriptAccessDeniedException ex)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new ApiError(ErrorCode.AccessDenied, ex.Message));
+        }
         if (!deleted)
         {
             return NotFound(new ApiError(ErrorCode.None, $"Script with ID '{id}' was not found."));

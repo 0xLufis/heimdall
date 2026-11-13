@@ -23,7 +23,7 @@ sequenceDiagram
 
     Note over EdgeNode,Browser: Flow 1: Edge Telemetry Ingestion & Real-Time Broadcast Flow
 
-    EdgeNode->>+Broker: CONNECT (heimdall_agent / agent key, MQTT 5, last will on events topic)
+    EdgeNode->>+Broker: CONNECT (heimdall_agent:{id} / agent key, MQTT 5, bound to {id}, last will on events topic)
     EdgeNode->>Broker: PUBLISH heimdall/devices/{id}/plc_memory (protobuf AdsPlcMemoryBlock, user property x-agent-key)
     Broker->>+Ingest: Deliver message (wildcard subscription heimdall/devices/+/plc_memory, QoS 1)
     Ingest->>+Service: ProcessPlcMemoryAsync(machineId, block, agentKey)

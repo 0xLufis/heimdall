@@ -212,6 +212,7 @@ public class MqttCommsTests : IClassFixture<CustomWebApplicationFactory>
             Type = "APPLY_RECIPE",
             Payload = "{\"RecipeId\":\"REC-001\",\"Version\":2}",
             Signature = "VALID_TEST_SIG",
+            TargetMachineIdentifier = machineId,
             IsProcessed = false,
             CreatedAt = DateTimeOffset.UtcNow
         };
@@ -224,6 +225,7 @@ public class MqttCommsTests : IClassFixture<CustomWebApplicationFactory>
             Type = "FILE_CHECK",
             Payload = "C:\\old.csv",
             EnvelopeSignature = "EXPIRED_SIG",
+            TargetMachineIdentifier = machineId,
             CreatedAt = DateTimeOffset.UtcNow.AddDays(-4),
             ExpiresAt = DateTimeOffset.UtcNow.AddDays(-1)
         };

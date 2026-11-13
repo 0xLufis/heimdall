@@ -26,6 +26,12 @@ public interface IMqttBrokerService : IAsyncDisposable
     int ConnectedClientsCount { get; }
 
     /// <summary>
+    /// Password the backend's own ingestion client presents as <c>heimdall_backend</c> to the embedded broker
+    /// (a per-process secret); null while the embedded broker is not running.
+    /// </summary>
+    string? InternalClientPassword { get; }
+
+    /// <summary>
     /// Starts the embedded MQTT broker if enabled in configuration.
     /// </summary>
     Task StartAsync(CancellationToken cancellationToken = default);

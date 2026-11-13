@@ -168,6 +168,8 @@ public class WindowsEndpointTelemetryTests : IClassFixture<CustomWebApplicationF
         const string windowsHostname = "WIN-LTSC-CMD01";
         const string windowsMac = "00:15:5D:8A:2F:AA";
         const string targetFilePath = @"C:\ProgramData\Heimdall\agent.json";
+        // The report must come from the device itself: same machine identifier, command addressed to it.
+        var machineIdentifier = Guid.NewGuid().ToString();
 
         using (var scope = _factory.Services.CreateScope())
         {
@@ -180,7 +182,7 @@ public class WindowsEndpointTelemetryTests : IClassFixture<CustomWebApplicationF
                 Name = windowsHostname,
                 Hostname = windowsHostname,
                 MacAddress = windowsMac,
-                MachineIdentifier = Guid.NewGuid().ToString(),
+                MachineIdentifier = machineIdentifier,
                 LastOnline = DateTimeOffset.UtcNow
             };
             dbContext.ClientPcs.Add(pc);
@@ -193,6 +195,7 @@ public class WindowsEndpointTelemetryTests : IClassFixture<CustomWebApplicationF
                 Type = "FILE_CHECK",
                 Payload = targetFilePath,
                 Signature = "MOCK_TEST_SIG",
+                TargetMachineIdentifier = machineIdentifier,
                 IsProcessed = false,
                 CreatedAt = DateTimeOffset.UtcNow
             };
@@ -203,7 +206,7 @@ public class WindowsEndpointTelemetryTests : IClassFixture<CustomWebApplicationF
         var request = new SystemInfoRequest
         {
             Hostname = windowsHostname,
-            MachineIdentifier = Guid.NewGuid().ToString(),
+            MachineIdentifier = machineIdentifier,
             MacAddress = windowsMac,
             LastOnline = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow)
         };

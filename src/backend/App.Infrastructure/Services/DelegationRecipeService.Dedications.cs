@@ -245,6 +245,7 @@ public partial class DelegationRecipeService
 
         if (existingRule != null)
         {
+            TenantWriteScope.EnsureMayChange(_context, existingRule.OrganizationId);
             existingRule.TechnicianId = request.TargetId;
             existingRule.TechnicianName = request.TargetName;
             existingRule.TechnicianEmail = request.TargetEmail;
@@ -256,6 +257,8 @@ public partial class DelegationRecipeService
             _context.TechnicianRules.Add(new TechnicianRule
             {
                 Id = Guid.NewGuid(),
+                // A tenant's dedication is its own; a platform administrator's follows the machine.
+                OrganizationId = TenantWriteScope.OwnerForNewRow(_context, machine.OrganizationId),
                 Name = $"Dedication_{machine.Name}_{targetTech}_{request.TargetName}",
                 ScopeType = "machine",
                 TargetId = machine.Id.ToString(),
@@ -303,6 +306,7 @@ public partial class DelegationRecipeService
         }
 
         var rulesToRemove = await query.ToListAsync(cancellationToken);
+        foreach (var rule in rulesToRemove) TenantWriteScope.EnsureMayChange(_context, rule.OrganizationId);
         if (rulesToRemove.Count > 0)
         {
             _context.TechnicianRules.RemoveRange(rulesToRemove);

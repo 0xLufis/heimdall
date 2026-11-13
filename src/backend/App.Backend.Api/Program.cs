@@ -333,7 +333,7 @@ builder.Services.AddCors(options =>
     });
 });
 
-builder.Services.AddControllers()
+builder.Services.AddControllers(options => options.Filters.Add<App.Backend.Api.Security.TenantWriteDeniedExceptionFilter>())
     .AddJsonOptions(options =>
     {
         options.JsonSerializerOptions.ReferenceHandler = System.Text.Json.Serialization.ReferenceHandler.IgnoreCycles;
@@ -344,6 +344,11 @@ builder.Services.AddControllers()
 builder.Services.Configure<MqttOptions>(builder.Configuration.GetSection(MqttOptions.SectionName));
 builder.Services.AddSingleton<IMqttBrokerService, MqttBrokerService>();
 builder.Services.AddScoped<ITelemetryIngestionService, TelemetryIngestionService>();
+// Bounds the client PCs created automatically for unknown devices (rate and unassigned count).
+builder.Services.AddSingleton(sp => new App.Backend.Api.Services.Telemetry.UnassignedClientPcGate(
+    builder.Configuration.GetSection(App.Backend.Api.Services.Telemetry.DeviceAutoRegistrationOptions.SectionName)
+        .Get<App.Backend.Api.Services.Telemetry.DeviceAutoRegistrationOptions>() ?? new App.Backend.Api.Services.Telemetry.DeviceAutoRegistrationOptions(),
+    sp.GetRequiredService<ILogger<App.Backend.Api.Services.Telemetry.UnassignedClientPcGate>>()));
 
 // Alert rules: evaluated on ingestion (metric thresholds) and by a 30 s sweep (staleness, open tickets).
 builder.Services.AddSingleton<App.Backend.Api.Services.Alerts.IAlertRuleCache, App.Backend.Api.Services.Alerts.AlertRuleCache>();

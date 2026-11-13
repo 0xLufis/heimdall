@@ -70,7 +70,7 @@ from google.protobuf.timestamp_pb2 import Timestamp
 
 import system_info_pb2
 import topology
-from mqtt_transport import (MqttPublisher, PLC_MEMORY_CHANNEL, SYSTEM_INFO_CHANNEL,
+from mqtt_transport import (MqttFleetTransport, MqttPublisher, PLC_MEMORY_CHANNEL, SYSTEM_INFO_CHANNEL,
                             broker_from_env, parse_broker)
 from agent_lifecycle import FleetLifecycle, LifecycleStateStore, default_state_path
 from backend_client import dispatcher_from_env
@@ -507,10 +507,22 @@ class IndustrialFleetSimulator:
         return nodes, stations
 
     # ------------------------------------------------------------------ transport
+    def device_identifiers(self) -> List[str]:
+        """Every machine identifier the simulator publishes for: the IPC nodes and the station controllers."""
+        ids = [n.machine_identifier for n in self.nodes]
+        for st in self.plant.stations.values():
+            if st.spec.controller_machine_identifier not in ids:
+                ids.append(st.spec.controller_machine_identifier)
+        return ids
+
     def connect(self, timeout: float = 5.0) -> bool:
+        """One broker connection per simulated device (the broker binds a connection to one machine identifier)."""
         if self.mqtt is None:
-            self.mqtt = MqttPublisher(self.broker_host, self.broker_port)
-            self.mqtt.start()
+            self.mqtt = MqttFleetTransport(self.broker_host, self.broker_port)
+        if self.lifecycle is not None:
+            for machine_identifier, link in self.lifecycle.links.items():
+                self.mqtt.adopt(machine_identifier, link)
+        self.mqtt.start(self.device_identifiers())
         return self.mqtt.wait_connected(timeout)
 
     def start_lifecycle(self) -> Optional[FleetLifecycle]:
@@ -520,7 +532,8 @@ class IndustrialFleetSimulator:
         host, port = self.broker_host, self.broker_port
         self.lifecycle = FleetLifecycle(
             self.nodes,
-            lambda name, will, on_connected: MqttPublisher(host, port, client_name=name, will=will, on_connected=on_connected),
+            lambda name, will, on_connected: MqttPublisher(host, port, client_name=name, will=will, on_connected=on_connected,
+                                                           machine_identifier=will[0]),
             LifecycleStateStore(default_state_path(self.dataset)))
         self.lifecycle.start()
         return self.lifecycle
@@ -695,12 +708,14 @@ class IndustrialFleetSimulator:
         if scenario:
             print(f"  Scenario '{scenario}': " + "; ".join(self.plant.apply_scenario(scenario)))
 
-        if not self.connect(timeout=5.0):
-            print("  MQTT broker not reachable yet - retrying in the background (start the backend).")
+        # The lifecycle connections (with the last will) come first: the transport reuses them for the
+        # node's reports instead of opening a second connection per device.
         if self.start_lifecycle() is not None:
             print(f"  Agent lifecycle: {len(self.nodes)} agent connections with last will "
                   f"(session markers in {self.lifecycle.store.path})")
             threading.Thread(target=self._lifecycle_heartbeat_loop, daemon=True).start()
+        if not self.connect(timeout=5.0):
+            print("  MQTT broker not reachable yet - retrying in the background (start the backend).")
         # SIGTERM (docker stop, just restart) is a graceful stop like Ctrl+C: the agents say goodbye.
         stop_signal = {"name": "SIGINT"}
 
@@ -739,7 +754,9 @@ class IndustrialFleetSimulator:
                     time.sleep(2)
                     elapsed = time.time() - start_time
                     rate = self.total_dispatched / max(1.0, elapsed)
-                    link = "connected" if self.mqtt.connected.is_set() else f"OFFLINE ({self.mqtt.last_error or 'connecting'})"
+                    up, total = self.mqtt.connected_count(), len(self.mqtt.links())
+                    link = (f"connected ({up}/{total} devices)" if up == total else
+                            f"{up}/{total} devices connected ({self.mqtt.last_error or 'connecting'})")
                     msg = (f"[Fleet Live Monitor] MQTT: {link} | Dispatched: {self.total_dispatched} msgs "
                            f"({self.station_blocks_dispatched} station blocks) | Rate: {rate:.1f} msg/s | "
                            f"Errors: {self.total_errors} | Nodes: {len(self.nodes)} | Stations: {len(self.plant.stations)}")
