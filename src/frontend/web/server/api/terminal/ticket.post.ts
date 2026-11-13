@@ -90,7 +90,7 @@ export default defineEventHandler(async (event) => {
       title,
       description,
       status: 'Open',
-      priority,
+      priority: priority as MaintenanceTicket['priority'],
       category,
       issueType: 'Maintenance',
       // Raised by the signed-in operator; the `TerminalKiosk` tag keeps the channel visible.
@@ -100,7 +100,7 @@ export default defineEventHandler(async (event) => {
       alarmCode: errorCode,
       errorGroup: category,
       tags: ['TerminalKiosk', errorCode, category],
-      externalOperatorName: fields.operatorName ?? null
+      externalOperatorName: fields.operatorName
     }
     let created: any
     try {
@@ -148,7 +148,7 @@ export default defineEventHandler(async (event) => {
       comments: [],
       attachments: [],
       changeHistory: []
-    } as MaintenanceTicket & { organizationId: string })
+    } as unknown as MaintenanceTicket & { organizationId: string })
   }
 
   return {
