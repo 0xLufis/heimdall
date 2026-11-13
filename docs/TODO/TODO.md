@@ -71,7 +71,7 @@ Consolidated after the plant-simulation / hardening work on branch `feature/simu
 - [x] Simulator: tickets left open by a restart are auto-closed on start. The demo `tickets.json` stays a seed by design (time tokens resolve relative to now; live tickets come from the simulator).
 
 ### Search
-- [x] Inventory filter tags go through global search `filters=` (other tag keys still use `/api/v1/inventory/search`); ticket search has no index. (Done: `/dashboard/users?q=`; unmounted `TagContextSearch` removed.)
+- [x] Inventory filter tags go through global search `filters=` (other tag keys still use `/api/v1/inventory/search`); ticket search is index-backed (stored ticket numbers, trigram indexes). (Done: `/dashboard/users?q=`; unmounted `TagContextSearch` removed.)
 
 ### Frontend and dev tooling
 - [x] About ten secondary lists have no right-click menu (machine groups, security groups, alert rules, templates, spare-part policies, delegations).
