@@ -167,7 +167,9 @@ public sealed class PlcDriverHostTests : IDisposable
     {
         var disabled = Config("spare");
         disabled.Enabled = false;
-        var (host, _, factory, mqtt) = CreateHost(Config("line1"), disabled);
+        var line1 = Config("line1");
+        line1.PublishIntervalMs = 60_000; // the second publish below must not be due yet, however slow the machine
+        var (host, _, factory, mqtt) = CreateHost(line1, disabled);
 
         await host.ApplyConfigurationAsync(CancellationToken.None);
         Assert.Equal(new[] { "line1" }, host.Drivers.Select(d => d.Config.Name));

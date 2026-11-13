@@ -202,6 +202,9 @@ public class TelemetryIngestionService : ITelemetryIngestionService
                             metaNode["OpcEndpoint"] = opcEp.GetString();
                         if (otRoot.TryGetProperty("OpcConnected", out var opcConn))
                             metaNode["OpcConnected"] = opcConn.GetBoolean();
+                        // Per-driver health of the agent's PLC connections (state, last read, error counts).
+                        if (otRoot.TryGetProperty("PlcDrivers", out var plcDrivers) && plcDrivers.ValueKind == JsonValueKind.Array)
+                            metaNode["PlcDrivers"] = JsonNode.Parse(plcDrivers.GetRawText());
                     }
                     clientPc.SystemMetadata = JsonSerializer.Deserialize<JsonDocument>(metaNode.ToJsonString());
                 }

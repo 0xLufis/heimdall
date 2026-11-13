@@ -71,7 +71,8 @@ public class MqttCommsTests : IClassFixture<CustomWebApplicationFactory>
             Name = "IndustrialOT",
             Technology = "TwinCAT",
             Type = "software",
-            DataJson = "{\"AdsState\":\"RUN\",\"AdsAmsNetId\":\"5.80.201.44.1.1:851\",\"OpcEndpoint\":\"opc.tcp://localhost:4840\",\"OpcConnected\":true}"
+            DataJson = "{\"AdsState\":\"RUN\",\"AdsAmsNetId\":\"5.80.201.44.1.1:851\",\"OpcEndpoint\":\"opc.tcp://localhost:4840\",\"OpcConnected\":true," +
+                "\"PlcDrivers\":[{\"Name\":\"press-1\",\"Kind\":\"ModbusTcp\",\"State\":\"Connected\",\"ErrorCount\":2}]}"
         });
 
         // Test Protobuf wire serialization and deserialization
@@ -100,6 +101,11 @@ public class MqttCommsTests : IClassFixture<CustomWebApplicationFactory>
         var metaJson = pc.SystemMetadata.RootElement.ToString();
         Assert.Contains("5.80.201.44.1.1:851", metaJson);
         Assert.Contains("RUN", metaJson);
+
+        // Per-driver PLC health is kept with the client PC's metadata.
+        var driver = Assert.Single(pc.SystemMetadata.RootElement.GetProperty("PlcDrivers").EnumerateArray());
+        Assert.Equal("press-1", driver.GetProperty("Name").GetString());
+        Assert.Equal(2, driver.GetProperty("ErrorCount").GetInt32());
     }
 
     [Fact]

@@ -137,6 +137,27 @@ read the same variable on the host with the same default. The tray icon sends it
 the variable, reads `%ProgramData%\Heimdall\state\local-api.key`, which only elevated administrators can read).
 A real installation leaves the variable unset: the agent then generates `local-api.key` in its state directory.
 
+### D. PLC Drivers on the Windows Agent
+The VM has no PLC. The agent's dev features still start the simulated ADS server (port 48898) and the
+OPC UA `HEL`/`ACK` listener (port 4840); neither is a driver target. To exercise the real drivers
+(`PlcDrivers` in `agent.json`, `docs/architecture/EDGE_AGENT_AND_PROTOCOLS.md` 7.1-7.6):
+
+* **OPC UA**: run the OPC PLC simulation server on the host
+  (`docker run -d --rm --name opcplc -p 50000:50000 mcr.microsoft.com/iotedge/opc-plc:2.15.13 --pn=50000 --autoaccept --unsecuretransport`)
+  and point a driver at `opc.tcp://<host IP>:50000` with `SecurityPolicy`/`SecurityMode` `None`
+  (the VM's `HEIMDALL_ENABLE_DEV` environment is not Production; in Production `AllowUnsecured: true`
+  is required) and node ids such as `nsu=http://microsoft.com/Opc/OpcPlc/;s=StepUp`. For
+  `Basic256Sha256`, copy the refused server certificate from
+  `%ProgramData%\Heimdall\state\opcua\pki\rejected\certs` into `TrustedServerCertificatesPem`.
+* **Modbus TCP**: any Modbus TCP simulator reachable from the VM (for example `pymodbus` on the host).
+* **ADS**: `RouterMode: "System"` needs TwinCAT XAR or the TwinCAT ADS router on the VM, which the
+  image does not install; `Embedded` cannot run there because the dev ADS simulation server holds port
+  48898. Real ADS connectivity is untested.
+
+`GET /api/status` lists each driver under `plcDrivers` (state, last read and publish, read / error /
+reconnect counts, last error); the dashboard shows them in the *PLC Drivers* card, and the system report
+carries them to the backend (`client_pcs.system_metadata.PlcDrivers`).
+
 ---
 
 ## 6. Customization

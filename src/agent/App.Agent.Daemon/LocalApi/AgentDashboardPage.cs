@@ -182,20 +182,15 @@ public static class AgentDashboardPage
                 </div>
             </div>
 
-            <!-- 3. Minimal OPC UA Client & Server -->
+            <!-- 3. PLC drivers (OPC UA, Modbus TCP, ADS) -->
             <div class=""card"">
                 <div class=""card-header"">
-                    <span class=""card-title"">Minimal OPC UA Subsystem</span>
-                    <span class=""pill"" id=""pillOpc""><span class=""pill-dot""></span> Connected</span>
+                    <span class=""card-title"">PLC Drivers</span>
+                    <span class=""pill"" id=""pillOpc""><span class=""pill-dot""></span> None configured</span>
                 </div>
                 <div class=""card-body"">
-                    <div class=""data-row""><span class=""data-label"">Endpoint URL</span><span class=""data-val"" id=""valOpcEndpoint"">opc.tcp://127.0.0.1:4840</span></div>
-                    <div class=""data-row""><span class=""data-label"">Driver Mode</span><span class=""data-val"" id=""valOpcMode"">Virtual Simulator</span></div>
-                    <div class=""tag-grid"" id=""opcNodes"">
-                        <div class=""tag-item""><div class=""k"">Line01.DriveSpeed</div><div class=""v"" id=""nodeSpeed"">1480.0 RPM</div></div>
-                        <div class=""tag-item""><div class=""k"">Line01.MotorCurrent</div><div class=""v"" id=""nodeCurrent"">12.4 A</div></div>
-                        <div class=""tag-item""><div class=""k"">Line01.QualityOk</div><div class=""v"" id=""nodeQuality"">Yield OK</div></div>
-                        <div class=""tag-item""><div class=""k"">Line01.PartCount</div><div class=""v"" id=""nodeCount"">2450</div></div>
+                    <div class=""tag-grid"" id=""plcDrivers"">
+                        <div class=""tag-item""><div class=""k"">PlcDrivers</div><div class=""v"">none in agent.json</div></div>
                     </div>
                 </div>
             </div>
@@ -297,14 +292,25 @@ public static class AgentDashboardPage
                     }
                 }
 
-                if (d.opc) {
-                    document.getElementById('valOpcEndpoint').innerText = d.opc.endpointUrl || 'opc.tcp://127.0.0.1:4840';
-                    document.getElementById('valOpcMode').innerText = d.opc.isSimulated ? 'Virtual Simulator' : 'Live Industrial Server';
-                    if (d.opc.nodes) {
-                        document.getElementById('nodeSpeed').innerText = (d.opc.nodes['ns=2;s=Line01.DriveSpeed'] ?? '—') + ' RPM';
-                        document.getElementById('nodeCurrent').innerText = (d.opc.nodes['ns=2;s=Line01.MotorCurrent'] ?? '—') + ' A';
-                        document.getElementById('nodeQuality').innerText = d.opc.nodes['ns=2;s=Line01.QualityOk'] ? 'Yield OK' : 'Reject Alert';
-                        document.getElementById('nodeCount').innerText = d.opc.nodes['ns=2;s=Line01.PartCount'] ?? '—';
+                if (Array.isArray(d.plcDrivers)) {
+                    const grid = document.getElementById('plcDrivers');
+                    grid.replaceChildren();
+                    const connected = d.plcDrivers.filter(x => x.connected).length;
+                    document.getElementById('pillOpc').lastChild.textContent = d.plcDrivers.length
+                        ? ' ' + connected + ' / ' + d.plcDrivers.length + ' connected' : ' None configured';
+                    for (const drv of d.plcDrivers) {
+                        const item = document.createElement('div');
+                        item.className = 'tag-item';
+                        const k = document.createElement('div');
+                        k.className = 'k';
+                        k.textContent = drv.name + ' (' + drv.kind + ')';
+                        const v = document.createElement('div');
+                        v.className = 'v';
+                        v.textContent = drv.state + ', ' + drv.pointsGood + '/' + drv.pointsConfigured + ' points, '
+                            + drv.errorCount + ' errors' + (drv.lastError ? ' - ' + drv.lastError : '');
+                        v.style.color = drv.connected ? '#86efac' : '#f87171';
+                        item.append(k, v);
+                        grid.append(item);
                     }
                 }
 
