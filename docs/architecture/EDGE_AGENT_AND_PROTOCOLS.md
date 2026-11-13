@@ -302,21 +302,13 @@ During network partitions or central server maintenance, the agent keeps every s
 * **Verified** against the OPC PLC simulation server (`mcr.microsoft.com/iotedge/opc-plc:2.15.13`) by the gated tests in `OpcUaPlcDriverTests` (`HEIMDALL_TEST_OPCUA`): unsecured read and subscription, an unknown node next to good ones, `Basic256Sha256` / `SignAndEncrypt` refused for an untrusted server and accepted once its certificate is configured, and reconnect after a server restart.
 
 ### 7.4 Modbus TCP Driver
-Design, not implemented: there is no Modbus TCP client. `ModbusEndiannessConverter` provides the register decoders and the contiguous-block optimizer described below (unit-tested).
-* **Supported Function Codes** (planned):
-  * `FC01`: Read Coils
-  * `FC02`: Read Discrete Inputs
-  * `FC03`: Read Holding Registers
-  * `FC04`: Read Input Registers
-  * `FC16`: Write Multiple Registers
-* **Endianness Conversion**:
-  Different PLC manufacturers represent 32-bit floating-point numbers across two 16-bit registers differently. `ModbusEndiannessConverter` provides 4 decoders:
-  * `CDAB`: Word-Swapped / Mid-Big Endian (Standard for Schneider Electric, ABB, and most industrial meters).
-  * `ABCD`: Big-Endian (Siemens S7).
-  * `BADC`: Mid-Little Endian.
-  * `DCBA`: True Little-Endian (Intel x86 native).
-* **Contiguous Register Optimizer**:
-  If multiple requests target registers separated by a gap of ≤ 5 unused registers, `OptimizeRegisterBlocks` merges them into a single contiguous block read (up to 120 registers) to eliminate network latency.
+`ModbusTcpPlcDriver` (`Infrastructure/Modbus/`), with FluentModbus 5.3.2 (MIT) for the Modbus TCP framing. One driver per `PlcDrivers` entry with `Kind: "ModbusTcp"`; `Endpoint` is `host[:port]` (port 502 by default).
+* **Function codes**: `FC01` Read Coils, `FC02` Read Discrete Inputs, `FC03` Read Holding Registers, `FC04` Read Input Registers, selected by the point's `Area` (`Coil`, `DiscreteInput`, `HoldingRegister` (default), `InputRegister`). Addresses are 0-based protocol addresses (`40001` in Modicon notation is holding register `0`). Writes (`FC05`/`FC06`/`FC16`) are not implemented.
+* **Unit id**: `Modbus.UnitId` (default 1; many TCP-native devices answer only on 255 or 0).
+* **Data types** (`DataType`): `Bool` (coils and discrete inputs only), `Int16`, `UInt16` (default for registers), `Int32`, `UInt32`, `Float32`. 32-bit values span two registers in the order of `WordOrder`: `ABCD` (default, big endian, e.g. Siemens), `CDAB` (word swap, e.g. Schneider, ABB and many meters), `BADC`, `DCBA`. `ModbusEndiannessConverter` decodes them (the `Int32` decoder previously honoured only `CDAB`; it now handles all four orders and `UInt32` was added). `Scale` / `Offset` turn raw counts into engineering units (`raw * Scale + Offset`).
+* **Request planning** (`ModbusReadPlan`): points of one area whose addresses are at most `Modbus.MaxGap` (default 5) registers apart are merged by `OptimizeRegisterBlocks` into one request of at most `Modbus.MaxRegistersPerRead` (default 120, protocol limit 125) registers; coils and discrete inputs up to 2000 bits per request.
+* **Polling and errors**: all requests every `Modbus.PollIntervalMs` (default the driver's `PublishIntervalMs`). An exception response (illegal address, device busy) marks only that request's points bad and counts an error; a response timeout (`Modbus.TimeoutMs`, default 3 s), a closed socket or a failed connect ends the connection, and the driver host reconnects with back-off (section 7.6).
+* **Verified** in `ModbusTcpPlcDriverTests` against FluentModbus' in-process Modbus TCP server on a loopback port (hermetic, part of the default suite): unit id, all four areas, `Int16` / `UInt16` / `Int32 CDAB` / `Float32 ABCD`, scaling, an exception response next to good requests, and reconnect after the server went away. Not verified against vendor hardware.
 
 ### 7.5 Operating System & Hardware Inspection Probes
 * **Windows Hardware Probes**:

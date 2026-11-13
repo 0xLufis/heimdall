@@ -81,12 +81,14 @@ internal sealed class ScriptedPlcDriver : PlcDriverBase
 
 internal static class PlcTestWait
 {
-    public static async Task UntilAsync(Func<bool> condition, TimeSpan timeout, string what)
+    public static Task UntilAsync(Func<bool> condition, TimeSpan timeout, string what) => UntilAsync(condition, timeout, () => what);
+
+    public static async Task UntilAsync(Func<bool> condition, TimeSpan timeout, Func<string> what)
     {
         var deadline = DateTime.UtcNow + timeout;
         while (!condition())
         {
-            if (DateTime.UtcNow > deadline) throw new TimeoutException($"Timed out waiting for {what}");
+            if (DateTime.UtcNow > deadline) throw new TimeoutException($"Timed out waiting for {what()}");
             await Task.Delay(50);
         }
     }

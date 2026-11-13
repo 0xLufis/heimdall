@@ -2,6 +2,7 @@ namespace App.Agent.Daemon.Infrastructure.Plc;
 
 using System;
 using App.Agent.Daemon.Configuration;
+using App.Agent.Daemon.Infrastructure.Modbus;
 using App.Agent.Daemon.Infrastructure.Opc;
 using App.Agent.Daemon.Infrastructure.Persistence;
 using Microsoft.Extensions.Logging;
@@ -27,6 +28,8 @@ public sealed class PlcDriverFactory : IPlcDriverFactory
         {
             case PlcDriverKinds.OpcUa:
                 return new OpcUaPlcDriver(config, _opcUa.Value, agentConfig.TrustedCaCertificatesPem, logger);
+            case PlcDriverKinds.ModbusTcp:
+                return new ModbusTcpPlcDriver(config, logger);
             default:
                 _logger.LogError("PLC driver {Driver}: kind '{Kind}' is not supported", config.Name, config.Kind);
                 return null;
