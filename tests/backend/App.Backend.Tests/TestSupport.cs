@@ -79,6 +79,13 @@ internal sealed class ScratchPostgresDatabase : IAsyncDisposable
         ConnectionString = connectionString;
     }
 
+    /// <summary>
+    /// Runs DDL whose identifiers (database and index names) cannot be SQL parameters. Callers pass identifiers
+    /// generated in code (GUID suffixes, migration constants), never input.
+    /// </summary>
+    public static Task<int> ExecuteDdlAsync(Microsoft.EntityFrameworkCore.Infrastructure.DatabaseFacade database, string ddl) =>
+        database.ExecuteSqlRawAsync(ddl);
+
     public static AppDbContext Context(string connectionString) =>
         new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(connectionString).UseSnakeCaseNamingConvention().Options);
 
@@ -89,7 +96,7 @@ internal sealed class ScratchPostgresDatabase : IAsyncDisposable
         var target = new Npgsql.NpgsqlConnectionStringBuilder(admin) { Database = name, Pooling = false }.ConnectionString;
         await using (var adminDb = Context(admin))
         {
-            await adminDb.Database.ExecuteSqlRawAsync($"CREATE DATABASE {name}");
+            await ExecuteDdlAsync(adminDb.Database, $"CREATE DATABASE {name}");
         }
         await using (var db = Context(target))
         {
@@ -102,6 +109,6 @@ internal sealed class ScratchPostgresDatabase : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await using var adminDb = Context(_admin);
-        await adminDb.Database.ExecuteSqlRawAsync($"DROP DATABASE IF EXISTS {_name} WITH (FORCE)");
+        await ExecuteDdlAsync(adminDb.Database, $"DROP DATABASE IF EXISTS {_name} WITH (FORCE)");
     }
 }

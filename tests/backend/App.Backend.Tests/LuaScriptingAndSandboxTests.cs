@@ -209,7 +209,7 @@ public class LuaScriptingAndSandboxTests
         Assert.True(result.Success, result.Error);
         var table = result.ReturnValue as Dictionary<string, object?>;
         Assert.NotNull(table);
-        Assert.True((bool)table["is_spike"]);
+        Assert.True((bool)table["is_spike"]!);
     }
 
     [Fact]
@@ -242,7 +242,7 @@ public class LuaScriptingAndSandboxTests
         Assert.NotNull(table);
         Assert.Equal("[LUA-TEST] Auto ticket test", table["title"]);
         Assert.Equal("Open", table["status"]);
-        Assert.False((bool)table["is_breached"]);
+        Assert.False((bool)table["is_breached"]!);
     }
 
     [Fact]

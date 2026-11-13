@@ -292,10 +292,6 @@ public partial class Machine : BaseInventoryItem, IMachineGroup
     public string? CustomFieldsJson { get; set; }
 
     [NotMapped]
-    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
-    [NotMapped]
-    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
-    [NotMapped]
     public DateTimeOffset? CommissionedAt { get; set; }
     [NotMapped]
     public DateTimeOffset? DecommissionedAt { get; set; }

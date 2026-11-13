@@ -607,7 +607,7 @@ public class GlobalSearchPostgresTests
             await db.Database.ExecuteSqlRawAsync("CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public;");
             foreach (var (index, column) in App.Shared.Migrations.TicketSearchTrigramIndexes.TicketIndexes)
             {
-                await db.Database.ExecuteSqlRawAsync($"CREATE INDEX IF NOT EXISTS {index} ON backend.maintenance_tickets USING gin ({column} public.gin_trgm_ops);");
+                await ScratchPostgresDatabase.ExecuteDdlAsync(db.Database, $"CREATE INDEX IF NOT EXISTS {index} ON backend.maintenance_tickets USING gin ({column} public.gin_trgm_ops);");
             }
             var station = new Machine { Id = Guid.NewGuid(), Name = "L09-OP777", CustomIdentifier = "LINE-09-OP777" };
             db.Machines.Add(station);
@@ -643,17 +643,10 @@ public class GlobalSearchPostgresTests
     [PostgresFact]
     public async Task Search_WorksWithPlainIlike_AndUsesTrigramsOnceTheMigrationSqlIsApplied()
     {
-        var admin = new Npgsql.NpgsqlConnectionStringBuilder(Environment.GetEnvironmentVariable("HEIMDALL_TEST_POSTGRES")!);
-        var database = $"heimdall_search_it_{Guid.NewGuid():N}";
-        var target = new Npgsql.NpgsqlConnectionStringBuilder(admin.ConnectionString) { Database = database, Pooling = false }.ConnectionString;
-
-        await using var adminDb = Context(admin.ConnectionString);
-        await adminDb.Database.ExecuteSqlRawAsync($"CREATE DATABASE {database}");
-        try
+        await using var database = await ScratchPostgresDatabase.CreateAsync("heimdall_search_it");
+        var target = database.ConnectionString;
         {
             await using var db = Context(target);
-            await db.Database.ExecuteSqlRawAsync("CREATE SCHEMA backend; CREATE SCHEMA auth;");
-            await db.Database.EnsureCreatedAsync();
             // The Better-Auth tables are not part of the EF schema.
             await db.Database.ExecuteSqlRawAsync(
                 "CREATE TABLE IF NOT EXISTS auth.organization (id text PRIMARY KEY, name text NOT NULL);" +
@@ -705,10 +698,6 @@ public class GlobalSearchPostgresTests
             // A misspelled manufacturer still leads to its parts (the one-row window keeps the first by name).
             Assert.Equal(new[] { "COMP-SW-Opcenter-MES-L01-OP020-1" },
                 (await Search("siemns", options: new GlobalSearchOptions { TypoScanLimit = 1, TrigramsAvailable = true })).Inventory.Select(i => i.Name));
-        }
-        finally
-        {
-            await adminDb.Database.ExecuteSqlRawAsync($"DROP DATABASE IF EXISTS {database} WITH (FORCE)");
         }
     }
 }

@@ -514,7 +514,7 @@ public class StationTelemetryAndTenantRealtimeTests
 
         var trends = await service.GetMachineTrendsAsync("L01-OP030", "vibration", TimeSpan.FromHours(1));
         Assert.Equal(new[] { 1.4, 1.5, 1.45, 1.42, 1.48 }, trends.Points.Select(p => p.Value));
-        Assert.Equal(5, trends.StatisticalTrends.MovingAverages.Count);
+        Assert.Equal(5, trends.StatisticalTrends!.MovingAverages.Count);
 
         // A machine the caller cannot see (not in the tenant-filtered repository) yields nothing.
         var other = await service.GetMachineTrendsAsync(Guid.NewGuid().ToString(), "vibration", TimeSpan.FromHours(1));

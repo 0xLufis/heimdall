@@ -117,7 +117,7 @@ public class ComponentInventoryBridge : IComponentInventoryBridge
                 ComponentId = existing.Id,
                 MachineId = request.MachineId,
                 SwappedAt = DateTimeOffset.UtcNow,
-                SwappedByUserId = request.SwappedByUserId,
+                SwappedByUserId = request.SwappedByUserId ?? string.Empty,
                 SwappedByUserName = request.SwappedByUserName,
                 PreviousPartId = existing.CurrentPartId,
                 PreviousPartSerialNumber = existing.CurrentPart?.SerialNumber,
@@ -189,7 +189,7 @@ public class ComponentInventoryBridge : IComponentInventoryBridge
                 ComponentId = targetComponent.Id,
                 MachineId = request.MachineId,
                 SwappedAt = DateTimeOffset.UtcNow,
-                SwappedByUserId = request.SwappedByUserId,
+                SwappedByUserId = request.SwappedByUserId ?? string.Empty,
                 SwappedByUserName = request.SwappedByUserName,
                 PreviousPartId = null,
                 PreviousPartSerialNumber = null,
@@ -211,7 +211,7 @@ public class ComponentInventoryBridge : IComponentInventoryBridge
             Id = Guid.NewGuid(),
             MachineId = request.MachineId,
             Timestamp = DateTimeOffset.UtcNow,
-            Author = !string.IsNullOrWhiteSpace(request.SwappedByUserName) ? request.SwappedByUserName : request.SwappedByUserId,
+            Author = (!string.IsNullOrWhiteSpace(request.SwappedByUserName) ? request.SwappedByUserName : request.SwappedByUserId) ?? string.Empty,
             EntryType = "PartReplacement",
             Summary = isNewSlot
                 ? $"New component slot '{targetComponent.FunctionalSlotIdentifier}' added with part {part.SerialNumber ?? part.Name}"
