@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, reactive, onMounted, computed, watch } from 'vue'
+import { ref, shallowRef, reactive, onMounted, computed, watch } from 'vue'
 import {
   Clock, UserCheck, GitBranch, X, Plus, Trash2, Check,
   ChevronDown, ChevronUp, AlertTriangle, RefreshCw, Shield,
@@ -243,7 +243,8 @@ function formatDisplayDate(dateStr?: string): string {
 }
 
 const attendanceViewMode = ref<'table' | 'calendar'>('table')
-const selectedCalendarDate = ref<DateValue>(today(getLocalTimeZone()))
+// shallowRef: DateValue classes have private fields that a deep ref would strip from the type.
+const selectedCalendarDate = shallowRef<DateValue>(today(getLocalTimeZone()))
 
 const selectedDateString = computed(() => {
   return selectedCalendarDate.value ? selectedCalendarDate.value.toString() : ''

@@ -11,7 +11,7 @@ import { useMaintenance } from '~/composables/useMaintenance'
 import type { MaintenanceTicket } from '~/types/maintenance'
 
 definePageMeta({
-  layout: 'empty' // Fullscreen kiosk-ready layout
+  layout: false // Fullscreen kiosk-ready: no layout chrome
 })
 
 const { tickets, metrics, fetchTickets, isLoading } = useMaintenance()
@@ -20,7 +20,7 @@ const { tickets, metrics, fetchTickets, isLoading } = useMaintenance()
 type MonitorView = 'stoppages' | 'queue' | 'analytics'
 const views: MonitorView[] = ['stoppages', 'queue', 'analytics']
 const currentViewIndex = ref(0)
-const currentView = computed(() => views[currentViewIndex.value])
+const currentView = computed<MonitorView>(() => views[currentViewIndex.value] ?? 'stoppages')
 
 const isAutoRotating = ref(true)
 const ROTATION_SECONDS = 20

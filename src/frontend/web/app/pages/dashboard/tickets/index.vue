@@ -598,7 +598,6 @@ async function onResumeTicket(ticketId: string) {
             :fill-mode="fillMode"
             @selectTicket="onSelectTicket"
             @reserveTicket="onReserveTicket"
-            @filterChange="fetchTickets"
           />
         </template>
 

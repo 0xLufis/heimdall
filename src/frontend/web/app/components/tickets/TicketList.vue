@@ -47,7 +47,6 @@ const emit = defineEmits<{
   (e: 'escalateTicket', ticketId: string, reason: string): void
   (e: 'resolveEscalation', ticketId: string): void
   (e: 'reserveTicket', ticketId: string): void
-  (e: 'filterChange', payload: { status: string; priority: string; query: string; sortBy: string }): void
 }>()
 
 const activeStatusTab = ref<string>('all')

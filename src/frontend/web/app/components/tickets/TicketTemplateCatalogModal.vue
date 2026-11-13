@@ -11,9 +11,9 @@ import { Input } from '~/components/ui/input'
 import { Badge } from '~/components/ui/badge'
 import {
   ERROR_TEMPLATES, CATEGORIES, MACHINE_TYPES,
-  type ErrorTemplate,
   exportTwinCatDutXml
 } from '~/utils/errorTemplateEngine'
+import type { ErrorTemplate } from '~/types/maintenance'
 
 const props = defineProps<{
   open: boolean
