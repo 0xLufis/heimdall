@@ -5,6 +5,7 @@ using App.Agent.Daemon.Configuration;
 using App.Agent.Daemon.Infrastructure.Beckhoff;
 using App.Agent.Daemon.Infrastructure.Modbus;
 using App.Agent.Daemon.Infrastructure.Opc;
+using App.Agent.Daemon.Infrastructure.OpcPubSub;
 using App.Agent.Daemon.Infrastructure.Persistence;
 using Microsoft.Extensions.Logging;
 
@@ -15,6 +16,7 @@ public sealed class PlcDriverFactory : IPlcDriverFactory
     private readonly Lazy<OpcUaClientApplication> _opcUa;
     private readonly ILogger _logger;
     private readonly IAdsConnectionFactory _ads;
+    private readonly Lazy<OpcUaPubSubTelemetryContext> _pubSubTelemetry;
 
     public PlcDriverFactory(AgentPaths paths, ILoggerFactory loggerFactory, IAdsConnectionFactory adsConnections)
     {
@@ -22,6 +24,7 @@ public sealed class PlcDriverFactory : IPlcDriverFactory
         _loggerFactory = loggerFactory;
         _logger = loggerFactory.CreateLogger<PlcDriverFactory>();
         _opcUa = new Lazy<OpcUaClientApplication>(() => new OpcUaClientApplication(paths.StateDirectory, loggerFactory));
+        _pubSubTelemetry = new Lazy<OpcUaPubSubTelemetryContext>(() => new OpcUaPubSubTelemetryContext(loggerFactory));
     }
 
     public IPlcDriver? Create(PlcDriverConfig config, AgentConfig agentConfig)
@@ -35,6 +38,8 @@ public sealed class PlcDriverFactory : IPlcDriverFactory
                 return new ModbusTcpPlcDriver(config, logger);
             case PlcDriverKinds.Ads:
                 return new AdsPlcDriver(config, _ads, logger);
+            case PlcDriverKinds.OpcUaPubSub:
+                return new OpcUaPubSubPlcDriver(config, _pubSubTelemetry.Value, agentConfig.TrustedCaCertificatesPem, logger);
             default:
                 _logger.LogError("PLC driver {Driver}: kind '{Kind}' is not supported", config.Name, config.Kind);
                 return null;

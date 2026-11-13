@@ -43,4 +43,33 @@ public sealed record PlcDriverHealth
     public string? Detail { get; init; }
     public int PointsConfigured { get; init; }
     public int PointsGood { get; init; }
+    /// <summary>OPC UA PubSub drivers only: message counters (null for the other kinds).</summary>
+    public PlcPubSubHealth? PubSub { get; init; }
+}
+
+/// <summary>Message counters of an OPC UA PubSub driver (<see cref="PlcDriverHealth.PubSub"/>).</summary>
+public sealed record PlcPubSubHealth
+{
+    /// <summary>NetworkMessages received on the topic(s) / UDP address, including those filtered out.</summary>
+    public long MessagesReceived { get; init; }
+    /// <summary>DataSetMessages of the selected publisher / writer that were mapped to the points.</summary>
+    public long DataSetMessages { get; init; }
+    /// <summary>DataSetMetaData messages accepted (MetaDataSource Publisher).</summary>
+    public long MetaDataMessages { get; init; }
+    /// <summary>Messages of other publishers, writer groups or writers.</summary>
+    public long Filtered { get; init; }
+    /// <summary>Messages that could not be decoded (malformed, field count or metadata major version mismatch).</summary>
+    public long DecodeErrors { get; init; }
+    /// <summary>Signed or encrypted UADP messages, which are refused (message security is not supported).</summary>
+    public long SecuredRefused { get; init; }
+    /// <summary>DataSetMessages that arrived before the publisher's DataSetMetaData (MetaDataSource Publisher).</summary>
+    public long AwaitingMetaData { get; init; }
+    /// <summary>DataSetMessage sequence numbers that did not follow the previous one of the same writer (loss, duplicate or reorder).</summary>
+    public long SequenceGaps { get; init; }
+    public DateTimeOffset? LastMessageAt { get; init; }
+    public DateTimeOffset? LastDataSetAt { get; init; }
+    /// <summary><c>Configured</c> or <c>Publisher</c>.</summary>
+    public string MetaDataSource { get; init; } = "Configured";
+    /// <summary>Name and ConfigurationVersion (<c>major.minor</c>) of the DataSetMetaData in use; null while none is known.</summary>
+    public string? MetaData { get; init; }
 }

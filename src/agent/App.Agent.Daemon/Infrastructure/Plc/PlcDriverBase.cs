@@ -183,7 +183,7 @@ public abstract class PlcDriverBase : IPlcDriver
     {
         lock (_healthLock)
         {
-            return new PlcDriverHealth
+            return CompleteHealth(new PlcDriverHealth
             {
                 Name = Config.Name,
                 Kind = Config.Kind,
@@ -202,9 +202,12 @@ public abstract class PlcDriverBase : IPlcDriver
                 Detail = _detail,
                 PointsConfigured = Config.Points.Count,
                 PointsGood = _values.Values.Count(v => v.IsGood)
-            };
+            });
         }
     }
+
+    /// <summary>Adds protocol-specific health (called under the health lock; must not call back into the base class).</summary>
+    protected virtual PlcDriverHealth CompleteHealth(PlcDriverHealth health) => health;
 
     public virtual async ValueTask DisposeAsync()
     {

@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using App.Agent.Daemon.Infrastructure.Modbus;
 using App.Agent.Daemon.Infrastructure.Opc;
+using App.Agent.Daemon.Infrastructure.OpcPubSub;
 
 /// <summary>
 /// Checks <see cref="AgentConfig.PlcDrivers"/> for <see cref="AgentConfigValidator"/>. Every problem
@@ -23,6 +24,9 @@ public static partial class PlcDriverConfigValidator
     public static readonly IReadOnlyList<string> DeadbandTypes = new[] { "None", "Absolute", "Percent" };
     public static readonly IReadOnlyList<string> AdsRouterModes = new[] { "System", "Embedded" };
     public static readonly IReadOnlyList<string> AdsReadModes = new[] { "Notification", "Poll" };
+    public static readonly IReadOnlyList<string> PubSubEncodings = new[] { "Json", "Uadp" };
+    public static readonly IReadOnlyList<string> PubSubMetaDataSources = new[] { "Configured", "Publisher" };
+    public static readonly IReadOnlyList<string> PubSubFieldEncodings = new[] { "Variant", "RawData", "DataValue" };
 
     [GeneratedRegex(@"^[A-Za-z0-9_.\-]{1,64}$")]
     private static partial Regex NamePattern();
@@ -123,6 +127,9 @@ public static partial class PlcDriverConfigValidator
             case PlcDriverKinds.Ads:
                 CheckAds(driver, ref embeddedNetId, Error);
                 break;
+            case PlcDriverKinds.OpcUaPubSub:
+                CheckOpcUaPubSub(driver, production, Error, Warning);
+                break;
         }
 
         if (driver.Points == null || driver.Points.Count == 0)
@@ -157,8 +164,128 @@ public static partial class PlcDriverConfigValidator
                 case PlcDriverKinds.Ads:
                     if (!AdsSymbolPattern().IsMatch(point.Address.Trim())) Error($"{at}.Address", $"'{Printable(point.Address)}' is not an ADS symbol path (e.g. MAIN.fSpeed)");
                     break;
+                case PlcDriverKinds.OpcUaPubSub:
+                    CheckOpcUaPubSubPoint(driver, point, at, Error);
+                    break;
             }
         }
+    }
+
+    private static void CheckOpcUaPubSub(PlcDriverConfig driver, bool production, Action<string, string> error, Action<string, string> warning)
+    {
+        OpcUaPubSubEndpoint? endpoint = null;
+        try { endpoint = OpcUaPubSubEndpoint.Parse(driver.Endpoint); }
+        catch (ArgumentException ex) { error(nameof(driver.Endpoint), ex.Message); }
+
+        var options = driver.OpcUaPubSub ??= new OpcUaPubSubDriverOptions();
+        string? encoding = Canonical(PubSubEncodings, options.Encoding);
+        if (encoding == null) error("OpcUaPubSub.Encoding", $"'{Printable(options.Encoding)}' is not one of {string.Join(", ", PubSubEncodings)}");
+        else options.Encoding = encoding;
+        string? source = Canonical(PubSubMetaDataSources, options.MetaDataSource);
+        if (source == null) error("OpcUaPubSub.MetaDataSource", $"'{Printable(options.MetaDataSource)}' is not one of {string.Join(", ", PubSubMetaDataSources)}");
+        else options.MetaDataSource = source;
+        string? fieldEncoding = Canonical(PubSubFieldEncodings, options.FieldEncoding);
+        if (fieldEncoding == null) error("OpcUaPubSub.FieldEncoding", $"'{Printable(options.FieldEncoding)}' is not one of {string.Join(", ", PubSubFieldEncodings)}");
+        else options.FieldEncoding = fieldEncoding;
+
+        if (options.WriterGroupId is < 0 or > ushort.MaxValue) error("OpcUaPubSub.WriterGroupId", $"{options.WriterGroupId} is outside 0..65535 (0 = any)");
+        if (options.DataSetWriterId is < 0 or > ushort.MaxValue) error("OpcUaPubSub.DataSetWriterId", $"{options.DataSetWriterId} is outside 0..65535 (0 = any)");
+        if (options.PublisherId != null && (options.PublisherId.Length > 256 || HasControlCharacters(options.PublisherId))) error("OpcUaPubSub.PublisherId", "is longer than 256 characters or contains control characters");
+        if (options.MessageTimeoutMs is < 1_000 or > 3_600_000) error("OpcUaPubSub.MessageTimeoutMs", $"{options.MessageTimeoutMs} is outside 1000..3600000");
+        if (encoding == "Json" && options.WriterGroupId != 0) warning("OpcUaPubSub.WriterGroupId", "is ignored for JSON messages (they carry no WriterGroupId)");
+
+        if (endpoint?.Transport == PubSubTransportKind.Mqtt)
+        {
+            if (!IsMqttTopicFilter(options.Topic)) error("OpcUaPubSub.Topic", $"'{Printable(options.Topic)}' is not an MQTT topic filter ('+' and '#' only as whole levels, '#' last)");
+            if (!string.IsNullOrEmpty(options.MetaDataTopic) && !IsMqttTopicFilter(options.MetaDataTopic)) error("OpcUaPubSub.MetaDataTopic", $"'{Printable(options.MetaDataTopic)}' is not an MQTT topic filter");
+            if (options.UserName is { Length: > 256 }) error("OpcUaPubSub.UserName", "is longer than 256 characters");
+            if (!string.IsNullOrEmpty(options.Password) && string.IsNullOrEmpty(options.UserName)) error("OpcUaPubSub.Password", "is set without a UserName");
+            if (options.ClientId != null && (options.ClientId.Length is 0 or > 128 || HasControlCharacters(options.ClientId))) error("OpcUaPubSub.ClientId", "must be 1-128 characters without control characters");
+            if (!endpoint.UseTls)
+            {
+                if (!string.IsNullOrEmpty(options.UserName)) warning("OpcUaPubSub.UserName", "is sent in clear text over mqtt:// (use mqtts://)");
+                if (!string.IsNullOrWhiteSpace(options.TrustedBrokerCertificatesPem) || !string.IsNullOrWhiteSpace(options.ClientCertificatePath)) warning("OpcUaPubSub.TrustedBrokerCertificatesPem", "TLS settings are ignored for mqtt:// (use mqtts://)");
+            }
+            if (!string.IsNullOrWhiteSpace(options.TrustedBrokerCertificatesPem) && !AgentConfigValidator.IsParseableCertificateBundle(options.TrustedBrokerCertificatesPem))
+            {
+                error("OpcUaPubSub.TrustedBrokerCertificatesPem", "contains no parseable PEM certificate");
+            }
+            if (options.ClientCertificatePath != null && (options.ClientCertificatePath.Length is 0 or > 1024 || HasControlCharacters(options.ClientCertificatePath))) error("OpcUaPubSub.ClientCertificatePath", "must be a file path of at most 1024 characters");
+            if (!string.IsNullOrEmpty(options.NetworkInterface)) warning("OpcUaPubSub.NetworkInterface", "is used for UDP only");
+        }
+        else if (endpoint?.Transport == PubSubTransportKind.Udp)
+        {
+            if (encoding == "Json") error("OpcUaPubSub.Encoding", "must be Uadp for opc.udp:// (JSON is sent through an MQTT broker)");
+            if (!string.IsNullOrEmpty(options.Topic) || !string.IsNullOrEmpty(options.MetaDataTopic)) warning("OpcUaPubSub.Topic", "is used for MQTT only");
+            if (!string.IsNullOrEmpty(options.UserName)) warning("OpcUaPubSub.UserName", "is used for MQTT only");
+            if (options.NetworkInterface != null && (options.NetworkInterface.Length is 0 or > 256 || HasControlCharacters(options.NetworkInterface))) error("OpcUaPubSub.NetworkInterface", "must be an interface name or IP address");
+        }
+
+        if (endpoint != null && !endpoint.UseTls && production && !options.AllowUnsecured)
+        {
+            error("OpcUaPubSub.AllowUnsecured", $"{(endpoint.Transport == PubSubTransportKind.Udp ? "opc.udp" : "mqtt")}:// (messages unsigned and unencrypted, publisher not authenticated) needs AllowUnsecured in the Production environment");
+        }
+
+        if (source == "Publisher")
+        {
+            if (options.DataSetWriterId == 0) error("OpcUaPubSub.DataSetWriterId", "is required for MetaDataSource Publisher (DataSetMetaData is sent per DataSetWriter)");
+            if (options.DataSetFields is { Count: > 0 }) warning("OpcUaPubSub.DataSetFields", "is ignored for MetaDataSource Publisher");
+            if (endpoint?.Transport == PubSubTransportKind.Mqtt && string.IsNullOrEmpty(options.MetaDataTopic)) warning("OpcUaPubSub.MetaDataTopic", "is empty: DataSetMetaData is expected on Topic");
+            return;
+        }
+
+        if (options.DataSetFields == null)
+        {
+            options.DataSetFields = new List<PubSubFieldConfig>();
+            return;
+        }
+        if (options.DataSetFields.Count > MaxPointsPerDriver) error("OpcUaPubSub.DataSetFields", $"{options.DataSetFields.Count} fields exceed the limit of {MaxPointsPerDriver}");
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        for (int i = 0; i < options.DataSetFields.Count; i++)
+        {
+            var field = options.DataSetFields[i];
+            string at = $"OpcUaPubSub.DataSetFields[{i}]";
+            if (field == null) { error(at, "is null"); continue; }
+            if (!IsPubSubFieldName(field.Name)) error($"{at}.Name", "is empty, longer than 256 characters or contains control characters");
+            else if (!names.Add(field.Name)) error($"{at}.Name", $"'{Printable(field.Name)}' is listed twice");
+            if (OpcUaPubSubEndpoint.ParseFieldType(field.DataType) == null) error($"{at}.DataType", $"'{Printable(field.DataType)}' is not one of {string.Join(", ", OpcUaPubSubEndpoint.FieldTypes)}");
+            else if (fieldEncoding == "RawData" && string.IsNullOrWhiteSpace(field.DataType)) error($"{at}.DataType", "is required for FieldEncoding RawData");
+        }
+    }
+
+    private static void CheckOpcUaPubSubPoint(PlcDriverConfig driver, PlcPointConfig point, string at, Action<string, string> error)
+    {
+        var options = driver.OpcUaPubSub ?? new OpcUaPubSubDriverOptions();
+        if (!IsPubSubFieldName(point.Address)) error($"{at}.Address", "must be the DataSet field name (at most 256 characters, no control characters)");
+        if (OpcUaPubSubEndpoint.ParseFieldType(point.DataType) == null) error($"{at}.DataType", $"'{Printable(point.DataType)}' is not one of {string.Join(", ", OpcUaPubSubEndpoint.FieldTypes)}");
+
+        bool configured = string.Equals(options.MetaDataSource, "Configured", StringComparison.OrdinalIgnoreCase);
+        if (!configured) return;
+        if (options.DataSetFields is { Count: > 0 } fields)
+        {
+            if (!fields.Any(f => f != null && string.Equals(f.Name, point.Address, StringComparison.Ordinal))) error($"{at}.Address", $"'{Printable(point.Address)}' is not one of OpcUaPubSub.DataSetFields");
+        }
+        else if (string.Equals(options.FieldEncoding, "RawData", StringComparison.OrdinalIgnoreCase) && string.IsNullOrWhiteSpace(point.DataType))
+        {
+            error($"{at}.DataType", "is required for FieldEncoding RawData");
+        }
+    }
+
+    private static bool IsPubSubFieldName(string? name) =>
+        !string.IsNullOrEmpty(name) && name.Length <= 256 && !HasControlCharacters(name);
+
+    /// <summary>An MQTT topic filter: 1-1024 characters, '+' and '#' only as whole levels, '#' only last.</summary>
+    public static bool IsMqttTopicFilter(string? topic)
+    {
+        if (string.IsNullOrEmpty(topic) || topic.Length > 1024 || HasControlCharacters(topic)) return false;
+        var levels = topic.Split('/');
+        for (int i = 0; i < levels.Length; i++)
+        {
+            var level = levels[i];
+            if (level.Contains('#') && (level != "#" || i != levels.Length - 1)) return false;
+            if (level.Contains('+') && level != "+") return false;
+        }
+        return true;
     }
 
     private static void CheckOpcUa(PlcDriverConfig driver, bool production, Action<string, string> error, Action<string, string> warning)

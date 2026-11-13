@@ -8,8 +8,9 @@ public static class PlcDriverKinds
     public const string OpcUa = "OpcUa";
     public const string ModbusTcp = "ModbusTcp";
     public const string Ads = "Ads";
+    public const string OpcUaPubSub = "OpcUaPubSub";
 
-    public static readonly IReadOnlyList<string> All = new[] { OpcUa, ModbusTcp, Ads };
+    public static readonly IReadOnlyList<string> All = new[] { OpcUa, ModbusTcp, Ads, OpcUaPubSub };
 }
 
 /// <summary>
@@ -24,7 +25,7 @@ public sealed class PlcDriverConfig
     /// <summary>Unique name of the connection (letters, digits, <c>_ . -</c>; at most 64).</summary>
     public string Name { get; set; } = string.Empty;
 
-    /// <summary><c>OpcUa</c>, <c>ModbusTcp</c> or <c>Ads</c> (<see cref="PlcDriverKinds"/>).</summary>
+    /// <summary><c>OpcUa</c>, <c>ModbusTcp</c>, <c>Ads</c> or <c>OpcUaPubSub</c> (<see cref="PlcDriverKinds"/>).</summary>
     public string Kind { get; set; } = string.Empty;
 
     /// <summary>A disabled driver is kept in the configuration but not started.</summary>
@@ -32,7 +33,9 @@ public sealed class PlcDriverConfig
 
     /// <summary>
     /// Where the PLC is: <c>opc.tcp://host:4840[/path]</c> (OPC UA), <c>host[:502]</c> (Modbus TCP),
-    /// <c>AmsNetId[:port]</c> such as <c>5.80.201.44.1.1:851</c> (ADS).
+    /// <c>AmsNetId[:port]</c> such as <c>5.80.201.44.1.1:851</c> (ADS); for OPC UA PubSub the broker
+    /// (<c>mqtt://host[:1883]</c>, <c>mqtts://host[:8883]</c>) or the UDP address to listen on
+    /// (<c>opc.udp://239.0.0.1:4840</c> multicast group, <c>opc.udp://0.0.0.0:4840</c> unicast).
     /// </summary>
     public string Endpoint { get; set; } = string.Empty;
 
@@ -60,6 +63,9 @@ public sealed class PlcDriverConfig
     /// <summary>ADS settings (Kind = Ads).</summary>
     public AdsDriverOptions? Ads { get; set; }
 
+    /// <summary>OPC UA PubSub subscriber settings (Kind = OpcUaPubSub).</summary>
+    public OpcUaPubSubDriverOptions? OpcUaPubSub { get; set; }
+
     /// <summary>The symbol name used for the published block.</summary>
     public string EffectiveSymbolName => string.IsNullOrWhiteSpace(SymbolName) ? $"{Kind}.{Name}" : SymbolName.Trim();
 }
@@ -72,14 +78,19 @@ public sealed class PlcPointConfig
 
     /// <summary>
     /// OPC UA node id (<c>ns=2;s=Line1.Speed</c>, <c>i=2258</c>, <c>nsu=urn:...;s=...</c>), ADS symbol
-    /// name (<c>MAIN.fSpindleRpm</c>) or Modbus register / coil number (0-based, 0..65535).
+    /// name (<c>MAIN.fSpindleRpm</c>), Modbus register / coil number (0-based, 0..65535) or, for OPC UA
+    /// PubSub, the name of the DataSet field (as in the publisher's DataSetMetaData).
     /// </summary>
     public string Address { get; set; } = string.Empty;
 
     /// <summary>Modbus: <c>HoldingRegister</c> (default), <c>InputRegister</c>, <c>Coil</c>, <c>DiscreteInput</c>.</summary>
     public string? Area { get; set; }
 
-    /// <summary>Modbus: <c>Int16</c>, <c>UInt16</c> (default), <c>Int32</c>, <c>UInt32</c>, <c>Float32</c>, <c>Bool</c>.</summary>
+    /// <summary>
+    /// Modbus: <c>Int16</c>, <c>UInt16</c> (default), <c>Int32</c>, <c>UInt32</c>, <c>Float32</c>, <c>Bool</c>.
+    /// OPC UA PubSub: the field's OPC UA built-in type (<c>Boolean</c>, <c>Int32</c>, <c>Double</c>,
+    /// <c>String</c>, ...), needed only for RawData field encoding.
+    /// </summary>
     public string? DataType { get; set; }
 
     /// <summary>Modbus 32-bit values: <c>ABCD</c> (default, big endian), <c>CDAB</c>, <c>BADC</c>, <c>DCBA</c>.</summary>
@@ -186,4 +197,101 @@ public sealed class AdsDriverOptions
 
     /// <summary><c>Notification</c> (default, ADS device notifications on change) or <c>Poll</c>.</summary>
     public string ReadMode { get; set; } = "Notification";
+}
+
+/// <summary>
+/// OPC UA PubSub (Part 14) subscriber settings. The driver receives NetworkMessages from an MQTT
+/// broker or on a UDP address, decodes them with the OPC Foundation PubSub stack and maps the fields of
+/// the selected DataSet to the driver's points by name (<see cref="PlcPointConfig.Address"/>). Only
+/// unsecured messages are supported: a UADP NetworkMessage with a security header (signed or encrypted)
+/// is refused and counted, never decoded.
+/// </summary>
+public sealed class OpcUaPubSubDriverOptions
+{
+    /// <summary><c>Json</c> (default, MQTT only) or <c>Uadp</c> (MQTT or UDP).</summary>
+    public string Encoding { get; set; } = "Json";
+
+    /// <summary>MQTT topic the publisher sends DataSetMessages to (<c>+</c> / <c>#</c> wildcards allowed).</summary>
+    public string? Topic { get; set; }
+
+    /// <summary>MQTT topic of the publisher's DataSetMetaData messages (MetaDataSource Publisher).</summary>
+    public string? MetaDataTopic { get; set; }
+
+    /// <summary>Only NetworkMessages of this PublisherId (compared as text: <c>42</c>, <c>plc-7</c>); any when empty.</summary>
+    public string? PublisherId { get; set; }
+
+    /// <summary>Only NetworkMessages of this WriterGroupId (UADP; 1..65535); any when 0.</summary>
+    public int WriterGroupId { get; set; }
+
+    /// <summary>Only DataSetMessages of this DataSetWriterId (1..65535); any when 0. Required for MetaDataSource Publisher.</summary>
+    public int DataSetWriterId { get; set; }
+
+    /// <summary>
+    /// Where the DataSet's field list comes from: <c>Configured</c> (default: <see cref="DataSetFields"/>,
+    /// or the points in configuration order) or <c>Publisher</c> (the publisher's DataSetMetaData
+    /// messages; DataSetMessages are not decoded until one arrived).
+    /// </summary>
+    public string MetaDataSource { get; set; } = "Configured";
+
+    /// <summary>
+    /// The DataSet's fields in the publisher's order (MetaDataSource Configured). When empty, the points
+    /// are the DataSet (their <see cref="PlcPointConfig.Address"/> in configuration order).
+    /// </summary>
+    public List<PubSubFieldConfig> DataSetFields { get; set; } = new();
+
+    /// <summary>
+    /// MetaDataSource Configured: the DataSet's ConfigurationVersion major version, when the publisher
+    /// sends it in its DataSetMessages (UADP <c>MajorVersion</c>, JSON <c>MetaDataVersion</c>); messages
+    /// with another major version are decode errors. 0 when the publisher does not send it.
+    /// </summary>
+    public uint ConfigurationMajorVersion { get; set; }
+
+    /// <summary>
+    /// Field encoding of JSON DataSetMessages: <c>Variant</c> (default), <c>RawData</c> or <c>DataValue</c>.
+    /// UADP messages carry it in their header.
+    /// </summary>
+    public string FieldEncoding { get; set; } = "Variant";
+
+    /// <summary>The values are marked bad when no DataSetMessage arrived for this long (1000..3600000 ms).</summary>
+    public int MessageTimeoutMs { get; set; } = 30_000;
+
+    /// <summary>
+    /// Required in the Production environment for UDP and plain <c>mqtt://</c>: the messages are neither
+    /// signed nor encrypted and the publisher is not authenticated.
+    /// </summary>
+    public bool AllowUnsecured { get; set; }
+
+    /// <summary>MQTT user name; anonymous when empty.</summary>
+    public string? UserName { get; set; }
+
+    /// <summary>MQTT password for <see cref="UserName"/>.</summary>
+    public string? Password { get; set; }
+
+    /// <summary>MQTT client id; <c>heimdall-pubsub-{Name}-{random}</c> when empty.</summary>
+    public string? ClientId { get; set; }
+
+    /// <summary>
+    /// <c>mqtts://</c>: PEM certificates (the broker's certificate or its CAs) trusted in addition to the
+    /// agent's <c>TrustedCaCertificatesPem</c>; the operating system's trust store when both are empty.
+    /// </summary>
+    public string? TrustedBrokerCertificatesPem { get; set; }
+
+    /// <summary><c>mqtts://</c>: client certificate with its private key (PKCS #12 / .pfx file).</summary>
+    public string? ClientCertificatePath { get; set; }
+
+    /// <summary>Password of <see cref="ClientCertificatePath"/>.</summary>
+    public string? ClientCertificatePassword { get; set; }
+
+    /// <summary>UDP: the network interface (name or IPv4 address) that joins the multicast group; the default interface when empty.</summary>
+    public string? NetworkInterface { get; set; }
+}
+
+/// <summary>One field of a configured DataSet (see <see cref="OpcUaPubSubDriverOptions.DataSetFields"/>).</summary>
+public sealed class PubSubFieldConfig
+{
+    /// <summary>Field name as the publisher sends it.</summary>
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>OPC UA built-in type (<c>Double</c>, <c>Int32</c>, ...); needed only for RawData field encoding.</summary>
+    public string? DataType { get; set; }
 }
