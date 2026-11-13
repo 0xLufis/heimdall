@@ -1,0 +1,3263 @@
+{
+  "machine": [
+    {
+      "id": "10000000-0000-0000-0000-000000000001",
+      "type": "machine",
+      "code": "MCH-SMT-PRINT-01",
+      "name": "High-Precision Solder Paste Stencil Printer",
+      "description": "Automated in-line stencil printer with dual squeegee closed-loop pressure control, vision fiducial alignment, and integrated 2D SPI paste inspection.",
+      "category": "SMT",
+      "icon": "Factory",
+      "tags": [
+        "SMT",
+        "Printer",
+        "Stencil",
+        "DEK",
+        "SPI",
+        "PCBA"
+      ],
+      "schema": [
+        {
+          "key": "squeegee_pressure_kg",
+          "label": "Squeegee Pressure",
+          "fieldType": "number",
+          "required": true,
+          "defaultValue": 7.5,
+          "unit": "kg",
+          "min": 1,
+          "max": 25,
+          "section": "Process Parameters",
+          "order": 1
+        },
+        {
+          "key": "print_speed_mm_s",
+          "label": "Printing Speed",
+          "fieldType": "number",
+          "required": true,
+          "defaultValue": 45,
+          "unit": "mm/s",
+          "min": 5,
+          "max": 200,
+          "section": "Process Parameters",
+          "order": 2
+        },
+        {
+          "key": "separation_speed_mm_s",
+          "label": "Stencil Separation Speed",
+          "fieldType": "number",
+          "defaultValue": 1.2,
+          "unit": "mm/s",
+          "min": 0.1,
+          "max": 15,
+          "section": "Process Parameters",
+          "order": 3
+        },
+        {
+          "key": "solder_paste_alloy",
+          "label": "Solder Paste Type",
+          "fieldType": "select",
+          "required": true,
+          "defaultValue": "SAC305 Type 4",
+          "options": [
+            {
+              "label": "SAC305 (Sn96.5 Ag3.0 Cu0.5) Type 4",
+              "value": "SAC305 Type 4"
+            },
+            {
+              "label": "SAC305 Type 5 (Ultra-Fine Pitch)",
+              "value": "SAC305 Type 5"
+            },
+            {
+              "label": "Sn63/Pb37 Leaded (Aerospace/Specialty)",
+              "value": "Sn63Pb37"
+            },
+            {
+              "label": "Low-Temp Bi-In Alloy (Sn42Bi58)",
+              "value": "Sn42Bi58"
+            }
+          ],
+          "section": "Consumables",
+          "order": 4
+        },
+        {
+          "key": "auto_wipe_interval_boards",
+          "label": "Automatic Stencil Wipe Interval",
+          "fieldType": "number",
+          "defaultValue": 5,
+          "unit": "boards",
+          "min": 1,
+          "max": 50,
+          "section": "Maintenance",
+          "order": 5
+        },
+        {
+          "key": "smema_interface_version",
+          "label": "Board Transport Interface",
+          "fieldType": "select",
+          "defaultValue": "IPC-HERMES-9852",
+          "options": [
+            {
+              "label": "IPC-HERMES-9852 (Ethernet/JSON)",
+              "value": "IPC-HERMES-9852"
+            },
+            {
+              "label": "IPC-SMEMA-9851 (Hardware I/O)",
+              "value": "IPC-SMEMA-9851"
+            }
+          ],
+          "section": "Connectivity",
+          "order": 6
+        },
+        {
+          "key": "target_cycle_time_s",
+          "label": "Target Cycle Time",
+          "fieldType": "number",
+          "defaultValue": 18,
+          "unit": "s",
+          "min": 8,
+          "max": 60,
+          "section": "Performance",
+          "order": 7
+        }
+      ],
+      "defaultValues": {
+        "squeegee_pressure_kg": 7.5,
+        "print_speed_mm_s": 45,
+        "separation_speed_mm_s": 1.2,
+        "solder_paste_alloy": "SAC305 Type 4",
+        "auto_wipe_interval_boards": 5,
+        "smema_interface_version": "IPC-HERMES-9852",
+        "target_cycle_time_s": 18
+      }
+    },
+    {
+      "id": "10000000-0000-0000-0000-000000000002",
+      "type": "machine",
+      "code": "MCH-SMT-SPI-01",
+      "name": "In-Line 3D Solder Paste Inspection Machine",
+      "description": "High-speed 3D Moiré fringe interferometry machine for true volumetric measurement of printed solder paste deposits, height, area, and bridging detection.",
+      "category": "Inspection",
+      "icon": "Eye",
+      "tags": [
+        "SMT",
+        "SPI",
+        "3D",
+        "Inspection",
+        "KohYoung",
+        "Quality"
+      ],
+      "schema": [
+        {
+          "key": "min_volume_pct",
+          "label": "Minimum Volume Lower Limit",
+          "fieldType": "number",
+          "required": true,
+          "defaultValue": 70,
+          "unit": "%",
+          "min": 40,
+          "max": 100,
+          "section": "Inspection Limits",
+          "order": 1
+        },
+        {
+          "key": "max_volume_pct",
+          "label": "Maximum Volume Upper Limit",
+          "fieldType": "number",
+          "required": true,
+          "defaultValue": 140,
+          "unit": "%",
+          "min": 100,
+          "max": 200,
+          "section": "Inspection Limits",
+          "order": 2
+        },
+        {
+          "key": "nominal_paste_height_um",
+          "label": "Nominal Stencil Thickness (Z)",
+          "fieldType": "number",
+          "required": true,
+          "defaultValue": 120,
+          "unit": "µm",
+          "min": 80,
+          "max": 200,
+          "section": "Inspection Limits",
+          "order": 3
+        },
+        {
+          "key": "bridge_detection_sensitivity",
+          "label": "Solder Bridging Sensitivity",
+          "fieldType": "select",
+          "defaultValue": "High",
+          "options": [
+            {
+              "label": "Standard (Pitch > 0.5mm)",
+              "value": "Standard"
+            },
+            {
+              "label": "High (Fine-Pitch 0.3mm)",
+              "value": "High"
+            },
+            {
+              "label": "Ultra (01005 / WLCSP)",
+              "value": "Ultra"
+            }
+          ],
+          "section": "Algorithm",
+          "order": 4
+        },
+        {
+          "key": "feedback_to_printer",
+          "label": "Closed-Loop Printer Offset Feedback",
+          "fieldType": "boolean",
+          "defaultValue": true,
+          "section": "Integration",
+          "order": 5
+        }
+      ],
+      "defaultValues": {
+        "min_volume_pct": 70,
+        "max_volume_pct": 140,
+        "nominal_paste_height_um": 120,
+        "bridge_detection_sensitivity": "High",
+        "feedback_to_printer": true
+      }
+    },
+    {
+      "id": "10000000-0000-0000-0000-000000000003",
+      "type": "machine",
+      "code": "MCH-SMT-PNP-01",
+      "name": "High-Speed SMT Chip Placement Mounter",
+      "description": "Multi-gantry rotary head surface mount placement machine delivering up to 90,000 CPH for discrete 01005/0201 chips and high-density IC packages.",
+      "category": "SMT",
+      "icon": "Factory",
+      "tags": [
+        "SMT",
+        "PickAndPlace",
+        "Fuji",
+        "ASM",
+        "Siplace",
+        "Panasonic"
+      ],
+      "schema": [
+        {
+          "key": "cph_rating",
+          "label": "Nominal Placement Speed",
+          "fieldType": "number",
+          "required": true,
+          "defaultValue": 75000,
+          "unit": "CPH",
+          "min": 10000,
+          "max": 150000,
+          "section": "Specifications",
+          "order": 1
+        },
+        {
+          "key": "feeder_slots_8mm",
+          "label": "Feeder Capacity (8mm equivalent)",
+          "fieldType": "number",
+          "required": true,
+          "defaultValue": 120,
+          "unit": "slots",
+          "min": 40,
+          "max": 250,
+          "section": "Specifications",
+          "order": 2
+        },
+        {
+          "key": "placement_accuracy_um",
+          "label": "Alignment Accuracy (3 Sigma)",
+          "fieldType": "number",
+          "defaultValue": 25,
+          "unit": "µm",
+          "min": 5,
+          "max": 50,
+          "section": "Specifications",
+          "order": 3
+        },
+        {
+          "key": "vacuum_check_before_placement",
+          "label": "Part Pickup Vacuum Verification",
+          "fieldType": "boolean",
+          "defaultValue": true,
+          "section": "Quality",
+          "order": 4
+        },
+        {
+          "key": "supported_smallest_chip",
+          "label": "Smallest Component Geometry",
+          "fieldType": "select",
+          "defaultValue": "01005 (0402 Metric)",
+          "options": [
+            {
+              "label": "01005 (0402 Metric)",
+              "value": "01005"
+            },
+            {
+              "label": "0201 (0603 Metric)",
+              "value": "0201"
+            },
+            {
+              "label": "0402 (1005 Metric)",
+              "value": "0402"
+            }
+          ],
+          "section": "Tooling",
+          "order": 5
+        }
+      ],
+      "defaultValues": {
+        "cph_rating": 75000,
+        "feeder_slots_8mm": 120,
+        "placement_accuracy_um": 25,
+        "vacuum_check_before_placement": true,
+        "supported_smallest_chip": "01005"
+      }
+    },
+    {
+      "id": "10000000-0000-0000-0000-000000000004",
+      "type": "machine",
+      "code": "MCH-SMT-PNP-02",
+      "name": "Odd-Form & Heavy Component Placement Station",
+      "description": "High-force placement system for automotive connectors, electrolytic capacitors, transformers, and shielded metal housings with force-monitored insertion.",
+      "category": "SMT",
+      "icon": "Factory",
+      "tags": [
+        "SMT",
+        "OddForm",
+        "Connectors",
+        "Insertion",
+        "Assembly"
+      ],
+      "schema": [
+        {
+          "key": "max_insertion_force_n",
+          "label": "Maximum Insertion Force",
+          "fieldType": "number",
+          "required": true,
+          "defaultValue": 100,
+          "unit": "N",
+          "min": 5,
+          "max": 300,
+          "section": "Force Control",
+          "order": 1
+        },
+        {
+          "key": "max_component_weight_g",
+          "label": "Maximum Component Weight",
+          "fieldType": "number",
+          "defaultValue": 150,
+          "unit": "g",
+          "min": 10,
+          "max": 1000,
+          "section": "Payload",
+          "order": 2
+        },
+        {
+          "key": "feeder_type",
+          "label": "Feeder System",
+          "fieldType": "select",
+          "defaultValue": "Tray + Bowl",
+          "options": [
+            {
+              "label": "JEDEC Matrix Tray Elevator",
+              "value": "Tray"
+            },
+            {
+              "label": "Vibratory Stick / Tube Feeder",
+              "value": "Stick"
+            },
+            {
+              "label": "Combined Tray & Bowl Feeder",
+              "value": "Tray + Bowl"
+            }
+          ],
+          "section": "Feeder",
+          "order": 3
+        },
+        {
+          "key": "lead_clinch_enabled",
+          "label": "Under-Board Lead Clinching",
+          "fieldType": "boolean",
+          "defaultValue": false,
+          "section": "Tooling",
+          "order": 4
+        }
+      ],
+      "defaultValues": {
+        "max_insertion_force_n": 100,
+        "max_component_weight_g": 150,
+        "feeder_type": "Tray + Bowl",
+        "lead_clinch_enabled": false
+      }
+    },
+    {
+      "id": "10000000-0000-0000-0000-000000000005",
+      "type": "machine",
+      "code": "MCH-SMT-REFLOW-01",
+      "name": "10-Zone Nitrogen Convection Reflow Oven",
+      "description": "High-stability forced convection reflow oven with 10 top/bottom heating zones, 3 dual-circuit cooling zones, and closed-loop nitrogen O2 residual regulation.",
+      "category": "Soldering",
+      "icon": "Flame",
+      "tags": [
+        "SMT",
+        "Reflow",
+        "Nitrogen",
+        "Rehm",
+        "Heller",
+        "Thermal"
+      ],
+      "schema": [
+        {
+          "key": "heating_zones_count",
+          "label": "Heating Zones",
+          "fieldType": "number",
+          "required": true,
+          "defaultValue": 10,
+          "unit": "zones",
+          "min": 6,
+          "max": 16,
+          "section": "Oven Geometry",
+          "order": 1
+        },
+        {
+          "key": "nitrogen_o2_ppm_limit",
+          "label": "Maximum Oxygen Residual",
+          "fieldType": "number",
+          "required": true,
+          "defaultValue": 500,
+          "unit": "ppm",
+          "min": 50,
+          "max": 2000,
+          "section": "Atmosphere",
+          "order": 2
+        },
+        {
+          "key": "peak_reflow_temp_c",
+          "label": "Target Peak Temperature",
+          "fieldType": "number",
+          "required": true,
+          "defaultValue": 245,
+          "unit": "°C",
+          "min": 180,
+          "max": 320,
+          "section": "Thermal Profile",
+          "order": 3
+        },
+        {
+          "key": "conveyor_speed_cm_min",
+          "label": "Conveyor Belt Speed",
+          "fieldType": "number",
+          "defaultValue": 95,
+          "unit": "cm/min",
+          "min": 30,
+          "max": 250,
+          "section": "Transport",
+          "order": 4
+        },
+        {
+          "key": "center_board_support",
+          "label": "Center Board Sag Support Rail",
+          "fieldType": "boolean",
+          "defaultValue": true,
+          "section": "Transport",
+          "order": 5
+        }
+      ],
+      "defaultValues": {
+        "heating_zones_count": 10,
+        "nitrogen_o2_ppm_limit": 500,
+        "peak_reflow_temp_c": 245,
+        "conveyor_speed_cm_min": 95,
+        "center_board_support": true
+      }
+    },
+    {
+      "id": "10000000-0000-0000-0000-000000000006",
+      "type": "machine",
+      "code": "MCH-AOI-3D-01",
+      "name": "Post-Reflow 3D Automated Optical Inspection",
+      "description": "High-resolution 3D AOI inspection cell with multi-directional phase-shift fringe projection for solder fillet meniscus inspection and component coplanarity.",
+      "category": "Inspection",
+      "icon": "Eye",
+      "tags": [
+        "SMT",
+        "AOI",
+        "3D",
+        "Quality",
+        "Inspection",
+        "SolderDefects"
+      ],
+      "schema": [
+        {
+          "key": "optical_resolution_um",
+          "label": "Camera Resolution",
+          "fieldType": "select",
+          "required": true,
+          "defaultValue": "10um",
+          "options": [
+            {
+              "label": "15 µm (Standard SMT)",
+              "value": "15um"
+            },
+            {
+              "label": "10 µm (Fine-Pitch & 0201)",
+              "value": "10um"
+            },
+            {
+              "label": "7 µm (High-Density Auto ECU)",
+              "value": "7um"
+            }
+          ],
+          "section": "Optics",
+          "order": 1
+        },
+        {
+          "key": "tombstone_detection",
+          "label": "Tombstone & Lifted Lead Detection",
+          "fieldType": "boolean",
+          "defaultValue": true,
+          "section": "Defect Classification",
+          "order": 2
+        },
+        {
+          "key": "polarity_verification",
+          "label": "Component Polarity / Mark Verification",
+          "fieldType": "boolean",
+          "defaultValue": true,
+          "section": "Defect Classification",
+          "order": 3
+        },
+        {
+          "key": "max_inspection_speed_cm2_s",
+          "label": "Inspection Area Speed",
+          "fieldType": "number",
+          "defaultValue": 45,
+          "unit": "cm²/s",
+          "min": 10,
+          "max": 120,
+          "section": "Performance",
+          "order": 4
+        }
+      ],
+      "defaultValues": {
+        "optical_resolution_um": "10um",
+        "tombstone_detection": true,
+        "polarity_verification": true,
+        "max_inspection_speed_cm2_s": 45
+      }
+    },
+    {
+      "id": "10000000-0000-0000-0000-000000000007",
+      "type": "machine",
+      "code": "MCH-AXI-3D-01",
+      "name": "In-Line 3D Automated Computed Tomography X-Ray",
+      "description": "High-voltage microfocus X-ray inspection system with digital planar computed laminography for hidden BGA void inspection and QFN thermal pad wetting.",
+      "category": "Inspection",
+      "icon": "Eye",
+      "tags": [
+        "AXI",
+        "XRay",
+        "BGA",
+        "Voids",
+        "IPC-A-610",
+        "Quality"
+      ],
+      "schema": [
+        {
+          "key": "xray_voltage_kv",
+          "label": "Tube Acceleration Voltage",
+          "fieldType": "number",
+          "required": true,
+          "defaultValue": 130,
+          "unit": "kV",
+          "min": 60,
+          "max": 160,
+          "section": "X-Ray Source",
+          "order": 1
+        },
+        {
+          "key": "max_bga_void_pct_limit",
+          "label": "Maximum Allowed BGA Voiding (IPC Class 3)",
+          "fieldType": "number",
+          "required": true,
+          "defaultValue": 25,
+          "unit": "%",
+          "min": 10,
+          "max": 35,
+          "section": "Acceptance Criteria",
+          "order": 2
+        },
+        {
+          "key": "hip_head_in_pillow_check",
+          "label": "Head-in-Pillow (HiP) Defect Detection",
+          "fieldType": "boolean",
+          "defaultValue": true,
+          "section": "Acceptance Criteria",
+          "order": 3
+        },
+        {
+          "key": "radiation_interlock_safe",
+          "label": "Radiation Cabinet Interlock Class 1",
+          "fieldType": "boolean",
+          "defaultValue": true,
+          "section": "Safety",
+          "order": 4
+        }
+      ],
+      "defaultValues": {
+        "xray_voltage_kv": 130,
+        "max_bga_void_pct_limit": 25,
+        "hip_head_in_pillow_check": true,
+        "radiation_interlock_safe": true
+      }
+    },
+    {
+      "id": "10000000-0000-0000-0000-000000000008",
+      "type": "machine",
+      "code": "MCH-SLD-SELECT-01",
+      "name": "Automated Robotic Selective Soldering System",
+      "description": "Multi-axis selective mini-wave soldering machine with drop-jet micro-fluxer, quartz bottom preheaters, and nitrogen shrouded titanium mini-pot.",
+      "category": "Soldering",
+      "icon": "Flame",
+      "tags": [
+        "SelectiveSolder",
+        "THT",
+        "Nitrogen",
+        "Ersa",
+        "Nordson"
+      ],
+      "schema": [
+        {
+          "key": "solder_pot_temp_c",
+          "label": "Solder Pot Temperature",
+          "fieldType": "number",
+          "required": true,
+          "defaultValue": 295,
+          "unit": "°C",
+          "min": 240,
+          "max": 380,
+          "section": "Process",
+          "order": 1
+        },
+        {
+          "key": "nozzle_diameter_mm",
+          "label": "Solder Wave Nozzle Diameter",
+          "fieldType": "select",
+          "required": true,
+          "defaultValue": "4.0mm",
+          "options": [
+            {
+              "label": "2.5 mm (High Density)",
+              "value": "2.5mm"
+            },
+            {
+              "label": "4.0 mm (Standard)",
+              "value": "4.0mm"
+            },
+            {
+              "label": "8.0 mm (Heavy Power Pin)",
+              "value": "8.0mm"
+            }
+          ],
+          "section": "Tooling",
+          "order": 2
+        },
+        {
+          "key": "dropjet_flux_volume_nl",
+          "label": "Drop-Jet Flux Shot Volume",
+          "fieldType": "number",
+          "defaultValue": 12,
+          "unit": "nL",
+          "min": 2,
+          "max": 50,
+          "section": "Fluxing",
+          "order": 3
+        },
+        {
+          "key": "nitrogen_cover_flow_lpm",
+          "label": "Nitrogen Blanket Flow Rate",
+          "fieldType": "number",
+          "defaultValue": 35,
+          "unit": "L/min",
+          "min": 10,
+          "max": 80,
+          "section": "Atmosphere",
+          "order": 4
+        }
+      ],
+      "defaultValues": {
+        "solder_pot_temp_c": 295,
+        "nozzle_diameter_mm": "4.0mm",
+        "dropjet_flux_volume_nl": 12,
+        "nitrogen_cover_flow_lpm": 35
+      }
+    },
+    {
+      "id": "10000000-0000-0000-0000-000000000009",
+      "type": "machine",
+      "code": "MCH-SLD-WAVE-01",
+      "name": "Nitrogen Tunnel Full-Wave Soldering Machine",
+      "description": "High-volume wave soldering plant for power electronics and automotive THT connectors with chip and lambda wave, convection preheaters, and spray fluxer.",
+      "category": "Soldering",
+      "icon": "Flame",
+      "tags": [
+        "WaveSolder",
+        "THT",
+        "HighVolume",
+        "AutomotivePower"
+      ],
+      "schema": [
+        {
+          "key": "solder_bath_capacity_kg",
+          "label": "Bath Solder Capacity",
+          "fieldType": "number",
+          "defaultValue": 450,
+          "unit": "kg",
+          "min": 200,
+          "max": 900,
+          "section": "Pot",
+          "order": 1
+        },
+        {
+          "key": "wave_height_mm",
+          "label": "Main Wave Crest Height",
+          "fieldType": "number",
+          "defaultValue": 12.5,
+          "unit": "mm",
+          "min": 5,
+          "max": 25,
+          "section": "Wave Profile",
+          "order": 2
+        },
+        {
+          "key": "conveyor_angle_deg",
+          "label": "Conveyor Incline Angle",
+          "fieldType": "number",
+          "defaultValue": 7,
+          "unit": "deg",
+          "min": 4,
+          "max": 9,
+          "section": "Transport",
+          "order": 3
+        }
+      ],
+      "defaultValues": {
+        "solder_bath_capacity_kg": 450,
+        "wave_height_mm": 12.5,
+        "conveyor_angle_deg": 7
+      }
+    },
+    {
+      "id": "10000000-0000-0000-0000-000000000010",
+      "type": "machine",
+      "code": "MCH-PCB-ROUTER-01",
+      "name": "In-Line High-Speed CNC PCB Depaneling Router",
+      "description": "Automated dual-table PCB singulation router equipped with a 60,000 RPM electric spindle, downward dust vacuum extractor, and optical bit-break detection.",
+      "category": "Depaneling",
+      "icon": "Factory",
+      "tags": [
+        "Depaneling",
+        "Router",
+        "Singulation",
+        "PCBA",
+        "Spindle"
+      ],
+      "schema": [
+        {
+          "key": "spindle_speed_rpm",
+          "label": "Spindle Milling Velocity",
+          "fieldType": "number",
+          "required": true,
+          "defaultValue": 55000,
+          "unit": "RPM",
+          "min": 20000,
+          "max": 80000,
+          "section": "Spindle",
+          "order": 1
+        },
+        {
+          "key": "milling_bit_diameter_mm",
+          "label": "Router Bit Diameter",
+          "fieldType": "select",
+          "required": true,
+          "defaultValue": "1.5mm",
+          "options": [
+            {
+              "label": "1.0 mm (Tight Clearance)",
+              "value": "1.0mm"
+            },
+            {
+              "label": "1.5 mm (Standard Diamond Cut)",
+              "value": "1.5mm"
+            },
+            {
+              "label": "2.0 mm (Heavy Panel Tab)",
+              "value": "2.0mm"
+            }
+          ],
+          "section": "Tooling",
+          "order": 2
+        },
+        {
+          "key": "feed_rate_mm_s",
+          "label": "Cutting Feed Rate",
+          "fieldType": "number",
+          "defaultValue": 35,
+          "unit": "mm/s",
+          "min": 5,
+          "max": 80,
+          "section": "Dynamics",
+          "order": 3
+        },
+        {
+          "key": "vacuum_pressure_kpa",
+          "label": "Dust Extraction Vacuum",
+          "fieldType": "number",
+          "defaultValue": -18.5,
+          "unit": "kPa",
+          "min": -30,
+          "max": -5,
+          "section": "Extraction",
+          "order": 4
+        }
+      ],
+      "defaultValues": {
+        "spindle_speed_rpm": 55000,
+        "milling_bit_diameter_mm": "1.5mm",
+        "feed_rate_mm_s": 35,
+        "vacuum_pressure_kpa": -18.5
+      }
+    },
+    {
+      "id": "10000000-0000-0000-0000-000000000011",
+      "type": "machine",
+      "code": "MCH-PCB-LASER-01",
+      "name": "Ultra-Short Pulse UV Laser PCB Singulation Cell",
+      "description": "Zero-mechanical-stress 355nm UV laser depaneling cell for delicate ceramic substrate, flex-rigid circuit singulation, and sensor PCBA separation.",
+      "category": "Depaneling",
+      "icon": "Factory",
+      "tags": [
+        "Laser",
+        "Depaneling",
+        "UV",
+        "Singulation",
+        "FlexPCB"
+      ],
+      "schema": [
+        {
+          "key": "laser_wavelength_nm",
+          "label": "Laser Wavelength",
+          "fieldType": "number",
+          "defaultValue": 355,
+          "unit": "nm",
+          "section": "Laser",
+          "order": 1
+        },
+        {
+          "key": "laser_power_watts",
+          "label": "Output Optical Power",
+          "fieldType": "number",
+          "required": true,
+          "defaultValue": 18,
+          "unit": "W",
+          "min": 5,
+          "max": 40,
+          "section": "Laser",
+          "order": 2
+        },
+        {
+          "key": "cutting_kerf_width_um",
+          "label": "Cut Kerf Width",
+          "fieldType": "number",
+          "defaultValue": 20,
+          "unit": "µm",
+          "section": "Quality",
+          "order": 3
+        }
+      ],
+      "defaultValues": {
+        "laser_wavelength_nm": 355,
+        "laser_power_watts": 18,
+        "cutting_kerf_width_um": 20
+      }
+    },
+    {
+      "id": "10000000-0000-0000-0000-000000000012",
+      "type": "machine",
+      "code": "MCH-DISP-COAT-01",
+      "name": "Automated Selective Conformal Coating System",
+      "description": "Multi-axis selective conformal coating robot with non-atomized film coater, swirl spray valve, and needle dispenser for harsh automotive environment protection.",
+      "category": "Dispensing",
+      "icon": "Factory",
+      "tags": [
+        "ConformalCoating",
+        "Dispensing",
+        "Nordson",
+        "PVA",
+        "MoistureProtection"
+      ],
+      "schema": [
+        {
+          "key": "coating_material",
+          "label": "Coating Material Type",
+          "fieldType": "select",
+          "required": true,
+          "defaultValue": "UV-Cure Acrylate",
+          "options": [
+            {
+              "label": "UV-Cure Acrylate (HumiSeal UV40)",
+              "value": "UV-Cure Acrylate"
+            },
+            {
+              "label": "Solvent Polyurethane (PUR)",
+              "value": "Polyurethane"
+            },
+            {
+              "label": "Silicone Elastic Gel",
+              "value": "Silicone"
+            }
+          ],
+          "section": "Material",
+          "order": 1
+        },
+        {
+          "key": "film_width_mm",
+          "label": "Film Applicator Fan Width",
+          "fieldType": "number",
+          "defaultValue": 12,
+          "unit": "mm",
+          "min": 3,
+          "max": 25,
+          "section": "Nozzle",
+          "order": 2
+        },
+        {
+          "key": "tank_pressure_bar",
+          "label": "Material Reservoir Pressure",
+          "fieldType": "number",
+          "defaultValue": 2.2,
+          "unit": "bar",
+          "min": 0.5,
+          "max": 6,
+          "section": "Pneumatics",
+          "order": 3
+        },
+        {
+          "key": "uv_inspection_light",
+          "label": "Integrated Blacklight (UV) Inspection",
+          "fieldType": "boolean",
+          "defaultValue": true,
+          "section": "Quality",
+          "order": 4
+        }
+      ],
+      "defaultValues": {
+        "coating_material": "UV-Cure Acrylate",
+        "film_width_mm": 12,
+        "tank_pressure_bar": 2.2,
+        "uv_inspection_light": true
+      }
+    },
+    {
+      "id": "10000000-0000-0000-0000-000000000013",
+      "type": "machine",
+      "code": "MCH-DISP-GAP-01",
+      "name": "2-Component High-Viscosity Thermal Gap Filler Dispenser",
+      "description": "Automated progressive cavity dispensing machine for abrasive thermal interface materials (TIM), potting heatsink gap fillers in automotive inverters and ECUs.",
+      "category": "Dispensing",
+      "icon": "Factory",
+      "tags": [
+        "TIM",
+        "GapFiller",
+        "Thermal",
+        "2KDispense",
+        "Inverter",
+        "ECU"
+      ],
+      "schema": [
+        {
+          "key": "mixing_ratio_a_b",
+          "label": "Volumetric Mix Ratio (A:B)",
+          "fieldType": "string",
+          "required": true,
+          "defaultValue": "1:1",
+          "section": "Dispensing",
+          "order": 1
+        },
+        {
+          "key": "dispense_rate_ml_s",
+          "label": "Dispense Delivery Rate",
+          "fieldType": "number",
+          "required": true,
+          "defaultValue": 3.5,
+          "unit": "mL/s",
+          "min": 0.2,
+          "max": 15,
+          "section": "Dispensing",
+          "order": 2
+        },
+        {
+          "key": "feed_drum_pressure_bar",
+          "label": "Drum Ram Pressure",
+          "fieldType": "number",
+          "defaultValue": 4.5,
+          "unit": "bar",
+          "min": 1,
+          "max": 8,
+          "section": "Supply",
+          "order": 3
+        },
+        {
+          "key": "scale_calibration_check",
+          "label": "Automated Tare Gravimetric Calibration",
+          "fieldType": "boolean",
+          "defaultValue": true,
+          "section": "Quality",
+          "order": 4
+        }
+      ],
+      "defaultValues": {
+        "mixing_ratio_a_b": "1:1",
+        "dispense_rate_ml_s": 3.5,
+        "feed_drum_pressure_bar": 4.5,
+        "scale_calibration_check": true
+      }
+    },
+    {
+      "id": "10000000-0000-0000-0000-000000000014",
+      "type": "machine",
+      "code": "MCH-DISP-POT-01",
+      "name": "Automated Vacuum Resin Potting & Encapsulation Station",
+      "description": "Degassing vacuum chamber resin encapsulation cell for moisture-proof sealing of automotive sensors, radar units, and high-voltage junction boxes.",
+      "category": "Dispensing",
+      "icon": "Factory",
+      "tags": [
+        "VacuumPotting",
+        "Epoxy",
+        "Encapsulation",
+        "Radar",
+        "Sensors"
+      ],
+      "schema": [
+        {
+          "key": "vacuum_level_mbar",
+          "label": "Chamber Vacuum Level",
+          "fieldType": "number",
+          "required": true,
+          "defaultValue": 5,
+          "unit": "mbar",
+          "min": 0.5,
+          "max": 50,
+          "section": "Vacuum",
+          "order": 1
+        },
+        {
+          "key": "chamber_dwell_time_s",
+          "label": "Vacuum Dwell Time",
+          "fieldType": "number",
+          "defaultValue": 45,
+          "unit": "s",
+          "min": 10,
+          "max": 300,
+          "section": "Cycle",
+          "order": 2
+        }
+      ],
+      "defaultValues": {
+        "vacuum_level_mbar": 5,
+        "chamber_dwell_time_s": 45
+      }
+    },
+    {
+      "id": "10000000-0000-0000-0000-000000000015",
+      "type": "machine",
+      "code": "MCH-PRESS-FIT-01",
+      "name": "Automated Servo-Electric Compliant Pin Press-Fit Machine",
+      "description": "Precision servo press station for solder-free compliant pin (eye-of-the-needle) automotive connector insertion with real-time force vs displacement curve validation.",
+      "category": "Assembly",
+      "icon": "Factory",
+      "tags": [
+        "PressFit",
+        "CompliantPin",
+        "ServoPress",
+        "Connector",
+        "ForceDistance"
+      ],
+      "schema": [
+        {
+          "key": "max_pressing_force_kn",
+          "label": "Nominal Ram Force Rating",
+          "fieldType": "number",
+          "required": true,
+          "defaultValue": 35,
+          "unit": "kN",
+          "min": 5,
+          "max": 100,
+          "section": "Mechanical",
+          "order": 1
+        },
+        {
+          "key": "insertion_speed_mm_s",
+          "label": "Press Velocity",
+          "fieldType": "number",
+          "required": true,
+          "defaultValue": 5,
+          "unit": "mm/s",
+          "min": 0.5,
+          "max": 25,
+          "section": "Dynamics",
+          "order": 2
+        },
+        {
+          "key": "curve_envelope_tolerance_pct",
+          "label": "Force-Distance Corridor Tolerance",
+          "fieldType": "number",
+          "defaultValue": 8,
+          "unit": "%",
+          "min": 2,
+          "max": 20,
+          "section": "Quality",
+          "order": 3
+        },
+        {
+          "key": "laser_bent_pin_check",
+          "label": "Pre-Press Bent Pin Laser Verification",
+          "fieldType": "boolean",
+          "defaultValue": true,
+          "section": "Pre-Inspection",
+          "order": 4
+        }
+      ],
+      "defaultValues": {
+        "max_pressing_force_kn": 35,
+        "insertion_speed_mm_s": 5,
+        "curve_envelope_tolerance_pct": 8,
+        "laser_bent_pin_check": true
+      }
+    },
+    {
+      "id": "10000000-0000-0000-0000-000000000016",
+      "type": "machine",
+      "code": "MCH-SCREW-AUTO-01",
+      "name": "Robotic Multi-Spindle Automated Screwing Station",
+      "description": "Multi-axis automated fastening station with torque-angle closed loop servo screwdrivers, automatic blow-feeding, and bit wear life cycle tracking.",
+      "category": "Fastening",
+      "icon": "Wrench",
+      "tags": [
+        "Screwing",
+        "Fastening",
+        "Torque",
+        "AtlasCopco",
+        "Desoutter",
+        "ECU"
+      ],
+      "schema": [
+        {
+          "key": "target_torque_nm",
+          "label": "Target Tightening Torque",
+          "fieldType": "number",
+          "required": true,
+          "defaultValue": 3.8,
+          "unit": "Nm",
+          "min": 0.5,
+          "max": 25,
+          "section": "Tightening",
+          "order": 1
+        },
+        {
+          "key": "torque_tolerance_pct",
+          "label": "Torque Window Tolerance",
+          "fieldType": "number",
+          "required": true,
+          "defaultValue": 5,
+          "unit": "%",
+          "min": 1,
+          "max": 15,
+          "section": "Tightening",
+          "order": 2
+        },
+        {
+          "key": "target_angle_deg",
+          "label": "Target Angle Monitoring",
+          "fieldType": "number",
+          "defaultValue": 180,
+          "unit": "deg",
+          "min": 30,
+          "max": 1080,
+          "section": "Tightening",
+          "order": 3
+        },
+        {
+          "key": "spindle_count",
+          "label": "Active Spindles",
+          "fieldType": "number",
+          "defaultValue": 4,
+          "unit": "spindles",
+          "min": 1,
+          "max": 16,
+          "section": "Tooling",
+          "order": 4
+        },
+        {
+          "key": "screw_blow_feed_verify",
+          "label": "Pneumatic Screw Infeed Optical Check",
+          "fieldType": "boolean",
+          "defaultValue": true,
+          "section": "Feeder",
+          "order": 5
+        }
+      ],
+      "defaultValues": {
+        "target_torque_nm": 3.8,
+        "torque_tolerance_pct": 5,
+        "target_angle_deg": 180,
+        "spindle_count": 4,
+        "screw_blow_feed_verify": true
+      }
+    },
+    {
+      "id": "10000000-0000-0000-0000-000000000017",
+      "type": "machine",
+      "code": "MCH-TEST-ICT-01",
+      "name": "In-Line Bed-of-Nails In-Circuit Test (ICT) Station",
+      "description": "Pneumatic fixture bed-of-nails ICT test station with 2048 test channels, open/short matrix testing, analog in-circuit measurement, and IEEE 1149.1 boundary scan.",
+      "category": "Testing",
+      "icon": "Activity",
+      "tags": [
+        "ICT",
+        "BedOfNails",
+        "Testing",
+        "Keysight",
+        "Teradyne",
+        "PCBA"
+      ],
+      "schema": [
+        {
+          "key": "channel_count",
+          "label": "Available Test Channels",
+          "fieldType": "number",
+          "required": true,
+          "defaultValue": 1024,
+          "unit": "pins",
+          "min": 128,
+          "max": 4096,
+          "section": "Architecture",
+          "order": 1
+        },
+        {
+          "key": "boundary_scan_enabled",
+          "label": "JTAG / Boundary Scan Test Active",
+          "fieldType": "boolean",
+          "defaultValue": true,
+          "section": "Digital Test",
+          "order": 2
+        },
+        {
+          "key": "fixture_actuation_type",
+          "label": "Fixture Actuation Mechanism",
+          "fieldType": "select",
+          "defaultValue": "Pneumatic Dual-Stage",
+          "options": [
+            {
+              "label": "Pneumatic Dual-Stage (ICT + FCT)",
+              "value": "Pneumatic Dual-Stage"
+            },
+            {
+              "label": "Vacuum Draw-Down",
+              "value": "Vacuum"
+            },
+            {
+              "label": "Servo Motor Press",
+              "value": "Servo Motor"
+            }
+          ],
+          "section": "Fixture",
+          "order": 3
+        }
+      ],
+      "defaultValues": {
+        "channel_count": 1024,
+        "boundary_scan_enabled": true,
+        "fixture_actuation_type": "Pneumatic Dual-Stage"
+      }
+    },
+    {
+      "id": "10000000-0000-0000-0000-000000000018",
+      "type": "machine",
+      "code": "MCH-TEST-HIPOT-01",
+      "name": "High-Voltage Dielectric Withstand & Insulation Tester",
+      "description": "Automotive EV high-voltage insulation resistance, dielectric withstand (Hi-Pot up to 5000V DC/AC), and galvanic isolation tester for inverters and battery packs.",
+      "category": "Testing",
+      "icon": "ShieldAlert",
+      "tags": [
+        "HiPot",
+        "HighVoltage",
+        "Insulation",
+        "Safety",
+        "EV",
+        "Inverter"
+      ],
+      "schema": [
+        {
+          "key": "test_voltage_vdc",
+          "label": "Test Voltage (DC)",
+          "fieldType": "number",
+          "required": true,
+          "defaultValue": 2500,
+          "unit": "V",
+          "min": 500,
+          "max": 6000,
+          "section": "HV Parameters",
+          "order": 1
+        },
+        {
+          "key": "max_leakage_current_ma",
+          "label": "Max Allowed Leakage Current",
+          "fieldType": "number",
+          "required": true,
+          "defaultValue": 2,
+          "unit": "mA",
+          "min": 0.1,
+          "max": 20,
+          "section": "HV Parameters",
+          "order": 2
+        },
+        {
+          "key": "min_insulation_mohm",
+          "label": "Minimum Insulation Resistance",
+          "fieldType": "number",
+          "required": true,
+          "defaultValue": 100,
+          "unit": "MΩ",
+          "min": 10,
+          "max": 10000,
+          "section": "HV Parameters",
+          "order": 3
+        },
+        {
+          "key": "safety_light_curtain_active",
+          "label": "Class 1 High-Voltage Enclosure Safety Interlock",
+          "fieldType": "boolean",
+          "defaultValue": true,
+          "section": "Safety",
+          "order": 4
+        }
+      ],
+      "defaultValues": {
+        "test_voltage_vdc": 2500,
+        "max_leakage_current_ma": 2,
+        "min_insulation_mohm": 100,
+        "safety_light_curtain_active": true
+      }
+    },
+    {
+      "id": "10000000-0000-0000-0000-000000000019",
+      "type": "machine",
+      "code": "MCH-TEST-EOL-01",
+      "name": "Automotive ECU Functional End-of-Line (EOL) Tester",
+      "description": "Comprehensive final functional tester equipped with CAN-FD, LIN, Automotive Ethernet (100BASE-T1), high-speed firmware bootloader flashing, and DTC validation.",
+      "category": "Testing",
+      "icon": "Activity",
+      "tags": [
+        "EOL",
+        "CAN-FD",
+        "Ethernet",
+        "Flashing",
+        "DTC",
+        "ECU",
+        "FunctionalTest"
+      ],
+      "schema": [
+        {
+          "key": "vehicle_bus_type",
+          "label": "Primary Vehicle Bus Interface",
+          "fieldType": "select",
+          "required": true,
+          "defaultValue": "CAN-FD",
+          "options": [
+            {
+              "label": "CAN-FD (ISO 11898-1)",
+              "value": "CAN-FD"
+            },
+            {
+              "label": "Automotive Ethernet (100BASE-T1 / SOME/IP)",
+              "value": "Automotive Ethernet"
+            },
+            {
+              "label": "LIN Bus (ISO 17987)",
+              "value": "LIN"
+            },
+            {
+              "label": "FlexRay (ISO 17458)",
+              "value": "FlexRay"
+            }
+          ],
+          "section": "Communications",
+          "order": 1
+        },
+        {
+          "key": "firmware_flashing_enabled",
+          "label": "In-Fixture High-Speed Firmware Flashing",
+          "fieldType": "boolean",
+          "defaultValue": true,
+          "section": "Programming",
+          "order": 2
+        },
+        {
+          "key": "power_rail_voltage_v",
+          "label": "Supply Rail Voltage (KL30)",
+          "fieldType": "number",
+          "defaultValue": 13.8,
+          "unit": "V",
+          "min": 9,
+          "max": 48,
+          "section": "Power",
+          "order": 3
+        },
+        {
+          "key": "dtc_readout_verify",
+          "label": "Diagnostic Trouble Code (DTC) Clearing Check",
+          "fieldType": "boolean",
+          "defaultValue": true,
+          "section": "Diagnostics",
+          "order": 4
+        }
+      ],
+      "defaultValues": {
+        "vehicle_bus_type": "CAN-FD",
+        "firmware_flashing_enabled": true,
+        "power_rail_voltage_v": 13.8,
+        "dtc_readout_verify": true
+      }
+    },
+    {
+      "id": "10000000-0000-0000-0000-000000000020",
+      "type": "machine",
+      "code": "MCH-MARK-TRACE-01",
+      "name": "In-Line Fiber Laser Marking & 2D DataMatrix Cell",
+      "description": "Automated laser engraving station applying ISO/IEC 16022 2D DataMatrix serial codes directly onto PCB solder mask and aluminum housings with inline grading.",
+      "category": "SMT",
+      "icon": "Factory",
+      "tags": [
+        "LaserMarking",
+        "Traceability",
+        "DataMatrix",
+        "Keyence",
+        "Trumpf"
+      ],
+      "schema": [
+        {
+          "key": "laser_type",
+          "label": "Laser Source",
+          "fieldType": "select",
+          "defaultValue": "Pulsed Fiber 20W",
+          "options": [
+            {
+              "label": "Pulsed Fiber 20W (Metal & PCB)",
+              "value": "Pulsed Fiber 20W"
+            },
+            {
+              "label": "UV Laser 5W (Cold Marking Plastic)",
+              "value": "UV Laser 5W"
+            },
+            {
+              "label": "CO2 Laser 30W (Organic/FR4)",
+              "value": "CO2 Laser 30W"
+            }
+          ],
+          "section": "Source",
+          "order": 1
+        },
+        {
+          "key": "min_datamatrix_grade",
+          "label": "Minimum ISO 15415 Quality Grade",
+          "fieldType": "select",
+          "defaultValue": "B",
+          "options": [
+            {
+              "label": "Grade A (4.0)",
+              "value": "A"
+            },
+            {
+              "label": "Grade B (3.0)",
+              "value": "B"
+            },
+            {
+              "label": "Grade C (2.0)",
+              "value": "C"
+            }
+          ],
+          "section": "Quality",
+          "order": 2
+        }
+      ],
+      "defaultValues": {
+        "laser_type": "Pulsed Fiber 20W",
+        "min_datamatrix_grade": "B"
+      }
+    },
+    {
+      "id": "10000000-0000-0000-0000-000000000021",
+      "type": "machine",
+      "code": "MCH-WELD-PLAST-01",
+      "name": "Ultrasonic Plastic Housing Welding & Staking Machine",
+      "description": "20 kHz servo-driven ultrasonic welding station for sealing hermetic automotive plastic housings and staking connector pins with energy/collapse depth triggers.",
+      "category": "Assembly",
+      "icon": "Factory",
+      "tags": [
+        "Ultrasonic",
+        "Welding",
+        "Branson",
+        "Herrmann",
+        "Plastics"
+      ],
+      "schema": [
+        {
+          "key": "welding_frequency_khz",
+          "label": "Ultrasonic Frequency",
+          "fieldType": "number",
+          "defaultValue": 20,
+          "unit": "kHz",
+          "section": "Acoustics",
+          "order": 1
+        },
+        {
+          "key": "weld_mode",
+          "label": "Primary Control Mode",
+          "fieldType": "select",
+          "defaultValue": "Energy Mode",
+          "options": [
+            {
+              "label": "Energy Mode (Joules)",
+              "value": "Energy Mode"
+            },
+            {
+              "label": "Collapse Depth (mm)",
+              "value": "Collapse Depth"
+            },
+            {
+              "label": "Peak Power (Watts)",
+              "value": "Peak Power"
+            }
+          ],
+          "section": "Process",
+          "order": 2
+        },
+        {
+          "key": "energy_target_joules",
+          "label": "Target Weld Energy",
+          "fieldType": "number",
+          "defaultValue": 450,
+          "unit": "J",
+          "min": 50,
+          "max": 2500,
+          "section": "Process",
+          "order": 3
+        }
+      ],
+      "defaultValues": {
+        "welding_frequency_khz": 20,
+        "weld_mode": "Energy Mode",
+        "energy_target_joules": 450
+      }
+    },
+    {
+      "id": "10000000-0000-0000-0000-000000000022",
+      "type": "machine",
+      "code": "MCH-LEAK-TEST-01",
+      "name": "Differential Pressure Decay & Vacuum Leak Tester",
+      "description": "High-precision sealing integrity validation machine ensuring IP67 and IP69K waterproof ratings for automotive electronic enclosures and battery modules.",
+      "category": "Testing",
+      "icon": "Activity",
+      "tags": [
+        "LeakTest",
+        "PressureDecay",
+        "IP67",
+        "IP69K",
+        "ATEQ",
+        "Sealing"
+      ],
+      "schema": [
+        {
+          "key": "test_pressure_kpa",
+          "label": "Chamber Test Pressure",
+          "fieldType": "number",
+          "required": true,
+          "defaultValue": 30,
+          "unit": "kPa",
+          "min": 5,
+          "max": 250,
+          "section": "Pressure",
+          "order": 1
+        },
+        {
+          "key": "max_leak_rate_pa_s",
+          "label": "Maximum Allowed Decay Rate",
+          "fieldType": "number",
+          "required": true,
+          "defaultValue": 4.5,
+          "unit": "Pa/s",
+          "min": 0.5,
+          "max": 50,
+          "section": "Acceptance",
+          "order": 2
+        },
+        {
+          "key": "settling_time_s",
+          "label": "Thermal Equalization Settling Time",
+          "fieldType": "number",
+          "defaultValue": 6,
+          "unit": "s",
+          "min": 1,
+          "max": 30,
+          "section": "Timing",
+          "order": 3
+        }
+      ],
+      "defaultValues": {
+        "test_pressure_kpa": 30,
+        "max_leak_rate_pa_s": 4.5,
+        "settling_time_s": 6
+      }
+    },
+    {
+      "id": "10000000-0000-0000-0000-000000000023",
+      "type": "machine",
+      "code": "MCH-ROBOT-CELL-01",
+      "name": "6-Axis Articulated Robotic Assembly & Handling Cell",
+      "description": "Flexible articulated robotic handling cell with 6 degrees of freedom, vision-guided part pickup, dual tool-changer, and integrated safety light curtains.",
+      "category": "Robotics",
+      "icon": "Cpu",
+      "tags": [
+        "Robotics",
+        "KUKA",
+        "ABB",
+        "Fanuc",
+        "Handling",
+        "6Axis"
+      ],
+      "schema": [
+        {
+          "key": "robot_kinematics",
+          "label": "Manipulator Kinematics",
+          "fieldType": "select",
+          "required": true,
+          "defaultValue": "6-Axis Articulated",
+          "options": [
+            {
+              "label": "6-Axis Articulated Industrial",
+              "value": "6-Axis Articulated"
+            },
+            {
+              "label": "4-Axis High-Speed SCARA",
+              "value": "4-Axis SCARA"
+            },
+            {
+              "label": "Collaborative Robot (Cobot)",
+              "value": "Collaborative Robot"
+            }
+          ],
+          "section": "Robot",
+          "order": 1
+        },
+        {
+          "key": "payload_capacity_kg",
+          "label": "Rated Payload",
+          "fieldType": "number",
+          "required": true,
+          "defaultValue": 10,
+          "unit": "kg",
+          "min": 1,
+          "max": 60,
+          "section": "Robot",
+          "order": 2
+        },
+        {
+          "key": "reach_radius_mm",
+          "label": "Maximum Working Reach",
+          "fieldType": "number",
+          "defaultValue": 1100,
+          "unit": "mm",
+          "min": 400,
+          "max": 2500,
+          "section": "Robot",
+          "order": 3
+        },
+        {
+          "key": "safety_stop_category",
+          "label": "Safety Stop Classification",
+          "fieldType": "select",
+          "defaultValue": "Cat 4 / PLe",
+          "options": [
+            {
+              "label": "Category 4 / PLe (Dual Channel)",
+              "value": "Cat 4 / PLe"
+            },
+            {
+              "label": "Category 3 / PLd",
+              "value": "Cat 3 / PLd"
+            }
+          ],
+          "section": "Safety",
+          "order": 4
+        }
+      ],
+      "defaultValues": {
+        "robot_kinematics": "6-Axis Articulated",
+        "payload_capacity_kg": 10,
+        "reach_radius_mm": 1100,
+        "safety_stop_category": "Cat 4 / PLe"
+      }
+    },
+    {
+      "id": "10000000-0000-0000-0000-000000000024",
+      "type": "machine",
+      "code": "MCH-CONV-SMEMA-01",
+      "name": "SMEMA / Hermes PCB Conveyor & FIFO Buffer Tower",
+      "description": "Anti-static ESD belt PCB transport conveyor with motorized rail width adjustment, optical board arrival sensors, and vertical FIFO/LIFO 20-slot buffer rack.",
+      "category": "Assembly",
+      "icon": "Layers",
+      "tags": [
+        "Conveyor",
+        "SMEMA",
+        "Hermes",
+        "Buffer",
+        "Transport",
+        "ESD"
+      ],
+      "schema": [
+        {
+          "key": "conveyor_speed_m_min",
+          "label": "Belt Transport Speed",
+          "fieldType": "number",
+          "defaultValue": 15,
+          "unit": "m/min",
+          "min": 2,
+          "max": 40,
+          "section": "Transport",
+          "order": 1
+        },
+        {
+          "key": "buffer_capacity_slots",
+          "label": "Buffer Tower Slots",
+          "fieldType": "number",
+          "defaultValue": 20,
+          "unit": "slots",
+          "min": 5,
+          "max": 60,
+          "section": "Buffer",
+          "order": 2
+        },
+        {
+          "key": "width_motorized_adjust",
+          "label": "Automatic Recipe Rail Width Adjustment",
+          "fieldType": "boolean",
+          "defaultValue": true,
+          "section": "Adjustment",
+          "order": 3
+        }
+      ],
+      "defaultValues": {
+        "conveyor_speed_m_min": 15,
+        "buffer_capacity_slots": 20,
+        "width_motorized_adjust": true
+      }
+    }
+  ],
+  "component": [
+    {
+      "id": "20000000-0000-0000-0000-000000000001",
+      "type": "component",
+      "code": "CMP-SERVO-01",
+      "name": "High-Speed Dynamic Servo Axis",
+      "description": "Standard industrial multi-turn absolute encoder servo actuator for positioning gantry and pick-and-place arms.",
+      "category": "Motion",
+      "icon": "Cpu",
+      "tags": [
+        "Servo",
+        "Motion",
+        "Beckhoff",
+        "EtherCAT"
+      ],
+      "schema": [
+        {
+          "key": "axis_code",
+          "label": "Axis Identifier",
+          "fieldType": "string",
+          "required": true,
+          "defaultValue": "AXIS-X1",
+          "section": "Identity",
+          "order": 1
+        },
+        {
+          "key": "rated_torque_nm",
+          "label": "Rated Torque",
+          "fieldType": "number",
+          "required": true,
+          "defaultValue": 12.5,
+          "unit": "Nm",
+          "min": 0.5,
+          "max": 250,
+          "section": "Specifications",
+          "order": 2
+        },
+        {
+          "key": "max_rpm",
+          "label": "Maximum Velocity",
+          "fieldType": "number",
+          "required": true,
+          "defaultValue": 3000,
+          "unit": "RPM",
+          "min": 100,
+          "max": 12000,
+          "section": "Specifications",
+          "order": 3
+        },
+        {
+          "key": "bus_protocol",
+          "label": "Fieldbus Protocol",
+          "fieldType": "select",
+          "required": true,
+          "defaultValue": "EtherCAT",
+          "options": [
+            {
+              "label": "EtherCAT (CoE)",
+              "value": "EtherCAT"
+            },
+            {
+              "label": "PROFINET IRT",
+              "value": "PROFINET"
+            },
+            {
+              "label": "CANopen DS402",
+              "value": "CANopen"
+            }
+          ],
+          "section": "Connectivity",
+          "order": 4
+        },
+        {
+          "key": "holding_brake",
+          "label": "Mechanical Holding Brake",
+          "fieldType": "boolean",
+          "defaultValue": true,
+          "section": "Safety",
+          "order": 5
+        }
+      ],
+      "defaultValues": {
+        "axis_code": "AXIS-X1",
+        "rated_torque_nm": 12.5,
+        "max_rpm": 3000,
+        "bus_protocol": "EtherCAT",
+        "holding_brake": true
+      }
+    },
+    {
+      "id": "20000000-0000-0000-0000-000000000002",
+      "type": "component",
+      "code": "CMP-STEPPER-01",
+      "name": "Closed-Loop Stepper Motor & Drive Module",
+      "description": "NEMA 23/34 integrated stepper motor with optical encoder feedback, eliminating stall errors on conveyor guides and feeder tracks.",
+      "category": "Motion",
+      "icon": "Cpu",
+      "tags": [
+        "Stepper",
+        "Motion",
+        "NEMA",
+        "Actuator"
+      ],
+      "schema": [
+        {
+          "key": "frame_size",
+          "label": "NEMA Frame Size",
+          "fieldType": "select",
+          "defaultValue": "NEMA 23",
+          "options": [
+            {
+              "label": "NEMA 17",
+              "value": "NEMA 17"
+            },
+            {
+              "label": "NEMA 23",
+              "value": "NEMA 23"
+            },
+            {
+              "label": "NEMA 34",
+              "value": "NEMA 34"
+            }
+          ],
+          "section": "Physical",
+          "order": 1
+        },
+        {
+          "key": "holding_torque_nm",
+          "label": "Holding Torque",
+          "fieldType": "number",
+          "defaultValue": 2.8,
+          "unit": "Nm",
+          "min": 0.2,
+          "max": 15,
+          "section": "Power",
+          "order": 2
+        },
+        {
+          "key": "microstepping_resolution",
+          "label": "Microstepping Steps/Rev",
+          "fieldType": "number",
+          "defaultValue": 3200,
+          "section": "Drive",
+          "order": 3
+        }
+      ],
+      "defaultValues": {
+        "frame_size": "NEMA 23",
+        "holding_torque_nm": 2.8,
+        "microstepping_resolution": 3200
+      }
+    },
+    {
+      "id": "20000000-0000-0000-0000-000000000003",
+      "type": "component",
+      "code": "CMP-LINEAR-01",
+      "name": "Precision Ball-Screw Linear Actuator Slide",
+      "description": "Rigid aluminum extrusion linear axis with ground ball screw drive, recirculating linear guides, and inductive end limit switches.",
+      "category": "Motion",
+      "icon": "Cpu",
+      "tags": [
+        "LinearActuator",
+        "BallScrew",
+        "THK",
+        "Festo",
+        "Mechanics"
+      ],
+      "schema": [
+        {
+          "key": "stroke_length_mm",
+          "label": "Effective Stroke Length",
+          "fieldType": "number",
+          "required": true,
+          "defaultValue": 500,
+          "unit": "mm",
+          "min": 50,
+          "max": 3000,
+          "section": "Dimensions",
+          "order": 1
+        },
+        {
+          "key": "screw_lead_pitch_mm",
+          "label": "Ball Screw Lead Pitch",
+          "fieldType": "number",
+          "defaultValue": 10,
+          "unit": "mm",
+          "min": 2,
+          "max": 40,
+          "section": "Drive",
+          "order": 2
+        },
+        {
+          "key": "repeatability_um",
+          "label": "Repeatable Positioning Accuracy",
+          "fieldType": "number",
+          "defaultValue": 5,
+          "unit": "µm",
+          "section": "Accuracy",
+          "order": 3
+        }
+      ],
+      "defaultValues": {
+        "stroke_length_mm": 500,
+        "screw_lead_pitch_mm": 10,
+        "repeatability_um": 5
+      }
+    },
+    {
+      "id": "20000000-0000-0000-0000-000000000004",
+      "type": "component",
+      "code": "CMP-PNEUM-CYL-01",
+      "name": "Compact Double-Acting Pneumatic Cylinder",
+      "description": "ISO 21287 standard space-saving aluminum profile cylinder with magnetic piston ring for contactless reed/solid-state position sensors.",
+      "category": "Pneumatics",
+      "icon": "Cpu",
+      "tags": [
+        "Pneumatic",
+        "Cylinder",
+        "SMC",
+        "Festo",
+        "Clamping"
+      ],
+      "schema": [
+        {
+          "key": "piston_diameter_mm",
+          "label": "Piston Bore Diameter",
+          "fieldType": "number",
+          "required": true,
+          "defaultValue": 32,
+          "unit": "mm",
+          "min": 12,
+          "max": 100,
+          "section": "Pneumatics",
+          "order": 1
+        },
+        {
+          "key": "cylinder_stroke_mm",
+          "label": "Stroke Length",
+          "fieldType": "number",
+          "required": true,
+          "defaultValue": 50,
+          "unit": "mm",
+          "min": 5,
+          "max": 500,
+          "section": "Pneumatics",
+          "order": 2
+        },
+        {
+          "key": "theoretical_force_6bar_n",
+          "label": "Theoretical Extension Force at 6 bar",
+          "fieldType": "number",
+          "defaultValue": 482,
+          "unit": "N",
+          "section": "Force",
+          "order": 3
+        }
+      ],
+      "defaultValues": {
+        "piston_diameter_mm": 32,
+        "cylinder_stroke_mm": 50,
+        "theoretical_force_6bar_n": 482
+      }
+    },
+    {
+      "id": "20000000-0000-0000-0000-000000000005",
+      "type": "component",
+      "code": "CMP-PNEUM-VALVE-01",
+      "name": "IO-Link Solenoid Directional Valve Terminal",
+      "description": "Modular pneumatic valve block supporting 5/2 and 5/3 directional valves with integrated IO-Link communication and digital diagnostics.",
+      "category": "Pneumatics",
+      "icon": "Cpu",
+      "tags": [
+        "Valve",
+        "Pneumatic",
+        "IOLink",
+        "Festo",
+        "SMC",
+        "Terminal"
+      ],
+      "schema": [
+        {
+          "key": "valve_slice_count",
+          "label": "Number of Valve Slices",
+          "fieldType": "number",
+          "defaultValue": 8,
+          "unit": "slices",
+          "min": 2,
+          "max": 24,
+          "section": "Capacity",
+          "order": 1
+        },
+        {
+          "key": "response_time_ms",
+          "label": "Switching Response Time",
+          "fieldType": "number",
+          "defaultValue": 12,
+          "unit": "ms",
+          "min": 2,
+          "max": 50,
+          "section": "Dynamics",
+          "order": 2
+        }
+      ],
+      "defaultValues": {
+        "valve_slice_count": 8,
+        "response_time_ms": 12
+      }
+    },
+    {
+      "id": "20000000-0000-0000-0000-000000000006",
+      "type": "component",
+      "code": "CMP-GRIP-PARALLEL-01",
+      "name": "2-Finger Pneumatic Precision Parallel Gripper",
+      "description": "T-slot guided heavy-duty parallel gripper delivering high gripping force and repeat accuracy for robotic part handling and station nests.",
+      "category": "Tooling",
+      "icon": "Wrench",
+      "tags": [
+        "Gripper",
+        "Schunk",
+        "EndEffector",
+        "Robotics",
+        "Tooling"
+      ],
+      "schema": [
+        {
+          "key": "stroke_per_finger_mm",
+          "label": "Stroke per Jaw",
+          "fieldType": "number",
+          "required": true,
+          "defaultValue": 10,
+          "unit": "mm",
+          "min": 2,
+          "max": 50,
+          "section": "Mechanics",
+          "order": 1
+        },
+        {
+          "key": "gripping_force_n",
+          "label": "Closing Gripping Force",
+          "fieldType": "number",
+          "required": true,
+          "defaultValue": 250,
+          "unit": "N",
+          "min": 20,
+          "max": 2000,
+          "section": "Force",
+          "order": 2
+        },
+        {
+          "key": "part_presence_sensor",
+          "label": "Part Presence Optical/Magnetic Interlock",
+          "fieldType": "boolean",
+          "defaultValue": true,
+          "section": "Safety",
+          "order": 3
+        }
+      ],
+      "defaultValues": {
+        "stroke_per_finger_mm": 10,
+        "gripping_force_n": 250,
+        "part_presence_sensor": true
+      }
+    },
+    {
+      "id": "20000000-0000-0000-0000-000000000007",
+      "type": "component",
+      "code": "CMP-VACUUM-EJECT-01",
+      "name": "Venturi Vacuum Ejector with Fast Blow-Off Pulse",
+      "description": "Pneumatic vacuum generator for pick-and-place suction cups with integrated air economizer function and positive blow-off release valve.",
+      "category": "Pneumatics",
+      "icon": "Cpu",
+      "tags": [
+        "Vacuum",
+        "Ejector",
+        "Schmalz",
+        "Festo",
+        "Suction"
+      ],
+      "schema": [
+        {
+          "key": "max_vacuum_pct",
+          "label": "Maximum Vacuum Level",
+          "fieldType": "number",
+          "defaultValue": 85,
+          "unit": "%",
+          "min": 50,
+          "max": 95,
+          "section": "Vacuum",
+          "order": 1
+        },
+        {
+          "key": "suction_rate_lpm",
+          "label": "Suction Flow Rate",
+          "fieldType": "number",
+          "defaultValue": 42,
+          "unit": "L/min",
+          "min": 10,
+          "max": 150,
+          "section": "Flow",
+          "order": 2
+        },
+        {
+          "key": "blow_off_pulse_ms",
+          "label": "Blow-off Pulse Duration",
+          "fieldType": "number",
+          "defaultValue": 80,
+          "unit": "ms",
+          "min": 10,
+          "max": 500,
+          "section": "Timing",
+          "order": 3
+        }
+      ],
+      "defaultValues": {
+        "max_vacuum_pct": 85,
+        "suction_rate_lpm": 42,
+        "blow_off_pulse_ms": 80
+      }
+    },
+    {
+      "id": "20000000-0000-0000-0000-000000000008",
+      "type": "component",
+      "code": "CMP-SCREW-SPINDLE-01",
+      "name": "Electric Torque-Controlled Tightening Spindle",
+      "description": "Brushless DC servo tightening spindle with redundant transducer torque/angle measurement for safety-critical VDI/VDE 2862 Class A joints.",
+      "category": "Tooling",
+      "icon": "Wrench",
+      "tags": [
+        "Spindle",
+        "Screwdriver",
+        "AtlasCopco",
+        "Desoutter",
+        "VDI2862"
+      ],
+      "schema": [
+        {
+          "key": "max_torque_nm",
+          "label": "Spindle Maximum Torque",
+          "fieldType": "number",
+          "required": true,
+          "defaultValue": 10,
+          "unit": "Nm",
+          "min": 1,
+          "max": 50,
+          "section": "Torque",
+          "order": 1
+        },
+        {
+          "key": "max_speed_rpm",
+          "label": "Free Running Velocity",
+          "fieldType": "number",
+          "defaultValue": 1500,
+          "unit": "RPM",
+          "min": 100,
+          "max": 3500,
+          "section": "Speed",
+          "order": 2
+        },
+        {
+          "key": "bit_holder_standard",
+          "label": "Bit Holder Drive Type",
+          "fieldType": "select",
+          "defaultValue": "1/4 Hex Quick Change",
+          "options": [
+            {
+              "label": "1/4 Inch Hex Quick-Change (DIN 3126-F6.3)",
+              "value": "1/4 Hex Quick Change"
+            },
+            {
+              "label": "3/8 Inch Square Drive",
+              "value": "3/8 Square"
+            }
+          ],
+          "section": "Tooling",
+          "order": 3
+        }
+      ],
+      "defaultValues": {
+        "max_torque_nm": 10,
+        "max_speed_rpm": 1500,
+        "bit_holder_standard": "1/4 Hex Quick Change"
+      }
+    },
+    {
+      "id": "20000000-0000-0000-0000-000000000009",
+      "type": "component",
+      "code": "CMP-SCREW-FEEDER-01",
+      "name": "Step Feeder & Pneumatic Screw Blow Tube",
+      "description": "Singulated screw presentation module delivering screws via pressurized air tubing into the screwdriver nosepiece.",
+      "category": "Tooling",
+      "icon": "Wrench",
+      "tags": [
+        "ScrewFeeder",
+        "BlowFeed",
+        "Deprag",
+        "Feeding"
+      ],
+      "schema": [
+        {
+          "key": "screw_thread_size",
+          "label": "Screw Thread Designation",
+          "fieldType": "select",
+          "required": true,
+          "defaultValue": "M3",
+          "options": [
+            {
+              "label": "M2.0 / M2.5 Micro",
+              "value": "M2"
+            },
+            {
+              "label": "M3.0 (Automotive Standard)",
+              "value": "M3"
+            },
+            {
+              "label": "M4.0 / M5.0 Structural",
+              "value": "M4"
+            }
+          ],
+          "section": "Fastener",
+          "order": 1
+        },
+        {
+          "key": "bowl_fill_sensor",
+          "label": "Bowl Low-Level Warning Sensor",
+          "fieldType": "boolean",
+          "defaultValue": true,
+          "section": "Sensors",
+          "order": 2
+        }
+      ],
+      "defaultValues": {
+        "screw_thread_size": "M3",
+        "bowl_fill_sensor": true
+      }
+    },
+    {
+      "id": "20000000-0000-0000-0000-000000000010",
+      "type": "component",
+      "code": "CMP-DISP-JETVALVE-01",
+      "name": "High-Frequency Piezo Jet Dispensing Valve",
+      "description": "Contact-free micro-dispensing valve capable of jetting medium-to-high viscosity fluids up to 500 dots/sec with integrated nozzle heater.",
+      "category": "Tooling",
+      "icon": "Wrench",
+      "tags": [
+        "JetValve",
+        "Piezo",
+        "Nordson",
+        "Dispensing",
+        "MicroDot"
+      ],
+      "schema": [
+        {
+          "key": "max_jet_frequency_hz",
+          "label": "Maximum Jetting Frequency",
+          "fieldType": "number",
+          "defaultValue": 400,
+          "unit": "Hz",
+          "min": 50,
+          "max": 1000,
+          "section": "Dynamics",
+          "order": 1
+        },
+        {
+          "key": "nozzle_heater_temp_c",
+          "label": "Nozzle Heater Setpoint",
+          "fieldType": "number",
+          "defaultValue": 55,
+          "unit": "°C",
+          "min": 20,
+          "max": 130,
+          "section": "Thermal",
+          "order": 2
+        },
+        {
+          "key": "tappet_tip_diameter_mm",
+          "label": "Ceramic Tappet Ball Diameter",
+          "fieldType": "number",
+          "defaultValue": 1,
+          "unit": "mm",
+          "section": "Nozzle",
+          "order": 3
+        }
+      ],
+      "defaultValues": {
+        "max_jet_frequency_hz": 400,
+        "nozzle_heater_temp_c": 55,
+        "tappet_tip_diameter_mm": 1
+      }
+    },
+    {
+      "id": "20000000-0000-0000-0000-000000000011",
+      "type": "component",
+      "code": "CMP-DISP-AUGER-01",
+      "name": "Progressive Cavity Micro-Dispense Auger Pump",
+      "description": "Volumetric eccentric screw positive displacement pump for particle-filled pastes and abrasive thermal adhesives without shear damage.",
+      "category": "Tooling",
+      "icon": "Wrench",
+      "tags": [
+        "AugerPump",
+        "ViscoTec",
+        "Volumetric",
+        "Paste"
+      ],
+      "schema": [
+        {
+          "key": "dispense_volume_per_rev_ml",
+          "label": "Volume per Revolution",
+          "fieldType": "number",
+          "defaultValue": 0.05,
+          "unit": "mL/rev",
+          "section": "Pumping",
+          "order": 1
+        },
+        {
+          "key": "suck_back_feature",
+          "label": "Negative Rotation Suck-Back (Snuff-Back)",
+          "fieldType": "boolean",
+          "defaultValue": true,
+          "section": "Control",
+          "order": 2
+        }
+      ],
+      "defaultValues": {
+        "dispense_volume_per_rev_ml": 0.05,
+        "suck_back_feature": true
+      }
+    },
+    {
+      "id": "20000000-0000-0000-0000-000000000012",
+      "type": "component",
+      "code": "CMP-SLD-POT-01",
+      "name": "Titanium Selective Solder Mini-Wave Pot Assembly",
+      "description": "Electromagnetic solder pump and heated titanium crucible bath designed for lead-free SAC305 alloy with inert nitrogen shroud nozzle.",
+      "category": "Tooling",
+      "icon": "Flame",
+      "tags": [
+        "SolderPot",
+        "Titanium",
+        "Selective",
+        "Ersa",
+        "Crucible"
+      ],
+      "schema": [
+        {
+          "key": "pot_heater_power_w",
+          "label": "Heating Cartridge Power",
+          "fieldType": "number",
+          "defaultValue": 1200,
+          "unit": "W",
+          "section": "Thermal",
+          "order": 1
+        },
+        {
+          "key": "pump_motor_rpm",
+          "label": "Impeller Pump RPM",
+          "fieldType": "number",
+          "defaultValue": 2800,
+          "unit": "RPM",
+          "section": "Pump",
+          "order": 2
+        }
+      ],
+      "defaultValues": {
+        "pot_heater_power_w": 1200,
+        "pump_motor_rpm": 2800
+      }
+    },
+    {
+      "id": "20000000-0000-0000-0000-000000000013",
+      "type": "component",
+      "code": "CMP-CAM-GIGE-01",
+      "name": "GigE Vision Area Scan Machine Vision Camera",
+      "description": "Global shutter CMOS industrial camera with GigE Vision and GenICam protocol compliance for fiducial alignment and barcode tracking.",
+      "category": "Optics",
+      "icon": "Eye",
+      "tags": [
+        "Camera",
+        "Vision",
+        "Basler",
+        "GigEVision",
+        "Optics"
+      ],
+      "schema": [
+        {
+          "key": "sensor_resolution_mp",
+          "label": "Image Resolution",
+          "fieldType": "select",
+          "defaultValue": "5.0MP",
+          "options": [
+            {
+              "label": "2.3 MP (1920x1200)",
+              "value": "2.3MP"
+            },
+            {
+              "label": "5.0 MP (2448x2048)",
+              "value": "5.0MP"
+            },
+            {
+              "label": "12.0 MP (4096x3000)",
+              "value": "12.0MP"
+            }
+          ],
+          "section": "Sensor",
+          "order": 1
+        },
+        {
+          "key": "shutter_type",
+          "label": "Shutter Type",
+          "fieldType": "string",
+          "defaultValue": "Global Shutter",
+          "section": "Sensor",
+          "order": 2
+        },
+        {
+          "key": "max_fps",
+          "label": "Maximum Frame Rate",
+          "fieldType": "number",
+          "defaultValue": 75,
+          "unit": "FPS",
+          "section": "Speed",
+          "order": 3
+        }
+      ],
+      "defaultValues": {
+        "sensor_resolution_mp": "5.0MP",
+        "shutter_type": "Global Shutter",
+        "max_fps": 75
+      }
+    },
+    {
+      "id": "20000000-0000-0000-0000-000000000014",
+      "type": "component",
+      "code": "CMP-CAM-3D-01",
+      "name": "3D Laser Triangulation Profile Sensor",
+      "description": "High-speed blue laser 3D profiler measuring height variations, step heights, and coplanarity on shiny metallic pins and solder joints.",
+      "category": "Optics",
+      "icon": "Eye",
+      "tags": [
+        "LaserProfiler",
+        "3D",
+        "Keyence",
+        "Gocator",
+        "Optics"
+      ],
+      "schema": [
+        {
+          "key": "z_measurement_range_mm",
+          "label": "Z-Axis Measurement Range",
+          "fieldType": "number",
+          "defaultValue": 40,
+          "unit": "mm",
+          "section": "Range",
+          "order": 1
+        },
+        {
+          "key": "x_field_of_view_mm",
+          "label": "X-Axis Width of View",
+          "fieldType": "number",
+          "defaultValue": 65,
+          "unit": "mm",
+          "section": "Range",
+          "order": 2
+        },
+        {
+          "key": "z_repeatability_um",
+          "label": "Z Measurement Repeatability",
+          "fieldType": "number",
+          "defaultValue": 0.4,
+          "unit": "µm",
+          "section": "Accuracy",
+          "order": 3
+        }
+      ],
+      "defaultValues": {
+        "z_measurement_range_mm": 40,
+        "x_field_of_view_mm": 65,
+        "z_repeatability_um": 0.4
+      }
+    },
+    {
+      "id": "20000000-0000-0000-0000-000000000015",
+      "type": "component",
+      "code": "CMP-LENS-TELE-01",
+      "name": "Bi-Telecentric Optical Lens",
+      "description": "Zero-perspective optical lens providing constant magnification regardless of object distance, essential for precision 2D metrology.",
+      "category": "Optics",
+      "icon": "Eye",
+      "tags": [
+        "Lens",
+        "Telecentric",
+        "OptoEngineering",
+        "Metrology"
+      ],
+      "schema": [
+        {
+          "key": "optical_magnification",
+          "label": "Optical Magnification",
+          "fieldType": "number",
+          "defaultValue": 0.5,
+          "section": "Optics",
+          "order": 1
+        },
+        {
+          "key": "working_distance_mm",
+          "label": "Working Distance",
+          "fieldType": "number",
+          "defaultValue": 135,
+          "unit": "mm",
+          "section": "Optics",
+          "order": 2
+        }
+      ],
+      "defaultValues": {
+        "optical_magnification": 0.5,
+        "working_distance_mm": 135
+      }
+    },
+    {
+      "id": "20000000-0000-0000-0000-000000000016",
+      "type": "component",
+      "code": "CMP-LIGHT-RING-01",
+      "name": "Programmable Multi-Channel LED Ring Light",
+      "description": "Segmented 4-quadrant LED ring illuminator with independent intensity and strobe trigger for shadow-free component inspection.",
+      "category": "Optics",
+      "icon": "Eye",
+      "tags": [
+        "Lighting",
+        "LED",
+        "CCS",
+        "Illumination",
+        "Strobe"
+      ],
+      "schema": [
+        {
+          "key": "led_color_wavelength",
+          "label": "LED Emission Wavelength",
+          "fieldType": "select",
+          "defaultValue": "White 6500K",
+          "options": [
+            {
+              "label": "White (6500K)",
+              "value": "White 6500K"
+            },
+            {
+              "label": "Red (630nm)",
+              "value": "Red 630nm"
+            },
+            {
+              "label": "Blue (470nm)",
+              "value": "Blue 470nm"
+            }
+          ],
+          "section": "Lighting",
+          "order": 1
+        },
+        {
+          "key": "quadrant_independent_control",
+          "label": "4-Quadrant Independent Control",
+          "fieldType": "boolean",
+          "defaultValue": true,
+          "section": "Control",
+          "order": 2
+        }
+      ],
+      "defaultValues": {
+        "led_color_wavelength": "White 6500K",
+        "quadrant_independent_control": true
+      }
+    },
+    {
+      "id": "20000000-0000-0000-0000-000000000017",
+      "type": "component",
+      "code": "CMP-SENSOR-LASER-01",
+      "name": "CMOS Laser Displacement Distance Sensor",
+      "description": "Compact triangulation distance sensor with digital display and 4-20mA / IO-Link output for PCB height check and nest seating confirmation.",
+      "category": "Sensors",
+      "icon": "Activity",
+      "tags": [
+        "Sensor",
+        "Laser",
+        "Keyence",
+        "Omron",
+        "Displacement"
+      ],
+      "schema": [
+        {
+          "key": "reference_distance_mm",
+          "label": "Reference Center Distance",
+          "fieldType": "number",
+          "defaultValue": 50,
+          "unit": "mm",
+          "section": "Sensor",
+          "order": 1
+        },
+        {
+          "key": "measurement_span_mm",
+          "label": "Measurement Range (+/-)",
+          "fieldType": "number",
+          "defaultValue": 10,
+          "unit": "mm",
+          "section": "Sensor",
+          "order": 2
+        },
+        {
+          "key": "repeatability_um",
+          "label": "Repeatability",
+          "fieldType": "number",
+          "defaultValue": 1.5,
+          "unit": "µm",
+          "section": "Accuracy",
+          "order": 3
+        }
+      ],
+      "defaultValues": {
+        "reference_distance_mm": 50,
+        "measurement_span_mm": 10,
+        "repeatability_um": 1.5
+      }
+    },
+    {
+      "id": "20000000-0000-0000-0000-000000000018",
+      "type": "component",
+      "code": "CMP-SENSOR-RFID-01",
+      "name": "Industrial RFID Read/Write Transceiver Head",
+      "description": "13.56 MHz HF RFID reader for workpiece carrier / pallet identification according to ISO 15693 standards.",
+      "category": "Sensors",
+      "icon": "Activity",
+      "tags": [
+        "RFID",
+        "Pallet",
+        "Balluff",
+        "Turck",
+        "Identification"
+      ],
+      "schema": [
+        {
+          "key": "rfid_frequency_mhz",
+          "label": "Carrier Frequency",
+          "fieldType": "number",
+          "defaultValue": 13.56,
+          "unit": "MHz",
+          "section": "RFID",
+          "order": 1
+        },
+        {
+          "key": "sensing_range_mm",
+          "label": "Read/Write Operating Distance",
+          "fieldType": "number",
+          "defaultValue": 45,
+          "unit": "mm",
+          "section": "Range",
+          "order": 2
+        },
+        {
+          "key": "housing_protection",
+          "label": "IP Enclosure Rating",
+          "fieldType": "string",
+          "defaultValue": "IP67",
+          "section": "Physical",
+          "order": 3
+        }
+      ],
+      "defaultValues": {
+        "rfid_frequency_mhz": 13.56,
+        "sensing_range_mm": 45,
+        "housing_protection": "IP67"
+      }
+    },
+    {
+      "id": "20000000-0000-0000-0000-000000000019",
+      "type": "component",
+      "code": "CMP-TEST-PIN-01",
+      "name": "Gold-Plated Ingun Spring Contact Test Probe",
+      "description": "Precision spring contact probe with gold-plated barrel and beryllium copper tip for ICT and functional test fixtures.",
+      "category": "Tooling",
+      "icon": "Activity",
+      "tags": [
+        "TestProbe",
+        "Ingun",
+        "PogoPin",
+        "ICT",
+        "Fixture"
+      ],
+      "schema": [
+        {
+          "key": "tip_style",
+          "label": "Probe Tip Geometry",
+          "fieldType": "select",
+          "defaultValue": "4-Point Crown",
+          "options": [
+            {
+              "label": "4-Point Crown (Solder Pad Penetration)",
+              "value": "4-Point Crown"
+            },
+            {
+              "label": "Serrated Self-Cleaning",
+              "value": "Serrated"
+            },
+            {
+              "label": "Spear Point (Vias)",
+              "value": "Spear Point"
+            }
+          ],
+          "section": "Tip",
+          "order": 1
+        },
+        {
+          "key": "spring_force_n",
+          "label": "Nominal Spring Force",
+          "fieldType": "number",
+          "defaultValue": 2,
+          "unit": "N",
+          "section": "Mechanical",
+          "order": 2
+        },
+        {
+          "key": "max_current_a",
+          "label": "Continuous Current Rating",
+          "fieldType": "number",
+          "defaultValue": 5,
+          "unit": "A",
+          "section": "Electrical",
+          "order": 3
+        }
+      ],
+      "defaultValues": {
+        "tip_style": "4-Point Crown",
+        "spring_force_n": 2,
+        "max_current_a": 5
+      }
+    },
+    {
+      "id": "20000000-0000-0000-0000-000000000020",
+      "type": "component",
+      "code": "CMP-ROBOT-ARM-01",
+      "name": "6-Axis Articulated Industrial Robot Arm Manipulator",
+      "description": "Compact articulated robotic arm with internal cable routing and high path accuracy for testing and assembly cells.",
+      "category": "Robotics",
+      "icon": "Cpu",
+      "tags": [
+        "Robot",
+        "Manipulator",
+        "KUKA",
+        "Fanuc",
+        "ABB"
+      ],
+      "schema": [
+        {
+          "key": "axis_count",
+          "label": "Degrees of Freedom",
+          "fieldType": "number",
+          "defaultValue": 6,
+          "section": "Kinematics",
+          "order": 1
+        },
+        {
+          "key": "max_payload_kg",
+          "label": "Payload at Wrist Flange",
+          "fieldType": "number",
+          "defaultValue": 7,
+          "unit": "kg",
+          "section": "Payload",
+          "order": 2
+        },
+        {
+          "key": "max_reach_mm",
+          "label": "Maximum Reach",
+          "fieldType": "number",
+          "defaultValue": 911,
+          "unit": "mm",
+          "section": "Geometry",
+          "order": 3
+        }
+      ],
+      "defaultValues": {
+        "axis_count": 6,
+        "max_payload_kg": 7,
+        "max_reach_mm": 911
+      }
+    },
+    {
+      "id": "20000000-0000-0000-0000-000000000021",
+      "type": "component",
+      "code": "CMP-FRAME-PROF-01",
+      "name": "Modular Aluminum Framing Profile 45x45",
+      "description": "Anodized structural aluminum framing extrusion with standard 10mm T-slot for machine base frames and protective guarding.",
+      "category": "Tooling",
+      "icon": "Layers",
+      "tags": [
+        "Framing",
+        "Profile",
+        "BoschRexroth",
+        "Item",
+        "Structure"
+      ],
+      "schema": [
+        {
+          "key": "profile_dimension",
+          "label": "Profile Cross-Section",
+          "fieldType": "select",
+          "defaultValue": "45x45",
+          "options": [
+            {
+              "label": "40x40 mm (Item Standard)",
+              "value": "40x40"
+            },
+            {
+              "label": "45x45 mm (Bosch Rexroth)",
+              "value": "45x45"
+            },
+            {
+              "label": "45x90 mm (Heavy Stiffener)",
+              "value": "45x90"
+            }
+          ],
+          "section": "Dimensions",
+          "order": 1
+        },
+        {
+          "key": "t_slot_width_mm",
+          "label": "T-Slot Width",
+          "fieldType": "number",
+          "defaultValue": 10,
+          "unit": "mm",
+          "section": "Slot",
+          "order": 2
+        }
+      ],
+      "defaultValues": {
+        "profile_dimension": "45x45",
+        "t_slot_width_mm": 10
+      }
+    },
+    {
+      "id": "20000000-0000-0000-0000-000000000022",
+      "type": "component",
+      "code": "CMP-SAFETY-CURTAIN-01",
+      "name": "Type 4 Safety Light Curtain with Muting",
+      "description": "Optoelectronic protective safety barrier with finger/hand resolution and integrated muting sensors for safe pallet transport openings.",
+      "category": "Safety",
+      "icon": "ShieldAlert",
+      "tags": [
+        "Safety",
+        "LightCurtain",
+        "Sick",
+        "Pilz",
+        "OSSD"
+      ],
+      "schema": [
+        {
+          "key": "protective_height_mm",
+          "label": "Protective Field Height",
+          "fieldType": "number",
+          "defaultValue": 600,
+          "unit": "mm",
+          "min": 150,
+          "max": 1800,
+          "section": "Dimensions",
+          "order": 1
+        },
+        {
+          "key": "resolution_optical_mm",
+          "label": "Optical Resolution",
+          "fieldType": "select",
+          "defaultValue": "14mm",
+          "options": [
+            {
+              "label": "14 mm (Finger Protection)",
+              "value": "14mm"
+            },
+            {
+              "label": "30 mm (Hand Protection)",
+              "value": "30mm"
+            }
+          ],
+          "section": "Resolution",
+          "order": 2
+        },
+        {
+          "key": "ossd_outputs",
+          "label": "Dual Redundant OSSD Outputs",
+          "fieldType": "boolean",
+          "defaultValue": true,
+          "section": "Electrical",
+          "order": 3
+        }
+      ],
+      "defaultValues": {
+        "protective_height_mm": 600,
+        "resolution_optical_mm": "14mm",
+        "ossd_outputs": true
+      }
+    },
+    {
+      "id": "20000000-0000-0000-0000-000000000023",
+      "type": "component",
+      "code": "CMP-FEEDER-TAPE-01",
+      "name": "Smart Electric 8mm Tape Feeder",
+      "description": "Microprocessor-controlled electric component tape feeder with optical reel barcode reader and automatic pitch indexing.",
+      "category": "Tooling",
+      "icon": "Boxes",
+      "tags": [
+        "Feeder",
+        "TapeFeeder",
+        "Fuji",
+        "ASM",
+        "SMT"
+      ],
+      "schema": [
+        {
+          "key": "tape_width_mm",
+          "label": "Tape Carrier Width",
+          "fieldType": "select",
+          "defaultValue": "8mm",
+          "options": [
+            {
+              "label": "8 mm (0201 - 0805 passives)",
+              "value": "8mm"
+            },
+            {
+              "label": "12 mm (SOT23 / small ICs)",
+              "value": "12mm"
+            },
+            {
+              "label": "16 mm / 24 mm (Power ICs)",
+              "value": "16mm"
+            }
+          ],
+          "section": "Tape",
+          "order": 1
+        },
+        {
+          "key": "pitch_indexing_mm",
+          "label": "Pitch Indexing Increment",
+          "fieldType": "select",
+          "defaultValue": "2mm",
+          "options": [
+            {
+              "label": "2 mm",
+              "value": "2mm"
+            },
+            {
+              "label": "4 mm",
+              "value": "4mm"
+            }
+          ],
+          "section": "Drive",
+          "order": 2
+        }
+      ],
+      "defaultValues": {
+        "tape_width_mm": "8mm",
+        "pitch_indexing_mm": "2mm"
+      }
+    },
+    {
+      "id": "20000000-0000-0000-0000-000000000024",
+      "type": "component",
+      "code": "CMP-IONIZER-FAN-01",
+      "name": "Overhead AC Static Eliminator Ionizing Blower",
+      "description": "High-frequency AC corona discharge static neutralizer for sensitive automotive ESD class 0 semiconductor handling areas.",
+      "category": "Safety",
+      "icon": "ShieldAlert",
+      "tags": [
+        "Ionizer",
+        "ESD",
+        "StaticNeutralizer",
+        "Keyence",
+        "Cleanroom"
+      ],
+      "schema": [
+        {
+          "key": "decay_time_seconds",
+          "label": "Static Decay Time (1000V -> 100V)",
+          "fieldType": "number",
+          "defaultValue": 1,
+          "unit": "s",
+          "section": "Performance",
+          "order": 1
+        },
+        {
+          "key": "ion_balance_v",
+          "label": "Ion Offset Voltage",
+          "fieldType": "number",
+          "defaultValue": 5,
+          "unit": "+/- V",
+          "section": "Performance",
+          "order": 2
+        }
+      ],
+      "defaultValues": {
+        "decay_time_seconds": 1,
+        "ion_balance_v": 5
+      }
+    }
+  ],
+  "support": [
+    {
+      "id": "33333333-3333-3333-3333-333333333333",
+      "type": "delegation",
+      "code": "DLG-CTRL-01",
+      "name": "Level 2 PLC & Controls Incident Dispatch",
+      "description": "Rapid response delegation matrix for automation controller faults, bus desynchronization, and safety halts.",
+      "category": "Controls",
+      "icon": "Users",
+      "tags": [
+        "Controls",
+        "PLC",
+        "Escalation",
+        "TwinCAT"
+      ],
+      "schema": [
+        {
+          "key": "discipline",
+          "label": "Engineering Discipline",
+          "fieldType": "string",
+          "required": true,
+          "defaultValue": "Controls",
+          "section": "Dispatch",
+          "order": 1
+        },
+        {
+          "key": "escalation_timeout_mins",
+          "label": "Escalation Timeout",
+          "fieldType": "number",
+          "required": true,
+          "defaultValue": 20,
+          "unit": "min",
+          "min": 5,
+          "max": 120,
+          "section": "SLA & Timeouts",
+          "order": 2
+        },
+        {
+          "key": "shift_coverage",
+          "label": "Allowed Shift Patterns",
+          "fieldType": "select",
+          "required": true,
+          "defaultValue": "AllShifts",
+          "options": [
+            {
+              "label": "24/7 All Shifts + On-Call",
+              "value": "AllShifts"
+            },
+            {
+              "label": "Day Shift Only (08:00 - 17:00)",
+              "value": "DayShiftOnly"
+            },
+            {
+              "label": "Weekend On-Call",
+              "value": "WeekendOnCall"
+            }
+          ],
+          "section": "Scheduling",
+          "order": 3
+        },
+        {
+          "key": "required_certification",
+          "label": "Required Certification",
+          "fieldType": "string",
+          "defaultValue": "CERT-TWINCAT3-PRO",
+          "section": "Skills",
+          "order": 4
+        },
+        {
+          "key": "auto_sms_alert",
+          "label": "Send SMS Notification to SPOC",
+          "fieldType": "boolean",
+          "defaultValue": true,
+          "section": "Notifications",
+          "order": 5
+        }
+      ],
+      "defaultValues": {
+        "discipline": "Controls",
+        "escalation_timeout_mins": 20,
+        "shift_coverage": "AllShifts",
+        "required_certification": "CERT-TWINCAT3-PRO",
+        "auto_sms_alert": true
+      }
+    },
+    {
+      "id": "44444444-4444-4444-4444-444444444444",
+      "type": "telemetry",
+      "code": "TEL-DRIVE-01",
+      "name": "Beckhoff AX5000 Real-Time Drive Telemetry",
+      "description": "High-frequency operational metrics ingestion for motor temperature, DC link voltage, and torque utilization.",
+      "category": "Drives",
+      "icon": "Activity",
+      "tags": [
+        "Telemetry",
+        "Drive",
+        "Motors",
+        "Beckhoff"
+      ],
+      "schema": [
+        {
+          "key": "polling_interval_ms",
+          "label": "Polling Interval",
+          "fieldType": "number",
+          "required": true,
+          "defaultValue": 250,
+          "unit": "ms",
+          "min": 50,
+          "max": 10000,
+          "section": "Sampling",
+          "order": 1
+        },
+        {
+          "key": "deadband_pct",
+          "label": "Deadband Filter Threshold",
+          "fieldType": "number",
+          "defaultValue": 1.5,
+          "unit": "%",
+          "min": 0,
+          "max": 20,
+          "section": "Filtering",
+          "order": 2
+        },
+        {
+          "key": "temp_alarm_c",
+          "label": "Motor Over-Temp Alarm",
+          "fieldType": "number",
+          "required": true,
+          "defaultValue": 85,
+          "unit": "°C",
+          "min": 40,
+          "max": 140,
+          "section": "Alarms",
+          "order": 3
+        }
+      ],
+      "defaultValues": {
+        "polling_interval_ms": 250,
+        "deadband_pct": 1.5,
+        "temp_alarm_c": 85
+      }
+    },
+    {
+      "id": "55555555-5555-5555-5555-555555555555",
+      "type": "ticket",
+      "code": "TCK-POS-01",
+      "name": "Axis Position Following Error Fault",
+      "description": "Automated maintenance ticket created when servo encoder divergence exceeds allowed contouring corridor.",
+      "category": "Error",
+      "icon": "ShieldAlert",
+      "tags": [
+        "Ticket",
+        "Motion",
+        "Fault",
+        "FollowingError"
+      ],
+      "schema": [
+        {
+          "key": "error_code",
+          "label": "PLC Error Code",
+          "fieldType": "string",
+          "required": true,
+          "defaultValue": "E-MOT-01",
+          "section": "Classification",
+          "order": 1
+        },
+        {
+          "key": "short_description",
+          "label": "Short Description",
+          "fieldType": "string",
+          "required": true,
+          "defaultValue": "Axis Position Divergence Fault",
+          "section": "Classification",
+          "order": 2
+        },
+        {
+          "key": "fb_block_name",
+          "label": "TwinCAT Function Block",
+          "fieldType": "string",
+          "defaultValue": "FB_AxisControl",
+          "section": "Diagnostic State",
+          "order": 3
+        },
+        {
+          "key": "halt_machine_on_breach",
+          "label": "Lockout Machine Until Remediation",
+          "fieldType": "boolean",
+          "defaultValue": true,
+          "section": "Safety",
+          "order": 4
+        }
+      ],
+      "defaultValues": {
+        "error_code": "E-MOT-01",
+        "short_description": "Axis Position Divergence Fault",
+        "fb_block_name": "FB_AxisControl",
+        "halt_machine_on_breach": true
+      }
+    }
+  ]
+}
