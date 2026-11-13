@@ -183,6 +183,13 @@ Creates a new maintenance incident. Triggers real-time SignalR broadcasts.
 * **Response `201 Created`**: Returns the complete `MaintenanceTicketDto`.
 * `slaDueAt` is set by the backend (creation time plus the priority's target from the `TicketSlaPolicy` system setting, default Critical 12 h, High 24 h, Medium 72 h, Low 168 h; a client value is ignored) and recomputed when `PUT` changes the priority. Machine-raised tickets get one as well.
 
+#### Kiosk terminals (`/api/v1/terminal/*`, `/api/v1/pki/workstation-identity`)
+No user session; only the BFF (`X-Heimdall-Service-Key`). The workstation is a client certificate or a client PC the BFF
+authenticated itself (kiosk token).
+* `POST /api/v1/pki/workstation-identity` `{ certificatePem }` or `{ clientPcId }` -> `{ valid, status, reason, clientPcId, hostname, mappedBy, stationKeys[] }` (`mappedBy: "clientPcId"` for the second form; `valid: false, status: "Unknown"` for an unknown id).
+* `POST /api/v1/terminal/tickets` `{ certificatePem | clientPcId, stationId, errorCode?, category?, title?, description?, priority?, isLineStop?, operatorName? }`: raises a ticket for a bound station.
+* `GET /api/v1/terminal/stations/{idOrCustomIdentifier}?clientPcId=` (or the PEM, URL-encoded, in `X-Heimdall-Workstation-Certificate`) -> `{ id, name, customIdentifier, status, operationalState, workstationId, workstationHostname, recentTickets: [{ id, ticketNumber, title, status, priority, isLineStop, alarmCode, assignedTo, createdAt }] }` (newest 20). `403` for a station not bound to the workstation, `401` for an unknown workstation.
+
 #### `POST /api/v1/tickets/machine-raised`
 A machine (edge agent, PLC gateway, fleet simulator) raises a ticket for a fault condition; the assignee comes from the delegation rules. No user session: requires `X-Heimdall-Agent-Key` (`HEIMDALL_AGENT_KEY`) or `X-Heimdall-Service-Key` (`HEIMDALL_BFF_SERVICE_KEY`); the header that is sent decides which secret is checked. `401` for a wrong or missing key, `503` outside Development / Test when neither secret is configured. Development / Test without configured keys accept the call.
 
@@ -489,6 +496,7 @@ Retrieves production lines with nested stations, controller associations, and he
   cache is invalidated). Answers `StoredFileDto`.
 * `GET`: the model (`model/gltf-binary`, `model/gltf+json` or `model/stl`, `ETag` = SHA-256); `GET info`: its `StoredFileDto`.
 * `DELETE` (`EndpointConfigManagement`): removes the file and `metadata.model3dUrl`.
+* `PUT /api/v1/machine/{id}/model-3d` `{ model3dUrl: string | null }` (`EndpointConfigManagement`): points the station at a model by URL without uploading; only same-origin paths (`/...`; no scheme, host, `//`, backslash, whitespace or control characters, at most 2048 characters, `400` otherwise); null clears it. Answers `{ model3dUrl }`.
 
 #### `/api/v1/machine/{id}/component-telemetry` (per-component live values)
 Station telemetry is station-level; bindings map station metrics (PLC-block metrics such as `temperature_c`, or routed

@@ -27,6 +27,7 @@ public class AnonymousEndpointAuditTests : IClassFixture<CustomWebApplicationFac
         ["CertificateManagementController.OcspGet"] = "public OCSP responder (CA-signed answers)",
         ["PkiWorkstationController.ResolveWorkstation"] = "BFF service key",
         ["TerminalTicketController.Create"] = "BFF service key",
+        ["TerminalStationController.Get"] = "BFF service key (+ workstation identity, bound stations only)",
         ["MaintenanceTicketController.CreateMachineRaisedTicket"] = "agent key or BFF service key",
     };
 
@@ -70,6 +71,7 @@ public class AnonymousEndpointAuditTests : IClassFixture<CustomWebApplicationFac
 
         Assert.True(Has<RequireAgentOrBffServiceKeyAttribute>("MaintenanceTicketController.CreateMachineRaisedTicket"));
         Assert.True(Has<RequireBffServiceKeyAttribute>("TerminalTicketController.Create"));
+        Assert.True(Has<RequireBffServiceKeyAttribute>("TerminalStationController.Get"));
         Assert.True(Has<RequireBffServiceKeyAttribute>("PkiWorkstationController.ResolveWorkstation"));
     }
 }

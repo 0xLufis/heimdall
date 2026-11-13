@@ -565,16 +565,34 @@ public class PkiService
         if (validation.Computer == null)
             return new WorkstationIdentity(false, "Unmapped", "The certificate does not map to a registered controller (machine URI, DNS hostname or thumbprint).", null, Array.Empty<string>());
 
+        return new WorkstationIdentity(true, "Valid", null, validation.Computer, await StationKeysAsync(validation.Computer.ClientPcId));
+    }
+
+    /// <summary>
+    /// Identity of a workstation the BFF already authenticated by other means (kiosk token): the registered
+    /// client PC and its bound stations. Null when no such client PC exists.
+    /// </summary>
+    public async Task<WorkstationIdentity?> ResolveWorkstationByClientPcAsync(Guid clientPcId)
+    {
         await using var db = await _dbFactory.CreateDbContextAsync();
-        var stations = await db.StationControllers.AsNoTracking()
-            .Where(sc => sc.ClientPcId == validation.Computer.ClientPcId)
+        var pc = await db.ClientPcs.AsNoTracking().IgnoreQueryFilters().FirstOrDefaultAsync(p => p.Id == clientPcId);
+        if (pc == null) return null;
+        var computer = new ComputerMapping(pc.Id, pc.Name, pc.Hostname, pc.MachineIdentifier, "clientPcId");
+        return new WorkstationIdentity(true, "Valid", null, computer, await StationKeysAsync(pc.Id));
+    }
+
+    /// <summary>Ids and custom identifiers of the stations bound to a client PC.</summary>
+    private async Task<IReadOnlyList<string>> StationKeysAsync(Guid clientPcId)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var stations = await db.StationControllers.AsNoTracking().IgnoreQueryFilters()
+            .Where(sc => sc.ClientPcId == clientPcId)
             .Select(sc => new { sc.MachineId, sc.Machine!.CustomIdentifier })
             .ToListAsync();
-        var keys = stations.SelectMany(s => new[] { s.MachineId.ToString(), s.CustomIdentifier })
+        return stations.SelectMany(s => new[] { s.MachineId.ToString(), s.CustomIdentifier })
             .Where(k => !string.IsNullOrWhiteSpace(k))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
-        return new WorkstationIdentity(true, "Valid", null, validation.Computer, keys);
     }
 }
 
