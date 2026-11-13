@@ -2,6 +2,8 @@
 # Heimdall Industrial Edge Agent Taskbar System Tray Runner
 # Runs as an interactive taskbar notification tray icon in Windows environments.
 # Provides quick access to Web Dashboard, instant telemetry triggers, ADS status, and restart controls.
+# Keep this file ASCII: Windows PowerShell 5.1 reads a script without BOM in the ANSI code page (cp1252),
+# where the UTF-8 bytes of emoji include 0x93/0x94 (curly quotes) that end PowerShell strings early.
 # ==============================================================================
 
 Add-Type -AssemblyName System.Windows.Forms
@@ -41,7 +43,7 @@ $notifyIcon.Icon = [System.Drawing.Icon]::FromHandle($bitmap.GetHicon())
 $contextMenu = New-Object System.Windows.Forms.ContextMenuStrip
 
 # Item: Open Dashboard
-$itemOpen = $contextMenu.Items.Add("🌐 Open Agent Web Dashboard (Port 5998)")
+$itemOpen = $contextMenu.Items.Add("Open Agent Web Dashboard (Port 5998)")
 $itemOpen.Font = New-Object System.Drawing.Font($contextMenu.Font, [System.Drawing.FontStyle]::Bold)
 $itemOpen.add_Click({
     Start-Process "$agentUrl/"
@@ -50,7 +52,7 @@ $itemOpen.add_Click({
 $contextMenu.Items.Add("-") | Out-Null
 
 # Item: Trigger Telemetry
-$itemTrigger = $contextMenu.Items.Add("🚀 Trigger Immediate Telemetry Report")
+$itemTrigger = $contextMenu.Items.Add("Trigger Immediate Telemetry Report")
 $itemTrigger.add_Click({
     try {
         $res = Invoke-RestMethod -Uri "$agentUrl/api/trigger-report" -Method Post -Headers (Get-LocalApiHeaders) -TimeoutSec 3
@@ -61,7 +63,7 @@ $itemTrigger.add_Click({
 })
 
 # Item: Toggle ADS State
-$itemAds = $contextMenu.Items.Add("⚡ Toggle TwinCAT ADS State (RUN / STOP)")
+$itemAds = $contextMenu.Items.Add("Toggle TwinCAT ADS State (RUN / STOP)")
 $itemAds.add_Click({
     try {
         $res = Invoke-RestMethod -Uri "$agentUrl/api/ads/toggle" -Method Post -Headers (Get-LocalApiHeaders) -TimeoutSec 3
@@ -73,7 +75,7 @@ $itemAds.add_Click({
 })
 
 # Item: Show Status
-$itemStatus = $contextMenu.Items.Add("📊 View Agent Status Summary")
+$itemStatus = $contextMenu.Items.Add("View Agent Status Summary")
 $itemStatus.add_Click({
     try {
         $status = Invoke-RestMethod -Uri "$agentUrl/api/status" -TimeoutSec 3
@@ -106,7 +108,7 @@ $itemTerminal.add_Click({
 $contextMenu.Items.Add("-") | Out-Null
 
 # Item: Exit Tray Icon
-$itemExit = $contextMenu.Items.Add("❌ Exit Tray Icon")
+$itemExit = $contextMenu.Items.Add("Exit Tray Icon")
 $itemExit.add_Click({
     $notifyIcon.Visible = $false
     $notifyIcon.Dispose()
