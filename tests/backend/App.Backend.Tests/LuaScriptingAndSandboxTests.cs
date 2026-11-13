@@ -508,12 +508,25 @@ public class LuaScriptingAndSandboxTests
     [Theory]
     [InlineData("return #string.rep('x', 2^30)")]
     [InlineData("return #(('x'):rep(2^30))")]
+    // 4 * 2^62 wraps to 0 in 64-bit arithmetic: the limit check must not overflow.
+    [InlineData("return #(('abcd'):rep(2^62))")]
+    [InlineData("return #string.rep('ab', 2^62, 'cd')")]
     public async Task Sandbox_StringRepMemoryBomb_IsRejected(string code)
     {
         var result = await _engine.ExecuteAsync(code);
 
         Assert.False(result.Success);
         Assert.Contains("string.rep", result.Error);
+    }
+
+    [Fact]
+    public async Task Sandbox_StringRepOfEmptyStrings_ReturnsAtOnce()
+    {
+        // Nothing to append: 2^50 iterations inside one CLR call would never reach the instruction guard.
+        var result = await _engine.ExecuteAsync("return #string.rep('', 2^50) + #string.rep('', 2^50, '')");
+
+        Assert.True(result.Success, result.Error);
+        Assert.Equal(0.0, Convert.ToDouble(result.ReturnValue));
     }
 
     [Theory]

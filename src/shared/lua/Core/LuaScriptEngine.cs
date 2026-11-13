@@ -261,12 +261,14 @@ public class LuaScriptEngine : ILuaScriptEngine
             var s = args.AsType(0, "rep", DataType.String).String;
             var n = (long)args.AsType(1, "rep", DataType.Number).Number;
             var sep = args.Count > 2 && args[2].Type == DataType.String ? args[2].String : string.Empty;
-            if (n <= 0) return DynValue.NewString(string.Empty);
-            long total = s.Length * n + sep.Length * (n - 1);
-            if (total > maxStringLength)
+            long unit = s.Length + sep.Length;
+            if (n <= 0 || unit == 0) return DynValue.NewString(string.Empty);
+            // Compared by division: s.Length * n overflows long for huge n (4 * 2^62 wraps to 0).
+            if (n > ((long)maxStringLength + sep.Length) / unit)
             {
                 throw new ScriptRuntimeException($"string.rep result exceeds the {maxStringLength} character limit.");
             }
+            long total = s.Length * n + sep.Length * (n - 1);
             var sb = new StringBuilder((int)total);
             for (long i = 0; i < n; i++)
             {
