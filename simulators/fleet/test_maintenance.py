@@ -124,6 +124,7 @@ class MaintenanceDeskTests(unittest.TestCase):
 # ----------------------------------------------------------------------------- REST dispatcher
 class _Stub(BaseHTTPRequestHandler):
     calls = []
+    headers = []
     open_tickets = []
     stock = {"id": "stock-1", "stockQuantity": 4, "metadata": {"consumableClass": "DISP-NOZZLE"}, "isStockItem": True}
 
@@ -142,6 +143,7 @@ class _Stub(BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length") or 0)
         body = json.loads(self.rfile.read(length)) if length else None
         _Stub.calls.append((self.command, self.path, body))
+        _Stub.headers.append((self.path, self.headers.get("X-Heimdall-Agent-Key"), self.headers.get("Authorization")))
         if self.path == "/api/v1/machine":
             return self._reply(200, [{"id": "m-1", "name": "L01-OP030", "customIdentifier": "LINE-01-OP030", "pinnedObjectHandle": "L01-OP030"}])
         if self.path == "/api/v1/tickets":
@@ -226,6 +228,22 @@ class DispatcherTests(unittest.TestCase):
         swap = bodies["/api/v1/component/assign-part"]
         self.assertEqual((swap["existingComponentId"], swap["partId"], swap["associatedTicketId"]), ("c-1", "spare-1", "t-1"))
         self.assertEqual(bodies["/api/v1/tickets/t-1/status"], "Resolved")
+
+    def test_machine_raised_carries_the_agent_key_and_session_calls_the_token(self):
+        _Stub.calls, _Stub.headers = [], []
+        server = ThreadingHTTPServer(("127.0.0.1", 0), _Stub)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            api = BackendApi(f"http://127.0.0.1:{server.server_address[1]}", token="sess", agent_key="agent-secret")
+            api.call("POST", "/api/v1/tickets/machine-raised", {}, as_agent=True)
+            api.call("POST", "/api/v1/tickets/t-1/reserve", {})
+        finally:
+            server.shutdown()
+            server.server_close()
+        self.assertEqual(_Stub.headers, [
+            ("/api/v1/tickets/machine-raised", "agent-secret", None),
+            ("/api/v1/tickets/t-1/reserve", None, "Bearer sess"),
+        ])
 
     def test_refuses_remote_backend(self):
         with self.assertRaises(ValueError):

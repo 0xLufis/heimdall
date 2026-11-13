@@ -4,7 +4,7 @@ Performs the maintenance desk's actions against the Heimdall backend REST API (d
 
 Every action uses an existing endpoint, the same ones the web UI and a machine controller use:
 
-  raise      POST  /api/v1/tickets/machine-raised        (anonymous machine endpoint; assignee from the delegation rules)
+  raise      POST  /api/v1/tickets/machine-raised        (machine endpoint: agent key, no session; assignee from the delegation rules)
   reserve    POST  /api/v1/tickets/{id}/reserve          {technician}
   pickup     POST  /api/v1/tickets/{id}/qr-pickup        {technician}        -> InProgress, reaction time
   pending    PATCH /api/v1/tickets/{id}/pending          {pendingReason: 1 (Parts), pendingDetails}
@@ -18,7 +18,8 @@ Every action uses an existing endpoint, the same ones the web UI and a machine c
 
 Authentication: the lifecycle endpoints need a session with a maintenance role. A Development backend
 accepts unauthenticated calls as the dev administrator; otherwise pass a Better-Auth session token
-(HEIMDALL_SIM_API_TOKEN / --api-token). The agent key is an MQTT credential and is not accepted by REST.
+(HEIMDALL_SIM_API_TOKEN / --api-token). The machine-raised endpoint takes no session: it requires the agent
+key (HEIMDALL_AGENT_KEY, the same one the MQTT publisher uses) in the X-Heimdall-Agent-Key header.
 
 The dispatcher is a FIFO worker: when the backend is unreachable it keeps the action and retries, so
 a backend restart only delays the simulated work.
@@ -41,6 +42,8 @@ from maintenance import Action
 
 PENDING_PARTS = 1            # App.Contracts.Enums.PendingReason.Parts
 HANDOVER_NOTIFICATION = 1    # EscalationHandoverState.Notification
+AGENT_KEY_HEADER = "X-Heimdall-Agent-Key"   # App.Contracts.Security.AgentCredentials.HttpHeaderName
+DEFAULT_AGENT_KEY = "heimdall-dev-agent-key"  # AgentCredentials.DevelopmentKey (same default as mqtt_transport)
 SWAP_FAILURE = 1             # PartSwapReason.FailureBreakdown
 DISPOSITION_SENT_FOR_REPAIR = 5
 
@@ -54,7 +57,8 @@ class BackendRejected(Exception):
 
 
 class BackendApi:
-    def __init__(self, base_url: str = "http://127.0.0.1:5099", token: Optional[str] = None, allow_remote: bool = False, timeout: float = 15.0):
+    def __init__(self, base_url: str = "http://127.0.0.1:5099", token: Optional[str] = None, allow_remote: bool = False, timeout: float = 15.0,
+                 agent_key: Optional[str] = None):
         parsed = urllib.parse.urlparse(base_url)
         if parsed.scheme not in ("http", "https") or not parsed.hostname:
             raise ValueError(f"bad backend URL {base_url!r}")
@@ -63,15 +67,19 @@ class BackendApi:
         self.base = base_url.rstrip("/")
         self.token = token
         self.timeout = timeout
+        self.agent_key = agent_key if agent_key is not None else os.environ.get("HEIMDALL_AGENT_KEY", DEFAULT_AGENT_KEY)
 
-    def call(self, method: str, path: str, body: Any = None) -> Any:
+    def call(self, method: str, path: str, body: Any = None, as_agent: bool = False) -> Any:
+        """as_agent: send the agent key (machine endpoints) instead of relying on a user session."""
         data = json.dumps(body).encode("utf-8") if body is not None else None
         req = urllib.request.Request(self.base + path, data=data, method=method)
         req.add_header("Accept", "application/json")
         req.add_header("User-Agent", "heimdall-fleet-simulator")
         if data is not None:
             req.add_header("Content-Type", "application/json")
-        if self.token:
+        if as_agent and self.agent_key:
+            req.add_header(AGENT_KEY_HEADER, self.agent_key)
+        elif self.token:
             req.add_header("Authorization", f"Bearer {self.token}")
         try:
             with urllib.request.urlopen(req, timeout=self.timeout) as resp:
@@ -252,7 +260,7 @@ class ActionDispatcher:
                 res = self.api.call("POST", "/api/v1/tickets/machine-raised", {
                     "machineId": machine["id"], "alarmCode": d["alarm_code"], "title": d["title"], "description": d["description"],
                     "priority": d["priority"], "isLineStop": bool(d["is_line_stop"]), "controllerSource": d.get("controller"),
-                    "targetComponentDeviceTag": d.get("slot"), "probes": probes})
+                    "targetComponentDeviceTag": d.get("slot"), "probes": probes}, as_agent=True)
                 ticket_id = res["ticketId"]
             self.tickets[a.incident] = ticket_id
             return self._done(a, ticket=ticket_id)

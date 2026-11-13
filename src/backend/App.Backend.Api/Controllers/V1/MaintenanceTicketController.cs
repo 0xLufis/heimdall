@@ -84,8 +84,13 @@ public class MaintenanceTicketController : ControllerBase
         return Ok(ticket);
     }
 
+    /// <summary>
+    /// A machine (edge agent, PLC gateway, fleet simulator) or the BFF raises a ticket for a fault condition;
+    /// no user session, but the agent key (<c>X-Heimdall-Agent-Key</c>) or the BFF service key is required.
+    /// </summary>
     [HttpPost("machine-raised")]
     [AllowAnonymous]
+    [App.Backend.Api.Security.RequireAgentOrBffServiceKey]
     public async Task<ActionResult<MachineRaisedTicketResponseDto>> CreateMachineRaisedTicket(
         [FromBody] MachineRaisedTicketRequestDto request,
         [FromServices] IMachineRaisedTicketService machineRaisedService)
