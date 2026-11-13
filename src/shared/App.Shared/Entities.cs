@@ -1175,6 +1175,26 @@ public class SecurityGroupMapping
     
     /// <summary>Whether this mapping rule is active.</summary>
     public bool IsEnabled { get; set; } = true;
+
+    /// <summary>Change or request ticket that authorised the mapping (e.g. "CHG0030192", "JIRA-4819").</summary>
+    [MaxLength(128)]
+    public string? SourceTicketId { get; set; }
+
+    /// <summary>System the mapping came from ("Heimdall UI", "ServiceNow", the automation key's system type).</summary>
+    [MaxLength(64)]
+    public string? SourceSystem { get; set; }
+
+    /// <summary>Who requested the mapping (as reported by the source system).</summary>
+    [MaxLength(255)]
+    public string? RequestedBy { get; set; }
+
+    /// <summary>Who approved the mapping (as reported by the source system).</summary>
+    [MaxLength(255)]
+    public string? ApprovedBy { get; set; }
+
+    /// <summary>Business justification.</summary>
+    [MaxLength(1000)]
+    public string? Reason { get; set; }
     
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;

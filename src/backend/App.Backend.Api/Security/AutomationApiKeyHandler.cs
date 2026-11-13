@@ -61,7 +61,8 @@ public sealed class AutomationApiKeyHandler : AuthenticationHandler<Authenticati
         {
             new(ClaimTypes.NameIdentifier, $"automation-key:{key.Id}"),
             new(ClaimTypes.Name, key.Name),
-            new(AutomationApiKeyDefaults.KeyIdClaimType, key.Id.ToString())
+            new(AutomationApiKeyDefaults.KeyIdClaimType, key.Id.ToString()),
+            new(AutomationApiKeyDefaults.SystemTypeClaimType, key.SystemType)
         };
         if (key.OrganizationId != null)
         {

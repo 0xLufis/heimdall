@@ -1,0 +1,160 @@
+using System.Net;
+using System.Net.Http.Json;
+using App.Backend.Api.Controllers.V1;
+using App.Backend.Api.Dtos;
+using App.Contracts.Security;
+using App.Infrastructure.Security;
+using App.Shared.Data;
+using App.Shared.Entities;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Xunit;
+
+namespace App.Backend.Tests;
+
+/// <summary>
+/// Security group mappings carry their provenance (ticket, source system, requester, approver,
+/// reason); automation keys write them for their organization only and never grant platform administration.
+/// </summary>
+public class SecurityGroupMappingProvenanceTests : IClassFixture<CustomWebApplicationFactory>
+{
+    private readonly CustomWebApplicationFactory _factory;
+
+    public SecurityGroupMappingProvenanceTests(CustomWebApplicationFactory factory) => _factory = factory;
+
+    private async Task<string> KeyAsync(string? organizationId, params string[] scopes)
+    {
+        using var scope = _factory.Services.CreateScope();
+        var service = scope.ServiceProvider.GetRequiredService<IAutomationApiKeyService>();
+        return (await service.CreateAsync(new AutomationApiKeyCreateRequest("Jira", null, "Jira", scopes, organizationId, null, "u-it"))).RawKey;
+    }
+
+    private HttpRequestMessage Send(HttpMethod method, string path, string key, object? body = null)
+    {
+        var request = new HttpRequestMessage(method, path);
+        request.Headers.Add(AutomationApiKeyDefaults.HeaderName, key);
+        if (body != null) request.Content = JsonContent.Create(body);
+        return request;
+    }
+
+    private async Task<AppDbContext> DbAsync() =>
+        await _factory.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
+
+    [Fact]
+    public async Task AutomationUpsert_StoresProvenance_ForcesKeyOrganization_AndAudits()
+    {
+        var key = await KeyAsync("org-prov", AutomationApiScopes.SecurityGroupsWrite);
+        var client = _factory.CreateClient();
+        var body = new
+        {
+            identityProvider = "EntraID",
+            groupIdentifier = "grp-prov-1",
+            displayName = "Battery Line Engineers",
+            mappedRole = HeimdallRoles.ControlsEngineer,
+            ticketId = "JIRA-4819",
+            requestedBy = "sally@plant.test",
+            approvedBy = "lead.it@plant.test",
+            reason = "Line commissioning"
+        };
+
+        var created = await client.SendAsync(Send(HttpMethod.Post, "/api/v1/automation/security-groups/mappings", key, body));
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var updated = await client.SendAsync(Send(HttpMethod.Post, "/api/v1/automation/security-groups/mappings", key, body with { }));
+        Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+
+        await using var db = await DbAsync();
+        var mapping = await db.SecurityGroupMappings.SingleAsync(m => m.GroupIdentifier == "grp-prov-1");
+        Assert.Equal("org-prov", mapping.OrganizationId);
+        Assert.Equal("JIRA-4819", mapping.SourceTicketId);
+        Assert.Equal("Jira", mapping.SourceSystem);
+        Assert.Equal("sally@plant.test", mapping.RequestedBy);
+        Assert.Equal("lead.it@plant.test", mapping.ApprovedBy);
+        Assert.Equal("Line commissioning", mapping.Reason);
+        var audits = await db.AuditLogs.Where(a => a.EntityId == mapping.Id.ToString()).ToListAsync();
+        Assert.Contains(audits, a => a.Action == "AUTOMATION_CREATE" && a.UserId.StartsWith("automation-key:"));
+        Assert.Contains(audits, a => a.Action == "AUTOMATION_UPDATE");
+    }
+
+    [Fact]
+    public async Task AutomationWrites_RefusePlatformRolesAndOtherOrganizations()
+    {
+        var key = await KeyAsync("org-prov-2", AutomationApiScopes.SecurityGroupsWrite);
+        var client = _factory.CreateClient();
+
+        var escalation = await client.SendAsync(Send(HttpMethod.Post, "/api/v1/automation/security-groups/mappings", key,
+            new { groupIdentifier = "grp-esc", displayName = "x", mappedRole = HeimdallRoles.SystemAdmin }));
+        Assert.Equal(HttpStatusCode.BadRequest, escalation.StatusCode);
+
+        var unknownRole = await client.SendAsync(Send(HttpMethod.Post, "/api/v1/automation/security-groups/mappings", key,
+            new { groupIdentifier = "grp-esc", displayName = "x", mappedRole = "root" }));
+        Assert.Equal(HttpStatusCode.BadRequest, unknownRole.StatusCode);
+
+        var otherOrg = await client.SendAsync(Send(HttpMethod.Post, "/api/v1/automation/security-groups/mappings", key,
+            new { groupIdentifier = "grp-esc", displayName = "x", mappedRole = HeimdallRoles.Engineer, organizationId = "org-other" }));
+        Assert.Equal(HttpStatusCode.Forbidden, otherOrg.StatusCode);
+
+        Guid foreignId;
+        Guid adminId;
+        await using (var db = await DbAsync())
+        {
+            var foreign = new SecurityGroupMapping { GroupIdentifier = "grp-foreign", DisplayName = "f", MappedRole = HeimdallRoles.Engineer, OrganizationId = "org-other" };
+            var admin = new SecurityGroupMapping { GroupIdentifier = "grp-admins", DisplayName = "a", MappedRole = HeimdallRoles.Admin, OrganizationId = "org-prov-2" };
+            db.SecurityGroupMappings.AddRange(foreign, admin);
+            await db.SaveChangesAsync();
+            foreignId = foreign.Id;
+            adminId = admin.Id;
+        }
+
+        Assert.Equal(HttpStatusCode.NotFound, (await client.SendAsync(Send(HttpMethod.Delete, $"/api/v1/automation/security-groups/mappings/{foreignId}", key))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.SendAsync(Send(HttpMethod.Delete, $"/api/v1/automation/security-groups/mappings/{adminId}", key))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.SendAsync(Send(HttpMethod.Patch, $"/api/v1/automation/security-groups/mappings/{adminId}", key, new { isEnabled = false }))).StatusCode);
+    }
+
+    [Fact]
+    public async Task AutomationPatch_UpdatesProvenance()
+    {
+        var key = await KeyAsync("org-prov-3", AutomationApiScopes.SecurityGroupsWrite);
+        Guid id;
+        await using (var db = await DbAsync())
+        {
+            var mapping = new SecurityGroupMapping { GroupIdentifier = "grp-p", DisplayName = "p", MappedRole = HeimdallRoles.Engineer, OrganizationId = "org-prov-3" };
+            db.SecurityGroupMappings.Add(mapping);
+            await db.SaveChangesAsync();
+            id = mapping.Id;
+        }
+        var response = await _factory.CreateClient().SendAsync(Send(HttpMethod.Patch, $"/api/v1/automation/security-groups/mappings/{id}", key,
+            new { isEnabled = false, ticketId = "CHG-1", approvedBy = "boss" }));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        await using var check = await DbAsync();
+        var stored = await check.SecurityGroupMappings.SingleAsync(m => m.Id == id);
+        Assert.False(stored.IsEnabled);
+        Assert.Equal("CHG-1", stored.SourceTicketId);
+        Assert.Equal("boss", stored.ApprovedBy);
+    }
+
+    [Fact]
+    public async Task SessionCreate_OnlyPlatformAdminsMapPlatformRoles_AndRecordsProvenance()
+    {
+        var factory = TestSupport.NewFactory("sgm");
+        SecurityGroupMappingController Controller(System.Security.Claims.ClaimsPrincipal user) =>
+            new SecurityGroupMappingController(factory, new MemoryCache(new MemoryCacheOptions()),
+                NullLogger<SecurityGroupMappingController>.Instance, MachineGroupWriteScopeTests.BuildAuthorization()).As(user);
+
+        var dto = new SecurityGroupMappingWriteDto { GroupIdentifier = "grp-1", DisplayName = "Admins", MappedRole = HeimdallRoles.HeimdallAdmin, SourceTicketId = "CHG-9" };
+        var itAdmin = TestSupport.Caller("org-a", "u-it", HeimdallRoles.ItAdmin);
+        Assert.IsType<BadRequestObjectResult>(await Controller(itAdmin).Create(dto));
+
+        Assert.IsType<CreatedAtActionResult>(await Controller(TestSupport.PlatformAdmin()).Create(dto));
+        await using var db = factory.CreateDbContext();
+        var stored = await db.SecurityGroupMappings.SingleAsync();
+        Assert.Equal("CHG-9", stored.SourceTicketId);
+        Assert.Equal(SecurityGroupMappingController.ManualSourceSystem, stored.SourceSystem);
+        Assert.Single(db.AuditLogs.Where(a => a.Action == "CREATE"));
+
+        var downgrade = new SecurityGroupMappingWriteDto { GroupIdentifier = "grp-1", DisplayName = "Admins", MappedRole = HeimdallRoles.Engineer };
+        Assert.Equal(403, Assert.IsType<ObjectResult>(await Controller(itAdmin).Update(stored.Id, downgrade)).StatusCode);
+    }
+}

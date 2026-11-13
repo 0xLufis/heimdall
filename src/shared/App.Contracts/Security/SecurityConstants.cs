@@ -84,6 +84,8 @@ public static class AutomationApiKeyDefaults
     public const string ScopeClaimType = "heimdall:api_scope";
     /// <summary>Id of the authenticated key.</summary>
     public const string KeyIdClaimType = "heimdall:api_key_id";
+    /// <summary>System type of the authenticated key (ServiceNow, Jira, ...).</summary>
+    public const string SystemTypeClaimType = "heimdall:api_key_system";
 }
 
 /// <summary>Scopes an automation API key can be granted.</summary>
