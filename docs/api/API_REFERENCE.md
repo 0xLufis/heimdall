@@ -761,7 +761,7 @@ Rules (`alert_rules`) belong to the caller's active organization; platform admin
 * `GET /api/v1/alerts?machineId=&since=&unacknowledged=&limit=` (newest first, at most 500) and `POST /api/v1/alerts/{id}/acknowledge` (`MaintenanceOperations`).
 * A firing rule stores an `alert_events` row and sends SignalR `AlertRaised` (`AlertRaisedBroadcastDto`) to the station's organization group and platform administrators. One alert per rule and station per cooldown (in-memory check, plus the newest stored alert after a restart or from another instance). Rule changes apply on this instance at once and on others within 30 s (`AlertRuleCache`).
 
-### 1.15 Skills Catalogue and Ticket Error Templates
+### 1.15 Skills Catalogue, Ticket Error Templates and Parts Catalogue
 
 Both are organization-scoped tables: a tenant reads its own entries plus shared ones (`organizationId: null`) and
 writes only its own; shared entries are written by platform administrators, who may also pass `organizationId` on
@@ -782,6 +782,37 @@ create. A caller without an active organization gets `403` on writes.
   organization, upper-cased), shortDescription, detailedDescription, targetKanbanState, externalEscalationTarget,
   defaultTags[], sampleFbState { blockName, state, subState, errorCode }, sampleTelemetryKeys[], affectedMachineTypes[],
   assignedTechnologies[], assignedMachineGroups[], assignedMachineIds[], organizationId, updatedAt }`.
+* `/api/v1/parts-catalogue` (reads: authenticated; writes: `ComponentManagement`): the parts-inventory catalogues,
+  organization-scoped like the ticket templates (own plus shared entries; shared ones written only by platform
+  administrators; 403 without an active organization). Entries are addressed by their catalogue `id` (the former BFF
+  string id, `[A-Za-z0-9][A-Za-z0-9._:-]*`), unique per organization; the caller's own entry wins over a shared one,
+  a new id may not clash with a shared one (409), other tenants' ids are never consulted.
+  * Suppliers: `GET suppliers`, `GET suppliers/{id}`, `POST suppliers` (id optional, generated `supp-xxxxxxxx`),
+    `PUT suppliers/{id}` (replaces the fields), `DELETE suppliers/{id}`. `InventorySupplierDto`: `{ id, name, website,
+    contactPerson, email, phoneNumber, leadTimeDays (default 7), address, notes, organizationId, createdAt, updatedAt }`.
+  * Asset templates: `GET asset-templates`, `GET asset-templates/{id}`, `POST asset-templates` (id optional, generated
+    `tmpl-<name slug>-xxxx`; parent must exist, no cycles), `PATCH asset-templates/{id}` (given fields only,
+    `fixedFields` merged key by key, `extendsTemplateId: ""` removes the parent), `DELETE asset-templates/{id}` (409
+    while another template extends it; parts instantiated from it are the caller's to check).
+    `InventoryAssetTemplateDto`: `{ id, name, topLevelCategory (Hardware|Software), extendsTemplateId, identifierPattern,
+    sequentialCounter, description, icon, fixedFields {}, instanceSpecificFieldsSchema [], tags[], organizationId,
+    createdAt, updatedAt }` (no `instances`).
+  * Spare-part policies: `GET spare-part-policies?machineId=&partId=`, `GET spare-part-policies/{id}`, `POST`
+    (id optional, generated `sp-xxxxxxxx`), `PUT spare-part-policies/{id}` (replaces the fields), `DELETE`.
+    `SparePartPolicyDto`: `{ id, machineId, machineName, partId, partName, customIdentifier, unitsPerMachine,
+    fractionalRatio, minQuantity, minQuantityScalar, upperBoundQuantity, upperBoundCostEur, activeMachinesInProduction,
+    unitPriceEur, alternatePartIds[], organizationId, updatedAt }` plus the computed `effectiveMinQuantity` (round(min ×
+    scalar, 2)) and `requiredSparesCalculated` (ceil(active × ratio), at least ceil(effectiveMin), capped by
+    `upperBoundQuantity` and floor(`upperBoundCostEur` / `unitPriceEur`), at least 1); when `partId` is a backend
+    inventory item id visible to the caller also `onHandSpares` (in storage: `stockQuantity` of a stock item, else 1),
+    `alternativeSparesAvailable`, `coverageStatus` (surplus | covered | shortage | critical) and
+    `totalHoldingValuationEur` (null otherwise).
+  * `POST import?organizationId=` `{ suppliers[], templates[], sparePartsPolicies[] }` (at most 1000 per section; the
+    `templates` and `sparePartsPolicies` arrays of `fixtures/canonical_inventory_dataset.json` import as they are,
+    computed fields ignored) upserts by id within the target organization (the caller's; platform administrators
+    choose, none = shared) -> `{ suppliers { created, updated }, templates { ... }, sparePartsPolicies { ... },
+    rejected[] }`; invalid entries, templates whose parent is neither imported nor visible, and ids of shared entries
+    are rejected per entry.
 
 ### 1.14 Lua Automation (`/api/v1/lua`)
 

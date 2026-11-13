@@ -7,7 +7,7 @@ The Heimdall Parts Inventory & Asset Provisioning system decouples factory equip
 2. **Dedicated Provisioning Workstation**: High-speed shop-floor terminal enforcing strict cost center accountability (OR relation: Production Line OR Project OR Department) when parts are dispatched.
 3. **Asset Templates & OOP Blueprint Inheritance**: Reusable definitions with fixed OEM specifications, sequential identifier generation schemes (`AST-{number}`), and dynamic instance schemas.
 4. **Machine Spare Parts Policies**: Intelligent policy calculation using fractional machine ratios, active production scaling, scalar safety buffers, and budgetary upper bounds.
-5. **Canonical Fixtures Architecture**: Deterministic seed system backed by canonical JSON fixtures and `datasetLoader.ts`, removing hardcoded in-memory state. It still backs the asset templates, spare-part policies and the audit ledger, which the Nitro BFF keeps in memory (`partsInventoryStore.ts`).
+5. **Canonical Fixtures Architecture**: Deterministic seed system backed by canonical JSON fixtures and `datasetLoader.ts`, removing hardcoded in-memory state. It still backs the asset templates, spare-part policies and the audit ledger, which the Nitro BFF keeps in memory (`partsInventoryStore.ts`). The backend holds suppliers, asset templates and spare-part policies as organization-scoped tables (`inventory_suppliers`, `inventory_asset_templates`, `inventory_spare_part_policies`; `/api/v1/parts-catalogue`, `PartsCatalogueController`, API reference section 1.15) with a bulk import that takes this dataset; spare-part coverage is computed there for parts that are backend inventory items. Until the BFF routes switch to it, the in-memory store remains what the UI uses.
 
 ```mermaid
 flowchart TD

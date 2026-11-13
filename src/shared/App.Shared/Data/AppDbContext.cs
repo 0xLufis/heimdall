@@ -214,6 +214,11 @@ public class AppDbContext : DbContext
     public DbSet<AuditLog> AuditLogs { get; set; }
     public DbSet<MalformedTelemetryRecord> MalformedTelemetryRecords { get; set; }
     public DbSet<AdOuGovernance> AdOuGovernances { get; set; }
+
+    // Parts-inventory catalogues (formerly BFF in-process stores)
+    public DbSet<InventorySupplier> InventorySuppliers { get; set; }
+    public DbSet<InventoryAssetTemplate> InventoryAssetTemplates { get; set; }
+    public DbSet<SparePartPolicy> SparePartPolicies { get; set; }
     public DbSet<DiagnosticSnapshot> DiagnosticSnapshots { get; set; }
 
     // Lua automation scripts (App.Shared.Lua sandbox)
@@ -777,6 +782,52 @@ public class AppDbContext : DbContext
             if (!isInMemory) entity.Property(e => e.SampleFbStateJson).HasColumnType("jsonb");
         });
 
+        // Parts-inventory catalogues: keys unique per organization (shared entries: one null-organization scope).
+        var catalogueListComparer = new Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<List<string>>(
+            (a, b) => (a ?? new List<string>()).SequenceEqual(b ?? new List<string>()),
+            v => v.Aggregate(0, (hash, item) => HashCode.Combine(hash, item.GetHashCode())),
+            v => v.ToList());
+        void CatalogueList<T>(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<T> entity, string property) where T : class
+        {
+            var builder = entity.Property<List<string>>(property)
+                .HasConversion(
+                    v => System.Text.Json.JsonSerializer.Serialize(v, (System.Text.Json.JsonSerializerOptions?)null),
+                    v => System.Text.Json.JsonSerializer.Deserialize<List<string>>(v, (System.Text.Json.JsonSerializerOptions?)null) ?? new List<string>(),
+                    catalogueListComparer);
+            if (!isInMemory) builder.HasColumnType("jsonb");
+        }
+
+        modelBuilder.Entity<InventorySupplier>(entity =>
+        {
+            entity.ToTable("inventory_suppliers");
+            entity.HasKey(e => e.Id);
+            entity.HasIndex(e => new { e.OrganizationId, e.Key }).IsUnique().AreNullsDistinct(false);
+        });
+
+        modelBuilder.Entity<InventoryAssetTemplate>(entity =>
+        {
+            entity.ToTable("inventory_asset_templates");
+            entity.HasKey(e => e.Id);
+            entity.HasIndex(e => new { e.OrganizationId, e.Key }).IsUnique().AreNullsDistinct(false);
+            CatalogueList(entity, nameof(InventoryAssetTemplate.Tags));
+            if (!isInMemory)
+            {
+                entity.Property(e => e.FixedFieldsJson).HasColumnType("jsonb");
+                entity.Property(e => e.InstanceFieldsSchemaJson).HasColumnType("jsonb");
+            }
+        });
+
+        modelBuilder.Entity<SparePartPolicy>(entity =>
+        {
+            entity.ToTable("inventory_spare_part_policies");
+            entity.HasKey(e => e.Id);
+            entity.HasIndex(e => new { e.OrganizationId, e.Key }).IsUnique().AreNullsDistinct(false);
+            entity.HasIndex(e => e.PartId);
+            entity.Property(e => e.UpperBoundCostEur).HasPrecision(18, 2);
+            entity.Property(e => e.UnitPriceEur).HasPrecision(18, 2);
+            CatalogueList(entity, nameof(SparePartPolicy.AlternatePartIds));
+        });
+
         modelBuilder.Entity<StoredFile>(entity =>
         {
             entity.ToTable("stored_files");
@@ -1176,6 +1227,15 @@ public class AppDbContext : DbContext
             .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
 
         modelBuilder.Entity<AuditLog>()
+            .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
+
+        modelBuilder.Entity<InventorySupplier>()
+            .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
+
+        modelBuilder.Entity<InventoryAssetTemplate>()
+            .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
+
+        modelBuilder.Entity<SparePartPolicy>()
             .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
 
         // Certificates without an organization are platform certificates (the server's countersigning identity,
