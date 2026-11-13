@@ -188,6 +188,7 @@ public class AppDbContext : DbContext
     public DbSet<AutomationApiKey> AutomationApiKeys { get; set; }
     public DbSet<SystemSetting> SystemSettings { get; set; }
     public DbSet<ClientCertificateRecord> ClientCertificates { get; set; }
+    public DbSet<PluginPackageRecord> PluginPackages { get; set; }
     public DbSet<OuCertificateRule> OuCertificateRules { get; set; }
     public DbSet<TrustedCaCertificate> TrustedCaCertificates { get; set; }
     public DbSet<SchemaVersionManifest> SchemaVersionManifests { get; set; }
@@ -720,6 +721,12 @@ public class AppDbContext : DbContext
             entity.ToTable("system_settings");
             entity.HasKey(e => e.Key);
             entity.HasIndex(e => e.Category);
+        });
+
+        modelBuilder.Entity<PluginPackageRecord>(entity =>
+        {
+            entity.ToTable("plugin_packages");
+            entity.HasKey(e => e.PluginId);
         });
 
         modelBuilder.Entity<ClientCertificateRecord>(entity =>

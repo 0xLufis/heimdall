@@ -427,7 +427,9 @@ Heimdall integrates enterprise identity providers with Better-Auth multi-tenancy
 
 ## 11. Plugin Signing (user signature + server countersignature)
 
-Plugin endpoints (`/api/v1/plugin`) require the `EndpointConfigManagement` policy. Outside dev mode a plugin
+Plugin endpoints (`/api/v1/plugin`) require the `EndpointConfigManagement` policy. Registered packages are stored in
+`plugin_packages` with the SHA-256 of the stored bundle; a row altered outside Heimdall is refused when it is loaded,
+and the agent verifies both signatures again before installing. Outside dev mode a plugin
 is installed only when it carries two valid signatures:
 
 ```mermaid

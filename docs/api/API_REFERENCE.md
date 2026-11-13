@@ -942,6 +942,11 @@ Triggers an immediate MQTT publish of buffered telemetry, registered components,
 
 ### 6.2 Plugin Management Endpoints (`/api/v1/plugins`)
 
+Registered packages are persisted in `plugin_packages` (one row per plugin id, re-registering replaces it): the full
+bundle sent with `INSTALL_PLUGIN` (manifest, files, user signature, server countersignature) as JSON plus its SHA-256.
+They survive backend restarts and are shared by every backend instance; a row whose JSON no longer matches the hash is
+refused (not listed for push, logged as an error).
+
 #### `POST /api/v1/plugins/install`
 Installs and signs a plugin package bundle for edge distribution. Validates and signs manifest files using the master RSA-2048 signing authority.
 * **Request Body**:
