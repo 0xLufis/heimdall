@@ -90,8 +90,18 @@ public class TelemetryIngestionService : ITelemetryIngestionService
             // 1. Prepare ClientPc entity from request
             var clientPc = SystemInfoReportMapper.ToClientPc(request, _logger);
 
-            // 2. Perform Upsert
-            var upsert = await _repository.UpsertByMacAddressAsync(clientPc);
+            // 2. Perform Upsert (matched by machine identifier; never another device's PC)
+            var upsert = await _repository.UpsertReportedDeviceAsync(clientPc);
+            if (upsert.Rejected)
+            {
+                _logger.LogWarning("Rejecting system info from {Hostname} ({MachineIdentifier}): {Reason}",
+                    request.Hostname, request.MachineIdentifier, upsert.Rejection);
+                return new SystemInfoResponse
+                {
+                    Success = false,
+                    Message = "The report conflicts with another registered device (MAC address); ask an administrator to resolve it."
+                };
+            }
             var dbClientPc = upsert.ClientPc;
 
             // Invalidate the inventory namespace only when something the cached lists show beyond the
@@ -150,7 +160,7 @@ public class TelemetryIngestionService : ITelemetryIngestionService
 
             var eventsJson = request.Components.FirstOrDefault(c => c.Name == ComponentNames.Events)?.DataJson;
             bool dataChanged = QueueReportedAgentEvents(dbContext, eventsJson, dbClientPc, request.Hostname);
-            dataChanged |= await AttachPendingCommandsAsync(dbContext, dbClientPc, response, request.Hostname, cancellationToken);
+            dataChanged |= await AttachPendingCommandsAsync(dbContext, dbClientPc, request.MachineIdentifier, response, request.Hostname, cancellationToken);
 
             if (dataChanged)
             {
@@ -214,12 +224,15 @@ public class TelemetryIngestionService : ITelemetryIngestionService
 
     /// <summary>
     /// Marks the agent's queued commands processed and attaches the unexpired ones to <paramref name="response"/>.
-    /// Returns whether any were pending (and so need saving).
+    /// Only commands addressed to the reporting device's machine identifier are delivered (a command queued
+    /// before the PC changed hands stays queued). Returns whether any were pending (and so need saving).
     /// </summary>
-    private async Task<bool> AttachPendingCommandsAsync(AppDbContext dbContext, ClientPc dbClientPc, SystemInfoResponse response, string hostname, CancellationToken cancellationToken)
+    private async Task<bool> AttachPendingCommandsAsync(AppDbContext dbContext, ClientPc dbClientPc, string reportedMachineIdentifier, SystemInfoResponse response, string hostname, CancellationToken cancellationToken)
     {
+        if (string.IsNullOrWhiteSpace(reportedMachineIdentifier)) return false;
+        var target = reportedMachineIdentifier.Trim();
         var pendingCommands = await dbContext.QueuedAgentCommands
-            .Where(c => c.ClientPcId == dbClientPc.Id && !c.IsProcessed)
+            .Where(c => c.ClientPcId == dbClientPc.Id && !c.IsProcessed && c.TargetMachineIdentifier == target)
             .ToListAsync(cancellationToken);
         if (!pendingCommands.Any()) return false;
 

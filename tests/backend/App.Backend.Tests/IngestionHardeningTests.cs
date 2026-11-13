@@ -27,13 +27,13 @@ public class IngestionHardeningTests
         var repo = new ControllerRepository(db);
         var fresh = DateTimeOffset.UtcNow;
 
-        await repo.UpsertByMacAddressAsync(new ClientPc { MacAddress = "00:11:22:33:44:55", Hostname = "ipc-1", LastOnline = fresh });
+        await repo.UpsertReportedDeviceAsync(new ClientPc { MacAddress = "00:11:22:33:44:55", Hostname = "ipc-1", LastOnline = fresh });
         // A spool drain replays an older heartbeat after the newer one.
-        var stored = (await repo.UpsertByMacAddressAsync(new ClientPc { MacAddress = "00:11:22:33:44:55", Hostname = "ipc-1", LastOnline = fresh.AddMinutes(-30) })).ClientPc;
+        var stored = (await repo.UpsertReportedDeviceAsync(new ClientPc { MacAddress = "00:11:22:33:44:55", Hostname = "ipc-1", LastOnline = fresh.AddMinutes(-30) })).ClientPc;
         Assert.Equal(fresh, stored.LastOnline);
 
         var newer = fresh.AddSeconds(5);
-        stored = (await repo.UpsertByMacAddressAsync(new ClientPc { MacAddress = "00:11:22:33:44:55", Hostname = "ipc-1", LastOnline = newer })).ClientPc;
+        stored = (await repo.UpsertReportedDeviceAsync(new ClientPc { MacAddress = "00:11:22:33:44:55", Hostname = "ipc-1", LastOnline = newer })).ClientPc;
         Assert.Equal(newer, stored.LastOnline);
     }
 
@@ -60,16 +60,16 @@ public class IngestionHardeningTests
         var repo = new ControllerRepository(db);
         var at = DateTimeOffset.UtcNow;
 
-        Assert.True((await repo.UpsertByMacAddressAsync(Report(at))).InventoryChanged);
+        Assert.True((await repo.UpsertReportedDeviceAsync(Report(at))).InventoryChanged);
         // Same inventory, new heartbeat, disk and CPU load: stored, but no inventory change.
-        var heartbeat = await repo.UpsertByMacAddressAsync(Report(at.AddSeconds(10), cpuLoad: 55));
+        var heartbeat = await repo.UpsertReportedDeviceAsync(Report(at.AddSeconds(10), cpuLoad: 55));
         Assert.False(heartbeat.InventoryChanged);
         Assert.Equal(55, heartbeat.ClientPc.ResourceAverages!.CpuUsageAverage);
         Assert.Equal(at.AddSeconds(10), heartbeat.ClientPc.LastOnline);
 
-        Assert.True((await repo.UpsertByMacAddressAsync(Report(at.AddSeconds(20), ip: "10.0.0.6"))).InventoryChanged);
-        Assert.True((await repo.UpsertByMacAddressAsync(Report(at.AddSeconds(30), cpuModel: "i9", ip: "10.0.0.6"))).InventoryChanged);
-        Assert.False((await repo.UpsertByMacAddressAsync(Report(at.AddSeconds(40), cpuModel: "i9", ip: "10.0.0.6"))).InventoryChanged);
+        Assert.True((await repo.UpsertReportedDeviceAsync(Report(at.AddSeconds(20), ip: "10.0.0.6"))).InventoryChanged);
+        Assert.True((await repo.UpsertReportedDeviceAsync(Report(at.AddSeconds(30), cpuModel: "i9", ip: "10.0.0.6"))).InventoryChanged);
+        Assert.False((await repo.UpsertReportedDeviceAsync(Report(at.AddSeconds(40), cpuModel: "i9", ip: "10.0.0.6"))).InventoryChanged);
     }
 
     private static PluginService ServiceIn(string environment)

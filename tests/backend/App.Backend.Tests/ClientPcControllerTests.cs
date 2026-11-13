@@ -22,7 +22,7 @@ public class FakeControllerRepository : IControllerRepository
         return Task.FromResult(pc);
     }
 
-    public Task<ClientPcUpsertResult> UpsertByMacAddressAsync(ClientPc pc)
+    public Task<ClientPcUpsertResult> UpsertReportedDeviceAsync(ClientPc pc)
     {
         var existing = Items.FirstOrDefault(p => p.MacAddress == pc.MacAddress);
         if (existing != null)
