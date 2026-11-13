@@ -43,7 +43,7 @@ export async function withMfaAttemptLimit<T>(event: H3Event, userId: string, ver
   for (const [limiter, key] of [[userLimiter, userKey], [ipLimiter, ipKey]] as const) {
     const decision = limiter.check(key)
     if (!decision.allowed) {
-      setResponseHeader(event, 'Retry-After', String(decision.retryAfterSeconds))
+      setResponseHeader(event, 'Retry-After', decision.retryAfterSeconds)
       throw createError({
         statusCode: 429,
         message: `Too many wrong authentication codes. Try again in ${decision.retryAfterSeconds} seconds.`
