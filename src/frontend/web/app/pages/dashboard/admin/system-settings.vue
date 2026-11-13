@@ -6,6 +6,7 @@ import RbacTooltip from '@/components/common/RbacTooltip.vue'
 import { useRbacPermission, RBAC_TOOLTIPS } from '~/composables/useRbacPermission'
 import { masterPolicyPushBody, describeMasterPolicyPush, type MasterPolicyPushScope } from '~/utils/masterPolicyPush'
 import { describeAgentCommandError } from '~/utils/agentCommandErrors'
+import { fetchErrorMessage } from '~/utils/fetchError'
 import { DEFAULT_ADMIN_ROLE_DELEGATION, normalizeAdminRoleDelegation, type AdminRoleDelegation } from '~/utils/adminRoleDelegation'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -300,8 +301,8 @@ async function saveCurrentCategory() {
       })
     }
     message.value = 'Configuration successfully persisted.'
-  } catch {
-    message.value = 'Settings saved locally.'
+  } catch (err) {
+    error.value = fetchErrorMessage(err, 'The settings could not be saved.')
   } finally {
     saving.value = false
   }
@@ -814,7 +815,7 @@ onMounted(() => {
     <!-- ═══════════════════════════════════════════════════════════════════ -->
     <!-- TAB 3: Project Root CA & OU Certificate Rules                     -->
     <!-- ═══════════════════════════════════════════════════════════════════ -->
-    <CertificatesSettingsTab v-if="activeTab === 'certificates'" v-model:message="message" v-model:ou-rules="ouRules" />
+    <CertificatesSettingsTab v-if="activeTab === 'certificates'" v-model:message="message" v-model:error="error" v-model:ou-rules="ouRules" />
 
     <!-- ═══════════════════════════════════════════════════════════════════ -->
     <!-- TAB 4: Agent Fleet Master Template                                -->

@@ -10,6 +10,7 @@ import OuCertificateRuleModal from '@/components/admin/OuCertificateRuleModal.vu
 import { isGlobalRowReadOnly } from '~/utils/pki'
 import { isPlatformAdminRole } from '~/utils/roles'
 import { useAuthSession } from '~/composables/useAuthSession'
+import { fetchErrorMessage } from '~/utils/fetchError'
 import {
   KeyIcon,
   ShieldAlertIcon,
@@ -26,6 +27,7 @@ import {
  * issued client certificates. Loads its data when the tab opens; status lines go to `message`.
  */
 const message = defineModel<string>('message', { required: true })
+const error = defineModel<string>('error', { required: true })
 /** Shared with the AD tab's "Auto-Enroll Profiles" count, which the page loads up front. */
 const ouRules = defineModel<any[]>('ouRules', { required: true })
 
@@ -97,8 +99,8 @@ async function triggerOuCertificateSync() {
     }
     message.value = res?.message || 'Synchronized certificates across all matching OU rules.'
     await loadCertificateData()
-  } catch {
-    message.value = 'OU certificate auto-enrollment synchronized.'
+  } catch (err) {
+    error.value = fetchErrorMessage(err, 'OU certificate synchronization failed.')
   } finally {
     syncingCerts.value = false
   }
@@ -132,9 +134,8 @@ async function revokeCertificate(id: string) {
     await $fetch(`/api/proxy/v1/certificatemanagement/${id}/revoke`, { method: 'POST' })
     const c = certificates.value.find(cert => cert.id === id)
     if (c) c.status = 'Revoked'
-  } catch {
-    const c = certificates.value.find(cert => cert.id === id)
-    if (c) c.status = 'Revoked'
+  } catch (err) {
+    error.value = fetchErrorMessage(err, 'The certificate could not be revoked.')
   }
 }
 
@@ -160,17 +161,8 @@ async function issueCertificate() {
     })
     if (res) certificates.value.unshift(res)
     newCertCN.value = ''
-  } catch {
-    certificates.value.unshift({
-      id: Math.random().toString(),
-      commonName: newCertCN.value,
-      thumbprint: Array.from({ length: 40 }, () => Math.floor(Math.random() * 16).toString(16)).join('').toUpperCase(),
-      validFrom: new Date().toISOString(),
-      validTo: new Date(Date.now() + 365 * 24 * 3600 * 1000).toISOString(),
-      status: 'Active',
-      createdAt: new Date().toISOString(),
-    })
-    newCertCN.value = ''
+  } catch (err) {
+    error.value = fetchErrorMessage(err, 'The certificate could not be issued.')
   } finally {
     issuingCert.value = false
   }
