@@ -51,5 +51,5 @@
 - [x] Station model upload / `model3dUrl` (backend storage, upload and URL editor, twin loads stored models).
 
 ## Future Enhancements
-- [ ] Direct OPC UA PubSub binary gateway for hardware PLCs without MQTT broker.
+- [ ] Direct OPC UA PubSub binary gateway: deliberately deferred (needs the PubSub stack package, multicast or a broker, and a publisher to test against; design note in `EDGE_AGENT_AND_PROTOCOLS.md` 7.7).
 - [x] User-customizable bubble widget presets saved per user profile.

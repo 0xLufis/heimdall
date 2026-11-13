@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Real PLC drivers in the edge agent** (`AgentConfig.PlcDrivers`), publishing each driver's good values as one `AdsPlcMemoryBlock` on `plc_memory` with reconnect back-off (1 s → 60 s, ±20 % jitter): OPC UA on the OPC Foundation stack 1.5.378.182 (policy / mode endpoint selection without downgrade, application certificate in `<state>/opcua/pki`, server trust from `TrustedCaCertificatesPem` plus a per-driver list and never auto-accepted, read + subscriptions with sampling interval and deadband; verified against `opc-plc`), Modbus TCP via FluentModbus 5.3.2 (unit id, coils / discrete inputs / holding / input registers, Int16–Float32 in ABCD / CDAB / BADC / DCBA, scale / offset), Beckhoff ADS via `Beckhoff.TwinCAT.Ads` 7.0.389 (symbols by name, notifications or polling, ADS-state keep-alive, optional embedded `AmsTcpIpRouter`; not verified against a TwinCAT runtime). `PlcDriverConfigValidator` (OPC UA without security needs `AllowUnsecured` in Production); per-driver health in `GET /api/status`, the dashboard and `client_pcs.system_metadata.PlcDrivers`; `packaging/agent/plc-drivers.example.json`. Gated integration tests: `HEIMDALL_TEST_OPCUA`.
+- `POST /api/v1/inventory/machine-import` (ComponentManagement): machines and component parts into the caller's organisation, idempotent by external id (`inventory_items.external_id`), `dryRun` preview; `POST /api/v1/parts-catalogue/asset-templates/{id}/next-identifier` (atomic instance numbering); `ticketNumber` on machine-raised ticket responses; `organizationId` on AD OUs.
 - Ticket attachments in the backend (multipart `POST /api/tickets/{id}/attachments`, 10 MB, list / download / delete; no file content in BFF memory, SVG refused); station 3D model upload (`/api/machines/{id}/model`, glTF / GLB) loaded by the twin; per-component telemetry on 3D node cards with a binding editor.
 - PKI page: revocation reason, CRL download (DER / PEM), trust-store removal, `revokedBy` and organisation on certificates; full agent lifecycle history in the Clients timeline (`agent-events`, "Older reports"); agent commands and crash reports on the Clients panel.
 - Lua console: dry-run test runs list recorded / dropped writes; a confirmed "Run for real" (EngineeringAdministration). Ticket template import / delete, parts catalogue import, supplier and spare-part policy delete.
@@ -107,6 +109,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `SignIn.vue` no longer logs the e-mail, password length or sign-in response.
 
 ### Changed
+- **Operator action (PLC drivers)**: apply the EF migration `InventoryExternalId`; configure `PlcDrivers` in `agent.json` (without drivers a production agent publishes no PLC values); OPC UA servers must trust the agent's certificate in `<state>/opcua/pki/own/certs`. OPC UA values come only from configured servers; `default-config.json` replaces the dead `IndustrialProtocols` switches with `PlcDrivers: []`.
 - Ticket numbers are the backend's per-organisation `TKT-000042` everywhere (derived `TKT-<id8>` gone); skills, ticket templates and parts catalogues proxy the backend; trust-bundle push uses `certificatemanagement/trust-bundle/push`; global OU certificate rules are read-only for tenants.
 - **Operator action (tenancy)**: apply TenantScopedCertificatesOuGovernanceTemplateCodes, PartsInventoryCatalogues, AuthMemberRoleMapping, AgentEventLifecycleColumns, CertificateRevokedBy. Certificates with no client PC and no single-organisation user become platform-only; trust-store changes now queue commands to every agent; UWF devices need a restart after install.
 - **Operator action (hardening)**: apply the EF migrations CertificateRevocation, PluginPackages, TicketNumbers, StoredFiles (uploads are stored in PostgreSQL), TicketSearchTrigramIndexes (needs `pg_trgm`; on large tables create the indexes `CONCURRENTLY` first), SkillsAndTicketTemplatesTenancy, ComponentTelemetryBindings; unset `HEIMDALL_AUTOMATION_API_KEYS`; raise the reverse proxy body limit to 50 MB for model uploads.
@@ -131,6 +134,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The backend no longer subscribes to `heimdall/devices/+/recipes/request` (no publisher, no handler).
 
 ### Fixed
+- **Every BFF request answered 500** after the identity work: an import cycle (`auth → adminGuard → adminRoleDelegation → backendProxy → auth`) made Nitro evaluate `adminGuard` before its export existed ("Cannot access 'adminEscalationGuard' before initialization"). Unit tests import modules one by one and never saw it; found by running the dev stack. `backendBaseUrl()` has its own import-free module and `ServerImportCycles.test.ts` fails on any runtime import cycle under `server/`. Two auto-import clashes are gone (TOTP helpers, the security-group sync slug function).
+- `ModbusEndiannessConverter.RegistersToInt32` decoded BADC / DCBA word orders as ABCD.
 - `StudioIntegration` (and three more test files) opened the PGlite database inside a 5 s test: start-up plus migrations take ~5 s. Test files now open it in `beforeAll` (`useTestDatabase()`; a lazy open logs a warning).
 - The fleet simulator Docker image did not copy `maintenance.py` / `backend_client.py` (plant activity could not be imported in the container).
 - `Machine.CreatedAt` / `UpdatedAt` returned the current time instead of the stored timestamps; UI-extension registration applied the script's writes; flaky agent spool tamper test.
@@ -210,6 +215,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Reduced main `settings.vue` controller to 88 lines.
 
 ### Removed
+- Agent `MinimalOpcClient` (HEL/ACK handshake, then simulated `Line01.*` values whether or not a server answered).
 - BFF `skillsStore.ts`, `ticketTemplatesStore.ts`, the catalogue parts of `partsInventoryStore.ts`, `ClientDetailsModal.vue` (mounted nowhere) and the static `GET /api/inventory/templates`.
 - Agent `EtherCatDiagnosticsHelper` (no caller, no data source) and the drifted `RecipeDocument` models (the JSON schema in EDGE_AGENT §2.1 is the recipe definition).
 - Unreferenced agent `ProcessInventoryService` and `AuthMode`, `CopiaCommitRecord`, and the unused contract DTOs `InventoryUpdatedNotificationDto`, `SecurityGroupDto`, `FunctionalSettingDto`, `DiagnosticRoutineRequest`.
