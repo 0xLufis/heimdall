@@ -20,6 +20,8 @@ All non-public endpoints require session authentication and tenant identificatio
 
 When making calls through the frontend Nitro proxy, these headers are injected automatically from the verified user session cookie.
 
+**BFF routes (`/api/*` on Nuxt)** are deny-by-default (`server/middleware/03.apiAuth.ts`): every route needs a signed-in session (401 otherwise) except the listed public prefixes, each with its own authentication or a reason to be open: `/api/auth/*` (Better-Auth itself, SSO status; the SSO simulation is dev-only), `/api/health`, `/api/ready` (probes), `/api/terminal/*` (station kiosk, workstation authentication), `/api/v1/automation/*` (automation API keys), `/api/dev/*` and `/api/ad-mock/*` (404 unless dev features are on). Routes add policy checks on top (`requirePolicy`, same role sets as the backend): `ItAdministration` for `/api/security-groups/*` and `POST /api/activedirectory/reconcile`; `SystemAdministration` for `PUT /api/system/mfa-policy` and `GET /api/analytics/audit-logs`; `SkillsManagement` for skill catalogue and assignment writes; `ComponentManagement` for BFF inventory writes; `EndpointConfigManagement` for telemetry metric writes and the Copia controller-config routes; `FunctionalSettingsManagement` for `POST /api/tickets/settings`. Personal data routes (`/api/user/mfa/*`, `/api/user/copia-key`, `POST /api/integrations/copia/sync`) act on the session user only; `POST /api/integrations/teams/ooo` changes another person's status only with `DelegationManagement`. Every BFF call to the backend sends the caller's session bearer and session organisation (`backendAuthHeaders`), never the raw cookie jar or a client `X-Organization-Id`.
+
 ---
 
 ### 1.2 Production Stations (`/api/v1/stations`)
@@ -454,7 +456,7 @@ Retrieves production lines with nested stations, controller associations, and he
 
 ### 1.7 Active Directory & OU Governance (`/api/activedirectory`)
 
-The BFF routes require a signed-in user and proxy to the backend `ActiveDirectoryController` (`/api/v1/activedirectory/*`, `ItAdministration` policy, which honours the pseudo-IT-admin delegation) with the caller's session. Approval state lives in the backend table `ad_ou_governances`, the same table the import checks.
+`POST /api/activedirectory/reconcile` (BFF-local role reconciliation) requires the `ItAdministration` policy. The other BFF routes require a signed-in user and proxy to the backend `ActiveDirectoryController` (`/api/v1/activedirectory/*`, `ItAdministration` policy, which honours the pseudo-IT-admin delegation) with the caller's session. Approval state lives in the backend table `ad_ou_governances`, the same table the import checks.
 
 #### `GET /api/activedirectory/ous`
 Lists the (simulated, dev features only) Active Directory Organizational Units with their approval status and access level (`unapproved`, `read_only`, `read_write`).
@@ -696,7 +698,7 @@ PLC memory blocks pass `PlcMemoryChangeGate` (unchanged blocks dropped, keep-ali
 
 ## 3. SignalR Maintenance Hub (`/hubs/maintenance`)
 
-The hub has no client-invokable methods; group membership (`org:{id}`, `platform-admins`) is assigned by the server from the caller's claims. Browsers connect to the hub directly. The server-to-client events and their sources are listed under *Real-time events* in section 1.9 (ticket events, `TelemetryReceived`, `PlcMemoryReceived`, `StationTelemetryReceived`, `StationOscillationReceived`).
+The hub has no client-invokable methods; group membership (`org:{id}`, `platform-admins`) is assigned by the server from the caller's claims. Browsers connect with the httpOnly session cookie (no access token from script): same-origin `/hubs/maintenance`, whose HTTP legs (negotiate, SSE, long polling) the BFF forwards with the session bearer (`server/routes/hubs/[...path].ts`) and whose WebSocket the reverse proxy (or Vite in development) sends to the backend. The server-to-client events and their sources are listed under *Real-time events* in section 1.9 (ticket events, `TelemetryReceived`, `PlcMemoryReceived`, `StationTelemetryReceived`, `StationOscillationReceived`).
 
 ---
 
@@ -970,7 +972,7 @@ Marks all notifications as read for the active user.
 ### 7.2 Unified Audit Trail (`/api/analytics/audit-logs`)
 
 #### `GET /api/analytics/audit-logs`
-Returns the consolidated cryptographic audit trail of all administrative and machine operations across the plant floor.
+Returns the consolidated cryptographic audit trail of all administrative and machine operations across the plant floor. Requires the `SystemAdministration` policy.
 * **Query Parameters**:
   * `entityType` (`string`, default: `'all'`): Filter by entity (`Ticket`, `Machine`, `InventoryItem`, `SystemPolicy`, `SecurityGroup`, `ClientPc`).
   * `query` (`string`, optional): Case-insensitive search query across summary, actor, entity ID, and action.

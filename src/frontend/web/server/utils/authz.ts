@@ -44,6 +44,19 @@ export async function requireUser(event: H3Event): Promise<AuthorizedUser> {
 }
 
 /**
+ * The signed-in caller, for routes that act on the caller's own data (MFA, personal API keys). A
+ * `userId` from the body or query is accepted only when it names that same account (403
+ * otherwise), so nobody acts on another account by naming it.
+ */
+export async function requireSelf(event: H3Event, requestedUserId?: unknown, what = 'this'): Promise<AuthorizedUser> {
+  const user = await requireUser(event)
+  if (requestedUserId !== undefined && requestedUserId !== null && requestedUserId !== '' && String(requestedUserId) !== user.id) {
+    throw createError({ statusCode: 403, statusMessage: `Forbidden: ${what} can only be managed for your own account.` })
+  }
+  return user
+}
+
+/**
  * 401 unless signed in; 403 unless the caller's role is accepted by the named backend policy.
  * Role-only: the OrganizationManagement policy is also met by an explicit grant, so organization
  * routes use `canManageOrganizations` (server/utils/organizationAccess.ts) instead.

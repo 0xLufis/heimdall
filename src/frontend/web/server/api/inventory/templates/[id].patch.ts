@@ -1,7 +1,9 @@
 import { defineEventHandler, getRouterParam, readBody, createError } from 'h3'
 import { partsInventoryStore } from '../../../utils/partsInventoryStore'
+import { requirePolicy } from '../../../utils/authz'
 
 export default defineEventHandler(async (event) => {
+  await requirePolicy(event, 'ComponentManagement')
   const id = getRouterParam(event, 'id')
   if (!id) {
     throw createError({

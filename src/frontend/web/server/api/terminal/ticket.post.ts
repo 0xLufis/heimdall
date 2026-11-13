@@ -2,6 +2,7 @@ import { defineEventHandler, readBody, getHeader, createError } from 'h3'
 import { requireTerminalAuth, assertTerminalStationAccess } from '../../utils/terminalAuth'
 import { addTicketToStore, type MaintenanceTicket } from '../../utils/ticketsStore'
 import { machinesStore } from '../../utils/machinesStore'
+import { backendAuthHeaders, backendBaseUrl } from '../../utils/backendProxy'
 
 export default defineEventHandler(async (event) => {
   const body = await readBody(event)
@@ -86,10 +87,13 @@ export default defineEventHandler(async (event) => {
   // Enforce read-only / write-ticket security boundary: add strictly to ticket store
   addTicketToStore(newTicket)
 
-  // Push to backend
-  const backendBase = process.env.BACKEND_API_URL || 'http://localhost:5099'
-  $fetch(`${backendBase}/api/v1/tickets`, {
+  // Push to backend as the operator when the kiosk runs on a session. Workstation token /
+  // certificate kiosks have no backend credential yet, so their tickets stay BFF-local until the
+  // backend accepts workstation-authenticated ticket creation.
+  const backendHeaders = terminalAuth.method === 'session' ? await backendAuthHeaders(event) : {}
+  $fetch(`${backendBaseUrl()}/api/v1/tickets`, {
     method: 'POST',
+    headers: backendHeaders,
     body: {
       ...newTicket,
       machineId: newTicket.stationId,

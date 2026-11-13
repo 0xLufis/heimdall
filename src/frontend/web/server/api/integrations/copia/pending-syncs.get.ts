@@ -1,10 +1,11 @@
 import { defineEventHandler } from 'h3'
+import { backendAuthHeaders, backendBaseUrl } from '../../../utils/backendProxy'
 
 export default defineEventHandler(async (event) => {
-  const backendBase = process.env.BACKEND_API_URL || 'http://localhost:5099'
+  const backendBase = backendBaseUrl()
   try {
     const records = await $fetch<any[]>(`${backendBase}/api/v1/copia/pending-syncs`, {
-      headers: event.headers as any
+      headers: await backendAuthHeaders(event)
     })
     return {
       pendingSyncs: records || [],

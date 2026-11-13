@@ -1,6 +1,7 @@
 import { defineEventHandler, getQuery } from 'h3'
 import { getTicketsStore } from '../../utils/ticketsStore'
 import { partsInventoryStore } from '../../utils/partsInventoryStore'
+import { requirePolicy } from '../../utils/authz'
 
 /** Inventory audit actions that register new stock rather than change existing stock. */
 const INVENTORY_CREATE_ACTIONS: ReadonlySet<string> = new Set(['log_part', 'bulk_log'])
@@ -20,6 +21,7 @@ export interface UnifiedAuditLogEntry {
 }
 
 export default defineEventHandler(async (event) => {
+  await requirePolicy(event, 'SystemAdministration')
   const query = getQuery(event)
   const entityTypeFilter = (query.entityType as string || 'all').trim()
   const minSeverity = (query.minSeverity as string || '').toLowerCase().trim()

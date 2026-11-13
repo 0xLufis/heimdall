@@ -6,6 +6,7 @@ import {
   deleteCustomTelemetryMetric,
   type TelemetryMetricDefinition
 } from '../../utils/telemetryCacheStore'
+import { requirePolicy } from '../../utils/authz'
 
 export default defineEventHandler(async (event) => {
   const method = getMethod(event)
@@ -29,6 +30,8 @@ export default defineEventHandler(async (event) => {
 
   // POST: Create or update a user-defined metric
   if (method === 'POST') {
+    // The metric catalogue is shared configuration: EndpointConfigManagement, like agent telemetry config.
+    await requirePolicy(event, 'EndpointConfigManagement')
     const body = await readBody(event)
 
     if (!body || !body.key || !body.name || !body.unit) {
@@ -68,6 +71,7 @@ export default defineEventHandler(async (event) => {
 
   // DELETE: Delete a user-defined metric
   if (method === 'DELETE') {
+    await requirePolicy(event, 'EndpointConfigManagement')
     const query = getQuery(event)
     const key = query.key as string
 

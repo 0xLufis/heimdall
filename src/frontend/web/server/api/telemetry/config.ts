@@ -1,4 +1,5 @@
 import { defineEventHandler, readBody, getMethod, createError } from 'h3'
+import { backendAuthHeaders, backendBaseUrl } from '../../utils/backendProxy'
 
 /** Shape of the backend's `GET/PUT /api/v1/SystemSettings/{key}` response. */
 interface SystemSettingResponse {
@@ -7,12 +8,14 @@ interface SystemSettingResponse {
 
 export default defineEventHandler(async (event) => {
   const method = getMethod(event)
-  const backendBase = process.env.BACKEND_API_URL || 'http://localhost:5099'
+  // Backend SystemSettings (SystemAdministration) as the caller: session bearer and organisation only.
+  const backendBase = backendBaseUrl()
+  const headers = await backendAuthHeaders(event)
 
   if (method === 'GET') {
     try {
       const res: SystemSettingResponse | null = await $fetch<SystemSettingResponse>(`${backendBase}/api/v1/SystemSettings/TelemetryConfigMaster`, {
-        headers: event.headers as any
+        headers
       })
       if (res && res.valueJson) {
         try {
@@ -33,7 +36,7 @@ export default defineEventHandler(async (event) => {
       const valueJson = typeof body === 'string' ? body : JSON.stringify(body)
       const res: SystemSettingResponse | null = await $fetch<SystemSettingResponse>(`${backendBase}/api/v1/SystemSettings/TelemetryConfigMaster`, {
         method: 'PUT',
-        headers: event.headers as any,
+        headers,
         body: {
           valueJson
         }
