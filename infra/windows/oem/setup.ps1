@@ -145,9 +145,12 @@ if (Test-Path "C:\OEM\Set-HeimdallUwfExclusions.ps1") {
     }
 }
 
-# 5. Copy Tray Icon Runner and Register for Interactive Login
+# 5. Copy Tray Icon Runner (+ the station terminal launcher it opens) and Register for Interactive Login
 if (Test-Path "C:\OEM\HeimdallTrayRunner.ps1") {
     Copy-Item -Path "C:\OEM\HeimdallTrayRunner.ps1" -Destination "C:\Heimdall\HeimdallTrayRunner.ps1" -Force
+    if (Test-Path "C:\OEM\Start-HeimdallTerminal.ps1") {
+        Copy-Item -Path "C:\OEM\Start-HeimdallTerminal.ps1" -Destination "C:\Heimdall\Start-HeimdallTerminal.ps1" -Force
+    }
     # Register in Run registry key so the tray icon appears when interactive desktop session starts
     $RunKey = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run"
     Set-ItemProperty -Path $RunKey -Name "HeimdallTrayIcon" -Value "powershell.exe -WindowStyle Hidden -NoProfile -ExecutionPolicy Bypass -File C:\Heimdall\HeimdallTrayRunner.ps1" -Force

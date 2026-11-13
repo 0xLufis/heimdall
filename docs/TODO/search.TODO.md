@@ -116,14 +116,14 @@ source of truth and the tenant check repeated on the rows that are returned.
 ## Open
 - [ ] Apply the migration when wanted: `dotnet ef database update --project src/shared/App.Shared` (or the usual
   `just` target). Not applied to the dev database; the search works without it.
-- [ ] Inventory filter tags (`mfr:`, `status:`, `type:` ...) still go through the older `GET /api/v1/inventory/search`,
+- [x] (manufacturer / status / type / condition tags go through `/api/v1/search?filters=`; other tag keys still use `GET /api/v1/inventory/search`) Inventory filter tags (`mfr:`, `status:`, `type:` ...) still go through the older `GET /api/v1/inventory/search`,
   which has no ranking and no deterministic order; fold them into `/api/v1/search` as filters.
-- [ ] Ticket search is not index-backed (number, title, station, assignee, tags, alarm code, description are OR-ed
+- [x] (stored ticket numbers, stations pre-resolved, optional `TicketSearchTrigramIndexes`: 255 ms → 0.9 ms at 100,000 tickets) Ticket search is not index-backed (number, title, station, assignee, tags, alarm code, description are OR-ed
   across a join). Fine for tens of thousands of tickets (86 ms measured at 75,000 without indexes); beyond that add
   trigram indexes on `title` / `description` and resolve the ticket number as an id-prefix range.
-- [ ] `/dashboard/users` has no query parameter: a submitted `user:` search opens the directory unfiltered.
-- [ ] `TagContextSearch.vue` / `useTagContextSearch.ts` are covered by tests but not mounted on any page: adopt or remove.
-- [ ] Not search code, found while reading, for the owner: `GET /api/v1/auth/users` lists every user without a
+- [x] (`/dashboard/users?q=`) `/dashboard/users` had no query parameter: a submitted `user:` search opens the directory unfiltered.
+- [x] `TagContextSearch.vue` / `useTagContextSearch.ts` removed (unmounted).
+- [x] (fixed: tenant-scoped cache keys, BFF tickets read from the backend as the caller; the global user directory is an owner decision, see TODO.md) Not search code, found while reading, for the owner: `GET /api/v1/auth/users` lists every user without a
   tenant filter; `ClientPcController.GetClientPcs` and the cached `InventoryController` reads use Redis keys without
   the organization, and the BFF ticket list keeps one in-memory store for all sessions. The fallback catalogues of the
   search read exactly those endpoints; the new endpoint does not.

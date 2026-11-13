@@ -51,10 +51,10 @@ infra/windows/
 ├── oem/
 │   ├── install.bat      # Windows SetupComplete hook executing setup.ps1
 │   ├── setup.ps1        # WinRM, Firewall, Beckhoff mock registry, daemon watcher, tray runner registration
-│   └── HeimdallTrayRunner.ps1     # Copy installed to C:\Heimdall by setup.ps1 (Run key)
+│   └── Set-HeimdallUwfExclusions.ps1 # UWF exclusions (no-op without UWF)
 ├── shared/              # Bi-directional host-guest shared mount (C:\Users\Docker\Desktop\Shared in Windows)
 │   └── agent/           # Compiled self-contained win-x64 agent binaries (heimdall-agent.exe)
-├── tray/
+├── tray/                # Copied into the image's /oem next to setup.ps1, installed to C:\Heimdall (Run key)
 │   ├── HeimdallTrayRunner.ps1     # Taskbar tray icon (agent dashboard, triggers, terminal overlay)
 │   └── Start-HeimdallTerminal.ps1 # Station terminal overlay launcher (see section 7)
 └── storage/             # Persistent QEMU virtual disk (ignored by Git)

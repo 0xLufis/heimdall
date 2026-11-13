@@ -35,7 +35,7 @@ Consolidated after the plant-simulation / hardening work on branch `feature/simu
 - [x] `ControllerRepository.UpsertByMacAddressAsync` and PLC ingestion only move `LastOnline` forward.
 - [x] `DiagnosticSnapshotController` persists crash telemetry (`agent_crash_reports`, `GET /api/v1/DiagnosticSnapshot/crash-reports`).
 - [x] Deployment: UWF exclusions for the agent's config, state, spool and DPAPI keys (`Set-HeimdallUwfExclusions.ps1`, untested on a UWF device).
-- [ ] `infra/windows/oem/setup.ps1` never copies `infra/windows/tray/` into the VM; the kiosk launcher (`Start-HeimdallTerminal.ps1`) is untested on Windows.
+- [x] The VM image ships `infra/windows/tray/` (tray runner + `Start-HeimdallTerminal.ps1`, the stale `oem/` copy removed) and `setup.ps1` installs both. Open: the kiosk launcher is untested on Windows.
 - [x] (automatic signed distribution on every trust-store change, manual push, per-agent editing) Trust bundle is not distributed to agents automatically (`AgentConfig.TrustedCaCertificatesPem`); the agent config UI cannot set it.
 - [ ] No real PLC driver yet: the ADS endpoint is an in-process simulation server (dev features only), the OPC UA client stops after HEL/ACK and falls back to simulated values, Modbus is decoding helpers. In production mode an agent publishes no PLC memory; plant-scale data comes from the fleet simulator.
 - [x] The unwired deadband evaluator, recipe merger and bandwidth throttler were removed (no producers or consumers; design kept in `EDGE_AGENT_AND_PROTOCOLS.md`).
