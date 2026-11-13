@@ -7,22 +7,24 @@ import type {
   PartUsageCostCenter,
   PartAuditRecord,
   AssetTemplateDefinition,
-  MachineSparePartItem,
-  SparePartsReportingSummary,
   MachineDocumentImportPayload,
   MachineDocumentImportResult,
   MachineDocumentImportItem,
-  Supplier,
   KnownTag,
   InventoryItemTag
 } from '../../app/types/inventory'
 import {
-  getCanonicalInventoryTemplates,
   getCanonicalInventoryParts,
-  getCanonicalMachineSpareParts,
   getCanonicalInventoryAuditLogs
 } from './datasetLoader'
 import { organizationPartitions } from './organizationPartitions'
+
+/*
+ * BFF-local parts (legacy seed parts, machine-document imports, audit log, tags). The catalogues
+ * that used to live here - suppliers, asset templates, machine spare-part policies - are the
+ * backend's (`/api/v1/parts-catalogue`, server/utils/partsCatalogueBackend.ts); this store only
+ * answers what needs its parts: template instances and spare stock of BFF part ids.
+ */
 
 // ---------------------------------------------------------------------------
 // Currency Exchange Rates (Base: EUR)
@@ -44,9 +46,6 @@ export function convertCurrency(amountEur: number, targetCurrency: string = 'EUR
 // ---------------------------------------------------------------------------
 class PartsInventoryStore {
   private parts: Map<string, InventoryPart> = new Map()
-  private templates: Map<string, AssetTemplateDefinition> = new Map()
-  private spareParts: Map<string, MachineSparePartItem> = new Map()
-  private suppliers: Map<string, Supplier> = new Map()
   private knownTags: Map<string, KnownTag> = new Map()
   private itemTags: Map<string, InventoryItemTag[]> = new Map()
   private auditLog: PartAuditRecord[] = []
@@ -57,63 +56,10 @@ class PartsInventoryStore {
 
   public resetToSeed() {
     this.parts.clear()
-    this.templates.clear()
-    this.spareParts.clear()
-    this.suppliers.clear()
     this.knownTags.clear()
     this.itemTags.clear()
     this.auditLog = [...getCanonicalInventoryAuditLogs()]
 
-    const initialSuppliers: Supplier[] = [
-      {
-        id: 'supp-siemens',
-        name: 'Siemens Industry AG',
-        website: 'https://siemens.com',
-        contactPerson: 'Klaus Meyer',
-        email: 'klaus.meyer@siemens.com',
-        phoneNumber: '+49 89 636 00',
-        leadTimeDays: 5,
-        address: 'Werner-von-Siemens-Straße 1, 80333 Munich, Germany',
-        notes: 'Strategic tier-1 automation supplier for S7-1500 and Sinamics drives.'
-      },
-      {
-        id: 'supp-beckhoff',
-        name: 'Beckhoff Automation GmbH & Co. KG',
-        website: 'https://beckhoff.com',
-        contactPerson: 'Hans Richter',
-        email: 'sales@beckhoff.de',
-        phoneNumber: '+49 5246 71 0',
-        leadTimeDays: 7,
-        address: 'Hülshorstweg 20, 33415 Verl, Germany',
-        notes: 'Preferred supplier for EtherCAT fieldbus I/O modules and CX IPCs.'
-      },
-      {
-        id: 'supp-kuka',
-        name: 'KUKA Roboter GmbH',
-        website: 'https://kuka.com',
-        contactPerson: 'Martin Bauer',
-        email: 'robotics-support@kuka.com',
-        phoneNumber: '+49 821 797 0',
-        leadTimeDays: 14,
-        address: 'Zugspitzstraße 140, 86165 Augsburg, Germany',
-        notes: 'Robotics spare parts and servo wrist assemblies.'
-      },
-      {
-        id: 'supp-festo',
-        name: 'Festo SE & Co. KG',
-        website: 'https://festo.com',
-        contactPerson: 'Eva Klein',
-        email: 'pneumatics@festo.com',
-        phoneNumber: '+49 711 347 0',
-        leadTimeDays: 4,
-        address: 'Ruiter Straße 82, 73734 Esslingen am Neckar, Germany',
-        notes: 'Pneumatic valves, cylinders, and proportional pressure regulators.'
-      }
-    ]
-
-    for (const s of initialSuppliers) {
-      this.suppliers.set(s.id, s)
-    }
 
     const initialTags: KnownTag[] = [
       { id: 'tag-1', key: 'manufacturer', value: 'Siemens', category: 'oem', usageCount: 14 },
@@ -128,10 +74,6 @@ class PartsInventoryStore {
 
     for (const t of initialTags) {
       this.knownTags.set(t.id, t)
-    }
-
-    for (const t of getCanonicalInventoryTemplates()) {
-      this.templates.set(t.id, { ...t, instances: [] })
     }
 
     for (const p of getCanonicalInventoryParts()) {
@@ -149,26 +91,18 @@ class PartsInventoryStore {
       })
     }
 
-    for (const sp of getCanonicalMachineSpareParts()) {
-      const minQuantityScalar = sp.minQuantityScalar !== undefined ? Number(sp.minQuantityScalar) : 1.0
-      const effectiveMinQuantity = sp.minQuantity !== undefined
-        ? Math.round(sp.minQuantity * minQuantityScalar * 100) / 100
-        : undefined
-
-      this.spareParts.set(sp.id, {
-        ...sp,
-        minQuantityScalar,
-        effectiveMinQuantity
-      })
-    }
-
-    this.rebuildTemplateInstances()
   }
 
-  private rebuildTemplateInstances() {
-    for (const template of this.templates.values()) {
-      template.instances = Array.from(this.parts.values()).filter(p => p.templateId === template.id)
-    }
+  /** BFF parts instantiated from a catalogue template (templates live in the backend). */
+  public getPartsOfTemplate(templateId: string): InventoryPart[] {
+    return Array.from(this.parts.values()).filter(p => p.templateId === templateId)
+  }
+
+  /** Working spares on the shelf of a BFF part (its quantity), null when the BFF has no such part. */
+  public sparesOnHand(partId: string): number | null {
+    const part = this.parts.get(partId)
+    if (!part) return null
+    return part.operationalState === 'working' ? part.quantity : 0
   }
 
   // -------------------------------------------------------------------------
@@ -295,9 +229,12 @@ class PartsInventoryStore {
   // -------------------------------------------------------------------------
   // Log Part (Single & Bulk Intake)
   // -------------------------------------------------------------------------
-  public logPart(payload: Partial<InventoryPart>, actor: { id: string; name: string }): InventoryPart {
+  /**
+   * `template`: the catalogue template of `payload.templateId` (backend), for the identifier pattern,
+   * counter and base price; its `sequentialCounter` is advanced in place (the caller persists it).
+   */
+  public logPart(payload: Partial<InventoryPart>, actor: { id: string; name: string }, template?: AssetTemplateDefinition): InventoryPart {
     const id = payload.id || randomUUID()
-    const template = payload.templateId ? this.templates.get(payload.templateId) : undefined
 
     // Generate sequential or custom identifier
     let customIdentifier = payload.customIdentifier
@@ -372,7 +309,6 @@ class PartsInventoryStore {
     }
 
     this.parts.set(id, newPart)
-    this.rebuildTemplateInstances()
 
     // Append to immutable audit log
     this.auditLog.unshift({
@@ -472,7 +408,6 @@ class PartsInventoryStore {
 
     part.updatedAt = new Date().toISOString()
     this.parts.set(part.id, part)
-    this.rebuildTemplateInstances()
 
     const auditRecord: PartAuditRecord = {
       id: `aud-${randomUUID().substring(0, 8)}`,
@@ -650,7 +585,9 @@ class PartsInventoryStore {
       costCenter?: PartUsageCostCenter
       wbsElement?: string
     },
-    actor: { id: string; name: string }
+    actor: { id: string; name: string },
+    /** The bulk part's catalogue template (backend), for the identifier pattern; advanced in place. */
+    template?: AssetTemplateDefinition
   ): { success: boolean; bulkPart: InventoryPart; serializedPart: InventoryPart; auditRecord: PartAuditRecord } {
     const bulkPart = this.parts.get(partId)
     if (!bulkPart) {
@@ -689,7 +626,6 @@ class PartsInventoryStore {
     this.parts.set(bulkPart.id, bulkPart)
 
     // Generate serial number and identifier
-    const template = bulkPart.templateId ? this.templates.get(bulkPart.templateId) : undefined
     let customIdentifier = payload.customIdentifier
     if (!customIdentifier) {
       if (template?.identifierPattern) {
@@ -727,7 +663,6 @@ class PartsInventoryStore {
     }
 
     this.parts.set(newSerializedPart.id, newSerializedPart)
-    this.rebuildTemplateInstances()
 
     const auditRecord: PartAuditRecord = {
       id: `aud-${randomUUID().substring(0, 8)}`,
@@ -809,7 +744,6 @@ class PartsInventoryStore {
 
     part.updatedAt = new Date().toISOString()
     this.parts.set(part.id, part)
-    this.rebuildTemplateInstances()
 
     this.auditLog.unshift({
       id: `aud-${randomUUID().substring(0, 8)}`,
@@ -913,7 +847,6 @@ class PartsInventoryStore {
 
     part.updatedAt = new Date().toISOString()
     this.parts.set(part.id, part)
-    this.rebuildTemplateInstances()
 
     const auditRecord: PartAuditRecord = {
       id: `aud-${randomUUID().substring(0, 8)}`,
@@ -969,18 +902,6 @@ class PartsInventoryStore {
       }
     }
 
-    for (const t of this.templates.values()) {
-      if (t.fixedFields?.manufacturer) manufacturers.add(t.fixedFields.manufacturer)
-      if (t.fixedFields?.supplier) suppliers.add(t.fixedFields.supplier)
-      if (t.fixedFields?.category) categories.add(t.fixedFields.category)
-    }
-
-    for (const sp of this.spareParts.values()) {
-      if (sp.machineId && sp.machineName) {
-        machineMap.set(sp.machineId, sp.machineName)
-      }
-    }
-
     for (const a of this.auditLog) {
       if (a.costCenter?.prodLine) costCenters.add(a.costCenter.prodLine)
       if (a.costCenter?.project) costCenters.add(a.costCenter.project)
@@ -995,184 +916,6 @@ class PartsInventoryStore {
       costCenters: Array.from(costCenters).sort(),
       machines: Array.from(machineMap.entries()).map(([id, name]) => ({ id, name }))
     }
-  }
-
-  // -------------------------------------------------------------------------
-  // Asset Templates & Inheritance (CRUD & Tree)
-  // -------------------------------------------------------------------------
-  public getTemplates(): AssetTemplateDefinition[] {
-    this.rebuildTemplateInstances()
-    return Array.from(this.templates.values())
-  }
-
-  public getTemplateById(templateId: string): AssetTemplateDefinition | undefined {
-    this.rebuildTemplateInstances()
-    return this.templates.get(templateId)
-  }
-
-  public getTemplateInstanceTree(templateId: string): { template: AssetTemplateDefinition; parentTemplate?: AssetTemplateDefinition; instances: InventoryPart[] } | undefined {
-    this.rebuildTemplateInstances()
-    const template = this.templates.get(templateId)
-    if (!template) return undefined
-
-    const parentTemplate = template.extendsTemplateId ? this.templates.get(template.extendsTemplateId) : undefined
-    const instances = template.instances || []
-
-    return {
-      template,
-      parentTemplate,
-      instances
-    }
-  }
-
-  public createTemplate(
-    payload: Partial<AssetTemplateDefinition>,
-    actor?: { id: string; name: string }
-  ): AssetTemplateDefinition {
-    if (!payload.name || !payload.name.trim()) {
-      throw new Error('Template name is required.')
-    }
-
-    const cleanName = payload.name.trim()
-    const slug = cleanName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
-    const id = payload.id && payload.id.trim()
-      ? payload.id.trim()
-      : 'tmpl-' + slug + '-' + randomUUID().substring(0, 4)
-
-    if (this.templates.has(id)) {
-      throw new Error(`Template with ID "${id}" already exists.`)
-    }
-
-    const now = new Date().toISOString()
-    const newTemplate: AssetTemplateDefinition = {
-      id,
-      name: cleanName,
-      topLevelCategory: payload.topLevelCategory || 'Hardware',
-      extendsTemplateId: payload.extendsTemplateId || undefined,
-      identifierPattern: payload.identifierPattern || 'AST-{number}',
-      sequentialCounter: payload.sequentialCounter !== undefined ? Number(payload.sequentialCounter) : 100,
-      description: payload.description || '',
-      icon: payload.icon || (payload.topLevelCategory === 'Software' ? 'Code' : 'Cpu'),
-      fixedFields: {
-        manufacturer: payload.fixedFields?.manufacturer || '',
-        supplier: payload.fixedFields?.supplier || '',
-        category: payload.fixedFields?.category || payload.topLevelCategory || 'Hardware',
-        basePriceEur: payload.fixedFields?.basePriceEur !== undefined ? Number(payload.fixedFields.basePriceEur) : 0,
-        specs: payload.fixedFields?.specs || {},
-        defaultOwner: payload.fixedFields?.defaultOwner || { type: 'organization', id: 'org-root', name: 'Heimdall Manufacturing Org' }
-      },
-      instanceSpecificFieldsSchema: Array.isArray(payload.instanceSpecificFieldsSchema)
-        ? payload.instanceSpecificFieldsSchema
-        : [
-            { key: 'serialNumber', label: 'Serial Number', type: 'string', required: true },
-            { key: 'location', label: 'Warehouse / Location', type: 'string', required: true }
-          ],
-      tags: Array.isArray(payload.tags) ? payload.tags : [],
-      instances: [],
-      createdAt: now,
-      updatedAt: now
-    }
-
-    this.templates.set(id, newTemplate)
-
-    this.auditLog.unshift({
-      id: `aud-${randomUUID().substring(0, 8)}`,
-      partId: id,
-      partIdentifier: id,
-      partName: newTemplate.name,
-      action: 'log_part',
-      timestamp: now,
-      actorId: actor?.id || 'sys',
-      actorName: actor?.name || 'System',
-      quantityDelta: 0,
-      notes: `Asset template "${newTemplate.name}" created`
-    })
-
-    return newTemplate
-  }
-
-  public updateTemplate(
-    id: string,
-    updates: Partial<AssetTemplateDefinition>,
-    actor?: { id: string; name: string }
-  ): AssetTemplateDefinition {
-    const template = this.templates.get(id)
-    if (!template) {
-      throw new Error(`Asset template "${id}" not found.`)
-    }
-
-    if (updates.name !== undefined && updates.name.trim()) template.name = updates.name.trim()
-    if (updates.topLevelCategory !== undefined) template.topLevelCategory = updates.topLevelCategory
-    if (updates.extendsTemplateId !== undefined) template.extendsTemplateId = updates.extendsTemplateId || undefined
-    if (updates.identifierPattern !== undefined) template.identifierPattern = updates.identifierPattern
-    if (updates.sequentialCounter !== undefined) template.sequentialCounter = Number(updates.sequentialCounter)
-    if (updates.description !== undefined) template.description = updates.description
-    if (updates.icon !== undefined) template.icon = updates.icon
-    if (updates.fixedFields !== undefined) {
-      template.fixedFields = {
-        ...template.fixedFields,
-        ...updates.fixedFields
-      }
-    }
-    if (updates.instanceSpecificFieldsSchema !== undefined) {
-      template.instanceSpecificFieldsSchema = updates.instanceSpecificFieldsSchema
-    }
-    if (updates.tags !== undefined) {
-      template.tags = updates.tags
-    }
-    template.updatedAt = new Date().toISOString()
-
-    this.templates.set(id, template)
-    this.rebuildTemplateInstances()
-
-    this.auditLog.unshift({
-      id: `aud-${randomUUID().substring(0, 8)}`,
-      partId: id,
-      partIdentifier: id,
-      partName: template.name,
-      action: 'condition_update',
-      timestamp: template.updatedAt,
-      actorId: actor?.id || 'sys',
-      actorName: actor?.name || 'System',
-      quantityDelta: 0,
-      notes: `Asset template "${template.name}" updated`
-    })
-
-    return template
-  }
-
-  public deleteTemplate(id: string, actor?: { id: string; name: string }): boolean {
-    const template = this.templates.get(id)
-    if (!template) {
-      throw new Error(`Asset template "${id}" not found.`)
-    }
-
-    const activeInstances = Array.from(this.parts.values()).filter(p => p.templateId === id)
-    if (activeInstances.length > 0) {
-      throw new Error(`Cannot delete template "${template.name}" because ${activeInstances.length} parts are currently instantiated with it.`)
-    }
-
-    const childTemplates = Array.from(this.templates.values()).filter(t => t.extendsTemplateId === id)
-    if (childTemplates.length > 0) {
-      throw new Error(`Cannot delete template "${template.name}" because child templates (${childTemplates.map(c => c.name).join(', ')}) extend it.`)
-    }
-
-    this.templates.delete(id)
-
-    this.auditLog.unshift({
-      id: `aud-${randomUUID().substring(0, 8)}`,
-      partId: id,
-      partIdentifier: id,
-      partName: template.name,
-      action: 'scrap',
-      timestamp: new Date().toISOString(),
-      actorId: actor?.id || 'sys',
-      actorName: actor?.name || 'System',
-      quantityDelta: 0,
-      notes: `Asset template "${template.name}" deleted`
-    })
-
-    return true
   }
 
   // -------------------------------------------------------------------------
@@ -1315,115 +1058,6 @@ class PartsInventoryStore {
   // -------------------------------------------------------------------------
   // Machine Spare Parts & Policy System
   // -------------------------------------------------------------------------
-  public getMachineSpareParts(targetCurrency: string = 'EUR'): {
-    spareParts: MachineSparePartItem[]
-    reporting: SparePartsReportingSummary
-  } {
-    const list: MachineSparePartItem[] = []
-
-    for (const sp of this.spareParts.values()) {
-      // Cross reference with live parts inventory
-      const masterPart = this.parts.get(sp.partId)
-      const onHand = masterPart && masterPart.operationalState === 'working' ? masterPart.quantity : 0
-
-      // Alternative parts cross reference
-      let alternativesCount = 0
-      if (sp.alternatePartIds && sp.alternatePartIds.length > 0) {
-        for (const altId of sp.alternatePartIds) {
-          const altPart = this.parts.get(altId)
-          if (altPart && altPart.operationalState === 'working') {
-            alternativesCount += altPart.quantity
-          }
-        }
-      }
-
-      // Calculate required minimum spares via fractional ratio and optional minQuantity scalar
-      let calculatedNeeded = Math.ceil(sp.activeMachinesInProduction * sp.fractionalRatio)
-
-      if (sp.minQuantity !== undefined) {
-        const scalar = sp.minQuantityScalar !== undefined ? Number(sp.minQuantityScalar) : 1.0
-        const effectiveMin = Math.round(sp.minQuantity * scalar * 100) / 100
-        sp.effectiveMinQuantity = effectiveMin
-        calculatedNeeded = Math.max(calculatedNeeded, Math.ceil(effectiveMin))
-      }
-
-      // Apply Hard Upper Bound Overrides
-      if (sp.upperBoundQuantity !== undefined && sp.upperBoundQuantity > 0) {
-        calculatedNeeded = Math.min(calculatedNeeded, sp.upperBoundQuantity)
-      }
-
-      if (sp.upperBoundCostEur !== undefined && sp.upperBoundCostEur > 0 && sp.unitPriceEur > 0) {
-        const maxAffordable = Math.floor(sp.upperBoundCostEur / sp.unitPriceEur)
-        if (maxAffordable > 0) {
-          calculatedNeeded = Math.min(calculatedNeeded, maxAffordable)
-        }
-      }
-
-      calculatedNeeded = Math.max(1, calculatedNeeded)
-
-      // Determine coverage status
-      let coverageStatus: 'covered' | 'shortage' | 'critical' | 'surplus' = 'covered'
-      const totalAvailable = onHand + alternativesCount
-
-      if (onHand >= calculatedNeeded) {
-        coverageStatus = onHand > calculatedNeeded * 1.5 ? 'surplus' : 'covered'
-      } else if (totalAvailable >= calculatedNeeded) {
-        coverageStatus = 'covered' // Covered by alternatives
-      } else if (onHand === 0 && totalAvailable === 0) {
-        coverageStatus = 'critical'
-      } else {
-        coverageStatus = 'shortage'
-      }
-
-      const totalValuation = onHand * sp.unitPriceEur
-
-      const updatedSp: MachineSparePartItem = {
-        ...sp,
-        requiredSparesCalculated: calculatedNeeded,
-        onHandSpares: onHand,
-        alternativeSparesAvailable: alternativesCount,
-        coverageStatus,
-        totalHoldingValuationEur: totalValuation
-      }
-
-      this.spareParts.set(sp.id, updatedSp)
-      list.push(updatedSp)
-    }
-
-    const totalValuationEur = list.reduce((acc, curr) => acc + curr.totalHoldingValuationEur, 0)
-
-    const reporting: SparePartsReportingSummary = {
-      totalDefinedSpareParts: list.length,
-      totalCovered: list.filter(s => s.coverageStatus === 'covered' || s.coverageStatus === 'surplus').length,
-      totalShortages: list.filter(s => s.coverageStatus === 'shortage').length,
-      criticalShortages: list.filter(s => s.coverageStatus === 'critical').length,
-      totalHoldingValuationEur: totalValuationEur,
-      currencyConversions: {
-        HUF: convertCurrency(totalValuationEur, 'HUF'),
-        USD: convertCurrency(totalValuationEur, 'USD'),
-        GBP: convertCurrency(totalValuationEur, 'GBP')
-      }
-    }
-
-    return { spareParts: list, reporting }
-  }
-
-  public updateSparePartPolicy(id: string, updates: Partial<MachineSparePartItem>): MachineSparePartItem {
-    const sp = this.spareParts.get(id)
-    if (!sp) throw new Error(`Spare part policy "${id}" not found.`)
-
-    if (updates.fractionalRatio !== undefined) sp.fractionalRatio = updates.fractionalRatio
-    if (updates.minQuantity !== undefined) sp.minQuantity = updates.minQuantity
-    if (updates.minQuantityScalar !== undefined) sp.minQuantityScalar = updates.minQuantityScalar
-    if (updates.upperBoundQuantity !== undefined) sp.upperBoundQuantity = updates.upperBoundQuantity
-    if (updates.upperBoundCostEur !== undefined) sp.upperBoundCostEur = updates.upperBoundCostEur
-    if (updates.activeMachinesInProduction !== undefined) sp.activeMachinesInProduction = updates.activeMachinesInProduction
-
-    this.spareParts.set(id, sp)
-    this.getMachineSpareParts() // Recalculate
-    return this.spareParts.get(id)!
-  }
-
   // -------------------------------------------------------------------------
   // Audit Log
   // -------------------------------------------------------------------------
@@ -1432,50 +1066,6 @@ class PartsInventoryStore {
       return this.auditLog.filter(a => a.partId === partId)
     }
     return this.auditLog
-  }
-
-  // -------------------------------------------------------------------------
-  // Suppliers Management
-  // -------------------------------------------------------------------------
-  public getSuppliers(): Supplier[] {
-    return Array.from(this.suppliers.values())
-  }
-
-  public getSupplierById(id: string): Supplier | undefined {
-    return this.suppliers.get(id)
-  }
-
-  public createSupplier(payload: Partial<Supplier>): Supplier {
-    if (!payload.name) throw new Error('Supplier name is required.')
-    const id = payload.id || `supp-${randomUUID().substring(0, 8)}`
-    const supplier: Supplier = {
-      id,
-      name: payload.name.trim(),
-      website: payload.website?.trim(),
-      contactPerson: payload.contactPerson?.trim(),
-      email: payload.email?.trim(),
-      phoneNumber: payload.phoneNumber?.trim(),
-      leadTimeDays: payload.leadTimeDays ?? 7,
-      address: payload.address?.trim(),
-      notes: payload.notes?.trim()
-    }
-    this.suppliers.set(id, supplier)
-    return supplier
-  }
-
-  public updateSupplier(id: string, updates: Partial<Supplier>): Supplier {
-    const existing = this.suppliers.get(id)
-    if (!existing) throw new Error(`Supplier "${id}" not found.`)
-    const updated: Supplier = {
-      ...existing,
-      ...updates
-    }
-    this.suppliers.set(id, updated)
-    return updated
-  }
-
-  public deleteSupplier(id: string): boolean {
-    return this.suppliers.delete(id)
   }
 
   // -------------------------------------------------------------------------

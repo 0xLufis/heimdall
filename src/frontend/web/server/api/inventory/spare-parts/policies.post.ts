@@ -1,33 +1,35 @@
 import { defineEventHandler, readBody, createError } from 'h3'
+import { requirePolicy } from '../../../utils/authz'
 import { partsInventoryStoreFor } from '../../../utils/partsInventoryStore'
 import { organizationKeyFor } from '../../../utils/organizationPartitions'
-import { requirePolicy } from '../../../utils/authz'
+import { catalogueKey, createSparePartPolicy, getSparePartPolicy, putSparePartPolicy, withCoverage } from '../../../utils/partsCatalogueBackend'
 
+const NUMERIC = ['fractionalRatio', 'minQuantity', 'minQuantityScalar', 'upperBoundQuantity', 'upperBoundCostEur', 'activeMachinesInProduction', 'unitPriceEur', 'unitsPerMachine'] as const
+
+/**
+ * Updates a spare-part policy (`{ id, ...fields }`: read from the backend, merged, PUT back) or,
+ * without an `id`, creates one (`machineId`, `partId` required). ComponentManagement.
+ */
 export default defineEventHandler(async (event) => {
   await requirePolicy(event, 'ComponentManagement')
-  // The caller's organisation's store, never another tenant's (server/utils/organizationPartitions.ts).
+  const body = await readBody(event).catch(() => null)
+  if (!body || typeof body !== 'object') throw createError({ statusCode: 400, statusMessage: 'Policy payload is required.' })
+  const updates: Record<string, unknown> = { ...body }
+  for (const key of NUMERIC) {
+    if (updates[key] === undefined || updates[key] === null || updates[key] === '') continue
+    const n = Number(updates[key])
+    if (!Number.isFinite(n)) throw createError({ statusCode: 400, statusMessage: `${key} must be a number.` })
+    updates[key] = n
+  }
+
+  const saved = body.id
+    ? await (async () => {
+      const id = catalogueKey(body.id)
+      const current = await getSparePartPolicy(event, id)
+      return putSparePartPolicy(event, id, { ...current, ...updates, id } as any)
+    })()
+    : await createSparePartPolicy(event, updates as any)
+
   const store = partsInventoryStoreFor(await organizationKeyFor(event))
-  const body = await readBody(event)
-  if (!body || !body.id) {
-    throw createError({ statusCode: 400, message: 'Policy ID is required.' })
-  }
-
-  try {
-    const updated = store.updateSparePartPolicy(body.id, {
-      fractionalRatio: body.fractionalRatio !== undefined ? Number(body.fractionalRatio) : undefined,
-      upperBoundQuantity: body.upperBoundQuantity !== undefined ? Number(body.upperBoundQuantity) : undefined,
-      upperBoundCostEur: body.upperBoundCostEur !== undefined ? Number(body.upperBoundCostEur) : undefined,
-      activeMachinesInProduction: body.activeMachinesInProduction !== undefined ? Number(body.activeMachinesInProduction) : undefined
-    })
-
-    return {
-      success: true,
-      sparePart: updated
-    }
-  } catch (err: any) {
-    throw createError({
-      statusCode: 400,
-      message: err.message || 'Failed to update spare part policy.'
-    })
-  }
+  return { success: true, sparePart: withCoverage(saved, id => store.sparesOnHand(id)) }
 })

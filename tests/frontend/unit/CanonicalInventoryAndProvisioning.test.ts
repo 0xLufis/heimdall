@@ -12,7 +12,6 @@ import AssetTemplatesManager from '../../../src/frontend/web/app/components/inve
 import CreateEditTemplateModal from '../../../src/frontend/web/app/components/inventory/CreateEditTemplateModal.vue'
 import type { InventoryPart, AssetTemplateDefinition } from '../../../src/frontend/web/app/types/inventory'
 
-const mockActor = { id: 'usr-eng-1', name: 'Elena Rostova' }
 
 vi.stubGlobal('$fetch', vi.fn().mockImplementation((url: string) => {
   if (url.includes('/api/inventory/indexing')) {
@@ -52,106 +51,18 @@ describe('Canonical Inventory Dataset & Store Architecture', () => {
     expect(parts.some(p => p.customIdentifier === 'FST-VLV-M5')).toBe(true)
   })
 
-  it('initializes partsInventoryStore with canonical parts, templates, and spare parts policies', () => {
+  it('initializes partsInventoryStore with the canonical parts (catalogues are the backend\'s)', () => {
     const { parts: allParts } = partsInventoryStore.getAllParts({})
-    const allTemplates = partsInventoryStore.getTemplates()
-    const { spareParts } = partsInventoryStore.getMachineSpareParts()
-
     expect(allParts.length).toBeGreaterThanOrEqual(12)
-    expect(allTemplates.length).toBeGreaterThanOrEqual(8)
-    expect(spareParts.length).toBeGreaterThanOrEqual(4)
+    expect((partsInventoryStore as any).getTemplates).toBeUndefined()
+    expect((partsInventoryStore as any).getMachineSpareParts).toBeUndefined()
+    expect((partsInventoryStore as any).getSuppliers).toBeUndefined()
 
     // Check scalar floating min quantity propagation on canonical parts
     const ipcPart = allParts.find(p => p.customIdentifier === 'IPC-1001')
     expect(ipcPart).toBeDefined()
     expect(ipcPart?.minQuantityScalar).toBeDefined()
     expect(ipcPart?.effectiveMinQuantity).toBeDefined()
-  })
-})
-
-describe('Asset Templates Lifecycle CRUD & OOP Inheritance', () => {
-  beforeEach(() => {
-    partsInventoryStore.resetToSeed()
-  })
-
-  it('creates a new asset template and records it in the audit ledger', () => {
-    const newTemplate = partsInventoryStore.createTemplate({
-      name: 'Delta Parallel Robot Delta-X',
-      topLevelCategory: 'Hardware',
-      identifierPattern: 'ROB-DLT-{number}',
-      sequentialCounter: 50,
-      description: 'High-speed delta pick and place robot arm',
-      icon: 'Cpu',
-      fixedFields: {
-        manufacturer: 'Omron Adept',
-        supplier: 'Omron Direct',
-        category: 'Robotics',
-        basePriceEur: 18500,
-        specs: { payloadKg: 3, repeatabilityMm: 0.05 },
-        defaultOwner: { type: 'organization', id: 'org-root', name: 'Heimdall Manufacturing Org' }
-      },
-      instanceSpecificFieldsSchema: [
-        { key: 'serialNumber', label: 'Robot Serial', type: 'string', required: true },
-        { key: 'toolingType', label: 'End Effector Gripper', type: 'string', required: false }
-      ],
-      tags: ['Robot', 'Delta', 'HighSpeed']
-    }, mockActor)
-
-    expect(newTemplate.id).toBeDefined()
-    expect(newTemplate.name).toBe('Delta Parallel Robot Delta-X')
-    expect(newTemplate.sequentialCounter).toBe(50)
-
-    const retrieved = partsInventoryStore.getTemplateById(newTemplate.id)
-    expect(retrieved).toBeDefined()
-    expect(retrieved?.fixedFields.manufacturer).toBe('Omron Adept')
-
-    // Check audit log
-    const auditLogs = partsInventoryStore.getAuditLog()
-    expect(auditLogs[0].partName).toBe('Delta Parallel Robot Delta-X')
-  })
-
-  it('updates an existing asset template specs and description', () => {
-    const updated = partsInventoryStore.updateTemplate('tmpl-ipc-controller', {
-      description: 'Updated Beckhoff industrial PC with enhanced RAM',
-      fixedFields: {
-        manufacturer: 'Beckhoff Automation GmbH',
-        category: 'Realtime Controller',
-        supplier: 'Beckhoff Direct',
-        basePriceEur: 3200,
-        specs: { ramGB: 32, formFactor: 'DIN-Rail Mount' },
-        defaultOwner: { type: 'organization', id: 'org-root', name: 'Heimdall Manufacturing Org' }
-      }
-    }, mockActor)
-
-    expect(updated.description).toBe('Updated Beckhoff industrial PC with enhanced RAM')
-    expect(updated.fixedFields.basePriceEur).toBe(3200)
-
-    const fetched = partsInventoryStore.getTemplateById('tmpl-ipc-controller')
-    expect(fetched?.description).toBe('Updated Beckhoff industrial PC with enhanced RAM')
-  })
-
-  it('prevents deleting a template when active parts are instantiated with it', () => {
-    expect(() => {
-      partsInventoryStore.deleteTemplate('tmpl-ipc-controller', mockActor)
-    }).toThrow(/Cannot delete template.*parts are currently instantiated/)
-  })
-
-  it('prevents deleting a root template when child templates inherit from it', () => {
-    // Delete any parts using child templates or child itself first to test parent inheritance protection
-    expect(() => {
-      partsInventoryStore.deleteTemplate('tmpl-base-hardware', mockActor)
-    }).toThrow(/Cannot delete template/)
-  })
-
-  it('successfully deletes an unreferenced template', () => {
-    const tempTmpl = partsInventoryStore.createTemplate({
-      name: 'Temporary Unused Template',
-      topLevelCategory: 'Hardware'
-    }, mockActor)
-
-    const deleted = partsInventoryStore.deleteTemplate(tempTmpl.id, mockActor)
-    expect(deleted).toBe(true)
-    expect(partsInventoryStore.getTemplateById(tempTmpl.id)).toBeUndefined()
   })
 })
 
@@ -393,33 +304,8 @@ describe('AssetTemplatesManager Component', () => {
   })
 })
 
-describe('Suppliers and Relational Tags Store Integration', () => {
-  it('manages suppliers with lead times, contact details, and notes', () => {
-    const initial = partsInventoryStore.getSuppliers()
-    expect(initial.length).toBeGreaterThanOrEqual(1)
-
-    const newSupplier = partsInventoryStore.createSupplier({
-      name: 'Phoenix Contact Fast Supply',
-      contactPerson: 'Klaus Weber',
-      email: 'weber@phoenixcontact.de',
-      phoneNumber: '+49 5281 9460',
-      leadTimeDays: 7,
-      address: 'Flachsmarktstraße 8, 32825 Blomberg',
-      notes: 'Key partner for terminal blocks and signal conditioners'
-    })
-
-    expect(newSupplier.id).toBeDefined()
-    expect(newSupplier.leadTimeDays).toBe(7)
-
-    const updated = partsInventoryStore.updateSupplier(newSupplier.id, {
-      leadTimeDays: 5
-    })
-    expect(updated?.leadTimeDays).toBe(5)
-
-    const all = partsInventoryStore.getSuppliers()
-    expect(all.some(s => s.id === newSupplier.id)).toBe(true)
-  })
-
+// Supplier and template CRUD moved to the backend catalogue: PartsCatalogueBackend.test.ts.
+describe('Relational Tags Store Integration', () => {
   it('manages relational known tags and item tag associations', () => {
     const tags = partsInventoryStore.getKnownTags()
     expect(tags.length).toBeGreaterThanOrEqual(1)

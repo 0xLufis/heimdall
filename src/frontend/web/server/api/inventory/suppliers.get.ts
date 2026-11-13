@@ -1,9 +1,5 @@
 import { defineEventHandler } from 'h3'
-import { partsInventoryStoreFor } from '../../utils/partsInventoryStore'
-import { organizationKeyFor } from '../../utils/organizationPartitions'
+import { listSuppliers } from '../../utils/partsCatalogueBackend'
 
-export default defineEventHandler(async (event) => {
-  // The caller's organisation's store, never another tenant's (server/utils/organizationPartitions.ts).
-  const store = partsInventoryStoreFor(await organizationKeyFor(event))
-  return store.getSuppliers()
-})
+/** The caller's suppliers (own plus shared) from the backend parts catalogue. */
+export default defineEventHandler(event => listSuppliers(event))

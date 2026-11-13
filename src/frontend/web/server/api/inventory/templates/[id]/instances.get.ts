@@ -1,22 +1,15 @@
-import { defineEventHandler, getRouterParam, createError } from 'h3'
+import { defineEventHandler, createError } from 'h3'
 import { partsInventoryStoreFor } from '../../../../utils/partsInventoryStore'
 import { organizationKeyFor } from '../../../../utils/organizationPartitions'
+import { catalogueKey, getAssetTemplate } from '../../../../utils/partsCatalogueBackend'
 
+/** A template (backend), its parent template and the BFF parts instantiated from it. */
 export default defineEventHandler(async (event) => {
-  // The caller's organisation's store, never another tenant's (server/utils/organizationPartitions.ts).
+  const id = catalogueKey(event.context.params?.id)
+  const template = await getAssetTemplate(event, id)
+  if (!template) throw createError({ statusCode: 404, statusMessage: `Asset template "${id}" not found.` })
+  const parentTemplate = template.extendsTemplateId ? await getAssetTemplate(event, template.extendsTemplateId) : null
   const store = partsInventoryStoreFor(await organizationKeyFor(event))
-  const id = getRouterParam(event, 'id')
-  if (!id) {
-    throw createError({ statusCode: 400, message: 'Template ID parameter is required.' })
-  }
-
-  const result = store.getTemplateInstanceTree(id)
-  if (!result) {
-    throw createError({ statusCode: 404, message: `Asset template "${id}" not found.` })
-  }
-
-  return {
-    success: true,
-    ...result
-  }
+  const instances = store.getPartsOfTemplate(id)
+  return { success: true, template: { ...template, instances }, ...(parentTemplate ? { parentTemplate } : {}), instances }
 })

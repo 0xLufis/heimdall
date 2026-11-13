@@ -1,19 +1,11 @@
 import { defineEventHandler, readBody, createError } from 'h3'
-import { partsInventoryStoreFor } from '../../utils/partsInventoryStore'
-import { organizationKeyFor } from '../../utils/organizationPartitions'
 import { requirePolicy } from '../../utils/authz'
+import { createSupplier } from '../../utils/partsCatalogueBackend'
 
+/** Creates a supplier in the backend parts catalogue (ComponentManagement; the id is generated when omitted). */
 export default defineEventHandler(async (event) => {
   await requirePolicy(event, 'ComponentManagement')
-  // The caller's organisation's store, never another tenant's (server/utils/organizationPartitions.ts).
-  const store = partsInventoryStoreFor(await organizationKeyFor(event))
-  const body = await readBody(event)
-  if (!body || !body.name) {
-    throw createError({
-      statusCode: 400,
-      statusMessage: 'Supplier name is required.'
-    })
-  }
-
-  return store.createSupplier(body)
+  const body = await readBody(event).catch(() => null)
+  if (!body || !body.name) throw createError({ statusCode: 400, statusMessage: 'Supplier name is required.' })
+  return createSupplier(event, body)
 })

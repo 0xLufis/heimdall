@@ -1,5 +1,16 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { partsInventoryStore, convertCurrency, LIVE_EXCHANGE_RATES } from '../../../src/frontend/web/server/utils/partsInventoryStore'
+import { sparePartsReporting, withCoverage, withInstances, type BackendSparePartPolicy } from '../../../src/frontend/web/server/utils/partsCatalogueBackend'
+import { getCanonicalInventoryTemplates, getCanonicalMachineSpareParts } from '../../../src/frontend/web/server/utils/datasetLoader'
+
+// The catalogues (templates, spare-part policies, suppliers) are the backend's now; these tests feed
+// the canonical seed in as the backend would answer it.
+const seedTemplate = (id: string) => ({ ...getCanonicalInventoryTemplates().find(t => t.id === id)! })
+/** A seed policy as the backend returns it: no stock fields (its part is not a backend item), `required` from the backend formula. */
+const backendPolicy = (id: string, requiredSparesCalculated: number): BackendSparePartPolicy => {
+  const { onHandSpares: _o, alternativeSparesAvailable: _a, coverageStatus: _c, totalHoldingValuationEur: _t, ...p } = getCanonicalMachineSpareParts().find(sp => sp.id === id)!
+  return { ...p, requiredSparesCalculated }
+}
 import type { PartUsageCostCenter } from '../../../src/frontend/web/app/types/inventory'
 
 describe('Parts Inventory and Asset Split (docs/TODO/inventory.TODO.md)', () => {
@@ -77,6 +88,8 @@ describe('Parts Inventory and Asset Split (docs/TODO/inventory.TODO.md)', () => 
   describe('Log Part and Bulk Intake Features', () => {
     it('logs single part with automatic sequential identifier generation from template', () => {
       const actor = { id: 'usr-eng-1', name: 'Gábor Varga' }
+      const template = seedTemplate('tmpl-ipc-controller')
+      const counter = template.sequentialCounter
       const newPart = partsInventoryStore.logPart({
         templateId: 'tmpl-ipc-controller',
         name: 'Beckhoff CX5140 Station C',
@@ -84,7 +97,9 @@ describe('Parts Inventory and Asset Split (docs/TODO/inventory.TODO.md)', () => 
         operationalState: 'working',
         location: 'Warehouse Central / Shelf C1',
         trackingType: 'serialized'
-      }, actor)
+      }, actor, template)
+      // The counter advances on the template the caller passed (and persists to the backend catalogue).
+      expect(template.sequentialCounter).toBe(counter + 1)
 
       expect(newPart.id).toBeDefined()
       expect(newPart.customIdentifier).toMatch(/^IPC-\d{4}$/)
@@ -255,30 +270,13 @@ describe('Parts Inventory and Asset Split (docs/TODO/inventory.TODO.md)', () => 
   // 4. Asset Templating with Inheritance, Instance Tree, and Scalar Wear Math
   // -------------------------------------------------------------------------
   describe('Revised Asset Templating & Instances', () => {
-    it('supports top-level categorization (Hardware vs Software)', () => {
-      const templates = partsInventoryStore.getTemplates()
-      const hw = templates.filter(t => t.topLevelCategory === 'Hardware')
-      const sw = templates.filter(t => t.topLevelCategory === 'Software')
-
-      expect(hw.length).toBeGreaterThan(0)
-      expect(sw.length).toBeGreaterThan(0)
-    })
-
-    it('supports inherited templates merging with base templates', () => {
-      const tree = partsInventoryStore.getTemplateInstanceTree('tmpl-ipc-controller')
-      expect(tree).toBeDefined()
-      expect(tree?.template.extendsTemplateId).toBe('tmpl-base-hardware')
-      expect(tree?.parentTemplate?.id).toBe('tmpl-base-hardware')
-      expect(tree?.parentTemplate?.topLevelCategory).toBe('Hardware')
-    })
-
-    it('renders a tree view of instantiated serialized objects for a template', () => {
-      const tree = partsInventoryStore.getTemplateInstanceTree('tmpl-ipc-controller')
-      expect(tree?.instances.length).toBeGreaterThanOrEqual(2)
-
-      const instanceIdentifiers = tree?.instances.map(i => i.customIdentifier)
+    it('lists the BFF parts instantiated from each catalogue template', () => {
+      const [tree] = withInstances([seedTemplate('tmpl-ipc-controller')], id => partsInventoryStore.getPartsOfTemplate(id))
+      expect(tree!.extendsTemplateId).toBe('tmpl-base-hardware')
+      const instanceIdentifiers = tree!.instances!.map(i => i.customIdentifier)
       expect(instanceIdentifiers).toContain('IPC-1001')
       expect(instanceIdentifiers).toContain('IPC-1002')
+      expect(partsInventoryStore.getPartsOfTemplate('tmpl-unknown')).toEqual([])
     })
 
     it('calculates estimated resell price via scalar wear depreciation math: basePrice * (1 - wear%)', () => {
@@ -408,64 +406,30 @@ Hope this helps! Let me know if you need further details.
   // 6. Machine Spare Parts & Policy System (Fractional Ratios & Upper Bounds)
   // -------------------------------------------------------------------------
   describe('Machine Spare Parts & Policy System', () => {
-    it('cross-references machine spare parts with live parts inventory & alternative parts', () => {
-      const { spareParts, reporting } = partsInventoryStore.getMachineSpareParts('EUR')
-
-      expect(spareParts.length).toBeGreaterThanOrEqual(3)
-      expect(reporting.totalDefinedSpareParts).toBeGreaterThanOrEqual(3)
-
-      // sp-101 (Beckhoff CX5140) has on-hand = 1 and alternative (CX5130) = 1 -> covered!
-      const sp101 = spareParts.find(s => s.id === 'sp-101')!
+    it('cross-references a policy whose part is a BFF part with the BFF stock and alternatives', () => {
+      // sp-101 (Beckhoff CX5140): on hand 1, alternative (CX5130) 1, backend requirement 2 -> covered by alternatives.
+      const sp101 = withCoverage(backendPolicy('sp-101', 2), id => partsInventoryStore.sparesOnHand(id))
       expect(sp101.onHandSpares).toBe(1)
       expect(sp101.alternativeSparesAvailable).toBe(1)
       expect(sp101.coverageStatus).toBe('covered')
+      expect(sp101.totalHoldingValuationEur).toBe(sp101.unitPriceEur)
     })
 
-    it('calculates fractional minimum policy per active machine (e.g. 1 per 3 = 0.333)', () => {
-      // 6 active machines with 1/3 ratio -> ceil(6 * 1/3) = 2 required spares
-      const { spareParts } = partsInventoryStore.getMachineSpareParts('EUR')
-      const sp101 = spareParts.find(s => s.id === 'sp-101')!
-
-      expect(sp101.activeMachinesInProduction).toBe(6)
-      expect(sp101.fractionalRatio).toBeCloseTo(1 / 3, 2)
-      expect(sp101.requiredSparesCalculated).toBe(2)
+    it('keeps the backend\'s coverage for parts that are backend inventory items', () => {
+      const fromBackend = { ...backendPolicy('sp-102', 3), onHandSpares: 5, alternativeSparesAvailable: 0, coverageStatus: 'surplus' as const, totalHoldingValuationEur: 21000 }
+      expect(withCoverage(fromBackend, () => 0)).toMatchObject({ onHandSpares: 5, coverageStatus: 'surplus', totalHoldingValuationEur: 21000 })
     })
 
-    it('applies hard quantity upper bound override to policy calculation', () => {
-      // Suppose active machines = 12 with 1/2 ratio -> formula = 6
-      // But hard upperBoundQuantity = 2 -> overrides calculated 6 to 2!
-      partsInventoryStore.updateSparePartPolicy('sp-101', {
-        activeMachinesInProduction: 12,
-        fractionalRatio: 0.5,
-        upperBoundQuantity: 2
-      })
-
-      const { spareParts } = partsInventoryStore.getMachineSpareParts('EUR')
-      const updated = spareParts.find(s => s.id === 'sp-101')!
-
-      expect(updated.requiredSparesCalculated).toBe(2)
-    })
-
-    it('applies cost upper bound override to policy calculation', () => {
-      // Siemens Spindle Motor (unit price 4200 EUR)
-      // Active = 6, ratio = 0.5 -> formula = 3 (cost = 12,600 EUR)
-      // Set cost upper bound = 5,000 EUR -> floor(5000 / 4200) = 1 spare max!
-      partsInventoryStore.updateSparePartPolicy('sp-102', {
-        activeMachinesInProduction: 6,
-        fractionalRatio: 0.5,
-        upperBoundQuantity: 5,
-        upperBoundCostEur: 5000
-      })
-
-      const { spareParts } = partsInventoryStore.getMachineSpareParts('EUR')
-      const updated = spareParts.find(s => s.id === 'sp-102')!
-
-      expect(updated.requiredSparesCalculated).toBe(1) // Overridden by cost cap!
+    it('classifies shortage, critical and surplus like the backend', () => {
+      expect(withCoverage(backendPolicy('sp-101', 3), id => (id === 'part-a' ? 1 : null)).coverageStatus).toBe('critical')
+      expect(withCoverage({ ...backendPolicy('sp-101', 4), partId: 'x', alternatePartIds: [] }, () => 1).coverageStatus).toBe('shortage')
+      expect(withCoverage({ ...backendPolicy('sp-101', 2), partId: 'x', alternatePartIds: [] }, () => 4).coverageStatus).toBe('surplus')
     })
 
     it('generates spare parts reporting with holding valuation in EUR and currency conversions', () => {
-      const { reporting } = partsInventoryStore.getMachineSpareParts('EUR')
-
+      const list = ['sp-101', 'sp-102', 'sp-103'].map(id => withCoverage(backendPolicy(id, 1), pid => partsInventoryStore.sparesOnHand(pid)))
+      const reporting = sparePartsReporting(list)
+      expect(reporting.totalDefinedSpareParts).toBe(3)
       expect(reporting.totalHoldingValuationEur).toBeGreaterThan(0)
       expect(reporting.currencyConversions.HUF).toBe(reporting.totalHoldingValuationEur * 400)
       expect(reporting.currencyConversions.USD).toBe(Math.round(reporting.totalHoldingValuationEur * 1.08 * 100) / 100)
@@ -558,22 +522,6 @@ Hope this helps! Let me know if you need further details.
       expect(updated.stockAlertStatus).toBe('low_stock')
     })
 
-    it('supports scalar floating min quantities in machine spare parts policy calculation', () => {
-      // Set spare part sp-103 to have a minQuantity of 5 with 1.2x buffer multiplier -> effective min = 6
-      partsInventoryStore.updateSparePartPolicy('sp-103', {
-        minQuantity: 5,
-        minQuantityScalar: 1.2,
-        upperBoundQuantity: 10
-      })
-
-      const { spareParts } = partsInventoryStore.getMachineSpareParts('EUR')
-      const updated = spareParts.find(s => s.id === 'sp-103')!
-
-      expect(updated.minQuantity).toBe(5)
-      expect(updated.minQuantityScalar).toBe(1.2)
-      expect(updated.effectiveMinQuantity).toBe(6)
-      expect(updated.requiredSparesCalculated).toBeGreaterThanOrEqual(6)
-    })
   })
 
   // -------------------------------------------------------------------------
