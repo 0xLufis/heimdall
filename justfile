@@ -693,6 +693,10 @@ test-e2e *ARGS:
     fi
     cd src/frontend/web && NODE_PATH=./node_modules bun x playwright test {{ARGS}}
 
+# Check that relative links and anchors in the markdown docs resolve
+docs-check:
+    @python3 tools/check_doc_links.py
+
 # Validate seed data pipeline and referential integrity
 test-seed:
     @echo ">> Validating Seed Data Pipeline & Referential Integrity..."

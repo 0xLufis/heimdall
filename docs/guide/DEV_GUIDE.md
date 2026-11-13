@@ -350,14 +350,14 @@ Executes seed validation (`just test-seed`), backend xUnit tests (`just test-bac
 ```bash
 dotnet test Heimdall.sln
 ```
-Executes 215 tests covering multi-tenancy global query filters, MFA policy rules, Active Directory OU synchronization, entity inheritance, AES-256-GCM encryption roundtrips, PII exclusion rules, predictive maintenance thresholds, MQTT broker communication, centralized cache key generation, and API endpoints.
+About 1,050 tests (2026-11-13; the backend and the edge agent share `tests/backend/App.Backend.Tests`, so an agent compile error breaks the whole run). Gated integration tests run only with their variables: `HEIMDALL_TEST_POSTGRES` (throwaway PostgreSQL), `HEIMDALL_TEST_OPCUA` / `HEIMDALL_TEST_OPCUA_CONTAINER` (OPC PLC server), `HEIMDALL_TEST_OPCUA_PUBSUB_MULTICAST`. With an `--artifacts-path` outside the repository, three tests fail because they look for the repository root from the output directory (`SimulatorStationBlockContractTests` ×2, `WindowsDockerfileAndSetupPs1_…`). Covers multi-tenancy global query filters, MFA policy rules, Active Directory OU synchronization, entity inheritance, AES-256-GCM encryption roundtrips, PII exclusion rules, predictive maintenance thresholds, MQTT broker communication, centralized cache key generation, and API endpoints.
 
 ### 5.2 Frontend Unit Tests (Vitest)
 ```bash
 cd src/frontend/web
 bun run test
 ```
-Executes 58 test suites (565 tests) covering rule reordering with drag-and-drop point-of-click anchoring, HeimdallSearch keyboard shortcuts, 5-state ticket lifecycle and orthogonal escalation, error template catalog, technician delegation inheritance, zero-dependency SVG QR generation, Better-Auth security group org mapping, remote controller modal quick view, predictive maintenance metrics, feature flag gating, and all page routing.
+About 147 files / 1,450 tests (2026-11-13). Run with `--maxWorkers=2` on a 15 GB machine (the full run is OOM-killed otherwise); files that use the database call `useTestDatabase()` (per-file in-memory PGlite, never the dev database). They cover rule reordering with drag-and-drop point-of-click anchoring, HeimdallSearch keyboard shortcuts, 5-state ticket lifecycle and orthogonal escalation, error template catalog, technician delegation inheritance, zero-dependency SVG QR generation, Better-Auth security group org mapping, remote controller modal quick view, predictive maintenance metrics, feature flag gating, and all page routing.
 
 ### 5.3 Python Fleet Simulator & Mock CMI Tests
 ```bash
@@ -430,3 +430,9 @@ entry of the main one except `.cache`. Each run leaves a 7-day SSO simulation se
 python3 tools/generate_sequence_diagrams.py --check
 ```
 Validates that `docs/architecture/SEQUENCE_DIAGRAMS.md` matches what the script generates. The diagrams are written by hand in the script (they are not derived from the C# code), so update them there when the controllers, the MQTT ingestion or the SignalR hub change, then regenerate with `python3 tools/generate_sequence_diagrams.py`. `--update-docs` additionally inserts the embedded diagrams into `SYSTEM_ARCHITECTURE.md` (4.3), `EDGE_AGENT_AND_PROTOCOLS.md` (1.4) and `API_REFERENCE.md` (2.5), but only where the section heading is missing; existing sections are left unchanged.
+
+### 5.6 Documentation Links
+```bash
+just docs-check            # python3 tools/check_doc_links.py
+```
+Checks that every relative link and `#anchor` in the repository's markdown files resolves (external links are not fetched); exits 1 on a broken link. Run it after moving or renaming documents or headings.
