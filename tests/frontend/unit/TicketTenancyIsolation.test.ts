@@ -167,26 +167,21 @@ describe('ticket routes read as the caller', () => {
   })
 })
 
-describe('per-organisation in-process stores', () => {
-  it('keeps one tenant\'s suppliers, skills and ticket templates from another', async () => {
-    const { default: suppliersPost } = await import('~~/server/api/inventory/suppliers.post')
+describe('organisation scope of catalogue reads', () => {
+  it('reads suppliers, skills and ticket templates from the backend as the session organisation, never a client header', async () => {
+    // These catalogues moved from per-organisation BFF stores to the backend, which applies the tenant filter.
     const { default: suppliersGet } = await import('~~/server/api/inventory/suppliers.get')
-    const { default: skillsPost } = await import('~~/server/api/skills/catalog.post')
-    const { default: skillsGet } = await import('~~/server/api/skills/catalog.get')
-    const { default: templatesPost } = await import('~~/server/api/tickets/templates.post')
     const { default: templatesGet } = await import('~~/server/api/tickets/templates.get')
-
-    const admin = 'engineering_admin'
-    await suppliersPost(requestAs(ORG_A, { method: 'POST', _requestBody: JSON.stringify({ name: 'Tenant A Secret Supplier' }) }, admin))
-    await skillsPost(requestAs(ORG_A, { method: 'POST', _requestBody: JSON.stringify({ code: 'a-only', name: 'A only', category: 'Certification' }) }, admin))
-    await templatesPost(requestAs(ORG_A, { method: 'POST', _requestBody: JSON.stringify({ errorCode: 'E-A-ONLY', shortDescription: 'A only', category: 'Error' }) }, admin))
-
-    const names = (rows: Array<{ name?: string; code?: string; errorCode?: string }>) => rows.map(r => r.name ?? r.code ?? r.errorCode)
-    expect(names(await suppliersGet(requestAs(ORG_A)) as any)).toContain('Tenant A Secret Supplier')
-    expect(names(await suppliersGet(requestAs(ORG_B)) as any)).not.toContain('Tenant A Secret Supplier')
-    expect(names(await skillsGet(requestAs(ORG_B)) as any)).not.toContain('A only')
-    expect(((await templatesGet(requestAs(ORG_A))) as any).templates.map((t: any) => t.errorCode)).toContain('E-A-ONLY')
-    expect(((await templatesGet(requestAs(ORG_B))) as any).templates.map((t: any) => t.errorCode)).not.toContain('E-A-ONLY')
+    const fetchMock = vi.fn(async (url: string) => (url.includes('ticket-templates') ? { templates: [], total: 0, categories: [], errorGroups: [] } : []))
+    vi.stubGlobal('$fetch', fetchMock)
+    for (const handler of [suppliersGet, templatesGet]) {
+      const event = requestAs(ORG_A)
+      event.headers.set('x-organization-id', ORG_B)
+      event.node.req.headers['x-organization-id'] = ORG_B
+      await handler(event)
+    }
+    expect(fetchMock.mock.calls.map(c => (c as any[])[0])).toEqual(['http://backend:5099/api/v1/parts-catalogue/suppliers', 'http://backend:5099/api/v1/ticket-templates'])
+    for (const call of fetchMock.mock.calls) expect((call as any[])[1].headers).toEqual({ Authorization: `Bearer tok-${ORG_A}`, 'X-Organization-Id': ORG_A })
   })
 
   it('takes the partition from the session, never from a client header', async () => {

@@ -10,7 +10,7 @@ vi.mock('~~/server/utils/auth', () => ({
 
 import reconcileHandler from '~~/server/api/activedirectory/reconcile.post'
 import mfaPolicyPutHandler from '~~/server/api/system/mfa-policy.put'
-import skillsCatalogPostHandler from '~~/server/api/skills/catalog.post'
+import skillsHandler from '~~/server/api/skills/[...path]'
 import auditLogsHandler from '~~/server/api/analytics/audit-logs.get'
 import copiaKeyGetHandler from '~~/server/api/user/copia-key.get'
 import copiaKeyPostHandler from '~~/server/api/user/copia-key.post'
@@ -71,7 +71,9 @@ describe('policy checks on BFF-only write routes', () => {
   })
 
   it('needs SkillsManagement to change the skills catalogue', async () => {
-    await expect(skillsCatalogPostHandler(signedInAs('technician', { body: { code: 'X', name: 'X' } }))).rejects.toMatchObject({ statusCode: 403 })
+    const ev = signedInAs('technician', { body: { code: 'X', name: 'X' } })
+    ev.context.params = { path: 'catalog' }
+    await expect(skillsHandler(ev)).rejects.toMatchObject({ statusCode: 403 })
   })
 
   it('needs SystemAdministration to read the unified audit log', async () => {
