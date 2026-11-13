@@ -16,9 +16,11 @@ using Microsoft.EntityFrameworkCore;
 /// <summary>
 /// Machine import into the backend inventory (replaces the BFF's in-memory machine document import).
 /// <list type="bullet">
-/// <item>Machines are matched by <c>ExternalId</c> within the organisation, parts by <c>ExternalId</c>
-/// within their machine. A match is updated (descriptive fields only), anything else is created; items
-/// missing from an import are left alone.</item>
+/// <item>Machines are matched by <c>ExternalId</c> within the organisation, or by <c>MachineId</c> when the
+/// request names an existing machine (one created in Heimdall has no external id: it adopts the import's;
+/// a different external id on it, or the import's on another machine, is a conflict). Parts are matched by
+/// <c>ExternalId</c> within their machine. A match is updated (descriptive fields only), anything else is
+/// created; items missing from an import are left alone.</item>
 /// <item>Parts are <see cref="HardwareComponent"/> or <see cref="SoftwareAsset"/> items installed in the
 /// machine (<c>EquipmentStatus</c> InMachine, condition New on create); children point to their parent
 /// part. Each top-level part also gets a component slot (<see cref="MachineComponent"/>, slot id = the
@@ -36,6 +38,8 @@ public sealed class MachineImportService : IMachineImportService
     public const string ActionCreate = "Create";
     public const string ActionUpdate = "Update";
     public const string ActionUnchanged = "Unchanged";
+    public const string MatchedByMachineId = "MachineId";
+    public const string MatchedByExternalId = "ExternalId";
 
     private readonly AppDbContext _db;
 
@@ -53,13 +57,18 @@ public sealed class MachineImportService : IMachineImportService
         if (request.Source is { Length: > 64 }) problems.Add("source: longer than 64 characters");
 
         var machineIds = new HashSet<string>(StringComparer.Ordinal);
+        var targetIds = new HashSet<Guid>();
         for (int i = 0; i < request.Machines.Count; i++)
         {
             var machine = request.Machines[i];
             string at = $"machines[{i}]";
             if (machine == null) { problems.Add($"{at}: is null"); continue; }
             CheckText(problems, $"{at}.externalId", machine.ExternalId, 200, required: true);
-            CheckText(problems, $"{at}.name", machine.Name, 200, required: true);
+            CheckText(problems, $"{at}.name", machine.Name, 200, required: machine.MachineId == null);
+            if (machine.MachineId is { } targetId && (targetId == Guid.Empty || !targetIds.Add(targetId)))
+            {
+                problems.Add(targetId == Guid.Empty ? $"{at}.machineId: is empty" : $"{at}.machineId: '{targetId}' appears more than once");
+            }
             CheckText(problems, $"{at}.customIdentifier", machine.CustomIdentifier, 200, required: false);
             CheckText(problems, $"{at}.machineType", machine.MachineType, 200, required: false);
             CheckText(problems, $"{at}.serialNumber", machine.SerialNumber, 200, required: false);
@@ -141,6 +150,12 @@ public sealed class MachineImportService : IMachineImportService
         var machinesByExternalId = existingMachines
             .GroupBy(m => m.ExternalId!, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.OrderBy(m => m.CreatedAt).First(), StringComparer.Ordinal);
+        var targetIds = request.Machines.Where(m => m.MachineId != null).Select(m => m.MachineId!.Value).ToList();
+        var targets = targetIds.Count == 0
+            ? new Dictionary<Guid, Machine>()
+            : await _db.InventoryItems.OfType<Machine>()
+                .Where(m => m.OrganizationId == organizationId && targetIds.Contains(m.Id))
+                .ToDictionaryAsync(m => m.Id, cancellationToken);
 
         var manufacturerNames = request.Machines.SelectMany(m => Flatten(m.Parts)).Select(p => p.Part.Manufacturer?.Trim())
             .Where(n => !string.IsNullOrEmpty(n)).Select(n => n!.ToLowerInvariant()).Distinct().ToList();
@@ -154,8 +169,19 @@ public sealed class MachineImportService : IMachineImportService
         foreach (var item in request.Machines)
         {
             string externalId = item.ExternalId.Trim();
-            machinesByExternalId.TryGetValue(externalId, out var machine);
-            var machineResult = new MachineImportMachineResultDto { ExternalId = externalId, Name = item.Name.Trim() };
+            var machineResult = new MachineImportMachineResultDto { ExternalId = externalId, Name = item.Name?.Trim() ?? string.Empty };
+            Machine? machine;
+            if (item.MachineId is { } targetId)
+            {
+                machine = Target(targets, targetId, externalId, machinesByExternalId);
+                machineResult.MatchedBy = MatchedByMachineId;
+                machineResult.ExternalIdAdopted = machine.ExternalId == null;
+            }
+            else
+            {
+                machinesByExternalId.TryGetValue(externalId, out machine);
+                if (machine != null) machineResult.MatchedBy = MatchedByExternalId;
+            }
 
             if (machine == null)
             {
@@ -180,8 +206,10 @@ public sealed class MachineImportService : IMachineImportService
             }
             else
             {
-                bool changed = ApplyMachine(machine, item, dryRun: request.DryRun);
+                bool changed = ApplyMachine(machine, item, dryRun: request.DryRun) | machineResult.ExternalIdAdopted;
+                if (machineResult.ExternalIdAdopted && !request.DryRun) machine.ExternalId = externalId;
                 machineResult.MachineId = machine.Id;
+                if (string.IsNullOrWhiteSpace(item.Name)) machineResult.Name = machine.Name;
                 machineResult.Action = changed ? ActionUpdate : ActionUnchanged;
                 if (changed) { result.MachinesUpdated++; if (!request.DryRun) machine.UpdatedAt = now; }
                 else result.MachinesUnchanged++;
@@ -193,6 +221,29 @@ public sealed class MachineImportService : IMachineImportService
 
         if (!request.DryRun) await _db.SaveChangesAsync(cancellationToken);
         return result;
+    }
+
+    /// <summary>
+    /// The machine named by <c>machineId</c>; it must be in the organisation and either carry
+    /// <paramref name="externalId"/> already or none while no other machine carries it.
+    /// </summary>
+    private static Machine Target(Dictionary<Guid, Machine> targets, Guid machineId, string externalId, Dictionary<string, Machine> machinesByExternalId)
+    {
+        if (!targets.TryGetValue(machineId, out var machine))
+        {
+            throw new MachineImportTargetException(MachineImportTargetProblem.NotFound, $"Machine {machineId} was not found in this organisation.");
+        }
+        if (machine.ExternalId != null && !string.Equals(machine.ExternalId, externalId, StringComparison.Ordinal))
+        {
+            throw new MachineImportTargetException(MachineImportTargetProblem.ExternalIdConflict,
+                $"Machine {machineId} already has the external id '{machine.ExternalId}', not '{externalId}'.");
+        }
+        if (machinesByExternalId.TryGetValue(externalId, out var other) && other.Id != machine.Id)
+        {
+            throw new MachineImportTargetException(MachineImportTargetProblem.ExternalIdConflict,
+                $"The external id '{externalId}' already belongs to machine {other.Id} ({other.Name}).");
+        }
+        return machine;
     }
 
     private async Task ImportPartsAsync(Machine? machine, MachineImportMachineDto item, string source, Dictionary<string, Guid> manufacturers,
@@ -308,7 +359,7 @@ public sealed class MachineImportService : IMachineImportService
     /// <summary>Copies descriptive fields; returns whether anything differs. With <paramref name="dryRun"/> nothing is changed.</summary>
     private static bool ApplyMachine(Machine machine, MachineImportMachineDto dto, bool dryRun = false)
     {
-        var name = dto.Name.Trim();
+        var name = string.IsNullOrWhiteSpace(dto.Name) ? machine.Name : dto.Name.Trim();
         var customIdentifier = string.IsNullOrWhiteSpace(dto.CustomIdentifier)
             ? (string.IsNullOrEmpty(machine.CustomIdentifier) ? dto.ExternalId.Trim() : machine.CustomIdentifier)
             : dto.CustomIdentifier.Trim();

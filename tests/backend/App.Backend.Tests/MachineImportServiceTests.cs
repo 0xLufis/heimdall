@@ -187,6 +187,124 @@ public sealed class MachineImportServiceTests
         await Assert.ThrowsAsync<ArgumentException>(() => new MachineImportService(again).ImportAsync(changed, "org-a", CancellationToken.None));
     }
 
+    private async Task<Guid> SeedMachineAsync(string organization, string? externalId = null, string name = "Seeded OP10")
+    {
+        var id = Guid.NewGuid();
+        await using var seed = Db(null);
+        seed.InventoryItems.Add(new Machine { Id = id, Name = name, CustomIdentifier = "OP10", OrganizationId = organization, ExternalId = externalId });
+        await seed.SaveChangesAsync();
+        return id;
+    }
+
+    private static MachineImportRequestDto Targeting(Guid machineId, bool dryRun = false, string name = "")
+    {
+        var request = Request(dryRun);
+        request.Machines[0].MachineId = machineId;
+        request.Machines[0].Name = name;
+        return request;
+    }
+
+    [Fact]
+    public async Task MachineId_ImportsIntoAnExistingMachineWithoutExternalId_AndAdoptsTheExternalId()
+    {
+        var machineId = await SeedMachineAsync("org-a");
+
+        MachineImportResultDto preview;
+        await using (var db = Db("org-a")) preview = await new MachineImportService(db).ImportAsync(Targeting(machineId, dryRun: true), "org-a", CancellationToken.None);
+        Assert.Equal(0, preview.MachinesCreated);
+        Assert.Equal(1, preview.MachinesUpdated);
+        Assert.Equal(machineId, preview.Machines[0].MachineId);
+        Assert.Equal(MachineImportService.MatchedByMachineId, preview.Machines[0].MatchedBy);
+        Assert.True(preview.Machines[0].ExternalIdAdopted);
+        Assert.Equal("Seeded OP10", preview.Machines[0].Name);
+        await using (var check = Db("org-a")) Assert.Null((await check.InventoryItems.OfType<Machine>().SingleAsync()).ExternalId);
+
+        MachineImportResultDto result;
+        await using (var db = Db("org-a")) result = await new MachineImportService(db).ImportAsync(Targeting(machineId), "org-a", CancellationToken.None);
+        Assert.Equal(4, result.PartsCreated);
+        await using (var check = Db("org-a"))
+        {
+            var machine = await check.InventoryItems.OfType<Machine>().SingleAsync();
+            Assert.Equal("EQ-1001", machine.ExternalId);
+            Assert.Equal("Seeded OP10", machine.Name); // no name in the request: kept
+            Assert.Equal("OP10", machine.CustomIdentifier);
+            Assert.Equal(4, await check.InventoryItems.CountAsync(i => i.MachineId == machineId));
+        }
+
+        // From now on the plain external-id import finds it: nothing is duplicated.
+        MachineImportResultDto again;
+        await using (var db = Db("org-a"))
+        {
+            var byExternalId = Request();
+            byExternalId.Machines[0].Name = "Seeded OP10";
+            again = await new MachineImportService(db).ImportAsync(byExternalId, "org-a", CancellationToken.None);
+        }
+        Assert.Equal(MachineImportService.MatchedByExternalId, again.Machines[0].MatchedBy);
+        Assert.False(again.Machines[0].ExternalIdAdopted);
+        Assert.Equal(0, again.MachinesCreated);
+        Assert.Equal(4, again.PartsUnchanged);
+    }
+
+    [Fact]
+    public async Task MachineId_OfAnotherOrganisation_IsNotFound()
+    {
+        var foreign = await SeedMachineAsync("org-b");
+        await using var db = Db("org-a");
+        var ex = await Assert.ThrowsAsync<MachineImportTargetException>(() => new MachineImportService(db).ImportAsync(Targeting(foreign, dryRun: true), "org-a", CancellationToken.None));
+        Assert.Equal(MachineImportTargetProblem.NotFound, ex.Problem);
+    }
+
+    [Fact]
+    public async Task MachineId_WithADifferentExternalId_OrAnExternalIdTakenByAnotherMachine_Conflicts()
+    {
+        var other = await SeedMachineAsync("org-a", externalId: "EQ-OTHER");
+        await using (var db = Db("org-a"))
+        {
+            var ex = await Assert.ThrowsAsync<MachineImportTargetException>(() => new MachineImportService(db).ImportAsync(Targeting(other), "org-a", CancellationToken.None));
+            Assert.Equal(MachineImportTargetProblem.ExternalIdConflict, ex.Problem);
+        }
+
+        await using (var db = Db("org-a")) await new MachineImportService(db).ImportAsync(Request(), "org-a", CancellationToken.None); // EQ-1001 now exists
+        var bare = await SeedMachineAsync("org-a");
+        await using (var db = Db("org-a"))
+        {
+            var ex = await Assert.ThrowsAsync<MachineImportTargetException>(() => new MachineImportService(db).ImportAsync(Targeting(bare, dryRun: true), "org-a", CancellationToken.None));
+            Assert.Equal(MachineImportTargetProblem.ExternalIdConflict, ex.Problem);
+        }
+        await using var check = Db("org-a");
+        Assert.Null((await check.InventoryItems.OfType<Machine>().SingleAsync(m => m.Id == bare)).ExternalId);
+    }
+
+    [Fact]
+    public void Validation_NameIsOptionalWithMachineId_AndAMachineIdAppearsOnce()
+    {
+        var id = Guid.NewGuid();
+        var request = Targeting(id);
+        Assert.Empty(new MachineImportService(Db(null)).Validate(request));
+
+        request.Machines.Add(new MachineImportMachineDto { ExternalId = "EQ-2", MachineId = id });
+        request.Machines.Add(new MachineImportMachineDto { ExternalId = "EQ-3", MachineId = Guid.Empty });
+        var problems = new MachineImportService(Db(null)).Validate(request);
+        Assert.Contains(problems, p => p.StartsWith("machines[1].machineId") && p.Contains("more than once"));
+        Assert.Contains(problems, p => p.StartsWith("machines[2].machineId") && p.Contains("empty"));
+    }
+
+    [Fact]
+    public async Task Endpoint_AnswersNotFoundAndConflict_ForAnUnusableTargetMachine()
+    {
+        var taken = await SeedMachineAsync("org-a", externalId: "EQ-OTHER");
+        await using var db = Db("org-a");
+        var controller = new App.Backend.Api.Controllers.V1.InventoryController(new App.Infrastructure.Repositories.AssetRepository(db), new FakeControllerRepository(), new FakeMemoryCacheService())
+            .As(TestSupport.Caller("org-a", "u-eng", App.Contracts.Security.HeimdallRoles.Technician));
+        var importer = new MachineImportService(db);
+
+        var missing = await controller.ImportMachines(Targeting(Guid.NewGuid()), importer, CancellationToken.None);
+        Assert.IsType<Microsoft.AspNetCore.Mvc.NotFoundObjectResult>(missing.Result);
+        var conflict = await controller.ImportMachines(Targeting(taken), importer, CancellationToken.None);
+        Assert.IsType<Microsoft.AspNetCore.Mvc.ConflictObjectResult>(conflict.Result);
+        Assert.Equal(1, await db.InventoryItems.CountAsync());
+    }
+
     [Fact]
     public void Endpoint_IsPostMachineImport_UnderComponentManagement()
     {

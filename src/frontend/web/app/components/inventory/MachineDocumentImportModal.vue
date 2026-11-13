@@ -9,7 +9,8 @@ import {
   AlertTriangle,
   FolderTree,
   Eye,
-  Loader2
+  Loader2,
+  Search
 } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
@@ -19,9 +20,10 @@ import { usePartsInventory } from '~/composables/usePartsInventory'
 /**
  * Machine document import (ChatGPT / LLM JSON, BOM text) into the backend inventory, in two steps:
  * a dry run (`dryRun: true`) previews what the backend would create, update or leave unchanged for
- * the machine and each part; only then the import itself. The backend matches machines and parts by
- * external id (the BFF derives stable part ids from the document), so importing the same document
- * again updates instead of duplicating.
+ * the machine and each part; only then the import itself. The target is an existing machine (searched
+ * by name, identifier or external id and sent as `machineId`; one without an external id adopts the
+ * one entered here) or a new machine. The backend matches parts by external id (the BFF derives stable
+ * part ids from the document), so importing the same document again updates instead of duplicating.
  */
 
 const props = defineProps<{
@@ -35,17 +37,40 @@ const emit = defineEmits<{
 
 const { indexedFields, fetchIndexedFields } = usePartsInventory()
 
-/** '' = a new machine named below; otherwise the external id of an imported machine. */
-const NEW_MACHINE = ''
-const targetExternalId = ref<string>(NEW_MACHINE)
-const newMachineExternalId = ref('')
+type TargetMode = 'existing' | 'new'
+type KnownMachine = { id: string; name: string; externalId?: string | null }
+
+/** Matches shown at once in the machine search. */
+const MAX_MACHINE_MATCHES = 8
+
+const targetMode = ref<TargetMode>('existing')
+const machineQuery = ref('')
+const selectedMachineId = ref<string | null>(null)
+/** External id for a picked machine that has none yet (it adopts it), or for a new machine. */
+const externalIdInput = ref('')
 const newMachineName = ref('')
 
-/** Machines the import can address: only those with an external id (imported before). */
-const importableMachines = computed(() =>
-  (indexedFields.value.machines || []).filter((m: { externalId?: string | null }) => !!m.externalId) as Array<{ id: string; name: string; externalId: string }>
-)
-const unaddressableCount = computed(() => (indexedFields.value.machines || []).length - importableMachines.value.length)
+const knownMachines = computed(() => (indexedFields.value.machines || []) as KnownMachine[])
+const selectedMachine = computed(() => knownMachines.value.find(m => m.id === selectedMachineId.value) ?? null)
+const machineMatches = computed(() => {
+  const q = machineQuery.value.trim().toLowerCase()
+  const list = q
+    ? knownMachines.value.filter(m => [m.name, m.externalId, m.id].some(v => v && v.toLowerCase().includes(q)))
+    : knownMachines.value
+  return list.slice(0, MAX_MACHINE_MATCHES)
+})
+
+const pickMachine = (m: KnownMachine) => {
+  selectedMachineId.value = m.id
+  // A machine created in Heimdall has no external id: suggest its identifier; the backend stores it on the machine.
+  externalIdInput.value = m.externalId || m.name
+}
+
+const setMode = (mode: TargetMode) => {
+  targetMode.value = mode
+  selectedMachineId.value = null
+  externalIdInput.value = ''
+}
 
 watch(() => props.open, async (isOpen) => {
   if (isOpen) await fetchIndexedFields()
@@ -142,11 +167,12 @@ const totalExtractedCount = computed(() =>
 )
 
 const targetMachine = computed(() => {
-  if (targetExternalId.value !== NEW_MACHINE) {
-    const m = importableMachines.value.find(x => x.externalId === targetExternalId.value)
-    return m ? { externalId: m.externalId, name: m.name } : null
+  const externalId = externalIdInput.value.trim()
+  if (targetMode.value === 'existing') {
+    const m = selectedMachine.value
+    // name '' keeps the machine's own name.
+    return m && externalId ? { machineId: m.id, externalId, name: '' } : null
   }
-  const externalId = newMachineExternalId.value.trim()
   const name = newMachineName.value.trim()
   return externalId && name ? { externalId, name } : null
 })
@@ -154,7 +180,7 @@ const targetMachine = computed(() => {
 const canPreview = computed(() => !!targetMachine.value && parsedPreview.value.length > 0 && !isBusy.value)
 
 // A preview is only valid for the input it was made from.
-watch([rawContent, targetExternalId, newMachineExternalId, newMachineName], () => { preview.value = null })
+watch([rawContent, targetMode, selectedMachineId, externalIdInput, newMachineName], () => { preview.value = null })
 
 const payload = (dryRun: boolean): MachineDocumentImportPayload => ({
   machine: targetMachine.value!,
@@ -198,6 +224,14 @@ const handleImport = async () => {
 }
 
 const previewMachine = computed(() => preview.value?.machines?.[0] ?? null)
+/** Which machine the import goes into, as the dry run decided it. */
+const targetSummary = computed(() => {
+  const m = previewMachine.value
+  if (!m) return ''
+  if (!m.matchedBy) return 'New machine: it is created with this external id.'
+  const how = m.matchedBy === 'MachineId' ? 'Existing machine (selected)' : 'Existing machine (found by external id)'
+  return m.externalIdAdopted ? `${how}: it takes the external id ${m.externalId}.` : `${how}.`
+})
 const changeCount = computed(() => {
   const p = preview.value
   return p ? p.machinesCreated + p.machinesUpdated + p.partsCreated + p.partsUpdated : 0
@@ -245,25 +279,77 @@ const actionClass = (action: MachineImportAction | string) =>
 
     <!-- Body Content -->
     <div class="p-6 overflow-y-auto flex-1 space-y-4 custom-scrollbar">
-      <!-- Target machine: addressed by its external id -->
-      <div class="space-y-1.5 pb-3 border-b border-border">
-        <Label class="text-xs font-semibold text-foreground flex items-center gap-1.5">
-          <Layers class="size-3.5 text-primary" />
-          <span>Target Machine</span>
-        </Label>
-        <select
-          v-model="targetExternalId"
-          data-testid="machine-import-target"
-          class="w-full h-9 px-3 rounded-md bg-background border border-border text-xs text-foreground focus:outline-hidden focus:ring-1 focus:ring-primary"
-        >
-          <option :value="NEW_MACHINE">New machine (external id below)</option>
-          <option v-for="m in importableMachines" :key="m.id" :value="m.externalId">
-            {{ m.name }} · {{ m.externalId }}
-          </option>
-        </select>
-        <div v-if="targetExternalId === NEW_MACHINE" class="grid grid-cols-2 gap-2 pt-1">
+      <!-- Target machine: an existing one (by id) or a new one (by external id) -->
+      <div class="space-y-2 pb-3 border-b border-border">
+        <div class="flex items-center justify-between gap-2">
+          <Label class="text-xs font-semibold text-foreground flex items-center gap-1.5">
+            <Layers class="size-3.5 text-primary" />
+            <span>Target Machine</span>
+          </Label>
+          <div class="inline-flex rounded-md border border-border p-0.5 text-[11px]" role="radiogroup" aria-label="Target machine">
+            <button
+              v-for="mode in (['existing', 'new'] as const)"
+              :key="mode"
+              type="button"
+              role="radio"
+              :aria-checked="targetMode === mode"
+              :data-testid="`machine-import-mode-${mode}`"
+              class="px-2.5 py-1 rounded cursor-pointer"
+              :class="targetMode === mode ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'"
+              @click="setMode(mode)"
+            >
+              {{ mode === 'existing' ? 'Existing machine' : 'New machine' }}
+            </button>
+          </div>
+        </div>
+
+        <template v-if="targetMode === 'existing'">
+          <div v-if="selectedMachine" class="flex items-center justify-between gap-2 p-2 rounded-md bg-muted/40 border border-border text-xs" data-testid="machine-import-selected">
+            <div class="min-w-0">
+              <div class="font-semibold text-foreground truncate">{{ selectedMachine.name }}</div>
+              <div class="text-[10px] font-mono text-muted-foreground truncate">
+                {{ selectedMachine.externalId ? `external id ${selectedMachine.externalId}` : 'no external id yet: it takes the one below' }}
+              </div>
+            </div>
+            <Button type="button" variant="ghost" size="sm" class="h-6 text-[11px] cursor-pointer" @click="selectedMachineId = null">Change</Button>
+          </div>
+          <template v-else>
+            <div class="relative">
+              <Search class="size-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+              <input
+                v-model="machineQuery"
+                data-testid="machine-import-search"
+                placeholder="Search machines by name, identifier or external id"
+                class="w-full h-8 pl-8 pr-2.5 rounded-md bg-background border border-border text-xs"
+              />
+            </div>
+            <ul class="max-h-44 overflow-y-auto custom-scrollbar space-y-1">
+              <li v-for="m in machineMatches" :key="m.id">
+                <button
+                  type="button"
+                  data-testid="machine-import-match"
+                  class="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-md border border-border/60 bg-card hover:bg-muted text-left text-xs cursor-pointer"
+                  @click="pickMachine(m)"
+                >
+                  <span class="truncate text-foreground">{{ m.name }}</span>
+                  <span class="text-[10px] font-mono text-muted-foreground shrink-0">{{ m.externalId || 'no external id' }}</span>
+                </button>
+              </li>
+              <li v-if="machineMatches.length === 0" class="text-[11px] text-muted-foreground italic px-1">No machine matches "{{ machineQuery }}".</li>
+            </ul>
+          </template>
           <input
-            v-model="newMachineExternalId"
+            v-if="selectedMachine && !selectedMachine.externalId"
+            v-model="externalIdInput"
+            data-testid="machine-import-external-id"
+            placeholder="External id (ERP / source system), e.g. ERP-4711"
+            class="w-full h-8 px-2.5 rounded-md bg-background border border-border text-xs font-mono"
+          />
+        </template>
+
+        <div v-else class="grid grid-cols-2 gap-2">
+          <input
+            v-model="externalIdInput"
             data-testid="machine-import-external-id"
             placeholder="External id (ERP / source system), e.g. ERP-4711"
             class="h-8 px-2.5 rounded-md bg-background border border-border text-xs font-mono"
@@ -276,8 +362,8 @@ const actionClass = (action: MachineImportAction | string) =>
           />
         </div>
         <p class="text-[11px] text-muted-foreground">
-          The backend matches machines by external id: importing again into the same id updates its parts instead of duplicating them.
-          <span v-if="unaddressableCount > 0">{{ unaddressableCount }} existing machine(s) have no external id and cannot be import targets.</span>
+          Parts are matched by external id: importing the same document into the same machine again updates its parts instead of duplicating them.
+          A machine without an external id keeps the one entered here, so later imports find it by that id.
         </p>
       </div>
 
@@ -364,6 +450,7 @@ const actionClass = (action: MachineImportAction | string) =>
           <div class="min-w-0">
             <div class="font-semibold text-foreground truncate">{{ previewMachine.name }}</div>
             <div class="text-[10px] font-mono text-muted-foreground truncate">{{ previewMachine.externalId }}</div>
+            <div class="text-[10px] text-muted-foreground" data-testid="machine-import-target-summary">{{ targetSummary }}</div>
           </div>
           <span class="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded border" :class="actionClass(previewMachine.action)" data-testid="machine-import-machine-action">
             {{ previewMachine.action }}

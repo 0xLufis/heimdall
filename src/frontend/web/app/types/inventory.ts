@@ -336,12 +336,14 @@ export interface MachineDocumentImportItem {
 
 /**
  * Body of `POST /api/inventory/machine-import` (BFF): the machine is addressed by its external id
- * (backend `POST /api/v1/inventory/machine-import` creates or updates by external id); `dryRun`
- * previews without writing.
+ * (backend `POST /api/v1/inventory/machine-import` creates or updates by external id), or an existing
+ * machine by `machineId` (it adopts the external id when it has none; `name` may then be left empty
+ * to keep its name); `dryRun` previews without writing.
  */
 export interface MachineDocumentImportPayload {
   machine: {
     externalId: string
+    machineId?: string
     name: string
     customIdentifier?: string
     machineType?: string
@@ -373,6 +375,10 @@ export interface MachineDocumentImportResult {
     action: MachineImportAction
     /** Null for a machine a dry run would create. */
     machineId: string | null
+    /** `MachineId` / `ExternalId`: how the existing machine was found; null for a new machine. */
+    matchedBy: 'MachineId' | 'ExternalId' | null
+    /** The machine had no external id and takes the import's. */
+    externalIdAdopted: boolean
     name: string
     parts: Array<{
       externalId: string

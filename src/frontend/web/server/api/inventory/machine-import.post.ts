@@ -1,6 +1,7 @@
 import { defineEventHandler, readBody, createError } from 'h3'
 import { requirePolicy } from '../../utils/authz'
 import { backendFetch } from '../../utils/backendFetch'
+import { isBackendId } from '../../utils/inventoryBackend'
 import {
   buildMachineImportRequest,
   countImportParts,
@@ -12,12 +13,15 @@ import {
  * Machine document import (ChatGPT / LLM JSON, BOM text) into the backend inventory:
  * `POST /api/v1/inventory/machine-import` as the caller (its organisation).
  *
- * Body: `{ machine: { externalId, name, customIdentifier?, machineType?, serialNumber?, plantId? },
+ * Body: `{ machine: { externalId, machineId?, name, customIdentifier?, machineType?, serialNumber?, plantId? },
  * rawContent | parsedItems, source?, dryRun? }`. The BFF parses the document and maps it to parts
  * and children with stable external ids (server/utils/machineDocumentImport.ts); the backend creates
- * or updates the machine and its parts by external id. `dryRun: true` answers the same result
- * (Create / Update / Unchanged per machine and part) without writing: the modal's preview step.
- * Backend 400 (invalid import, conflicting items) keeps its status and problem list.
+ * or updates the machine and its parts by external id. `machineId` targets an existing machine
+ * instead (one created in Heimdall has no external id: it adopts `externalId`; `name` may be empty
+ * to keep its name). `dryRun: true` answers the same result (Create / Update / Unchanged per machine
+ * and part, `matchedBy`, `externalIdAdopted`) without writing: the modal's preview step.
+ * Backend 400 (invalid import, conflicting items), 404 (machine not in the organisation) and 409
+ * (machine has another external id) keep their status and details.
  */
 export default defineEventHandler(async (event) => {
   await requirePolicy(event, 'ComponentManagement')
@@ -29,8 +33,12 @@ export default defineEventHandler(async (event) => {
   const machine = body.machine && typeof body.machine === 'object' ? body.machine : null
   const externalId = typeof machine?.externalId === 'string' ? machine.externalId.trim() : ''
   const name = typeof machine?.name === 'string' ? machine.name.trim() : ''
-  if (!externalId || !name) {
-    throw createError({ statusCode: 400, statusMessage: 'machine.externalId and machine.name are required: the backend imports machines by their external id.' })
+  const machineId = typeof machine?.machineId === 'string' && machine.machineId.trim() ? machine.machineId.trim() : undefined
+  if (machineId && !isBackendId(machineId)) {
+    throw createError({ statusCode: 400, statusMessage: 'machine.machineId must be the id of an existing machine.' })
+  }
+  if (!externalId || (!name && !machineId)) {
+    throw createError({ statusCode: 400, statusMessage: 'machine.externalId and machine.name (or machine.machineId) are required: the backend imports machines by their external id.' })
   }
 
   const items = Array.isArray(body.parsedItems) && body.parsedItems.length > 0
@@ -41,7 +49,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const request = buildMachineImportRequest({
-    machine: { ...machine, externalId, name },
+    machine: { ...machine, externalId, machineId, name },
     items,
     source: body.source,
     dryRun: body.dryRun === true

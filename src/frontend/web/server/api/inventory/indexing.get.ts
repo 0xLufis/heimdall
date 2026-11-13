@@ -19,7 +19,7 @@ export default defineEventHandler(async (event) => {
     categories: unique(parts.map(p => p.subCategory)),
     locations: unique(parts.map(p => p.location)),
     costCenters: unique(machines.map(m => m.groupId)),
-    // externalId: machine import (POST inventory/machine-import) addresses machines by it.
+    // externalId: shown by the machine import drawer (a machine without one adopts the import's).
     machines: machines.map(m => ({ id: m.id, name: m.customIdentifier || m.name || m.id, externalId: m.externalId ?? null }))
   }
 })

@@ -313,8 +313,10 @@ public class InventoryController : ControllerBase
     /// <summary>
     /// Imports machines and their component parts into the caller's organisation, idempotent by external
     /// id (machines per organisation, parts per machine): a repeated import updates instead of
-    /// duplicating. <c>dryRun</c> returns the same result without writing. 400 lists every problem of an
-    /// invalid request; nothing is written then.
+    /// duplicating. A machine may instead name an existing machine by <c>machineId</c> (it adopts the
+    /// external id; 404 when not in the organisation, 409 when it has a different one). <c>dryRun</c>
+    /// returns the same result without writing. 400 lists every problem of an invalid request; nothing
+    /// is written then.
     /// </summary>
     [HttpPost("machine-import")]
     [Authorize(Policy = App.Contracts.Security.AuthorizationPolicies.ComponentManagement)]
@@ -336,6 +338,13 @@ public class InventoryController : ControllerBase
         try
         {
             result = await importer.ImportAsync(request, organizationId, cancellationToken);
+        }
+        catch (App.Backend.Api.Services.Inventory.MachineImportTargetException ex)
+        {
+            return ex.Problem == App.Backend.Api.Services.Inventory.MachineImportTargetProblem.NotFound
+                ? NotFound(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.MachineNotFound, ex.Message))
+                : Conflict(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.DuplicateEntity,
+                    "The target machine has a different external id; nothing was imported.", ex.Message));
         }
         catch (ArgumentException ex)
         {

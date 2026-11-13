@@ -22,9 +22,10 @@ export interface MachineImportPart {
   children: MachineImportPart[]
 }
 
-/** One machine of `MachineImportRequestDto.machines`. */
+/** One machine of `MachineImportRequestDto.machines`; `machineId` targets an existing machine. */
 export interface MachineImportMachine {
   externalId: string
+  machineId?: string
   name: string
   customIdentifier?: string
   machineType?: string
@@ -55,6 +56,8 @@ export interface MachineImportResult {
     externalId: string
     action: MachineImportAction
     machineId: string | null
+    matchedBy: 'MachineId' | 'ExternalId' | null
+    externalIdAdopted: boolean
     name: string
     parts: Array<{
       externalId: string
@@ -196,7 +199,7 @@ export function importSource(value: unknown): string {
 
 /** The `MachineImportRequestDto` for one machine and the parts of its document. */
 export function buildMachineImportRequest(input: {
-  machine: { externalId: string; name: string; customIdentifier?: string; machineType?: string; serialNumber?: string; plantId?: string }
+  machine: { externalId: string; machineId?: string; name: string; customIdentifier?: string; machineType?: string; serialNumber?: string; plantId?: string }
   items: MachineDocumentImportItem[]
   source?: string
   dryRun: boolean
@@ -207,6 +210,7 @@ export function buildMachineImportRequest(input: {
     source: importSource(input.source),
     machines: [{
       externalId: text(m.externalId) || '',
+      ...(m.machineId ? { machineId: m.machineId } : {}),
       name: text(m.name) || '',
       customIdentifier: text(m.customIdentifier),
       machineType: text(m.machineType),

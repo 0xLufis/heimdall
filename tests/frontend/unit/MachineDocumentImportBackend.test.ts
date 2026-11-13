@@ -47,7 +47,7 @@ function ev(body: unknown) {
 const dryRunResult = {
   dryRun: true, machinesCreated: 0, machinesUpdated: 0, machinesUnchanged: 1, partsCreated: 1, partsUpdated: 1, partsUnchanged: 0,
   machines: [{
-    externalId: 'ERP-4711', action: 'Unchanged', machineId: '10101010-1010-4010-8010-101010101010', name: 'OP10 CNC',
+    externalId: 'ERP-4711', action: 'Unchanged', machineId: '10101010-1010-4010-8010-101010101010', matchedBy: 'ExternalId', externalIdAdopted: false, name: 'OP10 CNC',
     parts: [
       { externalId: 'beckhoff-automation-c6030-0060', parentExternalId: null, action: 'Update', partId: '20202020-2020-4020-8020-202020202020', name: 'Beckhoff C6030 Industrial PC', category: 'Hardware' },
       { externalId: 'beckhoff-automation-c6030-0060/twincat-3-runtime', parentExternalId: 'beckhoff-automation-c6030-0060', action: 'Create', partId: null, name: 'TwinCAT 3 Runtime', category: 'Software' }
@@ -140,6 +140,20 @@ describe('POST /api/inventory/machine-import (BFF)', () => {
     expect(backendFetch).not.toHaveBeenCalled()
   })
 
+  it('targets an existing machine by machineId: the name may be left out', async () => {
+    const machineId = '30303030-3030-4030-8030-303030303030'
+    await handler(ev({ machine: { machineId, externalId: 'OP10', name: '' }, rawContent: IPC_DOC, dryRun: true }))
+    expect(backendFetch.mock.calls[0]![2].body.machines[0]).toMatchObject({ machineId, externalId: 'OP10', name: '' })
+    await expect(handler(ev({ machine: { machineId: 'op10', externalId: 'OP10' }, rawContent: IPC_DOC }))).rejects.toMatchObject({ statusCode: 400 })
+    await expect(handler(ev({ machine: { machineId }, rawContent: IPC_DOC }))).rejects.toMatchObject({ statusCode: 400 })
+    expect(backendFetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps a backend 409 (the machine has another external id) as a 409', async () => {
+    backendFetch.mockRejectedValueOnce(Object.assign(new Error('conflict'), { statusCode: 409 }))
+    await expect(handler(ev({ machine: { machineId: '30303030-3030-4030-8030-303030303030', externalId: 'E', name: '' }, rawContent: IPC_DOC }))).rejects.toMatchObject({ statusCode: 409 })
+  })
+
   it('keeps a backend 400 (invalid import) as a 400', async () => {
     backendFetch.mockRejectedValueOnce(Object.assign(new Error('bad'), { statusCode: 400, data: { message: 'The machine import is invalid; nothing was imported.', details: 'machines[0].parts[0].name: is required' } }))
     await expect(handler(ev({ machine: { externalId: 'E', name: 'OP10' }, rawContent: IPC_DOC }))).rejects.toMatchObject({ statusCode: 400 })
@@ -151,6 +165,9 @@ describe('MachineDocumentImportModal: dry-run preview before the import', () => 
   beforeEach(() => {
     fetchMock = vi.fn(async (url: string, opts?: any) => {
       if (url === '/api/inventory/indexing') return { success: true, machines: [{ id: 'm-1', name: 'OP10 CNC', externalId: 'ERP-4711' }, { id: 'm-2', name: 'OP20', externalId: null }] }
+      if (url === '/api/inventory/machine-import' && opts?.body?.machine?.machineId === 'm-2') {
+        return { ...dryRunResult, machines: [{ ...dryRunResult.machines[0], externalId: opts.body.machine.externalId, machineId: 'm-2', name: 'OP20', matchedBy: 'MachineId', externalIdAdopted: true }] }
+      }
       if (url === '/api/inventory/machine-import') return opts?.body?.dryRun ? dryRunResult : { ...dryRunResult, dryRun: false }
       return {}
     })
@@ -160,24 +177,27 @@ describe('MachineDocumentImportModal: dry-run preview before the import', () => 
 
   const importCalls = () => fetchMock.mock.calls.filter(c => c[0] === '/api/inventory/machine-import')
 
-  it('offers only machines with an external id as targets and previews before importing', async () => {
+  it('searches existing machines (with or without external id) and previews before importing', async () => {
     const wrapper = mount(MachineDocumentImportModal, { props: { open: true } })
     await flushPromises()
-    const options = wrapper.get('[data-testid="machine-import-target"]').findAll('option')
-    expect(options.map(o => o.text())).toEqual(['New machine (external id below)', 'OP10 CNC · ERP-4711'])
-    expect(wrapper.text()).toContain('1 existing machine(s) have no external id')
-
-    await wrapper.get('[data-testid="machine-import-target"]').setValue('ERP-4711')
+    expect(wrapper.findAll('[data-testid="machine-import-match"]').map(o => o.text())).toEqual(['OP10 CNCERP-4711', 'OP20no external id'])
+    await wrapper.get('[data-testid="machine-import-search"]').setValue('erp-47')
+    const matches = wrapper.findAll('[data-testid="machine-import-match"]')
+    expect(matches).toHaveLength(1)
+    await matches[0]!.trigger('click')
+    expect(wrapper.get('[data-testid="machine-import-selected"]').text()).toContain('external id ERP-4711')
+    expect(wrapper.find('[data-testid="machine-import-external-id"]').exists()).toBe(false) // it has one
     expect(wrapper.find('[data-testid="machine-import-confirm"]').exists()).toBe(false)
 
     await wrapper.get('[data-testid="machine-import-preview-button"]').trigger('click')
     await flushPromises()
     expect(importCalls()).toHaveLength(1)
-    expect(importCalls()[0]![1].body).toMatchObject({ dryRun: true, machine: { externalId: 'ERP-4711', name: 'OP10 CNC' } })
+    expect(importCalls()[0]![1].body).toMatchObject({ dryRun: true, machine: { machineId: 'm-1', externalId: 'ERP-4711', name: '' } })
 
     const preview = wrapper.get('[data-testid="machine-import-preview"]')
     expect(preview.text()).toContain('1 new · 1 updated · 0 unchanged')
     expect(wrapper.get('[data-testid="machine-import-machine-action"]').text()).toBe('Unchanged')
+    expect(wrapper.get('[data-testid="machine-import-target-summary"]').text()).toBe('Existing machine (found by external id).')
     const rows = wrapper.findAll('[data-testid="machine-import-part"]')
     expect(rows.map(r => r.text().includes('Update') || r.text().includes('Create'))).toEqual([true, true])
     expect(rows[1]!.classes()).toContain('ml-5') // the child under its parent
@@ -190,9 +210,23 @@ describe('MachineDocumentImportModal: dry-run preview before the import', () => 
     expect(wrapper.emitted('update:open')![0]).toEqual([false])
   })
 
+  it('gives a machine without external id one to adopt, and the preview says so', async () => {
+    const wrapper = mount(MachineDocumentImportModal, { props: { open: true } })
+    await flushPromises()
+    await wrapper.findAll('[data-testid="machine-import-match"]')[1]!.trigger('click')
+    const externalId = wrapper.get('[data-testid="machine-import-external-id"]')
+    expect((externalId.element as HTMLInputElement).value).toBe('OP20') // suggested from its identifier
+    await externalId.setValue('ERP-0020')
+    await wrapper.get('[data-testid="machine-import-preview-button"]').trigger('click')
+    await flushPromises()
+    expect(importCalls()[0]![1].body.machine).toEqual({ machineId: 'm-2', externalId: 'ERP-0020', name: '' })
+    expect(wrapper.get('[data-testid="machine-import-target-summary"]').text()).toBe('Existing machine (selected): it takes the external id ERP-0020.')
+  })
+
   it('drops the preview when the document changes, so the import always matches what was previewed', async () => {
     const wrapper = mount(MachineDocumentImportModal, { props: { open: true } })
     await flushPromises()
+    await wrapper.get('[data-testid="machine-import-mode-new"]').trigger('click')
     await wrapper.get('[data-testid="machine-import-external-id"]').setValue('ERP-NEW-1')
     await wrapper.get('[data-testid="machine-import-name"]').setValue('New Cell')
     await wrapper.get('[data-testid="machine-import-preview-button"]').trigger('click')
@@ -204,9 +238,12 @@ describe('MachineDocumentImportModal: dry-run preview before the import', () => 
     expect(wrapper.find('[data-testid="machine-import-preview"]').exists()).toBe(false)
   })
 
-  it('cannot preview a new machine without external id and name', async () => {
+  it('cannot preview without a picked machine, or a new machine without external id and name', async () => {
     const wrapper = mount(MachineDocumentImportModal, { props: { open: true } })
     await flushPromises()
+    expect(wrapper.get('[data-testid="machine-import-preview-button"]').attributes('disabled')).toBeDefined()
+    await wrapper.get('[data-testid="machine-import-mode-new"]').trigger('click')
+    await wrapper.get('[data-testid="machine-import-name"]').setValue('New Cell')
     expect(wrapper.get('[data-testid="machine-import-preview-button"]').attributes('disabled')).toBeDefined()
   })
 })

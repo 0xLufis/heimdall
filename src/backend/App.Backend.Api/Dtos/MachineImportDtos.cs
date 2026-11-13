@@ -25,6 +25,15 @@ public sealed class MachineImportMachineDto
     /// <summary>Identifier in the source system; unique per organisation (required, at most 200 characters).</summary>
     public string ExternalId { get; set; } = string.Empty;
 
+    /// <summary>
+    /// An existing machine of the organisation to import into instead of matching by <see cref="ExternalId"/>
+    /// (e.g. a machine created in Heimdall, which has no external id). The machine adopts <see cref="ExternalId"/>
+    /// when it has none; 409 when it already has a different one or another machine has this external id,
+    /// 404 when the machine is not in the organisation.
+    /// </summary>
+    public Guid? MachineId { get; set; }
+
+    /// <summary>Required for a new machine; with <see cref="MachineId"/> optional (the machine keeps its name).</summary>
     public string Name { get; set; } = string.Empty;
 
     /// <summary>Plant-wide identifier (asset tag); the external id when omitted on create.</summary>
@@ -92,6 +101,16 @@ public sealed class MachineImportMachineResultDto
     /// <summary>The machine's id; null for a machine a dry run would create.</summary>
     public Guid? MachineId { get; set; }
 
+    /// <summary>
+    /// How the existing machine was found: <c>MachineId</c> (the request named it) or <c>ExternalId</c>;
+    /// null for a machine that is (or would be) created.
+    /// </summary>
+    public string? MatchedBy { get; set; }
+
+    /// <summary>The machine had no external id and takes the import's (or would, in a dry run).</summary>
+    public bool ExternalIdAdopted { get; set; }
+
+    /// <summary>The machine's name after the import (the current name when the request leaves it out).</summary>
     public string Name { get; set; } = string.Empty;
     public List<MachineImportPartResultDto> Parts { get; set; } = new();
 }
