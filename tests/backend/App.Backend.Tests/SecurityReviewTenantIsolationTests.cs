@@ -309,6 +309,27 @@ public class SecurityReviewTenantIsolationTests
     }
 
     [Fact]
+    public async Task DelegationBinding_OfAnotherOrganizationsMachine_CannotBeRemoved()
+    {
+        var factory = TestSupport.NewFactory("bindings");
+        var foreignMachine = new Machine { Id = Guid.NewGuid(), Name = "ST-B", OrganizationId = "org-b" };
+        var recipe = new DelegationRecipe { Id = Guid.NewGuid(), Name = "Night shift" };
+        var binding = new MachineDelegationBinding { Id = Guid.NewGuid(), MachineId = foreignMachine.Id, DelegationRecipeId = recipe.Id };
+        await using (var db = factory.CreateDbContext())
+        {
+            db.Machines.Add(foreignMachine);
+            db.DelegationRecipes.Add(recipe);
+            db.MachineDelegationBindings.Add(binding);
+            await db.SaveChangesAsync();
+        }
+
+        await using var tenant = Scoped(factory, "org-a");
+        Assert.False(await new App.Infrastructure.Services.DelegationRecipeService(tenant).UnbindRecipeFromMachineAsync(binding.Id));
+        await using var owner = Scoped(factory, "org-b");
+        Assert.True(await new App.Infrastructure.Services.DelegationRecipeService(owner).UnbindRecipeFromMachineAsync(binding.Id));
+    }
+
+    [Fact]
     public async Task DiagnosticSnapshot_TakenByAPlatformAdministrator_BelongsToTheClientPcsOrganization()
     {
         var (factory, _, foreign) = TwoTenants("snapshot-owner");

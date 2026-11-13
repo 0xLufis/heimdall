@@ -302,7 +302,9 @@ public partial class DelegationRecipeService : IDelegationRecipeService
 
     public async Task<bool> UnbindRecipeFromMachineAsync(Guid bindingId, CancellationToken cancellationToken = default)
     {
-        var binding = await _context.MachineDelegationBindings.FindAsync(new object[] { bindingId }, cancellationToken);
+        // Bindings carry no organization: one of a machine outside the caller's tenant scope does not exist for it.
+        var binding = await _context.MachineDelegationBindings
+            .FirstOrDefaultAsync(b => b.Id == bindingId && _context.Machines.Any(m => m.Id == b.MachineId), cancellationToken);
         if (binding == null) return false;
 
         _context.MachineDelegationBindings.Remove(binding);
