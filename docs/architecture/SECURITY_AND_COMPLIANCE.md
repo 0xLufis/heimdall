@@ -384,12 +384,21 @@ in dev / demo (`HEIMDALL_ENABLE_DEV=true`, never with `NODE_ENV=production`, log
 authentication at all.
 
 Workstation kiosks are station-bound whichever way they authenticate. A certificate kiosk may open only
-the stations the backend lists for its controller; a token kiosk only the stations its token entry
-names. Each `HEIMDALL_TERMINAL_TOKENS` entry (comma-separated) is
-`<token>@<clientPcId>:<stationKey>|<stationKey>` — token at least 16 characters, the workstation's
-ClientPc GUID, station GUIDs or custom identifiers. Entries without that binding are ignored (warned
-once): an unbound token used to open every station and read that organisation's tickets. Other stations
-answer 403. Operator sessions are scoped by the backend's tenant rules instead.
+the stations the backend lists for its controller; a token kiosk only the stations bound to its ClientPc.
+Each `HEIMDALL_TERMINAL_TOKENS` entry (comma-separated) is `<token>@<clientPcId>` — token at least 16
+characters, the workstation's ClientPc GUID; the BFF asks the backend for that ClientPc's bound stations
+(`POST /api/v1/pki/workstation-identity { clientPcId }`, BFF service key, cached a minute). The older
+`<token>@<clientPcId>:<stationKey>|<stationKey>` form (station GUIDs or custom identifiers) still pins the
+stations in the entry. Entries without a ClientPc are ignored (warned once): an unbound token used to open
+every station and read that organisation's tickets. Other stations answer 403. Operator sessions are
+scoped by the backend's tenant rules instead.
+
+A workstation kiosk reads its station from the backend's kiosk view, `GET /api/v1/terminal/stations/{key}`
+with the BFF service key and the workstation identity (`?clientPcId=` for a token kiosk; the verified
+certificate, URL-encoded PEM, in `X-Heimdall-Workstation-Certificate` for a certificate kiosk). The backend
+answers only for stations bound to that workstation, so kiosks see backend-only machines and the station's
+newest tickets; the BFF cache adds descriptions and comments where it has them and answers alone only while
+the backend is unreachable.
 
 ```mermaid
 sequenceDiagram

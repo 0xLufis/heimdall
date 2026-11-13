@@ -3,7 +3,7 @@ import { createError, getHeader } from 'h3'
 import { timingSafeEqual } from 'node:crypto'
 import { resolveSessionUser } from './authHelper'
 import { isExplicitDevMode, isTerminalAuthBypassEnabled } from './devMode'
-import { resolveWorkstationCertificate } from './terminalCertAuth'
+import { resolveBoundStationsByClientPc, resolveWorkstationCertificate } from './terminalCertAuth'
 
 
 /**
@@ -12,9 +12,11 @@ import { resolveWorkstationCertificate } from './terminalCertAuth'
  * A request is accepted when ONE of the following holds:
  *  1. It presents a workstation token listed in `HEIMDALL_TERMINAL_TOKENS` — the documented fallback.
  *     Each entry binds a token (min. 16 characters, compared in constant time) to the workstation's
- *     ClientPc and the stations it may open: `<token>@<clientPcId>:<stationKey>|<stationKey>`
- *     (station GUIDs or custom identifiers). Entries without that binding are ignored (logged once):
- *     an unbound token would open every station and its organisation's tickets.
+ *     ClientPc: `<token>@<clientPcId>` takes the stations bound to that ClientPc in the backend
+ *     (StationControllers, via `workstation-identity { clientPcId }`); the older
+ *     `<token>@<clientPcId>:<stationKey>|<stationKey>` (station GUIDs or custom identifiers) pins
+ *     them in the entry instead. Entries without a ClientPc are ignored (logged once): an unbound
+ *     token would open every station and its organisation's tickets.
  *  2. It carries a valid session (Better-Auth, or a development SSO simulation session; the same
  *     resolution `getAuthenticatedUser` uses).
  *  3. Production path: the workstation's computer certificate, forwarded by a TLS-terminating
@@ -45,7 +47,7 @@ export interface TerminalAuthResult {
 export interface TerminalTokenBinding {
   token: string
   clientPcId: string
-  /** Lower case. */
+  /** Lower case; empty when the backend's bindings of `clientPcId` apply (`<token>@<clientPcId>`). */
   stations: string[]
 }
 
@@ -63,8 +65,9 @@ function safeEqual(a: string, b: string): boolean {
 const warnedEntries = new Set<string>()
 
 /**
- * Parses one `<token>@<clientPcId>:<stationKey>|<stationKey>` entry; null (and a one-time warning
- * naming only the token prefix) when the token is short or the ClientPc / stations are missing.
+ * Parses one `<token>@<clientPcId>` or `<token>@<clientPcId>:<stationKey>|<stationKey>` entry; null
+ * (and a one-time warning naming only the token prefix) when the token is short, the ClientPc is
+ * missing, or a `:` is followed by no station.
  */
 export function parseTerminalTokenEntry(entry: string): TerminalTokenBinding | null {
   const at = entry.indexOf('@')
@@ -73,12 +76,12 @@ export function parseTerminalTokenEntry(entry: string): TerminalTokenBinding | n
   const colon = binding.indexOf(':')
   const clientPcId = (colon < 0 ? binding : binding.slice(0, colon)).trim()
   const stations = (colon < 0 ? '' : binding.slice(colon + 1)).split('|').map(s => s.trim().toLowerCase()).filter(Boolean)
-  if (token.length >= 16 && clientPcId && stations.length > 0) return { token, clientPcId, stations }
+  if (token.length >= 16 && clientPcId && (colon < 0 || stations.length > 0)) return { token, clientPcId, stations }
 
   const key = token.slice(0, 4)
   if (!warnedEntries.has(key)) {
     warnedEntries.add(key)
-    console.warn(`[terminal-auth] ignoring HEIMDALL_TERMINAL_TOKENS entry ${key}…: expected <token, min. 16 chars>@<clientPcId>:<stationKey>|<stationKey>`)
+    console.warn(`[terminal-auth] ignoring HEIMDALL_TERMINAL_TOKENS entry ${key}…: expected <token, min. 16 chars>@<clientPcId>[:<stationKey>|<stationKey>]`)
   }
   return null
 }
@@ -122,7 +125,12 @@ export async function requireTerminalAuth(event: H3Event, bodyToken?: string): P
 
   for (const token of [headerToken, bearer, bodyToken, queryToken]) {
     const match = matchTerminalToken(token)
-    if (match) return match
+    if (!match) continue
+    // `<token>@<clientPcId>` entries: the stations the backend binds to that ClientPc.
+    if (match.method === 'workstation-token' && match.allowedStations?.length === 0 && match.clientPcId) {
+      return { ...match, allowedStations: await resolveBoundStationsByClientPc(match.clientPcId) }
+    }
+    return match
   }
 
   // Sessions: any signed-in Better-Auth session (the development SSO simulation issues real ones).

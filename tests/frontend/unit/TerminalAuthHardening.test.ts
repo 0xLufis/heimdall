@@ -103,13 +103,55 @@ describe('terminal workstation authentication', () => {
   it('ignores unbound token entries (they used to open every station)', () => {
     prodLike()
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    for (const entry of ['unbound-token-0123456789', 'nostations-0123456789@pc-1', 'nostations-0123456789@pc-1:', 'noclient-01234567890@:OP10']) {
+    for (const entry of ['unbound-token-0123456789', 'nostations-0123456789@pc-1:', 'noclient-01234567890@:OP10']) {
       process.env.HEIMDALL_TERMINAL_TOKENS = entry
       expect(parseTerminalTokenEntry(entry)).toBeNull()
       expect(matchTerminalToken(entry.split('@')[0])).toBeNull()
     }
     // The warning names only the token prefix, never the secret.
     expect(warn.mock.calls.flat().join(' ')).not.toContain('unbound-token-0123456789')
+  })
+})
+
+describe('workstation tokens bound to a ClientPc only (stations from the backend)', () => {
+  it('parses <token>@<clientPcId> and resolves the bound stations through workstation-identity with the service key', async () => {
+    prodLike()
+    process.env.BACKEND_API_URL = 'http://backend.test'
+    process.env.HEIMDALL_BFF_SERVICE_KEY = 'svc-key-0123456789abcdef0123456789abcdef'
+    process.env.HEIMDALL_TERMINAL_TOKENS = 'ws-op20-0123456789abcdef@pc-op20'
+    expect(parseTerminalTokenEntry('ws-op20-0123456789abcdef@pc-op20')).toEqual({ token: 'ws-op20-0123456789abcdef', clientPcId: 'pc-op20', stations: [] })
+    const fetchMock = vi.fn(async () => ({ valid: true, status: 'Valid', clientPcId: 'pc-op20', stationKeys: ['LINE1-OP20', '20202020-0000-4000-8000-000000000020'] }))
+    ;(globalThis as any).$fetch = fetchMock
+    const result = await requireTerminalAuth(kioskEvent({ 'x-terminal-token': 'ws-op20-0123456789abcdef' }))
+    expect(result).toMatchObject({ method: 'workstation-token', clientPcId: 'pc-op20', allowedStations: ['line1-op20', '20202020-0000-4000-8000-000000000020'] })
+    expect(fetchMock).toHaveBeenCalledWith('http://backend.test/api/v1/pki/workstation-identity', expect.objectContaining({
+      method: 'POST', body: { clientPcId: 'pc-op20' }, headers: { 'X-Heimdall-Service-Key': 'svc-key-0123456789abcdef0123456789abcdef' }
+    }))
+    expect(() => assertTerminalStationAccess(result, 'LINE1-OP20')).not.toThrow()
+    expect(() => assertTerminalStationAccess(result, 'LINE1-OP30')).toThrow()
+    // Cached: a second request does not ask the backend again.
+    await requireTerminalAuth(kioskEvent({ 'x-terminal-token': 'ws-op20-0123456789abcdef' }))
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('rejects a token whose ClientPc the backend does not know (401) and answers 503 while it is unreachable', async () => {
+    prodLike()
+    process.env.HEIMDALL_TERMINAL_TOKENS = 'ws-op20-0123456789abcdef@pc-gone'
+    ;(globalThis as any).$fetch = vi.fn(async () => ({ valid: false, status: 'Unknown', reason: 'No registered client PC has this id.' }))
+    await expect(requireTerminalAuth(kioskEvent({ 'x-terminal-token': 'ws-op20-0123456789abcdef' }))).rejects.toMatchObject({ statusCode: 401 })
+    clearWorkstationIdentityCache()
+    ;(globalThis as any).$fetch = vi.fn(async () => { throw new Error('ECONNREFUSED') })
+    await expect(requireTerminalAuth(kioskEvent({ 'x-terminal-token': 'ws-op20-0123456789abcdef' }))).rejects.toMatchObject({ statusCode: 503 })
+  })
+
+  it('keeps the station-pinned token form without asking the backend', async () => {
+    prodLike()
+    process.env.HEIMDALL_TERMINAL_TOKENS = 'ws-op10-7f3e9c2a1b4d5e6f@pc-op10:STATION-OP10-01'
+    const fetchMock = vi.fn()
+    ;(globalThis as any).$fetch = fetchMock
+    const result = await requireTerminalAuth(kioskEvent({ 'x-terminal-token': 'ws-op10-7f3e9c2a1b4d5e6f' }))
+    expect(result.allowedStations).toEqual(['station-op10-01'])
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 })
 

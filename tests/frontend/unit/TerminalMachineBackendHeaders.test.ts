@@ -60,13 +60,16 @@ describe('terminal machine route: backend headers', () => {
     for (const call of fetchCalls) expect(call.opts.headers).toEqual({ Authorization: 'Bearer sess-token', 'X-Organization-Id': 'org-session' })
   })
 
-  it('sends no client headers for a workstation-token kiosk', async () => {
+  it('sends no client headers for a workstation-token kiosk, only the service key and its ClientPc', async () => {
     process.env.HEIMDALL_TERMINAL_TOKENS = 'workstation-token-0123456789@pc-1:unknown-station|ST-1|a%2F..%2Fadmin'
+    process.env.HEIMDALL_BFF_SERVICE_KEY = 'svc-key-0123456789abcdef0123456789abcdef'
     await handler(event('unknown-station', {
       authorization: 'Bearer workstation-token-0123456789',
       'x-organization-id': 'org-attacker'
     }))
-    expect(fetchCalls[0].opts.headers).toEqual({})
+    expect(fetchCalls[0].url).toBe('http://backend.test/api/v1/terminal/stations/unknown-station')
+    expect(fetchCalls[0].opts.headers).toEqual({ 'X-Heimdall-Service-Key': 'svc-key-0123456789abcdef0123456789abcdef' })
+    expect(fetchCalls[0].opts.query).toEqual({ clientPcId: 'pc-1' })
   })
 
   it('encodes the station id in the backend path', async () => {

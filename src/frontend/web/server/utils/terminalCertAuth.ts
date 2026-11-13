@@ -112,6 +112,38 @@ async function resolveIdentity(pem: string, fingerprint: string): Promise<Workst
   return value
 }
 
+/**
+ * The stations bound to a token kiosk's ClientPc (`POST /api/v1/pki/workstation-identity
+ * { clientPcId }`, BFF service key), lower case; cached like certificate identities. Throws 401 when
+ * the backend does not know the ClientPc, 503 when it cannot be asked.
+ */
+export async function resolveBoundStationsByClientPc(clientPcId: string): Promise<string[]> {
+  const cacheKey = `clientpc:${clientPcId.toLowerCase()}`
+  let identity: WorkstationIdentityResponse
+  const cached = identityCache.get(cacheKey)
+  if (cached && Date.now() - cached.at < CACHE_TTL_MS) {
+    identity = cached.value
+  } else {
+    try {
+      const fetcher = (globalThis as any).$fetch
+      identity = await fetcher(`${backendBaseUrl()}/api/v1/pki/workstation-identity`, {
+        method: 'POST',
+        headers: bffServiceKeyHeaders(),
+        body: { clientPcId },
+        timeout: 8000
+      })
+    } catch {
+      throw createError({ statusCode: 503, statusMessage: 'Workstation stations could not be resolved (backend unavailable).' })
+    }
+    if (identityCache.size >= CACHE_MAX) identityCache.delete(identityCache.keys().next().value!)
+    identityCache.set(cacheKey, { at: Date.now(), value: identity })
+  }
+  if (!identity?.valid) {
+    throw createError({ statusCode: 401, statusMessage: `Workstation token rejected: ${identity?.reason || identity?.status || 'unknown workstation'}` })
+  }
+  return (identity.stationKeys || []).map(k => k.toLowerCase())
+}
+
 /** Test hook. */
 export function clearWorkstationIdentityCache() {
   identityCache.clear()
