@@ -30,45 +30,45 @@ Consolidated after the plant-simulation / hardening work on branch `feature/simu
 ### Edge agent and Windows
 - [ ] Firewall: allow the Docker range to reach the host backend (`sudo ufw allow proto tcp from 172.16.0.0/12 to any port 1883,5001`), otherwise the Windows VM agent cannot connect.
 - [ ] Windows-only paths not exercised on a real Windows service: STOP vs SHUTDOWN, event-log evidence, volatile-registry boot id. (Identity recovery and previous-run classification were seen working in the VM.)
-- [ ] `RecordStopIntent` exists but the agent never requests its own restart; no lifecycle UI or SignalR event; the simulator does not emit lifecycle reports.
-- [ ] Spool encryption (`SpoolEncryptionMode`) is not implemented; spool files are plaintext.
+- [x] `RecordStopIntent` is used by the supervisor's memory-overrun restart; `AgentLifecycleChanged` SignalR event added. Open: lifecycle UI; the simulator does not emit lifecycle reports.
+- [x] Spool encryption (`SpoolEncryptionMode`) is not implemented; spool files are plaintext.
 - [x] `ControllerRepository.UpsertByMacAddressAsync` and PLC ingestion only move `LastOnline` forward.
-- [ ] `DiagnosticSnapshotController` only logs crash telemetry.
+- [x] `DiagnosticSnapshotController` persists crash telemetry (`agent_crash_reports`, `GET /api/v1/DiagnosticSnapshot/crash-reports`).
 - [ ] Deployment: exclude the agent state directory from UWF write filters.
 - [ ] `infra/windows/oem/setup.ps1` never copies `infra/windows/tray/` into the VM; the kiosk launcher (`Start-HeimdallTerminal.ps1`) is untested on Windows.
 - [ ] Trust bundle is not distributed to agents automatically (`AgentConfig.TrustedCaCertificatesPem`); the agent config UI cannot set it.
 - [ ] No real PLC driver yet: the ADS endpoint is an in-process simulation server (dev features only), the OPC UA client stops after HEL/ACK and falls back to simulated values, Modbus is decoding helpers. In production mode an agent publishes no PLC memory; plant-scale data comes from the fleet simulator.
-- [ ] The deadband evaluator (xxHash64), recipe merger and priority bandwidth throttler are unit-tested but not registered in `src/agent/App.Agent.Daemon/Program.cs`; wire them in or remove them (unchanged blocks are filtered by the backend change gate today).
+- [x] The unwired deadband evaluator, recipe merger and bandwidth throttler were removed (no producers or consumers; design kept in `EDGE_AGENT_AND_PROTOCOLS.md`).
 - [x] The backend no longer subscribes to `recipes/request` (nothing published or answered it; agents load recipes from files). A server-side recipe sync needs a recipe store first.
 
 ### Security and identity
-- [ ] **High: agent local API is open.** `src/agent/App.Agent.Daemon/Program.cs` binds `http://0.0.0.0:5998` unless `AGENT_URLS` is set; `GET /api/config` returns the whole configuration including `ExtensionApiKey`, and `POST /api/config` changes `BackendUrl`, both without authentication. Bind to loopback by default, redact secrets, require a key for writes (check the tray app, the local configurator and the Windows VM test setup, which publish 5998).
+- [x] **High: agent local API is open** (fixed: loopback default, secrets redacted, `X-Heimdall-Local-Key` for writes). `src/agent/App.Agent.Daemon/Program.cs` binds `http://0.0.0.0:5998` unless `AGENT_URLS` is set; `GET /api/config` returns the whole configuration including `ExtensionApiKey`, and `POST /api/config` changes `BackendUrl`, both without authentication. Bind to loopback by default, redact secrets, require a key for writes (check the tray app, the local configurator and the Windows VM test setup, which publish 5998).
 - [x] **High: MFA verification** (fixed 2026-11-13: session user only, no bypass code, unenrolled users refused). Still open: persist enrollments (no table; Better-Auth twoFactor not configured). Original note: `server/api/user/mfa/challenge.post.ts` / `verify.post.ts` take `userId` from the request body before the session, and `verifyMfaChallenge` (`server/utils/userMfaStore.ts`) accepts any 6-character code for users without an enrollment in every environment (`123456` for enrolled users outside production). Enrollments live in Nitro memory. Use the session user only, refuse unenrolled users, persist enrollments.
-- [ ] `FILE_CHECK` commands are queued unsigned, so agents with a `ServerPublicKey` reject them; with `HEIMDALL_AGENT_KEY` unset the embedded broker accepts any client (ingestion still rejects outside dev); the Copia webhook is accepted unverified when `COPIA_WEBHOOK_SECRET` is unset; the ADS toggle and other dev endpoints depend only on feature flags.
-- [ ] Ticket and dashboard caches use global keys (`MaintenanceTicketController.cs`, `DashboardController.cs`); `CacheService.RemoveByPatternAsync` clears only process memory.
-- [ ] SSO-simulation sessions are not real Better-Auth sessions: `/api/auth/admin/*` (role change, suspend, sessions) answers 401 under the simulated login; issue signed sessions instead.
+- [x] (fixed: server-signed commands, fail-closed agent key / Copia secret / dev flags in Production) `FILE_CHECK` commands are queued unsigned, so agents with a `ServerPublicKey` reject them; with `HEIMDALL_AGENT_KEY` unset the embedded broker accepts any client (ingestion still rejects outside dev); the Copia webhook is accepted unverified when `COPIA_WEBHOOK_SECRET` is unset; the ADS toggle and other dev endpoints depend only on feature flags.
+- [x] (fixed: tenant-scoped keys, namespace-generation invalidation) Ticket and dashboard caches use global keys (`MaintenanceTicketController.cs`, `DashboardController.cs`); `CacheService.RemoveByPatternAsync` clears only process memory.
+- [x] (fixed: signed sessions) SSO-simulation sessions are not real Better-Auth sessions: `/api/auth/admin/*` (role change, suspend, sessions) answers 401 under the simulated login; issue signed sessions instead.
 - [x] `useAuthSession.ts` admin flags follow `app/utils/roles.ts` (the non-admin tier flags such as `isEngineer` still use regexes).
-- [ ] Pseudo-IT-admin delegation: UI default on, enforcement default off; `allowEngineeringAdminUserCreation` is enforced nowhere.
-- [ ] Identity Studio lets `it_admin` write roles outside the admin guard (`studio.config.ts`).
-- [ ] The rank rule allows lateral grants (an engineering admin can grant `it_admin`).
-- [ ] Frontend unit tests write to the dev database (`useDb` default) - e.g. `usr-test-entra-001`.
-- [ ] Smaller (fixed: `technicianRulesStore.ts` client `callerRole`, `SignIn.vue` logging, backend `CreateRule` role escalation; open:) `DelegationController` falls back to a client organisation; `activeDirectoryStore.ts` provisions approvers as `it_admin`.
+- [x] Pseudo-IT-admin delegation defaults off in UI and BFF; `allowEngineeringAdminUserCreation` is enforced on `/api/auth/admin/*`. Open: backend `GET /api/v1/systemsettings/admin-role-delegation` default and an effective read for non-admins.
+- [x] Identity Studio lets `it_admin` write roles outside the admin guard (`studio.config.ts`).
+- [x] The rank rule allows lateral grants (an engineering admin can grant `it_admin`).
+- [x] Frontend unit tests write to the dev database (`useDb` default) - e.g. `usr-test-entra-001`.
+- [x] Smaller: `technicianRulesStore.ts` client `callerRole`, `SignIn.vue` logging, backend `CreateRule` role escalation, `DelegationController` client organisation, `activeDirectoryStore.ts` approvers as `it_admin`.
 - [ ] Security-group mappings and automation keys live in Nitro memory although the backend has tables.
 - [ ] PKI: no admin UI for the trust store or the subordinate CA; no CRL / OCSP published by Heimdall; plugins are stored in backend memory.
 - [x] Command signing (`PluginService.cs`) refuses a temporary key outside Development / Test (`SigningKeyUnavailableException`, 503).
-- [ ] `UPDATE_CONFIG` signatures are supplied by the caller, not made by the server.
-- [ ] Ticket auto-close / retract comments and change history are written only by the BFF route; calls straight to the backend endpoint skip them.
+- [x] `UPDATE_CONFIG` signatures are supplied by the caller, not made by the server.
+- [x] Ticket auto-close / retract comments and change history are written only by the BFF route; calls straight to the backend endpoint skip them.
 - [x] **BFF ticket routes (`server/api/tickets/**`) do not check the caller** (fixed: `server/middleware/03.ticketAuth.ts`): outside development anyone who reaches the frontend can list and change tickets in the BFF store. Require a signed-in user (the kiosk has its own `/api/terminal/*` routes). Their backend calls now carry the caller's session (`backendAuthHeaders`).
 - [x] **Tickets created through the BFF never reach the backend** (fixed: backend-first create). Still open: the backend's `CreateTicket` invents telemetry when `machineId` is set. Original note:: `index.post.ts` sends a `tkt-<timestamp>` id (the backend expects a GUID), a string `pendingReason` and a `null` / string `escalationHandoverState` (numeric enum), so the create fails (now logged) and the ticket lives only in Nitro memory until a restart. It also stores a fabricated `telemetrySnapshot` when none is sent, and `ensureTicketInStore` invents placeholder tickets (`STATION-01`) for unknown ids. Create in the backend first and cache its response.
 - [x] `server/api/terminal/machine/[id].get.ts` forwards the raw client headers (including `X-Organization-Id`) to the backend.
-- [ ] OU approval in the UI writes to the BFF dataset store, while the AD import checks the backend's `ad_ou_governances`.
+- [x] OU approval in the UI writes to the BFF dataset store, while the AD import checks the backend's `ad_ou_governances`.
 
 ### Analytics, inventory, machine groups
 - [ ] Alert rules are evaluated nowhere (rules in browser memory); MTBF needs machine runtime counters.
 - [ ] Inventory backend gaps: atomic stock decrement, usage ledger / history, using serialized parts, lifecycle condition, `PUT` cannot change minimum stock or manufacturer, no timestamps. Templates, spare-part policies and machine import still use the fixture store.
 - [ ] Machine groups UI: only three levels render (sub-lines invisible), machine types list does not match real types, delete without confirmation, no UI for group type / members / owning organisation; `UpdateAsync` ignores `GroupType`; `machineGroupsStore.ts` is dead code.
 - [ ] Tickets: comments and service logs have no read endpoints; the BFF ticket mapper drops `alarmCode`, `controllerSource` and probes.
-- [ ] Simulator: tickets left open by a restart are not cleaned up; the Nordvik `tickets.json` is static.
+- [x] Simulator: tickets left open by a restart are auto-closed on start. The demo `tickets.json` stays a seed by design (time tokens resolve relative to now; live tickets come from the simulator).
 
 ### Search
 - [ ] Inventory filter tags still use `/api/v1/inventory/search`; ticket search has no index; `/dashboard/users` has no query parameter; `TagContextSearch` is not mounted.
