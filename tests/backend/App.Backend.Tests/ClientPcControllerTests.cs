@@ -1,4 +1,5 @@
 using App.Backend.Api.Controllers.V1;
+using App.Backend.Api.Dtos;
 using App.Infrastructure.Repositories;
 using App.Shared.Entities;
 using Microsoft.AspNetCore.Mvc;

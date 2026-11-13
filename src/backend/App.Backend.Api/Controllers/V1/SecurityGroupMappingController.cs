@@ -182,7 +182,3 @@ public class SecurityGroupMappingController : ControllerBase
     }
 }
 
-public class TestEvaluateRequest
-{
-    public List<string> GroupIdentifiers { get; set; } = new();
-}

@@ -8,6 +8,7 @@ using App.Agent.Daemon.CommandHandling;
 using App.Agent.Daemon.Infrastructure.Identity;
 using App.Backend.Api.Services;
 using App.Backend.Api.Controllers.V1;
+using App.Backend.Api.Dtos;
 using App.Infrastructure.Security;
 using App.Shared.Data;
 using App.Shared.Entities;

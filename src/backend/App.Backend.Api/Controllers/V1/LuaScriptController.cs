@@ -1,6 +1,7 @@
 namespace App.Backend.Api.Controllers.V1;
 
 using System;
+using App.Backend.Api.Dtos;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
@@ -11,25 +12,6 @@ using App.Contracts.Errors;
 using App.Shared.Lua.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-
-/// <param name="Code">Lua source.</param>
-/// <param name="Context">Globals passed to the script (<c>context_machine_id</c>, <c>context_test_mode</c> ...).</param>
-/// <param name="DryRun">Default true: writes are recorded in <c>recordedWrites</c>, not applied. False executes them for real.</param>
-public record ExecuteLuaRequestDto(
-    string Code,
-    Dictionary<string, object?>? Context = null,
-    bool DryRun = true
-);
-
-public record InvokeUiActionRequestDto(
-    Dictionary<string, object?>? Context = null
-);
-
-public record EvaluateTelemetryLuaRequestDto(
-    string MachineId,
-    string Metric,
-    double Value
-);
 
 [ApiController]
 [Route("api/v1/lua")]

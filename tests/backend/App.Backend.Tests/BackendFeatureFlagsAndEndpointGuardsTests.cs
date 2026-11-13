@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using App.Backend.Api.Controllers.V1;
+using App.Backend.Api.Dtos;
 using App.Contracts.Configuration;
 using App.Infrastructure.Repositories;
 using App.Shared.Data;

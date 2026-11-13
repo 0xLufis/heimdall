@@ -1,4 +1,5 @@
 using App.Backend.Api.Controllers.V1;
+using App.Backend.Api.Dtos;
 using App.Backend.Api.Security;
 using App.Shared.Entities;
 using Microsoft.AspNetCore.Http;

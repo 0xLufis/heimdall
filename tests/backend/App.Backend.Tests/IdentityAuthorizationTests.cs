@@ -22,6 +22,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Xunit;
 using App.Backend.Api.Controllers.V1;
+using App.Backend.Api.Dtos;
 using App.Backend.Api.Security;
 using App.Backend.Api.Services;
 using App.Contracts.Configuration;

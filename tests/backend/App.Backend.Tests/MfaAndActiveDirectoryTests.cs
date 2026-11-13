@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using App.Backend.Api.Controllers.V1;
+using App.Backend.Api.Dtos;
 using App.Shared.Data;
 using App.Shared.Entities;
 using Microsoft.AspNetCore.Mvc;

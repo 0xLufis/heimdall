@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using App.Backend.Api.Dtos;
 using App.Contracts.Configuration;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -128,8 +129,3 @@ public class AuthController : ControllerBase
     }
 }
 
-public class DevLoginRequest
-{
-    public string? Username { get; set; }
-    public string? Role { get; set; }
-}

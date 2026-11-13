@@ -1,6 +1,7 @@
 namespace App.Backend.Api.Controllers.V1;
 
 using System;
+using App.Backend.Api.Dtos;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -12,18 +13,6 @@ using App.Shared.Entities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-
-public class TechnicianCandidateDto
-{
-    public string Id { get; set; } = string.Empty;
-    public string Name { get; set; } = string.Empty;
-    public string Email { get; set; } = string.Empty;
-    public string Role { get; set; } = HeimdallRoles.Technician;
-    public string Department { get; set; } = "Plant Maintenance";
-    public string Specialization { get; set; } = "General";
-    public bool IsOutOfOffice { get; set; }
-    public int AssignedRulesCount { get; set; }
-}
 
 [ApiController]
 [Route("api/v1/[controller]")]

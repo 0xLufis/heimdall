@@ -1,4 +1,5 @@
 using App.Backend.Api.Security;
+using App.Backend.Api.Dtos;
 using App.Contracts.Security;
 using App.Shared.Data;
 using App.Shared.Entities;
@@ -104,13 +105,3 @@ public class AdminRoleDelegationController : ControllerBase
             s => s.Category == AdminRoleDelegationSettings.SettingKey || s.Key == AdminRoleDelegationSettings.SettingKey);
 }
 
-/// <summary>Response of <c>GET api/v1/systemsettings/admin-role-delegation/effective</c>.</summary>
-public sealed class EffectiveAdminRoleDelegationDto
-{
-    public bool HeimdallAdminIsPseudoItAdmin { get; init; }
-    public bool AllowEngineeringAdminUserCreation { get; init; }
-    /// <summary>The caller is a Heimdall administrator and currently receives the IT administrator roles.</summary>
-    public bool PseudoItAdminAppliesToCaller { get; init; }
-    /// <summary>The caller is an engineering administrator and may currently create users.</summary>
-    public bool UserCreationAppliesToCaller { get; init; }
-}

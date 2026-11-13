@@ -11,6 +11,7 @@ using App.Agent.Daemon;
 using App.Agent.Daemon.Extensions;
 using App.Agent.Daemon.Infrastructure.Plugins;
 using App.Backend.Api.Controllers.V1;
+using App.Backend.Api.Dtos;
 using App.Backend.Api.Services.Pki;
 using App.Backend.Api.Services.Plugins;
 using App.Contracts.Security;

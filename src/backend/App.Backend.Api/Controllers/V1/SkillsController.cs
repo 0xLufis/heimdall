@@ -1,6 +1,7 @@
 namespace App.Backend.Api.Controllers.V1;
 
 using System;
+using App.Backend.Api.Dtos;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -14,14 +15,6 @@ using App.Contracts.Security;
 using App.Shared.Data;
 using App.Shared.Entities;
 using App.Contracts.Errors;
-
-public record AssignSkillRequest(
-    string UserId,
-    Guid SkillId,
-    string? CertificateNumber = null,
-    string? VerifiedBy = null,
-    DateTimeOffset? ExpiresAt = null
-);
 
 /// <summary>
 /// Skills catalogue and personnel certifications. Organization-scoped: the request context's query filters show a

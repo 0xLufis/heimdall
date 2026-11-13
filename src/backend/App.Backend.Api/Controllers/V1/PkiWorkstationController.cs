@@ -1,4 +1,5 @@
 using App.Backend.Api.Security;
+using App.Backend.Api.Dtos;
 using App.Backend.Api.Services.Pki;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -42,8 +43,3 @@ public class PkiWorkstationController : ControllerBase
     }
 }
 
-/// <summary>Certificate forwarded by the BFF.</summary>
-public class WorkstationIdentityRequest
-{
-    public string CertificatePem { get; set; } = string.Empty;
-}

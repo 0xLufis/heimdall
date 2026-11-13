@@ -16,6 +16,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 using App.Backend.Api.Controllers.V1;
+using App.Backend.Api.Dtos;
 using App.Contracts.Templates;
 using App.Infrastructure.Services;
 using App.Shared.Data;

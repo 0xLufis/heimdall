@@ -1,4 +1,5 @@
 using App.Backend.Api.Hubs;
+using App.Backend.Api.Dtos;
 using App.Backend.Api.Services;
 using App.Contracts.Caching;
 using App.Contracts.Enums;
@@ -14,27 +15,6 @@ using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 
 namespace App.Backend.Api.Controllers.V1;
-
-public record EscalateTicketRequest(
-    string Reason,
-    string EscalatedBy,
-    EscalationHandoverState HandoverState = EscalationHandoverState.Notification,
-    string? Target = null
-);
-public record DeescalateTicketRequest(string ResolvedBy, string? ResolutionNotes = null);
-public record SetPendingRequest(PendingReason PendingReason, string? PendingDetails);
-public record ReserveTicketRequest(string Technician);
-public record QrPickupRequest(string Technician);
-public record AutoCloseTicketRequest(string? MachineId, string? ControllerId, string? ClearedReason, string? ResolutionNotes);
-public record RetractTicketRequest(string? RetractedBy, string? Reason);
-
-public record StoppageDepartmentSummary(string Department, double StoppageMinutes, int IncidentCount);
-public record StoppageStatsResponse(
-    double TotalStoppageMinutesThisWeek,
-    int TotalLineStopIncidents,
-    IReadOnlyList<StoppageDepartmentSummary> DepartmentBreakdown,
-    IReadOnlyList<object> TopWorstMachines
-);
 
 [ApiController]
 [Route("api/v1/[controller]")]

@@ -1,6 +1,7 @@
 namespace App.Backend.Api.Controllers.V1;
 
 using System;
+using App.Backend.Api.Dtos;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -16,8 +17,6 @@ using Microsoft.AspNetCore.Http;
 using App.Infrastructure.Services;
 using App.Shared.Data;
 using App.Shared.Entities;
-
-public record BindRecipeRequest(Guid MachineId, Guid RecipeId, DelegationDiscipline Discipline = DelegationDiscipline.General);
 
 [ApiController]
 [Route("api/v1/[controller]")]
