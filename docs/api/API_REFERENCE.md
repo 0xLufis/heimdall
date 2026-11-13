@@ -161,6 +161,10 @@ Retrieves historical diagnostic snapshots for an IPC node, ordered newest first.
 
 #### `GET /api/v1/tickets`
 Returns incident tickets, optionally filtered by status.
+* Every ticket carries `ticketNumber` (`TKT-000042`): assigned when the ticket is first saved from a per-organization
+  sequence (`ticket_number_counters`; tickets without an organization share one), unique per organization, never
+  reused or changed. Clients display it instead of deriving a number from the id. `organizationId` is part of the
+  list and detail payloads (null for global tickets).
 * **Query Parameters**:
   * `status` (`string`, optional): `Open`, `InProgress`, `Pending`, `Resolved`, `Closed`.
 

@@ -686,6 +686,13 @@ public partial class MaintenanceTicket
     /// <summary>Unique identifier for the maintenance ticket.</summary>
     public Guid Id { get; set; } = Guid.NewGuid();
 
+    /// <summary>
+    /// Human-facing number, stable and unique per organization (<c>TKT-000042</c>), assigned by
+    /// <see cref="App.Shared.Data.AppDbContext"/> when the ticket is first saved (<see cref="TicketNumbers"/>).
+    /// </summary>
+    [MaxLength(32)]
+    public string? TicketNumber { get; set; }
+
     /// <summary>Short summary title of the issue or maintenance requirement.</summary>
     [Required, MaxLength(255)]
     public string Title { get; set; } = string.Empty;
@@ -1967,4 +1974,27 @@ public class PluginPackageRecord
 
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+/// <summary>Per-organization ticket number sequence (<c>ticket_number_counters</c>); the empty key is the global scope.</summary>
+public class TicketNumberCounter
+{
+    [MaxLength(255)]
+    public string OrganizationKey { get; set; } = string.Empty;
+
+    /// <summary>The last number handed out.</summary>
+    public long LastNumber { get; set; }
+}
+
+/// <summary>Format of <see cref="MaintenanceTicket.TicketNumber"/>.</summary>
+public static class TicketNumbers
+{
+    public const string Prefix = "TKT-";
+    /// <summary>Digits the sequence number is zero-padded to (longer numbers are not truncated).</summary>
+    public const int MinDigits = 6;
+
+    public static string Format(long sequence) => Prefix + sequence.ToString("D" + MinDigits, System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>Counter key of an organization (null: tickets without an organization).</summary>
+    public static string CounterKey(string? organizationId) => organizationId ?? string.Empty;
 }

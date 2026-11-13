@@ -46,3 +46,62 @@ internal sealed class ManualClock : TimeProvider
 
     public void Advance(TimeSpan by) => _now += by;
 }
+
+/// <summary>
+/// A test against a real PostgreSQL server, skipped unless HEIMDALL_TEST_POSTGRES holds an administrative
+/// connection string (allowed to create and drop a throwaway database).
+/// </summary>
+internal sealed class PostgresFactAttribute : Xunit.FactAttribute
+{
+    public const string EnvironmentVariable = "HEIMDALL_TEST_POSTGRES";
+
+    public PostgresFactAttribute()
+    {
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(EnvironmentVariable)))
+        {
+            Skip = $"Set {EnvironmentVariable} to run against PostgreSQL.";
+        }
+    }
+}
+
+/// <summary>A throwaway PostgreSQL database with the EF schema (EnsureCreated), dropped on dispose.</summary>
+internal sealed class ScratchPostgresDatabase : IAsyncDisposable
+{
+    private readonly string _admin;
+    private readonly string _name;
+
+    public string ConnectionString { get; }
+
+    private ScratchPostgresDatabase(string admin, string name, string connectionString)
+    {
+        _admin = admin;
+        _name = name;
+        ConnectionString = connectionString;
+    }
+
+    public static AppDbContext Context(string connectionString) =>
+        new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(connectionString).UseSnakeCaseNamingConvention().Options);
+
+    public static async Task<ScratchPostgresDatabase> CreateAsync(string prefix)
+    {
+        var admin = Environment.GetEnvironmentVariable(PostgresFactAttribute.EnvironmentVariable)!;
+        var name = $"{prefix}_{Guid.NewGuid():N}";
+        var target = new Npgsql.NpgsqlConnectionStringBuilder(admin) { Database = name, Pooling = false }.ConnectionString;
+        await using (var adminDb = Context(admin))
+        {
+            await adminDb.Database.ExecuteSqlRawAsync($"CREATE DATABASE {name}");
+        }
+        await using (var db = Context(target))
+        {
+            await db.Database.ExecuteSqlRawAsync("CREATE SCHEMA backend; CREATE SCHEMA auth;");
+            await db.Database.EnsureCreatedAsync();
+        }
+        return new ScratchPostgresDatabase(admin, name, target);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await using var adminDb = Context(_admin);
+        await adminDb.Database.ExecuteSqlRawAsync($"DROP DATABASE IF EXISTS {_name} WITH (FORCE)");
+    }
+}

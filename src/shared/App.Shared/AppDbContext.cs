@@ -128,6 +128,21 @@ public class AppDbContext : DbContext
     /// <param name="options">The options to be used by this context.</param>
     public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
 
+    /// <inheritdoc />
+    /// <remarks>Assigns ticket numbers to new tickets first (<see cref="TicketNumberAllocator"/>).</remarks>
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        await TicketNumberAllocator.AssignAsync(this, cancellationToken);
+        return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        TicketNumberAllocator.AssignAsync(this, CancellationToken.None).GetAwaiter().GetResult();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
     // Domain Sets
     public DbSet<BaseInventoryItem> InventoryItems { get; set; }
     public DbSet<InventoryUsageRecord> InventoryUsageRecords { get; set; }
@@ -189,6 +204,7 @@ public class AppDbContext : DbContext
     public DbSet<SystemSetting> SystemSettings { get; set; }
     public DbSet<ClientCertificateRecord> ClientCertificates { get; set; }
     public DbSet<PluginPackageRecord> PluginPackages { get; set; }
+    public DbSet<TicketNumberCounter> TicketNumberCounters { get; set; }
     public DbSet<OuCertificateRule> OuCertificateRules { get; set; }
     public DbSet<TrustedCaCertificate> TrustedCaCertificates { get; set; }
     public DbSet<SchemaVersionManifest> SchemaVersionManifests { get; set; }
@@ -620,6 +636,8 @@ public class AppDbContext : DbContext
             entity.HasIndex(e => e.CreatedAt);
             entity.HasIndex(e => e.AssignedTo);
             entity.HasIndex(e => e.OrganizationId);
+            // Unique per organization; tickets without one share the global sequence.
+            entity.HasIndex(e => new { e.OrganizationId, e.TicketNumber }).IsUnique().AreNullsDistinct(false).HasFilter("ticket_number IS NOT NULL");
             entity.HasIndex(e => e.IsEscalated);
             entity.HasIndex(e => e.IsLineStop);
             entity.HasIndex(e => e.ResponsibleDepartment);
@@ -721,6 +739,12 @@ public class AppDbContext : DbContext
             entity.ToTable("system_settings");
             entity.HasKey(e => e.Key);
             entity.HasIndex(e => e.Category);
+        });
+
+        modelBuilder.Entity<TicketNumberCounter>(entity =>
+        {
+            entity.ToTable("ticket_number_counters");
+            entity.HasKey(e => e.OrganizationKey);
         });
 
         modelBuilder.Entity<PluginPackageRecord>(entity =>

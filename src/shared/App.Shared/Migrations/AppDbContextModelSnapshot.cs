@@ -2587,6 +2587,11 @@ namespace App.Shared.Migrations
                         .HasColumnType("text")
                         .HasColumnName("telemetry_snapshot");
 
+                    b.Property<string>("TicketNumber")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("ticket_number");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(255)
@@ -2636,6 +2641,13 @@ namespace App.Shared.Migrations
 
                     b.HasIndex("TargetComponentId")
                         .HasDatabaseName("ix_maintenance_tickets_target_component_id");
+
+                    b.HasIndex("OrganizationId", "TicketNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ix_maintenance_tickets_organization_id_ticket_number")
+                        .HasFilter("ticket_number IS NOT NULL");
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("OrganizationId", "TicketNumber"), false);
 
                     b.ToTable("maintenance_tickets", "backend");
                 });
@@ -3704,6 +3716,23 @@ namespace App.Shared.Migrations
                         .HasDatabaseName("ix_ticket_comments_maintenance_ticket_id");
 
                     b.ToTable("ticket_comments", "backend");
+                });
+
+            modelBuilder.Entity("App.Shared.Entities.TicketNumberCounter", b =>
+                {
+                    b.Property<string>("OrganizationKey")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("organization_key");
+
+                    b.Property<long>("LastNumber")
+                        .HasColumnType("bigint")
+                        .HasColumnName("last_number");
+
+                    b.HasKey("OrganizationKey")
+                        .HasName("pk_ticket_number_counters");
+
+                    b.ToTable("ticket_number_counters", "backend");
                 });
 
             modelBuilder.Entity("App.Shared.Entities.TrustedCaCertificate", b =>

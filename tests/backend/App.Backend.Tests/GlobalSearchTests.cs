@@ -127,7 +127,7 @@ public class GlobalSearchTests
             new ClientPc { Id = Guid.NewGuid(), Name = "IPC-L02-OP060-PLC", Hostname = "IPC-L02-OP060-PLC", IpAddress = "192.168.102.15", MacAddress = "02:65:54:02:66:05", MachineIdentifier = "HW-IPC-L02-OP060-PLC", OrganizationId = "org-b" });
 
         db.MaintenanceTickets.AddRange(
-            new MaintenanceTicket { Id = TicketA, Title = "Servo Drive Fault", Description = "Observed intermittent servo drive fault during production cycle.", Status = "Open", Priority = "Critical", AssignedTo = "Rusty Cogsworth", Machine = stationA, OrganizationId = "org-a", CreatedAt = DateTimeOffset.UtcNow.AddHours(-2) },
+            new MaintenanceTicket { Id = TicketA, TicketNumber = "TKT-000417", Title = "Servo Drive Fault", Description = "Observed intermittent servo drive fault during production cycle.", Status = "Open", Priority = "Critical", AssignedTo = "Rusty Cogsworth", Machine = stationA, OrganizationId = "org-a", CreatedAt = DateTimeOffset.UtcNow.AddHours(-2) },
             new MaintenanceTicket { Id = TicketB, Title = "Laser Calibration Required", Description = "Laser power drift during production on the seam welder.", Status = "Pending", Priority = "Low", AssignedTo = "Otto Mation", OrganizationId = "org-b", CreatedAt = DateTimeOffset.UtcNow.AddHours(-1) });
 
         db.InventoryItems.AddRange(
@@ -194,8 +194,8 @@ public class GlobalSearchTests
     }
 
     [Theory]
-    [InlineData("TKT-F2AF7680")]
-    [InlineData("f2af")]
+    [InlineData("TKT-000417")]
+    [InlineData("0417")]
     [InlineData("servo fault")]
     [InlineData("rusty")]
     [InlineData("l01-op020 servo")]   // station name + title
@@ -204,7 +204,7 @@ public class GlobalSearchTests
     {
         var result = await SearchAsync(query);
         var ticket = Assert.Single(result.Tickets);
-        Assert.Equal("TKT-F2AF7680", ticket.TicketNumber);
+        Assert.Equal("TKT-000417", ticket.TicketNumber);
         Assert.Equal("Servo Drive Fault", ticket.Title);
         Assert.Equal("L01-OP020", ticket.StationName);
         Assert.Equal("Rusty Cogsworth", ticket.AssignedTechnicianName);
@@ -543,7 +543,7 @@ public class GlobalSearchEndpointTests : IClassFixture<CustomWebApplicationFacto
     {
         var (_, _, raw) = await GetAsync("/api/v1/search?q=servo", "search-tok-technician-a");
 
-        foreach (var field in new[] { "\"ticketNumber\":\"TKT-F2AF7680\"", "\"stationName\":\"L01-OP020\"", "\"assignedTechnicianName\":\"Rusty Cogsworth\"", "\"typoTolerance\":", "\"score\":" })
+        foreach (var field in new[] { "\"ticketNumber\":\"TKT-000417\"", "\"stationName\":\"L01-OP020\"", "\"assignedTechnicianName\":\"Rusty Cogsworth\"", "\"typoTolerance\":", "\"score\":" })
         {
             Assert.Contains(field, raw);
         }
@@ -565,17 +565,6 @@ public class GlobalSearchEndpointTests : IClassFixture<CustomWebApplicationFacto
 /// </summary>
 public class GlobalSearchPostgresTests
 {
-    private sealed class PostgresFactAttribute : FactAttribute
-    {
-        public PostgresFactAttribute()
-        {
-            if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("HEIMDALL_TEST_POSTGRES")))
-            {
-                Skip = "Set HEIMDALL_TEST_POSTGRES to run against PostgreSQL.";
-            }
-        }
-    }
-
     private static AppDbContext Context(string connectionString) =>
         new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(connectionString).UseSnakeCaseNamingConvention().Options);
 
@@ -625,7 +614,7 @@ public class GlobalSearchPostgresTests
             Assert.Equal(new[] { "L01-OP020", "L02-OP020" }, literal.Stations.Select(s => s.Name).OrderBy(n => n));
             Assert.Equal(new[] { "COMP-SW-Opcenter-MES-L01-OP020-1" }, literal.Inventory.Select(i => i.Name));
             Assert.Equal("SoftwareAsset", literal.Inventory[0].ItemType);
-            Assert.Equal("TKT-F2AF7680", (await Search("tkt-f2af")).Tickets.Single().TicketNumber);
+            Assert.Equal("TKT-000417", (await Search("tkt-0004")).Tickets.Single().TicketNumber);
             Assert.Equal("L01-OP020", (await Search("servo fault")).Tickets.Single().StationName);
             Assert.Equal(new[] { "IPC-L01-OP060-PLC" }, (await Search("54:01:65")).Controllers.Select(c => c.Hostname));
             Assert.Equal(new[] { "SPARE-BECK-AX5000-0314" }, (await Search("beckhoff ax5000")).Inventory.Select(i => i.Name));

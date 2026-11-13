@@ -262,12 +262,11 @@ public sealed class GlobalSearchService : IGlobalSearchService
 
     private async Task<List<TicketSearchHit>> SearchTicketsAsync(SearchRun run, CancellationToken ct)
     {
-        // The ticket number is derived from the id ("TKT-" + first eight hex digits), as in the ticket list.
         var spec = new KindSpec<MaintenanceTicket, TicketRow>
         {
             Source = _db.MaintenanceTickets.AsNoTracking(),
             Columns = Columns<MaintenanceTicket>(
-                t => "TKT-" + t.Id.ToString().Substring(0, 8),
+                t => t.TicketNumber,
                 t => t.Title,
                 t => t.Machine!.Name,
                 t => t.AssignedTo,
@@ -279,6 +278,7 @@ public sealed class GlobalSearchService : IGlobalSearchService
             Projection = t => new TicketRow
             {
                 Id = t.Id,
+                TicketNumber = t.TicketNumber,
                 Title = t.Title,
                 Status = t.Status,
                 Priority = t.Priority,
@@ -293,6 +293,7 @@ public sealed class GlobalSearchService : IGlobalSearchService
             ScanProjection = t => new TicketRow
             {
                 Id = t.Id,
+                TicketNumber = t.TicketNumber,
                 Title = t.Title,
                 Status = t.Status,
                 Priority = t.Priority,
@@ -302,14 +303,14 @@ public sealed class GlobalSearchService : IGlobalSearchService
                 AlarmCode = t.AlarmCode,
                 CreatedAt = t.CreatedAt
             },
-            RankFields = r => new[] { TicketNumber(r.Id), r.Title, r.StationName, r.AssignedTo, r.Tags, r.AlarmCode, r.Description }
+            RankFields = r => new[] { r.TicketNumber, r.Title, r.StationName, r.AssignedTo, r.Tags, r.AlarmCode, r.Description }
         };
 
         var rows = await SearchKindAsync(spec, run, ct);
         return rows.Select(r => new TicketSearchHit
         {
             Id = r.Id,
-            TicketNumber = TicketNumber(r.Id),
+            TicketNumber = r.TicketNumber ?? string.Empty,
             Title = r.Title,
             Status = r.Status,
             Priority = r.Priority,
@@ -625,8 +626,6 @@ public sealed class GlobalSearchService : IGlobalSearchService
 
     // ------------------------------------------------------------------ expressions
 
-    private static string TicketNumber(Guid id) => "TKT-" + id.ToString()[..8].ToUpperInvariant();
-
     private static IReadOnlyList<Expression<Func<T, string?>>> Columns<T>(params Expression<Func<T, string?>>[] columns) => columns;
 
     /// <summary>LIKE pattern matching <paramref name="token"/> anywhere (or at the start) of a column.</summary>
@@ -717,6 +716,7 @@ public sealed class GlobalSearchService : IGlobalSearchService
     private sealed class TicketRow : SearchHit
     {
         public Guid Id { get; set; }
+        public string? TicketNumber { get; set; }
         public string Title { get; set; } = string.Empty;
         public string? Status { get; set; }
         public string? Priority { get; set; }
