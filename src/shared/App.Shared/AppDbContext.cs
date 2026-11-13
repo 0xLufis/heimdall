@@ -206,6 +206,7 @@ public class AppDbContext : DbContext
     public DbSet<PluginPackageRecord> PluginPackages { get; set; }
     public DbSet<TicketNumberCounter> TicketNumberCounters { get; set; }
     public DbSet<StoredFile> StoredFiles { get; set; }
+    public DbSet<TicketErrorTemplate> TicketErrorTemplates { get; set; }
     public DbSet<OuCertificateRule> OuCertificateRules { get; set; }
     public DbSet<TrustedCaCertificate> TrustedCaCertificates { get; set; }
     public DbSet<SchemaVersionManifest> SchemaVersionManifests { get; set; }
@@ -742,6 +743,29 @@ public class AppDbContext : DbContext
             entity.HasIndex(e => e.Category);
         });
 
+        modelBuilder.Entity<TicketErrorTemplate>(entity =>
+        {
+            entity.ToTable("ticket_error_templates");
+            entity.HasKey(e => e.Id);
+            entity.HasIndex(e => new { e.OrganizationId, e.ErrorCode }).IsUnique().AreNullsDistinct(false);
+            var listComparer = new Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<List<string>>(
+                (a, b) => (a ?? new List<string>()).SequenceEqual(b ?? new List<string>()),
+                v => v.Aggregate(0, (hash, item) => HashCode.Combine(hash, item.GetHashCode())),
+                v => v.ToList());
+            foreach (var property in new[] { nameof(TicketErrorTemplate.DefaultTags), nameof(TicketErrorTemplate.SampleTelemetryKeys),
+                         nameof(TicketErrorTemplate.AffectedMachineTypes), nameof(TicketErrorTemplate.AssignedTechnologies),
+                         nameof(TicketErrorTemplate.AssignedMachineGroups), nameof(TicketErrorTemplate.AssignedMachineIds) })
+            {
+                var builder = entity.Property<List<string>>(property)
+                    .HasConversion(
+                        v => System.Text.Json.JsonSerializer.Serialize(v, (System.Text.Json.JsonSerializerOptions?)null),
+                        v => System.Text.Json.JsonSerializer.Deserialize<List<string>>(v, (System.Text.Json.JsonSerializerOptions?)null) ?? new List<string>(),
+                        listComparer);
+                if (!isInMemory) builder.HasColumnType("jsonb");
+            }
+            if (!isInMemory) entity.Property(e => e.SampleFbStateJson).HasColumnType("jsonb");
+        });
+
         modelBuilder.Entity<StoredFile>(entity =>
         {
             entity.ToTable("stored_files");
@@ -945,7 +969,8 @@ public class AppDbContext : DbContext
         {
             entity.ToTable("skill_definitions");
             entity.HasKey(e => e.Id);
-            entity.HasIndex(e => e.Code).IsUnique();
+            // Codes are unique per organization (shared entries: one null-organization scope).
+            entity.HasIndex(e => new { e.OrganizationId, e.Code }).IsUnique().AreNullsDistinct(false);
             entity.Property(e => e.Category).HasConversion<string>();
         });
 
@@ -954,6 +979,7 @@ public class AppDbContext : DbContext
         {
             entity.ToTable("personnel_skills");
             entity.HasKey(e => e.Id);
+            entity.HasIndex(e => e.OrganizationId);
             entity.HasIndex(e => new { e.UserId, e.SkillId }).IsUnique();
 
             entity.HasOne(e => e.Skill)
@@ -1087,6 +1113,15 @@ public class AppDbContext : DbContext
             .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
 
         modelBuilder.Entity<ClientPc>()
+            .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
+
+        modelBuilder.Entity<SkillDefinition>()
+            .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
+
+        modelBuilder.Entity<PersonnelSkill>()
+            .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
+
+        modelBuilder.Entity<TicketErrorTemplate>()
             .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
 
         modelBuilder.Entity<StoredFile>()

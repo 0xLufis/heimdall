@@ -741,6 +741,28 @@ Rules (`alert_rules`) belong to the caller's active organization; platform admin
 * `GET /api/v1/alerts?machineId=&since=&unacknowledged=&limit=` (newest first, at most 500) and `POST /api/v1/alerts/{id}/acknowledge` (`MaintenanceOperations`).
 * A firing rule stores an `alert_events` row and sends SignalR `AlertRaised` (`AlertRaisedBroadcastDto`) to the station's organization group and platform administrators. One alert per rule and station per cooldown (in-memory check, plus the newest stored alert after a restart or from another instance). Rule changes apply on this instance at once and on others within 30 s (`AlertRuleCache`).
 
+### 1.15 Skills Catalogue and Ticket Error Templates
+
+Both are organization-scoped tables: a tenant reads its own entries plus shared ones (`organizationId: null`) and
+writes only its own; shared entries are written by platform administrators, who may also pass `organizationId` on
+create. A caller without an active organization gets `403` on writes.
+
+* `/api/v1/skills` (writes: `SkillsManagement`). `GET catalog` -> `SkillDefinitionDto[]` `{ id, code, name, description,
+  category, issuer, validityMonths, createdAt, organizationId }` (`category` by name: `Certification`,
+  `TechnologyKnowHow`, `MachineAuthorization`, `SafetyClearance`); `POST catalog` (code upper-cased, unique per
+  organization, `409` otherwise), `PUT catalog/{id}` (name, description, category, issuer, validity), `DELETE
+  catalog/{id}` (with its certifications). `GET user?userId=` and `GET user/{userId}` -> `PersonnelSkillDto[]` `{ id,
+  userId, userName, skillId, skillCode, skillName, category, certifiedAt, expiresAt, certificateNumber, verifiedBy,
+  isExpired, organizationId }`; `POST user` `{ userId, skillId, certificateNumber?, verifiedBy?, expiresAt? }` certifies or
+  renews; `DELETE user/{id}`; `GET qualified?skillCodes=A,B` -> user ids holding all of them.
+* `/api/v1/ticket-templates` (writes: `FunctionalSettingsManagement`). `GET ?category=&machineType=&search=` (alias `q`)
+  -> `{ templates, total, categories, errorGroups }`; `GET {id}`; `POST`, `PUT {id}`, `DELETE {id}`; `POST
+  import?organizationId=` takes up to 1000 templates and upserts them by error code -> `{ created, updated, rejected[] }`.
+  `TicketErrorTemplateDto`: `{ id (GUID), category (Prevention|Error|Improvement|ETC), errorGroup, errorCode (unique per
+  organization, upper-cased), shortDescription, detailedDescription, targetKanbanState, externalEscalationTarget,
+  defaultTags[], sampleFbState { blockName, state, subState, errorCode }, sampleTelemetryKeys[], affectedMachineTypes[],
+  assignedTechnologies[], assignedMachineGroups[], assignedMachineIds[], organizationId, updatedAt }`.
+
 ### 1.14 Lua Automation (`/api/v1/lua`)
 
 * `POST /api/v1/lua/execute` (`EngineeringAdministration`) `{ code, context?, dryRun = true }`: the editor / KPI test run. A **dry run** by default: reads (`machines.get`, `tickets.list`, `telemetry.get_history` ...) see live data, writes (`tickets.create|update_status|escalate`, `machines.update_status|set_property`, `groupings.add_member|remove_member`, `telemetry.emit`) are recorded and not applied. A write answers what the real one would when its target exists, and a ticket created in the run can be read back by id; other reads do not see recorded writes. The script sees the global `context_dry_run = true`. `dryRun: false` executes the writes for real.

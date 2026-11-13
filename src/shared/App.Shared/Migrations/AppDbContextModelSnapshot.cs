@@ -2884,6 +2884,11 @@ namespace App.Shared.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("expires_at");
 
+                    b.Property<string>("OrganizationId")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("organization_id");
+
                     b.Property<Guid>("SkillId")
                         .HasColumnType("uuid")
                         .HasColumnName("skill_id");
@@ -2901,6 +2906,9 @@ namespace App.Shared.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_personnel_skills");
+
+                    b.HasIndex("OrganizationId")
+                        .HasDatabaseName("ix_personnel_skills_organization_id");
 
                     b.HasIndex("SkillId")
                         .HasDatabaseName("ix_personnel_skills_skill_id");
@@ -3359,6 +3367,11 @@ namespace App.Shared.Migrations
                         .HasColumnType("character varying(255)")
                         .HasColumnName("name");
 
+                    b.Property<string>("OrganizationId")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("organization_id");
+
                     b.Property<int?>("ValidityMonths")
                         .HasColumnType("integer")
                         .HasColumnName("validity_months");
@@ -3366,9 +3379,11 @@ namespace App.Shared.Migrations
                     b.HasKey("Id")
                         .HasName("pk_skill_definitions");
 
-                    b.HasIndex("Code")
+                    b.HasIndex("OrganizationId", "Code")
                         .IsUnique()
-                        .HasDatabaseName("ix_skill_definitions_code");
+                        .HasDatabaseName("ix_skill_definitions_organization_id_code");
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("OrganizationId", "Code"), false);
 
                     b.ToTable("skill_definitions", "backend");
                 });
@@ -3786,6 +3801,117 @@ namespace App.Shared.Migrations
                         .HasDatabaseName("ix_ticket_comments_maintenance_ticket_id");
 
                     b.ToTable("ticket_comments", "backend");
+                });
+
+            modelBuilder.Entity("App.Shared.Entities.TicketErrorTemplate", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AffectedMachineTypes")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("affected_machine_types");
+
+                    b.Property<string>("AssignedMachineGroups")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("assigned_machine_groups");
+
+                    b.Property<string>("AssignedMachineIds")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("assigned_machine_ids");
+
+                    b.Property<string>("AssignedTechnologies")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("assigned_technologies");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("category");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("DefaultTags")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("default_tags");
+
+                    b.Property<string>("DetailedDescription")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("detailed_description");
+
+                    b.Property<string>("ErrorCode")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("error_code");
+
+                    b.Property<string>("ErrorGroup")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("error_group");
+
+                    b.Property<string>("ExternalEscalationTarget")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("external_escalation_target");
+
+                    b.Property<string>("OrganizationId")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("organization_id");
+
+                    b.Property<string>("SampleFbStateJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("sample_fb_state_json");
+
+                    b.Property<string>("SampleTelemetryKeys")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("sample_telemetry_keys");
+
+                    b.Property<string>("ShortDescription")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("short_description");
+
+                    b.Property<string>("TargetKanbanState")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("target_kanban_state");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_ticket_error_templates");
+
+                    b.HasIndex("OrganizationId", "ErrorCode")
+                        .IsUnique()
+                        .HasDatabaseName("ix_ticket_error_templates_organization_id_error_code");
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("OrganizationId", "ErrorCode"), false);
+
+                    b.ToTable("ticket_error_templates", "backend");
                 });
 
             modelBuilder.Entity("App.Shared.Entities.TicketNumberCounter", b =>

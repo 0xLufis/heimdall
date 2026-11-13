@@ -210,6 +210,10 @@ public class SkillDefinition
     public int? ValidityMonths { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+
+    /// <summary>Owning organization; null = shared catalogue entry visible to every organization (platform administrators).</summary>
+    [MaxLength(255)]
+    public string? OrganizationId { get; set; }
 }
 
 /// <summary>
@@ -236,6 +240,10 @@ public class PersonnelSkill
 
     [MaxLength(128)]
     public string? VerifiedBy { get; set; }
+
+    /// <summary>Organization of the certification (from the skill or the assigning administrator); null = shared.</summary>
+    [MaxLength(255)]
+    public string? OrganizationId { get; set; }
 }
 
 /// <summary>

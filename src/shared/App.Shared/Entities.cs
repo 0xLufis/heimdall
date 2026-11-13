@@ -2047,3 +2047,63 @@ public static class StoredFileKinds
     public const string TicketAttachment = "ticket-attachment";
     public const string StationModel = "station-model";
 }
+
+/// <summary>
+/// Ticket error template (<c>ticket_error_templates</c>): a catalogue entry that pre-fills a ticket for a known fault
+/// (error code, descriptions, default tags, target Kanban state, matching machine types). Organization-scoped;
+/// null = shared by every organization.
+/// </summary>
+public class TicketErrorTemplate
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+
+    [MaxLength(255)]
+    public string? OrganizationId { get; set; }
+
+    /// <summary>Prevention, Error, Improvement or ETC (<see cref="TicketErrorTemplateCategories"/>).</summary>
+    [MaxLength(32)]
+    public string Category { get; set; } = TicketErrorTemplateCategories.Error;
+
+    [MaxLength(128)]
+    public string ErrorGroup { get; set; } = "General";
+
+    /// <summary>Unique per organization (e.g. E-MOT-01).</summary>
+    [MaxLength(64)]
+    public string ErrorCode { get; set; } = string.Empty;
+
+    [MaxLength(255)]
+    public string ShortDescription { get; set; } = string.Empty;
+
+    public string DetailedDescription { get; set; } = string.Empty;
+
+    [MaxLength(32)]
+    public string TargetKanbanState { get; set; } = "Open";
+
+    [MaxLength(128)]
+    public string? ExternalEscalationTarget { get; set; }
+
+    public List<string> DefaultTags { get; set; } = new();
+    public List<string> SampleTelemetryKeys { get; set; } = new();
+    public List<string> AffectedMachineTypes { get; set; } = new();
+    public List<string> AssignedTechnologies { get; set; } = new();
+    public List<string> AssignedMachineGroups { get; set; } = new();
+    public List<string> AssignedMachineIds { get; set; } = new();
+
+    /// <summary>Example PLC function-block state (JSON object: blockName, state, subState, errorCode).</summary>
+    public string? SampleFbStateJson { get; set; }
+
+    [MaxLength(255)]
+    public string? UpdatedBy { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+/// <summary>Values of <see cref="TicketErrorTemplate.Category"/>.</summary>
+public static class TicketErrorTemplateCategories
+{
+    public const string Prevention = "Prevention";
+    public const string Error = "Error";
+    public const string Improvement = "Improvement";
+    public const string Etc = "ETC";
+    public static readonly IReadOnlyList<string> All = new[] { Prevention, Error, Improvement, Etc };
+}

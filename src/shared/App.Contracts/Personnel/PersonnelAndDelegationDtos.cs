@@ -13,10 +13,14 @@ public class SkillDefinitionDto
     public string Code { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
     public string? Description { get; set; }
+    /// <summary>Serialised by name (Certification, TechnologyKnowHow, MachineAuthorization, SafetyClearance); numbers are accepted on input.</summary>
+    [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter))]
     public SkillCategory Category { get; set; } = SkillCategory.Certification;
     public string? Issuer { get; set; }
     public int? ValidityMonths { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
+    /// <summary>Owning organization; null = shared catalogue entry. Only platform administrators choose it.</summary>
+    public string? OrganizationId { get; set; }
 }
 
 /// <summary>
@@ -30,12 +34,14 @@ public class PersonnelSkillDto
     public Guid SkillId { get; set; }
     public string SkillCode { get; set; } = string.Empty;
     public string SkillName { get; set; } = string.Empty;
+    [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter))]
     public SkillCategory Category { get; set; }
     public DateTimeOffset CertifiedAt { get; set; }
     public DateTimeOffset? ExpiresAt { get; set; }
     public string? CertificateNumber { get; set; }
     public string? VerifiedBy { get; set; }
     public bool IsExpired => ExpiresAt.HasValue && ExpiresAt.Value < DateTimeOffset.UtcNow;
+    public string? OrganizationId { get; set; }
 }
 
 /// <summary>
