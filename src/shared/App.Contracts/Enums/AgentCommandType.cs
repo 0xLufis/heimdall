@@ -13,5 +13,7 @@ public enum AgentCommandType
     InstallPlugin = 5,
     UninstallPlugin = 6,
     ExecutePlugin = 7,
-    TriggerDiagnosticSnapshot = 8
+    TriggerDiagnosticSnapshot = 8,
+    /// <summary>Plugin lifecycle control (start, stop, restart, rollback, configure, action); payload <c>PluginControlRequest</c>.</summary>
+    PluginControl = 9
 }
