@@ -33,6 +33,9 @@ import { Input } from '~/components/ui/input'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '~/components/ui/dialog'
 import MachineSearchCombobox from '~/components/tickets/MachineSearchCombobox.vue'
 import ImageAttachmentUploader from '~/components/tickets/ImageAttachmentUploader.vue'
+import TicketLinkedTasksPanel from '~/components/tickets/TicketLinkedTasksPanel.vue'
+import { toast } from 'vue-sonner'
+import { statusChangeErrorMessage } from '~/utils/taskTracking'
 import { authClient } from '~/utils/auth-client'
 import { generateQrDataUrl } from '~/utils/qrSvgRenderer'
 import type {
@@ -87,6 +90,9 @@ const STATUSES: { value: TicketStatus; label: string; color: string; dotClass: s
 ]
 
 const selectedStatus = ref<TicketStatus>('Open')
+// Closure gate from the linked tasks panel: Close stays disabled (with the reason) while blocking tasks are open.
+const closureGateState = ref<{ canClose: boolean; reason: string | null }>({ canClose: true, reason: null })
+const closeBlocked = computed(() => !closureGateState.value.canClose && localTicket.value?.status !== 'Closed')
 const selectedPendingReason = ref<PendingReason>('Parts')
 const selectedPendingDetails = ref<string>('')
 const isChangingStatus = ref(false)
@@ -261,8 +267,21 @@ async function applyStatusChange() {
     }
   } catch (err) {
     console.error('Error updating ticket status:', err)
+    // The closure gate (409) names the open tasks; the selection goes back to the stored status.
+    toast.error(statusChangeErrorMessage(err))
+    selectedStatus.value = oldStatus
   } finally {
     isChangingStatus.value = false
+  }
+}
+
+async function onTasksChangedTicket() {
+  if (!localTicket.value) return
+  const fresh = await $fetch<{ success: boolean; ticket: MaintenanceTicket }>(`/api/tickets/${localTicket.value.id}`).catch(() => null)
+  if (fresh?.ticket) {
+    localTicket.value = fresh.ticket
+    selectedStatus.value = fresh.ticket.status
+    emit('updated', fresh.ticket)
   }
 }
 
@@ -692,6 +711,8 @@ async function addComment() {
             v-for="s in STATUSES"
             :key="s.value"
             type="button"
+            :disabled="s.value === 'Closed' && closeBlocked"
+            :title="s.value === 'Closed' && closeBlocked ? closureGateState.reason ?? undefined : undefined"
             @click="selectedStatus = s.value"
             :class="[
               'px-2.5 py-2 rounded-lg border text-xs font-bold uppercase tracking-wide text-left transition-all flex items-center gap-2 cursor-pointer',
@@ -797,6 +818,9 @@ async function addComment() {
           <Button
             v-if="localTicket.status === 'Resolved'"
             size="sm"
+            :disabled="closeBlocked"
+            :title="closeBlocked ? closureGateState.reason ?? undefined : undefined"
+            data-testid="ticket-close-button"
             @click="updateStatus('Closed')"
             class="bg-muted hover:bg-muted/80 text-foreground rounded-xl text-[10px] font-black uppercase tracking-wider h-8 cursor-pointer"
           >
@@ -826,6 +850,13 @@ async function addComment() {
             Escalate
           </Button>
         </div>
+
+        <TicketLinkedTasksPanel
+          :ticket-id="localTicket.id"
+          :ticket-status="localTicket.status"
+          @gate="closureGateState = $event"
+          @ticket-changed="onTasksChangedTicket"
+        />
 
         <!-- Inline Escalation Input Form with Handover Sub-State -->
         <div v-if="isEscalatingOpen && !localTicket.isEscalated" class="p-3.5 bg-rose-500/10 border border-rose-500/30 rounded-xl space-y-3 animate-in fade-in">

@@ -43,10 +43,10 @@ describe('Frontend Reorganization: Delegations and Machine Groups', () => {
     const links = (heading: string) => navMenu.find(g => g.heading === heading)!.items.map((i: any) => i.link)
 
     expect(links('Overview')).toEqual(['/dashboard', '/dashboard/map'])
-    expect(links('Maintenance')).toEqual(['/dashboard/tickets', '/dashboard/tickets/templates', '/dashboard/delegations', '/dashboard/personnel-groups', '/dashboard/dedications'])
+    expect(links('Maintenance')).toEqual(['/dashboard/tickets', '/dashboard/tasks', '/dashboard/tickets/templates', '/dashboard/delegations', '/dashboard/personnel-groups', '/dashboard/dedications'])
     expect(links('Assets')).toEqual(['/dashboard/machines', '/dashboard/machine-groups', '/dashboard/clients', '/dashboard/inventory'])
     expect(links('Monitoring')).toEqual(['/dashboard/telemetry', '/dashboard/analytics'])
-    expect(links('Automation & Configuration')).toEqual(['/dashboard/scripts', '/dashboard/templates', '/dashboard/telemetry/templates', '/dashboard/telemetry/configure'])
+    expect(links('Automation & Configuration')).toEqual(['/dashboard/scripts', '/dashboard/templates', '/dashboard/integrations', '/dashboard/telemetry/templates', '/dashboard/telemetry/configure'])
     expect(links('People & Access')).toEqual(['/dashboard/users', '/dashboard/organizations', '/dashboard/security-groups'])
     expect(links('Administration')).toEqual(['/dashboard/admin/pki', '/dashboard/admin/system-settings', '/admin/studio'])
   })

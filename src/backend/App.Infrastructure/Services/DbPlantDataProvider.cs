@@ -490,7 +490,17 @@ public class DbPlantDataProvider : ILuaPlantDataProvider
             ticket.StartedAt = DateTimeOffset.UtcNow;
         }
 
-        await _ticketRepository.UpdateAsync(ticket);
+        try
+        {
+            await _ticketRepository.UpdateAsync(ticket);
+        }
+        catch (App.Infrastructure.Repositories.TicketClosureBlockedException ex)
+        {
+            // Closure gate: the script cannot close a ticket whose blocking linked tasks are open.
+            _logger.LogInformation("Lua status change of ticket {TicketId} to {Status} refused: {Reason}", ticketId, status, ex.Message);
+            await _context.Entry(ticket).ReloadAsync(cancellationToken);
+            return false;
+        }
         return true;
     }
 

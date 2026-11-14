@@ -10,6 +10,7 @@ import {
   CheckCircle2,
   ShieldAlert,
   Send,
+  Archive,
 } from 'lucide-vue-next'
 import { toast } from 'vue-sonner'
 import { Button } from '~/components/ui/button'
@@ -20,6 +21,8 @@ import { authClient } from '~/utils/auth-client'
 import { ANDON_STYLES, getAndonColorForStatus, getAndonPriorityStyle } from '~/utils/andonColors'
 import type { MaintenanceTicket, PendingReason } from '~/types/maintenance'
 import TicketEscalationTreeDrawer from '~/components/tickets/TicketEscalationTreeDrawer.vue'
+import TicketLinkedTasksPanel from '~/components/tickets/TicketLinkedTasksPanel.vue'
+import { statusChangeErrorMessage } from '~/utils/taskTracking'
 
 const props = defineProps<{
   ticket: MaintenanceTicket | null
@@ -44,6 +47,8 @@ const showPendingInput = ref(false)
 const pendingReason = ref<PendingReason>('Parts')
 const pendingNote = ref('')
 const showEscalateDrawer = ref(false)
+// Closure gate reported by the linked tasks panel.
+const closureGateState = ref<{ canClose: boolean; reason: string | null }>({ canClose: true, reason: null })
 
 // Subscribe once at setup; calling useSession() inside a computed re-subscribes on every evaluation.
 const authSession = authClient.useSession?.()
@@ -103,6 +108,22 @@ async function onResolve() {
   } catch {
     toast.error('Failed to resolve incident.')
   }
+}
+
+async function onCloseTicket() {
+  if (!props.ticket) return
+  try {
+    const updated = await updateStatus(props.ticket.id, 'Closed', currentUser.value)
+    toast.success('Ticket closed.')
+    if (updated) emit('updated', updated)
+    await fetchTickets()
+  } catch (err) {
+    toast.error(statusChangeErrorMessage(err, 'Failed to close the ticket.'))
+  }
+}
+
+async function onTasksChangedTicket() {
+  await fetchTickets()
 }
 
 async function onSelfAssign() {
@@ -325,6 +346,20 @@ async function onSubmitComment() {
             <span>Resolve</span>
           </Button>
 
+          <span v-if="ticket.status === 'Resolved'" :title="closureGateState.reason ?? undefined">
+            <Button
+              size="sm"
+              variant="outline"
+              :disabled="!closureGateState.canClose"
+              data-testid="ticket-close-button"
+              @click="onCloseTicket"
+              class="text-xs h-7 px-3 rounded-lg gap-1 cursor-pointer"
+            >
+              <Archive class="size-3" />
+              <span>Close</span>
+            </Button>
+          </span>
+
           <!-- Escalate Action -->
           <Button
             v-if="!ticket.isEscalated && ticket.status !== 'Closed'"
@@ -371,6 +406,13 @@ async function onSubmitComment() {
           </div>
         </div>
       </div>
+
+      <TicketLinkedTasksPanel
+        :ticket-id="ticket.id"
+        :ticket-status="ticket.status"
+        @gate="closureGateState = $event"
+        @ticket-changed="onTasksChangedTicket"
+      />
 
       <!-- Station & Machine Metadata -->
       <div class="p-3 bg-muted/20 border border-border rounded-xl space-y-2">

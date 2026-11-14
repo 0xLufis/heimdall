@@ -29,6 +29,7 @@ public class AnonymousEndpointAuditTests : IClassFixture<CustomWebApplicationFac
         ["TerminalTicketController.Create"] = "BFF service key",
         ["TerminalStationController.Get"] = "BFF service key (+ workstation identity, bound stations only)",
         ["MaintenanceTicketController.CreateMachineRaisedTicket"] = "agent key or BFF service key",
+        ["TaskTrackerWebhookController.Receive"] = "per-connection webhook secret (HMAC-SHA256 signature or token), refused without one in every environment",
     };
 
     private readonly CustomWebApplicationFactory _factory;

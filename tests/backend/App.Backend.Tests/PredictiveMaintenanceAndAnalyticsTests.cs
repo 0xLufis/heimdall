@@ -57,6 +57,8 @@ public class FakeMaintenanceTicketRepository : IMaintenanceTicketRepository
     public Task<MaintenanceTicket?> QrPickupAsync(Guid id, string technician) => Task.FromResult<MaintenanceTicket?>(null);
     public Task<MaintenanceTicket?> AutoCloseAsync(Guid id, string actor, string reason, string? resolutionNotes = null, string? requestedBy = null) => Task.FromResult<MaintenanceTicket?>(null);
     public Task<MaintenanceTicket?> RetractAsync(Guid id, string retractedBy, string reason, string? requestedBy = null) => Task.FromResult<MaintenanceTicket?>(null);
+    public Task<MaintenanceTicket?> CloseAfterTasksDoneAsync(Guid id, string actor, string summary) => Task.FromResult<MaintenanceTicket?>(null);
+    public Task<MaintenanceTicket?> ForceCloseAsync(Guid id, string actor, string reason) => Task.FromResult<MaintenanceTicket?>(null);
     public Task<bool> DeleteAsync(Guid id) => Task.FromResult(true);
     public Task<List<TicketComment>?> GetCommentsAsync(Guid ticketId) => Task.FromResult<List<TicketComment>?>(new());
     public Task<TicketComment?> AddCommentAsync(Guid ticketId, string author, string content) => Task.FromResult<TicketComment?>(null);

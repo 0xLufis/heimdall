@@ -27,6 +27,8 @@ import {
 import { toast } from 'vue-sonner'
 import TicketServiceLog from '~/components/tickets/TicketServiceLog.vue'
 import TicketErrorDefinitionCard from '~/components/tickets/TicketErrorDefinitionCard.vue'
+import TicketLinkedTasksPanel from '~/components/tickets/TicketLinkedTasksPanel.vue'
+import { statusChangeErrorMessage } from '~/utils/taskTracking'
 import { Button } from '~/components/ui/button'
 import { Badge } from '~/components/ui/badge'
 import { Input } from '~/components/ui/input'
@@ -243,6 +245,9 @@ async function handleConfirmResolve() {
   }
 }
 
+// Closure gate reported by the linked tasks panel: Close is disabled while blocking tasks are open.
+const closureGateState = ref<{ canClose: boolean; reason: string | null }>({ canClose: true, reason: null })
+
 async function handleCloseTicket() {
   if (!localTicket.value) return
   isChangingStatus.value = true
@@ -250,8 +255,8 @@ async function handleCloseTicket() {
     await updateStatus(localTicket.value.id, 'Closed', currentUser.value)
     toast.success('Ticket closed.')
     await loadTicket()
-  } catch {
-    toast.error('Failed to close ticket.')
+  } catch (err) {
+    toast.error(statusChangeErrorMessage(err, 'Failed to close ticket.'))
   } finally {
     isChangingStatus.value = false
   }
@@ -587,15 +592,17 @@ async function handleAddComment() {
           </Button>
 
           <!-- Close Ticket -->
-          <Button
-            v-if="localTicket.status === 'Resolved'"
-            size="sm"
-            @click="handleCloseTicket"
-            :disabled="isChangingStatus"
-            class="bg-slate-700 hover:bg-slate-800 text-white font-semibold text-xs h-9 px-3.5 rounded-xl gap-1.5 cursor-pointer"
-          >
-            <span>Close Ticket</span>
-          </Button>
+          <span v-if="localTicket.status === 'Resolved'" :title="closureGateState.reason ?? undefined">
+            <Button
+              size="sm"
+              @click="handleCloseTicket"
+              :disabled="isChangingStatus || !closureGateState.canClose"
+              data-testid="ticket-close-button"
+              class="bg-slate-700 hover:bg-slate-800 text-white font-semibold text-xs h-9 px-3.5 rounded-xl gap-1.5 cursor-pointer"
+            >
+              <span>Close Ticket</span>
+            </Button>
+          </span>
 
           <!-- Reopen -->
           <Button
@@ -1028,6 +1035,13 @@ async function handleAddComment() {
               </div>
             </CardContent>
           </Card>
+
+          <TicketLinkedTasksPanel
+            :ticket-id="localTicket.id"
+            :ticket-status="localTicket.status"
+            @gate="closureGateState = $event"
+            @ticket-changed="loadTicket"
+          />
 
           <!-- Machine-raised alarm context (PLC / controller) -->
           <Card

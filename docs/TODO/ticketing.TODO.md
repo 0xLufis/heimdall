@@ -1,5 +1,54 @@
 # Ticketing TODO
 
+## Ticket task links and the closure gate (2026-11-14)
+
+Scope: `App.Infrastructure/Repositories/TicketClosureGate.cs` and the repository close paths,
+`App.Backend.Api/Services/TaskTracking/*` (providers, `TicketTaskLinkService`, `TaskLinkStatusPoller`),
+`TicketTaskLinkController`, `TaskBoardController`, `TaskTrackerConnectionController`, `TaskTrackerWebhookController`,
+migration `TicketTaskLinks`; BFF `server/utils/taskTrackingProxy.ts` and routes; web `TicketLinkedTasksPanel.vue`,
+`pages/dashboard/tasks.vue`, `pages/dashboard/integrations.vue`. Guide: `docs/guide/TASK_TRACKER_INTEGRATION.md`.
+Tests: `tests/backend/App.Backend.Tests/TicketTaskLinkTests.cs` (one `[PostgresFact]`),
+`tests/frontend/unit/TicketTaskLinks.test.ts`.
+
+Decisions:
+- Every transition *into* Closed is gated, from any state (not only Resolved -> Closed), so the gate cannot be
+  bypassed through InProgress -> Closed. Other transitions and re-opening are never gated.
+- `Unknown` (not synced, tracker down at link time, issue deleted) blocks like an open task: fail closed.
+- Machine auto-close with open blocking tasks resolves the ticket instead of answering 409, so the PLC's
+  "fault cleared" is not lost; the task-driven auto-close finishes it.
+- Force-close: platform administrators only (`SystemAdministration`), API only, mandatory reason in history and a
+  comment. Tenant administrators unlink or un-block instead.
+- Auto-close (default on per connection, always on for native tasks) fires only when a link *becomes* Done and the
+  ticket is Resolved; unlinking or un-blocking never closes a ticket by itself.
+- Links are read without tenant filters by the gate (a caller's scope must never hide a blocking task); a link can
+  only use a connection / board task of the ticket's own organization.
+- Webhooks fail closed in every environment: a connection always has a generated secret; no unsigned dev mode.
+
+- [x] Links (native, Jira, generic), closure gate on status PATCH, entity PUT (stored status, so a mutated
+  tracked entity cannot bypass it), retract, Lua, machine auto-close; 409 with the open tasks; force-close.
+- [x] Built-in task board (keys per organization, move / edit / delete, linked tickets), instant link updates.
+- [x] Jira Cloud (v3, e-mail + token) and Data Center (v2, PAT): status by `statusCategory`, create issue (ADF on v3),
+  webhook (HMAC `X-Hub-Signature` or `?secret=`), poller with backoff.
+- [x] Generic REST provider (URL template, dot paths, done values, auth header / scheme) with presets for GitHub,
+  GitLab and Azure DevOps; webhook key / status paths.
+- [x] UI: linked tasks panel in workbench, drawer and detail page; Close disabled with the reason; 409 toast on the
+  ticket board; task board and integrations pages in the sidebar.
+- [x] Server-side history: task-driven auto-close and force-close write history and comments; an entity PUT without
+  `changeHistory` no longer erases the server-written history.
+- [ ] Linking, unlinking and un-blocking a task are not written to the ticket's `changeHistory` (only `createdBy` on
+  the link); add audit entries.
+- [ ] The kanban and list views do not know a ticket's links: dragging to Closed relies on the 409 toast. A
+  `blockingTaskCount` on the ticket list DTO would let them grey out the Closed column.
+- [ ] No outbound sync: Heimdall does not comment on or transition the Jira issue when the ticket changes, and the
+  Jira assignee is not set on create (needs account ids).
+- [ ] Generic provider cannot express "done when a field is non-null" (YouTrack `resolved`, Trello `closed` on a
+  card in a list) or custom-field lookups; add dedicated YouTrack / Trello providers if needed.
+- [ ] The poller reads one issue per request; Jira `search` with `key in (...)` would batch 50 per call for large
+  link counts.
+- [ ] Task board: no ordering within a column by drag position (moves append), no comments / attachments on tasks,
+  no SignalR push to other open boards (reload or refresh).
+- [ ] Per-organization default for auto-close (today per connection; native tasks always auto-close).
+
 ## Versioned error catalog (2026-11-14)
 
 Scope: `App.Infrastructure/Services/ErrorCatalog/*`, `TicketTemplateController`, `MachineRaisedTicketService`,

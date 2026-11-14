@@ -11,6 +11,9 @@ export default defineEventHandler((event) => {
     pathname.startsWith('/api/dedications') ||
     pathname.startsWith('/api/terminal/ticket') ||
     pathname.startsWith('/api/technicians') ||
+    pathname === '/api/tasks' ||
+    pathname.startsWith('/api/tasks/') ||
+    pathname.startsWith('/api/integrations/task-trackers') ||
     pathname.includes('/proxy/v1/maintenanceticket') ||
     pathname.includes('/proxy/v1/tickets') ||
     pathname.includes('/proxy/v1/delegation')

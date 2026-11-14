@@ -12,6 +12,7 @@ are in the [API Reference](../api/API_REFERENCE.md); the security model is in
 | A script or service acting for a person (reports, bulk edits) | backend REST `/api/v1/*` | a Better-Auth session token of a dedicated user, `Authorization: Bearer <token>`, plus `X-Organization-Id` |
 | Identity governance / ticketing automation (security-group mappings, membership sync) | `/api/v1/automation/security-groups/*` | an automation API key (`X-Api-Key: hmd_auto_…`) with scopes |
 | A device or gateway publishing machine data | MQTT 5 on the backend broker | the agent key (`HEIMDALL_AGENT_KEY`) |
+| A task tracker (Jira, GitHub, GitLab, Azure DevOps) reporting status changes | `POST /api/integrations/task-trackers/webhooks/{connection}` | the connection's webhook secret (HMAC signature or token); see [Task Tracker Integration](TASK_TRACKER_INTEGRATION.md) |
 | A Git / version-control system (Copia) | `POST /api/v1/Copia/webhook` | HMAC-SHA256 in `X-Copia-Signature-256` with `COPIA_WEBHOOK_SECRET` |
 | Anything validating a Heimdall-issued certificate | CRL / OCSP | none (public CA data) |
 | BI tools (Grafana, Excel / PowerQuery) | report export endpoints | a session token ([BI Integration](../architecture/BI_INTEGRATION_AND_EXPORTS.md)) |

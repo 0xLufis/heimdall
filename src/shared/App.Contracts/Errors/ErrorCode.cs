@@ -23,6 +23,10 @@ public enum ErrorCode
     TicketNotFound = 2003,
     TicketAlreadyClosed = 2004,
     DuplicateEntity = 2005,
+    /// <summary>The ticket cannot be closed while blocking linked tasks are not done.</summary>
+    TicketClosureBlocked = 2006,
+    /// <summary>The external task tracker could not be reached or refused the request.</summary>
+    TaskTrackerUnavailable = 2007,
 
     // Security, Authentication & Governance (3000 - 3999)
     AuthenticationRequired = 3000,

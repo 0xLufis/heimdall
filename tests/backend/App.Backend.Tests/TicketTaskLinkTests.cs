@@ -1,0 +1,775 @@
+using System.Net;
+using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using App.Backend.Api.Controllers.V1;
+using App.Backend.Api.Dtos;
+using App.Backend.Api.Services;
+using App.Backend.Api.Services.TaskTracking;
+using App.Contracts.Errors;
+using App.Infrastructure.Repositories;
+using App.Infrastructure.Services;
+using App.Shared.Data;
+using App.Shared.Entities;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Distributed;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Xunit;
+
+namespace App.Backend.Tests;
+
+/// <summary>An <see cref="IHttpClientFactory"/> whose clients answer through <see cref="Handler"/> (records every request).</summary>
+internal sealed class FakeTrackerHttp : IHttpClientFactory
+{
+    public Func<HttpRequestMessage, string?, HttpResponseMessage> Handler { get; set; } =
+        (_, _) => new HttpResponseMessage(HttpStatusCode.NotFound);
+    public List<(HttpRequestMessage Request, string? Body)> Requests { get; } = new();
+
+    public HttpClient CreateClient(string name) => new(new StubHandler(this));
+
+    public static HttpResponseMessage Json(string json, HttpStatusCode status = HttpStatusCode.OK)
+        => new(status) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+
+    public static string JiraIssue(string key, string statusName, string categoryKey, string summary = "Replace gripper", string id = "10001")
+        => JsonSerializer.Serialize(new
+        {
+            id,
+            key,
+            fields = new
+            {
+                summary,
+                status = new { name = statusName, statusCategory = new { key = categoryKey } },
+                assignee = new { displayName = "Ada Admin" }
+            }
+        });
+
+    private sealed class StubHandler : HttpMessageHandler
+    {
+        private readonly FakeTrackerHttp _owner;
+        public StubHandler(FakeTrackerHttp owner) => _owner = owner;
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var body = request.Content == null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
+            _owner.Requests.Add((request, body));
+            return _owner.Handler(request, body);
+        }
+    }
+}
+
+/// <summary>
+/// Ticket task links: the closure gate on every close path, native tasks and auto-close, Jira status mapping,
+/// webhooks and the poller.
+/// </summary>
+public class TicketTaskLinkTests
+{
+    private sealed class World
+    {
+        public required AppDbContext Db { get; init; }
+        public required MaintenanceTicketRepository Repository { get; init; }
+        public required TicketTaskLinkService Links { get; init; }
+        public required FakeTrackerHttp Http { get; init; }
+        public required MaintenanceTicketController Tickets { get; init; }
+        public required TaskBoardController Board { get; init; }
+        public required TicketTaskLinkController LinkApi { get; init; }
+        public required string DatabaseName { get; init; }
+    }
+
+    private static ClaimsPrincipal User(string name = "tech-1") => TestSupport.Caller(null, name, "technician");
+
+    private static World Create(string? databaseName = null)
+    {
+        var name = databaseName ?? "task-links-" + Guid.NewGuid().ToString("N");
+        var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(name).Options);
+        var repository = new MaintenanceTicketRepository(db);
+        var http = new FakeTrackerHttp();
+        var hub = new TestHubContext();
+        var cache = new CacheService(new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions())), new MemoryCache(new MemoryCacheOptions()), NullLogger<CacheService>.Instance);
+        var links = new TicketTaskLinkService(db, repository, Providers(db, http), hub, cache);
+        return new World
+        {
+            Db = db,
+            Repository = repository,
+            Links = links,
+            Http = http,
+            DatabaseName = name,
+            Tickets = new MaintenanceTicketController(repository, hub, cache).As(User()),
+            Board = new TaskBoardController(db, links).As(User()),
+            LinkApi = new TicketTaskLinkController(links).As(User())
+        };
+    }
+
+    private static IEnumerable<ITaskTrackerProvider> Providers(AppDbContext db, FakeTrackerHttp http) => new ITaskTrackerProvider[]
+    {
+        new HeimdallTaskBoardProvider(db),
+        new JiraTaskTrackerProvider(http),
+        new GenericTaskTrackerProvider(http)
+    };
+
+    private static async Task<MaintenanceTicket> TicketAsync(World w, string status = "Resolved", string? org = null)
+    {
+        var ticket = new MaintenanceTicket { Title = "Gripper timeout", Status = status, OrganizationId = org, CreatedAt = DateTimeOffset.UtcNow.AddHours(-1) };
+        w.Db.MaintenanceTickets.Add(ticket);
+        await w.Db.SaveChangesAsync();
+        return ticket;
+    }
+
+    private static async Task<(TaskBoardTask Task, TicketTaskLinkDto Link)> NativeLinkAsync(World w, MaintenanceTicket ticket, bool blocks = true)
+    {
+        var created = Assert.IsType<TicketTaskLinkDto>(Assert.IsType<ObjectResult>(
+            (await w.LinkApi.Create(ticket.Id, new CreateLinkedTaskRequest { Title = "Order spare gripper", BlocksClosure = blocks }, default)).Result).Value);
+        var task = await w.Db.TaskBoardTasks.SingleAsync(t => t.Id.ToString() == created.ExternalId);
+        return (task, created);
+    }
+
+    private static TaskTrackerConnection JiraConnection(bool cloud = true, bool autoClose = true) => new()
+    {
+        Name = "Plant Jira",
+        Provider = TaskTrackerProviders.Jira,
+        BaseUrl = cloud ? "https://acme.atlassian.net" : "https://jira.acme.local",
+        Deployment = cloud ? JiraDeployments.Cloud : JiraDeployments.DataCenter,
+        Username = cloud ? "bot@acme.test" : null,
+        ApiToken = "tok-123",
+        WebhookSecret = "hook-secret",
+        WebhooksEnabled = true,
+        AutoCloseTickets = autoClose
+    };
+
+    private static async Task<TicketTaskLink> JiraLinkAsync(World w, MaintenanceTicket ticket, TaskTrackerConnection connection, string key = "MAINT-7", string category = TaskStatusCategories.InProgress)
+    {
+        var link = new TicketTaskLink
+        {
+            MaintenanceTicketId = ticket.Id,
+            OrganizationId = ticket.OrganizationId,
+            Provider = TaskTrackerProviders.Jira,
+            ConnectionId = connection.Id,
+            ExternalKey = key,
+            ExternalId = "10001",
+            Status = "In Progress",
+            StatusCategory = category
+        };
+        w.Db.TicketTaskLinks.Add(link);
+        await w.Db.SaveChangesAsync();
+        return link;
+    }
+
+    private static TicketClosureBlockedError AssertBlocked(IActionResult result)
+    {
+        var conflict = Assert.IsType<ObjectResult>(result);
+        Assert.Equal(StatusCodes.Status409Conflict, conflict.StatusCode);
+        var error = Assert.IsType<TicketClosureBlockedError>(conflict.Value);
+        Assert.Equal(ErrorCode.TicketClosureBlocked, error.Code);
+        return error;
+    }
+
+    private static string[] HistoryNotes(MaintenanceTicket ticket)
+    {
+        using var doc = JsonDocument.Parse(ticket.ChangeHistory ?? "[]");
+        return doc.RootElement.EnumerateArray().Select(e => e.GetProperty("note").GetString() ?? string.Empty).ToArray();
+    }
+
+    // ------------------------------------------------------------------ closure gate on every close path
+
+    [Fact]
+    public async Task StatusPatch_ToClosed_IsRefusedWhileABlockingTaskIsOpen()
+    {
+        var w = Create();
+        var ticket = await TicketAsync(w);
+        var (task, _) = await NativeLinkAsync(w, ticket);
+
+        var error = AssertBlocked(await w.Tickets.UpdateStatus(ticket.Id, "Closed"));
+        Assert.Equal(ticket.Id, error.TicketId);
+        Assert.Equal(task.TaskKey, Assert.Single(error.OpenTasks).Key);
+        Assert.Contains(task.TaskKey!, error.Message);
+        Assert.Equal("Resolved", (await w.Db.MaintenanceTickets.AsNoTracking().SingleAsync()).Status);
+    }
+
+    [Fact]
+    public async Task EntityPut_WithClosedStatus_IsRefused()
+    {
+        var w = Create();
+        var ticket = await TicketAsync(w);
+        await NativeLinkAsync(w, ticket);
+        var body = await w.Db.MaintenanceTickets.AsNoTracking().SingleAsync();
+        body.Status = "Closed";
+
+        AssertBlocked(await w.Tickets.UpdateTicket(ticket.Id, body));
+    }
+
+    [Fact]
+    public async Task Retract_IsRefused_AndMachineAutoClose_ResolvesInstead()
+    {
+        var w = Create();
+        var ticket = await TicketAsync(w, "InProgress");
+        await NativeLinkAsync(w, ticket);
+
+        AssertBlocked(await w.Tickets.RetractTicket(ticket.Id, new RetractTicketRequest("Operator", "Mistake")));
+
+        var result = await w.Tickets.AutoCloseTicket(ticket.Id, new AutoCloseTicketRequest("M-1", "PLC-1", "Fault cleared", null));
+        var answered = Assert.IsType<MaintenanceTicket>(Assert.IsType<OkObjectResult>(result).Value);
+        Assert.Equal("Resolved", answered.Status);
+        var stored = await w.Db.MaintenanceTickets.AsNoTracking().SingleAsync();
+        Assert.Equal("Resolved", stored.Status);
+        Assert.Contains(HistoryNotes(stored), n => n.Contains("closure waits for linked tasks"));
+    }
+
+    [Fact]
+    public async Task LuaStyleUpdate_OfTheTrackedEntity_StillHitsTheGate()
+    {
+        var w = Create();
+        var ticket = await TicketAsync(w);
+        await NativeLinkAsync(w, ticket);
+
+        var provider = new DbPlantDataProvider(w.Db, null!, w.Repository, NullLogger<DbPlantDataProvider>.Instance);
+        Assert.False(await provider.UpdateTicketStatusAsync(ticket.Id, "Closed", "script"));
+        Assert.Equal("Resolved", (await w.Db.MaintenanceTickets.AsNoTracking().SingleAsync()).Status);
+
+        // The tracked entity itself already says Closed: the repository compares with the stored value.
+        var tracked = await w.Repository.GetByIdAsync(ticket.Id);
+        tracked!.Status = "Closed";
+        await Assert.ThrowsAsync<TicketClosureBlockedException>(() => w.Repository.UpdateAsync(tracked));
+    }
+
+    [Fact]
+    public async Task NonBlockingAndDoneLinks_DoNotBlock_AndOtherTransitionsAreFree()
+    {
+        var w = Create();
+        var ticket = await TicketAsync(w, "InProgress");
+        await NativeLinkAsync(w, ticket, blocks: false);
+
+        Assert.IsType<NoContentResult>(await w.Tickets.UpdateStatus(ticket.Id, "Pending"));
+        Assert.IsType<NoContentResult>(await w.Tickets.UpdateStatus(ticket.Id, "Resolved"));
+        Assert.IsType<NoContentResult>(await w.Tickets.UpdateStatus(ticket.Id, "Closed"));
+    }
+
+    [Fact]
+    public async Task UnknownStatus_BlocksLikeAnOpenTask()
+    {
+        var w = Create();
+        var ticket = await TicketAsync(w);
+        var connection = JiraConnection();
+        w.Db.TaskTrackerConnections.Add(connection);
+        await JiraLinkAsync(w, ticket, connection, category: TaskStatusCategories.Unknown);
+
+        AssertBlocked(await w.Tickets.UpdateStatus(ticket.Id, "Closed"));
+    }
+
+    [Fact]
+    public async Task ForceClose_ClosesDespiteOpenTasks_AndRecordsTheReason()
+    {
+        var w = Create();
+        var ticket = await TicketAsync(w);
+        var (task, _) = await NativeLinkAsync(w, ticket);
+        var admin = new MaintenanceTicketController(w.Repository, new TestHubContext(),
+            new CacheService(new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions())), new MemoryCache(new MemoryCacheOptions()), NullLogger<CacheService>.Instance))
+            .As(TestSupport.PlatformAdmin("root"));
+
+        Assert.IsType<BadRequestObjectResult>(await admin.ForceCloseTicket(ticket.Id, new ForceCloseTicketRequest { Reason = "" }));
+        var result = await admin.ForceCloseTicket(ticket.Id, new ForceCloseTicketRequest { Reason = "Vendor task abandoned" });
+        Assert.Equal("Closed", Assert.IsType<MaintenanceTicket>(Assert.IsType<OkObjectResult>(result).Value).Status);
+
+        var stored = await w.Db.MaintenanceTickets.AsNoTracking().SingleAsync();
+        var note = HistoryNotes(stored).Last();
+        Assert.Contains("Force-closed by administrator: Vendor task abandoned", note);
+        Assert.Contains(task.TaskKey!, note);
+        Assert.Contains(await w.Db.TicketComments.ToListAsync(), c => c.Author == "root" && c.Content.Contains("force-closed"));
+    }
+
+    [Fact]
+    public async Task EntityPut_WithoutHistory_KeepsTheServerHistory()
+    {
+        var w = Create();
+        var ticket = await TicketAsync(w, "InProgress");
+        await w.Tickets.AutoCloseTicket(ticket.Id, new AutoCloseTicketRequest("M-1", "PLC-1", "cleared", null));
+        var body = await w.Db.MaintenanceTickets.AsNoTracking().SingleAsync();
+        body.ChangeHistory = null;
+        body.Title = "Edited";
+
+        Assert.IsType<NoContentResult>(await w.Tickets.UpdateTicket(ticket.Id, body));
+        Assert.NotEmpty(HistoryNotes(await w.Db.MaintenanceTickets.AsNoTracking().SingleAsync()));
+    }
+
+    // ------------------------------------------------------------------ native tasks and auto-close
+
+    [Fact]
+    public async Task NativeTaskDone_AutoClosesTheResolvedTicket_WithHistoryAndComment()
+    {
+        var w = Create();
+        var ticket = await TicketAsync(w);
+        var (task, link) = await NativeLinkAsync(w, ticket);
+        Assert.StartsWith("TASK-", task.TaskKey);
+        Assert.Equal(TaskStatusCategories.ToDo, link.StatusCategory);
+
+        var listed = Assert.IsType<TicketTaskLinksDto>(Assert.IsType<OkObjectResult>((await w.LinkApi.List(ticket.Id, default)).Result).Value);
+        Assert.False(listed.CanClose);
+        Assert.NotNull(listed.ClosureBlockedReason);
+
+        await w.Board.Move(task.Id, new MoveTaskBoardTaskRequest { Status = "InProgress" }, default);
+        Assert.Equal("Resolved", (await w.Db.MaintenanceTickets.AsNoTracking().SingleAsync()).Status);
+
+        await w.Board.Move(task.Id, new MoveTaskBoardTaskRequest { Status = "Done" }, default);
+        var stored = await w.Db.MaintenanceTickets.AsNoTracking().SingleAsync();
+        Assert.Equal("Closed", stored.Status);
+        Assert.Contains(HistoryNotes(stored), n => n == $"Auto-closed: linked tasks done ({task.TaskKey})");
+        Assert.Contains(await w.Db.TicketComments.ToListAsync(), c => c.Content.Contains("all blocking linked tasks are done"));
+        Assert.Equal(TaskStatusCategories.Done, (await w.Db.TicketTaskLinks.AsNoTracking().SingleAsync()).StatusCategory);
+    }
+
+    [Fact]
+    public async Task NativeTaskDone_DoesNotCloseATicketThatIsNotResolved()
+    {
+        var w = Create();
+        var ticket = await TicketAsync(w, "InProgress");
+        var (task, _) = await NativeLinkAsync(w, ticket);
+
+        await w.Board.Move(task.Id, new MoveTaskBoardTaskRequest { Status = "Done" }, default);
+        Assert.Equal("InProgress", (await w.Db.MaintenanceTickets.AsNoTracking().SingleAsync()).Status);
+        // ... but it can now be closed by hand.
+        Assert.IsType<NoContentResult>(await w.Tickets.UpdateStatus(ticket.Id, "Closed"));
+    }
+
+    [Fact]
+    public async Task AutoClose_WaitsForEveryBlockingTask()
+    {
+        var w = Create();
+        var ticket = await TicketAsync(w);
+        var (first, _) = await NativeLinkAsync(w, ticket);
+        var (second, _) = await NativeLinkAsync(w, ticket);
+
+        await w.Board.Move(first.Id, new MoveTaskBoardTaskRequest { Status = "Done" }, default);
+        Assert.Equal("Resolved", (await w.Db.MaintenanceTickets.AsNoTracking().SingleAsync()).Status);
+        await w.Board.Move(second.Id, new MoveTaskBoardTaskRequest { Status = "Done" }, default);
+        Assert.Equal("Closed", (await w.Db.MaintenanceTickets.AsNoTracking().SingleAsync()).Status);
+    }
+
+    [Fact]
+    public async Task LinkByKey_RefusesDuplicates_AndTasksOfAnotherOrganization()
+    {
+        var w = Create();
+        var ticket = await TicketAsync(w);
+        var (task, _) = await NativeLinkAsync(w, ticket);
+
+        var duplicate = await w.LinkApi.Add(ticket.Id, new AddTicketTaskLinkRequest { KeyOrUrl = task.TaskKey!.ToLowerInvariant() }, default);
+        Assert.Equal(StatusCodes.Status409Conflict, Assert.IsType<ObjectResult>(duplicate.Result).StatusCode);
+
+        var foreign = new TaskBoardTask { Title = "Other plant", OrganizationId = "org-b" };
+        w.Db.TaskBoardTasks.Add(foreign);
+        await w.Db.SaveChangesAsync();
+        var refused = await w.LinkApi.Add(ticket.Id, new AddTicketTaskLinkRequest { KeyOrUrl = foreign.Id.ToString() }, default);
+        Assert.Equal(StatusCodes.Status400BadRequest, Assert.IsType<ObjectResult>(refused.Result).StatusCode);
+
+        var missing = await w.LinkApi.Add(ticket.Id, new AddTicketTaskLinkRequest { KeyOrUrl = "TASK-999999" }, default);
+        Assert.Equal(StatusCodes.Status400BadRequest, Assert.IsType<ObjectResult>(missing.Result).StatusCode);
+    }
+
+    [Fact]
+    public async Task UnlinkingOrUnblocking_ReleasesTheGate()
+    {
+        var w = Create();
+        var ticket = await TicketAsync(w);
+        var (_, link) = await NativeLinkAsync(w, ticket);
+
+        var patched = await w.LinkApi.Update(ticket.Id, link.Id, new UpdateTicketTaskLinkRequest { BlocksClosure = false }, default);
+        Assert.False(Assert.IsType<TicketTaskLinkDto>(Assert.IsType<OkObjectResult>(patched.Result).Value).BlocksClosure);
+        Assert.IsType<NoContentResult>(await w.Tickets.UpdateStatus(ticket.Id, "Closed"));
+    }
+
+    [Fact]
+    public async Task DeletingALinkedTask_IsRefused()
+    {
+        var w = Create();
+        var ticket = await TicketAsync(w);
+        var (task, _) = await NativeLinkAsync(w, ticket);
+        Assert.IsType<ConflictObjectResult>(await w.Board.Delete(task.Id, default));
+    }
+
+    // ------------------------------------------------------------------ Jira
+
+    [Theory]
+    [InlineData("done", TaskStatusCategories.Done)]
+    [InlineData("indeterminate", TaskStatusCategories.InProgress)]
+    [InlineData("new", TaskStatusCategories.ToDo)]
+    [InlineData("undefined", TaskStatusCategories.Unknown)]
+    public async Task Jira_MapsStatusCategory(string categoryKey, string expected)
+    {
+        var http = new FakeTrackerHttp { Handler = (_, _) => FakeTrackerHttp.Json(FakeTrackerHttp.JiraIssue("MAINT-7", "Whatever", categoryKey)) };
+        var snapshot = await new JiraTaskTrackerProvider(http).GetTaskAsync(JiraConnection(), "MAINT-7");
+        Assert.NotNull(snapshot);
+        Assert.Equal(expected, snapshot!.StatusCategory);
+        Assert.Equal("Whatever", snapshot.Status);
+        Assert.Equal("Replace gripper", snapshot.Title);
+        Assert.Equal("Ada Admin", snapshot.Assignee);
+        Assert.Equal("https://acme.atlassian.net/browse/MAINT-7", snapshot.Url);
+    }
+
+    [Fact]
+    public async Task Jira_CloudUsesV3AndBasicAuth_DataCenterUsesV2AndBearer()
+    {
+        var http = new FakeTrackerHttp { Handler = (_, _) => FakeTrackerHttp.Json(FakeTrackerHttp.JiraIssue("MAINT-7", "Done", "done")) };
+        var jira = new JiraTaskTrackerProvider(http);
+
+        await jira.GetTaskAsync(JiraConnection(cloud: true), "MAINT-7");
+        var cloud = http.Requests.Last().Request;
+        Assert.Equal("https://acme.atlassian.net/rest/api/3/issue/MAINT-7?fields=status,summary,assignee", cloud.RequestUri!.ToString());
+        Assert.Equal("Basic", cloud.Headers.Authorization!.Scheme);
+        Assert.Equal("bot@acme.test:tok-123", Encoding.UTF8.GetString(Convert.FromBase64String(cloud.Headers.Authorization.Parameter!)));
+
+        await jira.GetTaskAsync(JiraConnection(cloud: false), "MAINT-7");
+        var dc = http.Requests.Last().Request;
+        Assert.StartsWith("https://jira.acme.local/rest/api/2/issue/MAINT-7", dc.RequestUri!.ToString());
+        Assert.Equal("Bearer", dc.Headers.Authorization!.Scheme);
+        Assert.Equal("tok-123", dc.Headers.Authorization.Parameter);
+    }
+
+    [Fact]
+    public async Task Jira_NotFoundIsNull_RefusalAndTimeoutThrow()
+    {
+        var http = new FakeTrackerHttp();
+        var jira = new JiraTaskTrackerProvider(http);
+        Assert.Null(await jira.GetTaskAsync(JiraConnection(), "MAINT-1"));
+
+        http.Handler = (_, _) => new HttpResponseMessage(HttpStatusCode.Unauthorized);
+        var refused = await Assert.ThrowsAsync<TaskTrackerException>(() => jira.GetTaskAsync(JiraConnection(), "MAINT-1"));
+        Assert.Equal(401, refused.StatusCode);
+
+        http.Handler = (_, _) => throw new TaskCanceledException("timeout");
+        await Assert.ThrowsAsync<TaskTrackerException>(() => jira.GetTaskAsync(JiraConnection(), "MAINT-1"));
+    }
+
+    [Theory]
+    [InlineData("maint-12", "MAINT-12")]
+    [InlineData("https://acme.atlassian.net/browse/MAINT-12", "MAINT-12")]
+    [InlineData("https://acme.atlassian.net/jira/software/projects/MAINT/boards/1?selectedIssue=MAINT-12", "MAINT-12")]
+    [InlineData("not a key", null)]
+    public void Jira_ParsesKeysAndUrls(string input, string? expected)
+        => Assert.Equal(expected, new JiraTaskTrackerProvider(new FakeTrackerHttp()).ParseKey(JiraConnection(), input));
+
+    [Fact]
+    public async Task Jira_CreateFromTicket_PostsTheIssueAndLinksIt()
+    {
+        var w = Create();
+        var ticket = await TicketAsync(w, "InProgress");
+        var connection = JiraConnection();
+        connection.DefaultProjectKey = "MAINT";
+        w.Db.TaskTrackerConnections.Add(connection);
+        await w.Db.SaveChangesAsync();
+        w.Http.Handler = (request, _) => request.Method == HttpMethod.Post
+            ? FakeTrackerHttp.Json("{\"id\":\"10042\",\"key\":\"MAINT-42\"}", HttpStatusCode.Created)
+            : FakeTrackerHttp.Json(FakeTrackerHttp.JiraIssue("MAINT-42", "To Do", "new", id: "10042"));
+
+        var result = await w.LinkApi.Create(ticket.Id, new CreateLinkedTaskRequest { ConnectionId = connection.Id, Description = "Swap the gripper." }, default);
+        var link = Assert.IsType<TicketTaskLinkDto>(Assert.IsType<ObjectResult>(result.Result).Value);
+        Assert.Equal("MAINT-42", link.ExternalKey);
+        Assert.Equal(TaskStatusCategories.ToDo, link.StatusCategory);
+        Assert.Equal("Plant Jira", link.ConnectionName);
+
+        var post = w.Http.Requests.First(r => r.Request.Method == HttpMethod.Post);
+        Assert.Equal("https://acme.atlassian.net/rest/api/3/issue", post.Request.RequestUri!.ToString());
+        using var body = JsonDocument.Parse(post.Body!);
+        var fields = body.RootElement.GetProperty("fields");
+        Assert.Equal("MAINT", fields.GetProperty("project").GetProperty("key").GetString());
+        Assert.Equal("Task", fields.GetProperty("issuetype").GetProperty("name").GetString());
+        Assert.Equal("doc", fields.GetProperty("description").GetProperty("type").GetString());
+    }
+
+    [Fact]
+    public async Task Jira_LinkWhileTrackerIsDown_IsKeptAsUnknownAndBlocks()
+    {
+        var w = Create();
+        var ticket = await TicketAsync(w);
+        var connection = JiraConnection();
+        w.Db.TaskTrackerConnections.Add(connection);
+        await w.Db.SaveChangesAsync();
+        w.Http.Handler = (_, _) => throw new HttpRequestException("connection refused");
+
+        var result = await w.LinkApi.Add(ticket.Id, new AddTicketTaskLinkRequest { ConnectionId = connection.Id, KeyOrUrl = "https://acme.atlassian.net/browse/MAINT-9" }, default);
+        var link = Assert.IsType<TicketTaskLinkDto>(Assert.IsType<ObjectResult>(result.Result).Value);
+        Assert.Equal(TaskStatusCategories.Unknown, link.StatusCategory);
+        Assert.NotNull(link.LastSyncError);
+        AssertBlocked(await w.Tickets.UpdateStatus(ticket.Id, "Closed"));
+
+        // Manual refresh once Jira answers: done -> the Resolved ticket closes.
+        w.Http.Handler = (_, _) => FakeTrackerHttp.Json(FakeTrackerHttp.JiraIssue("MAINT-9", "Done", "done"));
+        var refreshed = Assert.IsType<TicketTaskLinksDto>(Assert.IsType<OkObjectResult>((await w.LinkApi.RefreshAll(ticket.Id, default)).Result).Value);
+        Assert.Equal("Closed", refreshed.TicketStatus);
+    }
+
+    // ------------------------------------------------------------------ webhooks
+
+    private static TaskTrackerWebhookController Webhook(World w, string body, Action<HttpRequest>? configure = null)
+    {
+        var http = new DefaultHttpContext();
+        http.Request.Body = new MemoryStream(Encoding.UTF8.GetBytes(body));
+        configure?.Invoke(http.Request);
+        return new TaskTrackerWebhookController(w.Db, w.Links, NullLogger<TaskTrackerWebhookController>.Instance)
+        {
+            ControllerContext = new ControllerContext { HttpContext = http }
+        };
+    }
+
+    private static string JiraEvent(string key, string category)
+        => $"{{\"webhookEvent\":\"jira:issue_updated\",\"issue\":{FakeTrackerHttp.JiraIssue(key, category == "done" ? "Done" : "In Progress", category)}}}";
+
+    private static string Sign(string secret, string body)
+        => "sha256=" + Convert.ToHexString(HMACSHA256.HashData(Encoding.UTF8.GetBytes(secret), Encoding.UTF8.GetBytes(body))).ToLowerInvariant();
+
+    [Fact]
+    public async Task Webhook_RefusesMissingOrWrongSecrets()
+    {
+        var w = Create();
+        var connection = JiraConnection();
+        w.Db.TaskTrackerConnections.Add(connection);
+        await w.Db.SaveChangesAsync();
+        var body = JiraEvent("MAINT-7", "done");
+
+        Assert.IsType<UnauthorizedObjectResult>(await Webhook(w, body).Receive(connection.Id, null, default));
+        Assert.IsType<UnauthorizedObjectResult>(await Webhook(w, body).Receive(connection.Id, "wrong", default));
+        Assert.IsType<UnauthorizedObjectResult>(await Webhook(w, body, r => r.Headers["X-Hub-Signature"] = Sign("wrong", body)).Receive(connection.Id, null, default));
+        // A valid signature of another body is no signature of this one.
+        Assert.IsType<UnauthorizedObjectResult>(await Webhook(w, body, r => r.Headers["X-Hub-Signature"] = Sign("hook-secret", "{}")).Receive(connection.Id, "hook-secret", default));
+        Assert.IsType<UnauthorizedObjectResult>(await Webhook(w, body).Receive(Guid.NewGuid(), "hook-secret", default));
+
+        connection.WebhooksEnabled = false;
+        await w.Db.SaveChangesAsync();
+        Assert.IsType<UnauthorizedObjectResult>(await Webhook(w, body).Receive(connection.Id, "hook-secret", default));
+    }
+
+    [Fact]
+    public async Task Webhook_SignedJiraEvent_UpdatesTheLinkAndAutoCloses()
+    {
+        var w = Create();
+        var ticket = await TicketAsync(w);
+        var connection = JiraConnection();
+        w.Db.TaskTrackerConnections.Add(connection);
+        await JiraLinkAsync(w, ticket, connection);
+        var body = JiraEvent("MAINT-7", "done");
+
+        var result = await Webhook(w, body, r => r.Headers["X-Hub-Signature"] = Sign("hook-secret", body)).Receive(connection.Id, null, default);
+        Assert.IsType<OkObjectResult>(result);
+        Assert.Equal(TaskStatusCategories.Done, (await w.Db.TicketTaskLinks.AsNoTracking().SingleAsync()).StatusCategory);
+        var stored = await w.Db.MaintenanceTickets.AsNoTracking().SingleAsync();
+        Assert.Equal("Closed", stored.Status);
+        Assert.Contains(HistoryNotes(stored), n => n.Contains("MAINT-7"));
+        Assert.Equal("Plant Jira (webhook)", JsonDocument.Parse(stored.ChangeHistory!).RootElement.EnumerateArray().Last().GetProperty("changedBy").GetString());
+    }
+
+    [Fact]
+    public async Task Webhook_TokenInQuery_IsAccepted_AndAutoCloseCanBeTurnedOff()
+    {
+        var w = Create();
+        var ticket = await TicketAsync(w);
+        var connection = JiraConnection(autoClose: false);
+        w.Db.TaskTrackerConnections.Add(connection);
+        await JiraLinkAsync(w, ticket, connection);
+
+        Assert.IsType<OkObjectResult>(await Webhook(w, JiraEvent("MAINT-7", "done")).Receive(connection.Id, "hook-secret", default));
+        Assert.Equal(TaskStatusCategories.Done, (await w.Db.TicketTaskLinks.AsNoTracking().SingleAsync()).StatusCategory);
+        // Auto-close is off for this connection: the ticket stays Resolved but may now be closed by hand.
+        Assert.Equal("Resolved", (await w.Db.MaintenanceTickets.AsNoTracking().SingleAsync()).Status);
+        Assert.IsType<NoContentResult>(await w.Tickets.UpdateStatus(ticket.Id, "Closed"));
+    }
+
+    // ------------------------------------------------------------------ generic tracker
+
+    [Fact]
+    public async Task Generic_ReadsDottedPropertyNames_AndMapsDoneValues()
+    {
+        var http = new FakeTrackerHttp
+        {
+            Handler = (_, _) => FakeTrackerHttp.Json("{\"id\":42,\"fields\":{\"System.State\":\"Closed\",\"System.Title\":\"Fix conveyor\"}}")
+        };
+        var connection = new TaskTrackerConnection
+        {
+            Name = "Azure DevOps",
+            Provider = TaskTrackerProviders.Generic,
+            BaseUrl = "https://dev.azure.com/acme/plant",
+            ApiToken = "pat",
+            SettingsJson = "{\"statusUrlTemplate\":\"{baseUrl}/_apis/wit/workitems/{key}?api-version=7.1\",\"statusPath\":\"fields.System.State\",\"titlePath\":\"fields.System.Title\",\"doneValues\":[\"Closed\",\"Done\"],\"inProgressValues\":[\"Active\"],\"authScheme\":\"Basic\"}"
+        };
+        var provider = new GenericTaskTrackerProvider(http);
+        Assert.Equal("42", provider.ParseKey(connection, "https://dev.azure.com/acme/plant/_workitems/edit/42"));
+
+        var snapshot = await provider.GetTaskAsync(connection, "42");
+        Assert.Equal(TaskStatusCategories.Done, snapshot!.StatusCategory);
+        Assert.Equal("Fix conveyor", snapshot.Title);
+        var request = http.Requests.Single().Request;
+        Assert.Equal("https://dev.azure.com/acme/plant/_apis/wit/workitems/42?api-version=7.1", request.RequestUri!.ToString());
+        Assert.StartsWith("Basic ", request.Headers.GetValues("Authorization").Single());
+    }
+
+    [Fact]
+    public void Generic_StatusMapping()
+    {
+        var settings = new GenericTrackerSettings { DoneValues = new() { "closed" }, InProgressValues = new() { "in review" } };
+        Assert.Equal(TaskStatusCategories.Done, GenericTaskTrackerProvider.MapStatus(settings, "CLOSED"));
+        Assert.Equal(TaskStatusCategories.InProgress, GenericTaskTrackerProvider.MapStatus(settings, "In Review"));
+        Assert.Equal(TaskStatusCategories.ToDo, GenericTaskTrackerProvider.MapStatus(settings, "open"));
+        Assert.Equal(TaskStatusCategories.Unknown, GenericTaskTrackerProvider.MapStatus(settings, null));
+    }
+
+    // ------------------------------------------------------------------ poller
+
+    private static (TaskLinkStatusPoller Poller, ServiceProvider Services) Poller(World w, ManualClock clock)
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddScoped(_ => new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(w.DatabaseName).Options));
+        services.AddScoped<IMaintenanceTicketRepository>(sp => new MaintenanceTicketRepository(sp.GetRequiredService<AppDbContext>()));
+        services.AddSingleton<IHttpClientFactory>(w.Http);
+        services.AddScoped<ITaskTrackerProvider, HeimdallTaskBoardProvider>();
+        services.AddScoped<ITaskTrackerProvider, JiraTaskTrackerProvider>();
+        services.AddScoped<ITaskTrackerProvider, GenericTaskTrackerProvider>();
+        services.AddScoped(sp => new TicketTaskLinkService(sp.GetRequiredService<AppDbContext>(), sp.GetRequiredService<IMaintenanceTicketRepository>(),
+            sp.GetServices<ITaskTrackerProvider>(), clock: clock));
+        var provider = services.BuildServiceProvider();
+        return (new TaskLinkStatusPoller(provider.GetRequiredService<IServiceScopeFactory>(), NullLogger<TaskLinkStatusPoller>.Instance, clock), provider);
+    }
+
+    [Fact]
+    public async Task Poller_BacksOffOnFailure_AndAppliesStatusesOnSuccess()
+    {
+        var w = Create();
+        var ticket = await TicketAsync(w);
+        var connection = JiraConnection();
+        connection.WebhooksEnabled = false;
+        connection.PollIntervalSeconds = 120;
+        w.Db.TaskTrackerConnections.Add(connection);
+        await JiraLinkAsync(w, ticket, connection);
+        var clock = new ManualClock(new DateTimeOffset(2026, 11, 14, 8, 0, 0, TimeSpan.Zero));
+        var (poller, services) = Poller(w, clock);
+        await using var _ = services;
+
+        w.Http.Handler = (_, _) => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+        Assert.Equal(1, await poller.PollDueAsync());
+        var failed = await w.Db.TaskTrackerConnections.AsNoTracking().SingleAsync();
+        Assert.Equal(1, failed.ConsecutiveFailures);
+        Assert.Equal(clock.GetUtcNow() + TimeSpan.FromSeconds(240), failed.NextPollAt);
+        Assert.Contains("503", failed.LastError);
+
+        // Not due yet: nothing is polled.
+        Assert.Equal(0, await poller.PollDueAsync());
+
+        clock.Advance(TimeSpan.FromMinutes(5));
+        w.Http.Handler = (_, _) => FakeTrackerHttp.Json(FakeTrackerHttp.JiraIssue("MAINT-7", "Done", "done"));
+        Assert.Equal(1, await poller.PollDueAsync());
+        var recovered = await w.Db.TaskTrackerConnections.AsNoTracking().SingleAsync();
+        Assert.Equal(0, recovered.ConsecutiveFailures);
+        Assert.Null(recovered.LastError);
+        Assert.Equal(clock.GetUtcNow() + TimeSpan.FromSeconds(120), recovered.NextPollAt);
+        Assert.Equal("Closed", (await w.Db.MaintenanceTickets.AsNoTracking().SingleAsync()).Status);
+        Assert.Equal("Plant Jira (sync)", JsonDocument.Parse((await w.Db.MaintenanceTickets.AsNoTracking().SingleAsync()).ChangeHistory!)
+            .RootElement.EnumerateArray().Last().GetProperty("changedBy").GetString());
+    }
+
+    [Fact]
+    public async Task Poller_MarksDeletedIssues_AndSkipsClosedTickets()
+    {
+        var w = Create();
+        var open = await TicketAsync(w, "InProgress");
+        var closed = await TicketAsync(w, "Closed");
+        var connection = JiraConnection();
+        w.Db.TaskTrackerConnections.Add(connection);
+        await JiraLinkAsync(w, open, connection, "MAINT-1");
+        await JiraLinkAsync(w, closed, connection, "MAINT-2");
+        var clock = new ManualClock(DateTimeOffset.UtcNow);
+        var (poller, services) = Poller(w, clock);
+        await using var _ = services;
+
+        await poller.PollDueAsync();
+        Assert.Single(w.Http.Requests);
+        Assert.EndsWith("/issue/MAINT-1?fields=status,summary,assignee", w.Http.Requests.Single().Request.RequestUri!.ToString());
+        var missing = await w.Db.TicketTaskLinks.AsNoTracking().SingleAsync(l => l.ExternalKey == "MAINT-1");
+        Assert.Equal("Not found", missing.Status);
+        Assert.Equal(TaskStatusCategories.Unknown, missing.StatusCategory);
+    }
+
+    [Fact]
+    public void Poller_IntervalsAndBackoff()
+    {
+        var connection = new TaskTrackerConnection { PollIntervalSeconds = 10 };
+        Assert.Equal(TaskLinkStatusPoller.MinInterval, TaskLinkStatusPoller.IntervalOf(connection));
+        connection.WebhooksEnabled = true;
+        Assert.Equal(TaskLinkStatusPoller.WebhookSafetyInterval, TaskLinkStatusPoller.IntervalOf(connection));
+        connection.WebhooksEnabled = false;
+        connection.PollIntervalSeconds = 300;
+        Assert.Equal(TimeSpan.FromMinutes(20), TaskLinkStatusPoller.BackoffOf(connection, 2));
+        Assert.Equal(TaskLinkStatusPoller.MaxBackoff, TaskLinkStatusPoller.BackoffOf(connection, 30));
+    }
+
+    // ------------------------------------------------------------------ connections
+
+    [Fact]
+    public void ConnectionValidation_RequiresUrlsAndCloudCredentials()
+    {
+        var jira = new TaskTrackerConnection { Provider = TaskTrackerProviders.Jira };
+        Assert.NotNull(TaskTrackerConnectionController.Apply(jira, new UpsertTaskTrackerConnectionRequest { Name = "J", BaseUrl = "ftp://x" }, creating: true));
+        Assert.NotNull(TaskTrackerConnectionController.Apply(jira, new UpsertTaskTrackerConnectionRequest { Name = "J", BaseUrl = "https://a.atlassian.net", ApiToken = "t" }, creating: true));
+        Assert.Null(TaskTrackerConnectionController.Apply(jira, new UpsertTaskTrackerConnectionRequest { Name = "J", BaseUrl = "https://a.atlassian.net/", ApiToken = "t", Username = "a@b.c" }, creating: true));
+        Assert.Equal("https://a.atlassian.net", jira.BaseUrl);
+        Assert.Equal(JiraDeployments.Cloud, jira.Deployment);
+
+        var generic = new TaskTrackerConnection { Provider = TaskTrackerProviders.Generic };
+        Assert.NotNull(TaskTrackerConnectionController.Apply(generic, new UpsertTaskTrackerConnectionRequest { Name = "G", SettingsJson = "{}" }, creating: true));
+        Assert.Null(TaskTrackerConnectionController.Apply(generic, new UpsertTaskTrackerConnectionRequest
+        {
+            Name = "G",
+            SettingsJson = "{\"statusUrlTemplate\":\"https://api.github.com/repos/acme/line/issues/{key}\",\"statusPath\":\"state\",\"doneValues\":[\"closed\"]}"
+        }, creating: true));
+    }
+
+    [Fact]
+    public async Task ConnectionDto_NeverCarriesSecrets()
+    {
+        var w = Create();
+        var connection = JiraConnection();
+        w.Db.TaskTrackerConnections.Add(connection);
+        await w.Db.SaveChangesAsync();
+        var controller = new TaskTrackerConnectionController(w.Db, w.Links).As(User());
+        var list = Assert.IsType<OkObjectResult>((await controller.List(default)).Result).Value!;
+        var json = JsonSerializer.Serialize(list);
+        Assert.DoesNotContain("tok-123", json);
+        Assert.DoesNotContain("hook-secret", json);
+        Assert.Contains("\"HasApiToken\":true", json);
+    }
+
+    // ------------------------------------------------------------------ PostgreSQL
+
+    [PostgresFact]
+    public async Task Postgres_TaskKeysPerOrganization_AndTheGateIgnoresTenantFilters()
+    {
+        await using var scratch = await ScratchPostgresDatabase.CreateAsync("task_links");
+        Guid ticketId;
+        await using (var db = ScratchPostgresDatabase.Context(scratch.ConnectionString))
+        {
+            db.TaskBoardTasks.AddRange(
+                new TaskBoardTask { Title = "a", OrganizationId = "org-a" },
+                new TaskBoardTask { Title = "b", OrganizationId = "org-a" },
+                new TaskBoardTask { Title = "c", OrganizationId = "org-b" });
+            var ticket = new MaintenanceTicket { Title = "t", Status = "Resolved", OrganizationId = "org-a" };
+            db.MaintenanceTickets.Add(ticket);
+            await db.SaveChangesAsync();
+            ticketId = ticket.Id;
+            Assert.Equal(new[] { "TASK-000001", "TASK-000002" },
+                await db.TaskBoardTasks.Where(t => t.OrganizationId == "org-a").OrderBy(t => t.TaskKey).Select(t => t.TaskKey!).ToArrayAsync());
+            Assert.Equal("TASK-000001", await db.TaskBoardTasks.Where(t => t.OrganizationId == "org-b").Select(t => t.TaskKey).SingleAsync());
+            // Ticket numbers keep their own sequence next to the task counters.
+            Assert.Equal("TKT-000001", ticket.TicketNumber);
+
+            // A link stored under another organization than the reader's scope still blocks.
+            db.TicketTaskLinks.Add(new TicketTaskLink { MaintenanceTicketId = ticketId, OrganizationId = "org-x", ExternalKey = "TASK-000001", StatusCategory = TaskStatusCategories.ToDo });
+            await db.SaveChangesAsync();
+        }
+        await using (var scoped = ScratchPostgresDatabase.Context(scratch.ConnectionString))
+        {
+            scoped.CurrentOrganizationId = "org-a";
+            Assert.Empty(await scoped.TicketTaskLinks.ToListAsync());
+            await Assert.ThrowsAsync<TicketClosureBlockedException>(() => new MaintenanceTicketRepository(scoped).UpdateStatusAsync(ticketId, "Closed"));
+        }
+    }
+}

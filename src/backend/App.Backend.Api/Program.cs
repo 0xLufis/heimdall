@@ -147,6 +147,14 @@ builder.Services.AddScoped<App.Backend.Api.Services.Inventory.IInventoryRegistry
 builder.Services.AddScoped<App.Backend.Api.Services.Tickets.ITicketListService, App.Backend.Api.Services.Tickets.TicketListService>();
 builder.Services.AddScoped<IDelegationRecipeService, DelegationRecipeService>();
 builder.Services.AddScoped<IMachineRaisedTicketService, MachineRaisedTicketService>();
+// Task tracker integration: ticket <-> task links, the closure gate's status sync, the native board, Jira, generic trackers.
+App.Backend.Api.Services.TaskTracking.TaskTrackerHttp.AddTaskTrackerHttpClient(builder.Services);
+builder.Services.AddScoped<App.Backend.Api.Services.TaskTracking.ITaskTrackerProvider, App.Backend.Api.Services.TaskTracking.HeimdallTaskBoardProvider>();
+builder.Services.AddScoped<App.Backend.Api.Services.TaskTracking.ITaskTrackerProvider, App.Backend.Api.Services.TaskTracking.JiraTaskTrackerProvider>();
+builder.Services.AddScoped<App.Backend.Api.Services.TaskTracking.ITaskTrackerProvider, App.Backend.Api.Services.TaskTracking.GenericTaskTrackerProvider>();
+builder.Services.AddScoped<App.Backend.Api.Services.TaskTracking.TicketTaskLinkService>();
+builder.Services.AddSingleton<App.Backend.Api.Services.TaskTracking.TaskLinkStatusPoller>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<App.Backend.Api.Services.TaskTracking.TaskLinkStatusPoller>());
 builder.Services.AddScoped<IGenericTemplateService, GenericTemplateService>();
 builder.Services.AddScoped<App.Backend.Api.Services.Files.IFileStorageService, App.Backend.Api.Services.Files.FileStorageService>();
 // Safety net for stored files whose owner is gone (owner deletes clean up directly).

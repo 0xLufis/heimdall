@@ -136,3 +136,29 @@ export async function proxyToBackend(event: H3Event, prefix: string, subPath: st
     }
   }
 }
+
+/** Headers that carry a caller's identity or tenant; never forwarded on an anonymous proxy call. */
+const CREDENTIAL_HEADERS = ['cookie', 'authorization', 'x-organization-id', 'x-heimdall-service-key', 'x-heimdall-agent-key', 'x-api-key']
+
+/**
+ * Proxies to `${BACKEND_API_URL}/api/${prefix}/${subPath}` without any caller credentials: for public
+ * backend endpoints that authenticate the request themselves (task tracker webhooks: shared secret /
+ * HMAC signature over the raw body, which is forwarded unchanged with the query string). Session
+ * cookies, bearer tokens, tenant and machine keys a client sent are dropped. No retries (POST).
+ */
+export async function proxyToBackendAnonymous(event: H3Event, prefix: string, subPath: string | undefined, label = 'AnonymousProxy') {
+  const safePath = sanitizeProxyPath(subPath)
+  if (safePath === null) {
+    setResponseStatus(event, 400)
+    return { statusCode: 400, error: 'Bad Request', message: 'Invalid proxy path.' }
+  }
+  for (const header of CREDENTIAL_HEADERS) delete event.node.req.headers[header]
+  const target = `${backendBaseUrl()}/api/${prefix}${safePath ? `/${safePath}` : ''}${getRequestURL(event).search}`
+  try {
+    return await proxyRequest(event, target, { fetchOptions: { redirect: 'manual' as const } })
+  } catch (err: unknown) {
+    console.warn(`[${label}] backend unreachable for /api/${prefix}/${safePath}:`, (err as Error)?.message || err)
+    setResponseStatus(event, 502)
+    return { statusCode: 502, error: 'Bad Gateway', message: 'The Heimdall backend is currently unavailable.' }
+  }
+}

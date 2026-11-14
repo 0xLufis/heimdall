@@ -45,6 +45,7 @@ import TicketList from '~/components/tickets/TicketList.vue'
 import TicketKanbanBoard from '~/components/tickets/TicketKanbanBoard.vue'
 import TicketResolvedLog from '~/components/tickets/TicketResolvedLog.vue'
 import TagFilterBar from '~/components/tickets/TagFilterBar.vue'
+import { statusChangeErrorMessage } from '~/utils/taskTracking'
 import TicketDetailWorkbench from '~/components/tickets/TicketDetailWorkbench.vue'
 import MachineQrModal from '~/components/tickets/MachineQrModal.vue'
 const QrScanner = defineAsyncComponent(() => import('~/components/ui/qr-scanner/QrScanner.vue'))
@@ -60,7 +61,6 @@ import { parseQrUri } from '~/utils/qrActionGenerator'
 import { authClient } from '~/utils/auth-client'
 import type { MaintenanceTicket, TicketStatus, PendingReason } from '~/types/maintenance'
 import { toast } from 'vue-sonner'
-import { fetchErrorMessage } from '~/utils/fetchError'
 import { TICKET_SERVER_PAGING_THRESHOLD } from '~/composables/useTicketPages'
 
 definePageMeta({
@@ -301,8 +301,9 @@ function onQrScanned(code: string) {
 }
 
 /** A change the backend refused is rolled back by useMaintenance; the user reads why. */
+// A refused close names the open linked tasks (closure gate, 409).
 const reportRefusal = (fallback: string) => (caught: unknown) => {
-  toast.error(fetchErrorMessage(caught, fallback))
+  toast.error(statusChangeErrorMessage(caught, fallback))
 }
 
 function onMoveStatus(ticketId: string, status: TicketStatus) {
