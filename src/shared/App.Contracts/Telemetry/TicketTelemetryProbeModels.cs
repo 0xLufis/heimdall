@@ -69,8 +69,27 @@ public class MachineRaisedTicketRequestDto
     /// <summary>Optional additional affected component IDs.</summary>
     public List<Guid>? AffectedComponentIds { get; set; }
 
-    /// <summary>Alarm or error code from PLC / controller (e.g. "ALM-TEMP-OVERHEAT-851").</summary>
+    /// <summary>
+    /// Alarm or error code from PLC / controller (e.g. "ALM-TEMP-OVERHEAT-851", "E_GRIPPER_TIMEOUT" or "4012"), as sent.
+    /// Legacy field: a numeric string is read as the error number, anything else as the symbolic name. May be empty
+    /// when <see cref="ErrorNumber"/> or <see cref="ErrorName"/> is given.
+    /// </summary>
     public string AlarmCode { get; set; } = string.Empty;
+
+    /// <summary>Optional numeric error code (PLC error number, e.g. 4012).</summary>
+    public int? ErrorNumber { get; set; }
+
+    /// <summary>Optional symbolic error name (PLC enum name, e.g. "E_GRIPPER_TIMEOUT").</summary>
+    public string? ErrorName { get; set; }
+
+    /// <summary>
+    /// Optional error-catalog revision the PLC program / agent was built against. When given, the code is resolved
+    /// against the catalog as it was at that revision (old firmware keeps its old numbering).
+    /// </summary>
+    public int? CatalogVersion { get; set; }
+
+    /// <summary>Optional version of the error definition the client knows.</summary>
+    public int? ErrorVersion { get; set; }
 
     /// <summary>Short summary title for the incident.</summary>
     public string Title { get; set; } = string.Empty;
@@ -101,6 +120,14 @@ public class MachineRaisedTicketReceiptDto
     public Guid TicketId { get; set; }
     /// <summary>Human-readable ticket number (<c>TKT-000042</c>, unique per organisation).</summary>
     public string? TicketNumber { get; set; }
+    /// <summary>How the reported code was resolved: CatalogRevision, Current, History or Unresolved (null: no code).</summary>
+    public string? ErrorResolution { get; set; }
+    /// <summary>The error definition the code resolved to (null when unresolved).</summary>
+    public Guid? ErrorDefinitionId { get; set; }
+    /// <summary>The version of <see cref="ErrorDefinitionId"/> the code resolved to.</summary>
+    public int? ErrorDefinitionVersion { get; set; }
+    /// <summary>The catalog revision the code was resolved against.</summary>
+    public int? ErrorCatalogRevision { get; set; }
 }
 
 /// <summary>
@@ -118,4 +145,8 @@ public class MachineRaisedTicketResponseDto
     public bool IsEscalated { get; set; }
     public string? DelegationRecipeName { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
+    public string? ErrorResolution { get; set; }
+    public Guid? ErrorDefinitionId { get; set; }
+    public int? ErrorDefinitionVersion { get; set; }
+    public int? ErrorCatalogRevision { get; set; }
 }

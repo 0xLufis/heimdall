@@ -10,6 +10,7 @@ using App.Contracts.Enums;
 using App.Contracts.Telemetry;
 using App.Shared.Data;
 using App.Shared.Entities;
+using App.Infrastructure.Services.ErrorCatalog;
 
 public class MachineRaisedTicketService : IMachineRaisedTicketService
 {
@@ -47,6 +48,15 @@ public class MachineRaisedTicketService : IMachineRaisedTicketService
                                          (c.EplanCadRefJson != null && c.EplanCadRefJson.Contains(deviceTag))), cancellationToken);
         }
 
+        // The reported code (legacy alarm code, number, name; optionally the catalog revision the PLC was built
+        // against), resolved to the error definition version it meant before anything reads it.
+        var reference = ErrorReference.From(request.AlarmCode, request.ErrorNumber, request.ErrorName, request.CatalogVersion, request.ErrorVersion);
+        var resolution = await ErrorCodeResolver.ResolveAsync(_context, machine.OrganizationId, reference, cancellationToken);
+        var alarmCode = !string.IsNullOrWhiteSpace(request.AlarmCode)
+            ? request.AlarmCode.Trim()
+            : resolution.Snapshot?.ErrorCode ?? reference.Name ?? reference.Number?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty;
+        var dispatchCode = resolution.Snapshot?.ErrorCode ?? alarmCode;
+
         // Determine discipline based on alarm and target component
         var discipline = DelegationDiscipline.General;
         if (targetComponent != null)
@@ -63,15 +73,15 @@ public class MachineRaisedTicketService : IMachineRaisedTicketService
             };
         }
 
-        if (request.AlarmCode.Contains("PLC", StringComparison.OrdinalIgnoreCase) ||
-            request.AlarmCode.Contains("COMM", StringComparison.OrdinalIgnoreCase) ||
-            request.AlarmCode.Contains("NET", StringComparison.OrdinalIgnoreCase))
+        if (dispatchCode.Contains("PLC", StringComparison.OrdinalIgnoreCase) ||
+            dispatchCode.Contains("COMM", StringComparison.OrdinalIgnoreCase) ||
+            dispatchCode.Contains("NET", StringComparison.OrdinalIgnoreCase))
         {
             discipline = DelegationDiscipline.Controls;
         }
-        else if (request.AlarmCode.Contains("ELEC", StringComparison.OrdinalIgnoreCase) ||
-                 request.AlarmCode.Contains("FUSE", StringComparison.OrdinalIgnoreCase) ||
-                 request.AlarmCode.Contains("VOLT", StringComparison.OrdinalIgnoreCase))
+        else if (dispatchCode.Contains("ELEC", StringComparison.OrdinalIgnoreCase) ||
+                 dispatchCode.Contains("FUSE", StringComparison.OrdinalIgnoreCase) ||
+                 dispatchCode.Contains("VOLT", StringComparison.OrdinalIgnoreCase))
         {
             discipline = DelegationDiscipline.Electrical;
         }
@@ -102,13 +112,15 @@ public class MachineRaisedTicketService : IMachineRaisedTicketService
 
         string title = !string.IsNullOrWhiteSpace(request.Title)
             ? request.Title
-            : $"[AUTO-ALARM] {request.AlarmCode} on {machine.Name}";
+            : resolution.Snapshot != null
+                ? $"[AUTO-ALARM] {resolution.Snapshot.ErrorCode}: {resolution.Snapshot.ShortDescription} on {machine.Name}"
+                : $"[AUTO-ALARM] {alarmCode} on {machine.Name}";
 
         var ticket = new MaintenanceTicket
         {
             Id = Guid.NewGuid(),
             Title = title,
-            Description = request.Description ?? $"Automated alarm {request.AlarmCode} raised by controller {request.ControllerSource ?? "PLC"}.",
+            Description = request.Description ?? $"Automated alarm {alarmCode} raised by controller {request.ControllerSource ?? "PLC"}.",
             Status = "Open",
             Priority = string.IsNullOrWhiteSpace(request.Priority) ? "High" : request.Priority,
             IsLineStop = request.IsLineStop,
@@ -117,7 +129,15 @@ public class MachineRaisedTicketService : IMachineRaisedTicketService
             MachineId = request.MachineId,
             TargetComponentId = targetComponent?.Id ?? request.TargetComponentId,
             TargetComponentBmk = request.TargetComponentDeviceTag ?? targetComponent?.FunctionalSlotIdentifier,
-            AlarmCode = request.AlarmCode,
+            AlarmCode = alarmCode.Length > 128 ? alarmCode[..128] : alarmCode,
+            ReportedErrorNumber = request.ErrorNumber,
+            ReportedErrorName = ErrorReference.NormalizeName(request.ErrorName),
+            ReportedCatalogRevision = request.CatalogVersion,
+            ReportedErrorVersion = request.ErrorVersion,
+            ErrorResolution = reference.IsEmpty ? null : resolution.Kind,
+            ErrorDefinitionId = resolution.DefinitionId,
+            ErrorDefinitionVersion = resolution.Version,
+            ErrorCatalogRevision = reference.IsEmpty ? null : resolution.CatalogRevision,
             ControllerSource = request.ControllerSource,
             AffectedComponentIdsJson = request.AffectedComponentIds != null ? JsonSerializer.Serialize(request.AffectedComponentIds) : null,
             TelemetryProbesJson = request.Probes != null ? JsonSerializer.Serialize(request.Probes) : null,
@@ -139,7 +159,7 @@ public class MachineRaisedTicketService : IMachineRaisedTicketService
             Author = request.ControllerSource ?? "MachineController",
             EntryType = "EmergencyRepair",
             Summary = $"Machine-raised incident ticket created: {ticket.Title}",
-            Details = $"Alarm: {request.AlarmCode}, Priority: {ticket.Priority}, Assigned: {effectiveAssignee}",
+            Details = $"Alarm: {alarmCode}, Priority: {ticket.Priority}, Assigned: {effectiveAssignee}",
             LinkedTicketId = ticket.Id
         };
         _context.MachineServiceLogs.Add(serviceLog);
@@ -156,7 +176,11 @@ public class MachineRaisedTicketService : IMachineRaisedTicketService
             AssignedGroupName = resolved.EffectiveGroupName,
             IsEscalated = ticket.IsEscalated,
             DelegationRecipeName = resolved.RecipeName,
-            CreatedAt = ticket.CreatedAt
+            CreatedAt = ticket.CreatedAt,
+            ErrorResolution = ticket.ErrorResolution,
+            ErrorDefinitionId = ticket.ErrorDefinitionId,
+            ErrorDefinitionVersion = ticket.ErrorDefinitionVersion,
+            ErrorCatalogRevision = ticket.ErrorCatalogRevision
         };
     }
 }

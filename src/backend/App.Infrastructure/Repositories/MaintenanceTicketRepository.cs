@@ -31,12 +31,15 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
 
     public async Task<MaintenanceTicket?> GetByIdAsync(Guid id)
     {
-        return await _context.MaintenanceTickets
+        var ticket = await _context.MaintenanceTickets
             .Include(t => t.Machine)
             .Include(t => t.TargetComponent)
             .Include(t => t.ClientPc)
             .Include(t => t.Equipment)
             .FirstOrDefaultAsync(t => t.Id == id);
+        // The single-ticket read carries the resolved error definition version (immutable snapshot).
+        if (ticket != null) await App.Infrastructure.Services.ErrorCatalog.ErrorCodeResolver.AttachSnapshotAsync(_context, ticket);
+        return ticket;
     }
 
     public async Task<List<MaintenanceTicket>> GetByStatusAsync(string status)
@@ -107,6 +110,8 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
         }
         // Server-owned: a client-supplied due date is replaced by the policy's.
         ticket.SlaDueAt = (await App.Infrastructure.Services.TicketSlaPolicy.LoadAsync(_context)).DueAt(ticket.Priority, ticket.CreatedAt);
+        // Server-owned: the error definition version the reported code (alarm code, number, name, catalog revision) means.
+        await App.Infrastructure.Services.ErrorCatalog.ErrorCodeResolver.ApplyAsync(_context, ticket);
         _context.MaintenanceTickets.Add(ticket);
         await _context.SaveChangesAsync();
         return ticket;

@@ -118,8 +118,10 @@ public class MachineRaisedTicketAuthTests : IClassFixture<CustomWebApplicationFa
 
         var created = await client.SendAsync(Raise(station, AgentCredentials.HttpHeaderName, AgentKey, controller));
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
-        // Only the ticket id and number: no assignee, group or delegation recipe names.
+        // The ticket id and number plus how the error code resolved (catalog data the PLC reports against):
+        // no assignee, group or delegation recipe names.
         var body = await created.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>();
-        Assert.Equal(new[] { "ticketId", "ticketNumber" }, body.EnumerateObject().Select(p => p.Name).OrderBy(n => n));
+        Assert.Equal(new[] { "errorCatalogRevision", "errorDefinitionId", "errorDefinitionVersion", "errorResolution", "ticketId", "ticketNumber" },
+            body.EnumerateObject().Select(p => p.Name).OrderBy(n => n, StringComparer.Ordinal));
     }
 }
