@@ -55,6 +55,18 @@ export const navMenu: NavMenu[] = [
         link: '/dashboard/delegations',
         requiredModule: 'ticketing',
       },
+      {
+        title: 'Personnel Groups',
+        icon: 'i-lucide-users',
+        link: '/dashboard/personnel-groups',
+        requiredModule: 'ticketing',
+      },
+      {
+        title: 'Dedications',
+        icon: 'i-lucide-grid-3x3',
+        link: '/dashboard/dedications',
+        requiredModule: 'ticketing',
+      },
     ],
   },
   {
