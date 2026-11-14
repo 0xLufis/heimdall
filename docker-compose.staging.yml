@@ -1,3 +1,13 @@
+# Staging: the release stack with the debug features (diagnostic dumps, raw telemetry exports, snapshot panel,
+# alert-rule sandbox, persona simulation) switched on and the dev features off.
+#
+# Debug features are compiled only into dev builds (the same build flag as the dev features: HEIMDALL_DEV /
+# __HEIMDALL_DEV__), so the staging images below are built as DEV-FEATURE builds (build args
+# HEIMDALL_DEV_FEATURES=true / HEIMDALL_DEV_BUILD=true). They are therefore not the release artifacts: the dev
+# features are in the binaries but stay off at run time (HEIMDALL_ENABLE_DEV=false, Staging environment), and the
+# debug features are on (HEIMDALL_ENABLE_DEBUG=true). To rehearse the exact release images, use
+# docker-compose.prod.yml (built without the args); there HEIMDALL_ENABLE_DEBUG is ignored with a start-up warning.
+# docs/guide/CONFIGURATION_REFERENCE.md, "Build-time dev features".
 services:
   # 1. Staging Relational Database (PostgreSQL 18)
   postgres:
@@ -59,6 +69,9 @@ services:
     build:
       context: .
       dockerfile: src/backend/Dockerfile
+      args:
+        # Dev-feature build: the debug features exist only there (see the header of this file).
+        HEIMDALL_DEV_FEATURES: "true"
     container_name: heimdall_staging_backend
     hostname: backend
     ports:
@@ -87,11 +100,14 @@ services:
       - heimdall_staging_net
     restart: unless-stopped
 
-  # 4. Nuxt 4 Web Frontend & Nitro BFF (Staging Production Build: No Dev Features, Only Debug)
+  # 4. Nuxt 4 Web Frontend & Nitro BFF (Staging Build: dev-feature build, Dev Features off, Debug on)
   frontend:
     build:
       context: ./src/frontend/web
       dockerfile: Dockerfile
+      args:
+        # Dev-feature build: the debug UI exists only there (see the header of this file).
+        HEIMDALL_DEV_BUILD: "true"
     container_name: heimdall_staging_frontend
     hostname: frontend
     ports:
@@ -126,6 +142,9 @@ services:
     build:
       context: .
       dockerfile: src/agent/Dockerfile
+      args:
+        # Dev-feature build: the diagnostic dump exists only there (see the header of this file).
+        HEIMDALL_DEV_FEATURES: "true"
     container_name: heimdall_staging_agent
     hostname: EDGE-AGENT-STAGING
     profiles:

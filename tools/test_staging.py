@@ -5,7 +5,9 @@ Heimdall Staging Environment Verification Test Suite
 Validates that the staging environment is strictly isolated and correctly configured:
 1. Seed data referential integrity (100 stations, 16 organizations, 56 PCs, 550 serialized spares).
 2. Strict dev features suppression (HEIMDALL_ENABLE_DEV=false, NUXT_PUBLIC_ENABLE_DEV_FEATURES=false, ENABLE_DEV_HTTP_SEED=false).
-3. Debug diagnostic features enablement (HEIMDALL_ENABLE_DEBUG=true, NUXT_PUBLIC_ENABLE_DEBUG_FEATURES=true).
+3. Debug diagnostic features enablement (HEIMDALL_ENABLE_DEBUG=true, NUXT_PUBLIC_ENABLE_DEBUG_FEATURES=true) on
+   dev-feature builds: debug features are compiled only into dev builds, so docker-compose.staging.yml builds its
+   images with HEIMDALL_DEV_FEATURES=true / HEIMDALL_DEV_BUILD=true (dev features stay off at run time).
 4. Strong cryptographic secrets (HEIMDALL_ENCRYPTION_KEY >= 32 chars, BETTER_AUTH_SECRET non-default, JWT_SIGNING_KEY >= 64 chars).
 5. Database connectivity and table permissions on heimdall_staging_db.
 6. Execution of backend and frontend test suites verifying staging security invariants.
@@ -68,6 +70,24 @@ def test_env_staging_file():
 
     print("   ✓ .env.staging passed all security and feature flag validations.")
     return env
+
+
+def test_staging_compose_builds_debug_capable_images():
+    print("\n>>> 1b. Validating docker-compose.staging.yml image builds...")
+    # Debug features exist only in dev-feature builds (HEIMDALL_DEV / __HEIMDALL_DEV__); a release image would
+    # ignore HEIMDALL_ENABLE_DEBUG=true. Staging therefore builds dev-feature images with dev features off.
+    import yaml  # PyYAML
+    with open(os.path.join(ROOT_DIR, "docker-compose.staging.yml"), "r", encoding="utf-8") as f:
+        services = yaml.safe_load(f)["services"]
+    expected_args = {"backend": "HEIMDALL_DEV_FEATURES", "agent": "HEIMDALL_DEV_FEATURES", "frontend": "HEIMDALL_DEV_BUILD"}
+    for service, arg in expected_args.items():
+        build_args = (services[service].get("build") or {}).get("args") or {}
+        assert str(build_args.get(arg)).lower() == "true", f"{service}: build arg {arg} must be 'true' (debug features need a dev-feature build)"
+        env = services[service].get("environment") or []
+        assert "HEIMDALL_ENABLE_DEV=false" in env, f"{service}: HEIMDALL_ENABLE_DEV must stay 'false' in staging"
+        assert "HEIMDALL_ENABLE_DEBUG=true" in env, f"{service}: HEIMDALL_ENABLE_DEBUG must be 'true' in staging"
+    print("   ✓ Staging images are dev-feature builds with dev features off and debug features on.")
+    return True
 
 
 def test_staging_database_seed():
@@ -173,6 +193,7 @@ def test_staging_suites():
 
 if __name__ == "__main__":
     test_env_staging_file()
+    test_staging_compose_builds_debug_capable_images()
     test_staging_database_seed()
     test_staging_feature_flags_guards()
     test_staging_suites()

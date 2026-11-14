@@ -15,9 +15,15 @@ RUN dotnet restore src/agent/App.Agent.Daemon/App.Agent.Daemon.csproj
 COPY src/shared/ ./src/shared/
 COPY src/agent/ ./src/agent/
 
+# Dev and debug features (HEIMDALL_DEV) are compiled in only when this is true; release images keep the default
+# false. docker-compose.staging.yml sets it to true (a dev-feature build with dev features switched off at run time,
+# debug features on). docs/guide/CONFIGURATION_REFERENCE.md, "Build-time dev features".
+ARG HEIMDALL_DEV_FEATURES=false
+
 # Publish optimized Release output
 RUN dotnet publish src/agent/App.Agent.Daemon/App.Agent.Daemon.csproj \
     -c Release \
+    -p:HeimdallDevFeatures=${HEIMDALL_DEV_FEATURES} \
     -o /app/publish \
     /p:UseAppHost=false
 

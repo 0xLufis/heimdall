@@ -12,6 +12,11 @@ RUN bun install --frozen-lockfile || bun install
 # Copy application source code
 COPY . .
 
+# Dev and debug features (`__HEIMDALL_DEV__`) are compiled in only with HEIMDALL_DEV_BUILD=true; release images keep
+# the default false. docker-compose.staging.yml sets it to true (dev features off at run time, debug features on).
+ARG HEIMDALL_DEV_BUILD=false
+ENV HEIMDALL_DEV_BUILD=${HEIMDALL_DEV_BUILD}
+
 # Generate Nuxt types and build production bundle
 RUN bun x nuxt prepare && bun run build
 
