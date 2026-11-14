@@ -707,6 +707,17 @@ lint-python:
 docs-check:
     @python3 tools/check_doc_links.py
 
+# Release builds contain no dev features (CONTRIBUTING.md, "Dev features"). Backend / agent: the reflection
+# test over a -c Release build (dev endpoints, dev administrator, simulation servers absent).
+check-release-backend:
+    dotnet test tests/backend/App.Backend.Tests -c Release --filter "FullyQualifiedName~DevFeatureBuildTests"
+
+# Frontend: grep a production build output for dev routes and markers (build it first, e.g. in a worktree or
+# CI: `cd src/frontend/web && bun x nuxi build`; not next to a running `nuxt dev`, which shares .nuxt).
+# `just check-release-frontend <dir> --expect-dev` checks a HEIMDALL_DEV_BUILD=true build has every marker.
+check-release-frontend OUTPUT="src/frontend/web/.output" *ARGS:
+    @python3 tools/check_frontend_release.py {{OUTPUT}} {{ARGS}}
+
 # Validate seed data pipeline and referential integrity
 test-seed:
     @echo ">> Validating Seed Data Pipeline & Referential Integrity..."
