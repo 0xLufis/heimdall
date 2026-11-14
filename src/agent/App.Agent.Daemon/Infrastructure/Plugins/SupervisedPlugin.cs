@@ -270,7 +270,12 @@ public sealed class SupervisedPlugin : IAsyncDisposable
                 try { disposable.Dispose(); } catch (Exception ex) { _logger.LogDebug(ex, "Disposing plugin '{PluginId}' runtime failed.", PluginId); }
             }
 
-            lock (_gate) _runtime = null;
+            lock (_gate)
+            {
+                _runtime = null;
+                _health = PluginHealthState.Unknown;
+                _healthDetail = null;
+            }
             if (supervisorToken.IsCancellationRequested) return;
 
             bool failure = error != null || hung.Value;
