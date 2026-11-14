@@ -1,6 +1,8 @@
 import { ref, onMounted } from 'vue'
 import type { TicketAttachment } from '~/types/maintenance'
 import { uploadTicketAttachment } from '~/utils/ticketAttachmentUpload'
+import { toast } from 'vue-sonner'
+import { fetchErrorMessage, isRequestRefused } from '~/utils/fetchError'
 
 export interface OfflineTicketPayload {
   id?: string
@@ -100,6 +102,12 @@ export function useOfflineTickets(tenantScope?: string) {
           }
         }
       } catch (err) {
+        if (isRequestRefused(err)) {
+          // Refused for its content (unknown assignee, a machine of another organisation): retrying
+          // fails the same way, so it leaves the queue and the user is told.
+          toast.error(`Queued ticket "${ticket.title}" was refused: ${fetchErrorMessage(err, 'rejected by the server')}`)
+          continue
+        }
         console.error('Failed to sync offline ticket:', err)
         remaining.push(ticket)
       }

@@ -74,8 +74,8 @@ describe('BFF -> backend calls run as the caller', () => {
     ))
     expect(result.success).toBe(true)
 
-    // The sync runs after the response.
-    await vi.waitFor(() => expect(calls.some(c => c.method === 'PUT')).toBe(true))
+    // The backend is written before the answer.
+    expect(calls.some(c => c.method === 'PUT')).toBe(true)
     const writes = calls.filter(c => c.method !== 'GET').map(c => `${c.method} ${c.url.replace(/^.*\/api\/v1\/tickets\//, '')}`)
     expect(writes).toEqual([`POST ${id}/escalate`, `PATCH ${id}/status`, `PUT ${id}`])
     expect(calls.filter(c => c.method === 'GET').length).toBeGreaterThan(0)
@@ -86,6 +86,27 @@ describe('BFF -> backend calls run as the caller', () => {
       expect(call.headers.Authorization, `${call.method} ${call.url}`).toBe('Bearer tok-123')
       expect(call.headers['X-Organization-Id'], `${call.method} ${call.url}`).toBe('org-line-01')
     }
+  })
+
+  it('answers a backend 400 with its message and keeps the stored ticket unchanged', async () => {
+    const id = '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4e'
+    vi.stubGlobal('$fetch', vi.fn(async (_url: string, opts: any = {}) => {
+      if (!opts.method) return { id, title: 'Spindle overheating', status: 'Open', priority: 'High', pendingReason: 0, escalationHandoverState: 0 }
+      throw Object.assign(new Error('bad'), { statusCode: 400, data: { code: 1, codeName: 'InvalidInput', message: "Machine '7' was not found." } })
+    }))
+    const edit = () => patchTicketHandler(requestEvent(
+      { cookie: 'better-auth.session_token=tok-123.signature' },
+      { context: { params: { id } }, _requestBody: JSON.stringify({ title: 'Renamed', stationId: '77777777-7777-4777-8777-777777777777' }) }
+    ))
+    await expect(edit()).rejects.toMatchObject({ statusCode: 400, statusMessage: "Machine '7' was not found." })
+    expect(findCachedTicket(SYSTEM_TICKET_SCOPE, id)?.title).toBe('Spindle overheating')
+
+    vi.stubGlobal('$fetch', vi.fn(async (_url: string, opts: any = {}) => {
+      if (!opts.method) return { id, title: 'Spindle overheating', status: 'Open', priority: 'High', pendingReason: 0, escalationHandoverState: 0 }
+      throw new Error('ECONNREFUSED')
+    }))
+    await expect(edit()).rejects.toMatchObject({ statusCode: 502 })
+    expect(findCachedTicket(SYSTEM_TICKET_SCOPE, id)?.title).toBe('Spindle overheating')
   })
 })
 
@@ -164,7 +185,11 @@ describe('POST /api/tickets creates in the backend first', () => {
       stationId: 'ROBOT-CELL-03',
       pendingReason: 'Parts',
       tags: ['robot'],
-      errorCode: 'E-42'
+      errorCode: 'E-42',
+      // Not the caller: ignored, as the backend ignores createdBy / organizationId for tenants.
+      reportedByUserId: 'usr-somebody-else',
+      reportedByUserName: 'Somebody Else',
+      organizationId: 'org-other'
     }))
 
     expect(calls).toHaveLength(1)
@@ -178,6 +203,8 @@ describe('POST /api/tickets creates in the backend first', () => {
     expect(sent.isEscalated).toBe(true)
     expect(sent.machineId).toBeNull()
     expect(sent).not.toHaveProperty('telemetrySnapshot')
+    expect(sent).not.toHaveProperty('createdBy')
+    expect(sent).not.toHaveProperty('organizationId')
 
     expect(res.success).toBe(true)
     expect(res.ticket.id).toBe(backendId)
@@ -188,13 +215,19 @@ describe('POST /api/tickets creates in the backend first', () => {
     expect(res.ticket.telemetrySnapshot ?? null).toBeNull()
     expect(findCachedTicket(SYSTEM_TICKET_SCOPE, backendId)).toBeDefined()
     expect(listCachedTickets(SYSTEM_TICKET_SCOPE).some(t => String(t.id).startsWith('tkt-'))).toBe(false)
-    expect(ensureBetterAuthProfile).toHaveBeenCalled()
+    expect(res.ticket.reportedByUserId).toBe('u1')
+    // Nobody named on a ticket gets an account from it.
+    expect(ensureBetterAuthProfile).not.toHaveBeenCalled()
   })
 
   it('stores nothing when the backend rejects or is down', async () => {
     const before = listCachedTickets(SYSTEM_TICKET_SCOPE).length
     vi.stubGlobal('$fetch', vi.fn(async () => { throw Object.assign(new Error('bad'), { statusCode: 400, data: { title: 'One or more validation errors occurred.' } }) }))
     await expect(createTicketHandler(createEvent({ title: 'A', description: 'B' }))).rejects.toMatchObject({ statusCode: 400 })
+    // The backend's ApiError message reaches the caller (unknown assignee, foreign machine).
+    vi.stubGlobal('$fetch', vi.fn(async () => { throw Object.assign(new Error('bad'), { statusCode: 400, data: { code: 1, message: "assignedTo 'Ghost' is not a known user." } }) }))
+    await expect(createTicketHandler(createEvent({ title: 'A', description: 'B', assignedTechnicianName: 'Ghost' })))
+      .rejects.toMatchObject({ statusCode: 400, statusMessage: "assignedTo 'Ghost' is not a known user." })
     vi.stubGlobal('$fetch', vi.fn(async () => { throw new Error('ECONNREFUSED') }))
     await expect(createTicketHandler(createEvent({ title: 'A', description: 'B' }))).rejects.toMatchObject({ statusCode: 502 })
     expect(listCachedTickets(SYSTEM_TICKET_SCOPE).length).toBe(before)

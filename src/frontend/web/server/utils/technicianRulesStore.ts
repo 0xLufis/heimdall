@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { getPlantTechnicianRules } from './datasetLoader'
 import { featureFlags } from './featureFlags'
-import { ensureBetterAuthProfile } from './authProfiles'
 
 export type ScopeType = 'technology' | 'group' | 'machine'
 export type UserRoleType = 'technician' | 'engineer' | 'shift_leader' | 'group_leader' | 'manager' | 'admin'
@@ -480,23 +479,9 @@ export function createRule(data: {
     assignedByUserName: callerUserName
   }
 
+  // No accounts for the people a rule names: users come from sign-in and user administration (the
+  // backend refuses unknown technicianId / backupTechnicianId with 400).
   rules.push(newRule)
-
-  // Guarantee technician and backup have Better-Auth profiles
-  if (newRule.technicianId) {
-    ensureBetterAuthProfile(newRule.technicianId, {
-      name: newRule.technicianName,
-      email: newRule.technicianEmail,
-      role: 'technician'
-    }).catch(() => {})
-  }
-  if (newRule.backupTechnicianId) {
-    ensureBetterAuthProfile(newRule.backupTechnicianId, {
-      name: newRule.backupTechnicianName,
-      role: 'technician'
-    }).catch(() => {})
-  }
-
   return newRule
 }
 
@@ -522,20 +507,7 @@ export function createAbsence(data: Omit<ShiftAbsenceEntry, 'id' | 'active'>): S
     active: true
   }
 
-  // Guarantee technician and backup have Better-Auth profiles
-  if (newAbsence.technicianId) {
-    ensureBetterAuthProfile(newAbsence.technicianId, {
-      name: newAbsence.technicianName,
-      role: 'technician'
-    }).catch(() => {})
-  }
-  if (newAbsence.backupTechnicianId) {
-    ensureBetterAuthProfile(newAbsence.backupTechnicianId, {
-      name: newAbsence.backupTechnicianName,
-      role: 'technician'
-    }).catch(() => {})
-  }
-
+  // No accounts for the people an absence names (see createRule).
   absences.unshift(newAbsence)
   return newAbsence
 }

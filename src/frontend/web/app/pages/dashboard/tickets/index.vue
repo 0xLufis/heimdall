@@ -56,6 +56,9 @@ import {
 import { parseQrUri } from '~/utils/qrActionGenerator'
 import { authClient } from '~/utils/auth-client'
 import type { MaintenanceTicket, TicketStatus, PendingReason } from '~/types/maintenance'
+import { toast } from 'vue-sonner'
+import { fetchErrorMessage } from '~/utils/fetchError'
+import { TICKET_SERVER_PAGING_THRESHOLD } from '~/composables/useTicketPages'
 
 definePageMeta({
   layout: 'shadcn-dashboard'
@@ -206,6 +209,14 @@ onMounted(async () => {
   await fetchTickets()
 })
 
+// Large datasets: the list and the kanban columns read server pages, as long as no page-level filter
+// (URL, tags, metric card) narrows the list - those are applied to the full list here.
+const serverPaging = computed(() =>
+  tickets.value.length > TICKET_SERVER_PAGING_THRESHOLD &&
+  urlFilterChips.value.length === 0 &&
+  selectedTags.value.length === 0 &&
+  !activeMetricFilter.value)
+
 const displayedTickets = computed(() => {
   let list = filterTicketsByDeepLink(tickets.value, urlFilter.value, stations.value)
 
@@ -282,12 +293,17 @@ function onQrScanned(code: string) {
   })
 }
 
+/** A change the backend refused is rolled back by useMaintenance; the user reads why. */
+const reportRefusal = (fallback: string) => (caught: unknown) => {
+  toast.error(fetchErrorMessage(caught, fallback))
+}
+
 function onMoveStatus(ticketId: string, status: TicketStatus) {
-  updateStatus(ticketId, status)
+  updateStatus(ticketId, status).catch(reportRefusal('The status change was not saved.'))
 }
 
 function onSetPending(payload: { ticketId: string; reason: PendingReason; details?: string }) {
-  setPending(payload.ticketId, payload.reason, payload.details)
+  setPending(payload.ticketId, payload.reason, payload.details).catch(reportRefusal('The ticket was not set to pending.'))
 }
 
 function onEscalateTicket(ticketId: string, reason: string) {
@@ -607,6 +623,7 @@ async function onResumeTicket(ticketId: string) {
         <template v-if="activeViewMode === 'list'">
           <TicketList
             :tickets="displayedTickets"
+            :paged="serverPaging"
             :loading="isLoading"
             :fill-mode="fillMode"
             @selectTicket="onSelectTicket"
@@ -617,6 +634,7 @@ async function onResumeTicket(ticketId: string) {
         <template v-else-if="activeViewMode === 'kanban'">
           <TicketKanbanBoard
             :tickets="displayedTickets"
+            :paged="serverPaging"
             :fill-mode="fillMode"
             @selectTicket="onSelectTicket"
             @moveStatus="onMoveStatus"

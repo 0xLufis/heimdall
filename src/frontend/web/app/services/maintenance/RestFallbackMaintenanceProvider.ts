@@ -211,33 +211,17 @@ export class RestFallbackMaintenanceProvider implements IMaintenanceService {
       controllerId: input.controllerId,
       priority: input.priority,
       status: 'Open',
-      reportedByUserName: input.reportedByUserName || 'Operator',
       assignedTechnicianName: input.assignedTechnicianName
     }
 
-    let r: any = null
-    try {
-      const res = await $fetch<any>('/api/tickets', {
-        method: 'POST',
-        body: payload
-      })
-      if (res?.ticket || res?.id) r = res?.ticket || res
-    } catch {
-      // Fall through to the next source below (proxy / local fallback).
-    }
-
-    if (!r) {
-      r = await $fetch<any>('/api/proxy/MaintenanceTicket', {
-        method: 'POST',
-        body: {
-          ...payload,
-          machineId: input.stationId,
-          clientPcId: input.controllerId,
-          createdBy: payload.reportedByUserName,
-          assignedTo: payload.assignedTechnicianName
-        }
-      })
-    }
+    // The BFF creates the ticket in the backend as the caller. A refusal (400: unknown assignee, or a
+    // machine / client PC that is unknown or another organisation's; 403) is thrown to the caller with
+    // the backend's message: no second attempt through another route, no local copy.
+    const res = await $fetch<any>('/api/tickets', {
+      method: 'POST',
+      body: payload
+    })
+    const r: any = res?.ticket || res
 
     return {
       id: r.id,
@@ -254,17 +238,11 @@ export class RestFallbackMaintenanceProvider implements IMaintenanceService {
   }
 
   public async updateTicket(id: string, updates: Partial<MaintenanceTicket>): Promise<MaintenanceTicket> {
-    try {
-      await $fetch(ticketApiPath(id), {
-        method: 'PATCH',
-        body: updates
-      })
-    } catch {
-      await $fetch(`/api/proxy/MaintenanceTicket/${id}`, {
-        method: 'PUT',
-        body: { id, ...updates }
-      }).catch(() => {})
-    }
+    // A refused edit is thrown (the BFF writes the backend first and keeps no local copy).
+    await $fetch(ticketApiPath(id), {
+      method: 'PATCH',
+      body: updates
+    })
     return (await this.getTicketById(id))!
   }
 
@@ -272,17 +250,11 @@ export class RestFallbackMaintenanceProvider implements IMaintenanceService {
     const body: any = { status, ...extra }
     if (technicianName) body.assignedTechnicianName = technicianName
 
-    try {
-      await $fetch(ticketApiPath(id), {
-        method: 'PATCH',
-        body
-      })
-    } catch {
-      await $fetch(`/api/proxy/MaintenanceTicket/${id}/status`, {
-        method: 'PATCH',
-        body: JSON.stringify(status)
-      }).catch(() => {})
-    }
+    // A refused status change is thrown, not retried elsewhere and not shown as done.
+    await $fetch(ticketApiPath(id), {
+      method: 'PATCH',
+      body
+    })
     return (await this.getTicketById(id)) || ({ id, status, assignedTechnicianName: technicianName, ...extra } as MaintenanceTicket)
   }
 

@@ -4,7 +4,34 @@ import { asFetchError } from '~/utils/fetchError'
 
 let maintenanceEventUnsub: (() => void) | null = null
 let pollTimer: ReturnType<typeof setInterval> | null = null
-const subscribers = new Set<() => void>()
+/**
+ * What changed since the last refresh: the items named by the coalesced InventoryUpdated events, or
+ * `itemIds: null` when one of them named none (agent reports, imports, polling): everything may have.
+ */
+export interface InventoryChange {
+  itemIds: string[] | null
+  sources: string[]
+}
+
+const subscribers = new Set<(change: InventoryChange) => void>()
+let pendingIds: Set<string> | null = new Set()
+let pendingSources = new Set<string>()
+
+/** Adds one hub event to the change the next refresh reports. */
+export const recordInventoryEvent = (event: { source?: string; itemIds?: unknown }) => {
+  if (event.source) pendingSources.add(event.source)
+  const ids = Array.isArray(event.itemIds) ? event.itemIds.filter((id): id is string => typeof id === 'string') : null
+  if (!ids || ids.length === 0) pendingIds = null
+  else if (pendingIds) for (const id of ids) pendingIds.add(id)
+}
+
+/** The change collected since the last refresh, and a fresh one started (exported for tests). */
+export const takePendingChange = (): InventoryChange => {
+  const change = { itemIds: pendingIds ? [...pendingIds] : null, sources: [...pendingSources] }
+  pendingIds = new Set()
+  pendingSources = new Set()
+  return change
+}
 const isLiveConnected = ref<boolean>(false)
 // Shallow: every hub message (~60 a second) lands here, and nothing reads into it deeply.
 const lastEvent = shallowRef<any>(null)
@@ -20,11 +47,11 @@ export const INVENTORY_REFRESH_COALESCE_MS = 3000
 let refreshTimer: ReturnType<typeof setTimeout> | null = null
 let lastRefreshAt = 0
 
-const notifySubscribers = () => {
+const notifySubscribers = (change: InventoryChange = { itemIds: null, sources: [] }) => {
   lastSyncedAt.value = new Date()
   subscribers.forEach(cb => {
     try {
-      cb()
+      cb(change)
     } catch (err) {
       console.error('Error executing inventory refresh callback:', err)
     }
@@ -37,7 +64,7 @@ const scheduleRefresh = () => {
   refreshTimer = setTimeout(() => {
     refreshTimer = null
     lastRefreshAt = Date.now()
-    notifySubscribers()
+    notifySubscribers(takePendingChange())
   }, wait)
 }
 
@@ -62,6 +89,7 @@ export const useInventoryLive = () => {
           lastEvent.value = event
           isLiveConnected.value = true
           if (event.type === 'InventoryUpdated') {
+            recordInventoryEvent(event)
             scheduleRefresh()
           }
         })
@@ -92,7 +120,8 @@ export const useInventoryLive = () => {
     }, intervalMs)
   }
 
-  const onInventoryUpdate = (callback: () => void) => {
+  /** `callback` gets the coalesced {@link InventoryChange}; callers that refetch everything may ignore it. */
+  const onInventoryUpdate = (callback: (change: InventoryChange) => void) => {
     subscribers.add(callback)
     if (getCurrentInstance()) {
       onUnmounted(() => {

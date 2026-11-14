@@ -39,9 +39,31 @@ public class MaintenanceTicketController : ControllerBase
         _dbContextFactory = dbContextFactory;
     }
 
+    /// <summary>
+    /// The caller's tickets. With <c>limit</c> or <c>cursor</c>: one <see cref="App.Backend.Api.Dtos.TicketPageDto"/>
+    /// (<c>status</c>, <c>priority</c>, <c>group</c>, <c>q</c>, <c>sort</c>, <c>dir</c>; keyset cursor;
+    /// <c>countsByStatus</c> over the filter without the status), filtered and counted in the database.
+    /// Without them: the whole list (optionally by status), as before.
+    /// </summary>
     [HttpGet]
-    public async Task<ActionResult<IEnumerable<MaintenanceTicket>>> GetTickets([FromQuery] string? status)
+    public async Task<ActionResult<IEnumerable<MaintenanceTicket>>> GetTickets(
+        [FromQuery] string? status,
+        [FromQuery] App.Backend.Api.Dtos.TicketListQuery? paging = null,
+        [FromServices] App.Backend.Api.Services.Tickets.ITicketListService? lists = null,
+        CancellationToken cancellationToken = default)
     {
+        if (paging is { } page && (page.Limit != null || !string.IsNullOrWhiteSpace(page.Cursor)) && lists != null)
+        {
+            try
+            {
+                return Ok(await lists.GetPageAsync(status, page, cancellationToken));
+            }
+            catch (App.Backend.Api.Services.Tickets.TicketListQueryException ex)
+            {
+                return BadRequest(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.InvalidInput, ex.Message));
+            }
+        }
+
         // Tickets are tenant-filtered: one cache entry per tenant scope.
         var cacheKey = await _cache.TenantKeyAsync(HttpContext, CacheKeyFactory.Tickets.Namespace, CacheKeyFactory.Tickets.List(status));
         var result = await _cache.GetOrSetAsync(cacheKey, async () =>

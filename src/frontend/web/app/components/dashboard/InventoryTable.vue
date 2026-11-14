@@ -9,7 +9,7 @@ import {
   Building,
   MapPin,
 } from 'lucide-vue-next'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { Card, CardContent } from '~/components/ui/card'
 import { useVirtualRows } from '~/composables/useVirtualRows'
 
@@ -24,6 +24,12 @@ const props = defineProps<{
   activeCurrency?: string
   exchangeRate?: number
   selectedId?: string
+  /**
+   * Rows of the whole list when `items` holds only the pages loaded so far (server-side paging): the
+   * table scrolls over all of them, shows placeholders for rows not loaded yet and asks for them
+   * with `need-rows`. Without it the table shows `items` as before.
+   */
+  totalCount?: number
 }>()
 
 const emit = defineEmits<{
@@ -31,6 +37,8 @@ const emit = defineEmits<{
   (e: 'edit', item: any): void
   (e: 'use', item: any): void
   (e: 'audit', item: any): void
+  /** Rows up to this index are in the window but not loaded (only with `totalCount`). */
+  (e: 'need-rows', end: number): void
 }>()
 
 // One formatter per currency, not one per cell and render (Intl.NumberFormat construction is slow).
@@ -66,14 +74,20 @@ const getStockBadge = (quantity: number = 0, minQuantity: number = 1) => {
 // Only the rows near the viewport are rendered (an 800-part registry was ~87,000 DOM nodes and
 // took seconds to mount); spacer rows keep the table's full scroll height.
 const tbodyRef = ref<HTMLElement | null>(null)
+const rowCount = computed(() => Math.max(props.items.length, props.totalCount ?? 0))
 const { range } = useVirtualRows({
   container: tbodyRef,
-  count: () => props.items.length,
+  count: () => rowCount.value,
   estimateRowHeight: 57,
   overscan: 10,
   initialRows: 30,
 })
 const visibleItems = computed(() => props.items.slice(range.value.start, range.value.end))
+// Window rows past the loaded pages: placeholders of the row height until their page arrives.
+const placeholderRows = computed(() => Math.max(0, range.value.end - Math.max(range.value.start, props.items.length)))
+watch(() => range.value.end, (end) => {
+  if (props.totalCount !== undefined && end > props.items.length) emit('need-rows', end)
+}, { immediate: true })
 
 // Plain elements with the classes the ui/ Table, Badge and Button components would render: the
 // components cost an instance each, seven to twelve per row.
@@ -91,7 +105,7 @@ const HEAD = 'h-12 px-4 py-3 text-left align-middle uppercase tracking-wider fon
       </div>
 
       <!-- Empty State -->
-      <div v-else-if="items.length === 0" class="text-center py-12 text-xs font-mono text-muted-foreground">
+      <div v-else-if="rowCount === 0" class="text-center py-12 text-xs font-mono text-muted-foreground">
         No inventory items match the current criteria.
       </div>
 
@@ -217,6 +231,17 @@ const HEAD = 'h-12 px-4 py-3 text-left align-middle uppercase tracking-wider fon
                     <ArrowUpRight class="w-3.5 h-3.5" />
                   </NuxtLink>
                 </div>
+              </td>
+            </tr>
+            <tr
+              v-for="n in placeholderRows"
+              :key="`placeholder-${n}`"
+              data-virtual-row
+              aria-hidden="true"
+              class="border-b border-border/50"
+            >
+              <td colspan="6" class="px-4 py-3">
+                <div class="h-[33px] rounded-md bg-muted/40 animate-pulse" />
               </td>
             </tr>
             <tr v-if="range.padBottom > 0" aria-hidden="true" :style="{ height: `${range.padBottom}px` }">

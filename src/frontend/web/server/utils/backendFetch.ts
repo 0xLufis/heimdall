@@ -2,7 +2,7 @@ import type { H3Event } from 'h3'
 import { createError } from 'h3'
 import { backendAuthHeaders, sanitizeProxyPath } from './backendProxy'
 import { backendBaseUrl } from './backendBaseUrl'
-import { asFetchError } from '../../app/utils/fetchError'
+import { asFetchError, backendErrorMessage } from '../../app/utils/fetchError'
 
 /** Default time a backend call may take before the BFF gives up (504). */
 export const BACKEND_FETCH_TIMEOUT_MS = 10_000
@@ -60,7 +60,7 @@ export async function backendFetch<T = unknown>(
     if (statusCode && statusCode < 500) {
       throw createError({
         statusCode,
-        statusMessage: err?.data?.title || err?.data?.message || err?.statusMessage || 'Backend request rejected.',
+        statusMessage: backendErrorMessage(err?.data, err?.statusMessage || 'Backend request rejected.'),
         data: err?.data
       })
     }

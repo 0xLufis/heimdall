@@ -523,6 +523,8 @@ export interface MaintenanceEvent {
   hostname?: string
   mac?: string
   source?: string
+  /** InventoryUpdated: the changed inventory items; null / absent when the event names none. */
+  itemIds?: string[] | null
   summary?: any
   /** AgentLifecycleChanged: the client PC and its lifecycle report. */
   lifecycle?: AgentLifecycleEvent

@@ -14,7 +14,7 @@ import pushHandler from '../../../src/frontend/web/server/api/pki/trust-bundle/p
 import bundleHandler from '../../../src/frontend/web/server/api/pki/trust-bundle.get'
 import { describeTrustBundlePush, trustBundleConfigPatch, trustBundleProblem, trustBundlePushRequest } from '~/utils/agentTrustBundle'
 import removeHandler from '../../../src/frontend/web/server/api/pki/trust-store/[id].delete'
-import { isGlobalRowReadOnly } from '~/utils/pki'
+import { isGlobalRowReadOnly } from '~/utils/tenantRows'
 
 const PEM = '-----BEGIN CERTIFICATE-----\r\nMIIB\r\n-----END CERTIFICATE-----\r\n'
 const PEM2 = `${PEM}-----BEGIN CERTIFICATE-----\nMIIC\n-----END CERTIFICATE-----`

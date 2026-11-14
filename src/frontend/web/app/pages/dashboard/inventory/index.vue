@@ -30,8 +30,10 @@ import PartProvisioningStation from '~/components/inventory/PartProvisioningStat
 import SparePartsPolicyManager from '~/components/inventory/SparePartsPolicyManager.vue'
 import MachineDocumentImportModal from '~/components/inventory/MachineDocumentImportModal.vue'
 import { toast } from 'vue-sonner'
+import { fetchErrorMessage, fetchErrorStatus } from '~/utils/fetchError'
 import { usePartsInventory } from '~/composables/usePartsInventory'
 import { useInventoryLive } from '~/composables/useInventoryLive'
+import { useInventoryRegistry, REGISTRY_PAGE_SIZE, type RegistryFilters } from '~/composables/useInventoryRegistry'
 import type { InventoryPart, MachineDocumentImportResult } from '~/types/inventory'
 
 definePageMeta({
@@ -96,62 +98,108 @@ const searchQuery = ref(typeof route.query.query === 'string' ? route.query.quer
 watch(() => route.query.query, (q) => {
   if (typeof q === 'string') searchQuery.value = q
 })
-const loading = ref(false)
+// Search is sent to the server: debounced so typing does not request a page per keystroke.
+const SEARCH_DEBOUNCE_MS = 250
+const debouncedSearch = ref(searchQuery.value)
+let searchTimer: ReturnType<typeof setTimeout> | null = null
+watch(searchQuery, (q) => {
+  if (searchTimer) clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => { debouncedSearch.value = q }, SEARCH_DEBOUNCE_MS)
+})
 
-// Row/Card selection handler
-const handleSelectPart = (part: any) => {
-  selectedPart.value = part
-  inspectorActiveTab.value = 'overview'
+// The registry is paged by the server (GET /api/inventory/registry): filters, search, rollup counts
+// and sorting run there; the table asks for the pages its window needs.
+const ROLLUP_FACETS: Record<RollupFilter, Pick<RegistryFilters, 'stockAlert' | 'trackingType'>> = {
+  all: {},
+  optimal: { stockAlert: 'optimal' },
+  low: { stockAlert: 'low_stock' },
+  depleted: { stockAlert: 'out_of_stock' },
+  serialized: { trackingType: 'serialized' },
+  bulk: { trackingType: 'bulk' }
+}
+const registryFilters = computed<RegistryFilters>(() => ({
+  q: debouncedSearch.value.trim() || undefined,
+  category: classification.value === 'all' ? undefined : classification.value,
+  ...ROLLUP_FACETS[activeRollup.value]
+}))
+const registry = useInventoryRegistry(registryFilters, activeCurrency)
+const registryRows = registry.rows
+const loading = computed(() => registry.loading.value)
+
+/** The whole part (supplier, catalogue template, metadata): registry rows carry what the table shows. */
+const loadFullPart = async (id: string): Promise<InventoryPart | null> => {
+  try {
+    const res = await $fetch<{ part: InventoryPart }>(`/api/inventory/parts/${encodeURIComponent(id)}`, { params: { currency: activeCurrency.value } })
+    return res?.part ?? null
+  } catch {
+    return null
+  }
 }
 
+/** Shows `part` at once and replaces it with the whole record when that arrives (unless another was picked). */
+const selectPart = (part: InventoryPart, tab: typeof inspectorActiveTab.value) => {
+  selectedPart.value = part
+  inspectorActiveTab.value = tab
+  void loadFullPart(part.id).then((full) => {
+    if (full && selectedPart.value?.id === full.id) selectedPart.value = full
+  })
+}
+
+// Row/Card selection handler
+const handleSelectPart = (part: any) => selectPart(part, 'overview')
+
 // Schematic node click handler
-const handleSchematicComponentSelect = (node: any) => {
-  const found = parts.value.find(p => p.customIdentifier === node.code || p.id === node.installedPartId)
+const handleSchematicComponentSelect = async (node: any) => {
+  const loaded = registryRows.value.find(p => p.customIdentifier === node.code || p.id === node.installedPartId)
   // Only real inventory records open the inspector; the schematic shows its own summary for
-  // hardware that is not in the loaded parts list (e.g. controllers).
+  // hardware that is not an inventory record (e.g. controllers).
+  const found = loaded || (node.installedPartId ? await loadFullPart(String(node.installedPartId)) : null)
   if (!found) return
-  selectedPart.value = found
-  inspectorActiveTab.value = 'overview'
+  selectPart(found, 'overview')
 }
 
 // Inline action dispatchers (delegated to Master-Detail Inspector)
-const handleRowDispatch = (part: any) => {
-  selectedPart.value = part
-  inspectorActiveTab.value = 'dispatch'
-}
+const handleRowDispatch = (part: any) => selectPart(part, 'dispatch')
+const handleRowEdit = (part: any) => selectPart(part, 'edit')
+const handleRowAudit = (part: any) => selectPart(part, 'audit')
 
-const handleRowEdit = (part: any) => {
-  selectedPart.value = part
-  inspectorActiveTab.value = 'edit'
-}
-
-const handleRowAudit = (part: any) => {
-  selectedPart.value = part
-  inspectorActiveTab.value = 'audit'
+/** After a change of one part: its row in the window and the inspector show the stored state. */
+const refreshPart = async (id: string) => {
+  await registry.applyChange({ itemIds: [id], sources: [] })
+  const full = await loadFullPart(id)
+  if (full && selectedPart.value?.id === id) selectedPart.value = full
 }
 
 // Action handlers from inspector & drawer
 const handleExecuteUsePart = async (data: any) => {
   await usePart(data.partId, data.costCenter, data.quantity)
-  await fetchParts()
-  // Keep part updated in inspector
-  const updated = parts.value.find(p => p.id === data.partId)
-  if (updated) selectedPart.value = updated
+  await refreshPart(data.partId)
 }
 
 const handleExecuteEditPart = async (updatedPart: any) => {
   await editPart(updatedPart.id, updatedPart)
-  await fetchParts()
-  const updated = parts.value.find(p => p.id === updatedPart.id)
-  if (updated) selectedPart.value = updated
+  await refreshPart(updatedPart.id)
+}
+
+/** Why the backend refused an intake: 403 for an account without an organisation, 400 for a bad field. */
+const reportIntakeRefusal = (caught: unknown) => {
+  toast.error(fetchErrorStatus(caught) === 403
+    ? fetchErrorMessage(caught, 'Your account has no organisation; inventory items cannot be created for it.')
+    : fetchErrorMessage(caught, 'The part was not saved.'))
 }
 
 const handleSinglePartLogged = async (newPart: any) => {
-  const created = await logPart(newPart)
+  let created: any
+  try {
+    created = await logPart(newPart)
+  } catch (caught) {
+    reportIntakeRefusal(caught)
+    return
+  }
   showIntakeDrawer.value = false
-  await fetchParts()
+  await registry.reload()
   // The saved part (backend id, reserved identifier), not the drawer's draft.
-  selectedPart.value = (created && parts.value.find(p => p.id === created.id)) || created || null
+  if (created?.id) selectPart(created, 'overview')
 }
 
 // Machine document import (ChatGPT / BOM -> backend machine-import, previewed by a dry run first).
@@ -159,80 +207,37 @@ const showMachineImport = ref(false)
 const handleMachineImported = async (result: MachineDocumentImportResult) => {
   const machine = result.machines?.[0]
   toast.success(`Imported into ${machine?.name || 'the machine'}: ${result.partsCreated} new, ${result.partsUpdated} updated, ${result.partsUnchanged} unchanged parts.`)
-  await fetchParts()
+  await registry.reload()
 }
 
 const handleBatchPartsLogged = async (batchParts: any[]) => {
-  await bulkLogParts(batchParts)
+  try {
+    await bulkLogParts(batchParts)
+  } catch (caught) {
+    // The batch stops at the refused row; the rows before it are saved.
+    reportIntakeRefusal(caught)
+    await registry.reload()
+    return
+  }
   showIntakeDrawer.value = false
-  await fetchParts()
+  await registry.reload()
 }
 
-// Rollup Filter Counts
+// Rollup counts: the server's, over the search and class filter (not the rollup facet itself).
 const rollupCounts = computed(() => {
-  const all = parts.value || []
-  return {
-    all: all.length,
-    optimal: all.filter(p => p.stockAlertStatus === 'optimal').length,
-    low: all.filter(p => p.stockAlertStatus === 'low_stock').length,
-    depleted: all.filter(p => p.stockAlertStatus === 'out_of_stock').length,
-    serialized: all.filter(p => p.trackingType === 'serialized').length,
-    bulk: all.filter(p => p.trackingType === 'bulk').length
-  }
+  const r = registry.rollups.value
+  return { all: r.all, optimal: r.optimal, low: r.lowStock, depleted: r.outOfStock, serialized: r.serialized, bulk: r.bulk }
 })
 
-// Filtered Inventory Items
-const filteredItems = computed(() => {
-  let list = parts.value || []
+// The card grid shows the loaded pages and loads more on request (the table loads its window itself).
+const loadMoreCards = () => registry.ensureLoaded(registryRows.value.length + REGISTRY_PAGE_SIZE)
 
-  // 1. Rollup Status
-  // Stock alerts are computed per part (bulk stock vs. its minimum; serialized units have none).
-  if (activeRollup.value === 'optimal') {
-    list = list.filter(p => p.stockAlertStatus === 'optimal')
-  } else if (activeRollup.value === 'low') {
-    list = list.filter(p => p.stockAlertStatus === 'low_stock')
-  } else if (activeRollup.value === 'depleted') {
-    list = list.filter(p => p.stockAlertStatus === 'out_of_stock')
-  } else if (activeRollup.value === 'serialized') {
-    list = list.filter(p => p.trackingType === 'serialized')
-  } else if (activeRollup.value === 'bulk') {
-    list = list.filter(p => p.trackingType === 'bulk')
-  }
-
-  // 2. Classification
-  if (classification.value === 'hardware') {
-    list = list.filter(p => (p.category || '').toLowerCase() !== 'software')
-  } else if (classification.value === 'software') {
-    list = list.filter(p => (p.category || '').toLowerCase() === 'software')
-  }
-
-  // 3. Search Query
-  if (searchQuery.value.trim()) {
-    const q = searchQuery.value.trim().toLowerCase()
-    list = list.filter(p =>
-      (p.name && p.name.toLowerCase().includes(q)) ||
-      (p.displayName && p.displayName.toLowerCase().includes(q)) ||
-      (p.customIdentifier && p.customIdentifier.toLowerCase().includes(q)) ||
-      (p.serialNumber && p.serialNumber.toLowerCase().includes(q)) ||
-      (p.location && p.location.toLowerCase().includes(q)) ||
-      (p.manufacturer && String(p.manufacturer?.name || p.manufacturer).toLowerCase().includes(q))
-    )
-  }
-
-  return list
-})
-
-onMounted(async () => {
-  // The registry shows as soon as the parts arrive; templates and spare parts (other tabs, the
+onMounted(() => {
+  // The registry shows as soon as its first page arrives; templates and spare parts (other tabs, the
   // intake drawer) load alongside without holding the table back. Both catch their own errors.
-  loading.value = true
   void fetchTemplates()
   void fetchSpareParts()
-  try {
-    await fetchParts()
-  } finally {
-    loading.value = false
-  }
+  void registry.reload()
 })
 
 watch(activeSection, async (sec) => {
@@ -241,12 +246,17 @@ watch(activeSection, async (sec) => {
   } else if (sec === 'policy') {
     await fetchSpareParts()
   } else if (sec === 'registry') {
+    await registry.reload(Math.max(REGISTRY_PAGE_SIZE, registryRows.value.length))
+  } else if (sec === 'provisioning') {
+    // The provisioning station searches the whole parts list.
     await fetchParts()
   }
 })
 
-onInventoryUpdate(() => {
-  fetchParts()
+onInventoryUpdate((change) => {
+  // The registry refetches its loaded window only when the change concerns it, else just the counts.
+  void registry.applyChange(change)
+  if (activeSection.value === 'provisioning') void fetchParts()
 })
 </script>
 
@@ -395,7 +405,7 @@ onInventoryUpdate(() => {
       >
         <Boxes class="w-3.5 h-3.5" />
         <span>Parts & Asset Registry</span>
-        <Badge variant="outline" class="text-[9px] px-1 py-0 font-mono">{{ filteredItems.length }}</Badge>
+        <Badge variant="outline" class="text-[9px] px-1 py-0 font-mono" data-testid="registry-total">{{ registry.total.value }}</Badge>
       </button>
 
       <button
@@ -523,7 +533,8 @@ onInventoryUpdate(() => {
           <!-- 2. Dense Table View Mode -->
           <InventoryTable
             v-else-if="layoutMode === 'table'"
-            :items="filteredItems"
+            :items="registryRows"
+            :total-count="registry.total.value"
             :loading="loading"
             :active-currency="displayCurrency"
             :exchange-rate="exchangeRate"
@@ -532,12 +543,13 @@ onInventoryUpdate(() => {
             @use="handleRowDispatch"
             @edit="handleRowEdit"
             @audit="handleRowAudit"
+            @need-rows="registry.ensureLoaded"
           />
 
           <!-- 3. Card Grid View Mode -->
+          <template v-else>
           <InventoryCardGrid
-            v-else
-            :items="filteredItems"
+            :items="registryRows"
             :loading="loading"
             :active-currency="displayCurrency"
             :exchange-rate="exchangeRate"
@@ -547,6 +559,12 @@ onInventoryUpdate(() => {
             @edit-item="handleRowEdit"
             @audit-item="handleRowAudit"
           />
+          <div v-if="registry.hasMore.value" class="flex justify-center pt-3">
+            <Button size="sm" variant="outline" class="h-8 text-xs" data-testid="registry-load-more" @click="loadMoreCards">
+              Show more ({{ registry.total.value - registryRows.length }} not shown)
+            </Button>
+          </div>
+          </template>
         </div>
 
         <!-- Detail Inspector Pane: SolarWinds-style Contextual Inspector (Zero Pop-ups!) -->

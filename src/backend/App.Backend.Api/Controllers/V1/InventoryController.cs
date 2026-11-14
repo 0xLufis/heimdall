@@ -1,4 +1,5 @@
 using App.Backend.Api.Dtos;
+using App.Backend.Api.Hubs;
 using App.Backend.Api.Services;
 using App.Contracts.Caching;
 using App.Contracts.Inventory;
@@ -8,6 +9,7 @@ using App.Shared.Data;
 using App.Shared.Entities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using System.Text.Json;
 
@@ -25,18 +27,40 @@ public class InventoryController : ControllerBase
     private readonly IControllerRepository _controllerRepository;
     private readonly ICacheService _cache;
     private readonly IInventoryStockService? _stock;
+    private readonly IHubContext<MaintenanceHub, IMaintenanceClient>? _hub;
 
     public InventoryController(
         IAssetRepository assetRepository,
         IControllerRepository controllerRepository,
         ICacheService cache,
         IDbContextFactory<AppDbContext>? dbContextFactory = null,
-        IInventoryStockService? stock = null)
+        IInventoryStockService? stock = null,
+        IHubContext<MaintenanceHub, IMaintenanceClient>? hub = null)
     {
         _assetRepository = assetRepository;
         _controllerRepository = controllerRepository;
         _cache = cache;
         _stock = stock;
+        _hub = hub;
+    }
+
+    /// <summary>Hub <c>source</c> values of item changes (agent reports keep their MQTT_* sources and send no ids).</summary>
+    public static class InventoryChangeSources
+    {
+        public const string Created = "InventoryCreated";
+        public const string Changed = "InventoryChanged";
+        public const string Deleted = "InventoryDeleted";
+        public const string Imported = "InventoryImported";
+    }
+
+    /// <summary>
+    /// Tells the item's organisation (and platform administrators) which items changed, so a client
+    /// showing a window of the registry refetches only when one of them is in it (or the counts moved).
+    /// </summary>
+    private async Task NotifyItemsChangedAsync(string source, string? organizationId, params Guid[] itemIds)
+    {
+        if (_hub == null || itemIds.Length == 0) return;
+        await MaintenanceHubGroups.ForOrganization(_hub.Clients, organizationId).InventoryUpdated(source, string.Empty, string.Empty, itemIds);
     }
 
     private string CallerName =>
@@ -126,6 +150,30 @@ public class InventoryController : ControllerBase
     {
         var parts = await _cache.GetOrSetAsync(await ScopedAsync(CacheKeyFactory.Inventory.Parts), () => _assetRepository.GetPartsAsync(), TimeSpan.FromMinutes(10));
         return Ok(parts);
+    }
+
+    /// <summary>
+    /// One page of the parts registry (every item except stations), filtered, sorted and counted in the
+    /// database: <c>limit</c> (1-500, default 100), keyset <c>cursor</c>, <c>sort</c>
+    /// (identifier|name|manufacturer|location|stock|price) and <c>dir</c>, <c>q</c>, <c>category</c>,
+    /// <c>trackingType</c>, <c>stockAlert</c>, <c>condition</c>, <c>operationalState</c>. Rollups count the
+    /// filter without the tracking-type and stock-alert facets; KPIs cover the whole registry. Not cached:
+    /// each page is one indexed query, and a cached page would outlive the hub's change events.
+    /// </summary>
+    [HttpGet("registry")]
+    public async Task<ActionResult<InventoryRegistryPageDto>> GetRegistry(
+        [FromQuery] InventoryRegistryQuery query,
+        [FromServices] App.Backend.Api.Services.Inventory.IInventoryRegistryService registry,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Ok(await registry.GetPageAsync(query, cancellationToken));
+        }
+        catch (App.Backend.Api.Services.Inventory.InventoryRegistryQueryException ex)
+        {
+            return BadRequest(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.InvalidInput, ex.Message));
+        }
     }
 
     [HttpGet("stock")]
@@ -249,6 +297,7 @@ public class InventoryController : ControllerBase
         var created = await _assetRepository.CreateAsync(item);
         
         await _cache.InvalidateNamespaceAsync(CacheKeyFactory.Inventory.Namespace);
+        await NotifyItemsChangedAsync(InventoryChangeSources.Created, created.OrganizationId, created.Id);
 
         return CreatedAtAction(nameof(GetInventory), new { id = created.Id }, created);
     }
@@ -340,6 +389,7 @@ public class InventoryController : ControllerBase
         }
         await _assetRepository.UpdateAsync(existing);
         await _cache.InvalidateNamespaceAsync(CacheKeyFactory.Inventory.Namespace);
+        await NotifyItemsChangedAsync(InventoryChangeSources.Changed, existing.OrganizationId, existing.Id);
 
         return Ok(existing);
     }
@@ -388,7 +438,12 @@ public class InventoryController : ControllerBase
                 "The machine import conflicts with existing items; nothing was imported.", ex.Message));
         }
 
-        if (!result.DryRun) await _cache.InvalidateNamespaceAsync(CacheKeyFactory.Inventory.Namespace);
+        if (!result.DryRun)
+        {
+            await _cache.InvalidateNamespaceAsync(CacheKeyFactory.Inventory.Namespace);
+            // An import touches many rows: no ids, every registry view refetches its window.
+            if (_hub != null) await MaintenanceHubGroups.ForOrganization(_hub.Clients, organizationId).InventoryUpdated(InventoryChangeSources.Imported, string.Empty, string.Empty, null);
+        }
         return Ok(result);
     }
 
@@ -463,6 +518,8 @@ public class InventoryController : ControllerBase
         }
 
         await _cache.InvalidateNamespaceAsync(CacheKeyFactory.Inventory.Namespace);
+        var changed = result.SerializedItem is { } unit ? new[] { result.Item!.Id, unit.Id } : new[] { result.Item!.Id };
+        await NotifyItemsChangedAsync(result.SerializedItem != null ? InventoryChangeSources.Created : InventoryChangeSources.Changed, result.Item!.OrganizationId, changed);
         return Ok(new InventoryMovementResultDto { Item = result.Item!, Record = result.Record!, SerializedItem = result.SerializedItem });
     }
 
@@ -471,11 +528,13 @@ public class InventoryController : ControllerBase
     [Authorize(Policy = "EndpointConfigManagement")]
     public async Task<IActionResult> DeleteItem(Guid id, [FromServices] App.Backend.Api.Services.Files.IFileStorageService? files = null)
     {
+        var organizationId = (await _assetRepository.GetByIdAsync(id))?.OrganizationId;
         var success = await _assetRepository.DeleteAsync(id);
         if (!success) return NotFound();
         if (files != null) await files.DeleteAllAsync(StoredFileKinds.StationModel, id);
 
         await _cache.InvalidateNamespaceAsync(CacheKeyFactory.Inventory.Namespace);
+        await NotifyItemsChangedAsync(InventoryChangeSources.Deleted, organizationId, id);
         return NoContent();
     }
 }
