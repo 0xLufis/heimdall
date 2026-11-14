@@ -32,6 +32,9 @@ import { useFleetMachineTypes } from '~/composables/useFleetMachineTypes'
 import { asFetchError, fetchErrorMessage } from '~/utils/fetchError'
 import { isPlatformAdminRole } from '~/utils/roles'
 import { isGlobalRowReadOnly, type OrganizationOwnedRow } from '~/utils/tenantRows'
+import { useInitialLoad } from '~/composables/useInitialLoad'
+import SkeletonStatTiles from '~/components/skeletons/SkeletonStatTiles.vue'
+import SkeletonTable from '~/components/skeletons/SkeletonTable.vue'
 
 withDefaults(defineProps<{
   isModal?: boolean
@@ -694,8 +697,12 @@ const { machineTypes: fleetMachineTypes, load: loadFleetMachineTypes } = useFlee
 ])
 
 // ─── Lifecycle ───────────────────────────────────────────────────────────────
+// Skeleton stats and tab body in the server render and until the first load settles (the roster
+// starts from a seeded name list, so there is no "has data" shortcut); the refresh buttons keep content.
+const { showSkeleton, track: trackInitialLoad } = useInitialLoad()
+
 onMounted(async () => {
-  await Promise.all([loadAttendanceData(), loadRules(), loadGroups(), loadFleetMachineTypes()])
+  await trackInitialLoad(Promise.all([loadAttendanceData(), loadRules(), loadGroups(), loadFleetMachineTypes()]))
 })
 
 // ─── Style helpers ───────────────────────────────────────────────────────────
@@ -718,7 +725,8 @@ const scopeColor: Record<string, string> = {
 <template>
   <div class="space-y-4">
     <!-- Top Hero & Stats (Page Mode) -->
-    <div v-if="!isModal" class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+    <SkeletonStatTiles v-if="!isModal && showSkeleton" layout="compact" grid-class="grid-cols-2 sm:grid-cols-4 gap-3" />
+    <div v-else-if="!isModal" class="grid grid-cols-2 sm:grid-cols-4 gap-3">
       <div class="p-3.5 rounded-2xl bg-card border border-border flex items-center gap-3">
         <div class="p-2.5 rounded-xl bg-violet-500/10 text-violet-600 dark:text-violet-400 border border-violet-500/20">
           <Users class="h-5 w-5" />
@@ -816,7 +824,8 @@ const scopeColor: Record<string, string> = {
         <!-- ══════════════════════════════════════════════════════════════ -->
         <!-- TAB 1: Shift Attendance                                       -->
         <!-- ══════════════════════════════════════════════════════════════ -->
-        <div v-if="activeTab === 'attendance'" class="space-y-4">
+        <SkeletonTable v-if="showSkeleton" :columns="6" :rows="6" data-testid="delegations-skeleton" />
+        <div v-else-if="activeTab === 'attendance'" class="space-y-4">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div class="relative w-full sm:w-72">
               <Search class="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />

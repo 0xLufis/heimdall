@@ -20,6 +20,9 @@ import {
   machineTypeOptions
 } from '~/utils/machineGroupTree'
 import { asFetchError } from '~/utils/fetchError'
+import { useInitialLoad } from '~/composables/useInitialLoad'
+import SkeletonStatTiles from '~/components/skeletons/SkeletonStatTiles.vue'
+import SkeletonCardGrid from '~/components/skeletons/SkeletonCardGrid.vue'
 
 withDefaults(defineProps<{
   isModal?: boolean
@@ -114,8 +117,12 @@ async function fetchReferenceData() {
   organizations.value = orgs.map((o: any) => ({ id: String(o.id), name: String(o.name ?? o.slug ?? o.id) }))
 }
 
+// Skeleton stats and tree in the server render and until the first group load settles (success or
+// failure, so the error and the empty state still show); saves reload with the tree kept on screen.
+const { showSkeleton, track: trackInitialLoad } = useInitialLoad(() => groups.value.length > 0)
+
 onMounted(() => {
-  fetchGroups()
+  trackInitialLoad(fetchGroups())
   fetchReferenceData()
 })
 
@@ -278,7 +285,8 @@ defineExpose({ startCreate, startEdit, requestDelete })
     </div>
 
     <!-- Quick Stats Bar when rendered on a Page -->
-    <div v-if="!isModal" class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+    <SkeletonStatTiles v-if="!isModal && showSkeleton" layout="compact" grid-class="grid-cols-2 sm:grid-cols-4 gap-3" />
+    <div v-else-if="!isModal" class="grid grid-cols-2 sm:grid-cols-4 gap-3">
       <div class="p-3.5 rounded-2xl bg-card border border-border flex items-center gap-3">
         <div class="p-2.5 rounded-xl bg-primary/10 text-primary border border-primary/20">
           <FolderTree class="h-5 w-5" />
@@ -347,8 +355,9 @@ defineExpose({ startCreate, startEdit, requestDelete })
           Machine groups could not be loaded: {{ loadError }}
         </div>
 
-        <div v-if="isLoading && groups.length === 0" class="p-12 text-center text-muted-foreground text-xs border border-dashed border-border rounded-2xl">
-          Loading machine group hierarchy...
+        <div v-if="showSkeleton || (isLoading && groups.length === 0)" role="status" aria-busy="true" data-testid="machine-group-tree-skeleton">
+          <span class="sr-only">Loading machine group hierarchy...</span>
+          <SkeletonCardGrid :count="3" grid-class="grid-cols-1 gap-3" card-class="h-28" />
         </div>
 
         <div v-else-if="groups.length === 0 && !loadError" class="p-12 text-center text-muted-foreground text-xs border border-dashed border-border rounded-2xl">

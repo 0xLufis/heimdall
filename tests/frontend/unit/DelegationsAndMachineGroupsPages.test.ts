@@ -62,6 +62,11 @@ describe('Frontend Reorganization: Delegations and Machine Groups', () => {
       }
     })
 
+    // Skeleton stats and tab body until the first load settles, then the real view.
+    expect(wrapper.find('[data-testid="delegations-skeleton"]').exists()).toBe(true)
+    await new Promise(r => setTimeout(r, 10))
+    expect(wrapper.find('[data-testid="delegations-skeleton"]').exists()).toBe(false)
+
     // Assert top stats render in page mode
     expect(wrapper.text()).toContain('Total Technicians')
     expect(wrapper.text()).toContain('Available On Duty')
