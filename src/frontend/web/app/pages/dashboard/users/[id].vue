@@ -29,6 +29,7 @@ import { useAuthSession } from '~/composables/useAuthSession'
 import type { UserDedications } from '~/types/maintenance'
 import { GRANTABLE_PERMISSIONS, ORGANIZATIONS_MANAGE_PERMISSION, canManageOrganizations, roleSatisfies, roleLabel } from '~/utils/roles'
 import { asFetchError } from '~/utils/fetchError'
+import SkeletonPanes from '~/components/skeletons/SkeletonPanes.vue'
 
 definePageMeta({
   layout: 'shadcn-dashboard'
@@ -271,10 +272,7 @@ onMounted(() => {
     </nav>
 
     <!-- Loading State -->
-    <div v-if="loading" class="flex flex-col items-center justify-center py-24 gap-3">
-      <div class="animate-spin rounded-full size-8 border-b-2 border-indigo-500"></div>
-      <p class="text-xs font-medium text-muted-foreground">Loading user profile...</p>
-    </div>
+    <SkeletonPanes v-if="loading" layout="detail" />
 
     <!-- Error State -->
     <div v-else-if="error" class="bg-rose-500/10 border border-rose-500/20 p-6 rounded-xl text-center max-w-lg mx-auto">

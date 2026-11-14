@@ -2,6 +2,7 @@
 import { uploadTicketAttachment } from '~/utils/ticketAttachmentUpload'
 import { ref, computed, watch, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
+import SkeletonPanes from '~/components/skeletons/SkeletonPanes.vue'
 import {
   ArrowLeft,
   Clock,
@@ -377,11 +378,8 @@ async function handleAddComment() {
       </BreadcrumbList>
     </Breadcrumb>
 
-    <!-- Loading State -->
-    <div v-if="isLoading && !localTicket" class="flex flex-col items-center justify-center py-24 gap-3">
-      <div class="animate-spin rounded-full size-8 border-b-2 border-primary"></div>
-      <p class="text-xs font-medium text-muted-foreground">Loading incident docket and telemetry data...</p>
-    </div>
+    <!-- Loading State (also the server render: the ticket loads on the client) -->
+    <SkeletonPanes v-if="isLoading && !localTicket" layout="detail" />
 
     <!-- Error State -->
     <div v-else-if="error" class="bg-rose-500/10 border border-rose-500/20 p-6 rounded-2xl text-center space-y-3">

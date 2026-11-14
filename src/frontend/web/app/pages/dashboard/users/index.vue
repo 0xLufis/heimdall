@@ -12,6 +12,8 @@ import { useAuthSession } from '~/composables/useAuthSession'
 import { HEIMDALL_ROLES, grantableRoles } from '~/utils/roles'
 import { parseUsersQuery } from '~/utils/deepLinkQueries'
 import { asFetchError } from '~/utils/fetchError'
+import { useInitialLoad } from '~/composables/useInitialLoad'
+import SkeletonTable from '~/components/skeletons/SkeletonTable.vue'
 
 definePageMeta({
   layout: 'shadcn-dashboard'
@@ -20,6 +22,8 @@ definePageMeta({
 const loading = ref(false)
 const error = ref('')
 const users = ref<any[]>([])
+// The directory table is a skeleton in the server render and until the first load settles.
+const { showSkeleton, track: trackInitialLoad } = useInitialLoad()
 const route = useRoute()
 const router = useRouter()
 // `?q=` deep link (global search `user:` submit); typing keeps the URL in step so it can be shared.
@@ -137,7 +141,7 @@ async function handleUnbanUser(userId: string) {
 }
 
 onMounted(() => {
-  fetchUsers()
+  void trackInitialLoad(fetchUsers())
 })
 </script>
 
@@ -220,7 +224,9 @@ onMounted(() => {
     </div>
 
     <!-- User Table Component -->
+    <SkeletonTable v-if="showSkeleton" :columns="5" :toolbar="false" />
     <DashboardUserTable 
+      v-else
       :users="filteredUsers" 
       :roles="assignableRoles" 
       :loading="loading"

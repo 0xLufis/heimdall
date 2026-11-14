@@ -12,7 +12,6 @@ import {
   History,
   Tag,
   Box,
-  Loader2,
   ArrowUpCircle,
   Edit3,
   Send,
@@ -24,6 +23,7 @@ import UsePartModal from '~/components/inventory/UsePartModal.vue'
 import PartAuditLogDrawer from '~/components/inventory/PartAuditLogDrawer.vue'
 import { useInventoryLive } from '~/composables/useInventoryLive'
 import { usePartsInventory } from '~/composables/usePartsInventory'
+import SkeletonPanes from '~/components/skeletons/SkeletonPanes.vue'
 
 definePageMeta({
   layout: 'shadcn-dashboard'
@@ -185,10 +185,7 @@ onMounted(fetchData)
     </div>
 
     <!-- Loading State -->
-    <div v-if="loading" class="flex flex-col items-center justify-center py-24 gap-3">
-      <Loader2 class="size-8 animate-spin text-primary" />
-      <span class="text-xs font-mono text-muted-foreground">Loading asset metadata...</span>
-    </div>
+    <SkeletonPanes v-if="loading" layout="detail" />
 
     <!-- Asset Profile Content -->
     <template v-else-if="component">

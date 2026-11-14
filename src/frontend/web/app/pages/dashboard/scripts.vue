@@ -5,6 +5,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { useLuaExtensions } from '~/composables/useLuaExtensions'
+import { useInitialLoad } from '~/composables/useInitialLoad'
+import SkeletonPanes from '~/components/skeletons/SkeletonPanes.vue'
 import type { LuaScriptRecord, LuaScriptTriggerType } from '~/types/lua'
 import LuaKpiWizard from '~/components/lua/LuaKpiWizard.vue'
 import LuaApiReferencePanel from '~/components/lua/LuaApiReferencePanel.vue'
@@ -72,8 +74,11 @@ async function loadStations() {
   }
 }
 
+// The script list and editor are a skeleton in the server render and until the first load settles.
+const { showSkeleton, track: trackInitialLoad } = useInitialLoad()
+
 onMounted(async () => {
-  await Promise.all([fetchScripts(), loadStations()])
+  await trackInitialLoad(Promise.all([fetchScripts(), loadStations()]))
   const firstScript = scripts.value[0]
   if (firstScript) {
     selectScript(firstScript)
@@ -357,7 +362,8 @@ return true
     </div>
 
     <!-- Main Grid: Sidebar + Editor -->
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+    <SkeletonPanes v-if="showSkeleton" layout="workbench" />
+    <div v-else class="grid grid-cols-1 lg:grid-cols-12 gap-6">
       <!-- Script List Sidebar -->
       <div class="lg:col-span-4 space-y-4">
         <Card>

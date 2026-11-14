@@ -7,6 +7,7 @@ import RbacButton from '~/components/common/RbacButton.vue'
 import { Input } from '~/components/ui/input'
 import DashboardOrgCard from '~/components/dashboard/OrgCard.vue'
 import { asFetchError } from '~/utils/fetchError'
+import SkeletonCardGrid from '~/components/skeletons/SkeletonCardGrid.vue'
 
 definePageMeta({
   layout: 'shadcn-dashboard'
@@ -231,10 +232,7 @@ onMounted(() => {
     </div>
 
     <!-- Organizations Grid -->
-    <div v-if="loading && orgs.length === 0" class="flex flex-col items-center justify-center py-24 gap-3">
-      <div class="animate-spin rounded-full size-8 border-b-2 border-primary"></div>
-      <p class="text-xs font-medium text-muted-foreground">Loading organizations...</p>
-    </div>
+    <SkeletonCardGrid v-if="loading && orgs.length === 0" :count="6" />
 
     <div v-else-if="orgs.length === 0" class="bg-card border border-dashed border-border rounded-xl p-16 text-center shadow-sm">
       <div class="size-14 bg-muted/50 rounded-xl flex items-center justify-center mx-auto mb-3 border border-border text-muted-foreground">

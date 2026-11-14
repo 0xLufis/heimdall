@@ -24,6 +24,9 @@ export const useDashboard = () => {
   const recentClients = useState<any[]>('dashboard_recent_clients', () => [])
   const securityEvents = useState<any[]>('dashboard_security_events', () => [])
   const loading = ref(false)
+  // Whether a first load has settled in this app session: until then the overview shows skeletons
+  // (in the server render too, since the data loads on the client).
+  const loaded = useState('dashboard_loaded', () => false)
   let pollTimer: ReturnType<typeof setInterval> | null = null
 
   const fetchDashboardData = async (silent: boolean = false) => {
@@ -43,6 +46,7 @@ export const useDashboard = () => {
       // In SSR or test without running backend, keep defaults
     } finally {
       if (!silent) loading.value = false
+      loaded.value = true
     }
   }
 
@@ -73,6 +77,7 @@ export const useDashboard = () => {
     recentClients,
     securityEvents,
     refreshDashboard,
-    loading
+    loading,
+    loaded
   }
 }

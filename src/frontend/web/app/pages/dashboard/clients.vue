@@ -17,6 +17,7 @@ import {
 } from 'lucide-vue-next'
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
 import { useControllers } from '~/composables/useControllers'
+import { useInitialLoad } from '~/composables/useInitialLoad'
 import { useStations } from '~/composables/useStations'
 import ControllerGrid from '~/components/controllers/ControllerGrid.vue'
 import ControllerTelemetryCard from '~/components/controllers/ControllerTelemetryCard.vue'
@@ -32,6 +33,8 @@ definePageMeta({
 })
 
 const { controllers, isLoading, fetchControllers, updateControllerPin } = useControllers()
+// Skeleton grid in the server render and until the first fleet load settles (none when cached).
+const { showSkeleton, track: trackInitialLoad } = useInitialLoad(() => controllers.value.length > 0)
 const { stations, fetchStations, updateStationPin } = useStations()
 const router = useRouter()
 const route = useRoute()
@@ -242,7 +245,7 @@ const applyControllerDeepLink = () => {
 }
 
 onMounted(async () => {
-  await Promise.all([fetchControllers(false), fetchStations()])
+  await trackInitialLoad(Promise.all([fetchControllers(false), fetchStations()]))
   applyControllerDeepLink()
 })
 
@@ -362,7 +365,7 @@ watch(() => [queryText(route.query.selected), queryText(route.query.hostname)].j
       <ControllerGrid
         :controllers="filteredControllers"
         :selected-id="selectedController?.id"
-        :loading="isLoading"
+        :loading="isLoading || showSkeleton"
         @select="handleSelectController"
         @queue-command="handleQueueCommand"
         @link-dxf="handleOpenPinDialogForPc"
