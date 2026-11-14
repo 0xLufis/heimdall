@@ -70,6 +70,17 @@ Consolidated after the plant-simulation / hardening work on branch `feature/simu
 - [x] Tickets: comments and service logs have read endpoints (the BFF ticket mapper now keeps `alarmCode`, `controllerSource` and probes).
 - [x] Simulator: tickets left open by a restart are auto-closed on start. The demo `tickets.json` stays a seed by design (time tokens resolve relative to now; live tickets come from the simulator).
 
+### Lua automation (scheduling and browser runtime, 2026-11-14)
+- [x] Scheduled scripts run: `lua_script_schedules` / `lua_script_runs` (migration `LuaScriptSchedules`), hosted `LuaScheduleRunner` with an optimistic lease (safe with several instances), cron (Cronos, IANA zones, DST) or intervals, missed-run policy, per-run time limit, targets, run history with retention, `LuaScriptRunFinished`; schedule editor, run history and overview on the scripts page.
+- [x] Lua in the browser (wasmoon, lazily loaded): syntax check and lint while typing; UI extensions with a `client_script` run in a read-only, bounded browser sandbox.
+- [ ] Owner action: `bun install` in `src/frontend/web` to install `wasmoon@1.16.0` (added to `package.json` / `bun.lock` on `feature/lua-scheduling`); without it the editor falls back to lint only and browser scripts report the runtime as unavailable.
+- [ ] Scheduled runs have no user identity (like every trigger): machine-group writes stay limited to platform-managed groups. Decide whether a schedule should run as its last editor (needs a stored service identity and re-checks of that user's rights at run time).
+- [ ] Target scope is passed as context only; the sandbox does not restrict a scheduled script to its targets. Enforce it in `DbPlantDataProvider` if schedules should be confined.
+- [ ] No per-organisation time zone exists; schedules default to `Lua:Scheduling:DefaultTimeZone`. Add an organisation / plant time zone setting and use it as the default.
+- [ ] The browser time limit is checked every 1000 VM instructions by wasmoon's hook; a single long `string.rep` / `table.concat` inside the memory limit is not interrupted (bounded by the 4 MB memory cap). Move browser runs into a Web Worker if scripts get heavier.
+- [ ] Browser Lua is 5.4 and the server is MoonSharp (5.2 dialect): the lint flags the common differences (`//`, bitwise operators, `<const>`), not all (e.g. integer/float formatting). A server-side compile check on save would close the gap.
+- [ ] Not verified in a real browser session: the schedule editor, live run updates and a wasmoon load through the Nuxt dev server (unit tests cover components and the real wasmoon engine under Node).
+
 ### Search
 - [x] **Search revamp: launcher like the Linux / macOS runner apps** (done 2026-11-13) (KRunner, Ulauncher, Alfred, Spotlight, Raycast): keyboard-first global launcher with runners, keyword scopes, per-result actions, frecency ranking and a preview pane. Plan in `docs/TODO/search.TODO.md` ("Revamp").
 - [x] Inventory filter tags go through global search `filters=` (other tag keys still use `/api/v1/inventory/search`); ticket search is index-backed (stored ticket numbers, trigram indexes). (Done: `/dashboard/users?q=`; unmounted `TagContextSearch` removed.)
