@@ -9,7 +9,8 @@ import { RBAC_TOOLTIPS } from '~/composables/useRbacPermission'
  * Extension slots for later streams:
  * - group views (personnel groups, dedication views) belong in Maintenance next to Delegations,
  *   machine-group views in Assets next to Machine Groups;
- * - an "Integrations" entry (external task boards, Jira) belongs in Automation & Configuration.
+ * - "Integrations" (external task trackers: Jira, generic REST trackers) sits in Automation &
+ *   Configuration, the native "Task Board" in Maintenance next to Tickets.
  * Add an entry only once its page exists: `SidebarMenuStructure.test.ts` checks every link.
  *
  * Every section has a stable `id` (its collapse state is persisted under it), so headings can be
@@ -41,6 +42,12 @@ export const navMenu: NavMenu[] = [
         title: 'Tickets',
         icon: 'i-lucide-wrench',
         link: '/dashboard/tickets',
+        requiredModule: 'ticketing',
+      },
+      {
+        title: 'Task Board',
+        icon: 'i-lucide-square-kanban',
+        link: '/dashboard/tasks',
         requiredModule: 'ticketing',
       },
       {
@@ -116,6 +123,12 @@ export const navMenu: NavMenu[] = [
         title: 'Template & Recipe Studio',
         icon: 'i-lucide-layout-template',
         link: '/dashboard/templates',
+      },
+      {
+        title: 'Integrations',
+        icon: 'i-lucide-plug',
+        link: '/dashboard/integrations',
+        requiredModule: 'ticketing',
       },
       {
         title: 'Telemetry Templates',

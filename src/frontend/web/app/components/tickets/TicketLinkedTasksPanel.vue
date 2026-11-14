@@ -1,0 +1,321 @@
+<script setup lang="ts">
+import { computed, onMounted, ref, watch } from 'vue'
+import { toast } from 'vue-sonner'
+import { Link2, Plus, RefreshCw, Trash2, ExternalLink, Lock, LockOpen, ListChecks } from 'lucide-vue-next'
+import { Button } from '~/components/ui/button'
+import { Input } from '~/components/ui/input'
+import { fetchErrorMessage } from '~/utils/fetchError'
+import {
+  closureGate,
+  providerLabel,
+  statusCategoryClass,
+  statusCategoryLabel,
+  supportsTaskLinks,
+  taskLinksApi,
+  trackerConnectionsApi,
+  type TaskTrackerConnection,
+  type TicketTaskLink
+} from '~/utils/taskTracking'
+
+/**
+ * "Linked tasks" of a maintenance ticket: native board tasks, Jira issues and generic tracker issues
+ * with their status, add by key / URL, create a new task from the ticket, refresh, unlink and the
+ * "blocks closure" toggle. Emits the closure gate (`gate`), so the ticket's Close action can be
+ * disabled with the reason before the backend answers 409; `ticket-changed` when a refresh
+ * auto-closed the ticket.
+ */
+const props = defineProps<{
+  ticketId: string
+  ticketStatus?: string
+  /** Hide the add / create controls (read-only views). */
+  readonly?: boolean
+}>()
+
+const emit = defineEmits<{
+  gate: [state: { canClose: boolean; reason: string | null }]
+  'ticket-changed': [status: string]
+}>()
+
+const links = ref<TicketTaskLink[]>([])
+const connections = ref<TaskTrackerConnection[]>([])
+const loading = ref(false)
+const busy = ref(false)
+const loadError = ref<string | null>(null)
+const mode = ref<'none' | 'link' | 'create'>('none')
+/** '' = native task board, otherwise a connection id. */
+const target = ref('')
+const keyOrUrl = ref('')
+const newTitle = ref('')
+const blocksClosure = ref(true)
+
+const supported = computed(() => supportsTaskLinks(props.ticketId))
+const gate = computed(() => closureGate(links.value))
+const targetConnection = computed(() => connections.value.find(c => c.id === target.value) ?? null)
+const canCreateInTarget = computed(() => !targetConnection.value || targetConnection.value.provider === 'jira')
+const enabledConnections = computed(() => connections.value.filter(c => c.enabled))
+
+watch(gate, value => emit('gate', value), { immediate: true })
+
+async function load() {
+  if (!supported.value) return
+  loading.value = true
+  loadError.value = null
+  try {
+    const result = await taskLinksApi.list(props.ticketId)
+    links.value = result.links
+  } catch (err) {
+    loadError.value = fetchErrorMessage(err, 'Linked tasks could not be loaded.')
+  } finally {
+    loading.value = false
+  }
+}
+
+async function loadConnections() {
+  try {
+    connections.value = await trackerConnectionsApi.list()
+  } catch {
+    connections.value = []
+  }
+}
+
+onMounted(() => {
+  load()
+  if (!props.readonly) loadConnections()
+})
+watch(() => props.ticketId, () => { links.value = []; load() })
+// A status change elsewhere (SignalR, another tab) may come from a task: reload the links.
+watch(() => props.ticketStatus, (now, before) => { if (before && now !== before) load() })
+
+async function run(action: () => Promise<unknown>, success?: string) {
+  busy.value = true
+  try {
+    await action()
+    if (success) toast.success(success)
+  } catch (err) {
+    toast.error(fetchErrorMessage(err, 'The task link could not be changed.'))
+  } finally {
+    busy.value = false
+  }
+}
+
+function openMode(next: 'link' | 'create') {
+  mode.value = mode.value === next ? 'none' : next
+  keyOrUrl.value = ''
+  newTitle.value = ''
+  blocksClosure.value = true
+}
+
+async function submitLink() {
+  if (!keyOrUrl.value.trim()) return
+  await run(async () => {
+    const link = await taskLinksApi.add(props.ticketId, {
+      keyOrUrl: keyOrUrl.value.trim(),
+      connectionId: target.value || null,
+      provider: target.value ? undefined : 'heimdall',
+      blocksClosure: blocksClosure.value
+    })
+    links.value = [...links.value, link]
+    mode.value = 'none'
+  }, 'Task linked.')
+}
+
+async function submitCreate() {
+  await run(async () => {
+    const link = await taskLinksApi.create(props.ticketId, {
+      title: newTitle.value.trim() || undefined,
+      connectionId: target.value || null,
+      provider: target.value ? undefined : 'heimdall',
+      blocksClosure: blocksClosure.value
+    })
+    links.value = [...links.value, link]
+    mode.value = 'none'
+  }, 'Task created and linked.')
+}
+
+async function refreshAll() {
+  await run(async () => {
+    const result = await taskLinksApi.refresh(props.ticketId)
+    links.value = result.links
+    if (props.ticketStatus && result.ticketStatus !== props.ticketStatus) emit('ticket-changed', result.ticketStatus)
+  })
+}
+
+async function toggleBlocking(link: TicketTaskLink) {
+  await run(async () => {
+    const updated = await taskLinksApi.setBlocking(props.ticketId, link.id, !link.blocksClosure)
+    links.value = links.value.map(l => (l.id === link.id ? updated : l))
+  })
+}
+
+async function unlink(link: TicketTaskLink) {
+  await run(async () => {
+    await taskLinksApi.remove(props.ticketId, link.id)
+    links.value = links.value.filter(l => l.id !== link.id)
+  }, `${link.externalKey} unlinked.`)
+}
+
+function sourceLabel(link: TicketTaskLink) {
+  return link.connectionName || providerLabel(link.provider)
+}
+
+defineExpose({ reload: load, links, gate })
+</script>
+
+<template>
+  <section class="p-3 bg-muted/20 border border-border rounded-xl space-y-2" data-testid="linked-tasks-panel">
+    <div class="flex items-center justify-between gap-2">
+      <span class="text-[10px] font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
+        <ListChecks class="size-3.5" />
+        Linked tasks
+        <span v-if="links.length" class="font-mono normal-case">({{ links.length }})</span>
+      </span>
+      <div v-if="supported" class="flex items-center gap-1">
+        <Button
+          variant="ghost" size="sm" class="h-6 px-2 text-[11px] gap-1"
+          :disabled="busy || loading || links.length === 0"
+          title="Read the current status from the trackers"
+          data-testid="linked-tasks-refresh"
+          @click="refreshAll"
+        >
+          <RefreshCw class="size-3" :class="{ 'animate-spin': busy || loading }" />
+        </Button>
+        <template v-if="!readonly">
+          <Button variant="outline" size="sm" class="h-6 px-2 text-[11px] gap-1" :disabled="busy" data-testid="linked-tasks-link" @click="openMode('link')">
+            <Link2 class="size-3" /> Link
+          </Button>
+          <Button variant="outline" size="sm" class="h-6 px-2 text-[11px] gap-1" :disabled="busy" data-testid="linked-tasks-create" @click="openMode('create')">
+            <Plus class="size-3" /> New
+          </Button>
+        </template>
+      </div>
+    </div>
+
+    <p v-if="!supported" class="text-xs text-muted-foreground">Tasks can be linked once the ticket is stored in the backend.</p>
+    <p v-else-if="loadError" class="text-xs text-rose-600 dark:text-rose-400">{{ loadError }}</p>
+    <p v-else-if="!loading && links.length === 0 && mode === 'none'" class="text-xs text-muted-foreground">
+      No linked tasks. Link a Jira issue or board task that must be done before this ticket can be closed.
+    </p>
+
+    <!-- Add / create form -->
+    <div v-if="mode !== 'none'" class="space-y-2 rounded-lg border border-border bg-background p-2" data-testid="linked-tasks-form">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <select
+          v-model="target"
+          class="h-7 bg-background border border-border rounded-lg px-2 text-xs text-foreground"
+          aria-label="Task tracker"
+        >
+          <option value="">Heimdall task board</option>
+          <option v-for="c in enabledConnections" :key="c.id" :value="c.id" :disabled="mode === 'create' && c.provider !== 'jira'">
+            {{ c.name }} ({{ providerLabel(c.provider) }})
+          </option>
+        </select>
+        <Input
+          v-if="mode === 'link'"
+          v-model="keyOrUrl"
+          :placeholder="target ? 'Key or URL, e.g. MAINT-42' : 'Task key, e.g. TASK-000012'"
+          class="h-7 text-xs"
+          data-testid="linked-tasks-key"
+          @keydown.enter="submitLink"
+        />
+        <Input
+          v-else
+          v-model="newTitle"
+          placeholder="Title (default: ticket number and title)"
+          class="h-7 text-xs"
+          data-testid="linked-tasks-title"
+          @keydown.enter="submitCreate"
+        />
+      </div>
+      <div class="flex items-center justify-between gap-2">
+        <label class="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+          <input v-model="blocksClosure" type="checkbox" class="size-3.5">
+          Blocks closing the ticket
+        </label>
+        <div class="flex gap-1">
+          <Button variant="ghost" size="sm" class="h-6 px-2 text-[11px]" @click="mode = 'none'">Cancel</Button>
+          <Button
+            v-if="mode === 'link'"
+            size="sm" class="h-6 px-2 text-[11px]"
+            :disabled="busy || !keyOrUrl.trim()"
+            data-testid="linked-tasks-submit"
+            @click="submitLink"
+          >Link task</Button>
+          <Button
+            v-else
+            size="sm" class="h-6 px-2 text-[11px]"
+            :disabled="busy || !canCreateInTarget"
+            data-testid="linked-tasks-submit"
+            @click="submitCreate"
+          >Create &amp; link</Button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Links -->
+    <ul v-if="links.length" class="space-y-1.5">
+      <li
+        v-for="link in links"
+        :key="link.id"
+        class="flex items-start gap-2 rounded-lg border border-border bg-background px-2 py-1.5"
+        :data-testid="`linked-task-${link.externalKey}`"
+      >
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <a
+              v-if="link.url"
+              :href="link.url"
+              :target="link.provider === 'heimdall' ? undefined : '_blank'"
+              rel="noopener noreferrer"
+              class="font-mono text-xs font-semibold text-primary hover:underline inline-flex items-center gap-0.5"
+            >
+              {{ link.externalKey }}
+              <ExternalLink v-if="link.provider !== 'heimdall'" class="size-3" />
+            </a>
+            <span v-else class="font-mono text-xs font-semibold">{{ link.externalKey }}</span>
+            <span
+              class="text-[10px] font-semibold px-1.5 py-0.5 rounded-md border"
+              :class="statusCategoryClass(link.statusCategory)"
+              :data-status-category="link.statusCategory"
+            >{{ link.status || statusCategoryLabel(link.statusCategory) }}</span>
+            <span class="text-[10px] text-muted-foreground">{{ sourceLabel(link) }}</span>
+          </div>
+          <p v-if="link.title" class="text-xs text-foreground truncate" :title="link.title">{{ link.title }}</p>
+          <p v-if="link.lastSyncError" class="text-[10px] text-amber-700 dark:text-amber-400 truncate" :title="link.lastSyncError">
+            {{ link.lastSyncError }}
+          </p>
+        </div>
+        <div class="flex items-center gap-0.5 shrink-0">
+          <Button
+            variant="ghost" size="sm" class="h-6 w-6 p-0"
+            :disabled="busy || readonly"
+            :title="link.blocksClosure ? 'Blocks closing the ticket (click to stop blocking)' : 'Does not block closing (click to block)'"
+            :data-testid="`linked-task-blocking-${link.externalKey}`"
+            @click="toggleBlocking(link)"
+          >
+            <Lock v-if="link.blocksClosure" class="size-3.5 text-amber-600" />
+            <LockOpen v-else class="size-3.5 text-muted-foreground" />
+          </Button>
+          <Button
+            v-if="!readonly"
+            variant="ghost" size="sm" class="h-6 w-6 p-0"
+            :disabled="busy"
+            title="Unlink (the task itself stays)"
+            :data-testid="`linked-task-unlink-${link.externalKey}`"
+            @click="unlink(link)"
+          >
+            <Trash2 class="size-3.5 text-muted-foreground" />
+          </Button>
+        </div>
+      </li>
+    </ul>
+
+    <p
+      v-if="!gate.canClose"
+      class="text-[11px] text-amber-800 dark:text-amber-400 flex items-start gap-1"
+      data-testid="linked-tasks-gate"
+    >
+      <Lock class="size-3 mt-0.5 shrink-0" />
+      <span>{{ gate.reason }} The ticket can be resolved, but closes only once these tasks are done.</span>
+    </p>
+  </section>
+</template>
