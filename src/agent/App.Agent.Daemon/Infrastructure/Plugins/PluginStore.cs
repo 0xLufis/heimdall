@@ -1,0 +1,131 @@
+namespace App.Agent.Daemon.Infrastructure.Plugins;
+
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using App.Agent.Daemon.Infrastructure.Persistence;
+using App.Contracts.Plugins;
+using App.Contracts.Sanitization;
+using Microsoft.Extensions.Logging;
+
+/// <summary>An installed plugin: the active bundle and the one it replaced (kept for rollback).</summary>
+public sealed record StoredPlugin(
+    string PluginId,
+    PluginPackageBundle Current,
+    PluginPackageBundle? Previous,
+    DateTimeOffset InstalledUtc);
+
+/// <summary>Persistence of installed plugins (current + previous version).</summary>
+public interface IPluginStore
+{
+    IReadOnlyList<StoredPlugin> LoadAll();
+    void Save(StoredPlugin plugin);
+    void Delete(string pluginId);
+}
+
+/// <summary>Keeps plugins in memory only (tests, and agents constructed without a state directory).</summary>
+public sealed class InMemoryPluginStore : IPluginStore
+{
+    private readonly ConcurrentDictionary<string, StoredPlugin> _plugins = new(StringComparer.OrdinalIgnoreCase);
+
+    public IReadOnlyList<StoredPlugin> LoadAll() => _plugins.Values.ToList();
+    public void Save(StoredPlugin plugin) => _plugins[plugin.PluginId] = plugin;
+    public void Delete(string pluginId) => _plugins.TryRemove(pluginId, out _);
+}
+
+/// <summary>
+/// Installed plugins on disk below <c>&lt;state&gt;/plugins</c>:
+/// <c>&lt;id&gt;/plugin.json</c> (current / previous version, install time) and
+/// <c>&lt;id&gt;/versions/&lt;version&gt;.json</c> (the bundle as received, signatures included, so the
+/// agent re-verifies it at every start). Only the current and the previous version are kept.
+/// Files are written atomically and owner-only.
+/// </summary>
+public sealed class FilePluginStore : IPluginStore
+{
+    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true, PropertyNameCaseInsensitive = true };
+
+    private readonly string _root;
+    private readonly ILogger? _logger;
+
+    public FilePluginStore(string rootDirectory, ILogger? logger = null)
+    {
+        _root = rootDirectory;
+        _logger = logger;
+    }
+
+    private sealed record IndexFile(string PluginId, string CurrentVersion, string? PreviousVersion, DateTimeOffset InstalledUtc);
+
+    private string PluginDirectory(string pluginId) => Path.Combine(_root, StringSanitizer.ToSafeToken(pluginId));
+    private static string VersionFile(string pluginDirectory, string version) =>
+        Path.Combine(pluginDirectory, "versions", StringSanitizer.ToSafeToken(version) + ".json");
+
+    public IReadOnlyList<StoredPlugin> LoadAll()
+    {
+        var result = new List<StoredPlugin>();
+        if (!Directory.Exists(_root)) return result;
+        foreach (var directory in Directory.EnumerateDirectories(_root))
+        {
+            try
+            {
+                string indexPath = Path.Combine(directory, "plugin.json");
+                if (AtomicFile.TryRead(indexPath, out var indexBytes, out _) != FileDefect.None) continue;
+                var index = JsonSerializer.Deserialize<IndexFile>(indexBytes, JsonOptions);
+                if (index == null) continue;
+                var current = ReadBundle(VersionFile(directory, index.CurrentVersion));
+                if (current == null)
+                {
+                    _logger?.LogWarning("Installed plugin '{PluginId}' v{Version} has no readable bundle; skipped.", index.PluginId, index.CurrentVersion);
+                    continue;
+                }
+                var previous = index.PreviousVersion == null ? null : ReadBundle(VersionFile(directory, index.PreviousVersion));
+                result.Add(new StoredPlugin(index.PluginId, current, previous, index.InstalledUtc));
+            }
+            catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
+            {
+                _logger?.LogWarning(ex, "Plugin directory '{Directory}' could not be read; skipped.", directory);
+            }
+        }
+        return result;
+    }
+
+    private static PluginPackageBundle? ReadBundle(string path) =>
+        AtomicFile.TryRead(path, out var bytes, out _) == FileDefect.None
+            ? JsonSerializer.Deserialize<PluginPackageBundle>(bytes, JsonOptions)
+            : null;
+
+    public void Save(StoredPlugin plugin)
+    {
+        string directory = PluginDirectory(plugin.PluginId);
+        AtomicFile.Write(VersionFile(directory, plugin.Current.Manifest.Version), JsonSerializer.SerializeToUtf8Bytes(plugin.Current, JsonOptions), keepPreviousAsBackup: false, ownerOnly: true);
+        if (plugin.Previous != null)
+            AtomicFile.Write(VersionFile(directory, plugin.Previous.Manifest.Version), JsonSerializer.SerializeToUtf8Bytes(plugin.Previous, JsonOptions), keepPreviousAsBackup: false, ownerOnly: true);
+
+        var index = new IndexFile(plugin.PluginId, plugin.Current.Manifest.Version, plugin.Previous?.Manifest.Version, plugin.InstalledUtc);
+        AtomicFile.Write(Path.Combine(directory, "plugin.json"), JsonSerializer.SerializeToUtf8Bytes(index, JsonOptions), keepPreviousAsBackup: false, ownerOnly: true);
+
+        // Versions older than the previous one are no longer needed.
+        var keep = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { VersionFile(directory, plugin.Current.Manifest.Version) };
+        if (plugin.Previous != null) keep.Add(VersionFile(directory, plugin.Previous.Manifest.Version));
+        string versions = Path.Combine(directory, "versions");
+        foreach (var file in Directory.EnumerateFiles(versions, "*.json"))
+        {
+            if (!keep.Contains(Path.GetFullPath(file)) && !keep.Contains(file)) AtomicFile.TryDelete(file);
+        }
+    }
+
+    public void Delete(string pluginId)
+    {
+        string directory = PluginDirectory(pluginId);
+        try
+        {
+            if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger?.LogWarning(ex, "Plugin directory '{Directory}' could not be removed completely.", directory);
+        }
+    }
+}

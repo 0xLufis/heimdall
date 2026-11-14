@@ -1,0 +1,410 @@
+namespace App.Agent.Daemon.Infrastructure.Plugins;
+
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json.Nodes;
+using System.Threading;
+using System.Threading.Tasks;
+using App.Agent.Daemon.Interfaces;
+using App.Contracts.Errors;
+using App.Contracts.Plugins;
+using App.Contracts.Sanitization;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+
+/// <summary>Runs and controls service plugins; reports the status of every plugin.</summary>
+public interface IPluginHost
+{
+    Task<PluginOperationResult> StartAsync(string pluginId);
+    Task<PluginOperationResult> StopAsync(string pluginId);
+    Task<PluginOperationResult> RestartAsync(string pluginId);
+    /// <summary>Invokes a named action on the running instance (e.g. the kiosk browser's <c>reload</c>).</summary>
+    Task<PluginOperationResult> InvokeActionAsync(string pluginId, string action, JsonObject? arguments, CancellationToken cancellationToken = default);
+    /// <summary>The running instance of a service plugin, or null.</summary>
+    IPluginRuntime? GetRuntime(string pluginId);
+    PluginStatusReport? GetStatus(string pluginId);
+    IReadOnlyList<PluginStatusReport> GetStatuses();
+    /// <summary>Brings running service plugins in line with the catalogue and configuration.</summary>
+    Task ReconcileAsync(CancellationToken cancellationToken = default);
+    /// <summary>Stops every service plugin (agent shutdown).</summary>
+    Task StopAllAsync();
+}
+
+/// <summary>
+/// Hosts service plugins (installed bundles and built-ins). A reconcile pass - at start, after every catalogue
+/// or settings change and every <see cref="ReconcileInterval"/> - starts enabled, runnable service plugins
+/// (unless stopped by an operator), restarts one whose version, configuration or granted capabilities
+/// changed, and stops one that was disabled, uninstalled or lost a capability. Each runs under a
+/// <see cref="SupervisedPlugin"/> (restart with back-off, hang detection). All are stopped on agent shutdown.
+/// </summary>
+public sealed class PluginHost : BackgroundService, IPluginHost
+{
+    public static readonly TimeSpan ReconcileInterval = TimeSpan.FromSeconds(10);
+
+    private readonly IPluginManager _manager;
+    private readonly IConfigurationService _configService;
+    private readonly IPluginSandboxService _sandbox;
+    private readonly ILogger<PluginHost> _logger;
+    private readonly ILoggerFactory _loggerFactory;
+    private readonly IPluginProcessLauncher _launcher;
+    private readonly IPluginSecretProvider _secrets;
+    private readonly string _dataRoot;
+    private readonly TimeProvider _time;
+    private readonly Func<PluginSupervisorOptions, PluginSupervisorOptions>? _tuneOptions;
+    private readonly SemaphoreSlim _reconcileLock = new(1, 1);
+    private readonly SemaphoreSlim _wake = new(0, int.MaxValue);
+    private readonly object _gate = new();
+    private readonly Dictionary<string, Entry> _entries = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _operatorStopped = new(StringComparer.OrdinalIgnoreCase);
+
+    private sealed record Entry(SupervisedPlugin Supervisor, string Fingerprint);
+
+    public PluginHost(
+        IPluginManager manager,
+        IConfigurationService configService,
+        IPluginSandboxService sandbox,
+        ILogger<PluginHost> logger,
+        ILoggerFactory loggerFactory,
+        IPluginProcessLauncher? launcher = null,
+        IPluginSecretProvider? secrets = null,
+        string? dataRoot = null,
+        TimeProvider? time = null,
+        Func<PluginSupervisorOptions, PluginSupervisorOptions>? tuneOptions = null)
+    {
+        _manager = manager;
+        _configService = configService;
+        _sandbox = sandbox;
+        _logger = logger;
+        _loggerFactory = loggerFactory;
+        _launcher = launcher ?? new SystemPluginProcessLauncher();
+        _secrets = secrets ?? new EnvironmentPluginSecretProvider();
+        _dataRoot = dataRoot ?? Path.Combine(AppContext.BaseDirectory, "plugin-data");
+        _time = time ?? TimeProvider.System;
+        _tuneOptions = tuneOptions;
+        _manager.PluginsChanged += (_, _) => _wake.Release();
+    }
+
+    /// <summary>The plugin's own writable directory.</summary>
+    public string DataDirectoryFor(string pluginId) => Path.Combine(_dataRoot, StringSanitizer.ToSafeToken(pluginId), "data");
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            try
+            {
+                await ReconcileAsync(stoppingToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Plugin reconcile pass failed.");
+            }
+
+            try
+            {
+                await _wake.WaitAsync(ReconcileInterval, stoppingToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+        }
+    }
+
+    public override async Task StopAsync(CancellationToken cancellationToken)
+    {
+        await base.StopAsync(cancellationToken).ConfigureAwait(false);
+        await StopAllAsync().ConfigureAwait(false);
+    }
+
+    public async Task StopAllAsync()
+    {
+        List<SupervisedPlugin> supervisors;
+        lock (_gate) supervisors = _entries.Values.Select(e => e.Supervisor).ToList();
+        await Task.WhenAll(supervisors.Select(s => s.StopAsync("Agent stopping."))).ConfigureAwait(false);
+        if (supervisors.Count > 0) _logger.LogInformation("Stopped {Count} service plugin(s).", supervisors.Count);
+    }
+
+    public async Task ReconcileAsync(CancellationToken cancellationToken = default)
+    {
+        await _reconcileLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var catalog = _manager.GetCatalog().Where(d => d.Manifest.Kind == PluginKinds.Service).ToList();
+            var ids = new HashSet<string>(catalog.Select(d => d.Manifest.PluginId), StringComparer.OrdinalIgnoreCase);
+
+            // Uninstalled
+            List<(string Id, Entry Entry)> gone;
+            lock (_gate) gone = _entries.Where(e => !ids.Contains(e.Key)).Select(e => (e.Key, e.Value)).ToList();
+            foreach (var (id, entry) in gone)
+            {
+                await entry.Supervisor.StopAsync("Uninstalled.").ConfigureAwait(false);
+                lock (_gate) _entries.Remove(id);
+            }
+
+            foreach (var descriptor in catalog)
+            {
+                string id = descriptor.Manifest.PluginId;
+                Entry? entry;
+                bool operatorStopped;
+                lock (_gate)
+                {
+                    _entries.TryGetValue(id, out entry);
+                    operatorStopped = _operatorStopped.Contains(id);
+                }
+
+                string? blocked = _manager.GetBlockingReason(descriptor);
+                if (blocked != null)
+                {
+                    if (entry != null && entry.Supervisor.IsActive)
+                    {
+                        _logger.LogWarning("Stopping plugin '{PluginId}': {Reason}", id, blocked);
+                        await entry.Supervisor.StopAsync(blocked).ConfigureAwait(false);
+                    }
+                    continue;
+                }
+
+                string fingerprint = Fingerprint(descriptor);
+                if (entry != null && entry.Fingerprint != fingerprint)
+                {
+                    bool wasActive = entry.Supervisor.IsActive;
+                    _logger.LogInformation("Plugin '{PluginId}' changed (version, configuration or capabilities); {Action}.", id, wasActive ? "restarting it" : "re-creating it");
+                    await entry.Supervisor.StopAsync("Replaced by a changed version or configuration.").ConfigureAwait(false);
+                    entry = CreateEntry(descriptor, fingerprint);
+                    if (wasActive && !operatorStopped) entry.Supervisor.Start();
+                    continue;
+                }
+
+                if (entry == null)
+                {
+                    entry = CreateEntry(descriptor, fingerprint);
+                    bool autoStart = descriptor.Manifest.Service?.AutoStart ?? true;
+                    if (autoStart && !operatorStopped)
+                    {
+                        _logger.LogInformation("Starting service plugin '{PluginId}' v{Version}.", id, descriptor.Manifest.Version);
+                        entry.Supervisor.Start();
+                    }
+                }
+            }
+        }
+        finally
+        {
+            _reconcileLock.Release();
+        }
+    }
+
+    private Entry CreateEntry(PluginDescriptor descriptor, string fingerprint)
+    {
+        string id = descriptor.Manifest.PluginId;
+        var options = SupervisorOptionsFor(descriptor);
+        var logger = _loggerFactory.CreateLogger($"Plugin.{id}");
+        var supervisor = new SupervisedPlugin(id, () => CreateRuntime(id), options, logger, _time);
+        var entry = new Entry(supervisor, fingerprint);
+        lock (_gate) _entries[id] = entry;
+        return entry;
+    }
+
+    /// <summary>Called by the supervisor for every start: always uses the current catalogue entry and settings.</summary>
+    private IPluginRuntime CreateRuntime(string pluginId)
+    {
+        var descriptor = _manager.Find(pluginId) ?? throw new InvalidOperationException($"Plugin '{pluginId}' is no longer installed.");
+        if (_manager.GetBlockingReason(descriptor) is { } blocked) throw new InvalidOperationException(blocked);
+        var context = CreateContext(descriptor);
+        if (descriptor.BuiltIn != null) return descriptor.BuiltIn.CreateRuntime(context);
+
+        var config = _configService.Config;
+        string? extensionKey = string.IsNullOrEmpty(config.ExtensionApiKey) ? Environment.GetEnvironmentVariable("HEIMDALL_EXTENSION_KEY") : config.ExtensionApiKey;
+        string agentUrl = LocalApi.LocalApiBinding.ResolveUrls(Environment.GetEnvironmentVariable).Split(';', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "http://localhost:5998";
+        return new ProcessPluginRuntime(descriptor.Bundle!, _sandbox, context, _launcher, agentUrl, extensionKey);
+    }
+
+    public PluginContext CreateContext(PluginDescriptor descriptor)
+    {
+        var problems = new List<string>();
+        var configuration = _manager.ResolveConfiguration(descriptor, problems);
+        if (problems.Count > 0) throw new InvalidOperationException("Invalid configuration: " + string.Join(" ", problems));
+        var granted = PluginManifestRules.EffectiveCapabilities(descriptor.Manifest)
+            .Where(c => PluginCapabilityPolicy.Covers(_configService.Config.AllowedPluginCapabilities ?? new List<string>(), c))
+            .ToList();
+        string id = descriptor.Manifest.PluginId;
+        return new PluginContext(descriptor.Manifest, granted, configuration, DataDirectoryFor(id),
+            _loggerFactory.CreateLogger($"Plugin.{id}"), _secrets, _launcher);
+    }
+
+    private PluginSupervisorOptions SupervisorOptionsFor(PluginDescriptor descriptor)
+    {
+        var config = _configService.Config;
+        var service = descriptor.Manifest.Service;
+        var options = new PluginSupervisorOptions
+        {
+            BackoffBase = TimeSpan.FromSeconds(Math.Max(1, config.PluginRestartBackoffSeconds)),
+            BackoffMax = TimeSpan.FromSeconds(Math.Max(config.PluginRestartBackoffSeconds, config.PluginRestartBackoffMaxSeconds)),
+            MaxConsecutiveFailures = config.PluginMaxConsecutiveFailures,
+            RestartPolicy = service?.RestartPolicy ?? PluginRestartPolicies.OnFailure,
+            HealthCheckInterval = service is { HealthCheckIntervalSeconds: > 0 } ? TimeSpan.FromSeconds(service.HealthCheckIntervalSeconds) : TimeSpan.FromSeconds(30),
+            UnhealthyThreshold = service is { UnhealthyThreshold: > 0 } ? service.UnhealthyThreshold : 3
+        };
+        return _tuneOptions?.Invoke(options) ?? options;
+    }
+
+    private string Fingerprint(PluginDescriptor descriptor)
+    {
+        var problems = new List<string>();
+        var configuration = _manager.ResolveConfiguration(descriptor, problems);
+        var granted = PluginManifestRules.EffectiveCapabilities(descriptor.Manifest)
+            .Where(c => PluginCapabilityPolicy.Covers(_configService.Config.AllowedPluginCapabilities ?? new List<string>(), c));
+        return $"{descriptor.Manifest.Version}|{descriptor.Bundle?.Manifest.PayloadHash}|{configuration.ToJsonString()}|{string.Join(",", granted)}";
+    }
+
+    // ---------------------------------------------------------------- control
+
+    public async Task<PluginOperationResult> StartAsync(string pluginId)
+    {
+        var descriptor = _manager.Find(pluginId);
+        if (descriptor == null) return NotFound(pluginId);
+        string id = descriptor.Manifest.PluginId;
+        if (descriptor.Manifest.Kind != PluginKinds.Service)
+            return new PluginOperationResult(false, $"Plugin '{id}' is a command plugin; run it with EXECUTE_PLUGIN.", ErrorCode: ErrorCode.InvalidInput);
+        if (_manager.GetBlockingReason(descriptor) is { } blocked)
+            return new PluginOperationResult(false, $"Plugin '{id}' cannot start: {blocked}", GetStatus(id), ErrorCode.PluginExecutionDenied);
+
+        lock (_gate) _operatorStopped.Remove(id);
+        await ReconcileAsync().ConfigureAwait(false);
+        Entry? entry;
+        lock (_gate) _entries.TryGetValue(id, out entry);
+        if (entry == null) return new PluginOperationResult(false, $"Plugin '{id}' could not be prepared.", GetStatus(id), ErrorCode.InternalError);
+        entry.Supervisor.Start();
+        _logger.LogInformation("Plugin '{PluginId}' started on request.", id);
+        return new PluginOperationResult(true, $"Plugin '{id}' started.", GetStatus(id));
+    }
+
+    public async Task<PluginOperationResult> StopAsync(string pluginId)
+    {
+        var descriptor = _manager.Find(pluginId);
+        if (descriptor == null) return NotFound(pluginId);
+        string id = descriptor.Manifest.PluginId;
+        Entry? entry;
+        lock (_gate)
+        {
+            _operatorStopped.Add(id);
+            _entries.TryGetValue(id, out entry);
+        }
+        if (entry != null) await entry.Supervisor.StopAsync("Stopped on request.").ConfigureAwait(false);
+        _logger.LogInformation("Plugin '{PluginId}' stopped on request.", id);
+        return new PluginOperationResult(true, $"Plugin '{id}' stopped.", GetStatus(id));
+    }
+
+    public async Task<PluginOperationResult> RestartAsync(string pluginId)
+    {
+        var descriptor = _manager.Find(pluginId);
+        if (descriptor == null) return NotFound(pluginId);
+        string id = descriptor.Manifest.PluginId;
+        if (descriptor.Manifest.Kind != PluginKinds.Service)
+            return new PluginOperationResult(false, $"Plugin '{id}' is a command plugin; run it with EXECUTE_PLUGIN.", ErrorCode: ErrorCode.InvalidInput);
+        Entry? entry;
+        lock (_gate) _entries.TryGetValue(id, out entry);
+        if (entry == null) return await StartAsync(id).ConfigureAwait(false);
+        if (_manager.GetBlockingReason(descriptor) is { } blocked)
+            return new PluginOperationResult(false, $"Plugin '{id}' cannot start: {blocked}", GetStatus(id), ErrorCode.PluginExecutionDenied);
+        lock (_gate) _operatorStopped.Remove(id);
+        await entry.Supervisor.RestartAsync().ConfigureAwait(false);
+        _logger.LogInformation("Plugin '{PluginId}' restarted on request.", id);
+        return new PluginOperationResult(true, $"Plugin '{id}' restarted.", GetStatus(id));
+    }
+
+    public async Task<PluginOperationResult> InvokeActionAsync(string pluginId, string action, JsonObject? arguments, CancellationToken cancellationToken = default)
+    {
+        var descriptor = _manager.Find(pluginId);
+        if (descriptor == null) return NotFound(pluginId);
+        if (GetRuntime(descriptor.Manifest.PluginId) is not IPluginActionHandler handler)
+            return new PluginOperationResult(false, $"Plugin '{descriptor.Manifest.PluginId}' is not running or has no actions.", GetStatus(descriptor.Manifest.PluginId), ErrorCode.InvalidInput);
+        try
+        {
+            return await handler.InvokeAsync(action, arguments, cancellationToken).ConfigureAwait(false);
+        }
+        catch (PluginCapabilityException ex)
+        {
+            return new PluginOperationResult(false, ex.Message, ErrorCode: ErrorCode.PluginExecutionDenied);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Action '{Action}' of plugin '{PluginId}' failed.", action, descriptor.Manifest.PluginId);
+            return new PluginOperationResult(false, $"Action '{action}' failed: {ex.Message}", ErrorCode: ErrorCode.InternalError);
+        }
+    }
+
+    public IPluginRuntime? GetRuntime(string pluginId)
+    {
+        lock (_gate) return _entries.TryGetValue(StringSanitizer.ToSafeToken(pluginId), out var entry) ? entry.Supervisor.CurrentRuntime : null;
+    }
+
+    private static PluginOperationResult NotFound(string pluginId) =>
+        new(false, $"Plugin '{StringSanitizer.ToSafeToken(pluginId)}' is not installed.", ErrorCode: ErrorCode.PluginNotFound);
+
+    // ---------------------------------------------------------------- status
+
+    public IReadOnlyList<PluginStatusReport> GetStatuses() => _manager.GetCatalog().Select(BuildStatus).ToList();
+
+    public PluginStatusReport? GetStatus(string pluginId) => _manager.Find(pluginId) is { } d ? BuildStatus(d) : null;
+
+    private PluginStatusReport BuildStatus(PluginDescriptor descriptor)
+    {
+        string id = descriptor.Manifest.PluginId;
+        bool enabled = _manager.IsEnabled(descriptor);
+        string? blocked = _manager.GetBlockingReason(descriptor);
+        Entry? entry;
+        bool operatorStopped;
+        lock (_gate)
+        {
+            _entries.TryGetValue(id, out entry);
+            operatorStopped = _operatorStopped.Contains(id);
+        }
+
+        var report = new PluginStatusReport
+        {
+            PluginId = id,
+            Name = descriptor.Manifest.Name,
+            Version = descriptor.Manifest.Version,
+            PreviousVersion = descriptor.PreviousVersion,
+            Kind = descriptor.Manifest.Kind ?? PluginKinds.Command,
+            IsBuiltIn = descriptor.IsBuiltIn,
+            IsSigned = descriptor.IsSigned,
+            IsSandboxed = descriptor.IsSandboxed,
+            Enabled = enabled,
+            InstalledUtc = descriptor.InstalledUtc,
+            Capabilities = PluginManifestRules.EffectiveCapabilities(descriptor.Manifest).ToList(),
+            State = PluginRunState.Installed
+        };
+
+        var snapshot = entry?.Supervisor.Snapshot;
+        if (snapshot != null)
+        {
+            report = report with
+            {
+                State = snapshot.State,
+                Health = snapshot.Health,
+                HealthDetail = snapshot.HealthDetail,
+                Detail = snapshot.Detail,
+                Restarts = snapshot.Restarts,
+                ConsecutiveFailures = snapshot.ConsecutiveFailures,
+                LastExitCode = snapshot.LastExitCode,
+                LastError = snapshot.LastError,
+                StartedUtc = snapshot.StartedUtc,
+                NextRestartUtc = snapshot.NextRestartUtc,
+                Extra = snapshot.Extra
+            };
+        }
+
+        bool running = snapshot is { State: PluginRunState.Running or PluginRunState.Starting or PluginRunState.BackingOff or PluginRunState.Delegated or PluginRunState.Stopping };
+        if (!enabled && !running) report = report with { State = PluginRunState.Disabled, Detail = blocked };
+        else if (blocked != null && !running) report = report with { State = PluginRunState.Failed, Detail = blocked };
+        else if (operatorStopped && !running) report = report with { State = PluginRunState.Stopped, Detail = "Stopped on request." };
+        return report;
+    }
+}

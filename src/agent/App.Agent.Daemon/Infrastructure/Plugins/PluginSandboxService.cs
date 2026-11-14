@@ -48,6 +48,120 @@ public class PluginSandboxService : IPluginSandboxService
         }
     }
 
+    /// <summary>
+    /// Writes the bundle's files into the plugin's sandbox directory (refusing paths that escape it) and resolves
+    /// the entrypoint inside it. On failure <see cref="PluginStaging.Error"/> holds the result to return.
+    /// </summary>
+    public async Task<PluginStaging> StageAsync(PluginPackageBundle bundle)
+    {
+        var manifest = bundle.Manifest;
+        string safePluginId = StringSanitizer.ToSafeToken(manifest.PluginId);
+        string sandboxDir = GetSandboxDirectory(safePluginId);
+        Directory.CreateDirectory(sandboxDir);
+
+        PluginStaging Fail(string message, ErrorCode code) => new(sandboxDir, string.Empty,
+            new PluginExecutionResult(false, safePluginId, -1, string.Empty, message, true, code));
+
+        // Extract and verify files strictly inside sandbox root
+        try
+        {
+            foreach (var file in bundle.Files)
+            {
+                string relativePath = file.Key.Replace('/', Path.DirectorySeparatorChar).Replace('\\', Path.DirectorySeparatorChar);
+                string targetPath = Path.GetFullPath(Path.Combine(sandboxDir, relativePath));
+
+                // Anti-Stuxnet path containment verification
+                if (!PathSanitizer.IsWithinRoot(targetPath, sandboxDir))
+                {
+                    _logger.LogWarning("Sandbox security violation: Plugin '{PluginId}' attempted path traversal to '{Target}'",
+                        safePluginId, targetPath);
+                    return Fail($"Sandbox violation: File path '{file.Key}' escapes sandbox root.", ErrorCode.SandboxViolation);
+                }
+
+                string? parentDir = Path.GetDirectoryName(targetPath);
+                if (!string.IsNullOrEmpty(parentDir))
+                {
+                    Directory.CreateDirectory(parentDir);
+                }
+
+                await File.WriteAllTextAsync(targetPath, file.Value);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to materialize sandbox files for plugin '{PluginId}'", safePluginId);
+            return Fail($"Failed to stage sandbox files: {ex.Message}", ErrorCode.InternalError);
+        }
+
+        string entrypointPath = Path.GetFullPath(Path.Combine(sandboxDir, manifest.Entrypoint));
+        // An absolute or ../ entrypoint would start any program on the host instead of the staged files.
+        if (!PathSanitizer.IsWithinRoot(entrypointPath, sandboxDir))
+        {
+            return Fail($"Sandbox violation: Entrypoint '{manifest.Entrypoint}' escapes sandbox root.", ErrorCode.SandboxViolation);
+        }
+        if (!File.Exists(entrypointPath))
+        {
+            return Fail($"Plugin entrypoint '{manifest.Entrypoint}' not found inside sandbox.", ErrorCode.PluginNotFound);
+        }
+        return new PluginStaging(sandboxDir, entrypointPath, null);
+    }
+
+    /// <summary>Environment variables never passed to a plugin process (agent and backend secrets).</summary>
+    public static readonly string[] ScrubbedEnvironmentVariables =
+    {
+        "HEIMDALL_AGENT_KEY", "HEIMDALL_MASTER_PRIVATE_KEY", "HEIMDALL_ENCRYPTION_KEY", "HEIMDALL_LOCAL_API_KEY",
+        "HEIMDALL_EXTENSION_KEY", "HEIMDALL_TERMINAL_TOKEN"
+    };
+
+    /// <summary>
+    /// The process start info for a staged plugin: interpreter by entrypoint type, sanitized arguments, secrets
+    /// scrubbed from the environment, <c>HEIMDALL_SANDBOXED</c> / <c>HEIMDALL_PLUGIN_ID</c> set.
+    /// </summary>
+    public ProcessStartInfo CreateStartInfo(PluginManifest manifest, string sandboxDir, string entrypointPath, string[]? arguments)
+    {
+        string safePluginId = StringSanitizer.ToSafeToken(manifest.PluginId);
+        var startInfo = new ProcessStartInfo
+        {
+            WorkingDirectory = sandboxDir,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true
+        };
+
+        if (manifest.Entrypoint.EndsWith(".py", StringComparison.OrdinalIgnoreCase))
+        {
+            startInfo.FileName = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? "python.exe" : "python3";
+            startInfo.ArgumentList.Add(entrypointPath);
+        }
+        else if (manifest.Entrypoint.EndsWith(".sh", StringComparison.OrdinalIgnoreCase))
+        {
+            startInfo.FileName = "/bin/bash";
+            startInfo.ArgumentList.Add(entrypointPath);
+        }
+        else
+        {
+            startInfo.FileName = entrypointPath;
+        }
+
+        if (arguments != null)
+        {
+            foreach (var arg in arguments)
+            {
+                if (CommandSanitizer.IsSafeCommandString(arg, out _))
+                {
+                    startInfo.ArgumentList.Add(arg);
+                }
+            }
+        }
+
+        // Secret Scrubbing: Strip agent keys and master secrets from child environment
+        foreach (var variable in ScrubbedEnvironmentVariables) startInfo.Environment.Remove(variable);
+        startInfo.Environment["HEIMDALL_SANDBOXED"] = "true";
+        startInfo.Environment["HEIMDALL_PLUGIN_ID"] = safePluginId;
+        return startInfo;
+    }
+
     public async Task<PluginExecutionResult> ExecuteSandboxedAsync(PluginPackageBundle bundle, string[]? arguments = null)
     {
         var manifest = bundle.Manifest;
@@ -69,125 +183,9 @@ public class PluginSandboxService : IPluginSandboxService
                 ErrorCode: ErrorCode.PluginSignatureInvalid);
         }
 
-        string sandboxDir = GetSandboxDirectory(safePluginId);
-        Directory.CreateDirectory(sandboxDir);
-
-        // Extract and verify files strictly inside sandbox root
-        try
-        {
-            foreach (var file in bundle.Files)
-            {
-                string relativePath = file.Key.Replace('/', Path.DirectorySeparatorChar).Replace('\\', Path.DirectorySeparatorChar);
-                string targetPath = Path.GetFullPath(Path.Combine(sandboxDir, relativePath));
-
-                // Anti-Stuxnet path containment verification
-                if (!PathSanitizer.IsWithinRoot(targetPath, sandboxDir))
-                {
-                    _logger.LogWarning("Sandbox security violation: Plugin '{PluginId}' attempted path traversal to '{Target}'",
-                        safePluginId, targetPath);
-                    return new PluginExecutionResult(
-                        Success: false,
-                        PluginId: safePluginId,
-                        ExitCode: -1,
-                        StandardOutput: string.Empty,
-                        StandardError: $"Sandbox violation: File path '{file.Key}' escapes sandbox root.",
-                        IsSandboxed: true,
-                        ErrorCode: ErrorCode.SandboxViolation);
-                }
-
-                string? parentDir = Path.GetDirectoryName(targetPath);
-                if (!string.IsNullOrEmpty(parentDir))
-                {
-                    Directory.CreateDirectory(parentDir);
-                }
-
-                await File.WriteAllTextAsync(targetPath, file.Value);
-            }
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to materialize sandbox files for plugin '{PluginId}'", safePluginId);
-            return new PluginExecutionResult(
-                Success: false,
-                PluginId: safePluginId,
-                ExitCode: -1,
-                StandardOutput: string.Empty,
-                StandardError: $"Failed to stage sandbox files: {ex.Message}",
-                IsSandboxed: true,
-                ErrorCode: ErrorCode.InternalError);
-        }
-
-        string entrypointPath = Path.GetFullPath(Path.Combine(sandboxDir, manifest.Entrypoint));
-        // An absolute or ../ entrypoint would start any program on the host instead of the staged files.
-        if (!PathSanitizer.IsWithinRoot(entrypointPath, sandboxDir))
-        {
-            return new PluginExecutionResult(
-                Success: false,
-                PluginId: safePluginId,
-                ExitCode: -1,
-                StandardOutput: string.Empty,
-                StandardError: $"Sandbox violation: Entrypoint '{manifest.Entrypoint}' escapes sandbox root.",
-                IsSandboxed: true,
-                ErrorCode: ErrorCode.SandboxViolation);
-        }
-        if (!File.Exists(entrypointPath))
-        {
-            return new PluginExecutionResult(
-                Success: false,
-                PluginId: safePluginId,
-                ExitCode: -1,
-                StandardOutput: string.Empty,
-                StandardError: $"Plugin entrypoint '{manifest.Entrypoint}' not found inside sandbox.",
-                IsSandboxed: true,
-                ErrorCode: ErrorCode.PluginNotFound);
-        }
-
-        // Determine executable and argument list based on runtime
-        string fileName;
-        var startInfo = new ProcessStartInfo
-        {
-            WorkingDirectory = sandboxDir,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true
-        };
-
-        if (manifest.Entrypoint.EndsWith(".py", StringComparison.OrdinalIgnoreCase))
-        {
-            fileName = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? "python.exe" : "python3";
-            startInfo.FileName = fileName;
-            startInfo.ArgumentList.Add(entrypointPath);
-        }
-        else if (manifest.Entrypoint.EndsWith(".sh", StringComparison.OrdinalIgnoreCase))
-        {
-            fileName = "/bin/bash";
-            startInfo.FileName = fileName;
-            startInfo.ArgumentList.Add(entrypointPath);
-        }
-        else
-        {
-            fileName = entrypointPath;
-            startInfo.FileName = fileName;
-        }
-
-        if (arguments != null)
-        {
-            foreach (var arg in arguments)
-            {
-                if (CommandSanitizer.IsSafeCommandString(arg, out _))
-                {
-                    startInfo.ArgumentList.Add(arg);
-                }
-            }
-        }
-
-        // Secret Scrubbing: Strip agent keys and master secrets from child environment
-        startInfo.Environment.Remove("HEIMDALL_AGENT_KEY");
-        startInfo.Environment.Remove("HEIMDALL_MASTER_PRIVATE_KEY");
-        startInfo.Environment.Remove("HEIMDALL_ENCRYPTION_KEY");
-        startInfo.Environment["HEIMDALL_SANDBOXED"] = "true";
-        startInfo.Environment["HEIMDALL_PLUGIN_ID"] = safePluginId;
+        var staged = await StageAsync(bundle);
+        if (staged.Error != null) return staged.Error;
+        var startInfo = CreateStartInfo(manifest, staged.SandboxDirectory, staged.EntrypointPath, arguments);
 
         int timeoutMs = _configService.Config.PluginExecutionTimeoutSeconds * 1000;
         using var cts = new CancellationTokenSource(timeoutMs);
@@ -251,3 +249,6 @@ public class PluginSandboxService : IPluginSandboxService
         }
     }
 }
+
+/// <summary>Outcome of <see cref="PluginSandboxService.StageAsync"/>.</summary>
+public sealed record PluginStaging(string SandboxDirectory, string EntrypointPath, PluginExecutionResult? Error);

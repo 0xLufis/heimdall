@@ -1,0 +1,183 @@
+namespace App.Agent.Daemon.Infrastructure.Plugins.KioskBrowser;
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using App.Contracts.Plugins;
+using Microsoft.Extensions.Logging;
+
+/// <summary>
+/// Built-in service plugin <c>heimdall.kiosk-browser</c>: opens the station terminal page
+/// (<c>/terminal/machine/&lt;station&gt;</c>) in a Chromium-family browser that the agent launches,
+/// controls over the DevTools protocol (loopback port) and supervises (restart with back-off on crash or
+/// hang, clean stop on agent shutdown). Modes: <see cref="KioskMode.Headless"/> (default, no window),
+/// <see cref="KioskMode.Kiosk"/> (full screen) and <see cref="KioskMode.App"/> (overlay window). A Windows
+/// service cannot show windows on the user's desktop, so visible modes are then opened by the tray runner
+/// from <see cref="BuildLaunchSpec"/>. Disabled until <c>Plugins.heimdall.kiosk-browser.Enabled</c> is true.
+/// </summary>
+public sealed class KioskBrowserPlugin : IBuiltInPlugin
+{
+    public const string PluginId = "heimdall.kiosk-browser";
+    public const string TokenSecretName = "terminal-token";
+
+    private readonly IBrowserLocator _locator;
+    private readonly IInteractiveSessionProbe _session;
+    private readonly Func<ICdpClient> _cdpFactory;
+    private readonly Func<string, string?> _getEnvironmentVariable;
+
+    public KioskBrowserPlugin(IBrowserLocator locator, IInteractiveSessionProbe session)
+        : this(locator, session, () => new CdpClient(), Environment.GetEnvironmentVariable)
+    {
+    }
+
+    public KioskBrowserPlugin(IBrowserLocator locator, IInteractiveSessionProbe session, Func<ICdpClient> cdpFactory, Func<string, string?> getEnvironmentVariable)
+    {
+        _locator = locator;
+        _session = session;
+        _cdpFactory = cdpFactory;
+        _getEnvironmentVariable = getEnvironmentVariable;
+    }
+
+    public PluginManifest Manifest { get; } = CreateManifest();
+
+    public bool EnabledByDefault => false;
+
+    public IPluginRuntime CreateRuntime(PluginContext context)
+    {
+        var problems = new List<string>();
+        var options = KioskBrowserOptions.Parse(context.Configuration, _getEnvironmentVariable, problems);
+        if (problems.Count > 0) throw new InvalidOperationException("Kiosk browser configuration: " + string.Join(" ", problems));
+        string? token = options.Token ?? context.GetSecret(TokenSecretName);
+        bool delegated = ShouldDelegate(options);
+        if (!delegated && options.Mode != KioskMode.Headless) context.Require(PluginCapabilityNames.Display);
+        return new KioskBrowserRuntime(options, token, delegated, context, _locator, _session, _cdpFactory());
+    }
+
+    /// <summary>Visible modes go to the tray runner when configured so, or (Auto) when the agent cannot show windows.</summary>
+    public bool ShouldDelegate(KioskBrowserOptions options) =>
+        options.Mode != KioskMode.Headless &&
+        (options.VisibleLaunch == KioskVisibleLaunch.Tray || (options.VisibleLaunch == KioskVisibleLaunch.Auto && !_session.CanShowWindows));
+
+    /// <summary>
+    /// The launch description for the tray runner. The token (configured value or <c>HEIMDALL_TERMINAL_TOKEN</c>)
+    /// is put into the URL only when <paramref name="includeToken"/> (caller presented the local API key).
+    /// </summary>
+    public KioskLaunchSpec BuildLaunchSpec(JsonObject configuration, bool enabled, string? environmentToken, bool includeToken)
+    {
+        var problems = new List<string>();
+        var options = KioskBrowserOptions.Parse(configuration, _getEnvironmentVariable, problems);
+        string? token = options.Token ?? environmentToken;
+        var browser = _locator.Locate(options.BrowserPath, options.Browser);
+        if (browser == null && options.BrowserPath != null) problems.Add($"browserPath '{options.BrowserPath}' does not exist on this host (the tray may still find its own browser).");
+
+        string fullUrl = KioskUrl.Build(options.BaseUrl, options.StationId, options.Overlay, includeToken ? token : null);
+        int port = options.DevToolsPort == 0 ? KioskBrowserOptions.DefaultDevToolsPort : options.DevToolsPort;
+        var args = KioskBrowserArguments.Build(options, browser?.Kind ?? BrowserKind.Edge, OperatingSystem.IsWindows(), runningAsRoot: false,
+            userDataDir: null, port, fullUrl);
+        var (width, height) = options.EffectiveWindowSize;
+        return new KioskLaunchSpec
+        {
+            Enabled = enabled,
+            Mode = options.Mode.ToString(),
+            LaunchByTray = enabled && ShouldDelegate(options),
+            AutoLaunch = options.TrayAutoLaunch,
+            BrowserPath = browser?.Path,
+            BrowserKind = browser?.Kind.ToString(),
+            Arguments = args,
+            UrlRedacted = KioskUrl.Redact(KioskUrl.Build(options.BaseUrl, options.StationId, options.Overlay, token), token),
+            TokenIncluded = includeToken && !string.IsNullOrWhiteSpace(token),
+            TokenWithheld = !includeToken && !string.IsNullOrWhiteSpace(token),
+            DevToolsPort = port,
+            WindowWidth = width,
+            WindowHeight = height,
+            WindowX = options.WindowX,
+            WindowY = options.WindowY,
+            Dock = options.Dock,
+            Topmost = options.Mode == KioskMode.App && options.Overlay && options.Topmost,
+            Problems = problems
+        };
+    }
+
+    private static PluginManifest CreateManifest()
+    {
+        static PluginConfigurationProperty Str(string description, string? def = null, IEnumerable<string>? allowed = null, bool secret = false) => new()
+        {
+            Type = "string",
+            Description = description,
+            Default = def == null ? null : JsonSerializer.SerializeToElement(def),
+            Enum = allowed?.ToList(),
+            Secret = secret
+        };
+        static PluginConfigurationProperty Bool(string description, bool? def = null) => new()
+        {
+            Type = "boolean",
+            Description = description,
+            Default = def == null ? null : JsonSerializer.SerializeToElement(def.Value)
+        };
+        static PluginConfigurationProperty Int(string description, int? def = null, int min = 0, int max = 100_000) => new()
+        {
+            Type = "integer",
+            Description = description,
+            Default = def == null ? null : JsonSerializer.SerializeToElement(def.Value),
+            Minimum = min,
+            Maximum = max
+        };
+
+        return new PluginManifest
+        {
+            PluginId = PluginId,
+            Name = "Kiosk browser",
+            Version = "1.0.0",
+            Description = "Opens the station terminal in a supervised Chromium browser (headless, kiosk or app window) and controls it over DevTools.",
+            Entrypoint = "builtin:kiosk-browser",
+            RuntimeType = "BuiltIn",
+            TargetOs = "Any",
+            ManifestSchemaVersion = PluginManifestRules.CurrentSchemaVersion,
+            Kind = PluginKinds.Service,
+            Capabilities = new List<string>
+            {
+                PluginCapabilityNames.Process,
+                PluginCapabilityNames.Display,
+                PluginCapabilityNames.Network,
+                PluginCapabilityNames.NetworkLoopback,
+                $"{PluginCapabilityNames.Secret}:{TokenSecretName}"
+            },
+            Service = new PluginServiceOptions
+            {
+                RestartPolicy = PluginRestartPolicies.Always,
+                AutoStart = true,
+                HealthCheckIntervalSeconds = 15,
+                UnhealthyThreshold = 3
+            },
+            ConfigurationSchema = new PluginConfigurationSchema
+            {
+                Properties = new Dictionary<string, PluginConfigurationProperty>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["mode"] = Str("Headless (no window: warm session, screenshots, monitoring; shows NOTHING on screen), Kiosk (full screen) or App (overlay window).",
+                        nameof(KioskMode.Headless), Enum.GetNames<KioskMode>()),
+                    ["baseUrl"] = Str("Heimdall web front end, e.g. https://heimdall.plant.local (default: HEIMDALL_WEB_URL)."),
+                    ["stationId"] = Str("Machine id or custom identifier of the station (default: HEIMDALL_STATION_ID)."),
+                    ["overlay"] = Bool("Compact overlay layout (?overlay=1); default on in App mode, off otherwise."),
+                    ["token"] = Str("Workstation token (?token=); default: HEIMDALL_TERMINAL_TOKEN. Never logged or returned.", secret: true),
+                    ["browserPath"] = Str("Browser executable; default: Edge, Chrome, then Chromium in their standard locations."),
+                    ["browser"] = Str("Preferred browser family when browserPath is not set.", nameof(BrowserPreference.Auto), Enum.GetNames<BrowserPreference>()),
+                    ["userDataDir"] = Str("Dedicated browser profile directory; default: <state>/plugins/heimdall.kiosk-browser/data/browser-profile."),
+                    ["devToolsPort"] = Int("Loopback DevTools port (0 = chosen by the browser; agent-launched only).", KioskBrowserOptions.DefaultDevToolsPort, 0, 65535),
+                    ["windowWidth"] = Int("Window width (App: 420, Headless: 1920)."),
+                    ["windowHeight"] = Int("Window height (App: 700, Headless: 1080)."),
+                    ["windowX"] = Int("App window position X (default: docked by the tray runner).", null, -100_000),
+                    ["windowY"] = Int("App window position Y.", null, -100_000),
+                    ["dock"] = Str("Screen edge for the App overlay.", "Right", new[] { "Right", "Left" }),
+                    ["topmost"] = Bool("Keep the App overlay always on top (tray runner, Windows).", true),
+                    ["visibleLaunch"] = Str("Who opens Kiosk / App windows: Auto (agent if it can show windows, else tray runner), Agent or Tray.",
+                        nameof(KioskVisibleLaunch.Auto), Enum.GetNames<KioskVisibleLaunch>()),
+                    ["trayAutoLaunch"] = Bool("The tray runner opens the window at logon and re-opens it when it is gone.", true),
+                    ["noSandbox"] = Bool("Pass --no-sandbox (Linux, only when the browser must run as root).", false),
+                    ["extraArguments"] = new PluginConfigurationProperty { Type = "array", Description = "Additional --flags (agent-managed flags are refused)." }
+                }
+            }
+        };
+    }
+}

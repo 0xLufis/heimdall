@@ -56,6 +56,8 @@ public sealed class AgentPaths
     public string LocalApiKeyFile => Path.Combine(StateDirectory, "local-api.key");
     /// <summary>Nonces of accepted commands, kept until they expire (replay protection across restarts).</summary>
     public string CommandNonceFile => Path.Combine(StateDirectory, "command-nonces.json");
+    /// <summary>Installed plugin bundles (current + previous version) and each plugin's data directory.</summary>
+    public string PluginsDirectory => Path.Combine(StateDirectory, "plugins");
 
     /// <summary>Resolves the production layout for this machine. Never throws.</summary>
     public static AgentPaths Resolve() => Resolve(Environment.GetEnvironmentVariable, AppContext.BaseDirectory);

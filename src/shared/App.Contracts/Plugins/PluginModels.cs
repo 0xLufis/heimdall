@@ -45,6 +45,39 @@ public record PluginManifest
 
     /// <summary>UTC timestamp when the package was registered/signed.</summary>
     public DateTimeOffset CreatedUtc { get; init; } = DateTimeOffset.UtcNow;
+
+    // ---- Manifest schema 2 (all optional: a schema-1 manifest without them still loads; see PluginManifestRules) ----
+
+    /// <summary>
+    /// Manifest schema version. Absent / 0 / 1: the original one-shot manifest (no kind, no declared
+    /// capabilities); 2: lifecycle manifest with <see cref="Kind"/>, <see cref="Capabilities"/>,
+    /// compatibility, dependencies and a configuration schema.
+    /// </summary>
+    public int ManifestSchemaVersion { get; init; }
+
+    /// <summary><see cref="PluginKinds.Command"/> (one-shot, default) or <see cref="PluginKinds.Service"/> (long-running, supervised).</summary>
+    public string? Kind { get; init; }
+
+    /// <summary>
+    /// What the plugin may access (<see cref="PluginCapabilityNames"/>), e.g. <c>network</c>, <c>plc.read</c>,
+    /// <c>fs.read:C:\Recipes</c>, <c>secret:terminal-token</c>. Null on schema-1 manifests (legacy defaults apply).
+    /// </summary>
+    public List<string>? Capabilities { get; init; }
+
+    /// <summary>Lowest agent version (semantic version) the plugin runs on.</summary>
+    public string? MinAgentVersion { get; init; }
+
+    /// <summary>Highest agent version (inclusive) the plugin was released for; null = no upper bound.</summary>
+    public string? MaxAgentVersion { get; init; }
+
+    /// <summary>Other plugins that must be installed (at least the given version) before this one.</summary>
+    public List<PluginDependency>? Dependencies { get; init; }
+
+    /// <summary>Schema of the per-plugin configuration values (agent.json <c>Plugins.&lt;id&gt;.Configuration</c>).</summary>
+    public PluginConfigurationSchema? ConfigurationSchema { get; init; }
+
+    /// <summary>Supervision settings of a <see cref="PluginKinds.Service"/> plugin.</summary>
+    public PluginServiceOptions? Service { get; init; }
 }
 
 /// <summary>

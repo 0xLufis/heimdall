@@ -1,0 +1,293 @@
+# Agent plugins and the kiosk browser
+
+This document describes the edge agent's plugin model (lifecycle, capabilities, supervision, versioning,
+configuration, status reporting) and the first built-in plugin, the **kiosk browser**
+(`heimdall.kiosk-browser`). Signing is unchanged and described in `EDGE_AGENT_AND_PROTOCOLS.md` §8 and the
+"Plugins" decision in `docs/TODO/TODO.md`.
+
+Code: `src/agent/App.Agent.Daemon/Infrastructure/Plugins/` (model, host, supervisor),
+`.../Plugins/KioskBrowser/` (kiosk), `src/shared/App.Contracts/Plugins/` (manifest, rules, status and command
+contracts), `src/agent/App.Agent.Daemon/LocalApi/PluginLocalApi.cs` (local API),
+`infra/windows/tray/` (tray hand-off). Tests: `PluginLifecycleModelTests`, `PluginSupervisionTests`,
+`KioskBrowserPluginTests`, `KioskBrowserRealChromeTests` (real browser, `HEIMDALL_TEST_CHROME=<path>`).
+
+## 1. Overview
+
+```
+ backend ──signed INSTALL_PLUGIN / UNINSTALL_PLUGIN / EXECUTE_PLUGIN / PLUGIN_CONTROL──► CommandHandler
+                                                                                          │
+   PluginManager (catalogue)                         PluginHost (BackgroundService)       │
+   ├─ installed bundles  ◄── FilePluginStore          ├─ reconcile: enabled + runnable     │
+   │   <state>/plugins/<id>/{plugin.json,versions/}   │   service plugins are running      │
+   ├─ built-in plugins (IBuiltInPlugin, DI)           ├─ SupervisedPlugin per service ◄────┘
+   ├─ install / upgrade / rollback / uninstall        │   (back-off, health, crash loop)
+   └─ settings: agent.json Plugins.<id>               └─ status ─► local API, inventory report
+```
+
+* **Command plugins** (`Kind: "Command"`, the default and what every older manifest is) run once per
+  `EXECUTE_PLUGIN`, inside the sandbox directory, with the execution timeout - exactly as before.
+* **Service plugins** (`Kind: "Service"`) are long-running. The agent starts them when they are installed /
+  enabled, keeps them running (restart with back-off after an exit or crash, restart after repeated failed
+  health checks = hang), restarts them when their version, configuration or granted capabilities change, and
+  stops them on request, when disabled / uninstalled / a capability is revoked, and on agent shutdown.
+* **Built-in plugins** are first-party features compiled into the agent (trusted like the agent binary, no
+  bundle signature) that use the same manifest, settings, supervision and reporting. Register an
+  `IBuiltInPlugin` in `Program.cs`. Built-in ids (`heimdall.*`) cannot be taken by an installed bundle.
+
+## 2. Manifest schema 2
+
+All new fields are optional, so every schema-1 manifest (and `PluginPackageRecord.ManifestJson` stored by
+older backends) still deserializes, validates and installs. `PluginManifestRules` (in `App.Contracts`, usable
+by the backend too) normalizes and validates.
+
+```json
+{
+  "pluginId": "spindle-vibration",
+  "name": "Spindle vibration collector",
+  "version": "1.3.0",
+  "entrypoint": "run.sh",
+  "targetOs": "Linux",
+  "manifestSchemaVersion": 2,
+  "kind": "Service",
+  "capabilities": ["network", "plc.read", "localapi", "fs.read:/var/lib/recipes"],
+  "minAgentVersion": "1.2.0",
+  "maxAgentVersion": null,
+  "dependencies": [ { "pluginId": "heimdall-python-runtime", "minVersion": "3.11.0" } ],
+  "service": { "restartPolicy": "OnFailure", "autoStart": true, "healthCheckIntervalSeconds": 30, "unhealthyThreshold": 3 },
+  "configurationSchema": {
+    "properties": {
+      "sampleRateHz": { "type": "integer", "default": 1000, "minimum": 1, "maximum": 20000 },
+      "endpoint":     { "type": "string" },
+      "apiToken":     { "type": "string", "secret": true }
+    },
+    "required": ["endpoint"]
+  }
+}
+```
+
+| Field | Schema-1 / absent | Meaning |
+|---|---|---|
+| `manifestSchemaVersion` | 1 | A manifest newer than the agent understands (> 2) is refused. |
+| `kind` | `Command` | `Command` or `Service`. |
+| `capabilities` | legacy set (below) | What the plugin may access (§3). Schema 2 without the field = none. |
+| `minAgentVersion` / `maxAgentVersion` | none | Semantic versions; checked at install, rollback and every start. |
+| `targetOs` | `Any` | Existing field, now enforced (`Windows`, `Linux`, `Any`). |
+| `dependencies` | none | Other plugins (installed or built-in) with a minimum version. |
+| `service` | defaults | Restart policy `Always` / `OnFailure` (default) / `Never`, auto start, health check interval and threshold. |
+| `configurationSchema` | none | Types `string`, `integer`, `number`, `boolean`, `array` (of strings); `default`, `enum`, `minimum`, `maximum`, `secret`, `required`. Without a schema the values are passed through unchecked (schema 1). |
+
+**The signed manifest is authoritative.** For a double-signed bundle the agent takes the manifest and files
+from the signed package (`PayloadBase64`), not from the unsigned copy next to it, so nobody can strip a
+declared capability or change the kind after signing.
+
+## 3. Capabilities and their enforcement
+
+| Capability | Grants |
+|---|---|
+| `network` | Outbound network access. |
+| `network.loopback` | Local services only (e.g. the browser DevTools port). |
+| `fs.read[:<path>]`, `fs.write[:<path>]` | Files below the path (unscoped = anywhere). The plugin's own data directory is always writable. |
+| `plc.read`, `plc.write` | PLC values through the agent's drivers. `plc.write` is never in the default policy. |
+| `localapi` | The local extension API: the process receives `HEIMDALL_AGENT_URL` and `HEIMDALL_EXTENSION_KEY`. |
+| `display` | Windows / UI on the interactive desktop. |
+| `process` | Start further processes. |
+| `secret:<name>` | A named agent secret (`HEIMDALL_<NAME>` from the agent's environment, e.g. `secret:terminal-token` = `HEIMDALL_TERMINAL_TOKEN`). |
+
+Schema-1 manifests get the **legacy set** `network`, `fs.read`, `fs.write`, `process` - what an unrestricted
+child process could always do. They do not get the extension key, PLC access or secrets.
+
+The agent's policy is `AllowedPluginCapabilities` in `agent.json`, default
+`network, network.loopback, fs.read, fs.write, plc.read, localapi, display, process, secret:terminal-token`.
+A grant without scope covers the scoped forms; `*` covers everything; `..` in a scope never matches.
+A remote configuration update (`UPDATE_CONFIG` / `SET_MASTER_POLICY`) may narrow the list but not widen it
+(like `AllowUnsignedPlugins`); widen it in `agent.json` on the host.
+
+Enforcement points:
+
+1. **Install / rollback**: a plugin declaring anything outside the policy is refused (`PluginExecutionDenied`).
+2. **Every start / execution**: the host and `ExecutePluginAsync` re-check the policy, the agent version, the
+   OS, the dependencies and the configuration. A plugin whose capability was revoked is stopped and reported
+   `Failed` with the reason.
+3. **Plugin context** (built-in plugins): `PluginContext.GetSecret`, `.Processes`, `MayRead` / `MayWrite`
+   and `Require(...)` throw `PluginCapabilityException` for anything not granted.
+4. **Process plugins**: the environment is scrubbed (`HEIMDALL_AGENT_KEY`, `HEIMDALL_MASTER_PRIVATE_KEY`,
+   `HEIMDALL_ENCRYPTION_KEY`, `HEIMDALL_LOCAL_API_KEY`, `HEIMDALL_EXTENSION_KEY`, `HEIMDALL_TERMINAL_TOKEN`);
+   the extension key is handed over only with `localapi`.
+
+Limits (stated plainly): the agent does not confine a *process* plugin at the OS level. `network` and
+`fs.*` are declared, reviewed (the manifest is signed by the installing user and countersigned by the server)
+and policy-gated, but a native process could still open a socket or a file it did not declare. OS-level
+confinement (dedicated low-privilege account, AppContainer / Job objects on Windows, systemd sandboxing on
+Linux) is listed in `docs/TODO/agent.TODO.md`.
+
+## 4. Lifecycle, versioning, rollback
+
+* **Persistence**: installed bundles live in `<state>/plugins/<id>/versions/<version>.json` (as received,
+  signatures included, owner-only, atomic writes) with `plugin.json` naming the current and previous version.
+  Before this change installed plugins were kept in memory only and were gone after a restart.
+* **Load at start**: each stored bundle is re-verified - the double signature against the trusted CAs as of
+  its countersignature time (so a later certificate expiry does not uninstall it), or dev mode for unsigned
+  ones. A bundle that no longer verifies (e.g. the CA was removed from `TrustedCaCertificatesPem`) is not loaded.
+* **Upgrade**: installing a higher version replaces the current one and keeps it as the previous version.
+  The same version re-installs in place. A **lower version is refused** (a replayed old, vulnerable but
+  validly signed bundle cannot downgrade a plugin); use rollback or uninstall first.
+* **Rollback** (`PLUGIN_CONTROL rollback`, `POST /api/plugins/{id}/rollback`): swaps current and previous, so a
+  rollback can itself be undone. Only two versions are kept on disk.
+* **Uninstall**: stops a running service plugin, deletes the stored versions and the sandbox.
+
+### Supervision of service plugins
+
+`SupervisedPlugin` runs one plugin; options come from the manifest's `service` section and `agent.json`:
+
+| Setting | Default |
+|---|---|
+| Restart delay | `PluginRestartBackoffSeconds` (2 s), doubling per consecutive failure up to `PluginRestartBackoffMaxSeconds` (300 s) |
+| Failure count reset | after a run of 60 s |
+| Crash-loop limit | `PluginMaxConsecutiveFailures` (0 = keep retrying at the maximum delay); then `Failed` until started again |
+| Health check | `service.healthCheckIntervalSeconds` (30 s), `service.unhealthyThreshold` (3) failures in a row = hang: the instance is stopped (graceful, then killed) and restarted |
+| Restart policy | `OnFailure`: a clean exit (code 0) is final; `Always`: every exit restarts; `Never` |
+| Stop | cancellation, then 15 s, then the process tree is killed |
+
+A runtime that cannot even be created (invalid configuration, missing capability) is `Failed` immediately
+and not retried in a loop. An operator stop (`stop`) sticks until `start` / `restart` (it is not persisted
+across agent restarts).
+
+States: `Installed` (command plugin or service not started), `Disabled`, `Starting`, `Running`,
+`BackingOff` (with `nextRestartUtc`), `Stopping`, `Stopped`, `Delegated` (the visible part runs elsewhere,
+see §6), `Failed` (with the reason).
+
+## 5. Configuration, control and status
+
+**Settings** live in `agent.json`:
+
+```json
+"Plugins": {
+  "spindle-vibration":     { "Enabled": true, "Configuration": { "endpoint": "opc.tcp://plc:4840", "sampleRateHz": 2000 } },
+  "heimdall.kiosk-browser": { "Enabled": true, "Configuration": { "mode": "Headless", "baseUrl": "https://heimdall.plant.local", "stationId": "OP10-LOAD" } }
+}
+```
+
+`Enabled` defaults to on for installed plugins and off for built-ins. Values are validated against the schema
+(changes through the APIs are refused with the reason; a hand-edited invalid value makes the plugin `Failed`
+with the reason). Secret values (`secret: true`, or a name containing token / secret / password / key) are
+returned as `***` by every API and never logged. A process plugin reads its effective configuration from the
+owner-only file `HEIMDALL_PLUGIN_CONFIG_FILE`.
+
+**Control**
+
+| Where | What |
+|---|---|
+| Backend | `POST api/v1/AgentCommand/{clientPcId}/plugin-control` (EndpointConfigManagement) queues the signed `PLUGIN_CONTROL` command: `{ "pluginId", "operation": "start" \| "stop" \| "restart" \| "rollback" \| "configure" \| "action", "enabled", "configuration", "actionName", "arguments" }`. The command result carries the plugin status. Install / uninstall / execute stay `INSTALL_PLUGIN` / `UNINSTALL_PLUGIN` / `EXECUTE_PLUGIN`. |
+| Local API (open reads) | `GET /api/plugins`, `GET /api/plugins/{id}` (status, manifest, redacted configuration), `GET /api/kiosk`. |
+| Local API (`X-Heimdall-Local-Key`) | `POST /api/plugins/{id}/start\|stop\|restart\|rollback`, `PUT /api/plugins/{id}/settings` `{ enabled, configuration }` (values merge; `null` removes one), `POST /api/plugins/{id}/actions/{action}`, `GET /api/kiosk/screenshot`. |
+
+**Status reporting**: every installed plugin and every enabled built-in is reported in the regular agent report
+as an inventory component `plugin:<id>` (technology `HeimdallPlugin`, type `Plugin`, data =
+`PluginStatusReport`: version, previous version, kind, state, health, restarts, consecutive failures, last
+exit code / error, capabilities, plugin-specific extra fields). The backend stores it with the client PC's
+components (no schema change). `GET /api/status` lists the plugins in short form.
+
+## 6. Kiosk browser (`heimdall.kiosk-browser`)
+
+The station terminal page `/terminal/machine/<station>` (the page `Start-HeimdallTerminal.ps1` opens) in a
+Chromium-family browser that the agent launches, controls over the Chrome DevTools Protocol and supervises.
+
+### Modes
+
+| `mode` | Browser | Use |
+|---|---|---|
+| `Headless` (default) | `--headless=new`, 1920x1080, no window | Unattended clients: keeps the terminal session warm, screenshots / remote view for support, monitoring. **A headless browser shows nothing on the screen.** Operators who need to see the terminal need `Kiosk` or `App`. |
+| `Kiosk` | `--kiosk` (Edge: `--edge-kiosk-type=fullscreen`), full terminal view | IPC without an HMI, dedicated terminal screen. |
+| `App` | `--app=<url>`, overlay layout (`?overlay=1`), 420x700 docked right (`dock`, `windowX/Y`, `windowWidth/Height`), always on top (`topmost`, tray runner on Windows) | Next to / over the machine HMI, as today's tray script. |
+
+### Where the browser runs
+
+A Windows service runs in **session 0**, which has no access to the operator's desktop: a window the service
+opened would be invisible. Therefore:
+
+* `Headless` always runs directly under the agent (service).
+* `Kiosk` / `App` with `visibleLaunch: "Auto"` (default) run under the agent only when it can show windows
+  (Windows: interactive, not a service; Linux: `DISPLAY` / `WAYLAND_DISPLAY` set - e.g. an agent started in
+  the desktop session). Otherwise the plugin is **`Delegated`**: the tray runner (`HeimdallTrayRunner.ps1`,
+  started in the user's session at logon) asks `GET /api/kiosk/launch-spec` and opens the window through
+  `Start-HeimdallTerminal.ps1`, with the DevTools port in the spec. The agent then monitors that browser over
+  the loopback DevTools port (health in the status, `reload` / `navigate` / `screenshot` work), and the tray
+  re-opens the window when it is gone (every 15 s check, back-off up to 5 min). `visibleLaunch: "Tray"` /
+  `"Agent"` force either side.
+
+### Launch, control, supervision
+
+1. Locate the browser: `browserPath`, else Edge, Chrome, Chromium in their standard locations
+   (Windows: Program Files (x86) / Program Files / LocalAppData; Linux: `/usr/bin/microsoft-edge*`,
+   `/opt/microsoft/msedge/msedge`, `/usr/bin/google-chrome*`, `/opt/google/chrome/chrome`, `/usr/bin/chromium*`,
+   `/snap/bin/chromium`, then `PATH`); `browser` picks the preferred family.
+2. Close a stale instance still answering on the DevTools port (orphan from a crashed agent).
+3. Start with a dedicated profile (`userDataDir`, default `<state>/plugins/heimdall.kiosk-browser/data/browser-profile`),
+   `--remote-debugging-port=<devToolsPort>` (default 9230, loopback; 0 = the browser chooses and writes
+   `DevToolsActivePort`), first-run / translate / crash-bubble suppression and `about:blank`.
+4. Wait for `GET http://127.0.0.1:<port>/json/version`, then `Page.navigate` to the terminal URL with the token.
+5. Health every 15 s: `/json/version` answers and a page target exists; 3 failures = hung, restart.
+   A browser exit (any code) is restarted with back-off (`restartPolicy: Always`).
+6. Stop: `Browser.close` over DevTools, then kill after 5 s.
+
+Actions (`POST /api/plugins/heimdall.kiosk-browser/actions/{action}` or `PLUGIN_CONTROL action`): `reload`
+(`{ "ignoreCache": true }`), `navigate` (`{ "url": ... }`, same origin as `baseUrl` only; without a URL: back
+to the terminal page), `screenshot` (PNG; `GET /api/kiosk/screenshot`), `status`.
+
+### Token handling
+
+The workstation token comes from the plugin configuration (`token`, a secret) or `HEIMDALL_TERMINAL_TOKEN` in
+the agent's environment (capability `secret:terminal-token`). It is
+
+* **never on the browser command line** when the agent launches the browser (it is navigated to over
+  DevTools; the command line is visible to every local user in the process list),
+* **never logged** (URLs and arguments are logged with `token=***`; the status shows the redacted URL),
+* **never returned** by the open APIs: `GET /api/kiosk/launch-spec` includes it only when the caller presents
+  the local API key. The tray runner reads the key from `HEIMDALL_LOCAL_API_KEY` or the agent's key file
+  (administrators only); without it the tray falls back to its own `HEIMDALL_TERMINAL_TOKEN`.
+
+DevTools caveat: any process on the machine can connect to the loopback DevTools port and thereby control the
+browser (and read the page URL including the token). That is acceptable on a single-purpose IPC; on shared
+machines use a firewall rule / dedicated account, or wait for the pipe transport (`docs/TODO/agent.TODO.md`).
+
+### Linux notes
+
+Headless needs no display server. The packaged unit (`packaging/agent/heimdall-agent.service`) runs the
+agent as the unprivileged `heimdall-agent` user with `NoNewPrivileges` and `ProtectHome=read-only`; Chrome's
+sandbox then relies on unprivileged user namespaces (restricted by AppArmor on Ubuntu 24.04+). Where it cannot
+start, set `noSandbox: true` (the browser only loads the Heimdall site) or allow user namespaces for the
+browser. An agent running as root gets `--no-sandbox` automatically (Chrome refuses to start as root without
+it), with a warning in the log. Verified with Chrome as a normal user (`KioskBrowserRealChromeTests`), not yet
+under the packaged unit (`agent.TODO.md`).
+
+### Configuration reference
+
+| Key | Default | |
+|---|---|---|
+| `mode` | `Headless` | `Headless`, `Kiosk`, `App` |
+| `baseUrl` | `HEIMDALL_WEB_URL` | Heimdall web front end (http/https) |
+| `stationId` | `HEIMDALL_STATION_ID` | Machine id or custom identifier |
+| `token` | `HEIMDALL_TERMINAL_TOKEN` | Workstation token (secret) |
+| `overlay` | App: true, else false | `?overlay=1` |
+| `browserPath`, `browser` | auto, `Auto` | Executable / preferred family (`Edge`, `Chrome`, `Chromium`) |
+| `userDataDir` | plugin data dir | Dedicated profile |
+| `devToolsPort` | 9230 | Loopback DevTools port (0 = automatic, agent-launched only) |
+| `windowWidth`, `windowHeight`, `windowX`, `windowY`, `dock`, `topmost` | per mode | App window geometry |
+| `visibleLaunch` | `Auto` | `Auto`, `Agent`, `Tray` |
+| `trayAutoLaunch` | true | Tray opens / re-opens the window |
+| `noSandbox` | false | `--no-sandbox` (added automatically when running as root on Linux) |
+| `extraArguments` | none | Additional `--flags`; flags the plugin manages (profile, DevTools, headless/kiosk/app, sandbox, proxy, extensions, web security) are refused |
+
+Example (enable the headless kiosk on a client PC):
+
+```json
+"Plugins": {
+  "heimdall.kiosk-browser": {
+    "Enabled": true,
+    "Configuration": { "mode": "Headless", "baseUrl": "https://heimdall.plant.local", "stationId": "OP10-LOAD" }
+  }
+}
+```
+
+or remotely: `POST api/v1/AgentCommand/{clientPcId}/plugin-control` with
+`{ "pluginId": "heimdall.kiosk-browser", "operation": "configure", "enabled": true, "configuration": { ... } }`.

@@ -74,6 +74,14 @@ public static class AgentConfigValidator
             config.MaxReportPayloadBytes, 16_384, 67_108_864, defaults.MaxReportPayloadBytes);
         config.SessionHeartbeatSeconds = Range(issues, repair, nameof(AgentConfig.SessionHeartbeatSeconds),
             config.SessionHeartbeatSeconds, 5, 3600, defaults.SessionHeartbeatSeconds);
+        config.PluginRestartBackoffSeconds = Range(issues, repair, nameof(AgentConfig.PluginRestartBackoffSeconds),
+            config.PluginRestartBackoffSeconds, 1, 3600, defaults.PluginRestartBackoffSeconds);
+        config.PluginRestartBackoffMaxSeconds = Range(issues, repair, nameof(AgentConfig.PluginRestartBackoffMaxSeconds),
+            config.PluginRestartBackoffMaxSeconds, 1, 86_400, defaults.PluginRestartBackoffMaxSeconds);
+        config.PluginMaxConsecutiveFailures = Range(issues, repair, nameof(AgentConfig.PluginMaxConsecutiveFailures),
+            config.PluginMaxConsecutiveFailures, 0, 10_000, defaults.PluginMaxConsecutiveFailures);
+        config.AllowedPluginCapabilities ??= new List<string>();
+        config.Plugins ??= new Dictionary<string, PluginSettings>(StringComparer.OrdinalIgnoreCase);
 
         // --- Connectivity ---------------------------------------------------------------------
         if (!TryValidateBackendUrl(config.BackendUrl, out var urlProblem))

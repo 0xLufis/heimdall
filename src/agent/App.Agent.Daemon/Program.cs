@@ -95,7 +95,34 @@ builder.Services.AddSingleton<App.Agent.Daemon.Infrastructure.Spooling.LocalTele
 
 builder.Services.AddSingleton<App.Agent.Daemon.Extensions.IExtensionRegistry, App.Agent.Daemon.Extensions.ExtensionRegistry>();
 builder.Services.AddSingleton<App.Agent.Daemon.Infrastructure.Plugins.IPluginSandboxService, App.Agent.Daemon.Infrastructure.Plugins.PluginSandboxService>();
-builder.Services.AddSingleton<App.Agent.Daemon.Infrastructure.Plugins.IPluginManager, App.Agent.Daemon.Infrastructure.Plugins.PluginManager>();
+// Plugins: installed bundles persist under <state>/plugins (re-verified at start); built-in plugins are
+// first-party features with a manifest (kiosk browser). PluginHost runs and supervises service plugins.
+builder.Services.AddSingleton<App.Agent.Daemon.Infrastructure.Plugins.IPluginProcessLauncher, App.Agent.Daemon.Infrastructure.Plugins.SystemPluginProcessLauncher>();
+builder.Services.AddSingleton<App.Agent.Daemon.Infrastructure.Plugins.IPluginSecretProvider>(_ => new App.Agent.Daemon.Infrastructure.Plugins.EnvironmentPluginSecretProvider());
+builder.Services.AddSingleton<App.Agent.Daemon.Infrastructure.Plugins.IPluginStore>(sp => new App.Agent.Daemon.Infrastructure.Plugins.FilePluginStore(
+    agentPaths.PluginsDirectory, sp.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>().CreateLogger("PluginStore")));
+builder.Services.AddSingleton<App.Agent.Daemon.Infrastructure.Plugins.KioskBrowser.IBrowserLocator, App.Agent.Daemon.Infrastructure.Plugins.KioskBrowser.BrowserLocator>();
+builder.Services.AddSingleton<App.Agent.Daemon.Infrastructure.Plugins.KioskBrowser.IInteractiveSessionProbe, App.Agent.Daemon.Infrastructure.Plugins.KioskBrowser.InteractiveSessionProbe>();
+builder.Services.AddSingleton<App.Agent.Daemon.Infrastructure.Plugins.KioskBrowser.KioskBrowserPlugin>();
+builder.Services.AddSingleton<App.Agent.Daemon.Infrastructure.Plugins.IBuiltInPlugin>(sp => sp.GetRequiredService<App.Agent.Daemon.Infrastructure.Plugins.KioskBrowser.KioskBrowserPlugin>());
+builder.Services.AddSingleton<App.Agent.Daemon.Infrastructure.Plugins.IPluginManager>(sp => new App.Agent.Daemon.Infrastructure.Plugins.PluginManager(
+    sp.GetRequiredService<App.Agent.Daemon.Interfaces.IConfigurationService>(),
+    sp.GetRequiredService<App.Agent.Daemon.Infrastructure.Plugins.IPluginSandboxService>(),
+    sp.GetRequiredService<App.Agent.Daemon.Extensions.IExtensionRegistry>(),
+    sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<App.Agent.Daemon.Infrastructure.Plugins.PluginManager>>(),
+    sp.GetRequiredService<App.Agent.Daemon.Infrastructure.Plugins.IPluginStore>(),
+    sp.GetServices<App.Agent.Daemon.Infrastructure.Plugins.IBuiltInPlugin>()));
+builder.Services.AddSingleton(sp => new App.Agent.Daemon.Infrastructure.Plugins.PluginHost(
+    sp.GetRequiredService<App.Agent.Daemon.Infrastructure.Plugins.IPluginManager>(),
+    sp.GetRequiredService<App.Agent.Daemon.Interfaces.IConfigurationService>(),
+    sp.GetRequiredService<App.Agent.Daemon.Infrastructure.Plugins.IPluginSandboxService>(),
+    sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<App.Agent.Daemon.Infrastructure.Plugins.PluginHost>>(),
+    sp.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>(),
+    sp.GetRequiredService<App.Agent.Daemon.Infrastructure.Plugins.IPluginProcessLauncher>(),
+    sp.GetRequiredService<App.Agent.Daemon.Infrastructure.Plugins.IPluginSecretProvider>(),
+    dataRoot: agentPaths.PluginsDirectory));
+builder.Services.AddSingleton<App.Agent.Daemon.Infrastructure.Plugins.IPluginHost>(sp => sp.GetRequiredService<App.Agent.Daemon.Infrastructure.Plugins.PluginHost>());
+builder.Services.AddHostedService(sp => sp.GetRequiredService<App.Agent.Daemon.Infrastructure.Plugins.PluginHost>());
 
 builder.Services.AddSingleton<App.Contracts.Drivers.IDriverDiscoveryService, App.Agent.Daemon.Infrastructure.Drivers.DriverDiscoveryService>();
 builder.Services.AddSingleton<App.Agent.Daemon.Interfaces.IFileSystemScanner, App.Agent.Daemon.Infrastructure.FileSystem.FileSystemScanner>();
@@ -116,6 +143,7 @@ builder.Services.AddSingleton<IComponentContributor, PhysicalDrivesComponentCont
 builder.Services.AddSingleton<IComponentContributor, DriversComponentContributor>();
 builder.Services.AddSingleton<IComponentContributor, EventsComponentContributor>();
 builder.Services.AddSingleton<IComponentContributor, ExtensionComponentContributor>();
+builder.Services.AddSingleton<IComponentContributor, PluginStatusComponentContributor>();
 builder.Services.AddSingleton<IComponentContributor, IndustrialOtComponentContributor>();
 
 builder.Services.AddSingleton<App.Agent.Daemon.Interfaces.ISystemInfoService, SystemInfoService>();

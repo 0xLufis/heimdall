@@ -1,0 +1,98 @@
+namespace App.Agent.Daemon.Infrastructure.Plugins;
+
+using System;
+using System.IO;
+using System.Text;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using App.Agent.Daemon.Infrastructure.Persistence;
+using App.Contracts.Plugins;
+
+/// <summary>
+/// Runtime of an installed (bundle) service plugin: stages the signed files into the sandbox, starts the
+/// entrypoint as a child process with the scrubbed environment plus its plugin variables, and waits for
+/// it. Stopping kills the process tree. The plugin receives:
+/// <list type="bullet">
+/// <item><c>HEIMDALL_PLUGIN_ID</c>, <c>HEIMDALL_SANDBOXED</c>, <c>HEIMDALL_PLUGIN_CAPABILITIES</c> (comma-separated),</item>
+/// <item><c>HEIMDALL_PLUGIN_DATA_DIR</c> (its writable directory) and <c>HEIMDALL_PLUGIN_CONFIG_FILE</c> (effective configuration, JSON, owner-only),</item>
+/// <item>with <c>localapi</c> only: <c>HEIMDALL_AGENT_URL</c> and <c>HEIMDALL_EXTENSION_KEY</c>.</item>
+/// </list>
+/// </summary>
+public sealed class ProcessPluginRuntime : IPluginRuntime
+{
+    private readonly PluginPackageBundle _bundle;
+    private readonly IPluginSandboxService _sandbox;
+    private readonly PluginContext _context;
+    private readonly IPluginProcessLauncher _launcher;
+    private readonly string? _agentUrl;
+    private readonly string? _extensionKey;
+    private IPluginProcess? _process;
+
+    public ProcessPluginRuntime(PluginPackageBundle bundle, IPluginSandboxService sandbox, PluginContext context,
+        IPluginProcessLauncher launcher, string? agentUrl = null, string? extensionKey = null)
+    {
+        _bundle = bundle;
+        _sandbox = sandbox;
+        _context = context;
+        _launcher = launcher;
+        _agentUrl = agentUrl;
+        _extensionKey = extensionKey;
+    }
+
+    public async Task RunAsync(CancellationToken stoppingToken)
+    {
+        var staged = await _sandbox.StageAsync(_bundle).ConfigureAwait(false);
+        if (staged.Error != null) throw new InvalidOperationException(staged.Error.StandardError);
+
+        var startInfo = _sandbox.CreateStartInfo(_bundle.Manifest, staged.SandboxDirectory, staged.EntrypointPath, null);
+        Directory.CreateDirectory(_context.DataDirectory);
+        string configFile = Path.Combine(_context.DataDirectory, "config.json");
+        AtomicFile.Write(configFile, Encoding.UTF8.GetBytes(_context.Configuration.ToJsonString()), keepPreviousAsBackup: false, ownerOnly: true);
+
+        startInfo.Environment["HEIMDALL_PLUGIN_CAPABILITIES"] = string.Join(",", _context.GrantedCapabilities);
+        startInfo.Environment["HEIMDALL_PLUGIN_DATA_DIR"] = _context.DataDirectory;
+        startInfo.Environment["HEIMDALL_PLUGIN_CONFIG_FILE"] = configFile;
+        if (_context.Has(PluginCapabilityNames.LocalApi))
+        {
+            if (_agentUrl != null) startInfo.Environment["HEIMDALL_AGENT_URL"] = _agentUrl;
+            if (!string.IsNullOrEmpty(_extensionKey)) startInfo.Environment["HEIMDALL_EXTENSION_KEY"] = _extensionKey;
+        }
+
+        using var process = _launcher.Start(startInfo, _context.Logger);
+        _process = process;
+        try
+        {
+            await process.WaitForExitAsync(stoppingToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            process.Kill();
+            throw;
+        }
+        finally
+        {
+            _process = null;
+        }
+
+        int exitCode = process.ExitCode ?? -1;
+        if (exitCode != 0) throw new PluginExitedException(exitCode);
+    }
+
+    public Task<PluginHealth> CheckHealthAsync(CancellationToken cancellationToken)
+    {
+        var process = _process;
+        return Task.FromResult(process == null || process.HasExited
+            ? PluginHealth.Unhealthy("The plugin process is not running.")
+            : PluginHealth.Healthy);
+    }
+
+    public System.Text.Json.Nodes.JsonObject? DescribeStatus() =>
+        _process is { } p ? new System.Text.Json.Nodes.JsonObject { ["processId"] = SafeId(p) } : null;
+
+    private static int? SafeId(IPluginProcess process)
+    {
+        try { return process.Id; }
+        catch (InvalidOperationException) { return null; }
+    }
+}

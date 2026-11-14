@@ -55,7 +55,7 @@ infra/windows/
 ├── shared/              # Bi-directional host-guest shared mount (C:\Users\Docker\Desktop\Shared in Windows)
 │   └── agent/           # Compiled self-contained win-x64 agent binaries (heimdall-agent.exe)
 ├── tray/                # Copied into the image's /oem next to setup.ps1, installed to C:\Heimdall (Run key)
-│   ├── HeimdallTrayRunner.ps1     # Taskbar tray icon (agent dashboard, triggers, terminal overlay)
+│   ├── HeimdallTrayRunner.ps1     # Taskbar tray icon (agent dashboard, triggers, terminal overlay / agent-managed kiosk window)
 │   └── Start-HeimdallTerminal.ps1 # Station terminal overlay launcher (see section 7)
 └── storage/             # Persistent QEMU virtual disk (ignored by Git)
 ```
@@ -214,9 +214,39 @@ powershell -NoProfile -ExecutionPolicy Bypass -File C:\Heimdall\Start-HeimdallTe
 ```
 
 With `HEIMDALL_STATION_ID` (and optionally `HEIMDALL_WEB_URL` / `HEIMDALL_TERMINAL_TOKEN`) set for
-the logged-on user, the tray icon (`HeimdallTrayRunner.ps1`) offers **Open Station Terminal
-(overlay)**, which runs the launcher from the same folder. The launcher needs Windows PowerShell 5.1+
+the logged-on user, the tray icon (`HeimdallTrayRunner.ps1`) offers **Open Station Terminal**, which
+runs the launcher from the same folder. The launcher needs Windows PowerShell 5.1+
 and Edge or Chrome (Edge is present on the test VM); it was run on the VM on 2026-11-13, see section 9.
+
+### 7.1 Agent-managed kiosk browser (`heimdall.kiosk-browser`)
+
+The agent can run the terminal itself as a supervised built-in plugin (design:
+`docs/architecture/AGENT_PLUGINS.md` §6). Enable it in `C:\ProgramData\Heimdall\agent.json`:
+
+```json
+"Plugins": {
+  "heimdall.kiosk-browser": {
+    "Enabled": true,
+    "Configuration": { "mode": "Headless", "baseUrl": "http://backend:3000", "stationId": "OP10-LOAD", "token": "kiosk-token-op10" }
+  }
+}
+```
+
+- **Headless** (default): the agent service starts `msedge.exe --headless=new` itself. **Nothing appears on
+  the screen**; check `GET http://127.0.0.1:5998/api/kiosk` (state `Running`, health `Healthy`) and fetch a
+  screenshot with the local key:
+  `Invoke-WebRequest http://127.0.0.1:5998/api/kiosk/screenshot -Headers @{ 'X-Heimdall-Local-Key' = (Get-Content C:\ProgramData\Heimdall\state\local-api.key) } -OutFile kiosk.png`.
+  Kill the `msedge.exe` process: the agent restarts it within seconds (`restarts` in the status).
+- **Kiosk / App**: the agent runs as a service in session 0 and cannot show windows, so the status is
+  `Delegated`. The tray runner (logged-on user) asks `GET /api/kiosk/launch-spec` and opens the window via
+  `Start-HeimdallTerminal.ps1` within 15 s of logon, and again when the window is closed. The agent monitors
+  it over DevTools port 9230 (`GET /api/kiosk` health), and **Reload Station Terminal** in the tray menu
+  reloads it through the agent. Without the local API key the spec carries no token; the tray then uses
+  `HEIMDALL_TERMINAL_TOKEN`.
+- `Start-HeimdallTerminal.ps1 -NoAgent` keeps the old behaviour (script parameters only).
+
+Not yet run on the VM (written on Linux, where the headless mode was verified against Chrome); see
+`docs/TODO/agent.TODO.md`.
 
 ---
 

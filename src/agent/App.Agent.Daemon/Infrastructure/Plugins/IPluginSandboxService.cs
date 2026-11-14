@@ -25,4 +25,10 @@ public interface IPluginSandboxService
     /// Returns the absolute sandbox directory path for a plugin.
     /// </summary>
     string GetSandboxDirectory(string pluginId);
+
+    /// <summary>Writes the bundle's files into the sandbox and resolves the entrypoint (service plugins stage once per start).</summary>
+    Task<PluginStaging> StageAsync(PluginPackageBundle bundle);
+
+    /// <summary>The start info for a staged plugin (interpreter, sanitized arguments, scrubbed environment).</summary>
+    System.Diagnostics.ProcessStartInfo CreateStartInfo(PluginManifest manifest, string sandboxDir, string entrypointPath, string[]? arguments);
 }

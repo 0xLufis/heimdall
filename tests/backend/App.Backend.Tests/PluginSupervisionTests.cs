@@ -1,0 +1,372 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json.Nodes;
+using System.Threading.Tasks;
+using App.Agent.Daemon;
+using App.Agent.Daemon.CommandHandling;
+using App.Agent.Daemon.Extensions;
+using App.Agent.Daemon.Infrastructure.Plugins;
+using App.Agent.Daemon.Interfaces;
+using App.Contracts.Errors;
+using App.Contracts.Plugins;
+using Microsoft.Extensions.Logging.Abstractions;
+using Xunit;
+using static App.Backend.Tests.PluginTestDoubles;
+
+namespace App.Backend.Tests;
+
+/// <summary>
+/// Service plugin supervision: start / stop / restart, restart with exponential back-off after crashes,
+/// crash-loop limit, hang detection by health checks, restart policies; the plugin host's reconcile
+/// (enable / disable / configuration change / uninstall / operator stop) and the process runtime.
+/// </summary>
+public class PluginSupervisionTests : IDisposable
+{
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "heimdall_plugin_sup_" + Guid.NewGuid().ToString("N"));
+
+    public void Dispose() => TestDirectory.TryDelete(_root);
+
+    [Fact]
+    public void Backoff_DoublesPerConsecutiveFailure_UpToTheMaximum()
+    {
+        var options = new PluginSupervisorOptions { BackoffBase = TimeSpan.FromSeconds(2), BackoffMax = TimeSpan.FromSeconds(30) };
+        var delays = Enumerable.Range(1, 6).Select(n => options.BackoffFor(n).TotalSeconds).ToArray();
+        Assert.Equal(new double[] { 2, 4, 8, 16, 30, 30 }, delays);
+        Assert.Equal(TimeSpan.FromSeconds(30), options.BackoffFor(500));
+    }
+
+    [Fact]
+    public async Task StartStopRestart_RunAndCancelTheRuntime()
+    {
+        var factory = new FakeRuntimeFactory();
+        await using var supervised = new SupervisedPlugin("p", factory.Create, FastOptions(), NullLogger.Instance);
+
+        supervised.Start();
+        await WaitUntilAsync(() => factory.Last?.Started == true);
+        Assert.Equal(PluginRunState.Running, supervised.Snapshot.State);
+        supervised.Start(); // idempotent
+        Assert.Single(factory.Created);
+
+        await supervised.RestartAsync();
+        await WaitUntilAsync(() => factory.Created.Count == 2 && factory.Last!.Started);
+        Assert.True(factory.Created.First().Cancelled);
+        Assert.Equal(1, supervised.Snapshot.Restarts);
+
+        await supervised.StopAsync();
+        Assert.True(factory.Last!.Cancelled);
+        Assert.Equal(PluginRunState.Stopped, supervised.Snapshot.State);
+        Assert.False(supervised.IsActive);
+    }
+
+    [Fact]
+    public async Task Crashes_AreRestartedWithBackoff_AndCounted()
+    {
+        var factory = new FakeRuntimeFactory();
+        await using var supervised = new SupervisedPlugin("p", factory.Create, FastOptions(), NullLogger.Instance);
+        supervised.Start();
+
+        for (int i = 1; i <= 3; i++)
+        {
+            await WaitUntilAsync(() => factory.Created.Count == i && factory.Last!.Started);
+            factory.Last!.Crash(new InvalidOperationException($"boom {i}"));
+        }
+        await WaitUntilAsync(() => factory.Created.Count == 4 && factory.Last!.Started);
+
+        var snapshot = supervised.Snapshot;
+        Assert.Equal(PluginRunState.Running, snapshot.State);
+        Assert.Equal(3, snapshot.Restarts);
+        Assert.Equal(3, snapshot.ConsecutiveFailures);
+        Assert.Equal("boom 3", snapshot.LastError);
+    }
+
+    [Fact]
+    public async Task BackingOff_IsReportedWithTheNextRestartTime()
+    {
+        var factory = new FakeRuntimeFactory();
+        var options = FastOptions() with { BackoffBase = TimeSpan.FromSeconds(30), BackoffMax = TimeSpan.FromSeconds(30) };
+        await using var supervised = new SupervisedPlugin("p", factory.Create, options, NullLogger.Instance);
+        supervised.Start();
+        await WaitUntilAsync(() => factory.Last?.Started == true);
+        factory.Last!.Crash(new PluginExitedException(3));
+
+        await WaitUntilAsync(() => supervised.Snapshot.State == PluginRunState.BackingOff);
+        var snapshot = supervised.Snapshot;
+        Assert.Equal(3, snapshot.LastExitCode);
+        Assert.NotNull(snapshot.NextRestartUtc);
+        Assert.InRange((snapshot.NextRestartUtc!.Value - DateTimeOffset.UtcNow).TotalSeconds, 20, 31);
+        Assert.Single(factory.Created);
+
+        // Stopping during the back-off ends it without another start.
+        await supervised.StopAsync();
+        Assert.Equal(PluginRunState.Stopped, supervised.Snapshot.State);
+        Assert.Single(factory.Created);
+    }
+
+    [Fact]
+    public async Task CrashLoop_IsGivenUpAfterMaxConsecutiveFailures_AndStartClearsIt()
+    {
+        var factory = new FakeRuntimeFactory { Configure = r => r.Crash(new InvalidOperationException("bad config file")) };
+        var options = FastOptions() with { MaxConsecutiveFailures = 3 };
+        await using var supervised = new SupervisedPlugin("p", factory.Create, options, NullLogger.Instance);
+        supervised.Start();
+
+        await WaitUntilAsync(() => supervised.Snapshot.State == PluginRunState.Failed);
+        Assert.Equal(3, factory.Created.Count);
+        Assert.Contains("Crash loop", supervised.Snapshot.Detail);
+
+        factory.Configure = null;
+        supervised.Start();
+        await WaitUntilAsync(() => factory.Created.Count == 4 && factory.Last!.Started);
+        Assert.Equal(PluginRunState.Running, supervised.Snapshot.State);
+        Assert.Equal(0, supervised.Snapshot.ConsecutiveFailures);
+    }
+
+    [Fact]
+    public async Task Hang_FailedHealthChecks_RestartTheInstance()
+    {
+        var factory = new FakeRuntimeFactory();
+        await using var supervised = new SupervisedPlugin("p", factory.Create, FastOptions(), NullLogger.Instance);
+        supervised.Start();
+        await WaitUntilAsync(() => factory.Last?.Started == true);
+        var first = factory.Last!;
+        await WaitUntilAsync(() => supervised.Snapshot.Health == PluginHealthState.Healthy);
+
+        first.Health = PluginHealth.Unhealthy("not answering");
+        await WaitUntilAsync(() => factory.Created.Count == 2 && factory.Last!.Started);
+
+        Assert.True(first.Cancelled);
+        Assert.Contains("hung", supervised.Snapshot.LastError);
+        Assert.Equal(1, supervised.Snapshot.Restarts);
+    }
+
+    [Theory]
+    [InlineData(PluginRestartPolicies.OnFailure, false, PluginRunState.Stopped, 1)]
+    [InlineData(PluginRestartPolicies.OnFailure, true, PluginRunState.Running, 2)]
+    [InlineData(PluginRestartPolicies.Never, true, PluginRunState.Failed, 1)]
+    [InlineData(PluginRestartPolicies.Always, false, PluginRunState.Running, 2)]
+    public async Task RestartPolicy_DecidesWhatHappensAfterAnExit(string policy, bool crash, PluginRunState expected, int expectedStarts)
+    {
+        var factory = new FakeRuntimeFactory();
+        await using var supervised = new SupervisedPlugin("p", factory.Create, FastOptions(policy), NullLogger.Instance);
+        supervised.Start();
+        await WaitUntilAsync(() => factory.Last?.Started == true);
+        if (crash) factory.Last!.Crash(new InvalidOperationException("x"));
+        else factory.Last!.ExitCleanly();
+
+        await WaitUntilAsync(() => factory.Created.Count == expectedStarts && supervised.Snapshot.State == expected
+                                   && (expected != PluginRunState.Running || factory.Last!.Started));
+        await Task.Delay(150);
+        Assert.Equal(expectedStarts, factory.Created.Count);
+    }
+
+    [Fact]
+    public async Task RuntimeThatCannotBeCreated_IsFailed_WithoutRetries()
+    {
+        int attempts = 0;
+        await using var supervised = new SupervisedPlugin("p", () => { attempts++; throw new InvalidOperationException("baseUrl is required"); }, FastOptions(), NullLogger.Instance);
+        supervised.Start();
+        await WaitUntilAsync(() => supervised.Snapshot.State == PluginRunState.Failed);
+        await Task.Delay(100);
+        Assert.Equal(1, attempts);
+        Assert.Equal("baseUrl is required", supervised.Snapshot.Detail);
+    }
+
+    // ---------------------------------------------------------------- plugin host
+
+    private (PluginHost Host, PluginManager Manager, InMemoryConfigService Config) Host(params IBuiltInPlugin[] builtIns)
+    {
+        var config = new InMemoryConfigService(new AgentConfig { Environment = "Development", SandboxesDirectory = Path.Combine(_root, "sb") });
+        var sandbox = new PluginSandboxService(config, NullLogger<PluginSandboxService>.Instance);
+        var manager = new PluginManager(config, sandbox, new ExtensionRegistry(config, NullLogger<ExtensionRegistry>.Instance),
+            NullLogger<PluginManager>.Instance, builtInPlugins: builtIns, agentVersion: "2.0.0");
+        var host = new PluginHost(manager, config, sandbox, NullLogger<PluginHost>.Instance, NullLoggerFactory.Instance,
+            new FakeProcessLauncher(), dataRoot: Path.Combine(_root, "data"), tuneOptions: o => FastOptions(o.RestartPolicy));
+        return (host, manager, config);
+    }
+
+    [Fact]
+    public async Task Host_StartsEnabledServices_SkipsDisabledOnes_AndStopsAllOnShutdown()
+    {
+        var enabled = new FakeBuiltInPlugin("svc.on");
+        var disabled = new FakeBuiltInPlugin("svc.off", enabledByDefault: false);
+        var (host, _, _) = Host(enabled, disabled);
+
+        await host.ReconcileAsync();
+        await WaitUntilAsync(() => enabled.Factory.Last?.Started == true);
+        Assert.Empty(disabled.Factory.Created);
+
+        var statuses = host.GetStatuses().ToDictionary(s => s.PluginId);
+        Assert.Equal(PluginRunState.Running, statuses["svc.on"].State);
+        Assert.Equal(PluginRunState.Disabled, statuses["svc.off"].State);
+        Assert.True(statuses["svc.on"].IsBuiltIn);
+        Assert.Equal(new[] { "network.loopback" }, statuses["svc.on"].Capabilities);
+
+        await host.StopAllAsync();
+        Assert.True(enabled.Factory.Last!.Cancelled);
+        Assert.Equal(PluginRunState.Stopped, host.GetStatus("svc.on")!.State);
+    }
+
+    [Fact]
+    public async Task Host_ConfigurationChange_RestartsWithTheNewValues_DisableStops()
+    {
+        var plugin = new FakeBuiltInPlugin("svc");
+        var (host, manager, _) = Host(plugin);
+        await host.ReconcileAsync();
+        await WaitUntilAsync(() => plugin.Factory.Last?.Started == true);
+        Assert.Equal(5, plugin.Contexts.Last().GetInt("interval", 0));
+
+        Assert.True((await manager.ConfigureAsync("svc", null, new JsonObject { ["interval"] = 9 })).Success);
+        await host.ReconcileAsync();
+        await WaitUntilAsync(() => plugin.Factory.Created.Count == 2 && plugin.Factory.Last!.Started);
+        Assert.True(plugin.Factory.Created.First().Cancelled);
+        Assert.Equal(9, plugin.Contexts.Last().GetInt("interval", 0));
+
+        Assert.True((await manager.ConfigureAsync("svc", false, null)).Success);
+        await host.ReconcileAsync();
+        Assert.True(plugin.Factory.Last!.Cancelled);
+        Assert.Equal(PluginRunState.Disabled, host.GetStatus("svc")!.State);
+        await host.StopAllAsync();
+    }
+
+    [Fact]
+    public async Task Host_OperatorStop_SurvivesReconcile_UntilStartedAgain()
+    {
+        var plugin = new FakeBuiltInPlugin("svc");
+        var (host, _, _) = Host(plugin);
+        await host.ReconcileAsync();
+        await WaitUntilAsync(() => plugin.Factory.Last?.Started == true);
+
+        var stop = await host.StopAsync("svc");
+        Assert.True(stop.Success);
+        await host.ReconcileAsync();
+        await Task.Delay(50);
+        Assert.Single(plugin.Factory.Created);
+        Assert.Equal(PluginRunState.Stopped, host.GetStatus("svc")!.State);
+
+        var start = await host.StartAsync("svc");
+        Assert.True(start.Success, start.Message);
+        await WaitUntilAsync(() => plugin.Factory.Created.Count == 2 && plugin.Factory.Last!.Started);
+
+        var restart = await host.RestartAsync("svc");
+        Assert.True(restart.Success);
+        await WaitUntilAsync(() => plugin.Factory.Created.Count == 3 && plugin.Factory.Last!.Started);
+        await host.StopAllAsync();
+    }
+
+    [Fact]
+    public async Task Host_RefusesToStartPluginsWhoseCapabilitiesThePolicyNoLongerAllows()
+    {
+        var plugin = new FakeBuiltInPlugin("svc", capabilities: new List<string> { "plc.read" });
+        var (host, _, config) = Host(plugin);
+        await host.ReconcileAsync();
+        await WaitUntilAsync(() => plugin.Factory.Last?.Started == true);
+
+        config.Config.AllowedPluginCapabilities.Remove("plc.read");
+        await host.ReconcileAsync();
+        Assert.True(plugin.Factory.Last!.Cancelled);
+        var status = host.GetStatus("svc")!;
+        Assert.Equal(PluginRunState.Failed, status.State);
+        Assert.Contains("plc.read", status.Detail);
+
+        var start = await host.StartAsync("svc");
+        Assert.False(start.Success);
+        Assert.Equal(ErrorCode.PluginExecutionDenied, start.ErrorCode);
+    }
+
+    [Fact]
+    public async Task Host_InstalledServiceBundle_RunsAsAProcess_WithScrubbedEnvironment_AndUninstallStopsIt()
+    {
+        var (_, manager, config) = Host();
+        var launcher = new FakeProcessLauncher();
+        var sandbox = new PluginSandboxService(config, NullLogger<PluginSandboxService>.Instance);
+        var host = new PluginHost(manager, config, sandbox, NullLogger<PluginHost>.Instance, NullLoggerFactory.Instance,
+            launcher, dataRoot: Path.Combine(_root, "data"), tuneOptions: o => FastOptions(o.RestartPolicy));
+
+        var manifest = new PluginManifest
+        {
+            PluginId = "collector", Version = "1.0.0", Entrypoint = "run.sh", ManifestSchemaVersion = 2, Kind = PluginKinds.Service,
+            Capabilities = new() { "network" },
+            ConfigurationSchema = new PluginConfigurationSchema { Properties = new(StringComparer.OrdinalIgnoreCase) { ["target"] = new PluginConfigurationProperty { Type = "string" } } }
+        };
+        var bundle = new PluginPackageBundle { Manifest = manifest, Files = new Dictionary<string, string> { ["run.sh"] = "sleep 1000" } };
+        Assert.True((await manager.InstallPluginAsync(bundle)).Success);
+        Assert.True((await manager.ConfigureAsync("collector", null, new JsonObject { ["target"] = "10.0.0.5" })).Success);
+
+        Environment.SetEnvironmentVariable("HEIMDALL_TERMINAL_TOKEN", "must-not-leak");
+        try
+        {
+            await host.ReconcileAsync();
+            await WaitUntilAsync(() => launcher.Last != null);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("HEIMDALL_TERMINAL_TOKEN", null);
+        }
+
+        var process = launcher.Last!;
+        var env = process.StartInfo.Environment;
+        Assert.Equal("collector", env["HEIMDALL_PLUGIN_ID"]);
+        Assert.Equal("network", env["HEIMDALL_PLUGIN_CAPABILITIES"]);
+        Assert.False(env.ContainsKey("HEIMDALL_TERMINAL_TOKEN"));
+        Assert.False(env.ContainsKey("HEIMDALL_EXTENSION_KEY")); // no localapi capability
+        string configFile = env["HEIMDALL_PLUGIN_CONFIG_FILE"]!;
+        Assert.Contains("10.0.0.5", File.ReadAllText(configFile));
+        Assert.Equal("/bin/bash", process.StartInfo.FileName);
+        Assert.Equal(PluginRunState.Running, host.GetStatus("collector")!.State);
+
+        // A crash of the process is restarted.
+        process.Exit(2);
+        await WaitUntilAsync(() => launcher.Started.Count == 2);
+        Assert.Equal(2, host.GetStatus("collector")!.LastExitCode);
+
+        Assert.True(await manager.UninstallPluginAsync("collector"));
+        await host.ReconcileAsync();
+        Assert.True(launcher.Last!.Killed);
+        Assert.Null(host.GetStatus("collector"));
+    }
+
+    [Fact]
+    public async Task PluginControlCommand_DrivesTheHost()
+    {
+        var plugin = new FakeBuiltInPlugin("svc");
+        var (host, manager, config) = Host(plugin);
+        var handler = new CommandHandler(config, new NoFileScanner(), NullLogger<CommandHandler>.Instance, manager,
+            authenticator: new AcceptAll(), pluginHost: host);
+
+        async Task<CommandExecutionResult> Send(object payload) => await handler.HandleCommandAsync(new App.Shared.Protos.ServerCommand
+        {
+            Type = "PLUGIN_CONTROL",
+            Payload = System.Text.Json.JsonSerializer.Serialize(payload)
+        });
+
+        var start = await Send(new { pluginId = "svc", operation = "start" });
+        Assert.True(start.Success, start.Message);
+        await WaitUntilAsync(() => plugin.Factory.Last?.Started == true);
+        Assert.Matches("\"state\":\"(Starting|Running)\"", start.Message);
+
+        var configure = await Send(new { pluginId = "svc", operation = "configure", configuration = new { password = "s3cr3t" } });
+        Assert.True(configure.Success, configure.Message);
+        Assert.DoesNotContain("s3cr3t", configure.Message);
+
+        var stop = await Send(new { pluginId = "svc", operation = "stop" });
+        Assert.True(stop.Success);
+        Assert.Contains("\"state\":\"Stopped\"", stop.Message);
+
+        Assert.False((await Send(new { pluginId = "svc", operation = "explode" })).Success);
+        Assert.Equal(ErrorCode.PluginNotFound, (await Send(new { pluginId = "nope", operation = "start" })).ErrorCode);
+        Assert.False((await Send(new { pluginId = "svc", operation = "rollback" })).Success);
+        await host.StopAllAsync();
+    }
+
+    private sealed class AcceptAll : ICommandAuthenticator
+    {
+        public CommandAuthentication Authenticate(App.Shared.Protos.ServerCommand command) => CommandAuthentication.Accept("test");
+    }
+
+    private sealed class NoFileScanner : IFileSystemScanner
+    {
+        public IEnumerable<DiscoveredAsset> ScanDirectory(string rootPath, System.Threading.CancellationToken ct = default) => Array.Empty<DiscoveredAsset>();
+    }
+}

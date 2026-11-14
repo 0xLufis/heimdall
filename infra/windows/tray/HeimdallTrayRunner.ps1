@@ -88,28 +88,78 @@ $itemStatus.add_Click({
 
 $contextMenu.Items.Add("-") | Out-Null
 
-# Item: Station terminal overlay (chromeless Edge/Chrome app window kept on top of the HMI).
-# Needs HEIMDALL_STATION_ID (machine id) and, where used, HEIMDALL_TERMINAL_TOKEN / HEIMDALL_WEB_URL
-# in the environment; see Start-HeimdallTerminal.ps1 next to this script.
+# Item: Station terminal (Edge/Chrome window). When the agent's kiosk browser plugin
+# (heimdall.kiosk-browser) is enabled in Kiosk or App mode, Start-HeimdallTerminal.ps1 opens the window
+# the agent describes (GET /api/kiosk/launch-spec): the agent runs as a Windows service in session 0 and
+# cannot show windows on this desktop, so the visible window is opened here and the agent monitors and
+# controls it over the loopback DevTools port. Otherwise the script's own parameters apply:
+# HEIMDALL_STATION_ID (machine id) and, where used, HEIMDALL_TERMINAL_TOKEN / HEIMDALL_WEB_URL.
 $terminalLauncher = Join-Path $PSScriptRoot "Start-HeimdallTerminal.ps1"
-$itemTerminal = $contextMenu.Items.Add("Open Station Terminal (overlay)")
-$itemTerminal.add_Click({
+
+function Get-KioskLaunchSpec {
+    try { return Invoke-RestMethod -Uri "$agentUrl/api/kiosk/launch-spec" -Headers (Get-LocalApiHeaders) -TimeoutSec 2 } catch { return $null }
+}
+
+function Start-StationTerminal {
     if (-not (Test-Path -LiteralPath $terminalLauncher)) {
         $notifyIcon.ShowBalloonTip(3000, "Heimdall Terminal", "Launcher not found: $terminalLauncher", [System.Windows.Forms.ToolTipIcon]::Warning)
         return
     }
-    if (-not $env:HEIMDALL_STATION_ID) {
-        $notifyIcon.ShowBalloonTip(3000, "Heimdall Terminal", "Set HEIMDALL_STATION_ID to this station's machine id first.", [System.Windows.Forms.ToolTipIcon]::Warning)
+    Start-Process -FilePath "powershell.exe" -WindowStyle Hidden -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "`"$terminalLauncher`"", "-KeepOnTop")
+}
+
+$itemTerminal = $contextMenu.Items.Add("Open Station Terminal")
+$itemTerminal.add_Click({
+    $spec = Get-KioskLaunchSpec
+    if ($spec -and $spec.enabled -and $spec.mode -eq "Headless") {
+        $notifyIcon.ShowBalloonTip(4000, "Heimdall Terminal", "The agent runs the terminal headless (no window). Set the kiosk browser plugin to Kiosk or App mode to show it here.", [System.Windows.Forms.ToolTipIcon]::Info)
         return
     }
-    Start-Process -FilePath "powershell.exe" -WindowStyle Hidden -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "`"$terminalLauncher`"", "-KeepOnTop")
+    if (-not ($spec -and $spec.enabled) -and -not $env:HEIMDALL_STATION_ID) {
+        $notifyIcon.ShowBalloonTip(3000, "Heimdall Terminal", "Enable the agent's kiosk browser plugin, or set HEIMDALL_STATION_ID to this station's machine id.", [System.Windows.Forms.ToolTipIcon]::Warning)
+        return
+    }
+    Start-StationTerminal
 })
+
+# Item: Reload the kiosk browser (agent-managed, headless or windowed) over the agent's DevTools control.
+$itemReload = $contextMenu.Items.Add("Reload Station Terminal")
+$itemReload.add_Click({
+    try {
+        Invoke-RestMethod -Uri "$agentUrl/api/plugins/heimdall.kiosk-browser/actions/reload" -Method Post -Headers (Get-LocalApiHeaders) -TimeoutSec 5 | Out-Null
+        $notifyIcon.ShowBalloonTip(2000, "Heimdall Terminal", "Terminal reloaded.", [System.Windows.Forms.ToolTipIcon]::Info)
+    } catch {
+        $notifyIcon.ShowBalloonTip(3000, "Heimdall Terminal", "Reload failed (kiosk browser not running, or no local API key): $_", [System.Windows.Forms.ToolTipIcon]::Warning)
+    }
+})
+
+# Keeps the agent-managed visible terminal open: at logon and whenever the window is gone (crash, closed),
+# re-opened with back-off (15 s doubling to 5 min while the browser does not come up).
+$script:kioskLaunchFailures = 0
+$script:kioskNextLaunch = [DateTime]::MinValue
+$kioskTimer = New-Object System.Windows.Forms.Timer
+$kioskTimer.Interval = 15000
+$kioskTimer.add_Tick({
+    $spec = Get-KioskLaunchSpec
+    if (-not ($spec -and $spec.enabled -and $spec.launchByTray -and $spec.autoLaunch)) { return }
+    if ($spec.problems -and @($spec.problems).Count -gt 0) { return }
+    $alive = $false
+    try { $alive = [bool](Invoke-RestMethod -Uri "http://127.0.0.1:$($spec.devToolsPort)/json/version" -TimeoutSec 2) } catch { $alive = $false }
+    if ($alive) { $script:kioskLaunchFailures = 0; return }
+    if ([DateTime]::UtcNow -lt $script:kioskNextLaunch) { return }
+    $delay = [Math]::Min(300, 15 * [Math]::Pow(2, $script:kioskLaunchFailures))
+    $script:kioskLaunchFailures++
+    $script:kioskNextLaunch = [DateTime]::UtcNow.AddSeconds($delay)
+    Start-StationTerminal
+})
+$kioskTimer.Start()
 
 $contextMenu.Items.Add("-") | Out-Null
 
 # Item: Exit Tray Icon
 $itemExit = $contextMenu.Items.Add("Exit Tray Icon")
 $itemExit.add_Click({
+    $kioskTimer.Stop()
     $notifyIcon.Visible = $false
     $notifyIcon.Dispose()
     [System.Windows.Forms.Application]::Exit()

@@ -1,0 +1,510 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Threading;
+using System.Threading.Tasks;
+using App.Agent.Daemon;
+using App.Agent.Daemon.Extensions;
+using App.Agent.Daemon.Infrastructure.Persistence;
+using App.Agent.Daemon.Infrastructure.Plugins;
+using App.Agent.Daemon.Infrastructure.Plugins.KioskBrowser;
+using App.Agent.Daemon.LocalApi;
+using App.Contracts.Plugins;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using Xunit;
+using static App.Backend.Tests.PluginTestDoubles;
+
+namespace App.Backend.Tests;
+
+/// <summary>
+/// Built-in kiosk browser plugin: argument building per mode and OS, token handling (never on the command
+/// line or in logs), browser discovery, DevTools health checks, supervised runs with a fake process launcher,
+/// delegation of visible modes to the tray runner, and the local API (launch spec, screenshot).
+/// </summary>
+public class KioskBrowserPluginTests : IDisposable
+{
+    private const string Token = "wks-token-7f3a9c";
+    private const string LocalKey = "kiosk-test-local-key-0123456789";
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "heimdall_kiosk_" + Guid.NewGuid().ToString("N"));
+
+    public KioskBrowserPluginTests()
+    {
+        KioskBrowserRuntime.StartupTimeout = TimeSpan.FromSeconds(5);
+        KioskBrowserRuntime.StopTimeout = TimeSpan.FromSeconds(2);
+    }
+
+    public void Dispose() => TestDirectory.TryDelete(_root);
+
+    private static KioskBrowserOptions Options(KioskMode mode, Action<JsonObject>? change = null)
+    {
+        var config = new JsonObject { ["mode"] = mode.ToString(), ["baseUrl"] = "https://heimdall.plant.local/", ["stationId"] = "OP10 LOAD" };
+        change?.Invoke(config);
+        var problems = new List<string>();
+        var options = KioskBrowserOptions.Parse(config, _ => null, problems);
+        Assert.Empty(problems);
+        return options;
+    }
+
+    // ---------------------------------------------------------------- arguments
+
+    [Fact]
+    public void Headless_UsesNewHeadless_DedicatedProfile_LoopbackDevTools_AndAScreenshotSize()
+    {
+        var args = KioskBrowserArguments.Build(Options(KioskMode.Headless), BrowserKind.Chrome, isWindows: false, runningAsRoot: false,
+            "/var/lib/heimdall/plugins/heimdall.kiosk-browser/data/browser-profile", 9230, "about:blank");
+
+        Assert.Contains("--headless=new", args);
+        Assert.Contains("--user-data-dir=/var/lib/heimdall/plugins/heimdall.kiosk-browser/data/browser-profile", args);
+        Assert.Contains("--remote-debugging-port=9230", args);
+        Assert.Contains("--remote-debugging-address=127.0.0.1", args);
+        Assert.Contains("--window-size=1920,1080", args);
+        Assert.Contains("--no-first-run", args);
+        Assert.DoesNotContain("--no-sandbox", args);
+        Assert.DoesNotContain(args, a => a.StartsWith("--kiosk") || a.StartsWith("--app") || a.StartsWith("--remote-allow-origins"));
+        Assert.Equal("about:blank", args[^1]);
+    }
+
+    [Fact]
+    public void RootOnLinux_AddsNoSandbox_WindowsNever()
+    {
+        var options = Options(KioskMode.Headless);
+        Assert.Contains("--no-sandbox", KioskBrowserArguments.Build(options, BrowserKind.Chromium, false, true, "/p", 9230, "about:blank"));
+        Assert.DoesNotContain("--no-sandbox", KioskBrowserArguments.Build(options, BrowserKind.Edge, true, true, @"C:\p", 9230, "about:blank"));
+        Assert.Contains("--no-sandbox", KioskBrowserArguments.Build(Options(KioskMode.Headless, c => c["noSandbox"] = true), BrowserKind.Chrome, false, false, "/p", 9230, "about:blank"));
+    }
+
+    [Fact]
+    public void Kiosk_IsFullScreen_WithEdgeKioskType_ForEdgeOnly()
+    {
+        string url = KioskUrl.Build("https://h", "OP10", overlay: false, token: null);
+        var edge = KioskBrowserArguments.Build(Options(KioskMode.Kiosk), BrowserKind.Edge, true, false, @"C:\p", 9230, url);
+        Assert.Contains("--kiosk", edge);
+        Assert.Contains("--edge-kiosk-type=fullscreen", edge);
+        Assert.DoesNotContain("--headless=new", edge);
+        Assert.Equal(url, edge[^1]);
+
+        var chrome = KioskBrowserArguments.Build(Options(KioskMode.Kiosk), BrowserKind.Chrome, false, false, "/p", 9230, url);
+        Assert.Contains("--kiosk", chrome);
+        Assert.DoesNotContain("--edge-kiosk-type=fullscreen", chrome);
+    }
+
+    [Fact]
+    public void App_IsAChromelessOverlayWindow_PositionOnlyWhenConfigured()
+    {
+        var options = Options(KioskMode.App);
+        Assert.True(options.Overlay);
+        var args = KioskBrowserArguments.Build(options, BrowserKind.Edge, true, false, null, 9230, "https://h/terminal/machine/OP10?overlay=1");
+        Assert.Contains("--app=https://h/terminal/machine/OP10?overlay=1", args);
+        Assert.Contains("--window-size=420,700", args);
+        Assert.DoesNotContain(args, a => a.StartsWith("--window-position") || a.StartsWith("--user-data-dir"));
+
+        var placed = KioskBrowserArguments.Build(Options(KioskMode.App, c => { c["windowX"] = 10; c["windowY"] = 20; c["windowWidth"] = 500; }), BrowserKind.Edge, true, false, null, 9230, "u");
+        Assert.Contains("--window-position=10,20", placed);
+        Assert.Contains("--window-size=500,700", placed);
+    }
+
+    [Fact]
+    public void Options_FallBackToTheTrayEnvironment_AndRejectBadValues()
+    {
+        var problems = new List<string>();
+        var env = new Dictionary<string, string> { ["HEIMDALL_WEB_URL"] = "http://web:3000", ["HEIMDALL_STATION_ID"] = "OP20" };
+        var options = KioskBrowserOptions.Parse(new JsonObject(), name => env.GetValueOrDefault(name), problems);
+        Assert.Empty(problems);
+        Assert.Equal(KioskMode.Headless, options.Mode);
+        Assert.Equal("http://web:3000", options.BaseUrl);
+        Assert.Equal("OP20", options.StationId);
+        Assert.False(options.Overlay);
+
+        var bad = new JsonObject
+        {
+            ["mode"] = "Fullscreen",
+            ["baseUrl"] = "ftp://x",
+            ["extraArguments"] = new JsonArray("--remote-allow-origins=*", "--user-data-dir=/tmp/x", "plain", "--force-device-scale-factor=1.5")
+        };
+        problems.Clear();
+        KioskBrowserOptions.Parse(bad, _ => null, problems);
+        Assert.Contains(problems, p => p.Contains("mode 'Fullscreen'"));
+        Assert.Contains(problems, p => p.Contains("http(s)"));
+        Assert.Contains(problems, p => p.Contains("stationId is required"));
+        Assert.Contains(problems, p => p.Contains("--remote-allow-origins"));
+        Assert.Contains(problems, p => p.Contains("--user-data-dir"));
+        Assert.Contains(problems, p => p.Contains("'plain'"));
+        Assert.DoesNotContain(problems, p => p.Contains("force-device-scale-factor"));
+    }
+
+    [Fact]
+    public void KioskUrl_MatchesTheTrayScript_AndRedactsTheToken()
+    {
+        string url = KioskUrl.Build("https://heimdall.plant.local/", "OP10 LOAD", overlay: true, token: "a b&c");
+        Assert.Equal("https://heimdall.plant.local/terminal/machine/OP10%20LOAD?overlay=1&token=a%20b%26c", url);
+        Assert.Equal("https://heimdall.plant.local/terminal/machine/OP10%20LOAD?overlay=1&token=***", KioskUrl.Redact(url));
+        Assert.Equal("--app=https://h/x?overlay=0&token=***", KioskUrl.Redact("--app=https://h/x?overlay=0&token=" + Token));
+        Assert.Equal("raw *** here", KioskUrl.Redact("raw " + Token + " here", Token));
+        Assert.True(KioskUrl.IsSameOrigin("https://heimdall.plant.local/terminal/x", "https://heimdall.plant.local"));
+        Assert.False(KioskUrl.IsSameOrigin("https://evil.example/terminal/x", "https://heimdall.plant.local"));
+    }
+
+    // ---------------------------------------------------------------- browser discovery
+
+    [Fact]
+    public void Locator_Windows_PrefersEdge_ThenChrome_HonoursPreferenceAndExplicitPath()
+    {
+        var env = new Dictionary<string, string> { ["ProgramFiles(x86)"] = @"C:\Program Files (x86)", ["ProgramFiles"] = @"C:\Program Files", ["LOCALAPPDATA"] = @"C:\Users\op\AppData\Local" };
+        var installed = new HashSet<string>
+        {
+            @"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+            @"C:\Users\op\AppData\Local\Google\Chrome\Application\chrome.exe"
+        };
+        var locator = new BrowserLocator(installed.Contains, name => env.GetValueOrDefault(name), isWindows: true);
+
+        Assert.Equal(new BrowserInfo(@"C:\Program Files\Microsoft\Edge\Application\msedge.exe", BrowserKind.Edge), locator.Locate(null, BrowserPreference.Auto));
+        Assert.Equal(BrowserKind.Chrome, locator.Locate(null, BrowserPreference.Chrome)!.Kind);
+        Assert.Equal(@"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", locator.Candidates(BrowserPreference.Auto)[0]);
+        Assert.Null(locator.Locate(@"D:\Portable\chrome.exe", BrowserPreference.Auto));
+        installed.Add(@"D:\Portable\chrome.exe");
+        Assert.Equal(BrowserKind.Chrome, locator.Locate("\"D:\\Portable\\chrome.exe\"", BrowserPreference.Edge)!.Kind);
+    }
+
+    [Fact]
+    public void Locator_Linux_ChecksStandardPathsAndPath_AndReportsNothingWhenNoneIsInstalled()
+    {
+        var installed = new HashSet<string> { "/opt/google/chrome/chrome", "/usr/local/bin/chromium" };
+        var locator = new BrowserLocator(installed.Contains, name => name == "PATH" ? "/usr/local/bin:/usr/bin" : null, isWindows: false);
+        Assert.Equal(new BrowserInfo("/opt/google/chrome/chrome", BrowserKind.Chrome), locator.Locate(null, BrowserPreference.Auto));
+        Assert.Equal(new BrowserInfo("/usr/local/bin/chromium", BrowserKind.Chromium), locator.Locate(null, BrowserPreference.Chromium));
+
+        var none = new BrowserLocator(_ => false, _ => null, isWindows: false);
+        Assert.Null(none.Locate(null, BrowserPreference.Auto));
+        Assert.Contains("/usr/bin/microsoft-edge-stable", none.Candidates(BrowserPreference.Auto));
+        Assert.Equal(BrowserKind.Edge, BrowserLocator.KindOf("/opt/microsoft/msedge/msedge"));
+    }
+
+    // ---------------------------------------------------------------- DevTools client
+
+    private sealed class FakeDevToolsHandler : HttpMessageHandler
+    {
+        public Func<HttpRequestMessage, HttpResponseMessage> Respond { get; set; } = _ => new HttpResponseMessage(HttpStatusCode.NotFound);
+        public List<Uri> Requests { get; } = new();
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Requests.Add(request.RequestUri!);
+            return Task.FromResult(Respond(request));
+        }
+    }
+
+    [Fact]
+    public async Task Cdp_HealthCheck_ReadsJsonVersionAndTargets_FromTheLoopbackPort()
+    {
+        var handler = new FakeDevToolsHandler
+        {
+            Respond = request => request.RequestUri!.AbsolutePath switch
+            {
+                "/json/version" => Json("""{"Browser":"HeadlessChrome/131.0.6778.85","Protocol-Version":"1.3","User-Agent":"Mozilla/5.0","webSocketDebuggerUrl":"ws://127.0.0.1:9230/devtools/browser/abc"}"""),
+                "/json/list" => Json("""[{"id":"T1","type":"page","url":"https://h/terminal/machine/OP10","title":"Heimdall Terminal","webSocketDebuggerUrl":"ws://127.0.0.1:9230/devtools/page/T1"},{"id":"W","type":"service_worker","url":"x","title":""}]"""),
+                _ => new HttpResponseMessage(HttpStatusCode.NotFound)
+            }
+        };
+        using var cdp = new CdpClient(new HttpClient(handler));
+
+        var version = await cdp.GetVersionAsync(9230, CancellationToken.None);
+        Assert.NotNull(version);
+        Assert.Equal("HeadlessChrome/131.0.6778.85", version!.Browser);
+        Assert.Equal("ws://127.0.0.1:9230/devtools/browser/abc", version.WebSocketDebuggerUrl);
+        Assert.Equal("http://127.0.0.1:9230/json/version", handler.Requests[0].ToString());
+
+        var targets = await cdp.GetTargetsAsync(9230, CancellationToken.None);
+        Assert.Equal(2, targets.Count);
+        Assert.Equal("page", targets[0].Type);
+        Assert.Null(targets[1].WebSocketDebuggerUrl);
+
+        handler.Respond = _ => throw new HttpRequestException("connection refused");
+        Assert.Null(await cdp.GetVersionAsync(9230, CancellationToken.None));
+        Assert.Empty(await cdp.GetTargetsAsync(9230, CancellationToken.None));
+
+        handler.Respond = _ => Json("not json");
+        Assert.Null(await cdp.GetVersionAsync(9230, CancellationToken.None));
+
+        static HttpResponseMessage Json(string body) => new(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+    }
+
+    // ---------------------------------------------------------------- supervised runs
+
+    private sealed record Rig(PluginHost Host, PluginManager Manager, FakeProcessLauncher Launcher, FakeCdpClient Cdp, FakeSessionProbe Session,
+        CapturingLoggerProvider Logs, KioskBrowserPlugin Plugin, InMemoryConfigService Config);
+
+    private Rig CreateRig(JsonObject configuration, bool canShowWindows = false, string? environmentToken = null)
+    {
+        var config = new InMemoryConfigService(new AgentConfig { Environment = "Production", SandboxesDirectory = Path.Combine(_root, "sb") });
+        config.Config.Plugins[KioskBrowserPlugin.PluginId] = new PluginSettings { Enabled = true, Configuration = configuration };
+        var cdp = new FakeCdpClient();
+        var launcher = new FakeProcessLauncher
+        {
+            OnStart = process =>
+            {
+                cdp.Reachable = true;
+                process.OnExit = () => cdp.Reachable = false;
+            }
+        };
+        var session = new FakeSessionProbe { CanShowWindows = canShowWindows };
+        var locator = new BrowserLocator(path => path == "/usr/bin/chromium", _ => null, isWindows: false);
+        var plugin = new KioskBrowserPlugin(locator, session, () => cdp, _ => null);
+        var logs = new CapturingLoggerProvider();
+        var loggerFactory = LoggerFactory.Create(b => b.AddProvider(logs).SetMinimumLevel(LogLevel.Trace));
+        var sandbox = new PluginSandboxService(config, NullLogger<PluginSandboxService>.Instance);
+        var manager = new PluginManager(config, sandbox, new ExtensionRegistry(config, NullLogger<ExtensionRegistry>.Instance),
+            loggerFactory.CreateLogger<PluginManager>(), builtInPlugins: new IBuiltInPlugin[] { plugin }, agentVersion: "2.0.0");
+        var secrets = new EnvironmentPluginSecretProvider(name => name == "HEIMDALL_TERMINAL_TOKEN" ? environmentToken : null);
+        var host = new PluginHost(manager, config, sandbox, loggerFactory.CreateLogger<PluginHost>(), loggerFactory, launcher, secrets,
+            dataRoot: Path.Combine(_root, "plugins"), tuneOptions: o => FastOptions(o.RestartPolicy) with { HealthCheckInterval = TimeSpan.FromMilliseconds(50) });
+        return new Rig(host, manager, launcher, cdp, session, logs, plugin, config);
+    }
+
+    private static JsonObject KioskConfig(string mode = "Headless", string? token = Token) => new()
+    {
+        ["mode"] = mode,
+        ["baseUrl"] = "https://heimdall.plant.local",
+        ["stationId"] = "OP10",
+        ["token"] = token
+    };
+
+    [Fact]
+    public async Task Headless_IsLaunchedAndSupervised_TokenOnlyViaDevTools_NeverLogged()
+    {
+        var rig = CreateRig(KioskConfig());
+        await rig.Host.ReconcileAsync();
+        await WaitUntilAsync(() => rig.Host.GetStatus(KioskBrowserPlugin.PluginId)!.Health == PluginHealthState.Healthy, because: "kiosk healthy");
+
+        var process = rig.Launcher.Last!;
+        Assert.Equal("/usr/bin/chromium", process.StartInfo.FileName);
+        var args = process.StartInfo.ArgumentList.ToList();
+        Assert.Contains("--headless=new", args);
+        Assert.Equal("about:blank", args[^1]);
+        Assert.DoesNotContain(args, a => a.Contains(Token));
+        Assert.Contains(args, a => a.StartsWith("--user-data-dir=") && a.Contains("heimdall.kiosk-browser"));
+        Assert.True(process.StartInfo.CreateNoWindow);
+        Assert.Equal("https://heimdall.plant.local/terminal/machine/OP10?overlay=0&token=" + Token, Assert.Single(rig.Cdp.Navigations));
+
+        var status = rig.Host.GetStatus(KioskBrowserPlugin.PluginId)!;
+        Assert.Equal(PluginRunState.Running, status.State);
+        Assert.Equal("Headless", status.Extra!["mode"]!.GetValue<string>());
+        Assert.Equal("https://heimdall.plant.local/terminal/machine/OP10?overlay=0&token=***", status.Extra!["url"]!.GetValue<string>());
+        Assert.DoesNotContain(Token, JsonSerializer.Serialize(status));
+
+        // Crash: restarted with back-off.
+        process.Exit(1);
+        await WaitUntilAsync(() => rig.Launcher.Started.Count == 2 && rig.Host.GetStatus(KioskBrowserPlugin.PluginId)!.Health == PluginHealthState.Healthy, because: "restart");
+        Assert.Equal(1, rig.Host.GetStatus(KioskBrowserPlugin.PluginId)!.Restarts);
+
+        // Stop: Browser.close over DevTools, then the process ends.
+        rig.Cdp.OnClose = () => rig.Launcher.Last!.Exit(0);
+        await rig.Host.StopAllAsync();
+        Assert.True(rig.Cdp.Closes >= 1);
+        Assert.True(rig.Launcher.Last!.HasExited);
+        Assert.False(rig.Launcher.Last!.Killed);
+
+        Assert.NotEmpty(rig.Logs.Messages);
+        Assert.Contains(rig.Logs.Messages, m => m.Contains("Kiosk browser started") && m.Contains("token=***"));
+        Assert.DoesNotContain(rig.Logs.Messages, m => m.Contains(Token));
+    }
+
+    [Fact]
+    public async Task HungBrowser_FailedDevToolsHealthChecks_AreRestarted_AndKilledIfItDoesNotClose()
+    {
+        var rig = CreateRig(KioskConfig(token: null));
+        await rig.Host.ReconcileAsync();
+        await WaitUntilAsync(() => rig.Host.GetStatus(KioskBrowserPlugin.PluginId)!.Health == PluginHealthState.Healthy);
+        var first = rig.Launcher.Last!;
+        Assert.Equal("https://heimdall.plant.local/terminal/machine/OP10?overlay=0", first.StartInfo.ArgumentList.Last());
+        Assert.Empty(rig.Cdp.Navigations);
+
+        rig.Cdp.HasPage = false; // DevTools answers but no page any more
+        await WaitUntilAsync(() => rig.Launcher.Started.Count == 2, because: "restart after failed health checks");
+        Assert.True(first.Killed); // Browser.close did not end it within the stop timeout
+        Assert.Contains("hung", rig.Host.GetStatus(KioskBrowserPlugin.PluginId)!.LastError);
+        rig.Cdp.HasPage = true;
+        rig.Cdp.OnClose = () => rig.Launcher.Last!.Exit(0);
+        await rig.Host.StopAllAsync();
+    }
+
+    [Fact]
+    public async Task VisibleMode_InAServiceSession_IsDelegatedToTheTrayRunner()
+    {
+        var rig = CreateRig(KioskConfig("Kiosk"), canShowWindows: false);
+        await rig.Host.ReconcileAsync();
+        await WaitUntilAsync(() => rig.Host.GetStatus(KioskBrowserPlugin.PluginId)!.State == PluginRunState.Delegated);
+        Assert.Empty(rig.Launcher.Started);
+        var status = rig.Host.GetStatus(KioskBrowserPlugin.PluginId)!;
+        Assert.Contains("tray runner", status.Detail);
+
+        // The tray-launched browser is monitored over its DevTools port; actions work on it.
+        rig.Cdp.Reachable = true;
+        var reload = await rig.Host.InvokeActionAsync(KioskBrowserPlugin.PluginId, "reload", null);
+        Assert.True(reload.Success);
+        Assert.Equal(1, rig.Cdp.Reloads);
+        await rig.Host.StopAllAsync();
+    }
+
+    [Fact]
+    public async Task VisibleMode_IsLaunchedByTheAgent_WhenItCanShowWindows()
+    {
+        var rig = CreateRig(KioskConfig("App"), canShowWindows: true);
+        await rig.Host.ReconcileAsync();
+        await WaitUntilAsync(() => rig.Launcher.Last != null);
+        var args = rig.Launcher.Last!.StartInfo.ArgumentList.ToList();
+        Assert.Contains("--app=about:blank", args);
+        Assert.False(rig.Launcher.Last!.StartInfo.CreateNoWindow);
+        rig.Cdp.OnClose = () => rig.Launcher.Last!.Exit(0);
+        await rig.Host.StopAllAsync();
+    }
+
+    [Fact]
+    public async Task Actions_NavigateStaysOnTheKioskSite_ScreenshotReturnsPng()
+    {
+        var rig = CreateRig(KioskConfig());
+        await rig.Host.ReconcileAsync();
+        await WaitUntilAsync(() => rig.Host.GetStatus(KioskBrowserPlugin.PluginId)!.Health == PluginHealthState.Healthy);
+
+        var evil = await rig.Host.InvokeActionAsync(KioskBrowserPlugin.PluginId, "navigate", new JsonObject { ["url"] = "https://evil.example/" });
+        Assert.False(evil.Success);
+        var ok = await rig.Host.InvokeActionAsync(KioskBrowserPlugin.PluginId, "navigate", new JsonObject { ["url"] = "https://heimdall.plant.local/terminal/machine/OP20" });
+        Assert.True(ok.Success);
+        var home = await rig.Host.InvokeActionAsync(KioskBrowserPlugin.PluginId, "navigate", null);
+        Assert.DoesNotContain(Token, home.Message);
+        var shot = await rig.Host.InvokeActionAsync(KioskBrowserPlugin.PluginId, "screenshot", null);
+        Assert.Equal("image/png", shot.ContentType);
+        Assert.Equal(0x89, shot.Content![0]);
+        Assert.False((await rig.Host.InvokeActionAsync(KioskBrowserPlugin.PluginId, "format-disk", null)).Success);
+
+        rig.Cdp.OnClose = () => rig.Launcher.Last!.Exit(0);
+        await rig.Host.StopAllAsync();
+    }
+
+    [Fact]
+    public async Task MissingBrowser_OrInvalidConfiguration_IsReported()
+    {
+        var rig = CreateRig(new JsonObject { ["mode"] = "Headless", ["stationId"] = "OP10" });
+        await rig.Host.ReconcileAsync();
+        await WaitUntilAsync(() => rig.Host.GetStatus(KioskBrowserPlugin.PluginId)!.State == PluginRunState.Failed);
+        Assert.Contains("baseUrl is required", rig.Host.GetStatus(KioskBrowserPlugin.PluginId)!.Detail);
+
+        var noBrowser = CreateRig(KioskConfig() .Also(c => c["browserPath"] = "/nonexistent/chrome"));
+        await noBrowser.Host.ReconcileAsync();
+        await WaitUntilAsync(() => noBrowser.Host.GetStatus(KioskBrowserPlugin.PluginId)!.State == PluginRunState.BackingOff);
+        Assert.Contains("does not exist", noBrowser.Host.GetStatus(KioskBrowserPlugin.PluginId)!.LastError);
+        await noBrowser.Host.StopAllAsync();
+        await rig.Host.StopAllAsync();
+    }
+
+    [Fact]
+    public void Manifest_DeclaresWhatTheKioskNeeds_AndIsAllowedByTheDefaultPolicy()
+    {
+        var plugin = new KioskBrowserPlugin(new BrowserLocator(_ => false, _ => null, false), new FakeSessionProbe());
+        Assert.Empty(PluginManifestRules.Validate(plugin.Manifest));
+        Assert.Equal(PluginKinds.Service, plugin.Manifest.Kind);
+        Assert.False(plugin.EnabledByDefault);
+        Assert.Empty(PluginCapabilityPolicy.Denied(plugin.Manifest.Capabilities!, new AgentConfig().AllowedPluginCapabilities));
+        Assert.True(plugin.Manifest.ConfigurationSchema!.Properties["token"].Secret);
+        Assert.Equal("Headless", plugin.Manifest.ConfigurationSchema.Properties["mode"].Default!.Value.GetString());
+    }
+
+    // ---------------------------------------------------------------- launch spec + local API
+
+    [Fact]
+    public void LaunchSpec_CarriesTheTokenOnlyWhenAllowed()
+    {
+        var plugin = new KioskBrowserPlugin(new BrowserLocator(p => p == "/usr/bin/microsoft-edge", _ => null, false), new FakeSessionProbe { CanShowWindows = false });
+        var config = KioskConfig("App", token: null);
+
+        var withheld = plugin.BuildLaunchSpec(config, enabled: true, environmentToken: Token, includeToken: false);
+        Assert.True(withheld.LaunchByTray);
+        Assert.True(withheld.TokenWithheld);
+        Assert.False(withheld.TokenIncluded);
+        Assert.DoesNotContain(withheld.Arguments, a => a.Contains(Token));
+        Assert.Contains("--app=https://heimdall.plant.local/terminal/machine/OP10?overlay=1", withheld.Arguments);
+        Assert.True(withheld.Topmost);
+        Assert.Equal("Edge", withheld.BrowserKind);
+
+        var full = plugin.BuildLaunchSpec(config, enabled: true, environmentToken: Token, includeToken: true);
+        Assert.True(full.TokenIncluded);
+        Assert.Contains($"--app=https://heimdall.plant.local/terminal/machine/OP10?overlay=1&token={Token}", full.Arguments);
+        Assert.DoesNotContain(Token, full.UrlRedacted);
+        Assert.Equal(9230, full.DevToolsPort);
+
+        var headless = plugin.BuildLaunchSpec(KioskConfig(), enabled: true, null, includeToken: true);
+        Assert.False(headless.LaunchByTray);
+    }
+
+    [Fact]
+    public async Task LocalApi_LaunchSpecWithoutKeyHasNoToken_ScreenshotAndWritesNeedTheKey()
+    {
+        var rig = CreateRig(KioskConfig("Kiosk"), canShowWindows: false, environmentToken: null);
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Services.AddSingleton<IPluginManager>(rig.Manager);
+        builder.Services.AddSingleton<IPluginHost>(rig.Host);
+        builder.Services.AddSingleton(rig.Plugin);
+        builder.Services.AddSingleton<IPluginSecretProvider>(new EnvironmentPluginSecretProvider(_ => null));
+        builder.Services.AddSingleton(new ConfigurationService(NullLogger<ConfigurationService>.Instance, rig.Config.Config, AgentPaths.ForRoot(_root)));
+        builder.Services.AddSingleton<ILocalApiKey>(LocalApiKey.Resolve(name => name == LocalApiKey.EnvironmentVariable ? LocalKey : null, "unused"));
+        await using var app = builder.Build();
+        app.MapPluginApi();
+        await app.StartAsync();
+        using var client = app.GetTestClient();
+
+        string anonymous = await client.GetStringAsync("/api/kiosk/launch-spec");
+        Assert.DoesNotContain(Token, anonymous);
+        Assert.Contains("\"tokenWithheld\":true", anonymous);
+        Assert.Contains("\"launchByTray\":true", anonymous);
+
+        using (var keyed = new HttpRequestMessage(HttpMethod.Get, "/api/kiosk/launch-spec"))
+        {
+            keyed.Headers.Add(LocalApiKey.HeaderName, LocalKey);
+            string body = await (await client.SendAsync(keyed)).Content.ReadAsStringAsync();
+            Assert.Contains("token=" + Token, body);
+            Assert.Contains("\"tokenIncluded\":true", body);
+        }
+
+        string list = await client.GetStringAsync("/api/plugins");
+        Assert.Contains("heimdall.kiosk-browser", list);
+        string detail = await client.GetStringAsync("/api/plugins/heimdall.kiosk-browser");
+        Assert.DoesNotContain(Token, detail);
+        Assert.Contains("\"token\":\"***\"", detail);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/kiosk/screenshot")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsync("/api/plugins/heimdall.kiosk-browser/restart", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.PutAsync("/api/plugins/heimdall.kiosk-browser/settings", JsonContent("{\"enabled\":false}"))).StatusCode);
+
+        using (var disable = new HttpRequestMessage(HttpMethod.Put, "/api/plugins/heimdall.kiosk-browser/settings") { Content = JsonContent("{\"enabled\":false}") })
+        {
+            disable.Headers.Add(LocalApiKey.HeaderName, LocalKey);
+            var response = await client.SendAsync(disable);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Contains("\"state\":\"Disabled\"", await response.Content.ReadAsStringAsync());
+        }
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/plugins/unknown")).StatusCode);
+        await rig.Host.StopAllAsync();
+
+        static StringContent JsonContent(string json) => new(json, Encoding.UTF8, "application/json");
+    }
+}
+
+internal static class JsonObjectTestExtensions
+{
+    public static JsonObject Also(this JsonObject obj, Action<JsonObject> change)
+    {
+        change(obj);
+        return obj;
+    }
+}
