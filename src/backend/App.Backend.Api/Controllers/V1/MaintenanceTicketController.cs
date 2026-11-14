@@ -250,6 +250,10 @@ public class MaintenanceTicketController : ControllerBase
         {
             return BadRequest(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.InvalidInput, ex.Message));
         }
+        catch (TicketClosureBlockedException ex)
+        {
+            return ClosureBlocked(ex);
+        }
         if (updated == null) return NotFound(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.TicketNotFound));
 
         await InvalidateTicketCachesAsync();
@@ -261,7 +265,15 @@ public class MaintenanceTicketController : ControllerBase
     [Authorize(Policy = AuthorizationPolicies.MaintenanceOperations)]
     public async Task<IActionResult> UpdateStatus(Guid id, [FromBody] string status)
     {
-        var updated = await _repository.UpdateStatusAsync(id, status);
+        MaintenanceTicket? updated;
+        try
+        {
+            updated = await _repository.UpdateStatusAsync(id, status);
+        }
+        catch (TicketClosureBlockedException ex)
+        {
+            return ClosureBlocked(ex);
+        }
         if (updated == null) return NotFound(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.TicketNotFound));
 
         await InvalidateTicketCachesAsync();
@@ -376,7 +388,8 @@ public class MaintenanceTicketController : ControllerBase
     }
 
     /// <summary>
-    /// Automatically closes ticket when machine PLC or watchdog condition clears.
+    /// Automatically closes ticket when machine PLC or watchdog condition clears. With blocking linked tasks still
+    /// open (closure gate) the ticket is resolved instead and closes once the tasks are done.
     /// </summary>
     [HttpPost("{id}/auto-close")]
     [Authorize(Policy = AuthorizationPolicies.MaintenanceOperations)]
@@ -388,13 +401,13 @@ public class MaintenanceTicketController : ControllerBase
         if (updated == null) return NotFound(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.TicketNotFound));
 
         await InvalidateTicketCachesAsync();
-        await MaintenanceHubGroups.ForOrganization(_hubContext.Clients, updated.OrganizationId).StatusChanged(id, "Closed");
+        await MaintenanceHubGroups.ForOrganization(_hubContext.Clients, updated.OrganizationId).StatusChanged(id, updated.Status);
         await MaintenanceHubGroups.ForOrganization(_hubContext.Clients, updated.OrganizationId).TicketUpdated(updated);
         return Ok(updated);
     }
 
     /// <summary>
-    /// Retracts ticket from operator kiosk terminal.
+    /// Retracts ticket from operator kiosk terminal. 409 while blocking linked tasks are open.
     /// </summary>
     [HttpPost("{id}/retract")]
     [Authorize(Policy = AuthorizationPolicies.MaintenanceOperations)]
@@ -402,7 +415,15 @@ public class MaintenanceTicketController : ControllerBase
     {
         var retractedBy = string.IsNullOrWhiteSpace(request.RetractedBy) ? CallerName() ?? "Kiosk Operator" : request.RetractedBy;
         var reason = string.IsNullOrWhiteSpace(request.Reason) ? "Retracted from terminal kiosk" : request.Reason;
-        var updated = await _repository.RetractAsync(id, retractedBy, reason, CallerName());
+        MaintenanceTicket? updated;
+        try
+        {
+            updated = await _repository.RetractAsync(id, retractedBy, reason, CallerName());
+        }
+        catch (TicketClosureBlockedException ex)
+        {
+            return ClosureBlocked(ex);
+        }
         if (updated == null) return NotFound(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.TicketNotFound));
 
         await InvalidateTicketCachesAsync();
@@ -411,6 +432,33 @@ public class MaintenanceTicketController : ControllerBase
         return Ok(updated);
     }
 
+
+    /// <summary>
+    /// Closes a ticket despite open blocking linked tasks: platform administrators only, with a mandatory reason that
+    /// is recorded (with the open tasks) in the change history and a comment. Everyone else gets the 409 of the gate.
+    /// </summary>
+    [HttpPost("{id}/force-close")]
+    [Authorize(Policy = AuthorizationPolicies.SystemAdministration)]
+    public async Task<IActionResult> ForceCloseTicket(Guid id, [FromBody] App.Backend.Api.Dtos.ForceCloseTicketRequest request)
+    {
+        var reason = request.Reason?.Trim() ?? string.Empty;
+        if (reason.Length < 5 || reason.Length > 1000)
+        {
+            return BadRequest(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.InvalidInput,
+                "reason is required (5 to 1000 characters): it is recorded in the ticket history."));
+        }
+        var updated = await _repository.ForceCloseAsync(id, CallerName() ?? "Administrator", reason);
+        if (updated == null) return NotFound(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.TicketNotFound));
+
+        await InvalidateTicketCachesAsync();
+        await MaintenanceHubGroups.ForOrganization(_hubContext.Clients, updated.OrganizationId).StatusChanged(id, updated.Status);
+        await MaintenanceHubGroups.ForOrganization(_hubContext.Clients, updated.OrganizationId).TicketUpdated(updated);
+        return Ok(updated);
+    }
+
+    /// <summary>409 of the closure gate: the message and the open blocking tasks.</summary>
+    private ObjectResult ClosureBlocked(TicketClosureBlockedException ex)
+        => StatusCode(StatusCodes.Status409Conflict, App.Backend.Api.Dtos.TicketClosureBlockedError.From(ex));
 
     /// <summary>
     /// Transitions ticket into Pending status with a specific sub-reason (Parts, ExternalOk, Action).

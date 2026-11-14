@@ -137,6 +137,9 @@ public class AppDbContext : DbContext
     public DbSet<TicketErrorTemplate> TicketErrorTemplates { get; set; }
     public DbSet<TicketErrorTemplateVersion> TicketErrorTemplateVersions { get; set; }
     public DbSet<ErrorCatalogRevision> ErrorCatalogRevisions { get; set; }
+    public DbSet<TaskTrackerConnection> TaskTrackerConnections { get; set; }
+    public DbSet<TaskBoardTask> TaskBoardTasks { get; set; }
+    public DbSet<TicketTaskLink> TicketTaskLinks { get; set; }
     public DbSet<ComponentTelemetryBinding> ComponentTelemetryBindings { get; set; }
     public DbSet<OuCertificateRule> OuCertificateRules { get; set; }
     public DbSet<TrustedCaCertificate> TrustedCaCertificates { get; set; }
@@ -291,6 +294,18 @@ public class AppDbContext : DbContext
             .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
 
         modelBuilder.Entity<MaintenanceTicket>()
+            .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
+
+        // Links follow their ticket's visibility. The closure gate reads them without filters (TicketClosureGate).
+        modelBuilder.Entity<TicketTaskLink>()
+            .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
+
+        // Connections hold credentials: never shared with tenants (platform rows without an organization stay
+        // with platform administrators).
+        modelBuilder.Entity<TaskTrackerConnection>()
+            .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == CurrentOrganizationId);
+        // Board tasks follow the ticket rule: tasks without an organization are shared.
+        modelBuilder.Entity<TaskBoardTask>()
             .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
 
         modelBuilder.Entity<PersonnelGroup>()

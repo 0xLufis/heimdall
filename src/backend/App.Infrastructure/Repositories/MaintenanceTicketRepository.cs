@@ -167,6 +167,13 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
         var existing = await _context.MaintenanceTickets.FindAsync(ticket.Id);
         if (existing == null) return null;
         await EnsureLinksVisibleAsync(ticket, existing);
+        // The stored status, not the tracked one: a caller holding the tracked entity (Lua provider) may
+        // already have changed it before calling here.
+        var storedStatus = _context.Entry(existing).Property(e => e.Status).OriginalValue;
+        if (TicketClosureGate.IsClosing(storedStatus, ticket.Status))
+        {
+            await TicketClosureGate.EnsureCanCloseAsync(_context, existing.Id);
+        }
 
         existing.Title = ticket.Title;
         existing.Description = ticket.Description;
@@ -199,7 +206,9 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
         existing.ReservedBy = ticket.ReservedBy;
         existing.TelemetrySnapshot = ticket.TelemetrySnapshot;
         existing.Tags = ticket.Tags;
-        existing.ChangeHistory = ticket.ChangeHistory;
+        // The history is server-kept as well (auto-close, retract, task-driven close): a body without one
+        // (the BFF never sends it) keeps the stored history instead of erasing it.
+        existing.ChangeHistory = ticket.ChangeHistory ?? existing.ChangeHistory;
         existing.MachineId = ticket.MachineId;
         existing.ClientPcId = ticket.ClientPcId;
         existing.AssetId = ticket.AssetId;
@@ -231,6 +240,10 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
     {
         var existing = await _context.MaintenanceTickets.FindAsync(id);
         if (existing == null) return null;
+        if (TicketClosureGate.IsClosing(existing.Status, status))
+        {
+            await TicketClosureGate.EnsureCanCloseAsync(_context, existing.Id);
+        }
 
         existing.Status = status;
         if (status.Equals("InProgress", StringComparison.OrdinalIgnoreCase))
@@ -343,7 +356,14 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
 
         var now = DateTimeOffset.UtcNow;
         string previousStatus = existing.Status;
-        existing.Status = "Closed";
+        string reportedBy = ReportedBySuffix(requestedBy, actor);
+        // Closure gate: with blocking linked tasks still open the cleared fault resolves the ticket instead,
+        // and it closes once the tasks are done (TicketTaskLinkService auto-close).
+        IReadOnlyList<TicketTaskLink> openTasks = TicketClosureGate.IsClosed(previousStatus)
+            ? Array.Empty<TicketTaskLink>()
+            : await TicketClosureGate.OpenBlockingLinksAsync(_context, existing.Id);
+        string target = openTasks.Count == 0 ? "Closed" : "Resolved";
+        existing.Status = target;
         existing.ResolvedAt = now;
         if (existing.IsLineStop)
         {
@@ -351,10 +371,20 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
             existing.LineStopDurationMinutes ??= (now - existing.CreatedAt).TotalMinutes;
         }
 
-        string reportedBy = ReportedBySuffix(requestedBy, actor);
-        TicketAuditTrail.AppendChange(existing, actor, "status", previousStatus, "Closed", $"Auto-closed by machine: {reason}{reportedBy}", now);
-        _context.TicketComments.Add(TicketAuditTrail.Comment(existing, actor,
-            resolutionNotes ?? $"Ticket automatically closed by controller. Fault condition cleared: {reason}", now));
+        if (openTasks.Count == 0)
+        {
+            TicketAuditTrail.AppendChange(existing, actor, "status", previousStatus, "Closed", $"Auto-closed by machine: {reason}{reportedBy}", now);
+            _context.TicketComments.Add(TicketAuditTrail.Comment(existing, actor,
+                resolutionNotes ?? $"Ticket automatically closed by controller. Fault condition cleared: {reason}", now));
+        }
+        else
+        {
+            var keys = string.Join(", ", openTasks.Select(l => l.ExternalKey));
+            TicketAuditTrail.AppendChange(existing, actor, "status", previousStatus, target,
+                $"Resolved by machine: {reason}{reportedBy}; closure waits for linked tasks {keys}", now);
+            _context.TicketComments.Add(TicketAuditTrail.Comment(existing, actor,
+                (resolutionNotes ?? $"Fault condition cleared: {reason}.") + $" The ticket stays Resolved until the linked tasks {keys} are done.", now));
+        }
 
         await _context.SaveChangesAsync();
         return await WithCommentsAsync(existing);
@@ -364,6 +394,11 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
     {
         var existing = await _context.MaintenanceTickets.FindAsync(id);
         if (existing == null) return null;
+
+        if (TicketClosureGate.IsClosing(existing.Status, "Closed"))
+        {
+            await TicketClosureGate.EnsureCanCloseAsync(_context, existing.Id);
+        }
 
         var now = DateTimeOffset.UtcNow;
         string previousStatus = existing.Status;
@@ -377,6 +412,47 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
         TicketAuditTrail.AppendChange(existing, author, "status", previousStatus, "Closed",
             $"Ticket retracted: {reason}{ReportedBySuffix(retractedBy, author, "on behalf of")}", now);
         _context.TicketComments.Add(TicketAuditTrail.Comment(existing, author, $"Ticket retracted by {retractedBy}. Reason: {reason}", now));
+
+        await _context.SaveChangesAsync();
+        return await WithCommentsAsync(existing);
+    }
+
+    public async Task<MaintenanceTicket?> CloseAfterTasksDoneAsync(Guid id, string actor, string summary)
+    {
+        var existing = await _context.MaintenanceTickets.FindAsync(id);
+        if (existing == null) return null;
+        // Only a Resolved ticket is closed by its tasks; every other state is left alone.
+        if (!string.Equals(existing.Status, "Resolved", StringComparison.OrdinalIgnoreCase)) return null;
+        if ((await TicketClosureGate.OpenBlockingLinksAsync(_context, existing.Id)).Count > 0) return null;
+
+        var now = DateTimeOffset.UtcNow;
+        string previousStatus = existing.Status;
+        existing.Status = "Closed";
+        existing.ResolvedAt ??= now;
+        TicketAuditTrail.AppendChange(existing, actor, "status", previousStatus, "Closed", $"Auto-closed: linked tasks done ({summary})", now);
+        _context.TicketComments.Add(TicketAuditTrail.Comment(existing, actor,
+            $"Ticket closed automatically: all blocking linked tasks are done ({summary}).", now));
+
+        await _context.SaveChangesAsync();
+        return await WithCommentsAsync(existing);
+    }
+
+    public async Task<MaintenanceTicket?> ForceCloseAsync(Guid id, string actor, string reason)
+    {
+        var existing = await _context.MaintenanceTickets.FindAsync(id);
+        if (existing == null) return null;
+        if (TicketClosureGate.IsClosed(existing.Status)) return await WithCommentsAsync(existing);
+
+        var open = await TicketClosureGate.OpenBlockingLinksAsync(_context, existing.Id);
+        var keys = open.Count == 0 ? "none" : string.Join(", ", open.Select(l => $"{l.ExternalKey} ({l.Status ?? l.StatusCategory})"));
+        var now = DateTimeOffset.UtcNow;
+        string previousStatus = existing.Status;
+        existing.Status = "Closed";
+        existing.ResolvedAt ??= now;
+        TicketAuditTrail.AppendChange(existing, actor, "status", previousStatus, "Closed",
+            $"Force-closed by administrator: {reason}; open blocking tasks: {keys}", now);
+        _context.TicketComments.Add(TicketAuditTrail.Comment(existing, actor,
+            $"Ticket force-closed by {actor} despite open linked tasks ({keys}). Reason: {reason}", now));
 
         await _context.SaveChangesAsync();
         return await WithCommentsAsync(existing);

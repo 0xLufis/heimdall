@@ -1,0 +1,236 @@
+using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
+
+namespace App.Shared.Entities;
+
+/// <summary>
+/// A connection to an external task tracker (Jira, a generic REST tracker) for one organization
+/// (<c>task_tracker_connections</c>). The built-in Heimdall task board needs no connection.
+/// Secrets (<see cref="ApiToken"/>, <see cref="WebhookSecret"/>) are stored AES-GCM encrypted
+/// (<see cref="App.Shared.Data.EncryptedStringConverter"/>) and never returned by the API.
+/// </summary>
+[Table("task_tracker_connections")]
+public class TaskTrackerConnection
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+
+    /// <summary>Owning organization; null = platform scope (visible to platform administrators only).</summary>
+    [MaxLength(128)]
+    public string? OrganizationId { get; set; }
+
+    [Required, MaxLength(128)]
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>Provider (<see cref="TaskTrackerProviders"/>): jira or generic.</summary>
+    [Required, MaxLength(32)]
+    public string Provider { get; set; } = TaskTrackerProviders.Jira;
+
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>Tracker base URL (https://example.atlassian.net, https://jira.example.com).</summary>
+    [MaxLength(512)]
+    public string? BaseUrl { get; set; }
+
+    /// <summary>Jira deployment (<see cref="JiraDeployments"/>): cloud (REST v3, e-mail + API token) or datacenter (REST v2, PAT).</summary>
+    [MaxLength(32)]
+    public string? Deployment { get; set; }
+
+    /// <summary>Account e-mail for Jira Cloud basic authentication (with <see cref="ApiToken"/>).</summary>
+    [MaxLength(255)]
+    public string? Username { get; set; }
+
+    /// <summary>API token (Jira Cloud), personal access token (Jira Data Center) or bearer token (generic). Encrypted.</summary>
+    public string? ApiToken { get; set; }
+
+    /// <summary>Shared secret of the inbound webhook (token or HMAC-SHA256 key). Encrypted; generated on create.</summary>
+    public string? WebhookSecret { get; set; }
+
+    /// <summary>Default project key for issues created from a ticket (Jira).</summary>
+    [MaxLength(64)]
+    public string? DefaultProjectKey { get; set; }
+
+    /// <summary>Issue type for issues created from a ticket (Jira; default Task).</summary>
+    [MaxLength(64)]
+    public string? DefaultIssueType { get; set; }
+
+    /// <summary>Provider-specific settings as JSON (generic provider: URL templates, field paths, done values).</summary>
+    public string? SettingsJson { get; set; }
+
+    /// <summary>Close a Resolved ticket automatically once its last blocking task of this connection is done.</summary>
+    public bool AutoCloseTickets { get; set; } = true;
+
+    /// <summary>Seconds between two status polls (minimum 60); with webhooks the poller runs at most every 30 minutes as a safety net.</summary>
+    public int PollIntervalSeconds { get; set; } = 300;
+
+    /// <summary>The tracker pushes status changes to the webhook endpoint.</summary>
+    public bool WebhooksEnabled { get; set; }
+
+    public DateTimeOffset? LastPolledAt { get; set; }
+    public DateTimeOffset? NextPollAt { get; set; }
+    public int ConsecutiveFailures { get; set; }
+
+    [MaxLength(1024)]
+    public string? LastError { get; set; }
+
+    public DateTimeOffset? LastWebhookAt { get; set; }
+
+    [MaxLength(255)]
+    public string? CreatedBy { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+/// <summary>A task of the built-in Heimdall task board (<c>task_board_tasks</c>).</summary>
+[Table("task_board_tasks")]
+public class TaskBoardTask
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+
+    [MaxLength(128)]
+    public string? OrganizationId { get; set; }
+
+    /// <summary>Human-facing key, unique per organization (<c>TASK-000012</c>), assigned on first save.</summary>
+    [MaxLength(32)]
+    public string? TaskKey { get; set; }
+
+    [Required, MaxLength(255)]
+    public string Title { get; set; } = string.Empty;
+
+    public string? Description { get; set; }
+
+    /// <summary>Board column (<see cref="TaskBoardStatuses"/>): ToDo, InProgress, Done.</summary>
+    [Required, MaxLength(32)]
+    public string Status { get; set; } = TaskBoardStatuses.ToDo;
+
+    [MaxLength(255)]
+    public string? Assignee { get; set; }
+
+    public DateTimeOffset? DueAt { get; set; }
+
+    /// <summary>Order within the column (ascending).</summary>
+    public double SortOrder { get; set; }
+
+    [MaxLength(255)]
+    public string? CreatedBy { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset? CompletedAt { get; set; }
+}
+
+/// <summary>
+/// A link between a maintenance (SLA) ticket and a task: a native board task, a Jira issue or an issue of a
+/// generic tracker (<c>ticket_task_links</c>). The cached status is refreshed by webhooks, the poller, a manual
+/// refresh, or instantly for native tasks. While a link with <see cref="BlocksClosure"/> is not done the ticket
+/// cannot be closed (<c>TicketClosureGate</c>).
+/// </summary>
+[Table("ticket_task_links")]
+public class TicketTaskLink
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+
+    public Guid MaintenanceTicketId { get; set; }
+    public MaintenanceTicket? MaintenanceTicket { get; set; }
+
+    /// <summary>The ticket's organization (copied on create, for tenant filtering).</summary>
+    [MaxLength(128)]
+    public string? OrganizationId { get; set; }
+
+    /// <summary>Provider (<see cref="TaskTrackerProviders"/>).</summary>
+    [Required, MaxLength(32)]
+    public string Provider { get; set; } = TaskTrackerProviders.Heimdall;
+
+    /// <summary>External connection; null for native board tasks.</summary>
+    public Guid? ConnectionId { get; set; }
+    public TaskTrackerConnection? Connection { get; set; }
+
+    /// <summary>Key shown to users (PROJ-123, TASK-000012, #42).</summary>
+    [Required, MaxLength(255)]
+    public string ExternalKey { get; set; } = string.Empty;
+
+    /// <summary>Tracker-internal id (Jira issue id, native task id).</summary>
+    [MaxLength(255)]
+    public string? ExternalId { get; set; }
+
+    [MaxLength(1024)]
+    public string? Url { get; set; }
+
+    [MaxLength(512)]
+    public string? Title { get; set; }
+
+    /// <summary>Status name as the tracker shows it (e.g. "Code Review").</summary>
+    [MaxLength(128)]
+    public string? Status { get; set; }
+
+    /// <summary>Normalized status (<see cref="TaskStatusCategories"/>); Unknown blocks closure like an open task.</summary>
+    [Required, MaxLength(32)]
+    public string StatusCategory { get; set; } = TaskStatusCategories.Unknown;
+
+    [MaxLength(255)]
+    public string? Assignee { get; set; }
+
+    public DateTimeOffset? LastSyncedAt { get; set; }
+
+    [MaxLength(1024)]
+    public string? LastSyncError { get; set; }
+
+    /// <summary>The ticket may only be closed once this task is done.</summary>
+    public bool BlocksClosure { get; set; } = true;
+
+    [MaxLength(255)]
+    public string? CreatedBy { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+/// <summary>Values of <see cref="TicketTaskLink.Provider"/> and <see cref="TaskTrackerConnection.Provider"/>.</summary>
+public static class TaskTrackerProviders
+{
+    public const string Heimdall = "heimdall";
+    public const string Jira = "jira";
+    public const string Generic = "generic";
+    /// <summary>Providers that need a connection.</summary>
+    public static readonly IReadOnlyList<string> External = new[] { Jira, Generic };
+}
+
+/// <summary>Values of <see cref="TaskTrackerConnection.Deployment"/>.</summary>
+public static class JiraDeployments
+{
+    public const string Cloud = "cloud";
+    public const string DataCenter = "datacenter";
+}
+
+/// <summary>Columns of the native board (<see cref="TaskBoardTask.Status"/>).</summary>
+public static class TaskBoardStatuses
+{
+    public const string ToDo = "ToDo";
+    public const string InProgress = "InProgress";
+    public const string Done = "Done";
+    public static readonly IReadOnlyList<string> All = new[] { ToDo, InProgress, Done };
+
+    /// <summary>The canonical status for a client value (case-insensitive; "todo", "to do", "in_progress" ...), or null.</summary>
+    public static string? Normalize(string? value)
+    {
+        var compact = (value ?? string.Empty).Replace(" ", string.Empty).Replace("_", string.Empty).Replace("-", string.Empty);
+        return All.FirstOrDefault(s => string.Equals(s, compact, StringComparison.OrdinalIgnoreCase));
+    }
+}
+
+/// <summary>Values of <see cref="TicketTaskLink.StatusCategory"/>.</summary>
+public static class TaskStatusCategories
+{
+    public const string ToDo = "ToDo";
+    public const string InProgress = "InProgress";
+    public const string Done = "Done";
+    /// <summary>Not known yet, or the task could not be found / read: treated as not done.</summary>
+    public const string Unknown = "Unknown";
+}
+
+/// <summary>Format of <see cref="TaskBoardTask.TaskKey"/>.</summary>
+public static class TaskKeys
+{
+    public const string Prefix = "TASK-";
+
+    public static string Format(long sequence) => Prefix + sequence.ToString("D" + TicketNumbers.MinDigits, System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>Counter key in <c>ticket_number_counters</c> (shares the table with ticket numbers, prefixed).</summary>
+    public static string CounterKey(string? organizationId) => "task:" + (organizationId ?? string.Empty);
+}

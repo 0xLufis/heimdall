@@ -20,6 +20,7 @@ internal static class TicketNumberAllocator
             .Where(e => e.State == EntityState.Added && string.IsNullOrEmpty(e.Entity.TicketNumber))
             .Select(e => e.Entity)
             .ToList();
+        await AssignTaskKeysAsync(db, cancellationToken);
         if (pending.Count == 0) return;
 
         foreach (var group in pending.GroupBy(t => TicketNumbers.CounterKey(t.OrganizationId)))
@@ -32,6 +33,27 @@ internal static class TicketNumberAllocator
             foreach (var ticket in tickets)
             {
                 ticket.TicketNumber = TicketNumbers.Format(next++);
+            }
+        }
+    }
+
+    /// <summary>Assigns <see cref="TaskBoardTask.TaskKey"/> to new board tasks (same counter table, <see cref="TaskKeys.CounterKey"/>).</summary>
+    private static async Task AssignTaskKeysAsync(AppDbContext db, CancellationToken cancellationToken)
+    {
+        var pending = db.ChangeTracker.Entries<TaskBoardTask>()
+            .Where(e => e.State == EntityState.Added && string.IsNullOrEmpty(e.Entity.TaskKey))
+            .Select(e => e.Entity)
+            .ToList();
+        foreach (var group in pending.GroupBy(t => TaskKeys.CounterKey(t.OrganizationId)))
+        {
+            var tasks = group.OrderBy(t => t.CreatedAt).ToList();
+            var last = db.Database.IsRelational()
+                ? await ReserveRelationalAsync(db, group.Key, tasks.Count, cancellationToken)
+                : await ReserveTrackedAsync(db, group.Key, tasks.Count, cancellationToken);
+            var next = last - tasks.Count + 1;
+            foreach (var task in tasks)
+            {
+                task.TaskKey = TaskKeys.Format(next++);
             }
         }
     }

@@ -4167,6 +4167,211 @@ namespace App.Shared.Migrations
                     b.ToTable("system_settings", "backend");
                 });
 
+            modelBuilder.Entity("App.Shared.Entities.TaskBoardTask", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Assignee")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("assignee");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedBy")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("text")
+                        .HasColumnName("description");
+
+                    b.Property<DateTimeOffset?>("DueAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("due_at");
+
+                    b.Property<string>("OrganizationId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("organization_id");
+
+                    b.Property<double>("SortOrder")
+                        .HasColumnType("double precision")
+                        .HasColumnName("sort_order");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("TaskKey")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("task_key");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("title");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_task_board_tasks");
+
+                    b.HasIndex("OrganizationId")
+                        .HasDatabaseName("ix_task_board_tasks_organization_id");
+
+                    b.HasIndex("Status")
+                        .HasDatabaseName("ix_task_board_tasks_status");
+
+                    b.HasIndex("OrganizationId", "TaskKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_task_board_tasks_organization_id_task_key")
+                        .HasFilter("task_key IS NOT NULL");
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("OrganizationId", "TaskKey"), false);
+
+                    b.ToTable("task_board_tasks", "backend");
+                });
+
+            modelBuilder.Entity("App.Shared.Entities.TaskTrackerConnection", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ApiToken")
+                        .HasColumnType("text")
+                        .HasColumnName("api_token");
+
+                    b.Property<bool>("AutoCloseTickets")
+                        .HasColumnType("boolean")
+                        .HasColumnName("auto_close_tickets");
+
+                    b.Property<string>("BaseUrl")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("base_url");
+
+                    b.Property<int>("ConsecutiveFailures")
+                        .HasColumnType("integer")
+                        .HasColumnName("consecutive_failures");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedBy")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("DefaultIssueType")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("default_issue_type");
+
+                    b.Property<string>("DefaultProjectKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("default_project_key");
+
+                    b.Property<string>("Deployment")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("deployment");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("enabled");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)")
+                        .HasColumnName("last_error");
+
+                    b.Property<DateTimeOffset?>("LastPolledAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_polled_at");
+
+                    b.Property<DateTimeOffset?>("LastWebhookAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_webhook_at");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("name");
+
+                    b.Property<DateTimeOffset?>("NextPollAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("next_poll_at");
+
+                    b.Property<string>("OrganizationId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("organization_id");
+
+                    b.Property<int>("PollIntervalSeconds")
+                        .HasColumnType("integer")
+                        .HasColumnName("poll_interval_seconds");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("provider");
+
+                    b.Property<string>("SettingsJson")
+                        .HasColumnType("text")
+                        .HasColumnName("settings_json");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("Username")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("username");
+
+                    b.Property<string>("WebhookSecret")
+                        .HasColumnType("text")
+                        .HasColumnName("webhook_secret");
+
+                    b.Property<bool>("WebhooksEnabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("webhooks_enabled");
+
+                    b.HasKey("Id")
+                        .HasName("pk_task_tracker_connections");
+
+                    b.HasIndex("OrganizationId")
+                        .HasDatabaseName("ix_task_tracker_connections_organization_id");
+
+                    b.HasIndex("Enabled", "NextPollAt")
+                        .HasDatabaseName("ix_task_tracker_connections_enabled_next_poll_at");
+
+                    b.ToTable("task_tracker_connections", "backend");
+                });
+
             modelBuilder.Entity("App.Shared.Entities.TechnicianRule", b =>
                 {
                     b.Property<Guid>("Id")
@@ -4572,6 +4777,118 @@ namespace App.Shared.Migrations
                         .HasName("pk_ticket_number_counters");
 
                     b.ToTable("ticket_number_counters", "backend");
+                });
+
+            modelBuilder.Entity("App.Shared.Entities.TicketTaskLink", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Assignee")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("assignee");
+
+                    b.Property<bool>("BlocksClosure")
+                        .HasColumnType("boolean")
+                        .HasColumnName("blocks_closure");
+
+                    b.Property<Guid?>("ConnectionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("connection_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedBy")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("ExternalId")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("external_id");
+
+                    b.Property<string>("ExternalKey")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("external_key");
+
+                    b.Property<string>("LastSyncError")
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)")
+                        .HasColumnName("last_sync_error");
+
+                    b.Property<DateTimeOffset?>("LastSyncedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_synced_at");
+
+                    b.Property<Guid>("MaintenanceTicketId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("maintenance_ticket_id");
+
+                    b.Property<string>("OrganizationId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("organization_id");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("provider");
+
+                    b.Property<string>("Status")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("StatusCategory")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("status_category");
+
+                    b.Property<string>("Title")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("title");
+
+                    b.Property<string>("Url")
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)")
+                        .HasColumnName("url");
+
+                    b.HasKey("Id")
+                        .HasName("pk_ticket_task_links");
+
+                    b.HasIndex("ConnectionId")
+                        .HasDatabaseName("ix_ticket_task_links_connection_id");
+
+                    b.HasIndex("MaintenanceTicketId")
+                        .HasDatabaseName("ix_ticket_task_links_maintenance_ticket_id");
+
+                    b.HasIndex("OrganizationId")
+                        .HasDatabaseName("ix_ticket_task_links_organization_id");
+
+                    b.HasIndex("Provider", "ExternalId")
+                        .HasDatabaseName("ix_ticket_task_links_provider_external_id");
+
+                    b.HasIndex("Provider", "ConnectionId", "ExternalKey")
+                        .HasDatabaseName("ix_ticket_task_links_provider_connection_id_external_key");
+
+                    b.HasIndex("MaintenanceTicketId", "Provider", "ConnectionId", "ExternalKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_ticket_task_links_maintenance_ticket_id_provider_connection");
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("MaintenanceTicketId", "Provider", "ConnectionId", "ExternalKey"), false);
+
+                    b.ToTable("ticket_task_links", "backend");
                 });
 
             modelBuilder.Entity("App.Shared.Entities.TrustedCaCertificate", b =>
@@ -5441,6 +5758,26 @@ namespace App.Shared.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_ticket_comments_maintenance_tickets_maintenance_ticket_id");
+
+                    b.Navigation("MaintenanceTicket");
+                });
+
+            modelBuilder.Entity("App.Shared.Entities.TicketTaskLink", b =>
+                {
+                    b.HasOne("App.Shared.Entities.TaskTrackerConnection", "Connection")
+                        .WithMany()
+                        .HasForeignKey("ConnectionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_ticket_task_links_task_tracker_connections_connection_id");
+
+                    b.HasOne("App.Shared.Entities.MaintenanceTicket", "MaintenanceTicket")
+                        .WithMany()
+                        .HasForeignKey("MaintenanceTicketId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_ticket_task_links_maintenance_tickets_maintenance_ticket_id");
+
+                    b.Navigation("Connection");
 
                     b.Navigation("MaintenanceTicket");
                 });
