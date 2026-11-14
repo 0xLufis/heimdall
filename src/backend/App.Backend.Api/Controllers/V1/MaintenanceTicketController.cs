@@ -115,7 +115,15 @@ public class MaintenanceTicketController : ControllerBase
             {
                 await MaintenanceHubGroups.ForOrganization(_hubContext.Clients, ticket.OrganizationId).TicketCreated(ticket);
             }
-            var receipt = new MachineRaisedTicketReceiptDto { TicketId = response.TicketId, TicketNumber = response.TicketNumber };
+            var receipt = new MachineRaisedTicketReceiptDto
+            {
+                TicketId = response.TicketId,
+                TicketNumber = response.TicketNumber,
+                ErrorResolution = response.ErrorResolution,
+                ErrorDefinitionId = response.ErrorDefinitionId,
+                ErrorDefinitionVersion = response.ErrorDefinitionVersion,
+                ErrorCatalogRevision = response.ErrorCatalogRevision
+            };
             return CreatedAtAction(nameof(GetTicket), new { id = response.TicketId }, receipt);
         }
         catch (KeyNotFoundException)

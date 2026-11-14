@@ -314,8 +314,10 @@ export const TECHNOLOGIES = [
 /**
  * Client-side Beckhoff TwinCAT .TcDUT exporter
  */
-export function exportTwinCatDutXml(templates: ErrorTemplate[]): string {
+export function exportTwinCatDutXml(templates: ErrorTemplate[], catalogRevision?: number): string {
   const lines: string[] = []
+  // The PLC reports this as `catalogVersion` so Heimdall resolves its numbers against this catalog revision.
+  if (catalogRevision) lines.push(`{attribute 'heimdall_catalog_revision' := '${catalogRevision}'}`)
   lines.push(`{attribute 'qualified_only'}`)
   lines.push(`{attribute 'strict'}`)
   lines.push(`TYPE E_HeimdallErrorCode :`)
@@ -325,7 +327,10 @@ export function exportTwinCatDutXml(templates: ErrorTemplate[]): string {
   templates.forEach((t, idx) => {
     const identifier = t.errorCode.replace(/[^a-zA-Z0-9_]/g, '_')
     let numVal: string
-    if (t.sampleFbState?.errorCode) {
+    if (t.numericCode != null) {
+      // The catalog's numeric code: what the backend resolves the PLC's number against.
+      numVal = String(t.numericCode)
+    } else if (t.sampleFbState?.errorCode) {
       numVal = t.sampleFbState.errorCode
     } else {
       numVal = (1000 + idx).toString()

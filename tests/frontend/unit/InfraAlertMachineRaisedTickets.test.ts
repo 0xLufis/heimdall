@@ -89,13 +89,18 @@ describe('infrastructure alerts on backend machines', () => {
     expect(listCachedTickets(SYSTEM_TICKET_SCOPE).map(t => t.ticketNumber)).toEqual(['TKT-000042'])
   })
 
-  it('maps the machine-raised receipt to id and number only', async () => {
+  it('maps the machine-raised receipt to id, number and error resolution only', async () => {
+    const noResolution = { errorResolution: null, errorDefinitionId: null, errorDefinitionVersion: null }
     await expect(raiseMachineTicket({ machineId: MACHINE, alarmCode: 'A', title: 't', priority: 'High', isLineStop: false }))
-      .resolves.toEqual({ ticketId: TICKET, ticketNumber: 'TKT-000042' })
-    // PascalCase bodies map too; anything beyond id and number (an older backend's assignee) is dropped.
+      .resolves.toEqual({ ticketId: TICKET, ticketNumber: 'TKT-000042', ...noResolution })
+    // PascalCase bodies map too; anything else (an older backend's assignee) is dropped.
     answer = () => ({ TicketId: TICKET, TicketNumber: 'TKT-000043', AssignedTo: 'someone' })
     await expect(raiseMachineTicket({ machineId: MACHINE, alarmCode: 'A', title: 't', priority: 'High', isLineStop: false }))
-      .resolves.toEqual({ ticketId: TICKET, ticketNumber: 'TKT-000043' })
+      .resolves.toEqual({ ticketId: TICKET, ticketNumber: 'TKT-000043', ...noResolution })
+    // The versioned error catalog: how the backend resolved the reported code.
+    answer = () => ({ ticketId: TICKET, ticketNumber: 'TKT-000044', errorResolution: 'CatalogRevision', errorDefinitionId: 'd-1', errorDefinitionVersion: 2 })
+    await expect(raiseMachineTicket({ machineId: MACHINE, alarmCode: '', errorNumber: 4012, catalogVersion: 1, title: 't', priority: 'High', isLineStop: false }))
+      .resolves.toEqual({ ticketId: TICKET, ticketNumber: 'TKT-000044', errorResolution: 'CatalogRevision', errorDefinitionId: 'd-1', errorDefinitionVersion: 2 })
   })
 
   it('404s a machine the backend does not return to the caller and raises nothing', async () => {

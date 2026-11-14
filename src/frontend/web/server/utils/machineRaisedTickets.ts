@@ -8,7 +8,13 @@ import { asFetchError } from '../../app/utils/fetchError'
 /** Body of the backend's `POST /api/v1/tickets/machine-raised` (`MachineRaisedTicketRequestDto`). */
 export interface MachineRaisedTicketRequest {
   machineId: string
+  /** Legacy free-form code (a number is read as the error number); may be empty when errorNumber / errorName is given. */
   alarmCode: string
+  /** Optional numeric error code, symbolic name, catalog revision and definition version (backend resolves the definition). */
+  errorNumber?: number
+  errorName?: string
+  catalogVersion?: number
+  errorVersion?: number
   title: string
   description?: string
   priority: 'Critical' | 'High' | 'Medium' | 'Low'
@@ -27,6 +33,10 @@ export interface MachineRaisedTicketReceipt {
   ticketId: string
   /** `TKT-000042`, allocated when the backend saved the ticket; null only from a backend that predates it. */
   ticketNumber: string | null
+  /** How the backend resolved the error code (CatalogRevision, Current, History, Unresolved); null from an older backend. */
+  errorResolution: string | null
+  errorDefinitionId: string | null
+  errorDefinitionVersion: number | null
 }
 
 /**
@@ -57,7 +67,13 @@ export async function raiseMachineTicket(request: MachineRaisedTicketRequest): P
   const ticketId = res?.ticketId ?? res?.TicketId
   if (!ticketId) throw createError({ statusCode: 502, statusMessage: 'The Heimdall backend did not return the raised ticket.' })
   const ticketNumber = res.ticketNumber ?? res.TicketNumber
-  return { ticketId: String(ticketId), ticketNumber: ticketNumber ? String(ticketNumber) : null }
+  return {
+    ticketId: String(ticketId),
+    ticketNumber: ticketNumber ? String(ticketNumber) : null,
+    errorResolution: res.errorResolution ?? null,
+    errorDefinitionId: res.errorDefinitionId ?? null,
+    errorDefinitionVersion: typeof res.errorDefinitionVersion === 'number' ? res.errorDefinitionVersion : null
+  }
 }
 
 /** The backend machine (GUID) an alert's identifier or hostname names: directly, or through the fleet cache (id, custom identifier, controller hostname). */

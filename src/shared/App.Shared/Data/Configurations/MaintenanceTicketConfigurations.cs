@@ -24,6 +24,7 @@ internal sealed class MaintenanceTicketConfiguration : IEntityTypeConfiguration<
         builder.HasIndex(e => e.IsEscalated);
         builder.HasIndex(e => e.IsLineStop);
         builder.HasIndex(e => e.ResponsibleDepartment);
+        builder.HasIndex(e => new { e.ErrorDefinitionId, e.ErrorDefinitionVersion });
         builder.Property(e => e.PendingReason).HasConversion<string>();
         builder.Property(e => e.EscalationHandoverState).HasConversion<string>();
 
@@ -91,6 +92,33 @@ internal sealed class TicketErrorTemplateConfiguration : IEntityTypeConfiguratio
             JsonStringListMapping.Configure(builder, property);
         }
         builder.Property(e => e.SampleFbStateJson).HasColumnType("jsonb");
+        // Lookup only: uniqueness among current definitions is checked by the application (an import may swap numbers).
+        builder.HasIndex(e => new { e.OrganizationId, e.NumericCode });
+    }
+}
+
+internal sealed class TicketErrorTemplateVersionConfiguration : IEntityTypeConfiguration<TicketErrorTemplateVersion>
+{
+    public void Configure(EntityTypeBuilder<TicketErrorTemplateVersion> builder)
+    {
+        builder.ToTable("ticket_error_template_versions");
+        builder.HasKey(e => e.Id);
+        builder.HasIndex(e => new { e.TemplateId, e.Version }).IsUnique();
+        builder.HasIndex(e => new { e.OrganizationId, e.ErrorCode });
+        builder.HasIndex(e => new { e.OrganizationId, e.NumericCode });
+        builder.HasIndex(e => new { e.OrganizationId, e.CatalogRevision });
+        builder.Property(e => e.ContentJson).HasColumnType("jsonb");
+    }
+}
+
+internal sealed class ErrorCatalogRevisionConfiguration : IEntityTypeConfiguration<ErrorCatalogRevision>
+{
+    public void Configure(EntityTypeBuilder<ErrorCatalogRevision> builder)
+    {
+        builder.ToTable("error_catalog_revisions");
+        builder.HasKey(e => e.Id);
+        // Concurrent catalog writes that pick the same next revision fail here instead of sharing it.
+        builder.HasIndex(e => new { e.OrganizationKey, e.Revision }).IsUnique();
     }
 }
 

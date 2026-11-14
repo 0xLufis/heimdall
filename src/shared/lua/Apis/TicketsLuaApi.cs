@@ -165,6 +165,8 @@ public class TicketsLuaApi
         string issueType = opts.Get("issue_type").String ?? "Maintenance";
         bool isLineStop = opts.Get("is_line_stop").Boolean;
         string? alarmCode = opts.Get("alarm_code").String;
+        int? errorNumber = opts.Get("error_number").Type == DataType.Number ? (int)opts.Get("error_number").Number : null;
+        int? catalogVersion = opts.Get("catalog_version").Type == DataType.Number ? (int)opts.Get("catalog_version").Number : null;
         string? assignedTo = opts.Get("assigned_to").String;
         double slaHours = opts.Get("sla_hours").Type == DataType.Number ? opts.Get("sla_hours").Number : 8.0;
 
@@ -192,6 +194,8 @@ public class TicketsLuaApi
             IssueType = issueType,
             IsLineStop = isLineStop,
             AlarmCode = alarmCode,
+            ReportedErrorNumber = errorNumber,
+            ReportedCatalogRevision = catalogVersion,
             OriginatorType = "MachineAutomatic",
             MachineId = machineGuid,
             AssignedTo = assignedTo ?? "Unassigned",
@@ -216,6 +220,9 @@ public class TicketsLuaApi
         tbl["is_escalated"] = t.IsEscalated;
         tbl["escalation_reason"] = t.EscalationReason ?? string.Empty;
         tbl["alarm_code"] = t.AlarmCode ?? string.Empty;
+        tbl["error_resolution"] = t.ErrorResolution ?? string.Empty;
+        tbl["error_definition_id"] = t.ErrorDefinitionId?.ToString() ?? string.Empty;
+        tbl["error_definition_version"] = t.ErrorDefinitionVersion.HasValue ? DynValue.NewNumber(t.ErrorDefinitionVersion.Value) : DynValue.Nil;
         tbl["assigned_to"] = t.AssignedTo ?? string.Empty;
         tbl["machine_id"] = t.MachineId?.ToString() ?? string.Empty;
         tbl["created_at"] = t.CreatedAt.ToString("o");

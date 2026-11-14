@@ -21,7 +21,14 @@ public sealed class TicketErrorTemplateDto
     public Guid Id { get; set; }
     public string Category { get; set; } = TicketErrorTemplateCategories.Error;
     public string ErrorGroup { get; set; } = "General";
+    /// <summary>Symbolic error name (PLC enum name), unique per organization.</summary>
     public string ErrorCode { get; set; } = string.Empty;
+    /// <summary>Numeric error code the PLC reports; optional, unique per organization.</summary>
+    public int? NumericCode { get; set; }
+    /// <summary>Latest version of the definition (read-only; bumped automatically when the content changes).</summary>
+    public int CurrentVersion { get; set; }
+    /// <summary>SHA-256 of the current content (read-only).</summary>
+    public string? ContentHash { get; set; }
     public string ShortDescription { get; set; } = string.Empty;
     public string DetailedDescription { get; set; } = string.Empty;
     public string TargetKanbanState { get; set; } = "Open";
@@ -45,6 +52,9 @@ public sealed class TicketErrorTemplateDto
         Category = t.Category,
         ErrorGroup = t.ErrorGroup,
         ErrorCode = t.ErrorCode,
+        NumericCode = t.NumericCode,
+        CurrentVersion = t.CurrentVersion,
+        ContentHash = t.ContentHash,
         ShortDescription = t.ShortDescription,
         DetailedDescription = t.DetailedDescription,
         TargetKanbanState = t.TargetKanbanState,
@@ -69,6 +79,7 @@ public sealed class TicketErrorTemplateDto
         t.Category = TicketErrorTemplateCategories.All.FirstOrDefault(c => string.Equals(c, Category?.Trim(), StringComparison.OrdinalIgnoreCase)) ?? t.Category;
         t.ErrorGroup = string.IsNullOrWhiteSpace(ErrorGroup) ? "General" : ErrorGroup.Trim();
         t.ErrorCode = ErrorCode.Trim().ToUpperInvariant();
+        t.NumericCode = NumericCode;
         t.ShortDescription = ShortDescription.Trim();
         t.DetailedDescription = DetailedDescription?.Trim() ?? string.Empty;
         t.TargetKanbanState = string.IsNullOrWhiteSpace(TargetKanbanState) ? "Open" : TargetKanbanState.Trim();
@@ -93,6 +104,7 @@ public sealed class TicketErrorTemplateDto
         if (!TicketErrorTemplateCategories.All.Any(c => string.Equals(c, Category.Trim(), StringComparison.OrdinalIgnoreCase)))
             return $"category must be one of {string.Join(", ", TicketErrorTemplateCategories.All)}.";
         if (ErrorCode.Trim().Length > 64 || ShortDescription.Trim().Length > 255) return "errorCode (64) or shortDescription (255) is too long.";
+        if (NumericCode is < 0) return "numericCode must not be negative.";
         return null;
     }
 }
@@ -107,5 +119,76 @@ public sealed class TicketErrorTemplateListDto
     public List<string> ErrorGroups { get; set; } = new();
 }
 
-/// <summary>Result of a bulk import.</summary>
-public sealed record TicketErrorTemplateImportResultDto(int Created, int Updated, IReadOnlyList<string> Rejected);
+/// <summary>
+/// Result of a bulk import: <c>Updated</c> existing definitions got a new version, <c>Unchanged</c> ones matched their
+/// current version exactly; <c>CatalogRevision</c> is the catalog revision after the import.
+/// </summary>
+public sealed record TicketErrorTemplateImportResultDto(int Created, int Updated, IReadOnlyList<string> Rejected, int Unchanged = 0, int CatalogRevision = 0);
+
+/// <summary>One immutable version of an error definition (<c>GET api/v1/ticket-templates/{id}/versions</c>).</summary>
+public sealed class TicketErrorTemplateVersionDto
+{
+    public Guid DefinitionId { get; set; }
+    public int Version { get; set; }
+    public int CatalogRevision { get; set; }
+    public string ErrorCode { get; set; } = string.Empty;
+    public int? NumericCode { get; set; }
+    public string Category { get; set; } = string.Empty;
+    public string ErrorGroup { get; set; } = string.Empty;
+    public string ShortDescription { get; set; } = string.Empty;
+    public string? DetailedDescription { get; set; }
+    public string ChangeKind { get; set; } = string.Empty;
+    public bool IsRetired { get; set; }
+    public string ContentHash { get; set; } = string.Empty;
+    public DateTimeOffset ValidFrom { get; set; }
+    public string? CreatedBy { get; set; }
+    public string? OrganizationId { get; set; }
+
+    public static TicketErrorTemplateVersionDto From(TicketErrorTemplateVersion v)
+    {
+        var content = App.Infrastructure.Services.ErrorCatalog.ErrorDefinitionContent.FromJson(v.ContentJson);
+        return new()
+        {
+            DefinitionId = v.TemplateId,
+            Version = v.Version,
+            CatalogRevision = v.CatalogRevision,
+            ErrorCode = v.ErrorCode,
+            NumericCode = v.NumericCode,
+            Category = v.Category,
+            ErrorGroup = v.ErrorGroup,
+            ShortDescription = v.ShortDescription,
+            DetailedDescription = content.DetailedDescription,
+            ChangeKind = v.ChangeKind,
+            IsRetired = v.IsRetired,
+            ContentHash = string.IsNullOrEmpty(v.ContentHash) ? content.Hash() : v.ContentHash,
+            ValidFrom = v.ValidFrom,
+            CreatedBy = v.CreatedBy,
+            OrganizationId = v.OrganizationId
+        };
+    }
+}
+
+/// <summary>One revision of an error catalog.</summary>
+public sealed record ErrorCatalogRevisionDto(int Revision, int ChangedDefinitions, string Source, string? CreatedBy, DateTimeOffset CreatedAt);
+
+/// <summary>An error catalog's state (<c>GET api/v1/ticket-templates/catalog</c>): current revision and revision history.</summary>
+public sealed class ErrorCatalogDto
+{
+    /// <summary>Owning organization; null = the shared catalog.</summary>
+    public string? OrganizationId { get; set; }
+    /// <summary>Current catalog revision (0: empty catalog); PLC programs and agents report it as <c>catalogVersion</c>.</summary>
+    public int Revision { get; set; }
+    public int Definitions { get; set; }
+    /// <summary>Most recent first.</summary>
+    public List<ErrorCatalogRevisionDto> Revisions { get; set; } = new();
+}
+
+/// <summary>Answer of <c>GET api/v1/ticket-templates/resolve</c>: what a ticket opened with that code would carry.</summary>
+public sealed class ErrorResolutionDto
+{
+    public string Resolution { get; set; } = string.Empty;
+    public Guid? DefinitionId { get; set; }
+    public int? Version { get; set; }
+    public int? CatalogRevision { get; set; }
+    public TicketErrorTemplateVersionDto? Definition { get; set; }
+}

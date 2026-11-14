@@ -14,6 +14,8 @@ import postHandler from '~~/server/api/tickets/templates.post'
 import putHandler from '~~/server/api/tickets/templates.put'
 import deleteHandler from '~~/server/api/tickets/templates/[id].delete'
 import importHandler from '~~/server/api/tickets/templates/import.post'
+import versionsHandler from '~~/server/api/tickets/templates/[id]/versions.get'
+import catalogHandler from '~~/server/api/tickets/templates/catalog.get'
 import { TICKET_TEMPLATE_SEED } from '~~/server/utils/ticketTemplateSeed'
 import { ticketTemplateBody } from '~~/server/utils/ticketTemplatesBackend'
 
@@ -83,5 +85,27 @@ describe('ticket templates in the backend', () => {
   it('shapes the backend body and has no BFF catalogue any more', () => {
     expect(ticketTemplateBody({ errorCode: ' e-1 ', sampleFbState: { blockName: 'FB' }, defaultTags: ['#a', 3] })).toMatchObject({ errorCode: 'e-1', sampleFbState: { blockName: 'FB', state: 'FAULT' }, defaultTags: ['#a'] })
     expect(existsSync(resolve(__dirname, '../../../src/frontend/web/server/utils/ticketTemplatesStore.ts'))).toBe(false)
+  })
+
+  it('passes the numeric error code through (integers only)', () => {
+    expect(ticketTemplateBody({ errorCode: 'E_GRIPPER_TIMEOUT', numericCode: 4012 })).toMatchObject({ numericCode: 4012 })
+    expect(ticketTemplateBody({ errorCode: 'E', numericCode: '4012' }).numericCode).toBeNull()
+    expect(ticketTemplateBody({ errorCode: 'E', numericCode: -1 }).numericCode).toBeNull()
+  })
+
+  it('reads version history and catalog revision from the backend', async () => {
+    await versionsHandler(event('GET', { path: `/api/tickets/templates/${ID}/versions`, params: { id: ID } }))
+    expect(calls.at(-1)!.url).toBe(`http://backend.test/api/v1/ticket-templates/${ID}/versions`)
+    await expect(versionsHandler(event('GET', { params: { id: 'nope' } }))).rejects.toMatchObject({ statusCode: 404 })
+    await catalogHandler(event('GET', { path: '/api/tickets/templates/catalog' }))
+    expect(calls.at(-1)!.url).toBe('http://backend.test/api/v1/ticket-templates/catalog')
+    expect(calls.at(-1)!.opts.query).toMatchObject({ limit: 20 })
+  })
+
+  it('an import keeps template ids so renames stay renames', async () => {
+    await importHandler(event('POST', { path: '/api/tickets/templates/import', body: { templates: [{ id: ID, errorCode: 'E_NEW', numericCode: 7, shortDescription: 's', category: 'Error' }, { id: 'x', errorCode: 'E2', shortDescription: 's', category: 'Error' }] } }))
+    const sent = calls.at(-1)!.opts.body
+    expect(sent[0]).toMatchObject({ id: ID, errorCode: 'E_NEW', numericCode: 7 })
+    expect(sent[1].id).toBeUndefined()
   })
 })

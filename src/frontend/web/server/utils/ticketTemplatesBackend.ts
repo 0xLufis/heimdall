@@ -21,6 +21,8 @@ export function ticketTemplateBody(t: Record<string, unknown>): Record<string, u
     category: text(t.category) ?? 'Error',
     errorGroup: text(t.errorGroup) ?? 'General',
     errorCode: (text(t.errorCode) ?? '').trim(),
+    // Optional PLC error number; the backend versions the definition when it (or the name) changes.
+    numericCode: Number.isInteger(t.numericCode) && (t.numericCode as number) >= 0 ? t.numericCode : null,
     shortDescription: (text(t.shortDescription) ?? '').trim(),
     detailedDescription: (text(t.detailedDescription) ?? '').trim(),
     targetKanbanState: 'Open',

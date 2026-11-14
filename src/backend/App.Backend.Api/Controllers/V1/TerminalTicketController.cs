@@ -71,7 +71,9 @@ public class TerminalTicketController : ControllerBase
         // 3. The ticket (no client-chosen ids, status, assignee or SLA).
         var priority = Priorities.FirstOrDefault(p => string.Equals(p, request.Priority?.Trim(), StringComparison.OrdinalIgnoreCase))
                        ?? (request.IsLineStop ? "Critical" : "High");
-        var errorCode = Clip(request.ErrorCode, 64) ?? "ERR-GENERAL";
+        var errorCode = Clip(request.ErrorCode, 64)
+                        ?? request.ErrorNumber?.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                        ?? "ERR-GENERAL";
         var category = Clip(request.Category, 64) ?? "Mechanical";
         var stationName = station.DisplayName ?? station.Name;
         var ticket = new MaintenanceTicket
@@ -87,6 +89,10 @@ public class TerminalTicketController : ControllerBase
             ClientPcId = workstation.Id,
             OrganizationId = station.OrganizationId,
             AlarmCode = errorCode,
+            // Resolved to the error definition version by the repository (ErrorCodeResolver).
+            ReportedErrorNumber = request.ErrorNumber,
+            ReportedCatalogRevision = request.CatalogVersion,
+            ReportedErrorVersion = request.ErrorVersion,
             ExternalOperatorName = Clip(request.OperatorName, 255),
             Tags = string.Join(',', new[] { "TerminalKiosk", errorCode, category }),
             CreatedBy = $"terminal:{workstation.Hostname ?? workstation.Name}",

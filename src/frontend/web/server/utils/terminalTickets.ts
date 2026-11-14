@@ -92,9 +92,19 @@ export interface TerminalTicketFields {
   description?: string
   category?: string
   errorCode?: string
+  /** Optional numeric error code / catalog revision / definition version (the backend resolves the error definition). */
+  errorNumber?: number
+  catalogVersion?: number
+  errorVersion?: number
   priority?: string
   isLineStop: boolean
   operatorName?: string
+}
+
+/** A positive integer from a request body field, else undefined. */
+export function optionalPositiveInt(value: unknown): number | undefined {
+  const n = typeof value === 'string' && value.trim() !== '' ? Number(value) : value
+  return typeof n === 'number' && Number.isInteger(n) && n >= 0 ? n : undefined
 }
 
 /**

@@ -14,7 +14,14 @@ public sealed class TerminalTicketRequestDto
     public string? Title { get; set; }
     public string? Description { get; set; }
     public string? Category { get; set; }
+    /// <summary>Error code as the kiosk sent it (legacy free-form; a number is read as the error number).</summary>
     public string? ErrorCode { get; set; }
+    /// <summary>Optional numeric error code.</summary>
+    public int? ErrorNumber { get; set; }
+    /// <summary>Optional error-catalog revision the kiosk's error list came from.</summary>
+    public int? CatalogVersion { get; set; }
+    /// <summary>Optional error-definition version the kiosk's error list came from.</summary>
+    public int? ErrorVersion { get; set; }
     /// <summary>Low, Medium, High or Critical (default High; Critical for a line stop).</summary>
     public string? Priority { get; set; }
     public bool IsLineStop { get; set; }
