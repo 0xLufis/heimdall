@@ -25,7 +25,6 @@ import {
   Sparkles,
   Sliders,
   Eye,
-  RefreshCw,
   FolderTree,
   FileJson,
   X,
@@ -43,6 +42,9 @@ import type {
   DeriveTemplateInput,
 } from '~/types/templates'
 import { asFetchError } from '~/utils/fetchError'
+import { useInitialLoad } from '~/composables/useInitialLoad'
+import { Skeleton } from '~/components/ui/skeleton'
+import { skeletonWidth } from '~/utils/pageSkeleton'
 
 const {
   templates,
@@ -331,10 +333,14 @@ const getIcon = (iconName?: string) => {
   }
 }
 
-onMounted(async () => {
+// The catalogue list shows skeleton cards in the server render and until the first load settles;
+// later reloads (after a save, import or derive) keep the list on screen.
+const { showSkeleton, track: trackInitialLoad } = useInitialLoad(() => templates.value.length > 0)
+
+onMounted(() => trackInitialLoad((async () => {
   await fetchTemplateTypes()
   await fetchTemplates()
-})
+})()))
 </script>
 
 <template>
@@ -465,11 +471,20 @@ onMounted(async () => {
         <!-- Template Cards List -->
         <div class="flex-1 overflow-y-auto p-2 space-y-1.5">
           <div
-            v-if="isLoading"
-            class="p-6 text-center text-xs text-muted-foreground"
+            v-if="showSkeleton || (isLoading && filteredTemplates.length === 0)"
+            class="space-y-1.5"
+            role="status"
+            aria-busy="true"
+            data-testid="template-catalog-skeleton"
           >
-            <RefreshCw class="w-4 h-4 animate-spin mx-auto mb-2 opacity-50" />
-            Loading template catalog...
+            <span class="sr-only">Loading template catalog...</span>
+            <div v-for="i in 7" :key="i" class="p-2.5 rounded-lg border bg-card flex items-start gap-2">
+              <Skeleton class="w-7 h-7 rounded-md shrink-0" />
+              <div class="flex-1 min-w-0 space-y-1.5">
+                <Skeleton class="h-3.5" :class="skeletonWidth(i)" />
+                <Skeleton class="h-3 w-1/3" />
+              </div>
+            </div>
           </div>
 
           <div
