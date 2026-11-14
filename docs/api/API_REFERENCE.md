@@ -232,6 +232,11 @@ A machine (edge agent, PLC gateway, fleet simulator) raises a ticket for a fault
 }
 ```
 
+**Closure gate**: a change to `Closed` (either endpoint) answers `409` `TicketClosureBlocked` while a linked task that blocks closure is not done (section 1.16); the body names the open tasks (`openTasks: [{ linkId, provider, key, title, status, statusCategory, url }]`). Other transitions are not affected. A `PUT` without `changeHistory` keeps the stored history.
+
+#### `POST /api/v1/tickets/{id}/force-close`
+`SystemAdministration` only. Closes the ticket despite open blocking tasks. Body `{ "reason": "Vendor task abandoned, agreed with plant manager" }` (5-1000 characters, else `400`); the reason and the open tasks are written to `changeHistory` and a comment. Answers the ticket with its comments.
+
 #### `POST /api/v1/tickets/{id}/escalate`
 Escalates an incident orthogonally without modifying its Kanban status.
 * **Request Body**:
@@ -294,10 +299,10 @@ Automatically transitions an active ticket to `Closed` when a machine PLC or wat
 }
 ```
 
-Returns the updated ticket; the backend writes the `changeHistory` entry and the transition comment. The BFF route `POST /api/tickets/{id}/auto-close` calls it first and caches the returned ticket; it closes the ticket in the BFF store (with its own history entry) only when the backend does not know the ticket or cannot be reached, and passes other refusals (401/403/400) on.
+Returns the updated ticket; the backend writes the `changeHistory` entry and the transition comment. With open blocking linked tasks (closure gate) the ticket is moved to `Resolved` instead (history note "closure waits for linked tasks"); it closes when they are done. The BFF route `POST /api/tickets/{id}/auto-close` calls it first and caches the returned ticket; it closes the ticket in the BFF store (with its own history entry) only when the backend does not know the ticket or cannot be reached, and passes other refusals (401/403/400) on.
 
 #### `POST /api/v1/tickets/{id}/retract`
-Retracts a ticket directly from the workstation kiosk view. The signed-in caller is the author of record; `retractedBy` (BFF default: the caller's name) is kept as "on behalf of". The BFF route behaves like auto-close: backend first, local fallback only for tickets the backend does not have.
+Retracts a ticket directly from the workstation kiosk view (`409` `TicketClosureBlocked` while blocking linked tasks are open). The signed-in caller is the author of record; `retractedBy` (BFF default: the caller's name) is kept as "on behalf of". The BFF route behaves like auto-close: backend first, local fallback only for tickets the backend does not have.
 * **Request Body**:
 ```json
 {
@@ -893,6 +898,38 @@ create. A caller without an active organization gets `403` on writes.
     choose, none = shared) -> `{ suppliers { created, updated }, templates { ... }, sparePartsPolicies { ... },
     rejected[] }`; invalid entries, templates whose parent is neither imported nor visible, and ids of shared entries
     are rejected per entry.
+
+### 1.16 Task Tracking: Linked Tasks, Task Board, Tracker Connections
+
+Setup and behaviour: [Task Tracker Integration](../guide/TASK_TRACKER_INTEGRATION.md). Links follow the ticket's tenant visibility (`404` for tickets outside the caller's organization). Status categories: `ToDo`, `InProgress`, `Done`, `Unknown` (blocks like an open task). Errors are `ApiError` bodies (`400` invalid key / unknown task / wrong organization, `409` duplicate, `502` `TaskTrackerUnavailable` when a tracker refuses to create).
+
+**Linked tasks** (`/api/v1/tickets/{ticketId}/task-links`; reads: any signed-in caller, writes: `MaintenanceOperations`)
+
+| Method | Path | Body / answer |
+|---|---|---|
+| `GET` | (none) | `{ ticketId, ticketStatus, canClose, closureBlockedReason, links: [TicketTaskLink] }` |
+| `POST` | (none) | `{ keyOrUrl, connectionId?, provider?: "heimdall", blocksClosure?: true }` -> `201` link. Without `connectionId` the key is a board task (`TASK-000012` or id). The task is read once; if the tracker is unreachable the link is kept with `Unknown` and `lastSyncError`. |
+| `POST` | `create` | `{ connectionId?, title?, description?, assignee?, dueAt?, projectKey?, issueType?, blocksClosure? }` -> `201` link: a board task, or a Jira issue (`connectionId` of a Jira connection; default project / issue type of the connection). |
+| `PATCH` | `{linkId}` | `{ blocksClosure }` -> link |
+| `DELETE` | `{linkId}` | `204` (the task itself stays) |
+| `POST` | `refresh`, `{linkId}/refresh` | re-reads the task(s) now -> `{ ticketStatus, canClose, links, ... }`; may auto-close a Resolved ticket. |
+
+`TicketTaskLink`: `{ id, ticketId, provider: heimdall|jira|generic, connectionId, connectionName, externalKey, externalId, url, title, status, statusCategory, assignee, blocksClosure, lastSyncedAt, lastSyncError, createdBy, createdAt }`.
+
+**Task board** (`/api/v1/tasks`; writes: `MaintenanceOperations`)
+* `GET ?status=ToDo|InProgress|Done&assignee=&q=` -> `[{ id, taskKey, title, description, status, assignee, dueAt, sortOrder, organizationId, createdBy, createdAt, updatedAt, completedAt, linkedTickets: [{ ticketId, ticketNumber, title, status, blocksClosure }] }]`; `GET {id}`.
+* `POST` `{ title, description?, status?, assignee?, dueAt?, sortOrder? }` -> `201` (key `TASK-000001` per organization).
+* `PUT {id}` (null fields unchanged, `clearDueAt: true` removes the due date), `POST {id}/move` `{ status, sortOrder? }`: a status change updates the linked tickets' links at once and auto-closes Resolved tickets whose last blocking task it was.
+* `DELETE {id}`: `204`, `409` while the task is linked to a ticket.
+
+**Tracker connections** (`/api/v1/integrations/task-trackers`; reads: `MaintenanceOperations`, writes: `FunctionalSettingsManagement`)
+* `GET`, `GET {id}` -> `{ id, organizationId, name, provider: jira|generic, enabled, baseUrl, deployment: cloud|datacenter, username, hasApiToken, hasWebhookSecret, defaultProjectKey, defaultIssueType, settingsJson, autoCloseTickets, pollIntervalSeconds, webhooksEnabled, webhookPath, lastPolledAt, nextPollAt, consecutiveFailures, lastError, lastWebhookAt, linkCount, createdAt, updatedAt }`. Tokens and secrets are never returned.
+* `POST` `{ provider, name, baseUrl, deployment?, username?, apiToken?, defaultProjectKey?, defaultIssueType?, settingsJson?, enabled?, autoCloseTickets?, pollIntervalSeconds? (60-86400), webhooksEnabled? }` -> `201 { connection, webhookSecret }` (the secret is shown only here). Tenant callers without an organization get `403`.
+* `PUT {id}` (same fields; `apiToken` null keeps, `""` removes; the provider cannot change), `DELETE {id}` (`409` while links use it), `POST {id}/webhook-secret` -> `{ connectionId, webhookPath, secret }` (rotates), `POST {id}/test?key=` -> `{ success, message, task? }`.
+
+**Webhook** `POST /api/v1/integrations/task-trackers/webhooks/{connectionId}` (anonymous; BFF: `POST /api/integrations/task-trackers/webhooks/{id}`, forwarded without session credentials). Authenticated by the connection secret: `X-Hub-Signature-256` / `X-Hub-Signature` `sha256=<hex HMAC-SHA256 of the body>`, or the secret in `X-Heimdall-Webhook-Token`, `X-Gitlab-Token` or `?secret=`. `401` for unknown / disabled connections, webhooks off or a wrong secret; `413` above 1 MB; `400` for non-JSON. Jira payloads (`webhookEvent`, `issue`) are read directly; generic payloads through the connection's `webhookKeyPath` / `webhookStatusPath`. Answer `{ success, tasks, updatedLinks }`.
+
+BFF routes (as the caller, allow-listed): `/api/tickets/{id}/task-links[/...]`, `/api/tasks[/...]`, `/api/integrations/task-trackers[/...]`.
 
 ## 2. MQTT Telemetry Ingestion
 

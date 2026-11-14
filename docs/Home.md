@@ -89,6 +89,7 @@ Welcome to the Heimdall technical documentation suite. The documentation is orga
 * [Administrator Guide](guide/ADMIN_GUIDE.md): roles, organisations, MFA, directory integration, PKI, kiosks, agents, monitoring
 * [Edge Agent Guide](guide/EDGE_AGENT_GUIDE.md): install, connect, PLC drivers (OPC UA, PubSub, Modbus, ADS), local API, files to keep
 * [Integration Guide](guide/INTEGRATION_GUIDE.md): REST with sessions or automation keys, publishing over MQTT, live events, certificate status, webhooks
+* [Task Tracker Integration](guide/TASK_TRACKER_INTEGRATION.md): task board, Jira and generic trackers linked to SLA tickets; closure gate, webhooks, polling
 * [Backup and Recovery](guide/BACKUP_AND_RECOVERY.md): what holds state, why the encryption key belongs to every backup, dump / restore / rehearsal
 * [Troubleshooting](guide/TROUBLESHOOTING.md): symptoms, checks and fixes for the web app, sign-in, kiosks, ingestion, agents and deployment
   * Authentication, session management, and organization switching.

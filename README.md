@@ -525,6 +525,7 @@ Comprehensive technical documentation is maintained in the [`docs/`](docs/Home.m
 - [Administrator Guide](docs/guide/ADMIN_GUIDE.md) - Roles and the rank rule, organisations, MFA, AD / Entra governance, automation keys, PKI, kiosks, agents, monitoring.
 - [Edge Agent Guide](docs/guide/EDGE_AGENT_GUIDE.md) - Installing the agent, connecting it, and configuring PLC drivers.
 - [Integration Guide](docs/guide/INTEGRATION_GUIDE.md) - REST with sessions or automation keys, publishing over MQTT, live events, certificate status, webhooks.
+- [Task Tracker Integration](docs/guide/TASK_TRACKER_INTEGRATION.md) - task board, Jira and generic trackers linked to SLA tickets; the closure gate and auto-close.
 - [Configuration Reference](docs/guide/CONFIGURATION_REFERENCE.md) - Every environment variable and setting per component.
 - [Backup and Recovery](docs/guide/BACKUP_AND_RECOVERY.md) and [Troubleshooting](docs/guide/TROUBLESHOOTING.md) - Operating the installation.
 - [Contributing](CONTRIBUTING.md) - Worktrees, commits, what a change must update, checks before landing.
