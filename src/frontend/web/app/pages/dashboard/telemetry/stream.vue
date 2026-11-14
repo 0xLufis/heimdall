@@ -24,6 +24,9 @@ import { useControllers } from '~/composables/useControllers'
 import { useFeatureFlags } from '~/composables/useFeatureFlags'
 import { useStationTelemetry } from '~/composables/useStationTelemetry'
 import type { IndustrialController } from '~/types/domain'
+import SkeletonStatTiles from '~/components/skeletons/SkeletonStatTiles.vue'
+import SkeletonPanes from '~/components/skeletons/SkeletonPanes.vue'
+import { useInitialLoad } from '~/composables/useInitialLoad'
 
 definePageMeta({
   layout: 'shadcn-dashboard'
@@ -117,9 +120,13 @@ const fleetStats = computed(() => {
   return { total, online, offline: total - online, avgCpu, avgRam }
 })
 
+// KPI strip and gauge panes show skeletons in the server render and until the first controller load
+// settles (none when the fleet is cached); Refresh keeps the view with a spinning icon.
+const { showSkeleton, track: trackInitialLoad } = useInitialLoad(() => controllers.value.length > 0)
+
 onMounted(async () => {
   fetchStationKpis()
-  await fetchControllers()
+  await trackInitialLoad(fetchControllers())
   const requested = typeof route.query.controllerId === 'string' ? route.query.controllerId : ''
   if (requested && controllers.value.some(c => c.id === requested)) {
     selectedControllerId.value = requested
@@ -190,7 +197,8 @@ onMounted(async () => {
     </div>
 
     <!-- Fleet Overview KPI Strip -->
-    <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+    <SkeletonStatTiles v-if="showSkeleton" grid-class="grid-cols-2 sm:grid-cols-4" />
+    <div v-else class="grid grid-cols-2 sm:grid-cols-4 gap-4">
       <Card
         role="button"
         tabindex="0"
@@ -262,7 +270,8 @@ onMounted(async () => {
     </div>
 
     <!-- Main Live Gauge & Inspection Section -->
-    <div v-if="activeController" class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <SkeletonPanes v-if="showSkeleton" layout="detail" data-testid="telemetry-stream-skeleton" />
+    <div v-else-if="activeController" class="grid grid-cols-1 lg:grid-cols-3 gap-6">
       <!-- Node Selector Card -->
       <Card class="bg-card border-border lg:col-span-1">
         <CardHeader class="p-4 border-b border-border">

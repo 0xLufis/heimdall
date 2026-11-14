@@ -4,6 +4,8 @@ import { rangeForSource, trendCoverageText, trendRanges, trendSourceDescription,
 import { Badge } from '~/components/ui/badge'
 import { TrendingUp, RefreshCw, ShieldAlert } from 'lucide-vue-next'
 import { asFetchError } from '~/utils/fetchError'
+import { useInitialLoad } from '~/composables/useInitialLoad'
+import { Skeleton } from '~/components/ui/skeleton'
 
 export interface TelemetryPoint {
   timestamp: string
@@ -150,10 +152,14 @@ watch([activeMachineId, activeMetric, activeRange], () => {
   fetchTrends()
 })
 
-onMounted(async () => {
+// The chart area is a skeleton until the station list and the first series have loaded (or failed);
+// metric and range changes keep the drawn chart with the spinning refresh icon.
+const { showSkeleton: chartFirstLoad, track: trackInitialLoad } = useInitialLoad()
+
+onMounted(() => trackInitialLoad((async () => {
   await loadMachines()
-  fetchTrends()
-})
+  await fetchTrends()
+})()))
 
 const metricTabs = computed<TrendMetricOption[]>(() => trendData.value.availableMetrics ?? [])
 const hasPoints = computed(() => trendData.value.points.length > 0)
@@ -487,6 +493,11 @@ const meanVal = computed<number | null>(() => {
           </g>
         </g>
       </svg>
+
+      <div v-if="chartFirstLoad" class="absolute inset-0 p-2" role="status" aria-busy="true" data-testid="trend-chart-skeleton">
+        <span class="sr-only">Loading trend data...</span>
+        <Skeleton class="size-full" />
+      </div>
 
       <div
         v-if="hasLoaded && !hasPoints"

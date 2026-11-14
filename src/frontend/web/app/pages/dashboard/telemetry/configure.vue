@@ -44,6 +44,8 @@ import {
   type PaginationResult,
 } from '~/utils/ouTagRuleEngine'
 import { asFetchError } from '~/utils/fetchError'
+import SkeletonCardGrid from '~/components/skeletons/SkeletonCardGrid.vue'
+import { useInitialLoad } from '~/composables/useInitialLoad'
 
 definePageMeta({
   layout: 'shadcn-dashboard'
@@ -262,7 +264,13 @@ watch([searchQuery, filterMode, effectivePageSize], () => {
   currentPage.value = 1
 })
 
-onMounted(async () => {
+// The rule, policy and deployment sections show skeleton cards in the server render and until the
+// first load settles: they start from built-in defaults the stored policy replaces.
+const { showSkeleton, track: trackInitialLoad } = useInitialLoad()
+
+onMounted(() => trackInitialLoad(loadConfiguration()))
+
+async function loadConfiguration() {
   await Promise.all([fetchControllers(), fetchTemplates()])
 
   // Load saved fleet policy and rules from BFF
@@ -280,7 +288,7 @@ onMounted(async () => {
   } catch {
     // Keep defaults
   }
-})
+}
 
 async function saveFleetPolicy() {
   isSavingPolicy.value = true
@@ -599,6 +607,8 @@ async function pushToAllHosts() {
       </Badge>
     </div>
 
+    <SkeletonCardGrid v-if="showSkeleton" :count="3" grid-class="grid-cols-1 gap-6" card-class="h-80" data-testid="telemetry-configure-skeleton" />
+    <template v-else>
     <!-- Section 1: OU & Asset Tag Recipe Rules -->
     <Card class="bg-card border-border rounded-xl shadow-sm">
       <CardHeader class="p-5 border-b border-border flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -1211,6 +1221,7 @@ async function pushToAllHosts() {
         </div>
       </CardContent>
     </Card>
+    </template>
 
     <!-- Dispatched Audit History -->
     <Card v-if="dispatchedLogs.length > 0" class="bg-card border-border rounded-xl shadow-sm">

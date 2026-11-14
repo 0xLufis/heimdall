@@ -24,6 +24,9 @@ import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useTelemetryTemplates } from '~/composables/useTelemetryTemplates'
+import { useInitialLoad } from '~/composables/useInitialLoad'
+import SkeletonCardGrid from '~/components/skeletons/SkeletonCardGrid.vue'
+import { Skeleton } from '~/components/ui/skeleton'
 import { listItemContext } from '~/utils/contextMenuActions'
 import type { TelemetryTemplate, DataPointDefinition, RecipeSourceType, DataCategory, EgressPriority, DeadbandType } from '~/types/telemetry'
 
@@ -72,8 +75,12 @@ function loadTemplateIntoEditor(template: TelemetryTemplate) {
   simulationOutput.value = null
 }
 
+// Catalogue and workspace show skeletons in the server render and until the first load settles: the
+// stored custom templates join the built-in ones and the editor opens the first of them afterwards.
+const { showSkeleton, track: trackInitialLoad } = useInitialLoad()
+
 onMounted(async () => {
-  await fetchTemplates()
+  await trackInitialLoad(fetchTemplates())
   const firstTemplate = allTemplates.value[0]
   if (firstTemplate) {
     loadTemplateIntoEditor(firstTemplate)
@@ -287,6 +294,18 @@ function handleImportJson(event: Event) {
       </div>
     </div>
 
+    <template v-if="showSkeleton">
+      <SkeletonCardGrid :count="3" grid-class="grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4" card-class="h-44" data-testid="telemetry-templates-skeleton" />
+      <div class="rounded-xl border border-border bg-card p-5 space-y-4" role="status" aria-busy="true">
+        <span class="sr-only">Loading telemetry templates...</span>
+        <div class="flex items-center justify-between gap-4">
+          <Skeleton class="h-6 w-64 max-w-[60%]" />
+          <Skeleton class="h-9 w-72 max-w-[35%]" />
+        </div>
+        <Skeleton class="h-96 w-full" />
+      </div>
+    </template>
+    <template v-else>
     <!-- Template Catalog Grid / Selector -->
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
       <Card
@@ -546,5 +565,6 @@ function handleImportJson(event: Event) {
         </div>
       </CardContent>
     </Card>
+    </template>
   </div>
 </template>
