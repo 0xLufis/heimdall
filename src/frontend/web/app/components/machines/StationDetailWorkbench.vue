@@ -483,7 +483,7 @@ const handleLifecycleSubmit = async () => {
 
       <!-- Dynamic Lua UI Extensions -->
       <div v-if="machine" class="mt-3 pt-2 border-t border-border/60">
-        <DynamicUiExtensions zone="MachineDetails" :context="{ machine_id: machine.id || machine.customIdentifier }" />
+        <DynamicUiExtensions zone="MachineDetails" :context="{ machine_id: machine.id || machine.customIdentifier }" :station="machine" />
       </div>
 
       <!-- Tab Buttons -->

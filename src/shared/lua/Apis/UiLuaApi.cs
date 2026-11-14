@@ -74,16 +74,7 @@ public partial class UiLuaApi
             ext.Description = Truncate(def.Get("description").String, MaxDescriptionLength);
             ext.HandlerFunctionName = handlerClosure != null ? ext.Id : null;
 
-            var props = def.Get("props");
-            if (props.Type == DataType.Table)
-            {
-                foreach (var pair in props.Table.Pairs.Take(MaxProperties))
-                {
-                    if (pair.Key.Type != DataType.String) continue;
-                    ext.Properties[pair.Key.String] = LuaScriptEngine.ConvertDynValue(pair.Value, maxNodes: 256);
-                }
-            }
-
+            CopyProps(def, ext);
             return Add(ext, handlerClosure);
         });
 
@@ -91,6 +82,7 @@ public partial class UiLuaApi
         {
             if (def == null) return false;
             var ext = BuildExtension(def, LuaUiExtensionType.Badge, "Status", "machine", defaultColor: "blue");
+            CopyProps(def, ext);
             return Add(ext, null);
         });
 
@@ -100,6 +92,7 @@ public partial class UiLuaApi
             var ext = BuildExtension(def, LuaUiExtensionType.BannerAlert, "Notice", "dashboard", defaultColor: "amber");
             ext.Title = Truncate(def.Get("message").String, MaxTitleLength) ?? ext.Title;
             ext.Color = SanitizeColor(def.Get("level").String) ?? "amber";
+            CopyProps(def, ext);
             return Add(ext, null);
         });
 
@@ -131,6 +124,22 @@ public partial class UiLuaApi
         });
 
         script.Globals["ui"] = table;
+    }
+
+    /// <summary>
+    /// Copies <c>props</c> (plain data, bounded) into <see cref="LuaUiExtension.Properties"/>. A string
+    /// <c>client_script</c> there is run by the browser's Lua sandbox instead of the server (see the frontend's
+    /// <c>utils/lua/browser/sandbox.ts</c>).
+    /// </summary>
+    private static void CopyProps(Table def, LuaUiExtension ext)
+    {
+        var props = def.Get("props");
+        if (props.Type != DataType.Table) return;
+        foreach (var pair in props.Table.Pairs.Take(MaxProperties))
+        {
+            if (pair.Key.Type != DataType.String) continue;
+            ext.Properties[pair.Key.String] = LuaScriptEngine.ConvertDynValue(pair.Value, maxNodes: 256);
+        }
     }
 
     private bool Add(LuaUiExtension ext, Closure? handler)

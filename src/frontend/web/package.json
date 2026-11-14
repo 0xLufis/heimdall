@@ -54,6 +54,7 @@
     "vue": "^3.5.42",
     "vue-router": "^4.6.4",
     "vue-sonner": "^2.0.9",
+    "wasmoon": "1.16.0",
     "zod": "^4.5.4"
   },
   "devDependencies": {
