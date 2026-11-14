@@ -348,3 +348,10 @@
   @apply min-h-[44px] min-w-[44px] flex items-center justify-center;
 }
 
+
+/* Loading skeletons pulse; users who asked for reduced motion get a static placeholder instead. */
+@media (prefers-reduced-motion: reduce) {
+  .animate-pulse {
+    animation: none;
+  }
+}
