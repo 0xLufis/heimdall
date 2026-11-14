@@ -17,6 +17,9 @@ import { useMaintenance } from '~/composables/useMaintenance'
 import { useStationTelemetry, type StationTelemetryKpi } from '~/composables/useStationTelemetry'
 import { resolvePreferredTechnician } from '~/utils/technicianInheritance'
 import { queryText, resolveMapFocus } from '~/utils/deepLinkQueries'
+import { useInitialLoad } from '~/composables/useInitialLoad'
+import { Skeleton } from '~/components/ui/skeleton'
+import { skeletonWidth } from '~/utils/pageSkeleton'
 import { STATION_PIN_TONES, STATION_PIN_TONE_ORDER, PIN_LOW_OEE_PERCENT } from '~/utils/stationPinState'
 
 definePageMeta({
@@ -348,11 +351,18 @@ const applyFocusRequest = () => {
 
 watch([focusRequest, stations, controllers], applyFocusRequest, { immediate: true })
 
+// Pinned-anchor list and fleet KPI ticker show skeletons in the server render and until their first
+// load settles (none when the fleet is already cached); the floor plan has its own canvas skeleton.
+const { showSkeleton: anchorsFirstLoad, track: trackAnchorsLoad } = useInitialLoad(() => stations.value.length > 0 || controllers.value.length > 0)
+const { showSkeleton: kpisFirstLoad, track: trackKpisLoad } = useInitialLoad(() => stationKpiList.value.length > 0)
+
 onMounted(() => {
-  if (stations.value.length === 0) fetchStations()
-  if (controllers.value.length === 0) fetchControllers()
+  trackAnchorsLoad(Promise.all([
+    stations.value.length === 0 ? fetchStations() : undefined,
+    controllers.value.length === 0 ? fetchControllers() : undefined
+  ]))
   fetchTickets()
-  fetchStationKpis()
+  trackKpisLoad(fetchStationKpis())
 })
 </script>
 
@@ -493,7 +503,13 @@ onMounted(() => {
 
           <!-- Right: Fleet Stats Ticker -->
           <div class="hidden md:flex items-center gap-3 px-3 py-1 bg-slate-950/90 backdrop-blur-md rounded-xl border border-slate-800 shadow-xl text-xs font-mono">
-            <template v-if="fleetKpiSummary.hasData">
+            <div v-if="kpisFirstLoad" class="flex items-center gap-3" role="status" aria-busy="true">
+              <span class="sr-only">Loading fleet telemetry</span>
+              <Skeleton class="h-3 w-20 bg-slate-800" />
+              <Skeleton class="h-3 w-20 bg-slate-800" />
+              <Skeleton class="h-3 w-24 bg-slate-800" />
+            </div>
+            <template v-else-if="fleetKpiSummary.hasData">
               <div class="flex items-center gap-1.5 text-slate-300">
                 <span class="text-slate-500">OEE:</span>
                 <span class="font-bold text-emerald-400">{{ fleetKpiSummary.avgOee ?? '—' }}%</span>
@@ -627,7 +643,17 @@ onMounted(() => {
             </div>
           </div>
           <CardContent ref="sidebarScrollContainer" class="p-0 overflow-y-auto flex-1 bg-muted/10">
-            <div v-if="pinnedAssets.length === 0" class="p-10 text-center">
+            <div v-if="anchorsFirstLoad" class="divide-y divide-border/60" role="status" aria-busy="true" data-testid="map-anchors-skeleton">
+              <span class="sr-only">Loading spatial anchors</span>
+              <div v-for="i in 6" :key="i" class="p-4 space-y-2">
+                <div class="flex justify-between items-center gap-3">
+                  <Skeleton class="h-3.5" :class="skeletonWidth(i)" />
+                  <Skeleton class="h-4 w-14 shrink-0" />
+                </div>
+                <Skeleton class="h-3 w-24" />
+              </div>
+            </div>
+            <div v-else-if="pinnedAssets.length === 0" class="p-10 text-center">
               <div class="size-10 bg-muted rounded-xl mx-auto mb-3 flex items-center justify-center text-muted-foreground">
                 <MapPinIcon class="size-5" />
               </div>

@@ -4,7 +4,8 @@ import { useDxfMap } from '~/composables/useDxfMap'
 import type { StationTelemetryKpi } from '~/composables/useStationTelemetry'
 import type { MaintenanceTicket } from '~/types/maintenance'
 import MapStationOverlays from '~/components/map/MapStationOverlays.vue'
-import { ZoomIn, ZoomOut, Maximize2, Loader2, AlertCircle } from 'lucide-vue-next'
+import { ZoomIn, ZoomOut, Maximize2, AlertCircle } from 'lucide-vue-next'
+import { Skeleton } from '~/components/ui/skeleton'
 
 const props = withDefaults(
   defineProps<{
@@ -210,10 +211,10 @@ watch(() => props.dxfUrl, (newUrl) => {
     ref="mapContainerRef"
     class="relative w-full h-full bg-background select-none overflow-hidden flex flex-col justify-center items-center"
   >
-    <!-- Loading State -->
-    <div v-if="isLoading" class="flex flex-col items-center justify-center gap-3 p-12 text-muted-foreground">
-      <Loader2 class="w-8 h-8 animate-spin text-indigo-500" />
-      <span class="text-xs font-black uppercase tracking-widest">Rendering Plant Layout Topography...</span>
+    <!-- Loading State: a canvas-sized skeleton (server render, first load, floor plan switch) -->
+    <div v-if="isLoading" class="absolute inset-0" role="status" aria-busy="true" data-skeleton-part="canvas">
+      <span class="sr-only">Rendering plant layout...</span>
+      <Skeleton class="size-full rounded-none" />
     </div>
 
     <!-- Error State -->
