@@ -137,24 +137,99 @@ public class DelegationController : ControllerBase
     [HttpGet("groups")]
     public async Task<ActionResult<List<PersonnelGroupDto>>> GetPersonnelGroups()
     {
-        var groups = await _context.PersonnelGroups
-            .AsNoTracking()
-            .Include(g => g.Members)
-            .OrderBy(g => g.Name)
-            .ToListAsync();
+        return Ok(await _delegationService.GetPersonnelGroupsAsync());
+    }
 
-        var dtos = groups.Select(g => new PersonnelGroupDto
+    /// <summary>One personnel group (tenant-filtered): members, the recipes routing work to it, its machine dedications.</summary>
+    [HttpGet("groups/{id:guid}")]
+    public async Task<ActionResult<PersonnelGroupDetailDto>> GetPersonnelGroup(Guid id)
+    {
+        var group = await _delegationService.GetPersonnelGroupDetailAsync(id);
+        return group == null ? NotFound() : Ok(group);
+    }
+
+    /// <summary>Renames a personnel group or changes its discipline / shift pattern (own organisation's groups only).</summary>
+    [HttpPut("groups/{id:guid}")]
+    [Authorize(Policy = AuthorizationPolicies.DelegationManagement)]
+    public async Task<ActionResult<PersonnelGroupDto>> UpdatePersonnelGroup(Guid id, [FromBody] PersonnelGroupUpdateRequest request)
+    {
+        try
         {
-            Id = g.Id,
-            Name = g.Name,
-            Description = g.Description,
-            Discipline = g.Discipline,
-            ShiftPattern = g.ShiftPattern,
-            OrganizationId = g.OrganizationId,
-            MemberUserIds = g.Members.Select(m => m.UserId).ToList()
-        }).ToList();
+            var group = await _delegationService.UpdatePersonnelGroupAsync(id, request);
+            return group == null ? NotFound() : Ok(group);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new ApiError(ErrorCode.InvalidInput, ex.Message));
+        }
+    }
 
-        return Ok(dtos);
+    /// <summary>Adds a member; an organisation's group takes only members of that organisation.</summary>
+    [HttpPost("groups/{id:guid}/members")]
+    [Authorize(Policy = AuthorizationPolicies.DelegationManagement)]
+    public async Task<ActionResult<PersonnelGroupDetailDto>> AddPersonnelGroupMember(Guid id, [FromBody] PersonnelGroupMemberRequest request)
+    {
+        PersonnelGroupMembershipResult result;
+        try
+        {
+            result = await _delegationService.AddPersonnelGroupMemberAsync(id, request);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new ApiError(ErrorCode.InvalidInput, ex.Message));
+        }
+        return await MembershipResponse(id, result);
+    }
+
+    [HttpDelete("groups/{id:guid}/members/{userId}")]
+    [Authorize(Policy = AuthorizationPolicies.DelegationManagement)]
+    public async Task<ActionResult<PersonnelGroupDetailDto>> RemovePersonnelGroupMember(Guid id, string userId)
+    {
+        return await MembershipResponse(id, await _delegationService.RemovePersonnelGroupMemberAsync(id, userId));
+    }
+
+    private async Task<ActionResult<PersonnelGroupDetailDto>> MembershipResponse(Guid id, PersonnelGroupMembershipResult result) => result switch
+    {
+        PersonnelGroupMembershipResult.GroupNotFound => NotFound(),
+        PersonnelGroupMembershipResult.UserNotFound => NotFound(new ApiError(ErrorCode.InvalidInput, "The user does not exist.")),
+        PersonnelGroupMembershipResult.UserOutsideOrganization => BadRequest(new ApiError(ErrorCode.InvalidInput,
+            "The user is not a member of the group's organisation.")),
+        _ => Ok(await _delegationService.GetPersonnelGroupDetailAsync(id))
+    };
+
+    /// <summary>Machine groups x personnel groups / technicians with direct and inherited dedications (dedications board).</summary>
+    [HttpGet("dedications/matrix")]
+    public async Task<ActionResult<DedicationMatrixDto>> GetDedicationMatrix()
+    {
+        return Ok(await _delegationService.GetDedicationMatrixAsync());
+    }
+
+    /// <summary>Dedicates a personnel group or technician to a machine group (a delegation recipe; idempotent).</summary>
+    [HttpPost("dedications/machine-group")]
+    [Authorize(Policy = AuthorizationPolicies.DelegationManagement)]
+    public async Task<ActionResult<DedicationMatrixCellDto>> DedicateToMachineGroup([FromBody] MachineGroupDedicationRequest request)
+    {
+        try
+        {
+            return Ok(await _delegationService.DedicateToMachineGroupAsync(request));
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new ApiError(ErrorCode.InvalidInput, ex.Message));
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new ApiError(ErrorCode.InvalidInput, ex.Message));
+        }
+    }
+
+    /// <summary>Removes the target's direct recipe dedication from the machine group.</summary>
+    [HttpDelete("dedications/machine-group/{machineGroupId:guid}")]
+    [Authorize(Policy = AuthorizationPolicies.DelegationManagement)]
+    public async Task<ActionResult> RemoveMachineGroupDedication(Guid machineGroupId, [FromQuery] string targetType, [FromQuery] string targetId)
+    {
+        if (string.IsNullOrWhiteSpace(targetId)) return BadRequest(new ApiError(ErrorCode.InvalidInput, "targetId is required."));
+        return await _delegationService.RemoveMachineGroupDedicationAsync(machineGroupId, targetType, targetId) > 0 ? NoContent() : NotFound();
     }
 
     /// <summary>

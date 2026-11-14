@@ -106,6 +106,30 @@ public interface IDelegationRecipeService
     /// </summary>
     Task<bool> RemoveUserDedicationFromMachineAsync(string userId, Guid machineId, string? technology = null, CancellationToken cancellationToken = default);
     Task<bool> RemoveUserDedicationFromMachineAsync(string userId, string machineIdentifier, string? technology = null, CancellationToken cancellationToken = default);
+
+    /// <summary>Personnel groups visible to the caller, with member names.</summary>
+    Task<List<PersonnelGroupDto>> GetPersonnelGroupsAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>One personnel group with members, the recipes routing work to it and its direct machine dedications.</summary>
+    Task<PersonnelGroupDetailDto?> GetPersonnelGroupDetailAsync(Guid groupId, CancellationToken cancellationToken = default);
+
+    /// <summary>Changes a group's name, description, discipline and shift pattern (tenant write scope applies).</summary>
+    Task<PersonnelGroupDto?> UpdatePersonnelGroupAsync(Guid groupId, PersonnelGroupUpdateRequest request, CancellationToken cancellationToken = default);
+
+    /// <summary>Adds a user to a group; an organisation's group accepts only members of that organisation.</summary>
+    Task<PersonnelGroupMembershipResult> AddPersonnelGroupMemberAsync(Guid groupId, PersonnelGroupMemberRequest request, CancellationToken cancellationToken = default);
+
+    /// <summary>Removes a user from a group.</summary>
+    Task<PersonnelGroupMembershipResult> RemovePersonnelGroupMemberAsync(Guid groupId, string userId, CancellationToken cancellationToken = default);
+
+    /// <summary>Machine groups x personnel groups / technicians with direct and inherited dedications.</summary>
+    Task<DedicationMatrixDto> GetDedicationMatrixAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Dedicates a personnel group or technician to a machine group through a delegation recipe (idempotent).</summary>
+    Task<DedicationMatrixCellDto> DedicateToMachineGroupAsync(MachineGroupDedicationRequest request, CancellationToken cancellationToken = default);
+
+    /// <summary>Removes the target's direct recipe dedication from the machine group; returns the number of recipes changed.</summary>
+    Task<int> RemoveMachineGroupDedicationAsync(Guid machineGroupId, string targetType, string targetId, CancellationToken cancellationToken = default);
 }
 
 public enum PersonnelGroupDeleteResult
