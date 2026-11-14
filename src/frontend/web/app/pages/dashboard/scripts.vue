@@ -12,7 +12,8 @@ import { asKpiResult, explainLuaError } from '~/utils/lua/kpiTemplates'
 import { LUA_API_REFERENCE } from '~/utils/lua/luaApiReference'
 import { describeRecordedWrite, dryRunSummary } from '~/utils/lua/luaDryRun'
 import { useAuthSession } from '~/composables/useAuthSession'
-import { roleSatisfies } from '~/utils/roles'
+import { isPlatformAdminRole, roleSatisfies } from '~/utils/roles'
+import { isGlobalRow, isGlobalRowReadOnly } from '~/utils/tenantRows'
 import {
   CodeIcon,
   PlayIcon,
@@ -86,6 +87,10 @@ const mutatingCalls = computed(() => MUTATING_CALLS.filter(call => editorCode.va
 // Applying writes from the editor is script authoring (EngineeringAdministration; the backend checks it too).
 const { userRole } = useAuthSession()
 const canRunForReal = computed(() => roleSatisfies(userRole.value, 'EngineeringAdministration'))
+// Scripts belong to an organisation; a global one (no organisation) is read-only for tenants (the
+// backend answers 403 on update / delete). A tenant can save it as its own copy instead.
+const selectedScript = computed(() => scripts.value.find(s => s.id === selectedScriptId.value) ?? null)
+const selectedReadOnly = computed(() => isGlobalRowReadOnly(selectedScript.value, isPlatformAdminRole(userRole.value)))
 const runSummary = computed(() => dryRunSummary(lastExecutionResult.value))
 
 const kpiResult = computed(() => asKpiResult(lastExecutionResult.value?.returnValue))
@@ -157,7 +162,7 @@ return { status = 'Evaluation completed', evaluated_count = #active_machines }
   editorIsActive.value = true
 }
 
-async function handleSave() {
+async function handleSave(options: { asCopy?: boolean } = {}) {
   validationMessage.value = !editorName.value.trim()
     ? 'Give the script a name before saving.'
     : !editorCode.value.trim()
@@ -166,7 +171,7 @@ async function handleSave() {
   if (validationMessage.value) return
   try {
     const payload: Partial<LuaScriptRecord> = {
-      id: selectedScriptId.value || undefined,
+      id: options.asCopy ? undefined : (selectedScriptId.value || undefined),
       name: editorName.value,
       description: editorDesc.value,
       triggerType: editorTriggerType.value,
@@ -186,7 +191,11 @@ async function handleSave() {
 async function handleDelete() {
   if (!selectedScriptId.value) return
   if (confirm(`Delete script "${editorName.value}"?`)) {
-    await deleteScript(selectedScriptId.value)
+    try {
+      await deleteScript(selectedScriptId.value)
+    } catch {
+      return // the reason (403 for a global script) is set in the composable
+    }
     const firstScript = scripts.value[0]
     if (firstScript) {
       selectScript(firstScript)
@@ -401,6 +410,14 @@ return true
               <div class="flex items-start justify-between gap-2">
                 <span class="font-medium text-sm text-foreground line-clamp-1">{{ s.name }}</span>
                 <Badge
+                  v-if="isGlobalRow(s)"
+                  variant="outline"
+                  class="text-[10px] px-1.5 py-0 h-4 shrink-0 text-muted-foreground"
+                  title="Global script (platform-owned)"
+                >
+                  Global
+                </Badge>
+                <Badge
                   :variant="s.isActive ? 'default' : 'secondary'"
                   class="text-[10px] px-1.5 py-0 h-4 shrink-0"
                 >
@@ -532,17 +549,31 @@ return true
                 </Button>
 
                 <Button
+                  v-if="!selectedReadOnly"
                   size="sm"
                   class="gap-1.5 h-8 text-xs"
                   :disabled="loading"
-                  @click="handleSave"
+                  @click="handleSave()"
                 >
                   <SaveIcon class="h-3.5 w-3.5" />
                   Save
                 </Button>
+                <Button
+                  v-else
+                  size="sm"
+                  variant="outline"
+                  class="gap-1.5 h-8 text-xs"
+                  :disabled="loading"
+                  data-testid="save-copy-btn"
+                  title="A global script is read-only for your organisation; save your own copy"
+                  @click="handleSave({ asCopy: true })"
+                >
+                  <SaveIcon class="h-3.5 w-3.5" />
+                  Save as copy
+                </Button>
 
                 <Button
-                  v-if="selectedScriptId"
+                  v-if="selectedScriptId && !selectedReadOnly"
                   size="sm"
                   variant="ghost"
                   class="h-8 px-2 text-destructive hover:bg-destructive/10"

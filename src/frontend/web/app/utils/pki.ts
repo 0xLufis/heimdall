@@ -1,4 +1,5 @@
 import { pickField } from './backendTicketFields'
+import { isGlobalRowReadOnly } from './tenantRows'
 
 /**
  * PKI records as the web app shows them: the backend trust store (`trusted_ca_certificates`), the
@@ -59,14 +60,6 @@ export interface IssuedCertificateRecord {
   revokedBy: string | null
   /** Owning organisation; null = issued without one (platform administrators). */
   organizationId: string | null
-}
-
-/**
- * True when a tenant-scoped row (OU certificate rule, AD approval, certificate) is a global one
- * (`organizationId` null) that only platform administrators may change; tenants see it read-only.
- */
-export function isGlobalRowReadOnly(row: { organizationId?: string | null } | null | undefined, platformAdmin: boolean): boolean {
-  return !platformAdmin && !!row && (row.organizationId === null || row.organizationId === undefined || row.organizationId === '')
 }
 
 /**

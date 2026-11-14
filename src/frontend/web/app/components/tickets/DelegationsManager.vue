@@ -30,7 +30,9 @@ import { useAuthSession, DEMO_PERSONAS } from '~/composables/useAuthSession'
 import { toast } from 'vue-sonner'
 import { listItemContext } from '~/utils/contextMenuActions'
 import { useFleetMachineTypes } from '~/composables/useFleetMachineTypes'
-import { asFetchError } from '~/utils/fetchError'
+import { asFetchError, fetchErrorMessage } from '~/utils/fetchError'
+import { isPlatformAdminRole } from '~/utils/roles'
+import { isGlobalRowReadOnly, type OrganizationOwnedRow } from '~/utils/tenantRows'
 
 withDefaults(defineProps<{
   isModal?: boolean
@@ -54,6 +56,11 @@ const {
   isPersonaSimulationAllowed
 } = useAuthSession()
 
+// Rules and absences are organisation-owned; global rows (no organisation) are read-only for tenants
+// (the backend answers 403), so their delete / return actions are hidden.
+const platformAdmin = computed(() => isPlatformAdminRole(userRole.value))
+const readOnlyRow = (row: OrganizationOwnedRow | null | undefined) => isGlobalRowReadOnly(row, platformAdmin.value)
+
 // ─── Tab state ───────────────────────────────────────────────────────────────
 type TabId = 'attendance' | 'dedication' | 'clusters'
 const activeTab = ref<TabId>('attendance')
@@ -73,6 +80,8 @@ interface AbsenceRecord {
   reason: string
   endDate: string
   backupTechnician?: string
+  /** Owning organisation; null = global (platform-owned). */
+  organizationId?: string | null
 }
 interface TeamsOooRecord {
   id: string
@@ -143,7 +152,7 @@ async function resolveAbsence(absence: AbsenceRecord) {
     await $fetch(`/api/technicians/absences/${absence.id}`, { method: 'DELETE' })
     await loadAttendanceData()
   } catch (err) {
-    console.error('Failed to resolve absence', err)
+    toast.error(fetchErrorMessage(err, 'The absence could not be closed.'))
   }
 }
 
@@ -268,6 +277,8 @@ interface DedicationRule {
   role?: string
   assignedByRole?: string
   assignedByUserName?: string
+  /** Owning organisation; null = global (platform-owned). */
+  organizationId?: string | null
 }
 
 const rules = ref<DedicationRule[]>([])
@@ -475,14 +486,16 @@ async function deleteRule(rule: DedicationRule) {
   try {
     await $fetch(`/api/technicians/rules/${rule.id}`, { method: 'DELETE' })
     await loadRules()
-  } catch (err) { console.error('Failed to delete rule', err) }
+  } catch (err) {
+    // 403 for a global rule (platform-owned), 404 when it is gone.
+    toast.error(fetchErrorMessage(err, 'The rule could not be deleted.'))
+  }
 }
 
 /** Right-click menu of a delegation rule row. */
 function ruleContext(rule: DedicationRule) {
-  return listItemContext('Delegation rule', { id: rule.id, name: `${rule.target} -> ${rule.technicianName}` }, [
-    { id: 'delete', label: 'Delete Rule', icon: 'delete', danger: true, run: () => deleteRule(rule) }
-  ])
+  return listItemContext('Delegation rule', { id: rule.id, name: `${rule.target} -> ${rule.technicianName}` },
+    readOnlyRow(rule) ? [] : [{ id: 'delete', label: 'Delete Rule', icon: 'delete', danger: true, run: () => deleteRule(rule) }])
 }
 
 /** Right-click menu of a technician row (attendance). */
@@ -940,7 +953,7 @@ const scopeColor: Record<string, string> = {
                         Mark Absent
                       </Button>
                       <Button
-                        v-else-if="tech.absence"
+                        v-else-if="tech.absence && !readOnlyRow(tech.absence)"
                         size="sm"
                         variant="ghost"
                         class="h-6 text-[10px] px-2 text-emerald-600 dark:text-emerald-400 hover:text-emerald-500 font-bold"
@@ -1011,7 +1024,7 @@ const scopeColor: Record<string, string> = {
                   <td class="py-3 px-4 text-right">
                     <div class="flex items-center justify-end gap-1.5">
                       <Button
-                        v-if="technicianStatus(tech) === 'Absent'"
+                        v-if="technicianStatus(tech) === 'Absent' && !readOnlyRow(absences.find(a => a.technicianName === tech))"
                         size="sm"
                         variant="ghost"
                         class="h-7 text-xs text-emerald-600 dark:text-emerald-400 hover:text-emerald-500 hover:bg-emerald-500/10 font-bold"
@@ -1020,7 +1033,7 @@ const scopeColor: Record<string, string> = {
                         Return to Work
                       </Button>
                       <Button
-                        v-else
+                        v-else-if="technicianStatus(tech) !== 'Absent'"
                         size="sm"
                         variant="outline"
                         class="h-7 text-xs border-border text-foreground hover:bg-muted rounded-lg"
@@ -1225,7 +1238,16 @@ const scopeColor: Record<string, string> = {
                     </Badge>
                   </td>
                   <td class="py-3 px-4 text-right">
-                    <Button variant="ghost" size="icon" @click="deleteRule(rule)" class="h-7 w-7 text-muted-foreground hover:text-rose-600 rounded-lg">
+                    <Badge
+                      v-if="readOnlyRow(rule)"
+                      variant="outline"
+                      class="text-[9px] font-bold uppercase tracking-wider text-muted-foreground"
+                      title="A global rule: only platform administrators change it"
+                      data-testid="global-rule-badge"
+                    >
+                      Global
+                    </Badge>
+                    <Button v-else variant="ghost" size="icon" @click="deleteRule(rule)" class="h-7 w-7 text-muted-foreground hover:text-rose-600 rounded-lg">
                       <Trash2 class="w-3.5 h-3.5" />
                     </Button>
                   </td>

@@ -5,7 +5,7 @@ import type {
   LuaUiTargetZone,
   LuaExecutionResult
 } from '~/types/lua'
-import { asFetchError } from '~/utils/fetchError'
+import { asFetchError, fetchErrorMessage } from '~/utils/fetchError'
 
 export function useLuaExtensions() {
   const extensions = ref<LuaUiExtension[]>([])
@@ -67,8 +67,7 @@ export function useLuaExtensions() {
       const data = await $fetch<LuaScriptRecord[]>('/api/v1/lua/scripts')
       scripts.value = data || []
     } catch (caught) {
-      const err = asFetchError(caught)
-      error.value = err?.message || 'Failed to fetch Lua scripts'
+      error.value = fetchErrorMessage(caught, 'Failed to fetch Lua scripts')
     } finally {
       loading.value = false
     }
@@ -95,8 +94,7 @@ export function useLuaExtensions() {
         return created
       }
     } catch (caught) {
-      const err = asFetchError(caught)
-      error.value = err?.message || 'Failed to save Lua script'
+      error.value = fetchErrorMessage(caught, 'Failed to save Lua script')
       throw caught
     } finally {
       loading.value = false
@@ -105,12 +103,12 @@ export function useLuaExtensions() {
 
   const deleteScript = async (id: string) => {
     loading.value = true
+    error.value = null
     try {
       await $fetch(`/api/v1/lua/scripts/${encodeURIComponent(id)}`, { method: 'DELETE' })
       scripts.value = scripts.value.filter(s => s.id !== id)
     } catch (caught) {
-      const err = asFetchError(caught)
-      error.value = err?.message || 'Failed to delete Lua script'
+      error.value = fetchErrorMessage(caught, 'Failed to delete Lua script')
       throw caught
     } finally {
       loading.value = false

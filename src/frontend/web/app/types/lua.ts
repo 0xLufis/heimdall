@@ -20,6 +20,8 @@ export interface LuaScriptRecord {
   lastExecutionSuccess?: boolean | null
   lastExecutionError?: string | null
   metadata?: Record<string, string>
+  /** Owning organisation; null = a global (platform-owned) script, read-only for tenants (403 on change). */
+  organizationId?: string | null
 }
 
 export type LuaUiTargetZone =
