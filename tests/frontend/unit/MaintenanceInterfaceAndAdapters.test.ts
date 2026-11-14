@@ -6,6 +6,13 @@ import type { IMaintenanceService } from '~/types/maintenance'
 describe('IMaintenanceService & Provider Architecture', () => {
   beforeEach(() => {
     vi.stubGlobal('$fetch', vi.fn().mockImplementation((url: string, opts?: any) => {
+      // Tickets are created through the BFF only (it writes the backend first).
+      if (url === '/api/tickets' && opts?.method === 'POST') {
+        if (opts.body.title === 'Refused') {
+          return Promise.reject(Object.assign(new Error('400'), { statusCode: 400, data: { message: "assignedTo 'Ghost' is not a known user." } }))
+        }
+        return Promise.resolve({ success: true, ticket: { id: 'tkt-new-1', title: opts.body.title, priority: opts.body.priority, status: 'Open', createdAt: new Date().toISOString() } })
+      }
       if (url.includes('/api/proxy/MaintenanceTicket')) {
         if (opts?.method === 'POST') {
           return Promise.resolve({
@@ -67,6 +74,11 @@ describe('IMaintenanceService & Provider Architecture', () => {
       expect(created.id).toBe('tkt-new-1')
       expect(created.title).toBe('Conveyor Jam')
       expect(created.status).toBe('Open')
+
+      // A refusal reaches the caller; no second attempt through the backend proxy.
+      await expect(provider.createTicket({ title: 'Refused', priority: 'High', stationId: 'OP40' })).rejects.toMatchObject({ statusCode: 400 })
+      const calls = vi.mocked($fetch).mock.calls.map(c => `${(c[1] as any)?.method || 'GET'} ${c[0]}`)
+      expect(calls.filter(c => c.startsWith('POST') && c.includes('/api/proxy/MaintenanceTicket'))).toHaveLength(0)
     } finally {
       provider.destroy()
     }
