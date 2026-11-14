@@ -38,6 +38,8 @@ import { isGlobalOuApprovalReadOnly } from '~/utils/pki'
 import { listItemContext } from '~/utils/contextMenuActions'
 import type { SecurityGroupMapping } from '~/types/securityGroups'
 import AutomationApiKeysPanel from '~/components/admin/AutomationApiKeysPanel.vue'
+import SkeletonTableRows from '~/components/skeletons/SkeletonTableRows.vue'
+import { useInitialLoad } from '~/composables/useInitialLoad'
 import type ClaimsEvaluationSandboxComponent from '~/components/admin/ClaimsEvaluationSandbox.vue'
 import { asFetchError } from '~/utils/fetchError'
 
@@ -307,9 +309,14 @@ const standardOrganizations = [
 ]
 
 
+// Both tables show skeleton rows in the server render and until their first load settles (also on
+// failure, so the error and the empty rows still show); Refresh keeps the rows with a spinning icon.
+const { showSkeleton: mappingsFirstLoad, track: trackMappingsLoad } = useInitialLoad(() => mappings.value.length > 0)
+const { showSkeleton: ousFirstLoad, track: trackOusLoad } = useInitialLoad(() => ousList.value.length > 0)
+
 onMounted(() => {
-  fetchMappings()
-  fetchOus()
+  trackMappingsLoad(fetchMappings())
+  trackOusLoad(fetchOus())
   fetchSsoStatus()
 })
 </script>
@@ -481,7 +488,8 @@ onMounted(() => {
                 <th class="px-4 py-3 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody class="divide-y divide-border">
+            <tbody class="divide-y divide-border" :aria-busy="mappingsFirstLoad">
+              <SkeletonTableRows v-if="mappingsFirstLoad" :rows="4" :columns="6" />
               <tr v-for="m in mappings" :key="m.id" v-ctx="mappingContext(m)" class="hover:bg-muted/30 transition-colors">
                 <td class="px-4 py-3">
                   <div class="font-medium text-foreground flex items-center gap-1.5 flex-wrap">
@@ -543,7 +551,7 @@ onMounted(() => {
                   </RbacButton>
                 </td>
               </tr>
-              <tr v-if="mappings.length === 0">
+              <tr v-if="mappings.length === 0 && !mappingsFirstLoad">
                 <td colspan="6" class="px-4 py-8 text-center text-muted-foreground text-sm">
                   No directory group mappings defined yet. Click "Add Group Mapping" to register Entra ID / AD groups.
                 </td>
@@ -870,7 +878,8 @@ onMounted(() => {
                   </td>
                 </tr>
               </template>
-              <tr v-if="ousList.length === 0">
+              <SkeletonTableRows v-if="ousFirstLoad" :rows="4" :columns="7" />
+              <tr v-else-if="ousList.length === 0">
                 <td colspan="7" class="px-4 py-8 text-center text-muted-foreground text-sm">
                   <div v-if="loadingOus" class="flex items-center justify-center gap-2">
                     <RefreshCwIcon class="h-4 w-4 animate-spin" />

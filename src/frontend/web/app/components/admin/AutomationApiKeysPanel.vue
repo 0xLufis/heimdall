@@ -22,6 +22,8 @@ import { HEIMDALL_ROLES } from '~/utils/roles'
 import { listItemContext } from '~/utils/contextMenuActions'
 import { asFetchError } from '~/utils/fetchError'
 import type { SafeAutomationApiKey } from '~/types/securityGroups'
+import SkeletonTableRows from '~/components/skeletons/SkeletonTableRows.vue'
+import { useInitialLoad } from '~/composables/useInitialLoad'
 
 /**
  * Outside-IT automation API keys (ServiceNow, Jira, Ansible, ...) on the security groups page:
@@ -215,8 +217,11 @@ async function executeAutomationTest() {
   }
 }
 
+// Skeleton rows in the server render and until the first key load settles; Refresh keeps the rows.
+const { showSkeleton: keysFirstLoad, track: trackKeysLoad } = useInitialLoad(() => apiKeys.value.length > 0)
+
 onMounted(() => {
-  fetchApiKeys()
+  trackKeysLoad(fetchApiKeys())
 })
 </script>
 
@@ -453,7 +458,8 @@ onMounted(() => {
                   </RbacButton>
                 </td>
               </tr>
-              <tr v-if="apiKeys.length === 0">
+              <SkeletonTableRows v-if="keysFirstLoad" :rows="3" :columns="7" />
+              <tr v-else-if="apiKeys.length === 0">
                 <td colspan="7" class="px-4 py-6 text-center text-muted-foreground text-xs">
                   <div v-if="loadingKeys" class="flex items-center justify-center gap-2">
                     <RefreshCwIcon class="h-3.5 w-3.5 animate-spin" />
