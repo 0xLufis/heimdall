@@ -1,3 +1,5 @@
+#if HEIMDALL_DEV
+// Dev-only (HEIMDALL_DEV, Directory.Build.props): a release build does not contain this file's types.
 namespace App.Agent.Daemon.Infrastructure.Beckhoff;
 
 using System.Threading;
@@ -17,3 +19,4 @@ public interface IAdsMemoryReporter
     /// </summary>
     Task<AdsPlcMemoryBlock?> ReportPlcMemoryAsync(string machineIdentifier, CancellationToken cancellationToken = default);
 }
+#endif

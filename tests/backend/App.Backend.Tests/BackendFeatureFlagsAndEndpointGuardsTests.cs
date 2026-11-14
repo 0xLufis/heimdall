@@ -51,7 +51,14 @@ public class BackendFeatureFlagsAndEndpointGuardsTests
     public void BackendFeatureFlags_EnablesDevFeatures_WhenEnvironmentIsDevelopment()
     {
         var flags = BackendFeatureFlags.FromEnvironment("Development");
+#if HEIMDALL_DEV
         Assert.True(flags.EnableDevFeatures);
+        Assert.False(flags.DevFeaturesNotInBuild);
+#else
+        // A build without HEIMDALL_DEV has no dev features to enable: requested, but off.
+        Assert.False(flags.EnableDevFeatures);
+        Assert.True(flags.DevFeaturesNotInBuild);
+#endif
         Assert.False(flags.EnableDebugFeatures);
     }
 
@@ -78,13 +85,15 @@ public class BackendFeatureFlagsAndEndpointGuardsTests
         };
 
         var flags = BackendFeatureFlags.FromProvider(key => dict.GetValueOrDefault(key), "Staging");
-        Assert.True(flags.EnableDevFeatures);
+        Assert.Equal(HeimdallBuild.DevFeatures, flags.EnableDevFeatures);
         Assert.True(flags.EnableDebugFeatures);
 
         // Production never runs dev features, whatever the flags say (fail closed).
         var production = BackendFeatureFlags.FromProvider(key => dict.GetValueOrDefault(key), "Production");
         Assert.False(production.EnableDevFeatures);
-        Assert.True(production.DevFeaturesRefusedInProduction);
+        // A dev build refuses them because of the environment; a release build has none to refuse.
+        Assert.Equal(HeimdallBuild.DevFeatures, production.DevFeaturesRefusedInProduction);
+        Assert.Equal(!HeimdallBuild.DevFeatures, production.DevFeaturesNotInBuild);
         Assert.True(production.EnableDebugFeatures);
     }
 
@@ -129,6 +138,9 @@ public class BackendFeatureFlagsAndEndpointGuardsTests
         Assert.False(flags.EnableInventory);
         Assert.True(flags.EnableTelemetry);
     }
+
+#if HEIMDALL_DEV
+    // Dev endpoints exist in dev builds only (HEIMDALL_DEV); DevFeatureBuildTests checks release builds lack them.
 
     // ==========================================
     // 2. ActiveDirectoryController Guard Tests
@@ -274,6 +286,8 @@ public class BackendFeatureFlagsAndEndpointGuardsTests
         Assert.Equal(StatusCodes.Status200OK, resetRes.StatusCode);
     }
 
+#endif
+
     // ==========================================
     // 5. ClientPcController Guard Tests
     // ==========================================
@@ -343,10 +357,12 @@ public class BackendFeatureFlagsAndEndpointGuardsTests
         Assert.NotNull(dumpRes);
         Assert.Equal(StatusCodes.Status403Forbidden, dumpRes.StatusCode);
 
+#if HEIMDALL_DEV
         // 2. DevSeedSnapshot guarded behind EnableDevFeatures
         var seedRes = await controller.DevSeedSnapshot(pcId) as ObjectResult;
         Assert.NotNull(seedRes);
         Assert.Equal(StatusCodes.Status403Forbidden, seedRes.StatusCode);
+#endif
     }
 
     [Fact]
@@ -364,10 +380,12 @@ public class BackendFeatureFlagsAndEndpointGuardsTests
         Assert.NotNull(dumpRes);
         Assert.Equal(StatusCodes.Status200OK, dumpRes.StatusCode);
 
+#if HEIMDALL_DEV
         // 2. DevSeedSnapshot returns 200 OK
         var seedRes = await controller.DevSeedSnapshot(pcId) as OkObjectResult;
         Assert.NotNull(seedRes);
         Assert.Equal(StatusCodes.Status200OK, seedRes.StatusCode);
+#endif
     }
 
     [Fact]
@@ -386,6 +404,7 @@ public class BackendFeatureFlagsAndEndpointGuardsTests
         Assert.NotNull(dumpRes);
         Assert.Equal(StatusCodes.Status200OK, dumpRes.StatusCode);
 
+#if HEIMDALL_DEV
         // 2. DevSeedSnapshot (dev feature) is FORBIDDEN in staging
         var seedRes = await diagController.DevSeedSnapshot(pcId) as ObjectResult;
         Assert.NotNull(seedRes);
@@ -403,5 +422,6 @@ public class BackendFeatureFlagsAndEndpointGuardsTests
         var resetRes = await settingsController.DevResetDefaults() as ObjectResult;
         Assert.NotNull(resetRes);
         Assert.Equal(StatusCodes.Status403Forbidden, resetRes.StatusCode);
+#endif
     }
 }

@@ -1,6 +1,8 @@
 using App.Agent.Daemon;
+#if HEIMDALL_DEV
 using App.Agent.Daemon.Infrastructure.Beckhoff;
 using App.Agent.Daemon.Infrastructure.Opc;
+#endif
 using App.Agent.Daemon.Reporting;
 using App.Agent.Daemon.Reporting.Triggers;
 using DotNetEnv;
@@ -126,13 +128,17 @@ builder.Services.AddSingleton<TelemetrySanityFilter>();
 builder.Services.AddSingleton<App.Agent.Daemon.Interfaces.ISystemInfoReporter, SystemInfoReporter>();
 builder.Services.AddSingleton<SystemInfoReporter>(sp => (SystemInfoReporter)sp.GetRequiredService<App.Agent.Daemon.Interfaces.ISystemInfoReporter>());
 
+#if HEIMDALL_DEV
+// Dev-only industrial OT simulation (TwinCAT ADS server, minimal OPC UA server, simulated PLC memory);
+// started by the Worker only when HEIMDALL_ENABLE_DEV / Development allows it. Not in release builds.
 builder.Services.AddSingleton<App.Agent.Daemon.Infrastructure.Beckhoff.IAdsMemoryReporter, App.Agent.Daemon.Infrastructure.Beckhoff.AdsMemoryReporter>();
-
-// Industrial OT Subsystems
 builder.Services.AddSingleton<IAdsSimulationServer, AdsSimulationServer>();
 builder.Services.AddSingleton<AdsSimulationServer>(sp => (AdsSimulationServer)sp.GetRequiredService<IAdsSimulationServer>());
 builder.Services.AddSingleton<IMinimalOpcServer, MinimalOpcServer>();
 builder.Services.AddSingleton<MinimalOpcServer>(sp => (MinimalOpcServer)sp.GetRequiredService<IMinimalOpcServer>());
+#endif
+
+// Industrial OT Subsystems
 builder.Services.AddSingleton<ITelemetryTriggerEngine, TelemetryTriggerEngine>();
 builder.Services.AddSingleton<TelemetryTriggerEngine>(sp => (TelemetryTriggerEngine)sp.GetRequiredService<ITelemetryTriggerEngine>());
 
@@ -185,7 +191,12 @@ static void LogSecurityPosture(WebApplication app, string urls)
 {
     var logger = app.Services.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>().CreateLogger("LocalApi");
     var key = app.Services.GetRequiredService<ILocalApiKey>();
-    if (app.Services.GetRequiredService<AgentFeatureFlags>().DevFeaturesRefusedInProduction)
+    var agentFlags = app.Services.GetRequiredService<AgentFeatureFlags>();
+    if (agentFlags.DevFeaturesNotInBuild)
+    {
+        logger.LogWarning("Dev features (ADS / OPC UA simulation, ADS toggle) were requested but this is a release build without them (build with -p:HeimdallDevFeatures=true for a dev-feature build).");
+    }
+    if (agentFlags.DevFeaturesRefusedInProduction)
     {
         logger.LogWarning("Dev features (ADS / OPC UA simulation, ADS toggle) were requested but stay off in the Production environment.");
     }

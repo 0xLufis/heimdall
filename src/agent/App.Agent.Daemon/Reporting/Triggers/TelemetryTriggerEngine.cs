@@ -113,8 +113,8 @@ public class StateChangeTrigger : ITelemetryTrigger
             string oldStateName = GetAdsStateName(context.PreviousAdsState);
             string newStateName = GetAdsStateName(context.CurrentAdsState);
 
-            var priority = (context.CurrentAdsState == AdsSimulationServer.ADSSTATE_ERROR || 
-                            context.CurrentAdsState == AdsSimulationServer.ADSSTATE_STOP)
+            var priority = (context.CurrentAdsState == AdsStates.Error || 
+                            context.CurrentAdsState == AdsStates.Stop)
                 ? EgressPriority.P0_CriticalAlarm
                 : EgressPriority.P1_HighOperational;
 
@@ -133,11 +133,11 @@ public class StateChangeTrigger : ITelemetryTrigger
 
     private static string GetAdsStateName(ushort state) => state switch
     {
-        AdsSimulationServer.ADSSTATE_RUN => "RUN",
-        AdsSimulationServer.ADSSTATE_STOP => "STOP",
-        AdsSimulationServer.ADSSTATE_RESET => "RESET",
-        AdsSimulationServer.ADSSTATE_ERROR => "ERROR",
-        AdsSimulationServer.ADSSTATE_CONFIG => "CONFIG",
+        AdsStates.Run => "RUN",
+        AdsStates.Stop => "STOP",
+        AdsStates.Reset => "RESET",
+        AdsStates.Error => "ERROR",
+        AdsStates.Config => "CONFIG",
         _ => $"State_{state}"
     };
 }

@@ -1,3 +1,5 @@
+#if HEIMDALL_DEV
+// Dev-only (HEIMDALL_DEV, Directory.Build.props): a release build does not contain this file's types.
 namespace App.Agent.Daemon.Infrastructure.Opc;
 
 using System;
@@ -16,3 +18,4 @@ public interface IMinimalOpcServer : IDisposable
     void Start();
     void Stop();
 }
+#endif

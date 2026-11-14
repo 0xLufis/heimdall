@@ -24,6 +24,11 @@ public static class StartupSecurityPosture
         var flags = app.Services.GetRequiredService<BackendFeatureFlags>();
         bool permissive = environment.IsDevelopmentOrTest();
 
+        if (flags.DevFeaturesNotInBuild)
+        {
+            logger.LogWarning("Dev features were requested ({Variable} or the Development environment) but this is a release build without them (HEIMDALL_DEV not compiled in; build with -p:HeimdallDevFeatures=true for a dev-feature build).", BackendFeatureFlags.EnableDevEnvVar);
+        }
+
         if (flags.DevFeaturesRefusedInProduction)
         {
             logger.LogWarning("Dev features were requested ({Variable}) but stay off in the Production environment.", BackendFeatureFlags.EnableDevEnvVar);

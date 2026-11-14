@@ -125,6 +125,8 @@ public class TenantCertificateAndDirectoryScopingTests
         Assert.NotEqual(first.Id, other.Id);
     }
 
+#if HEIMDALL_DEV
+    // The simulated directory (discovery from the plant dataset) exists in dev builds only.
     [Fact]
     public void PlantDatasetFixture_IsFoundFromTheProjectDirectory()
     {
@@ -201,6 +203,7 @@ public class TenantCertificateAndDirectoryScopingTests
             Assert.Equal("B's AOI", pcs[1].Name);
         }
     }
+#endif
 
     [Fact]
     public async Task GenericTemplateCodes_AreUniquePerOrganization_AndDoNotRevealOtherTenantsCodes()

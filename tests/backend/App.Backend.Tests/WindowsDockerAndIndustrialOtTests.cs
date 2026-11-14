@@ -14,6 +14,8 @@ using App.Agent.Daemon;
 
 public class WindowsDockerAndIndustrialOtTests
 {
+#if HEIMDALL_DEV
+    // The ADS and OPC UA simulation servers exist in dev builds only (HEIMDALL_DEV).
     [Fact]
     public void AdsSimulationServer_ReadDeviceInfo_ReturnsTwinCAT3RuntimeInfo()
     {
@@ -115,6 +117,8 @@ public class WindowsDockerAndIndustrialOtTests
         Assert.Equal(0u, result);
     }
 
+#endif
+
     [Fact]
     public void TelemetryTriggerEngine_HeartbeatTrigger_FiresWhenIntervalExceeded()
     {
@@ -123,8 +127,8 @@ public class WindowsDockerAndIndustrialOtTests
         var context = new TriggerContext
         {
             LastReportedTime = DateTimeOffset.UtcNow.AddMinutes(-5),
-            CurrentAdsState = AdsSimulationServer.ADSSTATE_RUN,
-            PreviousAdsState = AdsSimulationServer.ADSSTATE_RUN
+            CurrentAdsState = AdsStates.Run,
+            PreviousAdsState = AdsStates.Run
         };
 
         // Act
@@ -149,8 +153,8 @@ public class WindowsDockerAndIndustrialOtTests
         {
             CurrentSystemInfo = sysInfo,
             LastReportedTime = DateTimeOffset.UtcNow, // Heartbeat not expired
-            CurrentAdsState = AdsSimulationServer.ADSSTATE_RUN,
-            PreviousAdsState = AdsSimulationServer.ADSSTATE_RUN
+            CurrentAdsState = AdsStates.Run,
+            PreviousAdsState = AdsStates.Run
         };
 
         // Act
@@ -170,8 +174,8 @@ public class WindowsDockerAndIndustrialOtTests
         var engine = new TelemetryTriggerEngine();
         var context = new TriggerContext
         {
-            PreviousAdsState = AdsSimulationServer.ADSSTATE_RUN,
-            CurrentAdsState = AdsSimulationServer.ADSSTATE_STOP,
+            PreviousAdsState = AdsStates.Run,
+            CurrentAdsState = AdsStates.Stop,
             LastReportedTime = DateTimeOffset.UtcNow
         };
 
@@ -195,8 +199,8 @@ public class WindowsDockerAndIndustrialOtTests
             ForceReport = true,
             ForceReason = "Operator manual dispatch",
             LastReportedTime = DateTimeOffset.UtcNow,
-            CurrentAdsState = AdsSimulationServer.ADSSTATE_RUN,
-            PreviousAdsState = AdsSimulationServer.ADSSTATE_RUN
+            CurrentAdsState = AdsStates.Run,
+            PreviousAdsState = AdsStates.Run
         };
 
         // Act
@@ -254,6 +258,7 @@ public class WindowsDockerAndIndustrialOtTests
         Assert.Contains("http://localhost:5998", trayContent);
     }
 
+#if HEIMDALL_DEV
     [Fact]
     public async Task MinimalOpcServer_ClientThatResetsTheConnection_DoesNotFaultTheHandlerTask()
     {
@@ -327,6 +332,8 @@ public class WindowsDockerAndIndustrialOtTests
         uint msgSize = BinaryPrimitives.ReadUInt32LittleEndian(ack.AsSpan(4, 4));
         Assert.Equal(28u, msgSize);
     }
+
+#endif
 
     [Fact]
     public void LiveTelemetryComponentContributor_ProducesTelemetryComponentWithMetrics()

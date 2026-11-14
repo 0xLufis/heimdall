@@ -152,6 +152,8 @@ public class MfaAndActiveDirectoryTests
         Assert.Equal("Quality Assurance", evalRes.MatchedRuleTarget);
     }
 
+#if HEIMDALL_DEV
+    // Simulated discovery and import preview exist in dev builds only (HEIMDALL_DEV).
     [Fact]
     public async Task ActiveDirectory_DiscoveryAndTemplatingPreview_ExtractsVlanAndTags()
     {
@@ -221,6 +223,8 @@ public class MfaAndActiveDirectoryTests
         Assert.Equal("OU=Robotics,OU=VLAN10-Production,DC=factory,DC=corp", savedPc.AdOuPath);
     }
 
+#endif
+
     [Fact]
     public async Task ActiveDirectory_ImportHosts_EnforcesItAdminReadWriteOuApproval()
     {
@@ -273,6 +277,8 @@ public class MfaAndActiveDirectoryTests
         var successRes = await controller.ImportHosts(importReq) as OkObjectResult;
         Assert.NotNull(successRes);
 
+#if HEIMDALL_DEV
+        // The simulated OU listing exists in dev builds only.
         // Verify OU listing reflects governance status
         var listRes = await controller.GetOrganizationalUnits() as OkObjectResult;
         Assert.NotNull(listRes);
@@ -282,8 +288,10 @@ public class MfaAndActiveDirectoryTests
         Assert.NotNull(aoiOu);
         Assert.True(aoiOu.IsApproved);
         Assert.Equal("read_write", aoiOu.AccessLevel);
+#endif
     }
 
+#if HEIMDALL_DEV
     [Fact]
     public void ActiveDirectory_TemplatingPreview_ResolvesDynamicKeyAndValueTokens()
     {
@@ -322,6 +330,8 @@ public class MfaAndActiveDirectoryTests
         Assert.True(firstHost.OuTags.ContainsKey("fqdn"));
         Assert.Equal($"{firstHost.Hostname}.factory.corp", firstHost.OuTags["fqdn"]);
     }
+
+#endif
 
     [Fact]
     public async Task CertificateManagement_RootCaImportAndOuRuleAutoEnrollment()

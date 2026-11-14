@@ -12,4 +12,17 @@
          (docs/ENGINEERING_GUIDELINES.md §7, "Analyzers"). -->
     <AnalysisLevel>latest</AnalysisLevel>
   </PropertyGroup>
+  <!-- Dev features (dev endpoints and settings override, the anonymous dev administrator, the agent's ADS /
+       OPC UA simulation servers ...) are compiled in only when HeimdallDevFeatures is true, which defines
+       HEIMDALL_DEV: on by default for Debug, off for Release. Override per build with
+       -p:HeimdallDevFeatures=true|false (a demo build with dev features: -c Release -p:HeimdallDevFeatures=true).
+       The runtime switch HEIMDALL_ENABLE_DEV is a second gate inside dev builds
+       (docs/guide/CONFIGURATION_REFERENCE.md, "Build-time dev features"). -->
+  <PropertyGroup Condition="'$(HeimdallDevFeatures)' == ''">
+    <HeimdallDevFeatures Condition="'$(Configuration)' == 'Release'">false</HeimdallDevFeatures>
+    <HeimdallDevFeatures Condition="'$(Configuration)' != 'Release'">true</HeimdallDevFeatures>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(HeimdallDevFeatures)' == 'true'">
+    <DefineConstants>$(DefineConstants);HEIMDALL_DEV</DefineConstants>
+  </PropertyGroup>
 </Project>

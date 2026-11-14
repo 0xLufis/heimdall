@@ -304,6 +304,8 @@ builder.Services.AddCors(options =>
 {
     options.AddPolicy("HeimdallCorsPolicy", policy =>
     {
+#if HEIMDALL_DEV
+        // Dev builds only: the local dev servers' origins (Nuxt, Vite, Swagger UI) with credentials.
         if (featureFlags.EnableDevFeatures || builder.Environment.IsEnvironment("Test"))
         {
             policy.WithOrigins(
@@ -319,6 +321,7 @@ builder.Services.AddCors(options =>
                   .AllowCredentials();
         }
         else
+#endif
         {
             var configuredOrigins = builder.Configuration["ALLOWED_ORIGINS"]
                 ?.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
@@ -396,7 +399,7 @@ builder.Services.AddSwaggerGen(c =>
     // the backend's auth handler expects.
     c.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
     {
-        Description = "Better-Auth session token (without the 'Bearer ' prefix). In Development an unauthenticated request runs as the dev administrator.",
+        Description = "Better-Auth session token (without the 'Bearer ' prefix). In Development (dev builds only) an unauthenticated request runs as the dev administrator.",
         Type = SecuritySchemeType.Http,
         Scheme = "bearer",
         BearerFormat = "Better-Auth session token"
@@ -419,6 +422,8 @@ App.Backend.Api.Security.StartupSecurityPosture.Log(app);
 
 app.UseCors("HeimdallCorsPolicy");
 
+#if HEIMDALL_DEV
+// Dev builds only (HEIMDALL_DEV): developer exception page and Swagger UI, when dev features are on at run time.
 if (featureFlags.EnableDevFeatures)
 {
     app.UseDeveloperExceptionPage();
@@ -438,6 +443,7 @@ if (featureFlags.EnableDevFeatures)
     app.MapGet("/api-docs/{**catchall}", () => Results.Redirect("/swagger")).AllowAnonymous();
 }
 else
+#endif
 {
     app.UseExceptionHandler("/error");
     app.UseHsts();

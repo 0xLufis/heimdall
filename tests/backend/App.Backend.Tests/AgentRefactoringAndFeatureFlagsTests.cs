@@ -35,7 +35,9 @@ public class AgentRefactoringAndFeatureFlagsTests
     public void AgentFeatureFlags_EnablesDevFeatures_WhenEnvironmentIsDevelopment()
     {
         var flags = AgentFeatureFlags.FromEnvironment("Development");
-        Assert.True(flags.EnableDevFeatures);
+        // A build without HEIMDALL_DEV contains no dev features: requested, but off.
+        Assert.Equal(HeimdallBuild.DevFeatures, flags.EnableDevFeatures);
+        Assert.Equal(!HeimdallBuild.DevFeatures, flags.DevFeaturesNotInBuild);
         Assert.False(flags.EnableDebugFeatures);
     }
 
@@ -62,13 +64,13 @@ public class AgentRefactoringAndFeatureFlagsTests
         };
 
         var flags = AgentFeatureFlags.FromProvider(key => dict.GetValueOrDefault(key), "Staging");
-        Assert.True(flags.EnableDevFeatures);
+        Assert.Equal(HeimdallBuild.DevFeatures, flags.EnableDevFeatures);
         Assert.True(flags.EnableDebugFeatures);
 
         // Production never runs dev features, whatever the flags say (fail closed).
         var production = AgentFeatureFlags.FromProvider(key => dict.GetValueOrDefault(key), "Production");
         Assert.False(production.EnableDevFeatures);
-        Assert.True(production.DevFeaturesRefusedInProduction);
+        Assert.Equal(HeimdallBuild.DevFeatures, production.DevFeaturesRefusedInProduction);
         Assert.True(production.EnableDebugFeatures);
     }
 
@@ -187,6 +189,23 @@ public class AgentRefactoringAndFeatureFlagsTests
     }
 
     [Fact]
+    public async Task Worker_RunsWithoutInjectedSimulationServers()
+    {
+        // The constructor shape a release build has (no simulation servers): starts and stops cleanly.
+        var flags = new AgentFeatureFlags { EnableDevFeatures = false };
+        var configService = new ConfigurationService(NullLogger<ConfigurationService>.Instance, new AgentConfig());
+        var cmdHandler = new CommandHandler(configService, new FileSystemScanner(), NullLogger<CommandHandler>.Instance, featureFlags: flags);
+        using var worker = new Worker(NullLogger<Worker>.Instance, new MockSystemInfoService(), new MockReporter(), cmdHandler, featureFlags: flags);
+
+        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
+        await worker.StartAsync(cts.Token);
+        await Task.Delay(60);
+        await worker.StopAsync(CancellationToken.None);
+    }
+
+#if HEIMDALL_DEV
+    // The ADS / OPC UA simulation servers exist in dev builds only (HEIMDALL_DEV).
+    [Fact]
     public async Task Worker_GuardsMockSimulationServers_WhenDevFeaturesDisabled()
     {
         var prodFlags = new AgentFeatureFlags { EnableDevFeatures = false };
@@ -250,12 +269,15 @@ public class AgentRefactoringAndFeatureFlagsTests
         Assert.True(mockOpc.WasStarted);
     }
 
+#endif
+
     private class MockSystemInfoService : ISystemInfoService
     {
         public SystemInfoData GetSystemInfo() => new SystemInfoData();
         public List<App.Contracts.Drivers.DeviceDriver> GetInstalledDrivers() => new();
     }
 
+#if HEIMDALL_DEV
     private class MockAdsServer : IAdsSimulationServer
     {
         public bool WasStarted { get; private set; }
@@ -285,6 +307,8 @@ public class AgentRefactoringAndFeatureFlagsTests
         public void Stop() => WasStarted = false;
         public void Dispose() { }
     }
+
+#endif
 
     private class MockReporter : ISystemInfoReporter
     {

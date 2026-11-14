@@ -9,12 +9,14 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using App.Agent.Daemon.Interfaces;
 using App.Agent.Daemon.Infrastructure.Beckhoff;
+#if HEIMDALL_DEV
 using App.Agent.Daemon.Infrastructure.Opc;
+#endif
 using App.Agent.Daemon.Reporting.Triggers;
 
 /// <summary>
 /// Background worker driving trigger-based endpoint telemetry reporting, the dev-only Beckhoff
-/// TwinCAT ADS simulation, and command processing. Real PLC values are published by
+/// TwinCAT ADS simulation (dev builds only: <c>HEIMDALL_DEV</c>), and command processing. Real PLC values are published by
 /// <see cref="App.Agent.Daemon.Infrastructure.Plc.PlcDriverHost"/>; the worker only reports the
 /// drivers' health in the system report.
 /// </summary>
@@ -24,26 +26,30 @@ public sealed class Worker : BackgroundService
     private readonly ISystemInfoService _systemInfoService;
     private readonly ISystemInfoReporter _systemInfoReporter;
     private readonly ICommandHandler _commandHandler;
+#if HEIMDALL_DEV
     private readonly IAdsSimulationServer _adsServer;
     private readonly IMinimalOpcServer _opcServer;
+    private readonly IAdsMemoryReporter? _adsMemoryReporter;
+#endif
     private readonly ITelemetryTriggerEngine _triggerEngine;
     private readonly App.Contracts.Configuration.AgentFeatureFlags _featureFlags;
-    private readonly IAdsMemoryReporter? _adsMemoryReporter;
     private readonly IMqttAgentClient? _mqttClient;
     private readonly App.Agent.Daemon.Infrastructure.Plc.IPlcDriverHost? _plcDrivers;
 
     private DateTimeOffset _lastReportedTime = DateTimeOffset.MinValue;
-    private ushort _lastAdsState = AdsSimulationServer.ADSSTATE_RUN;
+    private ushort _lastAdsState = AdsStates.Run;
     private bool _forceReportRequested = false;
     private string? _forceReportReason = null;
     private readonly AutoResetEvent _wakeUpSignal = new(false);
     private readonly App.Agent.Daemon.Lifecycle.IAgentLifecycle? _lifecycle;
 
+#if HEIMDALL_DEV
     public IAdsSimulationServer AdsServer => _adsServer;
     public IMinimalOpcServer OpcServer => _opcServer;
+    public IAdsMemoryReporter? AdsMemoryReporter => _adsMemoryReporter;
+#endif
     public ITelemetryTriggerEngine TriggerEngine => _triggerEngine;
     public App.Contracts.Configuration.AgentFeatureFlags FeatureFlags => _featureFlags;
-    public IAdsMemoryReporter? AdsMemoryReporter => _adsMemoryReporter;
     public IMqttAgentClient? MqttClient => _mqttClient;
 
     public Worker(
@@ -51,11 +57,13 @@ public sealed class Worker : BackgroundService
         ISystemInfoService systemInfoService,
         ISystemInfoReporter systemInfoReporter,
         ICommandHandler commandHandler,
+#if HEIMDALL_DEV
         IAdsSimulationServer? adsServer = null,
         IMinimalOpcServer? opcServer = null,
+        IAdsMemoryReporter? adsMemoryReporter = null,
+#endif
         ITelemetryTriggerEngine? triggerEngine = null,
         App.Contracts.Configuration.AgentFeatureFlags? featureFlags = null,
-        IAdsMemoryReporter? adsMemoryReporter = null,
         IMqttAgentClient? mqttClient = null,
         App.Agent.Daemon.Lifecycle.IAgentLifecycle? lifecycle = null,
         App.Agent.Daemon.Infrastructure.Plc.IPlcDriverHost? plcDrivers = null)
@@ -67,11 +75,13 @@ public sealed class Worker : BackgroundService
         _systemInfoReporter = systemInfoReporter;
         _commandHandler = commandHandler;
 
+#if HEIMDALL_DEV
         _adsServer = adsServer ?? new AdsSimulationServer();
         _opcServer = opcServer ?? new MinimalOpcServer();
+        _adsMemoryReporter = adsMemoryReporter;
+#endif
         _triggerEngine = triggerEngine ?? new TelemetryTriggerEngine();
         _featureFlags = featureFlags ?? App.Contracts.Configuration.AgentFeatureFlags.FromEnvironment();
-        _adsMemoryReporter = adsMemoryReporter;
         _mqttClient = mqttClient;
     }
 
@@ -94,6 +104,7 @@ public sealed class Worker : BackgroundService
             await Task.Delay(backoff, stoppingToken);
         }
 
+#if HEIMDALL_DEV
         // Start industrial OT simulation services only when development features are enabled
         if (_featureFlags.EnableDevFeatures)
         {
@@ -113,6 +124,7 @@ public sealed class Worker : BackgroundService
         {
             _logger.LogInformation("Production mode active: Industrial OT mock simulation servers (TwinCAT ADS, Minimal OPC UA) are disabled (EnableDevFeatures = false).");
         }
+#endif
 
         if (_mqttClient != null)
         {
@@ -147,14 +159,30 @@ public sealed class Worker : BackgroundService
                 var driverHealth = _plcDrivers?.GetHealth() ?? Array.Empty<App.Agent.Daemon.Infrastructure.Plc.PlcDriverHealth>();
                 var opcDrivers = _plcDrivers?.Drivers.Where(d => d.Config.Kind == App.Agent.Daemon.Configuration.PlcDriverKinds.OpcUa).ToList()
                     ?? new List<App.Agent.Daemon.Infrastructure.Plc.IPlcDriver>();
+                // The simulated ADS state and symbols exist only in dev builds; a release build reports the
+                // simulation as DISABLED and evaluates the triggers against a steady RUN state.
+#if HEIMDALL_DEV
+                ushort currentAdsState = _adsServer.CurrentAdsState;
+                IReadOnlyDictionary<string, object> plcVariables = _adsServer.SimulatedVariables;
+                bool simulating = _featureFlags.EnableDevFeatures;
+#else
+                ushort currentAdsState = AdsStates.Run;
+                IReadOnlyDictionary<string, object> plcVariables = new Dictionary<string, object>();
+                const bool simulating = false;
+#endif
                 systemInfo.IndustrialOt = new IndustrialOtData
                 {
-                    AdsAmsNetId = _featureFlags.EnableDevFeatures ? $"{_adsServer.AmsNetId}:{_adsServer.AmsPort}" : string.Empty,
-                    AdsPort = _featureFlags.EnableDevFeatures ? _adsServer.Port : 0,
-                    AdsState = _featureFlags.EnableDevFeatures ? (_adsServer.CurrentAdsState == AdsSimulationServer.ADSSTATE_RUN ? "RUN" :
-                               _adsServer.CurrentAdsState == AdsSimulationServer.ADSSTATE_STOP ? "STOP" :
-                               $"State_{_adsServer.CurrentAdsState}") : "DISABLED",
-                    AdsSymbols = _featureFlags.EnableDevFeatures ? new Dictionary<string, object>(_adsServer.SimulatedVariables) : new Dictionary<string, object>(),
+#if HEIMDALL_DEV
+                    AdsAmsNetId = simulating ? $"{_adsServer.AmsNetId}:{_adsServer.AmsPort}" : string.Empty,
+                    AdsPort = simulating ? _adsServer.Port : 0,
+#else
+                    AdsAmsNetId = string.Empty,
+                    AdsPort = 0,
+#endif
+                    AdsState = simulating ? (currentAdsState == AdsStates.Run ? "RUN" :
+                               currentAdsState == AdsStates.Stop ? "STOP" :
+                               $"State_{currentAdsState}") : "DISABLED",
+                    AdsSymbols = simulating ? new Dictionary<string, object>(plcVariables) : new Dictionary<string, object>(),
                     OpcEndpoint = opcDrivers.FirstOrDefault()?.Config.Endpoint ?? string.Empty,
                     OpcConnected = opcDrivers.Count > 0 && opcDrivers.All(d => d.GetHealth().Connected),
                     OpcNodes = opcDrivers
@@ -167,9 +195,9 @@ public sealed class Worker : BackgroundService
                 var triggerContext = new TriggerContext
                 {
                     CurrentSystemInfo = systemInfo,
-                    CurrentAdsState = _adsServer.CurrentAdsState,
+                    CurrentAdsState = currentAdsState,
                     PreviousAdsState = _lastAdsState,
-                    PlcVariables = _adsServer.SimulatedVariables,
+                    PlcVariables = plcVariables,
                     LastReportedTime = _lastReportedTime,
                     ForceReport = _forceReportRequested,
                     ForceReason = _forceReportReason
@@ -202,7 +230,7 @@ public sealed class Worker : BackgroundService
                     var response = await _systemInfoReporter.ReportInfoAsync(systemInfo);
 
                     _lastReportedTime = DateTimeOffset.UtcNow;
-                    _lastAdsState = _adsServer.CurrentAdsState;
+                    _lastAdsState = currentAdsState;
                     _forceReportRequested = false;
                     _forceReportReason = null;
 
@@ -216,12 +244,14 @@ public sealed class Worker : BackgroundService
                         }
                     }
 
-                    // Dispatch ADS PLC Memory telemetry via Protobuf over MQTT
+#if HEIMDALL_DEV
+                    // Dispatch simulated ADS PLC memory telemetry via Protobuf over MQTT (dev builds only)
                     if (_adsMemoryReporter != null && _featureFlags.EnableDevFeatures)
                     {
                         App.Agent.Daemon.Lifecycle.AgentActivity.Set("reporting PLC memory");
                         await _adsMemoryReporter.ReportPlcMemoryAsync(systemInfo.MachineIdentifier, stoppingToken);
                     }
+#endif
                     App.Agent.Daemon.Lifecycle.AgentActivity.Set("idle");
                 }
                 else
@@ -240,19 +270,23 @@ public sealed class Worker : BackgroundService
             await Task.Delay(baseDelayMs + jitterMs, stoppingToken);
         }
 
+#if HEIMDALL_DEV
         if (_featureFlags.EnableDevFeatures)
         {
             _adsServer.Stop();
             _opcServer.Stop();
         }
+#endif
     }
 
     public override void Dispose()
     {
         // The simulators' Dispose and AutoResetEvent.Dispose do not throw (the Stop paths catch the
         // socket and token races themselves), so no guard is needed here.
+#if HEIMDALL_DEV
         _adsServer?.Dispose();
         _opcServer?.Dispose();
+#endif
         _wakeUpSignal?.Dispose();
         base.Dispose();
     }

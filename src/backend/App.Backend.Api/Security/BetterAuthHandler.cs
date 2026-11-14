@@ -42,15 +42,12 @@ public class BetterAuthHandler : AuthenticationHandler<BetterAuthOptions>
     /// <summary>Prefix shared by every Heimdall API key; such a value is never a session token.</summary>
     public const string ApiKeyPrefix = "hmd_";
 
-    public const string DevAdminUserId = "dev-admin-id";
-
     /// <summary>How long a resolved session (role, active organization) is cached before the database is asked again.</summary>
     public static readonly TimeSpan SessionCacheTtl = TimeSpan.FromMinutes(5);
 
     private readonly IDbContextFactory<AppDbContext> _dbContextFactory;
-    private readonly Microsoft.AspNetCore.Hosting.IWebHostEnvironment _environment;
     private readonly ICacheService? _cacheService;
-    private readonly BackendFeatureFlags? _featureFlags;
+    private readonly IAnonymousPrincipalFallback? _anonymousFallback;
 
     public BetterAuthHandler(
         IOptionsMonitor<BetterAuthOptions> options,
@@ -59,13 +56,20 @@ public class BetterAuthHandler : AuthenticationHandler<BetterAuthOptions>
         IDbContextFactory<AppDbContext> dbContextFactory,
         Microsoft.AspNetCore.Hosting.IWebHostEnvironment environment,
         ICacheService? cacheService = null,
-        BackendFeatureFlags? featureFlags = null)
+        BackendFeatureFlags? featureFlags = null,
+        IAnonymousPrincipalFallback? anonymousFallback = null)
         : base(options, logger, encoder)
     {
         _dbContextFactory = dbContextFactory;
-        _environment = environment;
         _cacheService = cacheService;
-        _featureFlags = featureFlags;
+#if HEIMDALL_DEV
+        // Dev builds: the anonymous "Dev Administrator" (Development with dev features on, and the Test environment).
+        _anonymousFallback = anonymousFallback
+            ?? new DevAdministratorFallback(environment, featureFlags, dbContextFactory, logger.CreateLogger<DevAdministratorFallback>());
+#else
+        // Release builds contain no dev administrator: only an explicitly registered fallback (the test host's) applies.
+        _anonymousFallback = anonymousFallback;
+#endif
     }
 
     /// <summary>Cache key under which a resolved session is stored (L1 memory + Redis).</summary>
@@ -103,13 +107,15 @@ public class BetterAuthHandler : AuthenticationHandler<BetterAuthOptions>
     }
 
     /// <summary>
-    /// The anonymous "Dev Administrator" principal exists for local development and the test host
-    /// only. In Development it additionally honours the <c>HEIMDALL_ENABLE_DEV=false</c> kill switch,
-    /// like every other dev shortcut.
+    /// A request without a valid session runs as the <see cref="IAnonymousPrincipalFallback"/>'s principal when
+    /// there is one (dev builds: the "Dev Administrator" in Development / Test), and otherwise gets <paramref name="otherwise"/>.
     /// </summary>
-    private bool DevFallbackEnabled =>
-        _environment.IsEnvironment("Test")
-        || (_environment.IsDevelopment() && (_featureFlags?.EnableDevFeatures ?? true));
+    private async Task<AuthenticateResult> FallbackOrAsync(AuthenticateResult otherwise, bool ensureProfile = true)
+    {
+        if (_anonymousFallback == null) return otherwise;
+        var claims = await _anonymousFallback.ResolveAsync(ensureProfile, Context.RequestAborted);
+        return claims == null ? otherwise : Success(claims);
+    }
 
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
@@ -140,7 +146,7 @@ public class BetterAuthHandler : AuthenticationHandler<BetterAuthOptions>
         }
         if (token == null)
         {
-            return DevFallbackEnabled ? await DevAdminAsync() : AuthenticateResult.NoResult();
+            return await FallbackOrAsync(AuthenticateResult.NoResult());
         }
 
         try
@@ -198,9 +204,7 @@ public class BetterAuthHandler : AuthenticationHandler<BetterAuthOptions>
 
             if (session == null)
             {
-                return DevFallbackEnabled
-                    ? await DevAdminAsync()
-                    : AuthenticateResult.Fail("Invalid or expired session");
+                return await FallbackOrAsync(AuthenticateResult.Fail("Invalid or expired session"));
             }
 
             // 4. Create claims
@@ -224,9 +228,7 @@ public class BetterAuthHandler : AuthenticationHandler<BetterAuthOptions>
         catch (Exception ex)
         {
             Logger.LogError(ex, "Error validating session token");
-            return DevFallbackEnabled
-                ? await DevAdminAsync(ensureProfile: false)
-                : AuthenticateResult.Fail("Error validating session token");
+            return await FallbackOrAsync(AuthenticateResult.Fail("Error validating session token"), ensureProfile: false);
         }
     }
 
@@ -246,48 +248,5 @@ public class BetterAuthHandler : AuthenticationHandler<BetterAuthOptions>
         var identity = new ClaimsIdentity(claims, Scheme.Name);
         var principal = new ClaimsPrincipal(identity);
         return AuthenticateResult.Success(new AuthenticationTicket(principal, Scheme.Name));
-    }
-
-    /// <summary>Full-privilege principal used when no valid session is presented in Development / Test.</summary>
-    private async Task<AuthenticateResult> DevAdminAsync(bool ensureProfile = true)
-    {
-        if (ensureProfile)
-        {
-            try
-            {
-                await using var dbContext = await _dbContextFactory.CreateDbContextAsync();
-                var devUser = await dbContext.AuthUsers.FindAsync(DevAdminUserId);
-                if (devUser == null)
-                {
-                    dbContext.AuthUsers.Add(new AuthUser
-                    {
-                        Id = DevAdminUserId,
-                        Name = "Dev Administrator",
-                        Email = "admin@heimdall.local",
-                        Role = HeimdallRoles.SystemAdmin
-                    });
-                    await dbContext.SaveChangesAsync();
-                }
-            }
-            catch (Exception ex)
-            {
-                // Dev bypass only: authentication still succeeds; FK-bound writes by the dev admin may fail later.
-                Logger.LogWarning(ex, "Could not ensure the dev admin user row exists");
-            }
-        }
-
-        return Success(new List<Claim>
-        {
-            new(ClaimTypes.NameIdentifier, DevAdminUserId),
-            new(ClaimTypes.Email, "admin@heimdall.local"),
-            new(ClaimTypes.Name, "Dev Administrator"),
-            new(ClaimTypes.Role, HeimdallRoles.Admin),
-            new(ClaimTypes.Role, HeimdallRoles.SystemAdmin),
-            new(ClaimTypes.Role, HeimdallRoles.Technician),
-            new(ClaimTypes.Role, HeimdallRoles.Engineer),
-            new(ClaimTypes.Role, HeimdallRoles.LeadEngineer),
-            new(ClaimTypes.Role, HeimdallRoles.ControlsEngineer),
-            new(TenantScopeMiddleware.OrgClaimType, "Heimdall Root")
-        });
     }
 }

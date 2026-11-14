@@ -1,3 +1,5 @@
+#if HEIMDALL_DEV
+// Dev-only (HEIMDALL_DEV, Directory.Build.props): a release build does not contain this file's types.
 namespace App.Agent.Daemon.Infrastructure.Beckhoff;
 
 using System;
@@ -413,3 +415,4 @@ public sealed class AdsSimulationServer : IAdsSimulationServer
         _cts?.Dispose();
     }
 }
+#endif

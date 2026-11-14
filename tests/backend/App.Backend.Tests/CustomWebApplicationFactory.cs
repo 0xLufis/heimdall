@@ -63,6 +63,12 @@ public class CustomWebApplicationFactory : WebApplicationFactory<App.Backend.Api
                 services.Remove(hs);
             }
 
+#if !HEIMDALL_DEV
+            // A release build has no anonymous dev administrator; the tests' unauthenticated requests run as
+            // the test host's equivalent instead (dev builds keep the real DevAdministratorFallback).
+            services.AddSingleton<App.Backend.Api.Security.IAnonymousPrincipalFallback, TestHostAdministratorFallback>();
+#endif
+
             // Configure test MQTT options with isolated dynamic port
             services.Configure<MqttOptions>(opts =>
             {

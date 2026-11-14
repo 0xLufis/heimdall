@@ -35,6 +35,12 @@ public sealed class AgentFeatureFlags
     public bool DevFeaturesRefusedInProduction { get; private set; }
 
     /// <summary>
+    /// True when dev features were requested but this build does not contain them (compiled without
+    /// <c>HEIMDALL_DEV</c>, e.g. any <c>-c Release</c> build; see <see cref="HeimdallBuild"/>).
+    /// </summary>
+    public bool DevFeaturesNotInBuild { get; private set; }
+
+    /// <summary>
     /// Factory creating feature flags from environment variables.
     /// </summary>
     public static AgentFeatureFlags FromEnvironment(string? environmentName = null)
@@ -102,12 +108,20 @@ public sealed class AgentFeatureFlags
         return flags.EnforceProductionPolicy(environmentName);
     }
 
-    /// <summary>Turns dev features off in the Production environment (fail closed); see <see cref="DevFeaturesRefusedInProduction"/>.</summary>
+    /// <summary>
+    /// Turns dev features off in a build without them (<see cref="DevFeaturesNotInBuild"/>) and in the Production
+    /// environment (fail closed, <see cref="DevFeaturesRefusedInProduction"/>).
+    /// </summary>
     public AgentFeatureFlags EnforceProductionPolicy(string? environmentName)
     {
         var env = environmentName
                   ?? Environment.GetEnvironmentVariable(AspNetCoreEnvVar)
                   ?? Environment.GetEnvironmentVariable(DotNetEnvVar);
+        if (EnableDevFeatures && !HeimdallBuild.DevFeatures)
+        {
+            EnableDevFeatures = false;
+            DevFeaturesNotInBuild = true;
+        }
         if (EnableDevFeatures && string.Equals(env, "Production", StringComparison.OrdinalIgnoreCase))
         {
             EnableDevFeatures = false;

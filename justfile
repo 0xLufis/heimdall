@@ -404,15 +404,17 @@ windows-status:
 windows-logs:
     @docker compose --profile windows logs -f --tail=50 windows-agent
 
-# Build win-x64 self-contained agent binary
+# Build win-x64 self-contained agent binary for the Windows test VM (a dev-feature build: the VM runs the
+# ADS / OPC UA simulation servers, which plain Release builds do not contain)
 windows-build:
     #!/usr/bin/env bash
     set -euo pipefail
-    echo ">> Publishing Windows Agent binary (win-x64, self-contained)..."
+    echo ">> Publishing Windows Agent binary (win-x64, self-contained, dev features)..."
     mkdir -p {{SHARED_WIN_AGENT_DIR}}
     dotnet publish src/agent/App.Agent.Daemon/App.Agent.Daemon.csproj \
         -r win-x64 \
         -c Release \
+        -p:HeimdallDevFeatures=true \
         --self-contained true \
         -o {{SHARED_WIN_AGENT_DIR}}
     echo "✓ Windows Agent binary ready in {{SHARED_WIN_AGENT_DIR}}."

@@ -9,7 +9,7 @@ namespace App.Backend.Api.Controllers.V1;
 
 [ApiController]
 [Route("api/v1/[controller]")]
-public class AuthController : ControllerBase
+public partial class AuthController : ControllerBase
 {
     private readonly BackendFeatureFlags _featureFlags;
 
@@ -76,56 +76,6 @@ public class AuthController : ControllerBase
                     .ToList()
             }));
         return Ok(new { success = true, users });
-    }
-
-    /// <summary>
-    /// Dev-only mock authentication endpoint for integration testing and local development.
-    /// Strictly guarded behind EnableDevFeatures.
-    /// </summary>
-    [HttpPost("dev-login")]
-    public IActionResult DevLogin([FromBody] DevLoginRequest? request)
-    {
-        if (!_featureFlags.EnableDevFeatures)
-        {
-            return StatusCode(StatusCodes.Status403Forbidden, new App.Contracts.Errors.ApiError(
-                App.Contracts.Errors.ErrorCode.AccessDenied,
-                "Dev login bypass is disabled in production mode. Set HEIMDALL_ENABLE_DEV=true to enable."));
-        }
-
-        var username = request?.Username ?? "admin@factory.corp";
-        var role = request?.Role ?? "system_admin";
-
-        return Ok(new
-        {
-            Success = true,
-            Message = "Dev authentication bypass granted.",
-            User = username,
-            Role = role,
-            Token = $"dev_mock_token_{Guid.NewGuid():N}"
-        });
-    }
-
-    /// <summary>
-    /// Dev-only user impersonation endpoint for frontend testing.
-    /// Strictly guarded behind EnableDevFeatures.
-    /// </summary>
-    [HttpPost("dev-impersonate")]
-    public IActionResult DevImpersonate([FromBody] DevLoginRequest request)
-    {
-        if (!_featureFlags.EnableDevFeatures)
-        {
-            return StatusCode(StatusCodes.Status403Forbidden, new App.Contracts.Errors.ApiError(
-                App.Contracts.Errors.ErrorCode.AccessDenied,
-                "Dev role impersonation is disabled in production mode. Set HEIMDALL_ENABLE_DEV=true to enable."));
-        }
-
-        return Ok(new
-        {
-            Success = true,
-            Message = $"Impersonating {request.Username} with role {request.Role}.",
-            ActiveUser = request.Username,
-            ActiveRole = request.Role
-        });
     }
 }
 

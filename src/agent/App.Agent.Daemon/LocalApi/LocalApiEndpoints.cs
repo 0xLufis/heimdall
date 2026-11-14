@@ -2,9 +2,7 @@ namespace App.Agent.Daemon.LocalApi;
 
 using System.Collections.Generic;
 using System.Linq;
-using App.Agent.Daemon.Infrastructure.Beckhoff;
 using App.Agent.Daemon.Configuration;
-using App.Agent.Daemon.Infrastructure.Opc;
 using App.Agent.Daemon.Reporting;
 using App.Agent.Daemon.Reporting.Triggers;
 using App.Contracts.Configuration;
@@ -33,9 +31,8 @@ public static class LocalApiEndpoints
     public static IEndpointRouteBuilder MapStatusApi(this IEndpointRouteBuilder app)
     {
         app.MapGet("/api/status", (
+            HttpContext http,
             SystemInfoService sysService,
-            AdsSimulationServer adsServer,
-            MinimalOpcServer opcServer,
             App.Agent.Daemon.Infrastructure.Plc.IPlcDriverHost plcDrivers,
             TelemetryTriggerEngine triggerEngine,
             ConfigurationService configService,
@@ -51,6 +48,13 @@ public static class LocalApiEndpoints
             SystemInfoReporter reporter) =>
         {
             var sysInfo = sysService.GetSystemInfo();
+#if HEIMDALL_DEV
+            var ads = DevSimulationApi.AdsStatus(http.RequestServices, flags);
+            var opcServer = DevSimulationApi.OpcServerStatus(http.RequestServices, flags);
+#else
+            object? ads = null;
+            var opcServer = (Port: 0, IsListening: false, ConnectionsHandled: 0L);
+#endif
             var localSpooler = spooler as App.Agent.Daemon.Infrastructure.Spooling.LocalTelemetrySpooler;
             return Results.Ok(new
             {
@@ -86,23 +90,15 @@ public static class LocalApiEndpoints
                 backendUrl = configService.Config.BackendUrl,
                 devFeaturesEnabled = flags.EnableDevFeatures,
                 debugFeaturesEnabled = flags.EnableDebugFeatures,
-                ads = flags.EnableDevFeatures ? new
-                {
-                    amsNetId = adsServer.AmsNetId,
-                    amsPort = adsServer.AmsPort,
-                    port = adsServer.Port,
-                    state = adsServer.CurrentAdsState == AdsSimulationServer.ADSSTATE_RUN ? "RUN" :
-                            adsServer.CurrentAdsState == AdsSimulationServer.ADSSTATE_STOP ? "STOP" :
-                            $"State_{adsServer.CurrentAdsState}",
-                    requestsHandled = adsServer.TotalRequestsHandled,
-                    symbols = flags.EnableDebugFeatures ? (IReadOnlyDictionary<string, object>)adsServer.SimulatedVariables : new Dictionary<string, object>()
-                } : null,
+                buildFlavor = HeimdallBuild.Flavor,
+                // Simulated TwinCAT ADS server (dev builds with dev features on; null otherwise).
+                ads,
                 // OPC UA: the dev simulation listener plus the configured OPC UA drivers (no simulated values).
                 opc = new
                 {
-                    serverPort = flags.EnableDevFeatures ? opcServer.Port : 0,
-                    serverIsListening = flags.EnableDevFeatures && opcServer.IsListening,
-                    serverConnectionsHandled = flags.EnableDevFeatures ? opcServer.TotalConnectionsHandled : 0L,
+                    serverPort = opcServer.Port,
+                    serverIsListening = opcServer.IsListening,
+                    serverConnectionsHandled = opcServer.ConnectionsHandled,
                     endpointUrl = OpcDrivers(plcDrivers).FirstOrDefault()?.Config.Endpoint ?? string.Empty,
                     isConnected = OpcDrivers(plcDrivers).Any() && OpcDrivers(plcDrivers).All(d => d.GetHealth().Connected),
                     isSimulated = false,
@@ -134,9 +130,8 @@ public static class LocalApiEndpoints
 
         // Verbose diagnostic dump (debug features only; it includes the redacted configuration).
         app.MapGet("/api/diagnostics/dump", (
+            HttpContext http,
             SystemInfoService sysService,
-            AdsSimulationServer adsServer,
-            MinimalOpcServer opcServer,
             App.Agent.Daemon.Infrastructure.Plc.IPlcDriverHost plcDrivers,
             TelemetryTriggerEngine triggerEngine,
             ConfigurationService configService,
@@ -155,21 +150,13 @@ public static class LocalApiEndpoints
                 timestampUtc = DateTime.UtcNow,
                 system = sysInfo,
                 configuration = AgentConfigRedactor.Redact(configService.Config),
-                adsSimulation = flags.EnableDevFeatures ? new
-                {
-                    adsServer.Port,
-                    adsServer.AmsNetId,
-                    adsServer.AmsPort,
-                    adsServer.CurrentAdsState,
-                    adsServer.TotalRequestsHandled,
-                    Variables = adsServer.SimulatedVariables
-                } : null,
-                opcSimulation = new
-                {
-                    opcServer.Port,
-                    opcServer.IsListening,
-                    opcServer.TotalConnectionsHandled
-                },
+#if HEIMDALL_DEV
+                adsSimulation = DevSimulationApi.AdsDump(http.RequestServices, flags),
+                opcSimulation = DevSimulationApi.OpcDump(http.RequestServices),
+#else
+                adsSimulation = (object?)null,
+                opcSimulation = (object?)null,
+#endif
                 plcDrivers = plcDrivers.Drivers.Select(d => new { health = d.GetHealth(), values = d.Values.Values }),
                 triggers = new
                 {
@@ -190,7 +177,7 @@ public static class LocalApiEndpoints
         drivers.SelectMany(d => d.Values.Values.Select(v => (Key: $"{d.Config.Name}.{v.Field}", v.Value)))
             .ToDictionary(v => v.Key, v => v.Value);
 
-    /// <summary><c>POST /api/trigger-report</c> and <c>POST /api/ads/toggle</c> (key).</summary>
+    /// <summary><c>POST /api/trigger-report</c> (key), and in dev builds <c>POST /api/ads/toggle</c> (key, DevSimulationApi.cs).</summary>
     public static IEndpointRouteBuilder MapControlApi(this IEndpointRouteBuilder app)
     {
         app.MapPost("/api/trigger-report", (Worker worker) =>
@@ -199,21 +186,9 @@ public static class LocalApiEndpoints
             return Results.Ok(new { success = true, message = "Immediate telemetry dispatch requested." });
         }).AddEndpointFilter<LocalApiKeyFilter>();
 
-        // Toggle the simulated TwinCAT ADS RUN/STOP state (dev features only).
-        app.MapPost("/api/ads/toggle", (AdsSimulationServer adsServer, Worker worker, AgentFeatureFlags flags) =>
-        {
-            if (!flags.EnableDevFeatures)
-            {
-                return Results.StatusCode(StatusCodes.Status403Forbidden);
-            }
-
-            adsServer.CurrentAdsState = adsServer.CurrentAdsState == AdsSimulationServer.ADSSTATE_RUN
-                ? AdsSimulationServer.ADSSTATE_STOP
-                : AdsSimulationServer.ADSSTATE_RUN;
-
-            worker.RequestImmediateReport($"ADS State changed to {(adsServer.CurrentAdsState == AdsSimulationServer.ADSSTATE_RUN ? "RUN" : "STOP")}");
-            return Results.Ok(new { success = true, state = adsServer.CurrentAdsState });
-        }).AddEndpointFilter<LocalApiKeyFilter>();
+#if HEIMDALL_DEV
+        app.MapDevSimulationApi();
+#endif
 
         return app;
     }

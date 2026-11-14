@@ -2,12 +2,15 @@ namespace App.Backend.Api.Dtos;
 
 // Request / response types of SystemSettingsController (moved out of the controller file; JSON shapes unchanged).
 
+#if HEIMDALL_DEV
+// Dev-only request (HEIMDALL_DEV): not in release builds.
 public class DevOverrideSettingDto
 {
     public string Key { get; set; } = string.Empty;
     public string Category { get; set; } = string.Empty;
     public string ValueJson { get; set; } = "{}";
 }
+#endif
 
 public class UpdateSettingDto
 {

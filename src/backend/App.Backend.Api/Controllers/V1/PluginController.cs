@@ -20,7 +20,7 @@ using Microsoft.AspNetCore.Mvc;
 [ApiController]
 [Route("api/v1/[controller]")]
 [Authorize(Policy = AuthorizationPolicies.EndpointConfigManagement)]
-public class PluginController : ControllerBase
+public partial class PluginController : ControllerBase
 {
     private readonly IPluginService _pluginService;
     private readonly IConfiguration? _configuration;
@@ -32,11 +32,6 @@ public class PluginController : ControllerBase
         _configuration = configuration;
         _environment = environment;
     }
-
-    /// <summary>Unsigned (server-signed only) registration is a development convenience.</summary>
-    private bool DevPluginUploadAllowed =>
-        string.Equals(_configuration?["HEIMDALL_ENABLE_DEV"] ?? Environment.GetEnvironmentVariable("HEIMDALL_ENABLE_DEV"), "true", StringComparison.OrdinalIgnoreCase) ||
-        _environment?.IsDevelopment() == true;
 
     [HttpGet]
     public async Task<IActionResult> ListPlugins()
@@ -73,8 +68,6 @@ public class PluginController : ControllerBase
         string pem = _pluginService.GetMasterPublicKeyPem();
         return Ok(new { PublicKeyPem = pem });
     }
-
-    public record RegisterPluginDto(PluginManifest Manifest, Dictionary<string, string> Files, bool Sign = true);
 
     /// <summary>Signed upload: the package file (Base64) and the installing user's detached signature envelope.</summary>
     public record RegisterSignedPluginDto(string PackageBase64, PluginSignatureEnvelope Signature);
@@ -114,38 +107,6 @@ public class PluginController : ControllerBase
         catch (ArgumentException ex)
         {
             return BadRequest(new ApiError(ErrorCode.InvalidInput, ex.Message));
-        }
-    }
-
-    /// <summary>
-    /// Development only (HEIMDALL_ENABLE_DEV=true or Development): registers a plugin without a user
-    /// signature. Agents outside dev mode reject such plugins.
-    /// </summary>
-    [HttpPost]
-    public async Task<IActionResult> RegisterPlugin([FromBody] RegisterPluginDto dto)
-    {
-        if (!DevPluginUploadAllowed)
-        {
-            return StatusCode(StatusCodes.Status403Forbidden, new ApiError(ErrorCode.PluginSignatureInvalid,
-                "Unsigned plugin registration is disabled outside dev mode. Upload a user-signed package to POST /api/v1/plugin/signed."));
-        }
-        if (dto == null || dto.Manifest == null || dto.Files == null || dto.Files.Count == 0)
-        {
-            return BadRequest(new ApiError(ErrorCode.InvalidInput, "Plugin manifest and file bundle are required."));
-        }
-
-        try
-        {
-            var registered = await _pluginService.RegisterAndSignPluginAsync(dto.Manifest, dto.Files, dto.Sign);
-            return CreatedAtAction(nameof(GetPlugin), new { id = registered.PluginId }, registered);
-        }
-        catch (ArgumentException ex)
-        {
-            return BadRequest(new ApiError(ErrorCode.InvalidInput, ex.Message));
-        }
-        catch (SigningKeyUnavailableException ex)
-        {
-            return StatusCode(StatusCodes.Status503ServiceUnavailable, new ApiError(ErrorCode.SignatureVerificationFailed, ex.Message));
         }
     }
 

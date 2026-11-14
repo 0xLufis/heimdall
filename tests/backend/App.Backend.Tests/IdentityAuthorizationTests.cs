@@ -220,6 +220,7 @@ public class IdentityAuthorizationTests
         Assert.NotNull((await AuthenticateAsync(WithSessionCookie("tok-expired"), factory, environment)).Failure);
     }
 
+#if HEIMDALL_DEV
     [Theory]
     [InlineData("Development")]
     [InlineData("Test")]
@@ -228,7 +229,7 @@ public class IdentityAuthorizationTests
         var result = await AuthenticateAsync(Request(), NewDatabase(), environment);
 
         Assert.True(result.Succeeded);
-        Assert.Equal(BetterAuthHandler.DevAdminUserId, result.Principal!.FindFirstValue(ClaimTypes.NameIdentifier));
+        Assert.Equal(DevAdministratorFallback.DevAdminUserId, result.Principal!.FindFirstValue(ClaimTypes.NameIdentifier));
         Assert.Contains(HeimdallRoles.SystemAdmin, Roles(result));
     }
 
@@ -243,6 +244,21 @@ public class IdentityAuthorizationTests
         Assert.False(anonymous.Succeeded);
         Assert.False(unknownToken.Succeeded);
     }
+#else
+    [Theory]
+    [InlineData("Development")]
+    [InlineData("Test")]
+    public async Task AnonymousRequest_IsNotAuthenticated_InABuildWithoutDevFeatures(string environment)
+    {
+        // A release build has no dev administrator, whatever the environment or HEIMDALL_ENABLE_DEV says.
+        var result = await AuthenticateAsync(Request(), NewDatabase(), environment, featureFlags: new BackendFeatureFlags { EnableDevFeatures = true });
+        var unknownToken = await AuthenticateAsync(WithSessionCookie("tok-unknown"), NewDatabase(), environment, featureFlags: new BackendFeatureFlags { EnableDevFeatures = true });
+
+        Assert.False(result.Succeeded);
+        Assert.True(result.None);
+        Assert.False(unknownToken.Succeeded);
+    }
+#endif
 
     // ------------------------------------------------------------------------------------------
     // 3. Session -> role / organization claims
