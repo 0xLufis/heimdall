@@ -13,7 +13,7 @@ namespace App.Backend.Api.Controllers.V1;
 /// Inbound status webhooks of task trackers. No user session: the connection's shared secret authenticates the
 /// call, as an HMAC-SHA256 signature of the body (<c>X-Hub-Signature-256</c> / <c>X-Hub-Signature</c>:
 /// <c>sha256=&lt;hex&gt;</c>, as Jira Cloud and GitHub send it) or as the secret itself
-/// (<c>X-Heimdall-Webhook-Token</c> header, or the <c>secret</c> query parameter for trackers that cannot set headers,
+/// (<c>X-Heimdall-Webhook-Token</c> or GitLab's <c>X-Gitlab-Token</c> header, or the <c>secret</c> query parameter for trackers that cannot set headers,
 /// such as Jira Data Center). Fail closed in every environment: a connection without a secret, a disabled
 /// connection or one without webhooks enabled refuses every delivery.
 /// </summary>
@@ -95,7 +95,9 @@ public sealed class TaskTrackerWebhookController : ControllerBase
         {
             return VerifySignature(secret, body, signature);
         }
-        var token = Request.Headers["X-Heimdall-Webhook-Token"].FirstOrDefault() ?? querySecret;
+        var token = Request.Headers["X-Heimdall-Webhook-Token"].FirstOrDefault()
+                    ?? Request.Headers["X-Gitlab-Token"].FirstOrDefault()
+                    ?? querySecret;
         return !string.IsNullOrEmpty(token) && FixedTimeEquals(token, secret);
     }
 
