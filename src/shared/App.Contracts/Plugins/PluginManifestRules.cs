@@ -225,6 +225,17 @@ public static class PluginManifestRules
         return copy;
     }
 
+    /// <summary>
+    /// The number in a JSON node, whether it was parsed from text or created from an int / long / double in code
+    /// (<c>JsonValue.TryGetValue&lt;double&gt;</c> fails for the latter).
+    /// </summary>
+    public static bool TryGetNumber(JsonNode? node, out double number)
+    {
+        number = 0;
+        if (node is not JsonValue value || value.GetValueKind() != JsonValueKind.Number) return false;
+        return double.TryParse(value.ToJsonString(), NumberStyles.Float, CultureInfo.InvariantCulture, out number);
+    }
+
     private static bool LooksSecret(string name)
     {
         string n = name.Replace("_", string.Empty).Replace("-", string.Empty);
@@ -252,8 +263,7 @@ public static class PluginManifestRules
                 return true;
             case "integer":
             case "number":
-                if (((JsonValue)value).GetValueKind() != JsonValueKind.Number) { reason = $"expected {type}."; return false; }
-                double d = value.GetValue<double>();
+                if (!TryGetNumber(value, out double d)) { reason = $"expected {type}."; return false; }
                 if (type == "integer" && Math.Abs(d % 1) > double.Epsilon) { reason = "expected an integer."; return false; }
                 if (property.Minimum is { } lo && d < lo) { reason = $"must be at least {lo}."; return false; }
                 if (property.Maximum is { } hi && d > hi) { reason = $"must be at most {hi}."; return false; }

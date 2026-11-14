@@ -192,7 +192,7 @@ public sealed class PluginContext
         Configuration[key] is JsonValue v && v.TryGetValue<string>(out var s) && !string.IsNullOrWhiteSpace(s) ? s : null;
 
     public int GetInt(string key, int fallback) =>
-        Configuration[key] is JsonValue v && v.TryGetValue<double>(out var d) ? (int)d : fallback;
+        PluginManifestRules.TryGetNumber(Configuration[key], out double d) ? (int)d : fallback;
 
     public bool GetBool(string key, bool fallback) =>
         Configuration[key] is JsonValue v && v.TryGetValue<bool>(out var b) ? b : fallback;

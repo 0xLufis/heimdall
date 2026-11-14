@@ -91,7 +91,7 @@ public sealed record KioskBrowserOptions
     public static KioskBrowserOptions Parse(JsonObject configuration, Func<string, string?> getEnvironmentVariable, List<string> problems)
     {
         string? Str(string key) => configuration[key] is JsonValue v && v.TryGetValue<string>(out var s) && !string.IsNullOrWhiteSpace(s) ? s.Trim() : null;
-        int? Int(string key) => configuration[key] is JsonValue v && v.TryGetValue<double>(out var d) ? (int)d : null;
+        int? Int(string key) => App.Contracts.Plugins.PluginManifestRules.TryGetNumber(configuration[key], out double d) ? (int)d : null;
         bool? Bool(string key) => configuration[key] is JsonValue v && v.TryGetValue<bool>(out var b) ? b : null;
         TEnum EnumOf<TEnum>(string key, TEnum fallback) where TEnum : struct, Enum
         {
