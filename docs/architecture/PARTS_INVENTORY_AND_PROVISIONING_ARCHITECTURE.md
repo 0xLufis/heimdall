@@ -19,6 +19,7 @@ flowchart TD
     end
 
     subgraph PartsBff ["Nitro BFF: parts on backend data"]
+        RegistryApi["/api/inventory/registry<br/>(pages, rollups)"] --> RegistryBridge["inventoryRegistryBackend.ts"]
         PartsApi["/api/inventory/parts (list, log, bulk-log, use),<br/>/lookup, /indexing"] --> Bridge["inventoryBackend.ts<br/>+ inventoryIntake.ts"]
     end
 
@@ -103,12 +104,18 @@ if (![cc.prodLine, cc.project, cc.department].some(v => v && String(v).trim())) 
 
 ### 4.1 Master Page (`pages/dashboard/inventory/index.vue`)
 The inventory module provides 6 primary workspaces with an interactive Hero KPI overview:
-1. **Warehouse Inventory** (`pages/dashboard/inventory/index.vue`): Search, filters, bulk/serialized stock badges, and stock alert levels.
+1. **Warehouse Inventory** (`pages/dashboard/inventory/index.vue`): Search, filters, bulk/serialized stock badges, and stock alert levels. The registry is paged by the server (section 4.2); the rest of the page loads the full parts list only for the provisioning station.
 2. **Provisioning Station** (`PartProvisioningStation.vue`): Interactive workshop terminal for fast part lookup, wear inspection, scalar buffer verification, cost center allocation, and dispatch.
 3. **Asset Templates** (`AssetTemplatesManager.vue`): Blueprint manager with tree expansion, OOP inheritance, serialized instance counts, and `CreateEditTemplateModal.vue`.
 4. **Spare Parts & Policies** (`SparePartsPolicyManager.vue`): Machine spare coverage reporting, shortage alerts, and ratio/bound tuning.
 5. **Production Machines** (`DashboardInventoryTable.vue`): Machine-linked installed assets and CAD component hierarchy.
 6. **Audit Ledger** (`PartAuditLogDrawer.vue`): Chronological audit log from the backend usage ledger (consume, restock, adjust, serialize, lifecycle) with cost centre, quantity after and actor; the asset inspector shows the same rows per part.
+
+### 4.2 Server-side registry paging
+
+The registry never loads the whole inventory. `GET /api/v1/inventory/registry` (`InventoryRegistryService`, tenant-filtered) selects every item except stations, applies `category`, `condition`, `operationalState`, the search `q` (ILIKE on name, display name, serial number, storage location and manufacturer; the `SearchTrigramIndexes` GIN indexes serve it) and the facets `trackingType` / `stockAlert` in SQL, sorts by `identifier`, `name`, `manufacturer`, `location`, `stock` or `price` with the id as tiebreak, and pages with a keyset cursor (sort key + id, bound to sort and direction). Each page carries `total` (the whole filter), `rollups` (the filter without the two facets: the rollup buttons' counts) and registry-wide `kpis`; rows are the minimal `InventoryRegistryRowDto`. Verified on PostgreSQL 18 with 10,000 items: six sorts paged by 500 return every tenant row exactly once in `ORDER BY` order, and the rollups match.
+
+The BFF (`GET /api/inventory/registry`, `server/utils/inventoryRegistryBackend.ts`) maps rows to `InventoryPart` and KPIs to EUR; against a backend without the endpoint it pages the merged parts + stock lists itself with an offset cursor. In the browser, `useInventoryRegistry` holds the loaded pages in order: the count-driven `InventoryTable` (`useVirtualRows`) gets `total` rows of scroll height, shows placeholders for rows not loaded yet and asks for them (`need-rows`), fetched in pages of 100 (up to 500 when the window jumps ahead); the card grid shows the loaded pages with *Show more*. Filters and the debounced search start again at page one. The inspector and the schematic load the whole part by id. Hub `InventoryUpdated` events carry the changed `itemIds`; the window is refetched only when it holds one of them, rows were created / deleted / imported, or an event named none, otherwise only the counts.
 
 ---
 
@@ -127,8 +134,9 @@ The parts routes read and write the backend inventory (`/api/v1/inventory`); tem
 
 | Method | Endpoint | Description |
 |---|---|---|
-| `GET` | `/api/inventory/parts` | Filtered warehouse parts with currency conversion & KPIs (backend data) |
-| `POST` | `/api/inventory/parts` | Log new part into stock (creates a backend inventory item) |
+| `GET` | `/api/inventory/registry` | One page of the registry (`limit`, `cursor`, `sort`, `dir`, `q`, `category`, `trackingType`, `stockAlert`, `condition`, `operationalState`, `currency`) with `total`, `rollups`, `kpis` (backend `GET /api/v1/inventory/registry`; section 4.2) |
+| `GET` | `/api/inventory/parts` | The whole filtered parts list with currency conversion & KPIs (backend data; the provisioning station) |
+| `POST` | `/api/inventory/parts` | Log new part into stock (creates a backend inventory item; a tenant user without an organisation gets the backend's 403, shown by the intake) |
 | `POST` | `/api/inventory/parts/bulk-log` | Batch intake from JSON or tabular format (backend) |
 | `POST` | `/api/inventory/parts/:id/use` | Provision part with mandatory OR cost center (`POST /api/v1/inventory/{id}/use`; 409 when the stock is short) |
 | `PATCH` | `/api/inventory/parts/:id/patch` | Condition change through `POST /api/v1/inventory/{id}/lifecycle`; operational state, wear and resell price answer 501 (not stored by the backend) |

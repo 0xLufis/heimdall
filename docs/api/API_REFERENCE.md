@@ -179,6 +179,19 @@ Returns incident tickets, optionally filtered by status.
   list and detail payloads (null for global tickets).
 * **Query Parameters**:
   * `status` (`string`, optional): `Open`, `InProgress`, `Pending`, `Resolved`, `Closed`.
+* **Paging** (`TicketListService`): with `limit` (1-200, default 50) or `cursor` the answer is one
+  `TicketPageDto` `{ items, nextCursor, total, countsByStatus }` instead of the whole list, filtered, sorted and
+  counted in SQL. Further parameters: `priority`, `group` (the station's `Machine.GroupId`, line or sub-line group
+  id), `q` (case-insensitive substring of ticket number, title, description, assignee, department; ILIKE served by
+  the ticket trigram indexes), `sort` = `lifecycle` (default: Open, InProgress, Pending, Resolved, Closed) |
+  `created` | `priority` (Critical first ascending) | `sla` (undated last) | `title`, `dir` = `asc` | `desc`; ties are
+  newest first, then by id. `cursor` is the previous page's opaque `nextCursor` (keyset: sort key, creation time,
+  id) and is only valid with the same sort and direction (`400` otherwise, and for an unknown sort).
+  `countsByStatus` counts the filter without `status` (the kanban column headers); `total` the whole filter.
+  Not cached. Without `limit` / `cursor` the whole (status-filtered, 2-minute cached) list as before.
+  BFF: `GET /api/tickets/page?status=&priority=&group=&q=&sort=&dir=&cursor=&limit=` relays it as the caller
+  (tickets merged with the BFF cache like the full list; `pagedBy: "backend"`) and pages the caller's full list
+  itself with an offset cursor when the backend answers an array (older backend; `pagedBy: "bff"`).
 
 #### `POST /api/v1/tickets`
 Creates a new maintenance incident. Triggers real-time SignalR broadcasts.
@@ -194,6 +207,7 @@ Creates a new maintenance incident. Triggers real-time SignalR broadcasts.
 ```
 * **Response `201 Created`**: Returns the complete `MaintenanceTicketDto`.
 * `createdBy` is the caller (a body value is ignored). `assignedTo` must name an existing user (id, name or e-mail): an unknown name is `400`, no account is created (accounts come from user administration only). The same holds for `technicianId` / `backupTechnicianId` of `POST /api/v1/Technician/rules`.
+* BFF: `POST /api/tickets` creates the ticket in the backend first as the caller and relays a `4xx` with the backend's message (`ApiError.message`); `PATCH /api/tickets/{id}` writes escalation, status and the entity to the backend before the BFF cache takes the edit (`4xx` relayed, `502` otherwise, cache unchanged). Neither sends `createdBy` or `organizationId`, and neither creates accounts for the people named. `GET /api/integrations/copia/pending-syncs` relays the backend's organisation-scoped list (no sample record when the backend fails).
 * `slaDueAt` is set by the backend (creation time plus the priority's target from the `TicketSlaPolicy` system setting, default Critical 12 h, High 24 h, Medium 72 h, Low 168 h; a client value is ignored) and recomputed when `PUT` changes the priority. Machine-raised tickets get one as well.
 
 #### Kiosk terminals (`/api/v1/terminal/*`, `/api/v1/pki/workstation-identity`)
@@ -371,6 +385,31 @@ Retrieves discrete serialized high-value capital assets (`isStockItem == false`)
   }
 ]
 ```
+
+#### `GET /api/v1/inventory/registry`
+One page of the parts registry: every inventory item except stations (`Machine`), filtered, sorted and counted in
+SQL on the caller's tenant scope (`InventoryRegistryService`). The registry page uses it instead of
+`inventory/parts` + `inventory/stock`.
+* **Query Parameters**: `limit` (1-500, default 100), `cursor` (opaque `nextCursor` of the previous page: keyset of
+  sort key and id, valid only with the same `sort` and `dir`), `sort` = `identifier` (default, `name`) | `name`
+  (`displayName ?? name`) | `manufacturer` | `location` (`storageLocation`) | `stock` (units on hand, serialized = 1) |
+  `price` (`costInHUF`), `dir` = `asc` | `desc`, `q` (case-insensitive substring of name, display name, serial
+  number, storage location or manufacturer; ILIKE on the pg_trgm-indexed columns), `category` = `hardware` |
+  `software`, `trackingType` = `serialized` | `bulk`, `stockAlert` = `optimal` | `low_stock` | `out_of_stock`,
+  `condition` = `new` | `used` | `donor` | `obsolete` | `scrap`, `operationalState` = `working` | `in_service` |
+  `broken`. Unknown values and foreign cursors are `400`.
+* **Response `200 OK`** `InventoryRegistryPageDto`: `items` (`InventoryRegistryRowDto`: `id`, `name`, `displayName`,
+  `itemType`, `isStockItem`, `stockQuantity`, `minStockThreshold`, `costInHUF`, `manufacturerName`,
+  `storageLocation`, `serialNumber`, `condition`, `equipmentStatus`, `technology`, `machineId`, `machineLabel`,
+  `organizationId`, `createdAt`, `updatedAt`), `nextCursor` (null on the last page), `total` (the whole filter),
+  `rollups` `{ all, optimal, lowStock, outOfStock, serialized, bulk }` over the filter without the `trackingType` /
+  `stockAlert` facets (the rollup buttons), `kpis` over the whole registry (counts per tracking type, operational
+  state, condition and stock alert, `totalValuationHuf`). Not cached; item changes are announced on the hub
+  (`InventoryUpdated` with `itemIds`).
+* BFF: `GET /api/inventory/registry` (same query plus `currency`) answers `{ items, nextCursor, total, rollups, kpis,
+  pagedBy }` with rows as the page's `InventoryPart` and KPIs in EUR / the currency; against a backend without the
+  endpoint (404 / 405, or the 400 of `GET inventory/{id}` for "registry") it pages the merged parts and stock lists
+  itself with an offset cursor (`pagedBy: "bff"`).
 
 #### `GET /api/v1/inventory/stock`
 Retrieves bulk consumable and quantity-tracked stock items (`isStockItem == true`).
@@ -709,6 +748,7 @@ events for entities without an organization go to `platform-admins` only.
 | :--- | :--- | :--- |
 | `TicketCreated` / `TicketUpdated` / `TicketDeleted` / `StatusChanged` | ticket / id | Ticket controller |
 | `InventoryUpdated`, `TelemetryReceived` | IPC system info (`InventoryUpdated` only when the report changed inventory-relevant data; `TelemetryReceived` with every report) | MQTT system-info ingestion |
+| `InventoryUpdated` | `source`, `hostname`, `macAddress`, `itemIds` (`Guid[]` or null) | Inventory controller: `InventoryCreated` (create, serialize), `InventoryChanged` (edit, stock movement, lifecycle), `InventoryDeleted` with the changed item ids and empty host fields; `InventoryImported` (machine import) and agent reports send no ids. Clients refetch their registry window when a loaded row, the row set or an unnamed change is involved, else only the counts. |
 | `PlcMemoryReceived` | PLC block summary | MQTT ADS ingestion |
 | `StationOscillationReceived` | `stationId`, `StationOscillationBroadcastDto` | ADS block with dynamics fields (vibration, rpm, power, temperature, cycle time, frequency) |
 | `StationTelemetryReceived` | `stationId`, `StationTelemetryBroadcastDto` | ADS block with production fields (merged snapshot values) |
@@ -756,6 +796,8 @@ Receives automated Git commit notifications when PLC control logic or TwinCAT pr
 * `POST /api/v1/pki/workstation-identity` (BFF only: `X-Heimdall-Service-Key` = `HEIMDALL_BFF_SERVICE_KEY`; 401 wrong key, 503 unset outside Development / Test): validates a computer certificate (PEM) and returns the mapped client PC and its bound stations (used by the kiosk terminal).
 * `POST /api/v1/terminal/tickets` (BFF only, same key): kiosk ticket `{ certificatePem? | clientPcId?, stationId, title?, description?, category?, errorCode?, priority?, isLineStop?, operatorName? }` for a station bound to the workstation; `201` with the ticket, `401` invalid certificate / unknown workstation, `403` station not bound.
 * `POST /api/v1/plugin/signed`: installs a plugin package carrying the calling user's signature; the backend verifies the signature, certificate chain and certificate-to-user mapping, then countersigns it. `403` when any check fails.
+* `POST /api/v1/DiagnosticSnapshot/crash-telemetry` (agent key `X-Heimdall-Agent-Key`): stores an agent post-mortem crash report, attributed to the client PC by machine identifier (by host name only for reports without one). Answer `{ status: "Stored", id, receivedAtUtc }` only: the matched client PC and machine identifier are not echoed (the shared agent key would make it a cross-tenant host-name lookup). The agent reads only the status code.
+* `GET /api/v1/admin/mqtt-ingestion` (`SystemAdministration`): ingestion pipeline state `{ connected, started, parallelism, devices, received, processed, failed, coalesced, dropped, overflowed, pending, pendingBytes, lastQueueDelayMs, maxQueueDelayMs }`; `overflowed` counts messages dropped because a device lane or the whole queue (`pendingBytes` payload bytes, bounded) was full. No BFF route or UI shows it yet.
 * `GET /api/v1/DiagnosticSnapshot/crash-reports?clientPcId=&machineIdentifier=&limit=` (`EndpointConfigManagement`, newest first, limit 1-200, default 50): agent post-mortem crash reports. The BFF exposes it as `GET /api/diagnostics/crash-reports` (same query, caller's session); the client's details dialog (admin tab) lists the reports of that client PC.
 * `POST /api/v1/SystemSettings/push-agent-master-policy` (`SystemAdministration`): body `{ policyJson, organizationId?, allOrganizations? }`. Queues a signed `SET_MASTER_POLICY` for the client PCs of `organizationId` (default: the caller's active organization; `400` when there is neither); every organization only with `allOrganizations: true`. Answers `{ message, dispatchedCount, skippedCount, organizationId }` (client PCs without machine identifier are skipped).
 * `POST /api/v1/AgentCommand/{clientPcId}/update-config|file-check`: `404` for an unknown client PC or one of another organization, `409` when it never reported a machine identifier, `503` without signing key. Commands are signed over their envelope (`architecture/SECURITY_AND_COMPLIANCE.md` section 4).
