@@ -304,11 +304,14 @@ logged as a warning, including the user who made it.
 ### 3.8 Dev Features and Release Builds
 
 Dev features (dev endpoints and seeding, the anonymous dev administrator, the SSO simulation, the kiosk dev
-bypass, the AD mock, the simulator proxy and panel, the agent's ADS / OPC UA simulation servers) are compiled
-only into dev builds; the runtime switches (`HEIMDALL_ENABLE_DEV` & co.) are a second gate inside them
-([Configuration Reference](CONFIGURATION_REFERENCE.md#0-build-time-dev-features)).
+bypass, the AD mock, the simulator proxy and panel, the agent's ADS / OPC UA simulation servers) and debug
+features (raw diagnostic / telemetry dumps, snapshot JSON download, the agent's diagnostic dump, the diagnostic
+snapshot panel, the raw-stream option, the alert-rule sandbox, persona simulation) are compiled only into dev
+builds, with one build flag for both; the runtime switches (`HEIMDALL_ENABLE_DEV`, `HEIMDALL_ENABLE_DEBUG` & co.)
+are a second gate inside them ([Configuration Reference](CONFIGURATION_REFERENCE.md#0-build-time-dev-features)).
+A release build with such a switch set logs a start-up warning and ignores it.
 
-| Build | Dev features |
+| Build | Dev and debug features |
 |---|---|
 | `dotnet run` / `dotnet watch` / `dotnet test` (Debug), `nuxi dev` (`just start`), Vitest | in |
 | `dotnet publish -c Release` (Dockerfiles, `scripts/package.py`, `deployment/`), `nuxi build` | out |
@@ -321,13 +324,16 @@ dotnet publish src/agent/App.Agent.Daemon -c Release -p:HeimdallDevFeatures=true
 (cd src/frontend/web && HEIMDALL_DEV_BUILD=true bun x nuxi build)
 ```
 
-It still needs the runtime switch (`HEIMDALL_ENABLE_DEV=true`, a non-`Production` environment) as before.
+It still needs the runtime switches as before: `HEIMDALL_ENABLE_DEV=true` and a non-`Production` environment for
+dev features, `HEIMDALL_ENABLE_DEBUG=true` for debug features. The staging compose file builds its images this
+way (Docker build args `HEIMDALL_DEV_FEATURES=true`, `HEIMDALL_DEV_BUILD=true`) to run the debug features with
+the dev features off.
 `just windows-build` publishes the Windows test VM's agent this way, because the VM runs the simulation
 servers. `-p:HeimdallDevFeatures=false` builds Debug without them (to reproduce release behaviour under the
 debugger).
 
 Checks: `just check-release-backend` runs `DevFeatureBuildTests` against a Release build;
-`just check-release-frontend [OUTPUT]` greps a production `.output` for dev routes and markers (build it in a
+`just check-release-frontend [OUTPUT]` greps a production `.output` for dev routes and dev / debug markers (build it in a
 worktree or CI, not next to a running `nuxt dev`: both use `.nuxt`); with `--expect-dev` it checks a
 `HEIMDALL_DEV_BUILD=true` output has every marker, so the list cannot go stale unnoticed.
 

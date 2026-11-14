@@ -12,16 +12,22 @@ Related: [Production & Staging Guide](PRODUCTION_AND_STAGING_GUIDE.md) (deployme
 
 ## 0. Build-time dev features
 
-Dev features exist only in dev builds; in a release build the runtime switches below that are marked
-**dev builds only** do nothing (the code is not there). Details: [Security & Compliance](../architecture/SECURITY_AND_COMPLIANCE.md#35-dev-features-are-compiled-out-of-release-builds).
+Dev features and debug features exist only in dev builds (one build flag for both); in a release build the
+runtime switches below that are marked **dev builds only** do nothing (the code is not there), and the
+backend, agent and BFF log a start-up warning when one is set anyway. Details: [Security & Compliance](../architecture/SECURITY_AND_COMPLIANCE.md#35-dev-and-debug-features-are-compiled-out-of-release-builds).
 
 | Build switch | Component | Default | Purpose |
 |---|---|---|---|
-| `HeimdallDevFeatures` (MSBuild, `-p:HeimdallDevFeatures=true\|false`) | backend, agent | `true` for Debug (`dotnet run`, `dotnet watch`, `dotnet test`), `false` for Release (`-c Release`: Dockerfiles, `scripts/package.py`, `deployment/`) | Defines `HEIMDALL_DEV`: dev endpoints, the anonymous dev administrator, developer exception page, Swagger UI, dev CORS origins, the agent's ADS / OPC UA simulation servers and ADS toggle. A release build that is asked for them (`HEIMDALL_ENABLE_DEV`, Development environment) logs a warning and runs without. |
-| `HEIMDALL_DEV_BUILD` (`true` / `false`, at build time) | frontend | on for `nuxi dev` and Vitest, off for `nuxi build` | Sets `__HEIMDALL_DEV__`: SSO simulation, `/api/dev/*`, `/api/ad-mock/*`, simulator proxy and panel, claims sandbox, kiosk dev bypass and demo tokens, BFF synthetic administrator, dev bootstrap plugins. |
+| `HeimdallDevFeatures` (MSBuild, `-p:HeimdallDevFeatures=true\|false`) | backend, agent | `true` for Debug (`dotnet run`, `dotnet watch`, `dotnet test`), `false` for Release (`-c Release`: Dockerfiles, `scripts/package.py`, `deployment/`) | Defines `HEIMDALL_DEV`: dev endpoints, the anonymous dev administrator, developer exception page, Swagger UI, dev CORS origins, the agent's ADS / OPC UA simulation servers and ADS toggle; and the debug features: `DiagnosticSnapshot/{id}/raw-dump`, `ClientPc/{id}/telemetry/raw-dump`, `ClientPc/{id}/snapshots/{snapshotId}/download`, the agent's `GET /api/diagnostics/dump`, `DIAGNOSTIC_DUMP` command and live OPC UA node values in `/api/status`. A release build that is asked for them (`HEIMDALL_ENABLE_DEV`, Development environment, `HEIMDALL_ENABLE_DEBUG`) logs a warning (`DevFeaturesNotInBuild`, `DebugFeaturesNotInBuild`) and runs without. Dockerfiles: build arg `HEIMDALL_DEV_FEATURES` (default `false`). |
+| `HEIMDALL_DEV_BUILD` (`true` / `false`, at build time) | frontend | on for `nuxi dev` and Vitest, off for `nuxi build` | Sets `__HEIMDALL_DEV__`: SSO simulation, `/api/dev/*`, `/api/ad-mock/*`, simulator proxy and panel, claims sandbox, kiosk dev bypass and demo tokens, BFF synthetic administrator, dev bootstrap plugins; and the debug UI (`app/components/debug/`): diagnostic snapshot panel of the telemetry stream (capture, payload, history, export), raw-stream delta option, alert-rule preview sandbox, persona simulation. A release build with a dev / debug switch set logs `[heimdall-build] ... ignored` at start-up. Dockerfile build arg of the same name (default `false`). |
 
 Checks: `just check-release-backend` (reflection over a Release build), `just check-release-frontend`
 (grep of a production `.output`).
+
+Staging (`docker-compose.staging.yml`) needs the debug features, so it builds its images as dev-feature
+builds (`HEIMDALL_DEV_FEATURES=true`, `HEIMDALL_DEV_BUILD=true`) with `HEIMDALL_ENABLE_DEV=false` and
+`HEIMDALL_ENABLE_DEBUG=true`: those images are not the release artifacts. `docker-compose.prod.yml` builds
+release images, which ignore `HEIMDALL_ENABLE_DEBUG`.
 
 ## 1. Secrets shared by several components
 
@@ -43,6 +49,7 @@ Checks: `just check-release-backend` (reflection over a Release build), `just ch
 | `REDIS_CONNECTION_STRING` | — | Redis for the distributed cache, cache namespaces, shared station freshness. Without it an in-process cache is used (single instance only). |
 | `ALLOWED_ORIGINS` | — | Comma / semicolon separated CORS origins outside Development. |
 | `HEIMDALL_ENABLE_DEV` | `false` | **Dev builds only** (section 0). Dev features (dev endpoints, dev settings override, simulated AD discovery, Swagger, dev CORS). Ignored in the `Production` environment and in release builds. |
+| `HEIMDALL_ENABLE_DEBUG` / `HEIMDALL_DEBUG` | `false` | **Dev builds only** (section 0). Debug features: raw diagnostic snapshot / telemetry dumps and snapshot JSON download. Not refused by the `Production` environment, but a release build ignores it (warned at start-up). |
 | `HEIMDALL_LEGACY_COMMAND_SIGNATURES` | `true` | Also emit the old payload-only command signature for agents older than the envelope format. Set `false` once every agent is updated. |
 | `HEIMDALL_PKI_PUBLIC_URL` | — | Public base URL put into new certificates as CRL distribution point / OCSP (AIA). |
 | `COPIA_WEBHOOK_SECRET` | — | HMAC secret of the Copia webhook; **required (prod)** if Copia is used (503 otherwise), and the signature header is mandatory when set. |
@@ -81,7 +88,8 @@ counters), `GET /api/v1/admin/logging`.
 | `HEIMDALL_ENABLE_DEV` | `false` | **Dev builds only** (section 0). Dev features in the BFF (SSO simulation, kiosk dev bypass, dev routes). Never active with `NODE_ENV=production`. |
 | `HEIMDALL_TERMINAL_DEV_BYPASS` | on with `HEIMDALL_ENABLE_DEV` | **Dev builds only**. `false` keeps the kiosk terminal's dev auth bypass off while the other dev features stay on. |
 | `NUXT_PUBLIC_ENABLE_DEV_FEATURES` | — | Runtime-config override of the client's dev-feature flag; has no effect in a production build. |
-| `HEIMDALL_ENABLE_DEBUG` / `HEIMDALL_DEBUG` | `false` | Debug features in the UI. |
+| `HEIMDALL_ENABLE_DEBUG` / `HEIMDALL_DEBUG` | `false` | **Dev builds only** (section 0). Debug UI: diagnostic snapshot panel, raw-stream delta option, alert-rule sandbox (also with dev features), persona simulation (also with dev features). |
+| `NUXT_PUBLIC_ENABLE_DEBUG_FEATURES` | — | Runtime-config override of the client's debug-feature flag; has no effect in a production build. |
 | `HEIMDALL_ENABLE_SIMULATION` | on with dev features | **Dev builds only**. Simulator control panel, `/api/simulator/*` proxy, claims evaluation sandbox. |
 | `HEIMDALL_MODULE_PRESET`, `HEIMDALL_MODULE_TICKETING`, `HEIMDALL_MODULE_INVENTORY`, `HEIMDALL_MODULE_TELEMETRY`, `HEIMDALL_MODULES`, `HEIMDALL_DISABLED_MODULES` | preset `all` | Module toggles: preset (`all`, `telemetry-ticketing`, `ticketing-only`, `telemetry-only`, `core-only`), single switches or lists. |
 | `HEIMDALL_TERMINAL_TOKENS` | — | Kiosk tokens, comma separated, each bound to its workstation: `<token>@<clientPcId>` (stations from the backend) or `<token>@<clientPcId>:<station>\|<station>`. Unbound entries are ignored. |
@@ -103,13 +111,13 @@ Most agent settings live in `agent.json` (`%ProgramData%\Heimdall\agent.json` on
 | Variable | Default | Purpose |
 |---|---|---|
 | `AGENT_URLS` | `http://127.0.0.1:5998` | Local API / dashboard listen address. Non-loopback bindings are logged. |
-| `HEIMDALL_LOCAL_API_KEY` | generated `<state>/local-api.key` | `X-Heimdall-Local-Key` required for local API writes and the diagnostic dump. |
+| `HEIMDALL_LOCAL_API_KEY` | generated `<state>/local-api.key` | `X-Heimdall-Local-Key` required for local API writes and the diagnostic dump (dev builds). |
 | `HEIMDALL_AGENT_KEY` | — | See section 1. |
 | `HEIMDALL_MASTER_PUBLIC_KEY` | — | Backend command-signing public key (alternative to `ServerPublicKey` in `agent.json`). |
 | `HEIMDALL_STATE_DIR` | `%ProgramData%\Heimdall\state` / `/var/lib/heimdall` | Identity, session markers, crash records, `local-api.key`, `spool.key`, `command-nonces.json`, OPC UA PKI. Back it up; exclude it from write filters (`Set-HeimdallUwfExclusions.ps1`). |
 | `HEIMDALL_SPOOL_DIR` | `<install dir>/telemetry_spool` (writable fallbacks) | Offline spool (AES-256-GCM encrypted unless `SpoolEncryptionMode: Plaintext`). |
 | `HEIMDALL_ORGANIZATION_ID` | — | Organisation hint for registration. |
-| `HEIMDALL_ENABLE_DEV`, `HEIMDALL_ENABLE_DEBUG` | `false` | Dev features (ADS / OPC UA simulation servers, ADS toggle; **dev builds only**, section 0) and diagnostic dump (every build); dev features stay off in the Production environment. |
+| `HEIMDALL_ENABLE_DEV`, `HEIMDALL_ENABLE_DEBUG` | `false` | **Dev builds only** (section 0). Dev features (ADS / OPC UA simulation servers, ADS toggle) and debug features (`GET /api/diagnostics/dump`, the `DIAGNOSTIC_DUMP` command, live OPC UA node values in `/api/status`); dev features stay off in the Production environment. |
 | `HEIMDALL_EXTENSION_KEY` | — | Key of the local extension API. |
 | `HEIMDALL_CUSTOM_DRIVER_GROUPS` | — | Extra hardware driver grouping patterns for inventory. |
 | `HEIMDALL_PRESERVE_USER_HOME_PATHS` | `false` | Keep user profile paths in scrubbed process data. |

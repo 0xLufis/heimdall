@@ -14,6 +14,8 @@ Heimdall supports three primary lifecycle environments:
 | **Staging** | **`false` (Disabled)** | **`true` (Enabled)** | `heimdall_staging_db` | Non-Default Entropy | Mirror production security & architecture; full enterprise seed data; verbose diagnostics & inspection enabled. |
 | **Production** | **`false` (Disabled)** | **`false` (Disabled)** | `heimdall_db` | Cryptographic Entropy | Live plant floor operation; zero mock bypasses; strict zero-trust authentication; production telemetry ingestion. |
 
+Dev and debug features are compiled only into dev builds ([Configuration Reference](CONFIGURATION_REFERENCE.md#0-build-time-dev-features)). Production images are release builds: they contain neither, and ignore both switches with a start-up warning. Staging images are built as dev-feature builds (Docker build args `HEIMDALL_DEV_FEATURES=true` / `HEIMDALL_DEV_BUILD=true` in `docker-compose.staging.yml`) so the debug features can run there, with the dev features switched off; they are therefore not the release artifacts.
+
 ---
 
 ## 2. Using `just` for Production & Staging Environments
@@ -61,7 +63,7 @@ just prod-logs backend
 
 ### 2.3 Staging Commands Reference
 
-The Staging environment provides an identical configuration to production with **dev features disabled**, but enables **diagnostic debug inspection** and comes pre-seeded with the enterprise plant dataset (100 machines, 16 organizations, 56 edge IPCs, 550 spare parts).
+The Staging environment provides an identical configuration to production with **dev features disabled**, but enables **diagnostic debug inspection** (dev-feature images, see section 1) and comes pre-seeded with the enterprise plant dataset (100 machines, 16 organizations, 56 edge IPCs, 550 spare parts).
 
 | Command | Action | Description |
 | :--- | :--- | :--- |
