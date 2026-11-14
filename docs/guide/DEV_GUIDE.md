@@ -130,7 +130,7 @@ other hosts. Use the switch above or a firewall there. A plain `bun run dev` doe
 Nuxt DevTools is off by default: it keeps module graphs and inspectors in the Vite main process, which keeps growing over a long session. Start with `HEIMDALL_NUXT_DEVTOOLS=true just start frontend` (or `HEIMDALL_NUXT_DEVTOOLS=true bun run dev`) when you need it; it never runs outside `NODE_ENV=development` (`app/utils/devToolingFlags.ts`).
 
 > [!NOTE]
-> On startup, the Nitro server plugin (`server/plugins/ensureAdminUser.ts`) checks if a platform administrator exists. If not, it automatically seeds `admin@heimdall.dev` (password: `AdminPassword123!`). You can also manually trigger this via `GET /api/dev/seed-admin`.
+> On startup, the dev-only Nitro server plugin (`server/dev/plugins/ensureAdminUser.ts`) checks if a platform administrator exists. If not, it automatically seeds `admin@heimdall.dev` (password: `AdminPassword123!`). You can also manually trigger this via `GET /api/dev/seed-admin`.
 
 ### 3.5 Running the Edge Fleet Simulator
 The fleet simulator (`simulators/fleet/fleet_simulator.py`) impersonates the plant's edge IPCs the same way the
@@ -300,6 +300,36 @@ curl -s -X DELETE 'http://localhost:5099/api/v1/admin/logging/levels?category=Mi
 A runtime override is placed above every configuration source, environment variables included. `All` writes
 the global key and both per-output keys, so it also wins over an output's own `Default`. Each change is
 logged as a warning, including the user who made it.
+
+### 3.8 Dev Features and Release Builds
+
+Dev features (dev endpoints and seeding, the anonymous dev administrator, the SSO simulation, the kiosk dev
+bypass, the AD mock, the simulator proxy and panel, the agent's ADS / OPC UA simulation servers) are compiled
+only into dev builds; the runtime switches (`HEIMDALL_ENABLE_DEV` & co.) are a second gate inside them
+([Configuration Reference](CONFIGURATION_REFERENCE.md#0-build-time-dev-features)).
+
+| Build | Dev features |
+|---|---|
+| `dotnet run` / `dotnet watch` / `dotnet test` (Debug), `nuxi dev` (`just start`), Vitest | in |
+| `dotnet publish -c Release` (Dockerfiles, `scripts/package.py`, `deployment/`), `nuxi build` | out |
+
+A **demo build with dev features** is an explicit, separate build; never ship it to a plant:
+
+```bash
+dotnet publish src/backend/App.Backend.Api -c Release -p:HeimdallDevFeatures=true -o out/backend-demo
+dotnet publish src/agent/App.Agent.Daemon -c Release -p:HeimdallDevFeatures=true -o out/agent-demo
+(cd src/frontend/web && HEIMDALL_DEV_BUILD=true bun x nuxi build)
+```
+
+It still needs the runtime switch (`HEIMDALL_ENABLE_DEV=true`, a non-`Production` environment) as before.
+`just windows-build` publishes the Windows test VM's agent this way, because the VM runs the simulation
+servers. `-p:HeimdallDevFeatures=false` builds Debug without them (to reproduce release behaviour under the
+debugger).
+
+Checks: `just check-release-backend` runs `DevFeatureBuildTests` against a Release build;
+`just check-release-frontend [OUTPUT]` greps a production `.output` for dev routes and markers (build it in a
+worktree or CI, not next to a running `nuxt dev`: both use `.nuxt`); with `--expect-dev` it checks a
+`HEIMDALL_DEV_BUILD=true` output has every marker, so the list cannot go stale unnoticed.
 
 ## 4. Running With Docker Compose
 

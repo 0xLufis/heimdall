@@ -51,6 +51,7 @@ setting up the stack is in the [Developer Guide](docs/guide/DEV_GUIDE.md).
 | Python lint | `just lint-python` | ruff (pyflakes, bugbear) |
 | Frontend lint | `just lint-frontend` | ESLint, 0 errors (explicit `any` is a warning to work down) |
 | Docs | `just docs-check` | relative links and anchors |
+| Release builds | `just check-release-backend`, `just check-release-frontend` | no dev features in `-c Release` / a production `.output` (Developer Guide 3.8) |
 | End to end | `just test-e2e` | against the running stack; suites that write data are opt-in (`E2E_ALLOW_MUTATIONS=1`, `E2E_TERMINAL_TOKEN`) |
 
 Run the suites one after another on a 15 GB machine; parallel runs make timing-sensitive tests flaky.
@@ -70,6 +71,14 @@ Run the suites one after another on a 15 GB machine; parallel runs make timing-s
   when it could not read the counter).
 - Tests must not touch the developer's running stack or dev database (the TUI test uses a fake `just`,
   unit tests use PGlite).
+- **Dev features go behind the build flag**, not only a runtime switch: anything that exists for local
+  development, demos or tests (dev endpoints, seeding, simulations, auth shortcuts, mock providers) is
+  compiled only into dev builds. C#: `#if HEIMDALL_DEV` (a `<Controller>.Dev.cs` partial for dev actions, the
+  file wrapped for dev-only types and their DI registration); add it to `DevFeatureBuildTests`. Nuxt: a dev
+  route or Nitro plugin goes under `server/dev/` and is registered in `nuxt.config.ts`; other dev code sits
+  behind `__HEIMDALL_DEV__` (a lazily imported component for dev UI); a new route or literal goes into
+  `tools/check_frontend_release.py`. The runtime switch (`HEIMDALL_ENABLE_DEV`) stays as the second gate.
+  Developer Guide section 3.8.
 
 ## 6. Reviews
 

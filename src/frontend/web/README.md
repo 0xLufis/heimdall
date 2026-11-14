@@ -63,7 +63,7 @@ Components are modularized for maintainability:
 ## Development & Seeding
 To populate the system with mock data for testing:
 1. Ensure `DATABASE_URL` is set in `.env`.
-2. Visit `/api/dev/seed-admin` in your browser.
+2. Visit `/api/dev/seed-admin` in your browser (dev builds only: `nuxi dev`; a production `nuxi build` has no dev routes, see `docs/guide/DEV_GUIDE.md` section 3.8).
 3. Login at `/auth/login` using `admin` / `admin`.
 
 ## Testing

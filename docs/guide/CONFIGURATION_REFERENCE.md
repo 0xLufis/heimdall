@@ -10,6 +10,19 @@ Related: [Production & Staging Guide](PRODUCTION_AND_STAGING_GUIDE.md) (deployme
 [Developer Guide](DEV_GUIDE.md) (local stack), [Security & Compliance](../architecture/SECURITY_AND_COMPLIANCE.md)
 (why each secret exists), [Edge Agent & Protocols](../architecture/EDGE_AGENT_AND_PROTOCOLS.md) (agent configuration).
 
+## 0. Build-time dev features
+
+Dev features exist only in dev builds; in a release build the runtime switches below that are marked
+**dev builds only** do nothing (the code is not there). Details: [Security & Compliance](../architecture/SECURITY_AND_COMPLIANCE.md#35-dev-features-are-compiled-out-of-release-builds).
+
+| Build switch | Component | Default | Purpose |
+|---|---|---|---|
+| `HeimdallDevFeatures` (MSBuild, `-p:HeimdallDevFeatures=true\|false`) | backend, agent | `true` for Debug (`dotnet run`, `dotnet watch`, `dotnet test`), `false` for Release (`-c Release`: Dockerfiles, `scripts/package.py`, `deployment/`) | Defines `HEIMDALL_DEV`: dev endpoints, the anonymous dev administrator, developer exception page, Swagger UI, dev CORS origins, the agent's ADS / OPC UA simulation servers and ADS toggle. A release build that is asked for them (`HEIMDALL_ENABLE_DEV`, Development environment) logs a warning and runs without. |
+| `HEIMDALL_DEV_BUILD` (`true` / `false`, at build time) | frontend | on for `nuxi dev` and Vitest, off for `nuxi build` | Sets `__HEIMDALL_DEV__`: SSO simulation, `/api/dev/*`, `/api/ad-mock/*`, simulator proxy and panel, claims sandbox, kiosk dev bypass and demo tokens, BFF synthetic administrator, dev bootstrap plugins. |
+
+Checks: `just check-release-backend` (reflection over a Release build), `just check-release-frontend`
+(grep of a production `.output`).
+
 ## 1. Secrets shared by several components
 
 | Variable | Used by | Purpose | Production |
@@ -24,12 +37,12 @@ Related: [Production & Staging Guide](PRODUCTION_AND_STAGING_GUIDE.md) (deployme
 
 | Variable / setting | Default | Purpose |
 |---|---|---|
-| `ASPNETCORE_ENVIRONMENT` | `Production` | `Development` and `Test` relax the fail-closed rules (dev administrator for unauthenticated requests, temporary signing key, open broker). |
+| `ASPNETCORE_ENVIRONMENT` | `Production` | `Development` and `Test` relax the fail-closed rules (dev administrator for unauthenticated requests in dev builds only, temporary signing key, open broker). |
 | `ASPNETCORE_URLS` | — | Listen addresses (compose: `http://+:5001`). |
 | `ConnectionStrings__DefaultConnection` | — | PostgreSQL connection string (runtime role `dotnet_backend`; migrations use `ef_admin`). |
 | `REDIS_CONNECTION_STRING` | — | Redis for the distributed cache, cache namespaces, shared station freshness. Without it an in-process cache is used (single instance only). |
 | `ALLOWED_ORIGINS` | — | Comma / semicolon separated CORS origins outside Development. |
-| `HEIMDALL_ENABLE_DEV` | `false` | Dev features (ADS toggle, dev endpoints, dev settings override). Ignored in the `Production` environment. |
+| `HEIMDALL_ENABLE_DEV` | `false` | **Dev builds only** (section 0). Dev features (dev endpoints, dev settings override, simulated AD discovery, Swagger, dev CORS). Ignored in the `Production` environment and in release builds. |
 | `HEIMDALL_LEGACY_COMMAND_SIGNATURES` | `true` | Also emit the old payload-only command signature for agents older than the envelope format. Set `false` once every agent is updated. |
 | `HEIMDALL_PKI_PUBLIC_URL` | — | Public base URL put into new certificates as CRL distribution point / OCSP (AIA). |
 | `COPIA_WEBHOOK_SECRET` | — | HMAC secret of the Copia webhook; **required (prod)** if Copia is used (503 otherwise), and the signature header is mandatory when set. |
@@ -59,15 +72,17 @@ counters), `GET /api/v1/admin/logging`.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `NODE_ENV` | — | `production` disables every dev path (SSO simulation, kiosk dev bypass, dev mocks) regardless of other flags. |
+| `NODE_ENV` | — | `production` disables every dev path (SSO simulation, kiosk dev bypass, dev mocks) regardless of other flags. A production `nuxi build` does not contain them at all (section 0). |
 | `DATABASE_URL` | — | PostgreSQL for the auth schema (Better-Auth, Drizzle; runtime role `nuxt_frontend`). |
 | `BETTER_AUTH_URL` | — | Public origin of the web app. |
 | `BACKEND_API_URL` | `http://localhost:5099` | Backend base URL the BFF calls (`server/utils/backendBaseUrl.ts`). |
 | `BACKEND_FETCH_TIMEOUT_MS` | `10000` | Default timeout of BFF → backend calls (machine import uses 120 s); a timeout answers 504. |
 | `SIGNALR_HUB_URL` | dev: `http://localhost:5099/hubs/maintenance`, prod: `/hubs/maintenance` | Hub URL the browser connects to; keep it same-origin in production. |
-| `HEIMDALL_ENABLE_DEV` | `false` | Dev features in the BFF (SSO simulation, kiosk dev bypass, dev routes). Never active with `NODE_ENV=production`. |
+| `HEIMDALL_ENABLE_DEV` | `false` | **Dev builds only** (section 0). Dev features in the BFF (SSO simulation, kiosk dev bypass, dev routes). Never active with `NODE_ENV=production`. |
+| `HEIMDALL_TERMINAL_DEV_BYPASS` | on with `HEIMDALL_ENABLE_DEV` | **Dev builds only**. `false` keeps the kiosk terminal's dev auth bypass off while the other dev features stay on. |
+| `NUXT_PUBLIC_ENABLE_DEV_FEATURES` | — | Runtime-config override of the client's dev-feature flag; has no effect in a production build. |
 | `HEIMDALL_ENABLE_DEBUG` / `HEIMDALL_DEBUG` | `false` | Debug features in the UI. |
-| `HEIMDALL_ENABLE_SIMULATION` | on outside production | Simulator control panel. |
+| `HEIMDALL_ENABLE_SIMULATION` | on with dev features | **Dev builds only**. Simulator control panel, `/api/simulator/*` proxy, claims evaluation sandbox. |
 | `HEIMDALL_MODULE_PRESET`, `HEIMDALL_MODULE_TICKETING`, `HEIMDALL_MODULE_INVENTORY`, `HEIMDALL_MODULE_TELEMETRY`, `HEIMDALL_MODULES`, `HEIMDALL_DISABLED_MODULES` | preset `all` | Module toggles: preset (`all`, `telemetry-ticketing`, `ticketing-only`, `telemetry-only`, `core-only`), single switches or lists. |
 | `HEIMDALL_TERMINAL_TOKENS` | — | Kiosk tokens, comma separated, each bound to its workstation: `<token>@<clientPcId>` (stations from the backend) or `<token>@<clientPcId>:<station>\|<station>`. Unbound entries are ignored. |
 | `HEIMDALL_TRUST_CLIENT_CERT_HEADER`, `HEIMDALL_CLIENT_CERT_HEADER`, `HEIMDALL_TRUSTED_PROXIES` | off, `X-Client-Cert`, — | Kiosk client-certificate authentication behind a TLS-terminating proxy: trust the forwarded certificate header only from the listed proxy IPs / CIDRs. |
@@ -94,11 +109,11 @@ Most agent settings live in `agent.json` (`%ProgramData%\Heimdall\agent.json` on
 | `HEIMDALL_STATE_DIR` | `%ProgramData%\Heimdall\state` / `/var/lib/heimdall` | Identity, session markers, crash records, `local-api.key`, `spool.key`, `command-nonces.json`, OPC UA PKI. Back it up; exclude it from write filters (`Set-HeimdallUwfExclusions.ps1`). |
 | `HEIMDALL_SPOOL_DIR` | `<install dir>/telemetry_spool` (writable fallbacks) | Offline spool (AES-256-GCM encrypted unless `SpoolEncryptionMode: Plaintext`). |
 | `HEIMDALL_ORGANIZATION_ID` | — | Organisation hint for registration. |
-| `HEIMDALL_ENABLE_DEV`, `HEIMDALL_ENABLE_DEBUG` | `false` | Dev features (ADS simulation server, toggles) and diagnostic dump; dev features stay off in the Production environment. |
+| `HEIMDALL_ENABLE_DEV`, `HEIMDALL_ENABLE_DEBUG` | `false` | Dev features (ADS / OPC UA simulation servers, ADS toggle; **dev builds only**, section 0) and diagnostic dump (every build); dev features stay off in the Production environment. |
 | `HEIMDALL_EXTENSION_KEY` | — | Key of the local extension API. |
 | `HEIMDALL_CUSTOM_DRIVER_GROUPS` | — | Extra hardware driver grouping patterns for inventory. |
 | `HEIMDALL_PRESERVE_USER_HOME_PATHS` | `false` | Keep user profile paths in scrubbed process data. |
-| `DOTNET_ENVIRONMENT` | `Production` | Agent environment (`Development` relaxes OPC UA security checks and enables dev features). |
+| `DOTNET_ENVIRONMENT` | `Production` | Agent environment (`Development` relaxes OPC UA security checks and, in dev builds, enables dev features). |
 
 ## 5. Fleet simulator (`simulators/fleet`)
 

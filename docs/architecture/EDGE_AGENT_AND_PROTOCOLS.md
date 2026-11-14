@@ -83,11 +83,11 @@ The daemon hosts an HTTP listener on port 5998 (`LocalApi/LocalApiEndpoints.cs`)
 Routes that change state or dump diagnostics require the **local API key** in the `X-Heimdall-Local-Key` header (401 otherwise; a custom header also stops cross-site browser requests). The key is `HEIMDALL_LOCAL_API_KEY` when set; otherwise the agent generates 256 random bits on first start and keeps them in `<state dir>/local-api.key`, readable only by the service account (mode 0600 on Linux; SYSTEM, Administrators and the service account on Windows, inheritance removed). The dashboard asks for the key and keeps it in `sessionStorage`; the tray icon reads the variable or the file.
 
 * `GET /`: Agent web dashboard (section 12). Open.
-* `GET /api/status`: Host, ADS simulation, PLC driver health (`plcDrivers`, section 7.6), trigger engine, MQTT, spool and lifecycle state. Open.
+* `GET /api/status`: Host, build flavour (`buildFlavor`: `dev` / `release`), ADS simulation (dev builds with dev features; `null` otherwise), PLC driver health (`plcDrivers`, section 7.6), trigger engine, MQTT, spool and lifecycle state. Open.
 * `GET /api/config`: The active configuration with secrets redacted (`ExtensionApiKey` and any property whose name contains `apikey`, `secret`, `password`, `passphrase`, `token`, `privatekey` or `credential` reads `"***"`; empty ones stay empty). Open.
 * `GET /api/diagnostics/dump`: Diagnostic snapshot including the redacted configuration (debug features). Key.
 * `POST /api/trigger-report`: Requests an immediate report. Key.
-* `POST /api/ads/toggle`: Switches the simulated ADS runtime between RUN and STOP (dev features). Key.
+* `POST /api/ads/toggle`: Switches the simulated ADS runtime between RUN and STOP (dev features; exists only in dev builds, `HEIMDALL_DEV`). Key.
 * `POST /api/config`: Changes `BackendUrl` only (validated before it is applied). Key.
 
 The extension API (`/api/v1/...`, section 8.4) requires `X-Extension-Key` (or a Bearer token) once `ExtensionApiKey` or `HEIMDALL_EXTENSION_KEY` is set; without a key it serves loopback callers only (401 for any other address, also when `AGENT_URLS` or the container image binds every interface). `GET /api/v1/agent/status` is open. There is no `/api/health` endpoint.
