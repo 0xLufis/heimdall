@@ -19,7 +19,7 @@ Heimdall groups features into 4 distinct functional domains:
 * **Management**:
   * **Overview**: Real-time high-level plant metrics and active issues.
   * **Tickets**: Real-time maintenance Kanban board and incident tracker.
-  * **Delegations**: Preferred technician assignments, absence coverage, and escalation tiers (`/dashboard/delegations`).
+  * **Delegations**: Preferred technician assignments, absence coverage, and escalation tiers (`/dashboard/delegations`); **Personnel Groups** and the **Dedications** board next to it (section 4.5).
   * **Machines & Lines**: Machinery catalog, line classifications, and machine groups (`/dashboard/machines`, `/dashboard/machine-groups`). The machine-group tree shows every level (business unit, project, line, sub-line, cell ...); a group carries its type, member machines, dedicated machine types (taken from the fleet's machines) and owning organisation (only platform administrators can change the owner; other users' groups belong to their active organisation). Deleting a group asks for confirmation; its sub-groups move up one level.
   * **Inventory**: Differentiated serialized parts and bulk stock items with component tree visualization.
   * **Fleet (Clients)**: Edge controller status, live telemetry cards, and remote quick view.
@@ -124,6 +124,12 @@ Operators can select from predefined error templates covering:
 - **Shift Attendance**: Shift leaders can mark technicians absent (`Sick`, `Emergency`, `Vacation`, `Training`) and designate backup personnel.
 - **Technician Dedication**: Group leaders and engineering managers dedicate engineers to specific technologies (`Milling`, `Pressing`, `AOI`), lines, or individual machines.
 - **Attendance Inheritance**: Tickets auto-assign to preferred technicians, seamlessly routing to backups when primary personnel are marked absent or out of office.
+
+### 4.5 Personnel Groups, Dedications and Machine-Group Views
+- **Personnel Groups** (`/dashboard/personnel-groups`, Maintenance): one card per team (discipline, shift pattern, members, the machine groups it is dedicated to). Open a team to add or remove members (people of your organisation), change its name, discipline or shift, dedicate it to a machine group, and see which delegation recipes route work to it. A team that recipes still use cannot be deleted; reassign the recipes first.
+- **Dedications board** (`/dashboard/dedications`, Maintenance): rows are the machine-group tree, columns the teams (or, with *Technicians*, the people). A solid cell is a dedication set on that group, a dashed one is inherited from a parent group, a light one (technicians view) comes through the person's team, a crown marks a group lead. Click an empty or inherited cell to dedicate, a solid one to remove it; right-click a cell for the same actions and to open the group. *Only uncovered groups* lists groups nobody is dedicated to. Changing dedications needs the delegation management permission (group leaders, lead engineers, engineering managers and administrators); everyone else sees the board read-only.
+- **Who covers a station?** (bottom of the board, and *Who covers* on a machine-group page): pick a station, discipline and schedule to see the person and team a new ticket on it would be routed to, why (technology dedication, machine group recipe or lead, fallback), and the station's own, inherited and technology-team dedications.
+- **Machine Groups** (`/dashboard/machine-groups`, Assets): the *Overview* tab shows the hierarchy with, per group, the stations of its whole subtree, open / SLA-overdue / critical tickets and line stops, a station health bar (running, maintenance, line stop or critical ticket, idle) and the dedicated teams (↳ = inherited). *Manage structure* is the editor for groups and members. A group's page (`/dashboard/machine-groups/<id>`) lists its sub-groups, stations, open tickets and dedications.
 
 ---
 

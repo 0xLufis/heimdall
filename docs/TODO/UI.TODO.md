@@ -2,7 +2,7 @@
 
 ## Navigation
 - [x] Sidebar grouped by task (Overview, Maintenance, Assets, Monitoring, Automation & Configuration, People & Access, Administration), collapsible sections with the state kept per browser.
-- [ ] Group views in the sidebar once their pages exist: personnel groups and dedication views (Maintenance, next to Delegations), machine-group views (Assets).
+- [x] Group views in the sidebar: Personnel Groups and Dedications (Maintenance, next to Delegations); the machine-group overview and detail pages live under Machine Groups (Assets).
 - [ ] "Integrations" entry (external task boards, Jira) under Automation & Configuration once the page exists.
 
 ## Loading states
