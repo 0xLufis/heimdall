@@ -108,7 +108,13 @@ export interface ErrorTemplate {
   id: string
   category: 'Prevention' | 'Error' | 'Improvement' | 'ETC'
   errorGroup: string
+  /** Symbolic error name (PLC enum name). */
   errorCode: string
+  /** Numeric error code the PLC reports (optional). */
+  numericCode?: number | null
+  /** Latest immutable version of the definition (bumped by the backend whenever its content changes). */
+  currentVersion?: number
+  contentHash?: string | null
   shortDescription: string
   detailedDescription: string
   targetKanbanState: TicketStatus
@@ -120,6 +126,49 @@ export interface ErrorTemplate {
   assignedTechnologies?: string[]
   assignedMachineGroups?: string[]
   assignedMachineIds?: string[]
+}
+
+/** One immutable version of an error definition (backend `TicketErrorTemplateVersionDto`). */
+export interface ErrorTemplateVersion {
+  definitionId: string
+  version: number
+  catalogRevision: number
+  errorCode: string
+  numericCode?: number | null
+  category: string
+  errorGroup: string
+  shortDescription: string
+  detailedDescription?: string | null
+  /** Created, Renumbered, Renamed, Content, Retired, Migrated (comma-separated). */
+  changeKind: string
+  isRetired: boolean
+  contentHash: string
+  validFrom: string
+  createdBy?: string | null
+}
+
+/** An error catalog's revision history (backend `ErrorCatalogDto`). */
+export interface ErrorCatalogInfo {
+  organizationId?: string | null
+  revision: number
+  definitions: number
+  revisions: { revision: number; changedDefinitions: number; source: string; createdBy?: string | null; createdAt: string }[]
+}
+
+/** How the backend resolved a ticket's reported error code. */
+export type ErrorResolutionKind = 'CatalogRevision' | 'Current' | 'History' | 'Unresolved'
+
+/** The error definition version a ticket's code resolved to (snapshot carried by the single-ticket read). */
+export interface TicketErrorDefinition {
+  definitionId: string
+  version: number
+  catalogRevision?: number | null
+  errorCode: string
+  numericCode?: number | null
+  shortDescription: string
+  category?: string | null
+  errorGroup?: string | null
+  isRetired?: boolean
 }
 
 export type MachineGroupType =
@@ -408,6 +457,16 @@ export interface MaintenanceTicket {
   // Machine-raised context (PLC / controller alarm)
   alarmCode?: string | null
   plcErrorId?: string | null
+  /** What the client reported besides the alarm code (kept as sent). */
+  reportedErrorNumber?: number | null
+  reportedErrorName?: string | null
+  reportedCatalogRevision?: number | null
+  /** Server-side resolution of the reported code to a versioned error definition. */
+  errorResolution?: ErrorResolutionKind | null
+  errorDefinitionId?: string | null
+  errorDefinitionVersion?: number | null
+  errorCatalogRevision?: number | null
+  errorDefinition?: TicketErrorDefinition | null
   /** Controller address or hostname that raised the alarm (e.g. AMS NetId, OPC UA endpoint). */
   controllerSource?: string | null
   targetComponentId?: string | null

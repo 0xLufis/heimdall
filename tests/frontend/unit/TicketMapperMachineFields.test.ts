@@ -50,6 +50,22 @@ describe('backend ticket mapping: machine-raised fields', () => {
     expect(findCachedTicket(SYSTEM_TICKET_SCOPE, 't-keep')).toMatchObject({ title: 'y', comments: [expect.objectContaining({ content: 'hi' })] })
   })
 
+  it('keeps the reported error and the resolved, versioned error definition', () => {
+    const t = mapBackendTicketToStore({
+      id: 't-def', title: 'x', alarmCode: '4012', reportedErrorNumber: 4012, reportedCatalogRevision: 1,
+      errorResolution: 'CatalogRevision', errorDefinitionId: 'def-1', errorDefinitionVersion: 1, errorCatalogRevision: 1,
+      errorDefinition: { templateId: 'def-1', version: 1, catalogRevision: 1, errorCode: 'E_GRIPPER_TIMEOUT', numericCode: 4012, shortDescription: 'Gripper timeout', isRetired: false }
+    })
+    expect(t).toMatchObject({
+      alarmCode: '4012', reportedErrorNumber: 4012, reportedCatalogRevision: 1, errorResolution: 'CatalogRevision',
+      errorDefinitionId: 'def-1', errorDefinitionVersion: 1, errorCatalogRevision: 1,
+      errorDefinition: { definitionId: 'def-1', version: 1, errorCode: 'E_GRIPPER_TIMEOUT', numericCode: 4012, shortDescription: 'Gripper timeout' }
+    })
+    // Unknown resolution kinds and missing snapshots map to null.
+    expect(machineAlarmFields({ ErrorResolution: 'Bogus' })).toMatchObject({ errorResolution: null, errorDefinition: null })
+    expect(machineAlarmFields({ ErrorResolution: 'Unresolved', AlarmCode: 'ALM-X' })).toMatchObject({ errorResolution: 'Unresolved', alarmCode: 'ALM-X' })
+  })
+
   it('the SignalR provider reads the same fields', () => {
     expect(machineAlarmFields({ AlarmCode: 'A1', ControllerSource: 'opc.tcp://plc', TelemetryProbesJson: probesJson }).telemetryProbes).toHaveLength(1)
   })

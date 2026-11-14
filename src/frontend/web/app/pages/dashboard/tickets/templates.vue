@@ -13,6 +13,7 @@ import {
   Edit2,
   ArrowLeft,
   CheckCircle2,
+  History,
 } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
@@ -22,7 +23,7 @@ import {
   ERROR_TEMPLATES, CATEGORIES, MACHINE_TYPES, TECHNOLOGIES,
   exportTwinCatDutXml
 } from '~/utils/errorTemplateEngine'
-import type { ErrorTemplate } from '~/types/maintenance'
+import type { ErrorCatalogInfo, ErrorTemplate, ErrorTemplateVersion } from '~/types/maintenance'
 import { listItemContext } from '~/utils/contextMenuActions'
 import RbacButton from '~/components/common/RbacButton.vue'
 import { useRbacPermission } from '~/composables/useRbacPermission'
@@ -52,6 +53,8 @@ const formSuccess = ref(false)
 
 const form = ref({
   errorCode: '',
+  /** PLC error number (optional); kept as text for the input, sent as an integer. */
+  numericCode: '',
   category: 'Error' as 'Prevention' | 'Error' | 'Improvement' | 'ETC',
   errorGroup: '',
   shortDescription: '',
@@ -115,6 +118,7 @@ function openCreateForm() {
   formSuccess.value = false
   form.value = {
     errorCode: `E-CUST-${Math.floor(10 + Math.random() * 90)}`,
+    numericCode: '',
     category: 'Error',
     errorGroup: 'Mechanical & Automation',
     shortDescription: '',
@@ -138,6 +142,7 @@ function openEditForm(tmpl: ErrorTemplate) {
   formSuccess.value = false
   form.value = {
     errorCode: tmpl.errorCode,
+    numericCode: tmpl.numericCode != null ? String(tmpl.numericCode) : '',
     category: tmpl.category as any,
     errorGroup: tmpl.errorGroup,
     shortDescription: tmpl.shortDescription,
@@ -160,6 +165,13 @@ async function handleSubmitForm() {
     return
   }
 
+  const numericText = form.value.numericCode.trim()
+  const numericCode = numericText === '' ? null : Number(numericText)
+  if (numericCode !== null && (!Number.isInteger(numericCode) || numericCode < 0)) {
+    formError.value = 'The numeric code must be a whole number (0 or more).'
+    return
+  }
+
   isSubmitting.value = true
   formError.value = null
 
@@ -173,6 +185,7 @@ async function handleSubmitForm() {
     // The backend's GUID when editing; a new template gets one from the backend.
     ...(editingTemplateId.value ? { id: editingTemplateId.value } : {}),
     errorCode: form.value.errorCode.trim(),
+    numericCode,
     category: form.value.category,
     errorGroup: form.value.errorGroup.trim() || 'General',
     shortDescription: form.value.shortDescription.trim(),
@@ -202,7 +215,7 @@ async function handleSubmitForm() {
       })
     }
     formSuccess.value = true
-    await fetchTemplates()
+    await Promise.all([fetchTemplates(), fetchCatalog()])
     setTimeout(() => {
       showForm.value = false
     }, 600)
@@ -225,9 +238,11 @@ async function importStandardCatalogue() {
   isImporting.value = true
   importMessage.value = null
   try {
-    const res = await $fetch<{ created: number; updated: number; rejected: string[] }>('/api/tickets/templates/import', { method: 'POST', body: { seed: true } })
-    importMessage.value = `Imported: ${res.created} created, ${res.updated} updated${res.rejected?.length ? `, ${res.rejected.length} rejected` : ''}.`
-    await fetchTemplates()
+    const res = await $fetch<{ created: number; updated: number; unchanged?: number; rejected: string[]; catalogRevision?: number }>('/api/tickets/templates/import', { method: 'POST', body: { seed: true } })
+    importMessage.value = `Imported: ${res.created} created, ${res.updated} updated (new version)` +
+      `${res.unchanged ? `, ${res.unchanged} unchanged` : ''}${res.rejected?.length ? `, ${res.rejected.length} rejected` : ''}` +
+      `${res.catalogRevision ? ` - catalog revision ${res.catalogRevision}` : ''}.`
+    await Promise.all([fetchTemplates(), fetchCatalog()])
   } catch (caught) {
     const err = asFetchError(caught)
     importMessage.value = err?.data?.message || err?.statusMessage || 'Import failed.'
@@ -244,7 +259,7 @@ async function handleDeleteTemplate() {
   try {
     await $fetch(`/api/tickets/templates/${encodeURIComponent(editingTemplateId.value)}`, { method: 'DELETE' })
     showForm.value = false
-    await fetchTemplates()
+    await Promise.all([fetchTemplates(), fetchCatalog()])
   } catch (caught) {
     const err = asFetchError(caught)
     formError.value = err?.statusCode === 403
@@ -257,7 +272,7 @@ async function handleDeleteTemplate() {
 
 function triggerDownloadDut() {
   try {
-    const xml = exportTwinCatDutXml(templates.value)
+    const xml = exportTwinCatDutXml(templates.value, catalog.value?.revision)
     const blob = new Blob([xml], { type: 'application/xml;charset=utf-8' })
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
@@ -311,8 +326,44 @@ watch(searchQuery, () => {
   }, 200)
 })
 
+/** Catalog revision (what PLC programs report as `catalogVersion`) and its recent history. */
+const catalog = ref<ErrorCatalogInfo | null>(null)
+async function fetchCatalog() {
+  try {
+    catalog.value = await $fetch<ErrorCatalogInfo>('/api/tickets/templates/catalog')
+  } catch {
+    catalog.value = null
+  }
+}
+
+// Version history drawer of one definition.
+const historyTemplate = ref<ErrorTemplate | null>(null)
+const historyVersions = ref<ErrorTemplateVersion[]>([])
+const historyLoading = ref(false)
+const historyError = ref<string | null>(null)
+
+async function openHistory(tmpl: ErrorTemplate) {
+  historyTemplate.value = tmpl
+  historyVersions.value = []
+  historyError.value = null
+  historyLoading.value = true
+  try {
+    historyVersions.value = await $fetch<ErrorTemplateVersion[]>(`/api/tickets/templates/${encodeURIComponent(tmpl.id)}/versions`)
+  } catch (caught) {
+    const err = asFetchError(caught)
+    historyError.value = err?.statusCode === 404 ? 'No recorded versions for this template.' : err?.data?.message || err?.message || 'Failed to load the version history.'
+  } finally {
+    historyLoading.value = false
+  }
+}
+
+function changeKindLabels(kind: string) {
+  return kind.split(',').map(k => k.trim()).filter(Boolean)
+}
+
 onMounted(() => {
   fetchTemplates()
+  fetchCatalog()
 })
 </script>
 
@@ -333,6 +384,15 @@ onMounted(() => {
             </h1>
             <Badge variant="outline" class="border-indigo-500/30 text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 text-xs">
               {{ templates.length }} Profiles
+            </Badge>
+            <Badge
+              v-if="catalog"
+              variant="outline"
+              class="text-xs"
+              data-testid="templates-catalog-revision"
+              :title="catalog.revisions[0] ? `Last change: ${catalog.revisions[0].source}, ${catalog.revisions[0].changedDefinitions} definition(s), ${new Date(catalog.revisions[0].createdAt).toLocaleString()}` : 'No changes recorded yet'"
+            >
+              Catalog rev. {{ catalog.revision }}
             </Badge>
           </div>
           <p class="text-sm text-muted-foreground mt-0.5">
@@ -452,11 +512,24 @@ onMounted(() => {
               <span class="font-mono text-xs font-bold text-foreground bg-muted px-2 py-0.5 rounded-md border border-border">
                 {{ tmpl.errorCode }}
               </span>
+              <span v-if="tmpl.numericCode != null" class="font-mono text-[11px] text-muted-foreground" title="Numeric PLC error code">#{{ tmpl.numericCode }}</span>
               <Badge variant="outline" :class="getCategoryColor(tmpl.category)" class="text-[10px] font-semibold uppercase">
                 {{ tmpl.category }}
               </Badge>
             </div>
             <div class="flex items-center gap-1 opacity-80 group-hover:opacity-100 transition-opacity">
+              <Button
+                v-if="tmpl.currentVersion"
+                variant="ghost"
+                size="sm"
+                @click="openHistory(tmpl)"
+                class="h-7 px-1.5 rounded-md text-[10px] font-mono text-muted-foreground hover:text-foreground flex items-center gap-1"
+                :title="`Version ${tmpl.currentVersion}: show version history`"
+                data-testid="template-version-history"
+              >
+                <History class="size-3" />
+                <span>v{{ tmpl.currentVersion }}</span>
+              </Button>
               <Button
                 v-if="canManageFunctionalSettings"
                 variant="ghost"
@@ -555,15 +628,26 @@ onMounted(() => {
 
           <div class="grid grid-cols-2 gap-4">
             <div>
-              <label class="text-[11px] font-bold text-muted-foreground uppercase">Error Code *</label>
+              <label class="text-[11px] font-bold text-muted-foreground uppercase">Error Code (enum name) *</label>
               <Input v-model="form.errorCode" class="mt-1 h-8 text-xs font-mono" placeholder="E-MOT-01" required />
             </div>
+            <div>
+              <label class="text-[11px] font-bold text-muted-foreground uppercase">Numeric Code</label>
+              <Input v-model="form.numericCode" inputmode="numeric" class="mt-1 h-8 text-xs font-mono" placeholder="4012" data-testid="template-numeric-code" />
+            </div>
+          </div>
+          <p class="text-[10px] text-muted-foreground -mt-2">
+            Changing the name, the number or any other field records a new version; PLCs built against an older catalog revision keep resolving to the version they knew.
+          </p>
+
+          <div class="grid grid-cols-2 gap-4">
             <div>
               <label class="text-[11px] font-bold text-muted-foreground uppercase">Category *</label>
               <select v-model="form.category" class="mt-1 w-full h-8 rounded-md border border-border bg-background px-2 text-xs">
                 <option v-for="cat in CATEGORIES" :key="cat" :value="cat">{{ cat }}</option>
               </select>
             </div>
+            <div />
           </div>
 
           <div>
@@ -653,6 +737,42 @@ onMounted(() => {
             </Button>
           </div>
         </form>
+      </div>
+    </div>
+
+    <!-- Version history of one definition -->
+    <div
+      v-if="historyTemplate"
+      class="fixed inset-y-0 right-0 z-50 w-full max-w-lg bg-card border-l border-border shadow-2xl overflow-y-auto animate-in slide-in-from-right duration-200"
+      data-testid="template-history-drawer"
+    >
+      <div class="flex items-center justify-between p-4 border-b border-border bg-muted/40">
+        <div class="flex items-center gap-2">
+          <History class="size-4 text-primary" />
+          <h3 class="text-sm font-bold text-foreground">Version history: <span class="font-mono">{{ historyTemplate.errorCode }}</span></h3>
+        </div>
+        <Button variant="ghost" size="icon" class="size-7 rounded-lg text-muted-foreground" @click="historyTemplate = null">
+          <X class="size-4" />
+        </Button>
+      </div>
+      <div class="p-4 space-y-3 text-xs">
+        <p v-if="historyLoading" class="text-muted-foreground">Loading...</p>
+        <p v-else-if="historyError" class="text-rose-600 dark:text-rose-400">{{ historyError }}</p>
+        <ol v-else class="space-y-2">
+          <li v-for="v in historyVersions" :key="v.version" class="rounded-lg border border-border p-2.5 space-y-1">
+            <div class="flex flex-wrap items-center gap-2">
+              <Badge variant="outline" class="text-[10px] font-mono">v{{ v.version }}</Badge>
+              <span class="font-mono font-semibold text-foreground">{{ v.errorCode }}</span>
+              <span v-if="v.numericCode != null" class="font-mono text-muted-foreground">#{{ v.numericCode }}</span>
+              <Badge v-for="k in changeKindLabels(v.changeKind)" :key="k" variant="outline" class="text-[10px]">{{ k }}</Badge>
+            </div>
+            <p class="text-foreground">{{ v.shortDescription }}</p>
+            <p class="text-[10px] text-muted-foreground">
+              Catalog rev. {{ v.catalogRevision }} - {{ new Date(v.validFrom).toLocaleString() }}<span v-if="v.createdBy"> - {{ v.createdBy }}</span>
+              <span class="font-mono" :title="v.contentHash"> - {{ v.contentHash.slice(0, 10) }}</span>
+            </p>
+          </li>
+        </ol>
       </div>
     </div>
   </div>

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { ensureBetterAuthProfile } from './authProfiles'
-import type { TicketTelemetryProbe } from '../../app/types/maintenance'
+import type { ErrorResolutionKind, TicketErrorDefinition, TicketTelemetryProbe } from '../../app/types/maintenance'
 import {
   backendTicketNumber,
   escalationHandoverStateName,
@@ -101,6 +101,15 @@ export interface MaintenanceTicket {
   targetComponentBmk?: string | null
   alarmCode?: string | null
   plcErrorId?: string | null
+  reportedErrorNumber?: number | null
+  reportedErrorName?: string | null
+  reportedCatalogRevision?: number | null
+  /** Server-owned: how the backend resolved the reported code (never sent back). */
+  errorResolution?: ErrorResolutionKind | null
+  errorDefinitionId?: string | null
+  errorDefinitionVersion?: number | null
+  errorCatalogRevision?: number | null
+  errorDefinition?: TicketErrorDefinition | null
   controllerSource?: string | null
   telemetryProbes?: TicketTelemetryProbe[]
   externalEscalationTarget?: string
@@ -378,6 +387,10 @@ export function toBackendTicketPayload(t: Partial<MaintenanceTicket>): Record<st
     targetComponentId: isGuid(t.targetComponentId) ? t.targetComponentId : null,
     targetComponentBmk: t.targetComponentBmk ?? null,
     alarmCode: t.alarmCode ?? null,
+    // What the client knows about the error; the backend resolves it to a versioned error definition.
+    reportedErrorNumber: Number.isInteger(t.reportedErrorNumber) ? t.reportedErrorNumber : null,
+    reportedErrorName: t.reportedErrorName ?? null,
+    reportedCatalogRevision: Number.isInteger(t.reportedCatalogRevision) ? t.reportedCatalogRevision : null,
     controllerSource: t.controllerSource ?? null,
     // No createdBy: the backend takes the reporter from the authenticated caller and ignores a body value.
     // assignedTo must name an existing user (id, name or e-mail), else the backend answers 400.

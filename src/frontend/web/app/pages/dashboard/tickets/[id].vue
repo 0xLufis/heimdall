@@ -25,6 +25,7 @@ import {
 } from 'lucide-vue-next'
 import { toast } from 'vue-sonner'
 import TicketServiceLog from '~/components/tickets/TicketServiceLog.vue'
+import TicketErrorDefinitionCard from '~/components/tickets/TicketErrorDefinitionCard.vue'
 import { Button } from '~/components/ui/button'
 import { Badge } from '~/components/ui/badge'
 import { Input } from '~/components/ui/input'
@@ -1032,7 +1033,7 @@ async function handleAddComment() {
 
           <!-- Machine-raised alarm context (PLC / controller) -->
           <Card
-            v-if="localTicket.alarmCode || localTicket.controllerSource || localTicket.telemetryProbes?.length"
+            v-if="localTicket.alarmCode || localTicket.errorResolution || localTicket.controllerSource || localTicket.telemetryProbes?.length"
             class="border-border bg-card shadow-xs"
           >
             <CardHeader class="pb-3">
@@ -1042,6 +1043,7 @@ async function handleAddComment() {
               </CardTitle>
             </CardHeader>
             <CardContent class="space-y-3 font-mono text-xs">
+              <TicketErrorDefinitionCard :ticket="localTicket" />
               <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
                 <template v-if="localTicket.alarmCode">
                   <dt class="text-muted-foreground">Alarm code</dt>

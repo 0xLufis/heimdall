@@ -46,12 +46,50 @@ export function normalizeTelemetryProbe(p: any): TicketTelemetryProbe {
   }
 }
 
-/** Machine-raised context of a backend ticket: PLC alarm, controller, target component, probes. */
-export function machineAlarmFields(t: any): Pick<MaintenanceTicket, 'alarmCode' | 'plcErrorId' | 'controllerSource' | 'targetComponentId' | 'targetComponentBmk' | 'telemetryProbes'> {
+const ERROR_RESOLUTIONS = ['CatalogRevision', 'Current', 'History', 'Unresolved'] as const
+
+const numberOrNull = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
+
+/**
+ * The backend's resolved error definition snapshot (`errorDefinition`, a `TicketErrorTemplateVersion`), or null.
+ * The catalog revision is the ticket's resolution revision when the snapshot does not carry one.
+ */
+export function ticketErrorDefinition(t: any): MaintenanceTicket['errorDefinition'] {
+  const d = pickField(t, 'errorDefinition', 'ErrorDefinition')
+  if (!d || typeof d !== 'object') return null
+  const definitionId = pickField(d, 'templateId', 'TemplateId', 'definitionId', 'DefinitionId')
+  const version = numberOrNull(pickField(d, 'version', 'Version'))
+  if (!definitionId || version === null) return null
+  return {
+    definitionId: String(definitionId),
+    version,
+    catalogRevision: numberOrNull(pickField(d, 'catalogRevision', 'CatalogRevision')),
+    errorCode: String(pickField(d, 'errorCode', 'ErrorCode') ?? ''),
+    numericCode: numberOrNull(pickField(d, 'numericCode', 'NumericCode')),
+    shortDescription: String(pickField(d, 'shortDescription', 'ShortDescription') ?? ''),
+    category: pickField(d, 'category', 'Category') ?? null,
+    errorGroup: pickField(d, 'errorGroup', 'ErrorGroup') ?? null,
+    isRetired: Boolean(pickField(d, 'isRetired', 'IsRetired'))
+  }
+}
+
+/** Machine-raised context of a backend ticket: PLC alarm, resolved error definition, controller, target component, probes. */
+export function machineAlarmFields(t: any): Pick<MaintenanceTicket, 'alarmCode' | 'plcErrorId' | 'controllerSource' | 'targetComponentId' | 'targetComponentBmk' | 'telemetryProbes'
+  | 'reportedErrorNumber' | 'reportedErrorName' | 'reportedCatalogRevision' | 'errorResolution' | 'errorDefinitionId' | 'errorDefinitionVersion'
+  | 'errorCatalogRevision' | 'errorDefinition'> {
   const probes = parseJsonColumn<unknown>(pickField(t, 'telemetryProbes', 'telemetryProbesJson', 'TelemetryProbesJson'), [])
+  const resolution = pickField(t, 'errorResolution', 'ErrorResolution')
   return {
     alarmCode: pickField(t, 'alarmCode', 'AlarmCode') ?? null,
     plcErrorId: pickField(t, 'plcErrorId', 'PlcErrorId') ?? null,
+    reportedErrorNumber: numberOrNull(pickField(t, 'reportedErrorNumber', 'ReportedErrorNumber')),
+    reportedErrorName: pickField(t, 'reportedErrorName', 'ReportedErrorName') ?? null,
+    reportedCatalogRevision: numberOrNull(pickField(t, 'reportedCatalogRevision', 'ReportedCatalogRevision')),
+    errorResolution: (ERROR_RESOLUTIONS as readonly string[]).includes(resolution) ? resolution : null,
+    errorDefinitionId: pickField(t, 'errorDefinitionId', 'ErrorDefinitionId') ?? null,
+    errorDefinitionVersion: numberOrNull(pickField(t, 'errorDefinitionVersion', 'ErrorDefinitionVersion')),
+    errorCatalogRevision: numberOrNull(pickField(t, 'errorCatalogRevision', 'ErrorCatalogRevision')),
+    errorDefinition: ticketErrorDefinition(t),
     controllerSource: pickField(t, 'controllerSource', 'ControllerSource') ?? null,
     targetComponentId: pickField(t, 'targetComponentId', 'TargetComponentId') ?? null,
     targetComponentBmk: pickField(t, 'targetComponentBmk', 'TargetComponentBmk') ?? null,

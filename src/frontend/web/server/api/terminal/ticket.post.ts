@@ -12,7 +12,7 @@ import { fallbackOrganizationOf, ticketCallerFor } from '../../utils/ticketAcces
 import { machinesStore } from '../../utils/machinesStore'
 import { bffServiceKeyHeaders } from '../../utils/backendProxy'
 import { backendBaseUrl } from '../../utils/backendBaseUrl'
-import { workstationTicketRequest, type TerminalTicketFields } from '../../utils/terminalTickets'
+import { optionalPositiveInt, workstationTicketRequest, type TerminalTicketFields } from '../../utils/terminalTickets'
 
 /** Backend refusal → same status (400/401/403/404/409); unreachable or 5xx → 502. Never a silent local ticket. */
 function backendCreateError(err: any): never {
@@ -62,7 +62,11 @@ export default defineEventHandler(async (event) => {
     errorCode,
     priority,
     isLineStop,
-    operatorName: typeof body.operatorName === 'string' ? body.operatorName : undefined
+    operatorName: typeof body.operatorName === 'string' ? body.operatorName : undefined,
+    // Optional: the backend resolves the code to the versioned error definition (legacy kiosks send errorCode only).
+    errorNumber: optionalPositiveInt(body.errorNumber),
+    catalogVersion: optionalPositiveInt(body.catalogVersion),
+    errorVersion: optionalPositiveInt(body.errorVersion)
   }
 
   let ticket: MaintenanceTicket
@@ -99,6 +103,8 @@ export default defineEventHandler(async (event) => {
       isLineStop,
       errorCode,
       alarmCode: errorCode,
+      reportedErrorNumber: fields.errorNumber ?? null,
+      reportedCatalogRevision: fields.catalogVersion ?? null,
       errorGroup: category,
       tags: ['TerminalKiosk', errorCode, category],
       externalOperatorName: fields.operatorName
