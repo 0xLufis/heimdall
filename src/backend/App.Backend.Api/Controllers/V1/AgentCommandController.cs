@@ -1,6 +1,7 @@
 namespace App.Backend.Api.Controllers.V1;
 
 using System;
+using System.Linq;
 using App.Backend.Api.Dtos;
 using System.Threading.Tasks;
 using App.Backend.Api.Security;
@@ -82,6 +83,47 @@ public class AgentCommandController : ControllerBase
         if (result is OkObjectResult)
         {
             _logger.LogInformation("Authorized user queued FILE_CHECK for agent {ClientPcId} on path {Path}", clientPcId, safePath);
+        }
+        return result;
+    }
+
+    private static readonly string[] PluginControlOperationNames =
+    {
+        App.Contracts.Plugins.PluginControlOperations.Start, App.Contracts.Plugins.PluginControlOperations.Stop,
+        App.Contracts.Plugins.PluginControlOperations.Restart, App.Contracts.Plugins.PluginControlOperations.Rollback,
+        App.Contracts.Plugins.PluginControlOperations.Configure, App.Contracts.Plugins.PluginControlOperations.Action
+    };
+
+    /// <summary>
+    /// Queues a signed <c>PLUGIN_CONTROL</c> command: start / stop / restart a service plugin, roll a plugin back,
+    /// change its settings (<c>enabled</c>, <c>configuration</c>) or invoke an action (e.g. the kiosk browser's
+    /// <c>reload</c> / <c>navigate</c>). The agent validates the configuration against the plugin's schema.
+    /// </summary>
+    [HttpPost("{clientPcId}/plugin-control")]
+    [Authorize(Policy = AuthorizationPolicies.EndpointConfigManagement)]
+    public async Task<IActionResult> PluginControl(Guid clientPcId, [FromBody] App.Contracts.Plugins.PluginControlRequest? request)
+    {
+        if (request == null || string.IsNullOrWhiteSpace(request.PluginId) || string.IsNullOrWhiteSpace(request.Operation))
+        {
+            return BadRequest(new ApiError(ErrorCode.MissingRequiredField, "pluginId and operation are required."));
+        }
+        string operation = request.Operation.Trim().ToLowerInvariant();
+        if (!PluginControlOperationNames.Contains(operation))
+        {
+            return BadRequest(new ApiError(ErrorCode.InvalidInput, $"operation must be one of {string.Join(", ", PluginControlOperationNames)}."));
+        }
+        if (operation == App.Contracts.Plugins.PluginControlOperations.Action && string.IsNullOrWhiteSpace(request.ActionName))
+        {
+            return BadRequest(new ApiError(ErrorCode.MissingRequiredField, "actionName is required for operation 'action'."));
+        }
+
+        var normalized = request with { PluginId = StringSanitizer.ToSafeToken(request.PluginId), Operation = operation };
+        var payload = System.Text.Json.JsonSerializer.Serialize(normalized, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+        var result = await QueueAsync(clientPcId, "PLUGIN_CONTROL", payload);
+        if (result is OkObjectResult)
+        {
+            _logger.LogInformation("Authorized user queued PLUGIN_CONTROL {Operation} for plugin {PluginId} on agent {ClientPcId}",
+                operation, normalized.PluginId, clientPcId);
         }
         return result;
     }

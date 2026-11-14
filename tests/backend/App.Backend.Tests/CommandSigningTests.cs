@@ -109,6 +109,38 @@ public class CommandSigningTests
     }
 
     [Fact]
+    public async Task PluginControl_IsQueuedSigned_WithANormalizedPayload_AndBadRequestsAreRefused()
+    {
+        var factory = NewFactory();
+        var controller = new AgentCommandController(factory, NullLogger<AgentCommandController>.Instance, DevSigner);
+        var pcId = await SeedPcAsync(factory);
+
+        var result = await controller.PluginControl(pcId, new App.Contracts.Plugins.PluginControlRequest
+        {
+            PluginId = "heimdall.kiosk-browser",
+            Operation = "ACTION",
+            ActionName = "reload"
+        });
+        Assert.IsType<OkObjectResult>(result);
+
+        await using (var db = factory.CreateDbContext())
+        {
+            var command = await db.QueuedAgentCommands.SingleAsync();
+            Assert.Equal("PLUGIN_CONTROL", command.Type);
+            var payload = System.Text.Json.JsonSerializer.Deserialize<App.Contracts.Plugins.PluginControlRequest>(command.Payload,
+                new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))!;
+            Assert.Equal("heimdall.kiosk-browser", payload.PluginId);
+            Assert.Equal("action", payload.Operation);
+            Assert.Equal("reload", payload.ActionName);
+            Assert.True(AgentAuthenticator(DevSigner).Authenticate(TelemetryIngestionService.ToServerCommand(command)).Accepted);
+        }
+
+        Assert.IsType<BadRequestObjectResult>(await controller.PluginControl(pcId, new App.Contracts.Plugins.PluginControlRequest { PluginId = "x", Operation = "format" }));
+        Assert.IsType<BadRequestObjectResult>(await controller.PluginControl(pcId, new App.Contracts.Plugins.PluginControlRequest { PluginId = "x", Operation = "action" }));
+        Assert.IsType<BadRequestObjectResult>(await controller.PluginControl(pcId, null));
+    }
+
+    [Fact]
     public async Task UpdateConfig_IsSignedByTheServer_NotByTheCaller()
     {
         var factory = NewFactory();
