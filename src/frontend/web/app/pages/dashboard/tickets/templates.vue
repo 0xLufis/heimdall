@@ -28,6 +28,8 @@ import { listItemContext } from '~/utils/contextMenuActions'
 import RbacButton from '~/components/common/RbacButton.vue'
 import { useRbacPermission } from '~/composables/useRbacPermission'
 import { asFetchError } from '~/utils/fetchError'
+import { useInitialLoad } from '~/composables/useInitialLoad'
+import SkeletonCardGrid from '~/components/skeletons/SkeletonCardGrid.vue'
 
 definePageMeta({
   layout: 'shadcn-dashboard'
@@ -361,8 +363,13 @@ function changeKindLabels(kind: string) {
   return kind.split(',').map(k => k.trim()).filter(Boolean)
 }
 
+// Skeleton grid in the server render and until the first list load settles: the built-in catalogue
+// the list starts from is only the offline fallback, so it is not shown as if it were loaded data.
+// Filter and search reloads keep the grid on screen (dimmed while they run).
+const { showSkeleton, track: trackInitialLoad } = useInitialLoad()
+
 onMounted(() => {
-  fetchTemplates()
+  trackInitialLoad(fetchTemplates())
   fetchCatalog()
 })
 </script>
@@ -499,7 +506,8 @@ onMounted(() => {
     </div>
 
     <!-- Template Grid -->
-    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+    <SkeletonCardGrid v-if="showSkeleton" :count="6" grid-class="grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4" card-class="h-72" data-testid="templates-skeleton" />
+    <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 transition-opacity" :class="{ 'opacity-70': isLoading }" :aria-busy="isLoading">
       <Card
         v-for="tmpl in templates"
         :key="tmpl.id"
