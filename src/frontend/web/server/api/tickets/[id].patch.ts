@@ -58,6 +58,9 @@ async function writeToBackend(
   editorName: string
 ): Promise<void> {
   const path = `${backendBaseUrl()}/api/v1/tickets/${encodeURIComponent(ticketId)}`
+  // Backend URLs are no Nitro routes: an untyped call keeps TypeScript out of route inference.
+  const send = (url: string, options: { method: 'POST' | 'PATCH' | 'PUT'; headers: Record<string, string>; body: unknown }): Promise<unknown> =>
+    $fetch<unknown>(url, options as Parameters<typeof $fetch>[1])
   const step = async (name: string, run: () => Promise<unknown>) => {
     try {
       await run()
@@ -73,7 +76,7 @@ async function writeToBackend(
   }
 
   if (body.isEscalated === true) {
-    await step('escalate', () => $fetch(`${path}/escalate`, {
+    await step('escalate', () => send(`${path}/escalate`, {
       method: 'POST',
       headers,
       body: {
@@ -84,7 +87,7 @@ async function writeToBackend(
       }
     }))
   } else if (body.isEscalated === false) {
-    await step('de-escalate', () => $fetch(`${path}/deescalate`, {
+    await step('de-escalate', () => send(`${path}/deescalate`, {
       method: 'POST',
       headers,
       body: {
@@ -95,7 +98,7 @@ async function writeToBackend(
   }
 
   if (body.status) {
-    await step('status', () => $fetch(`${path}/status`, {
+    await step('status', () => send(`${path}/status`, {
       method: 'PATCH',
       body: JSON.stringify(body.status),
       headers: { ...headers, 'Content-Type': 'application/json' }
@@ -103,5 +106,5 @@ async function writeToBackend(
   }
 
   // The backend entity's shape: numeric enums, GUID references only (see toBackendTicketPayload).
-  await step('update', () => $fetch(path, { method: 'PUT', headers, body: toBackendTicketPayload(proposed) }))
+  await step('update', () => send(path, { method: 'PUT', headers, body: toBackendTicketPayload(proposed) }))
 }
