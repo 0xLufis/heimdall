@@ -102,10 +102,26 @@ public sealed class KioskBrowserRuntime : IPluginRuntime, IPluginActionHandler, 
         foreach (var argument in arguments) startInfo.ArgumentList.Add(argument);
         foreach (var variable in PluginSandboxService.ScrubbedEnvironmentVariables) startInfo.Environment.Remove(variable);
 
-        var process = _context.Processes.Start(startInfo, _logger);
+        // A Windows service (LocalSystem) cannot run the browser itself: Edge / Chrome exit with code 1002 when
+        // started as LocalSystem. Headless mode then starts it as LocalService, which may write the profile.
+        bool asLocalService = OperatingSystem.IsWindows() && _options.Mode == KioskMode.Headless
+                              && _session.RunningAsLocalSystem && _options.RunAsLocalService;
+        IPluginProcess process;
+        if (asLocalService)
+        {
+            if (OperatingSystem.IsWindows()) WindowsServiceAccountProcess.GrantLocalServiceModify(userDataDir);
+            startInfo.RedirectStandardOutput = false;
+            startInfo.RedirectStandardError = false;
+            startInfo.WorkingDirectory = userDataDir; // the plugin data directory may not be readable by LocalService
+            process = _context.Processes.StartAsLocalService(startInfo);
+        }
+        else
+        {
+            process = _context.Processes.Start(startInfo, _logger);
+        }
         _process = process;
-        _logger.LogInformation("Kiosk browser started: {Browser} ({Kind}, pid {Pid}), mode {Mode}, URL {Url}, arguments {Arguments}.",
-            browser.Path, browser.Kind, SafeId(process), _options.Mode, KioskUrl.Redact(_kioskUrl, _token), KioskBrowserArguments.ForLog(arguments, _token));
+        _logger.LogInformation("Kiosk browser started: {Browser} ({Kind}, pid {Pid}{Account}), mode {Mode}, URL {Url}, arguments {Arguments}.",
+            browser.Path, browser.Kind, SafeId(process), asLocalService ? ", as LocalService" : string.Empty, _options.Mode, KioskUrl.Redact(_kioskUrl, _token), KioskBrowserArguments.ForLog(arguments, _token));
 
         try
         {

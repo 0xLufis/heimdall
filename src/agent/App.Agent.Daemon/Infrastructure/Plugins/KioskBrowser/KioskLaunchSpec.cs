@@ -8,6 +8,8 @@ public interface IInteractiveSessionProbe
 {
     bool CanShowWindows { get; }
     bool RunningAsRoot { get; }
+    /// <summary>Windows: the agent runs as LocalSystem (a service). Chromium browsers refuse to start as LocalSystem.</summary>
+    bool RunningAsLocalSystem => false;
 }
 
 /// <summary>
@@ -28,6 +30,16 @@ public sealed class InteractiveSessionProbe : IInteractiveSessionProbe
     }
 
     public bool RunningAsRoot => !OperatingSystem.IsWindows() && Environment.IsPrivilegedProcess;
+
+    public bool RunningAsLocalSystem
+    {
+        get
+        {
+            if (!OperatingSystem.IsWindows()) return false;
+            using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+            return identity.IsSystem;
+        }
+    }
 }
 
 /// <summary>

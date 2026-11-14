@@ -27,10 +27,22 @@ public interface IPluginProcessLauncher
     /// <paramref name="outputLogger"/> (at Debug), so a chatty child can never block on a full pipe.
     /// </summary>
     IPluginProcess Start(ProcessStartInfo startInfo, ILogger? outputLogger = null);
+
+    /// <summary>
+    /// Windows, agent running as LocalSystem: starts <paramref name="startInfo"/> as the LocalService account
+    /// (<see cref="WindowsServiceAccountProcess"/>). Output is not redirected.
+    /// </summary>
+    IPluginProcess StartAsLocalService(ProcessStartInfo startInfo) =>
+        throw new PlatformNotSupportedException("Starting a process as LocalService is only possible on Windows.");
 }
 
 public sealed class SystemPluginProcessLauncher : IPluginProcessLauncher
 {
+    public IPluginProcess StartAsLocalService(ProcessStartInfo startInfo) =>
+        OperatingSystem.IsWindows()
+            ? WindowsServiceAccountProcess.Start(startInfo)
+            : throw new PlatformNotSupportedException("Starting a process as LocalService is only possible on Windows.");
+
     public IPluginProcess Start(ProcessStartInfo startInfo, ILogger? outputLogger = null)
     {
         var process = new Process { StartInfo = startInfo, EnableRaisingEvents = true };

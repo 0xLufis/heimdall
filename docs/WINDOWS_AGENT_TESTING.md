@@ -245,8 +245,26 @@ The agent can run the terminal itself as a supervised built-in plugin (design:
   `HEIMDALL_TERMINAL_TOKEN`.
 - `Start-HeimdallTerminal.ps1 -NoAgent` keeps the old behaviour (script parameters only).
 
-Not yet run on the VM (written on Linux, where the headless mode was verified against Chrome); see
-`docs/TODO/agent.TODO.md`.
+- **Headless from the service runs the browser as LocalService.** Edge and Chrome refuse to start as LocalSystem
+  (exit code 1002, with or without `--no-sandbox`), so the agent service logs LocalService on and starts the
+  browser with that token (`WindowsServiceAccountProcess`) and grants it modify rights on the profile directory.
+  `runAsLocalService: false` turns this off (only useful when the agent does not run as LocalSystem).
+
+**Verified on the Windows 10 LTSC VM (2026-11-14)**, Edge 157.0.4341.46, agent from `master` installed as the
+`HeimdallAgent` service (LocalSystem), driven over WinRM:
+
+| Scenario | Result |
+|---|---|
+| Headless, agent as LocalSystem, before the fix | `BackingOff`: "The browser exited during start-up (code 1002)". Reproduced by hand: `msedge --headless=new` exits 1002 as SYSTEM, also with `--no-sandbox`; runs as the user, LocalService and NetworkService |
+| Headless after the fix | `Running` / `Healthy` (`Edg/157.0.4341.46`); `tasklist /v`: `msedge.exe` as `NT AUTHORITY\LOCAL SERVICE`, session 0; profile ACL `LOCAL SERVICE: Modify`; screenshot over the local API; `Stop-Process` of the browser -> restarted (`restarts 1`, Healthy) |
+| App mode, tray hand-off | status `Delegated`; the tray runner in session 1 opens Edge `--app=...` (DevTools 9230, no token on the command line) docked right `860,30-1280,730`, `WS_EX_TOPMOST`; agent health "Tray browser reachable", reload action 200, screenshot 200 (420x700); window killed -> re-opened by the tray within ~10 s |
+| Bugs found and fixed there | `Start-HeimdallTerminal.ps1` threw under `Set-StrictMode` on the spec's omitted `windowX` (null fields are left out of the JSON), so the hand-off never opened a window without a configured position; the tray runner used `http://localhost:5998`, which Windows resolves to `::1` first while the agent listens on IPv4, so every 2 s launch-spec request timed out |
+
+The VM cannot reach the dev frontend on the host (host firewall: only 1883 / 5001 are open to the Docker range), so
+the App-mode check used a stand-in page titled "Heimdall Terminal - ..." served inside the VM; the real terminal
+page was verified headless on Linux with a workstation token. Interactive tasks for session 1 were started with
+`Register-ScheduledTask` + `New-ScheduledTaskPrincipal -LogonType Interactive` (`schtasks /Run` of an `/IT` task
+created over WinRM fails with "Element not found").
 
 ---
 

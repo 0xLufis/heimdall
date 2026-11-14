@@ -9,7 +9,10 @@
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 
-$agentUrl = "http://localhost:5998"
+# 127.0.0.1, not localhost: Windows resolves localhost to ::1 first, the agent listens on IPv4 (127.0.0.1 by default),
+# and the 2 s timeouts below expire before PowerShell 5.1 falls back to IPv4 (seen on the Windows test VM, 2026-11-14:
+# every launch-spec request timed out, so the tray never opened the terminal window).
+$agentUrl = "http://127.0.0.1:5998"
 
 # Key for the agent's state-changing routes (trigger report, ADS toggle): HEIMDALL_LOCAL_API_KEY, else
 # the key file the agent generates in its state directory (readable by elevated administrators only).

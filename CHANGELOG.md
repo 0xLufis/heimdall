@@ -380,6 +380,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added missing B-tree indexes on `maintenance_tickets(status, priority, created_at, assigned_to, organization_id)` and `agent_events(client_pc_id, timestamp)`.
 
 ### Fixed
+- Found on the Windows 10 LTSC test VM (2026-11-14), kiosk browser plugin:
+  - Headless mode never started from the Windows service: Edge / Chrome exit with code 1002 as LocalSystem. The agent now starts the browser as LocalService (`LogonUser` + `CreateProcessAsUser`, profile ACL granted; `runAsLocalService`, default on).
+  - The tray hand-off (Kiosk / App mode) never opened a window: `Start-HeimdallTerminal.ps1` failed under `Set-StrictMode` on the omitted `windowX`, and the tray runner's `http://localhost:5998` resolved to `::1` while the agent listens on IPv4, so every launch-spec request timed out. Both fixed and re-verified (topmost docked window, re-opened after a kill).
+- Found driving the UI in a real browser (2026-11-14): personnel-group member picker offered people from other organisations (400 on add); a team with a dedications-board dedication could not be deleted (409); the PKI page rendered "IT administrators only" in its server HTML (and flashed it for administrators) instead of its skeleton.
 - Found on the live dev stack after the 2026-11-14 merges:
   - Swagger document generation threw ("Ambiguous HTTP method") because `TaskTrackerWebhookController.Authenticate` was a public method without an HTTP verb (now `[NonAction]`; `ControllerActionRoutingTests` checks every controller).
   - A platform administrator's task tracker connection (and board task) was stored without an organization, so no ticket could link to it. The owner is now `organizationId` from the request or the session's `X-Organization-Id`; a connection without one is refused (400).

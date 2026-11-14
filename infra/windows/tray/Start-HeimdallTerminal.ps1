@@ -93,6 +93,15 @@ param(
 )
 
 Set-StrictMode -Version 2.0
+
+# The agent's JSON leaves out null fields (e.g. windowX / windowY when no position is configured); under StrictMode
+# reading a missing property throws, which stopped the tray hand-off on the Windows test VM (2026-11-14).
+function Get-SpecValue($Object, [string]$Name) {
+    if ($null -eq $Object) { return $null }
+    $property = $Object.PSObject.Properties[$Name]
+    if ($property) { return $property.Value }
+    return $null
+}
 $ErrorActionPreference = 'Stop'
 
 # Document title prefix set by the terminal page; used to find the window.
@@ -125,7 +134,7 @@ if ($spec -and $spec.mode -eq 'Headless') {
     Write-Warning 'The agent runs the station terminal in Headless mode: the browser has no window, so there is nothing to show. Switch Plugins.heimdall.kiosk-browser to Kiosk or App mode, or run this script with -NoAgent.'
     return
 }
-if ($spec -and $spec.problems -and @($spec.problems).Count -gt 0) {
+if ($spec -and (Get-SpecValue $spec 'problems') -and @($spec.problems).Count -gt 0) {
     throw ('The agent''s kiosk browser configuration is incomplete: ' + (@($spec.problems) -join ' '))
 }
 
@@ -147,7 +156,7 @@ function Find-Browser {
     throw 'Neither Microsoft Edge nor Google Chrome was found. Pass -BrowserPath <path to msedge.exe or chrome.exe>.'
 }
 
-if (-not $BrowserPath -and $spec -and $spec.browserPath -and (Test-Path -LiteralPath $spec.browserPath)) { $BrowserPath = $spec.browserPath }
+if (-not $BrowserPath -and $spec -and (Get-SpecValue $spec 'browserPath') -and (Test-Path -LiteralPath $spec.browserPath)) { $BrowserPath = $spec.browserPath }
 if (-not $BrowserPath) { $BrowserPath = Find-Browser }
 $isEdge = [IO.Path]::GetFileNameWithoutExtension($BrowserPath) -ieq 'msedge'
 $processName = [IO.Path]::GetFileNameWithoutExtension($BrowserPath)
@@ -175,7 +184,7 @@ if ($spec) {
     New-Item -ItemType Directory -Force -Path $UserDataDir | Out-Null
     $browserArgs = @("--user-data-dir=`"$UserDataDir`"")
     $browserArgs += @($specArgs | ForEach-Object { ConvertTo-Argument $_ })
-    if ($spec.mode -eq 'App' -and $null -eq $spec.windowX) {
+    if ($spec.mode -eq 'App' -and $null -eq (Get-SpecValue $spec 'windowX')) {
         $w = [Math]::Min([int]$spec.windowWidth, $area.Width)
         $h = [Math]::Min([int]$spec.windowHeight, $area.Height)
         $px = if ($spec.dock -eq 'Left') { $area.Left } else { $area.Right - $w }
@@ -265,7 +274,8 @@ while ($hwnd -eq [IntPtr]::Zero -and (Get-Date) -lt $deadline) {
     $hwnd = Find-TerminalWindow
 }
 if ($hwnd -eq [IntPtr]::Zero) {
-    throw "The terminal window did not appear within 30 s (no '$processName' window titled '$WindowTitlePrefix*'). Is $BaseUrl reachable?"
+    $openedUrl = if ($spec) { Get-SpecValue $spec 'urlRedacted' } else { $BaseUrl }
+    throw "The terminal window did not appear within 30 s (no '$processName' window titled '$WindowTitlePrefix*'). Is $openedUrl reachable?"
 }
 
 # Only the Z-order changes; size and position stay as the browser applied them (no DPI conversion needed).

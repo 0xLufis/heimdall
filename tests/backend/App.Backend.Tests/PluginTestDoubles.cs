@@ -98,6 +98,16 @@ internal sealed class FakeProcessLauncher : IPluginProcessLauncher
     }
 
     public FakeProcess? Last => Started.LastOrDefault();
+
+    /// <summary>Processes started through <see cref="IPluginProcessLauncher.StartAsLocalService"/>.</summary>
+    public ConcurrentQueue<FakeProcess> StartedAsLocalService { get; } = new();
+
+    public IPluginProcess StartAsLocalService(ProcessStartInfo startInfo)
+    {
+        var process = (FakeProcess)Start(startInfo);
+        StartedAsLocalService.Enqueue(process);
+        return process;
+    }
 }
 
 /// <summary>Runtime whose behaviour the test controls.</summary>
@@ -231,6 +241,7 @@ internal sealed class FakeSessionProbe : IInteractiveSessionProbe
 {
     public bool CanShowWindows { get; set; }
     public bool RunningAsRoot { get; set; }
+    public bool RunningAsLocalSystem { get; set; }
 }
 
 /// <summary>Collects every formatted log message (to prove secrets are never logged).</summary>

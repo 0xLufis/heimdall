@@ -66,6 +66,12 @@ public sealed record KioskBrowserOptions
     public bool TrayAutoLaunch { get; init; } = true;
     /// <summary>Adds <c>--no-sandbox</c> (only needed when the browser must run as root on Linux).</summary>
     public bool NoSandbox { get; init; }
+
+    /// <summary>
+    /// Windows, agent running as LocalSystem, Headless mode: start the browser as LocalService (default). Chromium
+    /// browsers exit (code 1002) when started as LocalSystem; LocalService also keeps the SYSTEM token away from them.
+    /// </summary>
+    public bool RunAsLocalService { get; init; } = true;
     public IReadOnlyList<string> ExtraArguments { get; init; } = Array.Empty<string>();
 
     /// <summary>Flags the plugin sets itself; extra arguments may not override them.</summary>
@@ -152,6 +158,7 @@ public sealed record KioskBrowserOptions
             VisibleLaunch = EnumOf("visibleLaunch", KioskVisibleLaunch.Auto),
             TrayAutoLaunch = Bool("trayAutoLaunch") ?? true,
             NoSandbox = Bool("noSandbox") ?? false,
+            RunAsLocalService = Bool("runAsLocalService") ?? true,
             ExtraArguments = extra
         };
     }

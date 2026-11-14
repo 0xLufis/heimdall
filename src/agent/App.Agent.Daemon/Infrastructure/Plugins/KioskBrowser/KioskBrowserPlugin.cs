@@ -175,6 +175,7 @@ public sealed class KioskBrowserPlugin : IBuiltInPlugin
                         nameof(KioskVisibleLaunch.Auto), Enum.GetNames<KioskVisibleLaunch>()),
                     ["trayAutoLaunch"] = Bool("The tray runner opens the window at logon and re-opens it when it is gone.", true),
                     ["noSandbox"] = Bool("Pass --no-sandbox (Linux, only when the browser must run as root).", false),
+                    ["runAsLocalService"] = Bool("Windows, agent running as LocalSystem, Headless mode: start the browser as LocalService (Chromium browsers do not start as LocalSystem).", true),
                     ["extraArguments"] = new PluginConfigurationProperty { Type = "array", Description = "Additional --flags (agent-managed flags are refused)." }
                 }
             }
