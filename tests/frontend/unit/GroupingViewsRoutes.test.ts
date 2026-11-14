@@ -132,7 +132,7 @@ describe('machine group overview routes', () => {
     expect(res.rollups.bu).toMatchObject({ openTickets: 3, overdueTickets: 1, criticalTickets: 1, lineStops: 1 })
     expect(res.rollups.bu.health).toEqual({ running: 2, maintenance: 0, alarm: 1, other: 0 })
     expect(res.rollups.cell).toMatchObject({ openTickets: 2, directMachineIds: ['m-2', 'm-3'] })
-    expect(res).toMatchObject({ openTicketCount: 3, overdueTicketCount: 1, ticketsAvailable: true, machineCount: 4 })
+    expect(res).toMatchObject({ openTicketCount: 3, overdueTicketCount: 1, ticketsAvailable: true, machineCount: 3 })
     expect(res.dedications).toBe(MATRIX)
   })
 

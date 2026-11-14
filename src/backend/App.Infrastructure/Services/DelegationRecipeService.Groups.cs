@@ -414,7 +414,7 @@ public partial class DelegationRecipeService
             var machineGroupIds = RecipeMachineGroupIds(recipe);
             var personnelGroupIds = RecipePersonnelGroupIds(recipe);
             var otherTargets = targetType == "group"
-                ? personnelGroupIds.Count(id => id.ToString() != targetId) + (string.IsNullOrWhiteSpace(recipe.PrimaryUserId) ? 0 : 1)
+                ? personnelGroupIds.Count(id => !id.ToString().Equals(targetId, StringComparison.OrdinalIgnoreCase)) + (string.IsNullOrWhiteSpace(recipe.PrimaryUserId) ? 0 : 1)
                 : personnelGroupIds.Count;
 
             if (machineGroupIds.Count > 1)

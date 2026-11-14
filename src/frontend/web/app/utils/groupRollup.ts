@@ -68,6 +68,9 @@ const RETIRED = new Set(['decommissioned', 'dismantled'])
 
 export const isOpenTicket = (t: RollupTicket) => !CLOSED.has(t.status || '')
 
+/** Decommissioned and dismantled stations are left out of every roll-up. */
+export const isRetiredMachine = (m: RollupMachine) => RETIRED.has((m.status || 'active').toLowerCase())
+
 export function isOverdueTicket(t: RollupTicket, now: Date = new Date()): boolean {
   return isOpenTicket(t) && !!t.slaDueAt && new Date(t.slaDueAt).getTime() < now.getTime()
 }
@@ -131,7 +134,7 @@ export function buildGroupRollups(
   tickets: readonly RollupTicket[],
   now: Date = new Date()
 ): Record<string, GroupRollup> {
-  const liveMachines = machines.filter(m => !RETIRED.has((m.status || 'active').toLowerCase()))
+  const liveMachines = machines.filter(m => !isRetiredMachine(m))
   const direct = new Map<string, string[]>()
   for (const g of groups) direct.set(g.id, liveMachines.filter(m => machineInGroup(g, m)).map(m => m.id))
 
