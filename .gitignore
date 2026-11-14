@@ -84,6 +84,7 @@ GEMINI.md
 # ==========================================
 infra/windows/storage/
 infra/windows/shared/agent/
+infra/windows/shared/tray/
 *.iso
 *.qcow2
 *.img
