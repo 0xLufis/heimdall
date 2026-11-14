@@ -24,6 +24,7 @@ public static class LocalApiEndpoints
         app.MapStatusApi();
         app.MapControlApi();
         app.MapConfigApi();
+        app.MapPluginApi();
         return app;
     }
 
@@ -123,6 +124,9 @@ public static class LocalApiEndpoints
                 },
                 extensionsCount = extensionRegistry.GetActiveComponents().Count,
                 pluginsCount = pluginManager.GetInstalledPlugins().Count,
+                plugins = http.RequestServices.GetService(typeof(App.Agent.Daemon.Infrastructure.Plugins.IPluginHost)) is App.Agent.Daemon.Infrastructure.Plugins.IPluginHost pluginHost
+                    ? pluginHost.GetStatuses().Select(p => new { p.PluginId, p.Version, p.Kind, State = p.State.ToString(), Health = p.Health.ToString(), p.Enabled, p.Restarts })
+                    : null,
                 triggers = new
                 {
                     totalEvaluations = triggerEngine.TotalEvaluations,
