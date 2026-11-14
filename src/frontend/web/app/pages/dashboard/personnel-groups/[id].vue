@@ -44,15 +44,15 @@ async function loadDetail() {
 
 async function loadAll() {
   await Promise.all([
-    loadDetail(),
-    views.loadMatrix().catch(() => { matrix.value = null }),
-    canManage.value ? views.loadCandidates() : Promise.resolve()
+    // The people picker needs the group's organisation: an organisation's group accepts only its members.
+    loadDetail().then(() => (canManage.value && detail.value ? views.loadCandidates(detail.value.organizationId) : undefined)),
+    views.loadMatrix().catch(() => { matrix.value = null })
   ])
 }
 onMounted(() => { track(loadAll()) })
 watch(groupId, () => { detail.value = null; track(loadAll()) })
 // The role can arrive after mount (session restore): load the people picker then.
-watch(canManage, (may) => { if (may && candidates.value.length === 0) views.loadCandidates() })
+watch(canManage, (may) => { if (may && detail.value && candidates.value.length === 0) views.loadCandidates(detail.value.organizationId) })
 
 // Edit
 const editing = ref(false)

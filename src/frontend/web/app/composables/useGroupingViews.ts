@@ -45,8 +45,10 @@ export function useGroupingViews() {
     matrix.value = await $fetch<DedicationMatrix>('/api/dedications/matrix')
   }
 
-  async function loadCandidates() {
-    const list = await $fetch<TeamCandidate[]>('/api/technicians/candidates').catch(() => [] as TeamCandidate[])
+  /** organizationId: only people of that organisation (an organisation's team accepts no one else). */
+  async function loadCandidates(organizationId?: string | null) {
+    const list = await $fetch<TeamCandidate[]>('/api/technicians/candidates', { query: organizationId ? { organizationId } : undefined })
+      .catch(() => [] as TeamCandidate[])
     candidates.value = Array.isArray(list) ? list : []
   }
 

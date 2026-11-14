@@ -7,7 +7,8 @@ export default defineEventHandler(async (event) => {
   const roleFilter = query.role ? String(query.role).toLowerCase() : undefined
   const search = query.search ? String(query.search).toLowerCase() : undefined
 
-  const data = await backendFetch<any[]>(event, 'technician/candidates')
+  const organizationId = query.organizationId ? String(query.organizationId) : undefined
+  const data = await backendFetch<any[]>(event, 'technician/candidates', { query: organizationId ? { organizationId } : undefined })
   let result = Array.isArray(data) ? data : []
 
   if (roleFilter) {
