@@ -7,6 +7,9 @@ import TrustStoreTable from '~/components/pki/TrustStoreTable.vue'
 import IssuedCertificatesPanel from '~/components/pki/IssuedCertificatesPanel.vue'
 import TrustBundlePushPanel from '~/components/pki/TrustBundlePushPanel.vue'
 import { usePki } from '~/composables/usePki'
+import { useInitialLoad } from '~/composables/useInitialLoad'
+import SkeletonCardGrid from '~/components/skeletons/SkeletonCardGrid.vue'
+import SkeletonTable from '~/components/skeletons/SkeletonTable.vue'
 import { useRbacPermission, RBAC_TOOLTIPS } from '~/composables/useRbacPermission'
 
 definePageMeta({
@@ -19,8 +22,13 @@ const { isItAdmin } = useRbacPermission()
 const pki = usePki()
 const { ca, trustStore, certificates, pending, loading, error } = pki
 
+// The CA, trust store and certificate panels show skeletons in the server render and until the first
+// load settles (also on failure: the error banner and the empty panels then show); Refresh keeps them.
+const { showSkeleton, track: trackInitialLoad, markSettled } = useInitialLoad()
+
 onMounted(() => {
-  if (isItAdmin.value) pki.refresh()
+  if (isItAdmin.value) trackInitialLoad(pki.refresh())
+  else markSettled()
 })
 </script>
 
@@ -53,7 +61,10 @@ onMounted(() => {
     </div>
     <template v-else>
       <div v-if="error" class="rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive">{{ error }}</div>
+      <span v-if="showSkeleton" class="sr-only" role="status">Loading certificates...</span>
+      <SkeletonCardGrid v-if="showSkeleton" :count="1" grid-class="grid-cols-1" card-class="h-56" data-testid="pki-ca-skeleton" />
       <HeimdallCaPanel
+        v-else
         :ca="ca"
         :pending="pending"
         :create-self-signed-root="pki.createSelfSignedRoot"
@@ -61,9 +72,11 @@ onMounted(() => {
         :complete-subordinate="pki.completeSubordinate"
         :fetch-trust-bundle="pki.fetchTrustBundle"
       />
-      <TrustStoreTable :rows="trustStore" :import-trusted-ca="pki.importTrustedCa" :set-trust="pki.setTrust" :remove-trusted-ca="pki.removeTrustedCa" />
+      <SkeletonTable v-if="showSkeleton" :rows="3" :columns="5" :toolbar="false" data-testid="pki-trust-store-skeleton" />
+      <TrustStoreTable v-else :rows="trustStore" :import-trusted-ca="pki.importTrustedCa" :set-trust="pki.setTrust" :remove-trusted-ca="pki.removeTrustedCa" />
       <TrustBundlePushPanel />
-      <IssuedCertificatesPanel :certificates="certificates" :issue="pki.issue" :revoke="pki.revoke" />
+      <SkeletonTable v-if="showSkeleton" :rows="3" :columns="5" :toolbar="false" data-testid="pki-certificates-skeleton" />
+      <IssuedCertificatesPanel v-else :certificates="certificates" :issue="pki.issue" :revoke="pki.revoke" />
     </template>
   </div>
 </template>
