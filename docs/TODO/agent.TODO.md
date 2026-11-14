@@ -1,0 +1,33 @@
+# Agent
+
+## Plugins (design: `docs/architecture/AGENT_PLUGINS.md`)
+- [x] Manifest schema 2 (kind, capabilities, agent version range, target OS, dependencies, configuration schema, service options); schema-1 manifests still load as Command plugins with the legacy capability set.
+- [x] Signed manifest authoritative: kind / capabilities / versions come from the double-signed package, not from the unsigned copy in the bundle.
+- [x] Capability policy (`AllowedPluginCapabilities`) enforced at install, rollback, every start / execution and in the plugin context (secrets, process launch, paths); a remote config update cannot widen it.
+- [x] Installed plugins persist (`<state>/plugins`, current + previous version, re-verified at start); upgrade keeps the previous version, downgrade refused, rollback swaps back.
+- [x] Service plugins supervised by `PluginHost`: reconcile on install / settings change, restart back-off, hang detection by health checks, crash-loop limit, clean stop on shutdown.
+- [x] Per-plugin settings (`Plugins.<id>.Enabled` / `.Configuration`), schema-validated, secrets redacted everywhere.
+- [x] Status reporting: inventory component `plugin:<id>` per plugin, `/api/plugins`, short list in `/api/status`.
+- [x] Signed `PLUGIN_CONTROL` command (start / stop / restart / rollback / configure / action) and backend endpoint `POST api/v1/AgentCommand/{id}/plugin-control`.
+- [x] Built-in plugin abstraction (`IBuiltInPlugin`); first built-in: kiosk browser.
+- [ ] OS-level confinement of process plugins: dedicated low-privilege account, Job object / AppContainer on Windows, systemd-run with `ProtectSystem` / `IPAddressDeny` on Linux, derived from the declared capabilities (today `network` / `fs.*` are declared, signed and policy-gated, but not enforced by the OS).
+- [ ] PLC access API for plugins (`plc.read` / `plc.write` are declared and policy-checked; there is no plugin-facing PLC read / write endpoint yet).
+- [ ] Automatic rollback when an upgraded service plugin crash-loops right after the upgrade.
+- [ ] Persist operator stops across agent restarts (today a stopped service plugin starts again after an agent restart if it is enabled).
+- [ ] Frontend: plugin status per client PC (from the `plugin:<id>` components), start / stop / restart / rollback / configure buttons calling `plugin-control`, schema-driven settings form; `usePlugins.ts` has no lifecycle calls yet.
+- [ ] Backend: validate uploaded manifests with `PluginManifestRules.Validate` at registration (the agent validates at install); show `capabilities` for review before countersigning.
+- [ ] Health endpoint convention for process service plugins (today: alive = healthy).
+- [ ] `PLUGIN_CONTROL` configure payloads with secrets (e.g. the kiosk token) are stored in plain text in `queued_agent_commands` like `UPDATE_CONFIG`; encrypt command payloads at rest.
+
+## Kiosk browser (`heimdall.kiosk-browser`)
+- [x] Headless / Kiosk / App modes; Edge / Chrome / Chromium discovery on Windows and Linux; dedicated profile; loopback DevTools; health via `/json/version` + page target; restart with back-off; `Browser.close` then kill on stop.
+- [x] Token delivered by DevTools navigation (never on the command line), redacted in logs and statuses, in the launch spec only with the local API key.
+- [x] Visible modes delegated to the tray runner when the agent cannot show windows (Windows service, session 0); tray re-opens the window; agent monitors and reloads it over DevTools.
+- [x] Actions: reload, navigate (same origin only), screenshot (`GET /api/kiosk/screenshot`), status.
+- [x] Verified against a real headless Chrome on Linux (`KioskBrowserRealChromeTests`, `HEIMDALL_TEST_CHROME`).
+- [ ] Run on the Windows test VM: headless from the service, Kiosk / App via the tray hand-off, Edge discovery, topmost overlay (`WINDOWS_AGENT_TESTING.md` §7.1). The PowerShell changes are not executed yet (no PowerShell on the dev host).
+- [ ] Verify under the packaged Linux unit (`heimdall-agent` user, `NoNewPrivileges`, `ProtectHome=read-only`): browser sandbox vs. `noSandbox`, writable profile directory.
+- [ ] DevTools over a pipe (`--remote-debugging-pipe`) instead of a loopback port, so other local processes cannot control the browser or read the token.
+- [ ] Screenshot / remote view to the backend (upload on request, live view in the client PC panel); today the screenshot is local-API only and `PLUGIN_CONTROL action screenshot` only reports the size.
+- [ ] Re-navigate when the page leaves the terminal site or shows a browser error page (today health only checks that a page exists).
+- [ ] Session 0 alternative: launch the visible browser into the active console session from the service (`WTSQueryUserToken` + `CreateProcessAsUser`) for IPCs without a tray runner.

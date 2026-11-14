@@ -455,9 +455,22 @@ To prevent unauthorized code execution on critical OT controllers while enabling
 - **Development Sandboxing**: In non-production environments with `AllowUnsignedPlugins == true`, developers can test experimental sensor drivers inside an isolated sandbox (`sandboxes/{pluginId}/`).
 
 ### 8.3 Secret Scrubbing & Path Traversal Protections
-- **Secret Scrubbing**: Sensitive environment variables (`HEIMDALL_AGENT_KEY`, `HEIMDALL_MASTER_PRIVATE_KEY`, `HEIMDALL_ENCRYPTION_KEY`) are stripped before spawning child plugin processes.
+- **Secret Scrubbing**: Sensitive environment variables (`HEIMDALL_AGENT_KEY`, `HEIMDALL_MASTER_PRIVATE_KEY`, `HEIMDALL_ENCRYPTION_KEY`, `HEIMDALL_LOCAL_API_KEY`, `HEIMDALL_EXTENSION_KEY`, `HEIMDALL_TERMINAL_TOKEN`) are stripped before spawning child plugin processes; the extension key is handed over only to plugins that declare `localapi`.
 - **Path Containment**: `PathSanitizer.IsWithinRoot` ensures extraction targets cannot escape the plugin root directory via directory traversal sequences (`../`).
-- **Process Supervision**: Plugin processes run with strict execution timeouts controlled via `CancellationTokenSource`.
+- **Process Supervision**: Command plugins run with strict execution timeouts controlled via `CancellationTokenSource`; service plugins run under the plugin host's supervisor (8.5).
+
+### 8.5 Plugin lifecycle, capabilities and built-in plugins
+Manifest schema 2 (optional fields, schema-1 manifests keep working) adds the plugin kind (`Command` one-shot or
+`Service` long-running), declared capabilities (`network`, `fs.read:<path>`, `plc.read`, `plc.write`,
+`localapi`, `display`, `process`, `secret:<name>`) checked against `AllowedPluginCapabilities`, agent version /
+OS / dependency compatibility, a configuration schema (values in `agent.json` `Plugins.<id>`) and supervision
+options. Installed bundles persist in `<state>/plugins` (current + previous version, re-verified at start);
+upgrades keep the previous version, downgrades are refused, `rollback` swaps back. `PluginHost` runs service
+plugins with restart back-off, hang detection and a crash-loop limit; the signed `PLUGIN_CONTROL` command and
+the local API (`/api/plugins/*`) start, stop, restart, roll back, configure and invoke actions; every plugin's
+status is reported as inventory component `plugin:<id>`. The first built-in plugin is the kiosk browser
+(`heimdall.kiosk-browser`: headless / kiosk / app Chromium supervised over DevTools, tray hand-off for visible
+windows on Windows services). Design and details: [`AGENT_PLUGINS.md`](AGENT_PLUGINS.md).
 
 ### 8.4 Local Extension REST API (`/api/v1/extensions/*`)
 For local applications (e.g., Python vision algorithms, barcode scanners, proprietary C++ test benches), the daemon exposes an authenticated HTTP REST interface:

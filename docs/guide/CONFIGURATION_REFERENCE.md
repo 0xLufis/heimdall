@@ -118,7 +118,15 @@ Most agent settings live in `agent.json` (`%ProgramData%\Heimdall\agent.json` on
 | `HEIMDALL_SPOOL_DIR` | `<install dir>/telemetry_spool` (writable fallbacks) | Offline spool (AES-256-GCM encrypted unless `SpoolEncryptionMode: Plaintext`). |
 | `HEIMDALL_ORGANIZATION_ID` | — | Organisation hint for registration. |
 | `HEIMDALL_ENABLE_DEV`, `HEIMDALL_ENABLE_DEBUG` | `false` | **Dev builds only** (section 0). Dev features (ADS / OPC UA simulation servers, ADS toggle) and debug features (`GET /api/diagnostics/dump`, the `DIAGNOSTIC_DUMP` command, live OPC UA node values in `/api/status`); dev features stay off in the Production environment. |
-| `HEIMDALL_EXTENSION_KEY` | — | Key of the local extension API. |
+| `HEIMDALL_EXTENSION_KEY` | — | Key of the local extension API (passed to process plugins that declare `localapi`). |
+| `HEIMDALL_TERMINAL_TOKEN`, `HEIMDALL_WEB_URL`, `HEIMDALL_STATION_ID` | — | Kiosk browser plugin fallbacks for `token`, `baseUrl`, `stationId` (same variables as the tray script). The token is read only with capability `secret:terminal-token`. |
+| `HEIMDALL_TEST_CHROME` | — | Tests only: browser executable for `KioskBrowserRealChromeTests`. |
+
+Plugin settings in `agent.json` (details: `docs/architecture/AGENT_PLUGINS.md`): `Plugins.<id>.Enabled` /
+`.Configuration` (per-plugin, schema-validated; built-ins such as `heimdall.kiosk-browser` are off by default),
+`AllowedPluginCapabilities` (default `network, network.loopback, fs.read, fs.write, plc.read, localapi, display,
+process, secret:terminal-token`; a remote update cannot widen it), `PluginRestartBackoffSeconds` (2),
+`PluginRestartBackoffMaxSeconds` (300), `PluginMaxConsecutiveFailures` (0 = never give up).
 | `HEIMDALL_CUSTOM_DRIVER_GROUPS` | — | Extra hardware driver grouping patterns for inventory. |
 | `HEIMDALL_PRESERVE_USER_HOME_PATHS` | `false` | Keep user profile paths in scrubbed process data. |
 | `DOTNET_ENVIRONMENT` | `Production` | Agent environment (`Development` relaxes OPC UA security checks and, in dev builds, enables dev features). |
