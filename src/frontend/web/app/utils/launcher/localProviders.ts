@@ -423,10 +423,8 @@ interface NavItemLike {
 /** Pages that have no sidebar entry of their own but are worth jumping to. */
 export const EXTRA_LAUNCHER_PAGES: readonly (LauncherPageEntry & { module?: 'ticketing' | 'inventory' | 'telemetry' })[] = [
   { title: 'Ticket monitor', route: '/dashboard/tickets/monitor', icon: 'i-lucide-monitor-dot', section: 'Maintenance', module: 'ticketing' },
-  { title: 'Ticket templates', route: '/dashboard/tickets/templates', icon: 'i-lucide-file-stack', section: 'Maintenance', module: 'ticketing' },
   { title: 'New incident ticket', route: '/dashboard/tickets/new', icon: 'i-lucide-circle-plus', section: 'Maintenance', module: 'ticketing' },
-  { title: 'Delegations & roster', route: '/dashboard/delegations', icon: 'i-lucide-calendar-clock', section: 'Maintenance', module: 'ticketing' },
-  { title: 'Telemetry stream', route: '/dashboard/telemetry/stream', icon: 'i-lucide-radio', section: 'Data', module: 'telemetry' },
+  { title: 'Telemetry stream', route: '/dashboard/telemetry/stream', icon: 'i-lucide-radio', section: 'Monitoring', module: 'telemetry' },
   { title: 'Search results', route: '/dashboard/search', icon: 'i-lucide-search', section: 'Navigation' }
 ]
 

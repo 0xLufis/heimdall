@@ -25,6 +25,8 @@ export interface NavGroup {
 }
 
 export interface NavMenu {
+  /** Stable key of the section (its collapse state is persisted under it). */
+  id: string
   heading: string
   items: NavMenuItems
   requiredModule?: 'core' | 'ticketing' | 'inventory' | 'telemetry'

@@ -42,8 +42,8 @@ describe('Better Auth Studio Integration (/admin/studio)', () => {
     expect(studioConfig.events?.provider).toBeDefined()
   })
 
-  it('exposes Identity Studio in the Settings sidebar navigation menu with external blank target', () => {
-    const settingsSection = navMenu.find((group) => group.heading === 'Settings')
+  it('exposes Identity Studio in the Administration sidebar navigation menu with external blank target', () => {
+    const settingsSection = navMenu.find((group) => group.heading === 'Administration')
     expect(settingsSection).toBeDefined()
     const studioItem: any = settingsSection?.items.find((item: any) => item.link === '/admin/studio')
     expect(studioItem).toBeDefined()

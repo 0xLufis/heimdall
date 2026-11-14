@@ -1,9 +1,24 @@
 import type { NavMenu, NavMenuItems } from '~/types/nav'
 import { RBAC_TOOLTIPS } from '~/composables/useRbacPermission'
 
+/**
+ * The sidebar, grouped by task: what is happening (Overview), the work (Maintenance), the things
+ * worked on (Assets), their signals (Monitoring), how they are automated and configured, who may do
+ * what (People & Access), and platform administration.
+ *
+ * Extension slots for later streams:
+ * - group views (personnel groups, dedication views) belong in Maintenance next to Delegations,
+ *   machine-group views in Assets next to Machine Groups;
+ * - an "Integrations" entry (external task boards, Jira) belongs in Automation & Configuration.
+ * Add an entry only once its page exists: `SidebarMenuStructure.test.ts` checks every link.
+ *
+ * Every section has a stable `id` (its collapse state is persisted under it), so headings can be
+ * renamed without resetting what users collapsed.
+ */
 export const navMenu: NavMenu[] = [
   {
-    heading: 'Management',
+    id: 'overview',
+    heading: 'Overview',
     items: [
       {
         title: 'Dashboard',
@@ -11,11 +26,41 @@ export const navMenu: NavMenu[] = [
         link: '/dashboard',
       },
       {
-        title: 'Inventory',
-        icon: 'i-lucide-package',
-        link: '/dashboard/inventory',
-        requiredModule: 'inventory',
+        title: 'Plant Map',
+        icon: 'i-lucide-map',
+        link: '/dashboard/map',
       },
+    ],
+  },
+  {
+    id: 'maintenance',
+    heading: 'Maintenance',
+    requiredModule: 'ticketing',
+    items: [
+      {
+        title: 'Tickets',
+        icon: 'i-lucide-wrench',
+        link: '/dashboard/tickets',
+        requiredModule: 'ticketing',
+      },
+      {
+        title: 'Ticket Templates',
+        icon: 'i-lucide-file-stack',
+        link: '/dashboard/tickets/templates',
+        requiredModule: 'ticketing',
+      },
+      {
+        title: 'Delegations & Roster',
+        icon: 'i-lucide-calendar-clock',
+        link: '/dashboard/delegations',
+        requiredModule: 'ticketing',
+      },
+    ],
+  },
+  {
+    id: 'assets',
+    heading: 'Assets',
+    items: [
       {
         title: 'Machines',
         icon: 'i-lucide-cpu',
@@ -32,24 +77,16 @@ export const navMenu: NavMenu[] = [
         link: '/dashboard/clients',
       },
       {
-        title: 'Plant Map',
-        icon: 'i-lucide-map',
-        link: '/dashboard/map',
-      },
-      {
-        title: 'Lua Automation',
-        icon: 'i-lucide-code-2',
-        link: '/dashboard/scripts',
-      },
-      {
-        title: 'Template & Recipe Studio',
-        icon: 'i-lucide-layout-template',
-        link: '/dashboard/templates',
+        title: 'Inventory',
+        icon: 'i-lucide-package',
+        link: '/dashboard/inventory',
+        requiredModule: 'inventory',
       },
     ],
   },
   {
-    heading: 'Data',
+    id: 'monitoring',
+    heading: 'Monitoring',
     requiredModule: 'telemetry',
     items: [
       {
@@ -63,6 +100,22 @@ export const navMenu: NavMenu[] = [
         icon: 'i-lucide-bar-chart-3',
         link: '/dashboard/analytics',
         requiredModule: 'telemetry',
+      },
+    ],
+  },
+  {
+    id: 'automation',
+    heading: 'Automation & Configuration',
+    items: [
+      {
+        title: 'Lua Automation',
+        icon: 'i-lucide-code-2',
+        link: '/dashboard/scripts',
+      },
+      {
+        title: 'Template & Recipe Studio',
+        icon: 'i-lucide-layout-template',
+        link: '/dashboard/templates',
       },
       {
         title: 'Telemetry Templates',
@@ -83,19 +136,8 @@ export const navMenu: NavMenu[] = [
     ],
   },
   {
-    heading: 'Maintenance',
-    requiredModule: 'ticketing',
-    items: [
-      {
-        title: 'Tickets',
-        icon: 'i-lucide-wrench',
-        link: '/dashboard/tickets',
-        requiredModule: 'ticketing',
-      },
-    ],
-  },
-  {
-    heading: 'Settings',
+    id: 'people',
+    heading: 'People & Access',
     items: [
       {
         title: 'Users & Roles',
@@ -118,6 +160,12 @@ export const navMenu: NavMenu[] = [
         requiredCapability: 'canManageActiveDirectory',
         requiredTooltip: RBAC_TOOLTIPS.IT_ADMIN,
       },
+    ],
+  },
+  {
+    id: 'administration',
+    heading: 'Administration',
+    items: [
       {
         title: 'Certificates & Trust',
         icon: 'i-lucide-key-round',

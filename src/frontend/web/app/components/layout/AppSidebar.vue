@@ -7,7 +7,11 @@ import { useAuthSession } from '~/composables/useAuthSession'
 import { useRbacPermission } from '~/composables/useRbacPermission'
 
 import { useFeatureFlags } from '~/composables/useFeatureFlags'
+import { useSidebarSections } from '~/composables/useSidebarSections'
 import LauncherTrigger from '~/components/launcher/LauncherTrigger.vue'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '~/components/ui/collapsible'
+import { SidebarGroup, SidebarGroupLabel, useSidebar } from '~/components/ui/sidebar'
+import { useRoute } from 'vue-router'
 
 /**
  * Resolves the appropriate component for a given navigation item.
@@ -53,6 +57,17 @@ const visibleNavMenu = computed(() => {
     })
     .filter(group => group.items.length > 0)
 })
+
+// Collapsible sections. On the desktop icon rail the headings are hidden, so every section stays
+// open there: a collapsed one would otherwise drop its icons without a way to reopen it.
+const route = useRoute() as ReturnType<typeof useRoute> | undefined
+const sidebarContext = useSidebar(null)
+const { isSectionOpen, setSectionOpen } = useSidebarSections({
+  sections: () => visibleNavMenu.value,
+  currentPath: () => route?.path
+})
+const iconRail = computed(() => Boolean(sidebarContext && sidebarContext.state.value === 'collapsed' && !sidebarContext.isMobile.value))
+const sectionOpen = (id: string) => iconRail.value || isSectionOpen(id)
 
 /**
  * Computed property for the user's email.
@@ -106,12 +121,32 @@ const { sidebar } = useAppSettings()
       <LauncherTrigger />
     </SidebarHeader>
     <SidebarContent>
-      <SidebarGroup v-for="(nav, indexGroup) in visibleNavMenu" :key="indexGroup">
-        <SidebarGroupLabel v-if="nav.heading">
-          {{ nav.heading }}
-        </SidebarGroupLabel>
-        <component :is="resolveNavItemComponent(item)" v-for="(item, index) in nav.items" :key="index" :item="item" />
-      </SidebarGroup>
+      <Collapsible
+        v-for="nav in visibleNavMenu"
+        :key="nav.id"
+        :open="sectionOpen(nav.id)"
+        class="group/section"
+        :data-nav-section="nav.id"
+        @update:open="(open: boolean) => setSectionOpen(nav.id, open)"
+      >
+        <SidebarGroup class="py-1">
+          <SidebarGroupLabel v-if="nav.heading" as-child>
+            <CollapsibleTrigger
+              class="w-full cursor-pointer uppercase tracking-wider text-[11px] hover:text-sidebar-foreground"
+              :disabled="iconRail"
+            >
+              <span class="truncate">{{ nav.heading }}</span>
+              <Icon
+                name="i-lucide-chevron-down"
+                class="ml-auto size-3.5 transition-transform duration-200 motion-reduce:transition-none group-data-[state=closed]/section:-rotate-90"
+              />
+            </CollapsibleTrigger>
+          </SidebarGroupLabel>
+          <CollapsibleContent>
+            <component :is="resolveNavItemComponent(item)" v-for="(item, index) in nav.items" :key="index" :item="item" />
+          </CollapsibleContent>
+        </SidebarGroup>
+      </Collapsible>
       <SidebarGroup class="mt-auto">
         <component :is="resolveNavItemComponent(item)" v-for="(item, index) in navMenuBottom" :key="index" :item="item" size="sm" />
       </SidebarGroup>

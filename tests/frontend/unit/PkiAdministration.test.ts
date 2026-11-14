@@ -176,8 +176,8 @@ describe('PKI BFF routes', () => {
 })
 
 describe('PKI page', () => {
-  it('is reachable from the Settings navigation for IT administrators', () => {
-    const settings = navMenu.find(g => g.heading === 'Settings')
+  it('is reachable from the Administration navigation for IT administrators', () => {
+    const settings = navMenu.find(g => g.heading === 'Administration')
     const item: any = settings?.items.find((i: any) => i.link === '/dashboard/admin/pki')
     expect(item).toMatchObject({ title: 'Certificates & Trust', requiredCapability: 'canManageActiveDirectory' })
   })

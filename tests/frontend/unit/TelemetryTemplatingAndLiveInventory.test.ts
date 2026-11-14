@@ -24,14 +24,14 @@ describe('Agent Telemetry Templating and Dynamic Inventory Suite', () => {
     }))
   })
 
-  it('includes Telemetry Templates and Telemetry Config in navMenu under Data', () => {
-    const dataGroup = navMenu.find(g => g.heading === 'Data')
+  it('includes Telemetry Templates and Telemetry Config in navMenu under Automation & Configuration', () => {
+    const dataGroup = navMenu.find(g => g.heading === 'Automation & Configuration')
     expect(dataGroup).toBeDefined()
     const dataLinks = dataGroup!.items.map(i => i.link)
     expect(dataLinks).toContain('/dashboard/telemetry/templates')
     expect(dataLinks).toContain('/dashboard/telemetry/configure')
 
-    const mgmtGroup = navMenu.find(g => g.heading === 'Management')
+    const mgmtGroup = navMenu.find(g => g.heading === 'Assets')
     expect(mgmtGroup).toBeDefined()
     expect(mgmtGroup!.items.map(i => i.link)).toContain('/dashboard/inventory')
   })
