@@ -11,6 +11,8 @@ import { isGlobalRowReadOnly } from '~/utils/tenantRows'
 import { isPlatformAdminRole } from '~/utils/roles'
 import { useAuthSession } from '~/composables/useAuthSession'
 import { fetchErrorMessage } from '~/utils/fetchError'
+import SkeletonCardGrid from '~/components/skeletons/SkeletonCardGrid.vue'
+import { useInitialLoad } from '~/composables/useInitialLoad'
 import {
   KeyIcon,
   ShieldAlertIcon,
@@ -168,8 +170,12 @@ async function issueCertificate() {
   }
 }
 
+// The tab opens on a click, so its first load shows card skeletons (no server render involved); reloads
+// after an import or a rule change keep the cards on screen.
+const { showSkeleton, track: trackInitialLoad } = useInitialLoad()
+
 onMounted(() => {
-  loadCertificateData()
+  trackInitialLoad(loadCertificateData())
 })
 </script>
 
@@ -179,6 +185,8 @@ onMounted(() => {
         Trust store, subordinate CA (CSR) and certificate issuance:
         <NuxtLink to="/dashboard/admin/pki" class="text-primary hover:underline">Certificates &amp; Trust</NuxtLink>.
       </p>
+      <SkeletonCardGrid v-if="showSkeleton" :count="3" grid-class="grid-cols-1 gap-6" card-class="h-56" data-testid="certificates-tab-skeleton" />
+      <template v-else>
       <!-- Project Root CA Card -->
       <Card class="bg-card border-border">
         <CardHeader>
@@ -387,6 +395,7 @@ onMounted(() => {
           </div>
         </CardContent>
       </Card>
+      </template>
 
     <RootCertImportModal
       :open="rootCertModalOpen"

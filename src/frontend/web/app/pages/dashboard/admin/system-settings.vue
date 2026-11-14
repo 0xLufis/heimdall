@@ -15,6 +15,8 @@ import AdHostImportModal from '@/components/admin/AdHostImportModal.vue'
 import ModularFeaturesManager from '@/components/admin/ModularFeaturesManager.vue'
 import CertificatesSettingsTab from '~/components/admin/CertificatesSettingsTab.vue'
 import MfaPolicySandbox from '~/components/admin/MfaPolicySandbox.vue'
+import SkeletonPage from '~/components/skeletons/SkeletonPage.vue'
+import { useInitialLoad } from '~/composables/useInitialLoad'
 import {
   SlidersHorizontalIcon,
   KeyIcon,
@@ -334,8 +336,13 @@ function removeMfaRule(id: string) {
 
 
 
+// The tab body is a form skeleton in the server render and until the first load settles: the forms
+// start from built-in defaults that the stored settings replace, so they are not shown (or editable)
+// before that. Refresh keeps the forms on screen.
+const { showSkeleton, track: trackInitialLoad } = useInitialLoad()
+
 onMounted(() => {
-  loadAllData()
+  trackInitialLoad(loadAllData())
 })
 </script>
 
@@ -439,6 +446,8 @@ onMounted(() => {
       </button>
     </div>
 
+    <SkeletonPage v-if="showSkeleton" variant="form" :header="false" label="Loading system settings..." data-testid="system-settings-skeleton" />
+    <template v-else>
     <!-- ═══════════════════════════════════════════════════════════════════ -->
     <!-- TAB 1: MFA Policy & Timeout Governance                            -->
     <!-- ═══════════════════════════════════════════════════════════════════ -->
@@ -952,6 +961,8 @@ onMounted(() => {
     <div v-if="activeTab === 'modules'" class="space-y-6" data-testid="tab-modules-content">
       <ModularFeaturesManager />
     </div>
+
+    </template>
 
     <!-- Modals -->
     <AdHostImportModal
