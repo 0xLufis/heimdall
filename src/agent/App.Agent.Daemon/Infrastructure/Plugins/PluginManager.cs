@@ -4,8 +4,10 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using App.Agent.Daemon.Extensions;
 using App.Agent.Daemon.Interfaces;
@@ -14,25 +16,62 @@ using App.Contracts.Plugins;
 using App.Contracts.Sanitization;
 using Microsoft.Extensions.Logging;
 
+/// <summary>
+/// Catalogue and install lifecycle of plugins: verifies and installs signed bundles (upgrade keeps the
+/// previous version for rollback, downgrades are refused), loads them back at start (re-verified), and
+/// lists them together with the built-in plugins. Running service plugins is <see cref="PluginHost"/>'s job.
+/// </summary>
 public class PluginManager : IPluginManager
 {
     private readonly IConfigurationService _configService;
     private readonly IPluginSandboxService _sandboxService;
     private readonly IExtensionRegistry _extensionRegistry;
     private readonly ILogger<PluginManager> _logger;
-    private readonly ConcurrentDictionary<string, PluginPackageBundle> _installedPlugins = new(StringComparer.OrdinalIgnoreCase);
+    private readonly IPluginStore _store;
+    private readonly IReadOnlyDictionary<string, IBuiltInPlugin> _builtIns;
+    private readonly PluginVersion _agentVersion;
+    private readonly ConcurrentDictionary<string, StoredPlugin> _installedPlugins = new(StringComparer.OrdinalIgnoreCase);
+    private readonly object _installLock = new();
 
     public PluginManager(
         IConfigurationService configService,
         IPluginSandboxService sandboxService,
         IExtensionRegistry extensionRegistry,
-        ILogger<PluginManager> logger)
+        ILogger<PluginManager> logger,
+        IPluginStore? store = null,
+        IEnumerable<IBuiltInPlugin>? builtInPlugins = null,
+        string? agentVersion = null)
     {
         _configService = configService;
         _sandboxService = sandboxService;
         _extensionRegistry = extensionRegistry;
         _logger = logger;
+        _store = store ?? new InMemoryPluginStore();
+        _builtIns = (builtInPlugins ?? Array.Empty<IBuiltInPlugin>())
+            .ToDictionary(p => p.Manifest.PluginId, StringComparer.OrdinalIgnoreCase);
+        _agentVersion = PluginVersion.TryParse(agentVersion ?? Lifecycle.AgentSession.CurrentAgentVersion(), out var v) ? v : new PluginVersion(1, 0, 0, null);
+        LoadInstalled();
     }
+
+    public event EventHandler<string>? PluginsChanged;
+
+    public PluginVersion AgentVersion => _agentVersion;
+
+    public static string CurrentOs =>
+        RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? "Windows"
+        : RuntimeInformation.IsOSPlatform(OSPlatform.Linux) ? "Linux"
+        : RuntimeInformation.IsOSPlatform(OSPlatform.OSX) ? "MacOS" : "Unknown";
+
+    private bool IsDevMode
+    {
+        get
+        {
+            var config = _configService.Config;
+            return !string.Equals(config.Environment, "Production", StringComparison.OrdinalIgnoreCase) || config.AllowUnsignedPlugins;
+        }
+    }
+
+    // ---------------------------------------------------------------- signatures
 
     public bool VerifySignature(PluginManifest manifest)
     {
@@ -48,20 +87,7 @@ public class PluginManager : IPluginManager
 
         if (files != null)
         {
-            var sortedFiles = files.OrderBy(kv => kv.Key, StringComparer.Ordinal);
-            using var sha256 = SHA256.Create();
-            var contentBuilder = new StringBuilder();
-            foreach (var kvp in sortedFiles)
-            {
-                contentBuilder.Append(kvp.Key);
-                contentBuilder.Append(':');
-                contentBuilder.Append(kvp.Value);
-                contentBuilder.Append(';');
-            }
-            byte[] payloadBytes = Encoding.UTF8.GetBytes(contentBuilder.ToString());
-            byte[] hashBytes = sha256.ComputeHash(payloadBytes);
-            string computedHash = Convert.ToHexString(hashBytes).ToLowerInvariant();
-
+            string computedHash = PluginSignatures.ComputePayloadHash(files);
             if (!string.Equals(computedHash, manifest.PayloadHash, StringComparison.OrdinalIgnoreCase))
             {
                 _logger.LogWarning("Plugin payload hash mismatch for '{PluginId}': Expected {Expected}, Computed {Actual}",
@@ -104,8 +130,16 @@ public class PluginManager : IPluginManager
     /// (<see cref="PluginPackageBundle.PayloadBase64"/>), both certificates chaining to
     /// <see cref="AgentConfig.TrustedCaCertificatesPem"/>, and the bundle's manifest / files equal the signed package.
     /// </summary>
-    public PluginSignatureCheck VerifyDoubleSignature(PluginPackageBundle bundle)
+    public PluginSignatureCheck VerifyDoubleSignature(PluginPackageBundle bundle) => VerifyDoubleSignature(bundle, null, out _);
+
+    /// <summary>
+    /// As <see cref="VerifyDoubleSignature(PluginPackageBundle)"/>; <paramref name="at"/> validates the chains at that
+    /// time (a stored bundle is re-checked as of its countersignature, so certificate expiry after the install
+    /// does not uninstall it). <paramref name="signedPackage"/> is the signed content, which is authoritative.
+    /// </summary>
+    public PluginSignatureCheck VerifyDoubleSignature(PluginPackageBundle bundle, DateTimeOffset? at, out PluginPackageFile? signedPackage)
     {
+        signedPackage = null;
         if (bundle.UserSignature == null || bundle.ServerSignature == null || string.IsNullOrEmpty(bundle.PayloadBase64))
             return new PluginSignatureCheck(false, "The plugin is not double-signed.");
 
@@ -127,7 +161,7 @@ public class PluginManager : IPluginManager
         try { package = Convert.FromBase64String(bundle.PayloadBase64); }
         catch (FormatException) { return new PluginSignatureCheck(false, "The signed package is not valid Base64."); }
 
-        var check = PluginSignatures.VerifyDoubleSigned(package, bundle.UserSignature, bundle.ServerSignature, trusted, serverIssuerMustBeHeimdall: false);
+        var check = PluginSignatures.VerifyDoubleSigned(package, bundle.UserSignature, bundle.ServerSignature, trusted, at, serverIssuerMustBeHeimdall: false);
         if (!check.IsValid) return check;
 
         // The installed content must be exactly the signed content.
@@ -138,6 +172,7 @@ public class PluginManager : IPluginManager
                 !string.Equals(signed.Manifest.Entrypoint, bundle.Manifest.Entrypoint, StringComparison.Ordinal) ||
                 PluginSignatures.ComputePayloadHash(signed.Files) != PluginSignatures.ComputePayloadHash(bundle.Files))
                 return new PluginSignatureCheck(false, "The bundle's manifest or files differ from the signed package.");
+            signedPackage = signed;
         }
         catch (Exception ex) when (ex is System.Text.Json.JsonException or FormatException)
         {
@@ -145,6 +180,8 @@ public class PluginManager : IPluginManager
         }
         return check;
     }
+
+    // ---------------------------------------------------------------- install / upgrade / rollback
 
     public Task<PluginInstallResult> InstallPluginAsync(PluginPackageBundle bundle)
     {
@@ -160,13 +197,16 @@ public class PluginManager : IPluginManager
         {
             return Task.FromResult(new PluginInstallResult(false, string.Empty, false, "PluginId is required", ErrorCode.InvalidInput));
         }
+        if (_builtIns.ContainsKey(safePluginId))
+        {
+            return Task.FromResult(Reject(safePluginId, $"Plugin id '{safePluginId}' is reserved by a built-in plugin.", ErrorCode.InvalidInput));
+        }
 
         string env = _configService.Config.Environment;
-        bool isProduction = string.Equals(env, "Production", StringComparison.OrdinalIgnoreCase);
-        bool devMode = !isProduction || _configService.Config.AllowUnsignedPlugins;
+        bool devMode = IsDevMode;
 
         // Double signature (user certificate + server countersignature), both chains to the trusted CAs.
-        var doubleSigned = VerifyDoubleSignature(bundle);
+        var doubleSigned = VerifyDoubleSignature(bundle, null, out var signedPackage);
         bool signatureValid = doubleSigned.IsValid;
 
         if (!devMode && !signatureValid)
@@ -180,6 +220,20 @@ public class PluginManager : IPluginManager
                 ErrorCode: ErrorCode.PluginSignatureInvalid));
         }
 
+        if (signatureValid && signedPackage != null)
+        {
+            // Everything that decides what the plugin may do (kind, capabilities, versions, schema) comes from
+            // the signed manifest, not from the unsigned copy next to it in the bundle.
+            manifest = signedPackage.Manifest with
+            {
+                PayloadHash = manifest.PayloadHash,
+                Signature = manifest.Signature,
+                SignatureAlgorithm = manifest.SignatureAlgorithm,
+                CreatedUtc = manifest.CreatedUtc
+            };
+            bundle = bundle with { Files = new Dictionary<string, string>(signedPackage.Files, StringComparer.OrdinalIgnoreCase) };
+        }
+
         // Dev mode: legacy server-key signatures still count as signed (not sandboxed).
         if (!signatureValid && devMode)
         {
@@ -187,22 +241,50 @@ public class PluginManager : IPluginManager
         }
 
         bool isSandboxed = !signatureValid;
+        var finalManifest = manifest with { PluginId = safePluginId, IsSigned = signatureValid };
 
-        var updatedManifest = manifest with
+        if (CheckInstallable(finalManifest) is { } problem)
         {
-            PluginId = safePluginId,
-            IsSigned = signatureValid
-        };
+            _logger.LogWarning("Rejected plugin '{PluginId}' v{Version}: {Problem}", safePluginId, finalManifest.Version, problem.Message);
+            return Task.FromResult(Reject(safePluginId, problem.Message, problem.Code));
+        }
 
-        var finalizedBundle = bundle with
+        var finalizedBundle = bundle with { Manifest = finalManifest };
+        string? previousVersion;
+        lock (_installLock)
         {
-            Manifest = updatedManifest
-        };
+            _installedPlugins.TryGetValue(safePluginId, out var existing);
+            PluginPackageBundle? previous = existing?.Previous;
+            if (existing != null)
+            {
+                var newVersion = PluginVersion.Parse(finalManifest.Version);
+                var currentVersion = PluginVersion.TryParse(existing.Current.Manifest.Version, out var cv) ? cv : default;
+                if (newVersion < currentVersion)
+                {
+                    return Task.FromResult(Reject(safePluginId,
+                        $"Version {newVersion} is older than the installed {currentVersion}; downgrades are refused (use rollback to return to {existing.Previous?.Manifest.Version ?? "the previous version"}, or uninstall first).",
+                        ErrorCode.InvalidInput));
+                }
+                if (newVersion > currentVersion) previous = existing.Current;
+            }
 
-        _installedPlugins[safePluginId] = finalizedBundle;
+            var stored = new StoredPlugin(safePluginId, finalizedBundle, previous, DateTimeOffset.UtcNow);
+            try
+            {
+                _store.Save(stored);
+            }
+            catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+            {
+                _logger.LogError(ex, "Plugin '{PluginId}' could not be stored.", safePluginId);
+                return Task.FromResult(Reject(safePluginId, $"The plugin could not be stored: {ex.Message}", ErrorCode.InternalError));
+            }
+            _installedPlugins[safePluginId] = stored;
+            previousVersion = previous?.Manifest.Version;
+        }
 
-        _logger.LogInformation("Installed plugin '{PluginId}' v{Version} (Signed: {IsSigned}, Sandboxed: {IsSandboxed}, Env: {Env})",
-            safePluginId, manifest.Version, signatureValid, isSandboxed, env);
+        _logger.LogInformation("Installed plugin '{PluginId}' v{Version} ({Kind}; previous {Previous}; Signed: {IsSigned}, Sandboxed: {IsSandboxed}, Env: {Env})",
+            safePluginId, finalManifest.Version, PluginKinds.Normalize(finalManifest.Kind), previousVersion ?? "none", signatureValid, isSandboxed, env);
+        PluginsChanged?.Invoke(this, safePluginId);
 
         return Task.FromResult(new PluginInstallResult(
             Success: true,
@@ -212,10 +294,122 @@ public class PluginManager : IPluginManager
             ErrorCode: ErrorCode.None));
     }
 
+    private static PluginInstallResult Reject(string pluginId, string message, ErrorCode code) =>
+        new(false, pluginId, false, message, code);
+
+    private sealed record InstallProblem(string Message, ErrorCode Code);
+
+    /// <summary>Manifest validity, agent compatibility, dependencies and the capability policy.</summary>
+    private InstallProblem? CheckInstallable(PluginManifest manifest)
+    {
+        var problems = PluginManifestRules.Validate(manifest);
+        if (problems.Count > 0) return new InstallProblem("Invalid manifest: " + string.Join(" ", problems), ErrorCode.InvalidInput);
+        if (PluginManifestRules.CheckCompatibility(manifest, _agentVersion, CurrentOs) is { } incompatible)
+            return new InstallProblem("Incompatible: " + incompatible, ErrorCode.InvalidInput);
+        if (MissingDependency(manifest) is { } missing) return new InstallProblem(missing, ErrorCode.InvalidInput);
+        var denied = DeniedCapabilities(manifest);
+        if (denied.Count > 0)
+            return new InstallProblem($"Capabilities not allowed on this agent (AllowedPluginCapabilities): {string.Join(", ", denied)}.", ErrorCode.PluginExecutionDenied);
+        return null;
+    }
+
+    private string? MissingDependency(PluginManifest manifest)
+    {
+        foreach (var dependency in manifest.Dependencies ?? new List<PluginDependency>())
+        {
+            var found = Find(dependency.PluginId);
+            if (found == null) return $"Requires plugin '{dependency.PluginId}', which is not installed.";
+            if (dependency.MinVersion != null && PluginVersion.TryParse(dependency.MinVersion, out var min) &&
+                (!PluginVersion.TryParse(found.Manifest.Version, out var have) || have < min))
+                return $"Requires plugin '{dependency.PluginId}' {min} or later (installed: {found.Manifest.Version}).";
+        }
+        return null;
+    }
+
+    private List<string> DeniedCapabilities(PluginManifest manifest) =>
+        PluginCapabilityPolicy.Denied(PluginManifestRules.EffectiveCapabilities(manifest), _configService.Config.AllowedPluginCapabilities ?? new List<string>());
+
+    public Task<PluginInstallResult> RollbackAsync(string pluginId)
+    {
+        string safeId = StringSanitizer.ToSafeToken(pluginId);
+        StoredPlugin rolledBack;
+        lock (_installLock)
+        {
+            if (!_installedPlugins.TryGetValue(safeId, out var existing))
+                return Task.FromResult(Reject(safeId, $"Plugin '{safeId}' is not installed.", ErrorCode.PluginNotFound));
+            if (existing.Previous == null)
+                return Task.FromResult(Reject(safeId, $"Plugin '{safeId}' has no previous version to roll back to.", ErrorCode.InvalidInput));
+            if (CheckInstallable(existing.Previous.Manifest) is { } problem)
+                return Task.FromResult(Reject(safeId, $"The previous version cannot run here: {problem.Message}", problem.Code));
+
+            // Swap: the version rolled back from stays available, so the rollback itself can be undone.
+            rolledBack = new StoredPlugin(safeId, existing.Previous, existing.Current, DateTimeOffset.UtcNow);
+            try
+            {
+                _store.Save(rolledBack);
+            }
+            catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+            {
+                return Task.FromResult(Reject(safeId, $"The rollback could not be stored: {ex.Message}", ErrorCode.InternalError));
+            }
+            _installedPlugins[safeId] = rolledBack;
+        }
+
+        _logger.LogInformation("Rolled plugin '{PluginId}' back from v{From} to v{To}.", safeId, rolledBack.Previous!.Manifest.Version, rolledBack.Current.Manifest.Version);
+        PluginsChanged?.Invoke(this, safeId);
+        return Task.FromResult(new PluginInstallResult(true, safeId, !rolledBack.Current.Manifest.IsSigned,
+            $"Rolled back to v{rolledBack.Current.Manifest.Version} (v{rolledBack.Previous.Manifest.Version} kept for roll-forward)."));
+    }
+
+    private void LoadInstalled()
+    {
+        IReadOnlyList<StoredPlugin> stored;
+        try
+        {
+            stored = _store.LoadAll();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Installed plugins could not be loaded.");
+            return;
+        }
+
+        foreach (var plugin in stored)
+        {
+            if (StillTrusted(plugin.Current, out var reason))
+            {
+                var previous = plugin.Previous != null && StillTrusted(plugin.Previous, out _) ? plugin.Previous : null;
+                _installedPlugins[plugin.PluginId] = plugin with { Previous = previous };
+            }
+            else
+            {
+                _logger.LogWarning("Installed plugin '{PluginId}' v{Version} is not loaded: {Reason}", plugin.PluginId, plugin.Current.Manifest.Version, reason);
+            }
+        }
+        if (!_installedPlugins.IsEmpty) _logger.LogInformation("Loaded {Count} installed plugin(s).", _installedPlugins.Count);
+    }
+
+    /// <summary>A stored bundle is re-verified at load: signature chain as of the countersignature, or dev mode.</summary>
+    private bool StillTrusted(PluginPackageBundle bundle, out string? reason)
+    {
+        reason = null;
+        if (bundle.ServerSignature != null)
+        {
+            var check = VerifyDoubleSignature(bundle, bundle.ServerSignature.SignedAt, out _);
+            if (check.IsValid) return true;
+            reason = check.Reason;
+        }
+        if (IsDevMode) return true;
+        reason ??= "unsigned plugins are not loaded outside dev mode";
+        return false;
+    }
+
+    // ---------------------------------------------------------------- execute / uninstall / catalogue
+
     public async Task<PluginExecutionResult> ExecutePluginAsync(string pluginId, string[]? arguments = null)
     {
         string safeId = StringSanitizer.ToSafeToken(pluginId);
-        if (!_installedPlugins.TryGetValue(safeId, out var bundle))
+        if (!_installedPlugins.TryGetValue(safeId, out var stored))
         {
             return new PluginExecutionResult(
                 Success: false,
@@ -227,19 +421,144 @@ public class PluginManager : IPluginManager
                 ErrorCode: ErrorCode.PluginNotFound);
         }
 
-        return await _sandboxService.ExecuteSandboxedAsync(bundle, arguments);
+        var descriptor = Describe(stored);
+        if (descriptor.Manifest.Kind == PluginKinds.Service)
+        {
+            return new PluginExecutionResult(false, safeId, -1, string.Empty,
+                $"Plugin '{safeId}' is a service plugin; it is started and stopped with PLUGIN_CONTROL, not executed.", !descriptor.IsSigned, ErrorCode.InvalidInput);
+        }
+        if (GetBlockingReason(descriptor) is { } blocked)
+        {
+            return new PluginExecutionResult(false, safeId, -1, string.Empty, blocked, !descriptor.IsSigned, ErrorCode.PluginExecutionDenied);
+        }
+
+        return await _sandboxService.ExecuteSandboxedAsync(stored.Current, arguments);
     }
 
     public Task<bool> UninstallPluginAsync(string pluginId)
     {
         string safeId = StringSanitizer.ToSafeToken(pluginId);
         bool removed = _installedPlugins.TryRemove(safeId, out _);
+        if (removed)
+        {
+            try { _store.Delete(safeId); }
+            catch (Exception ex) { _logger.LogWarning(ex, "Stored files of plugin '{PluginId}' could not be removed.", safeId); }
+            PluginsChanged?.Invoke(this, safeId);
+        }
         _sandboxService.PurgeSandbox(safeId);
         return Task.FromResult(removed);
     }
 
     public IReadOnlyList<PluginManifest> GetInstalledPlugins()
     {
-        return _installedPlugins.Values.Select(b => b.Manifest).ToList();
+        return _installedPlugins.Values.Select(b => b.Current.Manifest).ToList();
+    }
+
+    public IReadOnlyList<PluginDescriptor> GetCatalog() =>
+        _builtIns.Values.Select(DescribeBuiltIn)
+            .Concat(_installedPlugins.Values.Select(Describe))
+            .OrderBy(d => d.Manifest.PluginId, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+    public PluginDescriptor? Find(string pluginId)
+    {
+        string safeId = StringSanitizer.ToSafeToken(pluginId);
+        if (_builtIns.TryGetValue(safeId, out var builtIn)) return DescribeBuiltIn(builtIn);
+        return _installedPlugins.TryGetValue(safeId, out var stored) ? Describe(stored) : null;
+    }
+
+    private static PluginDescriptor DescribeBuiltIn(IBuiltInPlugin plugin) =>
+        new(PluginManifestRules.Normalize(plugin.Manifest with { IsSigned = true }), IsBuiltIn: true, IsSigned: true, IsSandboxed: false,
+            PreviousVersion: null, InstalledUtc: null, Bundle: null, BuiltIn: plugin);
+
+    private static PluginDescriptor Describe(StoredPlugin stored) =>
+        new(PluginManifestRules.Normalize(stored.Current.Manifest), IsBuiltIn: false, IsSigned: stored.Current.Manifest.IsSigned,
+            IsSandboxed: !stored.Current.Manifest.IsSigned, PreviousVersion: stored.Previous?.Manifest.Version,
+            InstalledUtc: stored.InstalledUtc, Bundle: stored.Current, BuiltIn: null);
+
+    // ---------------------------------------------------------------- settings
+
+    public PluginSettings? GetSettings(string pluginId) =>
+        _configService.Config.Plugins?.FirstOrDefault(p => string.Equals(p.Key, pluginId, StringComparison.OrdinalIgnoreCase)).Value;
+
+    public bool IsEnabled(PluginDescriptor descriptor) =>
+        GetSettings(descriptor.Manifest.PluginId)?.Enabled ?? (descriptor.BuiltIn?.EnabledByDefault ?? true);
+
+    public JsonObject ResolveConfiguration(PluginDescriptor descriptor, List<string> problems) =>
+        PluginManifestRules.ResolveConfiguration(descriptor.Manifest.ConfigurationSchema, GetSettings(descriptor.Manifest.PluginId)?.Configuration, problems);
+
+    public string? GetBlockingReason(PluginDescriptor descriptor)
+    {
+        if (!IsEnabled(descriptor)) return "Disabled in the agent configuration (Plugins.<id>.Enabled).";
+        if (PluginManifestRules.CheckCompatibility(descriptor.Manifest, _agentVersion, CurrentOs) is { } incompatible) return "Incompatible: " + incompatible;
+        var denied = DeniedCapabilities(descriptor.Manifest);
+        if (denied.Count > 0) return $"Capabilities no longer allowed (AllowedPluginCapabilities): {string.Join(", ", denied)}.";
+        if (MissingDependency(descriptor.Manifest) is { } missing) return missing;
+        var problems = new List<string>();
+        ResolveConfiguration(descriptor, problems);
+        if (problems.Count > 0) return "Invalid configuration: " + string.Join(" ", problems);
+        return null;
+    }
+
+    public Task<PluginOperationResult> ConfigureAsync(string pluginId, bool? enabled, JsonObject? configuration)
+    {
+        var descriptor = Find(pluginId);
+        if (descriptor == null)
+            return Task.FromResult(new PluginOperationResult(false, $"Plugin '{pluginId}' is not installed.", ErrorCode: ErrorCode.PluginNotFound));
+        string id = descriptor.Manifest.PluginId;
+
+        var existing = GetSettings(id);
+        var merged = (JsonObject?)existing?.Configuration?.DeepClone() ?? new JsonObject();
+        if (configuration != null)
+        {
+            foreach (var (key, value) in configuration)
+            {
+                string target = merged.Select(p => p.Key).FirstOrDefault(k => string.Equals(k, key, StringComparison.OrdinalIgnoreCase)) ?? key;
+                if (value == null) merged.Remove(target);
+                else merged[target] = value.DeepClone();
+            }
+        }
+
+        var problems = new List<string>();
+        PluginManifestRules.ResolveConfiguration(descriptor.Manifest.ConfigurationSchema, merged, problems);
+        if (problems.Count > 0)
+            return Task.FromResult(new PluginOperationResult(false, "Configuration rejected: " + string.Join(" ", problems), ErrorCode: ErrorCode.InvalidInput));
+
+        void Apply(AgentConfig config)
+        {
+            config.Plugins ??= new Dictionary<string, PluginSettings>(StringComparer.OrdinalIgnoreCase);
+            string key = config.Plugins.Keys.FirstOrDefault(k => string.Equals(k, id, StringComparison.OrdinalIgnoreCase)) ?? id;
+            var settings = config.Plugins.TryGetValue(key, out var s) ? s : new PluginSettings();
+            if (enabled.HasValue) settings.Enabled = enabled;
+            settings.Configuration = merged.Count > 0 ? (JsonObject)merged.DeepClone() : null;
+            config.Plugins[key] = settings;
+        }
+
+        if (_configService is ConfigurationService concrete)
+        {
+            if (!concrete.TryUpdate(Apply, out var issues))
+                return Task.FromResult(new PluginOperationResult(false, "Configuration rejected: " + string.Join("; ", issues.Select(i => i.ToString())), ErrorCode: ErrorCode.InvalidInput));
+        }
+        else
+        {
+            Apply(_configService.Config);
+            _configService.SaveConfig(_configService.Config);
+        }
+
+        _logger.LogInformation("Plugin '{PluginId}' settings changed (enabled: {Enabled}, configuration keys: {Keys}).",
+            id, enabled?.ToString() ?? "unchanged", string.Join(", ", merged.Select(p => p.Key)));
+        PluginsChanged?.Invoke(this, id);
+        return Task.FromResult(new PluginOperationResult(true, $"Plugin '{id}' settings saved."));
     }
 }
+
+/// <summary>An installed or built-in plugin as the host and the APIs see it (manifest normalized).</summary>
+public sealed record PluginDescriptor(
+    PluginManifest Manifest,
+    bool IsBuiltIn,
+    bool IsSigned,
+    bool IsSandboxed,
+    string? PreviousVersion,
+    DateTimeOffset? InstalledUtc,
+    PluginPackageBundle? Bundle,
+    IBuiltInPlugin? BuiltIn);

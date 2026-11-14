@@ -183,6 +183,33 @@ public class AgentConfig
     /// </summary>
     public bool RequireLoopbackForExtensions { get; set; } = false;
 
+    /// <summary>
+    /// Capabilities plugins may declare (<c>App.Contracts.Plugins.PluginCapabilityNames</c>). A plugin that
+    /// declares anything else is not installed (or, when the policy is narrowed later, not started). An entry
+    /// without scope also allows the scoped forms (<c>fs.read</c> allows <c>fs.read:/data</c>); <c>*</c> allows all.
+    /// <c>plc.write</c> and secrets other than the kiosk token have to be added explicitly. A remote
+    /// configuration update cannot widen this list (set it in agent.json on the host).
+    /// </summary>
+    public List<string> AllowedPluginCapabilities { get; set; } = new()
+    {
+        "network", "network.loopback", "fs.read", "fs.write", "plc.read", "localapi", "display", "process", "secret:terminal-token"
+    };
+
+    /// <summary>
+    /// Per-plugin settings by plugin id (installed and built-in plugins, e.g. <c>heimdall.kiosk-browser</c>):
+    /// whether the plugin is enabled and its configuration values (validated against the plugin's schema).
+    /// </summary>
+    public Dictionary<string, PluginSettings> Plugins { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>First restart delay of a crashed service plugin in seconds; doubles per consecutive crash.</summary>
+    public int PluginRestartBackoffSeconds { get; set; } = 2;
+
+    /// <summary>Upper bound of the restart delay of a crashing service plugin in seconds.</summary>
+    public int PluginRestartBackoffMaxSeconds { get; set; } = 300;
+
+    /// <summary>Consecutive crashes after which a service plugin is given up (Failed); 0 = keep retrying at the maximum delay.</summary>
+    public int PluginMaxConsecutiveFailures { get; set; } = 0;
+
     // Resilience
     /// <summary>
     /// Upper bound in bytes for one serialized report published to the backend. A report that is
@@ -211,6 +238,19 @@ public class AgentConfig
     /// </summary>
     [System.Text.Json.Serialization.JsonExtensionData]
     public Dictionary<string, JsonElement>? AdditionalProperties { get; set; }
+}
+
+/// <summary>Settings of one plugin in <see cref="AgentConfig.Plugins"/>.</summary>
+public class PluginSettings
+{
+    /// <summary>
+    /// Whether the plugin may run. Null = the plugin's default: installed plugins are enabled, built-in
+    /// plugins (e.g. the kiosk browser) are disabled until they are switched on.
+    /// </summary>
+    public bool? Enabled { get; set; }
+
+    /// <summary>Configuration values; missing values take the defaults from the plugin's configuration schema.</summary>
+    public JsonObject? Configuration { get; set; }
 }
 
 /// <summary>
@@ -564,6 +604,8 @@ public class ConfigurationService : IConfigurationService
         if (candidate.AllowUnsignedCommands && !current.AllowUnsignedCommands) return nameof(AgentConfig.AllowUnsignedCommands);
         if (candidate.AllowLegacyCommandSignatures && !current.AllowLegacyCommandSignatures) return nameof(AgentConfig.AllowLegacyCommandSignatures);
         if (candidate.AllowUnsignedPlugins && !current.AllowUnsignedPlugins) return nameof(AgentConfig.AllowUnsignedPlugins);
+        if ((candidate.AllowedPluginCapabilities ?? new()).Any(c => !(current.AllowedPluginCapabilities ?? new()).Contains(c, StringComparer.OrdinalIgnoreCase)))
+            return nameof(AgentConfig.AllowedPluginCapabilities);
         if (string.IsNullOrWhiteSpace(candidate.ServerPublicKey) && !string.IsNullOrWhiteSpace(current.ServerPublicKey)) return nameof(AgentConfig.ServerPublicKey);
         if (!string.Equals(candidate.Environment, current.Environment, StringComparison.OrdinalIgnoreCase) &&
             string.Equals(current.Environment, "Production", StringComparison.OrdinalIgnoreCase)) return nameof(AgentConfig.Environment);

@@ -24,6 +24,7 @@ public class CommandHandler : ICommandHandler
     private readonly IConfigurationService _configService;
     private readonly IFileSystemScanner _fileScanner;
     private readonly IPluginManager? _pluginManager;
+    private readonly IPluginHost? _pluginHost;
     private readonly ISystemInfoReporter? _reporter;
     private readonly ILogger<CommandHandler> _logger;
     private readonly ICommandAuthenticator _authenticator;
@@ -49,13 +50,15 @@ public class CommandHandler : ICommandHandler
         IPluginManager? pluginManager = null,
         ISystemInfoReporter? reporter = null,
         App.Contracts.Configuration.AgentFeatureFlags? featureFlags = null,
-        ICommandAuthenticator? authenticator = null)
+        ICommandAuthenticator? authenticator = null,
+        IPluginHost? pluginHost = null)
     {
         _authenticator = authenticator ?? new CommandAuthenticator(configService ?? throw new ArgumentNullException(nameof(configService)));
         _configService = configService ?? throw new ArgumentNullException(nameof(configService));
         _fileScanner = fileScanner ?? throw new ArgumentNullException(nameof(fileScanner));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _pluginManager = pluginManager;
+        _pluginHost = pluginHost;
         _reporter = reporter;
 
         // Merge provided flags with environment defaults to ensure compatibility
@@ -101,6 +104,7 @@ public class CommandHandler : ICommandHandler
             AgentCommandType.UninstallPlugin => await HandleUninstallPluginAsync(command),
             AgentCommandType.ExecutePlugin => await HandleExecutePluginAsync(command),
             AgentCommandType.TriggerDiagnosticSnapshot => await HandleDiagnosticSnapshotAsync(command),
+            AgentCommandType.PluginControl => await HandlePluginControlAsync(command),
             _ => new CommandExecutionResult(false, $"Unsupported command type '{command.Type}'", ErrorCode.InvalidInput)
         };
     }
@@ -123,6 +127,7 @@ public class CommandHandler : ICommandHandler
             "UNINSTALL_PLUGIN" => Set(AgentCommandType.UninstallPlugin, out commandType),
             "EXECUTE_PLUGIN" => Set(AgentCommandType.ExecutePlugin, out commandType),
             "TRIGGER_DIAGNOSTIC_SNAPSHOT" => Set(AgentCommandType.TriggerDiagnosticSnapshot, out commandType),
+            "PLUGIN_CONTROL" => Set(AgentCommandType.PluginControl, out commandType),
             _ => Enum.TryParse<AgentCommandType>(typeStr, true, out commandType)
         };
 
@@ -285,5 +290,77 @@ public class CommandHandler : ICommandHandler
             execResult.Success,
             string.IsNullOrWhiteSpace(execResult.StandardOutput) ? execResult.StandardError : execResult.StandardOutput,
             execResult.ErrorCode);
+    }
+
+    /// <summary>
+    /// PLUGIN_CONTROL (<see cref="PluginControlRequest"/>): start / stop / restart a service plugin, roll a plugin
+    /// back to its previous version, change its settings (enabled, configuration) or invoke a plugin action.
+    /// The result message carries the plugin's status (no secrets: configuration values are never echoed).
+    /// </summary>
+    private async Task<CommandExecutionResult> HandlePluginControlAsync(ServerCommand command)
+    {
+        if (_pluginManager == null || _pluginHost == null)
+        {
+            return new CommandExecutionResult(false, "Plugin host is not available on agent", ErrorCode.InternalError);
+        }
+
+        PluginControlRequest? request;
+        try
+        {
+            request = JsonSerializer.Deserialize<PluginControlRequest>(command.Payload, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        }
+        catch (JsonException ex)
+        {
+            return new CommandExecutionResult(false, $"Invalid PLUGIN_CONTROL payload: {ex.Message}", ErrorCode.InvalidPayload);
+        }
+        if (request == null || string.IsNullOrWhiteSpace(request.PluginId) || string.IsNullOrWhiteSpace(request.Operation))
+        {
+            return new CommandExecutionResult(false, "PLUGIN_CONTROL needs pluginId and operation.", ErrorCode.InvalidPayload);
+        }
+
+        string pluginId = StringSanitizer.ToSafeToken(request.PluginId);
+        string operation = request.Operation.Trim().ToLowerInvariant();
+        _logger.LogInformation("PLUGIN_CONTROL {Operation} for plugin '{PluginId}'.", operation, pluginId);
+
+        PluginOperationResult result;
+        switch (operation)
+        {
+            case PluginControlOperations.Start:
+                result = await _pluginHost.StartAsync(pluginId);
+                break;
+            case PluginControlOperations.Stop:
+                result = await _pluginHost.StopAsync(pluginId);
+                break;
+            case PluginControlOperations.Restart:
+                result = await _pluginHost.RestartAsync(pluginId);
+                break;
+            case PluginControlOperations.Rollback:
+                var rollback = await _pluginManager.RollbackAsync(pluginId);
+                result = new PluginOperationResult(rollback.Success, rollback.Message ?? string.Empty, _pluginHost.GetStatus(pluginId), rollback.ErrorCode);
+                break;
+            case PluginControlOperations.Configure:
+                result = await _pluginManager.ConfigureAsync(pluginId, request.Enabled, request.Configuration);
+                if (result.Success) await _pluginHost.ReconcileAsync();
+                result = result with { Status = _pluginHost.GetStatus(pluginId) };
+                break;
+            case PluginControlOperations.Action:
+                if (string.IsNullOrWhiteSpace(request.ActionName))
+                    return new CommandExecutionResult(false, "PLUGIN_CONTROL action needs actionName.", ErrorCode.InvalidPayload);
+                result = await _pluginHost.InvokeActionAsync(pluginId, request.ActionName.Trim(), request.Arguments);
+                break;
+            default:
+                return new CommandExecutionResult(false, $"Unknown PLUGIN_CONTROL operation '{request.Operation}'.", ErrorCode.InvalidInput);
+        }
+
+        string message = result.Message;
+        if (result.Status != null)
+        {
+            message += " Status: " + JsonSerializer.Serialize(result.Status, new JsonSerializerOptions(JsonSerializerDefaults.Web)
+            {
+                Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },
+                DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull
+            });
+        }
+        return new CommandExecutionResult(result.Success, message, result.ErrorCode);
     }
 }
