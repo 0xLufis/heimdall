@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { computed, watch } from 'vue'
 import { KeyRound, RefreshCw } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import HeimdallCaPanel from '~/components/pki/HeimdallCaPanel.vue'
@@ -7,6 +7,7 @@ import TrustStoreTable from '~/components/pki/TrustStoreTable.vue'
 import IssuedCertificatesPanel from '~/components/pki/IssuedCertificatesPanel.vue'
 import TrustBundlePushPanel from '~/components/pki/TrustBundlePushPanel.vue'
 import { usePki } from '~/composables/usePki'
+import { useMounted } from '@vueuse/core'
 import { useInitialLoad } from '~/composables/useInitialLoad'
 import SkeletonCardGrid from '~/components/skeletons/SkeletonCardGrid.vue'
 import SkeletonTable from '~/components/skeletons/SkeletonTable.vue'
@@ -25,11 +26,20 @@ const { ca, trustStore, certificates, pending, loading, error } = pki
 // The CA, trust store and certificate panels show skeletons in the server render and until the first
 // load settles (also on failure: the error banner and the empty panels then show); Refresh keeps them.
 const { showSkeleton, track: trackInitialLoad, markSettled } = useInitialLoad()
+// The session role is not known in the server render (nor while hydrating), so the access decision waits for
+// mount and the client session: until then the page shows its skeletons instead of the "IT administrators only" notice, which every
+// administrator would otherwise see flash first.
+const mounted = useMounted()
+const { isAuthenticated } = useAuthSession()
+const accessKnown = computed(() => mounted.value && isAuthenticated.value)
 
-onMounted(() => {
+// Load once the access decision is known (the session can arrive after mount).
+const stopAccessWatch = watch(accessKnown, (known) => {
+  if (!known) return
   if (isItAdmin.value) trackInitialLoad(pki.refresh())
   else markSettled()
-})
+  queueMicrotask(() => stopAccessWatch())
+}, { immediate: true })
 </script>
 
 <template>
@@ -56,7 +66,7 @@ onMounted(() => {
       </Button>
     </div>
 
-    <div v-if="!isItAdmin" class="rounded-xl border border-border bg-muted/40 p-6 text-sm text-muted-foreground" data-testid="pki-forbidden">
+    <div v-if="accessKnown && !isItAdmin" class="rounded-xl border border-border bg-muted/40 p-6 text-sm text-muted-foreground" data-testid="pki-forbidden">
       {{ RBAC_TOOLTIPS.IT_ADMIN }}
     </div>
     <template v-else>
