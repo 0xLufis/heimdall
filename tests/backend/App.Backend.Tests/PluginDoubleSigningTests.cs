@@ -66,12 +66,12 @@ public class PluginDoubleSigningTests : IDisposable
         return (pki, db, userCert);
     }
 
-    private PluginManager Agent(string? trustedPem, string environment = "Production")
+    private PluginManager Agent(string? trustedPem, string environment = "Production", IPluginStore? store = null)
     {
         var config = new AgentConfig { Environment = environment, AllowUnsignedPlugins = false, TrustedCaCertificatesPem = trustedPem, SandboxesDirectory = _sandbox };
         var configService = new ConfigurationService(NullLogger<ConfigurationService>.Instance, config);
         return new PluginManager(configService, new PluginSandboxService(configService, NullLogger<PluginSandboxService>.Instance),
-            new ExtensionRegistry(configService, NullLogger<ExtensionRegistry>.Instance), NullLogger<PluginManager>.Instance);
+            new ExtensionRegistry(configService, NullLogger<ExtensionRegistry>.Instance), NullLogger<PluginManager>.Instance, store);
     }
 
     [Fact]
@@ -185,5 +185,48 @@ public class PluginDoubleSigningTests : IDisposable
         var attribute = typeof(PluginController).GetCustomAttributes(typeof(AuthorizeAttribute), true).Cast<AuthorizeAttribute>().Single();
         Assert.Equal(AuthorizationPolicies.EndpointConfigManagement, attribute.Policy);
         Assert.DoesNotContain(typeof(PluginController).GetMethods(), m => m.GetCustomAttributes(typeof(AllowAnonymousAttribute), true).Any());
+    }
+
+    [Fact]
+    public async Task SignedManifest_IsAuthoritative_TheUnsignedCopyCannotDropDeclaredCapabilities()
+    {
+        var (pki, _, userCert) = await HeimdallUser();
+        var service = new PluginService(_pluginDb, NullLogger<PluginService>.Instance, pki);
+        var package = JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            manifest = new { pluginId = "plc-writer", name = "Writer", version = "1.0.0", entrypoint = "main.py", manifestSchemaVersion = 2, capabilities = new[] { "plc.write" } },
+            files = new Dictionary<string, string> { ["main.py"] = "print('write')" }
+        });
+        var bundle = await service.RegisterSignedPluginAsync(package, UserSign(userCert, package), "usr-eng-1");
+        Assert.Equal(new[] { "plc.write" }, bundle.Manifest.Capabilities);
+
+        // Someone strips the capability from the unsigned manifest copy next to the signed package.
+        var tampered = bundle with { Manifest = bundle.Manifest with { Capabilities = new List<string>() } };
+        var result = await Agent(await pki.GetTrustBundlePemAsync()).InstallPluginAsync(tampered);
+
+        Assert.False(result.Success);
+        Assert.Equal(ErrorCode.PluginExecutionDenied, result.ErrorCode);
+        Assert.Contains("plc.write", result.Message);
+    }
+
+    [Fact]
+    public async Task InstalledDoubleSignedPlugin_SurvivesAnAgentRestart_InProduction()
+    {
+        var (pki, _, userCert) = await HeimdallUser();
+        var service = new PluginService(_pluginDb, NullLogger<PluginService>.Instance, pki);
+        var package = Package();
+        var bundle = await service.RegisterSignedPluginAsync(package, UserSign(userCert, package), "usr-eng-1");
+        string trust = await pki.GetTrustBundlePemAsync();
+        string storeDir = Path.Combine(_sandbox, "store");
+
+        Assert.True((await Agent(trust, store: new FilePluginStore(storeDir)).InstallPluginAsync(bundle)).Success);
+
+        var restarted = Agent(trust, store: new FilePluginStore(storeDir));
+        var descriptor = restarted.Find("spindle-monitor");
+        Assert.NotNull(descriptor);
+        Assert.True(descriptor!.IsSigned);
+
+        // Without the trust anchor the stored bundle no longer verifies and is not loaded.
+        Assert.Null(Agent(trustedPem: null, store: new FilePluginStore(storeDir)).Find("spindle-monitor"));
     }
 }
