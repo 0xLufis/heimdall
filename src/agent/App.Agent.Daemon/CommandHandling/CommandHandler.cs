@@ -135,14 +135,20 @@ public class CommandHandler : ICommandHandler
 
     private CommandExecutionResult HandleDiagnosticRoutineOrShellExec(ServerCommand command)
     {
-        // Guard verbose diagnostic dumps under EnableDebugFeatures
+        // Verbose diagnostic dumps are a debug feature: dev builds only (HEIMDALL_DEV), and there only with
+        // EnableDebugFeatures (HEIMDALL_ENABLE_DEBUG). A release build rejects every dump request.
         bool isDumpRequest = string.Equals(command.Type, "DIAGNOSTIC_DUMP", StringComparison.OrdinalIgnoreCase)
             || (!string.IsNullOrEmpty(command.Payload) && command.Payload.Contains("dump", StringComparison.OrdinalIgnoreCase));
+#if HEIMDALL_DEV
+        bool dumpsAllowed = _featureFlags.EnableDebugFeatures;
+#else
+        const bool dumpsAllowed = false;
+#endif
 
-        if (isDumpRequest && !_featureFlags.EnableDebugFeatures)
+        if (isDumpRequest && !dumpsAllowed)
         {
-            _logger.LogWarning("Diagnostic dump routine rejected: verbose diagnostic dumps disabled in production mode (EnableDebugFeatures = false).");
-            return new CommandExecutionResult(false, "Verbose diagnostic dumps are disabled in production mode", ErrorCode.RemoteExecutionDisabled);
+            _logger.LogWarning("Diagnostic dump routine rejected: verbose diagnostic dumps are disabled (debug features off, or a release build without them).");
+            return new CommandExecutionResult(false, "Verbose diagnostic dumps are disabled", ErrorCode.RemoteExecutionDisabled);
         }
 
         return HandleShellExec(command);

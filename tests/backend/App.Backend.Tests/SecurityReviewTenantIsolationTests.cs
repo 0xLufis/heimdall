@@ -61,7 +61,10 @@ public class SecurityReviewTenantIsolationTests
 
         var controller = new DiagnosticSnapshotController(repository, NullLogger<DiagnosticSnapshotController>.Instance)
             .As(TestSupport.Caller("org-a", "u-a", HeimdallRoles.Engineer));
+#if HEIMDALL_DEV
+        // The raw dump is a debug feature (dev builds only).
         Assert.IsType<NotFoundObjectResult>(await controller.GetRawDump(snapshot.Id));
+#endif
 
         await using var owner = Scoped(factory, "org-b");
         Assert.NotNull(await new ControllerRepository(owner).GetSnapshotByIdAsync(snapshot.Id));

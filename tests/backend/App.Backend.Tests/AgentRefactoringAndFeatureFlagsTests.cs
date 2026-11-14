@@ -65,13 +65,15 @@ public class AgentRefactoringAndFeatureFlagsTests
 
         var flags = AgentFeatureFlags.FromProvider(key => dict.GetValueOrDefault(key), "Staging");
         Assert.Equal(HeimdallBuild.DevFeatures, flags.EnableDevFeatures);
-        Assert.True(flags.EnableDebugFeatures);
+        // Debug features share the dev features' build flag.
+        Assert.Equal(HeimdallBuild.DevFeatures, flags.EnableDebugFeatures);
+        Assert.Equal(!HeimdallBuild.DevFeatures, flags.DebugFeaturesNotInBuild);
 
         // Production never runs dev features, whatever the flags say (fail closed).
         var production = AgentFeatureFlags.FromProvider(key => dict.GetValueOrDefault(key), "Production");
         Assert.False(production.EnableDevFeatures);
         Assert.Equal(HeimdallBuild.DevFeatures, production.DevFeaturesRefusedInProduction);
-        Assert.True(production.EnableDebugFeatures);
+        Assert.Equal(HeimdallBuild.DevFeatures, production.EnableDebugFeatures);
     }
 
 #pragma warning disable CA1416 // Testing Windows PInvoke constants across cross-platform test runner
@@ -184,8 +186,14 @@ public class AgentRefactoringAndFeatureFlagsTests
         var debugHandler = new CommandHandler(configService, fileScanner, NullLogger<CommandHandler>.Instance, featureFlags: debugFlags);
 
         var debugResult = await debugHandler.HandleCommandAsync(dumpCommand);
+#if HEIMDALL_DEV
         Assert.True(debugResult.Success);
         Assert.Equal(ErrorCode.None, debugResult.ErrorCode);
+#else
+        // A release build has no diagnostic dumps, whatever the flags say.
+        Assert.False(debugResult.Success);
+        Assert.Equal(ErrorCode.RemoteExecutionDisabled, debugResult.ErrorCode);
+#endif
     }
 
     [Fact]

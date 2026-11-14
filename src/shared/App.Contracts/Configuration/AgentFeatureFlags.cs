@@ -23,7 +23,9 @@ public sealed class AgentFeatureFlags
 
     /// <summary>
     /// Governs verbose diagnostic dumps, memory symbol inspections, and debug endpoints.
-    /// Defaults to false in production deployments; enabled if HEIMDALL_ENABLE_DEBUG or HEIMDALL_DEBUG is truthy.
+    /// Debug features are compiled only into dev builds (<c>HEIMDALL_DEV</c>, like the dev features); inside such a
+    /// build they are enabled if HEIMDALL_ENABLE_DEBUG or HEIMDALL_DEBUG is truthy (default off). A release build
+    /// ignores the switch (<see cref="DebugFeaturesNotInBuild"/>).
     /// </summary>
     public bool EnableDebugFeatures { get; set; }
 
@@ -39,6 +41,12 @@ public sealed class AgentFeatureFlags
     /// <c>HEIMDALL_DEV</c>, e.g. any <c>-c Release</c> build; see <see cref="HeimdallBuild"/>).
     /// </summary>
     public bool DevFeaturesNotInBuild { get; private set; }
+
+    /// <summary>
+    /// True when debug features were requested (<c>HEIMDALL_ENABLE_DEBUG</c> / <c>HEIMDALL_DEBUG</c> or configuration)
+    /// but this build does not contain them: they share the dev features' build flag (<c>HEIMDALL_DEV</c>).
+    /// </summary>
+    public bool DebugFeaturesNotInBuild { get; private set; }
 
     /// <summary>
     /// Factory creating feature flags from environment variables.
@@ -109,8 +117,9 @@ public sealed class AgentFeatureFlags
     }
 
     /// <summary>
-    /// Turns dev features off in a build without them (<see cref="DevFeaturesNotInBuild"/>) and in the Production
-    /// environment (fail closed, <see cref="DevFeaturesRefusedInProduction"/>).
+    /// Turns dev and debug features off in a build without them (<see cref="DevFeaturesNotInBuild"/>,
+    /// <see cref="DebugFeaturesNotInBuild"/>) and dev features in the Production environment (fail closed,
+    /// <see cref="DevFeaturesRefusedInProduction"/>).
     /// </summary>
     public AgentFeatureFlags EnforceProductionPolicy(string? environmentName)
     {
@@ -121,6 +130,11 @@ public sealed class AgentFeatureFlags
         {
             EnableDevFeatures = false;
             DevFeaturesNotInBuild = true;
+        }
+        if (EnableDebugFeatures && !HeimdallBuild.DevFeatures)
+        {
+            EnableDebugFeatures = false;
+            DebugFeaturesNotInBuild = true;
         }
         if (EnableDevFeatures && string.Equals(env, "Production", StringComparison.OrdinalIgnoreCase))
         {

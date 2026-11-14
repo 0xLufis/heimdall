@@ -1,6 +1,7 @@
 #if HEIMDALL_DEV
-// Dev-only endpoint of DiagnosticSnapshotController (HEIMDALL_DEV, Directory.Build.props): a release build
-// does not contain it. Also gated at run time by HEIMDALL_ENABLE_DEV (BackendFeatureFlags.EnableDevFeatures).
+// Dev and debug endpoints of DiagnosticSnapshotController (HEIMDALL_DEV, Directory.Build.props; debug features
+// share the dev features' build flag): a release build does not contain them. Also gated at run time by
+// HEIMDALL_ENABLE_DEV (the seed) and HEIMDALL_ENABLE_DEBUG (the raw dump).
 namespace App.Backend.Api.Controllers.V1;
 
 using System;
@@ -12,6 +13,37 @@ using Microsoft.AspNetCore.Mvc;
 
 public partial class DiagnosticSnapshotController
 {
+    /// <summary>
+    /// Gets raw verbose diagnostic dump of a snapshot.
+    /// Strictly guarded behind EnableDebugFeatures.
+    /// </summary>
+    [HttpGet("{id}/raw-dump")]
+    public async Task<IActionResult> GetRawDump(Guid id)
+    {
+        if (!_featureFlags.EnableDebugFeatures)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new ApiError(
+                ErrorCode.AccessDenied,
+                "Diagnostic raw dumps are disabled in production mode. Set HEIMDALL_ENABLE_DEBUG=true to enable."));
+        }
+
+        var snapshot = await _repository.GetSnapshotByIdAsync(id);
+        if (snapshot == null)
+        {
+            return NotFound(new { message = $"Snapshot '{id}' not found." });
+        }
+
+        return Ok(new
+        {
+            snapshot.Id,
+            snapshot.ClientPcId,
+            snapshot.Hostname,
+            snapshot.CapturedAtUtc,
+            snapshot.PayloadHashSha256,
+            RawPayload = snapshot.SnapshotPayloadJson
+        });
+    }
+
     /// <summary>
     /// Dev-only snapshot seed endpoint for automated testing.
     /// Strictly guarded behind EnableDevFeatures.

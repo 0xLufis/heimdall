@@ -6,10 +6,10 @@ using Microsoft.AspNetCore.Mvc.Routing;
 namespace App.Backend.Tests;
 
 /// <summary>
-/// Dev features are compiled in only with <c>HEIMDALL_DEV</c> (<c>HeimdallDevFeatures</c> in Directory.Build.props:
-/// Debug yes, Release no). Reflects over the built backend and agent assemblies: a build without the flag must not
-/// contain the dev endpoints, the anonymous dev administrator or the agent's simulation servers, and a dev build
-/// must contain them (so the list below cannot go stale). Runs in both configurations
+/// Dev and debug features are compiled in only with <c>HEIMDALL_DEV</c> (<c>HeimdallDevFeatures</c> in
+/// Directory.Build.props: Debug yes, Release no). Reflects over the built backend and agent assemblies: a build without
+/// the flag must not contain the dev endpoints, the anonymous dev administrator, the agent's simulation servers or the
+/// debug dumps / exports, and a dev build must contain them (so the lists below cannot go stale). Runs in both configurations
 /// (<c>dotnet test</c> and <c>dotnet test -c Release</c>).
 /// </summary>
 public class DevFeatureBuildTests
@@ -39,6 +39,8 @@ public class DevFeatureBuildTests
         { "agent", "App.Agent.Daemon.Infrastructure.Opc.MinimalOpcServer" },
         { "agent", "App.Agent.Daemon.Infrastructure.Opc.IMinimalOpcServer" },
         { "agent", "App.Agent.Daemon.LocalApi.DevSimulationApi" },
+        // Debug features (same build flag): GET /api/diagnostics/dump and the live OPC UA node values.
+        { "agent", "App.Agent.Daemon.LocalApi.DebugDiagnosticsApi" },
     };
 
     /// <summary>Dev-only controller actions (Controller.Action).</summary>
@@ -53,6 +55,10 @@ public class DevFeatureBuildTests
         "ActiveDirectoryController.TestConnection",
         "ActiveDirectoryController.PreviewImport",
         "PluginController.RegisterPlugin",
+        // Debug features (same build flag).
+        "DiagnosticSnapshotController.GetRawDump",
+        "ClientPcController.DownloadDiagnosticSnapshot",
+        "ClientPcController.GetRawTelemetryDump",
     };
 
     [Fact]
@@ -102,6 +108,44 @@ public class DevFeatureBuildTests
             Assert.NotEmpty(devRoutes);
         else
             Assert.True(devRoutes.Count == 0, "Dev routes in a release build: " + string.Join(", ", devRoutes));
+    }
+
+    [Fact]
+    public void NoControllerRouteNamesADebugDump_InABuildWithoutDevFeatures()
+    {
+        // Catches a debug export added outside the list above: any action template "...dump..." or ".../download"
+        // of a diagnostic snapshot.
+        var debugRoutes = Backend.GetTypes()
+            .Where(t => typeof(ControllerBase).IsAssignableFrom(t) && !t.IsAbstract)
+            .SelectMany(t => t.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+                .SelectMany(m => m.GetCustomAttributes<HttpMethodAttribute>()
+                    .Select(a => (Action: $"{t.Name}.{m.Name}", Template: a.Template ?? string.Empty))))
+            .Where(r => r.Template.Contains("dump", StringComparison.OrdinalIgnoreCase)
+                        || (r.Template.Contains("snapshots/", StringComparison.OrdinalIgnoreCase)
+                            && r.Template.EndsWith("/download", StringComparison.OrdinalIgnoreCase)))
+            .Select(r => $"{r.Action} ({r.Template})")
+            .ToList();
+
+        if (ExpectDevFeatures)
+            Assert.Equal(3, debugRoutes.Count);
+        else
+            Assert.True(debugRoutes.Count == 0, "Debug routes in a release build: " + string.Join(", ", debugRoutes));
+    }
+
+    [Fact]
+    public void FeatureFlags_RequestedDebugFeatures_AreOffInABuildWithoutThem()
+    {
+        var backend = new BackendFeatureFlags { EnableDebugFeatures = true }.EnforceProductionPolicy("Staging");
+        var agent = new AgentFeatureFlags { EnableDebugFeatures = true }.EnforceProductionPolicy("Staging");
+
+        Assert.Equal(ExpectDevFeatures, backend.EnableDebugFeatures);
+        Assert.Equal(!ExpectDevFeatures, backend.DebugFeaturesNotInBuild);
+        Assert.Equal(ExpectDevFeatures, agent.EnableDebugFeatures);
+        Assert.Equal(!ExpectDevFeatures, agent.DebugFeaturesNotInBuild);
+
+        // Not requested: nothing to report.
+        Assert.False(new BackendFeatureFlags().EnforceProductionPolicy("Staging").DebugFeaturesNotInBuild);
+        Assert.False(new AgentFeatureFlags().EnforceProductionPolicy("Staging").DebugFeaturesNotInBuild);
     }
 
     [Fact]

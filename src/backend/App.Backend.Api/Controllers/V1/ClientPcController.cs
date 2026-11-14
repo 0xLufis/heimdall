@@ -10,12 +10,13 @@ namespace App.Backend.Api.Controllers.V1;
 
 /// <summary>
 /// Controller for managing Client PCs / Industrial Controllers, hardware metadata,
-/// diagnostics, and point-in-time system snapshots.
+/// diagnostics, and point-in-time system snapshots. The debug exports (snapshot download, raw telemetry dump)
+/// exist in dev builds only (<c>ClientPcController.Dev.cs</c>).
 /// </summary>
 [ApiController]
 [Route("api/v1/[controller]")]
 [Authorize]
-public class ClientPcController : ControllerBase
+public partial class ClientPcController : ControllerBase
 {
     private readonly IControllerRepository _repository;
     private readonly ILogger<ClientPcController> _logger;
@@ -28,7 +29,7 @@ public class ClientPcController : ControllerBase
     /// <param name="repository">Controller and asset repository.</param>
     /// <param name="logger">Structured logger instance.</param>
     /// <param name="cache">Optional distributed or in-memory cache service.</param>
-    /// <param name="featureFlags">Backend feature flags governing debug exports.</param>
+    /// <param name="featureFlags">Backend feature flags governing the debug exports (dev builds).</param>
     public ClientPcController(
         IControllerRepository repository,
         ILogger<ClientPcController> logger,
@@ -385,65 +386,6 @@ public class ClientPcController : ControllerBase
             PayloadHashSha256 = snapshot.PayloadHashSha256,
             PayloadSizeBytes = System.Text.Encoding.UTF8.GetByteCount(snapshot.SnapshotPayloadJson),
             SnapshotPayloadJson = snapshot.SnapshotPayloadJson
-        });
-    }
-
-    /// <summary>
-    /// Exports and downloads a full JSON diagnostic snapshot payload for offline analysis.
-    /// Guarded behind EnableDebugFeatures.
-    /// </summary>
-    /// <param name="id">Client PC identifier.</param>
-    /// <param name="snapshotId">Diagnostic snapshot identifier.</param>
-    [HttpGet("{id}/snapshots/{snapshotId}/download")]
-    public async Task<IActionResult> DownloadDiagnosticSnapshot(Guid id, Guid snapshotId)
-    {
-        if (!_featureFlags.EnableDebugFeatures)
-        {
-            return StatusCode(StatusCodes.Status403Forbidden, new App.Contracts.Errors.ApiError(
-                App.Contracts.Errors.ErrorCode.AccessDenied,
-                "Verbose diagnostic snapshot exports and dumps are disabled in production. Set HEIMDALL_ENABLE_DEBUG=true to enable."));
-        }
-
-        var snapshot = await _repository.GetSnapshotByIdAsync(snapshotId);
-        if (snapshot == null || snapshot.ClientPcId != id)
-        {
-            return NotFound(new { message = $"Snapshot '{snapshotId}' was not found for this node." });
-        }
-
-        byte[] payloadBytes = System.Text.Encoding.UTF8.GetBytes(snapshot.SnapshotPayloadJson);
-        string filename = $"diagnostic_snapshot_{snapshot.Hostname}_{snapshot.CapturedAtUtc:yyyyMMdd_HHmmss}.json";
-
-        return File(payloadBytes, "application/json", filename);
-    }
-
-    /// <summary>
-    /// Verbose raw telemetry and diagnostic dump export for industrial controllers.
-    /// Strictly guarded behind EnableDebugFeatures.
-    /// </summary>
-    [HttpGet("{id}/telemetry/raw-dump")]
-    public async Task<IActionResult> GetRawTelemetryDump(Guid id)
-    {
-        if (!_featureFlags.EnableDebugFeatures)
-        {
-            return StatusCode(StatusCodes.Status403Forbidden, new App.Contracts.Errors.ApiError(
-                App.Contracts.Errors.ErrorCode.AccessDenied,
-                "Raw telemetry debug dumps are disabled in production. Set HEIMDALL_ENABLE_DEBUG=true to enable."));
-        }
-
-        var pc = await _repository.GetByIdAsync(id);
-        if (pc == null) return NotFound();
-
-        return Ok(new
-        {
-            pc.Id,
-            pc.Hostname,
-            pc.MacAddress,
-            pc.LastOnline,
-            ResourceAverages = pc.ResourceAverages,
-            FreeDiskSpace = pc.FreeDiskSpace,
-            SystemMetadata = pc.SystemMetadata,
-            InventoryCount = pc.InventoryItems.Count,
-            ControlledMachinesCount = pc.ControlledMachines.Count
         });
     }
 }

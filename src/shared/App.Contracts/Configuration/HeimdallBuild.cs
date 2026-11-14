@@ -2,11 +2,12 @@ namespace App.Contracts.Configuration;
 
 /// <summary>
 /// What this build contains. Dev features (dev endpoints, the anonymous dev administrator, the agent's
-/// simulation servers ...) are compiled in only when the <c>HeimdallDevFeatures</c> MSBuild property is
+/// simulation servers ...) and debug features (raw diagnostic / telemetry dumps, snapshot downloads, the
+/// agent's diagnostic dump) are compiled in only when the <c>HeimdallDevFeatures</c> MSBuild property is
 /// true, which defines <c>HEIMDALL_DEV</c> (<c>Directory.Build.props</c>: on for Debug, off for Release).
-/// The runtime switch <c>HEIMDALL_ENABLE_DEV</c> is a second gate inside such builds; in a build without
-/// them it is ignored (<see cref="BackendFeatureFlags.DevFeaturesNotInBuild"/>,
-/// <see cref="AgentFeatureFlags.DevFeaturesNotInBuild"/>).
+/// The runtime switches <c>HEIMDALL_ENABLE_DEV</c> and <c>HEIMDALL_ENABLE_DEBUG</c> are second gates inside such
+/// builds; in a build without them they are ignored (<see cref="BackendFeatureFlags.DevFeaturesNotInBuild"/>,
+/// <see cref="BackendFeatureFlags.DebugFeaturesNotInBuild"/> and their agent counterparts).
 /// </summary>
 public static class HeimdallBuild
 {

@@ -186,7 +186,7 @@ if (supervisor.RestartRequested)
 }
 
 // Resolves the local API key eagerly (so a generated key exists before the first call) and states
-// where the API listens, where its key comes from and whether dev features were refused.
+// where the API listens, where its key comes from and whether dev or debug features were refused.
 static void LogSecurityPosture(WebApplication app, string urls)
 {
     var logger = app.Services.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>().CreateLogger("LocalApi");
@@ -195,6 +195,10 @@ static void LogSecurityPosture(WebApplication app, string urls)
     if (agentFlags.DevFeaturesNotInBuild)
     {
         logger.LogWarning("Dev features (ADS / OPC UA simulation, ADS toggle) were requested but this is a release build without them (build with -p:HeimdallDevFeatures=true for a dev-feature build).");
+    }
+    if (agentFlags.DebugFeaturesNotInBuild)
+    {
+        logger.LogWarning("Debug features (diagnostic dump, live OPC UA node values in /api/status) were requested ({Variable}) but this is a release build without them (build with -p:HeimdallDevFeatures=true for a dev-feature build).", AgentFeatureFlags.EnableDebugEnvVar);
     }
     if (agentFlags.DevFeaturesRefusedInProduction)
     {

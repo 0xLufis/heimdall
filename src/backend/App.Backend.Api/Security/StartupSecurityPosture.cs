@@ -29,6 +29,11 @@ public static class StartupSecurityPosture
             logger.LogWarning("Dev features were requested ({Variable} or the Development environment) but this is a release build without them (HEIMDALL_DEV not compiled in; build with -p:HeimdallDevFeatures=true for a dev-feature build).", BackendFeatureFlags.EnableDevEnvVar);
         }
 
+        if (flags.DebugFeaturesNotInBuild)
+        {
+            logger.LogWarning("Debug features were requested ({Variable} / {LegacyVariable}) but this is a release build without them (they share the dev features' HEIMDALL_DEV build flag; build with -p:HeimdallDevFeatures=true for a dev-feature build).", BackendFeatureFlags.EnableDebugEnvVar, BackendFeatureFlags.LegacyDebugEnvVar);
+        }
+
         if (flags.DevFeaturesRefusedInProduction)
         {
             logger.LogWarning("Dev features were requested ({Variable}) but stay off in the Production environment.", BackendFeatureFlags.EnableDevEnvVar);

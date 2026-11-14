@@ -17,8 +17,8 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 /// <summary>
-/// Controller for inspecting diagnostic snapshots, verbose raw telemetry exports,
-/// and development snapshot generation.
+/// Controller for diagnostic snapshots and crash reports. The raw dump (debug) and the snapshot seed (dev) exist
+/// in dev builds only (<c>DiagnosticSnapshotController.Dev.cs</c>).
 /// </summary>
 [ApiController]
 [Route("api/v1/[controller]")]
@@ -57,37 +57,6 @@ public partial class DiagnosticSnapshotController : ControllerBase
             _configuration?[AgentCredentials.KeyEnvironmentVariable],
             presentedKey,
             _environment?.IsDevelopmentOrTest() ?? false);
-
-    /// <summary>
-    /// Gets raw verbose diagnostic dump of a snapshot.
-    /// Strictly guarded behind EnableDebugFeatures.
-    /// </summary>
-    [HttpGet("{id}/raw-dump")]
-    public async Task<IActionResult> GetRawDump(Guid id)
-    {
-        if (!_featureFlags.EnableDebugFeatures)
-        {
-            return StatusCode(StatusCodes.Status403Forbidden, new ApiError(
-                ErrorCode.AccessDenied,
-                "Diagnostic raw dumps are disabled in production mode. Set HEIMDALL_ENABLE_DEBUG=true to enable."));
-        }
-
-        var snapshot = await _repository.GetSnapshotByIdAsync(id);
-        if (snapshot == null)
-        {
-            return NotFound(new { message = $"Snapshot '{id}' not found." });
-        }
-
-        return Ok(new
-        {
-            snapshot.Id,
-            snapshot.ClientPcId,
-            snapshot.Hostname,
-            snapshot.CapturedAtUtc,
-            snapshot.PayloadHashSha256,
-            RawPayload = snapshot.SnapshotPayloadJson
-        });
-    }
 
     /// <summary>
     /// Stores a post-mortem crash report an edge agent delivers after it restarts

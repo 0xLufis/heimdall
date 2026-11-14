@@ -27,7 +27,7 @@ public static class LocalApiEndpoints
         return app;
     }
 
-    /// <summary><c>GET /api/status</c> (open) and <c>GET /api/diagnostics/dump</c> (key, debug features).</summary>
+    /// <summary><c>GET /api/status</c> (open), and in dev builds <c>GET /api/diagnostics/dump</c> (key, debug features; DebugDiagnosticsApi.cs).</summary>
     public static IEndpointRouteBuilder MapStatusApi(this IEndpointRouteBuilder app)
     {
         app.MapGet("/api/status", (
@@ -93,7 +93,7 @@ public static class LocalApiEndpoints
                 buildFlavor = HeimdallBuild.Flavor,
                 // Simulated TwinCAT ADS server (dev builds with dev features on; null otherwise).
                 ads,
-                // OPC UA: the dev simulation listener plus the configured OPC UA drivers (no simulated values).
+                // OPC UA: the dev simulation listener plus the configured OPC UA drivers (live node values: debug features, dev builds only).
                 opc = new
                 {
                     serverPort = opcServer.Port,
@@ -102,7 +102,11 @@ public static class LocalApiEndpoints
                     endpointUrl = OpcDrivers(plcDrivers).FirstOrDefault()?.Config.Endpoint ?? string.Empty,
                     isConnected = OpcDrivers(plcDrivers).Any() && OpcDrivers(plcDrivers).All(d => d.GetHealth().Connected),
                     isSimulated = false,
-                    nodes = flags.EnableDebugFeatures ? DriverValues(OpcDrivers(plcDrivers)) : new Dictionary<string, object?>()
+#if HEIMDALL_DEV
+                    nodes = DebugDiagnosticsApi.OpcNodeValues(OpcDrivers(plcDrivers), flags)
+#else
+                    nodes = new Dictionary<string, object?>()
+#endif
                 },
                 // Per-driver health (connection state, last read / publish, error and reconnect counts).
                 plcDrivers = plcDrivers.GetHealth(),
@@ -128,54 +132,16 @@ public static class LocalApiEndpoints
             });
         });
 
-        // Verbose diagnostic dump (debug features only; it includes the redacted configuration).
-        app.MapGet("/api/diagnostics/dump", (
-            HttpContext http,
-            SystemInfoService sysService,
-            App.Agent.Daemon.Infrastructure.Plc.IPlcDriverHost plcDrivers,
-            TelemetryTriggerEngine triggerEngine,
-            ConfigurationService configService,
-            AgentFeatureFlags flags) =>
-        {
-            if (!flags.EnableDebugFeatures)
-            {
-                return Results.Json(
-                    new { error = "Diagnostic dump routines are disabled in production mode. Set HEIMDALL_ENABLE_DEBUG=true to enable." },
-                    statusCode: StatusCodes.Status403Forbidden);
-            }
-
-            var sysInfo = sysService.GetSystemInfo();
-            return Results.Ok(new
-            {
-                timestampUtc = DateTime.UtcNow,
-                system = sysInfo,
-                configuration = AgentConfigRedactor.Redact(configService.Config),
 #if HEIMDALL_DEV
-                adsSimulation = DevSimulationApi.AdsDump(http.RequestServices, flags),
-                opcSimulation = DevSimulationApi.OpcDump(http.RequestServices),
-#else
-                adsSimulation = (object?)null,
-                opcSimulation = (object?)null,
+        // Verbose diagnostic dump (debug features: dev builds only, DebugDiagnosticsApi.cs).
+        app.MapDiagnosticsDumpApi();
 #endif
-                plcDrivers = plcDrivers.Drivers.Select(d => new { health = d.GetHealth(), values = d.Values.Values }),
-                triggers = new
-                {
-                    triggerEngine.TotalEvaluations,
-                    triggerEngine.TotalTriggeredReports,
-                    LastResult = triggerEngine.LastEvaluationResult
-                }
-            });
-        }).AddEndpointFilter<LocalApiKeyFilter>();
 
         return app;
     }
 
     private static IEnumerable<App.Agent.Daemon.Infrastructure.Plc.IPlcDriver> OpcDrivers(App.Agent.Daemon.Infrastructure.Plc.IPlcDriverHost host) =>
         host.Drivers.Where(d => d.Config.Kind == PlcDriverKinds.OpcUa);
-
-    private static Dictionary<string, object?> DriverValues(IEnumerable<App.Agent.Daemon.Infrastructure.Plc.IPlcDriver> drivers) =>
-        drivers.SelectMany(d => d.Values.Values.Select(v => (Key: $"{d.Config.Name}.{v.Field}", v.Value)))
-            .ToDictionary(v => v.Key, v => v.Value);
 
     /// <summary><c>POST /api/trigger-report</c> (key), and in dev builds <c>POST /api/ads/toggle</c> (key, DevSimulationApi.cs).</summary>
     public static IEndpointRouteBuilder MapControlApi(this IEndpointRouteBuilder app)

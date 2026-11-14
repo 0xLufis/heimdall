@@ -86,7 +86,7 @@ public class BackendFeatureFlagsAndEndpointGuardsTests
 
         var flags = BackendFeatureFlags.FromProvider(key => dict.GetValueOrDefault(key), "Staging");
         Assert.Equal(HeimdallBuild.DevFeatures, flags.EnableDevFeatures);
-        Assert.True(flags.EnableDebugFeatures);
+        Assert.Equal(HeimdallBuild.DevFeatures, flags.EnableDebugFeatures);
 
         // Production never runs dev features, whatever the flags say (fail closed).
         var production = BackendFeatureFlags.FromProvider(key => dict.GetValueOrDefault(key), "Production");
@@ -94,7 +94,9 @@ public class BackendFeatureFlagsAndEndpointGuardsTests
         // A dev build refuses them because of the environment; a release build has none to refuse.
         Assert.Equal(HeimdallBuild.DevFeatures, production.DevFeaturesRefusedInProduction);
         Assert.Equal(!HeimdallBuild.DevFeatures, production.DevFeaturesNotInBuild);
-        Assert.True(production.EnableDebugFeatures);
+        // Debug features are not refused in Production, but exist only in dev builds (same build flag).
+        Assert.Equal(HeimdallBuild.DevFeatures, production.EnableDebugFeatures);
+        Assert.Equal(!HeimdallBuild.DevFeatures, production.DebugFeaturesNotInBuild);
     }
 
     [Fact]
@@ -292,6 +294,8 @@ public class BackendFeatureFlagsAndEndpointGuardsTests
     // 5. ClientPcController Guard Tests
     // ==========================================
 
+#if HEIMDALL_DEV
+    // Debug endpoints exist only in dev builds (ClientPcController.Dev.cs; DevFeatureBuildTests checks their absence).
     [Fact]
     public async Task ClientPcController_DebugEndpoints_GuardedWhenDebugFeaturesDisabled()
     {
@@ -337,6 +341,7 @@ public class BackendFeatureFlagsAndEndpointGuardsTests
         Assert.NotNull(rawDumpRes);
         Assert.Equal(StatusCodes.Status200OK, rawDumpRes.StatusCode);
     }
+#endif
 
     // ==========================================
     // 6. DiagnosticSnapshotController Guard Tests
@@ -352,12 +357,12 @@ public class BackendFeatureFlagsAndEndpointGuardsTests
         var prodFlags = new BackendFeatureFlags { EnableDevFeatures = false, EnableDebugFeatures = false };
         var controller = new DiagnosticSnapshotController(repo, NullLogger<DiagnosticSnapshotController>.Instance, prodFlags);
 
-        // 1. GetRawDump guarded behind EnableDebugFeatures
+#if HEIMDALL_DEV
+        // 1. GetRawDump (debug, dev builds only) guarded behind EnableDebugFeatures
         var dumpRes = await controller.GetRawDump(snapshot.Id) as ObjectResult;
         Assert.NotNull(dumpRes);
         Assert.Equal(StatusCodes.Status403Forbidden, dumpRes.StatusCode);
 
-#if HEIMDALL_DEV
         // 2. DevSeedSnapshot guarded behind EnableDevFeatures
         var seedRes = await controller.DevSeedSnapshot(pcId) as ObjectResult;
         Assert.NotNull(seedRes);
@@ -375,12 +380,12 @@ public class BackendFeatureFlagsAndEndpointGuardsTests
         var allFlags = new BackendFeatureFlags { EnableDevFeatures = true, EnableDebugFeatures = true };
         var controller = new DiagnosticSnapshotController(repo, NullLogger<DiagnosticSnapshotController>.Instance, allFlags);
 
-        // 1. GetRawDump returns 200 OK
+#if HEIMDALL_DEV
+        // 1. GetRawDump (debug, dev builds only) returns 200 OK
         var dumpRes = await controller.GetRawDump(snapshot.Id) as OkObjectResult;
         Assert.NotNull(dumpRes);
         Assert.Equal(StatusCodes.Status200OK, dumpRes.StatusCode);
 
-#if HEIMDALL_DEV
         // 2. DevSeedSnapshot returns 200 OK
         var seedRes = await controller.DevSeedSnapshot(pcId) as OkObjectResult;
         Assert.NotNull(seedRes);
@@ -399,12 +404,12 @@ public class BackendFeatureFlagsAndEndpointGuardsTests
         var stagingFlags = new BackendFeatureFlags { EnableDevFeatures = false, EnableDebugFeatures = true };
         var diagController = new DiagnosticSnapshotController(repo, NullLogger<DiagnosticSnapshotController>.Instance, stagingFlags);
 
-        // 1. GetRawDump (debug feature) is ALLOWED in staging
+#if HEIMDALL_DEV
+        // 1. GetRawDump (debug feature) is ALLOWED in staging (a dev-feature build: docker-compose.staging.yml)
         var dumpRes = await diagController.GetRawDump(snapshot.Id) as OkObjectResult;
         Assert.NotNull(dumpRes);
         Assert.Equal(StatusCodes.Status200OK, dumpRes.StatusCode);
 
-#if HEIMDALL_DEV
         // 2. DevSeedSnapshot (dev feature) is FORBIDDEN in staging
         var seedRes = await diagController.DevSeedSnapshot(pcId) as ObjectResult;
         Assert.NotNull(seedRes);
