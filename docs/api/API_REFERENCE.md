@@ -218,7 +218,7 @@ authenticated itself (kiosk token).
 * `GET /api/v1/terminal/stations/{idOrCustomIdentifier}?clientPcId=` (or the PEM, URL-encoded, in `X-Heimdall-Workstation-Certificate`) -> `{ id, name, customIdentifier, status, operationalState, workstationId, workstationHostname, recentTickets: [{ id, ticketNumber, title, status, priority, isLineStop, alarmCode, assignedTo, createdAt }] }` (newest 20). `403` for a station not bound to the workstation, `401` for an unknown workstation.
 
 #### `POST /api/v1/tickets/machine-raised`
-A machine (edge agent, PLC gateway, fleet simulator) raises a ticket for a fault condition; the assignee comes from the delegation rules. No user session: requires `X-Heimdall-Agent-Key` (`HEIMDALL_AGENT_KEY`) or `X-Heimdall-Service-Key` (`HEIMDALL_BFF_SERVICE_KEY`); the header that is sent decides which secret is checked. `401` for a wrong or missing key, `503` outside Development / Test when neither secret is configured. With the agent key the caller names its device in `X-Heimdall-Machine-Identifier` (`400` without it) and the station (`machineId`) must be bound to that device through a station controller (`403` otherwise, nothing is created); with the BFF service key the BFF has checked that the session may see the station. Development / Test without any key header accept the call like the BFF. Response `201` `MachineRaisedTicketReceiptDto`: `ticketId` and `ticketNumber` (the allocated `TKT-...` number) only; the assignee, group and delegation recipe stay with the ticket (`GET /api/v1/tickets/{id}` with a session).
+A machine (edge agent, PLC gateway, fleet simulator) raises a ticket for a fault condition; the assignee comes from the delegation rules. No user session: requires `X-Heimdall-Agent-Key` (`HEIMDALL_AGENT_KEY`) or `X-Heimdall-Service-Key` (`HEIMDALL_BFF_SERVICE_KEY`); the header that is sent decides which secret is checked. `401` for a wrong or missing key, `503` outside Development / Test when neither secret is configured. With the agent key the caller names its device in `X-Heimdall-Machine-Identifier` (`400` without it) and the station (`machineId`) must be bound to that device through a station controller (`403` otherwise, nothing is created); with the BFF service key the BFF has checked that the session may see the station. Development / Test without any key header accept the call like the BFF. Error fields: `alarmCode` (legacy free-form code, kept as sent; a number is read as the numeric code) and, optional, `errorNumber`, `errorName`, `catalogVersion` (catalog revision the PLC program was built against), `errorVersion`; the server resolves them to a versioned error definition (docs/plc/ERROR_REPORTING.md), an unknown code opens the ticket as `Unresolved`. Response `201` `MachineRaisedTicketReceiptDto`: `ticketId`, `ticketNumber` (the allocated `TKT-...` number) and the error resolution (`errorResolution`, `errorDefinitionId`, `errorDefinitionVersion`, `errorCatalogRevision`); the assignee, group and delegation recipe stay with the ticket (`GET /api/v1/tickets/{id}` with a session). Every ticket (this endpoint, `POST /api/v1/tickets`, kiosk terminal tickets, Lua) stores `reportedErrorNumber` / `reportedErrorName` / `reportedCatalogRevision` / `reportedErrorVersion` as sent and the server-owned `errorDefinitionId`, `errorDefinitionVersion`, `errorCatalogRevision`, `errorResolution`; `GET /api/v1/tickets/{id}` adds the resolved version snapshot as `errorDefinition`.
 
 #### `PATCH /api/v1/tickets/{id}/status` and `PUT /api/v1/tickets/{id}`
 `PATCH .../status` changes the status; the body is the new status as a JSON string (e.g. `"InProgress"`). `PUT` replaces the editable fields of the ticket (body: the full ticket, whose `id` must match the route), e.g. priority or technician assignment:
@@ -843,11 +843,20 @@ create. A caller without an active organization gets `403` on writes.
   renews; `DELETE user/{id}`; `GET qualified?skillCodes=A,B` -> user ids holding all of them.
 * `/api/v1/ticket-templates` (writes: `FunctionalSettingsManagement`). `GET ?category=&machineType=&search=` (alias `q`)
   -> `{ templates, total, categories, errorGroups }`; `GET {id}`; `POST`, `PUT {id}`, `DELETE {id}`; `POST
-  import?organizationId=` takes up to 1000 templates and upserts them by error code -> `{ created, updated, rejected[] }`.
-  `TicketErrorTemplateDto`: `{ id (GUID), category (Prevention|Error|Improvement|ETC), errorGroup, errorCode (unique per
-  organization, upper-cased), shortDescription, detailedDescription, targetKanbanState, externalEscalationTarget,
-  defaultTags[], sampleFbState { blockName, state, subState, errorCode }, sampleTelemetryKeys[], affectedMachineTypes[],
-  assignedTechnologies[], assignedMachineGroups[], assignedMachineIds[], organizationId, updatedAt }`.
+  import?organizationId=` takes up to 1000 templates and upserts them by id, then error code, then numeric code ->
+  `{ created, updated (got a new version), rejected[], unchanged, catalogRevision }` (409 when the result would give two
+  definitions one name or number). `TicketErrorTemplateDto`: `{ id (GUID), category (Prevention|Error|Improvement|ETC),
+  errorGroup, errorCode (symbolic name, unique per organization, upper-cased), numericCode (optional, unique per
+  organization), currentVersion, contentHash (read-only), shortDescription, detailedDescription, targetKanbanState,
+  externalEscalationTarget, defaultTags[], sampleFbState { blockName, state, subState, errorCode }, sampleTelemetryKeys[],
+  affectedMachineTypes[], assignedTechnologies[], assignedMachineGroups[], assignedMachineIds[], organizationId, updatedAt }`.
+  Versioned (docs/plc/ERROR_REPORTING.md): every content change records an immutable version and a new catalog revision.
+  `GET {id}/versions` (newest first; also for deleted definitions) and `GET {id}/versions/{version}` ->
+  `{ definitionId, version, catalogRevision, errorCode, numericCode, category, errorGroup, shortDescription,
+  detailedDescription, changeKind, isRetired, contentHash, validFrom, createdBy, organizationId }`; `GET
+  catalog?organizationId=&limit=` -> `{ organizationId, revision, definitions, revisions[] { revision,
+  changedDefinitions, source, createdBy, createdAt } }`; `GET resolve?code=&number=&name=&catalogVersion=&errorVersion=`
+  -> `{ resolution (CatalogRevision|Current|History|Unresolved), definitionId, version, catalogRevision, definition }`.
 * `/api/v1/parts-catalogue` (reads: authenticated; writes: `ComponentManagement`): the parts-inventory catalogues,
   organization-scoped like the ticket templates (own plus shared entries; shared ones written only by platform
   administrators; 403 without an active organization). Entries are addressed by their catalogue `id` (the former BFF
