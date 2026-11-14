@@ -81,7 +81,7 @@ describe('Rule Reordering & Drag-and-Drop Sequential Priority Suite', () => {
 
   describe('ConfigurePage DOM Drag & Drop Integration', () => {
     it('renders rule cards with draggable="true" and GripVertical drag handles', async () => {
-      const { mount } = await import('@vue/test-utils')
+      const { mount, flushPromises } = await import('@vue/test-utils')
       const { ref } = await import('vue')
       const { default: ConfigurePage } = await import('~/pages/dashboard/telemetry/configure.vue')
 
@@ -118,6 +118,11 @@ describe('Rule Reordering & Drag-and-Drop Sequential Priority Suite', () => {
           }
         }
       })
+
+      // The sections are skeletons until the first load settles.
+      expect(wrapper.find('[data-testid="telemetry-configure-skeleton"]').exists()).toBe(true)
+      await flushPromises()
+      expect(wrapper.find('[data-testid="telemetry-configure-skeleton"]').exists()).toBe(false)
 
       // Rule cards must be draggable
       const draggableCards = wrapper.findAll('[draggable="true"]')
