@@ -36,7 +36,7 @@ function loadClientModuleOverrides() {
  * Returns static snapshot of current application feature flags based on
  * runtime configuration or process environment.
  * - enableDevFeatures: Enabled if HEIMDALL_ENABLE_DEV === 'true' or NODE_ENV !== 'production'. In production, default is false.
- * - enableDebugFeatures: Enabled if HEIMDALL_ENABLE_DEBUG === 'true' or HEIMDALL_DEBUG === 'true'. In production, default is false.
+ * - enableDebugFeatures: Dev builds only (`__HEIMDALL_DEV__`); there enabled if HEIMDALL_ENABLE_DEBUG === 'true' or HEIMDALL_DEBUG === 'true'.
  * - enableSimulation: Enabled if HEIMDALL_ENABLE_SIMULATION === 'true' or (enableDevFeatures && HEIMDALL_ENABLE_SIMULATION !== 'false').
  * - enableTicketing, enableInventory, enableTelemetry: Resolved from environment variables, presets, or runtime config.
  */
@@ -76,15 +76,16 @@ export function getAppFeatureFlags(): AppFeatureFlags {
     ? process.env.NODE_ENV === 'production'
     : false
 
-  // Dev features and the simulation exist only in builds with `__HEIMDALL_DEV__` (a production
-  // `nuxi build` has none, whatever the runtime config says).
+  // Dev features, debug features and the simulation exist only in builds with `__HEIMDALL_DEV__` (a
+  // production `nuxi build` has none, whatever the runtime config says).
   const enableDev = __HEIMDALL_DEV__ && (typeof process !== 'undefined' && process.env.HEIMDALL_ENABLE_DEV !== undefined
     ? (parseEnvBoolean(process.env.HEIMDALL_ENABLE_DEV) ?? false)
     : (devFromConfig !== undefined ? devFromConfig : (!isProduction && (typeof process === 'undefined' || process.env.HEIMDALL_ENABLE_DEV !== 'false'))))
 
-  const enableDebug = typeof process !== 'undefined' && (process.env.HEIMDALL_ENABLE_DEBUG !== undefined || process.env.HEIMDALL_DEBUG !== undefined)
+  // Debug features share the dev features' build flag: none in a production build.
+  const enableDebug = __HEIMDALL_DEV__ && (typeof process !== 'undefined' && (process.env.HEIMDALL_ENABLE_DEBUG !== undefined || process.env.HEIMDALL_DEBUG !== undefined)
     ? (parseEnvBoolean(process.env.HEIMDALL_ENABLE_DEBUG) ?? parseEnvBoolean(process.env.HEIMDALL_DEBUG) ?? false)
-    : (debugFromConfig !== undefined ? debugFromConfig : false)
+    : (debugFromConfig !== undefined ? debugFromConfig : false))
 
   const enableSimulation = __HEIMDALL_DEV__ && (typeof process !== 'undefined' && process.env.HEIMDALL_ENABLE_SIMULATION !== undefined
     ? (parseEnvBoolean(process.env.HEIMDALL_ENABLE_SIMULATION) ?? false)

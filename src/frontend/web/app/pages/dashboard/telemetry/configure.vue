@@ -52,6 +52,10 @@ definePageMeta({
 const { controllers, fetchControllers } = useControllers()
 const { allTemplates, fetchTemplates } = useTelemetryTemplates()
 const { enableDebugFeatures } = useFeatureFlags()
+// Debug features exist only in dev builds (`__HEIMDALL_DEV__`): a production build has no raw-stream option.
+const rawStreamOption = __HEIMDALL_DEV__
+  ? { value: 'None', label: 'None (Stream all raw packets - Debug)' }
+  : null
 
 const isSavingPolicy = ref(false)
 const saveSuccess = ref(false)
@@ -766,7 +770,7 @@ async function pushToAllHosts() {
             <select v-model="fleetPolicy.deltaEvaluationAlgorithm" class="w-full h-9 px-3 rounded-lg bg-background border border-border text-foreground text-xs font-medium focus:ring-1 focus:ring-indigo-500">
               <option value="xxHash64">xxHash64 (Sub-millisecond Industrial)</option>
               <option value="SHA256">SHA-256 (Cryptographic Integrity)</option>
-              <option v-if="enableDebugFeatures" value="None">None (Stream all raw packets - Debug)</option>
+              <option v-if="rawStreamOption && enableDebugFeatures" :value="rawStreamOption.value">{{ rawStreamOption.label }}</option>
             </select>
           </div>
 

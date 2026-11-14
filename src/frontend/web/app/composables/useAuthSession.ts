@@ -179,7 +179,9 @@ const fallbackAdminRoleDelegationLoaded = ref(false)
 
 export const useAuthSession = () => {
   const { enableDevFeatures, enableDebugFeatures } = useFeatureFlags()
-  const isPersonaSimulationAllowed = computed(() => enableDevFeatures.value || enableDebugFeatures.value)
+  // Persona simulation is a dev / debug feature: dev builds only (`__HEIMDALL_DEV__`), and there with
+  // HEIMDALL_ENABLE_DEV or HEIMDALL_ENABLE_DEBUG. A production build never simulates a persona.
+  const isPersonaSimulationAllowed = computed(() => __HEIMDALL_DEV__ && (enableDevFeatures.value || enableDebugFeatures.value))
 
   // better-auth's Vue stores subscribe to the client's module-level atoms and unsubscribe when the
   // current effect scope is disposed. Component scopes are never disposed during SSR, so on the
@@ -214,7 +216,7 @@ export const useAuthSession = () => {
   const defaultTestUser = DEMO_PERSONAS[0]
 
   const getStoredPersona = (): DemoPersona | null => {
-    if (!enableDevFeatures.value && !enableDebugFeatures.value) {
+    if (!isPersonaSimulationAllowed.value) {
       return null
     }
     if (personaCookie.value) {
@@ -320,8 +322,8 @@ export const useAuthSession = () => {
   const canApproveLineStops = computed(() => roleSatisfies(userRole.value, 'LineStopRequest'))
 
   const setSimulatedPersona = (persona: DemoPersona | null) => {
-    if (persona && !enableDevFeatures.value && !enableDebugFeatures.value) {
-      console.warn('[useAuthSession] Persona simulation blocked: dev and debug features are disabled.')
+    if (persona && !isPersonaSimulationAllowed.value) {
+      if (__HEIMDALL_DEV__) console.warn('[useAuthSession] Persona simulation blocked: dev and debug features are disabled.')
       return
     }
     simulatedPersona.value = persona

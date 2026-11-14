@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Check that a production Nuxt build (`.output`) contains none of the dev features.
+"""Check that a production Nuxt build (`.output`) contains none of the dev or debug features.
 
-Dev routes, plugins and UI are compiled only into builds with `__HEIMDALL_DEV__` (`nuxi dev`, Vitest,
+Dev routes, plugins and UI, and the debug UI (diagnostic snapshot panel, raw-stream option, alert-rule sandbox,
+persona simulation), are compiled only into builds with `__HEIMDALL_DEV__` (`nuxi dev`, Vitest,
 `HEIMDALL_DEV_BUILD=true`; see `src/frontend/web/nuxt.config.ts`). A production `nuxi build` must not
 contain them: this script greps every text file of the build output for the dev route paths and for
-markers that only the dev code carries, and fails when one is found.
+markers that only the dev / debug code carries, and fails when one is found.
 
     python3 tools/check_frontend_release.py [OUTPUT_DIR]           # default src/frontend/web/.output
     python3 tools/check_frontend_release.py OUTPUT_DIR --expect-dev   # a dev-feature build: every marker present
@@ -38,6 +39,15 @@ MARKERS: list[tuple[str, str]] = [
     ("[terminal-auth] HEIMDALL_ENABLE_DEV=true", "kiosk bypass notice plugin (server/dev/plugins/terminalAuthNotice.ts)"),
     ("dev:unauthenticated-kiosk", "kiosk dev bypass (server/utils/terminalAuth.ts)"),
     ("agent/power-loss", "simulator proxy action list"),
+    # Debug features (same build flag as the dev features).
+    ("Diagnostic Snapshot Payload", "diagnostic snapshot payload view (components/debug/DiagnosticSnapshotPanel.vue)"),
+    ("Historical Diagnostic Snapshots", "diagnostic snapshot history (components/debug/DiagnosticSnapshotPanel.vue)"),
+    ("Stream all raw packets", "raw-stream delta option (pages/dashboard/telemetry/configure.vue)"),
+    ("Rule Preview Sandbox", "alert-rule sandbox (components/debug/AlertRuleSandbox.vue)"),
+    ("Simulate Role Privileges", "persona switcher submenu (components/debug/PersonaSwitcherSubmenu.vue)"),
+    ("Simulate Role Persona:", "delegations persona bar (components/debug/PersonaSimulatorBar.vue)"),
+    ("Persona Simulation Sandbox", "settings personas tab (components/debug/SettingsPersonasTab.vue)"),
+    ("Persona simulation blocked", "persona simulation guard (composables/useAuthSession.ts)"),
     ("__HEIMDALL_DEV__", "the build constant itself: it must be replaced by its literal everywhere"),
 ]
 
@@ -97,9 +107,9 @@ def main() -> int:
         if args.expect_dev:
             print("Dev-feature build lacks markers (or kept __HEIMDALL_DEV__): update MARKERS to the dev code.", file=sys.stderr)
         else:
-            print("Production build contains dev features: guard them with __HEIMDALL_DEV__ / server/dev (CONTRIBUTING.md).", file=sys.stderr)
+            print("Production build contains dev or debug features: guard them with __HEIMDALL_DEV__ / server/dev / components/debug (CONTRIBUTING.md).", file=sys.stderr)
         return 1
-    print("OK: " + ("every dev marker present (dev-feature build)" if args.expect_dev else "no dev routes or markers in the production build"))
+    print("OK: " + ("every dev marker present (dev-feature build)" if args.expect_dev else "no dev / debug routes or markers in the production build"))
     return 0
 
 

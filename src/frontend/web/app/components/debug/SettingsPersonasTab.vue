@@ -1,4 +1,8 @@
 <script setup lang="ts">
+/**
+ * Persona simulation (settings tab): a dev / debug feature, compiled only into dev builds (`__HEIMDALL_DEV__`;
+ * the settings page loads it lazily and a production build drops it).
+ */
 import { useAuthSession } from '~/composables/useAuthSession'
 import RoleBadge from '~/components/dashboard/RoleBadge.vue'
 import { Button } from '@/components/ui/button'

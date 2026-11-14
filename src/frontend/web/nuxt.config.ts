@@ -88,12 +88,12 @@ export default defineNuxtConfig({
     appManifest: false
   },
   modules: [
-    // Build-time dev features (`__HEIMDALL_DEV__`, shared/heimdall-build.d.ts): `nuxi dev` builds contain
-    // them, a production `nuxi build` does not (HEIMDALL_DEV_BUILD=true|false overrides). In a build
+    // Build-time dev and debug features (`__HEIMDALL_DEV__`, shared/heimdall-build.d.ts): `nuxi dev` builds
+    // contain them, a production `nuxi build` does not (HEIMDALL_DEV_BUILD=true|false overrides). In a build
     // without them the dev routes and plugins are not registered, the constant is `false` in the app
     // (Vite define) and the BFF (Nitro replace) so the code behind it is dropped, and the runtime switches
-    // (HEIMDALL_ENABLE_DEV, HEIMDALL_ENABLE_SIMULATION) default to off. `just check-release-frontend`
-    // verifies the production output.
+    // (HEIMDALL_ENABLE_DEV, HEIMDALL_ENABLE_DEBUG, HEIMDALL_ENABLE_SIMULATION) default to off.
+    // `just check-release-frontend` verifies the production output.
     function heimdallDevFeatures(_options: unknown, nuxt: Nuxt) {
       const devBuild = isDevFeaturesBuild(process.env, nuxt.options.dev)
       const literal = JSON.stringify(devBuild)
@@ -107,8 +107,10 @@ export default defineNuxtConfig({
       } else {
         const config = nuxt.options.runtimeConfig
         config.enableDevFeatures = false
+        config.enableDebugFeatures = false
         config.enableSimulation = false
         config.public.enableDevFeatures = false
+        config.public.enableDebugFeatures = false
         config.public.enableSimulation = false
       }
     },

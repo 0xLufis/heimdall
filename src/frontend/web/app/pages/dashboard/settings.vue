@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, defineAsyncComponent } from 'vue'
 import { useAuthSession } from '~/composables/useAuthSession'
 import RoleBadge from '~/components/dashboard/RoleBadge.vue'
 import { Badge } from '@/components/ui/badge'
@@ -15,13 +15,16 @@ import SettingsProfileTab from '~/components/settings/SettingsProfileTab.vue'
 import SettingsRolesTab from '~/components/settings/SettingsRolesTab.vue'
 import SettingsSecurityTab from '~/components/settings/SettingsSecurityTab.vue'
 import SettingsAppearanceTab from '~/components/settings/SettingsAppearanceTab.vue'
-import SettingsPersonasTab from '~/components/settings/SettingsPersonasTab.vue'
 
 definePageMeta({
   layout: 'shadcn-dashboard'
 })
 
 const { userRole, activeOrg, isPersonaSimulationAllowed } = useAuthSession()
+// Persona simulation is a dev / debug feature: dev builds only (`__HEIMDALL_DEV__`); a production build drops the tab.
+const SettingsPersonasTab = __HEIMDALL_DEV__
+  ? defineAsyncComponent(() => import('~/components/debug/SettingsPersonasTab.vue'))
+  : null
 const activeTab = ref('profile')
 </script>
 
@@ -70,7 +73,7 @@ const activeTab = ref('profile')
           <PaletteIcon class="h-4 w-4" />
           <span>Appearance</span>
         </TabsTrigger>
-        <TabsTrigger v-if="isPersonaSimulationAllowed" value="personas" class="flex items-center gap-2 text-xs font-medium py-2 rounded-lg data-[state=active]:bg-indigo-600 data-[state=active]:text-white transition-colors cursor-pointer">
+        <TabsTrigger v-if="SettingsPersonasTab && isPersonaSimulationAllowed" value="personas" class="flex items-center gap-2 text-xs font-medium py-2 rounded-lg data-[state=active]:bg-indigo-600 data-[state=active]:text-white transition-colors cursor-pointer">
           <UserCheckIcon class="h-4 w-4" />
           <span>Personas</span>
         </TabsTrigger>
@@ -92,7 +95,7 @@ const activeTab = ref('profile')
         <SettingsAppearanceTab />
       </TabsContent>
 
-      <TabsContent v-if="isPersonaSimulationAllowed" value="personas" class="space-y-6">
+      <TabsContent v-if="SettingsPersonasTab && isPersonaSimulationAllowed" value="personas" class="space-y-6">
         <SettingsPersonasTab />
       </TabsContent>
     </Tabs>

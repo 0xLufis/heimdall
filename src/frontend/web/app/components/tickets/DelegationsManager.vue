@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, shallowRef, reactive, onMounted, computed, watch } from 'vue'
+import { ref, shallowRef, reactive, onMounted, computed, watch, defineAsyncComponent } from 'vue'
 import {
   Clock,
   UserCheck,
@@ -13,7 +13,6 @@ import {
   Shield,
   Users,
   Edit2,
-  Sparkles,
   User,
   Search,
   CheckCircle2,
@@ -26,7 +25,7 @@ import { Calendar as CalendarWidget } from '~/components/ui/calendar'
 import DatePicker from '~/components/base/DatePicker.vue'
 import { today, getLocalTimeZone, type DateValue } from '@internationalized/date'
 import SearchableTargetCombobox, { type TargetItem } from '~/components/common/SearchableTargetCombobox.vue'
-import { useAuthSession, DEMO_PERSONAS } from '~/composables/useAuthSession'
+import { useAuthSession } from '~/composables/useAuthSession'
 import { toast } from 'vue-sonner'
 import { listItemContext } from '~/utils/contextMenuActions'
 import { useFleetMachineTypes } from '~/composables/useFleetMachineTypes'
@@ -52,9 +51,12 @@ const {
   user,
   userRole,
   dedicationTier,
-  setSimulatedPersona,
   isPersonaSimulationAllowed
 } = useAuthSession()
+// Persona simulation is a dev / debug feature: dev builds only (`__HEIMDALL_DEV__`); a production build drops the bar.
+const PersonaSimulatorBar = __HEIMDALL_DEV__
+  ? defineAsyncComponent(() => import('~/components/debug/PersonaSimulatorBar.vue'))
+  : null
 
 // Rules and absences are organisation-owned; global rows (no organisation) are read-only for tenants
 // (the backend answers 403), so their delete / return actions are hidden.
@@ -784,47 +786,8 @@ const scopeColor: Record<string, string> = {
           </Button>
         </div>
 
-        <!-- Role Simulator Bar (Allows switching test role live to test governance) -->
-        <div v-if="isPersonaSimulationAllowed" class="mt-4 p-2.5 bg-muted/40 rounded-2xl border border-border flex flex-wrap items-center justify-between gap-2">
-          <div class="flex items-center gap-2">
-            <span class="text-[10px] font-black uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-              <Sparkles class="w-3.5 h-3.5 text-amber-500" />
-              <span>Simulate Role Persona:</span>
-            </span>
-            <div class="flex flex-wrap gap-1">
-              <button
-                v-for="p in DEMO_PERSONAS"
-                :key="p.id"
-                type="button"
-                @click="setSimulatedPersona(p)"
-                class="px-2 py-1 rounded-lg text-[10px] font-bold transition-all flex items-center gap-1"
-                :class="[
-                  user?.name === p.name
-                    ? 'bg-indigo-600 text-white shadow-sm ring-1 ring-indigo-400'
-                    : 'bg-card border border-border text-muted-foreground hover:text-foreground hover:bg-muted'
-                ]"
-              >
-                <span>{{ p.name.replace(' (Plant Manager)', '') }}</span>
-                <span class="text-[8px] opacity-70">({{ p.role.replace('_', ' ') }})</span>
-              </button>
-            </div>
-          </div>
-
-          <!-- Active Tier Badge -->
-          <div class="flex items-center gap-1.5">
-            <span class="text-[9px] font-mono text-muted-foreground">Tier:</span>
-            <Badge variant="outline" class="text-[9px] font-black uppercase tracking-wider"
-              :class="[
-                dedicationTier === 'self' ? 'border-amber-500/40 text-amber-800 dark:text-amber-300 bg-amber-500/10' :
-                dedicationTier === 'shift' ? 'border-cyan-500/40 text-cyan-800 dark:text-cyan-300 bg-cyan-500/10' :
-                dedicationTier === 'group' ? 'border-violet-500/40 text-violet-800 dark:text-violet-300 bg-violet-500/10' :
-                'border-emerald-500/40 text-emerald-800 dark:text-emerald-300 bg-emerald-500/10'
-              ]"
-            >
-              {{ dedicationTier === 'self' ? 'Self-Dedication Only' : dedicationTier === 'shift' ? 'Shift Leader Authority' : dedicationTier === 'group' ? 'Group Leader Authority' : 'Manager / Full Governance' }}
-            </Badge>
-          </div>
-        </div>
+        <!-- Role Simulator Bar (switch the test role live to check governance; dev / debug feature, dev builds only) -->
+        <PersonaSimulatorBar v-if="PersonaSimulatorBar && isPersonaSimulationAllowed" />
 
         <!-- Tab row -->
         <div class="flex gap-1 mt-4 p-1 bg-muted/50 rounded-xl border border-border w-fit">
