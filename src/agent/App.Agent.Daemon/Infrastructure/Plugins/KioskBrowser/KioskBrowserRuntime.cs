@@ -33,6 +33,7 @@ public sealed class KioskBrowserRuntime : IPluginRuntime, IPluginActionHandler, 
     private readonly ICdpClient _cdp;
     private readonly ILogger _logger;
     private readonly string _kioskUrl;
+    private readonly string? _kioskOrigin; // scheme + host + port only (no token): selects the kiosk tab
 
     private IPluginProcess? _process;
     private BrowserInfo? _browser;
@@ -51,6 +52,7 @@ public sealed class KioskBrowserRuntime : IPluginRuntime, IPluginActionHandler, 
         _cdp = cdp;
         _logger = context.Logger;
         _kioskUrl = KioskUrl.Build(options.BaseUrl, options.StationId, options.Overlay, token);
+        _kioskOrigin = CdpClient.OriginOf(_kioskUrl);
         _port = options.DevToolsPort == 0 && delegated ? KioskBrowserOptions.DefaultDevToolsPort : options.DevToolsPort;
     }
 
@@ -108,7 +110,7 @@ public sealed class KioskBrowserRuntime : IPluginRuntime, IPluginActionHandler, 
         try
         {
             _port = await WaitForDevToolsAsync(process, activePortFile, stoppingToken).ConfigureAwait(false);
-            if (navigateAfterStart) await _cdp.NavigateAsync(_port, _kioskUrl, stoppingToken).ConfigureAwait(false);
+            if (navigateAfterStart) await _cdp.NavigateAsync(_port, _kioskUrl, stoppingToken, _kioskOrigin).ConfigureAwait(false);
             _ready = true;
             _logger.LogInformation("Kiosk browser ready on DevTools port {Port}.", _port);
 
@@ -248,7 +250,7 @@ public sealed class KioskBrowserRuntime : IPluginRuntime, IPluginActionHandler, 
         {
             case "reload":
                 bool ignoreCache = arguments?["ignoreCache"] is JsonValue v && v.TryGetValue<bool>(out var b) && b;
-                await _cdp.ReloadAsync(_port, ignoreCache, cancellationToken).ConfigureAwait(false);
+                await _cdp.ReloadAsync(_port, ignoreCache, cancellationToken, _kioskOrigin).ConfigureAwait(false);
                 _logger.LogInformation("Kiosk browser reloaded on request.");
                 return new PluginOperationResult(true, "Reloaded.");
 
@@ -260,12 +262,12 @@ public sealed class KioskBrowserRuntime : IPluginRuntime, IPluginActionHandler, 
                         return new PluginOperationResult(false, "Navigation is limited to the configured Heimdall site (baseUrl).", ErrorCode: ErrorCode.PluginExecutionDenied);
                     target = url;
                 }
-                await _cdp.NavigateAsync(_port, target, cancellationToken).ConfigureAwait(false);
+                await _cdp.NavigateAsync(_port, target, cancellationToken, _kioskOrigin).ConfigureAwait(false);
                 _logger.LogInformation("Kiosk browser navigated to {Url} on request.", KioskUrl.Redact(target, _token));
                 return new PluginOperationResult(true, $"Navigated to {KioskUrl.Redact(target, _token)}.");
 
             case "screenshot":
-                var png = await _cdp.CaptureScreenshotAsync(_port, cancellationToken).ConfigureAwait(false);
+                var png = await _cdp.CaptureScreenshotAsync(_port, cancellationToken, _kioskOrigin).ConfigureAwait(false);
                 return new PluginOperationResult(true, $"Screenshot captured ({png.Length} bytes).") { Content = png, ContentType = "image/png" };
 
             case "status":

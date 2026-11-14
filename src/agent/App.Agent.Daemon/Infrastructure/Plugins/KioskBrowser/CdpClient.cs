@@ -23,10 +23,13 @@ public interface ICdpClient
 {
     Task<CdpVersion?> GetVersionAsync(int port, CancellationToken cancellationToken);
     Task<IReadOnlyList<CdpTarget>> GetTargetsAsync(int port, CancellationToken cancellationToken);
-    Task NavigateAsync(int port, string url, CancellationToken cancellationToken);
-    Task ReloadAsync(int port, bool ignoreCache, CancellationToken cancellationToken);
-    /// <summary>PNG of the first page target.</summary>
-    Task<byte[]> CaptureScreenshotAsync(int port, CancellationToken cancellationToken);
+    // pageOrigin: the kiosk site's origin. The page commands act on the tab showing that site (see
+    // CdpClient.SelectPage), not on whatever tab the browser lists first: a policy-installed extension or a
+    // homepage setting can open tabs of its own in the kiosk profile.
+    Task NavigateAsync(int port, string url, CancellationToken cancellationToken, string? pageOrigin = null);
+    Task ReloadAsync(int port, bool ignoreCache, CancellationToken cancellationToken, string? pageOrigin = null);
+    /// <summary>PNG of the kiosk page (or the first page when none shows the kiosk site).</summary>
+    Task<byte[]> CaptureScreenshotAsync(int port, CancellationToken cancellationToken, string? pageOrigin = null);
     /// <summary>Asks the browser to close (Browser.close); false when it was not reachable.</summary>
     Task<bool> CloseBrowserAsync(int port, CancellationToken cancellationToken);
 }
@@ -90,23 +93,23 @@ public sealed class CdpClient : ICdpClient, IDisposable
         }
     }
 
-    public async Task NavigateAsync(int port, string url, CancellationToken cancellationToken)
+    public async Task NavigateAsync(int port, string url, CancellationToken cancellationToken, string? pageOrigin = null)
     {
-        var page = await FirstPageAsync(port, cancellationToken).ConfigureAwait(false);
+        var page = await KioskPageAsync(port, pageOrigin, cancellationToken).ConfigureAwait(false);
         var result = await SendAsync(page, "Page.navigate", new JsonObject { ["url"] = url }, cancellationToken).ConfigureAwait(false);
         if (result?["errorText"] is JsonValue error && error.TryGetValue<string>(out var text) && !string.IsNullOrEmpty(text))
             throw new InvalidOperationException($"Navigation failed: {text}");
     }
 
-    public async Task ReloadAsync(int port, bool ignoreCache, CancellationToken cancellationToken)
+    public async Task ReloadAsync(int port, bool ignoreCache, CancellationToken cancellationToken, string? pageOrigin = null)
     {
-        var page = await FirstPageAsync(port, cancellationToken).ConfigureAwait(false);
+        var page = await KioskPageAsync(port, pageOrigin, cancellationToken).ConfigureAwait(false);
         await SendAsync(page, "Page.reload", new JsonObject { ["ignoreCache"] = ignoreCache }, cancellationToken).ConfigureAwait(false);
     }
 
-    public async Task<byte[]> CaptureScreenshotAsync(int port, CancellationToken cancellationToken)
+    public async Task<byte[]> CaptureScreenshotAsync(int port, CancellationToken cancellationToken, string? pageOrigin = null)
     {
-        var page = await FirstPageAsync(port, cancellationToken).ConfigureAwait(false);
+        var page = await KioskPageAsync(port, pageOrigin, cancellationToken).ConfigureAwait(false);
         var result = await SendAsync(page, "Page.captureScreenshot", new JsonObject { ["format"] = "png" }, cancellationToken).ConfigureAwait(false);
         string data = result?["data"]?.GetValue<string>() ?? throw new InvalidOperationException("The browser returned no screenshot.");
         return Convert.FromBase64String(data);
@@ -127,13 +130,37 @@ public sealed class CdpClient : ICdpClient, IDisposable
         return true;
     }
 
-    private async Task<string> FirstPageAsync(int port, CancellationToken cancellationToken)
+    private async Task<string> KioskPageAsync(int port, string? pageOrigin, CancellationToken cancellationToken)
     {
         var targets = await GetTargetsAsync(port, cancellationToken).ConfigureAwait(false);
-        var page = targets.FirstOrDefault(t => t.Type == "page" && t.WebSocketDebuggerUrl != null)
+        var page = SelectPage(targets, pageOrigin)
                    ?? throw new InvalidOperationException("The browser has no page target (DevTools not reachable or no tab open).");
         return page.WebSocketDebuggerUrl!;
     }
+
+    /// <summary>
+    /// The page the kiosk commands act on: a page already on <paramref name="pageOrigin"/>, else a blank page (the
+    /// browser starts on <c>about:blank</c> when the URL carries a token), else the first page.
+    /// </summary>
+    public static CdpTarget? SelectPage(IReadOnlyList<CdpTarget> targets, string? pageOrigin)
+    {
+        var pages = targets.Where(t => t.Type == "page" && t.WebSocketDebuggerUrl != null).ToList();
+        if (!string.IsNullOrEmpty(pageOrigin))
+        {
+            var onSite = pages.FirstOrDefault(t => SameOrigin(t.Url, pageOrigin));
+            if (onSite != null) return onSite;
+        }
+        return pages.FirstOrDefault(t => t.Url is "about:blank" or "") ?? pages.FirstOrDefault();
+    }
+
+    /// <summary>Scheme, host and port of an absolute URL (no path, query or token); null when not absolute.</summary>
+    public static string? OriginOf(string? url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)
+            ? uri.GetLeftPart(UriPartial.Authority)
+            : null;
+
+    private static bool SameOrigin(string url, string origin) =>
+        OriginOf(url) is { } o && string.Equals(o, OriginOf(origin) ?? origin, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Sends one command over a fresh WebSocket and returns its <c>result</c>.</summary>
     private async Task<JsonNode?> SendAsync(string webSocketUrl, string method, JsonObject? parameters, CancellationToken cancellationToken)

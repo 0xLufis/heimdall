@@ -380,6 +380,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added missing B-tree indexes on `maintenance_tickets(status, priority, created_at, assigned_to, organization_id)` and `agent_events(client_pc_id, timestamp)`.
 
 ### Fixed
+- Found on the live dev stack after the 2026-11-14 merges:
+  - Swagger document generation threw ("Ambiguous HTTP method") because `TaskTrackerWebhookController.Authenticate` was a public method without an HTTP verb (now `[NonAction]`; `ControllerActionRoutingTests` checks every controller).
+  - A platform administrator's task tracker connection (and board task) was stored without an organization, so no ticket could link to it. The owner is now `organizationId` from the request or the session's `X-Organization-Id`; a connection without one is refused (400).
+  - Kiosk browser plugin: navigate / reload / screenshot acted on the browser's first tab, not the kiosk tab (wrong screenshot when an extension or homepage opens a tab of its own).
+  - Shadcn sidebar: hydration mismatch at phone widths (the server renders the desktop sidebar; the mobile sheet now replaces it after mount).
 - A ticket edit through `PUT /api/v1/tickets/{id}` without `changeHistory` (every BFF edit) erased the history the backend writes itself (auto-close, retract); the stored history is now kept.
 - Ticket create / edit now pass the backend's 400 / 403 (unknown assignee, another organisation's machine) on with its message instead of keeping a local copy, queueing it offline or retrying through the proxy; edits reach the BFF cache only after the backend accepted them; refused inventory intakes are shown; Copia pending syncs no longer invent a sample record when the backend fails.
 - Inventory table: the Dispatch / Audit / Edit row buttons also re-selected the row and reset the inspector to Overview.

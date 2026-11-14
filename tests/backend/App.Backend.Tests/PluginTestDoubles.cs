@@ -205,19 +205,19 @@ internal sealed class FakeCdpClient : ICdpClient
             ? new[] { new CdpTarget("1", "page", "about:blank", "", $"ws://127.0.0.1:{port}/devtools/page/1") }
             : Array.Empty<CdpTarget>());
 
-    public Task NavigateAsync(int port, string url, CancellationToken cancellationToken)
+    public Task NavigateAsync(int port, string url, CancellationToken cancellationToken, string? pageOrigin = null)
     {
         Navigations.Enqueue(url);
         return Task.CompletedTask;
     }
 
-    public Task ReloadAsync(int port, bool ignoreCache, CancellationToken cancellationToken)
+    public Task ReloadAsync(int port, bool ignoreCache, CancellationToken cancellationToken, string? pageOrigin = null)
     {
         Interlocked.Increment(ref Reloads);
         return Task.CompletedTask;
     }
 
-    public Task<byte[]> CaptureScreenshotAsync(int port, CancellationToken cancellationToken) => Task.FromResult(new byte[] { 0x89, 0x50, 0x4E, 0x47 });
+    public Task<byte[]> CaptureScreenshotAsync(int port, CancellationToken cancellationToken, string? pageOrigin = null) => Task.FromResult(new byte[] { 0x89, 0x50, 0x4E, 0x47 });
 
     public Task<bool> CloseBrowserAsync(int port, CancellationToken cancellationToken)
     {

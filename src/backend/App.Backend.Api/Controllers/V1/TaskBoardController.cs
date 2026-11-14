@@ -78,8 +78,11 @@ public sealed class TaskBoardController : ControllerBase
         var maxOrder = await _db.TaskBoardTasks.Where(t => t.Status == status).Select(t => (double?)t.SortOrder).MaxAsync(cancellationToken) ?? 0;
         var task = new TaskBoardTask
         {
-            // A tenant caller's task belongs to its organization; platform administrators create shared tasks.
-            OrganizationId = scope == null || scope == TenantScopeMiddleware.NoOrganizationSentinel ? null : scope,
+            // A tenant caller's task belongs to its organization. A platform administrator's task belongs to the
+            // organization the BFF names from the session (X-Organization-Id), so tickets of that organization can link
+            // it; without one it is a shared task.
+            OrganizationId = scope == TenantScopeMiddleware.NoOrganizationSentinel ? null
+                : scope ?? (Request.Headers["X-Organization-Id"].FirstOrDefault() is { } header && !string.IsNullOrWhiteSpace(header) ? header.Trim() : null),
             Title = request.Title.Trim(),
             Description = request.Description,
             Status = status,

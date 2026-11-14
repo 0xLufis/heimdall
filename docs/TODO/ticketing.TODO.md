@@ -48,6 +48,12 @@ Decisions:
 - [ ] Task board: no ordering within a column by drag position (moves append), no comments / attachments on tasks,
   no SignalR push to other open boards (reload or refresh).
 - [ ] Per-organization default for auto-close (today per connection; native tasks always auto-close).
+- [x] Live end-to-end on the dev stack (2026-11-14) against a fake Jira Cloud on loopback (`/rest/api/3/issue/{key}`):
+  link `HEIM-42` (In Progress) to a Resolved ticket, close refused with 409 `TicketClosureBlocked` naming the task,
+  webhook with a wrong HMAC 401, correct `X-Hub-Signature-256` -> link Done -> ticket auto-closed with history. Found
+  there: platform-admin connections were stored without an organization (fixed). Error catalog checked the same way
+  (renumber, number reuse, rename, stated `catalogVersion`, legacy string, unknown code). Still not tried against a
+  real Jira site.
 
 ## Versioned error catalog (2026-11-14)
 

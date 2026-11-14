@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { HTMLAttributes, Ref } from 'vue'
-import { defaultDocument, useEventListener, useMediaQuery, useVModel } from '@vueuse/core'
+import { defaultDocument, useEventListener, useMediaQuery, useMounted, useVModel } from '@vueuse/core'
 import { TooltipProvider } from 'reka-ui'
 import { computed, ref } from 'vue'
 import { cn } from '~/lib/utils'
@@ -19,7 +19,12 @@ const emits = defineEmits<{
   'update:open': [open: boolean]
 }>()
 
-const isMobile = useMediaQuery('(max-width: 768px)')
+// The server cannot know the viewport, so it always renders the desktop sidebar (CSS-hidden below md).
+// Report "mobile" only after mount: the first client render then matches the server HTML, and the
+// mobile Sheet replaces it right after hydration instead of causing a hydration mismatch at phone widths.
+const mobileQuery = useMediaQuery('(max-width: 768px)')
+const mounted = useMounted()
+const isMobile = computed(() => mounted.value && mobileQuery.value)
 const openMobile = ref(false)
 
 const open = useVModel(props, 'open', emits, {

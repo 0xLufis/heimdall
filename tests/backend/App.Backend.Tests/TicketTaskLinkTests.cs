@@ -738,6 +738,30 @@ public class TicketTaskLinkTests
         Assert.Contains("\"HasApiToken\":true", json);
     }
 
+    [Fact]
+    public async Task PlatformAdmin_CreatesConnectionsOwnedByAnOrganization_NeverUnownedOnes()
+    {
+        // Found on the live dev stack: a platform administrator (unscoped) created a connection with no organization,
+        // which no ticket could ever link to ("belongs to another organization than the ticket").
+        var w = Create();
+        TaskTrackerConnectionController Admin(string? header = null)
+        {
+            var c = new TaskTrackerConnectionController(w.Db, w.Links).As(TestSupport.PlatformAdmin("root"));
+            if (header != null) c.HttpContext.Request.Headers["X-Organization-Id"] = header;
+            return c;
+        }
+        UpsertTaskTrackerConnectionRequest Jira(string? org = null) => new()
+        {
+            Name = "J", Provider = "jira", BaseUrl = "https://a.atlassian.net", Username = "a@b.c", ApiToken = "t", OrganizationId = org
+        };
+
+        Assert.IsType<BadRequestObjectResult>((await Admin().Create(Jira(), default)).Result);
+        Assert.IsType<CreatedAtActionResult>((await Admin().Create(Jira("org-a"), default)).Result);
+        Assert.IsType<CreatedAtActionResult>((await Admin("org-b").Create(Jira(), default)).Result);
+        Assert.Equal(new[] { "org-a", "org-b" },
+            await w.Db.TaskTrackerConnections.IgnoreQueryFilters().Select(c => c.OrganizationId!).OrderBy(o => o).ToArrayAsync());
+    }
+
     // ------------------------------------------------------------------ PostgreSQL
 
     [PostgresFact]

@@ -88,6 +88,7 @@ public sealed class TaskTrackerWebhookController : ControllerBase
     /// True when the delivery carries a valid HMAC-SHA256 signature of the body, or the secret itself (header or
     /// query). Comparisons are constant-time.
     /// </summary>
+    [NonAction]
     public bool Authenticate(string secret, byte[] body, string? querySecret)
     {
         var signature = Request.Headers["X-Hub-Signature-256"].FirstOrDefault() ?? Request.Headers["X-Hub-Signature"].FirstOrDefault();

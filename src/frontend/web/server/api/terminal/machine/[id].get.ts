@@ -50,8 +50,9 @@ export default defineEventHandler(async (event) => {
       if (backendMachine) {
         machine = backendMachine
       }
-    } catch {
-      // Backend unavailable or machine not in database
+    } catch (error: any) {
+      // Backend unavailable or machine not in database; logged so a failing lookup is not just a silent 404.
+      if (error?.statusCode !== 404) console.warn('[terminal] backend machine lookup failed', id, error?.statusCode ?? '', error?.message ?? error)
     }
   }
 

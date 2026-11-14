@@ -178,6 +178,11 @@ public sealed record TaskTrackerConnectionDto(
 /// <summary>Create or edit a connection. On edit a null secret keeps the stored one; an empty string removes it.</summary>
 public sealed class UpsertTaskTrackerConnectionRequest
 {
+    /// <summary>
+    /// Owning organization when a platform administrator creates the connection (tenant callers always get their own
+    /// organization). Falls back to the <c>X-Organization-Id</c> the BFF derives from the session. Ignored on update.
+    /// </summary>
+    public string? OrganizationId { get; set; }
     public string? Name { get; set; }
     public string? Provider { get; set; }
     public bool? Enabled { get; set; }
