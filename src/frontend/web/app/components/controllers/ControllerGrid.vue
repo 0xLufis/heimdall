@@ -2,6 +2,7 @@
 import type { IndustrialController } from '~/types/domain'
 import { Monitor } from 'lucide-vue-next'
 import ControllerCard from '~/components/controllers/ControllerCard.vue'
+import SkeletonCardGrid from '~/components/skeletons/SkeletonCardGrid.vue'
 import { useRbacPermission } from '~/composables/useRbacPermission'
 import { useGlobalContextMenu } from '~/composables/useGlobalContextMenu'
 
@@ -40,10 +41,7 @@ const handleCardContextMenu = (pc: IndustrialController, e: MouseEvent) => {
 
 <template>
   <div class="space-y-4">
-    <div v-if="loading && controllers.length === 0" class="p-16 text-center bg-card border border-border rounded-xl">
-      <div class="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin mx-auto mb-3"></div>
-      <p class="text-xs font-medium text-muted-foreground">Scanning Edge IPC Telemetry...</p>
-    </div>
+    <SkeletonCardGrid v-if="loading && controllers.length === 0" :count="6" grid-class="grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" card-class="h-60" />
 
     <div v-else-if="controllers.length === 0" class="p-16 text-center bg-card border border-border rounded-xl text-muted-foreground">
       <Monitor class="w-12 h-12 mx-auto mb-3 opacity-30" />

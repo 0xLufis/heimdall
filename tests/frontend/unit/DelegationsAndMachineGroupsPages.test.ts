@@ -36,39 +36,19 @@ describe('Frontend Reorganization: Delegations and Machine Groups', () => {
     }))
   })
 
-  it('organizes sidebar into the 4 requested sections: Management, Data, Maintenance, Settings', () => {
+  it('organizes the sidebar into task-oriented sections', () => {
     const headings = navMenu.map(g => g.heading)
-    expect(headings).toEqual(['Management', 'Data', 'Maintenance', 'Settings'])
+    expect(headings).toEqual(['Overview', 'Maintenance', 'Assets', 'Monitoring', 'Automation & Configuration', 'People & Access', 'Administration'])
 
-    const mgmt = navMenu.find(g => g.heading === 'Management')!
-    const data = navMenu.find(g => g.heading === 'Data')!
-    const maint = navMenu.find(g => g.heading === 'Maintenance')!
-    const settings = navMenu.find(g => g.heading === 'Settings')!
+    const links = (heading: string) => navMenu.find(g => g.heading === heading)!.items.map((i: any) => i.link)
 
-    // Management items
-    expect(mgmt.items.map(i => i.link)).toContain('/dashboard')
-    expect(mgmt.items.map(i => i.link)).toContain('/dashboard/inventory')
-    expect(mgmt.items.map(i => i.link)).toContain('/dashboard/machines')
-    expect(mgmt.items.map(i => i.link)).toContain('/dashboard/machine-groups')
-    expect(mgmt.items.map(i => i.link)).toContain('/dashboard/clients')
-    expect(mgmt.items.map(i => i.link)).toContain('/dashboard/map')
-
-    // Data items
-    expect(data.items.map(i => i.link)).toContain('/dashboard/telemetry')
-    expect(data.items.map(i => i.link)).toContain('/dashboard/analytics')
-    expect(data.items.map(i => i.link)).toContain('/dashboard/telemetry/templates')
-    expect(data.items.map(i => i.link)).toContain('/dashboard/telemetry/configure')
-
-    // Maintenance items
-    expect(maint.items.map(i => i.link)).toContain('/dashboard/tickets')
-    expect(maint.items.map(i => i.link)).not.toContain('/dashboard/delegations')
-
-    // Settings items
-    expect(settings.items.map(i => i.link)).toContain('/dashboard/users')
-    expect(settings.items.map(i => i.link)).toContain('/dashboard/organizations')
-    expect(settings.items.map(i => i.link)).toContain('/dashboard/security-groups')
-    expect(settings.items.map(i => i.link)).toContain('/dashboard/admin/system-settings')
-    expect(settings.items.map(i => i.link)).toContain('/admin/studio')
+    expect(links('Overview')).toEqual(['/dashboard', '/dashboard/map'])
+    expect(links('Maintenance')).toEqual(['/dashboard/tickets', '/dashboard/tickets/templates', '/dashboard/delegations'])
+    expect(links('Assets')).toEqual(['/dashboard/machines', '/dashboard/machine-groups', '/dashboard/clients', '/dashboard/inventory'])
+    expect(links('Monitoring')).toEqual(['/dashboard/telemetry', '/dashboard/analytics'])
+    expect(links('Automation & Configuration')).toEqual(['/dashboard/scripts', '/dashboard/templates', '/dashboard/telemetry/templates', '/dashboard/telemetry/configure'])
+    expect(links('People & Access')).toEqual(['/dashboard/users', '/dashboard/organizations', '/dashboard/security-groups'])
+    expect(links('Administration')).toEqual(['/dashboard/admin/pki', '/dashboard/admin/system-settings', '/admin/studio'])
   })
 
   it('renders DelegationsManager with shift attendance, rules, and cluster tabs in full-page mode', async () => {

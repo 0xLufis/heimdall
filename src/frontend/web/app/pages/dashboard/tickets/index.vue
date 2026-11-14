@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import { ref, computed, watch, defineAsyncComponent, onMounted } from 'vue'
+import { useInitialLoad } from '~/composables/useInitialLoad'
+import SkeletonStatTiles from '~/components/skeletons/SkeletonStatTiles.vue'
+import SkeletonTable from '~/components/skeletons/SkeletonTable.vue'
 import { useRouter, useRoute } from 'vue-router'
 import {
   Plus,
@@ -204,9 +207,13 @@ const clearUrlFilter = (params: string[]) => {
   router.replace({ query })
 }
 
+// Metric tiles and the board are skeletons in the server render and until the first load settles
+// (tickets kept from an earlier visit show at once).
+const { showSkeleton: ticketsFirstLoad, track: trackInitialLoad } = useInitialLoad(() => tickets.value.length > 0)
+
 onMounted(async () => {
   loadStationDirectory()
-  await fetchTickets()
+  await trackInitialLoad(fetchTickets())
 })
 
 // Large datasets: the list and the kanban columns read server pages, as long as no page-level filter
@@ -553,7 +560,9 @@ async function onResumeTicket(ticketId: string) {
     />
 
     <!-- Metrics Cards Overview -->
+    <SkeletonStatTiles v-if="ticketsFirstLoad" :count="6" grid-class="grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3" />
     <TicketMetricsOverview
+      v-else
       :metrics="metrics || undefined"
       :active-filter="activeMetricFilter"
       @filter-change="onMetricFilterChange"
@@ -620,7 +629,8 @@ async function onResumeTicket(ticketId: string) {
         class="transition-all duration-200"
         :class="selectedTicket && splitView ? 'col-span-12 lg:col-span-7 xl:col-span-8' : 'col-span-12'"
       >
-        <template v-if="activeViewMode === 'list'">
+        <SkeletonTable v-if="ticketsFirstLoad" :columns="6" :toolbar="false" />
+        <template v-else-if="activeViewMode === 'list'">
           <TicketList
             :tickets="displayedTickets"
             :paged="serverPaging"

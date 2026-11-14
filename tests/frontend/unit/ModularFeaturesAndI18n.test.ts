@@ -269,14 +269,14 @@ describe('Modular Features Architecture & Frontend i18n Suite', () => {
   describe('Navigation Menu Module Tagging', () => {
     it('tags appropriate menu items and groups with requiredModule', () => {
       // Find Inventory item
-      const managementGroup = navMenu.find(g => g.heading === 'Management')
-      expect(managementGroup).toBeDefined()
-      const invItem = managementGroup?.items.find((i: any) => i.title === 'Inventory') as any
+      const assetsGroup = navMenu.find(g => g.heading === 'Assets')
+      expect(assetsGroup).toBeDefined()
+      const invItem = assetsGroup?.items.find((i: any) => i.title === 'Inventory') as any
       expect(invItem).toBeDefined()
       expect(invItem.requiredModule).toBe('inventory')
 
-      // Find Data group
-      const dataGroup = navMenu.find(g => g.heading === 'Data')
+      // Find Monitoring group
+      const dataGroup = navMenu.find(g => g.heading === 'Monitoring')
       expect(dataGroup).toBeDefined()
       expect(dataGroup?.requiredModule).toBe('telemetry')
       for (const item of (dataGroup?.items || []) as any[]) {

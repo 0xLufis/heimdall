@@ -9,6 +9,8 @@ import FleetStationHealthMatrix from '~/components/dashboard/FleetStationHealthM
 import { Pin, ExternalLink, X } from 'lucide-vue-next'
 import { Badge } from '~/components/ui/badge'
 import { Card, CardHeader, CardTitle, CardContent } from '~/components/ui/card'
+import SkeletonStatTiles from '~/components/skeletons/SkeletonStatTiles.vue'
+import SkeletonPanes from '~/components/skeletons/SkeletonPanes.vue'
 
 definePageMeta({
   layout: 'shadcn-dashboard',
@@ -16,7 +18,7 @@ definePageMeta({
 })
 
 const { user, userRole } = useAuthSession()
-const { stats, recentClients, securityEvents } = useDashboard()
+const { stats, recentClients, securityEvents, loaded } = useDashboard()
 const { getPinnedWidgets, unpinFromOverview } = useTelemetryMetrics()
 
 const pinnedTelemetry = ref<PinnedTelemetryWidget[]>([])
@@ -103,8 +105,9 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <!-- Stats Grid -->
-    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+    <!-- Stats Grid (skeleton until the first load settles; the server render shows it too) -->
+    <SkeletonStatTiles v-if="!loaded" />
+    <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
       <DashboardStatCard v-for="stat in stats" :key="stat.title" v-bind="stat">
         <template #icon>
           <component :is="stat.icon" class="h-6 w-6" />
@@ -116,7 +119,8 @@ onUnmounted(() => {
     <FleetStationHealthMatrix />
 
     <!-- Main Content -->
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+    <SkeletonPanes v-if="!loaded" layout="detail" />
+    <div v-else class="grid grid-cols-1 lg:grid-cols-3 gap-8">
       <div class="lg:col-span-2">
         <DashboardClientPreview :clients="recentClients" />
       </div>

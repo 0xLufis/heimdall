@@ -1,0 +1,63 @@
+/**
+ * Page skeleton shapes. Each dashboard route maps to the shape of its loaded layout, so the
+ * placeholder shown while it loads (server render, client navigation, reload) has roughly the
+ * final dimensions and nothing jumps when the content arrives.
+ */
+export type PageSkeletonVariant = 'overview' | 'table' | 'cards' | 'detail' | 'workbench' | 'charts' | 'form' | 'canvas'
+
+export const PAGE_SKELETON_VARIANTS: readonly PageSkeletonVariant[] = ['overview', 'table', 'cards', 'detail', 'workbench', 'charts', 'form', 'canvas']
+
+/** Exact routes first, then prefixes (longest first); `:id` stands for one dynamic segment. */
+const ROUTE_SKELETONS: ReadonlyArray<readonly [pattern: string, variant: PageSkeletonVariant]> = [
+  ['/dashboard', 'overview'],
+  ['/dashboard/overview', 'overview'],
+  ['/dashboard/tickets', 'table'],
+  ['/dashboard/tickets/new', 'form'],
+  ['/dashboard/tickets/templates', 'workbench'],
+  ['/dashboard/tickets/:id', 'detail'],
+  ['/dashboard/delegations', 'workbench'],
+  ['/dashboard/machines', 'cards'],
+  ['/dashboard/machine-groups', 'workbench'],
+  ['/dashboard/clients', 'cards'],
+  ['/dashboard/inventory', 'table'],
+  ['/dashboard/inventory/new', 'form'],
+  ['/dashboard/inventory/:id', 'detail'],
+  ['/dashboard/map', 'canvas'],
+  ['/dashboard/telemetry', 'charts'],
+  ['/dashboard/telemetry/stream', 'charts'],
+  ['/dashboard/telemetry/templates', 'workbench'],
+  ['/dashboard/telemetry/configure', 'workbench'],
+  ['/dashboard/analytics', 'charts'],
+  ['/dashboard/scripts', 'workbench'],
+  ['/dashboard/templates', 'workbench'],
+  ['/dashboard/users', 'table'],
+  ['/dashboard/users/:id', 'detail'],
+  ['/dashboard/organizations', 'table'],
+  ['/dashboard/security-groups', 'table'],
+  ['/dashboard/admin/pki', 'table'],
+  ['/dashboard/admin/system-settings', 'form'],
+  ['/dashboard/settings', 'form'],
+  ['/dashboard/help', 'form'],
+  ['/dashboard/search', 'table'],
+]
+
+function matches(pattern: string, path: string): boolean {
+  const p = pattern.split('/')
+  const s = path.split('/')
+  return p.length === s.length && p.every((seg, i) => seg === ':id' ? s[i] !== '' : seg === s[i])
+}
+
+/** The skeleton shape for a route path (query and hash ignored); unknown dashboard pages get a table. */
+export function resolvePageSkeleton(path: string): PageSkeletonVariant {
+  const clean = (path.split(/[?#]/)[0] || '/').replace(/\/+$/, '') || '/'
+  const exact = ROUTE_SKELETONS.find(([pattern]) => !pattern.includes(':') && pattern === clean)
+  if (exact) return exact[1]
+  const dynamic = ROUTE_SKELETONS.find(([pattern]) => pattern.includes(':') && matches(pattern, clean))
+  return dynamic ? dynamic[1] : 'table'
+}
+
+/** Deterministic placeholder widths (no randomness: the server and client render must match). */
+const WIDTHS = ['w-3/4', 'w-1/2', 'w-2/3', 'w-2/5', 'w-5/6', 'w-1/3', 'w-3/5'] as const
+export function skeletonWidth(row: number, column = 0): string {
+  return WIDTHS[(row * 3 + column * 5) % WIDTHS.length]!
+}

@@ -112,8 +112,8 @@ describe('Predictive Maintenance & Fleet Analytics Test Suite', () => {
   })
 
   describe('Navigation Configuration', () => {
-    it('registers Fleet Analytics under Data in navMenu', () => {
-      const dataGroup = navMenu.find(group => group.heading === 'Data')
+    it('registers Fleet Analytics under Monitoring in navMenu', () => {
+      const dataGroup = navMenu.find(group => group.heading === 'Monitoring')
       expect(dataGroup).toBeDefined()
 
       const analyticsLink = dataGroup?.items.find(item => item.link === '/dashboard/analytics')

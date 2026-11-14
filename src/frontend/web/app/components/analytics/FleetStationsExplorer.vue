@@ -9,6 +9,8 @@
  * is stored per browser.
  */
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
+import { Skeleton } from '~/components/ui/skeleton'
+import { skeletonWidth } from '~/utils/pageSkeleton'
 import { useElementSize } from '@vueuse/core'
 import {
   Activity, AlertTriangle, ArrowDown, ArrowUp, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown,
@@ -596,8 +598,15 @@ const stateTitle = (row: FleetStation) => {
         <span>Fleet data could not be loaded: {{ error }}.<template v-if="hasLoaded"> Showing the data of {{ generatedAtText }}.</template></span>
       </div>
 
-      <div v-if="!hasLoaded && !error" class="flex-1 flex items-center justify-center text-xs text-muted-foreground" data-testid="fleet-loading">
-        Loading fleet stations…
+      <div v-if="!hasLoaded && !error" class="flex-1 min-h-0 overflow-hidden p-3 space-y-2" role="status" aria-busy="true" data-testid="fleet-loading">
+        <span class="sr-only">Loading fleet stations…</span>
+        <div v-for="i in 10" :key="i" class="flex items-center gap-4 h-9">
+          <Skeleton class="size-3 shrink-0 rounded-full" />
+          <Skeleton class="h-4 w-40" />
+          <Skeleton class="h-4 flex-1" :class="skeletonWidth(i)" />
+          <Skeleton class="h-4 w-16 shrink-0" />
+          <Skeleton class="h-4 w-16 shrink-0 hidden sm:block" />
+        </div>
       </div>
       <div v-else-if="!hasLoaded" class="flex-1 flex items-center justify-center text-xs text-muted-foreground">
         No fleet data to show.

@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import { useIntervalFn } from '@vueuse/core'
 import MachineCard from '~/components/machines/MachineCard.vue'
+import SkeletonCardGrid from '~/components/skeletons/SkeletonCardGrid.vue'
 
 defineProps<{
   machines: any[]
@@ -28,9 +29,7 @@ useIntervalFn(() => { now.value = Date.now() }, 15_000)
 <template>
   <div>
     <!-- Loading skeleton -->
-    <div v-if="loading" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-      <div v-for="i in 6" :key="i" class="h-52 rounded-xl border border-border bg-card animate-pulse" />
-    </div>
+    <SkeletonCardGrid v-if="loading" :count="6" />
 
     <!-- Empty state -->
     <div v-else-if="machines.length === 0" class="text-center py-12 border border-dashed border-border rounded-xl">

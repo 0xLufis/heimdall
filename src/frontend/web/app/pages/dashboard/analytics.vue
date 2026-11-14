@@ -6,6 +6,7 @@ import FleetStationsExplorer from '~/components/analytics/FleetStationsExplorer.
 import FleetAnalyticsSummary, { type FleetSummaryData } from '~/components/analytics/FleetAnalyticsSummary.vue'
 import TelemetryTrendVisualizer from '~/components/analytics/TelemetryTrendVisualizer.vue'
 import AlertRulesManager from '~/components/analytics/AlertRulesManager.vue'
+import SkeletonCardGrid from '~/components/skeletons/SkeletonCardGrid.vue'
 import { useAlertRules } from '~/composables/useAlertRules'
 import { WINDOW_OPTIONS } from '~/utils/fleetAnalytics'
 import { Activity, BarChart3, Bell, RefreshCw, Sparkles, Wrench } from 'lucide-vue-next'
@@ -123,7 +124,7 @@ const rootClass = computed(() =>
         <span v-if="summaryError" class="text-xs text-foreground" role="alert">Fleet summary could not be loaded: {{ summaryError }}.</span>
       </div>
       <FleetAnalyticsSummary v-if="summaryData" :summary="summaryData" :class="{ 'opacity-70': summaryLoading }" />
-      <div v-else-if="summaryLoading" class="text-muted-foreground text-sm text-center py-16">Loading fleet summary…</div>
+      <SkeletonCardGrid v-else-if="summaryLoading" :count="4" grid-class="grid-cols-1 xl:grid-cols-2" card-class="h-72" />
       <div v-else class="text-muted-foreground text-sm text-center py-16">Fleet summary unavailable.</div>
     </template>
 

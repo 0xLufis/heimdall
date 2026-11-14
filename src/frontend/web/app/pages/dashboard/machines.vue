@@ -12,6 +12,7 @@ import { useGlobalContextMenu } from '~/composables/useGlobalContextMenu'
 import { resolvePreferredTechnician } from '~/utils/technicianInheritance'
 import { useOrganizationMachineTypes } from '~/composables/useOrganizationMachineTypes'
 import { parseMachinesQuery, findMachineByRef, filterMachineDirectory } from '~/utils/deepLinkQueries'
+import SkeletonCardGrid from '~/components/skeletons/SkeletonCardGrid.vue'
 
 definePageMeta({
   layout: 'shadcn-dashboard'
@@ -298,9 +299,12 @@ onMounted(() => {
       </button>
     </div>
 
+    <!-- Until the first load settles (and in the server render) every view shows the card skeleton -->
+    <SkeletonCardGrid v-if="!machinesLoaded" />
+
     <!-- View: Stations Card Grid -->
     <MachineCardGrid
-      v-if="activeView === 'machines'"
+      v-else-if="activeView === 'machines'"
       :machines="filteredMachines"
       :loading="loading"
       @open="openStation($event)"

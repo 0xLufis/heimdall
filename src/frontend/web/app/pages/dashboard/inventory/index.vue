@@ -34,6 +34,7 @@ import { fetchErrorMessage, fetchErrorStatus } from '~/utils/fetchError'
 import { usePartsInventory } from '~/composables/usePartsInventory'
 import { useInventoryLive } from '~/composables/useInventoryLive'
 import { useInventoryRegistry, REGISTRY_PAGE_SIZE, type RegistryFilters } from '~/composables/useInventoryRegistry'
+import { useInitialLoad } from '~/composables/useInitialLoad'
 import type { InventoryPart, MachineDocumentImportResult } from '~/types/inventory'
 
 definePageMeta({
@@ -124,7 +125,9 @@ const registryFilters = computed<RegistryFilters>(() => ({
 }))
 const registry = useInventoryRegistry(registryFilters, activeCurrency)
 const registryRows = registry.rows
-const loading = computed(() => registry.loading.value)
+// The table and card grid show their skeletons in the server render and until the first page settles.
+const { showSkeleton: registryFirstLoad, track: trackInitialLoad } = useInitialLoad(() => registryRows.value.length > 0)
+const loading = computed(() => registry.loading.value || registryFirstLoad.value)
 
 /** The whole part (supplier, catalogue template, metadata): registry rows carry what the table shows. */
 const loadFullPart = async (id: string): Promise<InventoryPart | null> => {
@@ -237,7 +240,7 @@ onMounted(() => {
   // intake drawer) load alongside without holding the table back. Both catch their own errors.
   void fetchTemplates()
   void fetchSpareParts()
-  void registry.reload()
+  void trackInitialLoad(registry.reload())
 })
 
 watch(activeSection, async (sec) => {

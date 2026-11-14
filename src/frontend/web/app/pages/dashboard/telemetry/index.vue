@@ -30,6 +30,8 @@ import { useTelemetryStream } from '~/composables/useTelemetryStream'
 import { useTelemetryMetrics } from '~/composables/useTelemetryMetrics'
 import { useTelemetryTemplates } from '~/composables/useTelemetryTemplates'
 import { useStationTelemetry, type StationTelemetryKpi } from '~/composables/useStationTelemetry'
+import { useInitialLoad } from '~/composables/useInitialLoad'
+import SkeletonStatTiles from '~/components/skeletons/SkeletonStatTiles.vue'
 import { useFeatureFlags } from '~/composables/useFeatureFlags'
 
 // Dev builds only (`__HEIMDALL_DEV__`): a production build drops the simulator panel and its chunk.
@@ -63,6 +65,9 @@ const { controllers, isLoading: controllersLoading, fetchControllers } = useCont
 const { catalogItems } = useTelemetryMetrics()
 const { templates, activeTemplate, setActiveTemplate } = useTelemetryTemplates()
 const { stationKpiList, stationKpisError, isLoading: stationsLoading, lastUpdated, fetchStationKpis } = useStationTelemetry()
+// Fleet tiles and the station directory are skeletons in the server render and until the first
+// KPI load settles (a snapshot kept from an earlier visit shows at once).
+const { showSkeleton: stationsFirstLoad, track: trackInitialLoad } = useInitialLoad(() => stationKpiList.value.length > 0)
 const { enableSimulation } = useFeatureFlags()
 
 // ── Station directory ───────────────────────────────────────────────────────
@@ -188,7 +193,7 @@ let kpiPollTimer: ReturnType<typeof setInterval> | null = null
 
 onMounted(() => {
   // The shared KPI store may hold a previous page's snapshot: refresh it for this view.
-  fetchStationKpis()
+  void trackInitialLoad(fetchStationKpis())
   clockTimer = setInterval(() => { clock.value = Date.now() }, 5000)
   // Production KPIs and ticket counts change slowly; dynamics arrive over the live stream.
   kpiPollTimer = setInterval(() => { fetchStationKpis() }, 30_000)
@@ -333,7 +338,8 @@ const filteredCatalog = computed(() => {
       </div>
 
       <!-- Fleet summary (each tile filters the station directory) -->
-      <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">
+      <SkeletonStatTiles v-if="stationsFirstLoad" :count="5" grid-class="grid-cols-2 lg:grid-cols-5 gap-3" />
+      <div v-else class="grid grid-cols-2 lg:grid-cols-5 gap-3">
         <button
           type="button"
           class="text-left p-3.5 rounded-xl border bg-card transition-colors cursor-pointer hover:border-primary/50"
@@ -391,7 +397,7 @@ const filteredCatalog = computed(() => {
 
       <!-- No stations at all -->
       <div
-        v-if="!stationsLoading && stations.length === 0 && !stationKpisError"
+        v-if="!stationsLoading && !stationsFirstLoad && stations.length === 0 && !stationKpisError"
         class="p-10 rounded-xl border border-dashed border-border text-center space-y-2"
       >
         <Factory class="w-8 h-8 mx-auto text-muted-foreground/50" />
@@ -430,7 +436,7 @@ const filteredCatalog = computed(() => {
             </div>
           </CardHeader>
           <CardContent class="p-2 pt-0 max-h-[640px] overflow-y-auto">
-            <div v-if="stationsLoading && stations.length === 0" class="space-y-1.5 p-1">
+            <div v-if="(stationsLoading || stationsFirstLoad) && stations.length === 0" class="space-y-1.5 p-1">
               <div v-for="i in 6" :key="i" class="h-11 rounded-lg bg-muted/50 animate-pulse" />
             </div>
             <p v-else-if="filteredStations.length === 0" class="text-xs text-muted-foreground text-center py-8">
