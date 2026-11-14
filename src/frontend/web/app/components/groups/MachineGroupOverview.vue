@@ -1,0 +1,192 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
+import { Search, RefreshCw, ChevronsDownUp, ChevronsUpDown } from 'lucide-vue-next'
+import { Button } from '~/components/ui/button'
+import { Input } from '~/components/ui/input'
+import { NativeSelect, NativeSelectOption } from '~/components/ui/native-select'
+import SkeletonStatTiles from '~/components/skeletons/SkeletonStatTiles.vue'
+import SkeletonCardGrid from '~/components/skeletons/SkeletonCardGrid.vue'
+import MachineGroupOverviewNode from '~/components/groups/MachineGroupOverviewNode.vue'
+import { useInitialLoad } from '~/composables/useInitialLoad'
+import { errorText } from '~/composables/useGroupingViews'
+import { MACHINE_GROUP_TYPES } from '~/utils/machineGroupTree'
+import { ancestorGroupIds } from '~/utils/groupRollup'
+import type { GroupRollup } from '~/utils/groupRollup'
+import type { DedicationCell, DedicationMatrix } from '~/types/groups'
+
+/**
+ * Machine groups as a live tree: every group with the stations of its subtree, their open / overdue /
+ * critical tickets and health, and the teams and technicians dedicated to it (direct or inherited).
+ */
+const emit = defineEmits<{ (e: 'manage', id: string): void }>()
+
+interface OverviewGroup { id: string; name: string; parentId?: string | null; groupType?: string | null; leadEngineerName?: string | null; description?: string | null }
+interface Overview {
+  groups: OverviewGroup[]
+  rollups: Record<string, GroupRollup>
+  machineCount: number
+  openTicketCount: number
+  overdueTicketCount: number
+  ticketsAvailable: boolean
+  dedications: DedicationMatrix | null
+}
+
+const data = ref<Overview | null>(null)
+const loading = ref(false)
+const error = ref<string | null>(null)
+const { showSkeleton, track } = useInitialLoad(() => !!data.value)
+
+const search = ref('')
+const typeFilter = ref('all')
+const onlyWithTickets = ref(false)
+const onlyUndedicated = ref(false)
+const expanded = ref(new Set<string>())
+
+async function load() {
+  loading.value = true
+  try {
+    const result = await $fetch<Overview>('/api/machine-groups/overview')
+    const first = !data.value
+    data.value = result
+    error.value = null
+    // Open the top two levels on the first load.
+    if (first) expanded.value = new Set(result.groups.filter(g => !g.parentId || !result.groups.some(p => p.id === g.parentId)).map(g => g.id))
+  } catch (caught) {
+    error.value = errorText(caught, 'Machine groups could not be loaded')
+  } finally {
+    loading.value = false
+  }
+}
+onMounted(() => { track(load()) })
+
+const groups = computed(() => data.value?.groups ?? [])
+const ids = computed(() => new Set(groups.value.map(g => g.id)))
+const byParent = computed(() => {
+  const map = new Map<string, OverviewGroup[]>()
+  for (const g of groups.value) {
+    const key = g.parentId && ids.value.has(g.parentId) ? g.parentId : ''
+    const list = map.get(key) ?? []
+    list.push(g)
+    map.set(key, list)
+  }
+  for (const list of map.values()) list.sort((a, b) => a.name.localeCompare(b.name))
+  return map
+})
+const childrenOf = (id: string) => byParent.value.get(id) ?? []
+const roots = computed(() => byParent.value.get('') ?? [])
+
+const cellsByGroup = computed(() => {
+  const map = new Map<string, DedicationCell[]>()
+  for (const c of data.value?.dedications?.cells ?? []) {
+    const list = map.get(c.machineGroupId) ?? []
+    list.push(c)
+    map.set(c.machineGroupId, list)
+  }
+  return map
+})
+const cellsOf = (id: string) => cellsByGroup.value.get(id) ?? []
+
+const filtering = computed(() => !!search.value.trim() || typeFilter.value !== 'all' || onlyWithTickets.value || onlyUndedicated.value)
+
+function matches(g: OverviewGroup): boolean {
+  const q = search.value.trim().toLowerCase()
+  if (q && !g.name.toLowerCase().includes(q) && !(g.description || '').toLowerCase().includes(q) &&
+      !cellsOf(g.id).some(c => c.targetName.toLowerCase().includes(q))) return false
+  if (typeFilter.value !== 'all' && g.groupType !== typeFilter.value) return false
+  if (onlyWithTickets.value && !(data.value?.rollups[g.id]?.openTickets)) return false
+  if (onlyUndedicated.value && cellsOf(g.id).some(c => c.targetType === 'group')) return false
+  return true
+}
+
+/** Matches plus their ancestors (so a match keeps its place in the tree). */
+const visibleIds = computed(() => {
+  if (!filtering.value) return null
+  const set = new Set<string>()
+  for (const g of groups.value) {
+    if (!matches(g)) continue
+    set.add(g.id)
+    for (const a of ancestorGroupIds(groups.value, g.id)) set.add(a)
+  }
+  return set
+})
+const visible = (id: string) => !visibleIds.value || visibleIds.value.has(id)
+const effectiveExpanded = computed(() => visibleIds.value ?? expanded.value)
+
+function toggle(id: string) {
+  const next = new Set(expanded.value)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
+  expanded.value = next
+}
+const expandAll = () => { expanded.value = new Set(groups.value.map(g => g.id)) }
+const collapseAll = () => { expanded.value = new Set() }
+
+const stats = computed(() => {
+  const d = data.value
+  if (!d) return []
+  const overdue = d.overdueTicketCount
+  const undedicated = d.dedications ? groups.value.filter(g => !cellsOf(g.id).length).length : null
+  return [
+    { label: 'Machine groups', value: groups.value.length },
+    { label: 'Stations', value: d.machineCount },
+    { label: d.ticketsAvailable ? 'Open tickets (SLA overdue)' : 'Open tickets', value: d.ticketsAvailable ? `${d.openTicketCount} (${overdue})` : 'n/a' },
+    { label: 'Groups without dedication', value: undedicated ?? 'n/a' }
+  ]
+})
+
+defineExpose({ reload: load })
+</script>
+
+<template>
+  <div class="space-y-4">
+    <SkeletonStatTiles v-if="showSkeleton" />
+    <div v-else class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div v-for="s in stats" :key="s.label" class="rounded-xl border border-border bg-card p-3">
+        <div class="text-xs text-muted-foreground">{{ s.label }}</div>
+        <div class="text-xl font-bold tabular-nums">{{ s.value }}</div>
+      </div>
+    </div>
+
+    <div class="flex flex-col md:flex-row gap-2 md:items-center">
+      <div class="relative flex-1">
+        <Search class="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
+        <Input v-model="search" placeholder="Search groups or dedicated teams" class="pl-9" aria-label="Search groups" />
+      </div>
+      <NativeSelect v-model="typeFilter" class="md:w-40" aria-label="Group type">
+        <NativeSelectOption value="all">All types</NativeSelectOption>
+        <NativeSelectOption v-for="t in MACHINE_GROUP_TYPES" :key="t" :value="t">{{ t }}</NativeSelectOption>
+      </NativeSelect>
+      <label class="inline-flex items-center gap-2 text-xs text-muted-foreground px-1"><input v-model="onlyWithTickets" type="checkbox" class="accent-primary" />With open tickets</label>
+      <label class="inline-flex items-center gap-2 text-xs text-muted-foreground px-1"><input v-model="onlyUndedicated" type="checkbox" class="accent-primary" />No dedicated team</label>
+      <div class="flex gap-1">
+        <Button variant="ghost" size="icon" class="size-8" aria-label="Expand all" title="Expand all" @click="expandAll"><ChevronsUpDown class="size-4" /></Button>
+        <Button variant="ghost" size="icon" class="size-8" aria-label="Collapse all" title="Collapse all" @click="collapseAll"><ChevronsDownUp class="size-4" /></Button>
+        <Button variant="ghost" size="icon" class="size-8" aria-label="Refresh" title="Refresh" :disabled="loading" @click="load"><RefreshCw class="size-4" :class="loading ? 'animate-spin' : ''" /></Button>
+      </div>
+    </div>
+
+    <div v-if="error" class="rounded-xl border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive">{{ error }}</div>
+    <SkeletonCardGrid v-if="showSkeleton" :count="4" grid-class="grid-cols-1" card-class="h-28" />
+    <div v-else-if="data && roots.length === 0" class="rounded-xl border border-dashed border-border p-10 text-center text-sm text-muted-foreground">
+      No machine groups yet. Use “Manage structure” to create the hierarchy.
+    </div>
+    <div v-else-if="data && visibleIds && visibleIds.size === 0" class="rounded-xl border border-dashed border-border p-10 text-center text-sm text-muted-foreground">
+      No group matches the filters.
+    </div>
+    <ul v-else-if="data" class="space-y-2" data-testid="overview-tree">
+      <MachineGroupOverviewNode
+        v-for="g in roots.filter(r => visible(r.id))"
+        :key="g.id"
+        :group="g"
+        :depth="0"
+        :children-of="childrenOf"
+        :rollups="data.rollups"
+        :cells-of="cellsOf"
+        :expanded="effectiveExpanded"
+        :visible="visible"
+        @toggle="toggle"
+        @manage="emit('manage', $event)"
+      />
+    </ul>
+  </div>
+</template>

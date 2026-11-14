@@ -23,6 +23,10 @@
 - [x] **User Dedications & Delegation Recipe Engine (`DelegationRecipeService.cs`)**:
   - Dedicated technician assignment, inheritance hierarchy across Machine Groups, Sub-lines, and Stations.
   - User dedication management in `/dashboard/users/[id].vue`.
+- [x] **Grouping views**: machine-group overview tree with live roll-ups and group detail (`/dashboard/machine-groups`, `/[id]`), personnel groups with membership (`/dashboard/personnel-groups`, `/[id]`), dedications board machine groups x teams / technicians with "who covers station X" (`/dashboard/dedications`).
+  - [ ] Board dedications are general-discipline recipes; per-technology dedications of a team to a machine group (recipe `technology`) are still edited in the delegation recipes.
+  - [ ] Inheritance on the board follows the machine-group tree (`parentId`); resolution follows the machine's hierarchy columns (sub-line, line, project, business unit) and manual memberships. They agree for a consistent hierarchy; a machine whose columns contradict the tree resolves by its columns.
+  - [ ] Station health on the overview is the machine status plus open line-stop / critical tickets; live telemetry state (online / alarm from the agents) is not rolled up yet.
 - [x] **Lua Automation & Scripting Sandbox (`LuaAutomationService.cs`)**:
   - Sandboxed execution of automation logic, recipe evaluation, and UI extension script actions.
 - [x] **CAD 3D Digital Twin Binding (`useCadModelViewer.ts` & `station_digital_twin.glb`)**:

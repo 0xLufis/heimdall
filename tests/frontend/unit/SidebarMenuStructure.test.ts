@@ -39,7 +39,7 @@ describe('sidebar menu structure', () => {
   it('keeps module gating on modular entries and their sections', () => {
     const items = navMenu.flatMap(g => g.items) as any[]
     const byLink = (l: string) => items.find(i => i.link === l)
-    for (const l of ['/dashboard/tickets', '/dashboard/tickets/templates', '/dashboard/delegations']) expect(byLink(l).requiredModule).toBe('ticketing')
+    for (const l of ['/dashboard/tickets', '/dashboard/tickets/templates', '/dashboard/delegations', '/dashboard/personnel-groups', '/dashboard/dedications']) expect(byLink(l).requiredModule).toBe('ticketing')
     for (const l of ['/dashboard/telemetry', '/dashboard/analytics', '/dashboard/telemetry/templates', '/dashboard/telemetry/configure']) expect(byLink(l).requiredModule).toBe('telemetry')
     expect(byLink('/dashboard/inventory').requiredModule).toBe('inventory')
     expect(navMenu.find(g => g.id === 'maintenance')?.requiredModule).toBe('ticketing')

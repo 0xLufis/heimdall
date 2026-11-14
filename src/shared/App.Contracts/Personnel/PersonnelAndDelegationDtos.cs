@@ -57,6 +57,9 @@ public class PersonnelGroupDto
     public string? OrganizationId { get; set; }
     public List<string> MemberUserIds { get; set; } = new();
     public int MemberCount => MemberUserIds.Count;
+
+    /// <summary>Members with display names (read only; writes go through the membership endpoints).</summary>
+    public List<PersonnelGroupMemberDto> Members { get; set; } = new();
 }
 
 /// <summary>

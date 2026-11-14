@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Users, ArrowLeft, FolderTree } from 'lucide-vue-next'
+import { Users, ArrowLeft, FolderTree, UsersRound, Grid3x3 } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import DelegationsManager from '~/components/tickets/DelegationsManager.vue'
 
@@ -31,7 +31,7 @@ definePageMeta({
         </p>
       </div>
 
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
         <NuxtLink to="/dashboard/tickets">
           <Button variant="outline" size="sm" class="border-border bg-card hover:bg-muted text-foreground rounded-xl text-xs">
             <ArrowLeft class="w-3.5 h-3.5 mr-1.5" />
@@ -43,6 +43,20 @@ definePageMeta({
           <Button variant="outline" size="sm" class="border-border bg-card hover:bg-muted text-foreground rounded-xl text-xs">
             <FolderTree class="w-3.5 h-3.5 mr-1.5 text-indigo-600 dark:text-indigo-400" />
             Machine Groups
+          </Button>
+        </NuxtLink>
+
+        <NuxtLink to="/dashboard/personnel-groups">
+          <Button variant="outline" size="sm" class="border-border bg-card hover:bg-muted text-foreground rounded-xl text-xs">
+            <UsersRound class="w-3.5 h-3.5 mr-1.5 text-violet-600 dark:text-violet-400" />
+            Personnel Groups
+          </Button>
+        </NuxtLink>
+
+        <NuxtLink to="/dashboard/dedications">
+          <Button variant="outline" size="sm" class="border-border bg-card hover:bg-muted text-foreground rounded-xl text-xs">
+            <Grid3x3 class="w-3.5 h-3.5 mr-1.5 text-violet-600 dark:text-violet-400" />
+            Dedications
           </Button>
         </NuxtLink>
       </div>
