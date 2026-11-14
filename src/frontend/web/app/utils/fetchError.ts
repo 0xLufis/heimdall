@@ -52,3 +52,27 @@ export function fetchErrorMessage(caught: unknown, fallback: string): string {
   const e = asFetchError(caught)
   return e.data?.statusMessage || e.data?.message || e.statusMessage || e.message || fallback
 }
+
+/**
+ * The message of a backend error body: `ApiError.message` (camel or PascalCase), a problem document's
+ * `detail` / `title`, or `error`; `fallback` when the body has none. The BFF passes it on as the
+ * `statusMessage` of the 4xx it relays, so the user reads why the backend refused.
+ */
+export function backendErrorMessage(data: FetchErrorData | null | undefined, fallback: string): string {
+  const text = (value: unknown) => (typeof value === 'string' && value.trim() ? value.trim() : undefined)
+  return text(data?.message) || text(data?.Message) || text(data?.detail) || text(data?.title) || text(data?.error) || fallback
+}
+
+/** Client errors that a retry cannot fix (401 a new sign-in, 408 / 429 a later attempt can). */
+const RETRYABLE_CLIENT_STATUSES = new Set([401, 408, 429])
+
+/**
+ * True when the server refused the request for what it says (400 validation, 403, 404, 409, ...):
+ * sending it again unchanged fails the same way. Offline queues and "save anyway" fallbacks act only
+ * on the other failures (no answer, 5xx, an expired session), never keep a refused request as a
+ * local copy.
+ */
+export function isRequestRefused(caught: unknown): boolean {
+  const status = fetchErrorStatus(caught)
+  return status !== undefined && status >= 400 && status < 500 && !RETRYABLE_CLIENT_STATUSES.has(status)
+}

@@ -21,6 +21,8 @@ import ImageAttachmentUploader from '~/components/tickets/ImageAttachmentUploade
 import SearchableTargetCombobox, { type TargetItem } from '~/components/common/SearchableTargetCombobox.vue'
 const QrScanner = defineAsyncComponent(() => import('~/components/ui/qr-scanner/QrScanner.vue'))
 import { useOfflineTickets } from '~/composables/useOfflineTickets'
+import { toast } from 'vue-sonner'
+import { fetchErrorMessage, isRequestRefused } from '~/utils/fetchError'
 import {
   CATEGORIES,
   getGroupsByCategory,
@@ -271,6 +273,11 @@ async function handleSubmit() {
       resetForm()
     }
   } catch (err) {
+    // A refusal (400 unknown assignee / foreign machine, 403) is shown, not queued as a local copy.
+    if (isRequestRefused(err)) {
+      toast.error(fetchErrorMessage(err, 'The ticket was refused.'))
+      return
+    }
     console.warn('Network request failed, queueing ticket offline:', err)
     const offlineTicket = await queueOfflineTicket(payload)
     emit('created', offlineTicket)

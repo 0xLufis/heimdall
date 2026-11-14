@@ -1,10 +1,9 @@
 import { defineEventHandler, readBody, createError } from 'h3'
 import { upsertTicketInStore, mapBackendTicketToStore, toBackendTicketPayload, type MaintenanceTicket, type TicketStatus } from '../../utils/ticketsStore'
-import { ensureBetterAuthProfile } from '../../utils/authProfiles'
 import { backendBaseUrl } from '../../utils/backendBaseUrl'
 import { fallbackOrganizationOf, ticketCallerFor } from '../../utils/ticketAccess'
-import { asFetchError } from '../../../app/utils/fetchError'
-import { contextSessionUser } from '../../utils/authHelper'
+import { asFetchError, backendErrorMessage } from '../../../app/utils/fetchError'
+import { resolveSessionUser } from '../../utils/authHelper'
 
 export default defineEventHandler(async (event) => {
   const body = await readBody(event)
@@ -19,9 +18,13 @@ export default defineEventHandler(async (event) => {
   const now = new Date()
   const priority = body.priority || 'Medium'
 
-  const sessionUser = contextSessionUser(event)
-  const reportedByUserId = body.reportedByUserId || sessionUser?.id || 'usr-admin-primary'
-  const reportedByUserName = body.reportedByUserName || sessionUser?.name || 'System Administrator'
+  // The reporter is the signed-in caller: the backend sets createdBy from the authenticated caller and
+  // ignores a body value, so reportedBy* in the body are not used either. Neither is organizationId:
+  // a tenant caller's ticket belongs to its organisation (the backend decides; the cache follows it).
+  const sessionUser = await resolveSessionUser(event)
+  if (!sessionUser?.id) {
+    throw createError({ statusCode: 401, statusMessage: 'Unauthorized: Authentication required' })
+  }
 
   // Automatic escalation detection for robot collisions or critical threshold
   const textToScan = `${body.title} ${body.description} ${Array.isArray(body.tags) ? body.tags.join(' ') : ''}`.toLowerCase()
@@ -79,8 +82,8 @@ export default defineEventHandler(async (event) => {
     escalatedAt: isEscalated ? (body.escalatedAt || now.toISOString()) : null,
     escalatedBy: isEscalated ? (body.escalatedBy || 'System:AutoCollisionRule') : null,
     telemetrySnapshot: body.telemetrySnapshot || undefined,
-    reportedByUserId,
-    reportedByUserName,
+    reportedByUserId: sessionUser.id,
+    reportedByUserName: sessionUser.name || sessionUser.email || sessionUser.id,
     assignedTechnicianId: body.assignedTechnicianId,
     assignedTechnicianName: body.assignedTechnicianName,
     // Files are uploaded to the backend afterwards (POST /api/tickets/{id}/attachments); a create
@@ -101,9 +104,11 @@ export default defineEventHandler(async (event) => {
     const err = asFetchError(caught)
     const status = Number(err?.statusCode || err?.status || err?.response?.status) || 0
     console.warn(`[tickets] backend create failed: ${status || ''} ${err?.message || caught}`)
-    // Pass the backend's client errors through (400 validation, 401/403 policy); anything else is 502.
+    // Pass the backend's client errors through with its message (400: unknown assignee, or a machine /
+    // client PC / equipment / component that is unknown or another organisation's; 401/403 policy);
+    // anything else is 502. Nothing is cached either way: there is no local copy of a refused ticket.
     if (status >= 400 && status < 500) {
-      throw createError({ statusCode: status, statusMessage: err?.data?.title || err?.statusMessage || 'The backend rejected the ticket.' })
+      throw createError({ statusCode: status, statusMessage: backendErrorMessage(err?.data, err?.statusMessage || 'The backend rejected the ticket.'), data: err?.data })
     }
     throw createError({ statusCode: 502, statusMessage: 'The Heimdall backend is unavailable; the ticket was not created.' })
   }
@@ -129,8 +134,9 @@ export default defineEventHandler(async (event) => {
     errorCode: requested.errorCode,
     sfc: requested.sfc,
     tags: fromBackend.tags?.length ? fromBackend.tags : requested.tags,
-    reportedByUserId,
-    reportedByUserName,
+    // The backend's reporter (the caller's name); the session user's id, which the backend does not keep.
+    reportedByUserId: sessionUser.id,
+    reportedByUserName: fromBackend.reportedByUserName || requested.reportedByUserName!,
     assignedTechnicianId: requested.assignedTechnicianId || fromBackend.assignedTechnicianId,
     assignedTechnicianName: requested.assignedTechnicianName || fromBackend.assignedTechnicianName,
     attachments: [],
@@ -140,15 +146,6 @@ export default defineEventHandler(async (event) => {
 
   // The backend names the ticket's organisation; the caller's when it does not.
   upsertTicketInStore(newTicket, fallbackOrganizationOf(caller))
-
-  // Only once the ticket exists: the reporter and an assigned technician get Better-Auth profiles.
-  await ensureBetterAuthProfile(reportedByUserId, { name: reportedByUserName, role: 'operator' })
-  if (body.assignedTechnicianId) {
-    await ensureBetterAuthProfile(body.assignedTechnicianId, {
-      name: body.assignedTechnicianName,
-      role: 'technician'
-    })
-  }
 
   return {
     success: true,

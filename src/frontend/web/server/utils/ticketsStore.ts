@@ -227,19 +227,8 @@ export function resetTicketsStore(): void {
  * {@link UNASSIGNED_ORGANIZATION} when it is unknown.
  */
 export function addTicketToStore(ticket: MaintenanceTicket & { organizationId: string | null }): MaintenanceTicket {
-  // Guarantee reporter and assigned technician have Better-Auth user profiles
-  if (ticket.reportedByUserId) {
-    ensureBetterAuthProfile(ticket.reportedByUserId, {
-      name: ticket.reportedByUserName,
-      role: 'operator'
-    }).catch(() => {})
-  }
-  if (ticket.assignedTechnicianId) {
-    ensureBetterAuthProfile(ticket.assignedTechnicianId, {
-      name: ticket.assignedTechnicianName,
-      role: 'technician'
-    }).catch(() => {})
-  }
+  // No accounts are created for the reporter or the assignee named on a ticket: users come from
+  // sign-in and user administration only (the backend refuses unknown assignees with 400).
   placeTicket(ticket)
   return ticket
 }
@@ -390,7 +379,8 @@ export function toBackendTicketPayload(t: Partial<MaintenanceTicket>): Record<st
     targetComponentBmk: t.targetComponentBmk ?? null,
     alarmCode: t.alarmCode ?? null,
     controllerSource: t.controllerSource ?? null,
-    createdBy: t.reportedByUserName || t.reportedByUserId || null,
+    // No createdBy: the backend takes the reporter from the authenticated caller and ignores a body value.
+    // assignedTo must name an existing user (id, name or e-mail), else the backend answers 400.
     assignedTo: t.assignedTechnicianName || null
   }
   // The entity stores the snapshot as a JSON string; only a snapshot the caller actually sent.

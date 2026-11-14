@@ -56,6 +56,8 @@ import {
 import { parseQrUri } from '~/utils/qrActionGenerator'
 import { authClient } from '~/utils/auth-client'
 import type { MaintenanceTicket, TicketStatus, PendingReason } from '~/types/maintenance'
+import { toast } from 'vue-sonner'
+import { fetchErrorMessage } from '~/utils/fetchError'
 
 definePageMeta({
   layout: 'shadcn-dashboard'
@@ -282,12 +284,17 @@ function onQrScanned(code: string) {
   })
 }
 
+/** A change the backend refused is rolled back by useMaintenance; the user reads why. */
+const reportRefusal = (fallback: string) => (caught: unknown) => {
+  toast.error(fetchErrorMessage(caught, fallback))
+}
+
 function onMoveStatus(ticketId: string, status: TicketStatus) {
-  updateStatus(ticketId, status)
+  updateStatus(ticketId, status).catch(reportRefusal('The status change was not saved.'))
 }
 
 function onSetPending(payload: { ticketId: string; reason: PendingReason; details?: string }) {
-  setPending(payload.ticketId, payload.reason, payload.details)
+  setPending(payload.ticketId, payload.reason, payload.details).catch(reportRefusal('The ticket was not set to pending.'))
 }
 
 function onEscalateTicket(ticketId: string, reason: string) {

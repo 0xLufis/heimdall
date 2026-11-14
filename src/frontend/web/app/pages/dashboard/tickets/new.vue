@@ -21,6 +21,7 @@ import {
   Factory,
 } from 'lucide-vue-next'
 import { toast } from 'vue-sonner'
+import { fetchErrorMessage, isRequestRefused } from '~/utils/fetchError'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
 import { Badge } from '~/components/ui/badge'
@@ -401,6 +402,12 @@ async function handleSubmit() {
       toast.error('Failed to submit incident ticket.')
     }
   } catch (err) {
+    // The backend refused the ticket (unknown assignee, a machine of another organisation, no
+    // permission): say why and keep the form; only an unreachable server queues it offline.
+    if (isRequestRefused(err)) {
+      toast.error(fetchErrorMessage(err, 'The ticket was refused.'))
+      return
+    }
     console.warn('Network request failed, queueing offline:', err)
     await queueOfflineTicket(payload)
     if (typeof localStorage !== 'undefined') localStorage.removeItem(DRAFT_KEY)

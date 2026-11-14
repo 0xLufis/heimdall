@@ -3,13 +3,22 @@ import {
   editTicketWithHistoryInStore,
   editableTicketFields,
   isGuid,
-  toBackendTicketPayload
+  toBackendTicketPayload,
+  type MaintenanceTicket
 } from '../../utils/ticketsStore'
 import { escalationHandoverStateNumber } from '../../../app/utils/backendTicketFields'
 import { backendBaseUrl } from '../../utils/backendBaseUrl'
 import { requireTicketForCaller, ticketCallerFor } from '../../utils/ticketAccess'
 import { contextSessionUser } from '../../utils/authHelper'
+import { asFetchError, backendErrorMessage } from '../../../app/utils/fetchError'
 
+/**
+ * Edits a ticket. A backend ticket is written to the backend first, as the caller (escalation,
+ * status, then the entity); the BFF cache takes the edit only once the backend accepted it. A
+ * backend 4xx (400: an unknown or foreign machine / client PC / component, 403, 404) is answered
+ * with its status and message, anything else with 502, and the cache keeps the stored ticket: never
+ * a local copy the backend does not have. BFF-only tickets (no GUID) are edited in the cache.
+ */
 export default defineEventHandler(async (event) => {
   const id = event.context.params?.id
   if (!id) {
@@ -22,65 +31,77 @@ export default defineEventHandler(async (event) => {
   const reason = body.changeReason || body.reason || 'Field update / correction'
 
   // Read as the caller (backend tenant filter); 404 when unknown or not theirs, never a placeholder.
-  // The sync below runs after the response with the same session headers.
   const caller = await ticketCallerFor(event)
   const ticket = await requireTicketForCaller(caller, id)
   const ticketId = ticket.id
 
   // Identity, tenancy and the BFF-kept collections are never taken from the body.
   const updates = editableTicketFields(body)
+
+  if (isGuid(ticketId)) {
+    await writeToBackend(caller.headers, ticketId, { ...ticket, ...updates } as MaintenanceTicket, body, editorName)
+  }
+
   const updatedTicket = editTicketWithHistoryInStore(caller.scope, ticketId, updates, editorName, reason) ?? ticket
-  const authHeaders = caller.headers
-
-  const syncFailed = (step: string) => (err: any) => {
-    console.warn(`[tickets] backend sync of ${ticketId} (${step}) failed: ${err?.statusCode || err?.status || ''} ${err?.message || err}`)
-  }
-
-  const syncBackend = async (baseUrl: string) => {
-    const path = `${baseUrl}/api/v1/tickets/${encodeURIComponent(ticketId)}`
-    if (body.isEscalated === true) {
-      await $fetch(`${path}/escalate`, {
-        method: 'POST',
-        headers: authHeaders,
-        body: {
-          reason: updatedTicket.escalationReason || 'Incident Escalation',
-          escalatedBy: updatedTicket.escalatedBy || editorName,
-          handoverState: escalationHandoverStateNumber(updatedTicket.escalationHandoverState, 1),
-          target: updatedTicket.escalationTarget || 'DedicatedEngineer'
-        }
-      }).catch(syncFailed('escalate'))
-    } else if (body.isEscalated === false) {
-      await $fetch(`${path}/deescalate`, {
-        method: 'POST',
-        headers: authHeaders,
-        body: {
-          resolvedBy: updatedTicket.escalatedBy || editorName,
-          resolutionNotes: 'De-escalated via web interface'
-        }
-      }).catch(syncFailed('de-escalate'))
-    }
-
-    if (body.status) {
-      await $fetch(`${path}/status`, {
-        method: 'PATCH',
-        body: JSON.stringify(body.status),
-        headers: { ...authHeaders, 'Content-Type': 'application/json' }
-      }).catch(syncFailed('status'))
-    }
-
-    await $fetch(path, {
-      method: 'PUT',
-      headers: authHeaders,
-      // The backend entity's shape: numeric enums, GUID references only (see toBackendTicketPayload).
-      body: toBackendTicketPayload(updatedTicket)
-    }).catch(syncFailed('update'))
-  }
-
-  // BFF-only tickets have nothing to sync; backend tickets sync in the background.
-  if (isGuid(ticketId)) syncBackend(backendBaseUrl()).catch(syncFailed('sync'))
-
   return {
     success: true,
     ticket: updatedTicket
   }
 })
+
+/** Escalation, status and entity update of a backend ticket, in that order; the first refusal is thrown. */
+async function writeToBackend(
+  headers: Record<string, string>,
+  ticketId: string,
+  proposed: MaintenanceTicket,
+  body: Record<string, any>,
+  editorName: string
+): Promise<void> {
+  const path = `${backendBaseUrl()}/api/v1/tickets/${encodeURIComponent(ticketId)}`
+  const step = async (name: string, run: () => Promise<unknown>) => {
+    try {
+      await run()
+    } catch (caught) {
+      const err = asFetchError(caught)
+      const status = Number(err?.response?.status || err?.statusCode || err?.status) || 0
+      console.warn(`[tickets] backend ${name} of ${ticketId} failed: ${status || ''} ${err?.message || caught}`)
+      if (status >= 400 && status < 500) {
+        throw createError({ statusCode: status, statusMessage: backendErrorMessage(err?.data, 'The backend rejected the ticket change.'), data: err?.data })
+      }
+      throw createError({ statusCode: 502, statusMessage: 'The Heimdall backend is unavailable; the ticket was not changed.' })
+    }
+  }
+
+  if (body.isEscalated === true) {
+    await step('escalate', () => $fetch(`${path}/escalate`, {
+      method: 'POST',
+      headers,
+      body: {
+        reason: proposed.escalationReason || 'Incident Escalation',
+        escalatedBy: proposed.escalatedBy || editorName,
+        handoverState: escalationHandoverStateNumber(proposed.escalationHandoverState, 1),
+        target: proposed.escalationTarget || 'DedicatedEngineer'
+      }
+    }))
+  } else if (body.isEscalated === false) {
+    await step('de-escalate', () => $fetch(`${path}/deescalate`, {
+      method: 'POST',
+      headers,
+      body: {
+        resolvedBy: proposed.escalatedBy || editorName,
+        resolutionNotes: 'De-escalated via web interface'
+      }
+    }))
+  }
+
+  if (body.status) {
+    await step('status', () => $fetch(`${path}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify(body.status),
+      headers: { ...headers, 'Content-Type': 'application/json' }
+    }))
+  }
+
+  // The backend entity's shape: numeric enums, GUID references only (see toBackendTicketPayload).
+  await step('update', () => $fetch(path, { method: 'PUT', headers, body: toBackendTicketPayload(proposed) }))
+}
