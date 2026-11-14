@@ -78,15 +78,20 @@ public sealed class LuaScheduleRunner : BackgroundService
             return;
         }
         using var timer = new PeriodicTimer(_options.Tick, _clock);
+        string? lastFailure = null;
         do
         {
             try
             {
                 await TickAsync(stoppingToken);
+                lastFailure = null;
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                _logger.LogWarning(ex, "Lua schedule round failed");
+                // The same failure every round (e.g. the LuaScriptSchedules migration not applied yet) is logged once.
+                if (ex.Message == lastFailure) _logger.LogDebug(ex, "Lua schedule round failed again");
+                else _logger.LogWarning(ex, "Lua schedule round failed");
+                lastFailure = ex.Message;
             }
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));
