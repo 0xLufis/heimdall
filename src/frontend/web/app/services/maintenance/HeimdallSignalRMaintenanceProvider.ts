@@ -143,12 +143,14 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
         })
       })
 
-      this.hubConnection.on('InventoryUpdated', (source: string, hostname: string, mac: string) => {
+      // itemIds: the changed items of an item change (create, edit, stock movement, delete); none for agent reports and imports.
+      this.hubConnection.on('InventoryUpdated', (source: string, hostname: string, mac: string, itemIds?: string[] | null) => {
         this.notifyListeners({
           type: 'InventoryUpdated',
           source,
           hostname,
           mac,
+          itemIds: Array.isArray(itemIds) ? itemIds : null,
           timestamp: new Date().toISOString()
         })
       })

@@ -105,6 +105,13 @@ export function usePartsInventory() {
   // -------------------------------------------------------------------------
   // Parts Fetch & Filtering
   // -------------------------------------------------------------------------
+  // Whether this instance holds the full parts list (fetchParts). Writes refresh it only then: the
+  // registry page pages through useInventoryRegistry instead and never loads the whole list.
+  let partsLoaded = false
+  const refreshLoadedParts = async () => {
+    if (partsLoaded) await fetchParts()
+  }
+
   const fetchParts = async (filters: Record<string, any> = {}) => {
     loading.value = true
     try {
@@ -116,6 +123,7 @@ export function usePartsInventory() {
         }
       })
       if (res) {
+        partsLoaded = true
         parts.value = res.parts || []
         if (res.kpis) {
           kpis.value = res.kpis
@@ -141,7 +149,7 @@ export function usePartsInventory() {
           actor: getActor()
         }
       })
-      await fetchParts()
+      await refreshLoadedParts()
       return res.part
     } finally {
       loading.value = false
@@ -161,7 +169,7 @@ export function usePartsInventory() {
           actor: getActor()
         }
       })
-      await fetchParts()
+      await refreshLoadedParts()
       return res.parts
     } finally {
       loading.value = false
@@ -182,7 +190,7 @@ export function usePartsInventory() {
           actor: getActor()
         }
       })
-      await fetchParts()
+      await refreshLoadedParts()
       return res
     } finally {
       loading.value = false
@@ -207,7 +215,7 @@ export function usePartsInventory() {
           actor: getActor()
         }
       })
-      await fetchParts()
+      await refreshLoadedParts()
       return res.part
     } finally {
       loading.value = false
@@ -230,7 +238,7 @@ export function usePartsInventory() {
           actor: getActor()
         }
       })
-      await fetchParts()
+      await refreshLoadedParts()
       return res.part
     } finally {
       loading.value = false
@@ -261,7 +269,7 @@ export function usePartsInventory() {
           actor: getActor()
         }
       })
-      await fetchParts()
+      await refreshLoadedParts()
       return res
     } finally {
       loading.value = false
@@ -281,7 +289,7 @@ export function usePartsInventory() {
           actor: getActor()
         }
       })
-      await fetchParts()
+      await refreshLoadedParts()
       return res.part
     } finally {
       loading.value = false
@@ -311,7 +319,7 @@ export function usePartsInventory() {
           actor: getActor()
         }
       })
-      await fetchParts()
+      await refreshLoadedParts()
       return res
     } finally {
       loading.value = false
@@ -456,7 +464,7 @@ export function usePartsInventory() {
         method: 'POST',
         body: payload
       })
-      if (!payload.dryRun) await fetchParts()
+      if (!payload.dryRun) await refreshLoadedParts()
       return res
     } finally {
       loading.value = false
