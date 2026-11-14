@@ -255,7 +255,7 @@ public class WindowsDockerAndIndustrialOtTests
         Assert.Contains("Open Agent Web Dashboard", trayContent);
         Assert.Contains("Trigger Immediate Telemetry Report", trayContent);
         Assert.Contains("Toggle TwinCAT ADS State", trayContent);
-        Assert.Contains("http://localhost:5998", trayContent);
+        Assert.Contains("http://127.0.0.1:5998", trayContent); // IPv4 loopback: Windows resolves localhost to ::1 first
     }
 
 #if HEIMDALL_DEV
