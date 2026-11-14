@@ -9,7 +9,7 @@ import { getPlantUsers } from "./datasetLoader";
 import { syncUserSecurityGroupsToOrganizations } from "./securityGroupOrgSync";
 import { adminEscalationGuard } from "./adminGuard";
 import { isSsoSimulationEnabled } from "./devMode";
-import { ssoSimulation } from "./ssoSimulationPlugin";
+import { ssoSimulation } from "../dev/ssoSimulationPlugin";
 import { evictBackendSessionCache, evictBackendSessionCacheForUser, resolveDefaultOrganizationId } from "./sessionSync";
 import { DEFAULT_ROLE, USER_ADMIN_ROLES, canManageOrganizations } from "../../app/utils/roles";
 import { adminPluginRoles } from "../../app/utils/adminPluginRoles";
@@ -217,8 +217,9 @@ export const auth = betterAuth({
          }
       }),
       multiSession(),
-      // Development-only: real, signed sessions for the Azure SSO simulation (never in production).
-      ...(isSsoSimulationEnabled() ? [ssoSimulation()] : [])
+      // Development-only: real, signed sessions for the Azure SSO simulation (dev builds only, never
+      // in production; `__HEIMDALL_DEV__` drops the plugin from production bundles).
+      ...(__HEIMDALL_DEV__ && isSsoSimulationEnabled() ? [ssoSimulation()] : [])
    ],
    emailAndPassword: {
       enabled: true,

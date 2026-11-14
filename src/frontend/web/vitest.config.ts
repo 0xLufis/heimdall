@@ -4,6 +4,11 @@ import path from 'path'
 
 export default defineConfig({
   plugins: [vue()],
+  // Unit tests run the dev build (the dev routes and gates are under test); the production build's lack of
+  // them is checked on the real `.output` (`just check-release-frontend`).
+  define: {
+    __HEIMDALL_DEV__: 'true',
+  },
   server: {
     fs: {
       allow: ['../../..'],

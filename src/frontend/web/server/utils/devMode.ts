@@ -1,13 +1,16 @@
 /**
  * Development switches of the BFF, in one place.
  *
- * `HEIMDALL_ENABLE_DEV=true` (set by `.env.dev`) is the only switch; a non-production `NODE_ENV`
- * alone never enables anything here. There is no separate demo flag: demo datasets run with the
+ * Two gates: the build must contain the dev features (`__HEIMDALL_DEV__`: `nuxi dev`, Vitest or
+ * `HEIMDALL_DEV_BUILD=true`; a production `nuxi build` does not, and these functions are then constant
+ * `false`), and `HEIMDALL_ENABLE_DEV=true` (set by `.env.dev`) must switch them on at run time; a
+ * non-production `NODE_ENV` alone never enables anything here. There is no separate demo flag: demo datasets run with the
  * same switch (see seed_data/demo/README.md).
  */
 
 /** Explicit dev mode (`HEIMDALL_ENABLE_DEV=true`) or a Vitest run. */
 export function isExplicitDevMode(): boolean {
+  if (!__HEIMDALL_DEV__) return false
   return process.env.HEIMDALL_ENABLE_DEV === 'true' || process.env.VITEST === 'true'
 }
 
@@ -19,6 +22,7 @@ export function isExplicitDevMode(): boolean {
  * simulation, the demo kiosk tokens): a dev stack that tests the real workstation pairing.
  */
 export function isTerminalAuthBypassEnabled(): boolean {
+  if (!__HEIMDALL_DEV__) return false
   if (process.env.NODE_ENV === 'production') return false
   if (process.env.HEIMDALL_TERMINAL_DEV_BYPASS === 'false') return false
   return process.env.HEIMDALL_ENABLE_DEV === 'true'
@@ -31,6 +35,7 @@ export function isTerminalAuthBypassEnabled(): boolean {
  * enable it.
  */
 export function isSsoSimulationEnabled(): boolean {
+  if (!__HEIMDALL_DEV__) return false
   if (process.env.NODE_ENV === 'production') return false
   return isExplicitDevMode()
 }

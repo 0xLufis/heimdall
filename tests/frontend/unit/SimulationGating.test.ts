@@ -5,7 +5,7 @@ import {
   assertDevFeaturesEnabled
 } from '~~/server/utils/featureFlags'
 import { useFeatureFlags, getAppFeatureFlags } from '~/composables/useFeatureFlags'
-import simulatorHandler from '~~/server/api/simulator/[...action]'
+import simulatorHandler from '~~/server/dev/handlers/simulator'
 
 // The ticket template catalogue moved to the backend: TicketTemplatesBackend.test.ts.
 describe('Simulation Gating Suite', () => {

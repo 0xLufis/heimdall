@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, defineAsyncComponent } from 'vue'
 import { Button } from '@/components/ui/button'
 import RbacButton from '@/components/common/RbacButton.vue'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
@@ -38,7 +38,7 @@ import { isGlobalOuApprovalReadOnly } from '~/utils/pki'
 import { listItemContext } from '~/utils/contextMenuActions'
 import type { SecurityGroupMapping } from '~/types/securityGroups'
 import AutomationApiKeysPanel from '~/components/admin/AutomationApiKeysPanel.vue'
-import ClaimsEvaluationSandbox from '~/components/admin/ClaimsEvaluationSandbox.vue'
+import type ClaimsEvaluationSandboxComponent from '~/components/admin/ClaimsEvaluationSandbox.vue'
 import { asFetchError } from '~/utils/fetchError'
 
 definePageMeta({
@@ -48,7 +48,11 @@ definePageMeta({
 
 
 const { enableSimulation } = useFeatureFlags()
-const claimsSandbox = ref<InstanceType<typeof ClaimsEvaluationSandbox> | null>(null)
+// Dev builds only (`__HEIMDALL_DEV__`, shown with the simulation flag): a production build drops the sandbox.
+const ClaimsEvaluationSandbox = __HEIMDALL_DEV__
+  ? defineAsyncComponent(() => import('~/components/admin/ClaimsEvaluationSandbox.vue'))
+  : null
+const claimsSandbox = ref<InstanceType<typeof ClaimsEvaluationSandboxComponent> | null>(null)
 const mappings = ref<SecurityGroupMapping[]>([])
 const loading = ref(false)
 const error = ref('')
@@ -890,6 +894,6 @@ onMounted(() => {
     />
 
     <!-- Interactive Claims Evaluation Sandbox -->
-    <ClaimsEvaluationSandbox v-if="enableSimulation" ref="claimsSandbox" :mappings="mappings" />
+    <ClaimsEvaluationSandbox v-if="ClaimsEvaluationSandbox && enableSimulation" ref="claimsSandbox" :mappings="mappings" />
   </div>
 </template>

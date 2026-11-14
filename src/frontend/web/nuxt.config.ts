@@ -1,7 +1,24 @@
 import fs from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import type { Nuxt } from 'nuxt/schema'
 import tailwindcss from '@tailwindcss/vite'
 import { resolveModuleFlagsFromEnv, parseEnvBoolean } from './app/utils/moduleFlags'
-import { isNuxtDevtoolsEnabled } from './app/utils/devToolingFlags'
+import { isNuxtDevtoolsEnabled, isDevFeaturesBuild } from './app/utils/devToolingFlags'
+
+/**
+ * Dev-only server routes (`server/dev/handlers`) and Nitro plugins (`server/dev/plugins`). Nitro does not
+ * scan `server/dev/`: the `heimdall-dev-features` module below registers them in dev builds only, so a
+ * production `nuxi build` contains none of them. A new dev route or plugin goes here, not under
+ * `server/api` / `server/plugins` (CONTRIBUTING.md, "Dev features").
+ */
+const DEV_SERVER_HANDLERS: ReadonlyArray<{ route: string; method?: 'get' | 'post'; file: string }> = [
+  { route: '/api/dev/seed-admin', method: 'get', file: 'seed-admin.get.ts' },
+  { route: '/api/ad-mock/**:path', file: 'ad-mock.ts' },
+  { route: '/api/simulator/**:action', file: 'simulator.ts' },
+  { route: '/api/auth/sso/simulate', method: 'post', file: 'sso-simulate.post.ts' }
+]
+const DEV_NITRO_PLUGINS = ['ensureAdminUser.ts', 'terminalAuthNotice.ts', 'devtoolsPluginQueueSink.ts']
+const devServerFile = (dir: string, file: string) => fileURLToPath(new URL(`./server/dev/${dir}/${file}`, import.meta.url))
 
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
@@ -71,6 +88,30 @@ export default defineNuxtConfig({
     appManifest: false
   },
   modules: [
+    // Build-time dev features (`__HEIMDALL_DEV__`, shared/heimdall-build.d.ts): `nuxi dev` builds contain
+    // them, a production `nuxi build` does not (HEIMDALL_DEV_BUILD=true|false overrides). In a build
+    // without them the dev routes and plugins are not registered, the constant is `false` in the app
+    // (Vite define) and the BFF (Nitro replace) so the code behind it is dropped, and the runtime switches
+    // (HEIMDALL_ENABLE_DEV, HEIMDALL_ENABLE_SIMULATION) default to off. `just check-release-frontend`
+    // verifies the production output.
+    function heimdallDevFeatures(_options: unknown, nuxt: Nuxt) {
+      const devBuild = isDevFeaturesBuild(process.env, nuxt.options.dev)
+      const literal = JSON.stringify(devBuild)
+      nuxt.options.vite.define = { ...nuxt.options.vite.define, __HEIMDALL_DEV__: literal }
+      nuxt.options.nitro.replace = { ...nuxt.options.nitro.replace, __HEIMDALL_DEV__: literal }
+      if (devBuild) {
+        for (const h of DEV_SERVER_HANDLERS) {
+          nuxt.options.serverHandlers.push({ route: h.route, method: h.method, handler: devServerFile('handlers', h.file) })
+        }
+        nuxt.options.nitro.plugins = [...(nuxt.options.nitro.plugins || []), ...DEV_NITRO_PLUGINS.map(f => devServerFile('plugins', f))]
+      } else {
+        const config = nuxt.options.runtimeConfig
+        config.enableDevFeatures = false
+        config.enableSimulation = false
+        config.public.enableDevFeatures = false
+        config.public.enableSimulation = false
+      }
+    },
     '@nuxtjs/i18n',
     'shadcn-nuxt',
     '@nuxt/icon',

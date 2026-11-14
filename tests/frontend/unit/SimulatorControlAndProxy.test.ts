@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import SimulatorControlModal from '~/components/dashboard/SimulatorControlModal.vue'
-import simulatorHandler from '~~/server/api/simulator/[...action]'
+import simulatorHandler from '~~/server/dev/handlers/simulator'
 
 const onlineStatus = () => ({
   active_fleet: 6,

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { relativeTimeLabel } from '~/utils/dateFormat'
-import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount, defineAsyncComponent } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   Activity,
@@ -25,13 +25,17 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '~/com
 import { Input } from '~/components/ui/input'
 import AlertRulesManager from '~/components/analytics/AlertRulesManager.vue'
 import LiveTelemetryGrid from '~/components/telemetry/LiveTelemetryGrid.vue'
-import SimulatorControlModal from '~/components/dashboard/SimulatorControlModal.vue'
 import { useControllers } from '~/composables/useControllers'
 import { useTelemetryStream } from '~/composables/useTelemetryStream'
 import { useTelemetryMetrics } from '~/composables/useTelemetryMetrics'
 import { useTelemetryTemplates } from '~/composables/useTelemetryTemplates'
 import { useStationTelemetry, type StationTelemetryKpi } from '~/composables/useStationTelemetry'
 import { useFeatureFlags } from '~/composables/useFeatureFlags'
+
+// Dev builds only (`__HEIMDALL_DEV__`): a production build drops the simulator panel and its chunk.
+const SimulatorControlModal = __HEIMDALL_DEV__
+  ? defineAsyncComponent(() => import('~/components/dashboard/SimulatorControlModal.vue'))
+  : null
 
 definePageMeta({
   layout: 'shadcn-dashboard'
@@ -768,6 +772,6 @@ const filteredCatalog = computed(() => {
     </div>
 
     <!-- Development fleet simulator controls (station faults, drift scenarios, line stops) -->
-    <SimulatorControlModal v-if="enableSimulation" v-model:open="isSimulatorOpen" />
+    <SimulatorControlModal v-if="SimulatorControlModal && enableSimulation" v-model:open="isSimulatorOpen" />
   </div>
 </template>

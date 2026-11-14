@@ -201,8 +201,8 @@ describe('requireUser / requirePolicy', () => {
 describe('bootstrap administrator role', () => {
   it('is system_admin in the boot plugin, the dev seed endpoint and the master profile catalogue', () => {
     const read = (relative: string) => fs.readFileSync(path.resolve(__dirname, '../../../src/frontend/web', relative), 'utf-8')
-    const plugin = read('server/plugins/ensureAdminUser.ts')
-    const seedEndpoint = read('server/api/dev/seed-admin.get.ts')
+    const plugin = read('server/dev/plugins/ensureAdminUser.ts')
+    const seedEndpoint = read('server/dev/handlers/seed-admin.get.ts')
 
     expect(plugin).toContain('const adminRole = "system_admin"')
     for (const source of [plugin, seedEndpoint]) {

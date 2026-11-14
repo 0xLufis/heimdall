@@ -7,9 +7,9 @@ import {
 } from '~~/server/utils/featureFlags'
 import { getAppFeatureFlags, useFeatureFlags } from '~/composables/useFeatureFlags'
 import { useAuthSession, DEMO_PERSONAS } from '~/composables/useAuthSession'
-import adMockHandler from '~~/server/api/ad-mock/[...path]'
-import simulatorHandler from '~~/server/api/simulator/[...action]'
-import seedAdminHandler from '~~/server/api/dev/seed-admin.get'
+import adMockHandler from '~~/server/dev/handlers/ad-mock'
+import simulatorHandler from '~~/server/dev/handlers/simulator'
+import seedAdminHandler from '~~/server/dev/handlers/seed-admin.get'
 
 describe('Frontend & Nitro Feature Flags Suite', () => {
   const originalEnv = { ...process.env }

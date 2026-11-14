@@ -76,17 +76,19 @@ export function getAppFeatureFlags(): AppFeatureFlags {
     ? process.env.NODE_ENV === 'production'
     : false
 
-  const enableDev = typeof process !== 'undefined' && process.env.HEIMDALL_ENABLE_DEV !== undefined
+  // Dev features and the simulation exist only in builds with `__HEIMDALL_DEV__` (a production
+  // `nuxi build` has none, whatever the runtime config says).
+  const enableDev = __HEIMDALL_DEV__ && (typeof process !== 'undefined' && process.env.HEIMDALL_ENABLE_DEV !== undefined
     ? (parseEnvBoolean(process.env.HEIMDALL_ENABLE_DEV) ?? false)
-    : (devFromConfig !== undefined ? devFromConfig : (!isProduction && (typeof process === 'undefined' || process.env.HEIMDALL_ENABLE_DEV !== 'false')))
+    : (devFromConfig !== undefined ? devFromConfig : (!isProduction && (typeof process === 'undefined' || process.env.HEIMDALL_ENABLE_DEV !== 'false'))))
 
   const enableDebug = typeof process !== 'undefined' && (process.env.HEIMDALL_ENABLE_DEBUG !== undefined || process.env.HEIMDALL_DEBUG !== undefined)
     ? (parseEnvBoolean(process.env.HEIMDALL_ENABLE_DEBUG) ?? parseEnvBoolean(process.env.HEIMDALL_DEBUG) ?? false)
     : (debugFromConfig !== undefined ? debugFromConfig : false)
 
-  const enableSimulation = typeof process !== 'undefined' && process.env.HEIMDALL_ENABLE_SIMULATION !== undefined
+  const enableSimulation = __HEIMDALL_DEV__ && (typeof process !== 'undefined' && process.env.HEIMDALL_ENABLE_SIMULATION !== undefined
     ? (parseEnvBoolean(process.env.HEIMDALL_ENABLE_SIMULATION) ?? false)
-    : (simFromConfig !== undefined ? simFromConfig : (enableDev && (typeof process === 'undefined' || process.env.HEIMDALL_ENABLE_SIMULATION !== 'false')))
+    : (simFromConfig !== undefined ? simFromConfig : (enableDev && (typeof process === 'undefined' || process.env.HEIMDALL_ENABLE_SIMULATION !== 'false'))))
 
   const env: Record<string, string | undefined> = typeof process !== 'undefined' ? process.env : {}
   const moduleFlags = resolveModuleFlagsFromEnv(env)

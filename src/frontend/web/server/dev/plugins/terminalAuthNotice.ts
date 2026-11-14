@@ -1,4 +1,4 @@
-import { isTerminalAuthBypassEnabled } from '../utils/devMode'
+import { isTerminalAuthBypassEnabled } from '../../utils/devMode'
 
 /** Says once, at startup, that the kiosk terminal routes run without authentication. */
 export default defineNitroPlugin(() => {

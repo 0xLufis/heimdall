@@ -1,11 +1,11 @@
 import { defineNitroPlugin } from 'nitropack/runtime'
-import { useDb } from '../utils/db'
+import { useDb } from '../../utils/db'
 import { eq } from 'drizzle-orm'
-import { user, account } from '../database/drizzle/schema'
-import { auth } from '../utils/auth'
-import { featureFlags } from '../utils/featureFlags'
-import { ensureAllBetterAuthProfiles } from '../utils/authProfiles'
-import { asFetchError } from '../../app/utils/fetchError'
+import { user, account } from '../../database/drizzle/schema'
+import { auth } from '../../utils/auth'
+import { featureFlags } from '../../utils/featureFlags'
+import { ensureAllBetterAuthProfiles } from '../../utils/authProfiles'
+import { asFetchError } from '../../../app/utils/fetchError'
 
 export default defineNitroPlugin(async () => {
   if (!featureFlags.enableDevFeatures) {

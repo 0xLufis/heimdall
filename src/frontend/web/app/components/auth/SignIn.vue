@@ -88,8 +88,8 @@ async function handleAzureSso() {
         provider: 'microsoft',
         callbackURL: '/dashboard'
       })
-    } else if (ssoStatus.value?.allowMockSimulation) {
-      // Sandbox / dev environment - use simulated Entra ID claims
+    } else if (__HEIMDALL_DEV__ && ssoStatus.value?.allowMockSimulation) {
+      // Sandbox / dev environment - use simulated Entra ID claims (dev builds only)
       const res = await $fetch<any>('/api/auth/sso/simulate', {
         method: 'POST',
         body: {

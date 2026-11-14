@@ -52,7 +52,7 @@ export async function getAuthenticatedUser(event: H3Event, requireAuth = false):
   // NODE_ENV) silently granted anonymous callers admin rights.
   // The identity matches the seeded `usr-admin-primary` account (admin@heimdall.dev, system_admin).
   // It used to claim the legacy `admin` role, which is not an IT / engineering administrator.
-  if (!user && isExplicitDevMode()) {
+  if (!user && __HEIMDALL_DEV__ && isExplicitDevMode()) {
     user = {
       id: 'usr-admin-primary',
       name: 'System Administrator',

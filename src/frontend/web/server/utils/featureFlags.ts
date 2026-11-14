@@ -13,7 +13,8 @@ export interface ServerFeatureFlags {
 }
 
 /**
- * Evaluates feature flags for the Nitro server / BFF layer.
+ * Evaluates feature flags for the Nitro server / BFF layer. Dev features and the simulation exist only in
+ * builds with `__HEIMDALL_DEV__` (see server/utils/devMode.ts); elsewhere both are always false.
  * - enableDevFeatures: Enabled if HEIMDALL_ENABLE_DEV === 'true' or NODE_ENV !== 'production'. In production, default is false.
  * - enableDebugFeatures: Enabled if HEIMDALL_ENABLE_DEBUG === 'true' or HEIMDALL_DEBUG === 'true'. In production, default is false.
  * - enableSimulation: Enabled if HEIMDALL_ENABLE_SIMULATION === 'true' or (!isProduction && enableDevFeatures && HEIMDALL_ENABLE_SIMULATION !== 'false').
@@ -21,16 +22,17 @@ export interface ServerFeatureFlags {
  */
 export function getFeatureFlags(): ServerFeatureFlags {
   const isProduction = process.env.NODE_ENV === 'production'
-  const enableDevFeatures =
+  // A build without the dev features (`__HEIMDALL_DEV__` false: production `nuxi build`) has none to enable.
+  const enableDevFeatures = __HEIMDALL_DEV__ && (
     parseEnvBoolean(process.env.HEIMDALL_ENABLE_DEV) ??
-    (!isProduction && process.env.HEIMDALL_ENABLE_DEV !== 'false')
+    (!isProduction && process.env.HEIMDALL_ENABLE_DEV !== 'false'))
   const enableDebugFeatures =
     parseEnvBoolean(process.env.HEIMDALL_ENABLE_DEBUG) ??
     parseEnvBoolean(process.env.HEIMDALL_DEBUG) ??
     false
-  const enableSimulation =
+  const enableSimulation = __HEIMDALL_DEV__ && (
     parseEnvBoolean(process.env.HEIMDALL_ENABLE_SIMULATION) ??
-    (enableDevFeatures && process.env.HEIMDALL_ENABLE_SIMULATION !== 'false')
+    (enableDevFeatures && process.env.HEIMDALL_ENABLE_SIMULATION !== 'false'))
 
   const moduleFlags = resolveModuleFlagsFromEnv(process.env)
 

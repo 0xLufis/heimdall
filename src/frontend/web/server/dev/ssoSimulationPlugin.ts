@@ -2,7 +2,7 @@ import type { BetterAuthPlugin } from 'better-auth'
 import { APIError, createAuthEndpoint } from 'better-auth/api'
 import { setSessionCookie } from 'better-auth/cookies'
 import * as z from 'zod'
-import { isSsoSimulationEnabled } from './devMode'
+import { isSsoSimulationEnabled } from '../utils/devMode'
 
 /**
  * Development-only Better-Auth plugin behind `/api/auth/sso/simulate` (the "Plant Directory SSO

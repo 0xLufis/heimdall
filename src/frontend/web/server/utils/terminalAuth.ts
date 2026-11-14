@@ -27,7 +27,7 @@ import { resolveBoundStationsByClientPc, resolveWorkstationCertificate } from '.
  *  4. Explicit dev mode (`HEIMDALL_ENABLE_DEV=true`) or Vitest: the documented demo tokens
  *     `kiosk-token-op10` / `test-token`.
  *  5. Dev / demo bypass: `HEIMDALL_ENABLE_DEV=true` and `NODE_ENV` is not `production` — no
- *     credentials at all (logged once at startup by server/plugins/terminalAuthNotice.ts).
+ *     credentials at all (logged once at startup by server/dev/plugins/terminalAuthNotice.ts).
  */
 
 export type TerminalAuthMethod = 'session' | 'workstation-token' | 'client-certificate' | 'dev-token' | 'dev-bypass'
@@ -107,7 +107,7 @@ export function matchTerminalToken(token: string | undefined | null): TerminalAu
       allowedStations: binding.stations
     }
   }
-  if (isExplicitDevMode() && process.env.NODE_ENV !== 'production' && DEV_TOKENS.some(t => safeEqual(t, candidate))) {
+  if (__HEIMDALL_DEV__ && isExplicitDevMode() && process.env.NODE_ENV !== 'production' && DEV_TOKENS.some(t => safeEqual(t, candidate))) {
     return { method: 'dev-token', principal: `dev:${candidate}` }
   }
   return null
@@ -140,7 +140,7 @@ export async function requireTerminalAuth(event: H3Event, bodyToken?: string): P
   const certificate = await resolveWorkstationCertificate(event)
   if (certificate) return certificate
 
-  if (isTerminalAuthBypassEnabled()) {
+  if (__HEIMDALL_DEV__ && isTerminalAuthBypassEnabled()) {
     return { method: 'dev-bypass', principal: 'dev:unauthenticated-kiosk' }
   }
 
