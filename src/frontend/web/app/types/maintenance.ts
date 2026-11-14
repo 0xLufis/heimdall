@@ -573,6 +573,7 @@ export interface MaintenanceEvent {
     | 'StationOscillationReceived'
     | 'AgentLifecycleChanged'
     | 'AlertRaised'
+    | 'LuaScriptRunFinished'
   ticketId?: string
   ticket?: MaintenanceTicket
   status?: TicketStatus
@@ -589,6 +590,8 @@ export interface MaintenanceEvent {
   lifecycle?: AgentLifecycleEvent
   /** AlertRaised: backend `AlertRaisedBroadcastDto` (alertId, ruleId, ruleName, stationId, severity, message, observedValue, threshold, triggeredAt). */
   alert?: Record<string, unknown>
+  /** LuaScriptRunFinished: backend `LuaScriptRunDto` (a scheduled / run-now Lua script run finished). */
+  luaRun?: import('./lua').LuaScriptRun
   timestamp: string
 }
 

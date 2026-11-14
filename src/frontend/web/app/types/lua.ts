@@ -74,3 +74,83 @@ export interface LuaExecutionResult {
   /** Writes beyond the recording limit (also not applied). */
   droppedWrites?: number
 }
+
+// ---------------------------------------------------------------- scheduling (backend LuaScheduleDtos)
+
+export type LuaScheduleKind = 'Cron' | 'Interval'
+export type LuaMissedRunPolicy = 'Skip' | 'RunOnce'
+export type LuaScriptRunStatus = 'Running' | 'Succeeded' | 'Failed' | 'TimedOut' | 'Skipped'
+export type LuaScriptRunTrigger = 'Schedule' | 'CatchUp' | 'RunNow'
+
+/** When a scheduled script runs (PUT body / preview body). */
+export interface LuaScheduleDefinition {
+  kind: LuaScheduleKind
+  /** 5-field cron expression: minute hour day-of-month month day-of-week. */
+  cronExpression?: string | null
+  intervalSeconds?: number | null
+  /** IANA zone; empty = the plant default. */
+  timeZone?: string | null
+  startsAt?: string | null
+  endsAt?: string | null
+}
+
+export interface LuaScheduleUpsert extends LuaScheduleDefinition {
+  enabled: boolean
+  missedRunPolicy: LuaMissedRunPolicy
+  timeoutSeconds?: number | null
+  targetStationIds?: string[]
+  targetMachineGroupIds?: string[]
+}
+
+/** GET /api/v1/lua/scripts/{id}/schedule (defaults with `configured: false` when the script has none). */
+export interface LuaSchedule extends LuaScheduleUpsert {
+  scriptId: string
+  scriptName: string
+  organizationId?: string | null
+  /** The script's trigger is Scheduled: only then does the runner execute it. */
+  scriptScheduled: boolean
+  scriptActive: boolean
+  configured: boolean
+  timeZone: string
+  timeoutSeconds: number
+  maxTimeoutSeconds: number
+  targetStationIds: string[]
+  targetMachineGroupIds: string[]
+  nextRunAt?: string | null
+  lastRunAt?: string | null
+  lastRunStatus?: LuaScriptRunStatus | null
+  /** A run holds the schedule's lease right now. */
+  running: boolean
+  updatedAt?: string | null
+  updatedBy?: string | null
+}
+
+export interface LuaSchedulePreview {
+  timeZone: string
+  nextRuns: string[]
+}
+
+/** A recorded run (also the payload of the hub's `LuaScriptRunFinished`). */
+export interface LuaScriptRun {
+  id: string
+  scriptId: string
+  scriptName?: string | null
+  organizationId?: string | null
+  trigger: LuaScriptRunTrigger
+  scheduledFor?: string | null
+  startedAt: string
+  finishedAt?: string | null
+  status: LuaScriptRunStatus
+  durationMs: number
+  output?: string | null
+  error?: string | null
+  writesApplied: number
+  triggeredBy?: string | null
+}
+
+export interface LuaScriptRunPage {
+  items: LuaScriptRun[]
+  total: number
+  page: number
+  pageSize: number
+}

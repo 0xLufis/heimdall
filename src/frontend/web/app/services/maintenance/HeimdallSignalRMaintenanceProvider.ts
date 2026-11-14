@@ -3,6 +3,7 @@ import { backendTicketNumber, escalationHandoverStateName, machineAlarmFields, p
 import { ticketApiPath } from '~/utils/ticketApiPaths'
 import { type HubConnection, HubConnectionBuilder, HubConnectionState, LogLevel, HttpTransportType } from '@microsoft/signalr'
 import { StationSubscriptionRegistry, subscriptionCalls } from '~/utils/stationSubscriptions'
+import type { LuaScriptRun } from '~/types/lua'
 import type {
   IMaintenanceService,
   MaintenanceTicket,
@@ -190,6 +191,15 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
           alert,
           stationName: typeof alert?.stationId === 'string' ? alert.stationId : undefined,
           message: typeof alert?.message === 'string' ? alert.message : undefined,
+          timestamp: new Date().toISOString()
+        })
+      })
+
+      // A scheduled / run-now Lua script run finished (LuaScriptRunDto); the scripts page updates its history.
+      this.hubConnection.on('LuaScriptRunFinished', (run: LuaScriptRun) => {
+        this.notifyListeners({
+          type: 'LuaScriptRunFinished',
+          luaRun: run,
           timestamp: new Date().toISOString()
         })
       })
