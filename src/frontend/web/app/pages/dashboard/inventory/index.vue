@@ -30,6 +30,7 @@ import PartProvisioningStation from '~/components/inventory/PartProvisioningStat
 import SparePartsPolicyManager from '~/components/inventory/SparePartsPolicyManager.vue'
 import MachineDocumentImportModal from '~/components/inventory/MachineDocumentImportModal.vue'
 import { toast } from 'vue-sonner'
+import { fetchErrorMessage, fetchErrorStatus } from '~/utils/fetchError'
 import { usePartsInventory } from '~/composables/usePartsInventory'
 import { useInventoryLive } from '~/composables/useInventoryLive'
 import type { InventoryPart, MachineDocumentImportResult } from '~/types/inventory'
@@ -146,8 +147,21 @@ const handleExecuteEditPart = async (updatedPart: any) => {
   if (updated) selectedPart.value = updated
 }
 
+/** Why the backend refused an intake: 403 for an account without an organisation, 400 for a bad field. */
+const reportIntakeRefusal = (caught: unknown) => {
+  toast.error(fetchErrorStatus(caught) === 403
+    ? fetchErrorMessage(caught, 'Your account has no organisation; inventory items cannot be created for it.')
+    : fetchErrorMessage(caught, 'The part was not saved.'))
+}
+
 const handleSinglePartLogged = async (newPart: any) => {
-  const created = await logPart(newPart)
+  let created: any
+  try {
+    created = await logPart(newPart)
+  } catch (caught) {
+    reportIntakeRefusal(caught)
+    return
+  }
   showIntakeDrawer.value = false
   await fetchParts()
   // The saved part (backend id, reserved identifier), not the drawer's draft.
@@ -163,7 +177,14 @@ const handleMachineImported = async (result: MachineDocumentImportResult) => {
 }
 
 const handleBatchPartsLogged = async (batchParts: any[]) => {
-  await bulkLogParts(batchParts)
+  try {
+    await bulkLogParts(batchParts)
+  } catch (caught) {
+    // The batch stops at the refused row; the rows before it are saved.
+    reportIntakeRefusal(caught)
+    await fetchParts()
+    return
+  }
   showIntakeDrawer.value = false
   await fetchParts()
 }
