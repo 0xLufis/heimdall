@@ -1,4 +1,9 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
+
+// The pending-syncs route reads the backend as the session user.
+vi.mock('~~/server/utils/auth', () => ({
+  auth: { api: { getSession: vi.fn(async () => ({ user: { id: 'usr-engineer-01', name: 'Eng', role: 'engineer' }, session: { token: 'tok' } })) } }
+}))
 import {
   getUserCopiaKey,
   setUserCopiaKey,
@@ -120,16 +125,27 @@ describe('Copia User-Specific API Keys & EULA Compliance Suite', () => {
       expect(res.cloudCommitHash).toBeDefined()
     })
 
-    it('GET /api/integrations/copia/pending-syncs returns pending sync list', async () => {
+    it('GET /api/integrations/copia/pending-syncs relays the caller\'s backend list and invents none', async () => {
       const event = {
         context: {},
-        headers: {},
-        node: { req: { url: '/api/integrations/copia/pending-syncs' } }
+        headers: new Headers({ cookie: 'better-auth.session_token=tok.sig' }),
+        node: { req: { url: '/api/integrations/copia/pending-syncs', headers: { cookie: 'better-auth.session_token=tok.sig' } } }
       } as any
+      const record = { syncId: 's-1', deviceId: 'IPC-7', serviceUserAuthor: 'heimdall-probe <heimdall-probe@internal>', status: 'PendingUserAuthorization' }
+      const calls: Array<{ url: string; opts: any }> = []
+      vi.stubGlobal('$fetch', vi.fn(async (url: string, opts: any) => { calls.push({ url, opts }); return [record] }))
+      try {
+        const res = await pendingSyncsGetHandler(event)
+        expect(res).toEqual({ pendingSyncs: [record], total: 1 })
+        expect(calls[0].url).toMatch(/\/api\/v1\/copia\/pending-syncs$/)
+        expect(calls[0].opts.headers.Authorization).toBe('Bearer tok')
 
-      const res = await pendingSyncsGetHandler(event)
-      expect(res.pendingSyncs).toBeInstanceOf(Array)
-      expect(res.pendingSyncs[0].serviceUserAuthor).toContain('heimdall-probe')
+        // Backend down: an error, not a sample record.
+        vi.stubGlobal('$fetch', vi.fn(async () => { throw new Error('ECONNREFUSED') }))
+        await expect(pendingSyncsGetHandler(event)).rejects.toMatchObject({ statusCode: 502 })
+      } finally {
+        vi.unstubAllGlobals()
+      }
     })
   })
 })
