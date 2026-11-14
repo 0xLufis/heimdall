@@ -58,6 +58,7 @@ import { authClient } from '~/utils/auth-client'
 import type { MaintenanceTicket, TicketStatus, PendingReason } from '~/types/maintenance'
 import { toast } from 'vue-sonner'
 import { fetchErrorMessage } from '~/utils/fetchError'
+import { TICKET_SERVER_PAGING_THRESHOLD } from '~/composables/useTicketPages'
 
 definePageMeta({
   layout: 'shadcn-dashboard'
@@ -207,6 +208,14 @@ onMounted(async () => {
   loadStationDirectory()
   await fetchTickets()
 })
+
+// Large datasets: the list and the kanban columns read server pages, as long as no page-level filter
+// (URL, tags, metric card) narrows the list - those are applied to the full list here.
+const serverPaging = computed(() =>
+  tickets.value.length > TICKET_SERVER_PAGING_THRESHOLD &&
+  urlFilterChips.value.length === 0 &&
+  selectedTags.value.length === 0 &&
+  !activeMetricFilter.value)
 
 const displayedTickets = computed(() => {
   let list = filterTicketsByDeepLink(tickets.value, urlFilter.value, stations.value)
@@ -614,6 +623,7 @@ async function onResumeTicket(ticketId: string) {
         <template v-if="activeViewMode === 'list'">
           <TicketList
             :tickets="displayedTickets"
+            :paged="serverPaging"
             :loading="isLoading"
             :fill-mode="fillMode"
             @selectTicket="onSelectTicket"
@@ -624,6 +634,7 @@ async function onResumeTicket(ticketId: string) {
         <template v-else-if="activeViewMode === 'kanban'">
           <TicketKanbanBoard
             :tickets="displayedTickets"
+            :paged="serverPaging"
             :fill-mode="fillMode"
             @selectTicket="onSelectTicket"
             @moveStatus="onMoveStatus"

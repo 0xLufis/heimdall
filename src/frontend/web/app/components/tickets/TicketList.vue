@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, watch, onBeforeUnmount } from 'vue'
 import { useIncrementalList } from '~/composables/useIncrementalList'
+import { useTicketPages, type TicketPageFilters } from '~/composables/useTicketPages'
 import {
   Clock,
   Cpu,
@@ -34,8 +35,15 @@ const props = withDefaults(defineProps<{
   tickets: MaintenanceTicket[]
   loading?: boolean
   fillMode?: 'outline' | 'semi-filled' | 'filled'
+  /**
+   * Large datasets: the rows are server pages (`GET /api/tickets/page`, 50 at a time) filtered, sorted
+   * and counted by the server; `tickets` then only drives the live refresh and the group options.
+   * Off: the full list is filtered and sliced here as before.
+   */
+  paged?: boolean
 }>(), {
-  fillMode: 'semi-filled'
+  fillMode: 'semi-filled',
+  paged: false
 })
 
 const emit = defineEmits<{
@@ -330,14 +338,65 @@ const processedTickets = computed(() => {
 // showed. Filters and sorting still apply to the whole list; changing them starts at page one.
 const loadMoreSentinel = ref<HTMLElement | null>(null)
 const {
-  visible: shownTickets,
-  remaining: hiddenTicketCount,
-  showMore: showMoreTickets
+  visible: localShownTickets,
+  remaining: localHiddenCount,
+  showMore: localShowMore
 } = useIncrementalList(processedTickets, {
   pageSize: 50,
   sentinel: loadMoreSentinel,
   resetKey: () => [activeStatusTab.value, activePriorityFilter.value, activeGroupFilter.value, searchQuery.value, pendingSubFilter.value, sortMode.value, activeSortColumn.value, activeSortDirection.value].join('|')
 })
+
+// ── Server pages (large datasets) ───────────────────────────────────────────
+// The pending reason is no server filter: with it the list slices the full list as before.
+const usesServer = computed(() => props.paged && !(activeStatusTab.value === 'Pending' && pendingSubFilter.value !== 'All'))
+const SEARCH_DEBOUNCE_MS = 250
+const serverSearch = ref('')
+let searchTimer: ReturnType<typeof setTimeout> | null = null
+watch(searchQuery, (q) => {
+  if (searchTimer) clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => { serverSearch.value = q }, SEARCH_DEBOUNCE_MS)
+})
+/** The list's sort as the server's: column sorts, else lifecycle (time first) or priority first. */
+const serverSort = computed<Pick<TicketPageFilters, 'sort' | 'dir'>>(() => {
+  const dir = activeSortDirection.value
+  if (activeSortColumn.value && dir) {
+    switch (activeSortColumn.value) {
+      case 'title': return { sort: 'title', dir }
+      // The server ranks Critical first ascending; the column sorts by weight (Low first ascending).
+      case 'priority': return { sort: 'priority', dir: dir === 'asc' ? 'desc' : 'asc' }
+      case 'sla': return { sort: 'sla', dir }
+      case 'raisedAt': return { sort: 'created', dir }
+      default: return { sort: 'lifecycle', dir }
+    }
+  }
+  return sortMode.value === 'priorityFirst' ? { sort: 'priority', dir: 'asc' } : { sort: 'lifecycle', dir: 'asc' }
+})
+const serverPages = useTicketPages(() => ({
+  status: activeStatusTab.value,
+  priority: activePriorityFilter.value,
+  group: activeGroupFilter.value,
+  q: serverSearch.value,
+  ...serverSort.value
+}), { pageSize: 50, enabled: usesServer })
+
+// Live updates arrive as changes of the full list (hub events): refetch the loaded pages once they settle.
+const LIVE_REFRESH_DELAY_MS = 1000
+let liveTimer: ReturnType<typeof setTimeout> | null = null
+watch(() => props.tickets, () => {
+  if (!usesServer.value) return
+  if (liveTimer) clearTimeout(liveTimer)
+  liveTimer = setTimeout(() => { liveTimer = null; void serverPages.reload() }, LIVE_REFRESH_DELAY_MS)
+})
+onBeforeUnmount(() => {
+  if (liveTimer) clearTimeout(liveTimer)
+  if (searchTimer) clearTimeout(searchTimer)
+})
+
+const shownTickets = computed(() => usesServer.value ? serverPages.items.value : localShownTickets.value)
+const hiddenTicketCount = computed(() => usesServer.value ? serverPages.remaining.value : localHiddenCount.value)
+const listedTicketCount = computed(() => usesServer.value ? serverPages.total.value : processedTickets.value.length)
+const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localShowMore()
 </script>
 
 <template>
@@ -576,7 +635,7 @@ const {
         </TableHeader>
 
         <TableBody>
-          <template v-if="processedTickets.length === 0">
+          <template v-if="listedTicketCount === 0">
             <TableRow>
               <TableCell :colspan="visibleColumns.size" class="h-32 text-center text-muted-foreground font-medium text-xs">
                 No maintenance tickets match the selected filters.
@@ -837,7 +896,7 @@ const {
         class="flex items-center justify-center gap-3 border-t border-border py-3 text-xs text-muted-foreground"
         data-testid="ticket-list-more"
       >
-        <span>Showing {{ shownTickets.length }} of {{ processedTickets.length }} tickets</span>
+        <span>Showing {{ shownTickets.length }} of {{ listedTicketCount }} tickets</span>
         <Button size="sm" variant="outline" class="h-7 px-3 text-xs cursor-pointer" @click="showMoreTickets">
           Show {{ Math.min(50, hiddenTicketCount) }} more
         </Button>

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { useTicketPages } from '~/composables/useTicketPages'
 import type { MaintenanceTicket, TicketStatus, PendingReason } from '~/types/maintenance'
 import { setDragImageAtClickPoint } from '~/utils/reorderList'
 import { Badge } from '~/components/ui/badge'
@@ -26,8 +27,15 @@ import {
 const props = withDefaults(defineProps<{
   tickets: MaintenanceTicket[]
   fillMode?: 'outline' | 'semi-filled' | 'filled'
+  /**
+   * Large datasets: each column reads its own server pages (`status=<column>`, 25 at a time) and the
+   * headers show the server's counts per status; `tickets` then only drives the pending-reason counts
+   * and the live refresh. Off: the columns slice `tickets` as before.
+   */
+  paged?: boolean
 }>(), {
-  fillMode: 'semi-filled'
+  fillMode: 'semi-filled',
+  paged: false
 })
 
 const emit = defineEmits<{
@@ -123,6 +131,36 @@ const shownInColumn = (colId: TicketStatus) =>
 const showMoreInColumn = (colId: TicketStatus) => {
   columnPages.value = { ...columnPages.value, [colId]: (columnPages.value[colId] ?? 1) + 1 }
 }
+
+// Server pages per column (only requested while `paged`).
+const serverColumns = Object.fromEntries(columns.map(col => [col.id, useTicketPages(
+  () => ({ status: col.id }),
+  { pageSize: KANBAN_COLUMN_PAGE, enabled: () => props.paged }
+)])) as Record<TicketStatus, ReturnType<typeof useTicketPages>>
+// The Pending sub-filter (reason) is not a server filter: that column slices the full list then.
+const usesServer = (colId: TicketStatus) => props.paged && !(colId === 'Pending' && pendingSubFilter.value !== 'All')
+const columnCount = (colId: TicketStatus) => usesServer(colId)
+  ? (serverColumns[colId].countsByStatus.value[colId] ?? serverColumns[colId].total.value)
+  : (columnTickets.value[colId] ?? []).length
+const columnShown = (colId: TicketStatus) => usesServer(colId) ? serverColumns[colId].items.value : shownInColumn(colId)
+const columnRemaining = (colId: TicketStatus) => usesServer(colId)
+  ? serverColumns[colId].remaining.value
+  : (columnTickets.value[colId] ?? []).length - shownInColumn(colId).length
+const columnShowMore = (colId: TicketStatus) => usesServer(colId) ? serverColumns[colId].loadMore() : showMoreInColumn(colId)
+
+// Live updates arrive as changes of the full list (hub events): the columns refetch their loaded
+// pages once the changes settle.
+const LIVE_REFRESH_DELAY_MS = 1000
+let liveTimer: ReturnType<typeof setTimeout> | null = null
+watch(() => props.tickets, () => {
+  if (!props.paged) return
+  if (liveTimer) clearTimeout(liveTimer)
+  liveTimer = setTimeout(() => {
+    liveTimer = null
+    for (const col of columns) void serverColumns[col.id].reload()
+  }, LIVE_REFRESH_DELAY_MS)
+})
+onBeforeUnmount(() => { if (liveTimer) clearTimeout(liveTimer) })
 
 const getPendingCountByReason = (reason: PendingReason | 'All') => {
   const pendingTickets = props.tickets.filter(t => t.status === 'Pending')
@@ -270,7 +308,7 @@ function handleResolveEscalation(event: Event, ticket: MaintenanceTicket) {
               class="px-2.5 py-0.5 rounded-full text-[10px] font-black font-mono border"
               :class="ANDON_STYLES[col.andonType].badgeClass"
             >
-              {{ columnTickets[col.id]!.length }}
+              {{ columnCount(col.id) }}
             </span>
           </div>
 
@@ -318,7 +356,7 @@ function handleResolveEscalation(event: Event, ticket: MaintenanceTicket) {
         <div class="space-y-3 flex-1 overflow-y-auto pr-1">
           <!-- Empty State -->
           <div
-            v-if="columnTickets[col.id]!.length === 0"
+            v-if="columnCount(col.id) === 0"
             class="h-32 flex flex-col items-center justify-center gap-1 text-[10px] font-bold uppercase tracking-widest text-muted-foreground border border-dashed border-border rounded-2xl bg-muted/20"
           >
             <span class="size-2 rounded-full opacity-40" :class="ANDON_STYLES[col.andonType].dotClass" />
@@ -327,7 +365,7 @@ function handleResolveEscalation(event: Event, ticket: MaintenanceTicket) {
 
           <!-- Card -->
           <div
-            v-for="ticket in shownInColumn(col.id)"
+            v-for="ticket in columnShown(col.id)"
             :key="ticket.id"
             v-ctx:ticket="ticket"
             draggable="true"
@@ -505,14 +543,14 @@ function handleResolveEscalation(event: Event, ticket: MaintenanceTicket) {
           </div>
           <!-- The next cards of a long column, on request -->
           <button
-            v-if="columnTickets[col.id]!.length > shownInColumn(col.id).length"
+            v-if="columnRemaining(col.id) > 0"
             type="button"
             class="w-full py-2 rounded-2xl border border-dashed border-border text-[11px] font-semibold text-muted-foreground hover:text-foreground hover:bg-muted/40 transition-colors cursor-pointer"
             :data-testid="`kanban-more-${col.id}`"
-            @click="showMoreInColumn(col.id)"
+            @click="columnShowMore(col.id)"
           >
-            Show {{ Math.min(KANBAN_COLUMN_PAGE, columnTickets[col.id]!.length - shownInColumn(col.id).length) }} more
-            ({{ columnTickets[col.id]!.length - shownInColumn(col.id).length }} not shown)
+            Show {{ Math.min(KANBAN_COLUMN_PAGE, columnRemaining(col.id)) }} more
+            ({{ columnRemaining(col.id) }} not shown)
           </button>
         </div>
       </div>
