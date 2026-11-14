@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
+import { Skeleton } from '@/components/ui/skeleton'
 import { useLuaSchedules } from '~/composables/useLuaSchedules'
 import type { LuaMissedRunPolicy, LuaSchedule, LuaScheduleDefinition, LuaScheduleKind, LuaScriptRun } from '~/types/lua'
 import {
@@ -270,7 +271,10 @@ defineExpose({ reload: load })
     </div>
 
     <p v-if="!scriptId" class="text-xs text-muted-foreground">Save the script first; then give it a schedule here.</p>
-    <p v-else-if="loading" class="text-xs text-muted-foreground animate-pulse">Loading schedule…</p>
+    <div v-else-if="loading" class="grid gap-4 md:grid-cols-2" data-testid="schedule-skeleton">
+      <div class="space-y-2"><Skeleton class="h-7 w-48" /><Skeleton class="h-8 w-full" /><Skeleton class="h-4 w-40" /><Skeleton class="h-8 w-full" /></div>
+      <div class="space-y-2"><Skeleton class="h-8 w-full" /><Skeleton class="h-8 w-full" /><Skeleton class="h-16 w-full" /></div>
+    </div>
 
     <template v-else>
       <div v-if="statusNote" class="flex items-center gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 p-2 text-xs text-amber-600">

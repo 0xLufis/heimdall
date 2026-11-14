@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Button } from '@/components/ui/button'
+import SkeletonTable from '~/components/skeletons/SkeletonTable.vue'
 import { useLuaSchedules } from '~/composables/useLuaSchedules'
 import type { LuaScriptRun, LuaScriptRunStatus } from '~/types/lua'
 import { HistoryIcon, RefreshCwIcon } from 'lucide-vue-next'
@@ -91,7 +92,8 @@ const formatTime = (iso: string) => new Date(iso).toLocaleString()
     </div>
 
     <p v-if="!scriptId" class="text-xs text-muted-foreground">Runs of a saved script appear here.</p>
-    <p v-else-if="!runs.length && !loading" class="text-xs text-muted-foreground" data-testid="run-history-empty">No runs yet.</p>
+    <SkeletonTable v-else-if="!runs.length && loading" :rows="3" :columns="4" :toolbar="false" />
+    <p v-else-if="!runs.length" class="text-xs text-muted-foreground" data-testid="run-history-empty">No runs yet.</p>
 
     <ul v-else class="divide-y divide-border/60 rounded-md border border-border/60">
       <li v-for="run in runs" :key="run.id" class="text-xs" data-testid="run-history-row">
