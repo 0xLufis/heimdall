@@ -9,8 +9,9 @@ import SkeletonTable from '~/components/skeletons/SkeletonTable.vue'
 import SkeletonStatTiles from '~/components/skeletons/SkeletonStatTiles.vue'
 import SkeletonCardGrid from '~/components/skeletons/SkeletonCardGrid.vue'
 import SkeletonPanes from '~/components/skeletons/SkeletonPanes.vue'
+import SkeletonTableRows from '~/components/skeletons/SkeletonTableRows.vue'
 import { Skeleton } from '~/components/ui/skeleton'
-import { PAGE_SKELETON_VARIANTS, resolvePageSkeleton, skeletonWidth } from '~/utils/pageSkeleton'
+import { PAGE_SKELETON_VARIANTS, isRegisteredSkeletonRoute, resolvePageSkeleton, skeletonWidth } from '~/utils/pageSkeleton'
 import { createRouteSkeletonState, shouldShowRouteSkeleton } from '~/composables/useRouteSkeleton'
 import { useInitialLoad } from '~/composables/useInitialLoad'
 import { navMenu } from '~/constants/menus'
@@ -54,6 +55,12 @@ describe('page skeleton route mapping', () => {
     }
   })
 
+  it('tells registered routes from the table fallback', () => {
+    expect(isRegisteredSkeletonRoute('/dashboard/admin/pki')).toBe(true)
+    expect(isRegisteredSkeletonRoute('/dashboard/users/u-1?tab=x')).toBe(true)
+    expect(isRegisteredSkeletonRoute('/dashboard/something-new')).toBe(false)
+  })
+
   it('uses deterministic widths so server and client renders match', () => {
     expect(skeletonWidth(3, 2)).toBe(skeletonWidth(3, 2))
     expect(new Set([0, 1, 2, 3, 4, 5, 6].map(i => skeletonWidth(i))).size).toBeGreaterThan(3)
@@ -88,6 +95,24 @@ describe('skeleton components', () => {
     const cards = grid.findAll('[data-skeleton-part="card-grid"] > div')
     expect(cards).toHaveLength(2)
     expect(cards[0]!.classes()).toContain('h-72')
+  })
+
+  it('SkeletonStatTiles has a compact icon-and-value layout of the same height as those tiles', () => {
+    const tiles = mount(SkeletonStatTiles, { props: { count: 3, layout: 'compact' } })
+    const cells = tiles.findAll('[data-skeleton-part="stat-tiles"] > div')
+    expect(cells).toHaveLength(3)
+    expect(cells[0]!.classes()).toContain('h-[72px]')
+  })
+
+  it('SkeletonTableRows fills a real table body with placeholder rows', () => {
+    const wrapper = mount({
+      components: { SkeletonTableRows },
+      template: '<table><tbody><SkeletonTableRows :rows="3" :columns="6" /></tbody></table>'
+    })
+    const rows = wrapper.findAll('tr[data-skeleton-part="table-row"]')
+    expect(rows).toHaveLength(3)
+    expect(rows[0]!.findAll('td')).toHaveLength(6)
+    expect(rows[0]!.attributes('aria-hidden')).toBe('true')
   })
 
   it('SkeletonPanes renders the detail and workbench layouts', () => {
@@ -201,9 +226,31 @@ describe('pages render skeletons for their first load', () => {
     ['telemetry/index.vue', /SkeletonStatTiles v-if="stationsFirstLoad"/],
     ['tickets/index.vue', /SkeletonTable v-if="ticketsFirstLoad"/],
     ['tickets/[id].vue', /SkeletonPanes v-if="isLoading && !localTicket" layout="detail"/],
-    ['analytics.vue', /SkeletonCardGrid v-else-if="summaryLoading"/]
+    ['analytics.vue', /SkeletonCardGrid v-else-if="summaryLoading"/],
+    ['admin/system-settings.vue', /SkeletonPage v-if="showSkeleton" variant="form"/],
+    ['telemetry/configure.vue', /SkeletonCardGrid v-if="showSkeleton"/],
+    ['telemetry/stream.vue', /SkeletonPanes v-if="showSkeleton" layout="detail"/],
+    ['telemetry/templates.vue', /<template v-if="showSkeleton">/],
+    ['tickets/templates.vue', /SkeletonCardGrid v-if="showSkeleton"/],
+    ['map.vue', /v-if="anchorsFirstLoad"/],
+    ['security-groups.vue', /SkeletonTableRows v-if="mappingsFirstLoad"/],
+    ['admin/pki.vue', /SkeletonCardGrid v-if="showSkeleton"/]
   ])('%s', (file, pattern) => {
     expect(read(file)).toMatch(pattern)
+  })
+
+  it.each([
+    ['tickets/DelegationsManager.vue', /SkeletonTable v-if="showSkeleton"/],
+    ['tickets/MachineGroupManager.vue', /v-if="showSkeleton \|\| \(isLoading && groups\.length === 0\)"/],
+    ['groups/MachineGroupOverview.vue', /SkeletonCardGrid v-if="showSkeleton"/],
+    ['map/InteractiveMapCanvas.vue', /v-if="isLoading"[^>]*data-skeleton-part="canvas"/],
+    ['templates/TemplateVisualEditor.vue', /v-if="showSkeleton \|\| \(isLoading && filteredTemplates\.length === 0\)"/],
+    ['admin/AutomationApiKeysPanel.vue', /SkeletonTableRows v-if="keysFirstLoad"/],
+    ['admin/CertificatesSettingsTab.vue', /SkeletonCardGrid v-if="showSkeleton"/],
+    ['settings/SettingsSecurityTab.vue', /SkeletonCardGrid v-if="showSkeleton"/],
+    ['analytics/TelemetryTrendVisualizer.vue', /v-if="chartFirstLoad"/]
+  ])('component %s', (file, pattern) => {
+    expect(fs.readFileSync(path.join(webRoot, 'app/components', file), 'utf-8')).toMatch(pattern)
   })
 })
 

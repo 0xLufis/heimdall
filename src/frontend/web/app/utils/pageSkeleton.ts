@@ -53,13 +53,21 @@ function matches(pattern: string, path: string): boolean {
   return p.length === s.length && p.every((seg, i) => seg === ':id' ? s[i] !== '' : seg === s[i])
 }
 
-/** The skeleton shape for a route path (query and hash ignored); unknown dashboard pages get a table. */
-export function resolvePageSkeleton(path: string): PageSkeletonVariant {
+function findRouteSkeleton(path: string): PageSkeletonVariant | undefined {
   const clean = (path.split(/[?#]/)[0] || '/').replace(/\/+$/, '') || '/'
   const exact = ROUTE_SKELETONS.find(([pattern]) => !pattern.includes(':') && pattern === clean)
   if (exact) return exact[1]
-  const dynamic = ROUTE_SKELETONS.find(([pattern]) => pattern.includes(':') && matches(pattern, clean))
-  return dynamic ? dynamic[1] : 'table'
+  return ROUTE_SKELETONS.find(([pattern]) => pattern.includes(':') && matches(pattern, clean))?.[1]
+}
+
+/** The skeleton shape for a route path (query and hash ignored); unknown dashboard pages get a table. */
+export function resolvePageSkeleton(path: string): PageSkeletonVariant {
+  return findRouteSkeleton(path) ?? 'table'
+}
+
+/** Whether a route has its own entry (rather than the table fallback); every dashboard page should. */
+export function isRegisteredSkeletonRoute(path: string): boolean {
+  return findRouteSkeleton(path) !== undefined
 }
 
 /** Deterministic placeholder widths (no randomness: the server and client render must match). */
