@@ -7,11 +7,8 @@ type RuntimeFactory = () => Promise<BrowserLuaRuntime>
 
 /** wasmoon and its WebAssembly binary are fetched on first use, client-side only (never in SSR or the entry bundle). */
 const defaultFactory: RuntimeFactory = async () => {
-  const [{ createWasmoonRuntime }, wasm] = await Promise.all([
-    import('~/utils/lua/browser/wasmoonRuntime'),
-    import('wasmoon/dist/glue.wasm?url')
-  ])
-  return createWasmoonRuntime({ wasmUri: wasm.default })
+  const { createWasmoonRuntime, WASMOON_WASM_URL } = await import('~/utils/lua/browser/wasmoonRuntime')
+  return createWasmoonRuntime({ wasmUri: WASMOON_WASM_URL })
 }
 
 let factory: RuntimeFactory = defaultFactory

@@ -66,7 +66,8 @@ export default defineNuxtConfig({
         'three',
         'three/examples/jsm/controls/OrbitControls.js',
         'three/examples/jsm/loaders/GLTFLoader.js',
-        'vue-sonner'
+        'vue-sonner',
+        'wasmoon'
       ]
     },
     server: {

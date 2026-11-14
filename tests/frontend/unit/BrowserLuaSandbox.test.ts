@@ -175,13 +175,19 @@ describe('useBrowserLua', () => {
       else if (/\.(ts|vue)$/.test(name)) files.push(full)
     })
     walk(appDir)
-    const importers = files.filter(f => /wasmoon/.test(readFileSync(f, 'utf8')))
-    for (const file of importers) {
-      const source = readFileSync(file, 'utf8')
-      expect(source, file).not.toMatch(/from\s+['"]wasmoon/)
-      expect(source, file).not.toMatch(/import\s+['"]wasmoon/)
+    const sources = files.map(f => ({ file: f, source: readFileSync(f, 'utf8') }))
+    // Only the runtime module touches wasmoon: the package by dynamic import, the binary as an asset URL.
+    const importers = sources.filter(({ source }) => /['"]wasmoon/.test(source)).map(({ file }) => file)
+    expect(importers.map(f => f.replace(/\\/g, '/').split('/app/')[1])).toEqual(['utils/lua/browser/wasmoonRuntime.ts'])
+    const runtime = sources.find(({ file }) => file === importers[0])!.source
+    expect(runtime).not.toMatch(/from\s+['"]wasmoon['"]/)
+    expect(runtime).toMatch(/await import\('wasmoon'\)/)
+    // ... and the runtime module itself is only ever imported dynamically.
+    for (const { file, source } of sources) {
+      if (file === importers[0]) continue
+      expect(source, file).not.toMatch(/from\s+['"][^'"]*browser\/wasmoonRuntime['"]/)
     }
-    expect(importers.length).toBeGreaterThan(0)
+    expect(sources.some(({ source }) => /import\('~\/utils\/lua\/browser\/wasmoonRuntime'\)/.test(source))).toBe(true)
   })
 })
 

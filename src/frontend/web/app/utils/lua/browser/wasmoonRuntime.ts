@@ -1,5 +1,12 @@
+import wasmUrl from 'wasmoon/dist/glue.wasm?url'
 import type { BrowserLuaLimits, BrowserLuaRuntime } from './runtime'
 import { ALLOWED_LIBRARIES, BLOCKED_BASE_GLOBALS } from './runtime'
+
+/**
+ * URL of wasmoon's WebAssembly binary as Vite serves / emits it (an asset URL only: this module is itself loaded
+ * lazily by `useBrowserLua`, and the binary is fetched when a runtime is created).
+ */
+export const WASMOON_WASM_URL: string = wasmUrl
 
 /**
  * wasmoon (MIT) implementation of {@link BrowserLuaRuntime}. The WebAssembly module is compiled once per factory;
