@@ -346,7 +346,7 @@ public partial class DelegationRecipeService
 
         var dto = new DelegationRecipeDto
         {
-            Description = "Dedication created on the dedications board.",
+            Description = DedicationBoardRecipeDescription,
             MachineGroupIds = new List<Guid> { machineGroup.Id },
             IsActive = true
         };
@@ -451,6 +451,28 @@ public partial class DelegationRecipeService
         await _context.SaveChangesAsync(cancellationToken);
         foreach (var id in deleted) await DeleteRecipeAsync(id, cancellationToken);
         return matching.Count;
+    }
+
+    /// <summary>Marks the recipes the dedications board creates (one machine group, one team or technician).</summary>
+    internal const string DedicationBoardRecipeDescription = "Dedication created on the dedications board.";
+
+    /// <summary>
+    /// Recipes the dedications board created only for this team (no other team, technician or escalation group).
+    /// They exist only to express the team's dedications, so deleting the team deletes them too; hand-made recipes
+    /// that name the team still block the delete.
+    /// </summary>
+    private async Task<List<Guid>> BoardRecipesOnlyForTeamAsync(Guid teamId, CancellationToken cancellationToken)
+    {
+        var recipes = await _context.DelegationRecipes
+            .Include(r => r.MaintenanceGroups)
+            .Where(r => r.Description == DedicationBoardRecipeDescription)
+            .ToListAsync(cancellationToken);
+        return recipes
+            .Where(r => string.IsNullOrWhiteSpace(r.PrimaryUserId) && r.EscalationGroupId == null)
+            .Where(r => RecipePersonnelGroupIds(r) is { Count: 1 } ids && ids[0] == teamId)
+            .Where(r => r.PrimaryPersonnelGroupId == null || r.PrimaryPersonnelGroupId == teamId)
+            .Select(r => r.Id)
+            .ToList();
     }
 
     private static string NormalizeTargetType(string? targetType) =>

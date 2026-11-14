@@ -255,6 +255,31 @@ public class PersonnelGroupAndDedicationMatrixTests
     }
 
     [Fact]
+    public async Task DeletingATeam_TakesItsBoardDedications_ButAHandMadeRecipeStillBlocks()
+    {
+        // Found in the browser: a team with a dedication made on the board could not be deleted (409), and nothing
+        // in the UI explained why. Its board-made recipes exist only for it, so they go with it.
+        var db = NewDb("org-a");
+        var plant = await SeedAsync(db);
+        var service = new DelegationRecipeService(db);
+        await service.DedicateToMachineGroupAsync(new MachineGroupDedicationRequest { MachineGroupId = plant.Line.Id, TargetType = "group", TargetId = plant.Team.Id.ToString() });
+        await service.DedicateToMachineGroupAsync(new MachineGroupDedicationRequest { MachineGroupId = plant.SubLine.Id, TargetType = "group", TargetId = plant.Team.Id.ToString() });
+        db.ChangeTracker.Clear();
+        Assert.Equal(PersonnelGroupDeleteResult.Deleted, await service.DeletePersonnelGroupAsync(plant.Team.Id));
+        Assert.Empty(db.DelegationRecipes);
+        Assert.Empty(db.DelegationMaintenanceGroups);
+
+        var db2 = NewDb("org-a");
+        var plant2 = await SeedAsync(db2);
+        var service2 = new DelegationRecipeService(db2);
+        await service2.DedicateToMachineGroupAsync(new MachineGroupDedicationRequest { MachineGroupId = plant2.Line.Id, TargetType = "group", TargetId = plant2.Team.Id.ToString() });
+        await service2.CreateOrUpdateRecipeAsync(new DelegationRecipeDto { Name = "Night escalation", EscalationGroupId = plant2.Team.Id, MachineGroupIds = new List<Guid> { plant2.Line.Id } });
+        db2.ChangeTracker.Clear();
+        Assert.Equal(PersonnelGroupDeleteResult.InUse, await service2.DeletePersonnelGroupAsync(plant2.Team.Id));
+        Assert.Equal(2, await db2.DelegationRecipes.CountAsync()); // nothing deleted when the delete is refused
+    }
+
+    [Fact]
     public async Task Removal_OfAGlobalRecipe_IsRefusedForTenants()
     {
         var db = NewDb(null);

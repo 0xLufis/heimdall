@@ -132,13 +132,20 @@ public class TechnicianController : ControllerBase
     public async Task<ActionResult<List<TechnicianCandidateDto>>> GetCandidates(
         [FromQuery] string? role,
         [FromQuery] string? search,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        [FromQuery] string? organizationId = null)
     {
         await using var db = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
 
-        var users = await db.AuthUsers
-            .AsNoTracking()
-            .ToListAsync(cancellationToken);
+        // organizationId: only that organisation's members (the people an organisation's personnel group accepts,
+        // see DelegationRecipeService.AddPersonnelGroupMemberAsync). The user directory itself stays global.
+        var usersQuery = db.AuthUsers.AsNoTracking();
+        if (!string.IsNullOrWhiteSpace(organizationId))
+        {
+            var org = organizationId.Trim();
+            usersQuery = usersQuery.Where(u => db.AuthMembers.Any(m => m.UserId == u.Id && m.OrganizationId == org));
+        }
+        var users = await usersQuery.ToListAsync(cancellationToken);
 
         var rules = await _repository.GetRulesAsync(cancellationToken);
         var absences = await _repository.GetAbsencesAsync(cancellationToken);

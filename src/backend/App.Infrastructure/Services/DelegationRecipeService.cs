@@ -295,13 +295,17 @@ public partial class DelegationRecipeService : IDelegationRecipeService
         if (group == null) return PersonnelGroupDeleteResult.NotFound;
 
         var idText = groupId.ToString();
+        // The team's own dedications-board recipes go with it; any other recipe naming it blocks the delete.
+        var boardRecipes = await BoardRecipesOnlyForTeamAsync(groupId, cancellationToken);
         var inUse =
             await _context.DelegationRecipes.AnyAsync(r =>
+                !boardRecipes.Contains(r.Id) && (
                 r.PrimaryPersonnelGroupId == groupId ||
                 r.EscalationGroupId == groupId ||
-                r.MaintenanceGroupIdsJson.Contains(idText), cancellationToken) ||
-            await _context.DelegationMaintenanceGroups.AnyAsync(j => j.MaintenanceGroupId == groupId, cancellationToken);
+                r.MaintenanceGroupIdsJson.Contains(idText)), cancellationToken) ||
+            await _context.DelegationMaintenanceGroups.AnyAsync(j => j.MaintenanceGroupId == groupId && !boardRecipes.Contains(j.DelegationRecipeId), cancellationToken);
         if (inUse) return PersonnelGroupDeleteResult.InUse;
+        foreach (var recipeId in boardRecipes) await DeleteRecipeAsync(recipeId, cancellationToken);
 
         _context.PersonnelGroupMembers.RemoveRange(
             await _context.PersonnelGroupMembers.Where(m => m.PersonnelGroupId == groupId).ToListAsync(cancellationToken));
