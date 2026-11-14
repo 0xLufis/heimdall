@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted, watch } from 'vue'
+import { useInitialLoad } from '~/composables/useInitialLoad'
+import SkeletonCardGrid from '~/components/skeletons/SkeletonCardGrid.vue'
 import { authClient } from '~/utils/auth-client'
 import { useAuthSession } from '~/composables/useAuthSession'
 import { Button } from '@/components/ui/button'
@@ -474,9 +476,12 @@ watch(() => userRole.value, () => {
   evaluateUserMfaPolicy()
 })
 
+// The tab opens on a click; its cards are skeletons until the MFA state and the session list have
+// loaded (or failed), so a stale "MFA off" never flashes. Later reloads keep the cards.
+const { showSkeleton, track: trackInitialLoad } = useInitialLoad()
+
 onMounted(() => {
-  fetchSessions()
-  fetchMfaStatus()
+  trackInitialLoad(Promise.all([fetchSessions(), fetchMfaStatus()]))
   evaluateUserMfaPolicy()
   fetchSsoStatus()
   fetchCopiaKeyStatus()
@@ -485,6 +490,8 @@ onMounted(() => {
 
 <template>
   <div class="space-y-6">
+    <SkeletonCardGrid v-if="showSkeleton" :count="4" grid-class="grid-cols-1 gap-6" card-class="h-56" data-testid="security-tab-skeleton" />
+    <template v-else>
     <!-- Enterprise Single Sign-On (Azure AD / Entra ID) Card -->
     <Card class="border-sky-500/30 bg-sky-500/5 dark:bg-sky-950/15 shadow-xs">
       <CardHeader>
@@ -924,6 +931,7 @@ onMounted(() => {
         </div>
       </CardContent>
     </Card>
+    </template>
 
     <!-- Dialog 1: Challenge Modal -->
     <Dialog v-model:open="showChallengeModal">
