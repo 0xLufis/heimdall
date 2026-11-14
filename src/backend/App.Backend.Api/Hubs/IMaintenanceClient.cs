@@ -15,7 +15,13 @@ public interface IMaintenanceClient
     Task TicketDeleted(Guid ticketId);
     Task StatusChanged(Guid ticketId, string newStatus);
     Task ReceiveNotification(string message);
-    Task InventoryUpdated(string source, string hostname, string macAddress);
+    /// <summary>
+    /// Inventory changed. Agent reports name the client PC (hostname, MAC) and no items; item changes
+    /// (create, edit, stock movement, delete) carry the changed <paramref name="itemIds"/> and empty host
+    /// fields; a bulk import carries none. Clients refetch their registry window when an id is in it or
+    /// none is given.
+    /// </summary>
+    Task InventoryUpdated(string source, string hostname, string macAddress, IReadOnlyList<Guid>? itemIds = null);
     Task TelemetryReceived(string hostname, string macAddress, object telemetrySummary);
     Task PlcMemoryReceived(string hostname, string machineIdentifier, string amsNetId, string symbolName, object memoryData);
     /// <summary>Station production KPIs derived from ingested PLC telemetry (sent to the station's org group).</summary>

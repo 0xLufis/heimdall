@@ -143,6 +143,7 @@ builder.Services.AddScoped<IComponentInventoryBridge, ComponentInventoryBridge>(
 builder.Services.AddScoped<IAssetTemplateNumbering, AssetTemplateNumbering>();
 builder.Services.AddScoped<IInventoryStockService, InventoryStockService>();
 builder.Services.AddScoped<App.Backend.Api.Services.Inventory.IMachineImportService, App.Backend.Api.Services.Inventory.MachineImportService>();
+builder.Services.AddScoped<App.Backend.Api.Services.Inventory.IInventoryRegistryService, App.Backend.Api.Services.Inventory.InventoryRegistryService>();
 builder.Services.AddScoped<IDelegationRecipeService, DelegationRecipeService>();
 builder.Services.AddScoped<IMachineRaisedTicketService, MachineRaisedTicketService>();
 builder.Services.AddScoped<IGenericTemplateService, GenericTemplateService>();
