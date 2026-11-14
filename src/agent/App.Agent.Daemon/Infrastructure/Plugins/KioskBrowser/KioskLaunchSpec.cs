@@ -66,6 +66,11 @@ public sealed record KioskLaunchSpec
     public bool TokenIncluded { get; init; }
     /// <summary>A token is configured on the agent, but this response does not carry it (no local API key presented).</summary>
     public bool TokenWithheld { get; init; }
+    /// <summary>
+    /// The agent holds a token: the arguments open the terminal URL without it and the agent navigates the window to
+    /// the URL with the token over DevTools, so the token never appears on the browser's command line.
+    /// </summary>
+    public bool AgentNavigates { get; init; }
     public int DevToolsPort { get; init; }
     public int WindowWidth { get; init; }
     public int WindowHeight { get; init; }

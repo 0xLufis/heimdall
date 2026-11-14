@@ -382,6 +382,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - Found on the Windows 10 LTSC test VM (2026-11-14), kiosk browser plugin:
   - Headless mode never started from the Windows service: Edge / Chrome exit with code 1002 as LocalSystem. The agent now starts the browser as LocalService (`LogonUser` + `CreateProcessAsUser`, profile ACL granted; `runAsLocalService`, default on).
+  - The tray hand-off put the workstation token on the browser's command line (readable by any local process): the launch spec now opens the terminal URL without it and the agent navigates each new tray window to the token URL over DevTools (`agentNavigates`).
   - The tray hand-off (Kiosk / App mode) never opened a window: `Start-HeimdallTerminal.ps1` failed under `Set-StrictMode` on the omitted `windowX`, and the tray runner's `http://localhost:5998` resolved to `::1` while the agent listens on IPv4, so every launch-spec request timed out. Both fixed and re-verified (topmost docked window, re-opened after a kill).
 - Found driving the UI in a real browser (2026-11-14): personnel-group member picker offered people from other organisations (400 on add); a team with a dedications-board dedication could not be deleted (409); the PKI page rendered "IT administrators only" in its server HTML (and flashed it for administrators) instead of its skeleton.
 - Found on the live dev stack after the 2026-11-14 merges:

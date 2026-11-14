@@ -260,9 +260,17 @@ The agent can run the terminal itself as a supervised built-in plugin (design:
 | App mode, tray hand-off | status `Delegated`; the tray runner in session 1 opens Edge `--app=...` (DevTools 9230, no token on the command line) docked right `860,30-1280,730`, `WS_EX_TOPMOST`; agent health "Tray browser reachable", reload action 200, screenshot 200 (420x700); window killed -> re-opened by the tray within ~10 s |
 | Bugs found and fixed there | `Start-HeimdallTerminal.ps1` threw under `Set-StrictMode` on the spec's omitted `windowX` (null fields are left out of the JSON), so the hand-off never opened a window without a configured position; the tray runner used `http://localhost:5998`, which Windows resolves to `::1` first while the agent listens on IPv4, so every 2 s launch-spec request timed out |
 
-The VM cannot reach the dev frontend on the host (host firewall: only 1883 / 5001 are open to the Docker range), so
-the App-mode check used a stand-in page titled "Heimdall Terminal - ..." served inside the VM; the real terminal
-page was verified headless on Linux with a workstation token. Interactive tasks for session 1 were started with
+Re-run the same evening with the **real terminal page** (workstation token bound to a client PC, simulator data):
+the dev frontend was served on port 1883 for the test (the embedded MQTT broker moved to 1884 with
+`MQTT_EMBEDDED_PORT`), because the host firewall only opens 1883 / 5001 to the Docker range.
+
+| Mode | Result |
+|---|---|
+| Headless (service, LocalService) | station terminal of L01-OP100 with live PLC values, tickets and fault presets in the agent's screenshot |
+| Kiosk (tray) | Edge `--kiosk --edge-kiosk-type=fullscreen` (InPrivate, Edge's kiosk behaviour) full-screen `0,0-1280,799` without caption on the 1280x800 desktop; same page |
+| App (tray) | app window `Heimdall Terminal - LINE-01-OP100`, topmost, docked `860,30-1280,730` (420x700), compact overlay with live values |
+| Token | never on the tray browser's command line: found there first (the launch spec carried `?token=`), fixed: the spec opens the terminal URL without the token and the agent navigates each new tray window once over DevTools to the URL with it (`agentNavigates`). `--app=about:blank` was tried and rejected: Edge opens it as an ordinary tabbed window (516 px wide, partly off-screen) |
+ Interactive tasks for session 1 were started with
 `Register-ScheduledTask` + `New-ScheduledTaskPrincipal -LogonType Interactive` (`schtasks /Run` of an `/IT` task
 created over WinRM fails with "Element not found").
 

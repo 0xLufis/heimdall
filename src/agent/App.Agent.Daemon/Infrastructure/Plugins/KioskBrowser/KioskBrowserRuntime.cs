@@ -4,6 +4,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Net.Http;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
@@ -33,7 +34,8 @@ public sealed class KioskBrowserRuntime : IPluginRuntime, IPluginActionHandler, 
     private readonly ICdpClient _cdp;
     private readonly ILogger _logger;
     private readonly string _kioskUrl;
-    private readonly string? _kioskOrigin; // scheme + host + port only (no token): selects the kiosk tab
+    private readonly string? _kioskOrigin;
+    private string? _navigatedTargetId; // delegated mode: the tray window last given the token URL // scheme + host + port only (no token): selects the kiosk tab
 
     private IPluginProcess? _process;
     private BrowserInfo? _browser;
@@ -68,7 +70,18 @@ public sealed class KioskBrowserRuntime : IPluginRuntime, IPluginActionHandler, 
         {
             _logger.LogInformation("Kiosk browser ({Mode}) is delegated to the tray runner: a Windows service / headless session cannot show windows. URL {Url}.",
                 _options.Mode, KioskUrl.Redact(_kioskUrl, _token));
-            await Task.Delay(Timeout.Infinite, stoppingToken).ConfigureAwait(false);
+            if (string.IsNullOrWhiteSpace(_token))
+            {
+                await Task.Delay(Timeout.Infinite, stoppingToken).ConfigureAwait(false);
+                return;
+            }
+            // The tray opened about:blank (the launch spec never carries the token): bring every new tray window to
+            // the terminal URL with the token over DevTools, also after the tray re-opens it.
+            while (!stoppingToken.IsCancellationRequested)
+            {
+                await NavigateDelegatedWindowAsync(stoppingToken).ConfigureAwait(false);
+                await Task.Delay(TimeSpan.FromSeconds(2), stoppingToken).ConfigureAwait(false);
+            }
             return;
         }
 
@@ -214,6 +227,30 @@ public sealed class KioskBrowserRuntime : IPluginRuntime, IPluginActionHandler, 
         {
             _logger.LogInformation("Kiosk browser did not close within {Timeout}s; killing it.", StopTimeout.TotalSeconds);
             process.Kill();
+        }
+    }
+
+    /// <summary>Delegated mode with a token: navigates the tray's blank window to the terminal URL.</summary>
+    internal async Task NavigateDelegatedWindowAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            var targets = await _cdp.GetTargetsAsync(_port, cancellationToken).ConfigureAwait(false);
+            // The tray opened the terminal URL without the token. Navigate each new window (new DevTools target) once;
+            // later navigations inside the same window are the page's own.
+            var page = CdpClient.SelectPage(targets, _kioskOrigin);
+            if (page == null || page.Id == _navigatedTargetId) return;
+            await _cdp.NavigateAsync(_port, _kioskUrl, cancellationToken, _kioskOrigin).ConfigureAwait(false);
+            _navigatedTargetId = page.Id;
+            _logger.LogInformation("Navigated the tray's kiosk window to {Url} over DevTools.", KioskUrl.Redact(_kioskUrl, _token));
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or System.Net.WebSockets.WebSocketException or IOException or TaskCanceledException)
+        {
+            // Not reachable right now (window closing / opening); the next round retries.
         }
     }
 

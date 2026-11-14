@@ -422,28 +422,49 @@ public class KioskBrowserPluginTests : IDisposable
     // ---------------------------------------------------------------- launch spec + local API
 
     [Fact]
-    public void LaunchSpec_CarriesTheTokenOnlyWhenAllowed()
+    public void LaunchSpec_NeverCarriesTheToken_TheAgentNavigatesTheTrayWindow()
     {
+        // Found on the Windows test VM: the tray-opened Kiosk window had ?token= on its command line. The spec now
+        // opens the terminal URL without the token whenever the agent holds one, with or without the local API key
+        // (not about:blank: Edge opens --app=about:blank as an ordinary tabbed window).
         var plugin = new KioskBrowserPlugin(new BrowserLocator(p => p == "/usr/bin/microsoft-edge", _ => null, false), new FakeSessionProbe { CanShowWindows = false });
         var config = KioskConfig("App", token: null);
 
-        var withheld = plugin.BuildLaunchSpec(config, enabled: true, environmentToken: Token, includeToken: false);
-        Assert.True(withheld.LaunchByTray);
-        Assert.True(withheld.TokenWithheld);
-        Assert.False(withheld.TokenIncluded);
-        Assert.DoesNotContain(withheld.Arguments, a => a.Contains(Token));
-        Assert.Contains("--app=https://heimdall.plant.local/terminal/machine/OP10?overlay=1", withheld.Arguments);
-        Assert.True(withheld.Topmost);
-        Assert.Equal("Edge", withheld.BrowserKind);
+        foreach (bool includeToken in new[] { false, true })
+        {
+            var spec = plugin.BuildLaunchSpec(config, enabled: true, environmentToken: Token, includeToken: includeToken);
+            Assert.True(spec.LaunchByTray);
+            Assert.True(spec.AgentNavigates);
+            Assert.True(spec.TokenIncluded); // tells older tray scripts not to append their own token
+            Assert.DoesNotContain(spec.Arguments, a => a.Contains(Token));
+            Assert.Contains("--app=https://heimdall.plant.local/terminal/machine/OP10?overlay=1", spec.Arguments);
+            Assert.DoesNotContain(Token, spec.UrlRedacted);
+            Assert.True(spec.Topmost);
+            Assert.Equal("Edge", spec.BrowserKind);
+            Assert.Equal(9230, spec.DevToolsPort);
+        }
 
-        var full = plugin.BuildLaunchSpec(config, enabled: true, environmentToken: Token, includeToken: true);
-        Assert.True(full.TokenIncluded);
-        Assert.Contains($"--app=https://heimdall.plant.local/terminal/machine/OP10?overlay=1&token={Token}", full.Arguments);
-        Assert.DoesNotContain(Token, full.UrlRedacted);
-        Assert.Equal(9230, full.DevToolsPort);
+        // Without a token there is no secret: the tray opens the terminal URL directly.
+        var noToken = plugin.BuildLaunchSpec(config, enabled: true, environmentToken: null, includeToken: true);
+        Assert.False(noToken.AgentNavigates);
+        Assert.Contains("--app=https://heimdall.plant.local/terminal/machine/OP10?overlay=1", noToken.Arguments);
 
         var headless = plugin.BuildLaunchSpec(KioskConfig(), enabled: true, null, includeToken: true);
         Assert.False(headless.LaunchByTray);
+    }
+
+    [Fact]
+    public async Task Delegated_WithAToken_NavigatesTheTrayWindowOverDevTools()
+    {
+        var rig = CreateRig(KioskConfig("App"), canShowWindows: false, environmentToken: null);
+        rig.Cdp.Reachable = true; // the tray's window (about:blank) is open on the DevTools port
+        await rig.Host.ReconcileAsync();
+        await WaitUntilAsync(() => rig.Cdp.Navigations.Any(), because: "the agent navigates the tray window");
+        Assert.Contains(rig.Cdp.Navigations, u => u.Contains("token=" + Token) && u.Contains("/terminal/machine/OP10"));
+        await Task.Delay(5000); // further rounds (every 2 s) leave the same window alone
+        Assert.Single(rig.Cdp.Navigations);
+        Assert.Empty(rig.Launcher.Started); // delegated: the agent itself starts no browser
+        await rig.Host.StopAllAsync();
     }
 
     [Fact]
@@ -465,15 +486,15 @@ public class KioskBrowserPluginTests : IDisposable
 
         string anonymous = await client.GetStringAsync("/api/kiosk/launch-spec");
         Assert.DoesNotContain(Token, anonymous);
-        Assert.Contains("\"tokenWithheld\":true", anonymous);
+        Assert.Contains("\"agentNavigates\":true", anonymous);
         Assert.Contains("\"launchByTray\":true", anonymous);
 
         using (var keyed = new HttpRequestMessage(HttpMethod.Get, "/api/kiosk/launch-spec"))
         {
             keyed.Headers.Add(LocalApiKey.HeaderName, LocalKey);
             string body = await (await client.SendAsync(keyed)).Content.ReadAsStringAsync();
-            Assert.Contains("token=" + Token, body);
-            Assert.Contains("\"tokenIncluded\":true", body);
+            Assert.DoesNotContain(Token, body); // not even with the key: the agent navigates the window itself
+            Assert.Contains("\"agentNavigates\":true", body);
         }
 
         string list = await client.GetStringAsync("/api/plugins");

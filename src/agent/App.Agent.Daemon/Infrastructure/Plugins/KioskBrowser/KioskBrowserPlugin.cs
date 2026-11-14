@@ -72,7 +72,13 @@ public sealed class KioskBrowserPlugin : IBuiltInPlugin
         var browser = _locator.Locate(options.BrowserPath, options.Browser);
         if (browser == null && options.BrowserPath != null) problems.Add($"browserPath '{options.BrowserPath}' does not exist on this host (the tray may still find its own browser).");
 
-        string fullUrl = KioskUrl.Build(options.BaseUrl, options.StationId, options.Overlay, includeToken ? token : null);
+        // A token the agent holds never goes into the tray's browser command line (any local process can read
+        // command lines): the tray opens the terminal URL without it and the agent navigates that window to the
+        // token-bearing URL over DevTools (KioskBrowserRuntime, delegated mode). Found on the Windows test VM
+        // (2026-11-14): the Kiosk-mode window carried ?token= on its command line. Not about:blank: Edge opens
+        // --app=about:blank as an ordinary tabbed window (wider than the overlay, partly off-screen).
+        bool agentNavigates = !string.IsNullOrWhiteSpace(token);
+        string fullUrl = KioskUrl.Build(options.BaseUrl, options.StationId, options.Overlay, null);
         int port = options.DevToolsPort == 0 ? KioskBrowserOptions.DefaultDevToolsPort : options.DevToolsPort;
         var args = KioskBrowserArguments.Build(options, browser?.Kind ?? BrowserKind.Edge, OperatingSystem.IsWindows(), runningAsRoot: false,
             userDataDir: null, port, fullUrl);
@@ -87,8 +93,10 @@ public sealed class KioskBrowserPlugin : IBuiltInPlugin
             BrowserKind = browser?.Kind.ToString(),
             Arguments = args,
             UrlRedacted = KioskUrl.Redact(KioskUrl.Build(options.BaseUrl, options.StationId, options.Overlay, token), token),
-            TokenIncluded = includeToken && !string.IsNullOrWhiteSpace(token),
-            TokenWithheld = !includeToken && !string.IsNullOrWhiteSpace(token),
+            // Kept for older tray scripts: the spec never carries the token; true tells them not to add their own.
+            TokenIncluded = agentNavigates,
+            TokenWithheld = false,
+            AgentNavigates = agentNavigates,
             DevToolsPort = port,
             WindowWidth = width,
             WindowHeight = height,
