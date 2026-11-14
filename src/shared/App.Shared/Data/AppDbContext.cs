@@ -156,6 +156,8 @@ public class AppDbContext : DbContext
 
     // Lua automation scripts (App.Shared.Lua sandbox)
     public DbSet<LuaScriptRecord> LuaScripts { get; set; }
+    public DbSet<LuaScriptSchedule> LuaScriptSchedules { get; set; }
+    public DbSet<LuaScriptRun> LuaScriptRuns { get; set; }
     
     // Auth Sets (Managed by Better-Auth, excluded from migrations)
     public DbSet<AuthUser> AuthUsers { get; set; }
@@ -376,6 +378,15 @@ public class AppDbContext : DbContext
 
         // Global (platform-owned) Lua scripts are visible to every tenant (read-only); tenant scripts stay private.
         modelBuilder.Entity<LuaScriptRecord>()
+            .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
+        // A script's schedule and run history follow its owner and are deleted with it.
+        modelBuilder.Entity<LuaScriptSchedule>()
+            .HasOne<LuaScriptRecord>().WithOne().HasForeignKey<LuaScriptSchedule>(e => e.ScriptId).OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<LuaScriptSchedule>()
+            .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
+        modelBuilder.Entity<LuaScriptRun>()
+            .HasOne<LuaScriptRecord>().WithMany().HasForeignKey(e => e.ScriptId).OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<LuaScriptRun>()
             .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
     }
 

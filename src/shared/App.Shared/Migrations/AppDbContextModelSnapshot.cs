@@ -2376,6 +2376,194 @@ namespace App.Shared.Migrations
                     b.ToTable("lua_scripts", "backend");
                 });
 
+            modelBuilder.Entity("App.Shared.Entities.LuaScriptRun", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<long>("DurationMs")
+                        .HasColumnType("bigint")
+                        .HasColumnName("duration_ms");
+
+                    b.Property<string>("Error")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)")
+                        .HasColumnName("error");
+
+                    b.Property<DateTimeOffset?>("FinishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("finished_at");
+
+                    b.Property<string>("InstanceId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("instance_id");
+
+                    b.Property<string>("OrganizationId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("organization_id");
+
+                    b.Property<string>("Output")
+                        .HasMaxLength(8000)
+                        .HasColumnType("character varying(8000)")
+                        .HasColumnName("output");
+
+                    b.Property<DateTimeOffset?>("ScheduledFor")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("scheduled_for");
+
+                    b.Property<Guid>("ScriptId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("script_id");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer")
+                        .HasColumnName("status");
+
+                    b.Property<int>("Trigger")
+                        .HasColumnType("integer")
+                        .HasColumnName("trigger");
+
+                    b.Property<string>("TriggeredBy")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("triggered_by");
+
+                    b.Property<int>("WritesApplied")
+                        .HasColumnType("integer")
+                        .HasColumnName("writes_applied");
+
+                    b.HasKey("Id")
+                        .HasName("pk_lua_script_runs");
+
+                    b.HasIndex("OrganizationId")
+                        .HasDatabaseName("ix_lua_script_runs_organization_id");
+
+                    b.HasIndex("StartedAt")
+                        .HasDatabaseName("ix_lua_script_runs_started_at");
+
+                    b.HasIndex("ScriptId", "StartedAt")
+                        .HasDatabaseName("ix_lua_script_runs_script_id_started_at");
+
+                    b.ToTable("lua_script_runs", "backend");
+                });
+
+            modelBuilder.Entity("App.Shared.Entities.LuaScriptSchedule", b =>
+                {
+                    b.Property<Guid>("ScriptId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("script_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CronExpression")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("cron_expression");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("enabled");
+
+                    b.Property<DateTimeOffset?>("EndsAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ends_at");
+
+                    b.Property<int?>("IntervalSeconds")
+                        .HasColumnType("integer")
+                        .HasColumnName("interval_seconds");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("integer")
+                        .HasColumnName("kind");
+
+                    b.Property<DateTimeOffset?>("LastRunAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_run_at");
+
+                    b.Property<int?>("LastRunStatus")
+                        .HasColumnType("integer")
+                        .HasColumnName("last_run_status");
+
+                    b.Property<DateTimeOffset?>("LeaseExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("lease_expires_at");
+
+                    b.Property<string>("LeaseOwner")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("lease_owner");
+
+                    b.Property<int>("MissedRunPolicy")
+                        .HasColumnType("integer")
+                        .HasColumnName("missed_run_policy");
+
+                    b.Property<DateTimeOffset?>("NextRunAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("next_run_at");
+
+                    b.Property<string>("OrganizationId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("organization_id");
+
+                    b.Property<DateTimeOffset?>("StartsAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("starts_at");
+
+                    b.Property<string>("TargetMachineGroupIdsJson")
+                        .HasColumnType("text")
+                        .HasColumnName("target_machine_group_ids_json");
+
+                    b.Property<string>("TargetStationIdsJson")
+                        .HasColumnType("text")
+                        .HasColumnName("target_station_ids_json");
+
+                    b.Property<string>("TimeZoneId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("time_zone_id");
+
+                    b.Property<int>("TimeoutSeconds")
+                        .HasColumnType("integer")
+                        .HasColumnName("timeout_seconds");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("updated_by");
+
+                    b.Property<Guid>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid")
+                        .HasColumnName("version");
+
+                    b.HasKey("ScriptId")
+                        .HasName("pk_lua_script_schedules");
+
+                    b.HasIndex("OrganizationId")
+                        .HasDatabaseName("ix_lua_script_schedules_organization_id");
+
+                    b.HasIndex("Enabled", "NextRunAt")
+                        .HasDatabaseName("ix_lua_script_schedules_enabled_next_run_at");
+
+                    b.ToTable("lua_script_schedules", "backend");
+                });
+
             modelBuilder.Entity("App.Shared.Entities.MachineComponent", b =>
                 {
                     b.Property<Guid>("Id")
@@ -5518,6 +5706,26 @@ namespace App.Shared.Migrations
                         .HasConstraintName("fk_license_assets_stations_machine_id");
 
                     b.Navigation("Machine");
+                });
+
+            modelBuilder.Entity("App.Shared.Entities.LuaScriptRun", b =>
+                {
+                    b.HasOne("App.Shared.Entities.LuaScriptRecord", null)
+                        .WithMany()
+                        .HasForeignKey("ScriptId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_lua_script_runs_lua_scripts_script_id");
+                });
+
+            modelBuilder.Entity("App.Shared.Entities.LuaScriptSchedule", b =>
+                {
+                    b.HasOne("App.Shared.Entities.LuaScriptRecord", null)
+                        .WithOne()
+                        .HasForeignKey("App.Shared.Entities.LuaScriptSchedule", "ScriptId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_lua_script_schedules_lua_scripts_script_id");
                 });
 
             modelBuilder.Entity("App.Shared.Entities.MachineComponent", b =>
