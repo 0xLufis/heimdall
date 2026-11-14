@@ -8,6 +8,7 @@ export default defineEventHandler((event) => {
   if (
     pathname.startsWith('/api/tickets') ||
     pathname.startsWith('/api/delegations') ||
+    pathname.startsWith('/api/dedications') ||
     pathname.startsWith('/api/terminal/ticket') ||
     pathname.startsWith('/api/technicians') ||
     pathname.includes('/proxy/v1/maintenanceticket') ||
