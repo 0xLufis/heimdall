@@ -241,7 +241,8 @@ async function settle() {
   await flushPromises()
 }
 
-describe('pages whose data loads in child components', () => {
+// The first test imports and transforms the heavy page modules; under the full suite that takes a while.
+describe('pages whose data loads in child components', { timeout: 30000 }, () => {
   it('/dashboard/delegations: skeleton stats and tab body on the server and on mount, then the roster', async () => {
     const Page = (await import('~/pages/dashboard/delegations.vue')).default
     const html = await serverHtml(Page)
