@@ -189,6 +189,15 @@ builder.Services.AddSingleton<App.Backend.Api.Services.ILuaAutomationService>(sp
         sp.GetRequiredService<IServiceScopeFactory>(),
         sp.GetRequiredService<ILogger<App.Backend.Api.Services.LuaAutomationService>>(),
         httpContextAccessor: sp.GetRequiredService<IHttpContextAccessor>()));
+// Scheduled Lua scripts: the hosted runner claims due schedules with an optimistic-concurrency lease (safe with
+// several backend instances) and runs them through the same sandbox, in the script owner's scope.
+builder.Services.AddSingleton<App.Backend.Api.Services.ILuaScriptOwnerRunner>(sp =>
+    (App.Backend.Api.Services.LuaAutomationService)sp.GetRequiredService<App.Backend.Api.Services.ILuaAutomationService>());
+builder.Services.Configure<App.Backend.Api.Services.LuaScheduling.LuaScheduleOptions>(
+    builder.Configuration.GetSection(App.Backend.Api.Services.LuaScheduling.LuaScheduleOptions.SectionName));
+builder.Services.AddSingleton<App.Backend.Api.Services.LuaScheduling.LuaScheduleRunner>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<App.Backend.Api.Services.LuaScheduling.LuaScheduleRunner>());
+builder.Services.AddScoped<App.Backend.Api.Services.LuaScheduling.LuaScheduleService>();
 
 // --- 3. Authentication & Authorization ---
 builder.Services.AddScoped<App.Infrastructure.Security.IAutomationApiKeyService, App.Infrastructure.Security.AutomationApiKeyService>();

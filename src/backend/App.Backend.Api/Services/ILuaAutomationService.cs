@@ -43,3 +43,21 @@ public interface ILuaAutomationService
     Task<IReadOnlyList<LuaExecutionResult>> EvaluateTelemetryChangeForMachineAsync(string machineId, string? machineOrganizationId, string metric, double value, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<LuaExecutionResult>> EvaluateSlaPreventiveRulesAsync(CancellationToken cancellationToken = default);
 }
+
+/// <summary>Outcome of <see cref="ILuaScriptOwnerRunner.RunInOwnerScopeAsync"/>.</summary>
+/// <param name="Script">The script as it was run (its last-execution fields updated).</param>
+/// <param name="WritesApplied">Writes the run applied successfully.</param>
+/// <param name="TimedOut">The run exceeded its time budget.</param>
+public sealed record LuaOwnerRunResult(LuaScriptRecord Script, LuaExecutionResult Result, int WritesApplied, bool TimedOut);
+
+/// <summary>
+/// Unattended runs of a stored script (the scheduler and "run now"): the script runs in its owner's scope like
+/// trigger runs (an organisation's script reads that organisation's rows and writes only its own; a global
+/// script runs in the platform scope and writes only rows without an organisation), through the same sandbox,
+/// with a per-run time budget.
+/// </summary>
+public interface ILuaScriptOwnerRunner
+{
+    /// <summary>Runs script <paramref name="scriptId"/> for real; null when it does not exist.</summary>
+    Task<LuaOwnerRunResult?> RunInOwnerScopeAsync(Guid scriptId, Dictionary<string, object?>? context, TimeSpan maxExecutionTime, CancellationToken cancellationToken = default);
+}

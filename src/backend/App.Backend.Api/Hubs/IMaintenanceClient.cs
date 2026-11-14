@@ -32,4 +32,6 @@ public interface IMaintenanceClient
     Task AgentLifecycleChanged(AgentLifecycleBroadcastDto lifecycle);
     /// <summary>An alert rule fired for a station (sent to the station's org group).</summary>
     Task AlertRaised(AlertRaisedBroadcastDto alert);
+    /// <summary>A scheduled / run-now Lua script run finished (sent to the script owner's org group; global scripts: platform administrators).</summary>
+    Task LuaScriptRunFinished(App.Backend.Api.Dtos.LuaScriptRunDto run);
 }

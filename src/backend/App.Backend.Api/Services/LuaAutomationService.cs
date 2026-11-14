@@ -27,7 +27,7 @@ using Microsoft.Extensions.Logging;
 /// <see cref="ActiveScriptIdsTtl"/>). Handler closures are never cached; invoking an action re-executes
 /// the owning script in a fresh sandbox.
 /// </summary>
-public class LuaAutomationService : ILuaAutomationService
+public class LuaAutomationService : ILuaAutomationService, ILuaScriptOwnerRunner
 {
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<LuaAutomationService> _logger;
@@ -400,6 +400,38 @@ public class LuaAutomationService : ILuaAutomationService
         _activeScriptIds.Clear();
     }
 
+    /// <summary>Error prefix of a run that exceeded its time budget (sandbox guard and abandon watchdog alike).</summary>
+    public const string TimeoutErrorPrefix = "Script execution timed out";
+
+    public async Task<LuaOwnerRunResult?> RunInOwnerScopeAsync(Guid scriptId, Dictionary<string, object?>? context, TimeSpan maxExecutionTime, CancellationToken cancellationToken = default)
+    {
+        string? owner;
+        await using (var lookup = _scopeFactory.CreateAsyncScope())
+        {
+            var found = await lookup.ServiceProvider.GetRequiredService<AppDbContext>().LuaScripts.AsNoTracking().IgnoreQueryFilters()
+                .Where(s => s.Id == scriptId).Select(s => new { s.OrganizationId }).FirstOrDefaultAsync(cancellationToken);
+            if (found == null) return null;
+            owner = found.OrganizationId;
+        }
+
+        await using var scope = CreateOwnerScope(owner);
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var script = await db.LuaScripts.IgnoreQueryFilters().FirstOrDefaultAsync(s => s.Id == scriptId, cancellationToken);
+        if (script == null) return null;
+
+        var counter = new CountingLuaPlantDataProvider(scope.ServiceProvider.GetRequiredService<ILuaPlantDataProvider>());
+        var budget = maxExecutionTime <= TimeSpan.Zero ? _options.MaxExecutionTime : maxExecutionTime;
+        var engine = new LuaScriptEngine(counter, _options with { MaxExecutionTime = budget }, scope.ServiceProvider.GetService<ILogger<LuaScriptEngine>>());
+        var result = await engine.ExecuteScriptRecordAsync(script, context, cancellationToken);
+        if (!result.Success)
+        {
+            _logger.LogWarning("Lua script '{Name}' ({Id}) failed: {Error}", script.Name, script.Id, result.Error);
+        }
+        await PersistExecutionStatusAsync(db, script);
+        var timedOut = !result.Success && result.Error != null && result.Error.StartsWith(TimeoutErrorPrefix, StringComparison.Ordinal);
+        return new LuaOwnerRunResult(script, result, counter.WritesApplied, timedOut);
+    }
+
     private async Task<LuaExecutionResult> ExecuteAndRecordAsync(
         IServiceProvider services,
         AppDbContext db,
@@ -413,6 +445,12 @@ public class LuaAutomationService : ILuaAutomationService
             _logger.LogWarning("Lua script '{Name}' ({Id}) failed: {Error}", script.Name, script.Id, result.Error);
         }
 
+        await PersistExecutionStatusAsync(db, script);
+        return result;
+    }
+
+    private async Task PersistExecutionStatusAsync(AppDbContext db, LuaScriptRecord script)
+    {
         try
         {
             // Persist LastExecutedAt / LastExecutionSuccess / LastExecutionError set by the engine. The script
@@ -436,8 +474,6 @@ public class LuaAutomationService : ILuaAutomationService
         {
             _logger.LogWarning(ex, "Failed to persist execution status for Lua script {Id}", script.Id);
         }
-
-        return result;
     }
 
     private async Task EnsureUiRegistryInitializedAsync(CancellationToken cancellationToken)
