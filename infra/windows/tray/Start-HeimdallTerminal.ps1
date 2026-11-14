@@ -18,6 +18,17 @@
     Note: this is a normal (chromeless) browser window, not a headless browser. A headless browser
     has no window and therefore cannot be shown over the HMI.
 
+    Agent-managed kiosk (preferred): when the Heimdall agent's built-in kiosk browser plugin
+    (heimdall.kiosk-browser) is enabled in Kiosk or App mode, this script asks the agent for the launch
+    spec (GET http://127.0.0.1:5998/api/kiosk/launch-spec) and starts the browser exactly as the agent
+    describes it: station, base URL, mode, window size, browser and the loopback DevTools port the agent
+    uses to monitor, reload and screenshot the window. The agent itself runs as a Windows service in
+    session 0 and cannot show windows on the operator's desktop, which is why the visible window is
+    opened here, in the interactive session. The token is only part of the spec when this script can
+    present the local API key (HEIMDALL_LOCAL_API_KEY or the agent's key file); otherwise -Token /
+    HEIMDALL_TERMINAL_TOKEN is used. In Headless mode the agent runs the browser itself and this script
+    has nothing to show. Without a reachable agent (or with -NoAgent) the parameters below apply as before.
+
 .EXAMPLE
     .\Start-HeimdallTerminal.ps1 -MachineId OP10-LOAD -BaseUrl https://heimdall.plant.local -Token $env:HEIMDALL_TERMINAL_TOKEN
 
@@ -28,6 +39,10 @@
 .EXAMPLE
     # Full-screen kiosk with the full terminal view
     .\Start-HeimdallTerminal.ps1 -MachineId OP10-LOAD -Kiosk
+
+.EXAMPLE
+    # Whatever the agent's kiosk browser plugin is configured for (Kiosk / App); used by the tray runner
+    .\Start-HeimdallTerminal.ps1 -KeepOnTop
 #>
 [CmdletBinding()]
 param(
@@ -65,7 +80,16 @@ param(
     [string]$BrowserPath,
 
     # Separate browser profile so the terminal never shares cookies, tabs or extensions with a normal browser.
-    [string]$UserDataDir = (Join-Path $env:LOCALAPPDATA 'Heimdall\TerminalBrowser')
+    [string]$UserDataDir = (Join-Path $env:LOCALAPPDATA 'Heimdall\TerminalBrowser'),
+
+    # Loopback DevTools port for the browser (0 = none). Set by the agent's launch spec when it manages the kiosk.
+    [int]$DevToolsPort = 0,
+
+    # Ignore the agent's kiosk browser plugin and use only the parameters of this script.
+    [switch]$NoAgent,
+
+    # The agent's local API.
+    [string]$AgentUrl = 'http://127.0.0.1:5998'
 )
 
 Set-StrictMode -Version 2.0
@@ -74,8 +98,39 @@ $ErrorActionPreference = 'Stop'
 # Document title prefix set by the terminal page; used to find the window.
 $WindowTitlePrefix = 'Heimdall Terminal'
 
-if ([string]::IsNullOrWhiteSpace($MachineId)) {
-    throw 'No station given. Pass -MachineId <machine id> or set HEIMDALL_STATION_ID.'
+# --- Agent-managed kiosk (heimdall.kiosk-browser) ---------------------------------------------------
+# Key for the agent's local API: HEIMDALL_LOCAL_API_KEY, else the key file the agent generates in its state
+# directory (readable by elevated administrators only). Without it the spec comes without the token.
+function Get-LocalApiHeaders {
+    $key = $env:HEIMDALL_LOCAL_API_KEY
+    if (-not $key) {
+        $stateDir = if ($env:HEIMDALL_STATE_DIR) { $env:HEIMDALL_STATE_DIR } else { Join-Path $env:ProgramData 'Heimdall\state' }
+        try { $key = (Get-Content -LiteralPath (Join-Path $stateDir 'local-api.key') -Raw -ErrorAction Stop).Trim() } catch { $key = $null }
+    }
+    if ($key) { return @{ 'X-Heimdall-Local-Key' = $key } }
+    return @{}
+}
+
+$spec = $null
+if (-not $NoAgent) {
+    try {
+        $spec = Invoke-RestMethod -Uri ($AgentUrl.TrimEnd('/') + '/api/kiosk/launch-spec') -Headers (Get-LocalApiHeaders) -TimeoutSec 3
+    } catch {
+        Write-Verbose "Agent launch spec not available ($($_.Exception.Message)); using the script parameters."
+        $spec = $null
+    }
+    if ($spec -and -not $spec.enabled) { $spec = $null }
+}
+if ($spec -and $spec.mode -eq 'Headless') {
+    Write-Warning 'The agent runs the station terminal in Headless mode: the browser has no window, so there is nothing to show. Switch Plugins.heimdall.kiosk-browser to Kiosk or App mode, or run this script with -NoAgent.'
+    return
+}
+if ($spec -and $spec.problems -and @($spec.problems).Count -gt 0) {
+    throw ('The agent''s kiosk browser configuration is incomplete: ' + (@($spec.problems) -join ' '))
+}
+
+if (-not $spec -and [string]::IsNullOrWhiteSpace($MachineId)) {
+    throw 'No station given. Pass -MachineId <machine id> or set HEIMDALL_STATION_ID (or enable the agent''s kiosk browser plugin).'
 }
 
 function Find-Browser {
@@ -92,9 +147,44 @@ function Find-Browser {
     throw 'Neither Microsoft Edge nor Google Chrome was found. Pass -BrowserPath <path to msedge.exe or chrome.exe>.'
 }
 
+if (-not $BrowserPath -and $spec -and $spec.browserPath -and (Test-Path -LiteralPath $spec.browserPath)) { $BrowserPath = $spec.browserPath }
 if (-not $BrowserPath) { $BrowserPath = Find-Browser }
 $isEdge = [IO.Path]::GetFileNameWithoutExtension($BrowserPath) -ieq 'msedge'
 $processName = [IO.Path]::GetFileNameWithoutExtension($BrowserPath)
+
+# Quotes an argument for Start-Process (which joins the list with spaces).
+function ConvertTo-Argument([string]$value) {
+    if ($value -match '[\s"]') { return '"' + ($value -replace '"', '\"') + '"' }
+    return $value
+}
+
+Add-Type -AssemblyName System.Windows.Forms
+$area = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+
+if ($spec) {
+    # --- Launch as described by the agent ----------------------------------------------------------
+    $overlay = [bool]$spec.topmost
+    $specArgs = @($spec.arguments)
+    if (-not $spec.tokenIncluded -and -not [string]::IsNullOrWhiteSpace($Token)) {
+        # The agent withheld the token (no local API key here): add the locally configured one.
+        $encodedToken = [uri]::EscapeDataString($Token.Trim())
+        $specArgs = @($specArgs | ForEach-Object {
+            if ($_ -like '*/terminal/machine/*' -and $_ -notlike '*token=*') { $_ + '&token=' + $encodedToken } else { $_ }
+        })
+    }
+    New-Item -ItemType Directory -Force -Path $UserDataDir | Out-Null
+    $browserArgs = @("--user-data-dir=`"$UserDataDir`"")
+    $browserArgs += @($specArgs | ForEach-Object { ConvertTo-Argument $_ })
+    if ($spec.mode -eq 'App' -and $null -eq $spec.windowX) {
+        $w = [Math]::Min([int]$spec.windowWidth, $area.Width)
+        $h = [Math]::Min([int]$spec.windowHeight, $area.Height)
+        $px = if ($spec.dock -eq 'Left') { $area.Left } else { $area.Right - $w }
+        $py = $area.Top + [Math]::Max(0, [int](($area.Height - $h) / 2))
+        $browserArgs += "--window-position=$px,$py"
+    }
+    Write-Verbose "Starting $BrowserPath from the agent's launch spec (mode $($spec.mode), $($spec.urlRedacted))"
+    Start-Process -FilePath $BrowserPath -ArgumentList $browserArgs | Out-Null
+} else {
 
 # --- Terminal URL --------------------------------------------------------------------------------
 $overlay = -not ($Kiosk -or $Full)
@@ -105,8 +195,6 @@ if (-not [string]::IsNullOrWhiteSpace($Token)) {
 $url = '{0}/terminal/machine/{1}?{2}' -f $BaseUrl.TrimEnd('/'), [uri]::EscapeDataString($MachineId.Trim()), ($query -join '&')
 
 # --- Window geometry -----------------------------------------------------------------------------
-Add-Type -AssemblyName System.Windows.Forms
-$area = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
 $Width = [Math]::Min($Width, $area.Width)
 $Height = [Math]::Min($Height, $area.Height)
 if (-not $PSBoundParameters.ContainsKey('X')) {
@@ -127,6 +215,7 @@ $browserArgs = @(
     '--disable-features=Translate',
     '--hide-crash-restore-bubble'
 )
+if ($DevToolsPort -gt 0) { $browserArgs += "--remote-debugging-port=$DevToolsPort" }
 if ($Kiosk) {
     $browserArgs += '--kiosk'
     if ($isEdge) { $browserArgs += '--edge-kiosk-type=fullscreen' }
@@ -139,8 +228,9 @@ if ($Kiosk) {
     }
 }
 
-Write-Verbose "Starting $BrowserPath $($browserArgs -join ' ')"
+Write-Verbose "Starting $BrowserPath $(($browserArgs -join ' ') -replace 'token=[^&"\s]*', 'token=***')"
 Start-Process -FilePath $BrowserPath -ArgumentList $browserArgs | Out-Null
+}
 
 if (-not $overlay) { return }
 
