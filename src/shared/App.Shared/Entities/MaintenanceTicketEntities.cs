@@ -155,6 +155,41 @@ public partial class MaintenanceTicket
     [MaxLength(128)]
     public string? PlcErrorId { get; set; }
 
+    /// <summary>Numeric error code the client reported (PLC error number, e.g. 4012); kept as sent.</summary>
+    public int? ReportedErrorNumber { get; set; }
+
+    /// <summary>Symbolic error name the client reported (PLC enum name, e.g. E_GRIPPER_TIMEOUT); kept as sent.</summary>
+    [MaxLength(128)]
+    public string? ReportedErrorName { get; set; }
+
+    /// <summary>Error-catalog revision the client says it was built against (PLC firmware / agent); kept as sent.</summary>
+    public int? ReportedCatalogRevision { get; set; }
+
+    /// <summary>Error-definition version the client says it knows; kept as sent.</summary>
+    public int? ReportedErrorVersion { get; set; }
+
+    /// <summary>
+    /// Error definition (<see cref="TicketErrorTemplate.Id"/>) the server resolved the reported code to.
+    /// Server-owned: set when the ticket is opened, never from a request body.
+    /// </summary>
+    public Guid? ErrorDefinitionId { get; set; }
+
+    /// <summary>Version of <see cref="ErrorDefinitionId"/> the reported code resolved to (<see cref="TicketErrorTemplateVersion.Version"/>).</summary>
+    public int? ErrorDefinitionVersion { get; set; }
+
+    /// <summary>Catalog revision the resolution was made against (the stated one, or the current one).</summary>
+    public int? ErrorCatalogRevision { get; set; }
+
+    /// <summary>How the reported code was resolved (<see cref="ErrorResolutionKinds"/>); null when the ticket carries no error code.</summary>
+    [MaxLength(32)]
+    public string? ErrorResolution { get; set; }
+
+    /// <summary>
+    /// The resolved definition version, filled by the ticket read endpoints for display (not stored on the ticket row).
+    /// </summary>
+    [NotMapped]
+    public TicketErrorTemplateVersion? ErrorDefinition { get; set; }
+
     /// <summary>Controller source address or hostname (e.g. TwinCAT AMS NetId, OPC UA endpoint).</summary>
     [MaxLength(255)]
     public string? ControllerSource { get; set; }
@@ -296,9 +331,22 @@ public class TicketErrorTemplate
     [MaxLength(128)]
     public string ErrorGroup { get; set; } = "General";
 
-    /// <summary>Unique per organization (e.g. E-MOT-01).</summary>
+    /// <summary>Symbolic error name (PLC enum name), unique per organization (e.g. E-MOT-01, E_GRIPPER_TIMEOUT).</summary>
     [MaxLength(64)]
     public string ErrorCode { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Numeric error code the PLC reports (e.g. 4012); optional, unique per organization among current definitions
+    /// (checked by the application, not by an index, so an import may swap two numbers).
+    /// </summary>
+    public int? NumericCode { get; set; }
+
+    /// <summary>Latest immutable version of this definition (<see cref="TicketErrorTemplateVersion"/>); bumped automatically on change.</summary>
+    public int CurrentVersion { get; set; } = 1;
+
+    /// <summary>SHA-256 of the current content (<c>ErrorDefinitionContent</c>), to detect no-op edits and imports.</summary>
+    [MaxLength(64)]
+    public string? ContentHash { get; set; }
 
     [MaxLength(255)]
     public string ShortDescription { get; set; } = string.Empty;
@@ -335,4 +383,115 @@ public static class TicketErrorTemplateCategories
     public const string Improvement = "Improvement";
     public const string Etc = "ETC";
     public static readonly IReadOnlyList<string> All = new[] { Prevention, Error, Improvement, Etc };
+}
+
+/// <summary>
+/// Immutable snapshot of a <see cref="TicketErrorTemplate"/> (an error definition) at one version
+/// (<c>ticket_error_template_versions</c>). A new row is written whenever the definition's content changes
+/// (renumbering, renaming or any other field); rows are never updated or deleted, so a ticket's
+/// <see cref="MaintenanceTicket.ErrorDefinitionId"/> + <see cref="MaintenanceTicket.ErrorDefinitionVersion"/> always
+/// resolve, even after the definition itself was deleted.
+/// </summary>
+public class TicketErrorTemplateVersion
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+
+    /// <summary>Stable identity of the definition (<see cref="TicketErrorTemplate.Id"/>); no foreign key, versions outlive deletion.</summary>
+    public Guid TemplateId { get; set; }
+
+    [MaxLength(255)]
+    public string? OrganizationId { get; set; }
+
+    /// <summary>1, 2, 3 ... per definition.</summary>
+    public int Version { get; set; }
+
+    /// <summary>Catalog revision (<see cref="ErrorCatalogRevision.Revision"/>) from which this version is in force.</summary>
+    public int CatalogRevision { get; set; }
+
+    /// <summary>Symbolic name at this version.</summary>
+    [MaxLength(64)]
+    public string ErrorCode { get; set; } = string.Empty;
+
+    /// <summary>Numeric code at this version.</summary>
+    public int? NumericCode { get; set; }
+
+    [MaxLength(32)]
+    public string Category { get; set; } = TicketErrorTemplateCategories.Error;
+
+    [MaxLength(128)]
+    public string ErrorGroup { get; set; } = "General";
+
+    [MaxLength(255)]
+    public string ShortDescription { get; set; } = string.Empty;
+
+    /// <summary>Full content snapshot (JSON of <c>ErrorDefinitionContent</c>).</summary>
+    public string ContentJson { get; set; } = "{}";
+
+    /// <summary>SHA-256 (hex) of <see cref="ContentJson"/>'s canonical form; empty on rows migrated from before versioning.</summary>
+    [MaxLength(64)]
+    public string ContentHash { get; set; } = string.Empty;
+
+    /// <summary>What changed against the previous version (<see cref="ErrorDefinitionChangeKinds"/>, comma-separated).</summary>
+    [MaxLength(128)]
+    public string ChangeKind { get; set; } = ErrorDefinitionChangeKinds.Created;
+
+    /// <summary>The definition was deleted at this version (tombstone: content of the last live version).</summary>
+    public bool IsRetired { get; set; }
+
+    public DateTimeOffset ValidFrom { get; set; } = DateTimeOffset.UtcNow;
+
+    [MaxLength(255)]
+    public string? CreatedBy { get; set; }
+}
+
+/// <summary>
+/// One revision of an organization's error catalog as a whole (<c>error_catalog_revisions</c>): monotonic per
+/// organization (the empty key is the shared catalog). Every create, edit, import or delete that changes at least one
+/// definition allocates exactly one revision; PLC firmware and agents report the revision they were built against.
+/// </summary>
+public class ErrorCatalogRevision
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+
+    /// <summary>Organization id, or the empty string for the shared catalog (<see cref="TicketNumbers.CounterKey"/> convention).</summary>
+    [MaxLength(255)]
+    public string OrganizationKey { get; set; } = string.Empty;
+
+    public int Revision { get; set; }
+
+    /// <summary>Definitions that got a new version in this revision.</summary>
+    public int ChangedDefinitions { get; set; }
+
+    /// <summary>create, update, import, delete or migration.</summary>
+    [MaxLength(32)]
+    public string Source { get; set; } = string.Empty;
+
+    [MaxLength(255)]
+    public string? CreatedBy { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+/// <summary>Values of <see cref="TicketErrorTemplateVersion.ChangeKind"/>.</summary>
+public static class ErrorDefinitionChangeKinds
+{
+    public const string Created = "Created";
+    public const string Renumbered = "Renumbered";
+    public const string Renamed = "Renamed";
+    public const string Content = "Content";
+    public const string Retired = "Retired";
+    public const string Migrated = "Migrated";
+}
+
+/// <summary>Values of <see cref="MaintenanceTicket.ErrorResolution"/>.</summary>
+public static class ErrorResolutionKinds
+{
+    /// <summary>Resolved against the catalog revision the client stated.</summary>
+    public const string CatalogRevision = "CatalogRevision";
+    /// <summary>Resolved against the current catalog.</summary>
+    public const string Current = "Current";
+    /// <summary>Not in the current catalog; resolved through an earlier version's name or number (renamed, renumbered or deleted since).</summary>
+    public const string History = "History";
+    /// <summary>The code matches no definition, current or past: the ticket is opened anyway.</summary>
+    public const string Unresolved = "Unresolved";
 }

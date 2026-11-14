@@ -135,6 +135,8 @@ public class AppDbContext : DbContext
     public DbSet<TicketNumberCounter> TicketNumberCounters { get; set; }
     public DbSet<StoredFile> StoredFiles { get; set; }
     public DbSet<TicketErrorTemplate> TicketErrorTemplates { get; set; }
+    public DbSet<TicketErrorTemplateVersion> TicketErrorTemplateVersions { get; set; }
+    public DbSet<ErrorCatalogRevision> ErrorCatalogRevisions { get; set; }
     public DbSet<ComponentTelemetryBinding> ComponentTelemetryBindings { get; set; }
     public DbSet<OuCertificateRule> OuCertificateRules { get; set; }
     public DbSet<TrustedCaCertificate> TrustedCaCertificates { get; set; }
@@ -278,6 +280,12 @@ public class AppDbContext : DbContext
 
         modelBuilder.Entity<TicketErrorTemplate>()
             .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
+
+        modelBuilder.Entity<TicketErrorTemplateVersion>()
+            .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
+
+        modelBuilder.Entity<ErrorCatalogRevision>()
+            .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationKey == string.Empty || e.OrganizationKey == CurrentOrganizationId);
 
         modelBuilder.Entity<StoredFile>()
             .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);

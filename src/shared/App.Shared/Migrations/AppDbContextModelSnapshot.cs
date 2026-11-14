@@ -1623,6 +1623,52 @@ namespace App.Shared.Migrations
                     b.ToTable("equipment_interconnects", "backend");
                 });
 
+            modelBuilder.Entity("App.Shared.Entities.ErrorCatalogRevision", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("ChangedDefinitions")
+                        .HasColumnType("integer")
+                        .HasColumnName("changed_definitions");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedBy")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("OrganizationKey")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("organization_key");
+
+                    b.Property<int>("Revision")
+                        .HasColumnType("integer")
+                        .HasColumnName("revision");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("source");
+
+                    b.HasKey("Id")
+                        .HasName("pk_error_catalog_revisions");
+
+                    b.HasIndex("OrganizationKey", "Revision")
+                        .IsUnique()
+                        .HasDatabaseName("ix_error_catalog_revisions_organization_key_revision");
+
+                    b.ToTable("error_catalog_revisions", "backend");
+                });
+
             modelBuilder.Entity("App.Shared.Entities.FloorPlan", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2745,6 +2791,23 @@ namespace App.Shared.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("equipment_id");
 
+                    b.Property<int?>("ErrorCatalogRevision")
+                        .HasColumnType("integer")
+                        .HasColumnName("error_catalog_revision");
+
+                    b.Property<Guid?>("ErrorDefinitionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("error_definition_id");
+
+                    b.Property<int?>("ErrorDefinitionVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("error_definition_version");
+
+                    b.Property<string>("ErrorResolution")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("error_resolution");
+
                     b.Property<DateTimeOffset?>("EscalatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("escalated_at");
@@ -2849,6 +2912,23 @@ namespace App.Shared.Migrations
                         .HasColumnType("double precision")
                         .HasColumnName("reaction_time_minutes");
 
+                    b.Property<int?>("ReportedCatalogRevision")
+                        .HasColumnType("integer")
+                        .HasColumnName("reported_catalog_revision");
+
+                    b.Property<string>("ReportedErrorName")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("reported_error_name");
+
+                    b.Property<int?>("ReportedErrorNumber")
+                        .HasColumnType("integer")
+                        .HasColumnName("reported_error_number");
+
+                    b.Property<int?>("ReportedErrorVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("reported_error_version");
+
                     b.Property<string>("ReservedBy")
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)")
@@ -2951,6 +3031,9 @@ namespace App.Shared.Migrations
 
                     b.HasIndex("TargetComponentId")
                         .HasDatabaseName("ix_maintenance_tickets_target_component_id");
+
+                    b.HasIndex("ErrorDefinitionId", "ErrorDefinitionVersion")
+                        .HasDatabaseName("ix_maintenance_tickets_error_definition_id_error_definition_ve");
 
                     b.HasIndex("OrganizationId", "TicketNumber")
                         .IsUnique()
@@ -4279,9 +4362,18 @@ namespace App.Shared.Migrations
                         .HasColumnType("character varying(32)")
                         .HasColumnName("category");
 
+                    b.Property<string>("ContentHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("content_hash");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
+
+                    b.Property<int>("CurrentVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("current_version");
 
                     b.Property<string>("DefaultTags")
                         .IsRequired()
@@ -4309,6 +4401,10 @@ namespace App.Shared.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)")
                         .HasColumnName("external_escalation_target");
+
+                    b.Property<int?>("NumericCode")
+                        .HasColumnType("integer")
+                        .HasColumnName("numeric_code");
 
                     b.Property<string>("OrganizationId")
                         .HasMaxLength(255)
@@ -4354,7 +4450,111 @@ namespace App.Shared.Migrations
 
                     NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("OrganizationId", "ErrorCode"), false);
 
+                    b.HasIndex("OrganizationId", "NumericCode")
+                        .HasDatabaseName("ix_ticket_error_templates_organization_id_numeric_code");
+
                     b.ToTable("ticket_error_templates", "backend");
+                });
+
+            modelBuilder.Entity("App.Shared.Entities.TicketErrorTemplateVersion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("CatalogRevision")
+                        .HasColumnType("integer")
+                        .HasColumnName("catalog_revision");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("category");
+
+                    b.Property<string>("ChangeKind")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("change_kind");
+
+                    b.Property<string>("ContentHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("content_hash");
+
+                    b.Property<string>("ContentJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("content_json");
+
+                    b.Property<string>("CreatedBy")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("ErrorCode")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("error_code");
+
+                    b.Property<string>("ErrorGroup")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("error_group");
+
+                    b.Property<bool>("IsRetired")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_retired");
+
+                    b.Property<int?>("NumericCode")
+                        .HasColumnType("integer")
+                        .HasColumnName("numeric_code");
+
+                    b.Property<string>("OrganizationId")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("organization_id");
+
+                    b.Property<string>("ShortDescription")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("short_description");
+
+                    b.Property<Guid>("TemplateId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("template_id");
+
+                    b.Property<DateTimeOffset>("ValidFrom")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("valid_from");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_ticket_error_template_versions");
+
+                    b.HasIndex("OrganizationId", "CatalogRevision")
+                        .HasDatabaseName("ix_ticket_error_template_versions_organization_id_catalog_revi");
+
+                    b.HasIndex("OrganizationId", "ErrorCode")
+                        .HasDatabaseName("ix_ticket_error_template_versions_organization_id_error_code");
+
+                    b.HasIndex("OrganizationId", "NumericCode")
+                        .HasDatabaseName("ix_ticket_error_template_versions_organization_id_numeric_code");
+
+                    b.HasIndex("TemplateId", "Version")
+                        .IsUnique()
+                        .HasDatabaseName("ix_ticket_error_template_versions_template_id_version");
+
+                    b.ToTable("ticket_error_template_versions", "backend");
                 });
 
             modelBuilder.Entity("App.Shared.Entities.TicketNumberCounter", b =>
