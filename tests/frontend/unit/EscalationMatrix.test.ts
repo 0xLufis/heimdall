@@ -11,7 +11,7 @@ vi.mock('vue-router', () => ({
 vi.mock('vue-sonner', () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() }) }))
 
 import {
-  addLevel, cellIssues, countdown, diffMatrices, formatMinutes, ladderScale, levelBadge, matricesEqual, moveLevel,
+  addLevel, cellIssues, countdown, diffMatrices, formatMinutes, LADDER_LABEL_CLEARANCE_PCT, ladderScale, levelBadge, matricesEqual, moveLevel,
   normalizeMatrix, parseDuration, removeLevel, renameLevel, rowThresholds, setRowEnabled, targetLabel, updateCell, validateMatrix,
   type EscalationMatrix, type TicketEscalationState
 } from '~/utils/escalationMatrix'
@@ -114,6 +114,17 @@ describe('escalation matrix utils', () => {
     expect(scale.ticks.at(-1)!.percent).toBe(100)
     expect(rowThresholds(setRowEnabled(defaultMatrix(), 'Low', false), 'Low')).toEqual([])
     expect(rowThresholds(defaultMatrix(), 'High').map(t => t.level)).toEqual([1, 2, 3])
+  })
+
+  it('leaves out tick labels that would print over a level marker\'s own time', () => {
+    // Line stop: 5 / 15 / 30 / 60 min -> ticks every 15 min; 15, 30 and 60 coincide with markers.
+    const scale = ladderScale(rowThresholds(defaultMatrix(), 'LineStop'))
+    for (const tick of scale.ticks) {
+      const clash = scale.steps.some(s => Math.abs(s.percent - tick.percent) < LADDER_LABEL_CLEARANCE_PCT)
+      if (tick.minutes > 0 && clash) expect(tick.label).toBe('')
+    }
+    expect(scale.ticks[0]!.label).toBe('0')
+    expect(scale.ticks.some(t => t.minutes > 0 && t.label !== '')).toBe(true)
   })
 
   it('describes the differences between two versions', () => {

@@ -546,19 +546,24 @@ const NICE_STEPS = [5, 10, 15, 30, 60, 120, 240, 360, 720, 1440, 2880, 4320, 100
  * 3-6 evenly spaced ticks at round durations. The end leaves room after the last level so its marker and
  * label stay inside the track. `domainMinutes` forces a shared end (to compare rows on one scale).
  */
+/** Tick labels closer than this (percent of the track) to a level marker are left out. */
+export const LADDER_LABEL_CLEARANCE_PCT = 7
+
 export function ladderScale(thresholds: { level: number; levelId: string; minutes: number }[], domainMinutes?: number): { end: number; steps: LadderStepPosition[]; ticks: LadderTick[] } {
   const last = Math.max(0, ...thresholds.map(t => t.minutes))
   const wanted = Math.max(domainMinutes ?? 0, last * 1.12, 15)
   const step = NICE_STEPS.find(s => wanted / s <= 6) ?? Math.ceil(wanted / 6)
   const end = Math.ceil(wanted / step) * step
   const pct = (m: number) => Math.round((Math.min(m, end) / end) * 10_000) / 100
+  const steps = thresholds.map(t => ({ ...t, percent: pct(t.minutes) }))
   const ticks: LadderTick[] = []
-  for (let m = 0; m <= end + 1e-9; m += step) ticks.push({ minutes: m, percent: pct(m), label: m === 0 ? '0' : formatMinutes(m) })
-  return {
-    end,
-    steps: thresholds.map(t => ({ ...t, percent: pct(t.minutes) })),
-    ticks
+  for (let m = 0; m <= end + 1e-9; m += step) {
+    const percent = pct(m)
+    // A level marker prints its own time under it: a tick label next to it would overprint ("15 min" twice).
+    const nearStep = m > 0 && steps.some(s => Math.abs(s.percent - percent) < LADDER_LABEL_CLEARANCE_PCT)
+    ticks.push({ minutes: m, percent, label: m === 0 ? '0' : nearStep ? '' : formatMinutes(m) })
   }
+  return { end, steps, ticks }
 }
 
 /** The enabled thresholds of a row, in level order. */

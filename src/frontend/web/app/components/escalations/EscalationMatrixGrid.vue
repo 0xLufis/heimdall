@@ -26,7 +26,12 @@ const props = defineProps<{
 const emit = defineEmits<{ 'update:matrix': [matrix: EscalationMatrix] }>()
 
 const rows = computed(() => ROW_KEYS.map(key => props.matrix.rows.find(r => r.key === key)).filter(r => !!r))
-const gridStyle = computed(() => ({ gridTemplateColumns: `minmax(11rem, 13rem) repeat(${props.matrix.levels.length}, minmax(9.5rem, 1fr))` }))
+// Fills the card; scrolls sideways only when the levels' minimum widths do not fit (min-w-max sized the grid to its
+// widest content and cut the last level off at 1400 px).
+const gridStyle = computed(() => ({
+  gridTemplateColumns: `minmax(11rem, 13rem) repeat(${props.matrix.levels.length}, minmax(9.5rem, 1fr))`,
+  minWidth: `calc(11rem + ${props.matrix.levels.length} * 9.5rem)`
+}))
 
 function set(next: EscalationMatrix | null) {
   if (next) emit('update:matrix', next)
@@ -60,7 +65,7 @@ function cellState(rowKey: string, levelId: string) {
   <div class="space-y-3" data-testid="escalation-matrix-grid">
     <!-- ───────── Desktop / tablet: the grid ───────── -->
     <div class="hidden md:block overflow-x-auto rounded-xl border border-border bg-card">
-      <div class="grid min-w-max" :style="gridStyle" role="table" aria-label="Escalation matrix">
+      <div class="grid" :style="gridStyle" role="table" aria-label="Escalation matrix">
         <!-- header -->
         <div role="row" class="contents">
           <div role="columnheader" class="sticky left-0 z-10 bg-card border-b border-border p-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground flex items-end">

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { elapsedPercent, formatMinutes, ladderScale, levelTone } from '~/utils/escalationMatrix'
+import { elapsedPercent, formatMinutes, LADDER_LABEL_CLEARANCE_PCT, ladderScale, levelTone } from '~/utils/escalationMatrix'
 
 /**
  * A row of the escalation matrix (or a ticket's ladder) on a linear time axis from ticket creation: one marker
@@ -34,6 +34,11 @@ const props = withDefaults(defineProps<{
 const scale = computed(() => ladderScale(props.steps.map(s => ({ level: s.level, levelId: s.levelId, minutes: s.minutes })), props.domainMinutes))
 const positioned = computed(() => props.steps.map((s, i) => ({ ...s, percent: scale.value.steps[i]?.percent ?? 0, below: i % 2 === 1 })))
 const nowPercent = computed(() => props.createdAt ? elapsedPercent(props.createdAt, scale.value.end, props.now || Date.now()) : null)
+/** Tick labels give way to the "now" marker's own label (they printed on top of each other at the track end). */
+function tickLabel(tick: { percent: number; label: string }): string {
+  if (nowPercent.value !== null && tick.percent > 0 && Math.abs(nowPercent.value - tick.percent) < LADDER_LABEL_CLEARANCE_PCT) return ''
+  return tick.label
+}
 const summary = computed(() => props.steps.length === 0
   ? `${props.label}: no level is enabled.`
   : `${props.label}: ${props.steps.map(s => `L${s.level} ${s.name} after ${formatMinutes(s.minutes)}${s.current ? ' (current)' : s.reached ? ' (reached)' : ''}`).join('; ')}.`)
@@ -45,7 +50,7 @@ const summary = computed(() => props.steps.length === 0
     <div v-if="steps.length === 0" class="text-xs text-muted-foreground italic py-2" aria-hidden="true">
       No automatic escalation for this row.
     </div>
-    <div v-else aria-hidden="true" :class="compact ? 'pt-1 pb-5 px-3' : 'pt-6 pb-9 px-4'">
+    <div v-else aria-hidden="true" :class="compact ? 'pt-5 pb-5 px-3' : 'pt-6 pb-9 px-4'">
       <div class="relative h-2">
         <!-- track and elapsed part -->
         <div class="absolute inset-0 rounded-full bg-muted" />
@@ -60,10 +65,11 @@ const summary = computed(() => props.steps.length === 0
           <div
             v-for="tick in scale.ticks"
             :key="tick.minutes"
-            class="absolute top-3 -translate-x-1/2 text-[10px] tabular-nums text-muted-foreground whitespace-nowrap"
+            class="absolute top-3 text-[10px] tabular-nums text-muted-foreground whitespace-nowrap"
+            :class="tick.percent >= 99 ? '-translate-x-full text-right' : tick.percent <= 1 ? '' : '-translate-x-1/2'"
             :style="{ left: `${tick.percent}%` }"
           >
-            <span class="block mx-auto mb-0.5 h-1.5 w-px bg-border" />{{ tick.label }}
+            <span class="block mb-0.5 h-1.5 w-px bg-border" :class="tick.percent >= 99 ? 'ml-auto' : tick.percent <= 1 ? '' : 'mx-auto'" />{{ tickLabel(tick) }}
           </div>
         </template>
         <!-- now -->
