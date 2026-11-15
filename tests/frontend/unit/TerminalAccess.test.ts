@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { describeTerminalLoadError, isDevBypass } from '~/utils/terminalAccess'
+import { describeTerminalLoadError, isDevBypass, needsTerminalPairing } from '~/utils/terminalAccess'
 
 const repoRoot = resolve(__dirname, '../../..')
 
@@ -25,6 +25,15 @@ describe('kiosk terminal access messages', () => {
     expect(isDevBypass({ workstation: { authenticatedVia: 'WorkstationToken' } })).toBe(false)
     expect(isDevBypass({})).toBe(false)
     expect(isDevBypass(null)).toBe(false)
+  })
+
+  it('only refused credentials (401 / 403) ask for pairing; not found and backend errors do not', () => {
+    expect(needsTerminalPairing(401)).toBe(true)
+    expect(needsTerminalPairing(403)).toBe(true)
+    for (const status of [404, 500, 502, 503, undefined]) expect(needsTerminalPairing(status)).toBe(false)
+    const page = readFileSync(resolve(repoRoot, 'src/frontend/web/app/pages/terminal/machine/[id].vue'), 'utf8')
+    expect(page.match(/v-if="needsPairing && !isAuthenticated && !loading"/g)).toHaveLength(2)
+    expect(page.match(/data-testid="terminal-load-error"/g)).toHaveLength(2)
   })
 
   it('the terminal page uses both, shows the 403 text and a dev-mode badge in both layouts', () => {

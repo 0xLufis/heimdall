@@ -72,6 +72,32 @@ describe('terminal machine route: backend headers', () => {
     expect(fetchCalls[0].opts.query).toEqual({ clientPcId: 'pc-1' })
   })
 
+  it('dev bypass reads a backend-only station without forwarding any client credentials', async () => {
+    process.env.HEIMDALL_ENABLE_DEV = 'true'
+    const res: any = await handler(event('LINE-01-OP100', {
+      cookie: 'better-auth.session_token=stale.sig',
+      authorization: 'Bearer not-a-registered-token',
+      'x-organization-id': 'org-attacker'
+    }))
+    expect(res.machine.id).toBe('m-1')
+    expect(res.workstation.authenticatedVia).toBe('DevBypass')
+    // The station, then its tickets: both without the client's cookie, bearer or tenant header.
+    expect(fetchCalls.map(c => c.url)).toEqual(['http://backend.test/api/v1/machine/LINE-01-OP100', 'http://backend.test/api/v1/tickets'])
+    for (const call of fetchCalls) expect(call.opts.headers).toEqual({})
+  })
+
+  it('the dev demo token reads backend-only stations the same way', async () => {
+    process.env.HEIMDALL_ENABLE_DEV = 'true'
+    const res: any = await handler(event('LINE-01-OP100', {}, '?token=kiosk-token-op10'))
+    expect(res.machine.id).toBe('m-1')
+    for (const call of fetchCalls) expect(call.opts.headers).toEqual({})
+  })
+
+  it('without dev mode an unauthenticated kiosk gets 401 and the backend is not asked', async () => {
+    await expect(handler(event('LINE-01-OP100', {}))).rejects.toMatchObject({ statusCode: 401 })
+    expect(fetchCalls).toEqual([])
+  })
+
   it('encodes the station id in the backend path', async () => {
     process.env.HEIMDALL_TERMINAL_TOKENS = 'workstation-token-0123456789@pc-1:unknown-station|ST-1|a%2F..%2Fadmin'
     await handler(event('a%2F..%2Fadmin', { 'x-terminal-token': 'workstation-token-0123456789' }))

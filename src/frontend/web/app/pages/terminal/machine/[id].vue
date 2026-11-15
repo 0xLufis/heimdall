@@ -29,7 +29,7 @@ import TerminalTicketDetail from '~/components/terminal/TerminalTicketDetail.vue
 import type { TerminalTicket } from '~/utils/terminalTicketView'
 import { toast } from 'vue-sonner'
 import { resolveTerminalLayout } from '~/utils/terminalLayout'
-import { describeTerminalLoadError, isDevBypass } from '~/utils/terminalAccess'
+import { describeTerminalLoadError, isDevBypass, needsTerminalPairing } from '~/utils/terminalAccess'
 
 definePageMeta({
   layout: false
@@ -48,6 +48,11 @@ const authError = ref('')
 const notAssigned = ref(false)
 /** The BFF let this terminal in without authentication (development only). */
 const devBypass = ref(false)
+/**
+ * The BFF refused the credentials (401 / 403): show the pairing form. Any other failure (station not
+ * found, backend restarting) shows the error and keeps polling: it is not an authentication problem.
+ */
+const needsPairing = ref(false)
 const pairingInput = ref('')
 
 // Machine & Telemetry Data
@@ -300,6 +305,7 @@ async function fetchTerminalData() {
       liveTelemetry.value = res.telemetry
       recentTickets.value = res.recentTickets || []
       isAuthenticated.value = true
+      needsPairing.value = false
       authError.value = ''
       notAssigned.value = false
       devBypass.value = isDevBypass(res)
@@ -309,8 +315,9 @@ async function fetchTerminalData() {
     authError.value = failure.message
     notAssigned.value = failure.notAssigned
     const status = fetchErrorStatus(err)
-    if (status === 401 || status === 403) {
+    if (needsTerminalPairing(status)) {
       isAuthenticated.value = false
+      needsPairing.value = true
       devBypass.value = false
     }
   } finally {
@@ -466,8 +473,14 @@ onUnmounted(() => {
       </button>
     </header>
 
+    <!-- Load failure that is not about credentials (station not found, backend unavailable): keeps polling -->
+    <div v-if="!isAuthenticated && !needsPairing && !loading" data-testid="terminal-load-error" class="flex-1 flex flex-col items-center justify-center gap-2 p-4 text-center">
+      <p class="text-sm font-mono text-red-400">{{ authError || 'Unable to load machine terminal data.' }}</p>
+      <p class="text-xs text-slate-500">Retrying automatically…</p>
+    </div>
+
     <!-- Pairing (not authenticated) -->
-    <div v-if="!isAuthenticated && !loading" class="flex-1 overflow-y-auto p-4 flex flex-col gap-3">
+    <div v-if="needsPairing && !isAuthenticated && !loading" class="flex-1 overflow-y-auto p-4 flex flex-col gap-3">
       <div class="flex items-center gap-3">
         <div class="w-12 h-12 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center shrink-0">
           <Lock class="w-6 h-6" />
@@ -722,8 +735,14 @@ onUnmounted(() => {
       </div>
     </header>
 
+    <!-- Load failure that is not about credentials (station not found, backend unavailable): keeps polling -->
+    <div v-if="!isAuthenticated && !needsPairing && !loading" data-testid="terminal-load-error" class="flex-1 flex flex-col items-center justify-center gap-2 p-6 min-h-[70vh] text-center">
+      <p class="text-base font-mono text-red-400">{{ authError || 'Unable to load machine terminal data.' }}</p>
+      <p class="text-sm text-slate-500">Retrying automatically…</p>
+    </div>
+
     <!-- AUTHENTICATION REQUIRED (Dedicated Page View, Zero Popups) -->
-    <div v-if="!isAuthenticated && !loading" class="flex-1 flex items-center justify-center p-6 min-h-[70vh]">
+    <div v-if="needsPairing && !isAuthenticated && !loading" class="flex-1 flex items-center justify-center p-6 min-h-[70vh]">
       <div class="max-w-md w-full bg-slate-900 border border-slate-800 rounded-2xl p-8 shadow-2xl text-center">
         <div class="w-16 h-16 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center mx-auto mb-4">
           <Lock class="w-8 h-8" />

@@ -30,3 +30,12 @@ export function isDevBypass(response: unknown): boolean {
   const workstation = (response as { workstation?: { authenticatedVia?: unknown } } | null)?.workstation
   return workstation?.authenticatedVia === 'DevBypass'
 }
+
+/**
+ * True when a failed terminal load means the credentials were refused (401 / 403), so the page shows
+ * the pairing form. Anything else (404 station not found, 5xx while the backend restarts, network
+ * errors) is not an authentication problem: the page shows the error and keeps polling.
+ */
+export function needsTerminalPairing(status: number | undefined): boolean {
+  return status === 401 || status === 403
+}
