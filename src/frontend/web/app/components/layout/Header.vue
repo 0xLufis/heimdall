@@ -7,11 +7,12 @@ const route = useRoute()
  * @returns {Array<object>} An array of link objects, each with a `title` and `href`.
  */
 function setLinks() {
-  if (route.fullPath === '/') {
+  // The path only: the query (?sort=status&view=list) and hash are page state, not a breadcrumb level.
+  if (route.path === '/') {
     return [{ title: 'Home', href: '/' }]
   }
 
-  const segments = route.fullPath.split('/').filter(item => item !== '')
+  const segments = route.path.split('/').filter(item => item !== '')
 
   const breadcrumbs = segments.map((item, index) => {
     const str = item.replace(/-/g, ' ')
@@ -38,7 +39,7 @@ const links = ref<{
   href: string
 }[]>(setLinks())
 
-watch(() => route.fullPath, (val) => {
+watch(() => route.path, (val) => {
   if (val) {
     links.value = setLinks()
   }
