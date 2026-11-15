@@ -34,7 +34,7 @@ public class LuaScriptEngine : ILuaScriptEngine
     /// <summary>Globals the host injects; caller-supplied context may not shadow them.</summary>
     private static readonly HashSet<string> ReservedGlobals = new(StringComparer.Ordinal)
     {
-        "machines", "groupings", "telemetry", "tickets", "ui", "events", "print", "string", "table",
+        "machines", "groupings", "telemetry", "tickets", "tasks", "ui", "events", "print", "string", "table",
         "math", "bit32", "_G", "_VERSION", "assert", "error", "ipairs", "pairs", "next", "select",
         "tonumber", "tostring", "type", "unpack", "pack"
     };
@@ -55,6 +55,7 @@ public class LuaScriptEngine : ILuaScriptEngine
     public GroupingsLuaApi GroupingsApi { get; }
     public TelemetryLuaApi TelemetryApi { get; }
     public TicketsLuaApi TicketsApi { get; }
+    public TasksLuaApi TasksApi { get; }
 
     public LuaScriptEngine(
         ILuaPlantDataProvider dataProvider,
@@ -69,6 +70,7 @@ public class LuaScriptEngine : ILuaScriptEngine
         GroupingsApi = new GroupingsLuaApi(_dataProvider);
         TelemetryApi = new TelemetryLuaApi(_dataProvider);
         TicketsApi = new TicketsLuaApi(_dataProvider);
+        TasksApi = new TasksLuaApi(_dataProvider);
     }
 
     static LuaScriptEngine()
@@ -299,6 +301,7 @@ public class LuaScriptEngine : ILuaScriptEngine
         GroupingsApi.Register(script);
         TelemetryApi.Register(script);
         TicketsApi.Register(script);
+        TasksApi.Register(script);
         uiApi.Register(script);
         new EventsLuaApi().Register(script);
 

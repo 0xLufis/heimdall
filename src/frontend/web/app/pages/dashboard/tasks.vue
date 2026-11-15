@@ -2,19 +2,33 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
-import { SquareKanban, Plus, RefreshCw, Trash2, CalendarClock, User, Link2, X, Search } from 'lucide-vue-next'
+import {
+  SquareKanban, Plus, RefreshCw, Trash2, CalendarClock, User, Link2, X, Search, Flag, Activity,
+  LayoutGrid, List, ArrowDownWideNarrow, ArrowUpNarrowWide, FilterX, AlertTriangle
+} from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
 import SkeletonPageHeader from '~/components/skeletons/SkeletonPageHeader.vue'
 import SkeletonCardGrid from '~/components/skeletons/SkeletonCardGrid.vue'
 import { useInitialLoad } from '~/composables/useInitialLoad'
 import { fetchErrorMessage } from '~/utils/fetchError'
-import { TASK_BOARD_COLUMNS, taskBoardApi, type TaskBoardStatus, type TaskBoardTask } from '~/utils/taskTracking'
+import {
+  TASK_BOARD_COLUMNS, taskBoardApi,
+  type TaskBoardStatus, type TaskBoardTask, type TaskPriority, type TaskSeverity
+} from '~/utils/taskTracking'
+import {
+  TASK_PRIORITIES, TASK_SEVERITIES, TASK_SORT_OPTIONS, SEVERITY_HINTS, UNASSIGNED,
+  activeFilterCount, assigneesOf, emptyFilters, isOverdue, loadViewPrefs, matchesFilters, naturalDir, parseViewPrefs,
+  priorityBadge, saveViewPrefs, severityBadge, sortTasks,
+  type TaskBoardViewPrefs, type TaskSortKey
+} from '~/utils/taskBoardView'
 
 /**
- * Heimdall task board: native tasks in To do / In progress / Done. Tasks can be linked to maintenance
- * tickets (ticket detail, "Linked tasks"); moving a task to Done updates its tickets at once and
- * closes a Resolved ticket whose last blocking task it was.
+ * Heimdall task board: native tasks in To do / In progress / Done, as a kanban board or one sortable list.
+ * Tasks carry a priority (urgency, the ticket vocabulary) and a severity (impact). Sorting (priority, severity,
+ * state, due date, created, key, title or the manual drag order) and the view are kept in the URL and per
+ * browser. Tasks can be linked to maintenance tickets (ticket detail, "Linked tasks"); moving a task to Done
+ * updates its tickets at once and closes a Resolved ticket whose last blocking task it was.
  */
 definePageMeta({
   layout: 'shadcn-dashboard'
@@ -25,39 +39,49 @@ const router = useRouter()
 const tasks = ref<TaskBoardTask[]>([])
 const loading = ref(false)
 const loadError = ref<string | null>(null)
-const search = ref('')
+const filters = ref(emptyFilters())
 const dragging = ref<string | null>(null)
 const dropTarget = ref<TaskBoardStatus | null>(null)
 const selectedId = ref<string | null>(null)
 const showCreate = ref(false)
-const draft = ref({ title: '', description: '', assignee: '', dueAt: '' })
-const edit = ref({ title: '', description: '', assignee: '', dueAt: '' })
+const emptyDraft = () => ({ title: '', description: '', assignee: '', dueAt: '', priority: 'Medium' as TaskPriority, severity: 'Moderate' as TaskSeverity })
+const draft = ref(emptyDraft())
+const edit = ref({ title: '', description: '', assignee: '', dueAt: '', priority: 'Medium' as TaskPriority, severity: 'Moderate' as TaskSeverity })
 const saving = ref(false)
+
+// The URL wins (shared links); otherwise the browser's last choice (applied on mount, the server cannot read it).
+const queryPrefs = () => ({ view: route.query.view, sort: route.query.sort, dir: route.query.dir })
+const prefs = ref<TaskBoardViewPrefs>(parseViewPrefs(queryPrefs()))
 
 const { showSkeleton, track: trackInitialLoad } = useInitialLoad(() => tasks.value.length > 0)
 
-const filtered = computed(() => {
-  const q = search.value.trim().toLowerCase()
-  if (!q) return tasks.value
-  return tasks.value.filter(t =>
-    t.title.toLowerCase().includes(q)
-    || (t.taskKey ?? '').toLowerCase().includes(q)
-    || (t.assignee ?? '').toLowerCase().includes(q)
-    || t.linkedTickets.some(l => (l.ticketNumber ?? '').toLowerCase().includes(q)))
-})
+const now = ref(Date.now())
+const visible = computed(() => tasks.value.filter(t => matchesFilters(t, filters.value, now.value)))
+const filterCount = computed(() => activeFilterCount(filters.value))
+const assignees = computed(() => assigneesOf(tasks.value))
+const sorted = computed(() => sortTasks(visible.value, prefs.value.sort, prefs.value.dir))
 
-const columns = computed(() => TASK_BOARD_COLUMNS.map(c => ({
-  ...c,
-  tasks: filtered.value.filter(t => t.status === c.id).sort((a, b) => a.sortOrder - b.sortOrder)
-})))
+const columns = computed(() => TASK_BOARD_COLUMNS.map(c => {
+  const shown = sorted.value.filter(t => t.status === c.id)
+  const total = tasks.value.filter(t => t.status === c.id).length
+  return { ...c, tasks: shown, total, overdue: shown.filter(t => isOverdue(t, now.value)).length }
+}))
 
 const selected = computed(() => tasks.value.find(t => t.id === selectedId.value) ?? null)
+const sortLabel = computed(() => TASK_SORT_OPTIONS.find(o => o.id === prefs.value.sort)?.label ?? 'Manual order')
+
+const VIEW_OPTIONS = [{ id: 'board', label: 'Board', icon: LayoutGrid }, { id: 'list', label: 'List', icon: List }] as const
+const LIST_SORT_COLUMNS = [
+  { id: 'key', label: 'Key' }, { id: 'title', label: 'Title' }, { id: 'status', label: 'State' },
+  { id: 'priority', label: 'Priority' }, { id: 'severity', label: 'Severity' }
+] as const
 
 async function load() {
   loading.value = true
   loadError.value = null
   try {
     tasks.value = await taskBoardApi.list()
+    now.value = Date.now()
     selectFromQuery()
   } catch (err) {
     loadError.value = fetchErrorMessage(err, 'The task board could not be loaded.')
@@ -73,8 +97,40 @@ function selectFromQuery() {
   if (task) select(task)
 }
 
-onMounted(() => trackInitialLoad(load()))
+onMounted(() => {
+  if (!route.query.view && !route.query.sort) prefs.value = loadViewPrefs()
+  trackInitialLoad(load())
+})
 watch(() => route.query.task, selectFromQuery)
+
+function setPrefs(next: Partial<TaskBoardViewPrefs>) {
+  prefs.value = { ...prefs.value, ...next }
+  saveViewPrefs(prefs.value)
+  const { view, sort, dir } = prefs.value
+  router.replace({
+    query: {
+      ...route.query,
+      view: view === 'board' ? undefined : view,
+      sort: sort === 'manual' ? undefined : sort,
+      dir: dir === naturalDir(sort) ? undefined : dir
+    }
+  })
+}
+
+function setSort(sort: TaskSortKey) {
+  setPrefs({ sort, dir: naturalDir(sort) })
+}
+
+/** List header click: a new key starts in its natural direction, the same key flips it. */
+function sortBy(sort: TaskSortKey) {
+  if (prefs.value.sort === sort) setPrefs({ dir: prefs.value.dir === 'asc' ? 'desc' : 'asc' })
+  else setSort(sort)
+}
+
+function ariaSort(sort: TaskSortKey) {
+  if (prefs.value.sort !== sort) return 'none'
+  return prefs.value.dir === 'asc' ? 'ascending' : 'descending'
+}
 
 function select(task: TaskBoardTask) {
   selectedId.value = task.id
@@ -82,7 +138,9 @@ function select(task: TaskBoardTask) {
     title: task.title,
     description: task.description ?? '',
     assignee: task.assignee ?? '',
-    dueAt: task.dueAt ? task.dueAt.slice(0, 10) : ''
+    dueAt: task.dueAt ? task.dueAt.slice(0, 10) : '',
+    priority: task.priority ?? 'Medium',
+    severity: task.severity ?? 'Moderate'
   }
 }
 
@@ -114,6 +172,24 @@ async function move(task: TaskBoardTask, status: TaskBoardStatus) {
   }
 }
 
+/** Quick edit of one field (list view): optimistic, rolled back when the backend refuses. */
+async function patch(task: TaskBoardTask, body: { priority?: TaskPriority; severity?: TaskSeverity; assignee?: string }) {
+  if (body.assignee !== undefined && body.assignee.trim() === (task.assignee ?? '')) return
+  const before = task
+  replace({ ...task, ...body, assignee: body.assignee !== undefined ? (body.assignee.trim() || null) : task.assignee })
+  try {
+    replace(await taskBoardApi.update(task.id, body))
+    if (selectedId.value === task.id) {
+      if (body.priority) edit.value.priority = body.priority
+      if (body.severity) edit.value.severity = body.severity
+      if (body.assignee !== undefined) edit.value.assignee = body.assignee.trim()
+    }
+  } catch (err) {
+    replace(before)
+    toast.error(fetchErrorMessage(err, 'The task could not be changed.'))
+  }
+}
+
 function onDragStart(task: TaskBoardTask, event: DragEvent) {
   dragging.value = task.id
   event.dataTransfer?.setData('text/plain', task.id)
@@ -129,9 +205,7 @@ function onDrop(status: TaskBoardStatus, event: DragEvent) {
 
 function dueText(task: TaskBoardTask) {
   if (!task.dueAt) return null
-  const due = new Date(task.dueAt)
-  const overdue = task.status !== 'Done' && due.getTime() < Date.now()
-  return { text: due.toLocaleDateString(), overdue }
+  return { text: new Date(task.dueAt).toLocaleDateString(), overdue: isOverdue(task, now.value) }
 }
 
 async function createTask() {
@@ -142,10 +216,12 @@ async function createTask() {
       title: draft.value.title.trim(),
       description: draft.value.description.trim() || undefined,
       assignee: draft.value.assignee.trim() || undefined,
-      dueAt: draft.value.dueAt ? new Date(`${draft.value.dueAt}T12:00:00Z`).toISOString() : null
+      dueAt: draft.value.dueAt ? new Date(`${draft.value.dueAt}T12:00:00Z`).toISOString() : null,
+      priority: draft.value.priority,
+      severity: draft.value.severity
     })
     tasks.value = [...tasks.value, created]
-    draft.value = { title: '', description: '', assignee: '', dueAt: '' }
+    draft.value = emptyDraft()
     showCreate.value = false
     toast.success(`${created.taskKey ?? 'Task'} created.`)
   } catch (err) {
@@ -165,7 +241,9 @@ async function saveEdit() {
       description: edit.value.description,
       assignee: edit.value.assignee,
       dueAt: edit.value.dueAt ? new Date(`${edit.value.dueAt}T12:00:00Z`).toISOString() : undefined,
-      clearDueAt: !edit.value.dueAt
+      clearDueAt: !edit.value.dueAt,
+      priority: edit.value.priority,
+      severity: edit.value.severity
     })
     replace(updated)
     toast.success('Task saved.')
@@ -186,6 +264,9 @@ async function removeTask(task: TaskBoardTask) {
     toast.error(fetchErrorMessage(err, 'The task could not be deleted.'))
   }
 }
+
+const selectClass = 'h-8 rounded-md border border-border bg-background px-2 text-xs text-foreground'
+const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.id === status)?.label ?? status
 </script>
 
 <template>
@@ -215,7 +296,7 @@ async function removeTask(task: TaskBoardTask) {
         <div class="flex items-center gap-2">
           <div class="relative">
             <Search class="absolute left-2 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
-            <Input v-model="search" placeholder="Filter tasks" class="h-8 pl-7 text-xs w-48" />
+            <Input v-model="filters.text" placeholder="Search tasks" aria-label="Search tasks" class="h-8 pl-7 text-xs w-48" data-testid="task-board-search" />
           </div>
           <Button variant="outline" size="sm" class="h-8 gap-1.5 text-xs" :disabled="loading" @click="load">
             <RefreshCw class="size-3.5" :class="{ 'animate-spin': loading }" /> Refresh
@@ -226,28 +307,102 @@ async function removeTask(task: TaskBoardTask) {
         </div>
       </div>
 
+      <!-- View, sort and filters -->
+      <div class="flex flex-wrap items-center gap-2" data-testid="task-board-toolbar">
+        <div class="inline-flex rounded-md border border-border p-0.5" role="group" aria-label="View">
+          <button
+            v-for="v in VIEW_OPTIONS"
+            :key="v.id"
+            type="button"
+            class="h-7 px-2 rounded text-xs inline-flex items-center gap-1"
+            :class="prefs.view === v.id ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'"
+            :aria-pressed="prefs.view === v.id"
+            :data-testid="`task-view-${v.id}`"
+            @click="setPrefs({ view: v.id })"
+          >
+            <component :is="v.icon" class="size-3.5" /> {{ v.label }}
+          </button>
+        </div>
+        <label class="flex items-center gap-1 text-xs text-muted-foreground">
+          Sort
+          <select :value="prefs.sort" :class="selectClass" aria-label="Sort tasks by" data-testid="task-sort" @change="setSort(($event.target as HTMLSelectElement).value as TaskSortKey)">
+            <option v-for="o in TASK_SORT_OPTIONS" :key="o.id" :value="o.id">{{ o.label }}</option>
+          </select>
+        </label>
+        <Button
+          variant="outline" size="sm" class="h-8 gap-1 text-xs"
+          :aria-label="`Sort direction: ${prefs.dir === 'asc' ? 'ascending' : 'descending'}`"
+          data-testid="task-sort-dir"
+          @click="setPrefs({ dir: prefs.dir === 'asc' ? 'desc' : 'asc' })"
+        >
+          <ArrowUpNarrowWide v-if="prefs.dir === 'asc'" class="size-3.5" />
+          <ArrowDownWideNarrow v-else class="size-3.5" />
+          {{ prefs.dir === 'asc' ? 'Asc' : 'Desc' }}
+        </Button>
+        <span class="mx-1 h-5 w-px bg-border" aria-hidden="true" />
+        <select v-model="filters.assignee" :class="selectClass" aria-label="Filter by assignee" data-testid="task-filter-assignee">
+          <option value="">Any assignee</option>
+          <option :value="UNASSIGNED">Unassigned</option>
+          <option v-for="a in assignees" :key="a" :value="a">{{ a }}</option>
+        </select>
+        <select v-model="filters.priority" :class="selectClass" aria-label="Filter by priority" data-testid="task-filter-priority">
+          <option value="">Any priority</option>
+          <option v-for="p in TASK_PRIORITIES" :key="p" :value="p">{{ p }}</option>
+        </select>
+        <select v-model="filters.severity" :class="selectClass" aria-label="Filter by severity" data-testid="task-filter-severity">
+          <option value="">Any severity</option>
+          <option v-for="s in TASK_SEVERITIES" :key="s" :value="s">{{ s }}</option>
+        </select>
+        <select v-model="filters.linked" :class="selectClass" aria-label="Filter by ticket link" data-testid="task-filter-linked">
+          <option value="">With or without ticket</option>
+          <option value="linked">Linked to a ticket</option>
+          <option value="unlinked">Not linked</option>
+        </select>
+        <label class="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <input v-model="filters.overdueOnly" type="checkbox" class="size-3.5" data-testid="task-filter-overdue">
+          Overdue only
+        </label>
+        <Button v-if="filterCount" variant="ghost" size="sm" class="h-8 gap-1 text-xs" data-testid="task-filter-clear" @click="filters = emptyFilters()">
+          <FilterX class="size-3.5" /> Clear {{ filterCount }} filter{{ filterCount === 1 ? '' : 's' }}
+        </Button>
+        <span class="ml-auto text-[11px] text-muted-foreground" data-testid="task-board-summary">
+          {{ visible.length }} of {{ tasks.length }} tasks · {{ sortLabel }}
+        </span>
+      </div>
+
       <p v-if="loadError" class="text-sm text-rose-600 dark:text-rose-400">{{ loadError }}</p>
 
       <div v-if="showCreate" class="rounded-xl border border-border bg-card p-4 space-y-3 max-w-3xl" data-testid="task-board-create">
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
-          <Input v-model="draft.title" placeholder="Title" class="h-8 text-xs md:col-span-3" @keydown.enter="createTask" />
-          <Input v-model="draft.assignee" placeholder="Assignee" class="h-8 text-xs" />
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-2">
+          <Input v-model="draft.title" placeholder="Title" aria-label="Title" class="h-8 text-xs md:col-span-4" @keydown.enter="createTask" />
+          <Input v-model="draft.assignee" placeholder="Assignee" aria-label="Assignee" class="h-8 text-xs" />
           <Input v-model="draft.dueAt" type="date" class="h-8 text-xs" aria-label="Due date" />
+          <select v-model="draft.priority" :class="selectClass" aria-label="Priority" data-testid="task-create-priority">
+            <option v-for="p in TASK_PRIORITIES" :key="p" :value="p">Priority: {{ p }}</option>
+          </select>
+          <select v-model="draft.severity" :class="selectClass" aria-label="Severity" :title="SEVERITY_HINTS[draft.severity]" data-testid="task-create-severity">
+            <option v-for="s in TASK_SEVERITIES" :key="s" :value="s">Severity: {{ s }}</option>
+          </select>
         </div>
         <textarea
           v-model="draft.description"
           rows="2"
           placeholder="Description"
+          aria-label="Description"
           class="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs"
         />
-        <div class="flex justify-end gap-2">
-          <Button variant="ghost" size="sm" class="h-7 text-xs" @click="showCreate = false">Cancel</Button>
-          <Button size="sm" class="h-7 text-xs" :disabled="saving || !draft.title.trim()" @click="createTask">Create</Button>
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[11px] text-muted-foreground">Severity {{ draft.severity }}: {{ SEVERITY_HINTS[draft.severity] }}.</span>
+          <div class="flex gap-2">
+            <Button variant="ghost" size="sm" class="h-7 text-xs" @click="showCreate = false">Cancel</Button>
+            <Button size="sm" class="h-7 text-xs" :disabled="saving || !draft.title.trim()" @click="createTask">Create</Button>
+          </div>
         </div>
       </div>
 
       <div class="grid grid-cols-1 gap-4" :class="selected ? 'xl:grid-cols-[1fr_22rem]' : ''">
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
+        <!-- Board: the sort orders the cards within each column -->
+        <div v-if="prefs.view === 'board'" class="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
           <section
             v-for="column in columns"
             :key="column.id"
@@ -258,11 +413,18 @@ async function removeTask(task: TaskBoardTask) {
             @dragleave="dropTarget = null"
             @drop.prevent="onDrop(column.id, $event)"
           >
-            <header class="flex items-center justify-between mb-3">
+            <header class="flex items-center justify-between mb-3 gap-2">
               <h2 class="text-xs font-bold uppercase tracking-wider text-muted-foreground">{{ column.label }}</h2>
-              <span class="text-[10px] font-mono text-muted-foreground">{{ column.tasks.length }}</span>
+              <span class="flex items-center gap-2 text-[10px] font-mono text-muted-foreground" :data-testid="`task-column-count-${column.id}`">
+                <span v-if="column.overdue" class="text-rose-600 dark:text-rose-400 font-semibold">{{ column.overdue }} overdue</span>
+                <span :title="column.tasks.length === column.total ? `${column.total} tasks` : `${column.tasks.length} of ${column.total} tasks shown`">
+                  {{ column.tasks.length === column.total ? column.total : `${column.tasks.length}/${column.total}` }}
+                </span>
+              </span>
             </header>
-            <p v-if="column.tasks.length === 0" class="text-xs text-muted-foreground/70 text-center py-6">No tasks</p>
+            <p v-if="column.tasks.length === 0" class="text-xs text-muted-foreground/70 text-center py-6">
+              {{ column.total ? 'No tasks match the filters' : 'No tasks' }}
+            </p>
             <ul class="space-y-2">
               <li
                 v-for="task in column.tasks"
@@ -287,13 +449,32 @@ async function removeTask(task: TaskBoardTask) {
                   </select>
                 </div>
                 <p class="text-sm font-medium text-foreground leading-snug">{{ task.title }}</p>
+                <div class="flex items-center gap-1 flex-wrap">
+                  <span
+                    class="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px]"
+                    :class="priorityBadge(task.priority).className"
+                    :title="priorityBadge(task.priority).title"
+                    data-testid="task-priority"
+                  ><Flag class="size-2.5" aria-hidden="true" /><span class="sr-only">Priority:</span> {{ priorityBadge(task.priority).label }}</span>
+                  <span
+                    class="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px]"
+                    :class="severityBadge(task.severity).className"
+                    :title="severityBadge(task.severity).title"
+                    data-testid="task-severity"
+                  ><Activity class="size-2.5" aria-hidden="true" /><span class="sr-only">Severity:</span> {{ severityBadge(task.severity).label }}</span>
+                </div>
                 <div class="flex items-center gap-3 flex-wrap text-[11px] text-muted-foreground">
                   <span v-if="task.assignee" class="flex items-center gap-1"><User class="size-3" />{{ task.assignee }}</span>
                   <span
                     v-if="dueText(task)"
                     class="flex items-center gap-1"
                     :class="dueText(task)!.overdue ? 'text-rose-600 dark:text-rose-400 font-semibold' : ''"
-                  ><CalendarClock class="size-3" />{{ dueText(task)!.text }}</span>
+                    :data-testid="dueText(task)!.overdue ? 'task-overdue' : undefined"
+                  >
+                    <AlertTriangle v-if="dueText(task)!.overdue" class="size-3" />
+                    <CalendarClock v-else class="size-3" />
+                    {{ dueText(task)!.overdue ? 'Overdue ' : '' }}{{ dueText(task)!.text }}
+                  </span>
                 </div>
                 <div v-if="task.linkedTickets.length" class="flex items-center gap-1 flex-wrap">
                   <Link2 class="size-3 text-muted-foreground" />
@@ -311,9 +492,119 @@ async function removeTask(task: TaskBoardTask) {
           </section>
         </div>
 
+        <!-- List: every task in one table, so sorting by state is meaningful -->
+        <div v-else class="rounded-xl border border-border bg-card overflow-x-auto" data-testid="task-list">
+          <table class="w-full text-xs">
+            <thead class="bg-muted/40 text-[10px] uppercase tracking-wider text-muted-foreground">
+              <tr>
+                <th v-for="h in LIST_SORT_COLUMNS" :key="h.id" scope="col" class="text-left font-bold px-2 py-2" :aria-sort="ariaSort(h.id)">
+                  <button type="button" class="inline-flex items-center gap-1 hover:text-foreground uppercase" :data-testid="`task-list-sort-${h.id}`" @click="sortBy(h.id)">
+                    {{ h.label }}
+                    <template v-if="prefs.sort === h.id">
+                      <ArrowUpNarrowWide v-if="prefs.dir === 'asc'" class="size-3" />
+                      <ArrowDownWideNarrow v-else class="size-3" />
+                    </template>
+                  </button>
+                </th>
+                <th scope="col" class="text-left font-bold px-2 py-2">Assignee</th>
+                <th scope="col" class="text-left font-bold px-2 py-2" :aria-sort="ariaSort('due')">
+                  <button type="button" class="inline-flex items-center gap-1 hover:text-foreground uppercase" data-testid="task-list-sort-due" @click="sortBy('due')">
+                    Due
+                    <template v-if="prefs.sort === 'due'">
+                      <ArrowUpNarrowWide v-if="prefs.dir === 'asc'" class="size-3" />
+                      <ArrowDownWideNarrow v-else class="size-3" />
+                    </template>
+                  </button>
+                </th>
+                <th scope="col" class="text-left font-bold px-2 py-2">Tickets</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-if="sorted.length === 0">
+                <td colspan="8" class="px-2 py-6 text-center text-muted-foreground">{{ tasks.length ? 'No tasks match the filters' : 'No tasks' }}</td>
+              </tr>
+              <tr
+                v-for="task in sorted"
+                :key="task.id"
+                class="border-t border-border hover:bg-muted/30 cursor-pointer"
+                :class="selectedId === task.id ? 'bg-primary/5' : ''"
+                :data-testid="`task-row-${task.taskKey}`"
+                @click="select(task)"
+              >
+                <td class="px-2 py-1.5 font-mono font-semibold text-primary whitespace-nowrap">{{ task.taskKey }}</td>
+                <td class="px-2 py-1.5 font-medium text-foreground min-w-48">{{ task.title }}</td>
+                <td class="px-2 py-1.5" @click.stop>
+                  <select
+                    :value="task.status"
+                    class="h-7 rounded-md border border-border bg-background px-1 text-[11px]"
+                    :aria-label="`State of ${task.taskKey}`"
+                    data-testid="task-row-status"
+                    @change="move(task, ($event.target as HTMLSelectElement).value as TaskBoardStatus)"
+                  >
+                    <option v-for="c in TASK_BOARD_COLUMNS" :key="c.id" :value="c.id">{{ c.label }}</option>
+                  </select>
+                </td>
+                <td class="px-2 py-1.5" @click.stop>
+                  <select
+                    :value="task.priority"
+                    class="h-7 rounded-md px-1 text-[11px]"
+                    :class="priorityBadge(task.priority).className"
+                    :aria-label="`Priority of ${task.taskKey}`"
+                    data-testid="task-row-priority"
+                    @change="patch(task, { priority: ($event.target as HTMLSelectElement).value as TaskPriority })"
+                  >
+                    <option v-for="p in TASK_PRIORITIES" :key="p" :value="p">{{ p }}</option>
+                  </select>
+                </td>
+                <td class="px-2 py-1.5" @click.stop>
+                  <select
+                    :value="task.severity"
+                    class="h-7 rounded-md px-1 text-[11px]"
+                    :class="severityBadge(task.severity).className"
+                    :aria-label="`Severity of ${task.taskKey}`"
+                    :title="severityBadge(task.severity).title"
+                    data-testid="task-row-severity"
+                    @change="patch(task, { severity: ($event.target as HTMLSelectElement).value as TaskSeverity })"
+                  >
+                    <option v-for="s in TASK_SEVERITIES" :key="s" :value="s">{{ s }}</option>
+                  </select>
+                </td>
+                <td class="px-2 py-1.5" @click.stop>
+                  <input
+                    :value="task.assignee ?? ''"
+                    placeholder="Unassigned"
+                    class="h-7 w-28 rounded-md border border-border bg-background px-1.5 text-[11px]"
+                    :aria-label="`Assignee of ${task.taskKey}`"
+                    data-testid="task-row-assignee"
+                    @keydown.enter="($event.target as HTMLInputElement).blur()"
+                    @blur="patch(task, { assignee: ($event.target as HTMLInputElement).value })"
+                  >
+                </td>
+                <td class="px-2 py-1.5 whitespace-nowrap" :class="dueText(task)?.overdue ? 'text-rose-600 dark:text-rose-400 font-semibold' : 'text-muted-foreground'">
+                  <template v-if="dueText(task)">{{ dueText(task)!.overdue ? 'Overdue ' : '' }}{{ dueText(task)!.text }}</template>
+                  <span v-else>—</span>
+                </td>
+                <td class="px-2 py-1.5" @click.stop>
+                  <div class="flex flex-wrap gap-1">
+                    <NuxtLink
+                      v-for="ticket in task.linkedTickets"
+                      :key="ticket.ticketId"
+                      :to="`/dashboard/tickets/${ticket.ticketId}`"
+                      class="text-[10px] font-mono px-1.5 py-0.5 rounded border border-border hover:border-primary whitespace-nowrap"
+                      :title="`${ticket.title}${ticket.blocksClosure ? ' (blocks closure)' : ''}`"
+                    >{{ ticket.ticketNumber ?? 'Ticket' }} · {{ ticket.status }}</NuxtLink>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
         <aside v-if="selected" class="rounded-xl border border-border bg-card p-4 space-y-3 h-fit" data-testid="task-detail">
           <div class="flex items-center justify-between">
-            <span class="font-mono text-xs font-semibold text-primary">{{ selected.taskKey }}</span>
+            <span class="font-mono text-xs font-semibold text-primary">
+              {{ selected.taskKey }} <span class="text-muted-foreground font-sans font-normal">· {{ statusLabel(selected.status) }}</span>
+            </span>
             <Button variant="ghost" size="sm" class="h-6 w-6 p-0" aria-label="Close" @click="closeDetail"><X class="size-3.5" /></Button>
           </div>
           <Input v-model="edit.title" class="h-8 text-sm font-medium" aria-label="Title" />
@@ -321,12 +612,26 @@ async function removeTask(task: TaskBoardTask) {
             v-model="edit.description"
             rows="5"
             placeholder="Description"
+            aria-label="Description"
             class="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs"
           />
           <div class="grid grid-cols-2 gap-2">
-            <Input v-model="edit.assignee" placeholder="Assignee" class="h-8 text-xs" />
+            <label class="space-y-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+              Priority
+              <select v-model="edit.priority" :class="selectClass" class="w-full normal-case font-normal tracking-normal" data-testid="task-detail-priority">
+                <option v-for="p in TASK_PRIORITIES" :key="p" :value="p">{{ p }}</option>
+              </select>
+            </label>
+            <label class="space-y-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+              Severity
+              <select v-model="edit.severity" :class="selectClass" class="w-full normal-case font-normal tracking-normal" data-testid="task-detail-severity">
+                <option v-for="s in TASK_SEVERITIES" :key="s" :value="s">{{ s }}</option>
+              </select>
+            </label>
+            <Input v-model="edit.assignee" placeholder="Assignee" aria-label="Assignee" class="h-8 text-xs" />
             <Input v-model="edit.dueAt" type="date" class="h-8 text-xs" aria-label="Due date" />
           </div>
+          <p class="text-[11px] text-muted-foreground">Severity {{ edit.severity }}: {{ SEVERITY_HINTS[edit.severity] }}.</p>
           <div v-if="selected.linkedTickets.length" class="space-y-1">
             <span class="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Linked tickets</span>
             <NuxtLink

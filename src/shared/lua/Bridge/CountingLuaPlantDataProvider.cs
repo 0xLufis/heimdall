@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using App.Shared.Data;
 using App.Shared.Entities;
 
 /// <summary>
@@ -92,4 +93,32 @@ public sealed class CountingLuaPlantDataProvider : ILuaPlantDataProvider
 
     public async Task<bool> EscalateTicketAsync(Guid ticketId, string reason, string escalatedBy, string? target = null, CancellationToken cancellationToken = default) =>
         Count(await _inner.EscalateTicketAsync(ticketId, reason, escalatedBy, target, cancellationToken));
+
+    // --- TASKS ---
+    public Task<IReadOnlyList<LuaTask>> ListTasksAsync(TaskBoardFilter filter, CancellationToken cancellationToken = default) =>
+        _inner.ListTasksAsync(filter, cancellationToken);
+
+    public Task<LuaTask?> GetTaskAsync(string idOrKey, CancellationToken cancellationToken = default) =>
+        _inner.GetTaskAsync(idOrKey, cancellationToken);
+
+    public async Task<LuaTask?> CreateTaskAsync(TaskBoardDraft draft, CancellationToken cancellationToken = default) =>
+        Counted(await _inner.CreateTaskAsync(draft, cancellationToken));
+
+    public async Task<LuaTask?> UpdateTaskAsync(string idOrKey, TaskBoardChanges changes, CancellationToken cancellationToken = default) =>
+        Counted(await _inner.UpdateTaskAsync(idOrKey, changes, cancellationToken));
+
+    public async Task<LuaTask?> MoveTaskAsync(string idOrKey, string status, CancellationToken cancellationToken = default) =>
+        Counted(await _inner.MoveTaskAsync(idOrKey, status, cancellationToken));
+
+    public Task<IReadOnlyList<TicketTaskLink>?> ListTaskLinksAsync(string ticketIdOrNumber, CancellationToken cancellationToken = default) =>
+        _inner.ListTaskLinksAsync(ticketIdOrNumber, cancellationToken);
+
+    public async Task<TicketTaskLink?> LinkTaskAsync(string ticketIdOrNumber, string taskIdOrKey, bool blocksClosure, CancellationToken cancellationToken = default) =>
+        Counted(await _inner.LinkTaskAsync(ticketIdOrNumber, taskIdOrKey, blocksClosure, cancellationToken));
+
+    private T? Counted<T>(T? result) where T : class
+    {
+        Count(result != null);
+        return result;
+    }
 }

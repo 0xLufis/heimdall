@@ -8,9 +8,9 @@ using App.Shared.Entities;
 
 /// <summary>
 /// Data bridge providing safe, decoupled access to plant entities and operations
-/// for the sandboxed Lua runtime.
+/// for the sandboxed Lua runtime. The task board part (<c>tasks</c> global) is <see cref="ILuaTaskBoard"/>.
 /// </summary>
-public interface ILuaPlantDataProvider
+public interface ILuaPlantDataProvider : ILuaTaskBoard
 {
     // --- MACHINES ---
     Task<Machine?> GetMachineAsync(string machineId, CancellationToken cancellationToken = default);

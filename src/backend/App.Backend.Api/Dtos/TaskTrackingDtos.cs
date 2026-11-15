@@ -1,6 +1,7 @@
 using App.Contracts.Errors;
 using App.Infrastructure.Repositories;
 using App.Shared.Entities;
+using App.Shared.Lua.Bridge;
 
 namespace App.Backend.Api.Dtos;
 
@@ -74,6 +75,10 @@ public sealed class CreateLinkedTaskRequest
     public string? Description { get; set; }
     public string? Assignee { get; set; }
     public DateTimeOffset? DueAt { get; set; }
+    /// <summary>Board task priority; default: the ticket's priority (Medium when it is not on the scale).</summary>
+    public string? Priority { get; set; }
+    /// <summary>Board task severity; default: Critical for a line-stop ticket, else Moderate.</summary>
+    public string? Severity { get; set; }
     /// <summary>Jira project key (else the connection's default).</summary>
     public string? ProjectKey { get; set; }
     /// <summary>Jira issue type (else the connection's default, else Task).</summary>
@@ -101,6 +106,8 @@ public sealed record TaskBoardTaskDto(
     string Title,
     string? Description,
     string Status,
+    string Priority,
+    string Severity,
     string? Assignee,
     DateTimeOffset? DueAt,
     double SortOrder,
@@ -111,9 +118,11 @@ public sealed record TaskBoardTaskDto(
     DateTimeOffset? CompletedAt,
     IReadOnlyList<LinkedTicketRefDto> LinkedTickets)
 {
-    public static TaskBoardTaskDto From(TaskBoardTask t, IReadOnlyList<LinkedTicketRefDto>? tickets = null) => new(
-        t.Id, t.TaskKey, t.Title, t.Description, t.Status, t.Assignee, t.DueAt, t.SortOrder, t.OrganizationId,
-        t.CreatedBy, t.CreatedAt, t.UpdatedAt, t.CompletedAt, tickets ?? Array.Empty<LinkedTicketRefDto>());
+    public static TaskBoardTaskDto From(TaskBoardTask t, IReadOnlyList<LuaTaskTicketRef>? tickets = null) => new(
+        t.Id, t.TaskKey, t.Title, t.Description, t.Status, t.Priority, t.Severity, t.Assignee, t.DueAt, t.SortOrder, t.OrganizationId,
+        t.CreatedBy, t.CreatedAt, t.UpdatedAt, t.CompletedAt,
+        tickets?.Select(r => new LinkedTicketRefDto(r.TicketId, r.TicketNumber, r.Title, r.Status, r.BlocksClosure)).ToList()
+        ?? (IReadOnlyList<LinkedTicketRefDto>)Array.Empty<LinkedTicketRefDto>());
 }
 
 /// <summary>A ticket a task is linked to.</summary>
@@ -125,6 +134,11 @@ public sealed class UpsertTaskBoardTaskRequest
     public string? Title { get; set; }
     public string? Description { get; set; }
     public string? Status { get; set; }
+    /// <summary>Low, Medium (default), High, Critical.</summary>
+    public string? Priority { get; set; }
+    /// <summary>Minor, Moderate (default), Major, Critical.</summary>
+    public string? Severity { get; set; }
+    /// <summary>Empty removes the assignee on edit.</summary>
     public string? Assignee { get; set; }
     public DateTimeOffset? DueAt { get; set; }
     /// <summary>True removes the due date on edit.</summary>

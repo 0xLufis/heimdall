@@ -27,6 +27,43 @@ If a feature can be made dynamic it should be
 
 Server-side execution stays the reference: a browser script that needs to change plant data is a server handler instead.
 
+## Task board API (`tasks`)
+
+Server runtime only (`Apis/TasksLuaApi.cs`); the backend wires it to the same task board service as the REST API
+(`TaskBoardService`, `LuaTaskBoardBridge`), so a script's move to Done updates linked tickets and auto-closes a
+Resolved ticket exactly like a move on the board. Scripts run in their owner's tenant scope: tasks and tickets of
+other organizations are invisible, writes outside the scope are refused. Unknown ids, values outside the scales and
+refused writes answer `nil` (lists: an empty table); nothing raises.
+
+| Function | Answer |
+|---|---|
+| `tasks.list(filter)` | Array of tasks. `filter`: `status` (`ToDo` / `InProgress` / `Done`, case-insensitive), `assignee`, `priority`, `severity`, `ticket_id` (id or number, e.g. `TKT-000042`), `linked` (bool), `text`, `sort` (`manual` default, `priority`, `severity`, `status` / `state`, `due`, `created`, `key`, `title`), `desc` (bool; default: the key's natural direction, priority / severity / created highest or newest first), `limit` (1..1000). Ties: priority -> severity -> due, then creation. |
+| `tasks.get(id_or_key)` | One task (`'TASK-000012'` or its id) or nil. |
+| `tasks.create{ title, description, priority, severity, assignee, due_at, status, ticket_id, blocks_closure }` | The new task. With `ticket_id` it is linked to the ticket (blocking unless `blocks_closure = false`), belongs to the ticket's organization and defaults to the ticket's priority (and severity Critical for a line stop). Defaults: Medium / Moderate / ToDo. |
+| `tasks.update(id, fields)` | The changed task. Fields as in create (not ticket_id); `assignee = false` / `''` unassigns, `due_at = false` / `''` clears. |
+| `tasks.move(id, status)` | The moved task (end of the new column). |
+| `tasks.assign(id, name)` | The task; `nil` / `''` unassigns. |
+| `tasks.links(ticket_id)` | All links of a ticket (board tasks, Jira, generic trackers) or nil for an unknown ticket. |
+| `tasks.link(ticket_id, task_id_or_key, { blocks_closure = true })` | The new link, nil when the task / ticket is unknown, of another organization or already linked. |
+
+A task is `{ id, key, title, description, status, priority, priority_rank (1..4), severity, severity_rank (1..4),
+assignee, due_at, is_overdue, sort_order, created_by, created_at, updated_at, completed_at, url, tickets = { { id,
+number, title, status, blocks_closure } } }`; a link is `{ id, ticket_id, provider, key, external_id, title, status,
+status_category, is_done, assignee, url, blocks_closure, last_synced_at, last_sync_error }`. Dates are ISO 8601
+strings; `due_at` also accepts Unix seconds. Priority (urgency) uses the ticket scale `Low`, `Medium`, `High`,
+`Critical`; severity (impact) is `Minor`, `Moderate`, `Major`, `Critical`.
+
+Dry runs record `tasks.create`, `tasks.update` (also for `tasks.assign`), `tasks.move` and `tasks.link` without
+applying them; a task created in the run can be read back by its id or placeholder key (`TASK-DRYRUN-1`). Example:
+*Overdue Task Escalation* in `Examples/DefaultPlantScripts.cs`.
+
+```lua
+-- Every open Critical-impact task linked to a ticket, most urgent first
+for _, t in ipairs(tasks.list({ severity = 'Critical', linked = true, sort = 'priority' })) do
+  if t.status ~= 'Done' and not t.assignee then tasks.assign(t.id, 'Shift lead') end
+end
+```
+
 ## Scheduled scripts
 
 A script with the trigger `Scheduled` gets a schedule (`lua_script_schedules`, one per script; editor on the

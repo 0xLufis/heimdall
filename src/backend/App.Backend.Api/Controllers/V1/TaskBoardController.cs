@@ -8,6 +8,7 @@ using App.Shared.Entities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace App.Backend.Api.Controllers.V1;
 
@@ -21,35 +22,47 @@ namespace App.Backend.Api.Controllers.V1;
 public sealed class TaskBoardController : ControllerBase
 {
     private readonly AppDbContext _db;
-    private readonly TicketTaskLinkService _links;
+    private readonly TaskBoardService _board;
 
     public TaskBoardController(AppDbContext db, TicketTaskLinkService links)
+        : this(db, new TaskBoardService(db, links))
     {
-        _db = db;
-        _links = links;
     }
 
-    /// <summary>Tasks of the board (optionally by status, assignee or text), with the tickets each is linked to.</summary>
+    [ActivatorUtilitiesConstructor]
+    public TaskBoardController(AppDbContext db, TaskBoardService board)
+    {
+        _db = db;
+        _board = board;
+    }
+
+    /// <summary>
+    /// Tasks of the board with the tickets each is linked to. Filters: status, assignee, priority, severity, q (title,
+    /// key, description), linked (true / false), ticketId. Order: sort = manual (default: column, then drag order),
+    /// priority, severity, status, due, created, key or title; dir = asc / desc overrides the key's natural direction
+    /// (priority / severity / created: descending). Ties are broken by a fixed chain ending in creation time and id.
+    /// </summary>
     [HttpGet]
     public async Task<ActionResult<IReadOnlyList<TaskBoardTaskDto>>> List(
-        [FromQuery] string? status, [FromQuery] string? assignee, [FromQuery] string? q, CancellationToken cancellationToken)
+        [FromQuery] string? status, [FromQuery] string? assignee, [FromQuery] string? q,
+        [FromQuery] string? priority, [FromQuery] string? severity, [FromQuery] bool? linked, [FromQuery] Guid? ticketId,
+        [FromQuery] string? sort, [FromQuery] string? dir, [FromQuery] int? limit, CancellationToken cancellationToken)
     {
-        var query = _db.TaskBoardTasks.AsNoTracking().AsQueryable();
-        if (!string.IsNullOrWhiteSpace(status))
+        var filter = new TaskBoardFilter { Assignee = assignee, Text = q, Linked = linked, TicketId = ticketId, Limit = limit };
+        if (!string.IsNullOrWhiteSpace(status) && (filter.Status = TaskBoardStatuses.Normalize(status)) == null) return Invalid(TaskBoardRules.UnknownStatus(status));
+        if (!string.IsNullOrWhiteSpace(priority) && (filter.Priority = TaskBoardPriorities.Normalize(priority)) == null) return Invalid(TaskBoardRules.UnknownPriority(priority));
+        if (!string.IsNullOrWhiteSpace(severity) && (filter.Severity = TaskBoardSeverities.Normalize(severity)) == null) return Invalid(TaskBoardRules.UnknownSeverity(severity));
+        if (!string.IsNullOrWhiteSpace(sort) && (filter.Sort = TaskBoardSort.Normalize(sort)) == null)
         {
-            var normalized = TaskBoardStatuses.Normalize(status);
-            if (normalized == null) return BadRequest(new ApiError(ErrorCode.InvalidInput, $"Unknown status '{status}' (ToDo, InProgress, Done).", null));
-            query = query.Where(t => t.Status == normalized);
+            return Invalid($"Unknown sort '{sort}' ({string.Join(", ", TaskBoardSort.All)}).");
         }
-        if (!string.IsNullOrWhiteSpace(assignee)) query = query.Where(t => t.Assignee == assignee.Trim());
-        if (!string.IsNullOrWhiteSpace(q))
+        if (!string.IsNullOrWhiteSpace(dir))
         {
-            var text = q.Trim().ToLower();
-            query = query.Where(t => t.Title.ToLower().Contains(text) || (t.TaskKey != null && t.TaskKey.ToLower().Contains(text))
-                                     || (t.Description != null && t.Description.ToLower().Contains(text)));
+            filter.Descending = dir.Trim().ToLowerInvariant() switch { "desc" => true, "asc" => false, _ => null };
+            if (filter.Descending == null) return Invalid($"Unknown dir '{dir}' (asc, desc).");
         }
-        var tasks = await query.OrderBy(t => t.Status).ThenBy(t => t.SortOrder).ThenBy(t => t.CreatedAt).Take(1000).ToListAsync(cancellationToken);
-        var tickets = await LinkedTicketsAsync(tasks.Select(t => t.Id).ToList(), cancellationToken);
+        var tasks = await _board.ListAsync(filter, cancellationToken);
+        var tickets = await _board.LinkedTicketsAsync(tasks.Select(t => t.Id).ToList(), cancellationToken);
         return Ok(tasks.Select(t => TaskBoardTaskDto.From(t, tickets.GetValueOrDefault(t.Id))).ToList());
     }
 
@@ -58,45 +71,38 @@ public sealed class TaskBoardController : ControllerBase
     {
         var task = await _db.TaskBoardTasks.AsNoTracking().FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
         if (task == null) return TaskNotFound();
-        var tickets = await LinkedTicketsAsync(new List<Guid> { id }, cancellationToken);
-        return Ok(TaskBoardTaskDto.From(task, tickets.GetValueOrDefault(id)));
+        return Ok(await DtoAsync(task, cancellationToken));
     }
 
     [HttpPost]
     [Authorize(Policy = AuthorizationPolicies.MaintenanceOperations)]
     public async Task<ActionResult<TaskBoardTaskDto>> Create([FromBody] UpsertTaskBoardTaskRequest request, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(request.Title) || request.Title.Trim().Length > 255)
-        {
-            return BadRequest(new ApiError(ErrorCode.InvalidInput, "title is required (at most 255 characters).", null));
-        }
-        var status = request.Status == null ? TaskBoardStatuses.ToDo : TaskBoardStatuses.Normalize(request.Status);
-        if (status == null) return BadRequest(new ApiError(ErrorCode.InvalidInput, $"Unknown status '{request.Status}' (ToDo, InProgress, Done).", null));
-
         var scope = TenantScopeMiddleware.RequestScope(HttpContext);
-        var now = DateTimeOffset.UtcNow;
-        var maxOrder = await _db.TaskBoardTasks.Where(t => t.Status == status).Select(t => (double?)t.SortOrder).MaxAsync(cancellationToken) ?? 0;
-        var task = new TaskBoardTask
+        // A tenant caller's task belongs to its organization. A platform administrator's task belongs to the
+        // organization the BFF names from the session (X-Organization-Id), so tickets of that organization can link
+        // it; without one it is a shared task.
+        var organization = scope == TenantScopeMiddleware.NoOrganizationSentinel ? null
+            : scope ?? (Request.Headers["X-Organization-Id"].FirstOrDefault() is { } header && !string.IsNullOrWhiteSpace(header) ? header.Trim() : null);
+        var draft = new TaskBoardDraft
         {
-            // A tenant caller's task belongs to its organization. A platform administrator's task belongs to the
-            // organization the BFF names from the session (X-Organization-Id), so tickets of that organization can link
-            // it; without one it is a shared task.
-            OrganizationId = scope == TenantScopeMiddleware.NoOrganizationSentinel ? null
-                : scope ?? (Request.Headers["X-Organization-Id"].FirstOrDefault() is { } header && !string.IsNullOrWhiteSpace(header) ? header.Trim() : null),
-            Title = request.Title.Trim(),
+            Title = request.Title ?? string.Empty,
             Description = request.Description,
-            Status = status,
-            Assignee = string.IsNullOrWhiteSpace(request.Assignee) ? null : request.Assignee.Trim(),
-            DueAt = request.DueAt,
-            SortOrder = request.SortOrder ?? maxOrder + 1,
-            CreatedBy = CallerName(),
-            CreatedAt = now,
-            UpdatedAt = now,
-            CompletedAt = status == TaskBoardStatuses.Done ? now : null
+            Status = request.Status,
+            Priority = request.Priority,
+            Severity = request.Severity,
+            Assignee = request.Assignee,
+            DueAt = request.DueAt
         };
-        _db.TaskBoardTasks.Add(task);
-        await _db.SaveChangesAsync(cancellationToken);
-        return CreatedAtAction(nameof(Get), new { id = task.Id }, TaskBoardTaskDto.From(task));
+        try
+        {
+            var task = await _board.CreateAsync(draft, organization, CallerName(), request.SortOrder, cancellationToken: cancellationToken);
+            return CreatedAtAction(nameof(Get), new { id = task.Id }, TaskBoardTaskDto.From(task));
+        }
+        catch (TaskLinkException ex)
+        {
+            return StatusCode(ex.StatusCode, new ApiError(ex.Code, ex.Message, null));
+        }
     }
 
     /// <summary>Edits a task (null fields unchanged); a status change propagates to linked tickets.</summary>
@@ -106,26 +112,18 @@ public sealed class TaskBoardController : ControllerBase
     {
         var task = await _db.TaskBoardTasks.FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
         if (task == null) return TaskNotFound();
-        if (request.Title != null)
+        var changes = new TaskBoardChanges
         {
-            if (string.IsNullOrWhiteSpace(request.Title) || request.Title.Trim().Length > 255)
-            {
-                return BadRequest(new ApiError(ErrorCode.InvalidInput, "title must not be empty (at most 255 characters).", null));
-            }
-            task.Title = request.Title.Trim();
-        }
-        if (request.Description != null) task.Description = request.Description;
-        if (request.Assignee != null) task.Assignee = string.IsNullOrWhiteSpace(request.Assignee) ? null : request.Assignee.Trim();
-        if (request.ClearDueAt) task.DueAt = null;
-        else if (request.DueAt != null) task.DueAt = request.DueAt;
-        if (request.SortOrder != null) task.SortOrder = request.SortOrder.Value;
-        string? newStatus = null;
-        if (request.Status != null)
-        {
-            newStatus = TaskBoardStatuses.Normalize(request.Status);
-            if (newStatus == null) return BadRequest(new ApiError(ErrorCode.InvalidInput, $"Unknown status '{request.Status}' (ToDo, InProgress, Done).", null));
-        }
-        return await SaveAsync(task, newStatus, cancellationToken);
+            Title = request.Title,
+            Description = request.Description,
+            Status = request.Status,
+            Priority = request.Priority,
+            Severity = request.Severity,
+            Assignee = request.Assignee,
+            DueAt = request.DueAt,
+            ClearDueAt = request.ClearDueAt
+        };
+        return await ChangeAsync(task, changes, request.SortOrder, cancellationToken);
     }
 
     /// <summary>Moves a task to a column (drag and drop on the board).</summary>
@@ -133,33 +131,24 @@ public sealed class TaskBoardController : ControllerBase
     [Authorize(Policy = AuthorizationPolicies.MaintenanceOperations)]
     public async Task<ActionResult<TaskBoardTaskDto>> Move(Guid id, [FromBody] MoveTaskBoardTaskRequest request, CancellationToken cancellationToken)
     {
-        var status = TaskBoardStatuses.Normalize(request.Status);
-        if (status == null) return BadRequest(new ApiError(ErrorCode.InvalidInput, $"Unknown status '{request.Status}' (ToDo, InProgress, Done).", null));
+        if (TaskBoardStatuses.Normalize(request.Status) == null) return Invalid(TaskBoardRules.UnknownStatus(request.Status));
         var task = await _db.TaskBoardTasks.FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
         if (task == null) return TaskNotFound();
-        if (request.SortOrder != null) task.SortOrder = request.SortOrder.Value;
-        else if (task.Status != status)
-        {
-            task.SortOrder = (await _db.TaskBoardTasks.Where(t => t.Status == status).Select(t => (double?)t.SortOrder).MaxAsync(cancellationToken) ?? 0) + 1;
-        }
-        return await SaveAsync(task, status, cancellationToken);
+        return await ChangeAsync(task, new TaskBoardChanges { Status = request.Status }, request.SortOrder, cancellationToken);
     }
 
-    private async Task<ActionResult<TaskBoardTaskDto>> SaveAsync(TaskBoardTask task, string? newStatus, CancellationToken cancellationToken)
+    private async Task<ActionResult<TaskBoardTaskDto>> ChangeAsync(TaskBoardTask task, TaskBoardChanges changes, double? sortOrder, CancellationToken cancellationToken)
     {
-        bool statusChanged = newStatus != null && newStatus != task.Status;
-        var now = DateTimeOffset.UtcNow;
-        if (statusChanged)
+        try
         {
-            task.Status = newStatus!;
-            task.CompletedAt = newStatus == TaskBoardStatuses.Done ? now : null;
+            // Linked tickets see title / status changes at once (and may close when the last blocking task is done).
+            await _board.ChangeAsync(task, changes, CallerName(), sortOrder, cancellationToken);
         }
-        task.UpdatedAt = now;
-        await _db.SaveChangesAsync(cancellationToken);
-        // Linked tickets see title / status changes at once (and may close when the last blocking task is done).
-        await _links.OnNativeTaskChangedAsync(task, CallerName(), cancellationToken);
-        var tickets = await LinkedTicketsAsync(new List<Guid> { task.Id }, cancellationToken);
-        return Ok(TaskBoardTaskDto.From(task, tickets.GetValueOrDefault(task.Id)));
+        catch (TaskLinkException ex)
+        {
+            return StatusCode(ex.StatusCode, new ApiError(ex.Code, ex.Message, null));
+        }
+        return Ok(await DtoAsync(task, cancellationToken));
     }
 
     /// <summary>Deletes a task; 409 while it is linked to a ticket (unlink it first, so no ticket loses a blocking task silently).</summary>
@@ -184,20 +173,13 @@ public sealed class TaskBoardController : ControllerBase
         return NoContent();
     }
 
-    /// <summary>The visible tickets each task is linked to.</summary>
-    private async Task<Dictionary<Guid, IReadOnlyList<LinkedTicketRefDto>>> LinkedTicketsAsync(List<Guid> taskIds, CancellationToken cancellationToken)
+    private async Task<TaskBoardTaskDto> DtoAsync(TaskBoardTask task, CancellationToken cancellationToken)
     {
-        if (taskIds.Count == 0) return new Dictionary<Guid, IReadOnlyList<LinkedTicketRefDto>>();
-        var ids = taskIds.Select(i => i.ToString()).ToList();
-        var rows = await (from l in _db.TicketTaskLinks.AsNoTracking()
-                          join t in _db.MaintenanceTickets.AsNoTracking() on l.MaintenanceTicketId equals t.Id
-                          where l.Provider == TaskTrackerProviders.Heimdall && l.ExternalId != null && ids.Contains(l.ExternalId)
-                          select new { l.ExternalId, t.Id, t.TicketNumber, t.Title, t.Status, l.BlocksClosure })
-                         .ToListAsync(cancellationToken);
-        return rows.GroupBy(r => Guid.Parse(r.ExternalId!))
-            .ToDictionary(g => g.Key, g => (IReadOnlyList<LinkedTicketRefDto>)g
-                .Select(r => new LinkedTicketRefDto(r.Id, r.TicketNumber, r.Title, r.Status, r.BlocksClosure)).ToList());
+        var tickets = await _board.LinkedTicketsAsync(new List<Guid> { task.Id }, cancellationToken);
+        return TaskBoardTaskDto.From(task, tickets.GetValueOrDefault(task.Id));
     }
+
+    private BadRequestObjectResult Invalid(string message) => BadRequest(new ApiError(ErrorCode.InvalidInput, message, null));
 
     private NotFoundObjectResult TaskNotFound() => NotFound(new ApiError(ErrorCode.EntityNotFound, "Task was not found.", null));
 

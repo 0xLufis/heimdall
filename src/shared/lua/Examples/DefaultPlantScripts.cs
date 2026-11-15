@@ -177,6 +177,48 @@ ui.register_banner({
 print('UI Extensions registered successfully.')
 return true
 "
+            },
+            new()
+            {
+                Id = Guid.Parse("00000000-0000-0000-0000-000000000005"),
+                Name = "Overdue Task Escalation",
+                Description = "Task board rule: raises the priority of overdue tasks with a major or critical impact one level and reports Resolved tickets still waiting for blocking tasks.",
+                TriggerType = LuaScriptTriggerType.Scheduled,
+                IsActive = false,
+                Code = @"-- Overdue task escalation (schedule it, e.g. every hour)
+local raise = { Low = 'Medium', Medium = 'High', High = 'Critical' }
+local raised = 0
+
+-- Soonest due first; is_overdue is false for Done tasks.
+local open_tasks = tasks.list({ sort = 'due', limit = 200 })
+for i = 1, #open_tasks do
+    local t = open_tasks[i]
+    local next_priority = raise[t.priority]
+    if t.is_overdue and next_priority and (t.severity == 'Major' or t.severity == 'Critical') then
+        if tasks.update(t.id, { priority = next_priority }) then
+            print(t.key .. ' is overdue (' .. t.severity .. ' impact): priority ' .. t.priority .. ' -> ' .. next_priority)
+            raised = raised + 1
+        end
+    end
+end
+
+-- Resolved tickets close once their blocking tasks are done: list what they still wait for.
+local resolved = tickets.list({ status = 'Resolved' })
+for i = 1, #resolved do
+    local links = tasks.links(resolved[i].id) or {}
+    local waiting = {}
+    for j = 1, #links do
+        if links[j].blocks_closure and not links[j].is_done then
+            waiting[#waiting + 1] = links[j].key .. ' (' .. links[j].status .. ')'
+        end
+    end
+    if #waiting > 0 then
+        print(resolved[i].ticket_number .. ' waits for ' .. table.concat(waiting, ', '))
+    end
+end
+
+return 'Raised the priority of ' .. tostring(raised) .. ' overdue task(s)'
+"
             }
         };
     }

@@ -8,7 +8,7 @@ export interface LuaApiFunction {
   name: string
   signature: string
   description: string
-  /** Changes plant data (tickets, machines, groupings, events); a test run executes it for real. */
+  /** Changes plant data (tickets, tasks, machines, groupings, events); a test run executes it for real. */
   mutates?: boolean
 }
 
@@ -56,6 +56,20 @@ export const LUA_API_REFERENCE: LuaApiGroup[] = [
       { name: 'escalate', signature: 'tickets.escalate(id, reason, by, target)', description: 'Escalates a ticket.', mutates: true },
       { name: 'trigger_preventive_maintenance', signature: 'tickets.trigger_preventive_maintenance(machine_id, reason, opts)', description: 'Opens a preventive maintenance ticket.', mutates: true },
       { name: 'create_from_analytics', signature: 'tickets.create_from_analytics({ machine_id, anomaly_type, … })', description: 'Opens an analytics ticket.', mutates: true }
+    ]
+  },
+  {
+    global: 'tasks',
+    description: 'Task board: id, key, title, status (ToDo, InProgress, Done), priority (Low…Critical), severity (Minor, Moderate, Major, Critical), assignee, due_at, is_overdue, tickets … Unknown ids and refused writes return nil.',
+    functions: [
+      { name: 'list', signature: "tasks.list({ status = 'ToDo', priority = 'High', ticket_id = id, sort = 'priority', desc = true, limit = 20 })", description: 'Tasks filtered by status, assignee, priority, severity, ticket_id, linked, text; sort by priority, severity, status, due, created, key, title or manual.' },
+      { name: 'get', signature: "tasks.get('TASK-000012')", description: 'One task by id or key, nil when unknown.' },
+      { name: 'links', signature: 'tasks.links(ticket_id)', description: "A ticket's linked tasks (board, Jira, generic) with status_category, is_done, blocks_closure." },
+      { name: 'create', signature: "tasks.create({ title = '…', priority = 'High', severity = 'Major', assignee, due_at = '2026-12-01', ticket_id = id })", description: 'Creates a board task (with ticket_id: linked, inherits its priority).', mutates: true },
+      { name: 'update', signature: "tasks.update(id, { priority = 'Critical', severity = 'Major', due_at = false })", description: 'Edits fields (false clears assignee / due_at).', mutates: true },
+      { name: 'move', signature: "tasks.move(id, 'Done')", description: 'Moves to a column; Done may auto-close a Resolved ticket.', mutates: true },
+      { name: 'assign', signature: "tasks.assign(id, 'name')", description: 'Sets the assignee (nil unassigns).', mutates: true },
+      { name: 'link', signature: 'tasks.link(ticket_id, task, { blocks_closure = true })', description: 'Links a board task to a ticket.', mutates: true }
     ]
   },
   {

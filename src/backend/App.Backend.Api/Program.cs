@@ -153,6 +153,9 @@ builder.Services.AddScoped<App.Backend.Api.Services.TaskTracking.ITaskTrackerPro
 builder.Services.AddScoped<App.Backend.Api.Services.TaskTracking.ITaskTrackerProvider, App.Backend.Api.Services.TaskTracking.JiraTaskTrackerProvider>();
 builder.Services.AddScoped<App.Backend.Api.Services.TaskTracking.ITaskTrackerProvider, App.Backend.Api.Services.TaskTracking.GenericTaskTrackerProvider>();
 builder.Services.AddScoped<App.Backend.Api.Services.TaskTracking.TicketTaskLinkService>();
+builder.Services.AddScoped<App.Backend.Api.Services.TaskTracking.TaskBoardService>();
+// The Lua `tasks` API (DbPlantDataProvider) runs through the same task board service as the REST API.
+builder.Services.AddScoped<App.Shared.Lua.Bridge.ILuaTaskBoard, App.Backend.Api.Services.TaskTracking.LuaTaskBoardBridge>();
 builder.Services.AddSingleton<App.Backend.Api.Services.TaskTracking.TaskLinkStatusPoller>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<App.Backend.Api.Services.TaskTracking.TaskLinkStatusPoller>());
 builder.Services.AddScoped<IGenericTemplateService, GenericTemplateService>();

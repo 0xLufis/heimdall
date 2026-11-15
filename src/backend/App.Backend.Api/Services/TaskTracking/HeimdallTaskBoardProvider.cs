@@ -63,6 +63,8 @@ public sealed partial class HeimdallTaskBoardProvider : ITaskTrackerProvider
             Description = task.Description,
             Assignee = string.IsNullOrWhiteSpace(task.Assignee) ? null : task.Assignee.Trim(),
             DueAt = task.DueAt,
+            Priority = TaskBoardPriorities.NormalizeOrDefault(task.Priority),
+            Severity = TaskBoardSeverities.Normalize(task.Severity) ?? TaskBoardSeverities.Default,
             Status = TaskBoardStatuses.ToDo,
             SortOrder = maxOrder + 1,
             CreatedBy = task.CreatedBy,

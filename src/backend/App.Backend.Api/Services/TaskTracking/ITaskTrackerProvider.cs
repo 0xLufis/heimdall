@@ -13,7 +13,7 @@ public sealed record ExternalTaskSnapshot(
     string? Assignee,
     string? Url);
 
-/// <summary>A task to create from a ticket.</summary>
+/// <summary>A task to create from a ticket. Priority / severity are canonical board values (the native board uses them).</summary>
 public sealed record NewExternalTask(
     string Title,
     string? Description,
@@ -22,7 +22,9 @@ public sealed record NewExternalTask(
     string? ProjectKey,
     string? IssueType,
     string? OrganizationId,
-    string? CreatedBy);
+    string? CreatedBy,
+    string? Priority = null,
+    string? Severity = null);
 
 /// <summary>
 /// One kind of task tracker: the built-in Heimdall board, Jira, or a generic REST tracker. Providers are

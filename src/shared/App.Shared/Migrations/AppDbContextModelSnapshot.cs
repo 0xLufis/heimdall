@@ -4393,6 +4393,22 @@ namespace App.Shared.Migrations
                         .HasColumnType("character varying(128)")
                         .HasColumnName("organization_id");
 
+                    b.Property<string>("Priority")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasDefaultValue("Medium")
+                        .HasColumnName("priority");
+
+                    b.Property<string>("Severity")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasDefaultValue("Moderate")
+                        .HasColumnName("severity");
+
                     b.Property<double>("SortOrder")
                         .HasColumnType("double precision")
                         .HasColumnName("sort_order");

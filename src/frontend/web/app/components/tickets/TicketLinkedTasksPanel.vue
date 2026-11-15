@@ -13,9 +13,12 @@ import {
   supportsTaskLinks,
   taskLinksApi,
   trackerConnectionsApi,
+  type TaskPriority,
+  type TaskSeverity,
   type TaskTrackerConnection,
   type TicketTaskLink
 } from '~/utils/taskTracking'
+import { SEVERITY_HINTS, TASK_PRIORITIES, TASK_SEVERITIES } from '~/utils/taskBoardView'
 
 /**
  * "Linked tasks" of a maintenance ticket: native board tasks, Jira issues and generic tracker issues
@@ -27,6 +30,8 @@ import {
 const props = defineProps<{
   ticketId: string
   ticketStatus?: string
+  /** The ticket's priority: a new board task inherits it unless another one is picked. */
+  ticketPriority?: string
   /** Hide the add / create controls (read-only views). */
   readonly?: boolean
 }>()
@@ -47,6 +52,11 @@ const target = ref('')
 const keyOrUrl = ref('')
 const newTitle = ref('')
 const blocksClosure = ref(true)
+/** '' = inherit (priority: the ticket's; severity: Critical for a line stop, else Moderate). */
+const newPriority = ref<'' | TaskPriority>('')
+const newSeverity = ref<'' | TaskSeverity>('')
+const inheritedPriority = computed(() =>
+  (TASK_PRIORITIES as readonly string[]).find(p => p.toLowerCase() === (props.ticketPriority ?? '').toLowerCase()) ?? 'Medium')
 
 const supported = computed(() => supportsTaskLinks(props.ticketId))
 const gate = computed(() => closureGate(links.value))
@@ -102,6 +112,8 @@ function openMode(next: 'link' | 'create') {
   mode.value = mode.value === next ? 'none' : next
   keyOrUrl.value = ''
   newTitle.value = ''
+  newPriority.value = ''
+  newSeverity.value = ''
   blocksClosure.value = true
 }
 
@@ -125,7 +137,9 @@ async function submitCreate() {
       title: newTitle.value.trim() || undefined,
       connectionId: target.value || null,
       provider: target.value ? undefined : 'heimdall',
-      blocksClosure: blocksClosure.value
+      blocksClosure: blocksClosure.value,
+      ...(!target.value && newPriority.value ? { priority: newPriority.value } : {}),
+      ...(!target.value && newSeverity.value ? { severity: newSeverity.value } : {})
     })
     links.value = [...links.value, link]
     mode.value = 'none'
@@ -225,6 +239,27 @@ defineExpose({ reload: load, links, gate })
           data-testid="linked-tasks-title"
           @keydown.enter="submitCreate"
         />
+      </div>
+      <div v-if="mode === 'create' && !target" class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <select
+          v-model="newPriority"
+          class="h-7 bg-background border border-border rounded-lg px-2 text-xs text-foreground"
+          aria-label="Task priority"
+          data-testid="linked-tasks-priority"
+        >
+          <option value="">Priority: {{ inheritedPriority }} (from ticket)</option>
+          <option v-for="p in TASK_PRIORITIES" :key="p" :value="p">Priority: {{ p }}</option>
+        </select>
+        <select
+          v-model="newSeverity"
+          class="h-7 bg-background border border-border rounded-lg px-2 text-xs text-foreground"
+          aria-label="Task severity"
+          :title="newSeverity ? SEVERITY_HINTS[newSeverity] : 'Critical for a line stop, otherwise Moderate'"
+          data-testid="linked-tasks-severity"
+        >
+          <option value="">Severity: default</option>
+          <option v-for="s in TASK_SEVERITIES" :key="s" :value="s">Severity: {{ s }}</option>
+        </select>
       </div>
       <div class="flex items-center justify-between gap-2">
         <label class="flex items-center gap-1.5 text-[11px] text-muted-foreground">

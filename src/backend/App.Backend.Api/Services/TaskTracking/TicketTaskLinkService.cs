@@ -165,6 +165,12 @@ public sealed class TicketTaskLinkService
         var (provider, connection) = await ResolveProviderAsync(ticket, request.Provider, request.ConnectionId, cancellationToken);
         if (!provider.CanCreate) throw TaskLinkException.BadRequest($"Tasks cannot be created in {connection?.Name ?? provider.Provider}; link an existing one.");
 
+        // A board task inherits the ticket's priority (urgency); a line stop makes it Critical severity (impact).
+        var priority = string.IsNullOrWhiteSpace(request.Priority) ? TaskBoardPriorities.NormalizeOrDefault(ticket.Priority)
+            : TaskBoardPriorities.Normalize(request.Priority) ?? throw TaskLinkException.BadRequest(TaskBoardRules.UnknownPriority(request.Priority));
+        var severity = string.IsNullOrWhiteSpace(request.Severity) ? (ticket.IsLineStop ? TaskBoardSeverities.Critical : TaskBoardSeverities.Default)
+            : TaskBoardSeverities.Normalize(request.Severity) ?? throw TaskLinkException.BadRequest(TaskBoardRules.UnknownSeverity(request.Severity));
+
         var number = ticket.TicketNumber ?? ticket.Id.ToString();
         var title = string.IsNullOrWhiteSpace(request.Title) ? $"{number}: {ticket.Title}" : request.Title.Trim();
         var description = string.IsNullOrWhiteSpace(request.Description)
@@ -175,7 +181,7 @@ public sealed class TicketTaskLinkService
         try
         {
             snapshot = await provider.CreateTaskAsync(connection,
-                new NewExternalTask(title, description, request.Assignee, request.DueAt, request.ProjectKey, request.IssueType, ticket.OrganizationId, actor),
+                new NewExternalTask(title, description, request.Assignee, request.DueAt, request.ProjectKey, request.IssueType, ticket.OrganizationId, actor, priority, severity),
                 cancellationToken);
         }
         catch (TaskTrackerException ex)

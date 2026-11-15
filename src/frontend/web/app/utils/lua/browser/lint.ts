@@ -77,7 +77,7 @@ const SANDBOX_FUNCTIONS = ['require', 'dofile', 'loadfile', 'load', 'loadstring'
 const SERVER_ONLY_MISSING = ['pcall', 'xpcall', 'setmetatable', 'getmetatable']
 
 const KNOWN_GLOBALS = new Set([
-  'machines', 'telemetry', 'tickets', 'groupings', 'events', 'ui', 'fmt', 'ctx', 'print', 'string', 'table', 'math',
+  'machines', 'telemetry', 'tickets', 'tasks', 'groupings', 'events', 'ui', 'fmt', 'ctx', 'print', 'string', 'table', 'math',
   'utf8', 'bit32', '_G', '_VERSION', 'assert', 'error', 'ipairs', 'pairs', 'next', 'select', 'tonumber', 'tostring',
   'type', 'unpack', 'pack', 'pcall', 'xpcall', 'setmetatable', 'getmetatable'
 ])

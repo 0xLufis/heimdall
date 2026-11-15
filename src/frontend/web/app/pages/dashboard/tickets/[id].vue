@@ -1039,6 +1039,7 @@ async function handleAddComment() {
           <TicketLinkedTasksPanel
             :ticket-id="localTicket.id"
             :ticket-status="localTicket.status"
+            :ticket-priority="localTicket.priority"
             @gate="closureGateState = $event"
             @ticket-changed="loadTicket"
           />

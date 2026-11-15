@@ -15,7 +15,9 @@ Endpoints are listed in the [API Reference](../api/API_REFERENCE.md#116-task-tra
 
 | Term | Meaning |
 |---|---|
-| Task board | Heimdall's own kanban board (`/dashboard/tasks`): tasks with key `TASK-000012`, columns To do / In progress / Done, assignee, due date. Needs no setup. |
+| Task board | Heimdall's own kanban board (`/dashboard/tasks`): tasks with key `TASK-000012`, columns To do / In progress / Done, priority, severity, assignee, due date. Needs no setup. |
+| Priority | How **urgent** a board task is: `Low`, `Medium` (default), `High`, `Critical`, the same scale as ticket priority. |
+| Severity | How big the **impact** is if the work is not done: `Minor` (cosmetic, no effect on output), `Moderate` (default: degraded operation, a workaround exists), `Major` (a station or quality is significantly affected), `Critical` (production stopped or a safety risk). |
 | Connection | An external tracker of one organization (`/dashboard/integrations`): Jira Cloud, Jira Data Center / Server, or a generic REST tracker (GitHub, GitLab, Azure DevOps, ...). |
 | Link | A ticket's reference to one task: tracker, key, URL, title, cached status, **blocks closure** (default yes). A ticket can have several links; a task can be linked to several tickets. |
 | Status category | The tracker's status normalized to `ToDo`, `InProgress`, `Done` or `Unknown`. Only `Done` releases the gate; `Unknown` (not synced yet, tracker unreachable at link time, issue deleted) blocks like an open task. |
@@ -64,6 +66,35 @@ un-blocking a task never closes a ticket by itself.
    at once; moving the last blocking task to Done closes a Resolved ticket.
 3. A board task can only be linked to tickets of its own organization. A task that is linked cannot be
    deleted (unlink it first), so no ticket silently loses a blocking task.
+4. **Priority and severity.** Every task has both (badges on the card: a flag for priority, a pulse for
+   severity, always with the level as text). A task created from a ticket inherits the ticket's priority
+   (Medium when the ticket's priority is not on the scale) and gets severity Critical when the ticket is a
+   line stop, otherwise Moderate; the *New* form of the ticket's *Linked tasks* panel can override both.
+   Tasks that existed before these fields were added were migrated to Medium / Moderate
+   (migration `TaskBoardPriorityAndSeverity`).
+5. **Views and sorting.** *Board* shows the kanban columns; *List* shows every task in one table (key,
+   title, state, priority, severity, assignee, due date, linked tickets). Sort by *Manual order* (the
+   column and drag order, the default), *Priority*, *Severity*, *State* (To do, In progress, Done),
+   *Due date*, *Created*, *Key* or *Title*, ascending or descending. On the board the sort orders the cards
+   within each column; in the list, clicking a column header sorts by it (again: reverse). Priority and
+   severity start highest first, created newest first, due soonest first; tasks without a due date always
+   come last. Ties are broken the same way everywhere (priority -> severity -> due date, then creation time),
+   so the board, the API and Lua agree. The view and sort are kept in the URL (`?view=list&sort=priority`,
+   shareable) and remembered per browser.
+6. **Filters**: text (title, key, description, assignee, linked ticket number), assignee (or *Unassigned*),
+   priority, severity, linked to a ticket or not, overdue only. Column headers count the tasks shown (`2/5`
+   while filtered) and the overdue ones. Cards and rows show the linked tickets (number and status, links to
+   the ticket) and flag overdue due dates with the word *Overdue*.
+7. **Quick edit**: in the list, state, priority, severity and assignee are edited in place; the detail panel
+   (click a card or row) edits every field.
+
+### Scripting the board (Lua)
+
+Scripts reach the board through the `tasks` global (`src/shared/lua/spec.md`, "Task board API"): list with
+filters and the same sort keys, read, create (optionally for a ticket: linked, with the ticket's priority),
+edit, move, assign, and read or add ticket links. `tasks.move(id, 'Done')` takes the same path as a move on
+the board, so linked tickets update at once and a Resolved ticket closes when its last blocking task is done.
+Scripts run in their owner's tenant scope; tasks of other organizations are invisible to them.
 
 ## 4. Jira
 

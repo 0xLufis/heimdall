@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using App.Shared.Data;
 using App.Shared.Entities;
 
 /// <summary>A write a script attempted during a dry run; recorded instead of applied.</summary>
@@ -18,7 +19,8 @@ public sealed record LuaRecordedWrite(string Operation, string? Target, IReadOnl
 /// Decorator for a dry run (KPI / script "test run"): reads go to the real provider, every write is
 /// recorded in <see cref="RecordedWrites"/> and NOT applied. A write answers what the real one would
 /// answer when its target exists (checked by a read), so script branches behave as in a real run.
-/// Reads do not see recorded writes, except that a ticket created in the run can be read back by its id.
+/// Reads do not see recorded writes, except that a ticket or task created in the run can be read back by its id (a task
+/// also by its placeholder key). Task writes answer the changed task as a copy; the stored task stays as it was.
 /// </summary>
 public sealed class DryRunLuaPlantDataProvider : ILuaPlantDataProvider
 {
@@ -29,6 +31,7 @@ public sealed class DryRunLuaPlantDataProvider : ILuaPlantDataProvider
     private readonly object _gate = new();
     private readonly List<LuaRecordedWrite> _writes = new();
     private readonly Dictionary<Guid, MaintenanceTicket> _createdTickets = new();
+    private readonly Dictionary<string, LuaTask> _createdTasks = new(StringComparer.OrdinalIgnoreCase);
     private int _dropped;
 
     public DryRunLuaPlantDataProvider(ILuaPlantDataProvider inner)
@@ -158,6 +161,111 @@ public sealed class DryRunLuaPlantDataProvider : ILuaPlantDataProvider
 
     public async Task<bool> EscalateTicketAsync(Guid ticketId, string reason, string escalatedBy, string? target = null, CancellationToken cancellationToken = default) =>
         Record("tickets.escalate", ticketId.ToString(), await TicketExistsAsync(ticketId, cancellationToken), ("reason", reason), ("escalatedBy", escalatedBy), ("target", target));
+
+    // --- TASKS ---
+    public Task<IReadOnlyList<LuaTask>> ListTasksAsync(TaskBoardFilter filter, CancellationToken cancellationToken = default) =>
+        _inner.ListTasksAsync(filter, cancellationToken);
+
+    public Task<LuaTask?> GetTaskAsync(string idOrKey, CancellationToken cancellationToken = default)
+    {
+        lock (_gate)
+        {
+            if (idOrKey != null && _createdTasks.TryGetValue(idOrKey.Trim(), out var created)) return Task.FromResult<LuaTask?>(created);
+        }
+        return _inner.GetTaskAsync(idOrKey!, cancellationToken);
+    }
+
+    public async Task<LuaTask?> CreateTaskAsync(TaskBoardDraft draft, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(draft);
+        MaintenanceTicket? ticket = null;
+        if (!string.IsNullOrWhiteSpace(draft.TicketId))
+        {
+            ticket = Guid.TryParse(draft.TicketId, out var ticketId) ? await GetTicketAsync(ticketId, cancellationToken) : null;
+            if (ticket == null && await _inner.ListTaskLinksAsync(draft.TicketId, cancellationToken) == null)
+            {
+                Record("tasks.create", draft.TicketId, false, ("title", draft.Title), ("ticketId", draft.TicketId));
+                return null;
+            }
+        }
+        var task = TaskBoardRules.NewTask(draft, DateTimeOffset.UtcNow, "Lua dry run", out var error, ticket?.Priority, ticket?.IsLineStop ?? false);
+        if (task == null)
+        {
+            Record("tasks.create", draft.TicketId, false, ("title", draft.Title), ("error", error));
+            return null;
+        }
+        LuaTask created;
+        lock (_gate)
+        {
+            task.TaskKey = $"TASK-DRYRUN-{_createdTasks.Count / 2 + 1}";
+            var tickets = ticket == null ? Array.Empty<LuaTaskTicketRef>()
+                : new[] { new LuaTaskTicketRef(ticket.Id, ticket.TicketNumber, ticket.Title, ticket.Status, draft.BlocksClosure) };
+            created = new LuaTask(task, tickets);
+            _createdTasks[task.Id.ToString()] = created;
+            _createdTasks[task.TaskKey] = created;
+        }
+        Record("tasks.create", draft.TicketId, true, ("taskId", task.Id.ToString()), ("title", task.Title), ("priority", task.Priority),
+            ("severity", task.Severity), ("status", task.Status), ("assignee", task.Assignee), ("ticketId", draft.TicketId));
+        return created;
+    }
+
+    public Task<LuaTask?> UpdateTaskAsync(string idOrKey, TaskBoardChanges changes, CancellationToken cancellationToken = default) =>
+        RecordChangeAsync("tasks.update", idOrKey, changes, cancellationToken);
+
+    public Task<LuaTask?> MoveTaskAsync(string idOrKey, string status, CancellationToken cancellationToken = default) =>
+        RecordChangeAsync("tasks.move", idOrKey, new TaskBoardChanges { Status = status ?? string.Empty }, cancellationToken);
+
+    private async Task<LuaTask?> RecordChangeAsync(string operation, string idOrKey, TaskBoardChanges changes, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(changes);
+        var changed = await ChangedCopyAsync(idOrKey, changes, cancellationToken);
+        var arguments = new List<(string, object?)>();
+        if (changes.Title != null) arguments.Add(("title", changes.Title));
+        if (changes.Priority != null) arguments.Add(("priority", changes.Priority));
+        if (changes.Severity != null) arguments.Add(("severity", changes.Severity));
+        if (changes.Assignee != null) arguments.Add(("assignee", changes.Assignee));
+        if (changes.Status != null) arguments.Add(("status", changes.Status));
+        if (changes.ClearDueAt || changes.DueAt != null) arguments.Add(("dueAt", changes.ClearDueAt ? null : changes.DueAt!.Value.ToString("o")));
+        Record(operation, changed?.Task.TaskKey ?? idOrKey, changed != null, arguments.ToArray());
+        return changed;
+    }
+
+    /// <summary>The task with the changes applied to a copy, or null when it is unknown or a value is invalid.</summary>
+    private async Task<LuaTask?> ChangedCopyAsync(string idOrKey, TaskBoardChanges changes, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(idOrKey)) return null;
+        var current = await GetTaskAsync(idOrKey, cancellationToken);
+        if (current == null) return null;
+        var copy = TaskBoardRules.Copy(current.Task);
+        return TaskBoardRules.Apply(copy, changes, DateTimeOffset.UtcNow) == null ? current with { Task = copy } : null;
+    }
+
+    public Task<IReadOnlyList<TicketTaskLink>?> ListTaskLinksAsync(string ticketIdOrNumber, CancellationToken cancellationToken = default) =>
+        _inner.ListTaskLinksAsync(ticketIdOrNumber, cancellationToken);
+
+    public async Task<TicketTaskLink?> LinkTaskAsync(string ticketIdOrNumber, string taskIdOrKey, bool blocksClosure, CancellationToken cancellationToken = default)
+    {
+        var links = string.IsNullOrWhiteSpace(ticketIdOrNumber) ? null : await _inner.ListTaskLinksAsync(ticketIdOrNumber, cancellationToken);
+        var task = string.IsNullOrWhiteSpace(taskIdOrKey) ? null : await GetTaskAsync(taskIdOrKey, cancellationToken);
+        bool ok = links != null && task != null && !links.Any(l => l.Provider == TaskTrackerProviders.Heimdall && l.ExternalId == task.Task.Id.ToString());
+        Record("tasks.link", ticketIdOrNumber, ok, ("task", task?.Task.TaskKey ?? taskIdOrKey), ("blocksClosure", blocksClosure));
+        if (!ok) return null;
+        var ticketId = links!.FirstOrDefault()?.MaintenanceTicketId
+                       ?? (Guid.TryParse(ticketIdOrNumber, out var parsed) ? parsed : Guid.Empty);
+        return new TicketTaskLink
+        {
+            MaintenanceTicketId = ticketId,
+            OrganizationId = task!.Task.OrganizationId,
+            Provider = TaskTrackerProviders.Heimdall,
+            ExternalKey = task.Task.TaskKey ?? task.Task.Id.ToString(),
+            ExternalId = task.Task.Id.ToString(),
+            Title = task.Task.Title,
+            Status = task.Task.Status,
+            StatusCategory = TaskBoardStatuses.Normalize(task.Task.Status) ?? TaskStatusCategories.Unknown,
+            Assignee = task.Task.Assignee,
+            BlocksClosure = blocksClosure
+        };
+    }
 
     /// <summary>Keeps recorded arguments serialisable: primitives as they are, anything else as text.</summary>
     private static object? Primitive(object? value) => value switch

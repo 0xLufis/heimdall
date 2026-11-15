@@ -102,6 +102,14 @@ public class TaskBoardTask
     [Required, MaxLength(32)]
     public string Status { get; set; } = TaskBoardStatuses.ToDo;
 
+    /// <summary>Urgency (<see cref="TaskBoardPriorities"/>): Low, Medium, High, Critical; same vocabulary as ticket priority.</summary>
+    [Required, MaxLength(16)]
+    public string Priority { get; set; } = TaskBoardPriorities.Default;
+
+    /// <summary>Impact (<see cref="TaskBoardSeverities"/>): Minor, Moderate, Major, Critical.</summary>
+    [Required, MaxLength(16)]
+    public string Severity { get; set; } = TaskBoardSeverities.Default;
+
     [MaxLength(255)]
     public string? Assignee { get; set; }
 
@@ -212,6 +220,63 @@ public static class TaskBoardStatuses
         var compact = (value ?? string.Empty).Replace(" ", string.Empty).Replace("_", string.Empty).Replace("-", string.Empty);
         return All.FirstOrDefault(s => string.Equals(s, compact, StringComparison.OrdinalIgnoreCase));
     }
+}
+
+/// <summary>
+/// Urgency of a board task (<see cref="TaskBoardTask.Priority"/>): how soon it has to be done. Same vocabulary as
+/// <see cref="MaintenanceTicket.Priority"/>, so a task created from a ticket inherits the ticket's priority.
+/// </summary>
+public static class TaskBoardPriorities
+{
+    public const string Low = "Low";
+    public const string Medium = "Medium";
+    public const string High = "High";
+    public const string Critical = "Critical";
+    /// <summary>Lowest to highest.</summary>
+    public static readonly IReadOnlyList<string> All = new[] { Low, Medium, High, Critical };
+    /// <summary>New tasks and rows that existed before priorities.</summary>
+    public const string Default = Medium;
+
+    /// <summary>The canonical priority for a client value (case-insensitive), or null.</summary>
+    public static string? Normalize(string? value)
+    {
+        var trimmed = (value ?? string.Empty).Trim();
+        return All.FirstOrDefault(p => string.Equals(p, trimmed, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>The canonical priority, or <see cref="Default"/> for an unknown value (ticket priorities outside the scale).</summary>
+    public static string NormalizeOrDefault(string? value) => Normalize(value) ?? Default;
+
+    /// <summary>1 (Low) .. 4 (Critical); 0 for an unknown value.</summary>
+    public static int Rank(string? value) => Normalize(value) is { } p ? Array.IndexOf((string[])All, p) + 1 : 0;
+}
+
+/// <summary>
+/// Impact of a board task (<see cref="TaskBoardTask.Severity"/>): how bad it is if the work is not done, as opposed to
+/// <see cref="TaskBoardPriorities"/> (how urgent it is). Minor: cosmetic / no effect on output. Moderate: degraded
+/// operation or a workaround exists. Major: a station or quality is significantly affected. Critical: production
+/// stopped or a safety risk.
+/// </summary>
+public static class TaskBoardSeverities
+{
+    public const string Minor = "Minor";
+    public const string Moderate = "Moderate";
+    public const string Major = "Major";
+    public const string Critical = "Critical";
+    /// <summary>Lowest to highest.</summary>
+    public static readonly IReadOnlyList<string> All = new[] { Minor, Moderate, Major, Critical };
+    /// <summary>New tasks and rows that existed before severities (impact not assessed: the neutral middle).</summary>
+    public const string Default = Moderate;
+
+    /// <summary>The canonical severity for a client value (case-insensitive), or null.</summary>
+    public static string? Normalize(string? value)
+    {
+        var trimmed = (value ?? string.Empty).Trim();
+        return All.FirstOrDefault(p => string.Equals(p, trimmed, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>1 (Minor) .. 4 (Critical); 0 for an unknown value.</summary>
+    public static int Rank(string? value) => Normalize(value) is { } s ? Array.IndexOf((string[])All, s) + 1 : 0;
 }
 
 /// <summary>Values of <see cref="TicketTaskLink.StatusCategory"/>.</summary>

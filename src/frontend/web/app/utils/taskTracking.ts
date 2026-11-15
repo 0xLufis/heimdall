@@ -10,6 +10,10 @@ import { asFetchError, fetchErrorMessage, fetchErrorStatus } from './fetchError'
 export type TaskProvider = 'heimdall' | 'jira' | 'generic'
 export type TaskStatusCategory = 'ToDo' | 'InProgress' | 'Done' | 'Unknown'
 export type TaskBoardStatus = 'ToDo' | 'InProgress' | 'Done'
+/** Urgency, same vocabulary as ticket priority (`TaskBoardPriorities`). */
+export type TaskPriority = 'Low' | 'Medium' | 'High' | 'Critical'
+/** Impact (`TaskBoardSeverities`): Minor, Moderate, Major (station / quality affected), Critical (production stopped or safety). */
+export type TaskSeverity = 'Minor' | 'Moderate' | 'Major' | 'Critical'
 
 export interface TicketTaskLink {
   id: string
@@ -53,6 +57,8 @@ export interface TaskBoardTask {
   title: string
   description: string | null
   status: TaskBoardStatus
+  priority: TaskPriority
+  severity: TaskSeverity
   assignee: string | null
   dueAt: string | null
   sortOrder: number
@@ -193,7 +199,7 @@ export const taskLinksApi = {
   list: (ticketId: string) => $fetch<TicketTaskLinks>(linksBase(ticketId)),
   add: (ticketId: string, body: { keyOrUrl: string; connectionId?: string | null; provider?: TaskProvider; blocksClosure?: boolean }) =>
     $fetch<TicketTaskLink>(linksBase(ticketId), { method: 'POST', body }),
-  create: (ticketId: string, body: { title?: string; description?: string; assignee?: string; dueAt?: string | null; connectionId?: string | null; provider?: TaskProvider; projectKey?: string; issueType?: string; blocksClosure?: boolean }) =>
+  create: (ticketId: string, body: { title?: string; description?: string; assignee?: string; dueAt?: string | null; connectionId?: string | null; provider?: TaskProvider; projectKey?: string; issueType?: string; blocksClosure?: boolean; priority?: TaskPriority; severity?: TaskSeverity }) =>
     $fetch<TicketTaskLink>(`${linksBase(ticketId)}/create`, { method: 'POST', body }),
   setBlocking: (ticketId: string, linkId: string, blocksClosure: boolean) =>
     $fetch<TicketTaskLink>(`${linksBase(ticketId)}/${encodeURIComponent(linkId)}`, { method: 'PATCH', body: { blocksClosure } }),
@@ -203,11 +209,24 @@ export const taskLinksApi = {
     $fetch<TicketTaskLinks>(linkId ? `${linksBase(ticketId)}/${encodeURIComponent(linkId)}/refresh` : `${linksBase(ticketId)}/refresh`, { method: 'POST' })
 }
 
+export interface TaskBoardListQuery {
+  status?: TaskBoardStatus
+  assignee?: string
+  q?: string
+  priority?: TaskPriority
+  severity?: TaskSeverity
+  linked?: boolean
+  ticketId?: string
+  /** manual (default), priority, severity, status, due, created, key, title. */
+  sort?: string
+  dir?: 'asc' | 'desc'
+}
+
 export const taskBoardApi = {
-  list: (query?: { status?: TaskBoardStatus; assignee?: string; q?: string }) => $fetch<TaskBoardTask[]>('/api/tasks', { query }),
-  create: (body: { title: string; description?: string; assignee?: string; dueAt?: string | null; status?: TaskBoardStatus }) =>
+  list: (query?: TaskBoardListQuery) => $fetch<TaskBoardTask[]>('/api/tasks', { query }),
+  create: (body: { title: string; description?: string; assignee?: string; dueAt?: string | null; status?: TaskBoardStatus; priority?: TaskPriority; severity?: TaskSeverity }) =>
     $fetch<TaskBoardTask>('/api/tasks', { method: 'POST', body }),
-  update: (id: string, body: { title?: string; description?: string; assignee?: string; dueAt?: string | null; clearDueAt?: boolean; status?: TaskBoardStatus }) =>
+  update: (id: string, body: { title?: string; description?: string; assignee?: string; dueAt?: string | null; clearDueAt?: boolean; status?: TaskBoardStatus; priority?: TaskPriority; severity?: TaskSeverity }) =>
     $fetch<TaskBoardTask>(`/api/tasks/${encodeURIComponent(id)}`, { method: 'PUT', body }),
   move: (id: string, status: TaskBoardStatus, sortOrder?: number) =>
     $fetch<TaskBoardTask>(`/api/tasks/${encodeURIComponent(id)}/move`, { method: 'POST', body: { status, sortOrder } }),

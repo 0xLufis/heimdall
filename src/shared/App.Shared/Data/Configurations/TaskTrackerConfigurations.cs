@@ -25,6 +25,9 @@ internal sealed class TaskBoardTaskConfiguration : IEntityTypeConfiguration<Task
         builder.HasKey(e => e.Id);
         builder.HasIndex(e => e.OrganizationId);
         builder.HasIndex(e => e.Status);
+        // Rows that predate priority / severity get the defaults (also for raw inserts that omit them).
+        builder.Property(e => e.Priority).HasDefaultValue(TaskBoardPriorities.Default);
+        builder.Property(e => e.Severity).HasDefaultValue(TaskBoardSeverities.Default);
         // Unique per organization; tasks without one share the global sequence.
         builder.HasIndex(e => new { e.OrganizationId, e.TaskKey }).IsUnique().AreNullsDistinct(false).HasFilter("task_key IS NOT NULL");
     }

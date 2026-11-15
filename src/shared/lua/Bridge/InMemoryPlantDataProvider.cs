@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using App.Shared.Data;
 using App.Shared.Entities;
 
 /// <summary>
@@ -20,6 +21,10 @@ public class InMemoryPlantDataProvider : ILuaPlantDataProvider
     private readonly ConcurrentDictionary<string, HashSet<string>> _groupMemberships = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, ConcurrentDictionary<string, List<(double Value, DateTimeOffset Timestamp)>>> _telemetryStore = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<Guid, MaintenanceTicket> _tickets = new();
+    private readonly ConcurrentDictionary<Guid, TaskBoardTask> _tasks = new();
+    private readonly List<TicketTaskLink> _taskLinks = new();
+    private readonly object _taskGate = new();
+    private long _taskSequence;
 
     public InMemoryPlantDataProvider()
     {
@@ -129,6 +134,23 @@ public class InMemoryPlantDataProvider : ILuaPlantDataProvider
             AssignedTo = "Sarah Miller"
         };
         _tickets[t1.Id] = t1;
+
+        // Seed board tasks: one follow-up of the ticket (blocks its closure), one free-standing.
+        var task1 = NewSeedTask("Order spare spindle bearing", TaskBoardStatuses.InProgress, TaskBoardPriorities.High, TaskBoardSeverities.Major, "Sarah Miller", DateTimeOffset.UtcNow.AddDays(2));
+        NewSeedTask("Clean coolant filter", TaskBoardStatuses.ToDo, TaskBoardPriorities.Low, TaskBoardSeverities.Minor, null, null);
+        _taskLinks.Add(NativeLink(t1, task1, blocksClosure: true));
+    }
+
+    private TaskBoardTask NewSeedTask(string title, string status, string priority, string severity, string? assignee, DateTimeOffset? dueAt)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var task = new TaskBoardTask
+        {
+            Title = title, Status = status, Priority = priority, Severity = severity, Assignee = assignee, DueAt = dueAt,
+            CreatedBy = "seed", CreatedAt = now.AddHours(-5 + _tasks.Count), UpdatedAt = now
+        };
+        Store(task);
+        return task;
     }
 
     private void SetGroupMembers(string groupType, string groupId, IEnumerable<string> members)
@@ -396,5 +418,184 @@ public class InMemoryPlantDataProvider : ILuaPlantDataProvider
             return Task.FromResult(true);
         }
         return Task.FromResult(false);
+    }
+
+    // --- TASKS ---
+    // Mirrors the backend's task board rules: keys per sequence, links to tickets, and the auto-close of a Resolved
+    // ticket once its last blocking task is Done.
+
+    private void Store(TaskBoardTask task)
+    {
+        lock (_taskGate)
+        {
+            task.TaskKey ??= TaskKeys.Format(++_taskSequence);
+            task.SortOrder = _tasks.Values.Where(t => t.Status == task.Status).Select(t => t.SortOrder).DefaultIfEmpty(0).Max() + 1;
+            _tasks[task.Id] = task;
+        }
+    }
+
+    private TaskBoardTask? FindTask(string? idOrKey)
+    {
+        if (string.IsNullOrWhiteSpace(idOrKey)) return null;
+        if (Guid.TryParse(idOrKey, out var id)) return _tasks.TryGetValue(id, out var byId) ? byId : null;
+        var key = idOrKey.Trim();
+        return _tasks.Values.FirstOrDefault(t => string.Equals(t.TaskKey, key, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private MaintenanceTicket? FindTicket(string? idOrNumber)
+    {
+        if (string.IsNullOrWhiteSpace(idOrNumber)) return null;
+        if (Guid.TryParse(idOrNumber, out var id)) return _tickets.TryGetValue(id, out var byId) ? byId : null;
+        var number = idOrNumber.Trim();
+        return _tickets.Values.FirstOrDefault(t => string.Equals(t.TicketNumber, number, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static TicketTaskLink NativeLink(MaintenanceTicket ticket, TaskBoardTask task, bool blocksClosure) => new()
+    {
+        MaintenanceTicketId = ticket.Id,
+        OrganizationId = ticket.OrganizationId,
+        Provider = TaskTrackerProviders.Heimdall,
+        ExternalKey = task.TaskKey ?? task.Id.ToString(),
+        ExternalId = task.Id.ToString(),
+        Title = task.Title,
+        Status = task.Status,
+        StatusCategory = TaskBoardStatuses.Normalize(task.Status) ?? TaskStatusCategories.Unknown,
+        Assignee = task.Assignee,
+        BlocksClosure = blocksClosure,
+        CreatedBy = "Lua",
+        CreatedAt = DateTimeOffset.UtcNow
+    };
+
+    private LuaTask View(TaskBoardTask task)
+    {
+        var id = task.Id.ToString();
+        lock (_taskGate)
+        {
+            var tickets = _taskLinks.Where(l => l.Provider == TaskTrackerProviders.Heimdall && l.ExternalId == id)
+                .Select(l => _tickets.TryGetValue(l.MaintenanceTicketId, out var t)
+                    ? new LuaTaskTicketRef(t.Id, t.TicketNumber, t.Title, t.Status, l.BlocksClosure) : null)
+                .Where(r => r != null).Select(r => r!).ToList();
+            return new LuaTask(task, tickets);
+        }
+    }
+
+    /// <summary>Linked tickets see the task's new state; a Resolved ticket whose blocking tasks are all done closes.</summary>
+    private void OnTaskChanged(TaskBoardTask task)
+    {
+        var id = task.Id.ToString();
+        lock (_taskGate)
+        {
+            var links = _taskLinks.Where(l => l.Provider == TaskTrackerProviders.Heimdall && l.ExternalId == id).ToList();
+            foreach (var link in links)
+            {
+                bool wasDone = link.StatusCategory == TaskStatusCategories.Done;
+                link.Title = task.Title;
+                link.Status = task.Status;
+                link.StatusCategory = TaskBoardStatuses.Normalize(task.Status) ?? TaskStatusCategories.Unknown;
+                link.Assignee = task.Assignee;
+                if (wasDone || link.StatusCategory != TaskStatusCategories.Done) continue;
+                var blocking = _taskLinks.Where(l => l.MaintenanceTicketId == link.MaintenanceTicketId && l.BlocksClosure).ToList();
+                if (blocking.All(l => l.StatusCategory == TaskStatusCategories.Done)
+                    && _tickets.TryGetValue(link.MaintenanceTicketId, out var ticket) && ticket.Status == "Resolved")
+                {
+                    ticket.Status = "Closed";
+                }
+            }
+        }
+    }
+
+    public Task<IReadOnlyList<LuaTask>> ListTasksAsync(TaskBoardFilter filter, CancellationToken cancellationToken = default)
+    {
+        List<TaskBoardTask> tasks;
+        lock (_taskGate)
+        {
+            tasks = TaskBoardQueries.Apply(_tasks.Values.ToList().AsQueryable(), filter ?? new TaskBoardFilter(), _taskLinks.ToList().AsQueryable()).ToList();
+        }
+        return Task.FromResult<IReadOnlyList<LuaTask>>(tasks.Select(View).ToList());
+    }
+
+    public Task<LuaTask?> GetTaskAsync(string idOrKey, CancellationToken cancellationToken = default)
+    {
+        var task = FindTask(idOrKey);
+        return Task.FromResult(task == null ? null : View(task));
+    }
+
+    public Task<LuaTask?> CreateTaskAsync(TaskBoardDraft draft, CancellationToken cancellationToken = default)
+    {
+        if (draft == null) return Task.FromResult<LuaTask?>(null);
+        MaintenanceTicket? ticket = null;
+        if (!string.IsNullOrWhiteSpace(draft.TicketId))
+        {
+            ticket = FindTicket(draft.TicketId);
+            if (ticket == null) return Task.FromResult<LuaTask?>(null);
+        }
+        var task = TaskBoardRules.NewTask(draft, DateTimeOffset.UtcNow, "Lua", out _, ticket?.Priority, ticket?.IsLineStop ?? false);
+        if (task == null) return Task.FromResult<LuaTask?>(null);
+        task.OrganizationId = ticket?.OrganizationId;
+        Store(task);
+        if (ticket != null)
+        {
+            lock (_taskGate) _taskLinks.Add(NativeLink(ticket, task, draft.BlocksClosure));
+        }
+        return Task.FromResult<LuaTask?>(View(task));
+    }
+
+    public Task<LuaTask?> UpdateTaskAsync(string idOrKey, TaskBoardChanges changes, CancellationToken cancellationToken = default)
+    {
+        var task = FindTask(idOrKey);
+        if (task == null || changes == null) return Task.FromResult<LuaTask?>(null);
+        string? error;
+        lock (_taskGate)
+        {
+            var before = task.Status;
+            error = TaskBoardRules.Apply(task, changes, DateTimeOffset.UtcNow);
+            if (error == null && before != task.Status)
+            {
+                task.SortOrder = _tasks.Values.Where(t => t.Status == task.Status && t.Id != task.Id).Select(t => t.SortOrder).DefaultIfEmpty(0).Max() + 1;
+            }
+        }
+        if (error != null) return Task.FromResult<LuaTask?>(null);
+        OnTaskChanged(task);
+        return Task.FromResult<LuaTask?>(View(task));
+    }
+
+    public Task<LuaTask?> MoveTaskAsync(string idOrKey, string status, CancellationToken cancellationToken = default) =>
+        UpdateTaskAsync(idOrKey, new TaskBoardChanges { Status = status ?? string.Empty }, cancellationToken);
+
+    public Task<IReadOnlyList<TicketTaskLink>?> ListTaskLinksAsync(string ticketIdOrNumber, CancellationToken cancellationToken = default)
+    {
+        var ticket = FindTicket(ticketIdOrNumber);
+        if (ticket == null) return Task.FromResult<IReadOnlyList<TicketTaskLink>?>(null);
+        lock (_taskGate)
+        {
+            return Task.FromResult<IReadOnlyList<TicketTaskLink>?>(_taskLinks.Where(l => l.MaintenanceTicketId == ticket.Id).OrderBy(l => l.CreatedAt).ToList());
+        }
+    }
+
+    public Task<TicketTaskLink?> LinkTaskAsync(string ticketIdOrNumber, string taskIdOrKey, bool blocksClosure, CancellationToken cancellationToken = default)
+    {
+        var ticket = FindTicket(ticketIdOrNumber);
+        var task = FindTask(taskIdOrKey);
+        if (ticket == null || task == null || !string.Equals(ticket.OrganizationId, task.OrganizationId, StringComparison.Ordinal))
+        {
+            return Task.FromResult<TicketTaskLink?>(null);
+        }
+        lock (_taskGate)
+        {
+            var id = task.Id.ToString();
+            if (_taskLinks.Any(l => l.MaintenanceTicketId == ticket.Id && l.Provider == TaskTrackerProviders.Heimdall && l.ExternalId == id))
+            {
+                return Task.FromResult<TicketTaskLink?>(null);
+            }
+            var link = NativeLink(ticket, task, blocksClosure);
+            _taskLinks.Add(link);
+            return Task.FromResult<TicketTaskLink?>(link);
+        }
+    }
+
+    /// <summary>Adds a link to an external tracker issue (tests: <c>tasks.links</c> lists them with their cached status).</summary>
+    public void AddExternalLink(TicketTaskLink link)
+    {
+        lock (_taskGate) _taskLinks.Add(link);
     }
 }

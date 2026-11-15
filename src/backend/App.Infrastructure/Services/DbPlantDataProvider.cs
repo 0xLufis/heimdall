@@ -19,7 +19,9 @@ using Microsoft.Extensions.Logging;
 /// Database-backed implementation of ILuaPlantDataProvider for the Heimdall production backend.
 /// Machines, groups (machine + personnel), tickets and machine custom fields are read from and
 /// written to PostgreSQL. Telemetry is served from a bounded process-local ring buffer fed by
-/// the Lua telemetry evaluation pipeline (there is no historical telemetry store yet).
+/// the Lua telemetry evaluation pipeline (there is no historical telemetry store yet). Task board calls go to the
+/// host's <see cref="ILuaTaskBoard"/> (the backend's task board service, so moving a task to Done closes tickets the same
+/// way the board does); without one the task API sees an empty board and refuses writes.
 /// </summary>
 public class DbPlantDataProvider : ILuaPlantDataProvider
 {
@@ -41,6 +43,7 @@ public class DbPlantDataProvider : ILuaPlantDataProvider
     private readonly IMachineGroupRepository _machineGroupRepository;
     private readonly IMaintenanceTicketRepository _ticketRepository;
     private readonly ILogger<DbPlantDataProvider> _logger;
+    private readonly ILuaTaskBoard? _taskBoard;
 
     // Recent telemetry points per machine/metric. Process-local and bounded in every dimension.
     private static readonly ConcurrentDictionary<string, ConcurrentDictionary<string, List<(double Value, DateTimeOffset Timestamp)>>> _telemetryBuffer
@@ -50,12 +53,14 @@ public class DbPlantDataProvider : ILuaPlantDataProvider
         AppDbContext context,
         IMachineGroupRepository machineGroupRepository,
         IMaintenanceTicketRepository ticketRepository,
-        ILogger<DbPlantDataProvider> logger)
+        ILogger<DbPlantDataProvider> logger,
+        ILuaTaskBoard? taskBoard = null)
     {
         _context = context;
         _machineGroupRepository = machineGroupRepository;
         _ticketRepository = ticketRepository;
         _logger = logger;
+        _taskBoard = taskBoard;
     }
 
     // --- MACHINES ---
@@ -521,4 +526,26 @@ public class DbPlantDataProvider : ILuaPlantDataProvider
         await _ticketRepository.UpdateAsync(ticket);
         return true;
     }
+
+    // --- TASKS --- (the host's task board service, in this context's tenant scope)
+    public Task<IReadOnlyList<LuaTask>> ListTasksAsync(TaskBoardFilter filter, CancellationToken cancellationToken = default) =>
+        _taskBoard?.ListTasksAsync(filter, cancellationToken) ?? Task.FromResult<IReadOnlyList<LuaTask>>(Array.Empty<LuaTask>());
+
+    public Task<LuaTask?> GetTaskAsync(string idOrKey, CancellationToken cancellationToken = default) =>
+        _taskBoard?.GetTaskAsync(idOrKey, cancellationToken) ?? Task.FromResult<LuaTask?>(null);
+
+    public Task<LuaTask?> CreateTaskAsync(TaskBoardDraft draft, CancellationToken cancellationToken = default) =>
+        _taskBoard?.CreateTaskAsync(draft, cancellationToken) ?? Task.FromResult<LuaTask?>(null);
+
+    public Task<LuaTask?> UpdateTaskAsync(string idOrKey, TaskBoardChanges changes, CancellationToken cancellationToken = default) =>
+        _taskBoard?.UpdateTaskAsync(idOrKey, changes, cancellationToken) ?? Task.FromResult<LuaTask?>(null);
+
+    public Task<LuaTask?> MoveTaskAsync(string idOrKey, string status, CancellationToken cancellationToken = default) =>
+        _taskBoard?.MoveTaskAsync(idOrKey, status, cancellationToken) ?? Task.FromResult<LuaTask?>(null);
+
+    public Task<IReadOnlyList<TicketTaskLink>?> ListTaskLinksAsync(string ticketIdOrNumber, CancellationToken cancellationToken = default) =>
+        _taskBoard?.ListTaskLinksAsync(ticketIdOrNumber, cancellationToken) ?? Task.FromResult<IReadOnlyList<TicketTaskLink>?>(null);
+
+    public Task<TicketTaskLink?> LinkTaskAsync(string ticketIdOrNumber, string taskIdOrKey, bool blocksClosure, CancellationToken cancellationToken = default) =>
+        _taskBoard?.LinkTaskAsync(ticketIdOrNumber, taskIdOrKey, blocksClosure, cancellationToken) ?? Task.FromResult<TicketTaskLink?>(null);
 }

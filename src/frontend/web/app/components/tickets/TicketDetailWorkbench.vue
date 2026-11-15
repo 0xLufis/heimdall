@@ -410,6 +410,7 @@ async function onSubmitComment() {
       <TicketLinkedTasksPanel
         :ticket-id="ticket.id"
         :ticket-status="ticket.status"
+        :ticket-priority="ticket.priority"
         @gate="closureGateState = $event"
         @ticket-changed="onTasksChangedTicket"
       />
