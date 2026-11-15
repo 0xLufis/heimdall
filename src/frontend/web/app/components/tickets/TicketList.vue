@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { levelBadge } from '~/utils/escalationMatrix'
 import { ref, computed, watch, onBeforeUnmount } from 'vue'
 import { useIncrementalList } from '~/composables/useIncrementalList'
 import { useTicketPages, type TicketPageFilters } from '~/composables/useTicketPages'
@@ -764,6 +765,7 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
                   class="text-[9px] bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30 uppercase font-black px-1.5 py-0 flex items-center gap-1 animate-pulse"
                 >
                   <AlertTriangle class="size-2.5" />
+                  <span data-testid="list-escalation-level">{{ levelBadge(tkt.escalationLevel, tkt.isEscalated) }}</span>
                   <span>Escalated {{ tkt.escalationHandoverState ? `[${tkt.escalationHandoverState}]` : '' }}</span>
                 </Badge>
                 <span v-else class="text-[11px] text-muted-foreground">-</span>

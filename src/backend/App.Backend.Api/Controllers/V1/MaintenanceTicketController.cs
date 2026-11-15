@@ -26,17 +26,20 @@ public class MaintenanceTicketController : ControllerBase
     private readonly IHubContext<MaintenanceHub, IMaintenanceClient> _hubContext;
     private readonly ICacheService _cache;
     private readonly IDbContextFactory<AppDbContext>? _dbContextFactory;
+    private readonly App.Infrastructure.Services.Escalations.TicketEscalationService? _escalations;
 
     public MaintenanceTicketController(
         IMaintenanceTicketRepository repository,
         IHubContext<MaintenanceHub, IMaintenanceClient> hubContext,
         ICacheService cache,
-        IDbContextFactory<AppDbContext>? dbContextFactory = null)
+        IDbContextFactory<AppDbContext>? dbContextFactory = null,
+        App.Infrastructure.Services.Escalations.TicketEscalationService? escalations = null)
     {
         _repository = repository;
         _hubContext = hubContext;
         _cache = cache;
         _dbContextFactory = dbContextFactory;
+        _escalations = escalations;
     }
 
     /// <summary>
@@ -199,7 +202,8 @@ public class MaintenanceTicketController : ControllerBase
             ticket.TelemetrySnapshot = System.Text.Json.JsonSerializer.Serialize(telemetry);
         }
 
-        // Automatic escalation trigger for robot collision or critical threshold
+        // Automatic escalation trigger for robot collision or critical threshold. The repository puts the escalated
+        // ticket on the escalation-matrix level whose target is the dedicated engineer (source "Rule" in the history).
         var textToScan = $"{ticket.Title} {ticket.Description} {ticket.Tags}".ToLowerInvariant();
         if (textToScan.Contains("robot collision") || textToScan.Contains("collision") || textToScan.Contains("crash"))
         {
@@ -290,7 +294,13 @@ public class MaintenanceTicketController : ControllerBase
     [Authorize(Policy = AuthorizationPolicies.MaintenanceOperations)]
     public async Task<IActionResult> EscalateTicket(Guid id, [FromBody] EscalateTicketRequest request)
     {
-        var updated = await _repository.EscalateAsync(id, request.Reason, request.EscalatedBy, request.HandoverState, request.Target);
+        // With a level (escalation matrix): that level, its target unless a free-text target overrides it. Without:
+        // one level up, as before (the repository maps the legacy target keywords onto levels).
+        var updated = request.Level is { } level && _escalations != null
+            ? await _escalations.EscalateAsync(id, level, request.Reason, request.EscalatedBy,
+                request.HandoverState == EscalationHandoverState.None ? null : request.HandoverState,
+                App.Infrastructure.Services.Escalations.TicketEscalationService.LegacyTargetOverride(request.Target), request.Target)
+            : await _repository.EscalateAsync(id, request.Reason, request.EscalatedBy, request.HandoverState, request.Target);
         if (updated == null) return NotFound(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.TicketNotFound));
 
         await InvalidateTicketCachesAsync();

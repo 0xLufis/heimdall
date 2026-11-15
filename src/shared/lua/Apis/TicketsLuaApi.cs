@@ -73,6 +73,14 @@ public class TicketsLuaApi
             return _provider.EscalateTicketAsync(id, reason, escalatedBy ?? "LuaAutomation", target).GetAwaiter().GetResult();
         });
 
+        // Escalation (read-only): level, ladder with the next level and its due time, history (EscalationLuaApi.StateToTable).
+        table["escalation"] = (Func<string, DynValue>)((idStr) =>
+        {
+            if (string.IsNullOrWhiteSpace(idStr) || !Guid.TryParse(idStr, out var id)) return DynValue.Nil;
+            var state = _provider.GetTicketEscalationAsync(id).GetAwaiter().GetResult();
+            return state == null ? DynValue.Nil : DynValue.NewTable(EscalationLuaApi.StateToTable(script, state));
+        });
+
         // SLA Evaluation helper: Evaluates ticket response SLA
         table["check_sla"] = (Func<string, double, DynValue>)((idStr, maxHours) =>
         {

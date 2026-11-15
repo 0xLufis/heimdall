@@ -34,7 +34,7 @@ public class LuaScriptEngine : ILuaScriptEngine
     /// <summary>Globals the host injects; caller-supplied context may not shadow them.</summary>
     private static readonly HashSet<string> ReservedGlobals = new(StringComparer.Ordinal)
     {
-        "machines", "groupings", "telemetry", "tickets", "tasks", "ui", "events", "print", "string", "table",
+        "machines", "groupings", "telemetry", "tickets", "tasks", "escalation", "ui", "events", "print", "string", "table",
         "math", "bit32", "_G", "_VERSION", "assert", "error", "ipairs", "pairs", "next", "select",
         "tonumber", "tostring", "type", "unpack", "pack"
     };
@@ -304,6 +304,8 @@ public class LuaScriptEngine : ILuaScriptEngine
         TasksApi.Register(script);
         uiApi.Register(script);
         new EventsLuaApi().Register(script);
+        // Escalation matrix reads (escalation.matrix).
+        new EscalationLuaApi(_dataProvider).Register(script);
 
         return script;
     }

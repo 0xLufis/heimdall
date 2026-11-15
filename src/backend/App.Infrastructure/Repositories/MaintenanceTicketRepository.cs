@@ -112,6 +112,10 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
         ticket.SlaDueAt = (await App.Infrastructure.Services.TicketSlaPolicy.LoadAsync(_context)).DueAt(ticket.Priority, ticket.CreatedAt);
         // Server-owned: the error definition version the reported code (alarm code, number, name, catalog revision) means.
         await App.Infrastructure.Services.ErrorCatalog.ErrorCodeResolver.ApplyAsync(_context, ticket);
+        // Server-owned: the escalation level. A ticket that arrives escalated (collision rule) is put on a matrix level.
+        ticket.EscalationLevel = 0;
+        ticket.EscalationLevelReachedAt = null;
+        await new App.Infrastructure.Services.Escalations.TicketEscalationService(_context).ApplyInitialEscalationAsync(ticket);
         _context.MaintenanceTickets.Add(ticket);
         await _context.SaveChangesAsync();
         return ticket;
@@ -268,40 +272,25 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
         return existing;
     }
 
-    public async Task<MaintenanceTicket?> EscalateAsync(
+    /// <summary>
+    /// Escalates onto a matrix level (one up, or the level of the legacy target keyword) and records the history
+    /// event; a free-text target becomes an external target (<see cref="App.Infrastructure.Services.Escalations.TicketEscalationService"/>).
+    /// </summary>
+    public Task<MaintenanceTicket?> EscalateAsync(
         Guid id,
         string reason,
         string escalatedBy,
         App.Contracts.Enums.EscalationHandoverState handoverState = App.Contracts.Enums.EscalationHandoverState.Notification,
         string? target = null)
     {
-        var existing = await _context.MaintenanceTickets.FindAsync(id);
-        if (existing == null) return null;
-
-        existing.IsEscalated = true;
-        existing.EscalationReason = reason;
-        existing.EscalatedAt = DateTimeOffset.UtcNow;
-        existing.EscalatedBy = escalatedBy;
-        existing.EscalationHandoverState = handoverState;
-        existing.EscalationTarget = target ?? "DedicatedEngineer";
-        existing.EscalationClosedAt = null;
-        existing.EscalationClosedBy = null;
-
-        await _context.SaveChangesAsync();
-        return existing;
+        return new App.Infrastructure.Services.Escalations.TicketEscalationService(_context)
+            .EscalateAsync(id, null, reason, escalatedBy, handoverState, legacyTarget: target);
     }
 
-    public async Task<MaintenanceTicket?> DeescalateAsync(Guid id, string resolvedBy, string? resolutionNotes = null)
+    /// <summary>Closes the escalation (the reached level stays) and records the history event.</summary>
+    public Task<MaintenanceTicket?> DeescalateAsync(Guid id, string resolvedBy, string? resolutionNotes = null)
     {
-        var existing = await _context.MaintenanceTickets.FindAsync(id);
-        if (existing == null) return null;
-
-        existing.IsEscalated = false;
-        existing.EscalationClosedAt = DateTimeOffset.UtcNow;
-        existing.EscalationClosedBy = resolvedBy;
-
-        await _context.SaveChangesAsync();
-        return existing;
+        return new App.Infrastructure.Services.Escalations.TicketEscalationService(_context).DeescalateAsync(id, resolvedBy, resolutionNotes);
     }
 
     public async Task<MaintenanceTicket?> SetPendingAsync(Guid id, App.Contracts.Enums.PendingReason reason, string? details)

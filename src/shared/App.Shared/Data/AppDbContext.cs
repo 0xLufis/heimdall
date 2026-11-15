@@ -158,6 +158,11 @@ public class AppDbContext : DbContext
     public DbSet<LuaScriptRecord> LuaScripts { get; set; }
     public DbSet<LuaScriptSchedule> LuaScriptSchedules { get; set; }
     public DbSet<LuaScriptRun> LuaScriptRuns { get; set; }
+
+    // Ticket escalation matrix (versions), escalation history and the runner's lease
+    public DbSet<EscalationMatrixVersion> EscalationMatrixVersions { get; set; }
+    public DbSet<TicketEscalationEvent> TicketEscalationEvents { get; set; }
+    public DbSet<EscalationRunnerLease> EscalationRunnerLeases { get; set; }
     
     // Auth Sets (Managed by Better-Auth, excluded from migrations)
     public DbSet<AuthUser> AuthUsers { get; set; }
@@ -387,6 +392,11 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<LuaScriptRun>()
             .HasOne<LuaScriptRecord>().WithMany().HasForeignKey(e => e.ScriptId).OnDelete(DeleteBehavior.Cascade);
         modelBuilder.Entity<LuaScriptRun>()
+            .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
+
+        // Escalation history follows its ticket's visibility. Matrix versions are keyed by OrganizationKey and
+        // scoped by the escalation service (own key, else the platform default).
+        modelBuilder.Entity<TicketEscalationEvent>()
             .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
     }
 

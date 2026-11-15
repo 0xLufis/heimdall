@@ -45,6 +45,12 @@ export const navMenu: NavMenu[] = [
         requiredModule: 'ticketing',
       },
       {
+        title: 'Escalations',
+        icon: 'i-lucide-siren',
+        link: '/dashboard/escalations',
+        requiredModule: 'ticketing',
+      },
+      {
         title: 'Task Board',
         icon: 'i-lucide-square-kanban',
         link: '/dashboard/tasks',

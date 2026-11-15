@@ -221,7 +221,13 @@ Consolidated after the plant-simulation / hardening work on branch `feature/simu
 - Built `TicketEscalationMatrixModal.vue` with 4-tier industrial escalation matrix (L1 Shift Response, L2 Dedicated Engineer, L3 Management, L4 OEM), auto-resolving station dedicated engineer targets via `resolvePreferredTechnician`, supporting manual override targets, and handover protocol selection ('Notification', 'HandOff', 'ParallelWork').
 - Wired into `TicketKanbanBoard.vue` and verified with unit tests `TicketEscalationMatrix.test.ts`.
 
-### Get rid of it
+### [x] Get rid of it
+- The modal and the fake escalation directory drawer (`TicketEscalationTreeDrawer.vue`) are gone. Replaced by a real,
+  versioned escalation matrix per organization (`/dashboard/escalations/matrix`: rows by line stop / priority, 1-5
+  configurable levels, threshold + target + handover per cell, history with restore), an automatic escalation
+  runner, manual escalation onto a level with resolved targets, the escalations overview (`/dashboard/escalations`)
+  and the escalation ladder on the ticket page. Guide: `docs/guide/ESCALATION_MATRIX.md`.
+- Open: delivering notifications to the resolved people; rows by station / machine group; shift calendars.
 
 ## [x] No writing of Active directory or any other IT infra
 - Read-only enforcement verified in `activeDirectoryStore.ts` and `ItInfraGovernance.test.ts`.

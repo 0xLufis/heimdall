@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using App.Shared.Data;
 using App.Shared.Entities;
+using App.Shared.Escalations;
 
 /// <summary>
 /// Pass-through decorator that counts the writes a real (not dry) run applied successfully, for the run history
@@ -121,4 +122,12 @@ public sealed class CountingLuaPlantDataProvider : ILuaPlantDataProvider
         Count(result != null);
         return result;
     }
+
+    // --- ESCALATIONS (reads, not counted) ---
+    public Task<TicketEscalationState?> GetTicketEscalationAsync(Guid ticketId, CancellationToken cancellationToken = default) =>
+        _inner.GetTicketEscalationAsync(ticketId, cancellationToken);
+
+    public Task<EscalationMatrixSnapshot> GetEscalationMatrixAsync(CancellationToken cancellationToken = default) =>
+        _inner.GetEscalationMatrixAsync(cancellationToken);
+    // --- END ESCALATIONS ---
 }

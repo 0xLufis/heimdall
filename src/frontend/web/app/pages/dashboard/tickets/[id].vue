@@ -17,7 +17,6 @@ import {
   X,
   Play,
   RotateCcw,
-  ShieldAlert,
   ExternalLink,
   MessageSquare,
   Activity,
@@ -41,7 +40,7 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator
 } from '~/components/ui/breadcrumb'
-import TicketEscalationTreeDrawer from '~/components/tickets/TicketEscalationTreeDrawer.vue'
+import TicketEscalationPanel from '~/components/escalations/TicketEscalationPanel.vue'
 import { useMaintenance } from '~/composables/useMaintenance'
 import { authClient } from '~/utils/auth-client'
 import { ANDON_STYLES, getAndonColorForStatus, getAndonPriorityStyle } from '~/utils/andonColors'
@@ -59,7 +58,6 @@ const {
   tickets,
   updateStatus,
   setPending,
-  resolveEscalation,
   reserveTicket,
   qrPickup
 } = useMaintenance()
@@ -75,7 +73,7 @@ const showPendingForm = ref(false)
 const pendingReason = ref<PendingReason>('Parts')
 const pendingDetails = ref('')
 
-const showEscalateForm = ref(false)
+const escalationPanel = ref<InstanceType<typeof TicketEscalationPanel> | null>(null)
 
 const showResolveForm = ref(false)
 const resolutionNote = ref('')
@@ -276,33 +274,6 @@ async function handleReopenTicket() {
   }
 }
 
-async function handleEscalated(updated: MaintenanceTicket) {
-  showEscalateForm.value = false
-  if (localTicket.value) {
-    localTicket.value.isEscalated = true
-    localTicket.value.escalationReason = updated.escalationReason
-    localTicket.value.escalationTarget = updated.escalationTarget
-    localTicket.value.escalationHandoverState = updated.escalationHandoverState
-    localTicket.value.escalatedBy = updated.escalatedBy
-    localTicket.value.escalatedAt = updated.escalatedAt
-  }
-  await loadTicket()
-}
-
-async function handleResolveEscalation() {
-  if (!localTicket.value) return
-  isChangingStatus.value = true
-  try {
-    await resolveEscalation(localTicket.value.id, currentUser.value)
-    toast.success('Escalation cleared.')
-    await loadTicket()
-  } catch {
-    toast.error('Failed to resolve escalation.')
-  } finally {
-    isChangingStatus.value = false
-  }
-}
-
 async function handleSelfAssign() {
   if (!localTicket.value) return
   try {
@@ -435,40 +406,14 @@ async function handleAddComment() {
         </div>
       </div>
 
-      <!-- Active Escalation Banner -->
-      <div
-        v-if="localTicket.isEscalated"
-        class="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/40 text-rose-800 dark:text-rose-300 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-      >
-        <div class="flex items-center gap-3">
-          <ShieldAlert class="size-6 text-rose-600 dark:text-rose-400 shrink-0 animate-pulse" />
-          <div>
-            <div class="flex items-center gap-2">
-              <span class="text-xs font-bold uppercase tracking-wider text-rose-700 dark:text-rose-400">
-                ESCALATED TO {{ localTicket.escalationTarget || 'ENGINEERING' }}
-              </span>
-              <Badge v-if="localTicket.escalationHandoverState" variant="outline" class="text-[10px] border-rose-500/30">
-                {{ localTicket.escalationHandoverState }}
-              </Badge>
-            </div>
-            <p class="text-xs font-medium text-foreground mt-0.5">
-              Reason: {{ localTicket.escalationReason || 'Specialist intervention requested' }}
-              <span v-if="localTicket.escalatedBy" class="text-muted-foreground ml-1">
-                (by {{ localTicket.escalatedBy }})
-              </span>
-            </p>
-          </div>
-        </div>
-
-        <Button
-          size="sm"
-          variant="outline"
-          @click="handleResolveEscalation"
-          class="border-rose-500/40 text-rose-700 dark:text-rose-300 hover:bg-rose-500/20 text-xs font-semibold shrink-0 cursor-pointer"
-        >
-          Resolve Escalation
-        </Button>
-      </div>
+      <!-- Escalation: matrix ladder, current level, countdown to the next level, history, actions -->
+      <TicketEscalationPanel
+        ref="escalationPanel"
+        :ticket-id="localTicket.id"
+        :revision="`${localTicket.status}|${localTicket.priority}|${localTicket.isLineStop}|${localTicket.isEscalated}`"
+        :can-act="localTicket.status !== 'Closed'"
+        @changed="loadTicket()"
+      />
 
       <!-- Page Top Header -->
       <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-border">
@@ -622,7 +567,7 @@ async function handleAddComment() {
             v-if="!localTicket.isEscalated && localTicket.status !== 'Closed'"
             size="sm"
             variant="outline"
-            @click="showEscalateForm = !showEscalateForm"
+            @click="escalationPanel?.openEscalate()"
             class="border-rose-500/30 text-rose-700 dark:text-rose-400 hover:bg-rose-500/10 font-semibold text-xs h-9 px-3 rounded-xl gap-1.5 cursor-pointer"
           >
             <AlertTriangle class="size-3.5" />
@@ -708,14 +653,6 @@ async function handleAddComment() {
           </div>
         </CardContent>
       </Card>
-
-      <!-- Escalation Tree Drawer (Zero Overlay) -->
-      <TicketEscalationTreeDrawer
-        :open="showEscalateForm"
-        :ticket="localTicket"
-        @close="showEscalateForm = false"
-        @escalated="handleEscalated"
-      />
 
       <!-- Collapsible Resolve Summary Inline Form -->
       <Card v-if="showResolveForm" class="border-emerald-500/30 bg-emerald-500/5 animate-in fade-in duration-200">

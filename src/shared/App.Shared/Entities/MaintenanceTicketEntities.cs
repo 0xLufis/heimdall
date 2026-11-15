@@ -105,6 +105,16 @@ public partial class MaintenanceTicket
     /// <summary>Handover sub-state for escalation (Notification, HandOff, ParallelWork).</summary>
     public EscalationHandoverState EscalationHandoverState { get; set; } = EscalationHandoverState.None;
 
+    /// <summary>
+    /// Highest escalation-matrix level the ticket reached (0 = never escalated). Server-owned: set by the matrix
+    /// runner, a manual escalation or an automatic rule, never from a request body. It is kept when the escalation is
+    /// closed, so the runner raises again only once the next level's threshold passes.
+    /// </summary>
+    public int EscalationLevel { get; set; }
+
+    /// <summary>When the ticket reached <see cref="EscalationLevel"/> ("time at level").</summary>
+    public DateTimeOffset? EscalationLevelReachedAt { get; set; }
+
     /// <summary>Snapshot of real-time telemetry data-points recorded at ticket raise.</summary>
     public string? TelemetrySnapshot { get; set; }
 

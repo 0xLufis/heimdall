@@ -121,6 +121,9 @@ export interface MaintenanceTicket {
   escalationReason?: string | null
   escalationTarget?: 'DedicatedEngineer' | 'Management' | string | null
   escalationHandoverState?: 'None' | 'Notification' | 'HandOff' | 'ParallelWork' | 'HandedOffToField' | null
+  /** Escalation-matrix level reached (server-owned; never sent back to the backend). */
+  escalationLevel?: number
+  escalationLevelReachedAt?: string | null
   escalatedAt?: string | null
   escalatedBy?: string | null
   reportedByUserId: string
@@ -301,6 +304,8 @@ export function mapBackendTicketToStore(t: any): MaintenanceTicket {
     escalationReason: t.escalationReason || t.EscalationReason || null,
     escalationTarget: t.escalationTarget || t.EscalationTarget || null,
     escalationHandoverState: escalationHandoverStateName(t.escalationHandoverState ?? t.EscalationHandoverState) as MaintenanceTicket['escalationHandoverState'],
+    escalationLevel: Number(pick(t, 'escalationLevel', 'EscalationLevel') ?? 0) || 0,
+    escalationLevelReachedAt: pick(t, 'escalationLevelReachedAt', 'EscalationLevelReachedAt') ?? null,
     escalatedAt: t.escalatedAt || t.EscalatedAt || null,
     escalatedBy: t.escalatedBy || t.EscalatedBy || null,
     telemetrySnapshot: parseJsonColumn(pick(t, 'telemetrySnapshot', 'TelemetrySnapshot'), null as any),

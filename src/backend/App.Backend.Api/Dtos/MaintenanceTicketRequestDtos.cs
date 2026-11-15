@@ -8,7 +8,9 @@ public record EscalateTicketRequest(
     string Reason,
     string EscalatedBy,
     EscalationHandoverState HandoverState = EscalationHandoverState.Notification,
-    string? Target = null
+    string? Target = null,
+    // Escalation-matrix level (1-based) to escalate to; null = one level up (or the level of the legacy target keyword).
+    int? Level = null
 );
 
 public record DeescalateTicketRequest(string ResolvedBy, string? ResolutionNotes = null);

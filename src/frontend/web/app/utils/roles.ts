@@ -50,6 +50,7 @@ export const POLICY_ROLES = {
   DelegationManagement: ['system_admin', 'heimdall_admin', 'admin', 'engineering_admin', 'plant_engineering_manager', 'group_leader', 'lead_engineer'],
   SkillsManagement: ['system_admin', 'heimdall_admin', 'admin', 'engineering_admin', 'plant_engineering_manager', 'group_leader'],
   ComponentManagement: ['system_admin', 'heimdall_admin', 'admin', 'engineering_admin', 'plant_engineering_manager', 'lead_engineer', 'controls_engineer', 'engineer', 'technician'],
+  EscalationMatrixManagement: ['system_admin', 'heimdall_admin', 'admin', 'plant_director', 'engineering_admin', 'plant_engineering_manager', 'senior_engineering_manager', 'manager'],
   /**
    * Roles that hold the organization-management right by role: Heimdall administrators plus middle
    * managers and up. The policy is also met by anyone holding the explicit per-user

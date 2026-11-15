@@ -234,7 +234,9 @@ describe('pages render skeletons for their first load', () => {
     ['tickets/templates.vue', /SkeletonCardGrid v-if="showSkeleton"/],
     ['map.vue', /v-if="anchorsFirstLoad"/],
     ['security-groups.vue', /SkeletonTableRows v-if="mappingsFirstLoad"/],
-    ['admin/pki.vue', /SkeletonCardGrid v-if="showSkeleton"/]
+    ['admin/pki.vue', /SkeletonCardGrid v-if="showSkeleton"/],
+    ['escalations/index.vue', /<template v-if="showSkeleton">\s*<SkeletonStatTiles :count="4"/],
+    ['escalations/matrix.vue', /<template v-if="showSkeleton">\s*<SkeletonTable/]
   ])('%s', (file, pattern) => {
     expect(read(file)).toMatch(pattern)
   })

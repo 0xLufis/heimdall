@@ -88,7 +88,10 @@ public class TicketingComprehensiveTests
         var createdTicket = Assert.IsType<MaintenanceTicket>(created.Value);
 
         Assert.True(createdTicket.IsEscalated);
-        Assert.Equal("DedicatedEngineer", createdTicket.EscalationTarget);
+        // The rule escalates onto the matrix level of the dedicated engineer (L2 by default); the target is that
+        // level's, resolved for the station (no dedication here).
+        Assert.Equal(2, createdTicket.EscalationLevel);
+        Assert.StartsWith("Responsible engineer", createdTicket.EscalationTarget);
         Assert.Equal(EscalationHandoverState.HandOff, createdTicket.EscalationHandoverState);
         Assert.Contains("Robot collision detected", createdTicket.EscalationReason);
         Assert.NotNull(createdTicket.TelemetrySnapshot);

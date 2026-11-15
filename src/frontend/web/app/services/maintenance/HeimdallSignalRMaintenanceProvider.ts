@@ -302,6 +302,7 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
       escalationHandoverState: escalationHandoverStateName(raw.escalationHandoverState ?? raw.EscalationHandoverState),
       pendingDetails: raw.pendingDetails || raw.PendingDetails || null,
       isEscalated: Boolean(raw.isEscalated ?? raw.IsEscalated ?? false),
+      escalationLevel: Number(raw.escalationLevel ?? raw.EscalationLevel ?? 0) || 0,
       escalationReason: raw.escalationReason || raw.EscalationReason || null,
       escalatedAt: raw.escalatedAt || raw.EscalatedAt || null,
       escalatedBy: raw.escalatedBy || raw.EscalatedBy || null,

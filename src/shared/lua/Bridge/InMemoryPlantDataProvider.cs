@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using App.Shared.Data;
 using App.Shared.Entities;
+using App.Shared.Escalations;
 
 /// <summary>
 /// Thread-safe in-memory implementation of ILuaPlantDataProvider with seeded sample data.
@@ -25,6 +26,8 @@ public class InMemoryPlantDataProvider : ILuaPlantDataProvider
     private readonly List<TicketTaskLink> _taskLinks = new();
     private readonly object _taskGate = new();
     private long _taskSequence;
+
+    private readonly ConcurrentBag<TicketEscalationEvent> _escalationEvents = new();
 
     public InMemoryPlantDataProvider()
     {
@@ -407,14 +410,25 @@ public class InMemoryPlantDataProvider : ILuaPlantDataProvider
     {
         if (_tickets.TryGetValue(ticketId, out var ticket))
         {
+            var now = DateTimeOffset.UtcNow;
+            if (!ticket.IsEscalated) ticket.EscalatedAt = now;
             ticket.IsEscalated = true;
             ticket.EscalationReason = reason;
             ticket.EscalatedBy = escalatedBy;
-            ticket.EscalatedAt = DateTimeOffset.UtcNow;
             if (!string.IsNullOrEmpty(target))
             {
                 ticket.AssignedTo = target;
             }
+            // One level up on the built-in matrix, as the database provider does.
+            var matrix = EscalationMatrixDefaults.Create();
+            ticket.EscalationLevel = Math.Min(matrix.Levels.Count, ticket.EscalationLevel + 1);
+            ticket.EscalationLevelReachedAt = now;
+            _escalationEvents.Add(new TicketEscalationEvent
+            {
+                TicketId = ticket.Id, Action = TicketEscalationActions.Escalated, Source = TicketEscalationSources.Lua,
+                Level = ticket.EscalationLevel, LevelName = matrix.Level(ticket.EscalationLevel)?.Name, Reason = reason,
+                Actor = escalatedBy, TargetLabel = target, OccurredAt = now
+            });
             return Task.FromResult(true);
         }
         return Task.FromResult(false);
@@ -598,4 +612,16 @@ public class InMemoryPlantDataProvider : ILuaPlantDataProvider
     {
         lock (_taskGate) _taskLinks.Add(link);
     }
+
+    // --- ESCALATIONS (built-in default matrix; history of escalations made through this provider) ---
+    public Task<TicketEscalationState?> GetTicketEscalationAsync(Guid ticketId, CancellationToken cancellationToken = default)
+    {
+        if (!_tickets.TryGetValue(ticketId, out var ticket)) return Task.FromResult<TicketEscalationState?>(null);
+        var events = _escalationEvents.Where(e => e.TicketId == ticketId).ToList();
+        return Task.FromResult<TicketEscalationState?>(TicketEscalationState.Build(ticket, EscalationMatrixDefaults.Create(), 0, events, DateTimeOffset.UtcNow));
+    }
+
+    public Task<EscalationMatrixSnapshot> GetEscalationMatrixAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult(new EscalationMatrixSnapshot(EscalationMatrixDefaults.Create(), 0, true));
+    // --- END ESCALATIONS ---
 }

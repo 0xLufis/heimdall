@@ -1,0 +1,197 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import { BellRing, Hand, Users } from 'lucide-vue-next'
+import {
+  HANDOVER_HINTS, HANDOVER_LABELS, HANDOVER_MODES, KNOWN_ROLES, TARGET_KIND_LABELS, TARGET_KINDS,
+  formatMinutes, parseDuration, roleName,
+  type EscalationCell, type EscalationDirectory, type HandoverMode, type MatrixIssue, type TargetKind
+} from '~/utils/escalationMatrix'
+
+/**
+ * Inline editor of one matrix cell (inside the grid's popover): enabled, threshold (minutes or "2h 30m"), target
+ * (kind and the group / user / role / contact), handover. Every change is emitted at once; the grid validates.
+ */
+const props = defineProps<{
+  cell: EscalationCell
+  rowLabel: string
+  levelLabel: string
+  directory: EscalationDirectory | null
+  errors?: MatrixIssue[]
+  warnings?: MatrixIssue[]
+  readonly?: boolean
+}>()
+
+const emit = defineEmits<{ update: [patch: Partial<EscalationCell>] }>()
+
+const thresholdText = ref(String(props.cell.thresholdMinutes))
+watch(() => props.cell.thresholdMinutes, (m) => {
+  if (parseDuration(thresholdText.value) !== m) thresholdText.value = String(m)
+})
+const parsedThreshold = computed(() => parseDuration(thresholdText.value))
+
+function commitThreshold() {
+  const minutes = parsedThreshold.value
+  if (minutes !== null && minutes !== props.cell.thresholdMinutes) emit('update', { thresholdMinutes: minutes })
+}
+
+const PRESETS = [5, 15, 30, 60, 120, 240, 480, 1440]
+
+const kind = computed(() => props.cell.target?.kind as TargetKind)
+const roles = computed(() => props.directory?.roles?.length ? props.directory.roles.map(r => r.id) : [...KNOWN_ROLES])
+
+function setKind(next: string) {
+  emit('update', { target: { kind: next, value: null, label: null } })
+}
+
+function pick(list: { id: string; name: string }[] | undefined, id: string) {
+  const entry = list?.find(e => e.id === id)
+  emit('update', { target: { kind: kind.value, value: id || null, label: entry?.name ?? null } })
+}
+
+function setRole(role: string) {
+  emit('update', { target: { kind: 'Role', value: role || null, label: role ? roleName(role) : null } })
+}
+
+function setExternal(text: string) {
+  emit('update', { target: { kind: 'External', value: text, label: text } })
+}
+
+const HANDOVER_ICONS = { Notification: BellRing, HandOff: Hand, ParallelWork: Users } as const
+const inputClass = 'h-8 w-full rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-60'
+</script>
+
+<template>
+  <div class="space-y-3 text-sm" data-testid="escalation-cell-editor">
+    <div class="flex items-start justify-between gap-2">
+      <div>
+        <p class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{{ rowLabel }}</p>
+        <p class="font-semibold">{{ levelLabel }}</p>
+      </div>
+      <label class="inline-flex items-center gap-2 text-xs cursor-pointer select-none">
+        <input
+          type="checkbox"
+          class="size-4 accent-orange-600"
+          :checked="cell.enabled"
+          :disabled="readonly"
+          data-testid="cell-enabled"
+          @change="emit('update', { enabled: ($event.target as HTMLInputElement).checked })"
+        >
+        Enabled
+      </label>
+    </div>
+
+    <fieldset :disabled="readonly || !cell.enabled" class="space-y-3 disabled:opacity-60">
+      <div class="space-y-1">
+        <label class="text-xs font-medium" for="cell-threshold">Escalate after (since the ticket was created)</label>
+        <div class="flex gap-2">
+          <input
+            id="cell-threshold"
+            v-model="thresholdText"
+            :class="inputClass"
+            inputmode="text"
+            placeholder="e.g. 30, 2h, 1d 4h"
+            data-testid="cell-threshold"
+            :aria-invalid="parsedThreshold === null"
+            @blur="commitThreshold"
+            @keydown.enter.prevent="commitThreshold"
+          >
+          <span class="shrink-0 self-center text-xs text-muted-foreground tabular-nums w-20 text-right">
+            {{ parsedThreshold === null ? 'not a duration' : formatMinutes(parsedThreshold) }}
+          </span>
+        </div>
+        <div class="flex flex-wrap gap-1">
+          <button
+            v-for="p in PRESETS"
+            :key="p"
+            type="button"
+            class="rounded border border-border px-1.5 py-0.5 text-[11px] tabular-nums hover:bg-muted cursor-pointer"
+            :class="cell.thresholdMinutes === p ? 'bg-muted font-semibold' : ''"
+            @click="thresholdText = String(p); commitThreshold()"
+          >{{ formatMinutes(p) }}</button>
+        </div>
+      </div>
+
+      <div class="space-y-1">
+        <label class="text-xs font-medium" for="cell-target-kind">Escalate to</label>
+        <select id="cell-target-kind" :class="inputClass" :value="kind" data-testid="cell-target-kind" @change="setKind(($event.target as HTMLSelectElement).value)">
+          <option v-for="k in TARGET_KINDS" :key="k" :value="k">{{ TARGET_KIND_LABELS[k] }}</option>
+        </select>
+        <p v-if="kind === 'DedicatedEngineer'" class="text-[11px] text-muted-foreground">
+          The station's responsible engineer from Dedications, resolved when the ticket escalates.
+        </p>
+        <select
+          v-else-if="kind === 'PersonnelGroup'"
+          :class="inputClass"
+          :value="cell.target.value ?? ''"
+          aria-label="Personnel group"
+          data-testid="cell-target-group"
+          @change="pick(directory?.groups, ($event.target as HTMLSelectElement).value)"
+        >
+          <option value="">Choose a group…</option>
+          <option v-if="cell.target.value && !directory?.groups.some(g => g.id === cell.target.value)" :value="cell.target.value">{{ cell.target.label ?? cell.target.value }}</option>
+          <option v-for="g in directory?.groups ?? []" :key="g.id" :value="g.id">{{ g.name }}{{ g.detail ? ` · ${g.detail}` : '' }}</option>
+        </select>
+        <select
+          v-else-if="kind === 'User'"
+          :class="inputClass"
+          :value="cell.target.value ?? ''"
+          aria-label="User"
+          data-testid="cell-target-user"
+          @change="pick(directory?.users, ($event.target as HTMLSelectElement).value)"
+        >
+          <option value="">Choose a user…</option>
+          <option v-if="cell.target.value && !directory?.users.some(u => u.id === cell.target.value)" :value="cell.target.value">{{ cell.target.label ?? cell.target.value }}</option>
+          <option v-for="u in directory?.users ?? []" :key="u.id" :value="u.id">{{ u.name }}{{ u.detail ? ` (${u.detail})` : '' }}</option>
+        </select>
+        <select
+          v-else-if="kind === 'Role'"
+          :class="inputClass"
+          :value="cell.target.value ?? ''"
+          aria-label="Role"
+          data-testid="cell-target-role"
+          @change="setRole(($event.target as HTMLSelectElement).value)"
+        >
+          <option value="">Choose a role…</option>
+          <option v-for="r in roles" :key="r" :value="r">{{ roleName(r) }}</option>
+        </select>
+        <input
+          v-else
+          :class="inputClass"
+          :value="cell.target.value ?? ''"
+          maxlength="255"
+          placeholder="e.g. OEM hotline +49 …"
+          aria-label="External contact"
+          data-testid="cell-target-external"
+          @change="setExternal(($event.target as HTMLInputElement).value)"
+        >
+      </div>
+
+      <div class="space-y-1">
+        <span class="text-xs font-medium">Handover</span>
+        <div class="grid grid-cols-3 gap-1" role="radiogroup" aria-label="Handover">
+          <button
+            v-for="mode in HANDOVER_MODES"
+            :key="mode"
+            type="button"
+            role="radio"
+            :aria-checked="cell.handover === mode"
+            :title="HANDOVER_HINTS[mode]"
+            class="flex flex-col items-center gap-0.5 rounded-md border px-1 py-1.5 text-[11px] cursor-pointer hover:bg-muted"
+            :class="cell.handover === mode ? 'border-foreground bg-muted font-semibold' : 'border-border text-muted-foreground'"
+            :data-handover="mode"
+            @click="emit('update', { handover: mode as HandoverMode })"
+          >
+            <component :is="HANDOVER_ICONS[mode]" class="size-3.5" aria-hidden="true" />
+            {{ HANDOVER_LABELS[mode] }}
+          </button>
+        </div>
+        <p class="text-[11px] text-muted-foreground">{{ HANDOVER_HINTS[cell.handover as HandoverMode] }}</p>
+      </div>
+    </fieldset>
+
+    <ul v-if="(errors?.length ?? 0) + (warnings?.length ?? 0) > 0" class="space-y-1 text-xs" role="alert">
+      <li v-for="e in errors" :key="e.path + e.message" class="text-destructive">{{ e.message }}</li>
+      <li v-for="w in warnings" :key="w.path + w.message" class="text-amber-700 dark:text-amber-400">{{ w.message }}</li>
+    </ul>
+  </div>
+</template>

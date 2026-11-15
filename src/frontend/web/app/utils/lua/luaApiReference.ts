@@ -53,7 +53,8 @@ export const LUA_API_REFERENCE: LuaApiGroup[] = [
       { name: 'check_sla', signature: 'tickets.check_sla(id, max_hours)', description: '{ is_breached, elapsed_minutes, remaining_minutes }.' },
       { name: 'create', signature: "tickets.create({ title = '…', machine_id = id, priority = 'High' })", description: 'Opens a ticket.', mutates: true },
       { name: 'update_status', signature: 'tickets.update_status(id, status, notes)', description: 'Changes the ticket status.', mutates: true },
-      { name: 'escalate', signature: 'tickets.escalate(id, reason, by, target)', description: 'Escalates a ticket.', mutates: true },
+      { name: 'escalate', signature: 'tickets.escalate(id, reason, by, target)', description: 'Escalates a ticket one escalation-matrix level up (target DedicatedEngineer / Management picks that level; other text is an external target).', mutates: true },
+      { name: 'escalation', signature: 'tickets.escalation(id)', description: '{ level, level_name, is_escalated, target, handover, row, next = { level, name, due_at, minutes_until_due, target }, ladder, history } or nil.' },
       { name: 'trigger_preventive_maintenance', signature: 'tickets.trigger_preventive_maintenance(machine_id, reason, opts)', description: 'Opens a preventive maintenance ticket.', mutates: true },
       { name: 'create_from_analytics', signature: 'tickets.create_from_analytics({ machine_id, anomaly_type, … })', description: 'Opens an analytics ticket.', mutates: true }
     ]
@@ -70,6 +71,13 @@ export const LUA_API_REFERENCE: LuaApiGroup[] = [
       { name: 'move', signature: "tasks.move(id, 'Done')", description: 'Moves to a column; Done may auto-close a Resolved ticket.', mutates: true },
       { name: 'assign', signature: "tasks.assign(id, 'name')", description: 'Sets the assignee (nil unassigns).', mutates: true },
       { name: 'link', signature: 'tasks.link(ticket_id, task, { blocks_closure = true })', description: 'Links a board task to a ticket.', mutates: true }
+    ]
+  },
+  {
+    global: 'escalation',
+    description: 'The escalation matrix in force (read-only): levels, rows LineStop/Critical/High/Medium/Low with per-level threshold_minutes, target and handover.',
+    functions: [
+      { name: 'matrix', signature: 'escalation.matrix()', description: '{ version, levels = { { level, id, name } }, rows = { Critical = { enabled, cells = { { level, enabled, threshold_minutes, target_label, handover } } } } }.' }
     ]
   },
   {

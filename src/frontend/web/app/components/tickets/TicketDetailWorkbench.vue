@@ -20,7 +20,8 @@ import { useMaintenance } from '~/composables/useMaintenance'
 import { authClient } from '~/utils/auth-client'
 import { ANDON_STYLES, getAndonColorForStatus, getAndonPriorityStyle } from '~/utils/andonColors'
 import type { MaintenanceTicket, PendingReason } from '~/types/maintenance'
-import TicketEscalationTreeDrawer from '~/components/tickets/TicketEscalationTreeDrawer.vue'
+import TicketEscalateDialog from '~/components/escalations/TicketEscalateDialog.vue'
+import { levelBadge, type TicketEscalationState } from '~/utils/escalationMatrix'
 import TicketLinkedTasksPanel from '~/components/tickets/TicketLinkedTasksPanel.vue'
 import { statusChangeErrorMessage } from '~/utils/taskTracking'
 
@@ -150,9 +151,19 @@ async function onResolveEscalation() {
   }
 }
 
-function handleEscalated(updated: MaintenanceTicket) {
+function handleEscalated(state: TicketEscalationState) {
   showEscalateDrawer.value = false
-  emit('updated', updated)
+  if (!props.ticket) return
+  emit('updated', {
+    ...props.ticket,
+    isEscalated: true,
+    escalationLevel: state.level,
+    escalationTarget: state.target ?? null,
+    escalationReason: state.reason ?? null,
+    escalationHandoverState: state.handover as MaintenanceTicket['escalationHandoverState'],
+    escalatedBy: state.escalatedBy ?? null,
+    escalatedAt: state.escalatedAt ?? null
+  })
 }
 
 async function onSubmitComment() {
@@ -261,7 +272,7 @@ async function onSubmitComment() {
           <div class="min-w-0">
             <div class="flex items-center gap-1.5 flex-wrap">
               <span class="text-[10px] font-black uppercase tracking-wider text-rose-700 dark:text-rose-400">
-                ESCALATED TO {{ ticket.escalationTarget || 'ENGINEERING' }}
+                <template v-if="levelBadge(ticket.escalationLevel, ticket.isEscalated) !== 'Esc'">{{ levelBadge(ticket.escalationLevel, ticket.isEscalated) }} · </template>ESCALATED TO {{ ticket.escalationTarget || 'ENGINEERING' }}
               </span>
               <Badge v-if="ticket.escalationHandoverState" variant="outline" class="text-[9px] border-rose-500/30">
                 {{ ticket.escalationHandoverState }}
@@ -367,7 +378,7 @@ async function onSubmitComment() {
             variant="outline"
             @click="showEscalateDrawer = true"
             class="border-rose-500/40 text-rose-700 dark:text-rose-400 hover:bg-rose-500/10 text-xs h-7 px-2.5 rounded-lg gap-1 cursor-pointer"
-            title="Open Escalation Hierarchy Dispatcher"
+            title="Escalate onto a level of the escalation matrix"
           >
             <AlertTriangle class="size-3 text-rose-500" />
             <span>Escalate</span>
@@ -527,12 +538,7 @@ async function onSubmitComment() {
       </div>
     </div>
 
-    <!-- Escalation Tree Drawer (Zero Overlay) -->
-    <TicketEscalationTreeDrawer
-      :open="showEscalateDrawer"
-      :ticket="ticket"
-      @close="showEscalateDrawer = false"
-      @escalated="handleEscalated"
-    />
+    <!-- Manual escalation onto a matrix level -->
+    <TicketEscalateDialog v-model:open="showEscalateDrawer" :ticket-id="ticket?.id ?? null" @escalated="handleEscalated" />
   </div>
 </template>

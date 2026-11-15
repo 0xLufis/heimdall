@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using App.Shared.Data;
 using App.Shared.Entities;
+using App.Shared.Escalations;
 
 /// <summary>A write a script attempted during a dry run; recorded instead of applied.</summary>
 /// <param name="Operation">Lua-facing operation, e.g. <c>tickets.create</c>, <c>machines.update_status</c>.</param>
@@ -266,6 +267,14 @@ public sealed class DryRunLuaPlantDataProvider : ILuaPlantDataProvider
             BlocksClosure = blocksClosure
         };
     }
+
+    // --- ESCALATIONS (reads go to the real provider) ---
+    public Task<TicketEscalationState?> GetTicketEscalationAsync(Guid ticketId, CancellationToken cancellationToken = default) =>
+        _inner.GetTicketEscalationAsync(ticketId, cancellationToken);
+
+    public Task<EscalationMatrixSnapshot> GetEscalationMatrixAsync(CancellationToken cancellationToken = default) =>
+        _inner.GetEscalationMatrixAsync(cancellationToken);
+    // --- END ESCALATIONS ---
 
     /// <summary>Keeps recorded arguments serialisable: primitives as they are, anything else as text.</summary>
     private static object? Primitive(object? value) => value switch

@@ -480,6 +480,9 @@ export interface MaintenanceTicket {
   escalationReason?: string | null
   escalationTarget?: 'DedicatedEngineer' | 'Management' | string | null
   escalationHandoverState?: EscalationHandoverState | null
+  /** Highest escalation-matrix level reached (0 = never escalated); server-owned. */
+  escalationLevel?: number
+  escalationLevelReachedAt?: string | null
   escalatedAt?: string | null
   escalatedBy?: string | null
   escalationClosedAt?: string | null

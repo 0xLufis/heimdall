@@ -64,6 +64,25 @@ for _, t in ipairs(tasks.list({ severity = 'Critical', linked = true, sort = 'pr
 end
 ```
 
+## Escalation API (`tickets.escalation`, `escalation.matrix`)
+
+Read-only, server runtime only (`Apis/TicketsLuaApi.cs`, `Apis/EscalationLuaApi.cs`), in the script's tenant scope;
+model and runner: `docs/guide/ESCALATION_MATRIX.md`. Escalating stays `tickets.escalate(id, reason, by, target)`, which
+raises the ticket one matrix level (a `DedicatedEngineer` / `Management` target picks that level, other text becomes
+an external target; history source `Lua`).
+
+| Function | Answer |
+|---|---|
+| `tickets.escalation(id)` | `{ level, level_name, is_escalated, level_reached_at, target, handover, source, row, resolved, suspended, matrix_version, next = { level, name, due_at, minutes_until_due, target } \| nil, ladder = { … }, history = { { action, source, level, level_name, target, handover, reason, actor, threshold_minutes, at } } }`, nil for unknown ids. |
+| `escalation.matrix()` | `{ version, inherited, suspend_while_pending, levels = { { level, id, name, description } }, rows = { Critical = { key, enabled, cells = { { level, enabled, threshold_minutes, target_kind, target_value, target_label, handover } } }, … } }`. |
+
+```lua
+local e = tickets.escalation(ticket_id)
+if e and e.next and e.next.minutes_until_due < 10 then
+  print('L' .. e.next.level .. ' (' .. e.next.target .. ') in ' .. e.next.minutes_until_due .. ' min')
+end
+```
+
 ## Scheduled scripts
 
 A script with the trigger `Scheduled` gets a schedule (`lua_script_schedules`, one per script; editor on the

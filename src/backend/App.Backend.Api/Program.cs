@@ -201,6 +201,14 @@ builder.Services.Configure<App.Backend.Api.Services.LuaScheduling.LuaScheduleOpt
 builder.Services.AddSingleton<App.Backend.Api.Services.LuaScheduling.LuaScheduleRunner>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<App.Backend.Api.Services.LuaScheduling.LuaScheduleRunner>());
 builder.Services.AddScoped<App.Backend.Api.Services.LuaScheduling.LuaScheduleService>();
+// Ticket escalation matrix: the service (matrix versions, manual escalation, read models) and the hosted runner that
+// raises open tickets to the levels their matrix row has reached (lease-based: one instance per round).
+builder.Services.AddScoped<App.Infrastructure.Services.Escalations.TicketEscalationService>(sp =>
+    new App.Infrastructure.Services.Escalations.TicketEscalationService(sp.GetRequiredService<App.Shared.Data.AppDbContext>()));
+builder.Services.Configure<App.Backend.Api.Services.Escalations.TicketEscalationRunnerOptions>(
+    builder.Configuration.GetSection(App.Backend.Api.Services.Escalations.TicketEscalationRunnerOptions.SectionName));
+builder.Services.AddSingleton<App.Backend.Api.Services.Escalations.TicketEscalationRunner>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<App.Backend.Api.Services.Escalations.TicketEscalationRunner>());
 
 // --- 3. Authentication & Authorization ---
 builder.Services.AddScoped<App.Infrastructure.Security.IAutomationApiKeyService, App.Infrastructure.Security.AutomationApiKeyService>();
@@ -279,6 +287,10 @@ builder.Services.AddAuthorization(options =>
     // Machine component lifecycle & part assignment
     options.AddPolicy(AuthorizationPolicies.ComponentManagement, policy =>
         policy.RequireRole(HeimdallRoles.SystemAdmin, HeimdallRoles.HeimdallAdmin, HeimdallRoles.Admin, HeimdallRoles.EngineeringAdmin, HeimdallRoles.PlantEngineeringManager, HeimdallRoles.LeadEngineer, HeimdallRoles.ControlsEngineer, HeimdallRoles.Engineer, HeimdallRoles.Technician));
+
+    // Ticket escalation matrix: maintenance / engineering management and administrators edit it.
+    options.AddPolicy(AuthorizationPolicies.EscalationMatrixManagement, policy =>
+        policy.RequireRole(HeimdallRoles.SystemAdmin, HeimdallRoles.HeimdallAdmin, HeimdallRoles.Admin, HeimdallRoles.PlantDirector, HeimdallRoles.EngineeringAdmin, HeimdallRoles.PlantEngineeringManager, HeimdallRoles.SeniorEngineeringManager, HeimdallRoles.Manager));
 
     // Organization management (create; rename, members, invitations of the caller's own
     // organizations; Heimdall admins: every organization). Heimdall admins and middle managers and up

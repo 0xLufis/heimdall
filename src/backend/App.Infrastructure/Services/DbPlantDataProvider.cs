@@ -511,20 +511,11 @@ public class DbPlantDataProvider : ILuaPlantDataProvider
 
     public async Task<bool> EscalateTicketAsync(Guid ticketId, string reason, string escalatedBy, string? target = null, CancellationToken cancellationToken = default)
     {
-        var ticket = await _ticketRepository.GetByIdAsync(ticketId);
-        if (ticket == null) return false;
-
-        ticket.IsEscalated = true;
-        ticket.EscalationReason = reason;
-        ticket.EscalatedBy = escalatedBy;
-        ticket.EscalatedAt = DateTimeOffset.UtcNow;
-        if (!string.IsNullOrEmpty(target))
-        {
-            ticket.AssignedTo = target;
-        }
-
-        await _ticketRepository.UpdateAsync(ticket);
-        return true;
+        // One matrix level up (or the level of a legacy keyword target); a free-text target becomes an external
+        // escalation target. The history records the script as the source.
+        var escalated = await new App.Infrastructure.Services.Escalations.TicketEscalationService(_context)
+            .EscalateAsync(ticketId, null, reason, escalatedBy, legacyTarget: target, source: TicketEscalationSources.Lua, cancellationToken: cancellationToken);
+        return escalated != null;
     }
 
     // --- TASKS --- (the host's task board service, in this context's tenant scope)
@@ -548,4 +539,18 @@ public class DbPlantDataProvider : ILuaPlantDataProvider
 
     public Task<TicketTaskLink?> LinkTaskAsync(string ticketIdOrNumber, string taskIdOrKey, bool blocksClosure, CancellationToken cancellationToken = default) =>
         _taskBoard?.LinkTaskAsync(ticketIdOrNumber, taskIdOrKey, blocksClosure, cancellationToken) ?? Task.FromResult<TicketTaskLink?>(null);
+
+    // --- ESCALATIONS (read-only) ---
+    public async Task<App.Shared.Escalations.TicketEscalationState?> GetTicketEscalationAsync(Guid ticketId, CancellationToken cancellationToken = default) =>
+        await new App.Infrastructure.Services.Escalations.TicketEscalationService(_context).GetTicketStateAsync(ticketId, cancellationToken);
+
+    public async Task<App.Shared.Escalations.EscalationMatrixSnapshot> GetEscalationMatrixAsync(CancellationToken cancellationToken = default)
+    {
+        // The script's scope (no organisation, or the sentinel of a user without one: the platform default).
+        var scope = _context.CurrentOrganizationId;
+        var key = scope == null || scope == NoOrganizationScope ? App.Infrastructure.Services.Escalations.TicketEscalationService.PlatformKey : scope;
+        var document = await new App.Infrastructure.Services.Escalations.TicketEscalationService(_context).GetMatrixAsync(key, cancellationToken);
+        return new App.Shared.Escalations.EscalationMatrixSnapshot(document.Definition, document.Version, document.Inherited);
+    }
+    // --- END ESCALATIONS ---
 }

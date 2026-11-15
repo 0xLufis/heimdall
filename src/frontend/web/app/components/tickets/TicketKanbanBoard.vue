@@ -15,7 +15,8 @@ import {
   X,
   Package,
 } from 'lucide-vue-next'
-import TicketEscalationTreeDrawer from '~/components/tickets/TicketEscalationTreeDrawer.vue'
+import TicketEscalateDialog from '~/components/escalations/TicketEscalateDialog.vue'
+import { levelBadge, type TicketEscalationState } from '~/utils/escalationMatrix'
 import {
   ANDON_STYLES,
   getAndonColorForStatus,
@@ -259,13 +260,14 @@ function openEscalateModal(event: Event, ticket: MaintenanceTicket) {
   escalateDraftReason.value = ''
 }
 
-function handleEscalated(updatedTicket: MaintenanceTicket) {
+function handleEscalated(state: TicketEscalationState) {
   if (activeEscalateTicket.value) {
     activeEscalateTicket.value.isEscalated = true
-    activeEscalateTicket.value.escalationReason = updatedTicket.escalationReason
-    activeEscalateTicket.value.escalationTarget = updatedTicket.escalationTarget
-    activeEscalateTicket.value.escalationHandoverState = updatedTicket.escalationHandoverState
-    emit('escalateTicket', updatedTicket.id, updatedTicket.escalationReason || '')
+    activeEscalateTicket.value.escalationLevel = state.level
+    activeEscalateTicket.value.escalationReason = state.reason ?? null
+    activeEscalateTicket.value.escalationTarget = state.target ?? null
+    activeEscalateTicket.value.escalationHandoverState = state.handover as MaintenanceTicket['escalationHandoverState']
+    emit('escalateTicket', state.ticketId, state.reason || '')
   }
   activeEscalateTicket.value = null
 }
@@ -419,7 +421,8 @@ function handleResolveEscalation(event: Event, ticket: MaintenanceTicket) {
               >
                 <div class="flex items-center gap-1 truncate">
                   <AlertTriangle class="size-3 shrink-0 text-rose-500" />
-                  <span class="truncate font-black uppercase tracking-wider">Escalated: {{ ticket.escalationReason || 'Flagged' }}</span>
+                  <span class="shrink-0 rounded bg-rose-600 px-1 text-white" data-testid="kanban-escalation-level">{{ levelBadge(ticket.escalationLevel, ticket.isEscalated) }}</span>
+                  <span class="truncate font-black uppercase tracking-wider">{{ ticket.escalationTarget || ticket.escalationReason || 'Escalated' }}</span>
                 </div>
                 <button
                   type="button"
@@ -657,11 +660,11 @@ function handleResolveEscalation(event: Event, ticket: MaintenanceTicket) {
       </div>
     </div>
 
-    <!-- ── Interactive Drawer: Escalation Tree Dispatcher (Zero Overlay) ── -->
-    <TicketEscalationTreeDrawer
+    <!-- Manual escalation onto a matrix level -->
+    <TicketEscalateDialog
       :open="Boolean(activeEscalateTicket)"
-      :ticket="activeEscalateTicket"
-      @close="activeEscalateTicket = null"
+      :ticket-id="activeEscalateTicket?.id ?? null"
+      @update:open="(open: boolean) => { if (!open) activeEscalateTicket = null }"
       @escalated="handleEscalated"
     />
   </div>

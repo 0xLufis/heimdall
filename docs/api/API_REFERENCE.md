@@ -945,6 +945,26 @@ Setup and behaviour: [Task Tracker Integration](../guide/TASK_TRACKER_INTEGRATIO
 
 BFF routes (as the caller, allow-listed): `/api/tickets/{id}/task-links[/...]`, `/api/tasks[/...]`, `/api/integrations/task-trackers[/...]`.
 
+### 1.17 Escalation Matrix and Ticket Escalations (`/api/v1/escalations`)
+
+Model, runner and rights: [Escalation matrix](../guide/ESCALATION_MATRIX.md). Reads: any signed-in caller (tenant-scoped); matrix writes: `EscalationMatrixManagement`; ticket escalation: `MaintenanceOperations`. `?organizationId=` lets platform administrators address an organization's matrix (default: the platform default); tenants always address their own.
+
+| Method | Path | Body / answer |
+|---|---|---|
+| `GET` | `matrix` | `{ matrix: { organizationKey, version, ownVersion, inherited, inheritedFrom: platform\|built-in, updatedAt, updatedBy, changeNote, definition, runnerLastRunAt }, canEdit, validation: { errors, warnings } }` |
+| `PUT` | `matrix` | `{ definition, expectedVersion (= ownVersion loaded), changeNote (required) }` -> the response above; `400 { message, errors: [{ path, message, rowKey, levelId }], warnings }`, `409` when another save came first, `403` for users without an organization. |
+| `POST` | `matrix/validate` | definition -> `{ errors, warnings }` (structure plus existing groups / users). |
+| `POST` | `matrix/preview` | `{ ticketId? \| priority, isLineStop, elapsedMinutes, stationId?; definition? (draft) }` -> `TicketEscalationState`. |
+| `GET` | `matrix/versions`, `matrix/versions/{v}` | `[{ version, createdAt, createdBy, changeNote, restoredFromVersion, current }]`; one version with its `definition` (`0` = built-in). |
+| `POST` | `matrix/versions/{v}/restore` | `{ expectedVersion, changeNote? }` -> saves version `v` as the next version. |
+| `GET` | `directory` | `{ groups, users, roles: [{ id, name, detail }] }` for the target pickers. |
+| `GET` | `overview?days=7` | `{ levels: [{ level, name, active }], active: [TicketEscalationState], kpis: { activeTotal, activeAutomatic, activeManual, nextLevelWithinHour, reachedInWindow, closedInWindow, meanMinutesToDeescalate }, timeline: [{ date, perLevel, automatic, manual }], runnerLastRunAt, matrixVersion }` |
+| `GET` | `tickets/{id}` | `TicketEscalationState` (`404` outside the caller's organization). |
+| `POST` | `tickets/{id}/escalate` | `{ level?, reason?, handover?: Notification\|HandOff\|ParallelWork, target?: { kind, value, label } }` -> `TicketEscalationState`; announces `TicketUpdated`. |
+| `POST` | `tickets/{id}/deescalate` | `{ notes? }` -> `TicketEscalationState`. |
+
+`TicketEscalationState`: `{ ticketId, ticketNumber, title, status, priority, isLineStop, stationName, createdAt, isEscalated, level, levelName, levelReachedAt, escalatedAt, escalatedBy, reason, target, handover, source: Matrix|Manual|Rule|Lua, rowKey, resolved, suspended, nextLevel, nextLevelName, nextDueAt, nextTarget, matrixVersion, ladder: [{ level, levelId, name, enabled, thresholdMinutes, dueAt, due, reached, reachedAt, current, targetKind, targetValue, targetLabel, handover, recipients: [{ id, name }] }], history: [{ id, action: Escalated|Deescalated|Closed, source, level, levelName, rowKey, thresholdMinutes, targetKind, targetLabel, recipients, handover, reason, actor, occurredAt }] }`. `POST /api/v1/tickets/{id}/escalate` also takes `level` (matrix level); the ticket entity carries `escalationLevel` and `escalationLevelReachedAt` (server-owned).
+
 ## 2. MQTT Telemetry Ingestion
 
 There is no gRPC service. Agents and the fleet simulator publish protobuf messages (`src/shared/App.Contracts/Protos`, messages only) to the MQTTnet broker embedded in the backend (port `1883`), using MQTT 5, user name `heimdall_agent:{machineIdentifier}` / agent key (the broker binds the connection to that device's topics) and the user property `x-agent-key`. `MqttIngestionHostedService` subscribes at QoS 1 and passes messages to `TelemetryIngestionService`. Protocol details: `architecture/EDGE_AGENT_AND_PROTOCOLS.md` section 1.4.

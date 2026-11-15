@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using App.Shared.Entities;
+using App.Shared.Escalations;
 
 /// <summary>
 /// Data bridge providing safe, decoupled access to plant entities and operations
@@ -38,4 +39,11 @@ public interface ILuaPlantDataProvider : ILuaTaskBoard
     Task<MaintenanceTicket> CreateTicketAsync(MaintenanceTicket ticket, CancellationToken cancellationToken = default);
     Task<bool> UpdateTicketStatusAsync(Guid ticketId, string status, string? notes = null, CancellationToken cancellationToken = default);
     Task<bool> EscalateTicketAsync(Guid ticketId, string reason, string escalatedBy, string? target = null, CancellationToken cancellationToken = default);
+
+    // --- ESCALATIONS (read-only: the escalation matrix and a ticket's escalation state) ---
+    /// <summary>A visible ticket's escalation: level, ladder with the next level and its due time, history. Null when unknown.</summary>
+    Task<TicketEscalationState?> GetTicketEscalationAsync(Guid ticketId, CancellationToken cancellationToken = default);
+    /// <summary>The escalation matrix in force for the script's scope.</summary>
+    Task<EscalationMatrixSnapshot> GetEscalationMatrixAsync(CancellationToken cancellationToken = default);
+    // --- END ESCALATIONS ---
 }

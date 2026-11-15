@@ -57,6 +57,8 @@ public static class AuthorizationPolicies
     public const string DelegationManagement = "DelegationManagement";
     public const string SkillsManagement = "SkillsManagement";
     public const string ComponentManagement = "ComponentManagement";
+    /// <summary>Edit the ticket escalation matrix (managers and administrators); everyone with ticket access reads it.</summary>
+    public const string EscalationMatrixManagement = "EscalationMatrixManagement";
     /// <summary>
     /// Create organizations and manage the ones the caller is a member of (Heimdall administrators:
     /// every organization). Met by the roles in <see cref="OrganizationManagementRules.Roles"/> or by
