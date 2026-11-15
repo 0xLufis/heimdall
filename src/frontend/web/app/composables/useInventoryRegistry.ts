@@ -15,6 +15,8 @@ export interface RegistryFilters {
   category?: 'hardware' | 'software'
   trackingType?: 'serialized' | 'bulk'
   stockAlert?: 'optimal' | 'low_stock' | 'out_of_stock'
+  /** Unset: every placement. */
+  placement?: 'in_stock' | 'in_machine'
   sort?: 'identifier' | 'name' | 'manufacturer' | 'location' | 'stock' | 'price'
   dir?: 'asc' | 'desc'
 }
@@ -84,6 +86,7 @@ export function useInventoryRegistry(filters: MaybeRefOrGetter<RegistryFilters>,
         category: f.category,
         trackingType: f.trackingType,
         stockAlert: f.stockAlert,
+        placement: f.placement,
         sort: f.sort,
         dir: f.dir,
         currency: toValue(currency)

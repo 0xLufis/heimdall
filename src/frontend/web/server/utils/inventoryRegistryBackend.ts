@@ -34,6 +34,8 @@ export interface RegistryQuery {
   stockAlert?: string
   condition?: string
   operationalState?: string
+  /** `in_stock` or `in_machine` (see `partPlacement`); unset: every placement. */
+  placement?: string
 }
 
 export interface RegistryRollups {
@@ -122,7 +124,8 @@ export function parseRegistryQuery(query: Record<string, unknown>): RegistryQuer
     trackingType: facet(query.trackingType),
     stockAlert: facet(query.stockAlert),
     condition: facet(query.condition),
-    operationalState: facet(query.operationalState)
+    operationalState: facet(query.operationalState),
+    placement: facet(query.placement)
   }
 }
 
@@ -205,7 +208,8 @@ export async function loadRegistryPage(event: H3Event, query: RegistryQuery, cur
         trackingType: query.trackingType,
         stockAlert: query.stockAlert,
         condition: query.condition,
-        operationalState: query.operationalState
+        operationalState: query.operationalState,
+        placement: query.placement
       }
     })
   } catch (caught) {
@@ -243,6 +247,7 @@ export function pageParts(parts: InventoryPart[], query: RegistryQuery, offset: 
     category: query.category,
     condition: query.condition,
     operationalState: query.operationalState,
+    placement: query.placement,
     search: query.q
   })
   const filtered = filterParts(withoutFacets, { trackingType: query.trackingType, stockAlert: query.stockAlert })

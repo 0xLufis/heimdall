@@ -1,6 +1,6 @@
 import type { H3Event } from 'h3'
 import { createError } from 'h3'
-import type { InventoryPart, PartAuditAction, PartAuditRecord, PartLifecycleCondition, PartUsageCostCenter } from '../../app/types/inventory'
+import type { InventoryPart, PartAuditAction, PartAuditRecord, PartLifecycleCondition, PartPlacement, PartUsageCostCenter } from '../../app/types/inventory'
 import { backendFetch } from './backendFetch'
 
 /**
@@ -93,6 +93,7 @@ export function toInventoryPart(raw: BackendInventoryItem, currency = 'EUR'): In
     effectiveMinQuantity: minQuantity,
     stockAlertStatus: !isStock ? 'optimal' : quantity <= 0 ? 'out_of_stock' : quantity <= minQuantity ? 'low_stock' : 'optimal',
     isMachineLinked: !!raw.machineId,
+    placement: partPlacement(raw.machineId, status),
     linkedMachineId: raw.machineId || undefined,
     linkedMachineName: machineLabel,
     serialNumber: text(raw.serialNumber),
@@ -133,8 +134,20 @@ export function summarizeParts(parts: InventoryPart[], currency = 'EUR') {
   }
 }
 
+/**
+ * Where an item is, as the registry's placement filter sees it (the backend's rule): linked to a machine
+ * or marked InMachine is `in_machine` (the link wins over a stale status); otherwise in storage (or no
+ * status) is `in_stock`; anything else (workshop repair, decommissioned, scrapped) is `elsewhere`.
+ */
+export function partPlacement(machineId: string | null | undefined, equipmentStatus: string): PartPlacement {
+  if (machineId || equipmentStatus === 'InMachine') return 'in_machine'
+  if (equipmentStatus === 'InStorage' || !equipmentStatus) return 'in_stock'
+  return 'elsewhere'
+}
+
 export interface PartListFilters {
   category?: string
+  placement?: string
   trackingType?: string
   condition?: string
   operationalState?: string
@@ -150,6 +163,7 @@ export function filterParts(parts: InventoryPart[], filters: PartListFilters): I
     (!filters.condition || p.condition === filters.condition) &&
     (!filters.operationalState || p.operationalState === filters.operationalState) &&
     (!filters.stockAlert || p.stockAlertStatus === filters.stockAlert) &&
+    (!filters.placement || p.placement === filters.placement) &&
     (!q || [p.name, p.customIdentifier, p.serialNumber, p.location, p.manufacturer.name].some(v => v && v.toLowerCase().includes(q)))
   )
 }

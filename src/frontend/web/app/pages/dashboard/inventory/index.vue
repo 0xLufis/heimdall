@@ -97,8 +97,20 @@ const classification = ref<'all' | 'hardware' | 'software'>('all')
 const route = useRoute()
 const searchQuery = ref(typeof route.query.query === 'string' ? route.query.query : '')
 watch(() => route.query.query, (q) => {
-  if (typeof q === 'string') searchQuery.value = q
+  if (typeof q !== 'string') return
+  searchQuery.value = q
+  if (q) placement.value = 'all'
 })
+// Where the items are: in stock by default (the spares a technician can take). `?placement=` sets it; a
+// search arriving from the global search (`?query=`) starts on every placement, so an installed part is found.
+type PlacementFilter = 'in_stock' | 'in_machine' | 'all'
+const PLACEMENTS: PlacementFilter[] = ['in_stock', 'in_machine', 'all']
+const initialPlacement = (): PlacementFilter => {
+  const asked = route.query.placement
+  if (typeof asked === 'string' && (PLACEMENTS as string[]).includes(asked)) return asked as PlacementFilter
+  return typeof route.query.query === 'string' && route.query.query ? 'all' : 'in_stock'
+}
+const placement = ref<PlacementFilter>(initialPlacement())
 // Search is sent to the server: debounced so typing does not request a page per keystroke.
 const SEARCH_DEBOUNCE_MS = 250
 const debouncedSearch = ref(searchQuery.value)
@@ -121,6 +133,7 @@ const ROLLUP_FACETS: Record<RollupFilter, Pick<RegistryFilters, 'stockAlert' | '
 const registryFilters = computed<RegistryFilters>(() => ({
   q: debouncedSearch.value.trim() || undefined,
   category: classification.value === 'all' ? undefined : classification.value,
+  placement: placement.value === 'all' ? undefined : placement.value,
   ...ROLLUP_FACETS[activeRollup.value]
 }))
 const registry = useInventoryRegistry(registryFilters, activeCurrency)
@@ -458,6 +471,22 @@ onInventoryUpdate((change) => {
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
+          <!-- Placement Pill Filter: in stock (default) / installed in a machine / everything -->
+          <div class="flex items-center p-0.5 bg-muted/40 border border-border rounded-lg text-xs" role="group" aria-label="Placement" data-testid="placement-filter">
+            <button
+              v-for="option in ([['in_stock', 'In Stock'], ['in_machine', 'In Machine'], ['all', 'All Locations']] as const)"
+              :key="option[0]"
+              type="button"
+              :data-placement="option[0]"
+              :aria-pressed="placement === option[0]"
+              @click="placement = option[0]"
+              class="px-2.5 py-1 rounded-md transition-colors cursor-pointer"
+              :class="placement === option[0] ? 'bg-background text-foreground shadow-xs font-medium' : 'text-muted-foreground hover:text-foreground'"
+            >
+              {{ option[1] }}
+            </button>
+          </div>
+
           <!-- Classification Pill Filter -->
           <div class="flex items-center p-0.5 bg-muted/40 border border-border rounded-lg text-xs">
             <button

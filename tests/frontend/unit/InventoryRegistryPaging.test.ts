@@ -9,7 +9,7 @@ vi.mock('~~/server/utils/db', () => ({ useDb: () => { throw new Error('no databa
 
 import handler from '~~/server/api/inventory/registry.get'
 import { pageParts, parseRegistryQuery, registryRowToPart } from '~~/server/utils/inventoryRegistryBackend'
-import { toInventoryPart } from '~~/server/utils/inventoryBackend'
+import { partPlacement, toInventoryPart } from '~~/server/utils/inventoryBackend'
 
 const ROW = {
   id: '11111111-1111-4111-8111-111111111111',
@@ -50,6 +50,36 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('inventory registry paging', () => {
+  it('passes the placement filter to the backend; "all" means none', async () => {
+    answer = () => ({ items: [], nextCursor: null, total: 0, rollups: { all: 0, optimal: 0, lowStock: 0, outOfStock: 0, serialized: 0, bulk: 0 }, kpis: KPIS })
+    await get('placement=in_stock')
+    await get('placement=IN_MACHINE')
+    await get('placement=all')
+    expect(calls.map(c => c.opts.query.placement)).toEqual(['in_stock', 'in_machine', undefined])
+  })
+
+  it('places items the way the backend does: the machine link wins, repair and scrap are elsewhere', () => {
+    expect(partPlacement(null, 'InStorage')).toBe('in_stock')
+    expect(partPlacement(null, '')).toBe('in_stock')
+    expect(partPlacement('m-1', 'InStorage')).toBe('in_machine')
+    expect(partPlacement(null, 'InMachine')).toBe('in_machine')
+    expect(partPlacement('m-1', 'UnderRepair')).toBe('in_machine')
+    expect(partPlacement(null, 'UnderRepair')).toBe('elsewhere')
+    expect(partPlacement(null, 'Scrapped')).toBe('elsewhere')
+
+    // The BFF's own paging (older backend) filters by it too, inside the rollups.
+    const parts = [
+      toInventoryPart({ ...ROW, id: 'a', name: 'A' } as any),
+      toInventoryPart({ ...ROW, id: 'b', name: 'B', machineId: 'm-1', equipmentStatus: 'InMachine' } as any),
+      toInventoryPart({ ...ROW, id: 'c', name: 'C', equipmentStatus: 'UnderRepair' } as any)
+    ]
+    const query = (placement?: string) => parseRegistryQuery({ placement })
+    expect(pageParts(parts, query('in_stock'), 0).items.map(p => p.id)).toEqual(['a'])
+    expect(pageParts(parts, query('in_machine'), 0).items.map(p => p.id)).toEqual(['b'])
+    expect(pageParts(parts, query('in_stock'), 0).rollups.all).toBe(1)
+    expect(pageParts(parts, query('all'), 0).total).toBe(3)
+  })
+
   it('asks the backend for one page as the caller and maps its rows, rollups and KPIs', async () => {
     answer = () => ({ items: [ROW], nextCursor: 'c2', total: 1, rollups: { all: 3, optimal: 2, lowStock: 1, outOfStock: 0, serialized: 2, bulk: 1 }, kpis: KPIS })
     const page: any = await get('limit=50&sort=price&dir=desc&q=belt&stockAlert=low_stock&category=all')

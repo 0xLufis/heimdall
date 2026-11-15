@@ -27,6 +27,7 @@ public sealed class InventoryRegistryService : IInventoryRegistryService
     public static readonly IReadOnlyList<string> SortKeys = new[] { "identifier", "name", "manufacturer", "location", "stock", "price" };
 
     private const string StatusInStorage = "InStorage";
+    private const string StatusInMachine = "InMachine";
     private const string StatusUnderRepair = "UnderRepair";
     private const string StatusDecommissioned = "Decommissioned";
     private const string StatusScrapped = "Scrapped";
@@ -120,6 +121,19 @@ public sealed class InventoryRegistryService : IInventoryRegistryService
             // The page has an "evaluation" state the backend does not model: nothing is in it.
             case "evaluation": items = items.Where(e => false); break;
             default: throw new InventoryRegistryQueryException($"Unknown operational state '{query.OperationalState}'.");
+        }
+
+        // An item linked to a machine is in that machine whatever its status says (seed and imported data
+        // have InMachine rows without a machine and machine-linked rows under repair). An empty status reads
+        // as storage, as for the condition above.
+        switch (Normalize(query.Placement))
+        {
+            case null: break;
+            case "in_stock":
+                items = items.Where(e => e.MachineId == null && (e.EquipmentStatus == StatusInStorage || e.EquipmentStatus == ""));
+                break;
+            case "in_machine": items = items.Where(e => e.MachineId != null || e.EquipmentStatus == StatusInMachine); break;
+            default: throw new InventoryRegistryQueryException($"Unknown placement '{query.Placement}'.");
         }
         return items;
     }

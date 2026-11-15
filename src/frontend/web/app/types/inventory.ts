@@ -208,6 +208,8 @@ export interface InventoryPart {
   alternatePartIds?: string[]
   alternateParts?: AlternatePartSummary[]
   isMachineLinked?: boolean
+  /** Registry placement filter: installed in a machine, in stock, or elsewhere (repair, decommissioned, scrapped). */
+  placement?: PartPlacement
   linkedMachineId?: string
   linkedMachineName?: string
   tags?: string[]
@@ -221,6 +223,9 @@ export interface InventoryPart {
   createdAt: string
   updatedAt: string
 }
+
+/** Where an inventory item is (`GET /api/inventory/registry?placement=`). */
+export type PartPlacement = 'in_stock' | 'in_machine' | 'elsewhere'
 
 export type PartAuditAction = 
   | 'log_part' 

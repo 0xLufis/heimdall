@@ -38,6 +38,13 @@ public sealed class InventoryRegistryQuery
 
     /// <summary><c>working</c>, <c>in_service</c> or <c>broken</c>.</summary>
     public string? OperationalState { get; set; }
+
+    /// <summary>
+    /// Where the item is: <c>in_stock</c> (in storage and not installed on a machine) or <c>in_machine</c>
+    /// (installed on a machine, or marked InMachine). Empty: everything, including items under repair in
+    /// the workshop, decommissioned or scrapped. A filter, not a facet: the rollups count within it.
+    /// </summary>
+    public string? Placement { get; set; }
 }
 
 /// <summary>One registry row: only what the registry table and cards show (the detail view reads the item).</summary>

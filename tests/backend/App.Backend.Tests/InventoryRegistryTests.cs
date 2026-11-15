@@ -85,6 +85,40 @@ public class InventoryRegistryTests
         Assert.Equal(400_000m * 2 + 2_000m * 50 + 1_000m * 5 + 800_000m, servo.Kpis.TotalValuationHuf);
     }
 
+    [Fact]
+    public async Task Placement_SplitsStockFromInstalledItems_TheMachineLinkWinsOverTheStatus()
+    {
+        await using var db = InMemory();
+        var station = new Machine { Id = Guid.NewGuid(), Name = "L01-OP010", CustomIdentifier = "L01-OP010" };
+        db.InventoryItems.AddRange(
+            station,
+            new HardwareComponent { Id = Guid.NewGuid(), Name = "A-SHELF", EquipmentStatus = "InStorage" },
+            new HardwareComponent { Id = Guid.NewGuid(), Name = "B-NOSTATUS", EquipmentStatus = "" },
+            new HardwareComponent { Id = Guid.NewGuid(), Name = "C-BULK", EquipmentStatus = "InStorage", IsStockItem = true, StockQuantity = 4 },
+            new HardwareComponent { Id = Guid.NewGuid(), Name = "D-INSTALLED", EquipmentStatus = "InMachine", MachineId = station.Id },
+            new HardwareComponent { Id = Guid.NewGuid(), Name = "E-INMACHINE-NOLINK", EquipmentStatus = "InMachine" },
+            new HardwareComponent { Id = Guid.NewGuid(), Name = "F-STALE-STORAGE", EquipmentStatus = "InStorage", MachineId = station.Id },
+            new HardwareComponent { Id = Guid.NewGuid(), Name = "G-REPAIR-ON-MACHINE", EquipmentStatus = "UnderRepair", MachineId = station.Id },
+            new HardwareComponent { Id = Guid.NewGuid(), Name = "H-WORKSHOP", EquipmentStatus = "UnderRepair" },
+            new HardwareComponent { Id = Guid.NewGuid(), Name = "I-SCRAPPED", EquipmentStatus = "Scrapped" });
+        await db.SaveChangesAsync();
+        var registry = new InventoryRegistryService(db);
+
+        var stock = await registry.GetPageAsync(new InventoryRegistryQuery { Placement = "in_stock" });
+        Assert.Equal(new[] { "A-SHELF", "B-NOSTATUS", "C-BULK" }, stock.Items.Select(i => i.Name));
+        Assert.Equal(3, stock.Total);
+        Assert.Equal(3, stock.Rollups.All); // a filter: the rollup buttons count inside it
+        Assert.Equal(1, stock.Rollups.Bulk);
+
+        var installed = await registry.GetPageAsync(new InventoryRegistryQuery { Placement = "IN_MACHINE" });
+        Assert.Equal(new[] { "D-INSTALLED", "E-INMACHINE-NOLINK", "F-STALE-STORAGE", "G-REPAIR-ON-MACHINE" }, installed.Items.Select(i => i.Name));
+
+        // Unset or "all": everything, including the workshop and scrapped items that are in neither.
+        Assert.Equal(9, (await registry.GetPageAsync(new InventoryRegistryQuery())).Total);
+        Assert.Equal(9, (await registry.GetPageAsync(new InventoryRegistryQuery { Placement = "all" })).Total);
+        await Assert.ThrowsAsync<InventoryRegistryQueryException>(() => registry.GetPageAsync(new InventoryRegistryQuery { Placement = "on_the_moon" }));
+    }
+
     [Theory]
     [InlineData("identifier", "asc")]
     [InlineData("name", "desc")]
