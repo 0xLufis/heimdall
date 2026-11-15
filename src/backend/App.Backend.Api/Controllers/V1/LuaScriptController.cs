@@ -156,8 +156,9 @@ public class LuaScriptController : ControllerBase
     }
 
     /// <summary>
-    /// Test run: evaluates an arbitrary Lua snippet in the sandbox with optional context. A dry run unless
-    /// <c>dryRun: false</c>: reads see live data, writes are returned in <c>recordedWrites</c> and not applied.
+    /// Test run: evaluates an arbitrary Lua snippet in the sandbox with optional context. By default
+    /// (<c>dryRun</c> omitted or true) reads see live data and writes are only returned in <c>recordedWrites</c>,
+    /// not applied. <c>dryRun: false</c> APPLIES the writes (tickets, tasks, machines) like a stored script run.
     /// Ad-hoc code has the same power as a stored script (it can mutate machines and tickets), so it
     /// requires the script-authoring policy rather than the broader RemoteExecution policy.
     /// </summary>
