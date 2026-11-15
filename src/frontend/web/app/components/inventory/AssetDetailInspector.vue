@@ -19,6 +19,14 @@ import { Input } from '~/components/ui/input'
 import type { InventoryPart, InventoryAuditLog, PartAuditRecord, PartLifecycleCondition, PartOperationalState } from '~/types/inventory'
 import { ledgerRowToAuditLog } from '~/utils/inventoryLedger'
 import { asFetchError } from '~/utils/fetchError'
+import { isSerializedItem, stockLevelLabel, stockLevelOf } from '~/utils/stockLevel'
+
+const INSPECTOR_LEVEL_CLASS = {
+  out_of_stock: 'text-rose-400 font-bold',
+  low_stock: 'text-amber-400 font-bold',
+  optimal: 'text-emerald-400',
+  serialized: 'text-muted-foreground'
+} as const
 
 const props = defineProps<{
   part: InventoryPart | null
@@ -279,8 +287,8 @@ watch(() => props.part, (newP) => {
         <div class="p-3 rounded-xl bg-muted/30 border border-border space-y-1">
           <div class="text-[10px] font-mono text-muted-foreground uppercase flex items-center justify-between">
             <span>In-Stock Stock</span>
-            <span :class="part.quantity <= (part.minQuantity || 1) ? 'text-rose-400 font-bold' : 'text-emerald-400'">
-              {{ part.quantity <= (part.minQuantity || 1) ? 'Depleted' : 'Optimal' }}
+            <span :class="INSPECTOR_LEVEL_CLASS[isSerializedItem(part) ? 'serialized' : stockLevelOf(part)]">
+              {{ stockLevelLabel(part) }}
             </span>
           </div>
           <div class="font-mono text-xl font-bold text-foreground">

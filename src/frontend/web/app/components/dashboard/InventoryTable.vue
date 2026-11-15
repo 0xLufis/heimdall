@@ -12,6 +12,7 @@ import {
 import { computed, ref, watch } from 'vue'
 import { Card, CardContent } from '~/components/ui/card'
 import { useVirtualRows } from '~/composables/useVirtualRows'
+import { stockBadgeOf } from '~/utils/stockLevel'
 
 const props = defineProps<{
   items: any[]
@@ -61,15 +62,6 @@ const formatCurrency = (val: any) => {
   return `€${EUR_FORMAT.format(converted)}`
 }
 
-const getStockBadge = (quantity: number = 0, minQuantity: number = 1) => {
-  if (quantity <= 0) {
-    return { label: 'Depleted (0)', class: 'border-rose-500/40 text-rose-500 bg-rose-500/10' }
-  }
-  if (quantity <= minQuantity) {
-    return { label: `Low (${quantity})`, class: 'border-amber-500/40 text-amber-500 bg-amber-500/10' }
-  }
-  return { label: `In Stock (${quantity})`, class: 'border-emerald-500/40 text-emerald-500 bg-emerald-500/10' }
-}
 
 // Only the rows near the viewport are rendered (an 800-part registry was ~87,000 DOM nodes and
 // took seconds to mount); spacer rows keep the table's full scroll height.
@@ -177,10 +169,11 @@ const HEAD = 'h-12 px-4 py-3 text-left align-middle uppercase tracking-wider fon
               <!-- Stock Level -->
               <td class="px-4 py-3 align-middle">
                 <span
-                  :class="[BADGE, getStockBadge(item.quantity ?? item.stockQuantity ?? 1, item.minQuantity || 1).class]"
+                  :class="[BADGE, stockBadgeOf(item).class]"
                   class="text-[10px] px-2 py-0.5 font-bold"
+                  data-testid="stock-badge"
                 >
-                  {{ getStockBadge(item.quantity ?? item.stockQuantity ?? 1, item.minQuantity || 1).label }}
+                  {{ stockBadgeOf(item).label }}
                 </span>
               </td>
 

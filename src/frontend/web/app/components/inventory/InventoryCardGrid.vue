@@ -15,6 +15,7 @@ import { Badge } from '~/components/ui/badge'
 import { Button } from '~/components/ui/button'
 import { useVirtualRows } from '~/composables/useVirtualRows'
 import { chunkRows } from '~/utils/virtualWindow'
+import { stockBadgeOf } from '~/utils/stockLevel'
 
 const props = defineProps<{
   items: any[]
@@ -48,11 +49,6 @@ const getConditionBadge = (condition: string) => {
   }
 }
 
-const getStockStatusClass = (quantity: number, minQuantity: number = 1) => {
-  if (quantity <= 0) return 'text-rose-500 border-rose-500/40 bg-rose-500/10'
-  if (quantity <= minQuantity) return 'text-amber-500 border-amber-500/40 bg-amber-500/10'
-  return 'text-emerald-500 border-emerald-500/40 bg-emerald-500/10'
-}
 
 // One formatter per currency, not one per card and render (Intl.NumberFormat construction is slow).
 const HUF_FORMAT = new Intl.NumberFormat('hu-HU')
@@ -172,7 +168,7 @@ const visibleRows = computed(() => cardRows.value.slice(range.value.start, range
                 </span>
                 <Badge
                   variant="outline"
-                  :class="getStockStatusClass(item.quantity ?? item.stockQuantity ?? 1, item.minQuantity || 1)"
+                  :class="stockBadgeOf(item).class"
                   class="text-[9px] px-1.5 py-0 font-mono"
                 >
                   Qty: {{ item.quantity ?? item.stockQuantity ?? 1 }}
