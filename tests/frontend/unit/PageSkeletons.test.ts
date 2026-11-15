@@ -217,7 +217,7 @@ describe('pages render skeletons for their first load', () => {
   const read = (rel: string) => fs.readFileSync(path.join(webRoot, 'app/pages/dashboard', rel), 'utf-8')
 
   it.each([
-    ['overview.vue', /SkeletonStatTiles v-if="!loaded"/],
+    ['overview.vue', /<template v-if="showSkeleton">\s*<SkeletonStatTiles :count="6"/],
     ['machines.vue', /SkeletonCardGrid v-if="!machinesLoaded"/],
     ['clients.vue', /isLoading \|\| showSkeleton/],
     ['inventory/index.vue', /registry\.loading\.value \|\| registryFirstLoad\.value/],

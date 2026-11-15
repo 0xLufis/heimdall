@@ -1,7 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
-import StatCard from '~/components/dashboard/StatCard.vue'
-import Hero from '~/components/dashboard/Hero.vue'
 import InventoryTreeTable from '~/components/dashboard/InventoryTreeTable.vue'
 
 describe('Data Fetching, Interpretation, and Rendering Suite', () => {
@@ -77,33 +75,6 @@ describe('Data Fetching, Interpretation, and Rendering Suite', () => {
       setItem: vi.fn(),
       removeItem: vi.fn()
     })
-  })
-
-  it('correctly interprets and formats StatCard metrics', () => {
-    const wrapper = mount(StatCard, {
-      props: {
-        title: 'Active Controller Nodes',
-        value: 8,
-        bgColor: 'bg-primary',
-        trend: '+2'
-      }
-    })
-
-    expect(wrapper.text()).toContain('Active Controller Nodes')
-    expect(wrapper.text()).toContain('8')
-    expect(wrapper.text()).toContain('+2')
-  })
-
-  it('renders Hero header card without artificial pulses or gradients', () => {
-    const wrapper = mount(Hero, {
-      props: {
-        userName: 'Administrator',
-        userRole: 'admin'
-      }
-    })
-
-    expect(wrapper.text()).toContain('Welcome back, Administrator')
-    expect(wrapper.text()).toContain('System Nominal')
   })
 
   it('fetches, interprets, and renders tree inventory hierarchy with responsible teams', async () => {

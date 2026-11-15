@@ -419,7 +419,7 @@ threshold, condition and installed-in station. Paging reaches `MaxOffset` (500).
 * **`useLauncher()`**, **`useLauncherProviders()`**: Open the global launcher and register launcher runners (section 7).
 * **`useGlobalContextMenu()`**: Manages application-wide right-click context menu state, viewport bounding, and target entity context data.
 * **`useAssetReferenceCache()`**: Caches manufacturers, suppliers, and known metadata keys across form modals.
-* **`useDashboard()`**: Provides summary KPI metrics, active edge node counts, and alert feeds.
+* **`useOpsDashboard()`**: The operations dashboard (`/dashboard`): `GET /api/dashboard/summary` (BFF, `server/utils/dashboardSummary.ts`) computes line stops, SLA breaches, unassigned work, the urgency-ranked "needs attention" list, stations with open tickets, the caller's own tickets, controllers not reporting (5 min), spares below minimum and a 7-day opened/resolved trend from the caller's own data; refreshed every 20 s while visible.
 
 ### Core Components:
 * **`InteractiveMapCanvas.vue`**: AutoCAD DXF vector map renderer with zoom/pan, context menus, and clickable anchor pins.

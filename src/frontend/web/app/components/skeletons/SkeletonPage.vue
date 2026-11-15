@@ -19,14 +19,13 @@ withDefaults(defineProps<{
   <div class="space-y-6" role="status" aria-busy="true" aria-live="polite" :data-skeleton="variant">
     <span class="sr-only">{{ label }}</span>
     <template v-if="variant === 'overview'">
-      <div v-if="header" class="rounded-2xl border border-border bg-card p-6 space-y-3">
-        <Skeleton class="h-4 w-32" />
-        <Skeleton class="h-8 w-80 max-w-full" />
-        <Skeleton class="h-4 w-[32rem] max-w-full" />
+      <!-- The operations dashboard: title line, six KPI tiles, attention list beside a side panel. -->
+      <div v-if="header" class="space-y-2">
+        <Skeleton class="h-7 w-40" />
+        <Skeleton class="h-4 w-64 max-w-full" />
       </div>
-      <Skeleton class="h-12 w-full max-w-4xl mx-auto rounded-xl" />
-      <SkeletonStatTiles />
-      <SkeletonCardGrid :count="3" card-class="h-64" />
+      <SkeletonStatTiles :count="6" grid-class="grid-cols-2 md:grid-cols-3 xl:grid-cols-6" />
+      <SkeletonPanes layout="detail" />
     </template>
     <template v-else>
       <SkeletonPageHeader v-if="header" :actions="variant === 'detail' ? 3 : 2" />
