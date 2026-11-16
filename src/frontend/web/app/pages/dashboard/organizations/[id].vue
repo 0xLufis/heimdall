@@ -20,6 +20,8 @@ import PageSection from '~/components/common/PageSection.vue'
 import PageState from '~/components/common/PageState.vue'
 import DetailLayout from '~/components/common/DetailLayout.vue'
 import PropertyList, { type PropertyItem } from '~/components/common/PropertyList.vue'
+import TimeZoneSelect from '~/components/common/TimeZoneSelect.vue'
+import { DEFAULT_TIME_ZONE, timeZoneLabel } from '~/utils/timeZones'
 import DataTable, { type DataTableColumn } from '~/components/common/DataTable.vue'
 import EntityLink from '~/components/common/EntityLink.vue'
 import RbacButton from '~/components/common/RbacButton.vue'
@@ -42,6 +44,8 @@ interface Organisation {
   ouPath?: string
   vlanId?: number | string
   vlanName?: string
+  /** IANA time zone of the plant; `UTC` until one is chosen. */
+  timeZone?: string
   canManage?: boolean
   canDelete?: boolean
 }
@@ -168,23 +172,30 @@ async function invite() {
 }
 
 // ── Rename / delete ─────────────────────────────────────────────────────────
+// Name and time zone are edited together; only what changed is sent (PATCH { name?, timeZone? }).
 const renaming = ref(false)
 const newName = ref('')
+const newTimeZone = ref(DEFAULT_TIME_ZONE)
 const saving = ref(false)
 function startRename() {
   newName.value = org.value?.name ?? ''
+  newTimeZone.value = org.value?.timeZone || DEFAULT_TIME_ZONE
   renaming.value = true
 }
 async function saveName() {
   if (!org.value || !newName.value.trim()) return
+  const body: { name?: string; timeZone?: string } = {}
+  if (newName.value.trim() !== org.value.name) body.name = newName.value.trim()
+  if (newTimeZone.value !== (org.value.timeZone || DEFAULT_TIME_ZONE)) body.timeZone = newTimeZone.value
+  if (!body.name && !body.timeZone) { renaming.value = false; return }
   saving.value = true
   try {
-    await $fetch(`/api/organizations/${org.value.id}`, { method: 'PATCH', body: { name: newName.value.trim() } })
+    await $fetch(`/api/organizations/${org.value.id}`, { method: 'PATCH', body })
     toast.success('Organization updated')
     renaming.value = false
     await loadOrgs()
   } catch (e) {
-    toast.error(errorText(e, 'Rename failed'))
+    toast.error(errorText(e, 'Update failed'))
   } finally {
     saving.value = false
   }
@@ -210,6 +221,7 @@ const facts = computed<PropertyItem[]>(() => {
   return [
     { key: 'slug', label: 'Slug', value: o.slug, mono: true },
     { key: 'members', label: 'Members', value: membersLoaded.value && !membersError.value ? members.value.length : o.memberCount },
+    { key: 'timeZone', label: 'Time zone', value: timeZoneLabel(o.timeZone), hint: 'Day counts and schedules without their own zone use it.' },
     { key: 'created', label: 'Created', value: o.createdAt ? formatDate(o.createdAt) : '' },
     { key: 'ou', label: 'Directory OU', value: o.ouPath, mono: true },
     { key: 'vlan', label: 'VLAN', value: o.vlanId != null && o.vlanId !== '' ? `${o.vlanId}${o.vlanName ? ` · ${o.vlanName}` : ''}` : '' },
@@ -252,7 +264,7 @@ onMounted(() => { void track(loadOrgs()) })
             variant="outline" size="sm" class="h-8 gap-1.5"
             data-testid="organization-rename"
             @click="startRename"
-          ><Pencil class="size-3.5" />Rename</RbacButton>
+          ><Pencil class="size-3.5" />Edit</RbacButton>
           <RbacButton
             :has-permission="!!org.canDelete"
             tooltip="Only an owner of this organization (or a Heimdall administrator) can delete it."
@@ -270,6 +282,10 @@ onMounted(() => { void track(loadOrgs()) })
         <div class="space-y-1.5 flex-1 min-w-56">
           <label for="org-name" class="text-xs text-muted-foreground">Organization name</label>
           <Input id="org-name" v-model="newName" required class="h-9 text-sm bg-background" />
+        </div>
+        <div class="space-y-1.5 flex-1 min-w-64">
+          <label for="org-time-zone" class="text-xs text-muted-foreground">Time zone</label>
+          <TimeZoneSelect id="org-time-zone" v-model="newTimeZone" />
         </div>
         <Button type="submit" size="sm" class="h-9" :disabled="saving || !newName.trim()">{{ saving ? 'Saving…' : 'Save' }}</Button>
         <Button type="button" size="sm" variant="ghost" class="h-9" @click="renaming = false">Cancel</Button>

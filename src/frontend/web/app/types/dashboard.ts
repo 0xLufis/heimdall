@@ -27,7 +27,7 @@ export interface DashboardStationRow {
 }
 
 export interface DashboardTrendDay {
-  /** YYYY-MM-DD (UTC). */
+  /** YYYY-MM-DD: a calendar day of the summary's `timeZone`. */
   date: string
   opened: number
   resolved: number
@@ -48,6 +48,8 @@ export interface DashboardTicketSummary {
   mine: DashboardTicketRow[]
   stations: DashboardStationRow[]
   trend: DashboardTrendDay[]
+  /** IANA zone the trend days are calendar days of (the caller's organisation; UTC by default). */
+  timeZone?: string
   /** Mean created -> resolved time of tickets resolved in the trend window, minutes; null without any. */
   meanTimeToResolveMinutes: number | null
   /** Mean reaction time (created -> first response) of those tickets, minutes; null without any. */

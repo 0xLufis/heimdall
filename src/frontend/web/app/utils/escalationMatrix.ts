@@ -225,7 +225,10 @@ export interface EscalationOverview {
     closedInWindow: number
     meanMinutesToDeescalate: number | null
   }
-  timeline: { date: string; perLevel: number[]; automatic: number; manual: number }[]
+  /** IANA zone the timeline days are calendar days of (the organisation's; UTC by default). */
+  timeZone?: string
+  /** `start` / `end`: the instants the day begins and ends (exclusive); 23 or 25 hours apart across a daylight-saving change. */
+  timeline: { date: string; start?: string; end?: string; perLevel: number[]; automatic: number; manual: number }[]
   runnerLastRunAt?: string | null
   matrixVersion: number
 }
@@ -660,4 +663,16 @@ const LEVEL_TONES = [
 
 export function levelTone(level: number): string {
   return LEVEL_TONES[Math.min(LEVEL_TONES.length, Math.max(1, level)) - 1]!
+}
+
+/**
+ * Hours of a timeline day when it is not a 24-hour day (daylight-saving change), else null. The
+ * overview names such days so a low or high count on them is not misread.
+ */
+export function irregularDayHours(day: { start?: string | null; end?: string | null }): number | null {
+  if (!day.start || !day.end) return null
+  const ms = Date.parse(day.end) - Date.parse(day.start)
+  if (!Number.isFinite(ms) || ms <= 0) return null
+  const hours = Math.round(ms / 360000) / 10
+  return hours === 24 ? null : hours
 }

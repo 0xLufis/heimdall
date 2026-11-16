@@ -18,10 +18,10 @@ import {
   describeInterval,
   formatInZone,
   presetFromCron,
-  timeZoneOptions,
   type CronPreset,
   type CronPresetKind
 } from '~/utils/lua/cronSchedule'
+import { timeZoneLabel, timeZoneSelectOptions } from '~/utils/timeZones'
 import { CalendarClockIcon, PauseIcon, PlayIcon, SaveIcon, ZapIcon, AlertTriangleIcon, Loader2Icon } from 'lucide-vue-next'
 
 /**
@@ -66,7 +66,9 @@ const targetStationIds = ref<string[]>([])
 const targetGroupsText = ref('')
 
 const editable = computed(() => props.canEdit && !props.readOnly)
-const zones = computed(() => timeZoneOptions(timeZone.value))
+const zones = computed(() => timeZoneSelectOptions(timeZone.value))
+// The zone a schedule without its own gets: the script's organisation's (the backend names it).
+const defaultZone = computed(() => loaded.value?.defaultTimeZone || 'UTC')
 const myZone = browserTimeZone()
 
 const UNIT_SECONDS = { minutes: 60, hours: 3600, days: 86400 } as const
@@ -104,7 +106,8 @@ function applySchedule(schedule: LuaSchedule) {
   const seconds = schedule.intervalSeconds ?? 900
   intervalUnit.value = seconds % 86400 === 0 ? 'days' : seconds % 3600 === 0 ? 'hours' : 'minutes'
   intervalValue.value = seconds / UNIT_SECONDS[intervalUnit.value]
-  timeZone.value = schedule.timeZone || 'UTC'
+  // A script without a schedule (or a schedule without a zone) starts from its organisation's zone.
+  timeZone.value = (schedule.configured && schedule.timeZone) || schedule.defaultTimeZone || schedule.timeZone || 'UTC'
   startsAt.value = toLocalInput(schedule.startsAt)
   endsAt.value = toLocalInput(schedule.endsAt)
   enabled.value = schedule.enabled
@@ -379,12 +382,19 @@ defineExpose({ reload: load })
               id="lua-schedule-tz"
               v-model="timeZone"
               data-testid="schedule-timezone"
-              :options="zones.map(z => ({ id: z, label: z }))"
+              :options="zones"
               size="sm"
               class="min-w-0 flex-1"
             />
-            <button v-if="timeZone !== myZone && editable" type="button" class="shrink-0 text-2xs text-primary hover:underline" @click="timeZone = myZone">Use mine</button>
+            <button v-if="timeZone !== myZone && editable" type="button" class="shrink-0 text-xs text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground" @click="timeZone = myZone">Use mine</button>
           </div>
+          <p class="text-xs text-muted-foreground" data-testid="schedule-default-zone">
+            <template v-if="timeZone === defaultZone">This is the organisation's time zone ({{ timeZoneLabel(defaultZone) }}).</template>
+            <template v-else>
+              The organisation's time zone is {{ timeZoneLabel(defaultZone) }}.
+              <button v-if="editable" type="button" class="text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground" @click="timeZone = defaultZone">Use it</button>
+            </template>
+          </p>
 
           <div class="grid grid-cols-2 gap-2 text-xs">
             <label class="space-y-1">

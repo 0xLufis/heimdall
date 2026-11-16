@@ -22,6 +22,13 @@ export interface LuaScriptRecord {
   metadata?: Record<string, string>
   /** Owning organisation; null = a global (platform-owned) script, read-only for tenants (403 on change). */
   organizationId?: string | null
+  /**
+   * The user the script runs as: its last editor (server-owned). Every real run resolves this user's
+   * role, policies and organisations when it starts. Null / absent: saved before run-as identities
+   * (or by a caller without an account); such a script runs restricted.
+   */
+  runAsUserId?: string | null
+  runAsUserName?: string | null
 }
 
 export type LuaUiTargetZone =
@@ -88,7 +95,7 @@ export interface LuaScheduleDefinition {
   /** 5-field cron expression: minute hour day-of-month month day-of-week. */
   cronExpression?: string | null
   intervalSeconds?: number | null
-  /** IANA zone; empty = the plant default. */
+  /** IANA zone; empty = the zone of the script's organisation. */
   timeZone?: string | null
   startsAt?: string | null
   endsAt?: string | null
@@ -112,6 +119,8 @@ export interface LuaSchedule extends LuaScheduleUpsert {
   scriptActive: boolean
   configured: boolean
   timeZone: string
+  /** The zone a schedule of this script gets when saved without one: its organisation's zone (UTC by default). */
+  defaultTimeZone?: string
   timeoutSeconds: number
   maxTimeoutSeconds: number
   targetStationIds: string[]
@@ -119,6 +128,9 @@ export interface LuaSchedule extends LuaScheduleUpsert {
   nextRunAt?: string | null
   lastRunAt?: string | null
   lastRunStatus?: LuaScriptRunStatus | null
+  /** The user scheduled runs execute as: the schedule's last editor, else the script's run-as user; null = none (restricted run). */
+  runAsUserId?: string | null
+  runAsUserName?: string | null
   /** A run holds the schedule's lease right now. */
   running: boolean
   updatedAt?: string | null
@@ -146,6 +158,8 @@ export interface LuaScriptRun {
   error?: string | null
   writesApplied: number
   triggeredBy?: string | null
+  /** Name of the user the run executed (or was refused) as; null for a script without a run-as user. */
+  runAs?: string | null
 }
 
 export interface LuaScriptRunPage {
@@ -153,4 +167,44 @@ export interface LuaScriptRunPage {
   total: number
   page: number
   pageSize: number
+}
+
+// ---------------------------------------------------------------- run-as access (backend LuaAccessRequestController)
+
+/** `GET /api/v1/lua/access-rights`: a right a script can be granted and the policy the REST API asks for the same write. */
+export interface LuaAccessRight {
+  right: string
+  requiredPolicy: string
+}
+
+export type LuaAccessRequestStatus = 'Pending' | 'Approved' | 'Rejected' | 'Revoked' | 'Cancelled' | 'Invalidated'
+
+/** A request / grant (also the payload of the hub's `LuaAccessRequestChanged`). */
+export interface LuaAccessRequest {
+  id: string
+  scriptId: string
+  scriptName: string
+  /** The script's organisation; null = a global script (rows without an organisation). */
+  organizationId?: string | null
+  right: string
+  reason: string
+  status: LuaAccessRequestStatus
+  requestedByUserId: string
+  requestedByName?: string | null
+  requestedAt: string
+  decidedByUserId?: string | null
+  decidedByName?: string | null
+  decidedAt?: string | null
+  decisionNote?: string | null
+  expiresAt?: string | null
+  closedByUserId?: string | null
+  closedByName?: string | null
+  closedAt?: string | null
+  closedNote?: string | null
+  /** An approved grant that applies to the script as it is now (not expired, source unchanged). */
+  inForce: boolean
+  /** The caller may approve or reject this pending request (null when not evaluated). */
+  canDecide?: boolean | null
+  /** Why the caller may not decide it. */
+  cannotDecideReason?: string | null
 }

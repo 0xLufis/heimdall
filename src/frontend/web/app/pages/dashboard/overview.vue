@@ -332,7 +332,7 @@ onUnmounted(() => window.removeEventListener('heimdall:pinned-telemetry-changed'
         </CardHeader>
         <CardContent class="p-4 grid grid-cols-1 lg:grid-cols-4 gap-6">
           <div class="lg:col-span-3 min-w-0">
-            <TicketTrendChart :days="tickets.trend" />
+            <TicketTrendChart :days="tickets.trend" :time-zone="tickets.timeZone" />
           </div>
           <dl class="grid grid-cols-3 lg:grid-cols-1 gap-4 content-start">
             <div>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * The organisations the caller may see, as a table; each opens on its own page
- * (/dashboard/organizations/<id>) with its member roster. Create and rename stay here in a drawer.
+ * (/dashboard/organizations/<id>) with its member roster. Create and edit (name, time zone) stay here in a drawer.
  */
 import { ref, computed, watch, onMounted } from 'vue'
 import { toast } from 'vue-sonner'
@@ -13,6 +13,8 @@ import PageHeader from '~/components/common/PageHeader.vue'
 import DataTable, { type DataTableColumn } from '~/components/common/DataTable.vue'
 import EmptyState from '~/components/common/EmptyState.vue'
 import ConfirmActionDialog from '~/components/common/ConfirmActionDialog.vue'
+import TimeZoneSelect from '~/components/common/TimeZoneSelect.vue'
+import { DEFAULT_TIME_ZONE, timeZoneLabel } from '~/utils/timeZones'
 import SkeletonTable from '~/components/skeletons/SkeletonTable.vue'
 import { formatDate } from '~/utils/dateFormat'
 import type { TableSort } from '~/utils/dataTable'
@@ -40,6 +42,8 @@ const editingOrg = ref<any>(null)
 
 const newOrgName = ref('')
 const newOrgSlug = ref('')
+// IANA zone of the plant: its day counts (ticket trend, escalation overview) and schedules without their own zone use it.
+const newOrgTimeZone = ref(DEFAULT_TIME_ZONE)
 
 async function fetchOrgs() {
   loading.value = true
@@ -60,16 +64,20 @@ async function handleSubmitOrg() {
   creating.value = true
   try {
     if (editingOrg.value) {
-      await $fetch(`/api/organizations/${editingOrg.value.id}`, { method: 'PATCH', body: { name: newOrgName.value } })
+      const body: { name?: string; timeZone?: string } = {}
+      if (newOrgName.value.trim() !== editingOrg.value.name) body.name = newOrgName.value.trim()
+      if (newOrgTimeZone.value !== (editingOrg.value.timeZone || DEFAULT_TIME_ZONE)) body.timeZone = newOrgTimeZone.value
+      if (body.name || body.timeZone) await $fetch(`/api/organizations/${editingOrg.value.id}`, { method: 'PATCH', body })
       toast.success('Organization updated successfully')
     } else {
-      await $fetch('/api/organizations', { method: 'POST', body: { name: newOrgName.value, slug: newOrgSlug.value } })
+      await $fetch('/api/organizations', { method: 'POST', body: { name: newOrgName.value, slug: newOrgSlug.value, timeZone: newOrgTimeZone.value } })
       toast.success('Organization created successfully')
     }
 
     showCreateModal.value = false
     newOrgName.value = ''
     newOrgSlug.value = ''
+    newOrgTimeZone.value = DEFAULT_TIME_ZONE
     editingOrg.value = null
     await fetchOrgs()
   } catch (e) {
@@ -90,6 +98,7 @@ const columns: DataTableColumn[] = [
   { key: 'name', label: 'Organization', sortable: true, class: 'min-w-56' },
   { key: 'slug', label: 'Slug', sortable: true, class: 'font-mono text-xs' },
   { key: 'memberCount', label: 'Members', sortable: true, align: 'right' },
+  { key: 'timeZone', label: 'Time zone', sortable: true, sortValue: o => o.timeZone || DEFAULT_TIME_ZONE, hideBelow: 'md', class: 'whitespace-nowrap' },
   { key: 'ouPath', label: 'Directory OU', sortable: true, hideBelow: 'lg' },
   { key: 'vlan', label: 'VLAN', sortable: true, sortValue: o => (o.vlanId != null ? Number(o.vlanId) : null), hideBelow: 'lg' },
   { key: 'createdAt', label: 'Created', sortable: true, sortValue: o => (o.createdAt ? Date.parse(o.createdAt) : null), hideBelow: 'md' },
@@ -113,6 +122,7 @@ function handleEditOrg(org: any) {
   editingOrg.value = org
   newOrgName.value = org.name
   newOrgSlug.value = org.slug
+  newOrgTimeZone.value = org.timeZone || DEFAULT_TIME_ZONE
   showCreateModal.value = true
 }
 
@@ -127,6 +137,7 @@ watch(showCreateModal, (val) => {
     editingOrg.value = null
     newOrgName.value = ''
     newOrgSlug.value = ''
+    newOrgTimeZone.value = DEFAULT_TIME_ZONE
   }
 })
 
@@ -175,6 +186,7 @@ onMounted(() => {
             <NuxtLink :to="orgTo(row)" class="font-medium text-foreground hover:underline rounded-sm focus-visible:outline-2 focus-visible:outline-ring">{{ row.name }}</NuxtLink>
           </template>
           <template #cell-memberCount="{ row }"><span class="tabular-nums">{{ row.memberCount ?? 0 }}</span></template>
+          <template #cell-timeZone="{ row }"><span class="text-muted-foreground">{{ timeZoneLabel(row.timeZone) }}</span></template>
           <template #cell-ouPath="{ row }">
             <span v-if="row.ouPath" class="font-mono text-xs" :title="row.ouPath">{{ row.ouPath.split(',')[0].replace('OU=', '') }}</span>
             <span v-else class="text-muted-foreground">—</span>
@@ -191,7 +203,7 @@ onMounted(() => {
                 :show-lock-icon="false"
                 tooltip="Requires the OrganizationManagement right and membership of this organization (Heimdall administrators: any)."
                 variant="ghost" size="icon" class="size-8 text-muted-foreground hover:text-foreground"
-                :aria-label="`Rename ${row.name}`" title="Rename"
+                :aria-label="`Edit ${row.name}`" title="Edit"
                 @click="handleEditOrg(row)"
               ><Pencil class="size-3.5" /></RbacButton>
               <RbacButton
@@ -259,6 +271,12 @@ onMounted(() => {
             disabled
             class="rounded-lg h-9 border-input bg-muted/50 text-muted-foreground font-mono text-xs cursor-not-allowed"
           />
+        </div>
+
+        <div class="space-y-1.5">
+          <label for="org-form-time-zone" class="text-xs font-medium text-muted-foreground">Time zone</label>
+          <TimeZoneSelect id="org-form-time-zone" v-model="newOrgTimeZone" />
+          <p class="text-xs text-muted-foreground">Ticket and escalation day counts use this zone; so do Lua schedules saved without their own.</p>
         </div>
 
         <div class="flex justify-end gap-2.5 pt-4 border-t border-border">

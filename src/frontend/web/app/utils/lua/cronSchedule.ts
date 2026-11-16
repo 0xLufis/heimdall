@@ -227,23 +227,6 @@ export function describeInterval(seconds: number | null | undefined): string | n
   return `Every ${seconds} seconds`
 }
 
-/** IANA zones the browser knows (Intl), with UTC first; a short list when Intl cannot enumerate them. */
-export function timeZoneOptions(current?: string | null): string[] {
-  let zones: string[] = []
-  try {
-    const intl = Intl as unknown as { supportedValuesOf?: (key: string) => string[] }
-    zones = intl.supportedValuesOf?.('timeZone') ?? []
-  } catch {
-    zones = []
-  }
-  if (!zones.length) {
-    zones = ['Europe/Berlin', 'Europe/Budapest', 'Europe/London', 'America/New_York', 'America/Chicago', 'America/Los_Angeles', 'Asia/Shanghai', 'Asia/Tokyo']
-  }
-  const list = ['UTC', ...zones.filter(z => z !== 'UTC')]
-  if (current && !list.includes(current)) list.unshift(current)
-  return list
-}
-
 /** The viewer's own zone (for "use my time zone"). */
 export function browserTimeZone(): string {
   try {

@@ -5,8 +5,9 @@ import SkeletonStatTiles from '~/components/skeletons/SkeletonStatTiles.vue'
 import SkeletonCardGrid from '~/components/skeletons/SkeletonCardGrid.vue'
 import { useInitialLoad } from '~/composables/useInitialLoad'
 import { asFetchError, backendErrorMessage } from '~/utils/fetchError'
+import { timeZoneLabel } from '~/utils/timeZones'
 import {
-  HANDOVER_LABELS, SOURCE_LABELS, countdown, durationSince, formatMinutes, isAutomaticSource, levelTone,
+  HANDOVER_LABELS, SOURCE_LABELS, countdown, durationSince, formatMinutes, irregularDayHours, isAutomaticSource, levelTone,
   type EscalationOverview, type HandoverMode, type TicketEscalationState
 } from '~/utils/escalationMatrix'
 
@@ -177,7 +178,7 @@ const timelineMax = computed(() => Math.max(1, ...(overview.value?.timeline ?? [
       <section aria-labelledby="timeline-heading" class="rounded-lg border border-border bg-card p-4 space-y-3">
         <div class="flex flex-wrap items-baseline justify-between gap-2">
           <h2 id="timeline-heading" class="text-sm font-semibold">Levels reached per day · last {{ overview.days }} days</h2>
-          <p class="text-2xs text-muted-foreground">Darker cells: more escalations. Every cell shows its count.</p>
+          <p class="text-xs text-muted-foreground" data-testid="escalation-timeline-zone">Days in {{ timeZoneLabel(overview.timeZone) }}. Darker cells: more escalations.</p>
         </div>
         <div class="overflow-x-auto">
           <table class="w-full text-xs tabular-nums" data-testid="escalation-heat">
@@ -190,7 +191,7 @@ const timelineMax = computed(() => Math.max(1, ...(overview.value?.timeline ?? [
             </thead>
             <tbody>
               <tr v-for="day in overview.timeline" :key="day.date">
-                <th scope="row" class="py-0.5 pr-3 text-left font-normal text-muted-foreground whitespace-nowrap">{{ dayLabel(day.date) }}</th>
+                <th scope="row" class="py-0.5 pr-3 text-left font-normal text-muted-foreground whitespace-nowrap">{{ dayLabel(day.date) }}<span v-if="irregularDayHours(day)" class="ml-1 text-2xs" title="Daylight-saving change: this day is not 24 hours long"> · {{ irregularDayHours(day) }} h</span></th>
                 <td v-for="(count, i) in day.perLevel" :key="i" class="p-0.5">
                   <span class="flex h-7 items-center justify-center rounded-md border border-border/60" :class="count ? 'font-semibold text-foreground' : 'text-muted-foreground/60'" :style="heatStyle(count)" :title="`${dayLabel(day.date)}: ${count} × L${i + 1}`">{{ count }}</span>
                 </td>

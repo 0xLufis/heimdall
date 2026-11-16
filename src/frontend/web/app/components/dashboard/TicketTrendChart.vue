@@ -3,13 +3,21 @@ import { computed, ref } from 'vue'
 import { useElementWidth } from '~/composables/useElementWidth'
 import { countScale } from '~/utils/chartScale'
 import type { DashboardTrendDay } from '~/types/dashboard'
+import { timeZoneLabel } from '~/utils/timeZones'
 
 /**
  * Tickets opened vs resolved per day (grouped bars). Colours are categorical slots 1 / 2 of the dataviz
  * reference palette (the app's `--viz-series-*` tokens), validated on the card surfaces (#ffffff light, #15181e dark). Identity is
  * never colour alone: legend, per-day tooltip and a table for screen readers.
  */
-const props = defineProps<{ days: DashboardTrendDay[] }>()
+const props = withDefaults(defineProps<{
+  days: DashboardTrendDay[]
+  /** IANA zone whose calendar days the buckets are (the caller's organisation; UTC by default). */
+  timeZone?: string | null
+}>(), { timeZone: 'UTC' })
+
+/** The zone the day buckets belong to, with its current offset: "Europe/Berlin (UTC+01:00)". */
+const zoneLabel = computed(() => timeZoneLabel(props.timeZone))
 
 // The SVG is drawn at its container's pixel width, so text and marks keep their real size
 // at any width instead of scaling with a fixed viewBox.
@@ -67,10 +75,10 @@ const tooltipLeftPct = computed(() => tooltip.value ? Math.min(78, Math.max(4, (
     <div class="flex items-center gap-4 text-2xs text-muted-foreground mb-2" aria-hidden="true">
       <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm swatch-opened" />Opened</span>
       <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm swatch-resolved" />Resolved</span>
-      <span class="ml-auto">Tickets per day · days in UTC</span>
+      <span class="ml-auto" data-testid="trend-zone">Tickets per day · days in {{ zoneLabel }}</span>
     </div>
 
-    <svg :viewBox="`0 0 ${WIDTH} ${HEIGHT}`" class="w-full h-auto block" role="img" :aria-label="`Tickets opened and resolved per day (UTC days), last ${days.length} days`" @mouseleave="hovered = null">
+    <svg :viewBox="`0 0 ${WIDTH} ${HEIGHT}`" class="w-full h-auto block" role="img" :aria-label="`Tickets opened and resolved per day (${zoneLabel} days), last ${days.length} days`" @mouseleave="hovered = null">
       <!-- Recessive grid: solid hairlines at whole-number ticks from zero. -->
       <g>
         <template v-for="tick in axis.ticks" :key="tick">
