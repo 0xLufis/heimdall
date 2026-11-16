@@ -77,6 +77,7 @@ public class AppDbContext : DbContext
     public DbSet<AlertRule> AlertRules { get; set; }
     public DbSet<AlertEvent> AlertEvents { get; set; }
     public DbSet<StationTelemetryMinute> StationTelemetryMinutes { get; set; }
+    public DbSet<ClientPcMetricMinute> ClientPcMetricMinutes { get; set; }
     public DbSet<ClientPc> ClientPcs { get; set; }
     public DbSet<Machine> Machines { get; set; }
     public DbSet<StationController> StationControllers { get; set; }
@@ -327,6 +328,9 @@ public class AppDbContext : DbContext
             .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
 
         modelBuilder.Entity<StationTelemetryMinute>()
+            .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
+
+        modelBuilder.Entity<ClientPcMetricMinute>()
             .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
 
         modelBuilder.Entity<AlertRule>()
