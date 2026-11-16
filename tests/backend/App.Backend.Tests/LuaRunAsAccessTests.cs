@@ -649,6 +649,36 @@ public class LuaRunAsAccessTests : IClassFixture<CustomWebApplicationFactory>
     }
 
     [PostgresFact]
+    public async Task Postgres_TheBackfill_AssignsTheSystemUserToSeededRowsOnly()
+    {
+        await using var scratch = await ScratchPostgresDatabase.CreateAsync("lua_system_user");
+        await using var db = ScratchPostgresDatabase.Context(scratch.ConnectionString);
+        // As the demo seeder writes them: created_at = updated_at, created_by 'demo-seed', no organisation.
+        var seededAt = new DateTimeOffset(2026, 11, 10, 8, 0, 0, 123, TimeSpan.Zero);
+        LuaScriptRecord Row(string name, string? createdBy, string? runAs = null, bool saved = false) => new()
+        {
+            Name = name, Code = "return 1", CreatedBy = createdBy, RunAsUserId = runAs,
+            CreatedAt = seededAt, UpdatedAt = saved ? seededAt.AddHours(2) : seededAt
+        };
+        db.LuaScripts.AddRange(Row("seeded", "demo-seed"), Row("bundled", LuaSystemUser.SeedMarker), Row("seeded, saved by a person", "demo-seed", runAs: "u-eng", saved: true),
+            Row("seeded, rewritten without an account", "demo-seed", saved: true), Row("user-authored", "Erin Engineer"), Row("no author", null));
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        Assert.Equal(2, await LuaPremadeScriptBackfill.ApplyAsync(db));
+        Assert.Equal(0, await LuaPremadeScriptBackfill.ApplyAsync(db));
+        db.ChangeTracker.Clear();
+        var runAs = await db.LuaScripts.AsNoTracking().ToDictionaryAsync(s => s.Name, s => s.RunAsUserId);
+        Assert.Equal(LuaSystemUser.Id, runAs["seeded"]);
+        Assert.Equal(LuaSystemUser.Id, runAs["bundled"]);
+        Assert.Equal("u-eng", runAs["seeded, saved by a person"]);
+        Assert.Null(runAs["seeded, rewritten without an account"]);
+        Assert.Null(runAs["user-authored"]);
+        Assert.Null(runAs["no author"]);
+        Assert.Equal(seededAt, (await db.LuaScripts.AsNoTracking().SingleAsync(s => s.Name == "seeded")).UpdatedAt); // the backfill is not a save
+    }
+
+    [PostgresFact]
     public async Task Postgres_OneOpenRequestPerScriptAndRight_AndAStaleGrantMakesRoomForANewRequest()
     {
         await using var scratch = await ScratchPostgresDatabase.CreateAsync("lua_access");
