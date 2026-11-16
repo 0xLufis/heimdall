@@ -307,9 +307,9 @@ public class LuaRunAsAccessTests : IClassFixture<CustomWebApplicationFactory>
         var requests = w.Requests(db);
         var grant = await requests.FileAsync(script.Id, Ask(), User("u-eng", HeimdallRoles.Engineer, "org-a"));
         await requests.ApproveAsync(grant.Id, null, User("u-lead-a", HeimdallRoles.GroupLeader, "org-a"));
-        var pending = await requests.FileAsync(script.Id, Ask(LuaAccessRights.MachinesWrite + ""), User("u-eng", HeimdallRoles.Engineer, "org-a")).ContinueWith(t => t.IsFaulted ? null : t.Result);
         // machines.write is already held by the engineer in org-a: no request is needed (409), so only the grant exists.
-        Assert.Null(pending);
+        var refusedRequest = await Assert.ThrowsAsync<LuaAccessRequestException>(() => requests.FileAsync(script.Id, Ask(LuaAccessRights.MachinesWrite + ""), User("u-eng", HeimdallRoles.Engineer, "org-a")));
+        Assert.Equal(409, refusedRequest.StatusCode);
 
         var edited = await w.Lua.UpdateScriptAsync(script.Id, new LuaScriptRecord { Name = "job", Code = "return 'something else'" });
         Assert.NotNull(edited);

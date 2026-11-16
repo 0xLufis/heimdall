@@ -397,7 +397,7 @@ internal sealed class WindowsJobObject : IDisposable
     {
         IntPtr job = CreateJobObjectW(IntPtr.Zero, null);
         if (job == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error(), "CreateJobObject failed.");
-        var handle = new WindowsJobObject(job);
+        WindowsJobObject? handle = new WindowsJobObject(job);
         try
         {
             var info = new JOBOBJECT_EXTENDED_LIMIT_INFORMATION();
@@ -441,12 +441,13 @@ internal sealed class WindowsJobObject : IDisposable
             using var process = Process.GetProcessById(processId);
             if (!AssignProcessToJobObject(job, process.Handle))
                 throw new Win32Exception(Marshal.GetLastWin32Error(), "AssignProcessToJobObject failed.");
-            return handle;
+            var assigned = handle;
+            handle = null;
+            return assigned;
         }
-        catch
+        finally
         {
-            handle.Dispose();
-            throw;
+            handle?.Dispose();
         }
     }
 
