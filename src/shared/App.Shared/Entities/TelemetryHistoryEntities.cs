@@ -36,3 +36,33 @@ public class StationTelemetryMinute
     [NotMapped]
     public double Average => SampleCount > 0 ? Sum / SampleCount : 0;
 }
+
+/// <summary>
+/// One minute of one client PC's resource reports (agent system info: CPU %, memory %, free disk space),
+/// aggregated in memory and upserted by <c>ClientPcMetricsRecorder</c>; the source of
+/// <c>GET api/v1/ClientPc/{id}/metrics</c>. Each value keeps its own count: an agent that does not report a
+/// value leaves that count at zero (served as null). Kept for <c>ClientPc:MetricHistoryRetentionDays</c>
+/// (default 30). Key: client PC, minute.
+/// </summary>
+[Table("client_pc_metric_minutes")]
+public class ClientPcMetricMinute
+{
+    public Guid ClientPcId { get; set; }
+
+    /// <summary>Start of the minute (UTC, seconds zero).</summary>
+    public DateTimeOffset BucketStart { get; set; }
+
+    [MaxLength(128)]
+    public string? OrganizationId { get; set; }
+
+    /// <summary>Reports received in the minute.</summary>
+    public int SampleCount { get; set; }
+
+    public double CpuSum { get; set; }
+    public int CpuCount { get; set; }
+    public double MemorySum { get; set; }
+    public int MemoryCount { get; set; }
+    /// <summary>Sum of the reported free disk space (all drives), in bytes.</summary>
+    public double DiskFreeBytesSum { get; set; }
+    public int DiskFreeCount { get; set; }
+}

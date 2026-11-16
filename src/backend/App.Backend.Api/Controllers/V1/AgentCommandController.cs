@@ -5,6 +5,7 @@ using System.Linq;
 using App.Backend.Api.Dtos;
 using System.Threading.Tasks;
 using App.Backend.Api.Security;
+using App.Backend.Api.Services;
 using App.Contracts.Security;
 using App.Infrastructure.Security;
 using App.Shared.Data;
@@ -128,6 +129,55 @@ public class AgentCommandController : ControllerBase
         return result;
     }
 
+    /// <summary>Most commands one <see cref="List"/> call returns.</summary>
+    public const int MaxListedCommands = 200;
+
+    /// <summary>
+    /// The client PC's queued and past commands, newest first, without payloads and signatures (they can
+    /// carry secrets). <paramref name="status"/>: <c>queued</c> (waiting for the agent's next report),
+    /// <c>delivered</c> (handed to the agent), <c>failed</c> (expired before the agent fetched it),
+    /// <c>completed</c> (always empty today: agents do not acknowledge commands) or <c>all</c> (default);
+    /// <paramref name="limit"/> 1-<see cref="MaxListedCommands"/> (default 50). Same policy as queuing a
+    /// configuration command; 404 when the client PC does not exist or belongs to another organization.
+    /// </summary>
+    [HttpGet("{clientPcId:guid}")]
+    [Authorize(Policy = AuthorizationPolicies.EndpointConfigManagement)]
+    public async Task<IActionResult> List(Guid clientPcId, [FromQuery] string? status = null, [FromQuery] int limit = 50)
+    {
+        var wanted = string.IsNullOrWhiteSpace(status) ? "all" : status.Trim().ToLowerInvariant();
+        if (wanted is not ("all" or AgentCommandSummaries.Queued or AgentCommandSummaries.Delivered or AgentCommandSummaries.Completed or AgentCommandSummaries.Failed))
+        {
+            return BadRequest(new ApiError(ErrorCode.InvalidInput, "status must be one of queued, delivered, completed, failed, all."));
+        }
+
+        await using var dbContext = await _dbContextFactory.CreateDbContextAsync();
+        var clientPc = await dbContext.ClientPcs.AsNoTracking().IgnoreQueryFilters()
+            .Where(p => p.Id == clientPcId).Select(p => new { p.OrganizationId }).FirstOrDefaultAsync();
+        var scope = _authorization == null ? null : await TenantScopeMiddleware.ResolveScopeAsync(User, _authorization);
+        if (clientPc == null || (scope != null && clientPc.OrganizationId != scope))
+        {
+            return NotFound(new ApiError(ErrorCode.ClientPcNotFound, $"Client PC {clientPcId} was not found."));
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        // Commands carry the organization the PC had when they were queued: after a PC changed hands the new
+        // organization does not see the previous one's commands.
+        var query = dbContext.QueuedAgentCommands.AsNoTracking().IgnoreQueryFilters()
+            .Where(c => c.ClientPcId == clientPcId && (scope == null || c.OrganizationId == null || c.OrganizationId == scope));
+        query = wanted switch
+        {
+            AgentCommandSummaries.Queued => query.Where(c => !c.IsProcessed && (c.ExpiresAt == null || c.ExpiresAt > now)),
+            AgentCommandSummaries.Delivered => query.Where(c => c.IsProcessed && c.Result != QueuedAgentCommand.ExpiredResult),
+            AgentCommandSummaries.Failed => query.Where(c => c.IsProcessed ? c.Result == QueuedAgentCommand.ExpiredResult : c.ExpiresAt != null && c.ExpiresAt <= now),
+            AgentCommandSummaries.Completed => query.Where(c => false),
+            _ => query
+        };
+
+        var commands = await query.OrderByDescending(c => c.CreatedAt).ThenByDescending(c => c.Id)
+            .Take(Math.Clamp(limit, 1, MaxListedCommands)).ToListAsync();
+        return Ok(new AgentCommandListDto { Items = commands.Select(c => AgentCommandSummaries.ToListItem(c, now)).ToList() });
+    }
+
     /// <summary>
     /// Signs and queues a command for <paramref name="clientPcId"/>: 503 without a signing key, 404 when
     /// the client PC does not exist or belongs to another organization than the caller's (platform
@@ -157,6 +207,7 @@ public class AgentCommandController : ControllerBase
             OrganizationId = clientPc.OrganizationId,
             Type = type,
             Payload = payload,
+            CreatedBy = AgentCommandSummaries.Actor(User),
             CreatedAt = DateTimeOffset.UtcNow
         }, clientPc.MachineIdentifier);
 

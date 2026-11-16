@@ -124,6 +124,7 @@ public partial class SystemSettingsController : ControllerBase
             .ToListAsync();
 
         string payload = dto.PolicyJson ?? "{}";
+        var createdBy = App.Backend.Api.Services.AgentCommandSummaries.Actor(User);
         var now = DateTimeOffset.UtcNow;
         var commands = targets
             .Where(t => !string.IsNullOrWhiteSpace(t.MachineIdentifier))
@@ -133,6 +134,7 @@ public partial class SystemSettingsController : ControllerBase
                 OrganizationId = t.OrganizationId,
                 Type = "SET_MASTER_POLICY",
                 Payload = payload,
+                CreatedBy = createdBy,
                 CreatedAt = now
             }, t.MachineIdentifier))
             .ToList();

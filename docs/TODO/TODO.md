@@ -61,7 +61,7 @@ Consolidated after the plant-simulation / hardening work on branch `feature/simu
 - [x] Command signing (`PluginService.cs`) refuses a temporary key outside Development / Test (`SigningKeyUnavailableException`, 503).
 - [x] `UPDATE_CONFIG` signatures are supplied by the caller, not made by the server.
 - [x] Ticket auto-close / retract comments and change history are written only by the BFF route; calls straight to the backend endpoint skip them.
-- [x] **BFF ticket routes (`server/api/tickets/**`) do not check the caller** (fixed: `server/middleware/03.ticketAuth.ts`): outside development anyone who reaches the frontend can list and change tickets in the BFF store. Require a signed-in user (the kiosk has its own `/api/terminal/*` routes). Their backend calls now carry the caller's session (`backendAuthHeaders`).
+- [x] **BFF ticket routes (`server/api/tickets/**`) do not check the caller** (fixed: deny-by-default session guard `server/middleware/03.apiAuth.ts`): outside development anyone who reaches the frontend can list and change tickets in the BFF store. Require a signed-in user (the kiosk has its own `/api/terminal/*` routes). Their backend calls now carry the caller's session (`backendAuthHeaders`).
 - [x] **Tickets created through the BFF never reach the backend** (fixed: backend-first create). Still open: the backend's `CreateTicket` invents telemetry when `machineId` is set. Original note:: `index.post.ts` sends a `tkt-<timestamp>` id (the backend expects a GUID), a string `pendingReason` and a `null` / string `escalationHandoverState` (numeric enum), so the create fails (now logged) and the ticket lives only in Nitro memory until a restart. It also stores a fabricated `telemetrySnapshot` when none is sent, and `ensureTicketInStore` invents placeholder tickets (`STATION-01`) for unknown ids. Create in the backend first and cache its response.
 - [x] `server/api/terminal/machine/[id].get.ts` forwards the raw client headers (including `X-Organization-Id`) to the backend.
 - [x] OU approval in the UI writes to the BFF dataset store, while the AD import checks the backend's `ad_ou_governances`.
@@ -81,7 +81,7 @@ Consolidated after the plant-simulation / hardening work on branch `feature/simu
 ### Lua automation (scheduling and browser runtime, 2026-11-14)
 - [x] Scheduled scripts run: `lua_script_schedules` / `lua_script_runs` (migration `LuaScriptSchedules`), hosted `LuaScheduleRunner` with an optimistic lease (safe with several instances), cron (Cronos, IANA zones, DST) or intervals, missed-run policy, per-run time limit, targets, run history with retention, `LuaScriptRunFinished`; schedule editor, run history and overview on the scripts page.
 - [x] Lua in the browser (wasmoon, lazily loaded): syntax check and lint while typing; UI extensions with a `client_script` run in a read-only, bounded browser sandbox.
-- [ ] Owner action: `bun install` in `src/frontend/web` to install `wasmoon@1.16.0` (added to `package.json` / `bun.lock` on `feature/lua-scheduling`); without it the editor falls back to lint only and browser scripts report the runtime as unavailable.
+- [x] (installed, checked 2026-11-16) Owner action: `bun install` in `src/frontend/web` to install `wasmoon@1.16.0` (added to `package.json` / `bun.lock` on `feature/lua-scheduling`); without it the editor falls back to lint only and browser scripts report the runtime as unavailable.
 - [x] (owner decision 2026-11-16: a script runs as its last editor, a schedule as the schedule's last editor; rights and organisation are resolved when the run starts and the run fails closed otherwise; access requests grant a script a right its run-as user lacks; migration `LuaRunAsAndAccessRequests`. UI to build: run-as display, request / approval screens) Scheduled runs have no user identity (like every trigger): machine-group writes stay limited to platform-managed groups.
 - [x] (a run with targets sees and changes only those stations, the members of the target machine groups, their tickets and the target groups; the task board is not station-bound and stays unconfined) Target scope is passed as context only; the sandbox does not restrict a scheduled script to its targets.
 - [ ] Lua grants cover the script's own scope only (its organisation; rows without an organisation for a global script): a script cannot be granted writes in another organisation, because runs keep the owner's write scope. Decide whether cross-organisation grants are wanted.
@@ -105,142 +105,31 @@ Consolidated after the plant-simulation / hardening work on branch `feature/simu
 ### UI
 - [x] The station slide-out panel (`StationDetailWorkbench.vue`) is not exposed as a dialog (`role="dialog"`, `aria-modal`, focus trap), and opening it for a new station loads topology, dedications and users twice (separate `open` and `machine` watchers).
 
-## Dashboard landing
+## UI rework (2026-11-16)
 
-# [x] Hero cards seem not to render actual data
-- Resolved in `src/frontend/web/app/composables/useDashboard.ts` & `src/frontend/web/app/components/dashboard/StatCard.vue`. Real-time metrics fetched from `/api/machines`, `/api/tickets`, and `/api/users` are rendered dynamically without hardcoded falsy fallback numbers.
+- [x] Entity pages: stations (`/dashboard/machines/[id]`), client PCs (`/dashboard/clients/[id]`), organisations, tasks and Lua scripts have their own routes; lists link to them, old `?id=` / `?tree=` / `?selected=` links redirect (`utils/entityLinks.ts`, `utils/deepLinkQueries.ts`). Conventions: `docs/architecture/FRONTEND_AND_PWA.md` 10.1.1.
+- [x] Dropdowns: no raw `<select>` left; short fixed choices are segmented controls or chips, long lists the searchable combobox (`components/ui/segmented-control`, `chip`, `searchable-select`, `native-select`).
+- [x] Analytics and telemetry charts on real time axes with shared scales (`utils/chartScale.ts`, `components/charts/`).
+- [x] Client PC metric history (`client_pc_metric_minutes`, `GET ClientPc/{id}/metrics`) and command list (`GET AgentCommand/{clientPcId}`, no payloads).
+- [ ] Agents do not acknowledge commands: the command list knows queued / delivered / expired only. A completion report from the agent would give `completed` and a result.
+- [ ] No per-station spare-stock endpoint: the station page lists installed parts and links to the inventory search.
+- [ ] No supplier list screen (the API exists: `/api/inventory/suppliers`).
+- [ ] The "Pinned telemetry" section of the overview has no way to pin: `pinToOverview` (`composables/useTelemetryMetrics.ts`) is never called. Add a pin action or remove the section.
+- [ ] Trends API: cumulative counters are not offered as trend metrics; offer them as rates if wanted.
 
-# [x] Audit logs
-- Full audit logs dialog integrated in `src/frontend/web/app/pages/dashboard/overview.vue` via `AuditLogsVisualizer.vue` and `ActivityFeed.vue` with empty-state handling.
+## Owner decisions still open (2026-11-16)
 
-## Inventory
+- [ ] Self-registration (see Security and identity): disable outside dev, invite-only, or a role without rights.
+- [ ] Rate limits on anonymous endpoints and auth routes (limits that do not throttle agents and the simulator).
+- [ ] `plant_director` holds `RemoteExecution` (needed to run Lua scripts; also covers remote file checks and remote desktop): keep, or split script running from the other two.
+- [ ] Scripts without a run-as user keep the restricted behaviour indefinitely: refuse them in production after a migration period?
+- [ ] Default plugin confinement for manifests without the field is `standard`; `strict` would break plugins with unscoped `fs.write`.
+- [ ] Windows plugin confinement beyond the Job object (low-privilege account or AppContainer); until then `strict` plugins need `AllowUnconfinedPlugins` there.
 
-# [x] Hide AI import behind global setting
-- `canUseAiImport` in `useAppSettings` gates AI import behind configured AI API tokens.
-- Displays all audit logs here above info severity via `/api/analytics/audit-logs?minSeverity=above_info`.
+## Kept from earlier notes
 
-# [x] When clicking on item body, open the items page
-- Row clicks in `PartsInventoryList.vue` and `InventoryTable.vue` route to `/dashboard/inventory/${id}`.
+- Escalations, open: delivering notifications to the resolved people; matrix rows by station / machine group; shift calendars. Guide: `docs/guide/ESCALATION_MATRIX.md`.
+- Active Directory and other IT infrastructure are read-only for Heimdall (`ItInfraGovernance.test.ts`).
+- SAP Plant Maintenance connector: out of scope.
 
-# [x] Standalone inventory item page with editing, actions and data
-- Full standalone page overhauled and fixed at `src/frontend/web/app/pages/dashboard/inventory/[id].vue` with live editing, scannable QR code generator, drop-in alternate parts, supplier data, stock consumption modal, and audit history. Verified with dedicated test suite `InventoryItemEntityView.test.ts`.
-
-## Machines
-
-# [x] Standalone machine view page
-- Standalone page at `src/frontend/web/app/pages/dashboard/machines/[id].vue` (also reachable by custom identifier, name or floor-plan handle): live telemetry, tickets, controllers with remote view, hardware, 3D twin and schematic, coverage, lifecycle and the service journal. The old `?id=` / `?tree=` / `?decommission=` links redirect to it.
-
-# [x] Add some machine pictogram SVGs
-- Component `src/frontend/web/app/components/machines/MachinePictogram.vue` provides vector pictograms for Assembly, CNC, Welding, Quality, Packaging, and Conveyor stations.
-
-# [x] Add color coding for the machines, group by ONE machine grouping
-- Deterministic group color mapping engine implemented in `src/frontend/web/app/utils/machineGroupColors.ts`.
-
-# [x] The data display wrapper here would help a lot lmao
-- `src/frontend/web/app/components/common/DataDisplayWrapper.vue` integrated into `src/frontend/web/app/pages/dashboard/machines.vue`.
-
-## Plant Map
-
-# [x] Add search and filtering highlight hits and grey out misses when searching
-- `src/frontend/web/app/components/map/InteractiveMapCanvas.vue` dims non-matching entities (`opacity: 0.2`) and highlights matching station blocks when search query is active.
-
-# [x] Add an expandable bubble floating above the stations for open tickets
-- Floating incident count bubble rendered above each station in `InteractiveMapCanvas.vue` with expandable ticket lists.
-
-## Delegations UI
-
-# [x] Filter by who you can modify
-- "Filter by who you can modify" toggle implemented in `DelegationsManager.vue` based on user role and dedication tier.
-
-# [x] Add a tagged grouping to technicians / engineer / managers too
-- Personnel tagging (`#electrical`, `#mechanical`, `#controls`, `#lead`) added to `DelegationsManager.vue`.
-
-# [x] Assignments can be: Person (OR group via tag) -> Machine or Machine group(via tag)
-- Flexible dedication rules supporting Person/Tag -> Machine/Tag assignments.
-
-### New features
-
-## Standalone search results page view
-
-# [x] Get all the results, render by matching rate, group by search provider
-- Standalone search page implemented at `src/frontend/web/app/pages/dashboard/search.vue`.
-
-# [x] Here make sure redirects work as intended
-- Redirects directly navigate to corresponding entity pages (`/dashboard/machines/${id}`, `/dashboard/inventory/${id}`, `/dashboard/tickets`).
-
-# [x] Simplify the scoped searches elsewhere
-- Standardized search configuration via `useConfigurableSearch.ts`.
-
-# [x] Get rid of the ^F filters as they overlap in function with tags
-- Scoped search bar unified to structured tags.
-
-# [x] Reactive UI, query on input, complete tag on enter, search on enter when no tag is being completed or shift + enter
-- Search bar reactive execution and tag autocomplete implemented in `HeimdallSearchBar.vue`.
-- Tag syntax `<! or empty><key>:<value>` with default AND logic gate.
-
-## Standalone filtering UI
-
-# [x] Make search sleeker, and allow to later filter the search
-- Split OmniSearch into decoupled free-text search engine (relevance ranking & keyword matching) and structured filtering engine (tag syntax `key:val`, negative gates `!key:val`, discrete facets) in `useSearchAndFilter.ts`.
-- Created standardized UI component `SearchAndFilterBar.vue` reused across `DataDisplayWrapper.vue`, `inventory/index.vue`, and `search.vue`.
-
-# [x] Only filters to stay in the search is tags
-- Free-form text and tag filter engine (`key:val`, `!key:val`, `#tag`) separated cleanly from free text query. Verified with `SplitSearchAndFilterEngine.test.ts`.
-
-# [x] Add a sorting engine
-- Sorting engine supporting Best Match, Name, and Provider in `search.vue`, plus 3-state sorting in `DataDisplayWrapper.vue`.
-
-## Create standard data display wrappers
-
-# [x] Card view
-# [x] List view
-# [x] Table view
-- 3-way toggle between Card, List, and Table views in `DataDisplayWrapper.vue`.
-- On-click 3-state column sorting (none -> asc -> desc -> none).
-- Decoupled closing X from card content (`decoupleClose: true`).
-- 1 default action plus actions dropdown with custom context menu.
-
-### Broken features
-
-## All of the machine grouping frontend
-
-# [x] Get rid of all of it, build it from the ground up
-# [x] Create a tag store UI where you can click a tag which then has a selection pop-up to add to machines or existing groups, or drag and drop to machine or group.
-# [x] Add groups / machines toggle for the above UI
-# [x] Not tree based
-# [x] Go for tagging here too
-# [x] Manual overrides take precedence over security group mappings
-- Rebuilt from the ground up in `src/frontend/web/app/components/tickets/MachineGroupManager.vue` and `machine-groups.vue`.
-
-## [x] The VNC integration should dynamically get the target PCs VNC status, installed or not
-- BFF endpoint `src/frontend/web/server/api/clients/[id]/vnc-status.get.ts` and dynamic status badge in `RemoteQuickViewModal.vue`.
-
-## Telemetry templates UI is broken in live Telemetry
-
-# [x] Get rid of it
-- Removed broken "Templates" tab button at line 318 in `src/frontend/web/app/pages/dashboard/telemetry/index.vue`.
-
-## Telemetry templates
-
-# [x] Rename to telemetry recipes
-- Rebranded `src/frontend/web/app/pages/dashboard/telemetry/templates.vue` to "Industrial Telemetry Recipes Studio" with explanatory callout clarifying data point register mapping and agent compilation.
-
-## Ticket escalations need better UI/UX and better handling of escalation targets
-
-# [x] Look into the definition of an escalation matrix
-- Built `TicketEscalationMatrixModal.vue` with 4-tier industrial escalation matrix (L1 Shift Response, L2 Dedicated Engineer, L3 Management, L4 OEM), auto-resolving station dedicated engineer targets via `resolvePreferredTechnician`, supporting manual override targets, and handover protocol selection ('Notification', 'HandOff', 'ParallelWork').
-- Wired into `TicketKanbanBoard.vue` and verified with unit tests `TicketEscalationMatrix.test.ts`.
-
-### [x] Get rid of it
-- The modal and the fake escalation directory drawer (`TicketEscalationTreeDrawer.vue`) are gone. Replaced by a real,
-  versioned escalation matrix per organization (`/dashboard/escalations/matrix`: rows by line stop / priority, 1-5
-  configurable levels, threshold + target + handover per cell, history with restore), an automatic escalation
-  runner, manual escalation onto a level with resolved targets, the escalations overview (`/dashboard/escalations`)
-  and the escalation ladder on the ticket page. Guide: `docs/guide/ESCALATION_MATRIX.md`.
-- Open: delivering notifications to the resolved people; rows by station / machine group; shift calendars.
-
-## [x] No writing of Active directory or any other IT infra
-- Read-only enforcement verified in `activeDirectoryStore.ts` and `ItInfraGovernance.test.ts`.
-
-## [x] SAP Plant Maintenance (PM) Connector
-- Confirmed out of scope and omitted from codebase.
+The earlier "Dashboard landing ... Broken features" checklists were removed on 2026-11-16: every item was done, and most named components that have since been replaced (see `CHANGELOG.md` and git history).

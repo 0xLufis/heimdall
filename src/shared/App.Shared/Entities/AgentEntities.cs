@@ -117,8 +117,23 @@ public class QueuedAgentCommand
     public DateTimeOffset? ExpiresAt { get; set; }
     /// <summary>Timestamp when the command was created.</summary>
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
-    /// <summary>Whether the command has been retrieved and processed by the Agent.</summary>
+    /// <summary>
+    /// Whether the command left the queue: handed to the agent in a system-info response
+    /// (<see cref="DeliveredAt"/> set) or dropped because it had expired (<see cref="Result"/> =
+    /// <see cref="ExpiredResult"/>). The agent does not acknowledge commands.
+    /// </summary>
     public bool IsProcessed { get; set; }
+    /// <summary>Who queued the command (user name); null for commands the backend queued on its own.</summary>
+    [MaxLength(255)]
+    public string? CreatedBy { get; set; }
+    /// <summary>When the command was handed to the agent; null while queued, when dropped, and for rows older than this column.</summary>
+    public DateTimeOffset? DeliveredAt { get; set; }
+    /// <summary>Outcome note: <see cref="ExpiredResult"/> when the command expired before the agent fetched it; null otherwise.</summary>
+    [MaxLength(255)]
+    public string? Result { get; set; }
+
+    /// <summary><see cref="Result"/> of a command that expired before delivery.</summary>
+    public const string ExpiredResult = "expired";
 }
 
 /// <summary>

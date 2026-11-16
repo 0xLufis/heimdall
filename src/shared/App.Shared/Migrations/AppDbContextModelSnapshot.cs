@@ -1081,6 +1081,58 @@ namespace App.Shared.Migrations
                     b.ToTable("client_pcs", "backend");
                 });
 
+            modelBuilder.Entity("App.Shared.Entities.ClientPcMetricMinute", b =>
+                {
+                    b.Property<Guid>("ClientPcId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("client_pc_id");
+
+                    b.Property<DateTimeOffset>("BucketStart")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("bucket_start");
+
+                    b.Property<int>("CpuCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("cpu_count");
+
+                    b.Property<double>("CpuSum")
+                        .HasColumnType("double precision")
+                        .HasColumnName("cpu_sum");
+
+                    b.Property<double>("DiskFreeBytesSum")
+                        .HasColumnType("double precision")
+                        .HasColumnName("disk_free_bytes_sum");
+
+                    b.Property<int>("DiskFreeCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("disk_free_count");
+
+                    b.Property<int>("MemoryCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("memory_count");
+
+                    b.Property<double>("MemorySum")
+                        .HasColumnType("double precision")
+                        .HasColumnName("memory_sum");
+
+                    b.Property<string>("OrganizationId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("organization_id");
+
+                    b.Property<int>("SampleCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("sample_count");
+
+                    b.HasKey("ClientPcId", "BucketStart")
+                        .HasName("pk_client_pc_metric_minutes");
+
+                    b.HasIndex("BucketStart")
+                        .HasDatabaseName("ix_client_pc_metric_minutes_bucket_start");
+
+                    b.ToTable("client_pc_metric_minutes", "backend");
+                });
+
             modelBuilder.Entity("App.Shared.Entities.ComponentPartHistory", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3861,6 +3913,15 @@ namespace App.Shared.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
+                    b.Property<string>("CreatedBy")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("DeliveredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("delivered_at");
+
                     b.Property<string>("EnvelopeSignature")
                         .HasColumnType("text")
                         .HasColumnName("envelope_signature");
@@ -3887,6 +3948,11 @@ namespace App.Shared.Migrations
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("payload");
+
+                    b.Property<string>("Result")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("result");
 
                     b.Property<string>("Signature")
                         .HasColumnType("text")
