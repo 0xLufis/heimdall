@@ -4,11 +4,14 @@ import { Button } from '@/components/ui/button'
 import SkeletonTable from '~/components/skeletons/SkeletonTable.vue'
 import { useLuaSchedules } from '~/composables/useLuaSchedules'
 import type { LuaScriptRun, LuaScriptRunStatus } from '~/types/lua'
-import { HistoryIcon, RefreshCwIcon } from 'lucide-vue-next'
+import { isRunRefused, outputLines, refusedWrites, runRefusalReason } from '~/utils/lua/access'
+import { HistoryIcon, RefreshCwIcon, ShieldAlertIcon } from 'lucide-vue-next'
 
 /**
  * Run history of one script (scheduled, catch-up and run-now runs), newest first, paged. Finished runs arrive live
  * through the hub's `LuaScriptRunFinished`; `add(run)` lets the parent insert a run-now result at once.
+ * A run refused before it started ("Run refused: ...") and a run with refused writes (`[access] ...` lines) are
+ * marked on their row and explained at the top of the expanded run.
  */
 const props = defineProps<{ scriptId: string | null }>()
 
@@ -100,13 +103,22 @@ const formatTime = (iso: string) => new Date(iso).toLocaleString()
         <button
           type="button"
           class="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-muted/40"
+          :data-refused="isRunRefused(run.error) || undefined"
           :aria-expanded="expanded === run.id"
           @click="expanded = expanded === run.id ? null : run.id"
         >
           <span class="w-20 shrink-0 rounded px-1.5 py-0.5 text-center text-2xs font-semibold" :class="STATUS_CLASSES[run.status]" data-testid="run-status">
             {{ run.status === 'TimedOut' ? 'Timed out' : run.status }}
           </span>
-          <span class="min-w-0 flex-1 truncate">{{ formatTime(run.startedAt) }}</span>
+          <span class="min-w-0 flex-1">
+            <span class="block truncate text-[13px]">{{ formatTime(run.startedAt) }}</span>
+            <span v-if="isRunRefused(run.error)" class="flex items-center gap-1 text-xs text-rose-700 dark:text-rose-300" data-testid="run-refused-mark">
+              <ShieldAlertIcon class="size-3.5 shrink-0" aria-hidden="true" /><span class="truncate">Run refused: {{ runRefusalReason(run.error) }}</span>
+            </span>
+            <span v-else-if="refusedWrites(run.output).length" class="flex items-center gap-1 text-xs text-amber-800 dark:text-amber-300" data-testid="run-access-mark">
+              <ShieldAlertIcon class="size-3.5 shrink-0" aria-hidden="true" />{{ refusedWrites(run.output).length }} {{ refusedWrites(run.output).length === 1 ? 'write' : 'writes' }} refused
+            </span>
+          </span>
           <span class="hidden shrink-0 text-muted-foreground sm:inline">{{ TRIGGER_LABELS[run.trigger] }}</span>
           <span class="w-16 shrink-0 text-right tabular-nums text-muted-foreground">{{ run.status === 'Skipped' ? '—' : formatDuration(run.durationMs) }}</span>
           <span class="w-16 shrink-0 text-right tabular-nums text-muted-foreground" :title="`${run.writesApplied} writes applied`">{{ run.writesApplied }} writes</span>
@@ -115,9 +127,27 @@ const formatTime = (iso: string) => new Date(iso).toLocaleString()
           <p class="text-muted-foreground">
             <template v-if="run.scheduledFor">Scheduled for {{ formatTime(run.scheduledFor) }}. </template>
             <template v-if="run.triggeredBy">Started by {{ run.triggeredBy }}. </template>
+            <template v-if="run.runAs">Ran as {{ run.runAs }}.</template>
+            <template v-else>No run-as user: restricted run.</template>
           </p>
-          <pre v-if="run.output" class="max-h-48 overflow-auto whitespace-pre-wrap rounded bg-black/40 p-2 font-mono text-2xs text-emerald-300">{{ run.output }}</pre>
-          <pre v-if="run.error" class="max-h-32 overflow-auto whitespace-pre-wrap rounded border border-red-800/40 bg-red-950/40 p-2 font-mono text-2xs text-red-300">{{ run.error }}</pre>
+          <div v-if="isRunRefused(run.error)" class="flex items-start gap-2 rounded-md border border-rose-600/40 bg-rose-500/10 px-3 py-2 text-[13px] text-rose-800 dark:text-rose-200" role="alert" data-testid="run-refused">
+            <ShieldAlertIcon class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+            <div class="min-w-0">
+              <div class="font-medium">Run refused</div>
+              <div class="[overflow-wrap:anywhere]">{{ runRefusalReason(run.error) }}</div>
+            </div>
+          </div>
+          <div v-if="refusedWrites(run.output).length" class="flex items-start gap-2 rounded-md border border-amber-600/40 bg-amber-500/10 px-3 py-2 text-[13px] text-amber-900 dark:text-amber-200" data-testid="run-access-refusals">
+            <ShieldAlertIcon class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+            <div class="min-w-0">
+              <div class="font-medium">{{ refusedWrites(run.output).length === 1 ? 'A write was' : `${refusedWrites(run.output).length} writes were` }} refused: the run-as user lacks the right</div>
+              <ul class="mt-0.5 space-y-0.5">
+                <li v-for="(line, i) in refusedWrites(run.output)" :key="i" class="[overflow-wrap:anywhere]">{{ line }}</li>
+              </ul>
+            </div>
+          </div>
+          <pre v-if="run.output" class="max-h-48 overflow-auto whitespace-pre-wrap rounded-md bg-black/40 p-2 font-mono text-xs text-emerald-300"><span v-for="(line, i) in outputLines(run.output)" :key="i" class="block" :class="line.access ? 'text-amber-300' : ''">{{ line.text }}</span></pre>
+          <pre v-if="run.error && !isRunRefused(run.error)" class="max-h-32 overflow-auto whitespace-pre-wrap rounded border border-red-800/40 bg-red-950/40 p-2 font-mono text-2xs text-red-300">{{ run.error }}</pre>
           <p v-if="!run.output && !run.error" class="text-muted-foreground">No output.</p>
         </div>
       </li>

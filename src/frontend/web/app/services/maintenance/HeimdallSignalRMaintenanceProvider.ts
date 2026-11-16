@@ -3,7 +3,7 @@ import { backendTicketNumber, escalationHandoverStateName, machineAlarmFields, p
 import { ticketApiPath } from '~/utils/ticketApiPaths'
 import { type HubConnection, HubConnectionBuilder, HubConnectionState, LogLevel, HttpTransportType } from '@microsoft/signalr'
 import { StationSubscriptionRegistry, subscriptionCalls } from '~/utils/stationSubscriptions'
-import type { LuaScriptRun } from '~/types/lua'
+import type { LuaAccessRequest, LuaScriptRun } from '~/types/lua'
 import type {
   IMaintenanceService,
   MaintenanceTicket,
@@ -200,6 +200,16 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
         this.notifyListeners({
           type: 'LuaScriptRunFinished',
           luaRun: run,
+          timestamp: new Date().toISOString()
+        })
+      })
+
+      // A Lua access request was filed, decided, revoked or invalidated (LuaAccessRequestDto), sent to the
+      // script's organisation and platform administrators; the access screens and the sidebar count refresh.
+      this.hubConnection.on('LuaAccessRequestChanged', (request: LuaAccessRequest) => {
+        this.notifyListeners({
+          type: 'LuaAccessRequestChanged',
+          luaAccessRequest: request,
           timestamp: new Date().toISOString()
         })
       })

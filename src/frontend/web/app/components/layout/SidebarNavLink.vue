@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted } from 'vue'
+import { useLuaApprovalCount } from '~/composables/useLuaAccess'
 import type { SidebarMenuButtonVariants } from '~/components/ui/sidebar'
 import type { NavLink } from '~/types/nav'
 import { useSidebar } from '~/components/ui/sidebar'
@@ -29,6 +30,12 @@ const isPermitted = computed(() => {
 const route = useRoute()
 const NAV_LINKS = collectNavLinks(navMenu, navMenuBottom)
 const isActive = computed(() => !!props.item.link && activeNavLink(NAV_LINKS, route?.path) === props.item.link)
+
+// A live count after the title (Lua access requests awaiting the viewer). Loaded once per app, in the
+// browser, by the entry that shows it; the hub's LuaAccessRequestChanged refreshes it.
+const approvals = props.item.countKey === 'luaApprovals' ? useLuaApprovalCount() : null
+const count = computed(() => approvals?.count.value ?? 0)
+onMounted(() => { if (isPermitted.value) approvals?.ensureLoaded() })
 
 const isHidden = computed(() => {
   return props.item.hideWhenUnauthorized && !isPermitted.value
@@ -65,6 +72,12 @@ const isHidden = computed(() => {
         >
           <Icon :name="item.icon || ''" />
           <span>{{ item.title }}</span>
+          <span
+            v-if="count"
+            class="ml-auto rounded-md bg-amber-500/15 px-1.5 py-0.5 text-xs leading-none tabular-nums text-amber-900 dark:text-amber-200 no-underline group-hover:no-underline"
+            :title="`${count} access ${count === 1 ? 'request awaits' : 'requests await'} your approval`"
+            data-testid="nav-count"
+          >{{ count }}<span class="sr-only"> awaiting your approval</span></span>
           <span v-if="item.new" class="rounded-md bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 px-1.5 py-0.5 text-xs leading-none no-underline group-hover:no-underline">
             New
           </span>

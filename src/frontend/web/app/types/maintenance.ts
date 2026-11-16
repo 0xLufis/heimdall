@@ -577,6 +577,7 @@ export interface MaintenanceEvent {
     | 'AgentLifecycleChanged'
     | 'AlertRaised'
     | 'LuaScriptRunFinished'
+    | 'LuaAccessRequestChanged'
   ticketId?: string
   ticket?: MaintenanceTicket
   status?: TicketStatus
@@ -595,6 +596,8 @@ export interface MaintenanceEvent {
   alert?: Record<string, unknown>
   /** LuaScriptRunFinished: backend `LuaScriptRunDto` (a scheduled / run-now Lua script run finished). */
   luaRun?: import('./lua').LuaScriptRun
+  /** LuaAccessRequestChanged: backend `LuaAccessRequestDto` (a request was filed, decided, revoked or invalidated). */
+  luaAccessRequest?: import('./lua').LuaAccessRequest
   timestamp: string
 }
 

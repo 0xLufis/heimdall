@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { NativeSelect } from '~/components/ui/native-select'
 import { SearchableSelect } from '~/components/ui/searchable-select'
-import { ref, computed, onMounted, nextTick } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -26,6 +26,11 @@ import { NEW_SCRIPT_CODE, SCRIPT_TEMPLATES } from '~/utils/lua/scriptTemplates'
 import { useAuthSession } from '~/composables/useAuthSession'
 import { hasPlantWideAccess, roleSatisfies } from '~/utils/roles'
 import { isGlobalRowReadOnly } from '~/utils/tenantRows'
+import LuaRunAsNote from '~/components/lua/LuaRunAsNote.vue'
+import ConfirmActionDialog from '~/components/common/ConfirmActionDialog.vue'
+import { useLuaAccess, useLuaApprovalCount } from '~/composables/useLuaAccess'
+import { invalidatedByEdit, rightLabel } from '~/utils/lua/access'
+import type { LuaAccessRequest } from '~/types/lua'
 import {
   CodeIcon,
   PlayIcon,
@@ -38,6 +43,7 @@ import {
   CalendarClockIcon,
   CheckCircle2Icon,
   AlertTriangleIcon,
+  KeyRoundIcon,
   GaugeIcon,
   MonitorPlayIcon,
 } from 'lucide-vue-next'
@@ -162,13 +168,55 @@ function handleNewScript() {
   editorIsActive.value = true
 }
 
-async function handleSave(options: { asCopy?: boolean } = {}) {
+// ── Run-as access ───────────────────────────────────────────────────────────
+// Grants belong to the script's source: saving a changed source invalidates the grants in force and
+// the pending requests, so that save asks first. Requests awaiting the viewer are counted in the header.
+const access = useLuaAccess()
+const approvals = useLuaApprovalCount()
+const scriptRequests = ref<LuaAccessRequest[]>([])
+async function loadScriptRequests() {
+  const id = selectedScriptId.value
+  scriptRequests.value = []
+  if (!id) return
+  try {
+    const rows = await access.listForScript(id)
+    if (selectedScriptId.value === id) scriptRequests.value = Array.isArray(rows) ? rows : []
+  } catch {
+    // Not allowed to list them (or offline): the backend still invalidates on save; no confirmation then.
+  }
+}
+watch(selectedScriptId, () => { void loadScriptRequests() })
+const atRisk = computed(() => invalidatedByEdit(scriptRequests.value))
+const sourceChanged = computed(() => !!selectedScript.value && editorCode.value !== selectedScript.value.code)
+const confirmSave = ref(false)
+const atRiskSummary = computed(() => {
+  const grants = atRisk.value.filter(r => r.status === 'Approved')
+  const pending = atRisk.value.filter(r => r.status === 'Pending')
+  const parts = [
+    grants.length ? `${grants.length} ${grants.length === 1 ? 'grant' : 'grants'} in force (${grants.map(r => rightLabel(r.right)).join(', ')})` : '',
+    pending.length ? `${pending.length} pending ${pending.length === 1 ? 'request' : 'requests'}` : ''
+  ].filter(Boolean)
+  return `The source changed. Saving invalidates ${parts.join(' and ')}: the script loses these rights until they are requested and approved again. It will also run as you from now on.`
+})
+let unsubscribeAccess: (() => void) | null = null
+onMounted(() => {
+  approvals.ensureLoaded()
+  unsubscribeAccess = access.onChanged((request) => { if (request.scriptId === selectedScriptId.value) void loadScriptRequests() })
+})
+onBeforeUnmount(() => unsubscribeAccess?.())
+
+async function handleSave(options: { asCopy?: boolean; confirmed?: boolean } = {}) {
   validationMessage.value = !editorName.value.trim()
     ? 'Give the script a name before saving.'
     : !editorCode.value.trim()
       ? 'The script has no code yet.'
       : ''
   if (validationMessage.value) return
+  if (!options.asCopy && !options.confirmed && sourceChanged.value && atRisk.value.length) {
+    confirmSave.value = true
+    return
+  }
+  confirmSave.value = false
   try {
     const payload: Partial<LuaScriptRecord> = {
       id: options.asCopy ? undefined : (selectedScriptId.value || undefined),
@@ -181,6 +229,7 @@ async function handleSave(options: { asCopy?: boolean } = {}) {
 
     const saved = await saveScript(payload)
     selectedScriptId.value = saved.id
+    void loadScriptRequests()
     statusMessage.value = saved.triggerType === 'Scheduled'
       ? 'Script saved. Set its schedule below.'
       : 'Script saved and deployed to sandbox successfully.'
@@ -278,7 +327,14 @@ function handleRan(run: LuaScriptRun) {
         </p>
       </div>
 
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
+        <Button as-child size="sm" variant="outline" class="gap-1.5">
+          <NuxtLink :to="approvals.count.value ? { path: '/dashboard/scripts/access-requests', query: { tab: 'approvals' } } : '/dashboard/scripts/access-requests'" data-testid="access-requests-link">
+            <KeyRoundIcon class="h-4 w-4" />
+            Access requests
+            <span v-if="approvals.count.value" class="rounded-md bg-amber-500/15 px-1.5 text-xs tabular-nums text-amber-900 dark:text-amber-200" data-testid="access-requests-count" :title="`${approvals.count.value} awaiting your approval`">{{ approvals.count.value }}</span>
+          </NuxtLink>
+        </Button>
         <Button size="sm" variant="outline" class="gap-1.5" data-testid="new-kpi-btn" @click="showKpiWizard = true">
           <GaugeIcon class="h-4 w-4" />
           New KPI
@@ -289,6 +345,15 @@ function handleRan(run: LuaScriptRun) {
         </Button>
       </div>
     </div>
+
+    <ConfirmActionDialog
+      :open="confirmSave"
+      title="Save and invalidate access grants?"
+      :description="atRiskSummary"
+      confirm-label="Save anyway"
+      @update:open="confirmSave = $event"
+      @confirm="handleSave({ confirmed: true })"
+    />
 
     <LuaKpiWizard
       v-if="showKpiWizard"
@@ -384,6 +449,21 @@ function handleRan(run: LuaScriptRun) {
                       class="text-xs text-muted-foreground h-7 bg-transparent border-transparent hover:border-border"
                     />
                   </div>
+
+                  <!-- Who the script runs as: its last editor (saving makes it run as the viewer). -->
+                  <LuaRunAsNote
+                    :run-as-user-id="selectedScript?.runAsUserId"
+                    :run-as-user-name="selectedScript?.runAsUserName"
+                    :unsaved="!selectedScript"
+                    compact
+                  />
+                  <p v-if="atRisk.length" class="flex items-start gap-2 text-xs text-muted-foreground" data-testid="script-grants-note">
+                    <KeyRoundIcon class="size-3.5 mt-0.5 shrink-0" aria-hidden="true" />
+                    <span>
+                      {{ atRisk.filter(r => r.status === 'Approved').length }} access {{ atRisk.filter(r => r.status === 'Approved').length === 1 ? 'grant' : 'grants' }} in force, {{ atRisk.filter(r => r.status === 'Pending').length }} pending.
+                      <span class="text-foreground">Editing the source invalidates them.</span>
+                    </span>
+                  </p>
 
                   <!-- Controls -->
                   <div class="flex flex-wrap items-center gap-2 min-w-0">

@@ -22,6 +22,7 @@ import {
   type CronPresetKind
 } from '~/utils/lua/cronSchedule'
 import { timeZoneLabel, timeZoneSelectOptions } from '~/utils/timeZones'
+import LuaRunAsNote from '~/components/lua/LuaRunAsNote.vue'
 import { CalendarClockIcon, PauseIcon, PlayIcon, SaveIcon, ZapIcon, AlertTriangleIcon, Loader2Icon } from 'lucide-vue-next'
 
 /**
@@ -286,6 +287,15 @@ defineExpose({ reload: load })
       <div v-if="statusNote" class="flex items-center gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 p-2 text-xs text-amber-600">
         <AlertTriangleIcon class="h-3.5 w-3.5 shrink-0" />{{ statusNote }}
       </div>
+
+      <!-- Who scheduled runs execute as: the schedule's last editor, else the script's run-as user. -->
+      <LuaRunAsNote
+        :run-as-user-id="loaded?.runAsUserId"
+        :run-as-user-name="loaded?.runAsUserName"
+        subject="schedule"
+        compact
+        data-testid="schedule-run-as"
+      />
 
       <fieldset :disabled="!editable" class="grid gap-4 md:grid-cols-2">
         <!-- When -->

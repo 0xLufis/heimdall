@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
  * One Lua script on its own page: /dashboard/scripts/<id>.
- * What the script is and when it runs: trigger, state, its schedule with the next and last run, the
- * run history and the source (read-only). Editing, test runs and the schedule editor stay in the
+ * What the script is and when it runs: trigger, state, who it runs as and which access grants it
+ * holds, its schedule with the next and last run, the run history and the source (read-only). Editing, test runs and the schedule editor stay in the
  * workbench (/dashboard/scripts?script=<id>), which this page links to.
  *
  * Data: `/api/v1/lua/scripts` (the scripts the caller may see), the script's schedule and runs
@@ -21,12 +21,16 @@ import PropertyList, { type PropertyItem } from '~/components/common/PropertyLis
 import StatusBadge, { type StatusTone } from '~/components/common/StatusBadge.vue'
 import SkeletonPage from '~/components/skeletons/SkeletonPage.vue'
 import LuaRunHistory from '~/components/lua/LuaRunHistory.vue'
+import LuaRunAsNote from '~/components/lua/LuaRunAsNote.vue'
+import LuaAccessGrantsPanel from '~/components/lua/LuaAccessGrantsPanel.vue'
+import { buildEntityLink } from '~/utils/entityLinks'
 import { useInitialLoad } from '~/composables/useInitialLoad'
 import { usePageBreadcrumb } from '~/composables/usePageBreadcrumb'
 import { useLuaSchedules } from '~/composables/useLuaSchedules'
 import { useAuthSession } from '~/composables/useAuthSession'
 import { describeCron, describeInterval, formatInZone } from '~/utils/lua/cronSchedule'
 import { roleSatisfies } from '~/utils/roles'
+import { isRunRefused, runRefusalReason } from '~/utils/lua/access'
 import { formatDateTime } from '~/utils/dateFormat'
 import { asFetchError, fetchErrorMessage } from '~/utils/fetchError'
 import type { LuaSchedule, LuaScriptRecord } from '~/types/lua'
@@ -95,6 +99,7 @@ const scheduleFacts = computed<PropertyItem[]>(() => {
     { key: 'when', label: 'Runs', value: s.kind === 'Interval' ? describeInterval(s.intervalSeconds) : (describeCron(s.cronExpression) ?? s.cronExpression), hint: s.timeZone },
     { key: 'next', label: 'Next run', value: s.nextRunAt ? formatInZone(s.nextRunAt, s.timeZone) : '' },
     { key: 'last', label: 'Last run', value: s.lastRunAt ? formatDateTime(s.lastRunAt) : 'Never', hint: s.lastRunAt ? s.lastRunStatus : null },
+    { key: 'runAs', label: 'Scheduled runs as', value: s.runAsUserName || s.runAsUserId || 'No run-as user (restricted)', to: s.runAsUserId ? buildEntityLink('user', s.runAsUserId) : null },
     { key: 'timeout', label: 'Timeout', value: `${s.timeoutSeconds} s` },
     { key: 'stations', label: 'Target stations', value: s.targetStationIds?.length ? `${s.targetStationIds.length}` : 'All in scope' },
     { key: 'groups', label: 'Target machine groups', value: s.targetMachineGroupIds?.length ? `${s.targetMachineGroupIds.length}` : '', hidden: !s.targetMachineGroupIds?.length },
@@ -129,6 +134,7 @@ const facts = computed<PropertyItem[]>(() => {
   return [
     { key: 'trigger', label: 'Trigger', value: words(s.triggerType) },
     { key: 'state', label: 'State', value: s.isActive ? 'Enabled' : 'Disabled' },
+    { key: 'runAs', label: 'Runs as', value: s.runAsUserName || s.runAsUserId || 'No run-as user (restricted)', to: s.runAsUserId ? buildEntityLink('user', s.runAsUserId) : null },
     { key: 'last', label: 'Last executed', value: s.lastExecutedAt ? formatDateTime(s.lastExecutedAt) : 'Never', hint: s.lastExecutedAt ? (s.lastExecutionSuccess ? 'succeeded' : 'failed') : null },
     { key: 'created', label: 'Created', value: formatDateTime(s.createdAt), hint: s.createdBy },
     { key: 'updated', label: 'Updated', value: formatDateTime(s.updatedAt) },
@@ -174,7 +180,8 @@ onBeforeUnmount(() => unsubscribe?.())
       <PageHeader :title="script.name" :icon="Code" back-to="/dashboard/scripts" back-label="Lua Automation" test-id="script-title">
         <template #status>
           <StatusBadge :tone="script.isActive ? 'ok' : 'neutral'" :label="script.isActive ? 'Enabled' : 'Disabled'" data-testid="script-state" />
-          <StatusBadge v-if="script.lastExecutedAt && script.lastExecutionSuccess === false" tone="bad" label="Last run failed" />
+          <StatusBadge v-if="script.lastExecutedAt && script.lastExecutionSuccess === false" tone="bad" :label="isRunRefused(script.lastExecutionError) ? 'Last run refused' : 'Last run failed'" />
+          <StatusBadge v-if="!script.runAsUserId" tone="warn" label="No run-as user" data-testid="script-no-run-as" />
         </template>
         <template #meta>
           <span>{{ words(script.triggerType) }}</span>
@@ -194,7 +201,8 @@ onBeforeUnmount(() => unsubscribe?.())
       </PageHeader>
 
       <p v-if="script.lastExecutionError" class="text-sm rounded-md border border-rose-600/40 bg-rose-500/10 text-rose-800 dark:text-rose-300 px-3 py-2 break-words" data-testid="script-last-error">
-        Last error: {{ script.lastExecutionError }}
+        <template v-if="isRunRefused(script.lastExecutionError)"><span class="font-medium">Run refused:</span> {{ runRefusalReason(script.lastExecutionError) }}</template>
+        <template v-else>Last error: {{ script.lastExecutionError }}</template>
       </p>
 
       <DetailLayout>
@@ -205,6 +213,16 @@ onBeforeUnmount(() => unsubscribe?.())
           <p v-else class="text-sm text-muted-foreground">
             {{ script.triggerType === 'Scheduled' ? 'No schedule is set yet. Give the script one in the workbench.' : `This script runs on its trigger (${words(script.triggerType)}), not on a schedule.` }}
           </p>
+        </PageSection>
+
+        <PageSection title="Run-as identity and access" data-testid="script-access">
+          <template #actions>
+            <NuxtLink to="/dashboard/scripts/access-requests" class="text-xs text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground">All access requests</NuxtLink>
+          </template>
+          <div class="space-y-4">
+            <LuaRunAsNote :run-as-user-id="script.runAsUserId" :run-as-user-name="script.runAsUserName" />
+            <LuaAccessGrantsPanel :script="script" :can-request="canRun" />
+          </div>
         </PageSection>
 
         <!-- The run history carries its own heading and refresh. -->

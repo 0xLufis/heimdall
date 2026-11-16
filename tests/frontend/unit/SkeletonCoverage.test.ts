@@ -117,6 +117,7 @@ const COMPONENT_ALLOW_LIST: Record<string, string> = {
   'components/lua/DynamicUiExtensions.vue': 'Optional Lua UI extensions of a zone; rendered behind the station page\'s detail skeleton and empty until its scripts load',
   'components/map/TelemetryBubblePresetPicker.vue': 'Popover picker; loads the user\'s saved bubble presets, shown when it opens',
   'components/machines/MachineToolbar.vue': 'Loads only the organisation types of a filter dropdown',
+  'components/lua/LuaAccessGrantsPanel.vue': 'Rendered only after the script loaded behind the page\'s detail skeleton; shows its own loading line',
   'components/tickets/MachineSearchCombobox.vue': 'Loads the options of a search dropdown, shown when it opens',
   'components/tickets/TicketLinkedTasksPanel.vue': 'Rendered only after the ticket loaded behind the page\'s detail skeleton; shows its own loading state',
   'components/tickets/TicketMetricsOverview.vue': 'Rendered behind the tickets page\'s stat-tile skeleton; the stoppage figures update in place'

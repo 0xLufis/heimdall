@@ -8,6 +8,8 @@ export interface NavLink {
   requiredCapability?: string
   requiredTooltip?: string
   hideWhenUnauthorized?: boolean
+  /** Shows a live count after the title: `luaApprovals` = Lua access requests awaiting the viewer's decision. */
+  countKey?: 'luaApprovals'
   requiredModule?: 'core' | 'ticketing' | 'inventory' | 'telemetry'
 }
 

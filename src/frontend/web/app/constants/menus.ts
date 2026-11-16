@@ -136,6 +136,7 @@ export const navMenu: NavMenu[] = [
         title: 'Lua Automation',
         icon: 'i-lucide-code-2',
         link: '/dashboard/scripts',
+        countKey: 'luaApprovals',
       },
       {
         title: 'Template & Recipe Studio',

@@ -24,7 +24,7 @@ describe('global (platform-owned) rows', () => {
 
   it('the Lua console offers "Save as copy" instead of Save / Delete on a global script', () => {
     const page = source('app/pages/dashboard/scripts/index.vue')
-    expect(page).toMatch(/const selectedReadOnly = computed\(\(\) => isGlobalRowReadOnly\(selectedScript\.value, isPlatformAdminRole\(userRole\.value\)\)\)/)
+    expect(page).toMatch(/const selectedReadOnly = computed\(\(\) => isGlobalRowReadOnly\(selectedScript\.value, hasPlantWideAccess\(userRole\.value\)\)\)/)
     expect(page).toMatch(/v-if="!selectedReadOnly"[\s\S]*@click="handleSave\(\)"/)
     expect(page).toMatch(/@click="handleSave\(\{ asCopy: true \}\)"/)
     expect(page).toMatch(/v-if="selectedScriptId && !selectedReadOnly"/)
