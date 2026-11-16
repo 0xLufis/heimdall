@@ -115,7 +115,8 @@ beforeEach(() => {
     if (url === `/api/tickets/templates/${TEMPLATE}/versions`) return Promise.resolve(versions)
     if (/\/api\/tickets\/templates\/.+\/versions$/.test(url)) return Promise.reject({ statusCode: 404 })
     if (url === '/api/proxy/v1/alert-rules') return Promise.resolve(backendRules)
-    if (url === '/api/proxy/v1/alerts') return Promise.resolve(backendAlerts)
+    // `ruleId` filters in the backend, before the limit; without it the latest alerts of all rules.
+    if (url === '/api/proxy/v1/alerts') return Promise.resolve(options?.query?.ruleId ? backendAlerts.filter(a => a.ruleId === options.query.ruleId) : backendAlerts)
     if (/\/alerts\/al-1\/acknowledge$/.test(url)) return Promise.resolve({ ...backendAlerts[0], acknowledgedAt: '2026-11-16T09:00:00Z', acknowledgedBy: 'Admin' })
     if (url === `/api/proxy/v1/alert-rules/${RULE}` && method === 'PUT') return Promise.resolve({ ...backendRules[0], isEnabled: options.body.isEnabled })
     if (url === '/api/machines') return Promise.resolve([{ id: STATION, displayName: 'L01-OP100 – Cover Fastener' }])
@@ -175,6 +176,24 @@ describe('ticket template page /dashboard/tickets/templates/<id>', () => {
 describe('alert rule page /dashboard/analytics/alert-rules/<id>', () => {
   const page = (ref: string) => mountPage(() => import('~/pages/dashboard/analytics/alert-rules/[id].vue'), `/dashboard/analytics/alert-rules/${ref}`)
 
+  it('lists the rule\'s own alerts even when none of them is among the latest of all rules, and says when there may be older ones', { timeout: 30000 }, async () => {
+    // 200 alerts of this rule, all older than everything in the shared "latest of all rules" list.
+    const own = Array.from({ length: 200 }, (_, i) => ({ ...backendAlerts[1]!, id: `old-${i}`, triggeredAt: new Date(Date.parse('2026-10-01T00:00:00Z') - i * 3_600_000).toISOString() }))
+    const others = backendAlerts.filter(a => a.ruleId !== RULE)
+    const base = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation((url: string, options?: any) => url === '/api/proxy/v1/alerts'
+      ? Promise.resolve(options?.query?.ruleId === RULE ? own : others)
+      : base(url, options))
+    const { useAlertRules } = await import('~/composables/useAlertRules')
+    await useAlertRules().refresh()
+    const { wrapper } = await page(RULE)
+    const section = wrapper.get('[data-testid="alert-rule-alerts"]')
+    expect(section.findAll('tr[data-row-key]')).toHaveLength(200)
+    expect(section.text()).toContain('The latest 200 alerts this rule raised; older ones, if it has any, are not listed here.')
+    expect(wrapper.get('[data-testid="alert-rule-total"]').text()).toBe('200 listed (the latest; older ones are not counted)')
+    wrapper.unmount()
+  })
+
   it('renders the definition and the alerts the rule raised, linked to the station', { timeout: 30000 }, async () => {
     const { wrapper, hrefs } = await page(RULE)
     expect(wrapper.get('[data-testid="alert-rule-title"]').text()).toBe('Spindle vibration high')
@@ -189,8 +208,13 @@ describe('alert rule page /dashboard/analytics/alert-rules/<id>', () => {
     expect(rows.map(r => r.attributes('data-row-key'))).toEqual(['al-1', 'al-2'])
     expect(rows[0]!.text()).toMatch(/5\.2.*Active/s)
     expect(rows[1]!.text()).toMatch(/Acknowledged.*by Hal/s)
-    expect(section.text()).toContain("among the latest 200 alerts of all rules")
+    // The page asks for its own rule's alerts, and words the list as what it now is.
+    expect(fetchMock).toHaveBeenCalledWith('/api/proxy/v1/alerts', { query: { ruleId: RULE, limit: 200 } })
+    expect(section.text()).toContain('Every alert this rule raised, newest first.')
+    expect(section.text()).not.toMatch(/among the latest|of all rules/)
     expect(wrapper.get('[data-testid="alert-rule-active"]').text()).toBe('1 active alert')
+    expect(wrapper.get('[data-testid="alert-rule-total"]').text()).toBe('2 raised in all')
+    expect(wrapper.get('[data-testid="alert-rule-facts"]').text()).toMatch(/Last raised\s*2026-11-16/)
     expect(hrefs()).toEqual(expect.arrayContaining([`/dashboard/machines/${STATION}`, '/dashboard/analytics?tab=rules-alerts']))
 
     await rows[0]!.get('[data-action="acknowledge"]').trigger('click')
@@ -206,7 +230,8 @@ describe('alert rule page /dashboard/analytics/alert-rules/<id>', () => {
     await useAlertRules().refresh()
     const quiet = await page('rule-2')
     expect(quiet.wrapper.get('[data-testid="alert-rule-definition"]').text()).toMatch(/Fires when\s*No telemetry for 300 seconds/)
-    expect(quiet.wrapper.get('[data-testid="alert-rule-alerts"]').text()).toMatch(/None of the latest alerts came from this rule\..*The rule is disabled/s)
+    expect(quiet.wrapper.get('[data-testid="alert-rule-alerts"]').text()).toMatch(/This rule has not raised an alert\..*The rule is disabled/s)
+    expect(quiet.wrapper.get('[data-testid="alert-rule-facts"]').text()).toMatch(/Last raised\s*Never/)
     quiet.wrapper.unmount()
     const missing = await page('nope')
     expect(missing.wrapper.get('[data-page-state]').attributes('data-page-state')).toBe('not-found')

@@ -16,7 +16,8 @@ import { asFetchError } from '~/utils/fetchError'
 
 const RULES_URL = '/api/proxy/v1/alert-rules'
 const ALERTS_URL = '/api/proxy/v1/alerts'
-const ALERT_PAGE = 200
+/** Most alerts one request returns: the latest of all rules, or (with `ruleId`) the latest of one rule. */
+export const ALERT_PAGE = 200
 
 const rawRules = ref<AlertRule[]>([])
 const alerts = ref<AlertEvent[]>([])
@@ -73,6 +74,15 @@ function subscribeToHub() {
   } catch {
     // No hub (tests / SSR): the list still refreshes on demand.
   }
+}
+
+/**
+ * The latest alerts one rule raised, newest first (`GET /api/v1/alerts?ruleId=`: the backend filters by
+ * rule before it applies the limit, so this is the rule's own history, not its share of everyone's).
+ */
+async function fetchRuleAlerts(ruleId: string): Promise<AlertEvent[]> {
+  const rows = await $fetch<unknown[]>(ALERTS_URL, { query: { ruleId, limit: ALERT_PAGE } })
+  return (rows || []).map(a => fromBackendAlert(a, rawRules.value, stationNames.value))
 }
 
 export const useAlertRules = () => {
@@ -135,6 +145,7 @@ export const useAlertRules = () => {
     criticalAlertsCount,
     enabledRulesCount,
     refresh,
+    fetchRuleAlerts,
     previewTelemetry,
     acknowledgeAlert,
     toggleRule,

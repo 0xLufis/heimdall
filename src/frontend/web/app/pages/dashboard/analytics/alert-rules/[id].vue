@@ -5,10 +5,11 @@
  * rule raised, newest first, with acknowledge. Rules are evaluated by the backend; new alerts
  * arrive live through the hub (`useAlertRules`).
  *
- * The alert list is the rule's share of the latest alerts the backend returns (200 across all
- * rules): the page says so instead of presenting it as the rule's whole history.
+ * The alert list is the rule's own: `GET /api/v1/alerts?ruleId=<id>` filters by rule before the
+ * limit, so the page shows this rule's latest alerts (up to 200) however busy the other rules are,
+ * and says when older ones exist beyond that. Alerts the hub delivers for this rule are added live.
  */
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { Bell, RefreshCw } from 'lucide-vue-next'
 import { toast } from 'vue-sonner'
@@ -26,7 +27,7 @@ import EmptyState from '~/components/common/EmptyState.vue'
 import SkeletonPage from '~/components/skeletons/SkeletonPage.vue'
 import { useInitialLoad } from '~/composables/useInitialLoad'
 import { usePageBreadcrumb } from '~/composables/usePageBreadcrumb'
-import { useAlertRules } from '~/composables/useAlertRules'
+import { ALERT_PAGE, useAlertRules } from '~/composables/useAlertRules'
 import { useRbacPermission, RBAC_TOOLTIPS } from '~/composables/useRbacPermission'
 import { buildEntityLink } from '~/utils/entityLinks'
 import { fetchErrorMessage } from '~/utils/fetchError'
@@ -42,7 +43,7 @@ const ruleRef = computed(() => {
   return String(Array.isArray(raw) ? raw[0] : raw ?? '')
 })
 
-const { rules, alerts, loadError, refresh: reload, toggleRule, acknowledgeAlert } = useAlertRules()
+const { rules, alerts, loadError, refresh: reloadRules, fetchRuleAlerts, toggleRule, acknowledgeAlert } = useAlertRules()
 const { canManageEndpoints } = useRbacPermission()
 const rule = computed<AlertRule | null>(() => rules.value.find(r => r.id === ruleRef.value) ?? null)
 const { showSkeleton, track } = useInitialLoad(() => !!rule.value)
@@ -78,15 +79,48 @@ const facts = computed<PropertyItem[]>(() => {
   if (!r) return []
   return [
     { key: 'state', label: 'State', value: r.enabled ? 'Enabled' : 'Disabled' },
-    { key: 'last', label: 'Last raised', value: r.lastTriggeredAt ? formatDateTime(r.lastTriggeredAt) : 'Not among the latest alerts' },
+    { key: 'last', label: 'Last raised', value: alertsError.value ? '' : (raised.value[0] ? formatDateTime(raised.value[0].triggeredAt) : 'Never') },
     { key: 'organisation', label: 'Organisation', value: r.organizationId === null ? 'Every organisation' : (r.organizationId || '') },
     { key: 'category', label: 'Category', value: words(r.category) },
     { key: 'id', label: 'Record id', value: r.id, mono: true }
   ]
 })
 
-// ── Alerts the rule raised (among the latest the backend returns) ───────────
-const raised = computed(() => alerts.value.filter(a => a.ruleId === ruleRef.value))
+// ── Alerts the rule raised ──────────────────────────────────────────────────
+// Asked for by rule (`?ruleId=`). The shared list (latest alerts of all rules, kept current by the hub
+// and by acknowledging) supplies what arrived since and the newer state of an alert both lists hold.
+const ruleAlerts = ref<AlertEvent[]>([])
+const alertsError = ref('')
+/** True when the request came back full: the rule may have older alerts than the ones listed. */
+const reachedLimit = ref(false)
+async function loadRuleAlerts() {
+  const id = ruleRef.value
+  if (!id) return
+  try {
+    const rows = await fetchRuleAlerts(id)
+    if (id !== ruleRef.value) return
+    ruleAlerts.value = rows
+    reachedLimit.value = rows.length >= ALERT_PAGE
+    alertsError.value = ''
+  } catch (caught) {
+    if (id !== ruleRef.value) return
+    ruleAlerts.value = []
+    alertsError.value = fetchErrorMessage(caught, 'The alerts of this rule could not be loaded.')
+  }
+}
+const raised = computed(() => {
+  const shared = new Map(alerts.value.filter(a => a.ruleId === ruleRef.value).map(a => [a.id, a]))
+  const own = ruleAlerts.value.map(a => {
+    const live = shared.get(a.id)
+    shared.delete(a.id)
+    // Acknowledging updates the shared copy; an acknowledgement is never undone.
+    return live && live.status !== 'active' ? live : a
+  })
+  return [...shared.values(), ...own].sort((a, b) => Date.parse(b.triggeredAt) - Date.parse(a.triggeredAt))
+})
+const alertsDescription = computed(() => reachedLimit.value
+  ? `The latest ${ALERT_PAGE} alerts this rule raised; older ones, if it has any, are not listed here. New alerts appear live.`
+  : 'Every alert this rule raised, newest first. New alerts appear live.')
 const activeCount = computed(() => raised.value.filter(a => a.status === 'active').length)
 const sort = ref<TableSort | null>({ key: 'triggeredAt', dir: 'desc' })
 const columns: DataTableColumn<AlertEvent>[] = [
@@ -103,6 +137,8 @@ async function acknowledge(alert: AlertEvent) {
   busy.value = alert.id
   try {
     await acknowledgeAlert(alert.id)
+    // An alert older than the shared list is only in this page's own: read its new state from the backend.
+    if (!alerts.value.some(a => a.id === alert.id)) await loadRuleAlerts()
   } catch (caught) {
     toast.error(fetchErrorMessage(caught, 'The alert could not be acknowledged.'))
   } finally {
@@ -127,6 +163,17 @@ async function refresh() {
   refreshing.value = true
   try { await reload() } finally { refreshing.value = false }
 }
+/** Rules first: an alert is worded with its rule's metric and unit. */
+async function reload() {
+  await reloadRules()
+  await loadRuleAlerts()
+}
+watch(ruleRef, (id, previous) => {
+  if (id === previous) return
+  ruleAlerts.value = []
+  reachedLimit.value = false
+  void loadRuleAlerts()
+})
 onMounted(() => { void track(reload()) })
 </script>
 
@@ -169,15 +216,16 @@ onMounted(() => { void track(reload()) })
         <PageSection
           title="Alerts raised"
           :count="raised.length"
-          description="This rule's alerts among the latest 200 alerts of all rules; older ones are not listed here. New alerts appear live."
+          :description="alertsDescription"
           flush
           data-testid="alert-rule-alerts"
         >
+          <p v-if="alertsError && !raised.length" class="px-4 py-6 text-sm text-muted-foreground" role="alert" data-testid="alert-rule-alerts-error">{{ alertsError }}</p>
           <EmptyState
-            v-if="!raised.length"
+            v-else-if="!raised.length"
             compact
             :icon="Bell"
-            title="None of the latest alerts came from this rule."
+            title="This rule has not raised an alert."
             :description="rule.enabled ? 'It raises one when its condition is met.' : 'The rule is disabled: it raises nothing.'"
           />
           <DataTable v-else v-model:sort="sort" :columns="columns" :rows="raised" caption="Alerts raised by this rule">
@@ -207,7 +255,7 @@ onMounted(() => { void track(reload()) })
           </PageSection>
           <PageSection title="Now" plain :level="3">
             <p class="text-[13px] text-foreground tabular-nums" data-testid="alert-rule-active">{{ activeCount }} active {{ activeCount === 1 ? 'alert' : 'alerts' }}</p>
-            <p class="text-xs text-muted-foreground">{{ raised.length }} among the latest alerts</p>
+            <p class="text-xs text-muted-foreground" data-testid="alert-rule-total">{{ reachedLimit ? `${raised.length} listed (the latest; older ones are not counted)` : `${raised.length} raised in all` }}</p>
           </PageSection>
         </template>
       </DetailLayout>

@@ -471,7 +471,7 @@ A list page shows many entities; one entity is always opened on its own route, n
 | Task | `/dashboard/tasks/<ref>` | id, task key | – |
 | Lua script | `/dashboard/scripts/<id>` | id | – |
 | Ticket template (error definition) | `/dashboard/tickets/templates/<ref>` | id, error code | – (definition, scope, PLC state, version history) |
-| Alert rule | `/dashboard/analytics/alert-rules/<id>` | id | – (definition and the alerts it raised among the latest 200) |
+| Alert rule | `/dashboard/analytics/alert-rules/<id>` | id | – (definition and the rule's own alerts, asked for with `?ruleId=`: its latest 200, however busy other rules are) |
 | Issued certificate | `/dashboard/admin/pki/certificates/<ref>` | id, thumbprint | – (subject, validity, chain, revocation, binding) |
 | Ticket, inventory item, user, machine group, personnel group | `/dashboard/<list>/<id>` | id | – |
 
