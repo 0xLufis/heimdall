@@ -105,4 +105,60 @@ public class LuaScriptRecord
     /// <summary>Display name of <see cref="RunAsUserId"/> when the script was saved (the run resolves the user itself).</summary>
     [MaxLength(255)]
     public string? RunAsUserName { get; set; }
+
+    /// <summary>
+    /// The script runs as the built-in system user (<see cref="LuaSystemUser"/>): a premade script nobody has saved
+    /// since it was seeded. Derived from <see cref="RunAsUserId"/>; not stored and not read from request bodies.
+    /// </summary>
+    [NotMapped]
+    public bool RunAsIsSystem => LuaSystemUser.Is(RunAsUserId);
+}
+
+/// <summary>
+/// The built-in identity premade (seeded) scripts run as until a person saves them. It is not an account: there is
+/// no <c>auth.user</c> row, so it cannot sign in, is in no user list and cannot be picked as anyone's run-as user;
+/// the server only ever assigns it to scripts recognised as premade (<see cref="IsPremade"/>) that have no run-as
+/// user. Its rights are fixed in code (<c>LuaAccessRules.SystemIdentity</c>).
+/// </summary>
+public static class LuaSystemUser
+{
+    /// <summary>Stable id stored in <c>lua_scripts.run_as_user_id</c>. The colon keeps it apart from account ids.</summary>
+    public const string Id = "system:lua";
+
+    public const string DisplayName = "System";
+
+    /// <summary>
+    /// <c>created_by</c> values only seeders write: the demo dataset (<c>scripts/seed_demo_data.py</c>) and the
+    /// bundled example scripts. The API sets <c>created_by</c> to the caller's name and the run-as user to the
+    /// caller, so a script created through it does not match with an empty run-as user unless its author had no
+    /// account; a seeded script edited by such a caller is told apart by <see cref="IsAsSeeded"/>.
+    /// </summary>
+    public static readonly string[] PremadeCreatedBy = { "demo-seed", SeedMarker };
+
+    /// <summary><c>created_by</c> of the scripts bundled with the product.</summary>
+    public const string SeedMarker = "system-seed";
+
+    public static bool Is(string? userId) => string.Equals(userId, Id, StringComparison.Ordinal);
+
+    /// <summary>A seeded script: its <c>created_by</c> is a seeder's marker.</summary>
+    public static bool IsPremade(LuaScriptRecord script) =>
+        script.CreatedBy != null && PremadeCreatedBy.Contains(script.CreatedBy, StringComparer.Ordinal);
+
+    /// <summary>
+    /// The script is as it was seeded: never saved through the API, which moves <c>updated_at</c> (seeders write
+    /// <c>created_at</c> and <c>updated_at</c> alike). A premade script somebody rewrote is not the shipped script.
+    /// </summary>
+    public static bool IsAsSeeded(LuaScriptRecord script) => script.UpdatedAt == script.CreatedAt;
+
+    /// <summary>
+    /// Makes a premade script that is still as seeded and has no run-as user run as the system user; false when it
+    /// is not eligible.
+    /// </summary>
+    public static bool TryAssign(LuaScriptRecord script)
+    {
+        if (!string.IsNullOrEmpty(script.RunAsUserId) || !IsPremade(script) || !IsAsSeeded(script)) return false;
+        script.RunAsUserId = Id;
+        script.RunAsUserName = DisplayName;
+        return true;
+    }
 }

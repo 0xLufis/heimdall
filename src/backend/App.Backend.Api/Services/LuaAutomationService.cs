@@ -192,7 +192,14 @@ public class LuaAutomationService : ILuaAutomationService, ILuaScriptOwnerRunner
             existing.Metadata = script.Metadata;
             existing.UpdatedAt = DateTimeOffset.UtcNow;
             // The script now runs as the user who saved it; what was approved for the old source no longer applies.
-            await SetRunAsToCallerAsync(db, existing, cancellationToken);
+            var runsAsEditor = await SetRunAsToCallerAsync(db, existing, cancellationToken);
+            // The system user only vouches for a premade script as it was seeded: a new source saved by a caller
+            // without an account leaves it without a run-as user (the restricted behaviour), not as the system user.
+            if (!runsAsEditor && sourceChanged && existing.RunAsIsSystem)
+            {
+                existing.RunAsUserId = null;
+                existing.RunAsUserName = null;
+            }
             if (sourceChanged) await LuaAccessRequestService.InvalidateForSourceChangeAsync(db, existing, CallerId, CallerName, cancellationToken);
             await db.SaveChangesAsync(cancellationToken);
         }
@@ -223,16 +230,20 @@ public class LuaAutomationService : ILuaAutomationService, ILuaScriptOwnerRunner
     /// <summary>
     /// A saved script runs as its last editor. Only a real account becomes the run-as user: a save by a caller
     /// without one (the development fallback principal, a host without a request) leaves the script as it was, and a
-    /// script that never had a run-as user keeps the restricted behaviour.
+    /// script that never had a run-as user keeps the restricted behaviour. The run-as user is never taken from the
+    /// payload, and the system user (<see cref="LuaSystemUser"/>) is never assigned here: it comes from seeding only,
+    /// and a premade script saved by a person runs as that person from then on. Returns whether the caller became
+    /// the run-as user.
     /// </summary>
-    private async Task SetRunAsToCallerAsync(AppDbContext db, LuaScriptRecord script, CancellationToken cancellationToken)
+    private async Task<bool> SetRunAsToCallerAsync(AppDbContext db, LuaScriptRecord script, CancellationToken cancellationToken)
     {
         var callerId = CallerId;
-        if (string.IsNullOrWhiteSpace(callerId)) return;
+        if (string.IsNullOrWhiteSpace(callerId) || LuaSystemUser.Is(callerId)) return false;
         var user = await db.AuthUsers.AsNoTracking().Where(u => u.Id == callerId).Select(u => new { u.Id, u.Name, u.Email }).FirstOrDefaultAsync(cancellationToken);
-        if (user == null) return;
+        if (user == null) return false;
         script.RunAsUserId = user.Id;
         script.RunAsUserName = string.IsNullOrWhiteSpace(user.Name) ? user.Email : user.Name;
+        return true;
     }
 
     /// <summary>Prefix of the error of a run that was not started because of its run-as user.</summary>

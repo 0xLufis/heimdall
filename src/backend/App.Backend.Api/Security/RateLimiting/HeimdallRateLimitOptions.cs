@@ -1,0 +1,88 @@
+namespace App.Backend.Api.Security.RateLimiting;
+
+/// <summary>A fixed window: at most <see cref="PermitLimit"/> per <see cref="WindowSeconds"/> for one caller or reporter.</summary>
+public sealed class RateLimitWindow
+{
+    public int PermitLimit { get; set; }
+    public int WindowSeconds { get; set; } = 60;
+
+    public RateLimitWindow() { }
+
+    public RateLimitWindow(int permitLimit, int windowSeconds)
+    {
+        PermitLimit = permitLimit;
+        WindowSeconds = windowSeconds;
+    }
+
+    /// <summary>The limit as usable numbers (at least one permit, at least one second).</summary>
+    public (int Permits, TimeSpan Window) Effective() => (Math.Max(1, PermitLimit), TimeSpan.FromSeconds(Math.Max(1, WindowSeconds)));
+}
+
+/// <summary>Limits per reporter (one device, workstation or station) on the ingestion paths.</summary>
+public sealed class ReporterRateLimits
+{
+    /// <summary>MQTT messages of one device (all channels): 2000 per 10 s, i.e. 200 a second sustained.</summary>
+    public RateLimitWindow Mqtt { get; set; } = new(2000, 10);
+    /// <summary>Agent crash reports of one machine identifier.</summary>
+    public RateLimitWindow CrashReport { get; set; } = new(30, 60);
+    /// <summary>Recipe / configuration change events of one machine identifier.</summary>
+    public RateLimitWindow RecipeChange { get; set; } = new(120, 60);
+    /// <summary>Tickets a kiosk workstation raises.</summary>
+    public RateLimitWindow KioskTicket { get; set; } = new(30, 60);
+    /// <summary>Machine-raised tickets for one station.</summary>
+    public RateLimitWindow MachineTicket { get; set; } = new(60, 60);
+
+    public RateLimitWindow For(string category) => category switch
+    {
+        ReporterCategories.Mqtt => Mqtt,
+        ReporterCategories.CrashReport => CrashReport,
+        ReporterCategories.RecipeChange => RecipeChange,
+        ReporterCategories.KioskTicket => KioskTicket,
+        ReporterCategories.MachineTicket => MachineTicket,
+        _ => throw new ArgumentOutOfRangeException(nameof(category), category, "Unknown reporter category.")
+    };
+}
+
+/// <summary>Names of the reporter limits (<see cref="ReporterRateLimits"/>), also the scope shown to operators.</summary>
+public static class ReporterCategories
+{
+    public const string Mqtt = "mqtt";
+    public const string CrashReport = "crash-report";
+    public const string RecipeChange = "recipe-change";
+    public const string KioskTicket = "kiosk-ticket";
+    public const string MachineTicket = "machine-ticket";
+}
+
+/// <summary>
+/// Rate limits of the backend (configuration section <c>RateLimiting</c>). HTTP limits are per caller: the signed-in
+/// user, else the agent (its machine identifier, else its address), else the kiosk the BFF forwards, else the client
+/// address. Reporter limits are per device / workstation / station on the ingestion paths. The defaults are far above
+/// what agents, kiosks and the fleet simulator send.
+/// </summary>
+public sealed class HeimdallRateLimitOptions
+{
+    public const string SectionName = "RateLimiting";
+
+    /// <summary>False switches every limit off (the test host does this).</summary>
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>Endpoints without a user session: CRL / OCSP / trust bundle, webhooks, the kiosk station view.</summary>
+    public RateLimitWindow Anonymous { get; set; } = new(300, 60);
+
+    /// <summary>Credential and enrolment routes: workstation identity, certificate issue / generate, automation API keys, session eviction.</summary>
+    public RateLimitWindow Auth { get; set; } = new(60, 60);
+
+    /// <summary>HTTP report endpoints for an identified caller (agent, kiosk, user); unidentified callers get <see cref="Anonymous"/>.</summary>
+    public RateLimitWindow Reports { get; set; } = new(600, 60);
+
+    public ReporterRateLimits Reporters { get; set; } = new();
+
+    /// <summary>A throttled caller or reporter is logged once, then summarised at most this often.</summary>
+    public int LogIntervalSeconds { get; set; } = 60;
+
+    /// <summary>
+    /// Addresses or CIDR ranges of reverse proxies (the BFF host, a load balancer) whose <c>X-Forwarded-For</c> is
+    /// believed when deriving the client address. Empty: the socket address is the client.
+    /// </summary>
+    public List<string> TrustedProxies { get; set; } = new();
+}

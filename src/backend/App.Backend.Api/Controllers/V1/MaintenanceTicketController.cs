@@ -1,3 +1,5 @@
+using App.Backend.Api.Security.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
 using App.Backend.Api.Hubs;
 using App.Backend.Api.Dtos;
 using App.Backend.Api.Services;
@@ -98,6 +100,7 @@ public class MaintenanceTicketController : ControllerBase
     /// </summary>
     [HttpPost("machine-raised")]
     [AllowAnonymous]
+    [EnableRateLimiting(RateLimitPolicies.Reports)]
     [App.Backend.Api.Security.RequireAgentOrBffServiceKey]
     public async Task<ActionResult<MachineRaisedTicketReceiptDto>> CreateMachineRaisedTicket(
         [FromBody] MachineRaisedTicketRequestDto request,
@@ -108,6 +111,8 @@ public class MaintenanceTicketController : ControllerBase
             var refusal = await RefuseUnboundStationAsync(request.MachineId);
             if (refusal != null) return refusal;
         }
+        // A PLC or gateway that raises tickets in a loop is cut off per station, whoever relays it.
+        if (this.ReporterLimitExceeded(ReporterCategories.MachineTicket, request.MachineId.ToString("D")) is { } limited) return limited;
 
         try
         {

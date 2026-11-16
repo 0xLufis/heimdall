@@ -79,11 +79,30 @@ release images, which ignore `HEIMDALL_ENABLE_DEBUG`.
 | `Lua:Scheduling:MissedRunGraceSeconds` | `90` (at least 2 ticks) | An occurrence noticed later than this is *missed* and handled by the schedule's policy (Skip: one Skipped run is recorded; RunOnce: it runs once). |
 | `Lua:Scheduling:MaxRunsPerScript`, `RunRetentionDays` | `200`, `30` | Run history kept per script and by age (`lua_script_runs`). |
 | `Lua:Scheduling:InstanceId` | host:pid:random | Lease owner name of the instance. |
+| `RateLimiting:Enabled` (`RateLimiting__Enabled`) | `true` | Master switch of every limit below (the backend test host sets `false`). All limits are fixed windows: at most `PermitLimit` per `WindowSeconds`, answered with HTTP 429, `Retry-After` and `ApiError` `RateLimited`. |
+| `RateLimiting:Anonymous:PermitLimit`, `:WindowSeconds` | `300`, `60` | Per caller on the endpoints without a user session: trust bundle, CRL, OCSP, the Copia and task tracker webhooks, the kiosk station view. Also the limit of an unidentified caller on the report endpoints. |
+| `RateLimiting:Auth:PermitLimit`, `:WindowSeconds` | `60`, `60` | Per caller on credential and enrolment routes: `pki/workstation-identity`, `CertificateManagement/issue` and `generate`, automation API key create / verify, `Auth/session/evict`. |
+| `RateLimiting:Reports:PermitLimit`, `:WindowSeconds` | `600`, `60` | Per identified caller (agent, kiosk, user) on the HTTP report endpoints: crash telemetry, recipe change events, machine-raised tickets, kiosk tickets. |
+| `RateLimiting:Reporters:Mqtt:PermitLimit`, `:WindowSeconds` | `2000`, `10` | MQTT messages of one device (all channels; 200 a second sustained). Messages over the limit are dropped before they are queued and counted (`rateLimited` of `GET /api/v1/admin/mqtt-ingestion`). |
+| `RateLimiting:Reporters:CrashReport:*` | `30`, `60` | Crash reports of one machine identifier (the report's, whatever connection delivers it). |
+| `RateLimiting:Reporters:RecipeChange:*` | `120`, `60` | Recipe change events of one machine identifier. |
+| `RateLimiting:Reporters:KioskTicket:*` | `30`, `60` | Tickets one kiosk workstation raises. |
+| `RateLimiting:Reporters:MachineTicket:*` | `60`, `60` | Machine-raised tickets for one station. |
+| `RateLimiting:LogIntervalSeconds` | `60` | A throttled caller or reporter is logged once (warning), then summarised at most this often. |
+| `RateLimiting:TrustedProxies` (`RateLimiting__TrustedProxies__0`, ...) | empty | Addresses or CIDR ranges of reverse proxies (the BFF host, a load balancer) whose `X-Forwarded-For` gives the client address (right-most entry that is not itself a trusted proxy). Empty: the socket address is the client, so everything a proxy forwards without credentials shares the proxy's bucket. |
 | `Logging:LogLevel:*`, `Logging:File:*` | — | Console / file log levels and rotation; runtime overrides through `GET/POST /api/v1/admin/logging`. |
 | `HEIMDALL_AUTOMATION_API_KEYS` | — | **Removed.** Start-up warns if still set; use database-backed automation keys (`/api/v1/automation-api-keys`). |
 
 Monitoring endpoints (system administrators): `GET /api/v1/admin/mqtt-ingestion` (ingestion backlog and
-counters), `GET /api/v1/admin/logging`.
+counters), `GET /api/v1/admin/rate-limits` (limits in force and who is being throttled), `GET /api/v1/admin/logging`.
+
+Who a rate limit counts (`RateLimitCaller`): a valid agent key counts the device named in
+`X-Heimdall-Machine-Identifier`, else the agent's address; a valid BFF service key counts the kiosk the BFF forwards
+(workstation certificate header, `clientPcId` query value or machine identifier header) and is not limited when the
+request names none (the reporter limits `KioskTicket` / `MachineTicket` then apply inside the endpoint); a session
+counts the user; anything else counts the client address (IPv6 per /64). Identifiers a caller claims are believed
+only together with a valid key. Metric: counter `heimdall.rate_limit.rejections` (meter `Heimdall.RateLimiting`, tag
+`scope`).
 
 ## 3. Frontend / BFF (`src/frontend/web`)
 

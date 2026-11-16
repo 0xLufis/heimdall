@@ -1,3 +1,5 @@
+using App.Backend.Api.Security.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
 using System.Security.Claims;
 using App.Backend.Api.Dtos;
 using App.Contracts.Configuration;
@@ -41,6 +43,7 @@ public partial class AuthController : ControllerBase
     /// </summary>
     [HttpPost("session/evict")]
     [Authorize]
+    [EnableRateLimiting(RateLimitPolicies.Auth)]
     public async Task<IActionResult> EvictSessionCache([FromServices] App.Backend.Api.Services.ICacheService? cache = null)
     {
         var token = App.Backend.Api.Security.BetterAuthHandler.ResolveSessionToken(Request);

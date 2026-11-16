@@ -69,6 +69,7 @@ public class ApiError
         ErrorCode.SandboxViolation => "Plugin attempted an unauthorized action outside the development sandbox.",
         ErrorCode.ExtensionPayloadTooLarge => "The extension payload exceeded the maximum allowable size.",
         ErrorCode.ExtensionUnauthorized => "Authentication required to access the agent extension API.",
+        ErrorCode.RateLimited => "Too many requests.",
         ErrorCode.DriverNotFound => "The requested device driver was not found.",
         ErrorCode.DriverQueryFailed => "Querying system device drivers encountered an error.",
         ErrorCode.DriverNotBound => "The driver is installed but not bound to an active hardware device.",

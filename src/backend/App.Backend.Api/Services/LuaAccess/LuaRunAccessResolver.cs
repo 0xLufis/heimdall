@@ -61,6 +61,8 @@ public sealed class LuaRunAccessResolver : ILuaRunAccessResolver
 
     public async Task<(LuaRunIdentity? Identity, bool Suspended)> ResolveUserAsync(AppDbContext db, string userId, CancellationToken cancellationToken = default)
     {
+        // The system user is not an account: its rights are fixed in code, and a directory row with its id is never read.
+        if (LuaSystemUser.Is(userId)) return (LuaAccessRules.SystemIdentity, false);
         var user = await db.AuthUsers.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId, cancellationToken);
         if (user == null) return (null, false);
         var organizations = await db.AuthMembers.AsNoTracking().Where(m => m.UserId == userId).Select(m => m.OrganizationId).ToListAsync(cancellationToken);

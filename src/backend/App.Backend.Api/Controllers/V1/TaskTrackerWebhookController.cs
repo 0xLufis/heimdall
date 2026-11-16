@@ -1,3 +1,5 @@
+using App.Backend.Api.Security.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -37,6 +39,7 @@ public sealed class TaskTrackerWebhookController : ControllerBase
 
     [HttpPost("{connectionId:guid}")]
     [AllowAnonymous]
+    [EnableRateLimiting(RateLimitPolicies.Anonymous)]
     [RequestSizeLimit(MaxBodyBytes)]
     public async Task<IActionResult> Receive(Guid connectionId, [FromQuery(Name = "secret")] string? querySecret, CancellationToken cancellationToken)
     {

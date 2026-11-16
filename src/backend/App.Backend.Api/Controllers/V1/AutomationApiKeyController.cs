@@ -1,3 +1,5 @@
+using App.Backend.Api.Security.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
 using System.Security.Claims;
 using App.Backend.Api.Dtos;
 using App.Backend.Api.Security;
@@ -51,6 +53,7 @@ public class AutomationApiKeyController : ControllerBase
     }
 
     [HttpPost]
+    [EnableRateLimiting(RateLimitPolicies.Auth)]
     public async Task<ActionResult<CreatedAutomationApiKeyDto>> Create([FromBody] CreateAutomationApiKeyDto dto, CancellationToken cancellationToken)
     {
         var scope = await TenantScopeMiddleware.ResolveScopeAsync(User, _authorization);
@@ -113,6 +116,7 @@ public class AutomationApiKeyController : ControllerBase
 
     /// <summary>Checks a raw key (and optionally a scope) without calling an automation endpoint.</summary>
     [HttpPost("verify")]
+    [EnableRateLimiting(RateLimitPolicies.Auth)]
     public async Task<ActionResult<AutomationApiKeyVerificationDto>> Verify([FromBody] VerifyAutomationApiKeyDto dto, CancellationToken cancellationToken)
     {
         var key = await _keys.ValidateAsync(dto.RawKey ?? string.Empty, cancellationToken);

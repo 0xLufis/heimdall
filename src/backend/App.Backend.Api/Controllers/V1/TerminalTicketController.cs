@@ -1,3 +1,5 @@
+using App.Backend.Api.Security.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
 using App.Backend.Api.Hubs;
 using App.Backend.Api.Dtos;
 using App.Backend.Api.Security;
@@ -25,6 +27,7 @@ namespace App.Backend.Api.Controllers.V1;
 [Route("api/v1/terminal/tickets")]
 [AllowAnonymous]
 [RequireBffServiceKey]
+[EnableRateLimiting(RateLimitPolicies.Reports)]
 public class TerminalTicketController : ControllerBase
 {
     private static readonly string[] Priorities = { "Low", "Medium", "High", "Critical" };
@@ -58,6 +61,8 @@ public class TerminalTicketController : ControllerBase
         // 1. The workstation (client certificate, or the client PC the BFF verified).
         var (workstation, error) = await TerminalWorkstation.ResolveAsync(this, _db, _pki, request.CertificatePem, request.ClientPcId, cancellationToken);
         if (workstation == null) return error!;
+        // A kiosk stuck in a submit loop is cut off per workstation (the BFF's address is every kiosk's).
+        if (this.ReporterLimitExceeded(ReporterCategories.KioskTicket, workstation.Id.ToString("D")) is { } limited) return limited;
 
         // 2. The station, bound to that workstation.
         var key = request.StationId.Trim();

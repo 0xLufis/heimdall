@@ -34,6 +34,8 @@ public sealed class MqttIngestionHostedService : BackgroundService, IMqttIngesti
     private readonly MqttOptions _options;
     private readonly IConfiguration _configuration;
 
+    private readonly App.Backend.Api.Security.RateLimiting.ReporterThrottle? _reporterThrottle;
+
     private IMqttClient? _mqttClient;
     private MqttIngestionDispatcher? _dispatcher;
     private readonly SemaphoreSlim _publishLock = new(1, 1);
@@ -45,8 +47,10 @@ public sealed class MqttIngestionHostedService : BackgroundService, IMqttIngesti
         IMqttBrokerService brokerService,
         IServiceScopeFactory scopeFactory,
         IOptions<MqttOptions> options,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        App.Backend.Api.Security.RateLimiting.ReporterThrottle? reporterThrottle = null)
     {
+        _reporterThrottle = reporterThrottle;
         _logger = logger;
         _brokerService = brokerService;
         _scopeFactory = scopeFactory;
@@ -213,13 +217,20 @@ public sealed class MqttIngestionHostedService : BackgroundService, IMqttIngesti
         _logger.LogInformation("Successfully subscribed to MQTT industrial wildcards ({Root}/+)", MqttTopics.RootPrefix);
     }
 
+    /// <summary>
+    /// Whether a message of the device <paramref name="machineId"/> (the identifier of its topic, which the broker's
+    /// ACL binds to the publishing connection) is within the device's rate limit
+    /// (<c>RateLimiting:Reporters:Mqtt</c>). A rejected message is dropped; the monitor counts it, logs the device
+    /// once and then in summaries, and lists it under <c>GET api/v1/admin/rate-limits</c>.
+    /// </summary>
+    public bool AdmitMessage(string machineId) =>
+        _reporterThrottle == null
+        || _reporterThrottle.TryAcquire(App.Backend.Api.Security.RateLimiting.ReporterCategories.Mqtt, machineId, out _);
+
     private Task OnMessageReceivedAsync(MqttApplicationMessageReceivedEventArgs args)
     {
         var receivedAt = DateTimeOffset.UtcNow;
         var topic = args.ApplicationMessage.Topic;
-        // Copy out of the client's buffer: processing happens after this handler returns.
-        byte[] payload = args.ApplicationMessage.Payload.ToArray();
-
         string? machineId = MqttTopics.ExtractMachineIdentifier(topic);
         string? channel = MqttTopics.ExtractChannel(topic);
 
@@ -228,6 +239,12 @@ public sealed class MqttIngestionHostedService : BackgroundService, IMqttIngesti
             _logger.LogWarning("Ignoring MQTT message with unparseable topic: {Topic}", topic);
             return Task.CompletedTask;
         }
+
+        // A flooding device is dropped here, before its message is copied, queued or reaches the database.
+        if (!AdmitMessage(machineId)) return Task.CompletedTask;
+
+        // Copy out of the client's buffer: processing happens after this handler returns.
+        byte[] payload = args.ApplicationMessage.Payload.ToArray();
 
         // Extract authentication key from MQTT 5.0 UserProperties if present
         string? callerAuthKey = null;

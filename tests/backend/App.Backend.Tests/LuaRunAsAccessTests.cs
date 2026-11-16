@@ -395,6 +395,289 @@ public class LuaRunAsAccessTests : IClassFixture<CustomWebApplicationFactory>
         Assert.Equal(LuaAccessRequestStatus.Pending, (await requests.FileAsync(script.Id, Ask(), engineer)).Status);
     }
 
+    [Fact]
+    public async Task AccessRights_ForAScript_FlagWhatFilingWouldRefuseAsAlreadyHeld()
+    {
+        await using var w = await CreateAsync();
+        var script = await w.AddScriptAsync(AddToTeam);
+        var legacy = await w.AddScriptAsync(AddToTeam, runAs: null);
+        await using var db = w.Db();
+        var requests = w.Requests(db);
+        var engineer = User("u-eng", HeimdallRoles.Engineer, "org-a");
+        var leader = User("u-lead-a", HeimdallRoles.GroupLeader, "org-a");
+
+        // Without a script nothing is held; the rights and their policies are listed as before.
+        var plain = await requests.RightsAsync(null);
+        Assert.Equal(LuaAccessRights.All, plain.Select(r => r.Right));
+        Assert.All(plain, r => Assert.False(r.AlreadyHeld));
+        Assert.All(plain, r => Assert.Equal(LuaAccessRules.RequiredPolicy(r.Right), r.RequiredPolicy));
+
+        // The engineer the script runs as holds some rights by role and lacks others.
+        var forScript = await requests.RightsAsync(script.Id);
+        Assert.True(forScript.Single(r => r.Right == LuaAccessRights.MachineGroupsWrite).AlreadyHeld);
+        Assert.False(forScript.Single(r => r.Right == LuaAccessRights.PersonnelGroupsWrite).AlreadyHeld);
+
+        // The flag and the 409 of filing agree for every right.
+        foreach (var right in forScript)
+        {
+            if (right.AlreadyHeld)
+            {
+                Assert.Equal(409, (await Assert.ThrowsAsync<LuaAccessRequestException>(() => requests.FileAsync(script.Id, Ask(right.Right), engineer))).StatusCode);
+            }
+            else
+            {
+                await requests.CancelAsync((await requests.FileAsync(script.Id, Ask(right.Right), engineer)).Id, engineer);
+            }
+        }
+
+        // A pending request is not held; an approved grant is, until the source changes.
+        var filed = await requests.FileAsync(script.Id, Ask(), engineer);
+        Assert.False((await requests.RightsAsync(script.Id)).Single(r => r.Right == LuaAccessRights.PersonnelGroupsWrite).AlreadyHeld);
+        await requests.ApproveAsync(filed.Id, null, leader);
+        Assert.True((await requests.RightsAsync(script.Id)).Single(r => r.Right == LuaAccessRights.PersonnelGroupsWrite).AlreadyHeld);
+        var refused = await Assert.ThrowsAsync<LuaAccessRequestException>(() => requests.FileAsync(script.Id, Ask(), engineer));
+        Assert.Equal((409, $"The script already has {LuaAccessRights.PersonnelGroupsWrite}."), (refused.StatusCode, refused.Message));
+        await using (var edit = w.Db())
+        {
+            (await edit.LuaScripts.SingleAsync(s => s.Id == script.Id)).Code = AddToTeam + " -- edited";
+            await edit.SaveChangesAsync();
+        }
+        Assert.False((await requests.RightsAsync(script.Id)).Single(r => r.Right == LuaAccessRights.PersonnelGroupsWrite).AlreadyHeld);
+
+        // A script without a run-as user holds nothing.
+        Assert.All(await requests.RightsAsync(legacy.Id), r => Assert.False(r.AlreadyHeld));
+    }
+
+    [Fact]
+    public async Task AccessRights_ForAScript_FollowTheScriptReadRule()
+    {
+        await using var w = await CreateAsync();
+        var script = await w.AddScriptAsync(AddToTeam);
+
+        async Task<Microsoft.AspNetCore.Mvc.IActionResult> AskAsync(ClaimsPrincipal caller, string? tenant, Guid? scriptId)
+        {
+            await using var db = w.Db(tenant);
+            return await new App.Backend.Api.Controllers.V1.LuaAccessRequestController(w.Requests(db), _authorization).As(caller).Rights(scriptId, default);
+        }
+        static int StatusOf(Microsoft.AspNetCore.Mvc.IActionResult result) => Assert.IsAssignableFrom<Microsoft.AspNetCore.Mvc.ObjectResult>(result).StatusCode ?? 200;
+
+        var ok = Assert.IsType<Microsoft.AspNetCore.Mvc.OkObjectResult>(await AskAsync(User("u-eng", HeimdallRoles.Engineer, "org-a"), "org-a", script.Id));
+        var rights = Assert.IsAssignableFrom<IReadOnlyList<LuaAccessRightDto>>(ok.Value);
+        Assert.Contains(rights, r => r.AlreadyHeld);
+        // The wire names the UI reads.
+        var json = System.Text.Json.JsonSerializer.Serialize(rights, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+        Assert.Contains("\"right\":\"machine_groups.write\"", json);
+        Assert.Contains("\"requiredPolicy\":", json);
+        Assert.Contains("\"alreadyHeld\":true", json);
+
+        // Another organisation does not see the script (404, as GET scripts/{id}); a role that cannot read scripts gets 403.
+        Assert.Equal(404, StatusOf(await AskAsync(User("u-lead-b", HeimdallRoles.GroupLeader, "org-b"), "org-b", script.Id)));
+        Assert.Equal(404, StatusOf(await AskAsync(User("u-eng", HeimdallRoles.Engineer, "org-a"), "org-a", Guid.NewGuid())));
+        Assert.Equal(403, StatusOf(await AskAsync(User("u-op", HeimdallRoles.Operator, "org-a"), "org-a", script.Id)));
+        // Without a script the list stays open to every signed-in caller.
+        Assert.Equal(200, StatusOf(await AskAsync(User("u-op", HeimdallRoles.Operator, "org-a"), "org-a", null)));
+    }
+
+    // ------------------------------------------------------------------ system user for premade scripts
+
+    private static async Task<LuaScriptRecord> AddPremadeAsync(World w, string code, string? runAs = null, string createdBy = "demo-seed", string? org = null)
+    {
+        var seededAt = DateTimeOffset.UtcNow.AddDays(-3);
+        var script = new LuaScriptRecord
+        {
+            Name = "premade", Code = code, OrganizationId = org, CreatedBy = createdBy, CreatedAt = seededAt, UpdatedAt = seededAt,
+            RunAsUserId = runAs, RunAsUserName = runAs == null ? null : "Someone"
+        };
+        await using var db = w.Db();
+        db.LuaScripts.Add(script);
+        await db.SaveChangesAsync();
+        return script;
+    }
+
+    private static async Task<LuaScriptRecord> ReloadAsync(World w, Guid id)
+    {
+        await using var db = w.Db();
+        return await db.LuaScripts.AsNoTracking().SingleAsync(s => s.Id == id);
+    }
+
+    [Fact]
+    public async Task PremadeScriptsWithoutARunAsUser_AreAssignedTheSystemUser_AndNothingElseIs()
+    {
+        await using var w = await CreateAsync();
+        var premade = await AddPremadeAsync(w, "return 'ok'");
+        var bundled = await AddPremadeAsync(w, "return 'ok'", createdBy: LuaSystemUser.SeedMarker);
+        var editedPremade = await AddPremadeAsync(w, "return 'ok'", runAs: "u-eng");
+        var userAuthored = await AddPremadeAsync(w, "return 'ok'", createdBy: "Erin Engineer", org: "org-a");
+        var anonymous = await AddPremadeAsync(w, "return 'ok'", createdBy: null!);
+        // Seeded, then rewritten by a caller without an account (before or after this rule): not the shipped script.
+        var rewrittenSeed = await AddPremadeAsync(w, "return 'ok'");
+        await using (var edit = w.Db())
+        {
+            var row = await edit.LuaScripts.SingleAsync(s => s.Id == rewrittenSeed.Id);
+            row.Code = "return 'something else'";
+            row.UpdatedAt = DateTimeOffset.UtcNow;
+            await edit.SaveChangesAsync();
+        }
+
+        await using (var db = w.Db("org-a")) // the tenant filter of the context is not what selects the rows
+        {
+            Assert.Equal(2, await LuaPremadeScriptBackfill.ApplyAsync(db));
+            Assert.Equal(0, await LuaPremadeScriptBackfill.ApplyAsync(db));
+        }
+
+        foreach (var id in new[] { premade.Id, bundled.Id })
+        {
+            var row = await ReloadAsync(w, id);
+            Assert.Equal((LuaSystemUser.Id, LuaSystemUser.DisplayName, true), (row.RunAsUserId, row.RunAsUserName, row.RunAsIsSystem));
+        }
+        Assert.Equal(("u-eng", false), ((await ReloadAsync(w, editedPremade.Id)).RunAsUserId, (await ReloadAsync(w, editedPremade.Id)).RunAsIsSystem));
+        Assert.Null((await ReloadAsync(w, userAuthored.Id)).RunAsUserId);
+        Assert.Null((await ReloadAsync(w, anonymous.Id)).RunAsUserId);
+        Assert.Null((await ReloadAsync(w, rewrittenSeed.Id)).RunAsUserId);
+
+        // A user-authored script without a run-as user keeps the restricted (unenforced) behaviour.
+        await using (var db = w.Db())
+        {
+            Assert.True((await w.Resolver.AdmitAsync(db, await ReloadAsync(w, userAuthored.Id))).Legacy);
+            var admitted = await w.Resolver.AdmitAsync(db, await ReloadAsync(w, premade.Id));
+            Assert.Equal((false, null, LuaSystemUser.Id, LuaSystemUser.DisplayName), (admitted.Legacy, admitted.Refusal, admitted.Identity?.UserId, admitted.RunAsName));
+        }
+
+        // The scripts bundled with the product are seeded running as the system user.
+        Assert.All(App.Shared.Lua.Examples.DefaultPlantScripts.GetInitialScripts(), s => Assert.True(s.RunAsIsSystem && LuaSystemUser.IsPremade(s)));
+
+        // What the UI reads.
+        var json = System.Text.Json.JsonSerializer.Serialize(await ReloadAsync(w, premade.Id), new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+        Assert.Contains("\"runAsIsSystem\":true", json);
+        Assert.Contains("\"runAsUserName\":\"System\"", json);
+        Assert.Contains("\"runAsIsSystem\":false", System.Text.Json.JsonSerializer.Serialize(await ReloadAsync(w, userAuthored.Id), new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)));
+    }
+
+    [Fact]
+    public async Task TheSystemUser_HoldsTicketAndTaskWritesEverywhere_AndNothingElse()
+    {
+        await using var w = await CreateAsync();
+        // Even an account with the system user's id and an administrator role is not what the system user is.
+        await using (var seed = w.Db())
+        {
+            seed.AuthUsers.Add(new AuthUser { Id = LuaSystemUser.Id, Name = "Impostor", Email = "impostor@factory.test", Role = HeimdallRoles.SystemAdmin, Banned = true });
+            await seed.SaveChangesAsync();
+        }
+        await using var db = w.Db();
+        var (system, suspended) = await w.Resolver.ResolveUserAsync(db, LuaSystemUser.Id);
+        Assert.False(suspended);
+        Assert.Equal((LuaSystemUser.Id, "System", "system"), (system!.UserId, system.UserName, system.Role));
+        Assert.Equal(
+            new[] { AuthorizationPolicies.MaintenanceOperations, AuthorizationPolicies.PlantWideAccess, AuthorizationPolicies.RemoteExecution }.OrderBy(p => p),
+            system.Policies.OrderBy(p => p));
+        Assert.Null(LuaAccessRules.RunRefusal(system, null));
+        Assert.Null(LuaAccessRules.RunRefusal(system, "org-a"));
+        foreach (var organization in new[] { null, "org-a", "org-b" })
+        {
+            Assert.True(LuaAccessRules.Holds(system, LuaAccessRights.TicketsWrite, organization));
+            Assert.True(LuaAccessRules.Holds(system, LuaAccessRights.TasksWrite, organization));
+            Assert.False(LuaAccessRules.Holds(system, LuaAccessRights.MachinesWrite, organization));
+            Assert.False(LuaAccessRules.Holds(system, LuaAccessRights.MachineGroupsWrite, organization));
+            Assert.False(LuaAccessRules.Holds(system, LuaAccessRights.PersonnelGroupsWrite, organization));
+        }
+        // It decides nobody's access requests.
+        var request = new LuaAccessRequest { Right = LuaAccessRights.TicketsWrite, OrganizationId = "org-a", RequestedByUserId = "u-eng" };
+        Assert.NotNull(LuaAccessRequestService.ApprovalRefusal(system, request, "u-eng"));
+
+        // A run: enforced as "System"; a ticket is created, a machine-group change is refused and says why.
+        var ticketing = await AddPremadeAsync(w, $"local t = tickets.create({{ title = 'threshold', machine_id = '{PressA}', priority = 'High' }}) return tostring(t ~= nil)", runAs: LuaSystemUser.Id);
+        var grouping = await AddPremadeAsync(w, $"return tostring(groupings.add_member('{Fleet}', '{PressA}', 'machine'))", runAs: LuaSystemUser.Id);
+        var created = await w.RunAsync(ticketing.Id);
+        Assert.True(created.Result.Success, created.Result.Error);
+        Assert.Equal(("true", "System"), (created.Result.ReturnValue, created.RunAs));
+        Assert.Equal(1, await db.MaintenanceTickets.IgnoreQueryFilters().CountAsync(t => t.Title == "threshold"));
+        var refused = await w.RunAsync(grouping.Id);
+        Assert.Equal("false", refused.Result.ReturnValue);
+        Assert.Contains("[access]", refused.Result.Output);
+        Assert.Contains("run-as user 'System' (role system)", refused.Result.Output);
+        Assert.False(await w.IsMemberAsync(Fleet, PressA));
+
+        // The request dialog and filing agree for a premade script too.
+        var rights = await w.Requests(db).RightsAsync(ticketing.Id);
+        Assert.Equal(new[] { LuaAccessRights.TasksWrite, LuaAccessRights.TicketsWrite }, rights.Where(r => r.AlreadyHeld).Select(r => r.Right).OrderBy(r => r));
+    }
+
+    [Fact]
+    public async Task SavingAPremadeScript_MakesItRunAsTheEditor_AndNobodyCanPickTheSystemUser()
+    {
+        await using var w = await CreateAsync();
+        var http = new Microsoft.AspNetCore.Http.HttpContextAccessor();
+        var service = new LuaAutomationService(w.Provider.GetRequiredService<IServiceScopeFactory>(), NullLogger<LuaAutomationService>.Instance, httpContextAccessor: http);
+        void SignIn(string userId, string role, string? scope)
+        {
+            var context = new Microsoft.AspNetCore.Http.DefaultHttpContext { User = User(userId, role, scope) };
+            context.Items[App.Backend.Api.Security.TenantScopeMiddleware.ScopeItemKey] = scope ?? App.Backend.Api.Security.TenantScopeMiddleware.UnscopedCacheScope;
+            http.HttpContext = context;
+        }
+        LuaScriptRecord Payload(LuaScriptRecord from, string code) => new()
+        {
+            Name = from.Name, Code = code, TriggerType = from.TriggerType, IsActive = true,
+            RunAsUserId = LuaSystemUser.Id, RunAsUserName = LuaSystemUser.DisplayName, CreatedBy = "demo-seed"
+        };
+
+        // A person saves a premade script: it runs as that person from then on (the "last editor" rule), even unchanged.
+        var premade = await AddPremadeAsync(w, "return 'ok'", runAs: LuaSystemUser.Id);
+        SignIn("u-root", HeimdallRoles.SystemAdmin, null);
+        var saved = await service.UpdateScriptAsync(premade.Id, Payload(premade, "return 'ok'"));
+        Assert.Equal(("u-root", "Root", false), (saved!.RunAsUserId, saved.RunAsUserName, saved.RunAsIsSystem));
+        // The backfill never takes it back.
+        await using (var db = w.Db()) Assert.Equal(0, await LuaPremadeScriptBackfill.ApplyAsync(db));
+        Assert.Equal("u-root", (await ReloadAsync(w, premade.Id)).RunAsUserId);
+
+        // A normal user cannot pick the system user: the payload's run-as fields and created_by are ignored on create and update.
+        SignIn("u-eng", HeimdallRoles.Engineer, "org-a");
+        var created = await service.CreateScriptAsync(Payload(premade, "return 1"), "Erin Engineer");
+        Assert.Equal(("u-eng", false, "Erin Engineer", "org-a"), (created.RunAsUserId, created.RunAsIsSystem, created.CreatedBy, created.OrganizationId));
+        var updated = await service.UpdateScriptAsync(created.Id, Payload(created, "return 2"));
+        Assert.Equal(("u-eng", false), (updated!.RunAsUserId, updated.RunAsIsSystem));
+        Assert.False(LuaSystemUser.IsPremade(await ReloadAsync(w, created.Id)));
+
+        // A caller without an account: saving a premade script unchanged leaves it with the system user; a new source
+        // is not the shipped script any more and loses it (restricted behaviour), it is never kept under "System".
+        var other = await AddPremadeAsync(w, "return 'ok'", runAs: LuaSystemUser.Id);
+        http.HttpContext = null;
+        Assert.True((await service.UpdateScriptAsync(other.Id, Payload(other, "return 'ok'")))!.RunAsIsSystem);
+        var rewritten = await service.UpdateScriptAsync(other.Id, Payload(other, $"return tostring(groupings.add_member('{Fleet}', '{PressA}', 'machine'))"));
+        Assert.Equal((null, null, false), (rewritten!.RunAsUserId, rewritten.RunAsUserName, rewritten.RunAsIsSystem));
+        // created_by still says premade, but the row is no longer as seeded: the backfill does not hand edited code to the system user.
+        await using (var db = w.Db()) Assert.Equal(0, await LuaPremadeScriptBackfill.ApplyAsync(db));
+    }
+
+    [PostgresFact]
+    public async Task Postgres_TheBackfill_AssignsTheSystemUserToSeededRowsOnly()
+    {
+        await using var scratch = await ScratchPostgresDatabase.CreateAsync("lua_system_user");
+        await using var db = ScratchPostgresDatabase.Context(scratch.ConnectionString);
+        // As the demo seeder writes them: created_at = updated_at, created_by 'demo-seed', no organisation.
+        var seededAt = new DateTimeOffset(2026, 11, 10, 8, 0, 0, 123, TimeSpan.Zero);
+        LuaScriptRecord Row(string name, string? createdBy, string? runAs = null, bool saved = false) => new()
+        {
+            Name = name, Code = "return 1", CreatedBy = createdBy, RunAsUserId = runAs,
+            CreatedAt = seededAt, UpdatedAt = saved ? seededAt.AddHours(2) : seededAt
+        };
+        db.LuaScripts.AddRange(Row("seeded", "demo-seed"), Row("bundled", LuaSystemUser.SeedMarker), Row("seeded, saved by a person", "demo-seed", runAs: "u-eng", saved: true),
+            Row("seeded, rewritten without an account", "demo-seed", saved: true), Row("user-authored", "Erin Engineer"), Row("no author", null));
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        Assert.Equal(2, await LuaPremadeScriptBackfill.ApplyAsync(db));
+        Assert.Equal(0, await LuaPremadeScriptBackfill.ApplyAsync(db));
+        db.ChangeTracker.Clear();
+        var runAs = await db.LuaScripts.AsNoTracking().ToDictionaryAsync(s => s.Name, s => s.RunAsUserId);
+        Assert.Equal(LuaSystemUser.Id, runAs["seeded"]);
+        Assert.Equal(LuaSystemUser.Id, runAs["bundled"]);
+        Assert.Equal("u-eng", runAs["seeded, saved by a person"]);
+        Assert.Null(runAs["seeded, rewritten without an account"]);
+        Assert.Null(runAs["user-authored"]);
+        Assert.Null(runAs["no author"]);
+        Assert.Equal(seededAt, (await db.LuaScripts.AsNoTracking().SingleAsync(s => s.Name == "seeded")).UpdatedAt); // the backfill is not a save
+    }
+
     [PostgresFact]
     public async Task Postgres_OneOpenRequestPerScriptAndRight_AndAStaleGrantMakesRoomForANewRequest()
     {

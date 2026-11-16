@@ -16,6 +16,19 @@ public static class DefaultPlantScripts
 {
     public static List<LuaScriptRecord> GetInitialScripts()
     {
+        var scripts = Definitions();
+        // Bundled scripts are premade: whoever seeds them stores them running as the system user.
+        foreach (var script in scripts)
+        {
+            script.CreatedBy = LuaSystemUser.SeedMarker;
+            script.UpdatedAt = script.CreatedAt;
+            LuaSystemUser.TryAssign(script);
+        }
+        return scripts;
+    }
+
+    private static List<LuaScriptRecord> Definitions()
+    {
         return new List<LuaScriptRecord>
         {
             new()

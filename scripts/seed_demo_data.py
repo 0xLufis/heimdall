@@ -120,8 +120,11 @@ TABLE_COLUMNS: dict[str, list[str]] = {
     "backend.ticket_comments": "id maintenance_ticket_id author content created_at".split(),
     "backend.machine_service_logs": "id machine_id timestamp author entry_type summary details linked_ticket_id".split(),
     # Added by migration 20261109211514_AddLuaScripts. Optional: loaded only when the table exists.
-    "backend.lua_scripts": "id name description trigger_type code is_active created_by created_at updated_at last_executed_at last_execution_success last_execution_error metadata_json".split(),
+    "backend.lua_scripts": "id name description trigger_type code is_active created_by created_at updated_at last_executed_at last_execution_success last_execution_error metadata_json run_as_user_id run_as_user_name".split(),
 }
+# The built-in identity premade scripts run as (App.Shared.Entities.LuaSystemUser: Id / DisplayName). Not an account.
+LUA_SYSTEM_USER_ID = "system:lua"
+LUA_SYSTEM_USER_NAME = "System"
 # Tables that may not exist yet on an older dev DB; skipped (with a notice) when absent.
 OPTIONAL_TABLES = {"backend.lua_scripts"}
 
@@ -575,6 +578,8 @@ class Dataset:
             "id": self.keys[sc["_key"]], "name": sc["name"], "description": sc["description"],
             "trigger_type": int(sc["triggerType"]), "code": (LUA_DIR / sc["file"]).read_text(encoding="utf-8"),
             "is_active": bool(sc["isActive"]), "created_by": "demo-seed", "metadata_json": sc.get("metadata") or None,
+            # Premade: runs as the system user. A re-seed restores the shipped source and, with it, this identity.
+            "run_as_user_id": LUA_SYSTEM_USER_ID, "run_as_user_name": LUA_SYSTEM_USER_NAME,
         } for sc in self.lua.get("scripts", []) if (LUA_DIR / sc["file"]).exists()]
 
         for t in p["maintenance_tickets"]:
