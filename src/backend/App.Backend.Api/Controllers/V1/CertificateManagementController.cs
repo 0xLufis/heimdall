@@ -1,3 +1,5 @@
+using App.Backend.Api.Security.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
 using System.Security.Cryptography;
 using App.Backend.Api.Dtos;
 using System.Security.Cryptography.X509Certificates;
@@ -321,6 +323,7 @@ public class CertificateManagementController : ControllerBase
     /// <c>TrustedCaCertificatesPem</c> to verify plugin signatures.
     /// </summary>
     [AllowAnonymous]
+    [EnableRateLimiting(RateLimitPolicies.Anonymous)]
     [HttpGet("trust-bundle")]
     public async Task<IActionResult> GetTrustBundle() =>
         Content(await _pki.GetTrustBundlePemAsync(), "application/x-pem-file");
@@ -330,6 +333,7 @@ public class CertificateManagementController : ControllerBase
     /// DER (<c>application/pkix-crl</c>) or PEM with <c>format=pem</c>. Public, like the CA certificates.
     /// </summary>
     [AllowAnonymous]
+    [EnableRateLimiting(RateLimitPolicies.Anonymous)]
     [HttpGet("crl")]
     public async Task<IActionResult> GetCrl([FromQuery] string? ca, [FromQuery] string? format, CancellationToken cancellationToken)
     {
@@ -342,6 +346,7 @@ public class CertificateManagementController : ControllerBase
 
     /// <summary>OCSP responder (RFC 6960, POST with <c>application/ocsp-request</c>) for Heimdall-issued certificates.</summary>
     [AllowAnonymous]
+    [EnableRateLimiting(RateLimitPolicies.Anonymous)]
     [HttpPost("ocsp")]
     [RequestSizeLimit(CertificateRevocationService.MaxOcspRequestBytes)]
     [Consumes(CertificateRevocationService.OcspRequestContentType)]
@@ -354,6 +359,7 @@ public class CertificateManagementController : ControllerBase
 
     /// <summary>OCSP over GET (RFC 6960 appendix A.1): the DER request base64- and URL-encoded in the path.</summary>
     [AllowAnonymous]
+    [EnableRateLimiting(RateLimitPolicies.Anonymous)]
     [HttpGet("ocsp/{**request}")]
     public async Task<IActionResult> OcspGet(string request, CancellationToken cancellationToken)
     {
@@ -378,6 +384,7 @@ public class CertificateManagementController : ControllerBase
     /// returned once as PKCS#12 with a random password.
     /// </summary>
     [HttpPost("issue")]
+    [EnableRateLimiting(RateLimitPolicies.Auth)]
     public async Task<IActionResult> Issue([FromBody] IssueCertificateRequest request)
     {
         if (request == null) return BadRequest(new { Message = "Request body is required." });
@@ -613,6 +620,7 @@ public class CertificateManagementController : ControllerBase
     /// </summary>
     /// <param name="request">Certificate generation request parameters.</param>
     [HttpPost("generate")]
+    [EnableRateLimiting(RateLimitPolicies.Auth)]
     public async Task<IActionResult> GenerateCertificate([FromBody] GenerateCertRequest request)
     {
         if (string.IsNullOrWhiteSpace(request.CommonName))

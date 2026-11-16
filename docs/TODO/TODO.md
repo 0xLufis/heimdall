@@ -69,7 +69,8 @@ Consolidated after the plant-simulation / hardening work on branch `feature/simu
 - [ ] **Self-registration is open** (review 2026-11-16): `emailAndPassword.enabled` without `disableSignUp` (`server/utils/auth.ts`), `/api/auth` is public and `/auth/signup` exists. Anyone who reaches the web UI gets an account with role `user`, which satisfies `MaintenanceOperations` (tickets and tasks without an organisation, the global user directory). Decide: disable sign-up outside dev, restrict it to invited e-mail addresses, or give new accounts a role without rights.
 - [x] (the runner skips levels the matrix already announced for the ticket and raises it again when the next unannounced level is due; `Postgres_Runner_DoesNotAnnounceALevelTwice_...`) Manual escalation to a level below one the matrix already raised (`TicketEscalationService.EscalateAsync`): the runner then tried to raise that level again every round and failed on `ux_ticket_escalation_events_matrix_level`.
 - [x] (`POST /api/v1/tickets` uses server time; only platform administrators may back-date, nobody may date the future; machine-raised and kiosk tickets always used server time, so the fleet simulator is unaffected) A ticket's `createdAt` was taken from the create body, and the escalation matrix and SLA clocks start there.
-- [ ] The backend's rate limiter policies (`ApiLimiter`, `StrictLimiter`, `Program.cs`) are attached to no endpoint, so `UseRateLimiter` limits nothing; they are also single global buckets. Decide per-caller limits for the anonymous endpoints (webhooks, OCSP / CRL, machine-raised tickets, crash telemetry).
+- [x] (owner decision 2026-11-16: per-caller fixed windows on the anonymous, credential and report endpoints, per-reporter limits on ingestion incl. MQTT, section `RateLimiting`, `GET /api/v1/admin/rate-limits`; `Security/RateLimiting`) The backend's rate limiter policies (`ApiLimiter`, `StrictLimiter`, `Program.cs`) are attached to no endpoint, so `UseRateLimiter` limits nothing; they are also single global buckets.
+- [ ] Rate limits behind the BFF: the BFF does not send `X-Forwarded-For`, so what it forwards without credentials (task tracker webhooks through `proxyToBackendAnonymous`) shares the BFF's address bucket even with `RateLimiting:TrustedProxies` set. Have the BFF append the client address, then list the BFF under `TrustedProxies`. Automation API key endpoints (`api/v1/automation/...`) are not limited.
 
 ### Analytics, inventory, machine groups
 - [x] Alert rules are stored and evaluated in the backend; the UI uses `/api/v1/alert-rules`, `/api/v1/alerts` and `AlertRaised`; runtime MTBF from PLC hour counters.
@@ -121,7 +122,6 @@ Consolidated after the plant-simulation / hardening work on branch `feature/simu
 ## Owner decisions still open (2026-11-16)
 
 - [ ] Self-registration (see Security and identity): disable outside dev, invite-only, or a role without rights.
-- [ ] Rate limits on anonymous endpoints and auth routes (limits that do not throttle agents and the simulator).
 - [ ] `plant_director` holds `RemoteExecution` (needed to run Lua scripts; also covers remote file checks and remote desktop): keep, or split script running from the other two.
 - [ ] User-authored scripts without a run-as user keep the restricted behaviour indefinitely (premade ones now run as the system user): refuse them in production after a migration period?
 - [ ] Default plugin confinement for manifests without the field is `standard`; `strict` would break plugins with unscoped `fs.write`.

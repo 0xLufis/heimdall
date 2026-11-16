@@ -1,5 +1,7 @@
 namespace App.Backend.Api.Controllers.V1;
 
+using App.Backend.Api.Security.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
 using System;
 using System.Threading.Tasks;
 using System.Collections.Generic;
@@ -65,6 +67,7 @@ public partial class DiagnosticSnapshotController : ControllerBase
     /// </summary>
     [HttpPost("crash-telemetry")]
     [AllowAnonymous]
+    [EnableRateLimiting(RateLimitPolicies.Reports)]
     [RequestSizeLimit(MaxCrashReportBytes)]
     public async Task<IActionResult> IngestCrashTelemetry(
         [FromBody] App.Backend.Api.Dtos.CrashTelemetryReportDto report,
@@ -75,6 +78,8 @@ public partial class DiagnosticSnapshotController : ControllerBase
             _logger.LogWarning("Rejected crash telemetry for {MachineId} ({Hostname}): missing or invalid agent key.", report.MachineIdentifier, report.Hostname);
             return Unauthorized(new ApiError(ErrorCode.InvalidAgentKey, "A valid agent key is required."));
         }
+        // A crash-looping agent must not fill the crash report table: per machine identifier.
+        if (this.ReporterLimitExceeded(ReporterCategories.CrashReport, report.MachineIdentifier) is { } limited) return limited;
 
         var stored = await _repository.AddCrashReportAsync(new AgentCrashReport
         {
@@ -124,6 +129,7 @@ public partial class DiagnosticSnapshotController : ControllerBase
     /// </summary>
     [HttpPost("recipe-changed")]
     [AllowAnonymous]
+    [EnableRateLimiting(RateLimitPolicies.Reports)]
     public IActionResult IngestRecipeChangeEvent(
         [FromBody] App.Backend.Api.Dtos.RecipeChangedEventDto changeEvent,
         [FromHeader(Name = AgentCredentials.HttpHeaderName)] string? agentKey)
@@ -132,6 +138,7 @@ public partial class DiagnosticSnapshotController : ControllerBase
         {
             return Unauthorized(new ApiError(ErrorCode.InvalidAgentKey, "A valid agent key is required."));
         }
+        if (this.ReporterLimitExceeded(ReporterCategories.RecipeChange, changeEvent.MachineIdentifier) is { } limited) return limited;
 
         _logger.LogInformation(
             "Production recipe change event recorded for Machine {MachineId}: File={FileName}, Type={ChangeType}, SHA256={Checksum}",

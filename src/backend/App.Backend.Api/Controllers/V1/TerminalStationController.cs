@@ -1,3 +1,5 @@
+using App.Backend.Api.Security.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
 using App.Backend.Api.Dtos;
 using App.Backend.Api.Security;
 using App.Backend.Api.Services.Pki;
@@ -19,6 +21,7 @@ namespace App.Backend.Api.Controllers.V1;
 [Route("api/v1/terminal/stations")]
 [AllowAnonymous]
 [RequireBffServiceKey]
+[EnableRateLimiting(RateLimitPolicies.Anonymous)]
 public class TerminalStationController : ControllerBase
 {
     /// <summary>Header carrying the workstation's client certificate (PEM, URL-encoded as reverse proxies forward it).</summary>

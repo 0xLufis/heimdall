@@ -13,8 +13,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi;
 using DotNetEnv;
 using Npgsql;
-using System.Threading.RateLimiting;
-using Microsoft.AspNetCore.RateLimiting;
+using App.Backend.Api.Security.RateLimiting;
 
 // Load .env file
 Env.Load();
@@ -329,24 +328,9 @@ builder.Services.AddAuthorization(options =>
 });
 
 // --- 4. Controllers & SignalR & Swagger & CORS & RateLimiting ---
-builder.Services.AddRateLimiter(options =>
-{
-    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    options.AddFixedWindowLimiter("ApiLimiter", opt =>
-    {
-        opt.PermitLimit = 120;
-        opt.Window = TimeSpan.FromMinutes(1);
-        opt.QueueLimit = 20;
-        opt.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
-    });
-    options.AddFixedWindowLimiter("StrictLimiter", opt =>
-    {
-        opt.PermitLimit = 30;
-        opt.Window = TimeSpan.FromMinutes(1);
-        opt.QueueLimit = 5;
-        opt.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
-    });
-});
+// Per-caller limits on the anonymous, credential and report endpoints, and per-reporter limits on ingestion
+// (section RateLimiting; see Security/RateLimiting).
+builder.Services.AddHeimdallRateLimiting(builder.Configuration);
 
 builder.Services.AddCors(options =>
 {
@@ -502,8 +486,9 @@ else
     app.UseHsts();
 }
 
-app.UseRateLimiter();
 app.UseAuthentication();
+// After authentication (limits are per signed-in user where there is one), before authorization.
+app.UseRateLimiter();
 app.UseAuthorization();
 // Activates the EF Core multi-tenant query filters (AppDbContext.CurrentOrganizationId) per request.
 app.UseMiddleware<App.Backend.Api.Security.TenantScopeMiddleware>();

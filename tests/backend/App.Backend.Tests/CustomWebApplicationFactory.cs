@@ -69,6 +69,10 @@ public class CustomWebApplicationFactory : WebApplicationFactory<App.Backend.Api
             services.AddSingleton<App.Backend.Api.Security.IAnonymousPrincipalFallback, TestHostAdministratorFallback>();
 #endif
 
+            // Rate limits off: hundreds of tests share this host and its single (absent) client address.
+            // RateLimitingTests switches them back on with its own limits.
+            services.Configure<App.Backend.Api.Security.RateLimiting.HeimdallRateLimitOptions>(o => o.Enabled = false);
+
             // Configure test MQTT options with isolated dynamic port
             services.Configure<MqttOptions>(opts =>
             {

@@ -1,3 +1,5 @@
+using App.Backend.Api.Security.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
 using System.Security.Claims;
 using App.Backend.Api.Dtos;
 using App.Backend.Api.Security;
@@ -140,6 +142,7 @@ public class CopiaController : ControllerBase
     /// </summary>
     [HttpPost("webhook")]
     [AllowAnonymous]
+    [EnableRateLimiting(RateLimitPolicies.Anonymous)]
     public async Task<IActionResult> HandleWebhook(
         [FromHeader(Name = "X-Copia-Event")] string? eventType,
         [FromHeader(Name = "X-Copia-Signature-256")] string? signature,

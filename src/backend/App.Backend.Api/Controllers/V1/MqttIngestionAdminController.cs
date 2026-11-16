@@ -15,8 +15,13 @@ namespace App.Backend.Api.Controllers.V1;
 public class MqttIngestionAdminController : ControllerBase
 {
     private readonly IMqttIngestionService _ingestion;
+    private readonly App.Backend.Api.Security.RateLimiting.RateLimitMonitor? _rateLimits;
 
-    public MqttIngestionAdminController(IMqttIngestionService ingestion) => _ingestion = ingestion;
+    public MqttIngestionAdminController(IMqttIngestionService ingestion, App.Backend.Api.Security.RateLimiting.RateLimitMonitor? rateLimits = null)
+    {
+        _ingestion = ingestion;
+        _rateLimits = rateLimits;
+    }
 
     [HttpGet]
     public ActionResult Get()
@@ -34,6 +39,8 @@ public class MqttIngestionAdminController : ControllerBase
             coalesced = stats?.Coalesced,
             dropped = stats?.Dropped,
             overflowed = stats?.Overflowed,
+            // Messages of devices over their rate limit, dropped before the queue (who: GET api/v1/admin/rate-limits).
+            rateLimited = _rateLimits?.Total(App.Backend.Api.Security.RateLimiting.ReporterCategories.Mqtt) ?? 0,
             pending = stats?.Pending,
             pendingBytes = stats?.PendingBytes,
             lastQueueDelayMs = stats?.LastQueueDelay.TotalMilliseconds,
