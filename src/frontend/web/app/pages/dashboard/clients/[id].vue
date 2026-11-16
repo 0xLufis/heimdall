@@ -12,7 +12,7 @@
  */
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { Eye, MapPin, Monitor, RefreshCw, Send } from 'lucide-vue-next'
+import { Plug, Eye, MapPin, Monitor, RefreshCw, Send } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
 import PageHeader from '~/components/common/PageHeader.vue'
@@ -33,6 +33,8 @@ import AgentLifecycleTimeline from '~/components/controllers/AgentLifecycleTimel
 import PlcDriverHealthPanel from '~/components/controllers/PlcDriverHealthPanel.vue'
 import ControllerCommandModal from '~/components/controllers/ControllerCommandModal.vue'
 import RemoteQuickViewModal from '~/components/controllers/RemoteQuickViewModal.vue'
+import PluginAppliedConfinement from '~/components/plugins/PluginAppliedConfinement.vue'
+import { PLUGIN_COMPONENT_PREFIX, pluginRunState, reportedPlugins, type ReportedPlugin } from '~/utils/agentPlugins'
 import AgentCrashReportsPanel from '~/components/diagnostics/AgentCrashReportsPanel.vue'
 import MapPinningDialog from '~/components/dashboard/MapPinningDialog.vue'
 import { useControllers } from '~/composables/useControllers'
@@ -188,7 +190,18 @@ const plc = computed<PropertyItem[]>(() => {
 })
 
 // ── Software: registered components and installed packages ──────────────────
-const components = computed(() => (controller.value?.inventoryItems ?? []).map((item: any) => ({
+// Plugins are reported as components named `plugin:<id>` whose data is the plugin's status (state,
+// health, applied OS confinement); they get their own section instead of a row among the hardware.
+const plugins = computed<ReportedPlugin[]>(() => reportedPlugins(controller.value?.inventoryItems as any[]))
+const pluginColumns: DataTableColumn<ReportedPlugin>[] = [
+  { key: 'name', label: 'Plugin', sortable: true },
+  { key: 'version', label: 'Version', sortable: true, class: 'whitespace-nowrap' },
+  { key: 'state', label: 'State', sortable: true, sortValue: p => pluginRunState(p).label },
+  { key: 'confinement', label: 'OS confinement' }
+]
+const pluginSort = ref<TableSort | null>({ key: 'name', dir: 'asc' })
+
+const components = computed(() => (controller.value?.inventoryItems ?? []).filter((item: any) => !String(item?.name ?? '').startsWith(PLUGIN_COMPONENT_PREFIX)).map((item: any) => ({
   id: item.id,
   name: item.displayName || item.name,
   type: humanize(item.itemType || ''),
@@ -300,7 +313,7 @@ const identity = computed<PropertyItem[]>(() => {
 const tabs = computed<PageTab<ControllerPageTab>[]>(() => [
   { value: 'overview', label: 'Overview' },
   { value: 'agent', label: 'Agent', count: lifecycleTimeline.value.length || null },
-  { value: 'software', label: 'Software', count: components.value.length || null },
+  { value: 'software', label: 'Software', count: (components.value.length + plugins.value.length) || null },
   { value: 'commands', label: 'Commands & events' }
 ])
 
@@ -460,6 +473,32 @@ onUnmounted(() => { if (clock) clearInterval(clock) })
         <div v-else-if="tab === 'software'" id="controller-panel-software" role="tabpanel" aria-labelledby="controller-tab-software" class="space-y-6">
           <PageSection title="Registered components" :count="components.length" flush>
             <DataTable :columns="componentColumns" :rows="components" caption="Registered components" empty="The agent has not registered any component." dense />
+          </PageSection>
+          <PageSection title="Plugins" :count="plugins.length" description="What the agent reports about its plugins: run state and the OS confinement it applied to each plugin process." flush data-testid="controller-plugins">
+            <EmptyState
+              v-if="!plugins.length"
+              compact
+              :icon="Plug"
+              title="The agent has not reported any plugin."
+              description="Installed and built-in plugins appear here with the agent's next inventory report (component plugin:<id>). An agent without plugins reports none."
+            />
+            <DataTable v-else v-model:sort="pluginSort" :columns="pluginColumns" :rows="plugins" row-key="pluginId" caption="Plugins reported by the agent">
+              <template #cell-name="{ row }">
+                <span class="font-medium text-foreground">{{ row.name }}</span>
+                <span class="block font-mono text-xs text-muted-foreground">{{ row.pluginId }}</span>
+                <span class="block text-xs text-muted-foreground">{{ [row.isBuiltIn ? 'built-in' : row.isSigned ? 'signed' : 'unsigned', row.kind].filter(Boolean).join(' · ') }}</span>
+              </template>
+              <template #cell-version="{ row }">
+                <span class="tabular-nums">{{ row.version || '—' }}</span>
+                <span v-if="row.previousVersion" class="block text-xs text-muted-foreground">rollback: {{ row.previousVersion }}</span>
+              </template>
+              <template #cell-state="{ row }">
+                <StatusBadge plain :tone="pluginRunState(row).tone" :label="pluginRunState(row).label" />
+                <span v-if="row.detail || row.lastError || row.healthDetail" class="block text-xs text-muted-foreground [overflow-wrap:anywhere]">{{ row.detail || row.lastError || row.healthDetail }}</span>
+                <span v-if="row.restarts" class="block text-xs text-muted-foreground tabular-nums">{{ row.restarts }} {{ row.restarts === 1 ? 'restart' : 'restarts' }}</span>
+              </template>
+              <template #cell-confinement="{ row }"><PluginAppliedConfinement :confinement="row.confinement" compact /></template>
+            </DataTable>
           </PageSection>
           <PageSection title="Installed packages" :count="packages.length" flush>
             <template #actions>

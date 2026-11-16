@@ -144,6 +144,13 @@ export const navMenu: NavMenu[] = [
         link: '/dashboard/templates',
       },
       {
+        title: 'Agent Plugins',
+        icon: 'i-lucide-plug-2',
+        link: '/dashboard/plugins',
+        requiredCapability: 'canManagePlugins',
+        requiredTooltip: RBAC_TOOLTIPS.PLUGIN_MANAGEMENT,
+      },
+      {
         title: 'Integrations',
         icon: 'i-lucide-plug',
         link: '/dashboard/integrations',
