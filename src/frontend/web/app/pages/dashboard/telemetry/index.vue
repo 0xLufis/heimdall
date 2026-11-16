@@ -98,13 +98,15 @@ const stations = computed(() =>
 const fleet = computed(() => {
   const list = stations.value
   const reporting = list.filter(isReporting)
-  const withOee = list.filter(s => typeof s.oee === 'number')
+  // Only stations that are reporting now: a silent station's last OEE is not the plant's current OEE.
+  const withOee = reporting.filter(s => typeof s.oee === 'number')
   return {
     total: list.length,
     reporting: reporting.length,
     running: list.filter(s => s.operationalStatus === 'RUNNING').length,
     attention: list.filter(needsAttention).length,
     silent: list.length - reporting.length,
+    oeeCount: withOee.length,
     avgOee: withOee.length ? withOee.reduce((sum, s) => sum + (s.oee as number), 0) / withOee.length : null,
     openTickets: list.reduce((sum, s) => sum + s.activeTicketCount, 0)
   }
@@ -221,6 +223,11 @@ const STATUS_DOT: Record<string, string> = {
   UNKNOWN: 'bg-muted-foreground/40'
 }
 
+const oeeFactors = computed(() => [
+  { label: 'Availability', value: selectedStation.value?.availability ?? null },
+  { label: 'Performance', value: selectedStation.value?.performance ?? null },
+  { label: 'Quality', value: selectedStation.value?.quality ?? null }
+])
 const pct = (value: number | null) => (typeof value === 'number' ? Math.max(0, Math.min(100, value)) : 0)
 const throughputPct = computed(() => {
   const s = selectedStation.value
@@ -356,7 +363,7 @@ const filteredCatalog = computed(() => {
 
         <div class="p-3.5 rounded-xl border border-border bg-card">
           <div class="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Running</div>
-          <div class="text-2xl font-black font-mono tabular-nums text-emerald-600 dark:text-emerald-400 mt-1">{{ fleet.running }}</div>
+          <div class="text-2xl font-black font-mono tabular-nums text-foreground mt-1">{{ fleet.running }}</div>
           <div class="text-[10px] text-muted-foreground mt-0.5">stations in production state</div>
         </div>
 
@@ -378,11 +385,11 @@ const filteredCatalog = computed(() => {
         </button>
 
         <div class="p-3.5 rounded-xl border border-border bg-card">
-          <div class="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Average OEE</div>
+          <div class="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Mean station OEE</div>
           <div class="text-2xl font-black font-mono tabular-nums text-foreground mt-1">
             {{ fmt(fleet.avgOee) }}<span v-if="fleet.avgOee !== null" class="text-sm text-muted-foreground font-medium"> %</span>
           </div>
-          <div class="text-[10px] text-muted-foreground mt-0.5">across stations reporting OEE</div>
+          <div class="text-[10px] text-muted-foreground mt-0.5">{{ fleet.oeeCount > 0 ? `unweighted mean of the latest OEE of ${fleet.oeeCount} reporting station${fleet.oeeCount === 1 ? '' : 's'}` : 'no reporting station has an OEE' }}</div>
         </div>
 
         <NuxtLink
@@ -586,23 +593,21 @@ const filteredCatalog = computed(() => {
                     <span class="text-3xl font-black font-mono tabular-nums text-foreground">{{ fmt(selectedStation.oee) }}</span>
                     <span class="text-sm text-muted-foreground">%</span>
                   </div>
-                  <div
-                    v-for="row in [
-                      { label: 'Availability', value: selectedStation.availability, color: 'bg-sky-500' },
-                      { label: 'Performance', value: selectedStation.performance, color: 'bg-violet-500' },
-                      { label: 'Quality', value: selectedStation.quality, color: 'bg-emerald-500' }
-                    ]"
-                    :key="row.label"
-                    class="space-y-1"
-                  >
+                  <!-- Three ratios, each against 100 %: one hue, bars aligned (identity is the row label) -->
+                  <div v-for="row in oeeFactors" :key="row.label" class="space-y-1">
                     <div class="flex items-center justify-between text-[11px]">
                       <span class="text-muted-foreground">{{ row.label }}</span>
-                      <span class="font-mono font-semibold text-foreground">{{ row.value !== null ? `${fmt(row.value)} %` : 'not reported' }}</span>
+                      <span class="font-semibold text-foreground tabular-nums">{{ row.value !== null ? `${fmt(row.value)} %` : 'not reported' }}</span>
                     </div>
-                    <div class="h-1.5 rounded-full bg-muted overflow-hidden" role="presentation">
-                      <div class="h-full rounded-full transition-all duration-500" :class="row.color" :style="{ width: `${pct(row.value)}%` }" />
+                    <div
+                      class="h-1.5 rounded-full overflow-hidden"
+                      :style="{ background: row.value !== null ? 'var(--viz-track)' : 'var(--muted)' }"
+                      role="meter" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="row.value ?? undefined" :aria-label="row.label"
+                    >
+                      <div v-if="row.value !== null" class="h-full rounded-full" :style="{ width: `${pct(row.value)}%`, background: 'var(--viz-series-1)' }" />
                     </div>
                   </div>
+                  <p class="text-[10px] text-muted-foreground">OEE = availability × performance × quality, as last reported by the station's PLC.</p>
                 </CardContent>
               </Card>
 
@@ -622,12 +627,15 @@ const filteredCatalog = computed(() => {
                         <span class="text-muted-foreground font-normal">/ {{ fmtInt(selectedStation.targetPartsPerHour) }} parts/h</span>
                       </span>
                     </div>
-                    <div class="h-1.5 rounded-full bg-muted overflow-hidden" role="presentation">
-                      <div
-                        class="h-full rounded-full transition-all duration-500"
-                        :class="throughputPct !== null && throughputPct < 85 ? 'bg-amber-500' : 'bg-emerald-500'"
-                        :style="{ width: `${pct(throughputPct)}%` }"
-                      />
+                    <div
+                      class="h-1.5 rounded-full overflow-hidden"
+                      :style="{ background: throughputPct !== null ? 'var(--viz-track)' : 'var(--muted)' }"
+                      role="meter" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="throughputPct !== null ? pct(throughputPct) : undefined" aria-label="Throughput against target"
+                    >
+                      <div v-if="throughputPct !== null" class="h-full rounded-full" :style="{ width: `${pct(throughputPct)}%`, background: 'var(--viz-series-1)' }" />
+                    </div>
+                    <div class="text-[10px] text-muted-foreground" data-testid="throughput-share">
+                      {{ throughputPct !== null ? `${fmt(throughputPct, 0)} % of target${throughputPct > 100 ? ' (bar is full at 100 %)' : ''}` : 'No throughput or no target reported' }}
                     </div>
                   </div>
 
