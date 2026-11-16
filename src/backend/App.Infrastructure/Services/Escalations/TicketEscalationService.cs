@@ -128,7 +128,9 @@ public sealed class TicketEscalationService
         var known = await _db.PersonnelGroups.IgnoreQueryFilters().AsNoTracking()
             .Where(g => groupIds.Contains(g.Id) && (g.OrganizationId == null || organizationKey == PlatformKey || g.OrganizationId == organizationKey))
             .Select(g => g.Id).ToListAsync(cancellationToken);
-        var userIds = cells.Where(x => x.Cell.Target?.Kind == EscalationTargetKinds.User).Select(x => x.Cell.Target.Value!.Trim()).Distinct().ToList();
+        // A user cell without a value is a structural error (reported above), not something to look up.
+        var userIds = cells.Where(x => x.Cell.Target?.Kind == EscalationTargetKinds.User && !string.IsNullOrWhiteSpace(x.Cell.Target.Value))
+            .Select(x => x.Cell.Target.Value!.Trim()).Distinct().ToList();
         var knownUsers = userIds.Count == 0 ? new List<string>() : await _db.AuthUsers.AsNoTracking()
             .Where(u => userIds.Contains(u.Id)).Select(u => u.Id).ToListAsync(cancellationToken);
 

@@ -406,6 +406,35 @@ public class EscalationMatrixTests
         Assert.Contains(errors, e => e.Path == "rows.High.cells.l2.target.value" && e.Message.Contains("user"));
     }
 
+    [Fact]
+    public async Task Validate_ReportsIncompleteBodies_InsteadOfFailingOnNulls()
+    {
+        // POST escalations/matrix/validate (any signed-in user) and PUT matrix answered 500 for these bodies.
+        await using var host = NewHost();
+        await using var db = host.Db();
+
+        // An enabled user cell without a value.
+        var matrix = EscalationMatrixDefaults.Create();
+        matrix.Row(EscalationRowKeys.High)!.Cells[0].Target = new EscalationTargetDefinition { Kind = EscalationTargetKinds.User, Value = null };
+        var missingUser = await host.Service(db).ValidateAsync(matrix, "org-a");
+        Assert.Contains(missingUser.Errors, e => e.Path == "rows.High.cells.l1.target.value");
+        await Assert.ThrowsAsync<EscalationMatrixValidationException>(() => host.Service(db).SaveAsync("org-a", matrix, 0, "x", "m"));
+
+        // JSON nulls where lists, cells, targets and keys belong.
+        foreach (var json in new[]
+                 {
+                     "{\"levels\":null,\"rows\":null}",
+                     "{\"levels\":[null,{\"id\":null,\"name\":null}],\"rows\":[null,{\"key\":null,\"cells\":null},{\"key\":\"High\",\"cells\":[null,{\"levelId\":null,\"target\":null,\"handover\":null}]}]}",
+                     "{\"levels\":[{\"id\":\"l1\",\"name\":\"One\"}],\"rows\":[{\"key\":\"High\",\"enabled\":true,\"cells\":[{\"levelId\":\"l1\",\"enabled\":true,\"target\":{\"kind\":null}}]}]}"
+                 })
+        {
+            var definition = EscalationMatrixJson.Deserialize(json);
+            Assert.NotNull(definition);
+            Assert.False((await host.Service(db).ValidateAsync(definition, "org-a")).IsValid);
+            Assert.False(EscalationMatrixValidator.Validate(definition!.Clone().Normalize()).IsValid);
+        }
+    }
+
     // ---------------------------------------------------------------- manual and rule escalation
 
     [Fact]
