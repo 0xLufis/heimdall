@@ -212,9 +212,17 @@ use reserved example domains. Against a live DB it also diffs its column allow-l
 * **Lua scripts:** once the `AddLuaScripts` migration has created `backend.lua_scripts`, `just demo-seed`
   upserts the 3 demo scripts there (they survive restarts). On an older DB the table is skipped and
   `just demo-runtime` registers them through the API instead.
+* **`just demo-runtime` can be repeated.** The API assigns a script's id and records the caller as its
+  creator, so the push finds its scripts again in this order: the dataset id (rows of `just demo-seed`), the
+  metadata entry `demoSeedKey` it adds to what it creates, or an unmarked script that is the shipped one
+  unchanged (a push from before the marker; it is adopted). It updates a script only when it differs from the
+  dataset (an update through the API makes the script run as the pushing account and ends its grants, like any
+  save) and never deletes: further copies and scripts that only share the name are listed as warnings.
+  Copies left by earlier versions of the push have to be deleted by hand (*Scripts* page).
 * **The Lua telemetry buffer is in-memory** (`DbPlantDataProvider`), so it is empty after every backend
-  restart → run `just demo-runtime` again. Replaying twice appends the samples again (the buffer keeps
-  the last 200 per metric). UI extensions are registered when the UiExtension script runs (on create/update).
+  restart → run `just demo-runtime` again. A series that already is the newest history of its metric is not
+  sent again; once live values (fleet simulator) followed it, a repeated push appends it again (the buffer
+  keeps the last 200 per metric). UI extensions are registered when the UiExtension script runs (on create/update).
 * **Tenant scoping:** demo rows carry `organization_id = demo-org-nordvik`. Platform admins
   (`admin@heimdall.dev`, `system_admin`) see every organization; other users only see their active
   organization's rows (`TenantScopeMiddleware`). Present as the admin, or make sure a persona's session

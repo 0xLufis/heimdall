@@ -34,6 +34,41 @@ public class LuaScriptingAndSandboxTests
         });
     }
 
+    private static string RepoRoot([System.Runtime.CompilerServices.CallerFilePath] string source = "") =>
+        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(source)!, "../../.."));
+
+    /// <summary>
+    /// <c>scripts/seed_demo_data.py --push-runtime</c> runs this helper once per series; a repeated push must not
+    /// append the same samples again, and a series followed by newer values is replayed.
+    /// </summary>
+    [Fact]
+    public async Task DemoTelemetryReplayHelper_EmitsASeriesOnce_AndAgainOnlyWhenItIsNoLongerTheNewestHistory()
+    {
+        var helper = await File.ReadAllTextAsync(Path.Combine(RepoRoot(), "seed_data", "demo", "lua", "replay_telemetry.lua"));
+        var values = new object?[] { 4.01, 3.98, 3.75, 3.5 };
+        Dictionary<string, object?> Context() => new()
+        {
+            ["demo_series"] = new object?[] { new Dictionary<string, object?> { ["machine_id"] = "m-1", ["metric"] = "laser_power_kw", ["values"] = values } }
+        };
+        async Task<double> ReplayAsync()
+        {
+            var result = await _engine.ExecuteAsync(helper, Context());
+            Assert.True(result.Success, result.Error);
+            return Convert.ToDouble(result.ReturnValue, System.Globalization.CultureInfo.InvariantCulture);
+        }
+        async Task<int> SamplesAsync() => (await _dataProvider.GetTelemetryHistoryAsync("m-1", "laser_power_kw", 1000)).Count;
+
+        Assert.Equal(4, await ReplayAsync());
+        Assert.Equal(0, await ReplayAsync());
+        Assert.Equal(0, await ReplayAsync());
+        Assert.Equal(4, await SamplesAsync());
+
+        // A live value arrived since: the series is not the newest history any more and is replayed.
+        await _dataProvider.EmitTelemetryAsync("m-1", "laser_power_kw", 3.2);
+        Assert.Equal(4, await ReplayAsync());
+        Assert.Equal(9, await SamplesAsync());
+    }
+
     [Fact]
     public async Task Sandbox_BlocksDangerousGlobals_OsIoLoadfileAreNil()
     {
