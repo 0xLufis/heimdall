@@ -2,7 +2,7 @@
 import { SearchableSelect } from '~/components/ui/searchable-select'
 import { SegmentedControl } from '~/components/ui/segmented-control'
 import { ref, watch, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import {
   FileText,
   Search,
@@ -38,6 +38,7 @@ definePageMeta({
 })
 
 const router = useRouter()
+const route = useRoute()
 const { canManageFunctionalSettings } = useRbacPermission()
 
 const activeCategory = ref<string>('All')
@@ -370,9 +371,13 @@ function changeKindLabels(kind: string) {
 // Filter and search reloads keep the grid on screen (dimmed while they run).
 const { showSkeleton, track: trackInitialLoad } = useInitialLoad()
 
-onMounted(() => {
-  trackInitialLoad(fetchTemplates())
+onMounted(async () => {
   fetchCatalog()
+  await trackInitialLoad(fetchTemplates())
+  // "Edit" on a template's own page lands here with ?edit=<id>: open the form on that definition.
+  const wanted = typeof route.query?.edit === 'string' ? route.query.edit : ''
+  const target = wanted ? templates.value.find(t => t.id === wanted) : undefined
+  if (target && canManageFunctionalSettings.value) openEditForm(target)
 })
 </script>
 
@@ -519,9 +524,12 @@ onMounted(() => {
         <CardHeader class="pb-3">
           <div class="flex items-start justify-between gap-2">
             <div class="flex items-center gap-2">
-              <span class="font-mono text-xs font-bold text-foreground bg-muted px-2 py-0.5 rounded-md border border-border">
-                {{ tmpl.errorCode }}
-              </span>
+              <NuxtLink
+                :to="`/dashboard/tickets/templates/${encodeURIComponent(tmpl.id || tmpl.errorCode)}`"
+                class="font-mono text-xs font-medium text-foreground bg-muted px-2 py-0.5 rounded-md border border-border hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+                :title="`Open ${tmpl.errorCode}: definition and version history`"
+                data-testid="template-open"
+              >{{ tmpl.errorCode }}</NuxtLink>
               <span v-if="tmpl.numericCode != null" class="font-mono text-2xs text-muted-foreground" title="Numeric PLC error code">#{{ tmpl.numericCode }}</span>
               <Badge variant="outline" :class="getCategoryColor(tmpl.category)" class="text-2xs font-semibold">
                 {{ tmpl.category }}

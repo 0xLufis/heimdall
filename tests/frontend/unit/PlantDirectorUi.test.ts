@@ -84,6 +84,6 @@ describe('plant director in the UI', () => {
     const pages = path.resolve(__dirname, '../../../src/frontend/web/app/pages/dashboard')
     expect(fs.readFileSync(path.join(pages, 'admin/system-settings.vue'), 'utf-8')).toMatch(/usePageAccess\(mayOpenPage/)
     expect(fs.readFileSync(path.join(pages, 'security-groups.vue'), 'utf-8')).toMatch(/usePageAccess\(canApproveOus/)
-    expect(fs.readFileSync(path.join(pages, 'admin/pki.vue'), 'utf-8')).toMatch(/pki-forbidden/)
+    expect(fs.readFileSync(path.join(pages, 'admin/pki/index.vue'), 'utf-8')).toMatch(/pki-forbidden/)
   })
 })

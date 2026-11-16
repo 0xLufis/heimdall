@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { UsersRound, Plus, Search, FolderTree, RefreshCw, Clock } from 'lucide-vue-next'
+import { UsersRound, Plus, Search, FolderTree, RefreshCw, Clock, LayoutGrid, Rows3 } from 'lucide-vue-next'
+import { SegmentedControl } from '~/components/ui/segmented-control'
+import DataTable, { type DataTableColumn } from '~/components/common/DataTable.vue'
+import SkeletonTable from '~/components/skeletons/SkeletonTable.vue'
+import type { TableSort } from '~/utils/dataTable'
 import { Button } from '~/components/ui/button'
 import { Badge } from '~/components/ui/badge'
 import { Input } from '~/components/ui/input'
@@ -51,8 +55,31 @@ const stats = computed(() => {
   ]
 })
 
+// The list is a table by default, like the other lists; the cards stay one click away and the
+// choice is remembered on this device.
+type GroupView = 'table' | 'cards'
+const VIEW_KEY = 'heimdall_personnel_groups_view'
+const view = ref<GroupView>('table')
+const VIEW_OPTIONS = [{ value: 'table', label: 'Table', icon: Rows3 }, { value: 'cards', label: 'Cards', icon: LayoutGrid }] as const
+function setView(next: GroupView) {
+  view.value = next
+  try { localStorage.setItem(VIEW_KEY, next) } catch { /* storage unavailable: the choice lasts for this visit */ }
+}
+const sort = ref<TableSort | null>({ key: 'name', dir: 'asc' })
+const groupTo = (g: PersonnelGroup) => `/dashboard/personnel-groups/${g.id}`
+const columns: DataTableColumn<PersonnelGroup>[] = [
+  { key: 'name', label: 'Team', sortable: true, class: 'min-w-56' },
+  { key: 'discipline', label: 'Discipline', sortable: true, sortValue: g => disciplineName(g.discipline) },
+  { key: 'shiftPattern', label: 'Shift', sortable: true, hideBelow: 'md' },
+  { key: 'members', label: 'Members', sortable: true, sortValue: g => g.members.length, align: 'right' },
+  { key: 'dedications', label: 'Dedicated to', sortable: true, sortValue: g => directMachineGroupsOf(matrix.value, g.id).length, hideBelow: 'lg' }
+]
+
 const load = () => views.loadAll({ groups: true, matrix: true })
-onMounted(() => { track(load()) })
+onMounted(() => {
+  try { if (localStorage.getItem(VIEW_KEY) === 'cards') view.value = 'cards' } catch { /* keep the table */ }
+  track(load())
+})
 
 // Create dialog
 const createOpen = ref(false)
@@ -140,15 +167,39 @@ function groupContext(g: PersonnelGroup) {
         <NativeSelectOption value="all">All shifts</NativeSelectOption>
         <NativeSelectOption v-for="s in shiftPatterns" :key="s" :value="s">{{ s }}</NativeSelectOption>
       </NativeSelect>
+      <SegmentedControl :model-value="view" :options="VIEW_OPTIONS" aria-label="View" icon-only data-testid="group-view" @update:model-value="setView" />
     </div>
 
     <div v-if="views.loadError.value" class="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive">
       {{ views.loadError.value }}
     </div>
 
-    <SkeletonCardGrid v-if="showSkeleton" />
+    <SkeletonTable v-if="showSkeleton && view === 'table'" />
+    <SkeletonCardGrid v-else-if="showSkeleton" />
     <div v-else-if="filtered.length === 0" class="rounded-lg border border-dashed border-border p-10 text-center text-sm text-muted-foreground">
       {{ groups.length === 0 ? 'No personnel groups yet.' : 'No group matches the filters.' }}
+    </div>
+    <div v-else-if="view === 'table'" class="rounded-lg border border-border bg-card overflow-hidden" data-testid="personnel-group-table">
+      <DataTable v-model:sort="sort" :columns="columns" :rows="filtered" :row-to="groupTo" caption="Personnel groups">
+        <template #cell-name="{ row }">
+          <NuxtLink v-ctx="groupContext(row)" :to="groupTo(row)" class="font-medium text-foreground hover:underline rounded-sm focus-visible:outline-2 focus-visible:outline-ring">{{ row.name }}</NuxtLink>
+          <span v-if="row.description" class="block text-xs text-muted-foreground line-clamp-1">{{ row.description }}</span>
+        </template>
+        <template #cell-discipline="{ row }">{{ disciplineName(row.discipline) }}</template>
+        <template #cell-shiftPattern="{ row }">
+          <span v-if="row.shiftPattern">{{ row.shiftPattern }}</span>
+          <span v-else class="text-muted-foreground">—</span>
+        </template>
+        <template #cell-members="{ row }"><span class="tabular-nums">{{ row.members.length }}</span></template>
+        <template #cell-dedications="{ row }">
+          <span v-if="!matrix" class="text-muted-foreground">Unavailable</span>
+          <span v-else-if="directMachineGroupsOf(matrix, row.id).length === 0" class="text-muted-foreground">No machine-group dedication</span>
+          <span v-else>
+            {{ directMachineGroupsOf(matrix, row.id).slice(0, 3).map(mg => mg.name).join(', ') }}<template v-if="directMachineGroupsOf(matrix, row.id).length > 3"> +{{ directMachineGroupsOf(matrix, row.id).length - 3 }} more</template>
+            <span class="block text-xs text-muted-foreground tabular-nums">{{ coveredMachineGroupCount(matrix, row.id) }} groups covered</span>
+          </span>
+        </template>
+      </DataTable>
     </div>
     <div v-else class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4" data-testid="personnel-group-grid">
       <NuxtLink
@@ -173,10 +224,10 @@ function groupContext(g: PersonnelGroup) {
         </div>
         <AvatarStack :people="g.members" />
         <div class="border-t border-border pt-3 mt-auto">
-          <div class="flex items-center gap-1.5 text-2xs font-semibold uppercase tracking-wide text-muted-foreground mb-1.5">
+          <div class="flex items-center gap-1.5 text-xs text-muted-foreground mb-1.5">
             <FolderTree class="size-3.5" />
             Dedicated to
-            <span v-if="matrix" class="ml-auto normal-case font-normal">{{ coveredMachineGroupCount(matrix, g.id) }} groups covered</span>
+            <span v-if="matrix" class="ml-auto">{{ coveredMachineGroupCount(matrix, g.id) }} groups covered</span>
           </div>
           <div class="flex flex-wrap gap-1">
             <Badge

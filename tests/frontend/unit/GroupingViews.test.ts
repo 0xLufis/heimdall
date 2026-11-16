@@ -167,6 +167,18 @@ describe('personnel groups pages', () => {
   it('lists teams with members and dedications and filters them', async () => {
     const wrapper = mount(PersonnelGroupsPage, { global: { stubs } })
     await flushPromises()
+    // A table by default, like the other lists: one row per team, linked to its page.
+    const table = wrapper.get('[data-testid="personnel-group-table"]')
+    expect(wrapper.find('[data-testid="personnel-group-card"]').exists()).toBe(false)
+    const rows = table.findAll('tr[data-row-key]')
+    expect(rows).toHaveLength(2)
+    expect(rows[0]!.text()).toContain('Controls')
+    expect(rows[0]!.text()).toContain('Line 06')
+    expect(rows[1]!.text()).toContain('No machine-group dedication')
+    expect(table.findAll('a').map(a => a.attributes('href'))).toContain('/dashboard/personnel-groups/pg-1')
+
+    // The cards are one click away.
+    await wrapper.get('[data-testid="group-view"]').findAll('button')[1]!.trigger('click')
     const cards = wrapper.findAll('[data-testid="personnel-group-card"]')
     expect(cards).toHaveLength(2)
     expect(cards[0]!.text()).toContain('Controls')
@@ -249,7 +261,7 @@ describe('machine group overview', () => {
 describe('grouping pages render skeletons for their first load', () => {
   const read = (rel: string) => fs.readFileSync(path.resolve(__dirname, '../../../src/frontend/web/app', rel), 'utf-8')
   it.each([
-    ['pages/dashboard/personnel-groups/index.vue', /SkeletonCardGrid v-if="showSkeleton"/],
+    ['pages/dashboard/personnel-groups/index.vue', /SkeletonTable v-if="showSkeleton && view === 'table'"/],
     ['pages/dashboard/personnel-groups/[id].vue', /SkeletonPanes v-if="showSkeleton" layout="detail"/],
     ['pages/dashboard/dedications.vue', /SkeletonTable v-if="showSkeleton"/],
     ['pages/dashboard/machine-groups/[id].vue', /template v-if="showSkeleton"/],

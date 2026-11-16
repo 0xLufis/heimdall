@@ -295,7 +295,7 @@ describe('pages whose data loads in child components', { timeout: 30000 }, () =>
   })
 
   it('/dashboard/tickets/templates: skeleton grid instead of the offline catalogue, filters keep the grid', async () => {
-    const Page = (await import('~/pages/dashboard/tickets/templates.vue')).default
+    const Page = (await import('~/pages/dashboard/tickets/templates/index.vue')).default
     const html = await serverHtml(Page)
     expect(html).toContain('data-testid="templates-skeleton"')
 
@@ -348,7 +348,7 @@ describe('pages whose data loads in child components', { timeout: 30000 }, () =>
   })
 
   it('/dashboard/admin/pki: skeleton panels until the PKI state loads', async () => {
-    const Page = (await import('~/pages/dashboard/admin/pki.vue')).default
+    const Page = (await import('~/pages/dashboard/admin/pki/index.vue')).default
     const html = await serverHtml(Page)
     for (const id of ['pki-ca-skeleton', 'pki-trust-store-skeleton', 'pki-certificates-skeleton']) expect(html).toContain(`data-testid="${id}"`)
 

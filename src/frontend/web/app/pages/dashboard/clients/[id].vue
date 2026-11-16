@@ -682,7 +682,7 @@ onUnmounted(() => { if (clock) clearInterval(clock) })
           <PageSection title="Controller" plain :level="3">
             <PropertyList :items="identity" hide-empty dense data-testid="controller-identity">
               <template #value-certificate="{ item }">
-                <NuxtLink to="/dashboard/admin/pki" class="text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground break-all">{{ item.value }}</NuxtLink>
+                <NuxtLink :to="`/dashboard/admin/pki/certificates/${encodeURIComponent(String(item.value))}`" class="text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground break-all">{{ item.value }}</NuxtLink>
                 <span v-if="item.hint" class="block text-xs text-muted-foreground font-sans">{{ item.hint }}</span>
               </template>
             </PropertyList>

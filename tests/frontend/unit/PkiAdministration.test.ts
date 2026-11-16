@@ -184,7 +184,7 @@ describe('PKI page', () => {
 
   it('the page and its components use only the policy-checked /api/pki routes', () => {
     const root = path.resolve(__dirname, '../../../src/frontend/web/app')
-    const sources = ['composables/usePki.ts', 'pages/dashboard/admin/pki.vue', 'components/pki/HeimdallCaPanel.vue', 'components/pki/TrustStoreTable.vue', 'components/pki/IssuedCertificatesPanel.vue']
+    const sources = ['composables/usePki.ts', 'pages/dashboard/admin/pki/index.vue', 'components/pki/HeimdallCaPanel.vue', 'components/pki/TrustStoreTable.vue', 'components/pki/IssuedCertificatesPanel.vue']
       .map(f => fs.readFileSync(path.join(root, f), 'utf-8'))
     for (const s of sources) expect(s).not.toContain('/api/proxy')
     expect(sources[0]).toContain('/api/pki/trust-store')

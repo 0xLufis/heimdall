@@ -449,7 +449,8 @@ function ruleContext(rule: AlertRule) {
               <Badge variant="outline" class="text-2xs font-mono border-border text-muted-foreground">
                 {{ alert.category }}
               </Badge>
-              <span class="text-sm font-semibold text-foreground">{{ alert.ruleName }}</span>
+              <NuxtLink v-if="alert.ruleId" :to="`/dashboard/analytics/alert-rules/${encodeURIComponent(alert.ruleId)}`" class="text-sm font-medium text-foreground hover:underline rounded-sm focus-visible:outline-2 focus-visible:outline-ring">{{ alert.ruleName }}</NuxtLink>
+              <span v-else class="text-sm font-medium text-foreground">{{ alert.ruleName }}</span>
               <Badge
                 :class="alert.status === 'active' ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30' : 'bg-muted text-muted-foreground border-border'"
                 class="text-2xs border">
@@ -517,7 +518,11 @@ function ruleContext(rule: AlertRule) {
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-2">
                 <component :is="getCategoryIcon(rule.category)" class="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-                <span class="text-sm font-semibold text-foreground">{{ rule.name }}</span>
+                <NuxtLink
+                  :to="`/dashboard/analytics/alert-rules/${encodeURIComponent(rule.id)}`"
+                  class="text-sm font-medium text-foreground hover:underline rounded-sm focus-visible:outline-2 focus-visible:outline-ring"
+                  data-testid="alert-rule-open"
+                >{{ rule.name }}</NuxtLink>
               </div>
               <Badge :class="getSeverityClass(rule.severity)" class="text-2xs font-mono border">
                 {{ rule.severity }}

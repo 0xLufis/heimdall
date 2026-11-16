@@ -12,6 +12,7 @@ import { useAlertRules } from '~/composables/useAlertRules'
 import { WINDOW_OPTIONS } from '~/utils/fleetAnalytics'
 import { Activity, BarChart3, Bell, RefreshCw, Sparkles, Wrench } from 'lucide-vue-next'
 import { asFetchError } from '~/utils/fetchError'
+import { useTabQuery } from '~/composables/useTabQuery'
 
 definePageMeta({
   layout: 'shadcn-dashboard'
@@ -19,14 +20,14 @@ definePageMeta({
 
 const { activeAlertsCount } = useAlertRules()
 type AnalyticsTab = 'overview' | 'maintenance' | 'rules-alerts' | 'predictive'
-const activeTab = ref<AnalyticsTab>('overview')
-
 const tabs: { key: AnalyticsTab; label: string; icon: unknown }[] = [
   { key: 'overview', label: 'Fleet Overview', icon: Activity },
   { key: 'maintenance', label: 'Maintenance', icon: Wrench },
   { key: 'rules-alerts', label: 'Rules & Alerts', icon: Bell },
   { key: 'predictive', label: 'Metric Trends', icon: Sparkles }
 ]
+// The tab is in the URL (?tab=), so an alert rule's page can link back to "Rules & Alerts".
+const activeTab = useTabQuery<AnalyticsTab>(tabs.map(t => t.key), 'overview')
 
 // Maintenance summary (tickets, stock, controller connectivity) for its own look-back window.
 const summaryData = ref<FleetSummaryData | null>(null)

@@ -184,7 +184,7 @@ async function handleRevoke(c: IssuedCertificateRecord) {
           <tbody>
             <tr v-for="c in shown" :key="c.id" class="border-b border-border/60" data-testid="pki-cert-row">
               <td class="py-2 pr-3">
-                <div class="font-mono break-all">{{ c.commonName }}</div>
+                <NuxtLink :to="`/dashboard/admin/pki/certificates/${encodeURIComponent(c.id)}`" class="font-mono break-all text-foreground hover:underline rounded-sm focus-visible:outline-2 focus-visible:outline-ring" data-testid="pki-cert-open">{{ c.commonName }}</NuxtLink>
                 <div class="text-muted-foreground font-mono text-2xs break-all">{{ c.thumbprint }}</div>
               </td>
               <td class="py-2 pr-3">

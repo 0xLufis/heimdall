@@ -327,3 +327,78 @@ export function buildIssueRequest(body: any): { request: IssueRequest } | { prob
   if (body?.csrPem) request.csrPem = body.csrPem
   return { request }
 }
+
+// ------------------------------------------------------------------ certificate page
+
+/** The state of an issued certificate in one word: revoked wins over expired, expired over expiring. */
+export function certificateState(c: Pick<IssuedCertificateRecord, 'status' | 'validTo'>, now: Date = new Date()): { label: string; tone: 'ok' | 'warn' | 'bad' | 'neutral' } {
+  if (c.status === 'Revoked') return { label: 'Revoked', tone: 'bad' }
+  const expiry = expiryState(c.validTo, now)
+  if (expiry === 'expired') return { label: 'Expired', tone: 'neutral' }
+  if (expiry === 'expiring') return { label: 'Expires soon', tone: 'warn' }
+  return { label: c.status || 'Active', tone: c.status === 'Active' || !c.status ? 'ok' : 'neutral' }
+}
+
+/** "in 212 days", "today", "34 days ago"; empty without a date. */
+export function validityRemaining(validTo: string | null | undefined, now: Date = new Date()): string {
+  const days = daysUntil(validTo, now)
+  if (days === null) return ''
+  if (days === 0) return 'today'
+  return days > 0 ? `in ${days} ${days === 1 ? 'day' : 'days'}` : `${-days} ${days === -1 ? 'day' : 'days'} ago`
+}
+
+const commonNameOf = (dn: string | null | undefined): string => {
+  const match = /(?:^|,)\s*CN\s*=\s*([^,]+)/i.exec(dn ?? '')
+  return (match?.[1] ?? dn ?? '').trim()
+}
+const sameName = (a: string | null | undefined, b: string | null | undefined): boolean => {
+  const x = commonNameOf(a).toLowerCase()
+  return !!x && x === commonNameOf(b).toLowerCase()
+}
+
+export interface ChainLink {
+  role: 'certificate' | 'issuing-ca' | 'anchor'
+  subject: string
+  thumbprint: string | null
+  validTo: string | null
+  /** Trusted (in the trust store and enabled), not trusted, or unknown to this installation. */
+  trust: 'trusted' | 'untrusted' | 'unknown'
+  note: string
+}
+
+/**
+ * The chain of an issued certificate as this installation knows it: the certificate, the CA that
+ * issued it (the Heimdall CA or a trust-store entry whose subject is the certificate's issuer), and
+ * that CA's own issuer up to a self-signed anchor in the trust store. Names are matched by common
+ * name: the browser does not verify signatures, so a link the store does not hold is "unknown".
+ */
+export function certificateChain(certificate: IssuedCertificateRecord, ca: IssuedCertificateRecord | null, trustStore: readonly TrustedCa[]): ChainLink[] {
+  const chain: ChainLink[] = [{
+    role: 'certificate', subject: certificate.commonName, thumbprint: certificate.thumbprint || null, validTo: certificate.validTo,
+    trust: certificate.status === 'Revoked' ? 'untrusted' : 'trusted', note: certificate.status === 'Revoked' ? 'revoked' : 'this certificate'
+  }]
+  let issuer = certificate.issuer
+  const seen = new Set<string>()
+  for (let depth = 0; depth < 6 && issuer; depth++) {
+    const entry = trustStore.find(t => sameName(t.subject, issuer) && !seen.has(t.id))
+    const isCa = !entry && ca && sameName(ca.commonName, issuer)
+    if (!entry && !isCa) {
+      chain.push({ role: 'issuing-ca', subject: commonNameOf(issuer), thumbprint: null, validTo: null, trust: 'unknown', note: 'not in the trust store' })
+      break
+    }
+    if (entry) {
+      seen.add(entry.id)
+      chain.push({
+        role: entry.isSelfSigned ? 'anchor' : 'issuing-ca', subject: commonNameOf(entry.subject), thumbprint: entry.thumbprint, validTo: entry.validTo,
+        trust: isTrusted(entry.status) ? 'trusted' : 'untrusted',
+        note: `${trustSourceLabel(entry.source)}${entry.isSelfSigned ? ', self-signed root' : ''}${isTrusted(entry.status) ? '' : `, ${entry.status}`}`
+      })
+      if (entry.isSelfSigned) break
+      issuer = entry.issuer
+    } else {
+      chain.push({ role: 'issuing-ca', subject: ca!.commonName, thumbprint: ca!.thumbprint || null, validTo: ca!.validTo, trust: 'trusted', note: 'Heimdall CA' })
+      issuer = sameName(ca!.issuer, ca!.commonName) ? null : ca!.issuer
+    }
+  }
+  return chain
+}
