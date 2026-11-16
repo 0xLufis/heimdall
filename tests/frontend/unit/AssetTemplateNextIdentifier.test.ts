@@ -1,5 +1,4 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { mount } from '@vue/test-utils'
 
 // Template instance numbers are reserved atomically in the backend
 // (POST /api/v1/parts-catalogue/asset-templates/{id}/next-identifier -> { identifier, counter }),
@@ -12,9 +11,7 @@ import { createBackendPart, intakeIdentifier } from '../../../src/frontend/web/s
 import { toInventoryPart } from '../../../src/frontend/web/server/utils/inventoryBackend'
 import { templateInstances } from '../../../src/frontend/web/server/utils/partsCatalogueBackend'
 import serializeHandler from '../../../src/frontend/web/server/api/inventory/parts/[id]/serialize-on-use.post'
-import LogPartModal from '../../../src/frontend/web/app/components/inventory/LogPartModal.vue'
 import type { AssetTemplateDefinition } from '../../../src/frontend/web/app/types/inventory'
-import { pickSearchable } from './helpers/choiceControls'
 
 const ID = 'c1b15015-cff1-5825-8ed4-6dfe1627ab63'
 const NEW_UNIT = '30303030-3030-4030-8030-303030303030'
@@ -93,26 +90,5 @@ describe('the template link of backend parts', () => {
   })
 })
 
-describe('intake forms do not guess the next number', () => {
-  const template: AssetTemplateDefinition = {
-    id: 'tmpl-ipc-controller',
-    name: 'Industrial PC Controller',
-    topLevelCategory: 'Hardware',
-    identifierPattern: 'IPC-{number}',
-    sequentialCounter: 104,
-    description: '',
-    fixedFields: { manufacturer: 'Beckhoff Automation', category: 'Hardware', basePriceEur: 1000, specs: {} },
-    instanceSpecificFieldsSchema: [],
-    createdAt: '2026-01-01T00:00:00Z',
-    updatedAt: '2026-01-01T00:00:00Z'
-  } as AssetTemplateDefinition
-
-  it('LogPartModal leaves the identifier empty and shows the pattern', async () => {
-    const wrapper = mount(LogPartModal, { props: { open: true, templates: [template] } })
-    await pickSearchable(wrapper, '[data-testid="log-part-template"]', '')
-    const input = wrapper.findAll('input').find(i => (i.attributes('placeholder') || '').startsWith('Auto: IPC-####'))
-    expect(input, 'identifier input with the pattern placeholder').toBeDefined()
-    expect((input!.element as HTMLInputElement).value).toBe('')
-    expect(wrapper.html()).not.toContain('IPC-0105')
-  })
-})
+// The intake form's side of this (identifier left empty, pattern shown, nothing guessed) is tested on
+// the live page: InventoryNewIntakePage.test.ts, 'does not guess the next template number'.

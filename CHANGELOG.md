@@ -585,6 +585,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Active Directory OU Organization Tagging**: Connected plant organizations tab to Active Directory OU discovery so tenant cards dynamically render matching OU paths and VLAN tags.
 
 ### Removed
+- `LogPartModal` and `BulkPartIntakeModal` (mounted by no page since inventory intake moved to `/dashboard/inventory/new`) and their component tests. The "intake does not guess the next template number" check now runs against the live page (`InventoryNewIntakePage.test.ts`); the backend reservation tests stay in `AssetTemplateNextIdentifier.test.ts`.
 - The old global search stack: `GlobalHeimdallSearchModal`, `HeimdallSearchBar`, `AutoTagSuggestionDropdown`, `TagPillList`, `Search.vue`, `useHeimdallSearch`, `useGlobalSearchModal`, `types/search.ts` and `utils/search/*` (entity deep links moved to `utils/entityLinks.ts`); the global tag syntax is gone (page-scoped filter bars keep theirs).
 - Agent `MinimalOpcClient` (HEL/ACK handshake, then simulated `Line01.*` values whether or not a server answered).
 - BFF `skillsStore.ts`, `ticketTemplatesStore.ts`, the catalogue parts of `partsInventoryStore.ts`, `ClientDetailsModal.vue` (mounted nowhere) and the static `GET /api/inventory/templates`.

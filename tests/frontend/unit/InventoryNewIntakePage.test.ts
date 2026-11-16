@@ -183,6 +183,32 @@ describe('Inventory New Intake Page (/dashboard/inventory/new)', () => {
     expect(wrapper.text()).toContain('Beckhoff CX5140 Modular Controller IPC')
   })
 
+  // Template instance numbers are reserved atomically in the backend on save (next-identifier, see
+  // AssetTemplateNextIdentifier.test.ts): the form shows the pattern and never a guessed number.
+  it('does not guess the next template number: the identifier stays empty and is sent empty', async () => {
+    const wrapper = createWrapper()
+    const identifier = () => wrapper.findAll('input').find(i => /HW-1042|^Auto: /.test(i.attributes('placeholder') || ''))!
+    await identifier().setValue('HW-TYPED-BEFORE')
+
+    await pickSearchable(wrapper, '[data-testid="intake-template"]', 'Siemens IPC Controller')
+    await wrapper.vm.$nextTick()
+
+    expect(identifier().attributes('placeholder')).toBe('Auto: IPC-#### (next number reserved on save)')
+    expect((identifier().element as HTMLInputElement).value).toBe('')
+    // sequentialCounter is 201: neither it nor its successor is offered as the identifier.
+    expect(wrapper.html()).not.toMatch(/IPC-0*20[12]/)
+
+    const macInput = wrapper.findAll('input').find(i => /MAC Address/i.test(i.attributes('placeholder') || ''))
+    if (macInput) await macInput.setValue('00:1B:1B:00:00:01')
+    await wrapper.findAll('button').find(b => b.text().includes('Ingest Asset to Registry'))!.trigger('click')
+    await wrapper.vm.$nextTick()
+
+    expect(mockLogPart).toHaveBeenCalledTimes(1)
+    const payload = mockLogPart.mock.calls[0]![0]
+    expect(payload.templateId).toBe('tmpl-ipc-1')
+    expect(payload.customIdentifier).toBeUndefined()
+  })
+
   it('successfully submits single item and navigates to /dashboard/inventory', async () => {
     const wrapper = createWrapper()
 

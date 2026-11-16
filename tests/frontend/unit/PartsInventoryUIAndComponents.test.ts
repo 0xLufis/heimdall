@@ -1,8 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
 import UsePartModal from '../../../src/frontend/web/app/components/inventory/UsePartModal.vue'
-import BulkPartIntakeModal from '../../../src/frontend/web/app/components/inventory/BulkPartIntakeModal.vue'
-import LogPartModal from '../../../src/frontend/web/app/components/inventory/LogPartModal.vue'
 import AssetTemplatesManager from '../../../src/frontend/web/app/components/inventory/AssetTemplatesManager.vue'
 import MachineDocumentImportModal from '../../../src/frontend/web/app/components/inventory/MachineDocumentImportModal.vue'
 import SparePartsPolicyManager from '../../../src/frontend/web/app/components/inventory/SparePartsPolicyManager.vue'
@@ -161,79 +159,6 @@ describe('Parts Inventory UI & Component Integration Tests', () => {
       const projectInput = wrapper.find('input[placeholder*="PRJ-2026"]')
       await projectInput.setValue('PRJ-2026-TEST')
       expect(submitBtn?.attributes('disabled')).toBeUndefined()
-    })
-  })
-
-  // -------------------------------------------------------------------------
-  // BulkPartIntakeModal Tests
-  // -------------------------------------------------------------------------
-  describe('BulkPartIntakeModal.vue', () => {
-    it('renders visual table mode with dynamic row addition', async () => {
-      const wrapper = mount(BulkPartIntakeModal, {
-        props: { open: true }
-      })
-
-      expect(wrapper.text()).toContain('Bulk Log Parts Intake')
-      expect(wrapper.text()).toContain('Visual Table Mode')
-
-      const addBtn = wrapper.findAll('button').find(b => b.text().includes('Add Row'))
-      expect(addBtn).toBeDefined()
-      await addBtn?.trigger('click')
-
-      // Should add a row to visual table
-      const rows = wrapper.findAll('tbody tr')
-      expect(rows.length).toBeGreaterThanOrEqual(3)
-    })
-
-    it('supports switching to JSON mode and parsing pasted JSON array', async () => {
-      const wrapper = mount(BulkPartIntakeModal, {
-        props: { open: true }
-      })
-
-      const jsonTabBtn = wrapper.findAll('button').find(b => b.text().includes('JSON Import Mode'))
-      await jsonTabBtn?.trigger('click')
-
-      expect(wrapper.find('textarea').exists()).toBe(true)
-      expect(wrapper.text()).toContain('valid parts parsed')
-    })
-  })
-
-  // -------------------------------------------------------------------------
-  // LogPartModal Tests
-  // -------------------------------------------------------------------------
-  describe('LogPartModal.vue', () => {
-    it('calculates estimated resell price via wear depreciation percentage scalar math', async () => {
-      const wrapper = mount(LogPartModal, {
-        props: {
-          open: true,
-          templates: [mockTemplate]
-        }
-      })
-
-      expect(wrapper.text()).toContain('Log Part into Warehouse Stock')
-      expect(wrapper.text()).toContain('Valuation & Resell Wear Depreciation')
-    })
-
-    it('renders template date fields as date inputs and shows field units', async () => {
-      const datedTemplate: AssetTemplateDefinition = {
-        ...mockTemplate,
-        id: 'tmpl-dated',
-        instanceSpecificFieldsSchema: [
-          { key: 'calibratedOn', label: 'Calibrated On', type: 'date' },
-          { key: 'supplyVoltage', label: 'Supply Voltage', type: 'number', unit: 'V' }
-        ]
-      }
-      const wrapper = mount(LogPartModal, {
-        props: { open: true, templates: [datedTemplate] }
-      })
-
-      await pickSearchable(wrapper, '[data-testid="log-part-template"]', '')
-
-      const dateInput = wrapper.find('input[placeholder="Enter Calibrated On..."]')
-      expect(dateInput.exists()).toBe(true)
-      expect(dateInput.attributes('type')).toBe('date')
-      expect(wrapper.find('input[placeholder="Enter Supply Voltage..."]').attributes('type')).toBe('number')
-      expect(wrapper.text()).toContain('(V)')
     })
   })
 
