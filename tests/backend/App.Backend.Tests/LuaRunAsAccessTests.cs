@@ -396,6 +396,56 @@ public class LuaRunAsAccessTests : IClassFixture<CustomWebApplicationFactory>
     }
 
     [Fact]
+    public async Task Filing_ARightWithAPendingRequest_Answers409_SayingWhoFiledItAndWhen()
+    {
+        await using var w = await CreateAsync();
+        var script = await w.AddScriptAsync(AddToTeam);
+        var engineer = User("u-eng", HeimdallRoles.Engineer, "org-a");
+
+        async Task<Microsoft.AspNetCore.Mvc.ObjectResult> FileAsync(string? tenant, string right = LuaAccessRights.PersonnelGroupsWrite)
+        {
+            await using var db = w.Db(tenant);
+            var controller = new App.Backend.Api.Controllers.V1.LuaAccessRequestController(w.Requests(db), _authorization).As(engineer);
+            return Assert.IsAssignableFrom<Microsoft.AspNetCore.Mvc.ObjectResult>(await controller.File(script.Id, Ask(right), default));
+        }
+        static System.Text.Json.JsonElement Body(Microsoft.AspNetCore.Mvc.ObjectResult result) =>
+            System.Text.Json.JsonSerializer.SerializeToElement(result.Value, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+
+        var created = await FileAsync("org-a");
+        Assert.Equal(201, created.StatusCode);
+        var filed = Assert.IsType<LuaAccessRequestDto>(created.Value);
+
+        // The second request for the same right: 409 DuplicateEntity, the reason as the message (not the code's generic text).
+        var conflict = await FileAsync("org-a");
+        Assert.Equal(409, conflict.StatusCode);
+        var body = Body(conflict);
+        var expected = $"A request for {LuaAccessRights.PersonnelGroupsWrite} on this script is already waiting for a decision: filed by Erin Engineer on "
+                       + $"{filed.RequestedAt.UtcDateTime:yyyy-MM-dd HH:mm} UTC. It can be decided or cancelled, not filed again.";
+        Assert.Equal(expected, body.GetProperty("message").GetString());
+        Assert.Equal(expected, body.GetProperty("details").GetString());
+        Assert.Equal("DuplicateEntity", body.GetProperty("codeName").GetString());
+        Assert.Equal((int)App.Contracts.Errors.ErrorCode.DuplicateEntity, body.GetProperty("code").GetInt32());
+        Assert.NotEqual(App.Contracts.Errors.ApiError.GetDefaultMessage(App.Contracts.Errors.ErrorCode.DuplicateEntity), body.GetProperty("message").GetString());
+
+        // The other refusals of the endpoint carry their reason the same way.
+        var held = Body(await FileAsync("org-a", LuaAccessRights.MachineGroupsWrite));
+        Assert.Equal($"The script's run-as user 'Erin Engineer' already holds {LuaAccessRights.MachineGroupsWrite} in the script's scope: no grant is needed.", held.GetProperty("message").GetString());
+        var unknown = await FileAsync("org-a", "everything");
+        Assert.Equal(400, unknown.StatusCode);
+        Assert.StartsWith("Unknown right 'everything'.", Body(unknown).GetProperty("message").GetString());
+
+        // A caller whose organisation scope does not show the pending request reads that one waits, not who filed it.
+        await using (var move = w.Db())
+        {
+            (await move.LuaScripts.SingleAsync(s => s.Id == script.Id)).OrganizationId = "org-b";
+            await move.SaveChangesAsync();
+        }
+        var hidden = await FileAsync("org-b");
+        Assert.Equal(409, hidden.StatusCode);
+        Assert.Equal($"A request for {LuaAccessRights.PersonnelGroupsWrite} on this script is already waiting for a decision.", Body(hidden).GetProperty("message").GetString());
+    }
+
+    [Fact]
     public async Task AccessRights_ForAScript_FlagWhatFilingWouldRefuseAsAlreadyHeld()
     {
         await using var w = await CreateAsync();

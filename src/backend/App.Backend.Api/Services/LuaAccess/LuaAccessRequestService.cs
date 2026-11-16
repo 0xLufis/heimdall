@@ -226,7 +226,7 @@ public sealed class LuaAccessRequestService
         {
             if (existing.Status == LuaAccessRequestStatus.Pending && existing.SourceHash == hash)
             {
-                throw Refuse(StatusCodes.Status409Conflict, $"A request for {right} is already waiting for a decision.");
+                throw Refuse(StatusCodes.Status409Conflict, await PendingRefusalAsync(existing, cancellationToken));
             }
             // Stale (expired, or for an older source): closed so the new request can take its place.
             Close(existing, existing.ExpiresAt != null && existing.ExpiresAt <= now ? LuaAccessRequestStatus.Revoked : LuaAccessRequestStatus.Invalidated,
@@ -250,6 +250,19 @@ public sealed class LuaAccessRequestService
         Audit("LuaAccessRequestFiled", request, identity.UserId, identity.UserName, new { request.Right, request.Reason, request.ScriptId, request.OrganizationId });
         await SaveAsync(cancellationToken);
         return await PublishAsync(request, script, cancellationToken);
+    }
+
+    /// <summary>
+    /// Why a second request for the same right cannot be filed while <paramref name="pending"/> waits. Who filed it
+    /// and when are named only when the caller can read that request (the organisation filter of the request lists).
+    /// </summary>
+    private async Task<string> PendingRefusalAsync(LuaAccessRequest pending, CancellationToken cancellationToken)
+    {
+        var refusal = $"A request for {pending.Right} on this script is already waiting for a decision";
+        if (!await _db.LuaAccessRequests.AsNoTracking().AnyAsync(r => r.Id == pending.Id, cancellationToken)) return refusal + ".";
+        var requester = string.IsNullOrWhiteSpace(pending.RequestedByName) ? pending.RequestedByUserId : pending.RequestedByName;
+        var filedAt = pending.RequestedAt.UtcDateTime.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+        return $"{refusal}: filed by {requester} on {filedAt} UTC. It can be decided or cancelled, not filed again.";
     }
 
     // ------------------------------------------------------------------ decisions

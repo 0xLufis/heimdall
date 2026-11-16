@@ -43,9 +43,15 @@ public class LuaAccessRequestController : ControllerBase
                 StatusCodes.Status404NotFound => ErrorCode.None,
                 _ => ErrorCode.InvalidInput
             };
-            return StatusCode(ex.StatusCode, new ApiError(code, ex.Message));
+            return StatusCode(ex.StatusCode, Refusal(code, ex.Message));
         }
     }
+
+    /// <summary>
+    /// The error body of a refusal: <c>message</c> is the service's reason (what clients show), not the generic text
+    /// of the error code; <c>details</c> repeats it for clients that read the reason there (where it was before).
+    /// </summary>
+    private static ApiError Refusal(ErrorCode code, string reason) => new(code, reason, reason);
 
     /// <summary>The rights a script can be granted, with the policy the REST API asks for the same write.</summary>
     /// <remarks>
@@ -59,12 +65,17 @@ public class LuaAccessRequestController : ControllerBase
     {
         if (scriptId != null && !(await _authorization.AuthorizeAsync(User, AuthorizationPolicies.RemoteExecution)).Succeeded)
         {
-            return StatusCode(StatusCodes.Status403Forbidden, new ApiError(ErrorCode.AccessDenied, "Reading a script needs the RemoteExecution right."));
+            return StatusCode(StatusCodes.Status403Forbidden, Refusal(ErrorCode.AccessDenied, "Reading a script needs the RemoteExecution right."));
         }
         return await RunAsync(() => _requests.RightsAsync(scriptId, cancellationToken));
     }
 
     /// <summary>Files a request for a right the script's run-as user lacks: <c>{ right, reason }</c>.</summary>
+    /// <remarks>
+    /// 409 (<c>DuplicateEntity</c>) with the reason as <c>message</c>: the run-as user already holds the right, a
+    /// grant is in force, the script has no run-as user yet, or a request for this right on this script is already
+    /// waiting for a decision (with who filed it and when).
+    /// </remarks>
     [HttpPost("scripts/{id:guid}/access-requests")]
     [Authorize(Policy = AuthorizationPolicies.EngineeringAdministration)]
     public Task<IActionResult> File(Guid id, [FromBody] FileLuaAccessRequest body, CancellationToken cancellationToken) =>
