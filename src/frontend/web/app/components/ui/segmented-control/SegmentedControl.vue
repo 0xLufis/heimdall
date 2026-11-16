@@ -18,7 +18,10 @@ const props = withDefaults(defineProps<{
   options: readonly ChoiceOption[]
   /** sm 28px, md 32px (default), lg 40px (touch / kiosk). */
   size?: 'sm' | 'md' | 'lg'
-  /** Stretch to the container; segments share the width equally. */
+  /**
+   * Stretch to the container. Segments grow to fill the row but never shrink below their label; when
+   * they do not fit (a narrow column) they wrap onto a second row instead of truncating.
+   */
   block?: boolean
   /** Render icons only; each option then needs `title` (or its label is used) for the accessible name. */
   iconOnly?: boolean
@@ -81,7 +84,7 @@ const sizeClass = computed(() => ({
     :aria-disabled="disabled || undefined"
     :class="cn(
       'items-center gap-0.5 rounded-md border border-border bg-muted p-0.5 max-w-full',
-      block ? 'flex w-full' : 'inline-flex',
+      block ? 'flex w-full flex-wrap' : 'inline-flex',
       disabled && 'opacity-60',
       props.class,
     )"
@@ -105,7 +108,7 @@ const sizeClass = computed(() => ({
         'focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background',
         'disabled:cursor-not-allowed disabled:opacity-50',
         sizeClass,
-        block && 'flex-1 px-1.5',
+        block && 'flex-auto shrink-0 px-2',
         option.value === modelValue
           ? (option.activeClass ?? choiceToneClass[option.tone ?? 'neutral'])
           : 'text-muted-foreground hover:text-foreground hover:bg-background/60 dark:hover:bg-slate-800',

@@ -171,7 +171,8 @@ describe('Ticketing Flow & UI Requirements Specification Suite', () => {
   })
 
   describe('TicketList Component Configurable Columns & Lifecycle Sorting', () => {
-    it('renders all must-have columns by default in TicketList', () => {
+    it('shows the dispatcher\'s columns by default and offers every must-have column in the picker', async () => {
+      localStorage.removeItem('heimdall.tickets.columns')
       const wrapper = mount(TicketList, {
         props: { tickets: sampleTickets },
         global: {
@@ -182,20 +183,27 @@ describe('Ticketing Flow & UI Requirements Specification Suite', () => {
         }
       })
 
+      // Default: the columns that fit a 1440 px screen without wrapping the header.
+      const headers = () => wrapper.findAll('thead th').map(th => th.text())
+      expect(headers()).toEqual(expect.arrayContaining(['Ticket ID', 'Machine & Operator', 'Prod Cell / Line', 'Line Stop', 'Raised At', 'Assigned / Working', 'Escalation']))
+      expect(headers().length).toBeLessThanOrEqual(10)
+      expect(headers()).not.toContain('Agent Host (IPC)')
+
+      // Must-have columns specified in ticketing.TODO.md (Ticket ID, machine + user identifier, agent host,
+      // prod cell / line, raised at, started at, originator, currently working on it, escalation):
+      // each is shown or one click away in the column picker.
+      await wrapper.find('button[title="Configure visible table columns"]').trigger('click')
       const text = wrapper.text()
-      // Must-have columns specified in ticketing.TODO.md:
-      // Ticket ID, Machines Name + Machine user identifier, Heimdall-agent host computer name,
-      // Prod cell/line name, Raised at, started at, originator, currently working on it, escalation badge.
-      expect(text).toContain('Ticket ID')
-      expect(text).toContain('Machine & Operator')
-      expect(text).toContain('Agent Host (IPC)')
-      expect(text).toContain('Prod Cell / Line')
-      expect(text).toContain('Line Stop')
-      expect(text).toContain('Raised At')
-      expect(text).toContain('Started At')
-      expect(text).toContain('Originator')
-      expect(text).toContain('Assigned / Working')
-      expect(text).toContain('Escalation')
+      for (const label of ['Ticket ID', 'Agent Host (IPC)', 'Prod Cell / Line', 'Line Stop', 'Raised At', 'Started At', 'Originator', 'Currently Working', 'Escalation', 'SLA Due']) {
+        expect(text).toContain(label)
+      }
+
+      // Switching a column on shows it and is remembered for the next visit.
+      const option = wrapper.findAll('.absolute > div').find(d => d.text().trim() === 'Agent Host (IPC)')!
+      await option.trigger('click')
+      expect(headers()).toContain('Agent Host (IPC)')
+      expect(JSON.parse(localStorage.getItem('heimdall.tickets.columns')!)).toContain('controller')
+      localStorage.removeItem('heimdall.tickets.columns')
     })
 
     it('sorts tickets by lifecycle status first (Open -> InProgress -> Pending -> Resolved -> Closed), then secondarily by time opened', () => {
@@ -332,7 +340,8 @@ describe('Ticketing Flow & UI Requirements Specification Suite', () => {
           { department: 'Assy', stoppageMinutes: 160, incidentCount: 2 }
         ],
         topWorstMachines: [
-          { machineName: 'Robotic Welding Cell', totalStoppageMinutes: 200, incidentCount: 2 },
+          // The backend sums fractional minutes: shown as whole minutes, never "2h 6.983512044999998m".
+          { machineName: 'Robotic Welding Cell', totalStoppageMinutes: 126.983512044999998, incidentCount: 2 },
           { machineName: 'Milling Cell 01', totalStoppageMinutes: 160, incidentCount: 2 }
         ]
       }
@@ -359,6 +368,8 @@ describe('Ticketing Flow & UI Requirements Specification Suite', () => {
       expect(wrapper.find('[data-testid="stoppage-monitor-overview"]').exists()).toBe(true)
       expect(wrapper.text()).toContain('Weekly Line Stoppage Time')
       expect(wrapper.text()).toContain('6h 0m')
+      expect(wrapper.text()).toContain('2h 7m')
+      expect(wrapper.text()).not.toMatch(/\d\.\d+m/)
       expect(wrapper.text()).toContain('4 incidents')
       expect(wrapper.text()).toContain('Robotic Welding Cell')
       expect(wrapper.text()).toContain('Robotics:')

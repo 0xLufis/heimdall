@@ -26,13 +26,6 @@ function setTab(next: 'overview' | 'manage') {
     <!-- Page Header & Breadcrumbs -->
     <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-border pb-5">
       <div>
-        <div class="flex items-center gap-2 text-xs font-bold text-primary mb-1">
-          <NuxtLink to="/dashboard" class="hover:underline">Dashboard</NuxtLink>
-          <span class="text-muted-foreground/50">/</span>
-          <NuxtLink to="/dashboard/machines" class="hover:underline">Machines</NuxtLink>
-          <span class="text-muted-foreground/50">/</span>
-          <span class="text-muted-foreground">Machine Groups</span>
-        </div>
         <h1 class="text-2xl font-semibold tracking-tight text-foreground flex items-center gap-3">
           <FolderTree class="h-6 w-6 shrink-0 text-muted-foreground" />
           <span>Machine groups</span>

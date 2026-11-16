@@ -365,7 +365,7 @@ onMounted(async () => {
                 :style="{ background: activeCpu !== null ? 'var(--viz-track)' : 'var(--muted)' }"
                 role="meter" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="activeCpu ?? undefined" aria-label="CPU load"
               >
-                <div v-if="activeCpu !== null" class="h-full rounded-full" :style="{ width: meterWidth(activeCpu), background: 'var(--viz-series-1)' }" />
+                <div v-if="activeCpu !== null" class="h-full rounded-full motion-safe:transition-[width] duration-500" :style="{ width: meterWidth(activeCpu), background: 'var(--viz-series-1)' }" />
               </div>
               <div class="text-2xs text-muted-foreground">of 100 %</div>
             </div>
@@ -382,7 +382,7 @@ onMounted(async () => {
                 :style="{ background: activeRam !== null ? 'var(--viz-track)' : 'var(--muted)' }"
                 role="meter" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="activeRam ?? undefined" aria-label="Memory use"
               >
-                <div v-if="activeRam !== null" class="h-full rounded-full" :style="{ width: meterWidth(activeRam), background: 'var(--viz-series-1)' }" />
+                <div v-if="activeRam !== null" class="h-full rounded-full motion-safe:transition-[width] duration-500" :style="{ width: meterWidth(activeRam), background: 'var(--viz-series-1)' }" />
               </div>
               <div class="text-2xs text-muted-foreground">of 100 %</div>
             </div>

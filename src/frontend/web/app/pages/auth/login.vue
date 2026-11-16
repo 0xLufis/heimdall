@@ -17,10 +17,10 @@ definePageMeta({
     <div class="grid mx-auto max-w-sm gap-6">
       <div class="grid gap-2 text-center">
         <h1 class="text-3xl font-bold tracking-tight">
-          Welcome back
+          Sign in
         </h1>
-        <p class="text-balance text-xs font-bold text-muted-foreground opacity-70">
-          Identify yourself to access the terminal
+        <p class="text-balance text-sm text-muted-foreground">
+          Use your Heimdall account or your company sign-in.
         </p>
       </div>
       <!-- 

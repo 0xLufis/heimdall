@@ -365,6 +365,12 @@ function handleRan(run: LuaScriptRun) {
               <CardHeader class="pb-3 border-b">
                 <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                   <div class="space-y-1 flex-1">
+                    <NuxtLink
+                      v-if="selectedScriptId"
+                      :to="`/dashboard/scripts/${selectedScriptId}`"
+                      class="text-xs text-primary hover:underline"
+                      data-testid="script-open-page"
+                    >Open the script's page (schedule, runs, source)</NuxtLink>
                     <Input
                       v-model="editorName"
                       placeholder="Script Name"

@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { NativeSelect } from '~/components/ui/native-select'
+import { usePageBreadcrumb } from '~/composables/usePageBreadcrumb'
 import { SearchableSelect } from '~/components/ui/searchable-select'
 import { ref, computed, onMounted } from 'vue'
 import { toast } from 'vue-sonner'
 import { authClient } from '~/utils/auth-client'
 import {
-  ChevronRight,
   AlertTriangle,
   Monitor,
   Smartphone,
@@ -43,6 +43,7 @@ const userId = route.params.id as string
 const loading = ref(true)
 const error = ref('')
 const user = ref<any>(null)
+usePageBreadcrumb(() => user.value?.name || user.value?.email || '', { title: () => (user.value ? `${user.value.name || user.value.email} · Users` : 'Users') })
 const sessions = ref<any[]>([])
 
 // Explicit permission grants: changed by holders of the OrganizationManagement right by role
@@ -266,13 +267,6 @@ onMounted(() => {
 
 <template>
   <div class="space-y-6">
-    <!-- Breadcrumbs -->
-    <nav class="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-      <NuxtLink to="/dashboard/users" class="hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors">Users</NuxtLink>
-      <ChevronRight class="size-3 text-muted-foreground/60" />
-      <span class="text-foreground">User Profile</span>
-    </nav>
-
     <!-- Loading State -->
     <SkeletonPanes v-if="loading" layout="detail" />
 

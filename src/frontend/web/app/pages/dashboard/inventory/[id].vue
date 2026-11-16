@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { controllerPath, machinePath } from '~/utils/entityLinks'
+import { usePageBreadcrumb } from '~/composables/usePageBreadcrumb'
 import { ref, computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { toast } from 'vue-sonner'
@@ -34,6 +35,7 @@ const route = useRoute()
 const id = route.params.id as string
 const loading = ref(true)
 const component = ref<any>(null)
+usePageBreadcrumb(() => component.value?.displayName || component.value?.name || '', { title: () => (component.value ? `${component.value.displayName || component.value.name} · Inventory` : 'Inventory') })
 
 // Modals
 const isRemoteModalOpen = ref(false)

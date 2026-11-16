@@ -79,7 +79,7 @@ async function handleSocialSignIn(provider: 'github' | 'google' | 'microsoft') {
 
     <Button type="submit" class="w-full font-bold py-6 h-auto" :disabled="isLoading">
       <Loader2 v-if="isLoading" class="mr-2 h-4 w-4 animate-spin" />
-      {{ isLoading ? 'Provisioning...' : 'Initialize Account' }}
+      {{ isLoading ? 'Creating account…' : 'Create account' }}
     </Button>
 
     <div class="relative">

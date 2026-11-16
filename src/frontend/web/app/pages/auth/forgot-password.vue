@@ -41,10 +41,10 @@ async function handleReset(e: Event) {
         <KeyRound class="w-6 h-6 shrink-0 text-muted-foreground" />
         <div>
           <h1 class="text-2xl font-semibold tracking-tight text-foreground">
-            Access Recovery
+            Reset password
           </h1>
-          <p class="text-2xs font-bold text-muted-foreground mt-0.5">
-            Security Protocol Terminal Reset
+          <p class="text-xs text-muted-foreground mt-0.5">
+            We send a reset link to your e-mail address.
           </p>
         </div>
       </div>

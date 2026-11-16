@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ChipGroup } from '~/components/ui/chip'
+import { usePageBreadcrumb } from '~/composables/usePageBreadcrumb'
 import { uploadTicketAttachment } from '~/utils/ticketAttachmentUpload'
 import { ref, computed, watch, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
@@ -33,14 +34,6 @@ import { Button } from '~/components/ui/button'
 import { Badge } from '~/components/ui/badge'
 import { Input } from '~/components/ui/input'
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '~/components/ui/card'
-import {
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbLink,
-  BreadcrumbList,
-  BreadcrumbPage,
-  BreadcrumbSeparator
-} from '~/components/ui/breadcrumb'
 import TicketEscalationPanel from '~/components/escalations/TicketEscalationPanel.vue'
 import { useMaintenance } from '~/composables/useMaintenance'
 import { authClient } from '~/utils/auth-client'
@@ -66,6 +59,7 @@ const {
 // ── State ───────────────────────────────────────────────────────────────────
 const isLoading = ref(true)
 const localTicket = ref<MaintenanceTicket | null>(null)
+usePageBreadcrumb(() => localTicket.value?.ticketNumber ?? '', { title: () => (localTicket.value ? `${localTicket.value.ticketNumber} ${localTicket.value.title} · Tickets` : 'Tickets') })
 const error = ref<string | null>(null)
 
 // Action Panel State
@@ -333,29 +327,6 @@ async function handleAddComment() {
 
 <template>
   <div class="space-y-6 pb-20">
-    <!-- Breadcrumbs -->
-    <Breadcrumb>
-      <BreadcrumbList>
-        <BreadcrumbItem>
-          <BreadcrumbLink as-child>
-            <NuxtLink to="/dashboard" class="text-xs">Dashboard</NuxtLink>
-          </BreadcrumbLink>
-        </BreadcrumbItem>
-        <BreadcrumbSeparator />
-        <BreadcrumbItem>
-          <BreadcrumbLink as-child>
-            <NuxtLink to="/dashboard/tickets" class="text-xs">Incidents</NuxtLink>
-          </BreadcrumbLink>
-        </BreadcrumbItem>
-        <BreadcrumbSeparator />
-        <BreadcrumbItem>
-          <BreadcrumbPage class="text-xs font-mono font-bold">
-            {{ localTicket?.ticketNumber || ticketId }}
-          </BreadcrumbPage>
-        </BreadcrumbItem>
-      </BreadcrumbList>
-    </Breadcrumb>
-
     <!-- Loading State (also the server render: the ticket loads on the client) -->
     <SkeletonPanes v-if="isLoading && !localTicket" layout="detail" />
 

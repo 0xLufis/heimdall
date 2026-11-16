@@ -16,6 +16,7 @@ import GroupHealthBar from '~/components/groups/GroupHealthBar.vue'
 import StationCoverageLookup from '~/components/groups/StationCoverageLookup.vue'
 import { useGroupingViews, errorText } from '~/composables/useGroupingViews'
 import { useInitialLoad } from '~/composables/useInitialLoad'
+import { usePageBreadcrumb } from '~/composables/usePageBreadcrumb'
 import { cellSourceLabel, disciplineName } from '~/utils/dedicationMatrix'
 import type { GroupRollup } from '~/utils/groupRollup'
 import type { DedicationCell, DedicationMatrixPersonnelGroup, DedicationMatrixTechnician, DedicationTargetType } from '~/types/groups'
@@ -52,6 +53,7 @@ const detail = ref<Detail | null>(null)
 const notFound = ref(false)
 const error = ref<string | null>(null)
 const { showSkeleton, track } = useInitialLoad(() => !!detail.value)
+usePageBreadcrumb(() => detail.value?.group.name ?? '', { title: () => (detail.value ? `${detail.value.group.name} · Machine Groups` : 'Machine Groups') })
 
 async function load() {
   try {
@@ -117,23 +119,19 @@ const machineLabel = (m: DetailMachine) => m.customIdentifier && m.name && m.cus
   <div class="space-y-6 pb-12">
     <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-border pb-5">
       <div class="min-w-0">
-        <div class="flex flex-wrap items-center gap-2 text-xs font-bold text-primary mb-1">
-          <NuxtLink to="/dashboard" class="hover:underline">Dashboard</NuxtLink>
-          <span class="text-muted-foreground/50">/</span>
-          <NuxtLink to="/dashboard/machine-groups" class="hover:underline">Machine Groups</NuxtLink>
-          <template v-for="a in detail?.path ?? []" :key="a.id">
-            <span class="text-muted-foreground/50">/</span>
-            <NuxtLink :to="`/dashboard/machine-groups/${a.id}`" class="hover:underline">{{ a.name }}</NuxtLink>
-          </template>
-          <span class="text-muted-foreground/50">/</span>
-          <span class="text-muted-foreground">{{ detail?.group.name ?? '…' }}</span>
-        </div>
         <h1 class="text-2xl font-semibold tracking-tight text-foreground flex items-center gap-3">
           <FolderTree class="h-6 w-6 shrink-0 text-muted-foreground" />
           <span class="truncate" data-testid="machine-group-title">{{ detail?.group.name ?? 'Machine group' }}</span>
         </h1>
         <div v-if="detail" class="flex flex-wrap items-center gap-2 mt-2 text-xs text-muted-foreground">
           <Badge v-if="detail.group.groupType" variant="outline">{{ detail.group.groupType }}</Badge>
+          <span v-if="detail.path?.length" data-testid="machine-group-path">
+            In
+            <template v-for="(a, i) in detail.path" :key="a.id">
+              <span v-if="i" class="text-muted-foreground/60"> / </span>
+              <NuxtLink :to="`/dashboard/machine-groups/${a.id}`" class="text-foreground hover:underline">{{ a.name }}</NuxtLink>
+            </template>
+          </span>
           <span v-if="detail.group.leadEngineerName" class="inline-flex items-center gap-1 text-amber-700 dark:text-amber-400"><Crown class="size-3.5" />Lead {{ detail.group.leadEngineerName }}</span>
           <span>{{ detail.group.organizationId ? 'Organisation group' : 'Platform-managed' }}</span>
           <span v-if="detail.group.description">· {{ detail.group.description }}</span>

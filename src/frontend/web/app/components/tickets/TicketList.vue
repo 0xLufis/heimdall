@@ -3,7 +3,7 @@ import { ChipGroup } from '~/components/ui/chip'
 import { SearchableSelect } from '~/components/ui/searchable-select'
 import { priorityOptions } from '~/utils/levelOptions'
 import { levelBadge } from '~/utils/escalationMatrix'
-import { ref, computed, watch, onBeforeUnmount } from 'vue'
+import { ref, computed, watch, onBeforeUnmount, onMounted } from 'vue'
 import { useIncrementalList } from '~/composables/useIncrementalList'
 import { useTicketPages, type TicketPageFilters } from '~/composables/useTicketPages'
 import {
@@ -101,30 +101,48 @@ const ALL_COLUMNS: ColumnConfig[] = [
   { key: 'actions', label: 'Action', required: true }
 ]
 
-const visibleColumns = ref<Set<string>>(new Set([
-  'ticketId',
-  'machine',
-  'controller',
-  'prodCell',
-  'lineStop',
-  'department',
-  'raisedAt',
-  'startedAt',
-  'originator',
-  'worker',
-  'escalation',
-  'priority',
-  'status',
-  'actions'
-]))
+/**
+ * Columns shown until the user chooses otherwise: the ones a dispatcher reads first, which fit a
+ * 1440 px screen without wrapping the header. The others (agent host, department, started at,
+ * originator, SLA due) are one click away in the column picker; the choice is remembered per browser.
+ */
+const DEFAULT_TICKET_COLUMNS: readonly string[] = [
+  'ticketId', 'machine', 'prodCell', 'lineStop', 'raisedAt', 'worker', 'escalation', 'priority', 'status', 'actions'
+]
+const COLUMNS_STORAGE_KEY = 'heimdall.tickets.columns'
+
+function storedColumns(): Set<string> {
+  try {
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(COLUMNS_STORAGE_KEY) : null
+    const stored: unknown = raw ? JSON.parse(raw) : null
+    if (Array.isArray(stored)) {
+      const known = new Set(ALL_COLUMNS.map(c => c.key))
+      const chosen = stored.filter((key): key is string => typeof key === 'string' && known.has(key))
+      // Required columns are always there, whatever was stored.
+      return new Set([...ALL_COLUMNS.filter(c => c.required).map(c => c.key), ...chosen])
+    }
+  } catch {
+    // Blocked or malformed storage: the defaults apply.
+  }
+  return new Set(DEFAULT_TICKET_COLUMNS)
+}
+
+// Defaults in the server render and the first client render (no hydration mismatch); the stored
+// choice applies once mounted.
+const visibleColumns = ref<Set<string>>(new Set(DEFAULT_TICKET_COLUMNS))
+onMounted(() => { visibleColumns.value = storedColumns() })
 
 const showColumnPicker = ref(false)
 
 function toggleColumn(key: string) {
-  if (visibleColumns.value.has(key)) {
-    visibleColumns.value.delete(key)
-  } else {
-    visibleColumns.value.add(key)
+  const next = new Set(visibleColumns.value)
+  if (next.has(key)) next.delete(key)
+  else next.add(key)
+  visibleColumns.value = next
+  try {
+    localStorage.setItem(COLUMNS_STORAGE_KEY, JSON.stringify([...next]))
+  } catch {
+    // The choice just does not survive a reload.
   }
 }
 

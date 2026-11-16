@@ -40,6 +40,7 @@ const ROUTE_SKELETONS: ReadonlyArray<readonly [pattern: string, variant: PageSke
   ['/dashboard/telemetry/configure', 'workbench'],
   ['/dashboard/analytics', 'charts'],
   ['/dashboard/scripts', 'workbench'],
+  ['/dashboard/scripts/:id', 'detail'],
   ['/dashboard/templates', 'workbench'],
   ['/dashboard/users', 'table'],
   ['/dashboard/users/:id', 'detail'],

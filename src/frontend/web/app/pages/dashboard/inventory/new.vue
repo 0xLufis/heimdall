@@ -23,7 +23,6 @@ import {
   RotateCcw,
   ShieldCheck,
   SlidersHorizontal,
-  ChevronRight,
 } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { Badge } from '~/components/ui/badge'
@@ -479,24 +478,8 @@ onMounted(async () => {
 
 <template>
   <div class="space-y-6 pb-20">
-    <!-- Breadcrumbs & Page Header -->
+    <!-- Page Header -->
     <div class="border-b border-border pb-5">
-      <div class="flex items-center gap-2 text-xs font-bold text-primary mb-2">
-        <NuxtLink to="/dashboard" class="hover:underline flex items-center gap-1">
-          <span>Dashboard</span>
-        </NuxtLink>
-        <ChevronRight class="w-3.5 h-3.5 text-muted-foreground/60" />
-        <NuxtLink to="/dashboard/inventory" class="hover:underline flex items-center gap-1">
-          <Boxes class="w-3.5 h-3.5" />
-          <span>Inventory</span>
-        </NuxtLink>
-        <ChevronRight class="w-3.5 h-3.5 text-muted-foreground/60" />
-        <span class="text-foreground font-semibold flex items-center gap-1">
-          <PackagePlus class="w-3.5 h-3.5 text-primary" />
-          <span>Ingest New Asset</span>
-        </span>
-      </div>
-
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 class="text-2xl font-semibold tracking-tight text-foreground flex items-center gap-2.5">

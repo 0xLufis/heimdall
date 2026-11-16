@@ -229,7 +229,7 @@ const statusBadgeClass = computed(() => {
             {{ fmt(kpi.oee) }}%
           </span>
           <div class="w-full bg-slate-800 rounded-full h-1 mt-1 overflow-hidden">
-            <div :class="oeeBarColor" class="h-full rounded-full" :style="{ width: `${pct(kpi.oee)}%` }"></div>
+            <div :class="oeeBarColor" class="h-full rounded-full motion-safe:transition-[width] duration-500" :style="{ width: `${pct(kpi.oee)}%` }"></div>
           </div>
           <span class="text-2xs text-slate-400 mt-1 font-mono">
             A:{{ fmt(kpi.availability) }}% P:{{ fmt(kpi.performance) }}%
@@ -243,7 +243,7 @@ const statusBadgeClass = computed(() => {
             {{ fmt(kpi.yield) }}%
           </span>
           <div class="w-full bg-slate-800 rounded-full h-1 mt-1 overflow-hidden">
-            <div class="bg-cyan-500 h-full rounded-full" :style="{ width: `${pct(kpi.yield)}%` }"></div>
+            <div class="bg-cyan-500 h-full rounded-full motion-safe:transition-[width] duration-500" :style="{ width: `${pct(kpi.yield)}%` }"></div>
           </div>
           <span class="text-2xs text-slate-400 mt-1 font-mono">
             Scrap: {{ fmt(kpi.scrapParts) }} pcs
@@ -257,7 +257,7 @@ const statusBadgeClass = computed(() => {
             {{ fmt(kpi.partsPerHour) }}
           </span>
           <div class="w-full bg-slate-800 rounded-full h-1 mt-1 overflow-hidden">
-            <div class="bg-indigo-500 h-full rounded-full" :style="{ width: `${partsRatePct}%` }"></div>
+            <div class="bg-indigo-500 h-full rounded-full motion-safe:transition-[width] duration-500" :style="{ width: `${partsRatePct}%` }"></div>
           </div>
           <span class="text-2xs text-slate-400 mt-1 font-mono">
             Tact: {{ fmt(kpi.cycleTimeSeconds) }}s

@@ -86,9 +86,12 @@ const toggleRemoteStart = () => {
   emit('update:allowRemoteStart', localRemoteStart.value)
 }
 
-function formatMinutes(mins: number): string {
-  const h = Math.floor(mins / 60)
-  const m = mins % 60
+/** Whole minutes as `45m` / `2h 7m` (the backend sums fractional minutes: 126.98 is "2h 7m", not "2h 6.98…m"). */
+function formatMinutes(mins: number | null | undefined): string {
+  if (typeof mins !== 'number' || !Number.isFinite(mins)) return '—'
+  const total = Math.max(0, Math.round(mins))
+  const h = Math.floor(total / 60)
+  const m = total % 60
   if (h === 0) return `${m}m`
   return `${h}h ${m}m`
 }

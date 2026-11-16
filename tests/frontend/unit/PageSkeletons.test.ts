@@ -224,7 +224,7 @@ describe('pages render skeletons for their first load', () => {
     ['clients/index.vue', /isLoading \|\| showSkeleton/],
     ['inventory/index.vue', /registry\.loading\.value \|\| registryFirstLoad\.value/],
     ['users/index.vue', /SkeletonTable v-if="showSkeleton"/],
-    ['scripts.vue', /SkeletonPanes v-if="showSkeleton" layout="workbench"/],
+    ['scripts/index.vue', /SkeletonPanes v-if="showSkeleton" layout="workbench"/],
     ['telemetry/index.vue', /SkeletonStatTiles v-if="stationsFirstLoad"/],
     ['tickets/index.vue', /SkeletonTable v-if="ticketsFirstLoad"/],
     ['tickets/[id].vue', /SkeletonPanes v-if="isLoading && !localTicket" layout="detail"/],

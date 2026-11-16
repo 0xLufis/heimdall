@@ -16,14 +16,9 @@ defineProps<{
         Heimdall
       </div>
       <div class="relative z-20 mt-auto">
-        <blockquote class="space-y-2">
-          <p class="text-lg font-medium italic opacity-80">
-            &ldquo;Unified industrial PC management and monitoring system for modern production environments.&rdquo;
-          </p>
-          <footer class="text-sm font-bold opacity-60 text-muted-foreground">
-            Security Protocol v1.0
-          </footer>
-        </blockquote>
+        <p class="text-base text-muted-foreground max-w-md">
+          Maintenance tickets, machine and controller monitoring, and spare-parts inventory for the plant.
+        </p>
       </div>
     </div>
     <div class="mx-auto flex-1 lg:p-8">

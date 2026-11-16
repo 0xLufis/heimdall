@@ -98,11 +98,6 @@ function groupContext(g: PersonnelGroup) {
   <div class="space-y-6 pb-12">
     <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-border pb-5">
       <div>
-        <div class="flex items-center gap-2 text-xs font-bold text-foreground mb-1">
-          <NuxtLink to="/dashboard" class="hover:underline">Dashboard</NuxtLink>
-          <span class="text-muted-foreground/60">/</span>
-          <span class="text-muted-foreground">Personnel Groups</span>
-        </div>
         <h1 class="text-2xl font-semibold tracking-tight text-foreground flex items-center gap-3">
           <UsersRound class="h-6 w-6 shrink-0 text-muted-foreground" />
           <span>Personnel Groups</span>

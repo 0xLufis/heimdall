@@ -605,7 +605,7 @@ const filteredCatalog = computed(() => {
                       :style="{ background: row.value !== null ? 'var(--viz-track)' : 'var(--muted)' }"
                       role="meter" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="row.value ?? undefined" :aria-label="row.label"
                     >
-                      <div v-if="row.value !== null" class="h-full rounded-full" :style="{ width: `${pct(row.value)}%`, background: 'var(--viz-series-1)' }" />
+                      <div v-if="row.value !== null" class="h-full rounded-full motion-safe:transition-[width] duration-500" :style="{ width: `${pct(row.value)}%`, background: 'var(--viz-series-1)' }" />
                     </div>
                   </div>
                   <p class="text-2xs text-muted-foreground">OEE = availability × performance × quality, as last reported by the station's PLC.</p>
@@ -633,7 +633,7 @@ const filteredCatalog = computed(() => {
                       :style="{ background: throughputPct !== null ? 'var(--viz-track)' : 'var(--muted)' }"
                       role="meter" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="throughputPct !== null ? pct(throughputPct) : undefined" aria-label="Throughput against target"
                     >
-                      <div v-if="throughputPct !== null" class="h-full rounded-full" :style="{ width: `${pct(throughputPct)}%`, background: 'var(--viz-series-1)' }" />
+                      <div v-if="throughputPct !== null" class="h-full rounded-full motion-safe:transition-[width] duration-500" :style="{ width: `${pct(throughputPct)}%`, background: 'var(--viz-series-1)' }" />
                     </div>
                     <div class="text-2xs text-muted-foreground" data-testid="throughput-share">
                       {{ throughputPct !== null ? `${fmt(throughputPct, 0)} % of target${throughputPct > 100 ? ' (bar is full at 100 %)' : ''}` : 'No throughput or no target reported' }}

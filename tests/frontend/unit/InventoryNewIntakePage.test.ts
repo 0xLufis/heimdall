@@ -103,14 +103,15 @@ describe('Inventory New Intake Page (/dashboard/inventory/new)', () => {
     })
   }
 
-  it('renders breadcrumbs and page header correctly', () => {
+  it('renders the page header with the way back to the registry (the breadcrumb is the layout\'s)', () => {
     const wrapper = createWrapper()
     const text = wrapper.text()
 
-    expect(text).toContain('Dashboard')
-    expect(text).toContain('Inventory')
-    expect(text).toContain('Ingest New Asset')
+    expect(wrapper.findAll('h1')).toHaveLength(1)
     expect(text).toContain('Add inventory')
+    expect(text).toContain('Back to Registry')
+    // One breadcrumb per page: the layout's top bar, not a second row in the page.
+    expect(text).not.toContain('Ingest New Asset')
   })
 
   it('renders mode switch buttons for Single Item Intake and Batch CSV / JSON Import', async () => {

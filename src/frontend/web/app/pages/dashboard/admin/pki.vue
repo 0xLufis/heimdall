@@ -46,11 +46,6 @@ const stopAccessWatch = watch(accessKnown, (known) => {
   <div class="space-y-6 pb-12">
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-5">
       <div>
-        <div class="flex items-center gap-2 text-xs font-bold text-primary mb-1">
-          <NuxtLink to="/dashboard" class="hover:underline">Dashboard</NuxtLink>
-          <span class="text-muted-foreground/50">/</span>
-          <span class="text-muted-foreground">Certificates &amp; Trust</span>
-        </div>
         <h1 class="text-2xl font-semibold tracking-tight text-foreground flex items-center gap-3">
           <KeyRound class="h-6 w-6 shrink-0 text-muted-foreground" />
           <span>Certificates &amp; Trust</span>

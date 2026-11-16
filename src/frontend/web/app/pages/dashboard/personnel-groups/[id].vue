@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { controllerPath, machinePath } from '~/utils/entityLinks'
+import { usePageBreadcrumb } from '~/composables/usePageBreadcrumb'
 import { SearchableSelect } from '~/components/ui/searchable-select'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -31,6 +32,7 @@ const detail = ref<PersonnelGroupDetail | null>(null)
 const notFound = ref(false)
 const loadError = ref<string | null>(null)
 const { showSkeleton, track } = useInitialLoad(() => !!detail.value)
+usePageBreadcrumb(() => detail.value?.name ?? '', { title: () => (detail.value ? `${detail.value.name} · Personnel Groups` : 'Personnel Groups') })
 
 async function loadDetail() {
   try {
@@ -172,13 +174,6 @@ const roleLabel = (role: string) => role === 'primary' ? 'Primary team' : role =
   <div class="space-y-6 pb-12">
     <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-border pb-5">
       <div class="min-w-0">
-        <div class="flex items-center gap-2 text-xs font-bold text-foreground mb-1">
-          <NuxtLink to="/dashboard" class="hover:underline">Dashboard</NuxtLink>
-          <span class="text-muted-foreground/60">/</span>
-          <NuxtLink to="/dashboard/personnel-groups" class="hover:underline">Personnel Groups</NuxtLink>
-          <span class="text-muted-foreground/60">/</span>
-          <span class="text-muted-foreground truncate">{{ detail?.name ?? '…' }}</span>
-        </div>
         <h1 class="text-2xl font-semibold tracking-tight text-foreground flex items-center gap-3">
           <UsersRound class="h-6 w-6 shrink-0 text-muted-foreground" />
           <span class="truncate" data-testid="group-title">{{ detail?.name ?? 'Personnel group' }}</span>
