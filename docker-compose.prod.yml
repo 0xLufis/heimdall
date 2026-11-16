@@ -62,6 +62,13 @@ services:
       # Shared with the frontend (32+ characters). Unset: the kiosk endpoints (workstation identity, terminal
       # tickets / stations) answer 503, so certificate and token kiosks do not work.
       - HEIMDALL_BFF_SERVICE_KEY=${HEIMDALL_BFF_SERVICE_KEY:-}
+      # Rate limiting: the BFF (the frontend container, fixed address below) is the one trusted proxy, so the
+      # backend counts what it relays by the client address in X-Forwarded-For. A reverse proxy in front of the
+      # BFF must be listed too, by the address the BFF sees it under (HEIMDALL_REVERSE_PROXY_ADDRESS, address or
+      # CIDR; a proxy on the docker host is this network's gateway, 172.30.241.1), or every client behind
+      # it shares one bucket. docs/guide/CONFIGURATION_REFERENCE.md, RateLimiting:TrustedProxies.
+      - RateLimiting__TrustedProxies__0=${HEIMDALL_BFF_ADDRESS:-172.30.241.10}
+      - RateLimiting__TrustedProxies__1=${HEIMDALL_REVERSE_PROXY_ADDRESS:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -99,7 +106,9 @@ services:
       - postgres
       - redis
     networks:
-      - heimdall_prod_net
+      heimdall_prod_net:
+        # Fixed: the backend trusts X-Forwarded-For from this address only (RateLimiting__TrustedProxies__0).
+        ipv4_address: ${HEIMDALL_BFF_ADDRESS:-172.30.241.10}
 
   # 5. Optional Co-Located Edge Agent (Profile: agent)
   agent:
@@ -127,3 +136,10 @@ volumes:
 networks:
   heimdall_prod_net:
     driver: bridge
+    # A fixed subnet so the frontend (BFF) can have a fixed address; the other containers take theirs from
+    # the upper half. On a subnet clash set HEIMDALL_NET_SUBNET, HEIMDALL_NET_DYNAMIC_RANGE and
+    # HEIMDALL_BFF_ADDRESS (inside the subnet, outside the dynamic range) together.
+    ipam:
+      config:
+        - subnet: ${HEIMDALL_NET_SUBNET:-172.30.241.0/24}
+          ip_range: ${HEIMDALL_NET_DYNAMIC_RANGE:-172.30.241.128/25}

@@ -283,6 +283,136 @@ public class RateLimitingTests : IClassFixture<CustomWebApplicationFactory>
         Assert.Equal("ip:unknown", Caller(Request("Production", null)).Key);
     }
 
+    [Fact]
+    public void BffRequestsThatNameNoKiosk_AreCountedByTheForwardedClientAddress_OnlyThroughATrustedProxy()
+    {
+        static Action<DefaultHttpContext> Bff(string? forwarded = null, Action<DefaultHttpContext>? more = null) => h =>
+        {
+            h.Request.Headers[BffServiceKey.HeaderName] = ServiceKey;
+            if (forwarded != null) h.Request.Headers["X-Forwarded-For"] = forwarded;
+            more?.Invoke(h);
+        };
+        var trusting = new HeimdallRateLimitOptions { TrustedProxies = { "10.0.0.5", "10.0.1.0/24" } };
+
+        // 1. A kiosk the request names wins over the forwarded address (certificate, then clientPcId, then device).
+        var certificate = Caller(Request("Production", "10.0.0.5", Bff("192.0.2.10", h =>
+        {
+            h.Request.Headers[RateLimitCaller.WorkstationCertificateHeader] = "PEM-ONE";
+            h.Request.QueryString = new QueryString("?clientPcId=7b0c1c1e-4d0a-4a53-9a55-0d0c8f6f1a11");
+            h.Request.Headers[AgentCredentials.MachineIdentifierHeaderName] = "HW-K";
+        })), trusting);
+        Assert.Equal(RateLimitCallerKind.Kiosk, certificate.Kind);
+        Assert.StartsWith("kiosk:cert:", certificate.Key);
+        var byPc = Caller(Request("Production", "10.0.0.5", Bff("192.0.2.10", h =>
+        {
+            h.Request.QueryString = new QueryString("?clientPcId=7b0c1c1e-4d0a-4a53-9a55-0d0c8f6f1a11");
+            h.Request.Headers[AgentCredentials.MachineIdentifierHeaderName] = "HW-K";
+        })), trusting);
+        Assert.Equal("kiosk:pc:7b0c1c1e-4d0a-4a53-9a55-0d0c8f6f1a11", byPc.Key);
+        var byDevice = Caller(Request("Production", "10.0.0.5", Bff("192.0.2.10", h => h.Request.Headers[AgentCredentials.MachineIdentifierHeaderName] = "HW-K")), trusting);
+        Assert.Equal("kiosk:device:HW-K", byDevice.Key);
+
+        // 2. No kiosk named (pki/workstation-identity, kiosk tickets): the client address the BFF forwarded, the
+        //    bucket that address has without the BFF, with the limits of an unidentified caller.
+        var unnamed = Caller(Request("Production", "10.0.0.5", Bff("192.0.2.10")), trusting);
+        Assert.Equal((RateLimitCallerKind.Address, "ip:192.0.2.10", true), (unnamed.Kind, unnamed.Key, unnamed.Anonymous));
+        Assert.Equal(unnamed.Key, Caller(Request("Production", "192.0.2.10")).Key);
+        Assert.Equal("ip:192.0.2.11", Caller(Request("Production", "10.0.0.5", Bff("192.0.2.11")), trusting).Key);
+        // What the client put in front and trusted hops behind it do not count.
+        Assert.Equal("ip:192.0.2.10", Caller(Request("Production", "10.0.0.5", Bff("9.9.9.9, 192.0.2.10, 10.0.1.7")), trusting).Key);
+        Assert.Equal("ip:2001:db8:1:2::/64", Caller(Request("Production", "10.0.0.5", Bff("2001:db8:1:2:aaaa:bbbb:cccc:dddd")), trusting).Key);
+
+        // 3. No trusted forwarded address: not limited here, as before (never the BFF's own address as one bucket).
+        static void Exempt(RateLimitCaller caller) => Assert.Equal((RateLimitCallerKind.BffUnattributed, null), (caller.Kind, caller.Key));
+        Exempt(Caller(Request("Production", "10.0.0.5", Bff("192.0.2.10"))));                              // no proxy trusted
+        Exempt(Caller(Request("Production", "10.0.0.9", Bff("192.0.2.10")), trusting));                    // the BFF is not listed
+        Exempt(Caller(Request("Production", "10.0.0.5", Bff()), trusting));                                // nothing forwarded
+        Exempt(Caller(Request("Production", "10.0.0.5", Bff("10.0.1.7")), trusting));                      // only proxies forwarded
+        Exempt(Caller(Request("Production", "10.0.0.5", Bff("192.0.2.10, garbage")), trusting));           // malformed right-most entry
+        Exempt(Caller(Request("Production", null, Bff("192.0.2.10")), trusting));                          // no socket address
+        // An empty entry (an unset compose variable) trusts nobody.
+        Exempt(Caller(Request("Production", "10.0.0.5", Bff("192.0.2.10")), new HeimdallRateLimitOptions { TrustedProxies = { "" } }));
+
+        // The forwarded address is believed only with the service key: a wrong key is the socket address (a proxy's, if it is one).
+        var wrongKey = Caller(Request("Production", "203.0.113.9", h =>
+        {
+            h.Request.Headers[BffServiceKey.HeaderName] = "wrong";
+            h.Request.Headers["X-Forwarded-For"] = "192.0.2.10";
+        }), trusting);
+        Assert.Equal("ip:203.0.113.9", wrongKey.Key);
+
+        // The partition of the policies: one window per forwarded address; exempt without one.
+        var options = Options.Create(trusting);
+        static string? PartitionKey(DefaultHttpContext http, IOptions<HeimdallRateLimitOptions> options)
+        {
+            var services = new ServiceCollection();
+            services.AddSingleton(http.RequestServices.GetRequiredService<IConfiguration>());
+            services.AddSingleton(http.RequestServices.GetRequiredService<IHostEnvironment>());
+            services.AddSingleton(options);
+            http.RequestServices = services.BuildServiceProvider();
+            return RateLimitingSetup.Partition(http, RateLimitPolicies.Auth).PartitionKey;
+        }
+        Assert.Equal("ip:192.0.2.10", PartitionKey(Request("Production", "10.0.0.5", Bff("192.0.2.10")), options));
+        Assert.Equal("bff", PartitionKey(Request("Production", "10.0.0.5", Bff()), options));
+    }
+
+    [Fact]
+    public async Task KioskStationLookups_ThatAreRefused_AreCountedPerForwardedAddress_WhateverWorkstationIsClaimed()
+    {
+        var factory = TestSupport.NewFactory("kiosk-station-miss");
+        var pc = new App.Shared.Entities.ClientPc { Id = Guid.NewGuid(), Name = "kiosk", Hostname = "kiosk-1", MacAddress = "02:00:00:00:00:41", MachineIdentifier = "HMD-K-1" };
+        var station = new App.Shared.Entities.Machine { Id = Guid.NewGuid(), Name = "ST-1", CustomIdentifier = "st-1" };
+        await using (var seed = factory.CreateDbContext())
+        {
+            seed.ClientPcs.Add(pc);
+            seed.Machines.Add(station);
+            seed.StationControllers.Add(new App.Shared.Entities.StationController { MachineId = station.Id, ClientPcId = pc.Id });
+            await seed.SaveChangesAsync();
+        }
+        var options = Options.Create(new HeimdallRateLimitOptions
+        {
+            TrustedProxies = { "10.0.0.5" },
+            Reporters = { KioskStationMiss = new RateLimitWindow(3, 600) }
+        });
+        using var monitor = new RateLimitMonitor(NullLogger<RateLimitMonitor>.Instance, options);
+        using var throttle = new ReporterThrottle(options, monitor);
+        var services = new ServiceCollection();
+        services.AddSingleton(options);
+        services.AddSingleton(throttle);
+        await using var provider = services.BuildServiceProvider();
+        var pki = new App.Backend.Api.Services.Pki.PkiService(factory, NullLogger<App.Backend.Api.Services.Pki.PkiService>.Instance);
+
+        async Task<int> LookupAsync(string? forwardedClient, string key, Guid workstation)
+        {
+            await using var db = factory.CreateDbContext();
+            var http = new DefaultHttpContext { RequestServices = provider };
+            http.Connection.RemoteIpAddress = IPAddress.Parse("10.0.0.5");
+            if (forwardedClient != null) http.Request.Headers["X-Forwarded-For"] = forwardedClient;
+            var controller = new App.Backend.Api.Controllers.V1.TerminalStationController(db, pki)
+            {
+                ControllerContext = new Microsoft.AspNetCore.Mvc.ControllerContext { HttpContext = http }
+            };
+            var answer = await controller.Get(key, workstation, null, default);
+            return answer.Result is Microsoft.AspNetCore.Mvc.ObjectResult refused ? refused.StatusCode ?? 200 : 200;
+        }
+
+        // Three refusals from one address: a station that is not bound, then unknown workstations (a new claimed id each time).
+        Assert.Equal(403, await LookupAsync("192.0.2.10", "st-other", pc.Id));
+        Assert.Equal(401, await LookupAsync("192.0.2.10", "st-1", Guid.NewGuid()));
+        Assert.Equal(401, await LookupAsync("192.0.2.10", "st-2", Guid.NewGuid()));
+        // Over the limit: the address learns nothing more, whatever it claims or asks for.
+        Assert.Equal(429, await LookupAsync("192.0.2.10", "st-3", Guid.NewGuid()));
+        Assert.Equal(429, await LookupAsync("192.0.2.10", "st-other", pc.Id));
+        // A lookup that is answered is not a miss and still works; another address has its own count.
+        Assert.Equal(200, await LookupAsync("192.0.2.10", "st-1", pc.Id));
+        Assert.Equal(403, await LookupAsync("192.0.2.11", "st-other", pc.Id));
+        // Without a forwarded client address misses are not pooled on the BFF: the refusal itself, however many.
+        for (var i = 0; i < 6; i++) Assert.Equal(403, await LookupAsync(null, "st-other", pc.Id));
+
+        var listed = Assert.Single(monitor.Snapshot());
+        Assert.Equal((ReporterCategories.KioskStationMiss, "192.0.2.10", 2L), (listed.Scope, listed.Reporter, listed.Rejected));
+    }
+
     // ------------------------------------------------------------------ reporters
 
     private sealed class RecordingLogger<T> : ILogger<T>

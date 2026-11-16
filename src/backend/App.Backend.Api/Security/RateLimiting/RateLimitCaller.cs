@@ -15,7 +15,10 @@ public enum RateLimitCallerKind
     Agent,
     /// <summary>A kiosk workstation the BFF forwards with its service key.</summary>
     Kiosk,
-    /// <summary>The BFF with its service key, for a caller the request does not name: not limited here.</summary>
+    /// <summary>
+    /// The BFF with its service key, for a caller the request does not name and without a client address forwarded
+    /// through a trusted proxy: not limited here.
+    /// </summary>
     BffUnattributed,
     /// <summary>Nobody we know: the client address.</summary>
     Address
@@ -34,9 +37,13 @@ public readonly record struct RateLimitCaller(RateLimitCallerKind Kind, string? 
     /// <item>Valid agent key: the device named in <c>X-Heimdall-Machine-Identifier</c>, else the agent's address
     /// (agents call the backend directly). A claimed identifier is believed only with the key.</item>
     /// <item>Valid BFF service key: the kiosk the BFF forwards (its workstation certificate header, the
-    /// <c>clientPcId</c> query value or the machine identifier header). When the request names none, the call is
-    /// not limited here: the BFF's address would be one bucket for every kiosk. Endpoints whose reporter is in the
-    /// body limit it themselves (<see cref="ReporterThrottle"/>).</item>
+    /// <c>clientPcId</c> query value or the machine identifier header). When the request names none
+    /// (<c>pki/workstation-identity</c> and kiosk tickets carry the workstation in the body), the caller is the
+    /// client address the BFF forwarded in <c>X-Forwarded-For</c>, the same <c>ip:</c> bucket that address has
+    /// without the BFF, provided the BFF's own address is a trusted proxy
+    /// (<see cref="TryForwardedClientAddress"/>). Without a trusted forwarded address the call is not limited
+    /// here: the BFF's address would be one bucket for every kiosk. Endpoints whose reporter is in the body limit
+    /// it themselves (<see cref="ReporterThrottle"/>).</item>
     /// <item>A session: the user id. The anonymous development administrator is not a user (it is everyone
     /// without a session) and falls through to the address.</item>
     /// <item>Otherwise the client address (<see cref="ClientAddress"/>).</item>
@@ -71,8 +78,10 @@ public readonly record struct RateLimitCaller(RateLimitCallerKind Kind, string? 
                 return new RateLimitCaller(RateLimitCallerKind.Kiosk, $"kiosk:pc:{clientPcId:D}");
             }
             var device = Clean(headers[AgentCredentials.MachineIdentifierHeaderName].FirstOrDefault());
-            return device != null
-                ? new RateLimitCaller(RateLimitCallerKind.Kiosk, $"kiosk:device:{device}")
+            if (device != null) return new RateLimitCaller(RateLimitCallerKind.Kiosk, $"kiosk:device:{device}");
+            // No kiosk named: the client the BFF relays for, when the BFF is a trusted proxy and forwarded one.
+            return TryForwardedClientAddress(http, options, out var forwardedClient)
+                ? new RateLimitCaller(RateLimitCallerKind.Address, $"ip:{forwardedClient}")
                 : new RateLimitCaller(RateLimitCallerKind.BffUnattributed, null);
         }
 
@@ -99,19 +108,32 @@ public readonly record struct RateLimitCaller(RateLimitCallerKind Kind, string? 
     /// </summary>
     public static string ClientAddress(HttpContext http, HeimdallRateLimitOptions options)
     {
+        if (TryForwardedClientAddress(http, options, out var forwarded)) return forwarded;
         var remote = http.Connection.RemoteIpAddress;
-        if (remote == null) return "unknown";
-        if (options.TrustedProxies.Count > 0 && IsTrusted(remote, options.TrustedProxies))
+        return remote == null ? "unknown" : Bucket(remote);
+    }
+
+    /// <summary>
+    /// The client address a trusted proxy forwarded: true only when the socket address is a configured trusted proxy
+    /// (<see cref="HeimdallRateLimitOptions.TrustedProxies"/>) and <c>X-Forwarded-For</c> has an entry that is not
+    /// one (the right-most such entry; nothing left of a malformed entry is believed). False when no proxy is
+    /// trusted, the request did not come through one, or it forwarded nothing usable: the caller then decides what
+    /// the socket address means (a client, or the BFF standing for many).
+    /// </summary>
+    public static bool TryForwardedClientAddress(HttpContext http, HeimdallRateLimitOptions options, out string address)
+    {
+        address = string.Empty;
+        var remote = http.Connection.RemoteIpAddress;
+        if (remote == null || options.TrustedProxies.Count == 0 || !IsTrusted(remote, options.TrustedProxies)) return false;
+        var forwarded = http.Request.Headers["X-Forwarded-For"].SelectMany(v => (v ?? string.Empty).Split(',')).Select(v => v.Trim()).Where(v => v.Length > 0).ToList();
+        for (var i = forwarded.Count - 1; i >= 0; i--)
         {
-            var forwarded = http.Request.Headers["X-Forwarded-For"].SelectMany(v => (v ?? string.Empty).Split(',')).Select(v => v.Trim()).Where(v => v.Length > 0).ToList();
-            for (var i = forwarded.Count - 1; i >= 0; i--)
-            {
-                if (!IPAddress.TryParse(forwarded[i], out var hop)) break; // malformed: believe nothing left of it
-                if (IsTrusted(hop, options.TrustedProxies)) continue;
-                return Bucket(hop);
-            }
+            if (!IPAddress.TryParse(forwarded[i], out var hop)) break; // malformed: believe nothing left of it
+            if (IsTrusted(hop, options.TrustedProxies)) continue;
+            address = Bucket(hop);
+            return true;
         }
-        return Bucket(remote);
+        return false;
     }
 
     private static string Bucket(IPAddress address)
