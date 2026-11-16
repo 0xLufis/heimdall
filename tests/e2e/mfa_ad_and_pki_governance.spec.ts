@@ -6,7 +6,7 @@ import { test, expect, type Locator, type Page } from '@playwright/test'
  */
 async function openTab(page: Page, tab: RegExp, content: Locator) {
   await expect(async () => {
-    await page.getByRole('button', { name: tab }).click()
+    await page.getByRole('tab', { name: tab }).click()
     await expect(content).toBeVisible({ timeout: 2000 })
   }).toPass({ timeout: 30_000 })
 }
@@ -32,7 +32,7 @@ test.describe('MFA Policy, AD VLAN Host Import, and PKI Root CA Governance', () 
     await expect(page.getByRole('heading', { name: /System settings/i })).toBeVisible({ timeout: 10000 })
 
     // Verify MFA Policy Tab is active
-    await page.getByRole('button', { name: /Authentication & MFA Governance|MFA Policy & Timeout Governance/i }).click()
+    await page.getByRole('tab', { name: /Authentication & MFA Governance|MFA Policy & Timeout Governance/i }).click()
     await page.waitForTimeout(600)
 
     // Check table cells & initial rules with exact: true

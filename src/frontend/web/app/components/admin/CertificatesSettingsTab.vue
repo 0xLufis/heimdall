@@ -200,7 +200,7 @@ onMounted(() => {
                 Trust anchor for the certificates Heimdall issues: kiosk workstations, users and the server's plugin countersignature. Generate a self-signed root, or import an enterprise / AD CA.
               </CardDescription>
             </div>
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2">
               <Button size="sm" variant="outline" class="border-border text-foreground hover:bg-muted/50 text-xs" @click="downloadRootCert">
                 <DownloadIcon class="h-3.5 w-3.5 mr-1.5" />
                 Export Root Certificate (.crt)
@@ -264,7 +264,7 @@ onMounted(() => {
                 Map Active Directory OUs to specific mTLS certificate profiles. Edge nodes imported from these OUs are automatically enrolled.
               </CardDescription>
             </div>
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2">
               <RbacButton
                 size="sm"
                 capability="canManageActiveDirectory"

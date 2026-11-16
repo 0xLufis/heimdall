@@ -4,6 +4,7 @@ import { NativeSelect } from '~/components/ui/native-select'
 import { SegmentedControl } from '~/components/ui/segmented-control'
 import { ref, computed } from 'vue'
 import PageState from '~/components/common/PageState.vue'
+import PageTabs, { type PageTab } from '~/components/common/PageTabs.vue'
 import { usePageAccess } from '~/composables/usePageAccess'
 import { Button } from '@/components/ui/button'
 import RbacButton from '@/components/common/RbacButton.vue'
@@ -46,7 +47,16 @@ definePageMeta({
   alias: ['/dashboard/admin']
 })
 
-const activeTab = ref<'auth' | 'vlan-ad-import' | 'certificates' | 'integrations' | 'agent-master' | 'modules'>('auth')
+type SettingsTab = 'auth' | 'vlan-ad-import' | 'certificates' | 'integrations' | 'agent-master' | 'modules'
+const activeTab = ref<SettingsTab>('auth')
+const SETTINGS_TABS: PageTab<SettingsTab>[] = [
+  { value: 'auth', label: 'Authentication & MFA Governance', icon: KeyIcon },
+  { value: 'vlan-ad-import', label: 'Active Directory & Network Segmentation', icon: FolderTreeIcon },
+  { value: 'certificates', label: 'Public Key Infrastructure & Certificates', icon: ShieldCheckIcon },
+  { value: 'agent-master', label: 'Agent Runtime & Fleet Policy', icon: CpuIcon },
+  { value: 'integrations', label: 'Industrial Automation & Webhooks', icon: NetworkIcon },
+  { value: 'modules', label: 'Modular Feature Governance', icon: LayersIcon }
+]
 const loading = ref(false)
 const saving = ref(false)
 /** System administrators only: push the master policy to every organisation's agents. */
@@ -376,7 +386,7 @@ const { denied: accessDenied } = usePageAccess(mayOpenPage, () => { trackInitial
         </p>
       </div>
 
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
         <Button variant="outline" size="sm" @click="loadAllData" :disabled="loading" class="border-border text-foreground hover:bg-muted/50">
           <RefreshCwIcon class="h-4 w-4 mr-2" :class="{ 'animate-spin': loading }" />
           Refresh Configuration
@@ -404,62 +414,9 @@ const { denied: accessDenied } = usePageAccess(mayOpenPage, () => { trackInitial
       <span>{{ message }}</span>
     </div>
 
-    <!-- Main Navigation Tabs -->
-    <div class="flex border-b border-border space-x-6 text-sm font-medium overflow-x-auto pb-1">
-      <button 
-        @click="activeTab = 'auth'"
-        class="pb-3 flex items-center gap-2 transition-colors relative whitespace-nowrap"
-        :class="activeTab === 'auth' ? 'text-indigo-600 dark:text-indigo-400 font-semibold border-b-2 border-indigo-600 dark:border-indigo-400' : 'text-muted-foreground hover:text-foreground'"
-      >
-        <KeyIcon class="h-4 w-4" />
-        Authentication & MFA Governance
-      </button>
-
-      <button 
-        @click="activeTab = 'vlan-ad-import'"
-        class="pb-3 flex items-center gap-2 transition-colors relative whitespace-nowrap"
-        :class="activeTab === 'vlan-ad-import' ? 'text-cyan-600 dark:text-cyan-400 font-semibold border-b-2 border-cyan-600 dark:border-cyan-400' : 'text-muted-foreground hover:text-foreground'"
-      >
-        <FolderTreeIcon class="h-4 w-4" />
-        Active Directory & Network Segmentation
-      </button>
-
-      <button 
-        @click="activeTab = 'certificates'"
-        class="pb-3 flex items-center gap-2 transition-colors relative whitespace-nowrap"
-        :class="activeTab === 'certificates' ? 'text-emerald-600 dark:text-emerald-400 font-semibold border-b-2 border-emerald-600 dark:border-emerald-400' : 'text-muted-foreground hover:text-foreground'"
-      >
-        <ShieldCheckIcon class="h-4 w-4" />
-        Public Key Infrastructure & Certificates
-      </button>
-
-      <button 
-        @click="activeTab = 'agent-master'"
-        class="pb-3 flex items-center gap-2 transition-colors relative whitespace-nowrap"
-        :class="activeTab === 'agent-master' ? 'text-muted-foreground font-semibold border-b-2 border-border' : 'text-muted-foreground hover:text-foreground'"
-      >
-        <CpuIcon class="h-4 w-4" />
-        Agent Runtime & Fleet Policy
-      </button>
-
-      <button 
-        @click="activeTab = 'integrations'"
-        class="pb-3 flex items-center gap-2 transition-colors relative whitespace-nowrap"
-        :class="activeTab === 'integrations' ? 'text-amber-600 dark:text-amber-400 font-semibold border-b-2 border-amber-600 dark:border-amber-400' : 'text-muted-foreground hover:text-foreground'"
-      >
-        <NetworkIcon class="h-4 w-4" />
-        Industrial Automation & Webhooks
-      </button>
-
-      <button 
-        @click="activeTab = 'modules'"
-        class="pb-3 flex items-center gap-2 transition-colors relative whitespace-nowrap"
-        :class="activeTab === 'modules' ? 'text-blue-600 dark:text-blue-400 font-semibold border-b-2 border-blue-600 dark:border-blue-400' : 'text-muted-foreground hover:text-foreground'"
-        data-testid="tab-modules"
-      >
-        <LayersIcon class="h-4 w-4" />
-        Modular Feature Governance
-      </button>
+    <!-- Sections: the shared tab strip scrolls sideways inside itself when the labels do not fit (420 px). -->
+    <div class="border-b border-border">
+      <PageTabs v-model="activeTab" :tabs="SETTINGS_TABS" aria-label="System settings sections" id-prefix="system-settings" />
     </div>
 
     <SkeletonPage v-if="showSkeleton" variant="form" :header="false" label="Loading system settings..." data-testid="system-settings-skeleton" />
@@ -467,7 +424,7 @@ const { denied: accessDenied } = usePageAccess(mayOpenPage, () => { trackInitial
     <!-- ═══════════════════════════════════════════════════════════════════ -->
     <!-- TAB 1: MFA Policy & Timeout Governance                            -->
     <!-- ═══════════════════════════════════════════════════════════════════ -->
-    <div v-if="activeTab === 'auth'" class="space-y-6">
+    <div v-if="activeTab === 'auth'" id="system-settings-panel-auth" role="tabpanel" aria-labelledby="system-settings-tab-auth" class="space-y-6">
       <!-- Admin Role Delegation & Pseudo-IT Admin Governance Card (SysAdmin Privileged) -->
       <Card class="bg-card border-border">
         <CardHeader>
@@ -753,7 +710,7 @@ const { denied: accessDenied } = usePageAccess(mayOpenPage, () => { trackInitial
     <!-- ═══════════════════════════════════════════════════════════════════ -->
     <!-- TAB 2: Active Directory & VLAN Host Discovery                     -->
     <!-- ═══════════════════════════════════════════════════════════════════ -->
-    <div v-if="activeTab === 'vlan-ad-import'" class="space-y-6">
+    <div v-if="activeTab === 'vlan-ad-import'" id="system-settings-panel-vlan-ad-import" role="tabpanel" aria-labelledby="system-settings-tab-vlan-ad-import" class="space-y-6">
       <Card class="bg-card border-border">
         <CardHeader>
           <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -845,24 +802,24 @@ const { denied: accessDenied } = usePageAccess(mayOpenPage, () => { trackInitial
     <!-- ═══════════════════════════════════════════════════════════════════ -->
     <!-- TAB 3: Project Root CA & OU Certificate Rules                     -->
     <!-- ═══════════════════════════════════════════════════════════════════ -->
-    <CertificatesSettingsTab v-if="activeTab === 'certificates'" v-model:message="message" v-model:error="error" v-model:ou-rules="ouRules" />
+    <CertificatesSettingsTab v-if="activeTab === 'certificates'" id="system-settings-panel-certificates" role="tabpanel" aria-labelledby="system-settings-tab-certificates" v-model:message="message" v-model:error="error" v-model:ou-rules="ouRules" />
 
     <!-- ═══════════════════════════════════════════════════════════════════ -->
     <!-- TAB 4: Agent Fleet Master Template                                -->
     <!-- ═══════════════════════════════════════════════════════════════════ -->
-    <div v-if="activeTab === 'agent-master'" class="space-y-6">
+    <div v-if="activeTab === 'agent-master'" id="system-settings-panel-agent-master" role="tabpanel" aria-labelledby="system-settings-tab-agent-master" class="space-y-6">
       <!-- Who the backend's rate limits are turning away (a flooding agent shows here). -->
       <ThrottledReportersPanel />
       <Card class="bg-card border-border">
         <CardHeader>
-          <div class="flex items-center justify-between">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <CardTitle class="text-base text-foreground">Edge Fleet Master Policy Template (V1)</CardTitle>
               <CardDescription class="text-xs text-muted-foreground">
                 Enforces cryptographically signed baseline configurations, disk spool encryption, and execution constraints across all IPCs.
               </CardDescription>
             </div>
-            <div class="flex items-center gap-3">
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
               <label v-if="isSystemAdmin" class="flex items-center gap-1.5 text-xs text-muted-foreground" data-testid="policy-push-all-orgs">
                 <input v-model="policyPushAllOrganizations" type="checkbox" class="h-4 w-4 rounded border-input" />
                 All organisations
@@ -955,7 +912,7 @@ const { denied: accessDenied } = usePageAccess(mayOpenPage, () => { trackInitial
     <!-- ═══════════════════════════════════════════════════════════════════ -->
     <!-- TAB 5: OT Integrations                                            -->
     <!-- ═══════════════════════════════════════════════════════════════════ -->
-    <div v-if="activeTab === 'integrations'" class="space-y-6">
+    <div v-if="activeTab === 'integrations'" id="system-settings-panel-integrations" role="tabpanel" aria-labelledby="system-settings-tab-integrations" class="space-y-6">
       <Card class="bg-card border-border">
         <CardHeader>
           <CardTitle class="text-base text-foreground">OPC UA & Copia Industrial Integrations</CardTitle>
@@ -995,7 +952,7 @@ const { denied: accessDenied } = usePageAccess(mayOpenPage, () => { trackInitial
     <!-- ═══════════════════════════════════════════════════════════════════ -->
     <!-- TAB 6: Modular Feature Governance & Decoupling                     -->
     <!-- ═══════════════════════════════════════════════════════════════════ -->
-    <div v-if="activeTab === 'modules'" class="space-y-6" data-testid="tab-modules-content">
+    <div v-if="activeTab === 'modules'" id="system-settings-panel-modules" role="tabpanel" aria-labelledby="system-settings-tab-modules" class="space-y-6" data-testid="tab-modules-content">
       <ModularFeaturesManager />
     </div>
 
