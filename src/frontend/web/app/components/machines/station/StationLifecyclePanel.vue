@@ -61,7 +61,7 @@ const submit = async () => {
   >
     <form class="space-y-4 max-w-xl" @submit.prevent="submit">
       <div class="space-y-1.5">
-        <Label class="text-xs text-muted-foreground">Target status</Label>
+        <Label class="block text-xs text-muted-foreground">Target status</Label>
         <SegmentedControl
           v-model="disposition"
           aria-label="Target status"
@@ -73,7 +73,7 @@ const submit = async () => {
       </div>
 
       <div class="space-y-1.5">
-        <Label class="text-xs text-muted-foreground">Installed parts</Label>
+        <Label class="block text-xs text-muted-foreground">Installed parts</Label>
         <SegmentedControl
           v-model="partsHandling"
           aria-label="Installed parts"

@@ -42,7 +42,7 @@ const to = computed(() => {
     v-bind="to ? { to } : {}"
     class="inline-flex items-center gap-1.5 min-w-0 max-w-full align-baseline rounded-sm"
     :class="[
-      to ? (plain ? 'hover:underline focus-visible:outline-2 focus-visible:outline-ring' : 'text-primary hover:underline focus-visible:outline-2 focus-visible:outline-ring') : '',
+      to ? (plain ? 'hover:underline focus-visible:outline-2 focus-visible:outline-ring' : 'text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground focus-visible:outline-2 focus-visible:outline-ring') : '',
       mono ? 'font-mono text-[13px]' : ''
     ]"
     :data-entity-link="kind"

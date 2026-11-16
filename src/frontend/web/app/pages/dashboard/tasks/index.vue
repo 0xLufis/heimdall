@@ -441,7 +441,7 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
                 @click="select(task)"
               >
                 <div class="flex items-center justify-between gap-2">
-                  <NuxtLink :to="`/dashboard/tasks/${encodeURIComponent(task.taskKey || task.id)}`" class="font-mono text-xs font-semibold text-primary hover:underline" title="Open the task's page" @click.stop>{{ task.taskKey }}</NuxtLink>
+                  <NuxtLink :to="`/dashboard/tasks/${encodeURIComponent(task.taskKey || task.id)}`" class="font-mono text-xs font-semibold text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground" title="Open the task's page" @click.stop>{{ task.taskKey }}</NuxtLink>
                   <NativeSelect
                     :model-value="task.status"
                     size="xs"
@@ -535,7 +535,7 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
                 :data-testid="`task-row-${task.taskKey}`"
                 @click="select(task)"
               >
-                <td class="px-2 py-1.5 font-mono font-semibold whitespace-nowrap"><NuxtLink :to="`/dashboard/tasks/${encodeURIComponent(task.taskKey || task.id)}`" class="text-primary hover:underline" title="Open the task's page" @click.stop>{{ task.taskKey }}</NuxtLink></td>
+                <td class="px-2 py-1.5 font-mono font-semibold whitespace-nowrap"><NuxtLink :to="`/dashboard/tasks/${encodeURIComponent(task.taskKey || task.id)}`" class="text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground" title="Open the task's page" @click.stop>{{ task.taskKey }}</NuxtLink></td>
                 <td class="px-2 py-1.5 font-medium text-foreground min-w-48">{{ task.title }}</td>
                 <td class="px-2 py-1.5" @click.stop>
                   <NativeSelect

@@ -72,7 +72,7 @@ const dynamics = computed(() => [
     <template #actions>
       <StatusBadge :tone="state.tone" :label="state.label" data-testid="station-live-state" />
       <StatusBadge :tone="signal.tone" :label="signal.label" plain />
-      <NuxtLink :to="{ path: '/dashboard/telemetry', query: { station: stationId } }" class="text-xs text-primary hover:underline">Telemetry hub</NuxtLink>
+      <NuxtLink :to="{ path: '/dashboard/telemetry', query: { station: stationId } }" class="text-xs text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground">Telemetry hub</NuxtLink>
     </template>
 
     <p v-if="kpiError && !hasAnything" class="text-sm text-muted-foreground">{{ kpiError }}</p>

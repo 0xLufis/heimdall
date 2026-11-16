@@ -133,7 +133,7 @@ const TABS: Array<{ value: WorkbenchTab; label: string; icon: any }> = [
           role="tab"
           :aria-selected="activeTab === tab.value"
           class="px-2.5 h-9 text-xs border-b-2 whitespace-nowrap transition-colors flex items-center gap-1.5 cursor-pointer"
-          :class="activeTab === tab.value ? 'border-primary text-foreground font-medium' : 'border-transparent text-muted-foreground hover:text-foreground'"
+          :class="activeTab === tab.value ? 'border-foreground text-foreground font-medium' : 'border-transparent text-muted-foreground hover:text-foreground'"
           @click="activeTab = tab.value"
         >
           <component :is="tab.icon" class="size-3.5" aria-hidden="true" />

@@ -66,7 +66,7 @@ function onKeydown(event: KeyboardEvent, index: number) {
         :data-testid="`tab-${tab.value}`"
         class="inline-flex items-center gap-1.5 px-3 h-9 text-sm border-b-2 whitespace-nowrap cursor-pointer transition-colors rounded-t-md focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2"
         :class="tab.value === modelValue
-          ? 'border-primary text-foreground font-medium'
+          ? 'border-foreground text-foreground font-medium'
           : 'border-transparent text-muted-foreground hover:text-foreground hover:border-border'"
         @click="emit('update:modelValue', tab.value)"
         @keydown="onKeydown($event, index)"

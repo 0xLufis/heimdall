@@ -15,6 +15,10 @@ for (const section of navMenu) {
   }
 }
 const links = computed(() => buildBreadcrumbTrail(route.path, labels.value, sectionTitles))
+
+// Document title of every dashboard page: its last breadcrumb level. A detail page sets its own
+// (entity name and section, `usePageBreadcrumb`), which wins because it is registered later.
+useHead({ title: computed(() => `${links.value.at(-1)?.title ?? 'Dashboard'} · Heimdall`) })
 import LanguageSwitcher from '~/components/common/LanguageSwitcher.vue'
 </script>
 

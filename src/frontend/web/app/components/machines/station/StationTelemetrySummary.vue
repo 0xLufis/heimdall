@@ -29,7 +29,7 @@ useIntervalFn(() => { now.value = Date.now() }, 15_000)
   <PageSection title="Station telemetry" data-testid="station-telemetry-summary">
     <template #actions>
       <StatusBadge v-if="kpi" :tone="state.tone" :label="state.label" />
-      <NuxtLink v-if="stationKey" :to="{ path: '/dashboard/telemetry', query: { station: stationKey } }" class="text-xs text-primary hover:underline">Open live view</NuxtLink>
+      <NuxtLink v-if="stationKey" :to="{ path: '/dashboard/telemetry', query: { station: stationKey } }" class="text-xs text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground">Open live view</NuxtLink>
     </template>
     <dl v-if="kpi?.lastTelemetryAt || oscillation" class="grid grid-cols-2 sm:grid-cols-4 gap-x-6 gap-y-3">
       <div>

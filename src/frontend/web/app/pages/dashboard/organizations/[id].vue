@@ -335,7 +335,7 @@ onMounted(() => { void track(loadOrgs()) })
             <p class="text-sm text-muted-foreground">
               Members see this organisation's stations, tickets and inventory. Owners and admins manage the roster; only an owner deletes the organisation.
             </p>
-            <NuxtLink to="/dashboard/security-groups" class="mt-2 inline-block text-xs text-primary hover:underline">Directory group mappings</NuxtLink>
+            <NuxtLink to="/dashboard/security-groups" class="mt-2 inline-block text-xs text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground">Directory group mappings</NuxtLink>
           </PageSection>
         </template>
       </DetailLayout>

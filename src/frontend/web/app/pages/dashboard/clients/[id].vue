@@ -151,15 +151,23 @@ const stringify = (value: unknown): string => {
   if (value === null || value === undefined) return ''
   if (typeof value === 'string') return value
   if (typeof value === 'number' || typeof value === 'boolean') return String(value)
-  if (Array.isArray(value) && value.every(v => typeof v !== 'object')) return value.join(', ')
-  try { return JSON.stringify(value) } catch { return String(value) }
+  if (Array.isArray(value)) return value.map(v => stringify(v)).filter(Boolean).join(', ')
+  // Nested report (e.g. Disks: { "C:": { SizeGB: 256, ... } }): "C: Size GB 256, Caption C: (OS); D: ..."
+  // instead of raw JSON.
+  try {
+    return Object.entries(value as Record<string, unknown>)
+      .map(([key, v]) => (v !== null && typeof v === 'object'
+        ? `${key} ${Object.entries(v as Record<string, unknown>).map(([k, x]) => `${humanize(k)} ${stringify(x)}`).join(', ')}`
+        : `${humanize(key)} ${stringify(v)}`))
+      .join('; ')
+  } catch { return String(value) }
 }
 /** Keys with their own place on the page (rail, PLC section, lifecycle, packages). */
 const PLACED = new Set(['AdsPlcMemory', 'RemoteAccess', 'BeckhoffRT', 'IPAddress', 'ipAddress', 'PlcDrivers', 'plcDrivers', 'AgentLifecycle',
   'OsVersion', 'OperatingSystem', 'MACAddress', 'MachineIdentifier', 'AdOuPath', 'VlanId', 'VlanName', 'Subnet', 'Domain', 'InstalledPackages', 'ControlledStations'])
 const reported = computed<PropertyItem[]>(() => Object.entries(meta.value)
   .filter(([key, value]) => !PLACED.has(key) && stringify(value) !== '')
-  .map(([key, value]) => ({ key, label: humanize(key), value: stringify(value), mono: typeof value === 'object' })))
+  .map(([key, value]) => ({ key, label: humanize(key), value: stringify(value) })))
 
 const plc = computed<PropertyItem[]>(() => {
   const p = meta.value.AdsPlcMemory as Record<string, any> | undefined
@@ -433,7 +441,8 @@ onUnmounted(() => { if (clock) clearInterval(clock) })
 
         <!-- Agent -->
         <div v-else-if="tab === 'agent'" id="controller-panel-agent" role="tabpanel" aria-labelledby="controller-tab-agent" class="space-y-6">
-          <PageSection title="Agent lifecycle" description="Starts, stops and lost connections of the agent, newest first.">
+          <!-- The timeline carries its own heading and state. -->
+          <PageSection>
             <AgentLifecycleTimeline
               :entries="lifecycleTimeline"
               :state="controller.agentLifecycle?.state"
@@ -488,7 +497,7 @@ onUnmounted(() => { if (clock) clearInterval(clock) })
           <PageSection title="Controller" plain :level="3">
             <PropertyList :items="identity" hide-empty dense data-testid="controller-identity">
               <template #value-certificate="{ item }">
-                <NuxtLink to="/dashboard/admin/pki" class="text-primary hover:underline break-all">{{ item.value }}</NuxtLink>
+                <NuxtLink to="/dashboard/admin/pki" class="text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground break-all">{{ item.value }}</NuxtLink>
                 <span v-if="item.hint" class="block text-xs text-muted-foreground font-sans">{{ item.hint }}</span>
               </template>
             </PropertyList>
@@ -501,8 +510,8 @@ onUnmounted(() => { if (clock) clearInterval(clock) })
             </p>
             <p v-else class="text-sm text-muted-foreground">Not pinned to the floor plan.</p>
             <div class="mt-2 flex flex-wrap gap-2">
-              <NuxtLink v-if="controller.pinnedObjectHandle" :to="{ path: '/dashboard/map', query: { stationId: controller.pinnedObjectHandle } }" class="text-xs text-primary hover:underline">Show on map</NuxtLink>
-              <button v-if="canManageEndpoints" type="button" class="text-xs text-primary hover:underline cursor-pointer" data-testid="controller-pin" @click="pinOpen = true">
+              <NuxtLink v-if="controller.pinnedObjectHandle" :to="{ path: '/dashboard/map', query: { stationId: controller.pinnedObjectHandle } }" class="text-xs text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground">Show on map</NuxtLink>
+              <button v-if="canManageEndpoints" type="button" class="text-xs text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground cursor-pointer" data-testid="controller-pin" @click="pinOpen = true">
                 {{ controller.pinnedObjectHandle ? 'Change pin or stations' : 'Pin and bind stations' }}
               </button>
             </div>
@@ -511,7 +520,7 @@ onUnmounted(() => { if (clock) clearInterval(clock) })
           <PageSection title="Responsible teams" plain :level="3">
             <ul v-if="controller.responsibleTeams?.length" class="space-y-0.5 text-sm">
               <li v-for="team in controller.responsibleTeams" :key="team.id">
-                <NuxtLink :to="`/dashboard/personnel-groups/${encodeURIComponent(team.id)}`" class="text-primary hover:underline">{{ team.name }}</NuxtLink>
+                <NuxtLink :to="`/dashboard/personnel-groups/${encodeURIComponent(team.id)}`" class="text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground">{{ team.name }}</NuxtLink>
               </li>
             </ul>
             <p v-else class="text-sm text-muted-foreground">None assigned.</p>

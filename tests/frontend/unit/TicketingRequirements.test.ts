@@ -185,8 +185,9 @@ describe('Ticketing Flow & UI Requirements Specification Suite', () => {
 
       // Default: the columns that fit a 1440 px screen without wrapping the header.
       const headers = () => wrapper.findAll('thead th').map(th => th.text())
-      expect(headers()).toEqual(expect.arrayContaining(['Ticket ID', 'Machine & Operator', 'Prod Cell / Line', 'Line Stop', 'Raised At', 'Assigned / Working', 'Escalation']))
-      expect(headers().length).toBeLessThanOrEqual(10)
+      expect(headers()).toEqual(expect.arrayContaining(['Ticket ID', 'Machine & Operator', 'Line Stop', 'Raised At', 'Assigned / Working', 'Escalation']))
+      expect(headers().length).toBeLessThanOrEqual(9)
+      expect(headers()).not.toContain('Prod Cell / Line')
       expect(headers()).not.toContain('Agent Host (IPC)')
 
       // Must-have columns specified in ticketing.TODO.md (Ticket ID, machine + user identifier, agent host,

@@ -43,12 +43,12 @@ const parts = computed(() => {
 })
 
 const partColumns: DataTableColumn[] = [
-  { key: 'name', label: 'Part', sortable: true, sortValue: p => p.displayName || p.name },
-  { key: 'serialNumber', label: 'Serial', sortable: true, class: 'font-mono' },
-  { key: 'technology', label: 'Technology', sortable: true, hideBelow: 'md' },
-  { key: 'manufacturer', label: 'Manufacturer', sortable: true, sortValue: p => p.manufacturerName ?? p.manufacturer, hideBelow: 'lg' },
-  { key: 'storageLocation', label: 'Position', sortable: true },
-  { key: 'equipmentStatus', label: 'State', sortable: true }
+  { key: 'name', label: 'Part', sortable: true, sortValue: p => p.displayName || p.name, class: 'sm:max-w-80' },
+  { key: 'serialNumber', label: 'Serial', sortable: true, class: 'font-mono text-xs whitespace-nowrap' },
+  { key: 'technology', label: 'Technology', sortable: true, hideBelow: '2xl' },
+  { key: 'manufacturer', label: 'Manufacturer', sortable: true, sortValue: p => p.manufacturerName ?? p.manufacturer, hideBelow: '2xl' },
+  { key: 'storageLocation', label: 'Position', sortable: true, class: 'min-w-36' },
+  { key: 'equipmentStatus', label: 'State', sortable: true, class: 'whitespace-nowrap' }
 ]
 
 const statusWords = (value: unknown) => String(value ?? '').replace(/([a-z])([A-Z])/g, '$1 $2')
@@ -133,7 +133,7 @@ watch(() => props.tree?.stationId, () => setAll(true), { immediate: true })
         >
           <template #cell-name="{ row }">
             <span v-ctx:inventory="row" class="block min-w-0">
-              <EntityLink kind="inventory" :id="row.id" :label="row.displayName || row.name" plain class="font-medium" />
+              <EntityLink kind="inventory" :id="row.id" :label="row.displayName || row.name" plain class="font-medium" :title="row.displayName || row.name" />
               <span v-if="row.displayName && row.name && row.displayName !== row.name" class="block text-xs text-muted-foreground font-mono truncate">{{ row.name }}</span>
             </span>
           </template>

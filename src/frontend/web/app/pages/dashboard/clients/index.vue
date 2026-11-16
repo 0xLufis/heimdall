@@ -382,7 +382,7 @@ watch(() => [queryText(route.query.selected), queryText(route.query.hostname)].j
       <div class="space-y-4">
         <div v-if="selectedController" class="space-y-2" data-testid="controller-peek">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <NuxtLink :to="controllerPath(selectedController.id)" class="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline" data-testid="controller-peek-open">
+            <NuxtLink :to="controllerPath(selectedController.id)" class="inline-flex items-center gap-1.5 text-sm font-medium text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground" data-testid="controller-peek-open">
               Open {{ selectedController.hostname }}'s page
             </NuxtLink>
             <button type="button" class="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground cursor-pointer" @click="handleCloseTelemetry">

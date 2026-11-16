@@ -103,11 +103,11 @@ const ALL_COLUMNS: ColumnConfig[] = [
 
 /**
  * Columns shown until the user chooses otherwise: the ones a dispatcher reads first, which fit a
- * 1440 px screen without wrapping the header. The others (agent host, department, started at,
- * originator, SLA due) are one click away in the column picker; the choice is remembered per browser.
+ * 1440 px screen with their row actions in view. The others (agent host, production cell / line,
+ * department, started at, originator, SLA due) are one click away in the column picker; the choice is remembered per browser.
  */
 const DEFAULT_TICKET_COLUMNS: readonly string[] = [
-  'ticketId', 'machine', 'prodCell', 'lineStop', 'raisedAt', 'worker', 'escalation', 'priority', 'status', 'actions'
+  'ticketId', 'machine', 'lineStop', 'raisedAt', 'worker', 'escalation', 'priority', 'status', 'actions'
 ]
 const COLUMNS_STORAGE_KEY = 'heimdall.tickets.columns'
 

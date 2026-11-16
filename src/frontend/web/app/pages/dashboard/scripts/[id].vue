@@ -207,7 +207,8 @@ onBeforeUnmount(() => unsubscribe?.())
           </p>
         </PageSection>
 
-        <PageSection title="Run history" flush>
+        <!-- The run history carries its own heading and refresh. -->
+        <PageSection>
           <LuaRunHistory ref="history" :script-id="script.id" />
         </PageSection>
 

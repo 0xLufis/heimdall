@@ -363,12 +363,14 @@ function handleRan(run: LuaScriptRun) {
           <div class="lg:col-span-8 space-y-4">
             <Card class="border-border">
               <CardHeader class="pb-3 border-b">
-                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                  <div class="space-y-1 flex-1">
+                <!-- Name and description on their own row, the controls below: side by side the trigger
+                     select and the run buttons squeezed the name to a few letters and overflowed the page. -->
+                <div class="flex flex-col gap-3 min-w-0">
+                  <div class="space-y-1 min-w-0">
                     <NuxtLink
                       v-if="selectedScriptId"
                       :to="`/dashboard/scripts/${selectedScriptId}`"
-                      class="text-xs text-primary hover:underline"
+                      class="text-xs text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground"
                       data-testid="script-open-page"
                     >Open the script's page (schedule, runs, source)</NuxtLink>
                     <Input
@@ -384,13 +386,13 @@ function handleRan(run: LuaScriptRun) {
                   </div>
 
                   <!-- Controls -->
-                  <div class="flex flex-wrap items-center gap-2 shrink-0">
+                  <div class="flex flex-wrap items-center gap-2 min-w-0">
                     <NativeSelect
                       v-model="editorTriggerType"
                       aria-label="Trigger"
                       data-testid="trigger-select"
                       size="sm"
-                      block
+                      class="w-48"
                     >
                       <option value="Manual">Manual</option>
                       <option value="TelemetryChange">Telemetry Change</option>

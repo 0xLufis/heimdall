@@ -267,7 +267,7 @@ onMounted(() => {
             size="sm"
           />
         </div>
-        <NuxtLink v-if="currentSchematicStation" :to="machinePath(currentSchematicStation.id, 'twin')" class="text-xs text-primary hover:underline shrink-0">
+        <NuxtLink v-if="currentSchematicStation" :to="machinePath(currentSchematicStation.id, 'twin')" class="text-xs text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground shrink-0">
           Open the station's page
         </NuxtLink>
       </div>

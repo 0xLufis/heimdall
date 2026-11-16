@@ -465,7 +465,7 @@ onUnmounted(() => {
 
           <PageSection title="Open tickets" :count="ticketsLoaded ? openTickets.length : null" flush>
             <template #actions>
-              <NuxtLink :to="machinePath(stationRef, 'tickets')" class="text-xs text-primary hover:underline" @click.prevent="tab = 'tickets'">All tickets of this station</NuxtLink>
+              <NuxtLink :to="machinePath(stationRef, 'tickets')" class="text-xs text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground" @click.prevent="tab = 'tickets'">All tickets of this station</NuxtLink>
             </template>
             <p v-if="!ticketsLoaded" class="px-4 py-6 text-sm text-muted-foreground" role="status">Loading tickets…</p>
             <p v-else-if="ticketsError" class="px-4 py-6 text-sm text-muted-foreground">{{ ticketsError }}</p>
@@ -494,7 +494,7 @@ onUnmounted(() => {
               </template>
             </DataTable>
             <template v-if="openTickets.length > 8" #footer>
-              <button type="button" class="text-xs text-primary hover:underline cursor-pointer" @click="tab = 'tickets'">Show all {{ openTickets.length }} open tickets</button>
+              <button type="button" class="text-xs text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground cursor-pointer" @click="tab = 'tickets'">Show all {{ openTickets.length }} open tickets</button>
             </template>
           </PageSection>
 
@@ -547,7 +547,7 @@ onUnmounted(() => {
               </template>
             </DataTable>
             <template #footer>
-              <NuxtLink :to="{ path: '/dashboard/tickets', query: { stationId } }" class="text-xs text-primary hover:underline">Open in the ticket board</NuxtLink>
+              <NuxtLink :to="{ path: '/dashboard/tickets', query: { stationId } }" class="text-xs text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground">Open in the ticket board</NuxtLink>
             </template>
           </PageSection>
         </div>
@@ -557,7 +557,7 @@ onUnmounted(() => {
           <StationHardwareTree :machine="machine" :tree="tree" :loading="treeLoading" />
           <p class="text-xs text-muted-foreground">
             Spare stock for this station is kept in the
-            <NuxtLink :to="{ path: '/dashboard/inventory', query: { query: machine.customIdentifier || machine.name } }" class="text-primary hover:underline">inventory</NuxtLink>.
+            <NuxtLink :to="{ path: '/dashboard/inventory', query: { query: machine.customIdentifier || machine.name } }" class="text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground">inventory</NuxtLink>.
           </p>
         </div>
 
@@ -618,7 +618,7 @@ onUnmounted(() => {
               </li>
             </ol>
             <template #footer>
-              <NuxtLink to="/dashboard/escalations/matrix" class="text-xs text-primary hover:underline">Escalation matrix</NuxtLink>
+              <NuxtLink to="/dashboard/escalations/matrix" class="text-xs text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground">Escalation matrix</NuxtLink>
             </template>
           </PageSection>
 
@@ -661,16 +661,16 @@ onUnmounted(() => {
               <p class="text-xs text-muted-foreground mb-1">Teams</p>
               <ul class="space-y-0.5">
                 <li v-for="team in machine.responsibleTeams" :key="team.id">
-                  <NuxtLink :to="`/dashboard/personnel-groups/${encodeURIComponent(team.id)}`" class="text-primary hover:underline">{{ team.name }}</NuxtLink>
+                  <NuxtLink :to="`/dashboard/personnel-groups/${encodeURIComponent(team.id)}`" class="text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground">{{ team.name }}</NuxtLink>
                 </li>
               </ul>
             </div>
-            <button type="button" class="mt-2 text-xs text-primary hover:underline cursor-pointer" @click="tab = 'coverage'">Coverage and escalation</button>
+            <button type="button" class="mt-2 text-xs text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground cursor-pointer" @click="tab = 'coverage'">Coverage and escalation</button>
           </PageSection>
           <PageSection title="Controllers" plain :level="3">
             <ul v-if="machine.controllers?.length" class="space-y-1 text-sm">
               <li v-for="c in machine.controllers" :key="c.id">
-                <NuxtLink :to="controllerPath(c.id)" class="font-mono text-[13px] text-primary hover:underline inline-flex items-center gap-1.5">
+                <NuxtLink :to="controllerPath(c.id)" class="font-mono text-[13px] text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground inline-flex items-center gap-1.5">
                   <Activity class="size-3.5 text-muted-foreground" aria-hidden="true" />{{ c.hostname || c.name }}
                 </NuxtLink>
               </li>

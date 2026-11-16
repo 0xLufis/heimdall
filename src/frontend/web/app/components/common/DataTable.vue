@@ -224,6 +224,8 @@ function onRowClick(row: Row, event: MouseEvent) {
     flex: none;
     text-align: left;
     font-size: 0.75rem;
+    font-family: var(--default-font-family, ui-sans-serif, system-ui, sans-serif);
+    font-weight: 400;
     color: var(--muted-foreground);
   }
   .dt-stack-cell:empty { display: none; }

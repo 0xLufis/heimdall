@@ -204,7 +204,7 @@ const directKind = computed(() => {
         <form class="space-y-3 max-w-xl" @submit.prevent="assign">
           <div class="flex flex-wrap items-end gap-3">
             <div class="space-y-1.5">
-              <Label class="text-xs text-muted-foreground">Assign a</Label>
+              <Label class="block text-xs text-muted-foreground">Assign a</Label>
               <SegmentedControl v-model="targetType" aria-label="Dedication target" :options="[{ value: 'person', label: 'Person' }, { value: 'group', label: 'Group' }]" />
             </div>
             <div class="space-y-1.5 flex-1 min-w-40">
