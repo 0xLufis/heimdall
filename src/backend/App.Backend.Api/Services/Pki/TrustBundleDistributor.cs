@@ -61,12 +61,14 @@ public sealed class TrustBundleDistributor : ITrustBundleDistributor
         db.QueuedAgentCommands.RemoveRange(stale);
 
         var now = DateTimeOffset.UtcNow;
+        var createdBy = string.IsNullOrWhiteSpace(actor) ? null : actor.Length <= 255 ? actor : actor[..255];
         db.QueuedAgentCommands.AddRange(reachable.Select(t => signer.Sign(new QueuedAgentCommand
         {
             ClientPcId = t.Id,
             OrganizationId = t.OrganizationId,
             Type = CommandType,
             Payload = payload,
+            CreatedBy = createdBy,
             CreatedAt = now
         }, t.MachineIdentifier!)));
         await db.SaveChangesAsync(cancellationToken);

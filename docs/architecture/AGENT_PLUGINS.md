@@ -229,7 +229,9 @@ owner-only file `HEIMDALL_PLUGIN_CONFIG_FILE`.
 platform administrators, not the plant director) has a *Push* action per registered plugin. It lists the client
 PCs (filter by name, host or operating system; online, never reported; what each agent already reports for the
 plugin), shows the plugin's declared confinement, and after a confirmation calls
-`POST api/v1/plugin/{id}/push/agent/{clientPcId}` once per chosen client PC. The result is worded by what is known:
+`POST api/v1/plugin/{id}/push/agent/{clientPcId}` once per chosen client PC. The answer `{ message, commandId }` names
+the queued command (the same id as in `GET api/v1/AgentCommand/{clientPcId}`, where its summary reads
+`Install plugin <id> <version>` and `createdBy` is the pushing user). The result is worded by what is known:
 
 | Shown | Meaning |
 |---|---|

@@ -213,15 +213,15 @@ public class SecurityReviewTenantIsolationTests
             new App.Contracts.Plugins.PluginManifest { PluginId = "p", Name = "P", Version = "1.0.0", Entrypoint = "main.py" },
             new Dictionary<string, string> { ["main.py"] = "print(1)" });
 
-        Assert.False(await Service("org-a").PushPluginToAgentAsync("p", foreignPc.Id));
-        Assert.False(await Service("org-a").PushPluginToMachineAsync("p", foreignMachine.Id));
+        Assert.Null(await Service("org-a").PushPluginToAgentAsync("p", foreignPc.Id));
+        Assert.Empty(await Service("org-a").PushPluginToMachineAsync("p", foreignMachine.Id));
         using (var scope = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.CreateScope(provider))
         {
             var db = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<AppDbContext>(scope.ServiceProvider);
             Assert.Empty(db.QueuedAgentCommands);
         }
 
-        Assert.True(await Service("org-b").PushPluginToAgentAsync("p", foreignPc.Id));
+        Assert.NotNull(await Service("org-b").PushPluginToAgentAsync("p", foreignPc.Id));
     }
 
     [Fact]
