@@ -2,15 +2,18 @@
 /**
  * Agent plugins: /dashboard/plugins.
  * The packages registered with the server (countersigned, ready to push to agents) with the OS
- * confinement each declares, and the flow that registers a new one: inspect first, then countersign.
+ * confinement each declares, the flow that registers a new one (inspect first, then countersign)
+ * and the push of a plugin to chosen client PCs (`PluginPushDialog`: queued, then delivered;
+ * "installed" only from the agent's own report).
  * What an agent actually applied is on the client PC's page (Software tab, Plugins).
  *
- * Data: `GET / POST / DELETE /api/v1/plugin` through the BFF proxy (PluginManagement policy:
- * engineering roles and platform administrators, not the plant director).
+ * Data: `GET / POST / DELETE /api/v1/plugin` and `POST /api/v1/plugin/{id}/push/agent/{clientPcId}`
+ * through the BFF proxy (PluginManagement policy: engineering roles and platform administrators,
+ * not the plant director).
  */
 import { computed, ref } from 'vue'
 import { toast } from 'vue-sonner'
-import { Plug, Plus, RefreshCw, Trash2 } from 'lucide-vue-next'
+import { Plug, Plus, RefreshCw, Send, Trash2 } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import PageHeader from '~/components/common/PageHeader.vue'
 import PageState from '~/components/common/PageState.vue'
@@ -20,6 +23,7 @@ import StatusBadge from '~/components/common/StatusBadge.vue'
 import ConfirmActionDialog from '~/components/common/ConfirmActionDialog.vue'
 import SkeletonTable from '~/components/skeletons/SkeletonTable.vue'
 import PluginRegisterDialog from '~/components/plugins/PluginRegisterDialog.vue'
+import PluginPushDialog from '~/components/plugins/PluginPushDialog.vue'
 import { useInitialLoad } from '~/composables/useInitialLoad'
 import { usePageAccess } from '~/composables/usePageAccess'
 import { useRbacPermission, RBAC_TOOLTIPS } from '~/composables/useRbacPermission'
@@ -69,6 +73,13 @@ const columns: DataTableColumn<PluginManifest>[] = [
 const levelOf = (p: PluginManifest) => confinementLevelInfo(effectiveConfinementLevel(p))
 
 const registering = ref(false)
+// The plugin being pushed stays set while the dialog closes, so its content does not vanish mid-animation.
+const pushing = ref<PluginManifest | null>(null)
+const pushOpen = ref(false)
+function openPush(plugin: PluginManifest) {
+  pushing.value = plugin
+  pushOpen.value = true
+}
 const deleting = ref<PluginManifest | null>(null)
 async function remove() {
   const target = deleting.value
@@ -132,16 +143,20 @@ const count = computed(() => plugins.value.length)
         <template #cell-runtime="{ row }">{{ row.runtimeType }}<span v-if="row.targetOs && row.targetOs !== 'Any'" class="text-muted-foreground"> · {{ row.targetOs }}</span></template>
         <template #cell-createdUtc="{ row }"><span class="text-muted-foreground tabular-nums">{{ row.createdUtc ? formatDateTime(row.createdUtc) : '—' }}</span></template>
         <template #cell-actions="{ row }">
-          <Button variant="ghost" size="icon" class="size-8 text-muted-foreground hover:text-rose-700 dark:hover:text-rose-300" :aria-label="`Remove ${row.name || row.pluginId}`" title="Remove" @click="deleting = row"><Trash2 class="size-3.5" /></Button>
+          <div class="flex justify-end gap-1">
+            <Button variant="outline" size="sm" class="h-8 gap-1.5 text-xs" :aria-label="`Push ${row.name || row.pluginId} to agents`" title="Queue the installation on chosen client PCs" data-testid="plugin-push-open" @click="openPush(row)"><Send class="size-3.5" /><span class="max-sm:sr-only">Push</span></Button>
+            <Button variant="ghost" size="icon" class="size-8 text-muted-foreground hover:text-rose-700 dark:hover:text-rose-300" :aria-label="`Remove ${row.name || row.pluginId}`" title="Remove" @click="deleting = row"><Trash2 class="size-3.5" /></Button>
+          </div>
         </template>
       </DataTable>
     </div>
 
     <p class="text-xs text-muted-foreground max-w-prose">
-      The level here is what the plugin asks for. Whether an agent could apply it (and what its host does not enforce) is shown on each client PC's page, under Software.
+      The level here is what the plugin asks for. Push queues a signed install command for the client PCs you choose; whether an agent could apply the confinement (and what its host does not enforce) is shown on each client PC's page, under Software.
     </p>
 
     <PluginRegisterDialog v-model:open="registering" @registered="load" />
+    <PluginPushDialog v-model:open="pushOpen" :plugin="pushing" />
     <ConfirmActionDialog
       :open="!!deleting"
       title="Remove plugin"

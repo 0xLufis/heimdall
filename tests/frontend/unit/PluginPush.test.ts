@@ -1,0 +1,203 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import fs from 'node:fs'
+import path from 'node:path'
+import { flushPromises, mount } from '@vue/test-utils'
+import { defineComponent, h, ref } from 'vue'
+import {
+  agentConfirmation, assessPushTarget, commandOfPush, deliveryOf, hostFamily, type AgentCommandRow, type PushTarget
+} from '~/utils/pluginPush'
+import type { PluginManifest, ReportedPlugin } from '~/utils/agentPlugins'
+
+/**
+ * Pushing a registered plugin to agents from /dashboard/plugins: which targets are warned about
+ * (an agent that cannot apply the declared confinement refuses the plugin), and the words of the
+ * result. The server queues a command and the agent fetches it; agents do not acknowledge, so
+ * "installed" is only ever said from the agent's own `plugin:<id>` report.
+ */
+vi.mock('vue-sonner', () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }))
+vi.mock('~/components/ui/dialog', () => {
+  const pass = (name: string, tag = 'div') => defineComponent({ name, inheritAttrs: false, setup: (_p, { slots, attrs }) => () => h(tag, attrs, slots.default?.()) })
+  return {
+    Dialog: defineComponent({ name: 'Dialog', props: ['open'], emits: ['update:open'], setup: (p, { slots }) => () => (p.open ? h('div', { 'data-dialog': '' }, slots.default?.()) : null) }),
+    DialogContent: pass('DialogContent'), DialogScrollContent: pass('DialogScrollContent'), DialogHeader: pass('DialogHeader'), DialogFooter: pass('DialogFooter'),
+    DialogTitle: pass('DialogTitle', 'h2'), DialogDescription: pass('DialogDescription', 'p')
+  }
+})
+
+const fleet = vi.hoisted(() => ({ controllers: null as any, fetchControllers: null as any }))
+vi.mock('~/composables/useControllers', () => ({
+  useControllers: () => ({ controllers: fleet.controllers, fetchControllers: fleet.fetchControllers })
+}))
+
+import PluginPushDialog from '~/components/plugins/PluginPushDialog.vue'
+
+const plugin = (over: Partial<PluginManifest> = {}): PluginManifest => ({ pluginId: 'acme.gauge', name: 'Gauge reader', version: '1.2.0', capabilities: ['plc.read'], confinement: { level: 'standard' }, ...over })
+const component = (id: string, status: Record<string, unknown>) => ({ name: `plugin:${id}`, metadata: { pluginId: id, name: id, ...status } })
+const target = (over: Partial<PushTarget> = {}): PushTarget => ({ id: 'pc-1', name: 'PRESS-IPC-01', hostname: 'press-ipc-01', machineIdentifier: 'm-1', osVersion: 'Ubuntu 24.04 LTS', lastOnline: new Date().toISOString(), inventoryItems: [], ...over })
+const reported = (over: Partial<ReportedPlugin> = {}): ReportedPlugin => ({
+  pluginId: 'acme.gauge', name: 'Gauge reader', version: '1.2.0', kind: 'Service', isBuiltIn: false, isSigned: true, enabled: true, state: 'Running', health: 'Healthy', restarts: 0, capabilities: [], confinement: null, ...over
+})
+
+describe('which targets can apply the declared confinement', () => {
+  it('reads the host family from the reported operating system', () => {
+    expect(hostFamily('Microsoft Windows 11 IoT Enterprise')).toBe('windows')
+    expect(hostFamily('Ubuntu 24.04 LTS')).toBe('linux')
+    expect(hostFamily('')).toBe('unknown')
+    expect(hostFamily(undefined)).toBe('unknown')
+  })
+
+  it('an unconfined plugin is refused everywhere, unless the agent has shown it allows unconfined plugins', () => {
+    const none = plugin({ confinement: { level: 'none' } })
+    const refuses = assessPushTarget(none, target())
+    expect(refuses.outlook).toBe('refuses')
+    expect(refuses.reason).toMatch(/AllowUnconfinedPlugins/)
+    const allowed = assessPushTarget(none, target({ inventoryItems: [component('other.plugin', { extra: { confinement: { level: 'none', applied: false, unconfinedByPolicy: true } } })] }))
+    expect(allowed.outlook).toBe('unconfined')
+    expect(allowed.reason).toMatch(/without that confinement/)
+  })
+
+  it('Windows agents refuse strict plugins and standard plugins that do not declare the network', () => {
+    const windows = target({ osVersion: 'Microsoft Windows 10 IoT' })
+    expect(assessPushTarget(plugin({ confinement: { level: 'strict' } }), windows).outlook).toBe('refuses')
+    expect(assessPushTarget(plugin({ capabilities: ['plc.read'] }), windows).outlook).toBe('refuses')
+    expect(assessPushTarget(plugin({ capabilities: ['network', 'plc.read'] }), windows).outlook).toBe('unknown')
+    // A schema-1 manifest lists no capabilities: nothing is predicted for it.
+    expect(assessPushTarget(plugin({ capabilities: null }), windows).outlook).toBe('unknown')
+    // The same plugins on Linux are not predicted to be refused.
+    expect(assessPushTarget(plugin({ confinement: { level: 'strict' } }), target()).outlook).toBe('unknown')
+  })
+
+  it('uses what the agent itself reported: a refusal for another plugin, or a confinement it applied', () => {
+    const refusedBefore = target({ inventoryItems: [component('other.plugin', { name: 'Other', extra: { confinement: { level: 'standard', applied: false, refusal: 'The agent does not run as root.' } } })] })
+    const a = assessPushTarget(plugin(), refusedBefore)
+    expect(a.outlook).toBe('refuses')
+    expect(a.reason).toContain('The agent does not run as root.')
+    const confines = target({ inventoryItems: [component('other.plugin', { extra: { confinement: { level: 'standard', mechanism: 'systemd', applied: true } } })] })
+    expect(assessPushTarget(plugin(), confines).outlook).toBe('confines')
+    // Nothing reported: not known, and it says so instead of promising.
+    expect(assessPushTarget(plugin(), target()).outlook).toBe('unknown')
+  })
+
+  it('reports what the agent already has, and that a PC without a machine identifier cannot receive commands', () => {
+    const has = assessPushTarget(plugin(), target({ inventoryItems: [component('acme.gauge', { version: '1.1.0', state: 'Running' })] }))
+    expect(has.reported).toMatchObject({ pluginId: 'acme.gauge', version: '1.1.0' })
+    expect(assessPushTarget(plugin(), target({ machineIdentifier: '' })).canReceive).toBe(false)
+  })
+})
+
+describe('the result of a push, in words that are true', () => {
+  const pushedAt = Date.parse('2026-11-16T12:00:00Z')
+  const command = (over: Partial<AgentCommandRow> = {}): AgentCommandRow => ({ id: 'c-1', type: 'INSTALL_PLUGIN', status: 'queued', createdAt: '2026-11-16T12:00:01Z', ...over })
+
+  it('finds the install command this push queued, not an older one or another type', () => {
+    const older = command({ id: 'old', createdAt: '2026-11-16T09:00:00Z', status: 'delivered' })
+    const other = command({ id: 'cfg', type: 'UPDATE_CONFIG' })
+    const mine = command({ id: 'mine' })
+    expect(commandOfPush([other, mine, older], pushedAt)?.id).toBe('mine')
+    expect(commandOfPush([older, other], pushedAt)).toBeNull()
+    expect(commandOfPush(undefined, pushedAt)).toBeNull()
+  })
+
+  it('maps the command list to queued, delivered or expired, never to installed', () => {
+    expect(deliveryOf(null)).toBe('queued')
+    expect(deliveryOf(command())).toBe('queued')
+    expect(deliveryOf(command({ status: 'delivered' }))).toBe('delivered')
+    expect(deliveryOf(command({ status: 'failed' }))).toBe('expired')
+  })
+
+  it('says installed only when the agent reports the pushed version, and not for a report that predates the push', () => {
+    expect(agentConfirmation(plugin(), null, null)).toBeNull()
+    expect(agentConfirmation(plugin(), null, reported())).toMatchObject({ tone: 'ok', label: 'Agent reports 1.2.0 installed' })
+    expect(agentConfirmation(plugin(), reported({ version: '1.1.0' }), reported({ version: '1.1.0' }))).toMatchObject({ tone: 'neutral', label: 'Agent reports 1.1.0' })
+    expect(agentConfirmation(plugin(), reported(), reported())?.label).toMatch(/already reported/)
+    expect(agentConfirmation(plugin(), null, reported({ confinement: { refusal: 'Cannot be confined on this host.' } }))).toMatchObject({ tone: 'bad', label: 'Agent refused it', detail: 'Cannot be confined on this host.' })
+  })
+})
+
+describe('PluginPushDialog', () => {
+  const fetchMock = vi.fn()
+  const windowsPc = target({ id: 'pc-win', name: 'WELD-IPC-07', hostname: 'weld-ipc-07', osVersion: 'Microsoft Windows 10 IoT', lastOnline: null })
+  const linuxPc = target()
+  const unregistered = target({ id: 'pc-new', name: 'NEW-IPC', machineIdentifier: '' })
+
+  beforeEach(() => {
+    fleet.controllers = ref([linuxPc, windowsPc, unregistered])
+    fleet.fetchControllers = vi.fn(async () => {})
+    fetchMock.mockReset()
+    fetchMock.mockImplementation(async (url: string, opts?: any) => {
+      if (opts?.method === 'POST' && url.includes('/push/agent/pc-win')) throw Object.assign(new Error('503'), { statusCode: 503, data: { message: 'The server has no signing key.' } })
+      if (opts?.method === 'POST') return { message: 'queued' }
+      if (url.includes('/commands')) return { items: [{ id: 'c-1', type: 'INSTALL_PLUGIN', status: 'delivered', createdAt: new Date().toISOString(), deliveredAt: new Date().toISOString() }] }
+      throw new Error(`unexpected ${url}`)
+    })
+    vi.stubGlobal('$fetch', fetchMock)
+  })
+  afterEach(() => { vi.unstubAllGlobals() })
+
+  const open = async () => {
+    const wrapper = mount(PluginPushDialog, { props: { open: false, plugin: plugin() }, global: { stubs: { NuxtLink: { props: ['to'], template: '<a :href="to"><slot /></a>' } } } })
+    await wrapper.setProps({ open: true })
+    await flushPromises()
+    return wrapper
+  }
+
+  it('lists the client PCs with their online state and the declared confinement, and warns where the agent will refuse', async () => {
+    const wrapper = await open()
+    expect(wrapper.get('[data-testid="plugin-push-confinement"]').text()).toMatch(/Standard/)
+    const list = wrapper.get('[data-testid="plugin-push-targets"]').text()
+    expect(list).toContain('PRESS-IPC-01')
+    expect(list).toContain('Online')
+    expect(list).toContain('WELD-IPC-07')
+    expect(list).toContain('Never reported')
+    expect(list).toMatch(/Will refuse/)
+    expect(list).toMatch(/Windows agents cannot limit the network/)
+    // A PC the server cannot sign for is not selectable.
+    expect(wrapper.get('[data-testid="plugin-push-target-pc-new"]').attributes('disabled')).toBeDefined()
+
+    await wrapper.get('[data-testid="plugin-push-search"]').setValue('weld')
+    expect(wrapper.get('[data-testid="plugin-push-targets"]').text()).not.toContain('PRESS-IPC-01')
+    expect(wrapper.get('[data-testid="plugin-push-next"]').attributes('disabled')).toBeDefined()
+  })
+
+  it('confirms with the warnings, queues one command per target and reports queued / delivered / not queued, never installed', async () => {
+    const wrapper = await open()
+    await wrapper.get('[data-testid="plugin-push-select-shown"]').trigger('click')
+    expect(wrapper.get('[data-testid="plugin-push-count"]').text()).toMatch(/^2 selected/)
+    await wrapper.get('[data-testid="plugin-push-next"]').trigger('click')
+    expect(wrapper.get('[data-testid="plugin-push-warning-refuse"]').text()).toMatch(/1 of them will refuse/)
+    expect(wrapper.get('[data-testid="plugin-push-offline-note"]').text()).toContain('WELD-IPC-07')
+
+    await wrapper.get('[data-testid="plugin-push-confirm-button"]').trigger('click')
+    await flushPromises()
+
+    const posts = fetchMock.mock.calls.filter(c => c[1]?.method === 'POST').map(c => c[0])
+    expect(posts).toEqual(['/api/proxy/v1/Plugin/acme.gauge/push/agent/pc-1', '/api/proxy/v1/Plugin/acme.gauge/push/agent/pc-win'])
+    const ok = wrapper.get('[data-testid="plugin-push-result-pc-1"]')
+    expect(ok.attributes('data-delivery')).toBe('delivered')
+    expect(ok.text()).toMatch(/Delivered/)
+    expect(ok.text()).toMatch(/does not say it is installed/)
+    expect(ok.text()).toMatch(/has not reported this plugin/)
+    expect(ok.get('a').attributes('href')).toBe('/dashboard/clients/pc-1?tab=software')
+    const refused = wrapper.get('[data-testid="plugin-push-result-pc-win"]')
+    expect(refused.attributes('data-delivery')).toBe('not-queued')
+    expect(refused.text()).toContain('The server has no signing key.')
+    expect(wrapper.get('[data-testid="plugin-push-summary"]').text()).toMatch(/1 delivered, 1 not queued/)
+    // Only the queued target's command list is read.
+    expect(fetchMock.mock.calls.filter(c => String(c[0]).includes('/commands')).map(c => c[0])).toEqual(['/api/clients/pc-1/commands'])
+
+    // The agent's next report shows the pushed version: only now does the row say installed.
+    fleet.controllers.value = [{ ...linuxPc, inventoryItems: [component('acme.gauge', { version: '1.2.0', state: 'Running' })] }, windowsPc, unregistered]
+    await wrapper.get('[data-testid="plugin-push-refresh"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="plugin-push-result-pc-1"]').text()).toMatch(/Agent reports 1\.2\.0 installed/)
+  })
+})
+
+describe('the plugins page offers the push to plugin managers only', () => {
+  const page = fs.readFileSync(path.resolve(__dirname, '../../../src/frontend/web/app/pages/dashboard/plugins/index.vue'), 'utf8')
+  it('mounts the push dialog from a row action, behind the page\'s PluginManagement gate', () => {
+    expect(page).toContain('PluginPushDialog')
+    expect(page).toContain('data-testid="plugin-push-open"')
+    expect(page).toMatch(/usePageAccess\(canManagePlugins/)
+  })
+})

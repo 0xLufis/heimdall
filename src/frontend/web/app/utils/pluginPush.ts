@@ -1,0 +1,166 @@
+/**
+ * Pushing a registered plugin to agents (`POST /api/v1/plugin/{id}/push/agent/{clientPcId}`).
+ *
+ * What the server does: it queues a signed INSTALL_PLUGIN command for the client PC. The agent
+ * receives it with its next system report ("delivered"). Agents do not acknowledge commands, so a
+ * delivered command says nothing about the installation: only the plugin status the agent reports
+ * afterwards (inventory component `plugin:<id>`) does. The words here keep those three apart.
+ *
+ * Whether an agent can apply the confinement a plugin declares is decided on the agent
+ * (docs/architecture/AGENT_PLUGINS.md, "Fail closed"). From what the server knows the UI can only
+ * say where the documented rules already predict a refusal, and where the agent itself reported one.
+ */
+import type { StatusTone } from '~/components/common/StatusBadge.vue'
+import { effectiveConfinementLevel, reportedPlugins, type PluginManifest, type ReportedPlugin } from '~/utils/agentPlugins'
+
+/** A client PC as the push dialog needs it (a subset of `IndustrialController`). */
+export interface PushTarget {
+  id: string
+  name?: string
+  displayName?: string
+  hostname?: string
+  osVersion?: string
+  machineIdentifier?: string
+  lastOnline?: string | null
+  inventoryItems?: ReadonlyArray<{ name?: string | null; metadata?: unknown }>
+}
+
+export const pushTargetName = (target: PushTarget): string => target.displayName || target.name || target.hostname || target.id
+
+export type HostFamily = 'windows' | 'linux' | 'unknown'
+export function hostFamily(osVersion: string | null | undefined): HostFamily {
+  const os = String(osVersion ?? '').toLowerCase()
+  if (os.includes('windows')) return 'windows'
+  if (/linux|ubuntu|debian|fedora|centos|red hat|rhel|suse|arch/.test(os)) return 'linux'
+  return 'unknown'
+}
+
+/**
+ * - `refuses`: by the documented rules, or by the agent's own report, this agent refuses the plugin
+ *   unless its `AllowUnconfinedPlugins` is set;
+ * - `unconfined`: the same case on an agent that has shown it runs unconfined plugins: it will
+ *   install, without the declared confinement;
+ * - `confines`: the agent reports a confinement it applied to another plugin and no rule predicts a refusal;
+ * - `unknown`: nothing reported yet that tells.
+ */
+export type ConfinementOutlook = 'refuses' | 'unconfined' | 'confines' | 'unknown'
+
+export interface PushTargetAssessment {
+  /** What the agent reports for this plugin id now; null when it reports none. */
+  reported: ReportedPlugin | null
+  outlook: ConfinementOutlook
+  /** Why, in a sentence; empty for `unknown` without anything to say. */
+  reason: string
+  /** False when the client PC never reported a machine identifier: the server cannot sign a command for it. */
+  canReceive: boolean
+}
+
+export const CONFINEMENT_OUTLOOK_INFO: Record<ConfinementOutlook, { label: string; tone: StatusTone }> = {
+  refuses: { label: 'Will refuse', tone: 'warn' },
+  unconfined: { label: 'Runs unconfined', tone: 'warn' },
+  confines: { label: 'Can confine', tone: 'ok' },
+  unknown: { label: 'Not known yet', tone: 'neutral' }
+}
+
+function predictedRefusal(plugin: Pick<PluginManifest, 'confinement' | 'capabilities'>, family: HostFamily): string {
+  const level = effectiveConfinementLevel(plugin)
+  if (level === 'none') return 'The plugin declares no confinement, which agents accept only with AllowUnconfinedPlugins in their own agent.json.'
+  if (family !== 'windows') return ''
+  if (level === 'strict') return 'Windows agents cannot apply strict confinement (it needs a low-privilege account or an AppContainer).'
+  // Schema-1 manifests carry no capability list: what they may do is decided on the agent.
+  if (Array.isArray(plugin.capabilities) && !plugin.capabilities.includes('network')) {
+    return 'Windows agents cannot limit the network, and this plugin does not declare the network capability.'
+  }
+  return ''
+}
+
+/** What can be said about one target before pushing. */
+export function assessPushTarget(plugin: Pick<PluginManifest, 'pluginId' | 'confinement' | 'capabilities'>, target: PushTarget): PushTargetAssessment {
+  const plugins = reportedPlugins(target.inventoryItems)
+  const reported = plugins.find(p => p.pluginId === plugin.pluginId) ?? null
+  const canReceive = !!target.machineIdentifier
+  const allowsUnconfined = plugins.some(p => p.confinement?.unconfinedByPolicy === true)
+  const refusedBefore = plugins.find(p => !!p.confinement?.refusal)
+  const predicted = predictedRefusal(plugin, hostFamily(target.osVersion))
+
+  if (predicted || refusedBefore) {
+    const reason = predicted || `This agent reported that it could not confine ${refusedBefore!.name}: ${refusedBefore!.confinement!.refusal}`
+    return allowsUnconfined
+      ? { reported, canReceive, outlook: 'unconfined', reason: `${reason} This agent allows unconfined plugins, so it will run without that confinement.` }
+      : { reported, canReceive, outlook: 'refuses', reason: `${reason} The agent refuses the plugin unless AllowUnconfinedPlugins is set there.` }
+  }
+  if (plugins.some(p => p.confinement?.applied === true && !p.confinement.unconfinedByPolicy)) {
+    return { reported, canReceive, outlook: 'confines', reason: 'The agent reports a confinement it applied to another plugin.' }
+  }
+  return { reported, canReceive, outlook: 'unknown', reason: 'The agent has not reported a confined plugin yet. A Linux agent that does not run as root on a systemd host refuses process plugins.' }
+}
+
+// ───────────────────────────────────────────────────────────────── results
+
+/** A row of `GET /api/clients/{id}/commands` (payloads never leave the backend). */
+export interface AgentCommandRow {
+  id: string
+  type: string
+  status: 'queued' | 'delivered' | 'completed' | 'failed' | string
+  createdAt: string
+  deliveredAt?: string | null
+  result?: string | null
+  summary?: string
+}
+
+/** Clock difference tolerated between the browser and the server when matching a command to a push. */
+const PUSH_MATCH_SKEW_MS = 30_000
+
+/**
+ * The install command this push queued: the oldest INSTALL_PLUGIN command created since the push
+ * began (the push response carries no command id, and the list carries no plugin id for installs).
+ */
+export function commandOfPush(commands: readonly AgentCommandRow[] | null | undefined, pushedAtMs: number): AgentCommandRow | null {
+  const candidates = (commands ?? [])
+    .filter(c => c.type === 'INSTALL_PLUGIN' && Date.parse(c.createdAt) >= pushedAtMs - PUSH_MATCH_SKEW_MS)
+    .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
+  return candidates[0] ?? null
+}
+
+/**
+ * `sending` while the request runs; `not-queued` when the server refused (the reason is kept);
+ * `queued` / `delivered` / `expired` from the command list.
+ */
+export type PushDelivery = 'sending' | 'not-queued' | 'queued' | 'delivered' | 'expired'
+
+export function deliveryOf(command: AgentCommandRow | null): PushDelivery {
+  if (!command) return 'queued'
+  if (command.status === 'failed') return 'expired'
+  return command.status === 'delivered' || command.status === 'completed' ? 'delivered' : 'queued'
+}
+
+export const PUSH_DELIVERY_INFO: Record<PushDelivery, { label: string; tone: StatusTone; meaning: string }> = {
+  sending: { label: 'Sending…', tone: 'neutral', meaning: '' },
+  'not-queued': { label: 'Not queued', tone: 'bad', meaning: 'The server did not queue the command.' },
+  queued: { label: 'Queued', tone: 'info', meaning: 'Waiting for the agent\'s next report.' },
+  delivered: { label: 'Delivered', tone: 'info', meaning: 'Handed to the agent. Agents do not acknowledge commands: this does not say it is installed.' },
+  expired: { label: 'Expired', tone: 'bad', meaning: 'The agent did not fetch the command before it expired.' }
+}
+
+/**
+ * What the agent's own report says about the pushed version, or null when it says nothing yet.
+ * "Installed" is only ever claimed here, from the `plugin:<id>` component the agent reported.
+ */
+export function agentConfirmation(
+  plugin: Pick<PluginManifest, 'version'>,
+  reportedBefore: ReportedPlugin | null,
+  reportedNow: ReportedPlugin | null
+): { label: string; tone: StatusTone; detail: string } | null {
+  if (!reportedNow) return null
+  const refusal = reportedNow.confinement?.refusal
+  const sameVersion = !!plugin.version && reportedNow.version === plugin.version
+  if (sameVersion && reportedBefore?.version === plugin.version) {
+    return { label: `Agent already reported ${reportedNow.version}`, tone: 'neutral', detail: refusal ? `Refused: ${refusal}` : 'The agent reported this version before the push; its report has not changed.' }
+  }
+  if (sameVersion) {
+    return refusal
+      ? { label: 'Agent refused it', tone: 'bad', detail: refusal }
+      : { label: `Agent reports ${reportedNow.version} installed`, tone: 'ok', detail: `State: ${reportedNow.state}` }
+  }
+  return { label: `Agent reports ${reportedNow.version || 'another version'}`, tone: 'neutral', detail: 'Not the pushed version (yet).' }
+}

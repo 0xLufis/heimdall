@@ -225,6 +225,31 @@ owner-only file `HEIMDALL_PLUGIN_CONFIG_FILE`.
 | Local API (open reads) | `GET /api/plugins`, `GET /api/plugins/{id}` (status, manifest, redacted configuration), `GET /api/kiosk`. |
 | Local API (`X-Heimdall-Local-Key`) | `POST /api/plugins/{id}/start\|stop\|restart\|rollback`, `PUT /api/plugins/{id}/settings` `{ enabled, configuration }` (values merge; `null` removes one), `POST /api/plugins/{id}/actions/{action}`, `GET /api/kiosk/screenshot`. |
 
+**Pushing from the web app.** *Agent plugins* (`/dashboard/plugins`, `PluginManagement`: engineering roles and
+platform administrators, not the plant director) has a *Push* action per registered plugin. It lists the client
+PCs (filter by name, host or operating system; online, never reported; what each agent already reports for the
+plugin), shows the plugin's declared confinement, and after a confirmation calls
+`POST api/v1/plugin/{id}/push/agent/{clientPcId}` once per chosen client PC. The result is worded by what is known:
+
+| Shown | Meaning |
+|---|---|
+| Queued | The server stored a signed `INSTALL_PLUGIN` command; the agent has not fetched it yet (an offline agent gets it with its next report). |
+| Delivered | The agent fetched the command (`GET api/v1/AgentCommand/{clientPcId}`). Agents do not acknowledge commands, so this does not say the plugin is installed. |
+| Expired | The command expired before the agent fetched it. |
+| Not queued | The server refused (no signing key: 503; unknown plugin or a client PC that never reported a machine identifier: 404), with its reason. |
+| Agent reports *version* installed | The agent's own report (`plugin:<id>`) shows the pushed version, and did not before the push. Only this says "installed". |
+| Agent refused it | The agent reports the pushed version with a confinement refusal. |
+
+Before pushing, a target is marked *Will refuse* where the rules above already decide it (a `none` plugin
+anywhere; on Windows a `strict` plugin, or a `standard` one without the `network` capability) or where the agent
+has reported that it could not confine another plugin; *Runs unconfined* when such an agent has shown that it
+sets `AllowUnconfinedPlugins`. For every other target the server cannot know (a Linux agent that does not run as
+root refuses, and says so in its next report), and the dialog says that instead of promising. Each result links
+to the client PC's page, *Software* tab, where the reported plugins and their applied confinement are.
+Limits of the present backend, visible in the UI's wording: the push answer carries no command id, so the dialog
+takes the first `INSTALL_PLUGIN` command created since the push from the client PC's command list; that list
+names no plugin for install commands and records no author for them.
+
 **Status reporting**: every installed plugin and every enabled built-in is reported in the regular agent report
 as an inventory component `plugin:<id>` (technology `HeimdallPlugin`, type `Plugin`, data =
 `PluginStatusReport`: version, previous version, kind, state, health, restarts, consecutive failures, last
