@@ -69,7 +69,8 @@ tasks in the [Administrator Guide](ADMIN_GUIDE.md).
 |---|---|
 | Production PostgreSQL container restarts with "database files are incompatible with server" | A 16 data volume under the 18 image: run `just prod-pg-upgrade` (keeps a backup volume and a dump). |
 | `docker compose up` stops with "required variable … is missing" | `docker-compose.prod.yml` refuses to start without `HEIMDALL_AGENT_KEY`, `HEIMDALL_ENCRYPTION_KEY`, `HEIMDALL_MASTER_PRIVATE_KEY`. |
-| A new feature answers 500 with "relation … does not exist" | Migrations not applied: `dotnet ef database update --project src/shared/App.Shared --startup-project src/backend/App.Backend.Api` and `bun x drizzle-kit migrate` (`just dev-setup` runs both in dev). |
+| A new feature answers 500 with "relation … does not exist" | Migrations not applied: `dotnet ef database update --project src/shared/App.Shared --startup-project src/backend/App.Backend.Api` and, for the `auth` schema, `DATABASE_URL=<migration role URL> bun x drizzle-kit migrate` from `src/frontend/web` (`just dev-setup` runs both in dev). |
+| `bun x drizzle-kit migrate` stops with "Please provide required params for Postgres driver: url: undefined" | `drizzle.config.ts` reads only `DATABASE_URL`, and no env file sets it for a manual run (the root `.env.dev` value is the backend's runtime role, which may not alter the `auth` tables). Pass the migration role: `DATABASE_URL=postgresql://drizzle_admin:<password>@127.0.0.1:5432/heimdall_dev_db bun x drizzle-kit migrate`; the dev password is the `DRIZZLE_ADMIN_PASSWORD` default in `infra/database/init/01-init-roles.sh`. Only migrations newer than the last row of `auth.__drizzle_migrations` are applied. |
 | Dev AD discovery shows only five OUs | The backend did not find `fixtures/enterprise_plant_dataset.json` (fixed 2026-11-13 for `dotnet watch`); check the working directory. |
 
 ## Dev machine notes
