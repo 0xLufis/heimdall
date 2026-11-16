@@ -151,9 +151,7 @@ const handleJsonSubmit = () => {
     <!-- Header -->
       <div class="flex items-center justify-between px-6 py-4 border-b border-border bg-muted/30">
         <div class="flex items-center gap-3">
-          <div class="p-2 rounded-lg bg-primary/10 border border-primary/20 text-primary">
-            <Layers class="size-5" />
-          </div>
+          <Layers class="size-5 shrink-0 text-muted-foreground" />
           <div>
             <h2 class="text-base font-semibold text-foreground">
               Bulk Log Parts Intake
@@ -177,7 +175,7 @@ const handleJsonSubmit = () => {
         <button
           type="button"
           @click="activeMode = 'visual'"
-          class="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold border-b-2 transition-all cursor-pointer"
+          class="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold border-b-2 transition-colors cursor-pointer"
           :class="activeMode === 'visual' ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'"
         >
           <Table class="size-3.5" />
@@ -186,7 +184,7 @@ const handleJsonSubmit = () => {
         <button
           type="button"
           @click="activeMode = 'json'"
-          class="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold border-b-2 transition-all cursor-pointer"
+          class="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold border-b-2 transition-colors cursor-pointer"
           :class="activeMode === 'json' ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'"
         >
           <FileCode class="size-3.5" />

@@ -199,7 +199,7 @@ HcZT+BQ=
           @click="triggerFileInput"
           @keydown.enter.prevent="triggerFileInput"
           @keydown.space.prevent="triggerFileInput"
-          class="border-2 border-dashed border-border hover:border-emerald-500/50 bg-muted/30 rounded-xl p-5 text-center cursor-pointer transition-colors focus:outline-none focus:ring-2 focus:ring-ring"
+          class="border-2 border-dashed border-border hover:border-emerald-500/50 bg-muted/30 rounded-lg p-5 text-center cursor-pointer transition-colors focus:outline-none focus:ring-2 focus:ring-ring"
         >
           <input ref="fileInputRef" type="file" accept=".crt,.pem,.cer,.cert" class="hidden"
             @change="handleFileUpload" />
@@ -232,10 +232,10 @@ HcZT+BQ=
             <KeyIcon class="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
             <div>
               <div class="text-xs font-medium text-emerald-700 dark:text-emerald-300">Valid X.509 Certificate Detected</div>
-              <div class="text-[11px] font-mono text-emerald-600 dark:text-emerald-400/80">{{ parsedPreview.previewFingerprint }}</div>
+              <div class="text-2xs font-mono text-emerald-600 dark:text-emerald-400/80">{{ parsedPreview.previewFingerprint }}</div>
             </div>
           </div>
-          <Badge variant="outline" class="border-emerald-500/50 text-emerald-700 dark:text-emerald-400 text-[10px]">Ready to Import</Badge>
+          <Badge variant="outline" class="border-emerald-500/50 text-emerald-700 dark:text-emerald-400 text-2xs">Ready to Import</Badge>
         </div>
       </div>
 

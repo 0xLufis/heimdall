@@ -189,12 +189,12 @@ watch(() => props.part, (newP) => {
       <div class="flex items-start justify-between gap-3">
         <div class="space-y-1 min-w-0">
           <div class="flex items-center gap-2">
-            <Badge variant="outline" class="font-mono text-[10px] uppercase px-1.5 py-0 border-primary/30 text-primary bg-primary/5">
+            <Badge variant="outline" class="font-mono text-2xs px-1.5 py-0 border-primary/30 text-primary bg-primary/5">
               {{ part.customIdentifier || part.id }}
             </Badge>
             <Badge
               variant="outline"
-              class="text-[10px] capitalize px-1.5 py-0"
+              class="text-2xs capitalize px-1.5 py-0"
               :class="[
                 part.condition === 'new' ? 'border-emerald-500/40 text-emerald-400 bg-emerald-500/10' :
                 part.condition === 'used' ? 'border-blue-500/40 text-blue-400 bg-blue-500/10' :
@@ -204,7 +204,7 @@ watch(() => props.part, (newP) => {
             >
               {{ part.condition || 'new' }}
             </Badge>
-            <span v-if="part.trackingType === 'serialized'" class="text-[10px] font-mono text-muted-foreground">
+            <span v-if="part.trackingType === 'serialized'" class="text-2xs font-mono text-muted-foreground">
               SN: {{ part.serialNumber || 'N/A' }}
             </span>
           </div>
@@ -244,8 +244,8 @@ watch(() => props.part, (newP) => {
         <button
           type="button"
           @click="activeTab = 'overview'"
-          class="flex-1 py-1 px-2 text-xs font-semibold rounded-md transition-all cursor-pointer flex items-center justify-center gap-1.5"
-          :class="activeTab === 'overview' ? 'bg-background text-foreground shadow-xs font-bold' : 'text-muted-foreground hover:text-foreground'"
+          class="flex-1 py-1 px-2 text-xs font-semibold rounded-md transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+          :class="activeTab === 'overview' ? 'bg-background text-foreground font-bold' : 'text-muted-foreground hover:text-foreground'"
         >
           <Boxes class="w-3.5 h-3.5 text-primary" />
           <span>Specs</span>
@@ -254,8 +254,8 @@ watch(() => props.part, (newP) => {
         <button
           type="button"
           @click="activeTab = 'dispatch'"
-          class="flex-1 py-1 px-2 text-xs font-semibold rounded-md transition-all cursor-pointer flex items-center justify-center gap-1.5"
-          :class="activeTab === 'dispatch' ? 'bg-background text-foreground shadow-xs font-bold' : 'text-muted-foreground hover:text-foreground'"
+          class="flex-1 py-1 px-2 text-xs font-semibold rounded-md transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+          :class="activeTab === 'dispatch' ? 'bg-background text-foreground font-bold' : 'text-muted-foreground hover:text-foreground'"
         >
           <Send class="w-3.5 h-3.5 text-emerald-400" />
           <span>Dispatch</span>
@@ -264,8 +264,8 @@ watch(() => props.part, (newP) => {
         <button
           type="button"
           @click="activeTab = 'edit'"
-          class="flex-1 py-1 px-2 text-xs font-semibold rounded-md transition-all cursor-pointer flex items-center justify-center gap-1.5"
-          :class="activeTab === 'edit' ? 'bg-background text-foreground shadow-xs font-bold' : 'text-muted-foreground hover:text-foreground'"
+          class="flex-1 py-1 px-2 text-xs font-semibold rounded-md transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+          :class="activeTab === 'edit' ? 'bg-background text-foreground font-bold' : 'text-muted-foreground hover:text-foreground'"
         >
           <Edit3 class="w-3.5 h-3.5 text-cyan-400" />
           <span>Quick Edit</span>
@@ -274,8 +274,8 @@ watch(() => props.part, (newP) => {
         <button
           type="button"
           @click="activeTab = 'audit'"
-          class="flex-1 py-1 px-2 text-xs font-semibold rounded-md transition-all cursor-pointer flex items-center justify-center gap-1.5"
-          :class="activeTab === 'audit' ? 'bg-background text-foreground shadow-xs font-bold' : 'text-muted-foreground hover:text-foreground'"
+          class="flex-1 py-1 px-2 text-xs font-semibold rounded-md transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+          :class="activeTab === 'audit' ? 'bg-background text-foreground font-bold' : 'text-muted-foreground hover:text-foreground'"
         >
           <History class="w-3.5 h-3.5 text-amber-400" />
           <span>Audit Log</span>
@@ -287,8 +287,8 @@ watch(() => props.part, (newP) => {
     <div v-if="activeTab === 'overview'" class="flex-1 overflow-y-auto p-4 space-y-4">
       <!-- Top Metrics Bento -->
       <div class="grid grid-cols-2 gap-2.5">
-        <div class="p-3 rounded-xl bg-muted/30 border border-border space-y-1">
-          <div class="text-[10px] font-mono text-muted-foreground uppercase flex items-center justify-between">
+        <div class="p-3 rounded-lg bg-muted/30 border border-border space-y-1">
+          <div class="text-2xs font-mono text-muted-foreground flex items-center justify-between">
             <span>In-Stock Stock</span>
             <span :class="INSPECTOR_LEVEL_CLASS[isSerializedItem(part) ? 'serialized' : stockLevelOf(part)]">
               {{ stockLevelLabel(part) }}
@@ -297,39 +297,39 @@ watch(() => props.part, (newP) => {
           <div class="font-mono text-xl font-bold text-foreground">
             {{ part.quantity ?? 1 }} <span class="text-xs text-muted-foreground font-normal">units</span>
           </div>
-          <div class="text-[10px] text-muted-foreground">
+          <div class="text-2xs text-muted-foreground">
             Threshold Min: {{ part.minQuantity ?? 1 }}
           </div>
         </div>
 
-        <div class="p-3 rounded-xl bg-muted/30 border border-border space-y-1">
-          <div class="text-[10px] font-mono text-muted-foreground uppercase flex items-center justify-between">
+        <div class="p-3 rounded-lg bg-muted/30 border border-border space-y-1">
+          <div class="text-2xs font-mono text-muted-foreground flex items-center justify-between">
             <span>Unit Valuation</span>
             <span class="text-primary font-mono">{{ currency }}</span>
           </div>
           <div class="font-mono text-xl font-bold text-foreground">
             {{ formatPrice(part.estimatedResellPriceEur ?? part.priceEur) }}
           </div>
-          <div class="text-[10px] text-muted-foreground">
+          <div class="text-2xs text-muted-foreground">
             Cost Basis: {{ formatPrice(part.priceEur) }}
           </div>
         </div>
       </div>
 
       <!-- Physical Placement & Topology Link -->
-      <div class="p-3 rounded-xl bg-muted/20 border border-border space-y-2">
-        <h4 class="text-xs font-bold text-foreground uppercase tracking-wider flex items-center gap-1.5">
+      <div class="p-3 rounded-lg bg-muted/20 border border-border space-y-2">
+        <h4 class="text-xs font-bold text-foreground uppercase tracking-wide flex items-center gap-1.5">
           <MapPin class="w-3.5 h-3.5 text-primary" />
           <span>Physical Location & Cell Binding</span>
         </h4>
 
         <div class="grid grid-cols-2 gap-2 text-xs">
           <div>
-            <span class="text-muted-foreground text-[10px] block">Warehouse Crib / Slot:</span>
+            <span class="text-muted-foreground text-2xs block">Warehouse Crib / Slot:</span>
             <span class="font-mono font-medium text-foreground">{{ part.location || 'Storage Bay / Central Crib' }}</span>
           </div>
           <div>
-            <span class="text-muted-foreground text-[10px] block">Assigned Station Cell:</span>
+            <span class="text-muted-foreground text-2xs block">Assigned Station Cell:</span>
             <button
               v-if="part.stationId"
               type="button"
@@ -344,8 +344,8 @@ watch(() => props.part, (newP) => {
       </div>
 
       <!-- Technical Specifications List -->
-      <div class="p-3 rounded-xl bg-muted/20 border border-border space-y-2 text-xs">
-        <h4 class="text-xs font-bold text-foreground uppercase tracking-wider flex items-center gap-1.5">
+      <div class="p-3 rounded-lg bg-muted/20 border border-border space-y-2 text-xs">
+        <h4 class="text-xs font-bold text-foreground uppercase tracking-wide flex items-center gap-1.5">
           <Cpu class="w-3.5 h-3.5 text-cyan-400" />
           <span>Hardware Architecture Specs</span>
         </h4>
@@ -357,7 +357,7 @@ watch(() => props.part, (newP) => {
           </div>
           <div class="py-1.5 flex justify-between">
             <dt class="text-muted-foreground">Tracking Paradigm</dt>
-            <dd class="font-mono uppercase text-foreground">{{ part.trackingType || 'serialized' }}</dd>
+            <dd class="font-mono text-foreground">{{ part.trackingType || 'serialized' }}</dd>
           </div>
           <div class="py-1.5 flex justify-between">
             <dt class="text-muted-foreground">Operational State</dt>
@@ -381,7 +381,7 @@ watch(() => props.part, (newP) => {
         <Button
           size="sm"
           @click="activeTab = 'dispatch'"
-          class="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs gap-1.5 cursor-pointer shadow-xs"
+          class="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs gap-1.5 cursor-pointer"
         >
           <Send class="w-3.5 h-3.5" />
           <span>Dispatch Part</span>
@@ -400,11 +400,11 @@ watch(() => props.part, (newP) => {
 
     <!-- Tab 2: Inline Dispatch / Consumption (No Modal!) -->
     <div v-else-if="activeTab === 'dispatch'" class="flex-1 overflow-y-auto p-4 space-y-4">
-      <div class="p-3 rounded-xl bg-emerald-950/20 border border-emerald-500/30 text-emerald-400 text-xs flex items-start gap-2">
+      <div class="p-3 rounded-lg bg-emerald-950/20 border border-emerald-500/30 text-emerald-400 text-xs flex items-start gap-2">
         <ShieldCheck class="w-4 h-4 shrink-0 mt-0.5 text-emerald-400" />
         <div>
           <strong class="font-bold">Direct Shopfloor Dispatch</strong>
-          <p class="text-[11px] text-emerald-300/80 mt-0.5">
+          <p class="text-2xs text-emerald-300/80 mt-0.5">
             Deduct quantity immediately from warehouse crib and assign to designated cell or work order.
           </p>
         </div>
@@ -412,7 +412,7 @@ watch(() => props.part, (newP) => {
 
       <div class="space-y-3 text-xs">
         <div>
-          <label class="font-bold text-muted-foreground uppercase text-[10px] block mb-1">
+          <label class="font-bold text-muted-foreground text-2xs block mb-1">
             Dispatch Quantity (Max: {{ maxDispatchQty }})
           </label>
           <div class="flex items-center gap-2">
@@ -428,7 +428,7 @@ watch(() => props.part, (newP) => {
         </div>
 
         <div>
-          <label class="font-bold text-muted-foreground uppercase text-[10px] block mb-1">
+          <label class="font-bold text-muted-foreground text-2xs block mb-1">
             Target Cost Center / Accounting Unit
           </label>
           <NativeSelect
@@ -447,7 +447,7 @@ watch(() => props.part, (newP) => {
         </div>
 
         <div>
-          <label class="font-bold text-muted-foreground uppercase text-[10px] block mb-1">
+          <label class="font-bold text-muted-foreground text-2xs block mb-1">
             Target Machine Station (Optional)
           </label>
           <SearchableSelect
@@ -463,7 +463,7 @@ watch(() => props.part, (newP) => {
         </div>
 
         <div>
-          <label class="font-bold text-muted-foreground uppercase text-[10px] block mb-1">
+          <label class="font-bold text-muted-foreground text-2xs block mb-1">
             Justification / Work Order Note
           </label>
           <Input
@@ -478,7 +478,7 @@ watch(() => props.part, (newP) => {
         <Button
           @click="handleExecuteDispatch"
           :disabled="dispatching || dispatchQty < 1 || dispatchQty > maxDispatchQty"
-          class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs gap-2 cursor-pointer shadow-md shadow-emerald-950/40"
+          class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs gap-2 cursor-pointer"
         >
           <CheckCircle2 v-if="dispatchSuccess" class="w-4 h-4 text-white" />
           <Send v-else class="w-4 h-4" />
@@ -491,7 +491,7 @@ watch(() => props.part, (newP) => {
     <div v-else-if="activeTab === 'edit'" class="flex-1 overflow-y-auto p-4 space-y-4 text-xs">
       <div class="space-y-3">
         <div>
-          <label class="font-bold text-muted-foreground uppercase text-[10px] block mb-1">
+          <label class="font-bold text-muted-foreground text-2xs block mb-1">
             Storage Location Bin / Crib
           </label>
           <Input
@@ -502,7 +502,7 @@ watch(() => props.part, (newP) => {
         </div>
 
         <div>
-          <label class="font-bold text-muted-foreground uppercase text-[10px] block mb-1">
+          <label class="font-bold text-muted-foreground text-2xs block mb-1">
             Effective Minimum Stock Alert Threshold
           </label>
           <input
@@ -514,7 +514,7 @@ watch(() => props.part, (newP) => {
         </div>
 
         <div>
-          <label class="font-bold text-muted-foreground uppercase text-[10px] block mb-1">
+          <label class="font-bold text-muted-foreground text-2xs block mb-1">
             Estimated Resell / Fair Value Override (EUR)
           </label>
           <input
@@ -528,7 +528,7 @@ watch(() => props.part, (newP) => {
 
         <div class="grid grid-cols-2 gap-2">
           <div>
-            <label class="font-bold text-muted-foreground uppercase text-[10px] block mb-1">
+            <label class="font-bold text-muted-foreground text-2xs block mb-1">
               Operational State
             </label>
             <SegmentedControl
@@ -541,7 +541,7 @@ watch(() => props.part, (newP) => {
           </div>
 
           <div>
-            <label class="font-bold text-muted-foreground uppercase text-[10px] block mb-1">
+            <label class="font-bold text-muted-foreground text-2xs block mb-1">
               Condition Grade
             </label>
             <SegmentedControl
@@ -559,7 +559,7 @@ watch(() => props.part, (newP) => {
         <Button
           @click="handleSaveInlineEdit"
           :disabled="savingEdit"
-          class="w-full bg-primary text-primary-foreground font-bold text-xs gap-2 cursor-pointer shadow-xs"
+          class="w-full bg-primary text-primary-foreground font-bold text-xs gap-2 cursor-pointer"
         >
           <CheckCircle2 v-if="editSaved" class="w-4 h-4 text-emerald-400" />
           <Edit3 v-else class="w-4 h-4" />
@@ -586,10 +586,10 @@ watch(() => props.part, (newP) => {
           class="p-2.5 rounded-lg bg-muted/30 border border-border text-xs space-y-1"
         >
           <div class="flex items-center justify-between">
-            <Badge variant="outline" class="text-[9px] uppercase font-mono px-1.5 py-0 border-primary/40 text-primary">
+            <Badge variant="outline" class="text-2xs font-mono px-1.5 py-0 border-primary/40 text-primary">
               {{ log.action }}
             </Badge>
-            <span class="text-[10px] font-mono text-muted-foreground">
+            <span class="text-2xs font-mono text-muted-foreground">
               {{ new Date(log.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) }}
             </span>
           </div>
@@ -598,7 +598,7 @@ watch(() => props.part, (newP) => {
             {{ log.details || `Quantity shifted from ${log.previousQuantity} to ${log.newQuantity}` }}
           </p>
 
-          <div class="flex items-center justify-between text-[10px] text-muted-foreground font-mono pt-1 border-t border-border/40">
+          <div class="flex items-center justify-between text-2xs text-muted-foreground font-mono pt-1 border-t border-border/40">
             <span>By: {{ log.performedBy || 'Operator' }}</span>
             <span v-if="log.costCenter" class="text-emerald-400">{{ log.costCenter }}</span>
           </div>

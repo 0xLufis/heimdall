@@ -250,15 +250,13 @@ const actionClass = (action: MachineImportAction | string) =>
     <!-- Header -->
     <div class="flex items-center justify-between px-6 py-4 border-b border-border bg-muted/30">
       <div class="flex items-center gap-3">
-        <div class="p-2 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400">
-          <Bot class="size-5" />
-        </div>
+        <Bot class="size-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
         <div>
           <div class="flex items-center gap-2">
             <h2 class="text-base font-semibold text-foreground">
               Machine Document Import (AI / ChatGPT)
             </h2>
-            <span class="px-2 py-0.5 rounded text-[10px] font-mono bg-emerald-500/10 text-emerald-600 border border-emerald-500/20">
+            <span class="px-2 py-0.5 rounded text-2xs font-mono bg-emerald-500/10 text-emerald-600 border border-emerald-500/20">
               ChatGPT JSON & BOM
             </span>
           </div>
@@ -286,7 +284,7 @@ const actionClass = (action: MachineImportAction | string) =>
             <Layers class="size-3.5 text-primary" />
             <span>Target Machine</span>
           </Label>
-          <div class="inline-flex rounded-md border border-border p-0.5 text-[11px]" role="radiogroup" aria-label="Target machine">
+          <div class="inline-flex rounded-md border border-border p-0.5 text-2xs" role="radiogroup" aria-label="Target machine">
             <button
               v-for="mode in (['existing', 'new'] as const)"
               :key="mode"
@@ -307,11 +305,11 @@ const actionClass = (action: MachineImportAction | string) =>
           <div v-if="selectedMachine" class="flex items-center justify-between gap-2 p-2 rounded-md bg-muted/40 border border-border text-xs" data-testid="machine-import-selected">
             <div class="min-w-0">
               <div class="font-semibold text-foreground truncate">{{ selectedMachine.name }}</div>
-              <div class="text-[10px] font-mono text-muted-foreground truncate">
+              <div class="text-2xs font-mono text-muted-foreground truncate">
                 {{ selectedMachine.externalId ? `external id ${selectedMachine.externalId}` : 'no external id yet: it takes the one below' }}
               </div>
             </div>
-            <Button type="button" variant="ghost" size="sm" class="h-6 text-[11px] cursor-pointer" @click="selectedMachineId = null">Change</Button>
+            <Button type="button" variant="ghost" size="sm" class="h-6 text-2xs cursor-pointer" @click="selectedMachineId = null">Change</Button>
           </div>
           <template v-else>
             <div class="relative">
@@ -332,10 +330,10 @@ const actionClass = (action: MachineImportAction | string) =>
                   @click="pickMachine(m)"
                 >
                   <span class="truncate text-foreground">{{ m.name }}</span>
-                  <span class="text-[10px] font-mono text-muted-foreground shrink-0">{{ m.externalId || 'no external id' }}</span>
+                  <span class="text-2xs font-mono text-muted-foreground shrink-0">{{ m.externalId || 'no external id' }}</span>
                 </button>
               </li>
-              <li v-if="machineMatches.length === 0" class="text-[11px] text-muted-foreground italic px-1">No machine matches "{{ machineQuery }}".</li>
+              <li v-if="machineMatches.length === 0" class="text-2xs text-muted-foreground italic px-1">No machine matches "{{ machineQuery }}".</li>
             </ul>
           </template>
           <input
@@ -361,7 +359,7 @@ const actionClass = (action: MachineImportAction | string) =>
             class="h-8 px-2.5 rounded-md bg-background border border-border text-xs"
           />
         </div>
-        <p class="text-[11px] text-muted-foreground">
+        <p class="text-2xs text-muted-foreground">
           Parts are matched by external id: importing the same document into the same machine again updates its parts instead of duplicating them.
           A machine without an external id keeps the one entered here, so later imports find it by that id.
         </p>
@@ -371,7 +369,6 @@ const actionClass = (action: MachineImportAction | string) =>
       <div class="space-y-2">
         <div class="flex items-center justify-between">
           <Label class="text-xs font-semibold text-foreground flex items-center gap-1.5">
-            <Sparkles class="size-3.5 text-amber-500" />
             <span>ChatGPT / LLM Response Transcript</span>
           </Label>
           <Button
@@ -379,7 +376,7 @@ const actionClass = (action: MachineImportAction | string) =>
             variant="ghost"
             size="sm"
             @click="loadSample"
-            class="h-6 text-[11px] text-primary hover:text-primary/80 cursor-pointer"
+            class="h-6 text-2xs text-primary hover:text-primary/80 cursor-pointer"
           >
             Load Sample IPC & BOM
           </Button>
@@ -410,7 +407,7 @@ const actionClass = (action: MachineImportAction | string) =>
           >
             <div class="flex items-center justify-between">
               <span class="font-semibold text-foreground">{{ item.name }}</span>
-              <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
+              <span class="font-mono text-2xs px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
                 {{ item.category || 'Hardware' }} · {{ item.manufacturer || 'OEM' }}
               </span>
             </div>
@@ -418,16 +415,16 @@ const actionClass = (action: MachineImportAction | string) =>
               v-if="childrenOf(item).length > 0"
               class="ml-4 pl-2 border-l-2 border-primary/40 space-y-1 pt-1"
             >
-              <div class="text-[10px] font-semibold text-primary">
+              <div class="text-2xs font-semibold text-primary">
                 ↳ Split Modular Child Components ({{ childrenOf(item).length }}):
               </div>
               <div
                 v-for="(child, cIdx) in childrenOf(item)"
                 :key="cIdx"
-                class="flex items-center justify-between text-[11px] text-muted-foreground"
+                class="flex items-center justify-between text-2xs text-muted-foreground"
               >
                 <span>• {{ child.name }}</span>
-                <span class="font-mono text-[10px]">{{ child.category || 'Hardware' }}</span>
+                <span class="font-mono text-2xs">{{ child.category || 'Hardware' }}</span>
               </div>
             </div>
           </div>
@@ -441,7 +438,7 @@ const actionClass = (action: MachineImportAction | string) =>
             <Eye class="size-4 text-primary" />
             <span>Import Preview (dry run, nothing written)</span>
           </div>
-          <span class="text-[11px] font-mono text-muted-foreground">
+          <span class="text-2xs font-mono text-muted-foreground">
             {{ preview.partsCreated }} new · {{ preview.partsUpdated }} updated · {{ preview.partsUnchanged }} unchanged
           </span>
         </div>
@@ -449,10 +446,10 @@ const actionClass = (action: MachineImportAction | string) =>
         <div class="flex items-center justify-between p-2 rounded-md bg-card border border-border/80 text-xs">
           <div class="min-w-0">
             <div class="font-semibold text-foreground truncate">{{ previewMachine.name }}</div>
-            <div class="text-[10px] font-mono text-muted-foreground truncate">{{ previewMachine.externalId }}</div>
-            <div class="text-[10px] text-muted-foreground" data-testid="machine-import-target-summary">{{ targetSummary }}</div>
+            <div class="text-2xs font-mono text-muted-foreground truncate">{{ previewMachine.externalId }}</div>
+            <div class="text-2xs text-muted-foreground" data-testid="machine-import-target-summary">{{ targetSummary }}</div>
           </div>
-          <span class="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded border" :class="actionClass(previewMachine.action)" data-testid="machine-import-machine-action">
+          <span class="text-2xs font-bold px-1.5 py-0.5 rounded border" :class="actionClass(previewMachine.action)" data-testid="machine-import-machine-action">
             {{ previewMachine.action }}
           </span>
         </div>
@@ -461,23 +458,23 @@ const actionClass = (action: MachineImportAction | string) =>
           <li
             v-for="part in previewMachine.parts"
             :key="part.externalId"
-            class="flex items-center justify-between gap-2 p-1.5 rounded-md bg-card border border-border/60 text-[11px]"
+            class="flex items-center justify-between gap-2 p-1.5 rounded-md bg-card border border-border/60 text-2xs"
             :class="part.parentExternalId ? 'ml-5' : ''"
             data-testid="machine-import-part"
           >
             <div class="min-w-0">
               <div class="text-foreground truncate">
                 <span v-if="part.parentExternalId" class="text-primary">↳ </span>{{ part.name }}
-                <span class="text-muted-foreground font-mono text-[10px]">· {{ part.category }}</span>
+                <span class="text-muted-foreground font-mono text-2xs">· {{ part.category }}</span>
               </div>
-              <div class="text-[10px] font-mono text-muted-foreground truncate" :title="part.externalId">{{ part.externalId }}</div>
+              <div class="text-2xs font-mono text-muted-foreground truncate" :title="part.externalId">{{ part.externalId }}</div>
             </div>
-            <span class="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded border shrink-0" :class="actionClass(part.action)">
+            <span class="text-2xs font-bold px-1.5 py-0.5 rounded border shrink-0" :class="actionClass(part.action)">
               {{ part.action }}
             </span>
           </li>
         </ul>
-        <p v-if="changeCount === 0" class="text-[11px] text-muted-foreground italic">
+        <p v-if="changeCount === 0" class="text-2xs text-muted-foreground italic">
           Everything is already up to date; importing changes nothing.
         </p>
       </div>

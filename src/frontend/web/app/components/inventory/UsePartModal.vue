@@ -191,9 +191,7 @@ const handleSubmit = async () => {
     <!-- Header -->
     <div class="flex items-center justify-between px-6 py-4 border-b border-border bg-muted/30">
         <div class="flex items-center gap-3">
-          <div class="p-2 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-500">
-            <Send class="size-5" />
-          </div>
+          <Send class="size-5 shrink-0 text-amber-500" />
           <div>
             <h2 class="text-base font-semibold text-foreground">
               {{ isSerializeOnUse ? 'Serialize on Use (Dynamic Conversion)' : 'Use Part / Consume from Stock' }}
@@ -219,8 +217,8 @@ const handleSubmit = async () => {
           <span class="text-foreground font-medium truncate max-w-[200px]">{{ part.name }}</span>
         </div>
         <div class="flex items-center gap-2">
-          <span class="px-2 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wider"
-            :class="part.trackingType === 'serialized' ? 'bg-teal-500/15 text-teal-600 dark:text-teal-400' : 'bg-purple-500/15 text-purple-600 dark:text-purple-400'">
+          <span class="px-2 py-0.5 rounded text-2xs font-semibold"
+            :class="part.trackingType === 'serialized' ? 'bg-teal-500/15 text-teal-600 dark:text-teal-400' : 'bg-muted text-muted-foreground'">
             {{ part.trackingType }}
           </span>
           <span class="font-mono text-muted-foreground">Avail: {{ part.quantity }}</span>
@@ -241,12 +239,12 @@ const handleSubmit = async () => {
         </div>
 
         <!-- Mode Toggle for Bulk Items: Standard vs Serialize On Use -->
-        <div v-if="part?.trackingType === 'bulk'" class="p-3 rounded-xl bg-muted/40 border border-border flex items-center justify-between gap-3">
+        <div v-if="part?.trackingType === 'bulk'" class="p-3 rounded-lg bg-muted/40 border border-border flex items-center justify-between gap-3">
           <div class="flex items-center gap-2.5">
             <Cpu class="size-4 text-primary" />
             <div>
               <div class="text-xs font-semibold text-foreground">Serialize on Use</div>
-              <div class="text-[11px] text-muted-foreground">Convert 1 bulk unit into a discrete machine-linked asset</div>
+              <div class="text-2xs text-muted-foreground">Convert 1 bulk unit into a discrete machine-linked asset</div>
             </div>
           </div>
           <button
@@ -266,7 +264,7 @@ const handleSubmit = async () => {
               <Cpu class="size-3.5" />
               <span>Machine Linkage & Allocation</span>
             </span>
-            <span v-if="isSerializeOnUse" class="text-[10px] text-destructive font-bold uppercase tracking-wider">Mandatory Machine OR Reason</span>
+            <span v-if="isSerializeOnUse" class="text-2xs text-destructive font-bold">Mandatory Machine OR Reason</span>
           </div>
 
           <div class="space-y-1.5">
@@ -317,7 +315,7 @@ const handleSubmit = async () => {
               <Layers class="size-3.5 text-primary" />
               <span>Production Line</span>
             </span>
-            <span class="text-[10px] text-muted-foreground font-normal">OR relation</span>
+            <span class="text-2xs text-muted-foreground font-normal">OR relation</span>
           </Label>
           <SearchableSelect
             v-model="form.prodLine"
@@ -336,7 +334,7 @@ const handleSubmit = async () => {
               <Briefcase class="size-3.5 text-primary" />
               <span>Project Identifier / Cost Code</span>
             </span>
-            <span class="text-[10px] text-muted-foreground font-normal">OR relation</span>
+            <span class="text-2xs text-muted-foreground font-normal">OR relation</span>
           </Label>
           <Input
             v-model="form.project"
@@ -352,7 +350,7 @@ const handleSubmit = async () => {
               <Building class="size-3.5 text-primary" />
               <span>Department</span>
             </span>
-            <span class="text-[10px] text-muted-foreground font-normal">OR relation</span>
+            <span class="text-2xs text-muted-foreground font-normal">OR relation</span>
           </Label>
           <SearchableSelect
             v-model="form.department"
@@ -391,7 +389,7 @@ const handleSubmit = async () => {
             class="h-9 text-xs font-mono"
             required
           />
-          <p class="text-[11px] text-muted-foreground">
+          <p class="text-2xs text-muted-foreground">
             Available in warehouse: {{ part?.quantity }} units
           </p>
         </div>

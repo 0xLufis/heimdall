@@ -330,10 +330,10 @@ onMounted(() => {
       <div>
         <h1 class="text-2xl font-bold tracking-tight flex items-center gap-2">
           <ShieldCheckIcon class="h-7 w-7 text-primary" />
-          Active Directory & Entra ID Security Groups
+          Security groups
         </h1>
         <p class="text-sm text-muted-foreground mt-1">
-          Dynamically map enterprise directory groups to Heimdall RBAC roles and tenant boundary policies.
+          Directory groups mapped to Heimdall roles and tenant boundaries.
         </p>
       </div>
 
@@ -355,10 +355,10 @@ onMounted(() => {
     </div>
 
     <!-- Microsoft Entra ID (Azure SSO) Integration Banner -->
-    <Card class="border-sky-500/30 bg-sky-500/5 dark:bg-sky-950/20 shadow-xs">
+    <Card class="border-sky-500/30 bg-sky-500/5 dark:bg-sky-950/20">
       <CardContent class="p-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div class="flex items-center gap-3.5">
-          <div class="p-2 rounded-lg bg-background border border-border shadow-xs shrink-0">
+          <div class="p-2 rounded-lg bg-background border border-border shrink-0">
             <svg class="size-6" viewBox="0 0 21 21" fill="none" xmlns="http://www.w3.org/2000/svg">
               <rect x="1" y="1" width="9" height="9" fill="#F25022"/>
               <rect x="11" y="1" width="9" height="9" fill="#7FBA00"/>
@@ -371,18 +371,18 @@ onMounted(() => {
               <span class="text-sm font-bold text-foreground">Microsoft Entra ID (Azure SSO) Identity Provider</span>
               <Badge 
                 :variant="ssoStatus?.isConfigured ? 'default' : 'outline'" 
-                class="text-[10px] font-mono uppercase tracking-wider"
+                class="text-2xs font-mono"
                 :class="ssoStatus?.isConfigured ? 'bg-emerald-600 text-white' : 'border-sky-500/40 text-sky-400 bg-sky-500/10'"
               >
                 {{ ssoStatus?.isConfigured ? 'Cloud SSO Active' : 'Dev Sandbox Active' }}
               </Badge>
             </div>
             <div class="text-xs text-muted-foreground mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
-              <span>Tenant: <code class="font-mono text-[11px] text-foreground font-semibold">{{ ssoStatus?.tenantId || '00000000-de70-4e1d-8000-00000000c0de' }}</code></span>
+              <span>Tenant: <code class="font-mono text-2xs text-foreground font-semibold">{{ ssoStatus?.tenantId || '00000000-de70-4e1d-8000-00000000c0de' }}</code></span>
               <span>•</span>
               <span>Transformer: <span class="text-emerald-500 font-medium">DynamicSecurityGroupClaimsTransformer</span></span>
               <span>•</span>
-              <span>Scopes: <code class="font-mono text-[11px]">openid, profile, email, User.Read</code></span>
+              <span>Scopes: <code class="font-mono text-2xs">openid, profile, email, User.Read</code></span>
             </div>
           </div>
         </div>
@@ -411,7 +411,7 @@ onMounted(() => {
     </div>
 
     <!-- Add Mapping Card -->
-    <Card v-if="isCreating" class="border-primary/40 bg-card/60 backdrop-blur">
+    <Card v-if="isCreating" class="border-primary/40 bg-card/60">
       <CardHeader>
         <CardTitle class="text-lg">Create New Security Group Mapping</CardTitle>
         <CardDescription>
@@ -421,7 +421,7 @@ onMounted(() => {
       <CardContent class="space-y-4">
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div>
-            <label class="text-xs font-semibold text-muted-foreground uppercase">Identity Provider</label>
+            <label class="text-xs font-semibold text-muted-foreground">Identity Provider</label>
             <NativeSelect
               v-model="newIdp"
               aria-label="Identity Provider"
@@ -436,19 +436,19 @@ onMounted(() => {
           </div>
 
           <div class="md:col-span-2">
-            <label class="text-xs font-semibold text-muted-foreground uppercase">Group Identifier (Object ID / DN / SID)</label>
+            <label class="text-xs font-semibold text-muted-foreground">Group Identifier (Object ID / DN / SID)</label>
             <Input v-model="newGroupId" placeholder="e.g. 9a2f1c8e-3d4b-4f5a-8b1c-7e6d5a4f3b2c or CN=OT-Admins..." class="mt-1" />
           </div>
         </div>
 
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div>
-            <label class="text-xs font-semibold text-muted-foreground uppercase">Display Name</label>
+            <label class="text-xs font-semibold text-muted-foreground">Display Name</label>
             <Input v-model="newDisplayName" placeholder="e.g. OT Plant Controls Engineers" class="mt-1" />
           </div>
 
           <div>
-            <label class="text-xs font-semibold text-muted-foreground uppercase">Mapped Heimdall Role</label>
+            <label class="text-xs font-semibold text-muted-foreground">Mapped Heimdall Role</label>
             <SearchableSelect
               v-model="newMappedRole"
               aria-label="Mapped Heimdall Role"
@@ -458,12 +458,12 @@ onMounted(() => {
           </div>
 
           <div>
-            <label class="text-xs font-semibold text-muted-foreground uppercase">Target Organization (Auto-Provisioned)</label>
+            <label class="text-xs font-semibold text-muted-foreground">Target Organization (Auto-Provisioned)</label>
             <input 
               v-model="newOrgId" 
               list="standard-orgs" 
               placeholder="e.g. Line 06 – Battery Module Line" 
-              class="mt-1 flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring" 
+              class="mt-1 flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring" 
             />
             <datalist id="standard-orgs">
               <option v-for="org in standardOrganizations" :key="org" :value="org" />
@@ -489,7 +489,7 @@ onMounted(() => {
       <CardContent class="p-0">
         <div class="overflow-x-auto">
           <table class="w-full text-sm text-left">
-            <thead class="bg-muted/50 text-muted-foreground text-xs uppercase border-b border-border">
+            <thead class="bg-muted/50 text-muted-foreground text-xs border-b border-border">
               <tr>
                 <th class="px-4 py-3">Group Name & Provider</th>
                 <th class="px-4 py-3">Group Identifier (GUID / DN)</th>
@@ -508,7 +508,7 @@ onMounted(() => {
                     <Badge 
                       v-if="m.sourceTicketId" 
                       variant="outline" 
-                      class="text-[10px] font-mono border-sky-500/40 text-sky-500 bg-sky-500/10 flex items-center gap-1 px-1.5 py-0 h-4"
+                      class="text-2xs font-mono border-sky-500/40 text-sky-500 bg-sky-500/10 flex items-center gap-1 px-1.5 py-0 h-4"
                       :title="`Automated via ${m.sourceSystem || 'Ticketing'}: ${m.sourceTicketId}`"
                     >
                       <TicketIcon class="size-2.5" />
@@ -520,8 +520,8 @@ onMounted(() => {
                       <ServerIcon class="h-3 w-3" />
                       {{ m.identityProvider }}
                     </span>
-                    <span v-if="m.sourceSystem" class="text-[11px] text-muted-foreground/80">• {{ m.sourceSystem }}</span>
-                    <span v-if="m.requestedBy" class="text-[11px] text-muted-foreground/80">• By: {{ m.requestedBy }}</span>
+                    <span v-if="m.sourceSystem" class="text-2xs text-muted-foreground/80">• {{ m.sourceSystem }}</span>
+                    <span v-if="m.requestedBy" class="text-2xs text-muted-foreground/80">• By: {{ m.requestedBy }}</span>
                   </div>
                 </td>
 
@@ -587,7 +587,7 @@ onMounted(() => {
             </CardDescription>
           </div>
           <div class="flex items-center gap-2">
-            <Badge variant="outline" class="text-xs uppercase font-mono tracking-wide text-cyan-400 border-cyan-500/40">
+            <Badge variant="outline" class="text-xs font-mono text-cyan-400 border-cyan-500/40">
               IT Administrator Authority
             </Badge>
             <Button variant="outline" size="sm" @click="fetchOus" :disabled="loadingOus">
@@ -614,7 +614,7 @@ onMounted(() => {
 
         <div class="overflow-x-auto rounded-md border border-border">
           <table class="w-full text-sm text-left">
-            <thead class="bg-muted/50 text-muted-foreground text-xs uppercase border-b border-border">
+            <thead class="bg-muted/50 text-muted-foreground text-xs border-b border-border">
               <tr>
                 <th class="w-10 px-3 py-3 text-center">
                   <Button 
@@ -657,14 +657,14 @@ onMounted(() => {
                       <FolderIcon v-else class="h-3.5 w-3.5 text-muted-foreground shrink-0" />
                       <span>{{ ou.name || ou.ouPath }}</span>
                     </div>
-                    <div class="font-mono text-[11px] text-muted-foreground break-all mt-0.5">{{ ou.ouPath }}</div>
-                    <div v-if="ou.purpose" class="text-[11px] text-muted-foreground mt-0.5">Role: {{ ou.purpose }}</div>
+                    <div class="font-mono text-2xs text-muted-foreground break-all mt-0.5">{{ ou.ouPath }}</div>
+                    <div v-if="ou.purpose" class="text-2xs text-muted-foreground mt-0.5">Role: {{ ou.purpose }}</div>
                   </td>
 
                   <!-- Network & Subnet -->
                   <td class="px-4 py-3">
                     <div class="text-xs font-medium">{{ ou.vlanName }}</div>
-                    <div class="font-mono text-[11px] text-muted-foreground">{{ ou.subnet }}</div>
+                    <div class="font-mono text-2xs text-muted-foreground">{{ ou.subnet }}</div>
                   </td>
 
                   <!-- Discovered Hosts badge (click toggles fold) -->
@@ -686,28 +686,28 @@ onMounted(() => {
                     <Badge 
                       v-if="ou.accessLevel === 'read_write' && ou.isApproved"
                       variant="outline" 
-                      class="bg-emerald-500/15 text-emerald-400 border-emerald-500/40 text-[10px] font-bold uppercase tracking-wider"
+                      class="bg-emerald-500/15 text-emerald-400 border-emerald-500/40 text-2xs font-bold"
                     >
                       Read / Write Approved
                     </Badge>
                     <Badge 
                       v-else-if="ou.accessLevel === 'read_only' && ou.isApproved"
                       variant="outline" 
-                      class="bg-amber-500/15 text-amber-400 border-amber-500/40 text-[10px] font-bold uppercase tracking-wider"
+                      class="bg-amber-500/15 text-amber-400 border-amber-500/40 text-2xs font-bold"
                     >
                       Read-Only (Discovery)
                     </Badge>
                     <Badge 
                       v-else 
                       variant="outline" 
-                      class="bg-rose-500/15 text-rose-400 border-rose-500/40 text-[10px] font-bold uppercase tracking-wider"
+                      class="bg-rose-500/15 text-rose-400 border-rose-500/40 text-2xs font-bold"
                     >
                       Unapproved / Blocked
                     </Badge>
                     <Badge
                       v-if="ou.isApproved && !ou.organizationId"
                       variant="outline"
-                      class="ml-1 text-[9px] uppercase"
+                      class="ml-1 text-2xs"
                       data-testid="ou-approval-global"
                       title="Global approval: applies to every organisation without its own; platform administrators maintain it"
                     >
@@ -719,9 +719,9 @@ onMounted(() => {
                   <td class="px-4 py-3 text-xs text-muted-foreground">
                     <div v-if="ou.isApproved">
                       <div>By: <span class="font-semibold text-foreground">{{ ou.approvedBy || 'it_admin' }}</span></div>
-                      <div v-if="ou.approvedAt" class="text-[10px]">{{ new Date(ou.approvedAt).toLocaleString() }}</div>
+                      <div v-if="ou.approvedAt" class="text-2xs">{{ new Date(ou.approvedAt).toLocaleString() }}</div>
                     </div>
-                    <div v-else class="italic text-[11px]">Pending IT Approval</div>
+                    <div v-else class="italic text-2xs">Pending IT Approval</div>
                   </td>
 
                   <!-- IT Approval Action: Contextual primary button + Folded Actions Dropdown -->
@@ -729,7 +729,7 @@ onMounted(() => {
                     <div class="inline-flex items-center gap-1.5 justify-end">
                       <span
                         v-if="ouReadOnly(ou)"
-                        class="text-[11px] text-muted-foreground italic"
+                        class="text-2xs text-muted-foreground italic"
                         data-testid="ou-approval-readonly"
                         title="Set by a platform administrator for every organisation; read-only here"
                       >
@@ -740,7 +740,7 @@ onMounted(() => {
                         v-else-if="!(ou.accessLevel === 'read_write' && ou.isApproved)"
                         size="sm" 
                         variant="outline" 
-                        class="h-7 text-[11px] hover:bg-emerald-500/20 hover:text-emerald-400 hover:border-emerald-500/50"
+                        class="h-7 text-2xs hover:bg-emerald-500/20 hover:text-emerald-400 hover:border-emerald-500/50"
                         :has-permission="canApproveOus"
                         :tooltip="RBAC_TOOLTIPS.IT_ADMIN"
                         :disabled="approvingOuPath === ou.ouPath"
@@ -754,7 +754,7 @@ onMounted(() => {
                         v-else-if="ou.accessLevel === 'read_write' && ou.isApproved"
                         size="sm" 
                         variant="outline" 
-                        class="h-7 text-[11px] hover:bg-amber-500/20 hover:text-amber-400 hover:border-amber-500/50"
+                        class="h-7 text-2xs hover:bg-amber-500/20 hover:text-amber-400 hover:border-amber-500/50"
                         :has-permission="canApproveOus"
                         :tooltip="RBAC_TOOLTIPS.IT_ADMIN"
                         :disabled="approvingOuPath === ou.ouPath"
@@ -841,11 +841,11 @@ onMounted(() => {
                         <div class="flex items-center gap-2">
                           <ServerIcon class="h-4 w-4 text-cyan-400" />
                           <span class="font-semibold text-foreground">Discovered Hosts in {{ ou.name || ou.ouPath }}</span>
-                          <Badge variant="outline" class="font-mono text-[10px]">
+                          <Badge variant="outline" class="font-mono text-2xs">
                             {{ ou.candidateHosts?.length || 0 }} {{ (ou.candidateHosts?.length === 1) ? 'host' : 'hosts' }}
                           </Badge>
                         </div>
-                        <div class="flex items-center gap-3 font-mono text-[11px] text-muted-foreground">
+                        <div class="flex items-center gap-3 font-mono text-2xs text-muted-foreground">
                           <span>Subnet: <strong class="text-foreground">{{ ou.subnet }}</strong></span>
                           <span>VLAN: <strong class="text-foreground">{{ ou.vlanName }}</strong> (ID: {{ ou.vlanId }})</span>
                           <span v-if="ou.location">Location: <strong class="text-foreground">{{ ou.location }}</strong></span>
@@ -854,7 +854,7 @@ onMounted(() => {
 
                       <div v-if="ou.candidateHosts && ou.candidateHosts.length > 0" class="overflow-x-auto rounded-md border border-border/60 bg-card/60">
                         <table class="w-full text-xs text-left">
-                          <thead class="bg-muted/50 text-muted-foreground uppercase font-mono text-[10px] border-b border-border/40">
+                          <thead class="bg-muted/50 text-muted-foreground font-mono text-2xs border-b border-border/40">
                             <tr>
                               <th class="px-3 py-2">Hostname</th>
                               <th class="px-3 py-2">IPC / Machine Name</th>
@@ -865,7 +865,7 @@ onMounted(() => {
                               <th class="px-3 py-2 text-right">Enrollment</th>
                             </tr>
                           </thead>
-                          <tbody class="divide-y divide-border/40 font-mono text-[11px]">
+                          <tbody class="divide-y divide-border/40 font-mono text-2xs">
                             <tr v-for="host in ou.candidateHosts" :key="host.hostname" class="hover:bg-muted/30 transition-colors">
                               <td class="px-3 py-2 font-semibold text-foreground">{{ host.hostname }}</td>
                               <td class="px-3 py-2 font-sans text-xs text-muted-foreground truncate max-w-[200px]" :title="host.name">{{ host.name }}</td>
@@ -874,7 +874,7 @@ onMounted(() => {
                               <td class="px-3 py-2 font-sans text-xs text-muted-foreground">{{ host.osVersion }}</td>
                               <td class="px-3 py-2 text-muted-foreground">{{ host.machineIdentifier }}</td>
                               <td class="px-3 py-2 text-right">
-                                <Badge :variant="host.alreadyImported ? 'secondary' : 'outline'" class="text-[10px]">
+                                <Badge :variant="host.alreadyImported ? 'secondary' : 'outline'" class="text-2xs">
                                   {{ host.alreadyImported ? 'Enrolled' : 'Discovered' }}
                                 </Badge>
                               </td>

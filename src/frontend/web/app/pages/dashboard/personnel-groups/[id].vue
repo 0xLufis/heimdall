@@ -170,17 +170,15 @@ const roleLabel = (role: string) => role === 'primary' ? 'Primary team' : role =
   <div class="space-y-6 pb-12">
     <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-border pb-5">
       <div class="min-w-0">
-        <div class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-violet-600 dark:text-violet-400 mb-1">
+        <div class="flex items-center gap-2 text-xs font-bold text-foreground mb-1">
           <NuxtLink to="/dashboard" class="hover:underline">Dashboard</NuxtLink>
           <span class="text-muted-foreground/60">/</span>
           <NuxtLink to="/dashboard/personnel-groups" class="hover:underline">Personnel Groups</NuxtLink>
           <span class="text-muted-foreground/60">/</span>
           <span class="text-muted-foreground truncate">{{ detail?.name ?? '…' }}</span>
         </div>
-        <h1 class="text-2xl font-black tracking-tight text-foreground flex items-center gap-3">
-          <div class="p-2 rounded-xl bg-violet-500/10 text-violet-600 dark:text-violet-400 border border-violet-500/20">
-            <UsersRound class="h-6 w-6" />
-          </div>
+        <h1 class="text-2xl font-semibold tracking-tight text-foreground flex items-center gap-3">
+          <UsersRound class="h-6 w-6 shrink-0 text-muted-foreground" />
           <span class="truncate" data-testid="group-title">{{ detail?.name ?? 'Personnel group' }}</span>
         </h1>
         <div v-if="detail" class="flex flex-wrap items-center gap-2 mt-2 text-xs text-muted-foreground">
@@ -193,25 +191,25 @@ const roleLabel = (role: string) => role === 'primary' ? 'Primary team' : role =
       </div>
       <div class="flex items-center gap-2">
         <NuxtLink to="/dashboard/personnel-groups">
-          <Button variant="outline" size="sm" class="rounded-xl text-xs"><ArrowLeft class="w-3.5 h-3.5 mr-1.5" />All groups</Button>
+          <Button variant="outline" size="sm" class="rounded-lg text-xs"><ArrowLeft class="w-3.5 h-3.5 mr-1.5" />All groups</Button>
         </NuxtLink>
         <NuxtLink :to="{ path: '/dashboard/dedications', query: { team: groupId } }">
-          <Button variant="outline" size="sm" class="rounded-xl text-xs"><Grid3x3 class="w-3.5 h-3.5 mr-1.5" />On the board</Button>
+          <Button variant="outline" size="sm" class="rounded-lg text-xs"><Grid3x3 class="w-3.5 h-3.5 mr-1.5" />On the board</Button>
         </NuxtLink>
         <template v-if="canManage && detail">
-          <Button variant="outline" size="sm" class="rounded-xl text-xs" @click="startEdit"><Pencil class="w-3.5 h-3.5 mr-1.5" />Edit</Button>
-          <Button variant="outline" size="sm" class="rounded-xl text-xs text-destructive" @click="confirmDelete = true"><Trash2 class="w-3.5 h-3.5 mr-1.5" />Delete</Button>
+          <Button variant="outline" size="sm" class="rounded-lg text-xs" @click="startEdit"><Pencil class="w-3.5 h-3.5 mr-1.5" />Edit</Button>
+          <Button variant="outline" size="sm" class="rounded-lg text-xs text-destructive" @click="confirmDelete = true"><Trash2 class="w-3.5 h-3.5 mr-1.5" />Delete</Button>
         </template>
       </div>
     </div>
 
     <SkeletonPanes v-if="showSkeleton" layout="detail" />
-    <div v-else-if="notFound" class="rounded-xl border border-dashed border-border p-10 text-center text-sm text-muted-foreground">
+    <div v-else-if="notFound" class="rounded-lg border border-dashed border-border p-10 text-center text-sm text-muted-foreground">
       This personnel group does not exist or belongs to another organisation.
     </div>
-    <div v-else-if="loadError && !detail" class="rounded-xl border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive">{{ loadError }}</div>
+    <div v-else-if="loadError && !detail" class="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive">{{ loadError }}</div>
     <template v-else-if="detail">
-      <form v-if="editing" class="rounded-xl border border-border bg-card p-4 grid grid-cols-1 md:grid-cols-4 gap-3 items-end" @submit.prevent="saveEdit">
+      <form v-if="editing" class="rounded-lg border border-border bg-card p-4 grid grid-cols-1 md:grid-cols-4 gap-3 items-end" @submit.prevent="saveEdit">
         <label class="space-y-1 text-xs font-medium md:col-span-2">
           <span>Name</span>
           <Input v-model="form.name" required />
@@ -241,7 +239,7 @@ const roleLabel = (role: string) => role === 'primary' ? 'Primary team' : role =
 
       <div class="grid grid-cols-1 xl:grid-cols-5 gap-4">
         <!-- Members -->
-        <section class="xl:col-span-3 rounded-xl border border-border bg-card" aria-labelledby="members-heading">
+        <section class="xl:col-span-3 rounded-lg border border-border bg-card" aria-labelledby="members-heading">
           <header class="flex items-center justify-between px-4 py-3 border-b border-border">
             <h2 id="members-heading" class="text-sm font-semibold flex items-center gap-2"><UsersRound class="size-4" />Members</h2>
             <span class="text-xs text-muted-foreground tabular-nums">{{ detail.members.length }}</span>
@@ -260,7 +258,7 @@ const roleLabel = (role: string) => role === 'primary' ? 'Primary team' : role =
           </div>
           <ul v-if="detail.members.length" class="divide-y divide-border">
             <li v-for="m in detail.members" :key="m.userId" v-ctx="memberContext(m)" class="flex items-center gap-3 px-4 py-2.5 hover:bg-muted/30" data-testid="member-row">
-              <span class="inline-flex size-8 items-center justify-center rounded-full bg-violet-500/15 text-violet-700 dark:text-violet-300 text-xs font-bold">{{ initials(m.userName || m.userId) }}</span>
+              <span class="inline-flex size-8 items-center justify-center rounded-full bg-muted text-foreground text-xs font-bold">{{ initials(m.userName || m.userId) }}</span>
               <div class="min-w-0 flex-1">
                 <NuxtLink :to="`/dashboard/users/${encodeURIComponent(m.userId)}`" class="text-sm font-medium hover:underline truncate block">{{ m.userName || m.userId }}</NuxtLink>
                 <div class="text-xs text-muted-foreground truncate">{{ m.email || m.userId }}<span v-if="m.role"> · {{ m.role }}</span></div>
@@ -276,7 +274,7 @@ const roleLabel = (role: string) => role === 'primary' ? 'Primary team' : role =
 
         <!-- Dedications -->
         <section class="xl:col-span-2 space-y-4" aria-labelledby="dedications-heading">
-          <div class="rounded-xl border border-border bg-card">
+          <div class="rounded-lg border border-border bg-card">
             <header class="flex items-center justify-between px-4 py-3 border-b border-border">
               <h2 id="dedications-heading" class="text-sm font-semibold flex items-center gap-2"><FolderTree class="size-4" />Machine groups</h2>
               <span v-if="matrix" class="text-xs text-muted-foreground">{{ directCount }} direct · {{ coverage.length - directCount }} inherited</span>
@@ -294,7 +292,7 @@ const roleLabel = (role: string) => role === 'primary' ? 'Primary team' : role =
             <ul v-else-if="coverage.length" class="divide-y divide-border">
               <li v-for="row in coverage" :key="row.group.id" v-ctx="coverageContext(row)" class="flex items-center gap-2 px-4 py-2" :style="{ paddingLeft: `${1 + row.depth * 0.75}rem` }" data-testid="coverage-row">
                 <NuxtLink :to="`/dashboard/machine-groups/${row.group.id}`" class="text-sm hover:underline truncate flex-1">{{ row.group.name }}</NuxtLink>
-                <Badge :variant="row.cell.isDirect ? 'default' : 'outline'" class="text-[10px]">
+                <Badge :variant="row.cell.isDirect ? 'default' : 'outline'" class="text-2xs">
                   {{ row.cell.isDirect ? 'Direct' : `via ${row.cell.sourceMachineGroupName}` }}
                 </Badge>
                 <Button v-if="canManage && row.cell.isDirect" variant="ghost" size="icon" class="size-7" :aria-label="`Remove dedication to ${row.group.name}`" @click="removeDedication(row.group.id)">
@@ -305,14 +303,14 @@ const roleLabel = (role: string) => role === 'primary' ? 'Primary team' : role =
             <p v-else class="p-4 text-sm text-muted-foreground">Not dedicated to any machine group.</p>
           </div>
 
-          <div class="rounded-xl border border-border bg-card">
+          <div class="rounded-lg border border-border bg-card">
             <header class="px-4 py-3 border-b border-border text-sm font-semibold">Delegation recipes</header>
             <ul v-if="detail.recipeDedications.length" class="divide-y divide-border">
               <li v-for="r in detail.recipeDedications" :key="r.recipeId" class="px-4 py-2.5 space-y-1">
                 <div class="flex items-center gap-2">
                   <span class="text-sm font-medium truncate flex-1">{{ r.recipeName }}</span>
-                  <Badge variant="outline" class="text-[10px]">{{ roleLabel(r.role) }}</Badge>
-                  <Badge v-if="!r.isActive" variant="secondary" class="text-[10px]">Inactive</Badge>
+                  <Badge variant="outline" class="text-2xs">{{ roleLabel(r.role) }}</Badge>
+                  <Badge v-if="!r.isActive" variant="secondary" class="text-2xs">Inactive</Badge>
                 </div>
                 <div class="text-xs text-muted-foreground">
                   {{ disciplineName(r.discipline) }}<span v-if="r.technology"> · {{ r.technology }}</span>
@@ -324,12 +322,12 @@ const roleLabel = (role: string) => role === 'primary' ? 'Primary team' : role =
             <p v-else class="p-4 text-sm text-muted-foreground">No delegation recipe routes work to this group.</p>
           </div>
 
-          <div v-if="detail.machineDedications.length" class="rounded-xl border border-border bg-card">
+          <div v-if="detail.machineDedications.length" class="rounded-lg border border-border bg-card">
             <header class="px-4 py-3 border-b border-border text-sm font-semibold flex items-center gap-2"><Cpu class="size-4" />Directly dedicated stations</header>
             <ul class="divide-y divide-border">
               <li v-for="d in detail.machineDedications" :key="d.ruleId" class="px-4 py-2 flex items-center gap-2 text-sm">
                 <NuxtLink :to="{ path: '/dashboard/machines', query: { id: d.machineId } }" class="hover:underline flex-1 truncate">{{ d.customIdentifier || d.machineName }}</NuxtLink>
-                <Badge variant="outline" class="text-[10px]">{{ d.technology }}</Badge>
+                <Badge variant="outline" class="text-2xs">{{ d.technology }}</Badge>
               </li>
             </ul>
           </div>

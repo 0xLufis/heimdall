@@ -131,7 +131,7 @@ defineExpose({ applyPreset })
 
         <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
           <div>
-            <label class="text-xs font-semibold text-muted-foreground uppercase">Simulated Directory Group IDs (One per line)</label>
+            <label class="text-xs font-semibold text-muted-foreground">Simulated Directory Group IDs (One per line)</label>
             <textarea 
               v-model="testInputGroups" 
               rows="5" 
@@ -166,9 +166,9 @@ defineExpose({ applyPreset })
                 >
                   <div class="min-w-0">
                     <div class="font-semibold text-foreground text-xs truncate">{{ m.displayName || m.groupIdentifier }}</div>
-                    <div class="text-[10px] text-muted-foreground truncate" :title="m.groupIdentifier">{{ m.groupIdentifier }}</div>
+                    <div class="text-2xs text-muted-foreground truncate" :title="m.groupIdentifier">{{ m.groupIdentifier }}</div>
                   </div>
-                  <Badge variant="outline" class="text-[10px] font-mono shrink-0">{{ m.mappedRole }}</Badge>
+                  <Badge variant="outline" class="text-2xs font-mono shrink-0">{{ m.mappedRole }}</Badge>
                 </li>
               </ul>
               <div>
@@ -192,9 +192,9 @@ defineExpose({ applyPreset })
                   >
                     <div>
                       <div class="font-semibold text-foreground text-xs">{{ org.name }}</div>
-                      <div class="text-[10px] text-muted-foreground font-sans">Slug: {{ org.slug }}</div>
+                      <div class="text-2xs text-muted-foreground font-sans">Slug: {{ org.slug }}</div>
                     </div>
-                    <Badge variant="outline" class="text-[10px] uppercase font-bold text-primary border-primary/40">
+                    <Badge variant="outline" class="text-2xs font-bold text-primary border-primary/40">
                       {{ org.role }}
                     </Badge>
                   </div>
@@ -204,7 +204,7 @@ defineExpose({ applyPreset })
                 </div>
               </div>
 
-              <div v-if="testResult.suggestedActiveOrganization" class="pt-1 text-[11px] text-emerald-500">
+              <div v-if="testResult.suggestedActiveOrganization" class="pt-1 text-2xs text-emerald-500">
                 Active Organization: <span class="font-bold">{{ testResult.suggestedActiveOrganization }}</span>
               </div>
             </div>

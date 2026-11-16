@@ -15,7 +15,7 @@ const props = withDefaults(defineProps<{
 
 <template>
   <div data-skeleton-part="card-grid" :class="cn('grid gap-4', props.gridClass)">
-    <div v-for="i in count" :key="i" :class="cn('rounded-xl border border-border bg-card p-4 flex flex-col gap-3', props.cardClass)">
+    <div v-for="i in count" :key="i" :class="cn('rounded-lg border border-border bg-card p-4 flex flex-col gap-3', props.cardClass)">
       <div class="flex items-center gap-3">
         <Skeleton class="size-9 shrink-0 rounded-lg" />
         <div class="flex-1 space-y-2 min-w-0">

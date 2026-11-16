@@ -60,7 +60,7 @@ const LIVE_STATE: Record<string, { label: string; dot: string }> = {
   IDLE: { label: 'Idle', dot: 'bg-sky-500' },
   WARNING: { label: 'Warning', dot: 'bg-amber-500' },
   FAULTED: { label: 'Faulted', dot: 'bg-rose-500' },
-  MAINTENANCE: { label: 'Maintenance', dot: 'bg-violet-500' }
+  MAINTENANCE: { label: 'Maintenance', dot: 'bg-primary' }
 }
 
 /** Live telemetry of a station, looked up by machine id, floor-plan handle, then identifier. */
@@ -97,7 +97,7 @@ const onCardKey = (m: any, e: KeyboardEvent) => {
     role="button"
     tabindex="0"
     :aria-label="`Open station ${m.displayName || m.name}`"
-    class="border border-border bg-card shadow-xs hover:border-primary/50 hover:shadow-md transition-all flex flex-col justify-between group cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary/50"
+    class="border border-border bg-card hover:border-primary/50 transition-colors flex flex-col justify-between group cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary/50"
     @click="emit('open', m)"
     @keydown.enter="onCardKey(m, $event)"
     @keydown.space="onCardKey(m, $event)"
@@ -107,23 +107,23 @@ const onCardKey = (m: any, e: KeyboardEvent) => {
       <div class="flex items-start justify-between gap-2">
         <div class="min-w-0">
           <div class="flex items-center gap-1.5 flex-wrap">
-            <span class="text-[10px] font-mono text-cyan-600 dark:text-cyan-400 uppercase tracking-wider font-semibold">
+            <span class="text-2xs font-mono text-cyan-600 dark:text-cyan-400 font-semibold">
               {{ m.customIdentifier || m.id?.substring(0, 8) }}
             </span>
-            <span v-if="lineLabel(m)" class="text-[10px] font-mono text-muted-foreground inline-flex items-center gap-1">
+            <span v-if="lineLabel(m)" class="text-2xs font-mono text-muted-foreground inline-flex items-center gap-1">
               <Layers class="w-3 h-3" />{{ lineLabel(m) }}
             </span>
           </div>
           <CardTitle class="text-sm font-bold text-foreground mt-0.5 group-hover:text-primary transition-colors truncate">
             {{ m.displayName || m.name }}
           </CardTitle>
-          <div class="text-[10px] text-muted-foreground mt-0.5 truncate">
+          <div class="text-2xs text-muted-foreground mt-0.5 truncate">
             {{ m.machineType || 'Type not set' }}
             <span v-if="m.subMachines?.length"> · {{ m.subMachines.length }} sub-machine{{ m.subMachines.length === 1 ? '' : 's' }}</span>
           </div>
         </div>
 
-        <Badge variant="outline" :class="getStatusBadge(m.status).class" class="text-[9px] px-1.5 py-0 font-mono shrink-0">
+        <Badge variant="outline" :class="getStatusBadge(m.status).class" class="text-2xs px-1.5 py-0 font-mono shrink-0">
           {{ getStatusBadge(m.status).label }}
         </Badge>
       </div>
@@ -133,8 +133,8 @@ const onCardKey = (m: any, e: KeyboardEvent) => {
       <!-- Live telemetry summary (only what the station's PLC reported) -->
       <div class="grid grid-cols-3 gap-2 p-2.5 rounded-lg bg-muted/30 border border-border/60 text-center">
         <div>
-          <div class="text-[9px] uppercase font-semibold text-muted-foreground">State</div>
-          <div class="text-[11px] font-semibold text-foreground mt-0.5 flex items-center justify-center gap-1">
+          <div class="text-2xs uppercase font-semibold text-muted-foreground">State</div>
+          <div class="text-2xs font-semibold text-foreground mt-0.5 flex items-center justify-center gap-1">
             <template v-if="liveState(kpiFor(m))">
               <span class="size-2 rounded-full" :class="liveState(kpiFor(m))!.dot" />
               <span>{{ liveState(kpiFor(m))!.label }}</span>
@@ -143,14 +143,14 @@ const onCardKey = (m: any, e: KeyboardEvent) => {
           </div>
         </div>
         <div class="border-x border-border/60">
-          <div class="text-[9px] uppercase font-semibold text-muted-foreground">OEE</div>
-          <div class="text-[11px] font-mono font-semibold text-foreground mt-0.5">
+          <div class="text-2xs uppercase font-semibold text-muted-foreground">OEE</div>
+          <div class="text-2xs font-mono font-semibold text-foreground mt-0.5">
             {{ kpiFor(m)?.oee != null ? `${kpiFor(m)!.oee!.toFixed(0)} %` : '—' }}
           </div>
         </div>
         <div>
-          <div class="text-[9px] uppercase font-semibold text-muted-foreground">Last sample</div>
-          <div class="text-[11px] font-mono font-semibold text-foreground mt-0.5">{{ lastSample(kpiFor(m)) || '—' }}</div>
+          <div class="text-2xs uppercase font-semibold text-muted-foreground">Last sample</div>
+          <div class="text-2xs font-mono font-semibold text-foreground mt-0.5">{{ lastSample(kpiFor(m)) || '—' }}</div>
         </div>
       </div>
 
@@ -158,7 +158,7 @@ const onCardKey = (m: any, e: KeyboardEvent) => {
       <NuxtLink
         v-if="kpiFor(m)?.activeTicketCount"
         :to="{ path: '/dashboard/tickets', query: { stationId: m.id, handle: kpiFor(m)!.handle } }"
-        class="flex items-center gap-1.5 text-[11px] font-medium hover:underline"
+        class="flex items-center gap-1.5 text-2xs font-medium hover:underline"
         :class="kpiFor(m)!.hasSlaBreach || kpiFor(m)!.criticalTicketCount > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-amber-600 dark:text-amber-400'"
         @click.stop
       >
@@ -177,7 +177,7 @@ const onCardKey = (m: any, e: KeyboardEvent) => {
           :key="c.id || c.hostname"
           v-ctx="{ entityType: 'controller', entityId: c.id, entityName: c.hostname || c.name, machineId: m.id, machineName: m.name }"
           type="button"
-          class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-muted/40 border border-border/60 text-[11px] font-mono text-foreground hover:border-primary/50 hover:text-primary transition-colors cursor-pointer max-w-full"
+          class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-muted/40 border border-border/60 text-2xs font-mono text-foreground hover:border-primary/50 hover:text-primary transition-colors cursor-pointer max-w-full"
           :title="`Inspect controller ${c.hostname || c.name}`"
           @click.stop="emit('openQuickView', c, m)"
         >
@@ -185,11 +185,11 @@ const onCardKey = (m: any, e: KeyboardEvent) => {
           <span class="truncate">{{ c.hostname || c.name }}</span>
         </button>
       </div>
-      <div v-else class="text-[11px] text-muted-foreground/80 italic">
+      <div v-else class="text-2xs text-muted-foreground/80 italic">
         No controller bound to this station
       </div>
 
-      <div v-if="m.spoc || m.owner || m.preferredTechnicianName" class="text-[10px] text-muted-foreground flex items-center gap-1 truncate">
+      <div v-if="m.spoc || m.owner || m.preferredTechnicianName" class="text-2xs text-muted-foreground flex items-center gap-1 truncate">
         <User class="w-3 h-3 shrink-0" />
         <span class="truncate">{{ m.spoc || m.preferredTechnicianName || m.owner }}</span>
       </div>
@@ -200,7 +200,7 @@ const onCardKey = (m: any, e: KeyboardEvent) => {
           <Button
             variant="ghost"
             size="sm"
-            class="h-7 px-2 text-[11px] text-muted-foreground hover:text-foreground gap-1 cursor-pointer"
+            class="h-7 px-2 text-2xs text-muted-foreground hover:text-foreground gap-1 cursor-pointer"
             title="Explore hardware topology and BOM"
             @click.stop="emit('openTree', m.id)"
           >
@@ -211,7 +211,7 @@ const onCardKey = (m: any, e: KeyboardEvent) => {
           <Button
             variant="ghost"
             size="sm"
-            class="h-7 px-2 text-[11px] text-muted-foreground hover:text-foreground gap-1 cursor-pointer"
+            class="h-7 px-2 text-2xs text-muted-foreground hover:text-foreground gap-1 cursor-pointer"
             title="Open the station's 3D digital twin"
             @click.stop="emit('open3d', m)"
           >
@@ -221,7 +221,7 @@ const onCardKey = (m: any, e: KeyboardEvent) => {
 
           <NuxtLink
             :to="{ path: '/dashboard/telemetry', query: { station: m.id } }"
-            class="inline-flex items-center h-7 px-2 rounded-md text-[11px] text-muted-foreground hover:text-foreground hover:bg-accent gap-1"
+            class="inline-flex items-center h-7 px-2 rounded-md text-2xs text-muted-foreground hover:text-foreground hover:bg-accent gap-1"
             title="Open live telemetry for this station"
             @click.stop
           >
@@ -232,7 +232,7 @@ const onCardKey = (m: any, e: KeyboardEvent) => {
           <NuxtLink
             :to="`/terminal/machine/${m.id}`"
             target="_blank"
-            class="inline-flex items-center h-7 px-2 rounded-md text-[11px] text-muted-foreground hover:text-foreground hover:bg-accent gap-1"
+            class="inline-flex items-center h-7 px-2 rounded-md text-2xs text-muted-foreground hover:text-foreground hover:bg-accent gap-1"
             title="Open touch kiosk terminal in a new tab"
             @click.stop
           >
@@ -245,7 +245,7 @@ const onCardKey = (m: any, e: KeyboardEvent) => {
           v-if="m.status !== 'decommissioned' && m.status !== 'dismantled'"
           variant="ghost"
           size="sm"
-          class="h-7 px-2 text-[11px] text-muted-foreground hover:text-rose-500 cursor-pointer"
+          class="h-7 px-2 text-2xs text-muted-foreground hover:text-rose-500 cursor-pointer"
           title="Decommission machine"
           aria-label="Decommission machine"
           @click.stop="emit('openDecommission', m)"

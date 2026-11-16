@@ -130,7 +130,7 @@ const selectItem = (t: GenericTemplate) => {
         v-for="t in filteredTemplates"
         :key="t.id"
         @click="selectItem(t)"
-        class="group p-3 rounded-lg border bg-card hover:border-primary/50 transition-all cursor-pointer relative"
+        class="group p-3 rounded-lg border bg-card hover:border-primary/50 transition-colors cursor-pointer relative"
         :class="{ 'ring-2 ring-primary border-transparent bg-primary/5': selectedId === t.id }"
       >
         <div class="flex items-start justify-between gap-2">
@@ -145,9 +145,9 @@ const selectItem = (t: GenericTemplate) => {
             <div class="min-w-0">
               <div class="flex items-center gap-1.5 flex-wrap">
                 <span class="text-xs font-semibold text-foreground truncate">{{ t.name }}</span>
-                <span class="text-[10px] font-mono text-muted-foreground bg-muted/60 px-1 py-0.2 rounded">{{ t.code }}</span>
+                <span class="text-2xs font-mono text-muted-foreground bg-muted/60 px-1 py-0.2 rounded">{{ t.code }}</span>
               </div>
-              <p v-if="t.description" class="text-[11px] text-muted-foreground line-clamp-1 mt-0.5">
+              <p v-if="t.description" class="text-2xs text-muted-foreground line-clamp-1 mt-0.5">
                 {{ t.description }}
               </p>
             </div>
@@ -159,12 +159,12 @@ const selectItem = (t: GenericTemplate) => {
         </div>
 
         <!-- Footer Badges -->
-        <div class="flex items-center justify-between gap-2 mt-2 pt-2 border-t border-border/50 text-[10px]">
+        <div class="flex items-center justify-between gap-2 mt-2 pt-2 border-t border-border/50 text-2xs">
           <div class="flex items-center gap-1.5 overflow-hidden">
-            <Badge variant="outline" class="text-[9px] px-1 py-0 uppercase">
+            <Badge variant="outline" class="text-2xs px-1 py-0">
               {{ t.templateType }}
             </Badge>
-            <Badge variant="secondary" class="text-[9px] px-1 py-0 truncate">
+            <Badge variant="secondary" class="text-2xs px-1 py-0 truncate">
               {{ t.category }}
             </Badge>
             <span class="text-muted-foreground font-mono">
@@ -176,7 +176,7 @@ const selectItem = (t: GenericTemplate) => {
             v-if="showPreview"
             type="button"
             @click.stop="previewTemplate = t"
-            class="hover:text-primary transition-colors text-muted-foreground flex items-center gap-0.5 text-[10px]"
+            class="hover:text-primary transition-colors text-muted-foreground flex items-center gap-0.5 text-2xs"
           >
             <Eye class="w-3 h-3" />
             <span>Preview</span>
@@ -191,7 +191,7 @@ const selectItem = (t: GenericTemplate) => {
       class="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
       @click.self="previewTemplate = null"
     >
-      <div class="bg-card text-card-foreground border rounded-xl shadow-xl w-full max-w-lg p-5 space-y-4 max-h-[85vh] overflow-y-auto">
+      <div class="bg-card text-card-foreground border rounded-lg shadow-xl w-full max-w-lg p-5 space-y-4 max-h-[85vh] overflow-y-auto">
         <div class="flex items-start justify-between">
           <div class="flex items-center gap-2">
             <div class="w-8 h-8 rounded-md bg-primary/10 text-primary flex items-center justify-center">
@@ -199,7 +199,7 @@ const selectItem = (t: GenericTemplate) => {
             </div>
             <div>
               <h3 class="text-sm font-bold text-foreground">{{ previewTemplate.name }}</h3>
-              <p class="text-[11px] font-mono text-muted-foreground">{{ previewTemplate.code }} &bull; v{{ previewTemplate.version }}</p>
+              <p class="text-2xs font-mono text-muted-foreground">{{ previewTemplate.code }} &bull; v{{ previewTemplate.version }}</p>
             </div>
           </div>
           <Button variant="ghost" size="sm" @click="previewTemplate = null" class="h-7 w-7 p-0">
@@ -230,11 +230,11 @@ const selectItem = (t: GenericTemplate) => {
               <div>
                 <span class="font-medium text-foreground">{{ f.label }}</span>
                 <span v-if="f.required" class="text-rose-500 ml-0.5">*</span>
-                <span class="text-[10px] font-mono text-muted-foreground ml-1.5">({{ f.key }})</span>
+                <span class="text-2xs font-mono text-muted-foreground ml-1.5">({{ f.key }})</span>
               </div>
               <div class="flex items-center gap-1.5">
-                <Badge variant="outline" class="text-[9px] font-mono uppercase">{{ f.fieldType }}</Badge>
-                <span v-if="f.unit" class="text-[10px] font-mono text-muted-foreground">{{ f.unit }}</span>
+                <Badge variant="outline" class="text-2xs font-mono">{{ f.fieldType }}</Badge>
+                <span v-if="f.unit" class="text-2xs font-mono text-muted-foreground">{{ f.unit }}</span>
               </div>
             </div>
           </div>

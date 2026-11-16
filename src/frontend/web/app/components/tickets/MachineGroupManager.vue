@@ -259,12 +259,10 @@ defineExpose({ startCreate, startEdit, requestDelete })
     <!-- Header Section (conditional if modal vs page) -->
     <div v-if="isModal" class="pb-4 border-b border-border flex flex-row items-center justify-between">
       <div class="flex items-center gap-3">
-        <div class="p-2.5 rounded-xl bg-primary/10 text-primary border border-primary/20">
-          <FolderTree class="h-6 w-6" />
-        </div>
+        <FolderTree class="h-6 w-6 shrink-0 text-muted-foreground" />
         <div>
-          <h3 class="text-lg font-black uppercase tracking-tight text-foreground">
-            Machine Groups & Envelope Hierarchy
+          <h3 class="text-lg font-semibold tracking-tight text-foreground">
+            Machine groups
           </h3>
           <p class="text-xs text-muted-foreground mt-0.5">
             Envelop machines in cells, lines, and plants with technology type clusters
@@ -280,7 +278,7 @@ defineExpose({ startCreate, startEdit, requestDelete })
           <Plus class="h-4 w-4" />
           Add Root Group
         </Button>
-        <Button variant="ghost" size="icon" @click="emit('close')" class="text-muted-foreground hover:text-foreground rounded-xl cursor-pointer">
+        <Button variant="ghost" size="icon" @click="emit('close')" class="text-muted-foreground hover:text-foreground rounded-lg cursor-pointer">
           <X class="h-5 w-5" />
         </Button>
       </div>
@@ -289,43 +287,34 @@ defineExpose({ startCreate, startEdit, requestDelete })
     <!-- Quick Stats Bar when rendered on a Page -->
     <SkeletonStatTiles v-if="!isModal && showSkeleton" layout="compact" grid-class="grid-cols-2 sm:grid-cols-4 gap-3" />
     <div v-else-if="!isModal" class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-      <div class="p-3.5 rounded-2xl bg-card border border-border flex items-center gap-3">
-        <div class="p-2.5 rounded-xl bg-primary/10 text-primary border border-primary/20">
-          <FolderTree class="h-5 w-5" />
-        </div>
+      <div class="p-3.5 rounded-lg bg-card border border-border flex items-center gap-3">
+        <FolderTree class="h-5 w-5 shrink-0 text-muted-foreground" />
         <div>
-          <div class="text-[10px] font-black uppercase tracking-wider text-muted-foreground">Total Groups</div>
-          <div class="text-lg font-black text-foreground">{{ groups.length }}</div>
+          <div class="text-2xs font-semibold uppercase tracking-wide text-muted-foreground">Total Groups</div>
+          <div class="text-lg font-semibold text-foreground">{{ groups.length }}</div>
         </div>
       </div>
 
-      <div class="p-3.5 rounded-2xl bg-card border border-border flex items-center gap-3">
-        <div class="p-2.5 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20">
-          <Building2 class="h-5 w-5" />
-        </div>
+      <div class="p-3.5 rounded-lg bg-card border border-border flex items-center gap-3">
+        <Building2 class="h-5 w-5 shrink-0 text-muted-foreground" />
         <div>
-          <div class="text-[10px] font-black uppercase tracking-wider text-muted-foreground">Root Plants</div>
-          <div class="text-lg font-black text-foreground">{{ rootGroups.length }}</div>
+          <div class="text-2xs font-semibold uppercase tracking-wide text-muted-foreground">Root Plants</div>
+          <div class="text-lg font-semibold text-foreground">{{ rootGroups.length }}</div>
         </div>
       </div>
 
-      <div class="p-3.5 rounded-2xl bg-card border border-border flex items-center gap-3">
-        <div class="p-2.5 rounded-xl bg-teal-500/10 text-teal-600 dark:text-teal-400 border border-teal-500/20">
-          <Layers class="h-5 w-5" />
-        </div>
+      <div class="p-3.5 rounded-lg bg-card border border-border flex items-center gap-3">
+        <Layers class="h-5 w-5 shrink-0 text-muted-foreground" />
         <div>
-          <div class="text-[10px] font-black uppercase tracking-wider text-muted-foreground">Sub-Lines & Cells</div>
-          <div class="text-lg font-black text-foreground">{{ Math.max(0, groups.length - rootGroups.length) }}</div>
+          <div class="text-2xs font-semibold uppercase tracking-wide text-muted-foreground">Sub-Lines & Cells</div>
+          <div class="text-lg font-semibold text-foreground">{{ Math.max(0, groups.length - rootGroups.length) }}</div>
         </div>
       </div>
 
-      <div class="p-3.5 rounded-2xl bg-card border border-border flex items-center gap-3">
-        <div class="p-2.5 rounded-xl bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20">
-          <Sparkles class="h-5 w-5" />
-        </div>
+      <div class="p-3.5 rounded-lg bg-card border border-border flex items-center gap-3">
         <div>
-          <div class="text-[10px] font-black uppercase tracking-wider text-muted-foreground">Cluster Tags</div>
-          <div class="text-lg font-black text-foreground">{{ totalClustersCount }}</div>
+          <div class="text-2xs font-semibold uppercase tracking-wide text-muted-foreground">Cluster Tags</div>
+          <div class="text-lg font-semibold text-foreground">{{ totalClustersCount }}</div>
         </div>
       </div>
     </div>
@@ -335,12 +324,12 @@ defineExpose({ startCreate, startEdit, requestDelete })
       <!-- Hierarchy Tree View (7 cols on page, 6 on modal) -->
       <div :class="isModal ? 'lg:col-span-6 space-y-3' : 'lg:col-span-7 space-y-3'">
         <div class="flex items-center justify-between pb-2 border-b border-border">
-          <h4 class="text-xs font-black uppercase tracking-wider text-muted-foreground flex items-center gap-2">
+          <h4 class="text-xs font-semibold uppercase tracking-wide text-muted-foreground flex items-center gap-2">
             <Layers class="w-4 h-4 text-primary" />
             <span>Group Structure Hierarchy</span>
           </h4>
           <div class="flex items-center gap-2">
-            <span class="text-[10px] text-muted-foreground font-mono">{{ groups.length }} groups configured</span>
+            <span class="text-2xs text-muted-foreground font-mono">{{ groups.length }} groups configured</span>
             <Button
               v-if="!isModal"
               size="sm"
@@ -353,7 +342,7 @@ defineExpose({ startCreate, startEdit, requestDelete })
           </div>
         </div>
 
-        <div v-if="loadError" class="p-3 text-xs text-foreground border border-border rounded-xl bg-muted" role="alert">
+        <div v-if="loadError" class="p-3 text-xs text-foreground border border-border rounded-lg bg-muted" role="alert">
           Machine groups could not be loaded: {{ loadError }}
         </div>
 
@@ -362,7 +351,7 @@ defineExpose({ startCreate, startEdit, requestDelete })
           <SkeletonCardGrid :count="3" grid-class="grid-cols-1 gap-3" card-class="h-28" />
         </div>
 
-        <div v-else-if="groups.length === 0 && !loadError" class="p-12 text-center text-muted-foreground text-xs border border-dashed border-border rounded-2xl">
+        <div v-else-if="groups.length === 0 && !loadError" class="p-12 text-center text-muted-foreground text-xs border border-dashed border-border rounded-lg">
           No groups configured yet. Click "Add Root Group" to begin defining factory envelopes.
         </div>
 
@@ -374,7 +363,7 @@ defineExpose({ startCreate, startEdit, requestDelete })
             :children-by-parent="childrenByParent"
             :depth="0"
             :selected-id="selectedGroupId"
-            class="rounded-2xl border border-border bg-card p-3"
+            class="rounded-lg border border-border bg-card p-3"
             @add="startCreate"
             @edit="startEdit"
             @delete="requestDelete"
@@ -384,14 +373,14 @@ defineExpose({ startCreate, startEdit, requestDelete })
 
       <!-- Create / Edit Form Panel (5 cols on page, 6 on modal) -->
       <div id="group-form-panel" :class="isModal ? 'lg:col-span-6' : 'lg:col-span-5'">
-        <div class="rounded-2xl border border-border bg-card p-4 sm:p-5 space-y-4 sticky top-6 shadow-xs">
+        <div class="rounded-lg border border-border bg-card p-4 sm:p-5 space-y-4 sticky top-6">
           <div class="flex items-center justify-between pb-3 border-b border-border">
-            <h4 class="text-xs font-black uppercase tracking-wider text-foreground flex items-center gap-2">
+            <h4 class="text-xs font-semibold uppercase tracking-wide text-foreground flex items-center gap-2">
               <Cpu class="w-4 h-4 text-primary" />
               <span>{{ isCreating ? 'Create New Envelope Group' : isEditing ? 'Edit Envelope Group' : 'Group Configuration' }}</span>
             </h4>
             <div class="flex items-center gap-1.5">
-              <Badge v-if="isCreating || isEditing" variant="outline" class="text-[9px] uppercase font-bold border-primary/40 text-primary bg-primary/10">
+              <Badge v-if="isCreating || isEditing" variant="outline" class="text-2xs font-bold border-primary/40 text-primary bg-primary/10">
                 {{ isCreating ? 'New' : 'Editing' }}
               </Badge>
               <button
@@ -421,16 +410,16 @@ defineExpose({ startCreate, startEdit, requestDelete })
 
           <div v-else class="space-y-4">
             <div class="space-y-1.5">
-              <label class="text-[11px] font-bold text-muted-foreground uppercase">Group Name</label>
+              <label class="text-2xs font-bold text-muted-foreground">Group Name</label>
               <Input
                 v-model="form.name"
                 placeholder="e.g. Line 06 — Module Assembly (AUDI)"
-                class="bg-background border-border text-foreground text-xs rounded-xl focus:border-primary focus:ring-1 focus:ring-primary"
+                class="bg-background border-border text-foreground text-xs rounded-lg focus:border-primary focus:ring-1 focus:ring-primary"
               />
             </div>
 
             <div class="space-y-1.5">
-              <label class="text-[11px] font-bold text-muted-foreground uppercase">Parent Envelope Group</label>
+              <label class="text-2xs font-bold text-muted-foreground">Parent Envelope Group</label>
               <SearchableSelect
                 v-model="form.parentId"
                 aria-label="Parent Envelope Group"
@@ -441,26 +430,26 @@ defineExpose({ startCreate, startEdit, requestDelete })
             </div>
 
             <div class="space-y-1.5">
-              <label class="text-[11px] font-bold text-muted-foreground uppercase">Lead Engineer / Dedicated Owner</label>
+              <label class="text-2xs font-bold text-muted-foreground">Lead Engineer / Dedicated Owner</label>
               <Input
                 v-model="form.leadEngineerName"
                 placeholder="e.g. Engineer Orwell"
-                class="bg-background border-border text-foreground text-xs rounded-xl focus:border-primary focus:ring-1 focus:ring-primary"
+                class="bg-background border-border text-foreground text-xs rounded-lg focus:border-primary focus:ring-1 focus:ring-primary"
               />
             </div>
 
             <div class="space-y-1.5">
-              <label class="text-[11px] font-bold text-muted-foreground uppercase">Description</label>
+              <label class="text-2xs font-bold text-muted-foreground">Description</label>
               <textarea
                 v-model="form.description"
                 placeholder="Operational purpose, line capacity, or special tooling notes..."
-                class="w-full rounded-xl bg-background border border-border text-foreground text-xs p-3 min-h-[70px] focus:outline-hidden focus:border-primary"
+                class="w-full rounded-lg bg-background border border-border text-foreground text-xs p-3 min-h-[70px] focus:outline-hidden focus:border-primary"
               ></textarea>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div class="space-y-1.5">
-                <label for="mg-group-type" class="text-[11px] font-bold text-muted-foreground uppercase">Group Type</label>
+                <label for="mg-group-type" class="text-2xs font-bold text-muted-foreground">Group Type</label>
                 <NativeSelect
                   id="mg-group-type"
                   v-model="form.groupType"
@@ -473,7 +462,7 @@ defineExpose({ startCreate, startEdit, requestDelete })
               </div>
 
               <div class="space-y-1.5">
-                <label for="mg-owner" class="text-[11px] font-bold text-muted-foreground uppercase">Owning Organisation</label>
+                <label for="mg-owner" class="text-2xs font-bold text-muted-foreground">Owning Organisation</label>
                 <SearchableSelect
                   v-if="canChooseOrganization"
                   id="mg-owner"
@@ -482,7 +471,7 @@ defineExpose({ startCreate, startEdit, requestDelete })
                   placeholder="Platform-managed (no organisation)"
                   clearable
                 />
-                <p v-else id="mg-owner" class="h-9 flex items-center text-xs text-foreground px-3 rounded-xl border border-border bg-muted/40" :title="isCreating ? 'New groups belong to your active organisation' : undefined">
+                <p v-else id="mg-owner" class="h-9 flex items-center text-xs text-foreground px-3 rounded-lg border border-border bg-muted/40" :title="isCreating ? 'New groups belong to your active organisation' : undefined">
                   {{ isCreating ? 'Your active organisation' : organizationName(form.organizationId) }}
                 </p>
               </div>
@@ -490,22 +479,22 @@ defineExpose({ startCreate, startEdit, requestDelete })
 
             <!-- Members: machines of the fleet -->
             <fieldset class="space-y-1.5">
-              <legend class="text-[11px] font-bold text-muted-foreground uppercase flex items-center justify-between w-full">
+              <legend class="text-2xs font-bold text-muted-foreground uppercase flex items-center justify-between w-full">
                 <span>Member Machines</span>
-                <span class="text-[10px] text-primary font-mono">{{ form.machineIds.length }} selected</span>
+                <span class="text-2xs text-primary font-mono">{{ form.machineIds.length }} selected</span>
               </legend>
               <Input
                 v-model="memberSearch"
                 placeholder="Filter machines by name, identifier or type"
                 aria-label="Filter machines"
-                class="bg-background border-border text-foreground text-xs rounded-xl h-8"
+                class="bg-background border-border text-foreground text-xs rounded-lg h-8"
               />
-              <div class="p-2 rounded-xl bg-muted/30 border border-border max-h-48 overflow-y-auto space-y-0.5">
-                <p v-if="machines.length === 0" class="text-[11px] text-muted-foreground p-1">No machines visible to you.</p>
+              <div class="p-2 rounded-lg bg-muted/30 border border-border max-h-48 overflow-y-auto space-y-0.5">
+                <p v-if="machines.length === 0" class="text-2xs text-muted-foreground p-1">No machines visible to you.</p>
                 <label
                   v-for="m in filteredMachines"
                   :key="m.id"
-                  class="flex items-center gap-2 p-1 rounded-lg text-[11px] cursor-pointer hover:bg-muted/80"
+                  class="flex items-center gap-2 p-1 rounded-lg text-2xs cursor-pointer hover:bg-muted/80"
                 >
                   <input
                     type="checkbox"
@@ -514,25 +503,25 @@ defineExpose({ startCreate, startEdit, requestDelete })
                     @change="toggleIn(form.machineIds, m.id)"
                   />
                   <span class="truncate text-foreground">{{ machineLabel(m) }}</span>
-                  <span v-if="m.machineType" class="ml-auto text-[10px] font-mono text-muted-foreground truncate">{{ m.machineType }}</span>
+                  <span v-if="m.machineType" class="ml-auto text-2xs font-mono text-muted-foreground truncate">{{ m.machineType }}</span>
                 </label>
               </div>
             </fieldset>
 
             <!-- Machine types of the fleet -->
             <fieldset class="space-y-1.5">
-              <legend class="text-[11px] font-bold text-muted-foreground uppercase flex items-center justify-between w-full">
+              <legend class="text-2xs font-bold text-muted-foreground uppercase flex items-center justify-between w-full">
                 <span>Dedicated Machine Types</span>
-                <span class="text-[10px] text-primary font-mono">{{ form.machineTypes.length }} selected</span>
+                <span class="text-2xs text-primary font-mono">{{ form.machineTypes.length }} selected</span>
               </legend>
-              <p v-if="availableMachineTypes.length === 0" class="text-[11px] text-muted-foreground">No machine types in the fleet yet.</p>
-              <div v-else class="grid grid-cols-2 gap-1.5 p-2 rounded-xl bg-muted/30 border border-border max-h-48 overflow-y-auto">
+              <p v-if="availableMachineTypes.length === 0" class="text-2xs text-muted-foreground">No machine types in the fleet yet.</p>
+              <div v-else class="grid grid-cols-2 gap-1.5 p-2 rounded-lg bg-muted/30 border border-border max-h-48 overflow-y-auto">
                 <button
                   v-for="mt in availableMachineTypes"
                   :key="mt"
                   type="button"
                   :aria-pressed="form.machineTypes.includes(mt)"
-                  class="flex items-center gap-2 p-1.5 rounded-lg text-left transition-colors text-[11px] cursor-pointer"
+                  class="flex items-center gap-2 p-1.5 rounded-lg text-left transition-colors text-2xs cursor-pointer"
                   :class="form.machineTypes.includes(mt) ? 'bg-primary/10 text-primary border border-primary/30 font-bold' : 'text-muted-foreground hover:bg-muted/80'"
                   @click="toggleIn(form.machineTypes, mt)"
                 >
@@ -552,14 +541,14 @@ defineExpose({ startCreate, startEdit, requestDelete })
               <Button
                 variant="outline"
                 size="sm"
-                class="border-border text-muted-foreground hover:text-foreground hover:bg-accent rounded-xl cursor-pointer"
+                class="border-border text-muted-foreground hover:text-foreground hover:bg-accent rounded-lg cursor-pointer"
                 @click="isCreating = false; isEditing = false"
               >
                 Cancel
               </Button>
               <Button
                 size="sm"
-                class="bg-primary hover:bg-primary/90 text-primary-foreground font-bold rounded-xl cursor-pointer"
+                class="bg-primary hover:bg-primary/90 text-primary-foreground font-bold rounded-lg cursor-pointer"
                 :disabled="isSaving || !form.name.trim()"
                 @click="saveGroup"
               >

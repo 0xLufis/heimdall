@@ -33,15 +33,13 @@ const activeTab = ref('profile')
     <!-- Header -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-border">
       <div class="flex items-center gap-3">
-        <div class="p-2.5 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-600 dark:text-indigo-400">
-          <UserIcon class="size-6" />
-        </div>
+        <UserIcon class="size-6 shrink-0 text-muted-foreground" />
         <div>
           <h1 class="text-2xl font-bold tracking-tight text-foreground">
-            User Settings &amp; Preferences
+            Settings
           </h1>
           <p class="text-sm text-muted-foreground mt-0.5">
-            Manage your account profile, role capabilities, security credentials, and workspace appearance
+            Profile, security and appearance.
           </p>
         </div>
       </div>
@@ -56,7 +54,7 @@ const activeTab = ref('profile')
 
     <!-- Modular Tabs Container -->
     <Tabs v-model="activeTab" class="w-full space-y-6">
-      <TabsList class="grid grid-cols-2 md:grid-cols-5 gap-2 bg-muted/60 p-1 rounded-xl border border-border h-auto">
+      <TabsList class="grid grid-cols-2 md:grid-cols-5 gap-2 bg-muted/60 p-1 rounded-lg border border-border h-auto">
         <TabsTrigger value="profile" class="flex items-center gap-2 text-xs font-medium py-2 rounded-lg data-[state=active]:bg-indigo-600 data-[state=active]:text-white transition-colors cursor-pointer">
           <UserIcon class="h-4 w-4" />
           <span>Profile</span>

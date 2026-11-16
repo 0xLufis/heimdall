@@ -271,10 +271,10 @@ function handleRan(run: LuaScriptRun) {
       <div>
         <h1 class="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
           <CodeIcon class="h-6 w-6 text-primary" />
-          Plant Automation Scripting & Rules
+          Scripts
         </h1>
         <p class="text-sm text-muted-foreground">
-          Safe sandboxed Lua scripting platform to mold plant-specific machine rules, telemetry analytics, groupings, and SLA preventive ticketing.
+          Sandboxed Lua scripts for plant rules, telemetry analytics and preventive tickets.
         </p>
       </div>
 
@@ -333,7 +333,7 @@ function handleRan(run: LuaScriptRun) {
             <!-- Starter Template Quick Buttons -->
             <Card>
               <CardHeader class="pb-2">
-                <CardTitle class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                <CardTitle class="text-xs font-semibold text-muted-foreground">
                   Starter Templates (Spec Presets)
                 </CardTitle>
               </CardHeader>

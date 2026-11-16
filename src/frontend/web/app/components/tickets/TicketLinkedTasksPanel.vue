@@ -180,16 +180,16 @@ defineExpose({ reload: load, links, gate })
 </script>
 
 <template>
-  <section class="p-3 bg-muted/20 border border-border rounded-xl space-y-2" data-testid="linked-tasks-panel">
+  <section class="p-3 bg-muted/20 border border-border rounded-lg space-y-2" data-testid="linked-tasks-panel">
     <div class="flex items-center justify-between gap-2">
-      <span class="text-[10px] font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
+      <span class="text-2xs font-bold text-muted-foreground uppercase tracking-wide flex items-center gap-1.5">
         <ListChecks class="size-3.5" />
         Linked tasks
         <span v-if="links.length" class="font-mono normal-case">({{ links.length }})</span>
       </span>
       <div v-if="supported" class="flex items-center gap-1">
         <Button
-          variant="ghost" size="sm" class="h-6 px-2 text-[11px] gap-1"
+          variant="ghost" size="sm" class="h-6 px-2 text-2xs gap-1"
           :disabled="busy || loading || links.length === 0"
           title="Read the current status from the trackers"
           data-testid="linked-tasks-refresh"
@@ -198,10 +198,10 @@ defineExpose({ reload: load, links, gate })
           <RefreshCw class="size-3" :class="{ 'animate-spin': busy || loading }" />
         </Button>
         <template v-if="!readonly">
-          <Button variant="outline" size="sm" class="h-6 px-2 text-[11px] gap-1" :disabled="busy" data-testid="linked-tasks-link" @click="openMode('link')">
+          <Button variant="outline" size="sm" class="h-6 px-2 text-2xs gap-1" :disabled="busy" data-testid="linked-tasks-link" @click="openMode('link')">
             <Link2 class="size-3" /> Link
           </Button>
-          <Button variant="outline" size="sm" class="h-6 px-2 text-[11px] gap-1" :disabled="busy" data-testid="linked-tasks-create" @click="openMode('create')">
+          <Button variant="outline" size="sm" class="h-6 px-2 text-2xs gap-1" :disabled="busy" data-testid="linked-tasks-create" @click="openMode('create')">
             <Plus class="size-3" /> New
           </Button>
         </template>
@@ -271,22 +271,22 @@ defineExpose({ reload: load, links, gate })
         </div>
       </div>
       <div class="flex items-center justify-between gap-2">
-        <label class="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+        <label class="flex items-center gap-1.5 text-2xs text-muted-foreground">
           <input v-model="blocksClosure" type="checkbox" class="size-3.5">
           Blocks closing the ticket
         </label>
         <div class="flex gap-1">
-          <Button variant="ghost" size="sm" class="h-6 px-2 text-[11px]" @click="mode = 'none'">Cancel</Button>
+          <Button variant="ghost" size="sm" class="h-6 px-2 text-2xs" @click="mode = 'none'">Cancel</Button>
           <Button
             v-if="mode === 'link'"
-            size="sm" class="h-6 px-2 text-[11px]"
+            size="sm" class="h-6 px-2 text-2xs"
             :disabled="busy || !keyOrUrl.trim()"
             data-testid="linked-tasks-submit"
             @click="submitLink"
           >Link task</Button>
           <Button
             v-else
-            size="sm" class="h-6 px-2 text-[11px]"
+            size="sm" class="h-6 px-2 text-2xs"
             :disabled="busy || !canCreateInTarget"
             data-testid="linked-tasks-submit"
             @click="submitCreate"
@@ -317,14 +317,14 @@ defineExpose({ reload: load, links, gate })
             </a>
             <span v-else class="font-mono text-xs font-semibold">{{ link.externalKey }}</span>
             <span
-              class="text-[10px] font-semibold px-1.5 py-0.5 rounded-md border"
+              class="text-2xs font-semibold px-1.5 py-0.5 rounded-md border"
               :class="statusCategoryClass(link.statusCategory)"
               :data-status-category="link.statusCategory"
             >{{ link.status || statusCategoryLabel(link.statusCategory) }}</span>
-            <span class="text-[10px] text-muted-foreground">{{ sourceLabel(link) }}</span>
+            <span class="text-2xs text-muted-foreground">{{ sourceLabel(link) }}</span>
           </div>
           <p v-if="link.title" class="text-xs text-foreground truncate" :title="link.title">{{ link.title }}</p>
-          <p v-if="link.lastSyncError" class="text-[10px] text-amber-700 dark:text-amber-400 truncate" :title="link.lastSyncError">
+          <p v-if="link.lastSyncError" class="text-2xs text-amber-700 dark:text-amber-400 truncate" :title="link.lastSyncError">
             {{ link.lastSyncError }}
           </p>
         </div>
@@ -355,7 +355,7 @@ defineExpose({ reload: load, links, gate })
 
     <p
       v-if="!gate.canClose"
-      class="text-[11px] text-amber-800 dark:text-amber-400 flex items-start gap-1"
+      class="text-2xs text-amber-800 dark:text-amber-400 flex items-start gap-1"
       data-testid="linked-tasks-gate"
     >
       <Lock class="size-3 mt-0.5 shrink-0" />

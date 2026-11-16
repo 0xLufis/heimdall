@@ -248,12 +248,12 @@ onMounted(() => {
     <!-- Header -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
       <div>
-        <h1 class="text-2xl font-black tracking-tight text-foreground flex items-center gap-2">
+        <h1 class="text-2xl font-semibold tracking-tight text-foreground flex items-center gap-2">
           <Factory class="w-6 h-6 text-primary" />
-          <span>Machine Directory & Plant Hierarchy</span>
+          <span>Machines</span>
         </h1>
         <p class="text-xs text-muted-foreground mt-1">
-          Monitor shopfloor stations, IPC controllers, kinematic cells, and BOM hierarchies
+          Stations, their controllers and components.
         </p>
       </div>
 
@@ -286,7 +286,7 @@ onMounted(() => {
     <div
       v-if="focusedMachine"
       data-testid="machine-focus-chip"
-      class="flex items-center justify-between gap-3 px-3.5 py-2 bg-primary/10 border border-primary/20 rounded-xl text-xs text-foreground"
+      class="flex items-center justify-between gap-3 px-3.5 py-2 bg-primary/10 border border-primary/20 rounded-lg text-xs text-foreground"
     >
       <span>
         Showing station <strong>{{ focusedMachine.displayName || focusedMachine.name || focusedMachine.customIdentifier }}</strong> only
@@ -332,9 +332,9 @@ onMounted(() => {
 
     <!-- View: Physical Station Schematic Topology -->
     <div v-else-if="activeView === 'schematic'" class="space-y-4">
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-2xl bg-card border border-border shadow-xs">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-lg bg-card border border-border">
         <div class="flex items-center gap-2.5">
-          <span class="text-xs font-bold uppercase tracking-wider text-muted-foreground">Select Cell / Station:</span>
+          <span class="text-xs font-bold uppercase tracking-wide text-muted-foreground">Select Cell / Station:</span>
           <SearchableSelect
             v-model="selectedSchematicStationId"
             aria-label="Station"
@@ -344,13 +344,13 @@ onMounted(() => {
           />
         </div>
 
-        <div class="flex items-center gap-2 text-[11px] text-muted-foreground font-mono">
-          <span class="size-2 rounded-full bg-emerald-500 animate-pulse" />
+        <div class="flex items-center gap-2 text-2xs text-muted-foreground font-mono">
+          <span class="size-2 rounded-full bg-emerald-500" />
           <span>Interactive Kinematic, Pneumatic & Fieldbus Topology</span>
         </div>
       </div>
 
-      <div v-if="!currentSchematicStation" class="text-center py-12 border border-dashed border-border rounded-xl">
+      <div v-if="!currentSchematicStation" class="text-center py-12 border border-dashed border-border rounded-lg">
         <p class="text-xs text-muted-foreground font-mono">No station matches the current filter criteria.</p>
       </div>
       <StationPhysicalView

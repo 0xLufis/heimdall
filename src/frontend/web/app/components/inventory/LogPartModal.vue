@@ -211,9 +211,7 @@ const handleSubmit = () => {
     <!-- Header -->
     <div class="flex items-center justify-between px-6 py-4 border-b border-border bg-muted/30">
         <div class="flex items-center gap-3">
-          <div class="p-2 rounded-lg bg-primary/10 border border-primary/20 text-primary">
-            <PackagePlus class="size-5" />
-          </div>
+          <PackagePlus class="size-5 shrink-0 text-muted-foreground" />
           <div>
             <h2 class="text-base font-semibold text-foreground">
               Log Part into Warehouse Stock
@@ -266,7 +264,7 @@ const handleSubmit = () => {
             clearable
             empty-value=""
           />
-          <p class="text-[11px] text-muted-foreground">
+          <p class="text-2xs text-muted-foreground">
             Instantiating from a template pre-fills specs, dynamic attributes, and sequential identifier pattern.
           </p>
         </div>
@@ -275,25 +273,25 @@ const handleSubmit = () => {
         <div class="grid grid-cols-2 gap-3">
           <div
             @click="trackingType = 'serialized'"
-            class="p-3 rounded-lg border cursor-pointer transition-all flex items-center gap-3"
+            class="p-3 rounded-lg border cursor-pointer transition-colors flex items-center gap-3"
             :class="trackingType === 'serialized' ? 'bg-teal-500/10 border-teal-500 text-foreground ring-1 ring-teal-500/40' : 'bg-muted/30 border-border text-muted-foreground hover:border-border/80'"
           >
             <Cpu class="size-5 text-teal-600 dark:text-teal-400" />
             <div>
               <div class="text-xs font-semibold">Serialized Part</div>
-              <div class="text-[10px] text-muted-foreground">Individual unit with unique serial (Qty fixed to 1)</div>
+              <div class="text-2xs text-muted-foreground">Individual unit with unique serial (Qty fixed to 1)</div>
             </div>
           </div>
 
           <div
             @click="trackingType = 'bulk'"
-            class="p-3 rounded-lg border cursor-pointer transition-all flex items-center gap-3"
-            :class="trackingType === 'bulk' ? 'bg-purple-500/10 border-purple-500 text-foreground ring-1 ring-purple-500/40' : 'bg-muted/30 border-border text-muted-foreground hover:border-border/80'"
+            class="p-3 rounded-lg border cursor-pointer transition-colors flex items-center gap-3"
+            :class="trackingType === 'bulk' ? 'bg-muted border-border text-foreground ring-1 ring-ring' : 'bg-muted/30 border-border text-muted-foreground hover:border-border/80'"
           >
-            <Boxes class="size-5 text-purple-600 dark:text-purple-400" />
+            <Boxes class="size-5 text-muted-foreground" />
             <div>
               <div class="text-xs font-semibold">Bulk Stock</div>
-              <div class="text-[10px] text-muted-foreground">Consumable items tracked by quantity count</div>
+              <div class="text-2xs text-muted-foreground">Consumable items tracked by quantity count</div>
             </div>
           </div>
         </div>
@@ -359,12 +357,12 @@ const handleSubmit = () => {
               <Sliders class="size-3.5" />
               <span>Dynamic Specifications: {{ selectedTemplate.name }}</span>
             </span>
-            <span class="text-[10px] text-muted-foreground font-normal">Inherited Template Attributes</span>
+            <span class="text-2xs text-muted-foreground font-normal">Inherited Template Attributes</span>
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div v-for="field in selectedTemplate.instanceSpecificFieldsSchema" :key="field.key" class="space-y-1">
-              <Label class="text-[11px] font-semibold text-foreground flex items-center gap-1">
+              <Label class="text-2xs font-semibold text-foreground flex items-center gap-1">
                 <span>{{ field.label }}</span>
                 <span v-if="field.unit" class="text-muted-foreground font-normal">({{ field.unit }})</span>
                 <span v-if="field.required" class="text-destructive">*</span>
@@ -407,7 +405,7 @@ const handleSubmit = () => {
               <Input v-model.number="minQuantityScalar" type="number" min="0.1" step="0.05" placeholder="1.0" class="h-8 text-xs font-mono" />
             </div>
           </div>
-          <div class="text-[11px] text-muted-foreground flex items-center gap-2">
+          <div class="text-2xs text-muted-foreground flex items-center gap-2">
             <span>Effective Minimum Alert Trigger:</span>
             <span class="font-mono font-bold text-primary">{{ effectiveMinPreview }} units</span>
           </div>
@@ -457,17 +455,17 @@ const handleSubmit = () => {
 
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div class="space-y-1">
-              <Label class="text-[11px] text-muted-foreground">Base Price (EUR)</Label>
+              <Label class="text-2xs text-muted-foreground">Base Price (EUR)</Label>
               <Input v-model.number="priceEur" type="number" min="0" class="h-8 text-xs font-mono" />
             </div>
 
             <div class="space-y-1">
-              <Label class="text-[11px] text-muted-foreground">Wear Depreciation (%)</Label>
+              <Label class="text-2xs text-muted-foreground">Wear Depreciation (%)</Label>
               <Input v-model.number="wearDepreciation" type="number" min="0" max="100" class="h-8 text-xs font-mono" />
             </div>
 
             <div class="space-y-1">
-              <Label class="text-[11px] text-muted-foreground">Resell Override (EUR)</Label>
+              <Label class="text-2xs text-muted-foreground">Resell Override (EUR)</Label>
               <Input v-model.number="resellPriceOverride" type="number" min="0" placeholder="Optional" class="h-8 text-xs font-mono" />
             </div>
           </div>

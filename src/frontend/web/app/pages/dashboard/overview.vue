@@ -136,7 +136,7 @@ onUnmounted(() => window.removeEventListener('heimdall:pinned-telemetry-changed'
       <SkeletonPanes layout="detail" />
     </template>
 
-    <div v-else-if="!summary" class="rounded-xl border border-border p-8 text-center text-sm text-muted-foreground" role="alert">
+    <div v-else-if="!summary" class="rounded-lg border border-border p-8 text-center text-sm text-muted-foreground" role="alert">
       {{ error || 'The dashboard could not be loaded.' }}
       <button type="button" class="ml-2 text-primary hover:underline cursor-pointer" @click="refresh()">Try again</button>
     </div>
@@ -149,11 +149,11 @@ onUnmounted(() => window.removeEventListener('heimdall:pinned-telemetry-changed'
           :key="k.key"
           :to="k.to"
           :data-kpi="k.key"
-          class="group rounded-xl border bg-card p-4 flex flex-col gap-1 hover:bg-muted/40 transition-colors"
+          class="group rounded-lg border bg-card p-4 flex flex-col gap-1 hover:bg-muted/40 transition-colors"
           :class="TONE_CLASS[k.tone].tile"
         >
           <div class="flex items-center justify-between gap-2">
-            <span class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground leading-tight line-clamp-2">{{ k.label }}</span>
+            <span class="text-2xs font-semibold uppercase tracking-wide text-muted-foreground leading-tight line-clamp-2">{{ k.label }}</span>
             <component :is="k.icon" class="w-4 h-4 shrink-0" :class="TONE_CLASS[k.tone].icon" aria-hidden="true" />
           </div>
           <span class="text-3xl font-bold tabular-nums leading-tight" :class="TONE_CLASS[k.tone].value">{{ k.value }}</span>
@@ -164,7 +164,7 @@ onUnmounted(() => window.removeEventListener('heimdall:pinned-telemetry-changed'
       <!-- Pinned telemetry -->
       <div v-if="pinnedTelemetry.length > 0" class="space-y-2">
         <div class="flex items-center justify-between">
-          <h2 class="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
+          <h2 class="text-xs font-bold text-muted-foreground flex items-center gap-2">
             <Pin class="w-3.5 h-3.5" /> Pinned telemetry
           </h2>
           <NuxtLink to="/dashboard/telemetry?tab=live" class="text-xs text-primary hover:underline flex items-center gap-1">
@@ -172,12 +172,12 @@ onUnmounted(() => window.removeEventListener('heimdall:pinned-telemetry-changed'
           </NuxtLink>
         </div>
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <div v-for="p in pinnedTelemetry" :key="p.id" class="group relative rounded-xl border border-border bg-card px-4 py-3">
-            <div class="text-[10px] font-mono text-muted-foreground truncate pr-5">{{ p.machineName }}</div>
+          <div v-for="p in pinnedTelemetry" :key="p.id" class="group relative rounded-lg border border-border bg-card px-4 py-3">
+            <div class="text-2xs font-mono text-muted-foreground truncate pr-5">{{ p.machineName }}</div>
             <div class="text-xs font-semibold text-foreground truncate">{{ p.metricName }}</div>
-            <div class="text-xl font-bold text-foreground mt-1">{{ p.currentValue }} <span class="text-[11px] font-normal text-muted-foreground">{{ p.unit }}</span></div>
+            <div class="text-xl font-bold text-foreground mt-1">{{ p.currentValue }} <span class="text-2xs font-normal text-muted-foreground">{{ p.unit }}</span></div>
             <!-- The value is the one stored when the widget was pinned; it is not refreshed. -->
-            <div class="text-[10px] text-muted-foreground" data-testid="pinned-as-of">value when pinned, {{ pinnedWhen(p.pinnedAt) }}</div>
+            <div class="text-2xs text-muted-foreground" data-testid="pinned-as-of">value when pinned, {{ pinnedWhen(p.pinnedAt) }}</div>
             <button type="button" class="absolute top-2 right-2 opacity-0 group-hover:opacity-100 focus:opacity-100 p-1 text-muted-foreground hover:text-rose-500 rounded cursor-pointer" title="Unpin" @click="unpinFromOverview(p.id)">
               <X class="w-3 h-3" />
             </button>
@@ -203,16 +203,16 @@ onUnmounted(() => window.removeEventListener('heimdall:pinned-telemetry-changed'
                   <span class="w-1 self-stretch rounded-full shrink-0" :class="row.isLineStop ? 'bg-rose-500' : sla(row).tone === 'breached' ? 'bg-rose-500/50' : 'bg-transparent'" aria-hidden="true" />
                   <div class="min-w-0 flex-1">
                     <div class="flex flex-wrap sm:flex-nowrap items-center gap-x-2 gap-y-0.5 min-w-0">
-                      <span class="font-mono text-[11px] text-muted-foreground shrink-0">{{ row.ticketNumber }}</span>
-                      <Badge v-if="row.isLineStop" variant="outline" class="text-[10px] px-1.5 py-0 border-rose-500/40 text-rose-600 dark:text-rose-400 bg-rose-500/10 shrink-0">Line stop</Badge>
-                      <Badge v-if="row.isEscalated" variant="outline" class="text-[10px] px-1.5 py-0 shrink-0">Escalated</Badge>
+                      <span class="font-mono text-2xs text-muted-foreground shrink-0">{{ row.ticketNumber }}</span>
+                      <Badge v-if="row.isLineStop" variant="outline" class="text-2xs px-1.5 py-0 border-rose-500/40 text-rose-600 dark:text-rose-400 bg-rose-500/10 shrink-0">Line stop</Badge>
+                      <Badge v-if="row.isEscalated" variant="outline" class="text-2xs px-1.5 py-0 shrink-0">Escalated</Badge>
                       <span class="text-sm text-foreground truncate min-w-0 basis-full sm:basis-auto">{{ row.title }}</span>
                     </div>
                     <div class="text-xs text-muted-foreground truncate">
                       {{ row.stationName || 'No station' }} · {{ row.assignee || 'Unassigned' }} · {{ row.status }}
                     </div>
                   </div>
-                  <Badge variant="outline" class="text-[10px] px-1.5 py-0 shrink-0 hidden sm:inline-flex" :class="PRIORITY_CLASS[row.priority] || PRIORITY_CLASS.Low">{{ row.priority }}</Badge>
+                  <Badge variant="outline" class="text-2xs px-1.5 py-0 shrink-0 hidden sm:inline-flex" :class="PRIORITY_CLASS[row.priority] || PRIORITY_CLASS.Low">{{ row.priority }}</Badge>
                   <span class="text-xs tabular-nums shrink-0 sm:w-28 text-right whitespace-nowrap" :class="SLA_CLASS[sla(row).tone]">{{ sla(row).label }}</span>
                 </NuxtLink>
               </li>
@@ -237,7 +237,7 @@ onUnmounted(() => window.removeEventListener('heimdall:pinned-telemetry-changed'
                     <div class="text-sm text-foreground truncate">{{ s.stationName }}</div>
                     <div class="text-xs text-muted-foreground">oldest open {{ formatAgo(s.oldestOpenAt) }}</div>
                   </div>
-                  <Badge v-if="s.lineStops" variant="outline" class="text-[10px] px-1.5 py-0 border-rose-500/40 text-rose-600 dark:text-rose-400 bg-rose-500/10">{{ s.lineStops }} stop{{ s.lineStops > 1 ? 's' : '' }}</Badge>
+                  <Badge v-if="s.lineStops" variant="outline" class="text-2xs px-1.5 py-0 border-rose-500/40 text-rose-600 dark:text-rose-400 bg-rose-500/10">{{ s.lineStops }} stop{{ s.lineStops > 1 ? 's' : '' }}</Badge>
                   <span class="text-sm font-semibold tabular-nums">{{ s.openTickets }}</span>
                 </NuxtLink>
               </li>
@@ -311,7 +311,7 @@ onUnmounted(() => window.removeEventListener('heimdall:pinned-telemetry-changed'
                     <div class="text-sm text-foreground truncate">{{ p.name }}</div>
                     <div class="text-xs text-muted-foreground truncate">{{ p.identifier }}<span v-if="p.location"> · {{ p.location }}</span></div>
                   </div>
-                  <Badge variant="outline" class="text-[10px] px-1.5 py-0 shrink-0" :class="p.stockAlertStatus === 'out_of_stock' ? 'border-rose-500/40 text-rose-600 dark:text-rose-400 bg-rose-500/10' : 'border-amber-500/40 text-amber-600 dark:text-amber-400 bg-amber-500/10'">
+                  <Badge variant="outline" class="text-2xs px-1.5 py-0 shrink-0" :class="p.stockAlertStatus === 'out_of_stock' ? 'border-rose-500/40 text-rose-600 dark:text-rose-400 bg-rose-500/10' : 'border-amber-500/40 text-amber-600 dark:text-amber-400 bg-amber-500/10'">
                     {{ p.stockAlertStatus === 'out_of_stock' ? 'Depleted' : 'Low' }} {{ p.quantity }}/{{ p.minQuantity }}
                   </Badge>
                 </NuxtLink>
@@ -335,15 +335,15 @@ onUnmounted(() => window.removeEventListener('heimdall:pinned-telemetry-changed'
           </div>
           <dl class="grid grid-cols-3 lg:grid-cols-1 gap-4 content-start">
             <div>
-              <dt class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Mean time to resolve</dt>
+              <dt class="text-2xs font-semibold uppercase tracking-wide text-muted-foreground">Mean time to resolve</dt>
               <dd class="text-2xl font-bold tabular-nums">{{ formatMinutes(tickets.meanTimeToResolveMinutes) }}</dd>
             </div>
             <div>
-              <dt class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Mean reaction</dt>
+              <dt class="text-2xs font-semibold uppercase tracking-wide text-muted-foreground">Mean reaction</dt>
               <dd class="text-2xl font-bold tabular-nums">{{ formatMinutes(tickets.meanReactionMinutes) }}</dd>
             </div>
             <div>
-              <dt class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Resolved</dt>
+              <dt class="text-2xs font-semibold uppercase tracking-wide text-muted-foreground">Resolved</dt>
               <dd class="text-2xl font-bold tabular-nums">{{ tickets.trend.reduce((n, d) => n + d.resolved, 0) }}</dd>
             </div>
           </dl>

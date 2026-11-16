@@ -292,15 +292,13 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
     <template v-else>
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-5">
         <div>
-          <div class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-primary mb-1">
+          <div class="flex items-center gap-2 text-xs font-bold text-primary mb-1">
             <NuxtLink to="/dashboard" class="hover:underline">Dashboard</NuxtLink>
             <span class="text-muted-foreground/50">/</span>
             <span class="text-muted-foreground">Task Board</span>
           </div>
-          <h1 class="text-2xl font-black tracking-tight text-foreground flex items-center gap-3">
-            <div class="p-2 rounded-xl bg-primary/10 text-primary border border-primary/20">
-              <SquareKanban class="h-6 w-6" />
-            </div>
+          <h1 class="text-2xl font-semibold tracking-tight text-foreground flex items-center gap-3">
+            <SquareKanban class="h-6 w-6 shrink-0 text-muted-foreground" />
             <span>Task Board</span>
           </h1>
           <p class="text-sm text-muted-foreground mt-1">
@@ -381,7 +379,7 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
 
       <p v-if="loadError" class="text-sm text-rose-600 dark:text-rose-400">{{ loadError }}</p>
 
-      <div v-if="showCreate" class="rounded-xl border border-border bg-card p-4 space-y-3 max-w-3xl" data-testid="task-board-create">
+      <div v-if="showCreate" class="rounded-lg border border-border bg-card p-4 space-y-3 max-w-3xl" data-testid="task-board-create">
         <div class="grid grid-cols-1 md:grid-cols-4 gap-2">
           <Input v-model="draft.title" placeholder="Title" aria-label="Title" class="h-8 text-xs md:col-span-4" @keydown.enter="createTask" />
           <Input v-model="draft.assignee" placeholder="Assignee" aria-label="Assignee" class="h-8 text-xs md:col-span-2" />
@@ -403,7 +401,7 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
           class="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs"
         />
         <div class="flex items-center justify-between gap-2">
-          <span class="text-[11px] text-muted-foreground">Severity {{ draft.severity }}: {{ SEVERITY_HINTS[draft.severity] }}.</span>
+          <span class="text-2xs text-muted-foreground">Severity {{ draft.severity }}: {{ SEVERITY_HINTS[draft.severity] }}.</span>
           <div class="flex gap-2">
             <Button variant="ghost" size="sm" class="h-7 text-xs" @click="showCreate = false">Cancel</Button>
             <Button size="sm" class="h-7 text-xs" :disabled="saving || !draft.title.trim()" @click="createTask">Create</Button>
@@ -417,7 +415,7 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
           <section
             v-for="column in columns"
             :key="column.id"
-            class="rounded-xl border bg-muted/20 p-3 min-h-64 transition-colors"
+            class="rounded-lg border bg-muted/20 p-3 min-h-64 transition-colors"
             :class="dropTarget === column.id ? 'border-primary bg-primary/5' : 'border-border'"
             :data-testid="`task-column-${column.id}`"
             @dragover.prevent="dropTarget = column.id"
@@ -425,8 +423,8 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
             @drop.prevent="onDrop(column.id, $event)"
           >
             <header class="flex items-center justify-between mb-3 gap-2">
-              <h2 class="text-xs font-bold uppercase tracking-wider text-muted-foreground">{{ column.label }}</h2>
-              <span class="flex items-center gap-2 text-[10px] font-mono text-muted-foreground" :data-testid="`task-column-count-${column.id}`">
+              <h2 class="text-xs font-bold text-muted-foreground">{{ column.label }}</h2>
+              <span class="flex items-center gap-2 text-2xs font-mono text-muted-foreground" :data-testid="`task-column-count-${column.id}`">
                 <span v-if="column.overdue" class="text-rose-600 dark:text-rose-400 font-semibold">{{ column.overdue }} overdue</span>
                 <span :title="column.tasks.length === column.total ? `${column.total} tasks` : `${column.tasks.length} of ${column.total} tasks shown`">
                   {{ column.tasks.length === column.total ? column.total : `${column.tasks.length}/${column.total}` }}
@@ -441,14 +439,14 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
                 v-for="task in column.tasks"
                 :key="task.id"
                 draggable="true"
-                class="rounded-lg border bg-card p-2.5 space-y-1.5 cursor-grab active:cursor-grabbing shadow-xs"
+                class="rounded-lg border bg-card p-2.5 space-y-1.5 cursor-grab active:cursor-grabbing"
                 :class="selectedId === task.id ? 'border-primary ring-1 ring-primary' : 'border-border'"
                 :data-testid="`task-card-${task.taskKey}`"
                 @dragstart="onDragStart(task, $event)"
                 @click="select(task)"
               >
                 <div class="flex items-center justify-between gap-2">
-                  <span class="font-mono text-[11px] font-semibold text-primary">{{ task.taskKey }}</span>
+                  <span class="font-mono text-2xs font-semibold text-primary">{{ task.taskKey }}</span>
                   <NativeSelect
                     :model-value="task.status"
                     size="xs"
@@ -462,19 +460,19 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
                 <p class="text-sm font-medium text-foreground leading-snug">{{ task.title }}</p>
                 <div class="flex items-center gap-1 flex-wrap">
                   <span
-                    class="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px]"
+                    class="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-2xs"
                     :class="priorityBadge(task.priority).className"
                     :title="priorityBadge(task.priority).title"
                     data-testid="task-priority"
                   ><Flag class="size-2.5" aria-hidden="true" /><span class="sr-only">Priority:</span> {{ priorityBadge(task.priority).label }}</span>
                   <span
-                    class="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px]"
+                    class="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-2xs"
                     :class="severityBadge(task.severity).className"
                     :title="severityBadge(task.severity).title"
                     data-testid="task-severity"
                   ><Activity class="size-2.5" aria-hidden="true" /><span class="sr-only">Severity:</span> {{ severityBadge(task.severity).label }}</span>
                 </div>
-                <div class="flex items-center gap-3 flex-wrap text-[11px] text-muted-foreground">
+                <div class="flex items-center gap-3 flex-wrap text-2xs text-muted-foreground">
                   <span v-if="task.assignee" class="flex items-center gap-1"><User class="size-3" />{{ task.assignee }}</span>
                   <span
                     v-if="dueText(task)"
@@ -493,7 +491,7 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
                     v-for="ticket in task.linkedTickets"
                     :key="ticket.ticketId"
                     :to="`/dashboard/tickets/${ticket.ticketId}`"
-                    class="text-[10px] font-mono px-1.5 py-0.5 rounded border border-border hover:border-primary"
+                    class="text-2xs font-mono px-1.5 py-0.5 rounded border border-border hover:border-primary"
                     :title="`${ticket.title} (${ticket.status})${ticket.blocksClosure ? ', blocks closure' : ''}`"
                     @click.stop
                   >{{ ticket.ticketNumber ?? 'Ticket' }} · {{ ticket.status }}</NuxtLink>
@@ -504,12 +502,12 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
         </div>
 
         <!-- List: every task in one table, so sorting by state is meaningful -->
-        <div v-else class="rounded-xl border border-border bg-card overflow-x-auto" data-testid="task-list">
+        <div v-else class="rounded-lg border border-border bg-card overflow-x-auto" data-testid="task-list">
           <table class="w-full text-xs">
-            <thead class="bg-muted/40 text-[10px] uppercase tracking-wider text-muted-foreground">
+            <thead class="bg-muted/40 text-2xs text-muted-foreground">
               <tr>
                 <th v-for="h in LIST_SORT_COLUMNS" :key="h.id" scope="col" class="text-left font-bold px-2 py-2" :aria-sort="ariaSort(h.id)">
-                  <button type="button" class="inline-flex items-center gap-1 hover:text-foreground uppercase" :data-testid="`task-list-sort-${h.id}`" @click="sortBy(h.id)">
+                  <button type="button" class="inline-flex items-center gap-1 hover:text-foreground" :data-testid="`task-list-sort-${h.id}`" @click="sortBy(h.id)">
                     {{ h.label }}
                     <template v-if="prefs.sort === h.id">
                       <ArrowUpNarrowWide v-if="prefs.dir === 'asc'" class="size-3" />
@@ -519,7 +517,7 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
                 </th>
                 <th scope="col" class="text-left font-bold px-2 py-2">Assignee</th>
                 <th scope="col" class="text-left font-bold px-2 py-2" :aria-sort="ariaSort('due')">
-                  <button type="button" class="inline-flex items-center gap-1 hover:text-foreground uppercase" data-testid="task-list-sort-due" @click="sortBy('due')">
+                  <button type="button" class="inline-flex items-center gap-1 hover:text-foreground" data-testid="task-list-sort-due" @click="sortBy('due')">
                     Due
                     <template v-if="prefs.sort === 'due'">
                       <ArrowUpNarrowWide v-if="prefs.dir === 'asc'" class="size-3" />
@@ -584,7 +582,7 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
                   <input
                     :value="task.assignee ?? ''"
                     placeholder="Unassigned"
-                    class="h-7 w-28 rounded-md border border-border bg-background px-1.5 text-[11px]"
+                    class="h-7 w-28 rounded-md border border-border bg-background px-1.5 text-2xs"
                     :aria-label="`Assignee of ${task.taskKey}`"
                     data-testid="task-row-assignee"
                     @keydown.enter="($event.target as HTMLInputElement).blur()"
@@ -601,7 +599,7 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
                       v-for="ticket in task.linkedTickets"
                       :key="ticket.ticketId"
                       :to="`/dashboard/tickets/${ticket.ticketId}`"
-                      class="text-[10px] font-mono px-1.5 py-0.5 rounded border border-border hover:border-primary whitespace-nowrap"
+                      class="text-2xs font-mono px-1.5 py-0.5 rounded border border-border hover:border-primary whitespace-nowrap"
                       :title="`${ticket.title}${ticket.blocksClosure ? ' (blocks closure)' : ''}`"
                     >{{ ticket.ticketNumber ?? 'Ticket' }} · {{ ticket.status }}</NuxtLink>
                   </div>
@@ -611,7 +609,7 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
           </table>
         </div>
 
-        <aside v-if="selected" class="rounded-xl border border-border bg-card p-4 space-y-3 h-fit" data-testid="task-detail">
+        <aside v-if="selected" class="rounded-lg border border-border bg-card p-4 space-y-3 h-fit" data-testid="task-detail">
           <div class="flex items-center justify-between">
             <span class="font-mono text-xs font-semibold text-primary">
               {{ selected.taskKey }} <span class="text-muted-foreground font-sans font-normal">· {{ statusLabel(selected.status) }}</span>
@@ -638,9 +636,9 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
             <Input v-model="edit.assignee" placeholder="Assignee" aria-label="Assignee" class="h-8 text-xs" />
             <Input v-model="edit.dueAt" type="date" class="h-8 text-xs" aria-label="Due date" />
           </div>
-          <p class="text-[11px] text-muted-foreground">Severity {{ edit.severity }}: {{ SEVERITY_HINTS[edit.severity] }}.</p>
+          <p class="text-2xs text-muted-foreground">Severity {{ edit.severity }}: {{ SEVERITY_HINTS[edit.severity] }}.</p>
           <div v-if="selected.linkedTickets.length" class="space-y-1">
-            <span class="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Linked tickets</span>
+            <span class="text-2xs font-bold uppercase tracking-wide text-muted-foreground">Linked tickets</span>
             <NuxtLink
               v-for="ticket in selected.linkedTickets"
               :key="ticket.ticketId"

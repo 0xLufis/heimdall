@@ -54,7 +54,7 @@ function handleSelectLocale(code: SupportedLocale) {
         :aria-label="t('language.select', 'Select Language')"
       >
         <GlobeIcon class="w-3.5 h-3.5" />
-        <span class="font-semibold uppercase tracking-wider">{{ locale }}</span>
+        <span class="font-semibold">{{ locale }}</span>
       </Button>
     </DropdownMenuTrigger>
     <DropdownMenuContent align="end" class="w-40">

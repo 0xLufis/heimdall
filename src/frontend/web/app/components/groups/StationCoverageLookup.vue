@@ -79,7 +79,7 @@ watch([machineId, discipline, scheduleType], lookup)
 </script>
 
 <template>
-  <section class="rounded-xl border border-border bg-card p-4 space-y-3" aria-labelledby="coverage-heading" data-testid="coverage-lookup">
+  <section class="rounded-lg border border-border bg-card p-4 space-y-3" aria-labelledby="coverage-heading" data-testid="coverage-lookup">
     <h2 id="coverage-heading" class="text-sm font-semibold flex items-center gap-2"><Search class="size-4" />Who covers a station?</h2>
     <div class="grid grid-cols-1 md:grid-cols-4 gap-2">
       <Input v-model="search" placeholder="Filter stations" aria-label="Filter stations" />
@@ -100,8 +100,8 @@ watch([machineId, discipline, scheduleType], lookup)
     <p v-if="loading" class="text-xs text-muted-foreground">Resolving…</p>
     <p v-else-if="error" class="text-sm text-destructive">{{ error }}</p>
     <div v-else-if="result" class="grid grid-cols-1 lg:grid-cols-2 gap-3" data-testid="coverage-result">
-      <div class="rounded-lg border border-violet-500/30 bg-violet-500/5 p-3 space-y-1.5">
-        <div class="text-xs font-semibold uppercase tracking-wide text-violet-700 dark:text-violet-300">Resolved responsible</div>
+      <div class="rounded-lg border border-border bg-muted p-3 space-y-1.5">
+        <div class="text-xs font-semibold text-foreground">Resolved responsible</div>
         <div class="flex items-center gap-2 text-sm">
           <UserCheck class="size-4" />
           <span class="font-semibold">{{ result.resolved.effectiveAssigneeName || 'No individual' }}</span>
@@ -112,9 +112,9 @@ watch([machineId, discipline, scheduleType], lookup)
           <span v-else>{{ result.resolved.effectiveGroupName }}</span>
         </div>
         <div class="flex flex-wrap gap-1">
-          <Badge variant="outline" class="text-[10px]">{{ SOURCE_LABEL[result.resolved.dedicationSource || 'default'] ?? result.resolved.dedicationSource }}</Badge>
-          <Badge v-if="result.resolved.recipeName" variant="secondary" class="text-[10px]">{{ result.resolved.recipeName }}</Badge>
-          <Badge v-if="result.resolved.isOnCallFallback" variant="secondary" class="text-[10px]">On-call fallback</Badge>
+          <Badge variant="outline" class="text-2xs">{{ SOURCE_LABEL[result.resolved.dedicationSource || 'default'] ?? result.resolved.dedicationSource }}</Badge>
+          <Badge v-if="result.resolved.recipeName" variant="secondary" class="text-2xs">{{ result.resolved.recipeName }}</Badge>
+          <Badge v-if="result.resolved.isOnCallFallback" variant="secondary" class="text-2xs">On-call fallback</Badge>
         </div>
         <p class="text-xs text-muted-foreground flex gap-1.5"><Info class="size-3.5 shrink-0 mt-0.5" />{{ result.resolved.resolutionReason }}</p>
       </div>
@@ -123,19 +123,19 @@ watch([machineId, discipline, scheduleType], lookup)
         <div>
           <span class="text-xs text-muted-foreground">Direct:</span>
           <span v-if="!(result.dedications.directDedications ?? []).length" class="text-xs italic text-muted-foreground"> none</span>
-          <Badge v-for="d in result.dedications.directDedications ?? []" :key="`${d.targetId}-${d.technology}`" variant="default" class="ml-1 text-[10px]">{{ d.targetName }} · {{ d.technology }}</Badge>
+          <Badge v-for="d in result.dedications.directDedications ?? []" :key="`${d.targetId}-${d.technology}`" variant="default" class="ml-1 text-2xs">{{ d.targetName }} · {{ d.technology }}</Badge>
         </div>
         <div>
           <span class="text-xs text-muted-foreground">Inherited:</span>
           <span v-if="!result.dedications.inheritedDedications.length" class="text-xs italic text-muted-foreground"> none</span>
-          <Badge v-for="d in result.dedications.inheritedDedications" :key="d.machineGroupId" variant="outline" class="ml-1 text-[10px]">
+          <Badge v-for="d in result.dedications.inheritedDedications" :key="d.machineGroupId" variant="outline" class="ml-1 text-2xs">
             {{ d.dedicatedPerson?.userName || d.dedicatedGroup?.groupName }} via {{ d.machineGroupName }}
           </Badge>
         </div>
         <div>
           <span class="text-xs text-muted-foreground">Technology teams:</span>
           <span v-if="!result.dedications.technologicalGroupDedications.length" class="text-xs italic text-muted-foreground"> none</span>
-          <Badge v-for="t in result.dedications.technologicalGroupDedications" :key="`${t.groupId}-${t.technology}`" variant="secondary" class="ml-1 text-[10px]" :class="t.isSuperseded ? 'line-through opacity-60' : ''">
+          <Badge v-for="t in result.dedications.technologicalGroupDedications" :key="`${t.groupId}-${t.technology}`" variant="secondary" class="ml-1 text-2xs" :class="t.isSuperseded ? 'line-through opacity-60' : ''">
             {{ t.groupName }} ({{ t.technology }})
           </Badge>
         </div>

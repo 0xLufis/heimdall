@@ -73,7 +73,7 @@ const ACTION_VIEW: Record<ContextMenuActionKey, { icon: Component; accent: strin
   tickets: { icon: Wrench, accent: 'group-hover:text-orange-400' },
   'create-ticket': { icon: PlusCircle, accent: 'group-hover:text-emerald-400' },
   telemetry: { icon: Activity, accent: 'group-hover:text-indigo-400' },
-  'component-tree': { icon: FolderTree, accent: 'group-hover:text-purple-400' },
+  'component-tree': { icon: FolderTree, accent: 'group-hover:text-muted-foreground' },
   decommission: { icon: Archive, accent: 'group-hover:text-rose-300' }
 }
 
@@ -386,7 +386,7 @@ onBeforeUnmount(() => {
       role="menu"
       aria-label="Entity Context Menu"
       tabindex="-1"
-      class="pointer-events-auto absolute w-64 max-w-[calc(100vw-24px)] max-h-[calc(100vh-24px)] overflow-y-auto overscroll-contain bg-zinc-950/95 border border-zinc-800 rounded-xl shadow-2xl backdrop-blur text-xs text-zinc-200 py-1.5 select-none focus:outline-hidden"
+      class="pointer-events-auto absolute w-64 max-w-[calc(100vw-24px)] max-h-[calc(100vh-24px)] overflow-y-auto overscroll-contain bg-zinc-950/95 border border-zinc-800 rounded-lg shadow-2xl backdrop-blur text-xs text-zinc-200 py-1.5 select-none focus:outline-hidden"
       :style="{ left: `${x}px`, top: `${y}px` }"
       @pointerdown.stop
       @click.stop
@@ -398,7 +398,7 @@ onBeforeUnmount(() => {
           <Hash class="w-3.5 h-3.5 text-zinc-400 shrink-0" />
           <span class="font-semibold text-zinc-100 truncate" :title="displayName">{{ displayName }}</span>
         </div>
-        <span class="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded bg-zinc-800/80 text-zinc-300 shrink-0">
+        <span class="text-2xs font-mono px-1.5 py-0.5 rounded bg-zinc-800/80 text-zinc-300 shrink-0">
           {{ entityBadge }}
         </span>
       </div>
@@ -449,11 +449,11 @@ onBeforeUnmount(() => {
             </div>
             <span
               v-if="row.action.badge"
-              class="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-orange-500/20 text-orange-300 shrink-0"
+              class="px-1.5 py-0.2 rounded-full text-2xs font-mono bg-orange-500/20 text-orange-300 shrink-0"
             >
               {{ row.action.badge }}
             </span>
-            <span v-else-if="row.action.newTab" class="text-[9px] font-mono text-zinc-500 group-hover:text-zinc-300 shrink-0">New tab</span>
+            <span v-else-if="row.action.newTab" class="text-2xs font-mono text-zinc-500 group-hover:text-zinc-300 shrink-0">New tab</span>
             <ArrowUpRight
               v-else-if="row.action.group === 'navigate'"
               class="w-3 h-3 text-zinc-500 opacity-0 group-hover:opacity-100 transition-opacity shrink-0"
@@ -480,9 +480,9 @@ onBeforeUnmount(() => {
               <Globe v-else class="w-3.5 h-3.5 text-zinc-400 group-hover:text-amber-300 shrink-0" />
               <span class="truncate" :class="row.utility === 'native' ? 'group-hover:text-zinc-200' : ''">{{ utilityLabel(row.utility) }}</span>
             </div>
-            <span v-if="row.utility === 'copy'" class="text-[10px] text-zinc-500 font-mono shrink-0">Clip</span>
-            <span v-else-if="row.utility === 'export'" class="text-[10px] text-zinc-500 font-mono shrink-0">Export</span>
-            <span v-else class="text-[9px] font-mono text-zinc-600 group-hover:text-zinc-400 shrink-0">Shift+RClick</span>
+            <span v-if="row.utility === 'copy'" class="text-2xs text-zinc-500 font-mono shrink-0">Clip</span>
+            <span v-else-if="row.utility === 'export'" class="text-2xs text-zinc-500 font-mono shrink-0">Export</span>
+            <span v-else class="text-2xs font-mono text-zinc-600 group-hover:text-zinc-400 shrink-0">Shift+RClick</span>
           </button>
         </template>
       </div>
@@ -500,13 +500,13 @@ onBeforeUnmount(() => {
   >
     <div
       v-if="showNativeUnlockNotice"
-      class="fixed bottom-6 right-6 z-[1000] max-w-sm p-3.5 rounded-xl bg-zinc-900 border border-zinc-700 shadow-2xl text-xs text-zinc-200 flex items-start gap-3 pointer-events-auto"
+      class="fixed bottom-6 right-6 z-[1000] max-w-sm p-3.5 rounded-lg bg-zinc-900 border border-zinc-700 shadow-2xl text-xs text-zinc-200 flex items-start gap-3 pointer-events-auto"
     >
       <Globe class="w-4 h-4 text-amber-400 mt-0.5 shrink-0" />
       <div class="space-y-1">
         <p class="font-semibold text-zinc-100">Native Browser Menu Unlocked</p>
-        <p class="text-[11px] text-zinc-400">
-          Right-click anywhere now to access the default browser context menu. Tip: Hold <kbd class="px-1 py-0.5 rounded bg-zinc-800 font-mono text-[10px] text-zinc-300">Shift</kbd> while right-clicking anytime to bypass the custom menu.
+        <p class="text-2xs text-zinc-400">
+          Right-click anywhere now to access the default browser context menu. Tip: Hold <kbd class="px-1 py-0.5 rounded bg-zinc-800 font-mono text-2xs text-zinc-300">Shift</kbd> while right-clicking anytime to bypass the custom menu.
         </p>
       </div>
     </div>

@@ -50,7 +50,7 @@ const roleDescription = computed(() => describeRole(userRole.value))
         </div>
 
         <div>
-          <div class="text-xs font-bold text-muted-foreground uppercase tracking-wider mb-3">
+          <div class="text-xs font-bold text-muted-foreground uppercase tracking-wide mb-3">
             Granular System Capabilities
           </div>
           <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -59,10 +59,10 @@ const roleDescription = computed(() => describeRole(userRole.value))
                 <UsersIcon class="h-4 w-4 text-primary" />
                 <div>
                   <div class="text-xs font-semibold">User Administration (/dashboard/users)</div>
-                  <div class="text-[10px] text-muted-foreground">Manage roles and platform user access</div>
+                  <div class="text-2xs text-muted-foreground">Manage roles and platform user access</div>
                 </div>
               </div>
-              <Badge :variant="canManageUsers ? 'default' : 'outline'" class="text-[10px]">
+              <Badge :variant="canManageUsers ? 'default' : 'outline'" class="text-2xs">
                 {{ canManageUsers ? 'Enabled' : 'Restricted' }}
               </Badge>
             </div>
@@ -72,10 +72,10 @@ const roleDescription = computed(() => describeRole(userRole.value))
                 <ShieldIcon class="h-4 w-4 text-cyan-400" />
                 <div>
                   <div class="text-xs font-semibold">Active Directory &amp; Entra OU Approvals</div>
-                  <div class="text-[10px] text-muted-foreground">Authorize OUs for Read/Write ingestion</div>
+                  <div class="text-2xs text-muted-foreground">Authorize OUs for Read/Write ingestion</div>
                 </div>
               </div>
-              <Badge :variant="canManageActiveDirectory ? 'default' : 'outline'" class="text-[10px]">
+              <Badge :variant="canManageActiveDirectory ? 'default' : 'outline'" class="text-2xs">
                 {{ canManageActiveDirectory ? 'Enabled' : 'Restricted' }}
               </Badge>
             </div>
@@ -85,10 +85,10 @@ const roleDescription = computed(() => describeRole(userRole.value))
                 <CpuIcon class="h-4 w-4 text-amber-400" />
                 <div>
                   <div class="text-xs font-semibold">Functional Telemetry Settings</div>
-                  <div class="text-[10px] text-muted-foreground">Configure telemetry templates &amp; machine rules</div>
+                  <div class="text-2xs text-muted-foreground">Configure telemetry templates &amp; machine rules</div>
                 </div>
               </div>
-              <Badge :variant="canManageFunctionalSettings ? 'default' : 'outline'" class="text-[10px]">
+              <Badge :variant="canManageFunctionalSettings ? 'default' : 'outline'" class="text-2xs">
                 {{ canManageFunctionalSettings ? 'Enabled' : 'Restricted' }}
               </Badge>
             </div>
@@ -98,23 +98,23 @@ const roleDescription = computed(() => describeRole(userRole.value))
                 <TerminalIcon class="h-4 w-4 text-emerald-400" />
                 <div>
                   <div class="text-xs font-semibold">Remote Industrial Commands</div>
-                  <div class="text-[10px] text-muted-foreground">Trigger remote script and service execution</div>
+                  <div class="text-2xs text-muted-foreground">Trigger remote script and service execution</div>
                 </div>
               </div>
-              <Badge :variant="canExecuteRemote ? 'default' : 'outline'" class="text-[10px]">
+              <Badge :variant="canExecuteRemote ? 'default' : 'outline'" class="text-2xs">
                 {{ canExecuteRemote ? 'Enabled' : 'Restricted' }}
               </Badge>
             </div>
 
             <div class="flex items-center justify-between p-3 rounded-lg border border-border/50 bg-background/50">
               <div class="flex items-center gap-2.5">
-                <BuildingIcon class="h-4 w-4 text-purple-400" />
+                <BuildingIcon class="h-4 w-4 text-muted-foreground" />
                 <div>
                   <div class="text-xs font-semibold">Master Platform Governance &amp; Studio</div>
-                  <div class="text-[10px] text-muted-foreground">Access Better Auth Studio &amp; global settings</div>
+                  <div class="text-2xs text-muted-foreground">Access Better Auth Studio &amp; global settings</div>
                 </div>
               </div>
-              <Badge :variant="canAdministerSystem ? 'default' : 'outline'" class="text-[10px]">
+              <Badge :variant="canAdministerSystem ? 'default' : 'outline'" class="text-2xs">
                 {{ canAdministerSystem ? 'Enabled' : 'Restricted' }}
               </Badge>
             </div>
@@ -124,10 +124,10 @@ const roleDescription = computed(() => describeRole(userRole.value))
                 <LayersIcon class="h-4 w-4 text-blue-400" />
                 <div>
                   <div class="text-xs font-semibold">Line Management &amp; Shift Dedication</div>
-                  <div class="text-[10px] text-muted-foreground">Manage technician shift rotas and absences</div>
+                  <div class="text-2xs text-muted-foreground">Manage technician shift rotas and absences</div>
                 </div>
               </div>
-              <Badge :variant="userRole === 'manager' ? 'default' : 'outline'" class="text-[10px]">
+              <Badge :variant="userRole === 'manager' ? 'default' : 'outline'" class="text-2xs">
                 {{ userRole === 'manager' ? 'Line Manager' : 'Not Assigned' }}
               </Badge>
             </div>

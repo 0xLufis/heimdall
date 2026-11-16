@@ -11,10 +11,10 @@ defineEmits(['manage-members', 'edit', 'delete'])
 </script>
 
 <template>
-  <Card class="bg-card border-border rounded-xl shadow-sm hover:border-border/80 transition-all overflow-hidden group font-sans">
+  <Card class="bg-card border-border rounded-lg hover:border-border/80 transition-colors overflow-hidden group font-sans">
     <CardHeader class="p-5 pb-3">
       <div class="flex items-start justify-between mb-3">
-        <div class="size-10 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-600 dark:text-indigo-400 flex items-center justify-center text-base font-bold shadow-sm">
+        <div class="size-10 rounded-lg bg-indigo-500/10 border border-indigo-500/20 text-indigo-600 dark:text-indigo-400 flex items-center justify-center text-base font-bold">
           {{ org.name.charAt(0).toUpperCase() }}
         </div>
         <div class="flex gap-1">
@@ -47,10 +47,10 @@ defineEmits(['manage-members', 'edit', 'delete'])
         <div class="text-xs bg-muted text-muted-foreground px-2 py-0.5 rounded font-mono truncate max-w-[160px] border border-border">
           {{ org.slug }}
         </div>
-        <div v-if="org.ouPath" class="text-[10px] bg-cyan-500/10 text-cyan-700 dark:text-cyan-400 border border-cyan-500/20 px-1.5 py-0.5 rounded font-mono truncate max-w-[140px]" :title="org.ouPath">
+        <div v-if="org.ouPath" class="text-2xs bg-cyan-500/10 text-cyan-700 dark:text-cyan-400 border border-cyan-500/20 px-1.5 py-0.5 rounded font-mono truncate max-w-[140px]" :title="org.ouPath">
           {{ org.ouPath.split(',')[0].replace('OU=', '') }}
         </div>
-        <div v-if="org.vlanName" class="text-[10px] bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 border border-indigo-500/20 px-1.5 py-0.5 rounded font-mono">
+        <div v-if="org.vlanName" class="text-2xs bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 border border-indigo-500/20 px-1.5 py-0.5 rounded font-mono">
           VLAN {{ org.vlanId }}
         </div>
       </div>

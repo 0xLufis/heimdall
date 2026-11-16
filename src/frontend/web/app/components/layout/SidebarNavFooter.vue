@@ -71,7 +71,7 @@ async function handleLogout() {
               </Avatar>
               <div class="grid flex-1 text-left text-xs leading-tight min-w-0">
                 <span class="truncate font-bold text-foreground text-sm">{{ user?.name || authUser?.name || 'User' }}</span>
-                <span class="truncate text-muted-foreground mt-0.5 text-[11px]">{{ user?.email || authUser?.email }}</span>
+                <span class="truncate text-muted-foreground mt-0.5 text-2xs">{{ user?.email || authUser?.email }}</span>
                 <div class="flex items-center gap-1.5 mt-1.5">
                   <RoleBadge :role="user?.role || userRole" />
                 </div>
@@ -93,7 +93,7 @@ async function handleLogout() {
             <!-- Theme Submenu -->
             <DropdownMenuSub>
               <DropdownMenuSubTrigger class="flex items-center gap-2 cursor-pointer">
-                <Icon name="i-lucide-palette" class="h-4 w-4 text-purple-400" />
+                <Icon name="i-lucide-palette" class="h-4 w-4 text-muted-foreground" />
                 <span>Theme: <strong class="capitalize font-semibold">{{ colorMode.preference }}</strong></span>
               </DropdownMenuSubTrigger>
               <DropdownMenuSubContent class="min-w-36">

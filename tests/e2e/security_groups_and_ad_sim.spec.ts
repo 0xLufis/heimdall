@@ -11,7 +11,7 @@ test.describe('Better-Auth & Entra ID / Active Directory Security Group Org Gove
     await page.waitForTimeout(1200)
 
     // Verify page header
-    await expect(page.getByRole('heading', { name: /Active Directory & Entra ID Security Groups/i })).toBeVisible({ timeout: 10000 })
+    await expect(page.getByRole('heading', { name: /Security groups/i })).toBeVisible({ timeout: 10000 })
 
     // Take full-page baseline screenshot
     await page.screenshot({ path: test.info().outputPath('security_groups_org_mapping_governance.png'), fullPage: true })

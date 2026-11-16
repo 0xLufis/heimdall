@@ -110,13 +110,13 @@ const isFormValid = computed(() => missingRequiredFields.value.length === 0 && O
         </span>
       </div>
       <div class="flex items-center gap-2">
-        <Badge variant="outline" class="text-[10px] font-mono">
+        <Badge variant="outline" class="text-2xs font-mono">
           {{ totalFields }} specs defined
         </Badge>
         <Badge
           v-if="missingRequiredFields.length > 0"
           variant="destructive"
-          class="text-[10px]"
+          class="text-2xs"
         >
           {{ missingRequiredFields.length }} missing
         </Badge>
@@ -151,14 +151,14 @@ const isFormValid = computed(() => missingRequiredFields.value.length === 0 && O
               :is="collapsedSections.has(group.name) ? ChevronRight : ChevronDown"
               class="w-3.5 h-3.5 text-muted-foreground"
             />
-            <span class="text-xs font-semibold text-foreground tracking-wide uppercase">
+            <span class="text-xs font-semibold text-foreground">
               {{ group.name }}
             </span>
-            <Badge variant="secondary" class="text-[10px] px-1.5 py-0 font-mono">
+            <Badge variant="secondary" class="text-2xs px-1.5 py-0 font-mono">
               {{ group.fields.length }}
             </Badge>
           </div>
-          <div class="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+          <div class="flex items-center gap-1.5 text-2xs text-muted-foreground">
             <span v-if="group.fields.some(f => f.required)" class="text-rose-500 font-bold">*</span>
             <span>{{ collapsedSections.has(group.name) ? 'Expand' : 'Collapse' }}</span>
           </div>

@@ -89,7 +89,7 @@ const ACTION_LABEL: Record<string, string> = { Escalated: 'Escalated', Deescalat
 
 <template>
   <section
-    class="rounded-2xl border p-4 space-y-3"
+    class="rounded-lg border p-4 space-y-3"
     :class="state?.isEscalated ? 'border-orange-500/50 bg-orange-500/5' : 'border-border bg-card'"
     aria-labelledby="ticket-escalation-heading"
     data-testid="ticket-escalation-panel"
@@ -101,7 +101,7 @@ const ACTION_LABEL: Record<string, string> = { Escalated: 'Escalated', Deescalat
       </h2>
       <template v-if="state">
         <span v-if="state.isEscalated" class="inline-flex items-center gap-1.5 text-sm" data-testid="escalation-current">
-          <span class="rounded-full border px-1.5 text-[11px] font-bold" :class="levelTone(state.level)">L{{ state.level }}</span>
+          <span class="rounded-full border px-1.5 text-2xs font-bold" :class="levelTone(state.level)">L{{ state.level }}</span>
           <strong>{{ state.levelName }}</strong>
           <span class="text-muted-foreground">for {{ durationSince(state.levelReachedAt, now) }} · {{ state.target }} · {{ HANDOVER_LABELS[state.handover as HandoverMode] ?? state.handover }}</span>
           <span class="inline-flex items-center gap-1 text-xs text-muted-foreground">
@@ -146,10 +146,10 @@ const ACTION_LABEL: Record<string, string> = { Escalated: 'Escalated', Deescalat
           :data-step="s.level"
         >
           <span class="flex items-center gap-1.5 font-semibold text-sm">
-            <span class="rounded-full border px-1.5 text-[10px] font-bold" :class="levelTone(s.level)">L{{ s.level }}</span>
+            <span class="rounded-full border px-1.5 text-2xs font-bold" :class="levelTone(s.level)">L{{ s.level }}</span>
             {{ s.name }}
-            <span v-if="s.current" class="ml-auto text-[10px] uppercase text-orange-700 dark:text-orange-300">current</span>
-            <span v-else-if="s.reached" class="ml-auto text-[10px] uppercase text-muted-foreground">reached</span>
+            <span v-if="s.current" class="ml-auto text-2xs text-orange-700 dark:text-orange-300">current</span>
+            <span v-else-if="s.reached" class="ml-auto text-2xs uppercase text-muted-foreground">reached</span>
           </span>
           <span class="block text-muted-foreground">
             <template v-if="s.reachedAt">reached {{ when(s.reachedAt) }}</template>

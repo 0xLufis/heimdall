@@ -230,7 +230,7 @@ onMounted(() => {
 
 <template>
     <!-- Outside IT Automation & External Ticketing System API -->
-    <Card class="border-border/80 shadow-xs">
+    <Card class="border-border/80">
       <CardHeader>
         <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div>
@@ -243,7 +243,7 @@ onMounted(() => {
             </CardDescription>
           </div>
           <div class="flex items-center gap-2 shrink-0">
-            <Badge variant="outline" class="text-[11px] font-mono border-amber-500/40 text-amber-500 bg-amber-500/10">
+            <Badge variant="outline" class="text-2xs font-mono border-amber-500/40 text-amber-500 bg-amber-500/10">
               X-API-Key & Bearer Auth
             </Badge>
             <Button variant="outline" size="sm" @click="fetchApiKeys" :disabled="loadingKeys">
@@ -309,7 +309,7 @@ onMounted(() => {
 
           <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div class="md:col-span-2">
-              <label class="text-xs font-semibold text-muted-foreground uppercase">Key Name / Integration Label</label>
+              <label class="text-xs font-semibold text-muted-foreground">Key Name / Integration Label</label>
               <Input 
                 v-model="newKeyName" 
                 placeholder="e.g. ServiceNow ITSM - Emergency Delegation Workflow" 
@@ -317,7 +317,7 @@ onMounted(() => {
               />
             </div>
             <div>
-              <label class="text-xs font-semibold text-muted-foreground uppercase">Target IT System</label>
+              <label class="text-xs font-semibold text-muted-foreground">Target IT System</label>
               <NativeSelect
                 v-model="newKeySystem"
                 aria-label="Target IT System"
@@ -336,7 +336,7 @@ onMounted(() => {
 
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label class="text-xs font-semibold text-muted-foreground uppercase">Granted Scopes / Capabilities</label>
+              <label class="text-xs font-semibold text-muted-foreground">Granted Scopes / Capabilities</label>
               <div class="mt-1.5 space-y-1.5 p-3 rounded border border-input bg-background text-xs">
                 <label class="flex items-center gap-2 cursor-pointer">
                   <input type="checkbox" value="security_groups:read" v-model="newKeyScopes" class="rounded border-input text-amber-600 focus:ring-amber-500" />
@@ -358,7 +358,7 @@ onMounted(() => {
             </div>
 
             <div>
-              <label class="text-xs font-semibold text-muted-foreground uppercase">Key Expiration Period</label>
+              <label class="text-xs font-semibold text-muted-foreground">Key Expiration Period</label>
               <SegmentedControl
                 v-model="newKeyExpiresDays"
                 aria-label="Key Expiration Period"
@@ -367,7 +367,7 @@ onMounted(() => {
                 class="mt-1.5"
               />
 
-              <label class="text-xs font-semibold text-muted-foreground uppercase mt-3 block">Description / Change Note (Optional)</label>
+              <label class="text-xs font-semibold text-muted-foreground mt-3 block">Description / Change Note (Optional)</label>
               <Input 
                 v-model="newKeyDescription" 
                 placeholder="e.g. Used by ServiceNow Change Request automation runner" 
@@ -388,7 +388,7 @@ onMounted(() => {
         <!-- Registered API Keys Table -->
         <div class="overflow-x-auto rounded-md border border-border">
           <table class="w-full text-sm text-left">
-            <thead class="bg-muted/50 text-muted-foreground text-xs uppercase border-b border-border">
+            <thead class="bg-muted/50 text-muted-foreground text-xs border-b border-border">
               <tr>
                 <th class="px-4 py-3">Key Label & Target System</th>
                 <th class="px-4 py-3">Key Prefix (Masked)</th>
@@ -403,7 +403,7 @@ onMounted(() => {
               <tr v-for="k in apiKeys" :key="k.id" v-ctx="apiKeyContext(k)" class="hover:bg-muted/30 transition-colors">
                 <td class="px-4 py-3">
                   <div class="font-semibold text-foreground text-xs">{{ k.name }}</div>
-                  <div class="text-[11px] text-muted-foreground flex items-center gap-1 mt-0.5">
+                  <div class="text-2xs text-muted-foreground flex items-center gap-1 mt-0.5">
                     <span class="inline-block w-1.5 h-1.5 rounded-full bg-amber-500"></span>
                     <span>{{ k.systemType }}</span>
                     <span v-if="k.description" class="truncate max-w-[200px]" :title="k.description">({{ k.description }})</span>
@@ -427,7 +427,7 @@ onMounted(() => {
                       v-for="s in k.scopes" 
                       :key="s" 
                       variant="secondary" 
-                      class="text-[10px] font-mono font-normal px-1.5 py-0"
+                      class="text-2xs font-mono font-normal px-1.5 py-0"
                     >
                       {{ s.replace('security_groups:', 'sg:') }}
                     </Badge>
@@ -435,10 +435,10 @@ onMounted(() => {
                 </td>
                 <td class="px-4 py-3 text-xs text-muted-foreground">
                   <div>{{ new Date(k.createdAt).toLocaleDateString() }}</div>
-                  <div v-if="k.expiresAt" class="text-[10px] text-amber-500 font-mono">
+                  <div v-if="k.expiresAt" class="text-2xs text-amber-500 font-mono">
                     Exp: {{ new Date(k.expiresAt).toLocaleDateString() }}
                   </div>
-                  <div v-else class="text-[10px] text-emerald-500 font-mono">
+                  <div v-else class="text-2xs text-emerald-500 font-mono">
                     Never Expires
                   </div>
                 </td>
@@ -448,7 +448,7 @@ onMounted(() => {
                 <td class="px-4 py-3">
                   <Badge 
                     :variant="k.isActive ? 'default' : 'secondary'"
-                    class="text-[10px] uppercase font-bold"
+                    class="text-2xs font-bold"
                     :class="k.isActive ? 'bg-emerald-600 text-white' : 'bg-muted text-muted-foreground'"
                   >
                     {{ k.isActive ? 'Active' : 'Revoked' }}
@@ -500,7 +500,7 @@ onMounted(() => {
                 v-for="tab in (['curl', 'jira', 'serviceNow', 'python', 'powershell'] as const)" 
                 :key="tab"
                 class="px-2.5 py-1 rounded transition-colors capitalize text-xs"
-                :class="activeDocTab === tab ? 'bg-background font-semibold text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'"
+                :class="activeDocTab === tab ? 'bg-background font-semibold text-foreground' : 'text-muted-foreground hover:text-foreground'"
                 @click="activeDocTab = tab"
               >
                 {{ tab === 'serviceNow' ? 'ServiceNow' : tab === 'jira' ? 'Jira' : tab === 'powershell' ? 'PowerShell' : tab }}
@@ -616,7 +616,7 @@ $response | ConvertTo-Json -Depth 4</template></code></pre>
               <div class="space-y-3">
                 <div class="grid grid-cols-2 gap-2">
                   <div>
-                    <label class="text-[11px] font-semibold text-muted-foreground uppercase">Target Action</label>
+                    <label class="text-2xs font-semibold text-muted-foreground">Target Action</label>
                     <SegmentedControl
                       v-model="testAction"
                       aria-label="Target Action"
@@ -626,25 +626,25 @@ $response | ConvertTo-Json -Depth 4</template></code></pre>
                     />
                   </div>
                   <div>
-                    <label class="text-[11px] font-semibold text-muted-foreground uppercase">External Ticket ID</label>
+                    <label class="text-2xs font-semibold text-muted-foreground">External Ticket ID</label>
                     <Input v-model="testTicketId" placeholder="e.g. INC0091823" class="mt-1 h-8 text-xs font-mono" />
                   </div>
                 </div>
 
                 <div class="grid grid-cols-2 gap-2">
                   <div>
-                    <label class="text-[11px] font-semibold text-muted-foreground uppercase">Group Identifier (GUID/DN)</label>
+                    <label class="text-2xs font-semibold text-muted-foreground">Group Identifier (GUID/DN)</label>
                     <Input v-model="testGroupId" class="mt-1 h-8 text-xs font-mono" />
                   </div>
                   <div>
-                    <label class="text-[11px] font-semibold text-muted-foreground uppercase">Display Name</label>
+                    <label class="text-2xs font-semibold text-muted-foreground">Display Name</label>
                     <Input v-model="testDisplayName" class="mt-1 h-8 text-xs" />
                   </div>
                 </div>
 
                 <div class="grid grid-cols-2 gap-2">
                   <div>
-                    <label class="text-[11px] font-semibold text-muted-foreground uppercase">Target Role</label>
+                    <label class="text-2xs font-semibold text-muted-foreground">Target Role</label>
                     <SearchableSelect
                       v-model="testMappedRole"
                       aria-label="Target Role"
@@ -654,13 +654,13 @@ $response | ConvertTo-Json -Depth 4</template></code></pre>
                     />
                   </div>
                   <div>
-                    <label class="text-[11px] font-semibold text-muted-foreground uppercase">Target Plant Floor / Org</label>
+                    <label class="text-2xs font-semibold text-muted-foreground">Target Plant Floor / Org</label>
                     <Input v-model="testOrg" class="mt-1 h-8 text-xs" />
                   </div>
                 </div>
 
                 <div>
-                  <label class="text-[11px] font-semibold text-muted-foreground uppercase">Requester Email & Justification</label>
+                  <label class="text-2xs font-semibold text-muted-foreground">Requester Email & Justification</label>
                   <div class="grid grid-cols-2 gap-2 mt-1">
                     <Input v-model="testRequester" placeholder="engineer@plant.corp" class="h-8 text-xs" />
                     <Input v-model="testReason" placeholder="Reason for change..." class="h-8 text-xs" />
@@ -687,16 +687,16 @@ $response | ConvertTo-Json -Depth 4</template></code></pre>
                     <Badge 
                       v-if="automationOutput" 
                       :variant="automationOutput.status < 300 ? 'default' : 'destructive'"
-                      class="text-[10px] font-mono"
+                      class="text-2xs font-mono"
                       :class="automationOutput.status < 300 ? 'bg-emerald-600 text-white' : ''"
                     >
                       {{ automationOutput.status }} {{ automationOutput.statusText }}
                     </Badge>
-                    <span v-else class="text-[11px] text-muted-foreground">Idle</span>
+                    <span v-else class="text-2xs text-muted-foreground">Idle</span>
                   </div>
 
                   <div v-if="automationOutput" class="mt-2 text-xs font-mono overflow-auto max-h-[190px]">
-                    <pre class="text-[11px] text-foreground leading-snug"><code>{{ JSON.stringify(automationOutput.data, null, 2) }}</code></pre>
+                    <pre class="text-2xs text-foreground leading-snug"><code>{{ JSON.stringify(automationOutput.data, null, 2) }}</code></pre>
                   </div>
                   <div v-else class="text-xs text-muted-foreground text-center py-10 italic">
                     Click "Execute Automation Webhook Request" to simulate how ServiceNow or Jira executes this API call with the API key.

@@ -274,29 +274,27 @@ watch(() => [queryText(route.query.selected), queryText(route.query.hostname)].j
         tabindex="0"
         @click="resetClientsView"
         @keydown.enter="resetClientsView"
-        class="flex items-center gap-3 cursor-pointer select-none group p-1 -m-1 rounded-xl transition-all hover:bg-muted/50"
+        class="flex items-center gap-3 cursor-pointer select-none group p-1 -m-1 rounded-lg transition-colors hover:bg-muted/50"
         title="Click to reset filters and refresh controller fleet"
       >
-        <div class="p-2.5 rounded-xl bg-primary/10 border border-primary/20 text-primary group-hover:scale-105 group-hover:bg-primary/20 transition-all">
-          <Monitor class="h-6 w-6" />
-        </div>
+        <Monitor class="h-6 w-6 shrink-0 text-muted-foreground" />
         <div>
-          <h1 class="text-2xl font-bold tracking-tight text-foreground group-hover:text-primary transition-colors">Industrial Controllers Fleet</h1>
+          <h1 class="text-2xl font-bold tracking-tight text-foreground group-hover:text-primary transition-colors">Controllers</h1>
           <p class="text-sm text-muted-foreground mt-0.5 group-hover:text-foreground transition-colors">
-            Edge IPC telemetry, multi-runtime diagnostics, AutoCAD DXF tag linking, and signed commands
+            Edge IPCs with their telemetry, diagnostics and signed commands.
           </p>
         </div>
       </div>
 
       <div class="flex items-center gap-3">
         <!-- View Mode Switcher -->
-        <div class="bg-card p-1 rounded-lg border border-border shadow-xs flex gap-1">
+        <div class="bg-card p-1 rounded-lg border border-border flex gap-1">
           <Button
             variant="ghost"
             size="sm"
             @click="activeViewMode = 'grid'"
-            :class="activeViewMode === 'grid' ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground hover:bg-accent'"
-            class="h-8 px-3 rounded-md text-xs font-medium transition-all cursor-pointer"
+            :class="activeViewMode === 'grid' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground hover:bg-accent'"
+            class="h-8 px-3 rounded-md text-xs font-medium transition-colors cursor-pointer"
           >
             <Grid class="w-3.5 h-3.5 mr-1.5" />
             Grid View
@@ -306,8 +304,8 @@ watch(() => [queryText(route.query.selected), queryText(route.query.hostname)].j
             variant="ghost"
             size="sm"
             @click="activeViewMode = 'map'"
-            :class="activeViewMode === 'map' ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground hover:bg-accent'"
-            class="h-8 px-3 rounded-md text-xs font-medium transition-all cursor-pointer"
+            :class="activeViewMode === 'map' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground hover:bg-accent'"
+            class="h-8 px-3 rounded-md text-xs font-medium transition-colors cursor-pointer"
           >
             <Map class="w-3.5 h-3.5 mr-1.5" />
             Plant CAD Map
@@ -319,7 +317,7 @@ watch(() => [queryText(route.query.selected), queryText(route.query.hostname)].j
           size="sm"
           @click="handleManualSync"
           :disabled="isLoading"
-          class="h-8 bg-card border-border hover:border-border text-foreground rounded-lg px-3.5 hover:bg-accent text-xs font-medium transition-all shadow-xs cursor-pointer"
+          class="h-8 bg-card border-border hover:border-border text-foreground rounded-lg px-3.5 hover:bg-accent text-xs font-medium transition-colors cursor-pointer"
         >
           <RefreshCw :class="{ 'animate-spin': isLoading }" class="w-3.5 h-3.5 mr-2 text-muted-foreground" />
           <span>{{ isLoading ? 'Syncing Fleet...' : 'Sync Telemetry' }}</span>
@@ -353,7 +351,7 @@ watch(() => [queryText(route.query.selected), queryText(route.query.hostname)].j
       <button
         type="button"
         @click="handleCloseTelemetry"
-        class="absolute top-4 right-4 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-card/90 border border-border hover:border-primary/40 text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-accent transition-all shadow-md cursor-pointer"
+        class="absolute top-4 right-4 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-card/90 border border-border hover:border-primary/40 text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-accent transition-colors cursor-pointer"
       >
         <X class="w-3.5 h-3.5" />
         <span>Close Telemetry</span>
@@ -379,11 +377,9 @@ watch(() => [queryText(route.query.selected), queryText(route.query.hostname)].j
       <div class="space-y-4 animate-in fade-in duration-200">
         
         <!-- Floor Plan CAD Switcher Toolbar -->
-        <div class="p-3.5 bg-card border border-border rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+        <div class="p-3.5 bg-card border border-border rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div class="flex items-center gap-3">
-            <div class="p-2 rounded-lg bg-primary/10 text-primary border border-primary/20">
-              <Layers class="size-4" />
-            </div>
+            <Layers class="size-4 shrink-0 text-muted-foreground" />
             <div>
               <span class="text-xs text-muted-foreground block">Active Plant CAD Layout</span>
               <h4 class="text-sm font-semibold text-foreground">{{ currentPlan.name }}</h4>
@@ -413,7 +409,7 @@ watch(() => [queryText(route.query.selected), queryText(route.query.hostname)].j
                 >
                   <div class="flex flex-col">
                     <span class="text-xs font-medium group-hover:text-foreground" :class="{ 'text-foreground font-semibold': currentPlanId === plan.id }">{{ plan.name }}</span>
-                    <span class="text-[11px] text-muted-foreground font-mono">{{ plan.badge }}</span>
+                    <span class="text-2xs text-muted-foreground font-mono">{{ plan.badge }}</span>
                   </div>
                   <CheckCircle2 v-if="currentPlanId === plan.id" class="w-3.5 h-3.5 text-primary" />
                 </div>
@@ -424,7 +420,7 @@ watch(() => [queryText(route.query.selected), queryText(route.query.hostname)].j
             <Button
               size="sm"
               @click="handleMapObjectDblClick('', 'Custom CAD Coordinate')"
-              class="bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg h-8 px-3 text-xs font-medium flex items-center gap-1.5 shadow-xs cursor-pointer"
+              class="bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg h-8 px-3 text-xs font-medium flex items-center gap-1.5 cursor-pointer"
             >
               <MapPin class="size-3.5" />
               <span>Pin Controller</span>
@@ -433,7 +429,7 @@ watch(() => [queryText(route.query.selected), queryText(route.query.hostname)].j
         </div>
 
         <!-- Interactive Map Canvas Container -->
-        <div class="h-[620px] rounded-xl overflow-hidden border border-border shadow-xs relative bg-card">
+        <div class="h-[620px] rounded-lg overflow-hidden border border-border relative bg-card">
           <InteractiveMapCanvas
             :dxf-url="currentPlan.url"
             :highlighted-handles="searchedHandles"
@@ -443,8 +439,7 @@ watch(() => [queryText(route.query.selected), queryText(route.query.hostname)].j
           />
 
           <!-- Map Usage Helper Overlay Pill -->
-          <div class="absolute bottom-4 left-4 pointer-events-none bg-card/90 border border-border px-3 py-1.5 rounded-lg shadow-md flex items-center gap-2 text-xs text-foreground backdrop-blur-sm">
-            <Sparkles class="size-3.5 text-primary shrink-0" />
+          <div class="absolute bottom-4 left-4 pointer-events-none bg-card/90 border border-border px-3 py-1.5 rounded-lg flex items-center gap-2 text-xs text-foreground">
             <span>Click any DXF tag block to open telemetry, or double-click to link a controller.</span>
           </div>
         </div>

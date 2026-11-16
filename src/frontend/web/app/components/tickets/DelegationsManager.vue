@@ -369,7 +369,7 @@ async function queryTechnicians(_q: string): Promise<TargetItem[]> {
       badgeColor: c.role === 'manager'
         ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'
         : c.role === 'group_leader'
-          ? 'border-violet-500/30 bg-violet-500/10 text-violet-400'
+          ? 'border-border bg-muted text-muted-foreground'
           : c.role === 'shift_leader'
             ? 'border-cyan-500/30 bg-cyan-500/10 text-cyan-400'
             : 'border-indigo-500/30 bg-indigo-500/10 text-indigo-400',
@@ -720,8 +720,8 @@ const scopeColor: Record<string, string> = {
   'technology': 'text-indigo-700 dark:text-indigo-400 bg-indigo-500/10 border-indigo-500/30',
   'Line/Group': 'text-cyan-700 dark:text-cyan-400 bg-cyan-500/10 border-cyan-500/30',
   'group':      'text-cyan-700 dark:text-cyan-400 bg-cyan-500/10 border-cyan-500/30',
-  'Machine':    'text-violet-700 dark:text-violet-400 bg-violet-500/10 border-violet-500/30',
-  'machine':    'text-violet-700 dark:text-violet-400 bg-violet-500/10 border-violet-500/30',
+  'Machine':    'text-muted-foreground bg-muted border-border',
+  'machine':    'text-muted-foreground bg-muted border-border',
 }
 </script>
 
@@ -730,69 +730,59 @@ const scopeColor: Record<string, string> = {
     <!-- Top Hero & Stats (Page Mode) -->
     <SkeletonStatTiles v-if="!isModal && showSkeleton" layout="compact" grid-class="grid-cols-2 sm:grid-cols-4 gap-3" />
     <div v-else-if="!isModal" class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-      <div class="p-3.5 rounded-2xl bg-card border border-border flex items-center gap-3">
-        <div class="p-2.5 rounded-xl bg-violet-500/10 text-violet-600 dark:text-violet-400 border border-violet-500/20">
-          <Users class="h-5 w-5" />
-        </div>
+      <div class="p-3.5 rounded-lg bg-card border border-border flex items-center gap-3">
+        <Users class="h-5 w-5 shrink-0 text-muted-foreground" />
         <div>
-          <div class="text-[10px] font-black uppercase tracking-wider text-muted-foreground">Total Technicians</div>
-          <div class="text-lg font-black text-foreground">{{ allTechnicians.length }}</div>
+          <div class="text-2xs font-semibold uppercase tracking-wide text-muted-foreground">Total Technicians</div>
+          <div class="text-lg font-semibold text-foreground">{{ allTechnicians.length }}</div>
         </div>
       </div>
 
-      <div class="p-3.5 rounded-2xl bg-card border border-border flex items-center gap-3">
-        <div class="p-2.5 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-          <CheckCircle2 class="h-5 w-5" />
-        </div>
+      <div class="p-3.5 rounded-lg bg-card border border-border flex items-center gap-3">
+        <CheckCircle2 class="h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
         <div>
-          <div class="text-[10px] font-black uppercase tracking-wider text-muted-foreground">Available On Duty</div>
-          <div class="text-lg font-black text-emerald-600 dark:text-emerald-400">{{ availableCount }}</div>
+          <div class="text-2xs font-semibold uppercase tracking-wide text-muted-foreground">Available On Duty</div>
+          <div class="text-lg font-semibold text-emerald-600 dark:text-emerald-400">{{ availableCount }}</div>
         </div>
       </div>
 
-      <div class="p-3.5 rounded-2xl bg-card border border-border flex items-center gap-3">
-        <div class="p-2.5 rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20">
-          <Clock class="h-5 w-5" />
-        </div>
+      <div class="p-3.5 rounded-lg bg-card border border-border flex items-center gap-3">
+        <Clock class="h-5 w-5 shrink-0 text-rose-600 dark:text-rose-400" />
         <div>
-          <div class="text-[10px] font-black uppercase tracking-wider text-muted-foreground">Absences Marked</div>
-          <div class="text-lg font-black text-rose-600 dark:text-rose-400">{{ absentCount }}</div>
+          <div class="text-2xs font-semibold uppercase tracking-wide text-muted-foreground">Absences Marked</div>
+          <div class="text-lg font-semibold text-rose-600 dark:text-rose-400">{{ absentCount }}</div>
         </div>
       </div>
 
-      <div class="p-3.5 rounded-2xl bg-card border border-border flex items-center gap-3">
-        <div class="p-2.5 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
-          <UserCheck class="h-5 w-5" />
-        </div>
+      <div class="p-3.5 rounded-lg bg-card border border-border flex items-center gap-3">
+        <UserCheck class="h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
         <div>
-          <div class="text-[10px] font-black uppercase tracking-wider text-muted-foreground">Teams OOO Status</div>
-          <div class="text-lg font-black text-amber-600 dark:text-amber-400">{{ oooCount }}</div>
+          <div class="text-2xs font-semibold uppercase tracking-wide text-muted-foreground">Teams OOO Status</div>
+          <div class="text-lg font-semibold text-amber-600 dark:text-amber-400">{{ oooCount }}</div>
         </div>
       </div>
     </div>
 
     <!-- Main Card Container -->
-    <div class="bg-card border border-border rounded-3xl shadow-xl overflow-hidden flex flex-col text-foreground">
+    <div class="bg-card border border-border rounded-lg overflow-hidden flex flex-col text-foreground">
       <!-- Card Header -->
-      <div class="p-6 border-b border-border bg-card/95 backdrop-blur-md">
+      <div class="p-6 border-b border-border bg-card/95">
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-3">
-            <div class="p-2.5 rounded-2xl bg-violet-600/10 text-violet-600 dark:text-violet-400 border border-violet-500/20">
-              <Shield class="h-6 w-6" />
-            </div>
+            <Shield class="h-6 w-6 shrink-0 text-muted-foreground" />
             <div>
-              <h3 class="text-lg font-black uppercase tracking-tight text-foreground flex items-center gap-2">
+              <h3 class="text-lg font-semibold tracking-tight text-foreground flex items-center gap-2">
                 <span>Preferred Technicians & Governance</span>
-                <Badge variant="outline" class="text-[9px] uppercase tracking-wider font-bold border-indigo-500/40 text-indigo-700 dark:text-indigo-300 bg-indigo-500/10">
+                <Badge variant="outline" class="text-2xs font-bold border-indigo-500/40 text-indigo-700 dark:text-indigo-300 bg-indigo-500/10">
                   Multi-Tier Role Access
                 </Badge>
               </h3>
-              <p class="text-[10px] font-bold text-muted-foreground uppercase tracking-widest mt-0.5">
+              <p class="text-2xs font-bold text-muted-foreground mt-0.5">
                 Shift Attendance · Dedication Rules · Machine Group Clusters
               </p>
             </div>
           </div>
-          <Button v-if="isModal" variant="ghost" size="icon" @click="emit('close')" class="text-muted-foreground hover:text-foreground rounded-xl">
+          <Button v-if="isModal" variant="ghost" size="icon" @click="emit('close')" class="text-muted-foreground hover:text-foreground rounded-lg">
             <X class="h-5 w-5" />
           </Button>
         </div>
@@ -801,21 +791,21 @@ const scopeColor: Record<string, string> = {
         <PersonaSimulatorBar v-if="PersonaSimulatorBar && isPersonaSimulationAllowed" />
 
         <!-- Tab row -->
-        <div class="flex gap-1 mt-4 p-1 bg-muted/50 rounded-xl border border-border w-fit">
+        <div class="flex gap-1 mt-4 p-1 bg-muted/50 rounded-lg border border-border w-fit">
           <button
             v-for="tab in tabs"
             :key="tab.id"
             @click="activeTab = tab.id"
             :class="[
-              'flex items-center gap-2 px-4 py-2 rounded-lg text-[11px] font-black uppercase tracking-wider transition-all',
+              'flex items-center gap-2 px-4 py-2 rounded-lg text-2xs font-semibold transition-colors',
               activeTab === tab.id
-                ? 'bg-card text-foreground shadow border border-border'
+                ? 'bg-card text-foreground border border-border'
                 : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
             ]"
           >
             <component :is="tab.icon" class="h-3.5 w-3.5" />
             <span>{{ tab.label }}</span>
-            <span v-if="tab.count" class="ml-1 text-[9px] font-mono px-1.5 py-0.2 bg-muted rounded-full text-muted-foreground">
+            <span v-if="tab.count" class="ml-1 text-2xs font-mono px-1.5 py-0.2 bg-muted rounded-full text-muted-foreground">
               {{ tab.count() }}
             </span>
           </button>
@@ -835,25 +825,25 @@ const scopeColor: Record<string, string> = {
               <Input
                 v-model="techSearch"
                 placeholder="Search technicians..."
-                class="pl-8 h-8 bg-background border-border text-foreground text-xs rounded-xl"
+                class="pl-8 h-8 bg-background border-border text-foreground text-xs rounded-lg"
               />
             </div>
 
             <div class="flex items-center gap-2">
-              <div class="flex items-center p-0.5 bg-muted/60 rounded-xl border border-border">
+              <div class="flex items-center p-0.5 bg-muted/60 rounded-lg border border-border">
                 <button
                   type="button"
                   @click="attendanceViewMode = 'table'"
-                  class="px-3 py-1 rounded-lg text-xs font-bold transition-all"
-                  :class="attendanceViewMode === 'table' ? 'bg-card text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'"
+                  class="px-3 py-1 rounded-lg text-xs font-bold transition-colors"
+                  :class="attendanceViewMode === 'table' ? 'bg-card text-foreground' : 'text-muted-foreground hover:text-foreground'"
                 >
                   Table
                 </button>
                 <button
                   type="button"
                   @click="attendanceViewMode = 'calendar'"
-                  class="px-3 py-1 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5"
-                  :class="attendanceViewMode === 'calendar' ? 'bg-card text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'"
+                  class="px-3 py-1 rounded-lg text-xs font-bold transition-colors flex items-center gap-1.5"
+                  :class="attendanceViewMode === 'calendar' ? 'bg-card text-foreground' : 'text-muted-foreground hover:text-foreground'"
                 >
                   <CalendarIcon class="w-3.5 h-3.5" />
                   Calendar
@@ -861,7 +851,7 @@ const scopeColor: Record<string, string> = {
               </div>
 
               <Button variant="ghost" size="sm" @click="loadAttendanceData" :disabled="attendanceLoading"
-                class="h-8 text-muted-foreground hover:text-foreground text-xs font-bold rounded-xl border border-border bg-background">
+                class="h-8 text-muted-foreground hover:text-foreground text-xs font-bold rounded-lg border border-border bg-background">
                 <RefreshCw class="h-3.5 w-3.5 mr-1.5" :class="attendanceLoading && 'animate-spin'" />
                 Refresh Attendance
               </Button>
@@ -870,23 +860,23 @@ const scopeColor: Record<string, string> = {
 
           <!-- Calendar View -->
           <div v-if="attendanceViewMode === 'calendar'" class="grid grid-cols-1 lg:grid-cols-12 gap-4">
-            <div class="lg:col-span-5 p-4 rounded-2xl bg-card border border-border flex flex-col items-center justify-center">
+            <div class="lg:col-span-5 p-4 rounded-lg bg-card border border-border flex flex-col items-center justify-center">
               <div class="w-full flex items-center justify-between pb-3 mb-2 border-b border-border">
-                <span class="text-xs font-black uppercase tracking-wider text-foreground flex items-center gap-2">
-                  <CalendarIcon class="w-4 h-4 text-violet-500" />
+                <span class="text-xs font-semibold text-foreground flex items-center gap-2">
+                  <CalendarIcon class="w-4 h-4 text-muted-foreground" />
                   <span>Shift Attendance Calendar</span>
                 </span>
-                <Badge variant="outline" class="text-[9px] font-mono border-violet-500/30 text-violet-600 dark:text-violet-400 bg-violet-500/10">
+                <Badge variant="outline" class="text-2xs font-mono border-border text-foreground bg-muted">
                   {{ selectedDateString }}
                 </Badge>
               </div>
               <CalendarWidget
                 v-model="selectedCalendarDate"
-                class="rounded-xl border border-border/70 bg-background/50 shadow-xs"
+                class="rounded-lg border border-border/70 bg-background/50"
               />
             </div>
 
-            <div class="lg:col-span-7 p-5 rounded-2xl bg-card border border-border flex flex-col justify-between space-y-4">
+            <div class="lg:col-span-7 p-5 rounded-lg bg-card border border-border flex flex-col justify-between space-y-4">
               <div>
                 <div class="flex items-center justify-between pb-3 border-b border-border">
                   <div>
@@ -895,7 +885,7 @@ const scopeColor: Record<string, string> = {
                     </h4>
                     <p class="text-xs text-muted-foreground">Status and coverage on the selected date</p>
                   </div>
-                  <Badge variant="outline" class="text-[10px] font-bold border-border">
+                  <Badge variant="outline" class="text-2xs font-bold border-border">
                     {{ techniciansOnSelectedDate.filter(t => t.status === 'Available').length }} Available
                   </Badge>
                 </div>
@@ -907,14 +897,14 @@ const scopeColor: Record<string, string> = {
                     class="py-2.5 flex items-center justify-between gap-3 text-xs"
                   >
                     <div class="flex items-center gap-2">
-                      <div class="w-6 h-6 rounded-full bg-muted border border-border flex items-center justify-center font-bold text-[9px]">
+                      <div class="w-6 h-6 rounded-full bg-muted border border-border flex items-center justify-center font-bold text-2xs">
                         {{ tech.name.split(' ').map(n => n[0]).join('').slice(0, 2) }}
                       </div>
                       <span class="font-bold text-foreground">{{ tech.name }}</span>
                     </div>
 
                     <div class="flex items-center gap-2">
-                      <Badge variant="outline" class="text-[9px] font-bold" :class="statusColor[tech.status]">
+                      <Badge variant="outline" class="text-2xs font-bold" :class="statusColor[tech.status]">
                         {{ tech.status }}
                       </Badge>
 
@@ -922,7 +912,7 @@ const scopeColor: Record<string, string> = {
                         v-if="tech.status !== 'Absent'"
                         size="sm"
                         variant="ghost"
-                        class="h-6 text-[10px] px-2 text-muted-foreground hover:text-foreground"
+                        class="h-6 text-2xs px-2 text-muted-foreground hover:text-foreground"
                         @click="openAbsenceForm(tech.name)"
                       >
                         Mark Absent
@@ -931,7 +921,7 @@ const scopeColor: Record<string, string> = {
                         v-else-if="tech.absence && !readOnlyRow(tech.absence)"
                         size="sm"
                         variant="ghost"
-                        class="h-6 text-[10px] px-2 text-emerald-600 dark:text-emerald-400 hover:text-emerald-500 font-bold"
+                        class="h-6 text-2xs px-2 text-emerald-600 dark:text-emerald-400 hover:text-emerald-500 font-bold"
                         @click="resolveAbsence(tech.absence)"
                       >
                         Return
@@ -941,7 +931,7 @@ const scopeColor: Record<string, string> = {
                 </div>
               </div>
 
-              <div class="p-3 bg-muted/30 rounded-xl border border-border text-[11px] text-muted-foreground flex items-center justify-between">
+              <div class="p-3 bg-muted/30 rounded-lg border border-border text-2xs text-muted-foreground flex items-center justify-between">
                 <span>Absences on this date: <strong class="text-rose-600 dark:text-rose-400 font-bold">{{ techniciansOnSelectedDate.filter(t => t.status === 'Absent').length }}</strong></span>
                 <span>Teams OOO: <strong class="text-amber-600 dark:text-amber-400 font-bold">{{ techniciansOnSelectedDate.filter(t => t.status === 'Teams OOO').length }}</strong></span>
               </div>
@@ -949,9 +939,9 @@ const scopeColor: Record<string, string> = {
           </div>
 
           <!-- Technicians Grid / Table (Table View) -->
-          <div v-if="attendanceViewMode === 'table'" class="rounded-2xl border border-border overflow-hidden bg-card">
+          <div v-if="attendanceViewMode === 'table'" class="rounded-lg border border-border overflow-hidden bg-card">
             <table class="w-full text-left text-xs">
-              <thead class="bg-muted/40 border-b border-border text-muted-foreground uppercase text-[10px] font-black tracking-wider">
+              <thead class="bg-muted/40 border-b border-border text-muted-foreground text-2xs font-semibold">
                 <tr>
                   <th class="py-3 px-4">Technician</th>
                   <th class="py-3 px-4">Status</th>
@@ -964,13 +954,13 @@ const scopeColor: Record<string, string> = {
               <tbody class="divide-y divide-border/60">
                 <tr v-for="tech in filteredTechnicians" :key="tech" v-ctx="technicianContext(tech)" class="hover:bg-muted/30 transition-colors">
                   <td class="py-3 px-4 font-bold text-foreground flex items-center gap-2">
-                    <div class="w-7 h-7 rounded-full bg-muted border border-border flex items-center justify-center text-foreground font-bold text-[10px]">
+                    <div class="w-7 h-7 rounded-full bg-muted border border-border flex items-center justify-center text-foreground font-bold text-2xs">
                       {{ tech.split(' ').map(n => n[0]).join('').slice(0, 2) }}
                     </div>
                     <span>{{ tech }}</span>
                   </td>
                   <td class="py-3 px-4">
-                    <Badge variant="outline" class="text-[10px] font-bold" :class="statusColor[technicianStatus(tech)]">
+                    <Badge variant="outline" class="text-2xs font-bold" :class="statusColor[technicianStatus(tech)]">
                       {{ technicianStatus(tech) }}
                     </Badge>
                   </td>
@@ -978,18 +968,18 @@ const scopeColor: Record<string, string> = {
                     <span v-if="absences.find(a => a.technicianName === tech)">
                       {{ absences.find(a => a.technicianName === tech)?.reason }} (until {{ formatDisplayDate(absences.find(a => a.technicianName === tech)?.endDate) }})
                     </span>
-                    <span v-else class="text-muted-foreground font-mono text-[11px]">—</span>
+                    <span v-else class="text-muted-foreground font-mono text-2xs">—</span>
                   </td>
                   <td class="py-3 px-4 text-muted-foreground">
                     <span v-if="absences.find(a => a.technicianName === tech)?.backupTechnician" class="text-indigo-600 dark:text-indigo-400 font-semibold">
                       {{ absences.find(a => a.technicianName === tech)?.backupTechnician }}
                     </span>
-                    <span v-else class="text-muted-foreground font-mono text-[11px]">—</span>
+                    <span v-else class="text-muted-foreground font-mono text-2xs">—</span>
                   </td>
                   <td class="py-3 px-4 text-center">
                     <button
                       type="button"
-                      class="px-2 py-0.5 rounded text-[10px] font-bold border transition-colors"
+                      class="px-2 py-0.5 rounded text-2xs font-bold border transition-colors"
                       :class="oooToggles[tech] ? 'bg-amber-500/20 text-amber-800 dark:text-amber-300 border-amber-500/40' : 'bg-background text-muted-foreground border-border hover:text-foreground'"
                       @click="toggleTeamsOoo(tech)"
                     >
@@ -1024,9 +1014,9 @@ const scopeColor: Record<string, string> = {
           </div>
 
           <!-- Inline Absence Form Modal / Dialog -->
-          <div v-if="absenceFormTarget" class="p-4 rounded-2xl bg-muted/30 border border-border space-y-3 mt-3">
+          <div v-if="absenceFormTarget" class="p-4 rounded-lg bg-muted/30 border border-border space-y-3 mt-3">
             <div class="flex items-center justify-between pb-2 border-b border-border">
-              <div class="text-xs font-black uppercase tracking-wider text-foreground">
+              <div class="text-xs font-semibold text-foreground">
                 Mark Absence: <span class="text-indigo-600 dark:text-indigo-400">{{ absenceFormTarget }}</span>
               </div>
               <Button variant="ghost" size="sm" class="h-6 w-6 p-0 text-muted-foreground hover:text-foreground" @click="closeAbsenceForm">
@@ -1034,14 +1024,14 @@ const scopeColor: Record<string, string> = {
               </Button>
             </div>
 
-            <div v-if="absenceError" class="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-700 dark:text-rose-400 text-xs flex items-center gap-2">
+            <div v-if="absenceError" class="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-700 dark:text-rose-400 text-xs flex items-center gap-2">
               <AlertTriangle class="w-4 h-4 shrink-0" />
               <span>{{ absenceError }}</span>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
-                <label class="text-[10px] font-black uppercase text-muted-foreground block mb-1">Reason</label>
+                <label class="text-2xs font-semibold text-muted-foreground block mb-1">Reason</label>
                 <ChipGroup
                   v-model="absenceForm.reason"
                   aria-label="Reason"
@@ -1052,7 +1042,7 @@ const scopeColor: Record<string, string> = {
               </div>
 
               <div>
-                <label class="text-[10px] font-black uppercase text-muted-foreground block mb-1">Return Date</label>
+                <label class="text-2xs font-semibold text-muted-foreground block mb-1">Return Date</label>
                 <DatePicker
                   v-model="absenceForm.endDate"
                   placeholder="Select return date"
@@ -1060,7 +1050,7 @@ const scopeColor: Record<string, string> = {
               </div>
 
               <div>
-                <label class="text-[10px] font-black uppercase text-muted-foreground block mb-1">Designated Backup</label>
+                <label class="text-2xs font-semibold text-muted-foreground block mb-1">Designated Backup</label>
                 <SearchableTargetCombobox
                   v-model="absenceForm.backupTechnician"
                   placeholder="Search backup technician or enter name..."
@@ -1090,7 +1080,7 @@ const scopeColor: Record<string, string> = {
                 :key="sc"
                 size="sm"
                 variant="ghost"
-                class="h-8 text-xs font-bold capitalize rounded-xl"
+                class="h-8 text-xs font-bold capitalize rounded-lg"
                 :class="ruleScopeFilter === sc ? 'bg-indigo-600 text-white' : 'text-muted-foreground hover:bg-muted'"
                 @click="ruleScopeFilter = sc"
               >
@@ -1098,16 +1088,16 @@ const scopeColor: Record<string, string> = {
               </Button>
             </div>
 
-            <Button size="sm" class="h-8 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs gap-1.5 rounded-xl" @click="openAddRule">
+            <Button size="sm" class="h-8 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs gap-1.5 rounded-lg" @click="openAddRule">
               <Plus class="w-3.5 h-3.5" />
               Add Dedication Rule
             </Button>
           </div>
 
           <!-- Add Rule Form -->
-          <div v-if="showAddRule" class="p-5 rounded-2xl bg-card border border-indigo-500/30 space-y-4">
+          <div v-if="showAddRule" class="p-5 rounded-lg bg-card border border-indigo-500/30 space-y-4">
             <div class="flex items-center justify-between pb-3 border-b border-border">
-              <div class="text-xs font-black uppercase tracking-wider text-indigo-600 dark:text-indigo-400 flex items-center gap-2">
+              <div class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 flex items-center gap-2">
                 <UserCheck class="w-4 h-4" />
                 <span>Add Dedicated Technician Rule</span>
               </div>
@@ -1116,14 +1106,14 @@ const scopeColor: Record<string, string> = {
               </Button>
             </div>
 
-            <div v-if="ruleError" class="p-3 bg-rose-500/10 border border-rose-500/30 rounded-xl text-rose-700 dark:text-rose-400 text-xs flex items-center gap-2">
+            <div v-if="ruleError" class="p-3 bg-rose-500/10 border border-rose-500/30 rounded-lg text-rose-700 dark:text-rose-400 text-xs flex items-center gap-2">
               <AlertTriangle class="w-4 h-4" />
               <span>{{ ruleError }}</span>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <div>
-                <label class="text-[10px] font-black uppercase text-muted-foreground block mb-1">Scope</label>
+                <label class="text-2xs font-semibold text-muted-foreground block mb-1">Scope</label>
                 <SegmentedControl
                   v-model="ruleForm.scopeType"
                   aria-label="Scope"
@@ -1133,7 +1123,7 @@ const scopeColor: Record<string, string> = {
               </div>
 
               <div>
-                <label class="text-[10px] font-black uppercase text-muted-foreground block mb-1">Target</label>
+                <label class="text-2xs font-semibold text-muted-foreground block mb-1">Target</label>
                 <SearchableTargetCombobox
                   v-model="ruleForm.target"
                   placeholder="Select target..."
@@ -1143,7 +1133,7 @@ const scopeColor: Record<string, string> = {
               </div>
 
               <div>
-                <label class="text-[10px] font-black uppercase text-muted-foreground block mb-1">Technician</label>
+                <label class="text-2xs font-semibold text-muted-foreground block mb-1">Technician</label>
                 <SearchableTargetCombobox
                   v-model="ruleForm.technicianName"
                   placeholder="Select technician..."
@@ -1153,7 +1143,7 @@ const scopeColor: Record<string, string> = {
               </div>
 
               <div>
-                <label class="text-[10px] font-black uppercase text-muted-foreground block mb-1">Backup Support</label>
+                <label class="text-2xs font-semibold text-muted-foreground block mb-1">Backup Support</label>
                 <SearchableTargetCombobox
                   v-model="ruleForm.backupTechnician"
                   placeholder="Select backup..."
@@ -1172,9 +1162,9 @@ const scopeColor: Record<string, string> = {
           </div>
 
           <!-- Rules Table -->
-          <div class="rounded-2xl border border-border overflow-hidden bg-card">
+          <div class="rounded-lg border border-border overflow-hidden bg-card">
             <table class="w-full text-left text-xs">
-              <thead class="bg-muted/40 border-b border-border text-muted-foreground uppercase text-[10px] font-black tracking-wider">
+              <thead class="bg-muted/40 border-b border-border text-muted-foreground text-2xs font-semibold">
                 <tr>
                   <th class="py-3 px-4">Scope</th>
                   <th class="py-3 px-4">Target</th>
@@ -1192,7 +1182,7 @@ const scopeColor: Record<string, string> = {
                 </tr>
                 <tr v-for="rule in filteredRules" :key="rule.id" v-ctx="ruleContext(rule)" class="hover:bg-muted/30 transition-colors">
                   <td class="py-3 px-4">
-                    <Badge variant="outline" class="text-[10px] font-bold" :class="scopeColor[rule.scopeType]">
+                    <Badge variant="outline" class="text-2xs font-bold" :class="scopeColor[rule.scopeType]">
                       {{ rule.scopeType }}
                     </Badge>
                   </td>
@@ -1206,7 +1196,7 @@ const scopeColor: Record<string, string> = {
                     {{ rule.backupTechnician || rule.backupTechnicianName || '—' }}
                   </td>
                   <td class="py-3 px-4">
-                    <Badge variant="outline" class="text-[9px] font-black uppercase tracking-wider border-violet-500/30 text-violet-700 dark:text-violet-400 bg-violet-500/10">
+                    <Badge variant="outline" class="text-2xs font-semibold border-border text-foreground bg-muted">
                       {{ (rule.assignedByRole || rule.role || 'System').replace('_', ' ') }}
                     </Badge>
                   </td>
@@ -1214,7 +1204,7 @@ const scopeColor: Record<string, string> = {
                     <Badge
                       v-if="readOnlyRow(rule)"
                       variant="outline"
-                      class="text-[9px] font-bold uppercase tracking-wider text-muted-foreground"
+                      class="text-2xs font-bold text-muted-foreground"
                       title="A global rule: only platform administrators change it"
                       data-testid="global-rule-badge"
                     >
@@ -1236,25 +1226,25 @@ const scopeColor: Record<string, string> = {
         <div v-else-if="activeTab === 'clusters'" class="space-y-4">
           <div class="flex items-center justify-between pb-2 border-b border-border">
             <div>
-              <div class="text-xs font-black uppercase tracking-wider text-foreground">Factory Envelope Clusters</div>
+              <div class="text-xs font-semibold text-foreground">Factory Envelope Clusters</div>
               <p class="text-xs text-muted-foreground">Cluster machine types and assign dedicated engineering leadership.</p>
             </div>
-            <Button size="sm" class="h-8 bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs gap-1.5 rounded-xl" @click="openCreateGroup">
+            <Button size="sm" class="h-8 bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs gap-1.5 rounded-lg" @click="openCreateGroup">
               <Plus class="w-3.5 h-3.5" />
               Create Group
             </Button>
           </div>
 
           <!-- Create Group Form -->
-          <div v-if="showCreateGroup" class="p-5 rounded-2xl bg-card border border-cyan-500/30 space-y-4">
-            <h4 class="text-xs font-black uppercase tracking-wider text-cyan-600 dark:text-cyan-400">Create Machine Group Cluster</h4>
+          <div v-if="showCreateGroup" class="p-5 rounded-lg bg-card border border-cyan-500/30 space-y-4">
+            <h4 class="text-xs font-semibold uppercase tracking-wide text-cyan-600 dark:text-cyan-400">Create Machine Group Cluster</h4>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label class="text-[10px] font-black uppercase text-muted-foreground block mb-1">Name</label>
-                <Input v-model="createForm.name" placeholder="e.g. SMT Line 01" class="h-9 bg-background border-border text-foreground text-xs rounded-xl" />
+                <label class="text-2xs font-semibold text-muted-foreground block mb-1">Name</label>
+                <Input v-model="createForm.name" placeholder="e.g. SMT Line 01" class="h-9 bg-background border-border text-foreground text-xs rounded-lg" />
               </div>
               <div>
-                <label class="text-[10px] font-black uppercase text-muted-foreground block mb-1">Parent</label>
+                <label class="text-2xs font-semibold text-muted-foreground block mb-1">Parent</label>
                 <SearchableSelect
                   v-model="createForm.parentGroupId"
                   aria-label="Parent"
@@ -1267,8 +1257,8 @@ const scopeColor: Record<string, string> = {
             </div>
 
             <div>
-              <label class="text-[10px] font-black uppercase text-muted-foreground block mb-2">Machine Types</label>
-              <p v-if="fleetMachineTypes.length === 0" class="text-[11px] text-muted-foreground">No machine types in the fleet yet.</p>
+              <label class="text-2xs font-semibold text-muted-foreground block mb-2">Machine Types</label>
+              <p v-if="fleetMachineTypes.length === 0" class="text-2xs text-muted-foreground">No machine types in the fleet yet.</p>
               <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 <button
                   v-for="mt in fleetMachineTypes"
@@ -1298,15 +1288,15 @@ const scopeColor: Record<string, string> = {
               v-for="group in groups"
               :key="group.id"
               v-ctx="groupClusterContext(group)"
-              class="p-4 rounded-2xl bg-card border transition-all space-y-3"
-              :class="editingGroupId === group.id ? 'border-cyan-500/60 ring-1 ring-cyan-500/30 shadow-md' : 'border-border'"
+              class="p-4 rounded-lg bg-card border transition-colors space-y-3"
+              :class="editingGroupId === group.id ? 'border-cyan-500/60 ring-1 ring-cyan-500/30' : 'border-border'"
             >
               <div class="flex items-center justify-between">
                 <div class="flex items-center gap-2.5">
                   <GitBranch class="w-4 h-4 text-cyan-600 dark:text-cyan-400 shrink-0" />
                   <div>
                     <span class="font-bold text-sm text-foreground">{{ group.name }}</span>
-                    <span v-if="group.parentGroupId || group.parentId" class="block text-[10px] text-muted-foreground">
+                    <span v-if="group.parentGroupId || group.parentId" class="block text-2xs text-muted-foreground">
                       Parent: {{ groups.find(g => g.id === (group.parentGroupId || group.parentId))?.name || (group.parentGroupId || group.parentId) }}
                     </span>
                   </div>
@@ -1338,11 +1328,11 @@ const scopeColor: Record<string, string> = {
                   <span
                     v-for="mt in group.machineTypes"
                     :key="mt"
-                    class="text-[9px] font-mono px-2 py-0.5 rounded bg-muted border border-border text-muted-foreground"
+                    class="text-2xs font-mono px-2 py-0.5 rounded bg-muted border border-border text-muted-foreground"
                   >
                     {{ mt }}
                   </span>
-                  <span v-if="!group.machineTypes?.length" class="text-[10px] text-muted-foreground italic">
+                  <span v-if="!group.machineTypes?.length" class="text-2xs text-muted-foreground italic">
                     No machine types assigned
                   </span>
                 </div>
@@ -1350,22 +1340,22 @@ const scopeColor: Record<string, string> = {
 
               <!-- Edit mode inline form -->
               <div v-else class="border-t border-border/80 pt-3 space-y-3">
-                <div v-if="groupError" class="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-700 dark:text-rose-400 text-xs flex items-center gap-2">
+                <div v-if="groupError" class="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-700 dark:text-rose-400 text-xs flex items-center gap-2">
                   <AlertTriangle class="w-4 h-4 shrink-0" />
                   <span>{{ groupError }}</span>
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <div>
-                    <label class="text-[10px] font-black uppercase text-muted-foreground block mb-1">Cluster Name</label>
+                    <label class="text-2xs font-semibold text-muted-foreground block mb-1">Cluster Name</label>
                     <Input
                       v-model="editForm.name"
                       placeholder="e.g. SMT Line 01"
-                      class="h-8 bg-background border-border text-foreground text-xs rounded-xl"
+                      class="h-8 bg-background border-border text-foreground text-xs rounded-lg"
                     />
                   </div>
                   <div>
-                    <label class="text-[10px] font-black uppercase text-muted-foreground block mb-1">Parent Cluster</label>
+                    <label class="text-2xs font-semibold text-muted-foreground block mb-1">Parent Cluster</label>
                     <SearchableSelect
                       v-model="editForm.parentGroupId"
                       aria-label="Parent Cluster"
@@ -1379,7 +1369,7 @@ const scopeColor: Record<string, string> = {
                 </div>
 
                 <div>
-                  <label class="text-[10px] font-black uppercase text-muted-foreground block mb-1">Lead Engineer</label>
+                  <label class="text-2xs font-semibold text-muted-foreground block mb-1">Lead Engineer</label>
                   <SearchableTargetCombobox
                     v-model="editForm.leadEngineer"
                     placeholder="Search candidate engineer or enter name..."
@@ -1389,8 +1379,8 @@ const scopeColor: Record<string, string> = {
                 </div>
 
                 <div>
-                  <label class="text-[10px] font-black uppercase text-muted-foreground block mb-1.5">Machine Types</label>
-                  <p v-if="fleetMachineTypes.length === 0" class="text-[11px] text-muted-foreground">No machine types in the fleet yet.</p>
+                  <label class="text-2xs font-semibold text-muted-foreground block mb-1.5">Machine Types</label>
+                  <p v-if="fleetMachineTypes.length === 0" class="text-2xs text-muted-foreground">No machine types in the fleet yet.</p>
                   <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
                     <button
                       v-for="mt in fleetMachineTypes"

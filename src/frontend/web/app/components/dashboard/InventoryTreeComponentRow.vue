@@ -76,12 +76,12 @@ const getNestedValue = (item: any, key: string) => {
       
       <TableCell>
         <div class="flex items-center gap-2" :style="{ paddingLeft: `${depth * 1.5}rem` }">
-          <div class="w-1.5 h-1.5 rounded-full" :class="isVisible ? 'bg-indigo-500 shadow-[0_0_8px_rgba(129,140,248,0.3)]' : 'bg-muted-foreground/40'"></div>
+          <div class="w-1.5 h-1.5 rounded-full" :class="isVisible ? 'bg-indigo-500' : 'bg-muted-foreground/40'"></div>
           <div class="flex flex-col">
-            <span class="text-[10px] font-bold uppercase tracking-widest" :class="isVisible ? 'text-foreground' : 'text-muted-foreground'">{{ component.name }}</span>
-            <span v-if="component.itemType" class="text-[8px] text-muted-foreground font-black uppercase">{{ component.itemType }}</span>
+            <span class="text-2xs font-bold" :class="isVisible ? 'text-foreground' : 'text-muted-foreground'">{{ component.name }}</span>
+            <span v-if="component.itemType" class="text-2xs text-muted-foreground font-semibold uppercase">{{ component.itemType }}</span>
           </div>
-          <Badge v-for="team in component.responsibleTeams" :key="team.id" variant="outline" class="text-[7.5px] font-black uppercase tracking-wider border-border text-muted-foreground bg-muted/40 px-3 py-1 rounded-full shadow-sm">
+          <Badge v-for="team in component.responsibleTeams" :key="team.id" variant="outline" class="text-[7.5px] font-semibold border-border text-muted-foreground bg-muted/40 px-3 py-1 rounded-full">
             {{ team.name }}
           </Badge>
         </div>
@@ -90,20 +90,20 @@ const getNestedValue = (item: any, key: string) => {
       <TableCell v-if="primaryKey === 'client' && defaultColumns.lastOnline"></TableCell>
 
       <TableCell v-if="defaultColumns.owner">
-        <span class="text-[9px] text-muted-foreground font-mono">{{ component.organizationId || '-' }}</span>
+        <span class="text-2xs text-muted-foreground font-mono">{{ component.organizationId || '-' }}</span>
       </TableCell>
 
       <TableCell v-if="defaultColumns.linkedAsset"></TableCell>
 
       <TableCell v-if="defaultColumns.teams">
         <div class="flex flex-wrap gap-1.5">
-          <Badge v-for="team in component.responsibleTeams" :key="team.id" variant="outline" class="text-[7.5px] font-black uppercase tracking-wider border-border text-muted-foreground bg-muted/40 px-3 py-1 rounded-full shadow-sm">
+          <Badge v-for="team in component.responsibleTeams" :key="team.id" variant="outline" class="text-[7.5px] font-semibold border-border text-muted-foreground bg-muted/40 px-3 py-1 rounded-full">
             {{ team.name }}
           </Badge>
         </div>
       </TableCell>
 
-      <TableCell v-for="col in selectedDynamicColumns" :key="col" class="text-[10px] text-muted-foreground font-mono">
+      <TableCell v-for="col in selectedDynamicColumns" :key="col" class="text-2xs text-muted-foreground font-mono">
         {{ getNestedValue(component, col) || '-' }}
       </TableCell>
     </TableRow>

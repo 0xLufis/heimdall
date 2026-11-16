@@ -481,7 +481,7 @@ onMounted(async () => {
   <div class="space-y-6 pb-20">
     <!-- Breadcrumbs & Page Header -->
     <div class="border-b border-border pb-5">
-      <div class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-primary mb-2">
+      <div class="flex items-center gap-2 text-xs font-bold text-primary mb-2">
         <NuxtLink to="/dashboard" class="hover:underline flex items-center gap-1">
           <span>Dashboard</span>
         </NuxtLink>
@@ -491,7 +491,7 @@ onMounted(async () => {
           <span>Inventory</span>
         </NuxtLink>
         <ChevronRight class="w-3.5 h-3.5 text-muted-foreground/60" />
-        <span class="text-foreground font-extrabold flex items-center gap-1">
+        <span class="text-foreground font-semibold flex items-center gap-1">
           <PackagePlus class="w-3.5 h-3.5 text-primary" />
           <span>Ingest New Asset</span>
         </span>
@@ -499,12 +499,12 @@ onMounted(async () => {
 
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 class="text-2xl font-black tracking-tight text-foreground flex items-center gap-2.5">
+          <h1 class="text-2xl font-semibold tracking-tight text-foreground flex items-center gap-2.5">
             <PackagePlus class="w-7 h-7 text-primary" />
-            <span>Industrial Asset & Parts Ingestion Workbench</span>
+            <span>Add inventory</span>
           </h1>
           <p class="text-xs text-muted-foreground mt-1">
-            Register hardware components, serialized kinematics, spare part buffers, or batch import ERP/BOM inventories.
+            Register a component or spare part, or import a batch.
           </p>
         </div>
 
@@ -520,13 +520,13 @@ onMounted(async () => {
     </div>
 
     <!-- Mode Selector Tabs: Single Item vs Batch Import -->
-    <div class="flex items-center justify-between gap-3 p-1.5 bg-muted/30 border border-border rounded-xl">
+    <div class="flex items-center justify-between gap-3 p-1.5 bg-muted/30 border border-border rounded-lg">
       <div class="flex items-center gap-1.5">
         <button
           type="button"
           @click="activeMode = 'single'"
-          class="px-4 py-2 text-xs font-bold rounded-lg transition-all flex items-center gap-2 cursor-pointer"
-          :class="activeMode === 'single' ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'"
+          class="px-4 py-2 text-xs font-bold rounded-lg transition-colors flex items-center gap-2 cursor-pointer"
+          :class="activeMode === 'single' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'"
         >
           <Cpu class="w-4 h-4" />
           <span>Single Item Intake</span>
@@ -535,12 +535,12 @@ onMounted(async () => {
         <button
           type="button"
           @click="activeMode = 'batch'"
-          class="px-4 py-2 text-xs font-bold rounded-lg transition-all flex items-center gap-2 cursor-pointer"
-          :class="activeMode === 'batch' ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'"
+          class="px-4 py-2 text-xs font-bold rounded-lg transition-colors flex items-center gap-2 cursor-pointer"
+          :class="activeMode === 'batch' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'"
         >
           <FileSpreadsheet class="w-4 h-4" />
           <span>Batch CSV / JSON Import</span>
-          <Badge v-if="parsedBatchResult.items.length > 0" variant="outline" class="text-[10px] px-1 py-0 font-mono">
+          <Badge v-if="parsedBatchResult.items.length > 0" variant="outline" class="text-2xs px-1 py-0 font-mono">
             {{ parsedBatchResult.items.length }}
           </Badge>
         </button>
@@ -557,15 +557,14 @@ onMounted(async () => {
     <!-- ===================================================================== -->
     <div v-if="activeMode === 'single'" class="space-y-6">
       <!-- Blueprint Template Inheritor Banner -->
-      <div class="p-4 rounded-xl bg-card border border-border space-y-3 shadow-xs">
+      <div class="p-4 rounded-lg bg-card border border-border space-y-3">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div class="flex items-center gap-2">
-            <Sparkles class="w-4 h-4 text-amber-500" />
-            <h3 class="text-xs font-bold uppercase tracking-wider text-foreground">
+            <h3 class="text-xs font-bold text-foreground">
               Inherit Blueprint Specifications (Class Template)
             </h3>
           </div>
-          <span class="text-[11px] text-muted-foreground">
+          <span class="text-2xs text-muted-foreground">
             Optional: Automatically prefill specs, tolerances, and identifier masks
           </span>
         </div>
@@ -585,7 +584,7 @@ onMounted(async () => {
           </div>
 
           <div v-if="selectedTemplate" class="flex items-center gap-2 text-xs text-muted-foreground">
-            <Badge variant="outline" class="font-mono text-[10px] text-primary border-primary/30">
+            <Badge variant="outline" class="font-mono text-2xs text-primary border-primary/30">
               Pattern: {{ selectedTemplate.identifierPattern }}
             </Badge>
             <span class="truncate">OEM: {{ selectedTemplate.fixedFields?.manufacturer || 'Generic' }}</span>
@@ -598,7 +597,7 @@ onMounted(async () => {
         <!-- Left Column: Core Identity & Classification (Col 7) -->
         <div class="lg:col-span-7 space-y-6">
           <!-- Section 1: Identification & Naming -->
-          <div class="p-5 rounded-2xl bg-card border border-border space-y-4 shadow-xs">
+          <div class="p-5 rounded-lg bg-card border border-border space-y-4">
             <h3 class="text-sm font-bold text-foreground flex items-center gap-2">
               <Hash class="w-4 h-4 text-primary" />
               <span>Identity & Classification</span>
@@ -612,7 +611,7 @@ onMounted(async () => {
                   <button
                     type="button"
                     @click="generateSku"
-                    class="text-[10px] text-primary hover:underline font-mono cursor-pointer"
+                    class="text-2xs text-primary hover:underline font-mono cursor-pointer"
                   >
                     Generate SKU
                   </button>
@@ -620,10 +619,10 @@ onMounted(async () => {
                 <Input
                   v-model="singleForm.sku"
                   :placeholder="skuPlaceholder"
-                  class="font-mono text-xs uppercase"
+                  class="font-mono text-xs"
                   :class="singleErrors.sku ? 'border-rose-500' : ''"
                 />
-                <p v-if="singleErrors.sku" class="text-[11px] text-rose-500 font-medium">
+                <p v-if="singleErrors.sku" class="text-2xs text-rose-500 font-medium">
                   {{ singleErrors.sku }}
                 </p>
               </div>
@@ -636,7 +635,7 @@ onMounted(async () => {
                     type="button"
                     @click="singleForm.classification = 'Hardware'"
                     class="py-1 rounded-md transition-colors cursor-pointer text-center font-medium"
-                    :class="singleForm.classification === 'Hardware' ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'"
+                    :class="singleForm.classification === 'Hardware' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'"
                   >
                     Hardware
                   </button>
@@ -644,7 +643,7 @@ onMounted(async () => {
                     type="button"
                     @click="singleForm.classification = 'Software'"
                     class="py-1 rounded-md transition-colors cursor-pointer text-center font-medium"
-                    :class="singleForm.classification === 'Software' ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'"
+                    :class="singleForm.classification === 'Software' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'"
                   >
                     Software
                   </button>
@@ -652,7 +651,7 @@ onMounted(async () => {
                     type="button"
                     @click="singleForm.classification = 'Spare Part'"
                     class="py-1 rounded-md transition-colors cursor-pointer text-center font-medium"
-                    :class="singleForm.classification === 'Spare Part' ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'"
+                    :class="singleForm.classification === 'Spare Part' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'"
                   >
                     Spare Part
                   </button>
@@ -669,7 +668,7 @@ onMounted(async () => {
                 class="text-xs"
                 :class="singleErrors.name ? 'border-rose-500' : ''"
               />
-              <p v-if="singleErrors.name" class="text-[11px] text-rose-500 font-medium">
+              <p v-if="singleErrors.name" class="text-2xs text-rose-500 font-medium">
                 {{ singleErrors.name }}
               </p>
             </div>
@@ -687,7 +686,7 @@ onMounted(async () => {
           </div>
 
           <!-- Section 2: Serialization & Tracking -->
-          <div class="p-5 rounded-2xl bg-card border border-border space-y-4 shadow-xs">
+          <div class="p-5 rounded-lg bg-card border border-border space-y-4">
             <h3 class="text-sm font-bold text-foreground flex items-center gap-2">
               <Barcode class="w-4 h-4 text-cyan-500" />
               <span>Tracking Paradigm & Serialization</span>
@@ -714,7 +713,7 @@ onMounted(async () => {
                     v-if="singleForm.trackingType === 'serialized'"
                     type="button"
                     @click="generateSerialNumber"
-                    class="text-[10px] text-primary hover:underline font-mono cursor-pointer"
+                    class="text-2xs text-primary hover:underline font-mono cursor-pointer"
                   >
                     Auto-Generate
                   </button>
@@ -722,11 +721,11 @@ onMounted(async () => {
                 <Input
                   v-model="singleForm.serialNumber"
                   placeholder="e.g. SN-2026-94812"
-                  class="font-mono text-xs uppercase"
+                  class="font-mono text-xs"
                   :disabled="singleForm.trackingType === 'bulk'"
                   :class="singleErrors.serialNumber ? 'border-rose-500' : ''"
                 />
-                <p v-if="singleErrors.serialNumber" class="text-[11px] text-rose-500 font-medium">
+                <p v-if="singleErrors.serialNumber" class="text-2xs text-rose-500 font-medium">
                   {{ singleErrors.serialNumber }}
                 </p>
               </div>
@@ -756,7 +755,7 @@ onMounted(async () => {
           </div>
 
           <!-- Section 3: Technical Specifications (Voltage, Torque, Form Factor, etc.) -->
-          <div class="p-5 rounded-2xl bg-card border border-border space-y-4 shadow-xs">
+          <div class="p-5 rounded-lg bg-card border border-border space-y-4">
             <div class="flex items-center justify-between">
               <h3 class="text-sm font-bold text-foreground flex items-center gap-2">
                 <SlidersHorizontal class="w-4 h-4 text-amber-500" />
@@ -809,7 +808,7 @@ onMounted(async () => {
 
             <!-- Dynamic Instance Schema Fields from Selected Template -->
             <div v-if="selectedTemplate?.instanceSpecificFieldsSchema && selectedTemplate.instanceSpecificFieldsSchema.length > 0" class="pt-3 border-t border-border space-y-3">
-              <span class="text-xs font-bold text-foreground uppercase tracking-wider block">
+              <span class="text-xs font-bold text-foreground block">
                 Template Instance Fields ({{ selectedTemplate.name }})
               </span>
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -835,7 +834,7 @@ onMounted(async () => {
         <!-- Right Column: Warehouse Logistics, Vendor & Valuation (Col 5) -->
         <div class="lg:col-span-5 space-y-6">
           <!-- Section 4: Physical Warehouse Location & Quantities -->
-          <div class="p-5 rounded-2xl bg-card border border-border space-y-4 shadow-xs">
+          <div class="p-5 rounded-lg bg-card border border-border space-y-4">
             <h3 class="text-sm font-bold text-foreground flex items-center gap-2">
               <Boxes class="w-4 h-4 text-primary" />
               <span>Storage Logistics & Stock Levels</span>
@@ -855,7 +854,7 @@ onMounted(async () => {
                   :key="loc"
                   type="button"
                   @click="singleForm.location = loc"
-                  class="text-[10px] px-2 py-0.5 rounded-md bg-muted/60 hover:bg-muted text-muted-foreground hover:text-foreground font-mono transition-colors cursor-pointer"
+                  class="text-2xs px-2 py-0.5 rounded-md bg-muted/60 hover:bg-muted text-muted-foreground hover:text-foreground font-mono transition-colors cursor-pointer"
                 >
                   {{ loc }}
                 </button>
@@ -874,7 +873,7 @@ onMounted(async () => {
                   :disabled="singleForm.trackingType === 'serialized'"
                   :class="singleErrors.quantity ? 'border-rose-500' : ''"
                 />
-                <span class="text-[10px] text-muted-foreground block">
+                <span class="text-2xs text-muted-foreground block">
                   {{ singleForm.trackingType === 'serialized' ? 'Fixed to 1 for serialized unit' : 'Current count to register' }}
                 </span>
               </div>
@@ -888,7 +887,7 @@ onMounted(async () => {
                   class="font-mono text-xs font-bold"
                   :class="singleErrors.minSafetyStock ? 'border-rose-500' : ''"
                 />
-                <span class="text-[10px] text-muted-foreground block">
+                <span class="text-2xs text-muted-foreground block">
                   Triggers low stock alarm
                 </span>
               </div>
@@ -896,7 +895,7 @@ onMounted(async () => {
           </div>
 
           <!-- Section 5: Procurement, Supplier & Valuation -->
-          <div class="p-5 rounded-2xl bg-card border border-border space-y-4 shadow-xs">
+          <div class="p-5 rounded-lg bg-card border border-border space-y-4">
             <h3 class="text-sm font-bold text-foreground flex items-center gap-2">
               <Building class="w-4 h-4 text-emerald-500" />
               <span>Procurement & Commercial Valuation</span>
@@ -916,7 +915,7 @@ onMounted(async () => {
             <div class="space-y-1.5">
               <Label class="text-xs font-bold text-foreground flex items-center justify-between">
                 <span>Procurement Lead Time</span>
-                <span class="font-mono text-[10px] text-muted-foreground">{{ singleForm.leadTimeDays }} days</span>
+                <span class="font-mono text-2xs text-muted-foreground">{{ singleForm.leadTimeDays }} days</span>
               </Label>
               <div class="flex items-center gap-2">
                 <Input
@@ -933,14 +932,14 @@ onMounted(async () => {
             <div class="space-y-2 pt-2 border-t border-border">
               <div class="flex items-center justify-between">
                 <Label class="text-xs font-bold text-foreground">Unit Purchase Price</Label>
-                <div class="flex items-center p-0.5 bg-muted/50 rounded-md border border-border text-[10px]">
+                <div class="flex items-center p-0.5 bg-muted/50 rounded-md border border-border text-2xs">
                   <button
                     v-for="curr in currencies"
                     :key="curr"
                     type="button"
                     @click="selectedCurrency = curr"
                     class="px-2 py-0.5 rounded font-mono font-bold cursor-pointer transition-colors"
-                    :class="selectedCurrency === curr ? 'bg-background text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'"
+                    :class="selectedCurrency === curr ? 'bg-background text-foreground' : 'text-muted-foreground hover:text-foreground'"
                   >
                     {{ curr }}
                   </button>
@@ -961,8 +960,8 @@ onMounted(async () => {
                 </div>
 
                 <div class="p-2.5 rounded-lg bg-muted/30 border border-border text-right">
-                  <span class="text-[10px] text-muted-foreground uppercase font-mono block">Converted Value</span>
-                  <span class="text-sm font-mono font-black text-foreground">
+                  <span class="text-2xs text-muted-foreground font-mono block">Converted Value</span>
+                  <span class="text-sm font-mono font-semibold text-foreground">
                     {{ convertedPrice }} {{ selectedCurrency }}
                   </span>
                 </div>
@@ -971,8 +970,8 @@ onMounted(async () => {
           </div>
 
           <!-- Section 6: Ingestion Summary & Final Submission -->
-          <div class="p-5 rounded-2xl bg-card border-2 border-primary/20 space-y-4 shadow-lg">
-            <h4 class="text-xs font-bold uppercase tracking-wider text-primary flex items-center gap-2">
+          <div class="p-5 rounded-lg bg-card border-2 border-primary/20 space-y-4">
+            <h4 class="text-xs font-bold uppercase tracking-wide text-primary flex items-center gap-2">
               <ShieldCheck class="w-4 h-4 text-primary" />
               <span>Intake Verification Summary</span>
             </h4>
@@ -1000,7 +999,7 @@ onMounted(async () => {
               type="button"
               @click="handleSubmitSingle"
               :disabled="isSingleSubmitting || !isSingleFormValid"
-              class="w-full bg-primary hover:bg-primary/90 text-primary-foreground font-bold text-xs gap-2 py-2.5 shadow-md cursor-pointer"
+              class="w-full bg-primary hover:bg-primary/90 text-primary-foreground font-bold text-xs gap-2 py-2.5 cursor-pointer"
             >
               <PackagePlus v-if="!isSingleSubmitting" class="w-4 h-4" />
               <RotateCcw v-else class="w-4 h-4 animate-spin" />
@@ -1018,7 +1017,7 @@ onMounted(async () => {
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <!-- Left: Upload & Raw Editor Pane (Col 7) -->
         <div class="lg:col-span-7 space-y-5">
-          <div class="p-5 rounded-2xl bg-card border border-border space-y-4 shadow-xs">
+          <div class="p-5 rounded-lg bg-card border border-border space-y-4">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h3 class="text-sm font-bold text-foreground flex items-center gap-2">
@@ -1037,7 +1036,7 @@ onMounted(async () => {
                     type="button"
                     @click="batchFormat = 'json'"
                     class="px-2.5 py-1 rounded-md font-mono cursor-pointer transition-colors"
-                    :class="batchFormat === 'json' ? 'bg-background text-foreground shadow-xs font-bold' : 'text-muted-foreground hover:text-foreground'"
+                    :class="batchFormat === 'json' ? 'bg-background text-foreground font-bold' : 'text-muted-foreground hover:text-foreground'"
                   >
                     JSON
                   </button>
@@ -1045,7 +1044,7 @@ onMounted(async () => {
                     type="button"
                     @click="batchFormat = 'csv'"
                     class="px-2.5 py-1 rounded-md font-mono cursor-pointer transition-colors"
-                    :class="batchFormat === 'csv' ? 'bg-background text-foreground shadow-xs font-bold' : 'text-muted-foreground hover:text-foreground'"
+                    :class="batchFormat === 'csv' ? 'bg-background text-foreground font-bold' : 'text-muted-foreground hover:text-foreground'"
                   >
                     CSV
                   </button>
@@ -1058,7 +1057,6 @@ onMounted(async () => {
                   @click="loadSample"
                   class="h-7 text-xs gap-1 cursor-pointer font-medium"
                 >
-                  <Sparkles class="w-3.5 h-3.5 text-amber-500" />
                   <span>Load Sample</span>
                 </Button>
               </div>
@@ -1066,13 +1064,13 @@ onMounted(async () => {
 
             <!-- Drag & Drop Zone -->
             <label
-              class="border-2 border-dashed border-border rounded-xl p-5 flex flex-col items-center justify-center gap-2 hover:border-primary/60 hover:bg-muted/10 transition-colors cursor-pointer text-center"
+              class="border-2 border-dashed border-border rounded-lg p-5 flex flex-col items-center justify-center gap-2 hover:border-primary/60 hover:bg-muted/10 transition-colors cursor-pointer text-center"
             >
               <Upload class="w-6 h-6 text-muted-foreground" />
               <div class="text-xs text-foreground font-semibold">
                 Click to browse or drag and drop BOM file
               </div>
-              <p class="text-[11px] text-muted-foreground font-mono">
+              <p class="text-2xs text-muted-foreground font-mono">
                 Accepts .json (array of parts) or .csv (comma separated with headers)
               </p>
               <input
@@ -1087,7 +1085,7 @@ onMounted(async () => {
             <div class="space-y-1.5">
               <div class="flex items-center justify-between text-xs">
                 <Label class="font-bold text-foreground">Raw Data Content</Label>
-                <span class="text-muted-foreground font-mono text-[10px]">
+                <span class="text-muted-foreground font-mono text-2xs">
                   Format: {{ batchFormat.toUpperCase() }}
                 </span>
               </div>
@@ -1095,7 +1093,7 @@ onMounted(async () => {
                 v-model="rawBatchContent"
                 rows="14"
                 placeholder="Paste JSON array or CSV records here..."
-                class="w-full bg-background border border-border rounded-xl p-3 font-mono text-xs text-foreground focus:outline-hidden focus:border-primary resize-y"
+                class="w-full bg-background border border-border rounded-lg p-3 font-mono text-xs text-foreground focus:outline-hidden focus:border-primary resize-y"
               />
             </div>
           </div>
@@ -1104,7 +1102,7 @@ onMounted(async () => {
         <!-- Right: Real-time Parser Validation & Preview Pane (Col 5) -->
         <div class="lg:col-span-5 space-y-5">
           <!-- Parsing Status Card -->
-          <div class="p-5 rounded-2xl bg-card border border-border space-y-4 shadow-xs">
+          <div class="p-5 rounded-lg bg-card border border-border space-y-4">
             <h3 class="text-sm font-bold text-foreground flex items-center justify-between">
               <span class="flex items-center gap-2">
                 <CheckCircle2 v-if="!parsedBatchResult.error && parsedBatchResult.items.length > 0" class="w-4 h-4 text-emerald-500" />
@@ -1123,26 +1121,26 @@ onMounted(async () => {
             </h3>
 
             <!-- Error Banner -->
-            <div v-if="parsedBatchResult.error" class="p-3 rounded-xl bg-rose-950/20 border border-rose-500/30 text-rose-400 text-xs">
+            <div v-if="parsedBatchResult.error" class="p-3 rounded-lg bg-rose-950/20 border border-rose-500/30 text-rose-400 text-xs">
               <p class="font-bold flex items-center gap-1.5">
                 <AlertTriangle class="w-3.5 h-3.5" />
                 <span>Parse Failure:</span>
               </p>
-              <p class="font-mono text-[11px] mt-1 break-all">{{ parsedBatchResult.error }}</p>
+              <p class="font-mono text-2xs mt-1 break-all">{{ parsedBatchResult.error }}</p>
             </div>
 
             <!-- Ready Summary -->
-            <div v-else-if="parsedBatchResult.items.length > 0" class="p-3 rounded-xl bg-emerald-950/20 border border-emerald-500/30 text-emerald-400 text-xs space-y-1.5">
+            <div v-else-if="parsedBatchResult.items.length > 0" class="p-3 rounded-lg bg-emerald-950/20 border border-emerald-500/30 text-emerald-400 text-xs space-y-1.5">
               <div class="flex items-center justify-between font-bold">
                 <span>Payload Validated</span>
                 <span class="font-mono">{{ parsedBatchResult.items.length }} Records Detected</span>
               </div>
-              <p class="text-[11px] text-emerald-300/80">
+              <p class="text-2xs text-emerald-300/80">
                 Ready to commit directly to master parts inventory and provision ledger.
               </p>
             </div>
 
-            <div v-else class="p-6 text-center text-xs text-muted-foreground border border-dashed border-border rounded-xl">
+            <div v-else class="p-6 text-center text-xs text-muted-foreground border border-dashed border-border rounded-lg">
               No data entered yet. Paste JSON/CSV content or click "Load Sample" to test parsing.
             </div>
 
@@ -1151,7 +1149,7 @@ onMounted(async () => {
               type="button"
               @click="handleSubmitBatch"
               :disabled="isBatchSubmitting || parsedBatchResult.items.length === 0 || !!parsedBatchResult.error"
-              class="w-full bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs gap-2 py-2.5 shadow-md cursor-pointer"
+              class="w-full bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs gap-2 py-2.5 cursor-pointer"
             >
               <Upload v-if="!isBatchSubmitting" class="w-4 h-4" />
               <RotateCcw v-else class="w-4 h-4 animate-spin" />
@@ -1160,10 +1158,10 @@ onMounted(async () => {
           </div>
 
           <!-- Parsed Records Table Preview -->
-          <div v-if="parsedBatchResult.items.length > 0" class="p-4 rounded-2xl bg-card border border-border space-y-3 shadow-xs">
-            <h4 class="text-xs font-bold text-foreground uppercase tracking-wider flex items-center justify-between">
+          <div v-if="parsedBatchResult.items.length > 0" class="p-4 rounded-lg bg-card border border-border space-y-3">
+            <h4 class="text-xs font-bold text-foreground uppercase tracking-wide flex items-center justify-between">
               <span>Preview Records (First 5)</span>
-              <span class="font-mono text-[10px] text-muted-foreground">Showing 1-{{ Math.min(5, parsedBatchResult.items.length) }} of {{ parsedBatchResult.items.length }}</span>
+              <span class="font-mono text-2xs text-muted-foreground">Showing 1-{{ Math.min(5, parsedBatchResult.items.length) }} of {{ parsedBatchResult.items.length }}</span>
             </h4>
 
             <div class="space-y-2 overflow-x-auto max-h-96">
@@ -1173,17 +1171,17 @@ onMounted(async () => {
                 class="p-2.5 rounded-lg bg-muted/20 border border-border text-xs space-y-1"
               >
                 <div class="flex items-center justify-between">
-                  <Badge variant="outline" class="font-mono text-[10px] text-primary">
+                  <Badge variant="outline" class="font-mono text-2xs text-primary">
                     {{ item.sku || item.customIdentifier || `REC-${idx + 1}` }}
                   </Badge>
-                  <span class="font-mono text-[10px] font-bold text-foreground">
+                  <span class="font-mono text-2xs font-bold text-foreground">
                     Qty: {{ item.quantity || 1 }}
                   </span>
                 </div>
                 <div class="font-bold text-foreground truncate">
                   {{ item.name || 'Unnamed Asset' }}
                 </div>
-                <div class="flex items-center justify-between text-[10px] text-muted-foreground font-mono pt-1 border-t border-border/40">
+                <div class="flex items-center justify-between text-2xs text-muted-foreground font-mono pt-1 border-t border-border/40">
                   <span>{{ item.location || 'Central Crib' }}</span>
                   <span>{{ item.supplierName || item.manufacturer || 'OEM' }}</span>
                 </div>

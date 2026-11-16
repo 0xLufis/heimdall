@@ -150,23 +150,21 @@ const pinnedObjects = computed(() => {
 
 <template>
   <Dialog :open="open" @update:open="emit('update:open', $event)">
-    <DialogContent :show-close="false" class="sm:max-w-[540px] border-border bg-card text-foreground p-0 overflow-hidden rounded-[2rem] shadow-2xl">
+    <DialogContent :show-close="false" class="sm:max-w-[540px] border-border bg-card text-foreground p-0 overflow-hidden rounded-lg shadow-2xl">
       <DialogHeader class="bg-indigo-950/20 dark:bg-indigo-950/70 p-7 border-b border-border flex flex-row items-center justify-between">
         <div>
-          <DialogTitle class="text-2xl font-black uppercase tracking-tight text-foreground flex items-center gap-2.5">
-            <div class="p-2.5 bg-indigo-500/10 dark:bg-indigo-500/20 rounded-2xl text-indigo-600 dark:text-indigo-400 border border-indigo-500/30">
-              <MapPin class="h-5 w-5" />
-            </div>
+          <DialogTitle class="text-2xl font-semibold tracking-tight text-foreground flex items-center gap-2.5">
+            <MapPin class="h-5 w-5 shrink-0 text-muted-foreground" />
             <span>Spatial CAD & DXF Pinning</span>
           </DialogTitle>
-          <DialogDescription class="text-indigo-600 dark:text-indigo-400 text-xs font-bold uppercase tracking-widest mt-1.5 opacity-90">
+          <DialogDescription class="text-indigo-600 dark:text-indigo-400 text-xs font-bold mt-1.5 opacity-90">
             Link Controller PCs & Stations to AutoCAD Layout Object Handles
           </DialogDescription>
         </div>
         <button
           type="button"
           @click="emit('update:open', false)"
-          class="p-2 rounded-xl text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
+          class="p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
           title="Close modal"
         >
           <X class="w-5 h-5" />
@@ -177,14 +175,14 @@ const pinnedObjects = computed(() => {
         
         <!-- Mapping Target Category -->
         <div class="space-y-3">
-          <Label class="text-[10px] font-black text-muted-foreground uppercase tracking-widest ml-1">Asset Mapping Mode</Label>
-          <div class="flex p-1 bg-muted/60 rounded-2xl border border-border gap-1">
+          <Label class="text-xs font-medium text-muted-foreground ml-1">Asset Mapping Mode</Label>
+          <div class="flex p-1 bg-muted/60 rounded-lg border border-border gap-1">
             <Button 
               type="button"
               variant="ghost"
               @click="targetType = 'client'"
-              :class="targetType === 'client' ? 'bg-indigo-600 text-white shadow-lg' : 'text-muted-foreground hover:text-foreground'"
-              class="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all h-auto border-0"
+              :class="targetType === 'client' ? 'bg-indigo-600 text-white' : 'text-muted-foreground hover:text-foreground'"
+              class="flex-1 flex items-center justify-center gap-2 py-3 rounded-lg text-2xs font-semibold transition-colors h-auto border-0"
             >
               <MonitorIcon class="h-3.5 w-3.5" />
               Controller PC
@@ -193,8 +191,8 @@ const pinnedObjects = computed(() => {
               type="button"
               variant="ghost"
               @click="targetType = 'machine'"
-              :class="targetType === 'machine' ? 'bg-indigo-600 text-white shadow-lg' : 'text-muted-foreground hover:text-foreground'"
-              class="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all h-auto border-0"
+              :class="targetType === 'machine' ? 'bg-indigo-600 text-white' : 'text-muted-foreground hover:text-foreground'"
+              class="flex-1 flex items-center justify-center gap-2 py-3 rounded-lg text-2xs font-semibold transition-colors h-auto border-0"
             >
               <CpuIcon class="h-3.5 w-3.5" />
               Station / Machine
@@ -203,8 +201,8 @@ const pinnedObjects = computed(() => {
               type="button"
               variant="ghost"
               @click="targetType = 'lateral'"
-              :class="targetType === 'lateral' ? 'bg-indigo-600 text-white shadow-lg' : 'text-muted-foreground hover:text-foreground'"
-              class="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all h-auto border-0"
+              :class="targetType === 'lateral' ? 'bg-indigo-600 text-white' : 'text-muted-foreground hover:text-foreground'"
+              class="flex-1 flex items-center justify-center gap-2 py-3 rounded-lg text-2xs font-semibold transition-colors h-auto border-0"
             >
               <ZapIcon class="h-3.5 w-3.5" />
               Lateral Link
@@ -215,8 +213,8 @@ const pinnedObjects = computed(() => {
         <!-- DXF Handle Tag Input / Indicator -->
         <div class="space-y-2">
           <div class="flex items-center justify-between">
-            <Label class="text-[10px] font-black text-muted-foreground uppercase tracking-widest ml-1">AutoCAD (DXF) Tag Handle</Label>
-            <span v-if="currentObjectName" class="text-[9px] font-mono text-indigo-600 dark:text-indigo-400 truncate max-w-[200px]">
+            <Label class="text-xs font-medium text-muted-foreground ml-1">AutoCAD (DXF) Tag Handle</Label>
+            <span v-if="currentObjectName" class="text-2xs font-mono text-indigo-600 dark:text-indigo-400 truncate max-w-[200px]">
               Block: {{ currentObjectName }}
             </span>
           </div>
@@ -224,17 +222,17 @@ const pinnedObjects = computed(() => {
             <Input
               v-model="currentHandle"
               placeholder="e.g. OP10_MAIN_PLC or OP20_ROBOT_PANEL"
-              class="w-full h-12 bg-background border-border rounded-2xl font-mono font-bold text-xs text-foreground pl-10 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500"
+              class="w-full h-12 bg-background border-border rounded-lg font-mono font-bold text-xs text-foreground pl-10 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500"
             />
             <MapPin class="size-4 text-indigo-600 dark:text-indigo-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
           </div>
-          <p class="text-[9px] text-muted-foreground ml-1">The unique spatial entity handle identifier extracted from the DXF floor plan.</p>
+          <p class="text-2xs text-muted-foreground ml-1">The unique spatial entity handle identifier extracted from the DXF floor plan.</p>
         </div>
 
         <!-- Machine/Client Selection -->
         <div v-if="targetType !== 'lateral'" class="space-y-6">
           <div class="space-y-2">
-            <Label class="text-[10px] font-black text-muted-foreground uppercase tracking-widest ml-1">
+            <Label class="text-xs font-medium text-muted-foreground ml-1">
               Select {{ targetType === 'client' ? 'Controller PC' : 'Production Station' }} to Map
             </Label>
             <SearchableSelect
@@ -250,19 +248,19 @@ const pinnedObjects = computed(() => {
           <!-- Multiple Associations -->
           <div v-if="targetId" class="space-y-3 animate-in fade-in slide-in-from-top-2 duration-300">
             <div class="flex items-center justify-between">
-              <Label class="text-[10px] font-black text-muted-foreground uppercase tracking-widest ml-1">
+              <Label class="text-xs font-medium text-muted-foreground ml-1">
                 {{ targetType === 'client' ? 'Associate Controlled Stations (Multi-Select)' : 'Associate Controlling IPCs (Multi-Select)' }}
               </Label>
-              <span class="text-[9px] text-muted-foreground font-mono">{{ associatedIds.length }} Selected</span>
+              <span class="text-2xs text-muted-foreground font-mono">{{ associatedIds.length }} Selected</span>
             </div>
             
-            <div class="grid grid-cols-1 gap-2 max-h-44 overflow-y-auto pr-2 custom-scrollbar bg-muted/30 p-2 rounded-2xl border border-border">
+            <div class="grid grid-cols-1 gap-2 max-h-44 overflow-y-auto pr-2 custom-scrollbar bg-muted/30 p-2 rounded-lg border border-border">
               <template v-if="targetType === 'client'">
                 <div
                   v-for="m in machines"
                   :key="m.id"
                   @click="toggleAssociation(m.id)"
-                  class="flex items-center justify-between p-2.5 bg-card rounded-xl border border-border hover:border-indigo-500/40 transition-colors cursor-pointer group/item"
+                  class="flex items-center justify-between p-2.5 bg-card rounded-lg border border-border hover:border-indigo-500/40 transition-colors cursor-pointer group/item"
                 >
                   <div class="flex items-center gap-2.5 truncate">
                     <div
@@ -273,7 +271,7 @@ const pinnedObjects = computed(() => {
                     </div>
                     <span class="text-xs font-bold text-foreground truncate">{{ m.customIdentifier || m.name }}</span>
                   </div>
-                  <span v-if="m.pinnedObjectHandle" class="text-[8px] font-mono text-muted-foreground bg-muted px-2 py-0.5 rounded-full border border-border shrink-0">
+                  <span v-if="m.pinnedObjectHandle" class="text-2xs font-mono text-muted-foreground bg-muted px-2 py-0.5 rounded-full border border-border shrink-0">
                     {{ m.pinnedObjectHandle }}
                   </span>
                 </div>
@@ -283,7 +281,7 @@ const pinnedObjects = computed(() => {
                   v-for="c in clients"
                   :key="c.id"
                   @click="toggleAssociation(c.id)"
-                  class="flex items-center justify-between p-2.5 bg-card rounded-xl border border-border hover:border-indigo-500/40 transition-colors cursor-pointer group/item"
+                  class="flex items-center justify-between p-2.5 bg-card rounded-lg border border-border hover:border-indigo-500/40 transition-colors cursor-pointer group/item"
                 >
                   <div class="flex items-center gap-2.5 truncate">
                     <div
@@ -294,10 +292,10 @@ const pinnedObjects = computed(() => {
                     </div>
                     <div class="flex flex-col truncate">
                       <span class="text-xs font-bold text-foreground truncate">{{ c.hostname || c.name }}</span>
-                      <span class="text-[8px] text-muted-foreground font-mono">{{ c.macAddress || c.ipAddress }}</span>
+                      <span class="text-2xs text-muted-foreground font-mono">{{ c.macAddress || c.ipAddress }}</span>
                     </div>
                   </div>
-                  <span v-if="c.pinnedObjectHandle" class="text-[8px] font-mono text-muted-foreground bg-muted px-2 py-0.5 rounded-full border border-border shrink-0">
+                  <span v-if="c.pinnedObjectHandle" class="text-2xs font-mono text-muted-foreground bg-muted px-2 py-0.5 rounded-full border border-border shrink-0">
                     {{ c.pinnedObjectHandle }}
                   </span>
                 </div>
@@ -308,12 +306,12 @@ const pinnedObjects = computed(() => {
 
         <!-- Lateral Link Mode -->
         <div v-else class="space-y-5 animate-in fade-in duration-300">
-          <div class="p-4 bg-indigo-500/10 dark:bg-indigo-950/30 border border-indigo-500/20 dark:border-indigo-900/50 rounded-2xl text-[10px] text-indigo-700 dark:text-indigo-300 font-bold uppercase tracking-wider leading-relaxed">
+          <div class="p-4 bg-indigo-500/10 dark:bg-indigo-950/30 border border-indigo-500/20 dark:border-indigo-900/50 rounded-lg text-2xs text-indigo-700 dark:text-indigo-300 font-bold leading-relaxed">
             Define a lateral peer dependency between DXF handle <span class="font-mono text-foreground font-semibold">{{ currentHandle || 'N/A' }}</span> and another pinned node.
           </div>
           
           <div class="space-y-2">
-            <Label class="text-[10px] font-black text-muted-foreground uppercase tracking-widest ml-1">Peer Link Target</Label>
+            <Label class="text-xs font-medium text-muted-foreground ml-1">Peer Link Target</Label>
             <SearchableSelect
               v-model="targetId"
               :options="pinnedObjects.filter(o => o.handle !== currentHandle).map(obj => ({ id: obj.id, label: obj.name, sublabel: `${obj.type} · ${obj.handle}` }))"
@@ -331,7 +329,7 @@ const pinnedObjects = computed(() => {
           variant="outline" 
           @click="handleUnpin"
           :disabled="isSaving"
-          class="w-full sm:w-auto rounded-xl h-11 text-[10px] font-black text-rose-600 dark:text-rose-400 border-rose-500/30 dark:border-rose-900/40 bg-rose-500/10 dark:bg-rose-950/20 hover:bg-rose-500/20 dark:hover:bg-rose-950/50 uppercase tracking-wider flex items-center gap-1.5 px-4"
+          class="w-full sm:w-auto rounded-lg h-11 text-2xs font-semibold text-rose-600 dark:text-rose-400 border-rose-500/30 dark:border-rose-900/40 bg-rose-500/10 dark:bg-rose-950/20 hover:bg-rose-500/20 dark:hover:bg-rose-950/50 flex items-center gap-1.5 px-4"
         >
           <Trash2 class="size-3.5" />
           <span>Unpin DXF</span>
@@ -344,7 +342,7 @@ const pinnedObjects = computed(() => {
             type="button"
             variant="ghost" 
             @click="emit('update:open', false)"
-            class="rounded-xl h-11 text-[10px] font-black text-muted-foreground uppercase tracking-widest hover:bg-muted hover:text-foreground transition-all px-4"
+            class="rounded-lg h-11 text-2xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground transition-colors px-4"
           >
             Cancel
           </Button>
@@ -352,7 +350,7 @@ const pinnedObjects = computed(() => {
             type="button"
             @click="handleSave"
             :disabled="(!targetId && targetType !== 'lateral') || isSaving || !currentHandle"
-            class="bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl h-11 shadow-lg shadow-indigo-500/20 transition-all font-black uppercase tracking-wider text-[10px] px-6 flex items-center gap-2"
+            class="bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg h-11 transition-colors font-semibold text-2xs px-6 flex items-center gap-2"
           >
             <CheckIcon class="size-3.5" />
             <span>{{ isSaving ? 'Committing...' : 'Apply Mapping' }}</span>

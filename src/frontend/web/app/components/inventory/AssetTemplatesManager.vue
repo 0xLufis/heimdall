@@ -139,7 +139,7 @@ const getValidSpecs = (specs?: Record<string, any>) => {
 <template>
   <div class="space-y-4">
     <!-- Header & Category Switcher -->
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl bg-card border border-border shadow-xs">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-lg bg-card border border-border">
       <div>
         <h3 class="text-sm font-bold text-foreground flex items-center gap-2">
           <FolderTree class="size-4 text-primary" />
@@ -157,7 +157,7 @@ const getValidSpecs = (specs?: Record<string, any>) => {
             variant="ghost"
             size="sm"
             @click="activeCategory = 'all'"
-            :class="activeCategory === 'all' ? 'bg-primary text-primary-foreground shadow-xs font-semibold' : 'text-muted-foreground hover:text-foreground'"
+            :class="activeCategory === 'all' ? 'bg-primary text-primary-foreground font-semibold' : 'text-muted-foreground hover:text-foreground'"
             class="h-7 px-3 text-xs cursor-pointer"
           >
             All ({{ templates.length }})
@@ -166,7 +166,7 @@ const getValidSpecs = (specs?: Record<string, any>) => {
             variant="ghost"
             size="sm"
             @click="activeCategory = 'Hardware'"
-            :class="activeCategory === 'Hardware' ? 'bg-primary text-primary-foreground shadow-xs font-semibold' : 'text-muted-foreground hover:text-foreground'"
+            :class="activeCategory === 'Hardware' ? 'bg-primary text-primary-foreground font-semibold' : 'text-muted-foreground hover:text-foreground'"
             class="h-7 px-3 text-xs flex items-center gap-1.5 cursor-pointer"
           >
             <Cpu class="size-3" />
@@ -176,7 +176,7 @@ const getValidSpecs = (specs?: Record<string, any>) => {
             variant="ghost"
             size="sm"
             @click="activeCategory = 'Software'"
-            :class="activeCategory === 'Software' ? 'bg-primary text-primary-foreground shadow-xs font-semibold' : 'text-muted-foreground hover:text-foreground'"
+            :class="activeCategory === 'Software' ? 'bg-primary text-primary-foreground font-semibold' : 'text-muted-foreground hover:text-foreground'"
             class="h-7 px-3 text-xs flex items-center gap-1.5 cursor-pointer"
           >
             <Code class="size-3" />
@@ -187,7 +187,7 @@ const getValidSpecs = (specs?: Record<string, any>) => {
         <Button
           size="sm"
           @click="openCreateTemplate"
-          class="h-8 px-3 text-xs gap-1.5 bg-primary text-primary-foreground hover:bg-primary/90 font-semibold shadow-xs cursor-pointer"
+          class="h-8 px-3 text-xs gap-1.5 bg-primary text-primary-foreground hover:bg-primary/90 font-semibold cursor-pointer"
         >
           <Plus class="size-3.5" />
           <span>New Template</span>
@@ -200,7 +200,7 @@ const getValidSpecs = (specs?: Record<string, any>) => {
       <div
         v-for="tmpl in filteredTemplates"
         :key="tmpl.id"
-        class="rounded-xl border border-border bg-card overflow-hidden transition-all shadow-xs"
+        class="rounded-lg border border-border bg-card overflow-hidden transition-colors"
       >
         <!-- Template Header Row -->
         <div
@@ -219,7 +219,7 @@ const getValidSpecs = (specs?: Record<string, any>) => {
 
                 <!-- Top-Level Category Badge -->
                 <span
-                  class="px-2 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wider"
+                  class="px-2 py-0.5 rounded text-2xs font-semibold"
                   :class="tmpl.topLevelCategory === 'Hardware' ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20' : 'bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/20'"
                 >
                   {{ tmpl.topLevelCategory }}
@@ -228,14 +228,14 @@ const getValidSpecs = (specs?: Record<string, any>) => {
                 <!-- Inherited Template Badge -->
                 <span
                   v-if="tmpl.extendsTemplateId"
-                  class="flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20"
+                  class="flex items-center gap-1 px-2 py-0.5 rounded text-2xs font-medium bg-muted text-muted-foreground border border-border"
                 >
                   <GitBranch class="size-3" />
                   <span>Inherits: {{ getParentTemplateName(tmpl.extendsTemplateId) }}</span>
                 </span>
 
                 <!-- Identifier Pattern -->
-                <span class="font-mono text-[10px] px-2 py-0.5 rounded bg-muted text-muted-foreground border border-border">
+                <span class="font-mono text-2xs px-2 py-0.5 rounded bg-muted text-muted-foreground border border-border">
                   ID: {{ tmpl.identifierPattern }}
                 </span>
 
@@ -244,7 +244,7 @@ const getValidSpecs = (specs?: Record<string, any>) => {
                   <span
                     v-for="tag in tmpl.tags"
                     :key="tag"
-                    class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20"
+                    class="font-mono text-2xs px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20"
                   >
                     #{{ tag }}
                   </span>
@@ -260,19 +260,19 @@ const getValidSpecs = (specs?: Record<string, any>) => {
           <!-- Fixed Fields & Instances Count -->
           <div class="flex flex-wrap items-center gap-4 text-xs md:text-right shrink-0">
             <div>
-              <div class="text-[10px] text-muted-foreground uppercase tracking-wider font-semibold">OEM / Supplier</div>
+              <div class="text-2xs text-muted-foreground uppercase tracking-wide font-semibold">OEM / Supplier</div>
               <div class="font-medium text-foreground">{{ tmpl.fixedFields.manufacturer }}</div>
             </div>
 
             <div>
-              <div class="text-[10px] text-muted-foreground uppercase tracking-wider font-semibold">Base Price</div>
+              <div class="text-2xs text-muted-foreground uppercase tracking-wide font-semibold">Base Price</div>
               <div class="font-mono font-bold text-emerald-600 dark:text-emerald-400">
                 €{{ formatCurrency(tmpl.fixedFields.basePriceEur, 'EUR') }}
               </div>
             </div>
 
             <div>
-              <div class="text-[10px] text-muted-foreground uppercase tracking-wider font-semibold">Serialized Units</div>
+              <div class="text-2xs text-muted-foreground uppercase tracking-wide font-semibold">Serialized Units</div>
               <div class="font-mono font-bold text-foreground">
                 {{ tmpl.instances?.length || 0 }} instantiated
               </div>
@@ -281,12 +281,12 @@ const getValidSpecs = (specs?: Record<string, any>) => {
             <!-- Template Blueprint Actions -->
             <div class="flex items-center gap-1.5 ml-1">
               <div v-if="confirmingDeleteId === tmpl.id" class="flex items-center gap-1 bg-destructive/10 border border-destructive/30 rounded-lg p-1" @click.stop>
-                <span class="text-[10px] text-destructive font-bold px-1">Delete?</span>
+                <span class="text-2xs text-destructive font-bold px-1">Delete?</span>
                 <Button
                   size="sm"
                   variant="destructive"
                   @click.stop="confirmDeleteTemplate(tmpl)"
-                  class="h-6 px-2 text-[10px] font-bold cursor-pointer"
+                  class="h-6 px-2 text-2xs font-bold cursor-pointer"
                 >
                   Confirm
                 </Button>
@@ -294,7 +294,7 @@ const getValidSpecs = (specs?: Record<string, any>) => {
                   size="sm"
                   variant="ghost"
                   @click.stop="cancelDeleteTemplate"
-                  class="h-6 px-1.5 text-[10px] text-muted-foreground hover:text-foreground cursor-pointer"
+                  class="h-6 px-1.5 text-2xs text-muted-foreground hover:text-foreground cursor-pointer"
                 >
                   Cancel
                 </Button>
@@ -331,7 +331,7 @@ const getValidSpecs = (specs?: Record<string, any>) => {
           <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs p-3 rounded-lg bg-card border border-border">
             <div>
               <span class="font-semibold text-primary">Fixed Template Specs:</span>
-              <div class="mt-1 flex flex-wrap gap-2 text-[11px] font-mono text-muted-foreground">
+              <div class="mt-1 flex flex-wrap gap-2 text-2xs font-mono text-muted-foreground">
                 <span v-for="[k, v] in getValidSpecs(tmpl.fixedFields?.specs)" :key="k" class="px-1.5 py-0.5 rounded bg-muted border border-border">
                   <span class="text-foreground font-medium">{{ k }}:</span> {{ v }}
                 </span>
@@ -342,7 +342,7 @@ const getValidSpecs = (specs?: Record<string, any>) => {
             </div>
             <div>
               <span class="font-semibold text-primary">Instance-Specific Schema Fields:</span>
-              <div class="mt-1 flex flex-wrap gap-2 text-[11px] font-mono text-muted-foreground">
+              <div class="mt-1 flex flex-wrap gap-2 text-2xs font-mono text-muted-foreground">
                 <span v-for="field in (tmpl.instanceSpecificFieldsSchema || []).filter(f => Boolean(f?.key))" :key="field.key" class="px-1.5 py-0.5 rounded bg-muted border border-border">
                   {{ field.label || field.key }} ({{ field.type }})
                 </span>
@@ -377,11 +377,11 @@ const getValidSpecs = (specs?: Record<string, any>) => {
                   <tr v-for="inst in tmpl.instances" :key="inst.id" class="hover:bg-muted/20">
                     <td class="p-2.5">
                       <div class="font-mono font-bold text-primary">{{ inst.customIdentifier }}</div>
-                      <div class="font-mono text-[11px] text-muted-foreground">{{ inst.serialNumber || 'No SN' }}</div>
+                      <div class="font-mono text-2xs text-muted-foreground">{{ inst.serialNumber || 'No SN' }}</div>
                     </td>
                     <td class="p-2.5">
                       <span
-                        class="px-2 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wider"
+                        class="px-2 py-0.5 rounded text-2xs font-semibold"
                         :class="{
                           'bg-emerald-500/15 text-emerald-600': inst.condition === 'new',
                           'bg-blue-500/15 text-blue-600': inst.condition === 'used',
@@ -395,10 +395,10 @@ const getValidSpecs = (specs?: Record<string, any>) => {
                     </td>
                     <td class="p-2.5">
                       <span
-                        class="px-2 py-0.5 rounded text-[10px] font-medium"
+                        class="px-2 py-0.5 rounded text-2xs font-medium"
                         :class="{
                           'bg-emerald-500/15 text-emerald-600': inst.operationalState === 'working',
-                          'bg-purple-500/15 text-purple-600': inst.operationalState === 'in_service',
+                          'bg-muted text-muted-foreground': inst.operationalState === 'in_service',
                           'bg-amber-500/15 text-amber-600': inst.operationalState === 'evaluation',
                           'bg-destructive/15 text-destructive': inst.operationalState === 'broken'
                         }"
@@ -407,23 +407,23 @@ const getValidSpecs = (specs?: Record<string, any>) => {
                       </span>
                     </td>
                     <td class="p-2.5">
-                      <div class="flex items-center gap-1 text-[11px] text-foreground">
+                      <div class="flex items-center gap-1 text-2xs text-foreground">
                         <Building v-if="inst.owner.type === 'organization'" class="size-3 text-muted-foreground" />
                         <User v-else class="size-3 text-primary" />
                         <span class="truncate max-w-[120px]">{{ inst.owner.name }}</span>
                       </div>
                     </td>
-                    <td class="p-2.5 text-muted-foreground text-[11px]">
+                    <td class="p-2.5 text-muted-foreground text-2xs">
                       {{ inst.location }}
                     </td>
                     <td class="p-2.5">
                       <div class="font-mono font-semibold text-foreground">
                         €{{ inst.estimatedResellPriceEur }}
-                        <span v-if="inst.wearDepreciationPercentage" class="text-[10px] text-muted-foreground font-normal">
+                        <span v-if="inst.wearDepreciationPercentage" class="text-2xs text-muted-foreground font-normal">
                           (-{{ inst.wearDepreciationPercentage }}% wear)
                         </span>
                       </div>
-                      <div v-if="inst.resellPriceOverrideEur !== undefined" class="text-[10px] font-mono text-amber-600">
+                      <div v-if="inst.resellPriceOverrideEur !== undefined" class="text-2xs font-mono text-amber-600">
                         Manual Override
                       </div>
                     </td>
@@ -433,7 +433,7 @@ const getValidSpecs = (specs?: Record<string, any>) => {
                         variant="ghost"
                         size="sm"
                         @click="startEditResell(inst)"
-                        class="h-7 text-[11px] gap-1 cursor-pointer text-muted-foreground hover:text-foreground"
+                        class="h-7 text-2xs gap-1 cursor-pointer text-muted-foreground hover:text-foreground"
                       >
                         <Edit2 class="size-3" />
                         <span>Valuation</span>
@@ -476,7 +476,7 @@ const getValidSpecs = (specs?: Record<string, any>) => {
             <span>Wear Depreciation Percentage (0 - 100%)</span>
           </label>
           <Input v-model.number="editWearPercent" type="number" min="0" max="100" class="h-9 text-xs font-mono" />
-          <p class="text-[11px] text-muted-foreground">
+          <p class="text-2xs text-muted-foreground">
             Calculates resell price via scalar math: basePrice * (1 - wear%) = €{{ Math.round(editingInstance.priceEur * (1 - (editWearPercent / 100)) * 100) / 100 }}
           </p>
         </div>

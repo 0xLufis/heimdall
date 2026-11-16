@@ -141,7 +141,7 @@ defineExpose({ reload: load })
   <div class="space-y-4">
     <SkeletonStatTiles v-if="showSkeleton" />
     <div v-else class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-      <div v-for="s in stats" :key="s.label" class="rounded-xl border border-border bg-card p-3">
+      <div v-for="s in stats" :key="s.label" class="rounded-lg border border-border bg-card p-3">
         <div class="text-xs text-muted-foreground">{{ s.label }}</div>
         <div class="text-xl font-bold tabular-nums">{{ s.value }}</div>
       </div>
@@ -165,12 +165,12 @@ defineExpose({ reload: load })
       </div>
     </div>
 
-    <div v-if="error" class="rounded-xl border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive">{{ error }}</div>
+    <div v-if="error" class="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive">{{ error }}</div>
     <SkeletonCardGrid v-if="showSkeleton" :count="4" grid-class="grid-cols-1" card-class="h-28" />
-    <div v-else-if="data && roots.length === 0" class="rounded-xl border border-dashed border-border p-10 text-center text-sm text-muted-foreground">
+    <div v-else-if="data && roots.length === 0" class="rounded-lg border border-dashed border-border p-10 text-center text-sm text-muted-foreground">
       No machine groups yet. Use “Manage structure” to create the hierarchy.
     </div>
-    <div v-else-if="data && visibleIds && visibleIds.size === 0" class="rounded-xl border border-dashed border-border p-10 text-center text-sm text-muted-foreground">
+    <div v-else-if="data && visibleIds && visibleIds.size === 0" class="rounded-lg border border-dashed border-border p-10 text-center text-sm text-muted-foreground">
       No group matches the filters.
     </div>
     <ul v-else-if="data" class="space-y-2" data-testid="overview-tree">

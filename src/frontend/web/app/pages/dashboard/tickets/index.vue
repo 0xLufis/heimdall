@@ -349,16 +349,14 @@ async function onResumeTicket(ticketId: string) {
         tabindex="0"
         @click="resetPageFilters"
         @keydown.enter="resetPageFilters"
-        class="flex items-center gap-3 cursor-pointer select-none group p-1 -m-1 rounded-xl transition-all hover:bg-muted/50"
+        class="flex items-center gap-3 cursor-pointer select-none group p-1 -m-1 rounded-lg transition-colors hover:bg-muted/50"
         title="Click to reset filters and refresh tickets"
       >
-        <div class="p-2.5 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-600 dark:text-indigo-400 group-hover:scale-105 group-hover:bg-indigo-500/20 transition-all">
-          <Wrench class="size-6" />
-        </div>
+        <Wrench class="size-6 shrink-0 text-muted-foreground" />
         <div>
           <div class="flex items-center gap-2.5">
             <h1 class="text-2xl font-bold tracking-tight text-foreground group-hover:text-foreground/90 transition-colors">
-              Maintenance & Floor Incidents
+              Tickets
             </h1>
             <Badge
               v-if="pendingOfflineCount > 0"
@@ -382,7 +380,7 @@ async function onResumeTicket(ticketId: string) {
           <Button
             variant="ghost"
             @click="activeViewMode = 'list'"
-            :class="activeViewMode === 'list' ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'"
+            :class="activeViewMode === 'list' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'"
             class="px-2.5 py-1 rounded-md text-xs font-medium h-7 transition-colors cursor-pointer"
           >
             <LayoutList class="w-3.5 h-3.5 mr-1" />
@@ -392,7 +390,7 @@ async function onResumeTicket(ticketId: string) {
           <Button
             variant="ghost"
             @click="activeViewMode = 'kanban'"
-            :class="activeViewMode === 'kanban' ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'"
+            :class="activeViewMode === 'kanban' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'"
             class="px-2.5 py-1 rounded-md text-xs font-medium h-7 transition-colors cursor-pointer"
           >
             <Columns class="w-3.5 h-3.5 mr-1" />
@@ -402,7 +400,7 @@ async function onResumeTicket(ticketId: string) {
           <Button
             variant="ghost"
             @click="activeViewMode = 'resolved'"
-            :class="activeViewMode === 'resolved' ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'"
+            :class="activeViewMode === 'resolved' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'"
             class="px-2.5 py-1 rounded-md text-xs font-medium h-7 transition-colors cursor-pointer"
           >
             <History class="w-3.5 h-3.5 mr-1" />
@@ -414,7 +412,7 @@ async function onResumeTicket(ticketId: string) {
           <Button
             variant="ghost"
             @click="splitView = !splitView"
-            :class="splitView ? 'bg-indigo-600 text-white shadow-xs font-bold' : 'text-muted-foreground hover:text-foreground'"
+            :class="splitView ? 'bg-indigo-600 text-white font-bold' : 'text-muted-foreground hover:text-foreground'"
             class="px-2.5 py-1 rounded-md text-xs font-medium h-7 transition-colors cursor-pointer"
             title="Toggle split side workbench inspector"
           >
@@ -437,14 +435,14 @@ async function onResumeTicket(ticketId: string) {
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" class="w-64">
-            <DropdownMenuLabel class="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider px-2 py-1">
+            <DropdownMenuLabel class="text-2xs font-semibold text-muted-foreground uppercase tracking-wide px-2 py-1">
               Display & Card Style
             </DropdownMenuLabel>
             <DropdownMenuSub>
               <DropdownMenuSubTrigger class="text-xs flex items-center gap-2 cursor-pointer">
                 <Palette class="size-3.5 text-indigo-500" />
                 <span>Card Fill Mode</span>
-                <Badge variant="outline" class="ml-auto text-[10px] py-0 px-1 capitalize">
+                <Badge variant="outline" class="ml-auto text-2xs py-0 px-1 capitalize">
                   {{ fillMode }}
                 </Badge>
               </DropdownMenuSubTrigger>
@@ -465,7 +463,7 @@ async function onResumeTicket(ticketId: string) {
 
             <DropdownMenuSeparator />
 
-            <DropdownMenuLabel class="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider px-2 py-1">
+            <DropdownMenuLabel class="text-2xs font-semibold text-muted-foreground uppercase tracking-wide px-2 py-1">
               Shopfloor Displays
             </DropdownMenuLabel>
             <DropdownMenuItem as-child>
@@ -481,7 +479,7 @@ async function onResumeTicket(ticketId: string) {
 
             <DropdownMenuSeparator />
 
-            <DropdownMenuLabel class="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider px-2 py-1">
+            <DropdownMenuLabel class="text-2xs font-semibold text-muted-foreground uppercase tracking-wide px-2 py-1">
               Templates & Governance
             </DropdownMenuLabel>
             <DropdownMenuItem as-child>
@@ -520,7 +518,7 @@ async function onResumeTicket(ticketId: string) {
         <NuxtLink to="/dashboard/tickets/new">
           <Button
             size="sm"
-            class="bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg px-3.5 h-8 text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
+            class="bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg px-3.5 h-8 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
           >
             <Plus class="h-3.5 w-3.5" />
             <span>Report Incident</span>
@@ -532,7 +530,7 @@ async function onResumeTicket(ticketId: string) {
     <!-- Dynamic In-Page QR Scanner (Zero Blocking Backdrop) -->
     <div
       v-if="showQrScanner"
-      class="p-4 bg-card border border-border rounded-2xl shadow-xl relative animate-in fade-in duration-200"
+      class="p-4 bg-card border border-border rounded-lg relative animate-in fade-in duration-200"
     >
       <div class="flex items-center justify-between pb-3 mb-3 border-b border-border">
         <div class="flex items-center gap-2">
@@ -572,7 +570,7 @@ async function onResumeTicket(ticketId: string) {
     <!-- Active Metric Filter Chip Bar -->
     <div
       v-if="activeMetricFilter"
-      class="flex items-center justify-between px-3.5 py-2 bg-indigo-500/10 border border-indigo-500/20 rounded-xl text-xs text-indigo-700 dark:text-indigo-300 animate-in fade-in duration-200 shadow-xs"
+      class="flex items-center justify-between px-3.5 py-2 bg-indigo-500/10 border border-indigo-500/20 rounded-lg text-xs text-indigo-700 dark:text-indigo-300 animate-in fade-in duration-200"
     >
       <div class="flex items-center gap-2">
         <Filter class="size-3.5 text-indigo-600 dark:text-indigo-400" />
@@ -592,7 +590,7 @@ async function onResumeTicket(ticketId: string) {
     <div
       v-if="urlFilterChips.length > 0"
       data-testid="ticket-url-filters"
-      class="flex flex-wrap items-center gap-2 px-3.5 py-2 bg-indigo-500/10 border border-indigo-500/20 rounded-xl text-xs text-indigo-700 dark:text-indigo-300 shadow-xs"
+      class="flex flex-wrap items-center gap-2 px-3.5 py-2 bg-indigo-500/10 border border-indigo-500/20 rounded-lg text-xs text-indigo-700 dark:text-indigo-300"
     >
       <Filter class="size-3.5 text-indigo-600 dark:text-indigo-400" />
       <span
@@ -615,7 +613,7 @@ async function onResumeTicket(ticketId: string) {
     </div>
 
     <!-- Tag Cloud Filter Bar -->
-    <div v-if="availableTags.length > 0" class="p-3 bg-card border border-border rounded-xl shadow-xs">
+    <div v-if="availableTags.length > 0" class="p-3 bg-card border border-border rounded-lg">
       <TagFilterBar
         :available-tags="availableTags"
         :selected-tags="selectedTags"
@@ -627,7 +625,7 @@ async function onResumeTicket(ticketId: string) {
     <div class="grid grid-cols-12 gap-5 items-start">
       <!-- Master View: List, Kanban, or Resolved Log -->
       <div
-        class="transition-all duration-200"
+        class="transition-colors duration-200"
         :class="selectedTicket && splitView ? 'col-span-12 lg:col-span-7 xl:col-span-8' : 'col-span-12'"
       >
         <SkeletonTable v-if="ticketsFirstLoad" :columns="6" :toolbar="false" />

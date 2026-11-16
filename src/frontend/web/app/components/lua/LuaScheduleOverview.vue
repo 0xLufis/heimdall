@@ -90,10 +90,10 @@ defineExpose({ refresh })
             <td class="px-3 py-2 font-medium text-foreground">{{ s.scriptName }}</td>
             <td class="px-3 py-2">
               <div>{{ describe(s) }}</div>
-              <div class="text-[11px] text-muted-foreground">{{ s.timeZone }}</div>
+              <div class="text-2xs text-muted-foreground">{{ s.timeZone }}</div>
             </td>
             <td class="px-3 py-2">
-              <span class="rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase" :class="stateOf(s).classes">{{ stateOf(s).label }}</span>
+              <span class="rounded px-1.5 py-0.5 text-2xs font-semibold" :class="stateOf(s).classes">{{ stateOf(s).label }}</span>
             </td>
             <td class="px-3 py-2 tabular-nums">{{ s.nextRunAt ? formatInZone(s.nextRunAt, s.timeZone) : '—' }}</td>
             <td class="px-3 py-2">

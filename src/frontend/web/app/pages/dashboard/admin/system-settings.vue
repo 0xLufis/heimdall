@@ -355,10 +355,10 @@ onMounted(() => {
       <div>
         <h1 class="text-2xl font-bold tracking-tight flex items-center gap-2 text-foreground">
           <SlidersHorizontalIcon class="h-7 w-7 text-indigo-600 dark:text-indigo-400" />
-          Master System Governance & Settings
+          System settings
         </h1>
         <p class="text-sm text-muted-foreground mt-1">
-          Configure multi-tenant MFA timeout policies, AD OU host discovery with VLAN separation, Project Root CA & PKI profiles.
+          MFA policies, AD host discovery, certificate profiles and agent defaults.
         </p>
       </div>
 
@@ -422,7 +422,7 @@ onMounted(() => {
       <button 
         @click="activeTab = 'agent-master'"
         class="pb-3 flex items-center gap-2 transition-colors relative whitespace-nowrap"
-        :class="activeTab === 'agent-master' ? 'text-purple-600 dark:text-purple-400 font-semibold border-b-2 border-purple-600 dark:border-purple-400' : 'text-muted-foreground hover:text-foreground'"
+        :class="activeTab === 'agent-master' ? 'text-muted-foreground font-semibold border-b-2 border-border' : 'text-muted-foreground hover:text-foreground'"
       >
         <CpuIcon class="h-4 w-4" />
         Agent Runtime & Fleet Policy
@@ -473,16 +473,16 @@ onMounted(() => {
           </div>
         </CardHeader>
         <CardContent class="space-y-4">
-          <div class="p-4 rounded-xl bg-muted/40 border border-border flex items-center justify-between gap-4">
+          <div class="p-4 rounded-lg bg-muted/40 border border-border flex items-center justify-between gap-4">
             <div>
               <div class="text-sm font-bold text-foreground flex items-center gap-2">
                 <span>Heimdall Admins are Pseudo IT-Admins</span>
-                <Badge variant="secondary" class="text-[9px] bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border border-cyan-500/30">
+                <Badge variant="secondary" class="text-2xs bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border border-cyan-500/30">
                   {{ adminRoleDelegation.heimdallAdminIsPseudoItAdmin ? 'Active' : 'Disabled' }}
                 </Badge>
               </div>
               <p class="text-xs text-muted-foreground mt-1">
-                When enabled, users with role <code class="text-purple-700 dark:text-purple-300">heimdall_admin</code> automatically inherit full IT Site Admin privileges (<code class="text-cyan-700 dark:text-cyan-300">it_site_admin</code> / <code class="text-cyan-700 dark:text-cyan-300">it_admin</code>), allowing them to approve/revoke Active Directory & Entra ID OUs for Read/Write host ingestion and govern PKI mTLS root certificate rules.
+                When enabled, users with role <code class="text-muted-foreground">heimdall_admin</code> automatically inherit full IT Site Admin privileges (<code class="text-cyan-700 dark:text-cyan-300">it_site_admin</code> / <code class="text-cyan-700 dark:text-cyan-300">it_admin</code>), allowing them to approve/revoke Active Directory & Entra ID OUs for Read/Write host ingestion and govern PKI mTLS root certificate rules.
               </p>
             </div>
             <RbacTooltip :disabled="!isSystemAdmin" :tooltip="RBAC_TOOLTIPS.SYSTEM_ADMIN">
@@ -495,7 +495,7 @@ onMounted(() => {
             </RbacTooltip>
           </div>
 
-          <div class="p-4 rounded-xl bg-muted/40 border border-border flex items-center justify-between gap-4">
+          <div class="p-4 rounded-lg bg-muted/40 border border-border flex items-center justify-between gap-4">
             <div>
               <div class="text-sm font-bold text-foreground">
                 Engineering Admin Main App User Creation
@@ -542,7 +542,7 @@ onMounted(() => {
         <CardContent class="space-y-4">
           <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
-              <label class="text-xs font-semibold text-muted-foreground uppercase">Default Timeout Threshold</label>
+              <label class="text-xs font-semibold text-muted-foreground">Default Timeout Threshold</label>
               <NativeSelect
                 v-model="mfaPolicy.defaultThreshold"
                 aria-label="Default Timeout Threshold"
@@ -561,11 +561,11 @@ onMounted(() => {
               </NativeSelect>
             </div>
             <div>
-              <label class="text-xs font-semibold text-muted-foreground uppercase">Session Inactivity TTL (Minutes)</label>
+              <label class="text-xs font-semibold text-muted-foreground">Session Inactivity TTL (Minutes)</label>
               <Input type="number" v-model.number="authPolicy.sessionTtlMinutes" class="mt-1.5 bg-background border-border text-foreground" />
             </div>
             <div>
-              <label class="text-xs font-semibold text-muted-foreground uppercase">Max Failed Login Lockout</label>
+              <label class="text-xs font-semibold text-muted-foreground">Max Failed Login Lockout</label>
               <Input type="number" v-model.number="authPolicy.maxFailedLoginAttempts" class="mt-1.5 bg-background border-border text-foreground" />
             </div>
           </div>
@@ -588,7 +588,7 @@ onMounted(() => {
         <CardContent class="space-y-4">
           <div class="overflow-x-auto rounded-lg border border-border">
             <table class="w-full text-left text-sm">
-              <thead class="bg-muted/50 text-xs text-muted-foreground uppercase tracking-wider border-b border-border">
+              <thead class="bg-muted/50 text-xs text-muted-foreground border-b border-border">
                 <tr>
                   <th class="px-4 py-3">Target Scope</th>
                   <th class="px-4 py-3">Role / Security Group</th>
@@ -602,7 +602,7 @@ onMounted(() => {
                 <tr v-for="rule in mfaPolicy.rules" :key="rule.id" class="hover:bg-muted/40 transition-colors">
                   <td class="px-4 py-3">
                     <Badge
-                      :class="rule.targetType === 'role' ? 'bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-500/30' : 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border-cyan-500/30'"
+                      :class="rule.targetType === 'role' ? 'bg-muted text-muted-foreground border-border' : 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border-cyan-500/30'"
                     >
                       {{ rule.targetType.toUpperCase() }}
                     </Badge>
@@ -648,15 +648,15 @@ onMounted(() => {
           </div>
 
           <!-- Add Group / Role Rule Section -->
-          <div class="p-4 rounded-xl border border-border bg-muted/30 space-y-3">
-            <h4 class="text-xs font-semibold text-foreground uppercase tracking-wider flex items-center gap-1.5">
+          <div class="p-4 rounded-lg border border-border bg-muted/30 space-y-3">
+            <h4 class="text-xs font-semibold text-foreground uppercase tracking-wide flex items-center gap-1.5">
               <PlusIcon class="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
               Add Group or Role MFA Requirement
             </h4>
 
             <div class="grid grid-cols-1 md:grid-cols-5 gap-3">
               <div>
-                <label class="text-[11px] font-medium text-muted-foreground">Target Type</label>
+                <label class="text-2xs font-medium text-muted-foreground">Target Type</label>
                 <SegmentedControl
                   v-model="newRuleTargetType"
                   aria-label="Target Type"
@@ -667,7 +667,7 @@ onMounted(() => {
               </div>
 
               <div class="md:col-span-2">
-                <label class="text-[11px] font-medium text-muted-foreground">Group / Role Identifier (Query or Free Text)</label>
+                <label class="text-2xs font-medium text-muted-foreground">Group / Role Identifier (Query or Free Text)</label>
                 <Input
                   v-model="newRuleTargetName"
                   placeholder="e.g. Quality Assurance or Maintenance Leads"
@@ -680,7 +680,7 @@ onMounted(() => {
                     :key="s"
                     type="button"
                     @click="newRuleTargetName = s"
-                    class="text-[10px] px-1.5 py-0.5 rounded bg-muted hover:bg-muted/80 border border-border/50 text-foreground transition-colors"
+                    class="text-2xs px-1.5 py-0.5 rounded bg-muted hover:bg-muted/80 border border-border/50 text-foreground transition-colors"
                   >
                     {{ s }}
                   </button>
@@ -688,7 +688,7 @@ onMounted(() => {
               </div>
 
               <div>
-                <label class="text-[11px] font-medium text-muted-foreground">MFA Threshold</label>
+                <label class="text-2xs font-medium text-muted-foreground">MFA Threshold</label>
                 <NativeSelect
                   v-model="newRuleThreshold"
                   aria-label="MFA Threshold"
@@ -755,10 +755,9 @@ onMounted(() => {
             <RbacButton
               size="sm"
               capability="canManageActiveDirectory"
-              class="bg-cyan-600 hover:bg-cyan-500 text-white font-medium shadow-sm"
+              class="bg-cyan-600 hover:bg-cyan-500 text-white font-medium"
               @click="adHostModalOpen = true"
             >
-              <SparklesIcon class="h-4 w-4 mr-1.5" />
               Launch Host Ingestion Wizard
             </RbacButton>
           </div>
@@ -789,7 +788,7 @@ onMounted(() => {
           <!-- OUs Table -->
           <div class="overflow-x-auto rounded-lg border border-border">
             <table class="w-full text-left text-sm">
-              <thead class="bg-muted/50 text-muted-foreground text-xs uppercase tracking-wider border-b border-border">
+              <thead class="bg-muted/50 text-muted-foreground text-xs border-b border-border">
                 <tr>
                   <th class="px-4 py-3">OU Name & Path</th>
                   <th class="px-4 py-3">VLAN ID & Subnet</th>
@@ -803,13 +802,13 @@ onMounted(() => {
                 <tr v-for="ou in adOus" :key="ou.ouPath" class="hover:bg-muted/40 transition-colors">
                   <td class="px-4 py-3">
                     <div class="font-semibold text-foreground">{{ ou.name }}</div>
-                    <div class="text-[11px] font-mono text-muted-foreground">{{ ou.ouPath }}</div>
+                    <div class="text-2xs font-mono text-muted-foreground">{{ ou.ouPath }}</div>
                   </td>
                   <td class="px-4 py-3">
                     <Badge class="bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border-cyan-500/30 text-xs">
                       VLAN {{ ou.vlanId }}
                     </Badge>
-                    <div class="text-[11px] font-mono text-muted-foreground mt-0.5">{{ ou.subnet }}</div>
+                    <div class="text-2xs font-mono text-muted-foreground mt-0.5">{{ ou.subnet }}</div>
                   </td>
                   <td class="px-4 py-3 text-xs text-foreground">{{ ou.location }}</td>
                   <td class="px-4 py-3 text-xs text-muted-foreground">{{ ou.purpose }}</td>
@@ -852,7 +851,7 @@ onMounted(() => {
                 <input v-model="policyPushAllOrganizations" type="checkbox" class="h-4 w-4 rounded border-input" />
                 All organisations
               </label>
-              <RbacButton size="sm" capability="canAdministerSystem" class="bg-purple-600 hover:bg-purple-500 text-white text-xs" @click="saveCurrentCategory">
+              <RbacButton size="sm" capability="canAdministerSystem" class="bg-primary hover:bg-primary/90 text-white text-xs" @click="saveCurrentCategory">
                 <SendIcon class="h-3.5 w-3.5 mr-1.5" />
                 {{ policyPushAllOrganizations && isSystemAdmin ? 'Push Policy to All Organisations' : 'Push Policy to Organisation' }}
               </RbacButton>
@@ -866,7 +865,7 @@ onMounted(() => {
                 <div class="font-medium text-sm text-foreground">Hardware-Bound Cryptographic Sealing</div>
                 <div class="text-xs text-muted-foreground mt-0.5">Binds secrets and agent tokens to CPU/Machine-ID and TPM state</div>
               </div>
-              <input type="checkbox" v-model="masterPolicy.enforceHardwareBinding" class="h-5 w-5 rounded border-input bg-background text-purple-600 focus:ring-purple-500" />
+              <input type="checkbox" v-model="masterPolicy.enforceHardwareBinding" class="h-5 w-5 rounded border-input bg-background text-muted-foreground focus:ring-ring" />
             </div>
 
             <div class="flex items-center justify-between p-4 rounded-lg border border-border bg-muted/40">
@@ -874,11 +873,11 @@ onMounted(() => {
                 <div class="font-medium text-sm text-foreground">Allow Remote Diagnostic & File Checks</div>
                 <div class="text-xs text-muted-foreground mt-0.5">Master kill-switch for remote commands (locked to Engineering role)</div>
               </div>
-              <input type="checkbox" v-model="masterPolicy.allowRemoteExecution" class="h-5 w-5 rounded border-input bg-background text-purple-600 focus:ring-purple-500" />
+              <input type="checkbox" v-model="masterPolicy.allowRemoteExecution" class="h-5 w-5 rounded border-input bg-background text-muted-foreground focus:ring-ring" />
             </div>
 
             <div>
-              <label class="text-xs font-semibold text-muted-foreground uppercase">Offline Spool Encryption Mode</label>
+              <label class="text-xs font-semibold text-muted-foreground">Offline Spool Encryption Mode</label>
               <NativeSelect
                 v-model="masterPolicy.spoolEncryptionMode"
                 aria-label="Offline Spool Encryption Mode"
@@ -893,7 +892,7 @@ onMounted(() => {
             </div>
 
             <div>
-              <label class="text-xs font-semibold text-muted-foreground uppercase">PII & IP Scrubber Level</label>
+              <label class="text-xs font-semibold text-muted-foreground">PII & IP Scrubber Level</label>
               <SegmentedControl
                 v-model="masterPolicy.piiScrubberStrictLevel"
                 aria-label="PII & IP Scrubber Level"
@@ -904,33 +903,33 @@ onMounted(() => {
             </div>
 
             <div>
-              <label class="text-xs font-semibold text-muted-foreground uppercase">Heartbeat Cadence (Seconds)</label>
+              <label class="text-xs font-semibold text-muted-foreground">Heartbeat Cadence (Seconds)</label>
               <Input v-model.number="masterPolicy.heartbeatIntervalSeconds" type="number" min="1" max="300" class="mt-1.5 font-mono text-sm bg-background border-border text-foreground" />
-              <p class="text-[11px] text-muted-foreground mt-1">Health check interval across edge client PC fleet (default: 10s)</p>
+              <p class="text-2xs text-muted-foreground mt-1">Health check interval across edge client PC fleet (default: 10s)</p>
             </div>
 
             <div>
-              <label class="text-xs font-semibold text-muted-foreground uppercase">Process Memory Limit (MB)</label>
+              <label class="text-xs font-semibold text-muted-foreground">Process Memory Limit (MB)</label>
               <Input v-model.number="masterPolicy.maxMemoryMb" type="number" min="64" max="8192" class="mt-1.5 font-mono text-sm bg-background border-border text-foreground" />
-              <p class="text-[11px] text-muted-foreground mt-1">Triggers aggressive GC and supervisor watchdog alerts above threshold (default: 512MB)</p>
+              <p class="text-2xs text-muted-foreground mt-1">Triggers aggressive GC and supervisor watchdog alerts above threshold (default: 512MB)</p>
             </div>
 
             <div>
-              <label class="text-xs font-semibold text-muted-foreground uppercase">Offline Spool Disk Limit (MB)</label>
+              <label class="text-xs font-semibold text-muted-foreground">Offline Spool Disk Limit (MB)</label>
               <Input v-model.number="masterPolicy.maxSpoolDiskMb" type="number" min="50" max="50000" class="mt-1.5 font-mono text-sm bg-background border-border text-foreground" />
-              <p class="text-[11px] text-muted-foreground mt-1">Maximum local offline storage for buffered telemetry (default: 500MB)</p>
+              <p class="text-2xs text-muted-foreground mt-1">Maximum local offline storage for buffered telemetry (default: 500MB)</p>
             </div>
 
             <div>
-              <label class="text-xs font-semibold text-muted-foreground uppercase">Egress Bandwidth Cap (Bytes/Sec)</label>
+              <label class="text-xs font-semibold text-muted-foreground">Egress Bandwidth Cap (Bytes/Sec)</label>
               <Input v-model.number="masterPolicy.maxNetworkEgressBytesPerSec" type="number" min="65536" class="mt-1.5 font-mono text-sm bg-background border-border text-foreground" />
-              <p class="text-[11px] text-muted-foreground mt-1">Token bucket rate limit per IPC client (1048576 = 1 MB/s)</p>
+              <p class="text-2xs text-muted-foreground mt-1">Token bucket rate limit per IPC client (1048576 = 1 MB/s)</p>
             </div>
 
             <div>
-              <label class="text-xs font-semibold text-muted-foreground uppercase">Deadband Delta Tolerance (%)</label>
+              <label class="text-xs font-semibold text-muted-foreground">Deadband Delta Tolerance (%)</label>
               <Input v-model.number="masterPolicy.deadbandTolerancePercentage" type="number" step="0.1" min="0" max="50" class="mt-1.5 font-mono text-sm bg-background border-border text-foreground" />
-              <p class="text-[11px] text-muted-foreground mt-1">Suppresses telemetry transmission if drift is below threshold</p>
+              <p class="text-2xs text-muted-foreground mt-1">Suppresses telemetry transmission if drift is below threshold</p>
             </div>
           </div>
         </CardContent>
@@ -949,12 +948,12 @@ onMounted(() => {
         <CardContent class="space-y-4">
           <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div>
-              <label class="text-xs font-semibold text-muted-foreground uppercase">OPC UA Server Endpoint</label>
+              <label class="text-xs font-semibold text-muted-foreground">OPC UA Server Endpoint</label>
               <Input v-model="integrations.opcUaEndpoint" class="mt-1.5 font-mono text-sm bg-background border-border text-foreground" />
             </div>
 
             <div>
-              <label class="text-xs font-semibold text-muted-foreground uppercase">OPC UA Security Policy</label>
+              <label class="text-xs font-semibold text-muted-foreground">OPC UA Security Policy</label>
               <NativeSelect
                 v-model="integrations.opcUaSecurityPolicy"
                 aria-label="OPC UA Security Policy"
@@ -969,7 +968,7 @@ onMounted(() => {
             </div>
 
             <div class="md:col-span-2">
-              <label class="text-xs font-semibold text-muted-foreground uppercase">Copia Automation Webhook URL</label>
+              <label class="text-xs font-semibold text-muted-foreground">Copia Automation Webhook URL</label>
               <Input v-model="integrations.copiaWebhookUrl" class="mt-1.5 font-mono text-sm bg-background border-border text-foreground" />
             </div>
           </div>

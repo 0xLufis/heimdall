@@ -130,9 +130,9 @@ async function handleChangePassword() {
         </div>
 
         <div class="flex flex-col sm:flex-row items-center gap-6 p-4 rounded-lg bg-muted/30 border border-border/50">
-          <Avatar class="h-20 w-20 rounded-xl border-2 border-primary/40 shadow-md">
+          <Avatar class="h-20 w-20 rounded-lg border-2 border-primary/40">
             <AvatarImage :src="profileAvatar" :alt="profileName" />
-            <AvatarFallback class="rounded-xl bg-primary text-primary-foreground font-black text-2xl">
+            <AvatarFallback class="rounded-lg bg-primary text-primary-foreground font-semibold text-2xl">
               {{ profileName?.charAt(0).toUpperCase() || 'U' }}
             </AvatarFallback>
           </Avatar>
@@ -147,16 +147,16 @@ async function handleChangePassword() {
 
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div class="space-y-1.5">
-            <label class="text-xs font-semibold text-muted-foreground uppercase">Full Name</label>
+            <label class="text-xs font-semibold text-muted-foreground">Full Name</label>
             <Input v-model="profileName" placeholder="e.g. Technician Name" />
           </div>
           <div class="space-y-1.5">
-            <label class="text-xs font-semibold text-muted-foreground uppercase">Email Address</label>
+            <label class="text-xs font-semibold text-muted-foreground">Email Address</label>
             <Input v-model="profileEmail" placeholder="user@heimdall.dev" :disabled="true" class="bg-muted/50 font-mono text-xs" />
-            <p class="text-[10px] text-muted-foreground">Contact IT Administrator to change verified email.</p>
+            <p class="text-2xs text-muted-foreground">Contact IT Administrator to change verified email.</p>
           </div>
           <div class="space-y-1.5 md:col-span-2">
-            <label class="text-xs font-semibold text-muted-foreground uppercase">Avatar Image URL</label>
+            <label class="text-xs font-semibold text-muted-foreground">Avatar Image URL</label>
             <Input v-model="profileAvatar" placeholder="https://example.com/avatar.png" />
           </div>
         </div>
@@ -190,15 +190,15 @@ async function handleChangePassword() {
 
         <div class="space-y-3 max-w-md">
           <div class="space-y-1.5">
-            <label class="text-xs font-semibold text-muted-foreground uppercase">Current Password</label>
+            <label class="text-xs font-semibold text-muted-foreground">Current Password</label>
             <Input v-model="currentPassword" type="password" placeholder="••••••••••••" />
           </div>
           <div class="space-y-1.5">
-            <label class="text-xs font-semibold text-muted-foreground uppercase">New Password</label>
+            <label class="text-xs font-semibold text-muted-foreground">New Password</label>
             <Input v-model="newPassword" type="password" placeholder="••••••••••••" />
           </div>
           <div class="space-y-1.5">
-            <label class="text-xs font-semibold text-muted-foreground uppercase">Confirm New Password</label>
+            <label class="text-xs font-semibold text-muted-foreground">Confirm New Password</label>
             <Input v-model="confirmPassword" type="password" placeholder="••••••••••••" />
           </div>
         </div>

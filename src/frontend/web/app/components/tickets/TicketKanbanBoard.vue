@@ -290,10 +290,10 @@ function handleResolveEscalation(event: Event, ticket: MaintenanceTicket) {
         @dragover="onDragOver($event, col.id)"
         @dragleave="onDragLeave(col.id)"
         @drop="onDrop($event, col.id)"
-        class="w-[330px] shrink-0 bg-card border rounded-3xl p-3.5 flex flex-col gap-3 min-h-[540px] transition-all duration-200 shadow-sm"
+        class="w-[330px] shrink-0 bg-card border rounded-lg p-3.5 flex flex-col gap-3 min-h-[540px] transition-colors duration-200"
         :class="[
           dragOverColumn === col.id
-            ? `${ANDON_STYLES[col.andonType].borderClass} ring-2 ring-primary/20 shadow-lg scale-[1.01]`
+            ? `${ANDON_STYLES[col.andonType].borderClass} ring-2 ring-primary/20`
             : 'border-border'
         ]"
       >
@@ -302,12 +302,12 @@ function handleResolveEscalation(event: Event, ticket: MaintenanceTicket) {
           <div class="flex items-center justify-between">
             <div class="flex items-center gap-2">
               <span class="size-2.5 rounded-full shrink-0" :class="ANDON_STYLES[col.andonType].dotClass" />
-              <span class="text-xs font-black uppercase tracking-wider text-foreground">{{ col.label }}</span>
+              <span class="text-xs font-semibold text-foreground">{{ col.label }}</span>
             </div>
 
             <!-- Total Column Count -->
             <span
-              class="px-2.5 py-0.5 rounded-full text-[10px] font-black font-mono border"
+              class="px-2.5 py-0.5 rounded-full text-2xs font-semibold font-mono border"
               :class="ANDON_STYLES[col.andonType].badgeClass"
             >
               {{ columnCount(col.id) }}
@@ -317,11 +317,11 @@ function handleResolveEscalation(event: Event, ticket: MaintenanceTicket) {
           <!-- Pending Reason Sub-Filter Tabs -->
           <div v-if="col.id === 'Pending'" class="mt-2.5 pt-2 border-t border-border/60">
             <div class="flex items-center justify-between mb-1.5">
-              <span class="text-[9px] font-bold text-muted-foreground uppercase tracking-widest flex items-center gap-1">
+              <span class="text-2xs font-bold text-muted-foreground uppercase tracking-wide flex items-center gap-1">
                 <SlidersHorizontal class="w-2.5 h-2.5 text-amber-500" />
                 Filter Reason
               </span>
-              <span class="text-[9px] font-mono font-bold text-amber-700 dark:text-amber-300">
+              <span class="text-2xs font-mono font-bold text-amber-700 dark:text-amber-300">
                 {{ getPendingCountByReason('All') }} Total
               </span>
             </div>
@@ -330,9 +330,9 @@ function handleResolveEscalation(event: Event, ticket: MaintenanceTicket) {
               <button
                 type="button"
                 @click="pendingSubFilter = 'All'"
-                class="px-1.5 py-0.5 rounded-md text-[9px] font-bold uppercase transition-colors"
+                class="px-1.5 py-0.5 rounded-md text-2xs font-bold transition-colors"
                 :class="pendingSubFilter === 'All'
-                  ? 'bg-amber-500 text-amber-950 font-black shadow-xs'
+                  ? 'bg-amber-500 text-amber-950 font-semibold'
                   : 'bg-muted/80 text-muted-foreground hover:text-foreground'"
               >
                 All
@@ -342,13 +342,13 @@ function handleResolveEscalation(event: Event, ticket: MaintenanceTicket) {
                 :key="rKey"
                 type="button"
                 @click="pendingSubFilter = rKey"
-                class="px-1.5 py-0.5 rounded-md text-[9px] font-semibold uppercase transition-colors flex items-center gap-1"
+                class="px-1.5 py-0.5 rounded-md text-2xs font-semibold transition-colors flex items-center gap-1"
                 :class="pendingSubFilter === rKey
-                  ? 'bg-amber-500 text-amber-950 font-black shadow-xs'
+                  ? 'bg-amber-500 text-amber-950 font-semibold'
                   : 'bg-muted/80 text-muted-foreground hover:text-foreground'"
               >
                 <span>{{ cfg.label }}</span>
-                <span class="text-[8px] opacity-75 font-mono">({{ getPendingCountByReason(rKey) }})</span>
+                <span class="text-2xs opacity-75 font-mono">({{ getPendingCountByReason(rKey) }})</span>
               </button>
             </div>
           </div>
@@ -359,7 +359,7 @@ function handleResolveEscalation(event: Event, ticket: MaintenanceTicket) {
           <!-- Empty State -->
           <div
             v-if="columnCount(col.id) === 0"
-            class="h-32 flex flex-col items-center justify-center gap-1 text-[10px] font-bold uppercase tracking-widest text-muted-foreground border border-dashed border-border rounded-2xl bg-muted/20"
+            class="h-32 flex flex-col items-center justify-center gap-1 text-2xs font-bold uppercase tracking-wide text-muted-foreground border border-dashed border-border rounded-lg bg-muted/20"
           >
             <span class="size-2 rounded-full opacity-40" :class="ANDON_STYLES[col.andonType].dotClass" />
             <span>No Tickets</span>
@@ -374,7 +374,7 @@ function handleResolveEscalation(event: Event, ticket: MaintenanceTicket) {
             @dragstart="onDragStart($event, ticket.id)"
             @dragend="draggedTicketId = null"
             @click="emit('selectTicket', ticket)"
-            class="relative rounded-2xl border transition-all duration-200 cursor-grab active:cursor-grabbing shadow-xs hover:shadow-md group flex flex-col justify-between gap-3 select-none overflow-hidden"
+            class="relative rounded-lg border transition-colors duration-200 cursor-grab active:cursor-grabbing group flex flex-col justify-between gap-3 select-none overflow-hidden"
             :class="[
               ticket.isEscalated ? 'border-rose-500/80 ring-2 ring-rose-500/40 bg-rose-500/[0.03]' : ANDON_STYLES[getAndonColorForStatus(ticket.status)].borderClass,
               props.fillMode === 'filled'
@@ -388,7 +388,7 @@ function handleResolveEscalation(event: Event, ticket: MaintenanceTicket) {
             <!-- Top Color Stripe -->
             <div
               class="h-1.5 w-full shrink-0"
-              :class="ticket.isEscalated ? 'bg-gradient-to-r from-rose-600 via-rose-500 to-rose-600 animate-pulse' : ANDON_STYLES[getAndonColorForStatus(ticket.status)].stripeClass"
+              :class="ticket.isEscalated ? 'bg-muted' : ANDON_STYLES[getAndonColorForStatus(ticket.status)].stripeClass"
             />
 
             <div class="p-3.5 pt-1 space-y-2.5">
@@ -397,16 +397,16 @@ function handleResolveEscalation(event: Event, ticket: MaintenanceTicket) {
                 <div class="flex items-center gap-1.5">
                   <span
                     class="size-2 rounded-full shrink-0"
-                    :class="ticket.isEscalated ? 'bg-rose-500 animate-pulse' : ANDON_STYLES[getAndonColorForStatus(ticket.status)].dotClass"
+                    :class="ticket.isEscalated ? 'bg-rose-500' : ANDON_STYLES[getAndonColorForStatus(ticket.status)].dotClass"
                   />
-                  <span class="text-[10px] font-mono font-bold text-muted-foreground">{{ ticket.ticketNumber }}</span>
+                  <span class="text-2xs font-mono font-bold text-muted-foreground">{{ ticket.ticketNumber }}</span>
                 </div>
 
                 <div class="flex items-center gap-1">
                   <!-- Priority Badge -->
                   <Badge
                     variant="outline"
-                    class="text-[9px] uppercase font-mono px-2 py-0.2 rounded-md"
+                    class="text-2xs font-mono px-2 py-0.2 rounded-md"
                     :class="getAndonPriorityStyle(ticket.priority).badgeClass"
                   >
                     {{ getAndonPriorityStyle(ticket.priority).label }}
@@ -417,17 +417,17 @@ function handleResolveEscalation(event: Event, ticket: MaintenanceTicket) {
               <!-- Escalation Banner if Active -->
               <div
                 v-if="ticket.isEscalated"
-                class="px-2 py-1 rounded-lg bg-rose-500/15 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-[10px] font-bold flex items-center justify-between gap-1 animate-pulse"
+                class="px-2 py-1 rounded-lg bg-rose-500/15 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-2xs font-bold flex items-center justify-between gap-1"
               >
                 <div class="flex items-center gap-1 truncate">
                   <AlertTriangle class="size-3 shrink-0 text-rose-500" />
                   <span class="shrink-0 rounded bg-rose-600 px-1 text-white" data-testid="kanban-escalation-level">{{ levelBadge(ticket.escalationLevel, ticket.isEscalated) }}</span>
-                  <span class="truncate font-black uppercase tracking-wider">{{ ticket.escalationTarget || ticket.escalationReason || 'Escalated' }}</span>
+                  <span class="truncate font-semibold">{{ ticket.escalationTarget || ticket.escalationReason || 'Escalated' }}</span>
                 </div>
                 <button
                   type="button"
                   @click.stop="handleResolveEscalation($event, ticket)"
-                  class="text-[9px] underline hover:text-white shrink-0 font-medium cursor-pointer"
+                  class="text-2xs underline hover:text-white shrink-0 font-medium cursor-pointer"
                   title="Resolve this escalation"
                 >
                   Clear
@@ -441,16 +441,16 @@ function handleResolveEscalation(event: Event, ticket: MaintenanceTicket) {
 
               <!-- Station & Machine Type -->
               <div class="flex items-center gap-1.5 flex-wrap">
-                <p class="text-[10px] text-indigo-600 dark:text-indigo-400 font-bold uppercase tracking-wider truncate">
+                <p class="text-2xs text-indigo-600 dark:text-indigo-400 font-bold truncate">
                   {{ ticket.stationName || 'Plant Station' }}
                 </p>
-                <span v-if="ticket.machineType" class="text-[9px] font-mono px-1 rounded bg-muted text-muted-foreground border border-border">
+                <span v-if="ticket.machineType" class="text-2xs font-mono px-1 rounded bg-muted text-muted-foreground border border-border">
                   {{ ticket.machineType }}
                 </span>
               </div>
 
               <!-- SFC Workpiece Serial Badge -->
-              <div v-if="ticket.sfc" class="flex items-center gap-1 text-[9px] font-mono text-cyan-600 dark:text-cyan-400">
+              <div v-if="ticket.sfc" class="flex items-center gap-1 text-2xs font-mono text-cyan-600 dark:text-cyan-400">
                 <Layers class="w-2.5 h-2.5 shrink-0" />
                 <span class="truncate">{{ ticket.sfc }}</span>
               </div>
@@ -463,16 +463,16 @@ function handleResolveEscalation(event: Event, ticket: MaintenanceTicket) {
                 <button
                   type="button"
                   @click.stop="openPendingSelector($event, ticket)"
-                  class="w-full flex items-center justify-between gap-1 px-2 py-1 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-[10px] font-bold transition-all text-left group/btn"
+                  class="w-full flex items-center justify-between gap-1 px-2 py-1 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-2xs font-bold transition-colors text-left group/btn"
                   title="Click to modify pending reason"
                 >
                   <div class="flex items-center gap-1.5 truncate">
                     <span class="size-1.5 rounded-full bg-amber-500 shrink-0" />
-                    <span class="uppercase tracking-wider">
+                    <span class="">
                       Pending: {{ PENDING_REASON_CONFIGS[ticket.pendingReason || 'None']?.label || 'None' }}
                     </span>
                   </div>
-                  <ChevronDown class="w-3 h-3 text-amber-600 group-hover/btn:translate-y-0.5 transition-transform shrink-0" />
+                  <ChevronDown class="w-3 h-3 text-amber-600 transition-transform shrink-0" />
                 </button>
               </div>
 
@@ -481,11 +481,11 @@ function handleResolveEscalation(event: Event, ticket: MaintenanceTicket) {
                 <span
                   v-for="tag in ticket.tags.slice(0, 3)"
                   :key="tag"
-                  class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-muted text-muted-foreground border border-border"
+                  class="text-2xs font-mono px-1.5 py-0.5 rounded bg-muted text-muted-foreground border border-border"
                 >
                   {{ tag }}
                 </span>
-                <span v-if="ticket.tags.length > 3" class="text-[8px] text-muted-foreground self-center">
+                <span v-if="ticket.tags.length > 3" class="text-2xs text-muted-foreground self-center">
                   +{{ ticket.tags.length - 3 }}
                 </span>
               </div>
@@ -493,8 +493,8 @@ function handleResolveEscalation(event: Event, ticket: MaintenanceTicket) {
 
             <!-- Bottom Meta & Actions -->
             <div class="p-3.5 pt-2 border-t border-border/80 flex items-center justify-between gap-2 bg-muted/10">
-              <div class="flex items-center gap-1.5 text-[10px] text-muted-foreground truncate">
-                <div class="size-4 rounded-full bg-muted flex items-center justify-center text-[8px] font-bold text-foreground shrink-0">
+              <div class="flex items-center gap-1.5 text-2xs text-muted-foreground truncate">
+                <div class="size-4 rounded-full bg-muted flex items-center justify-center text-2xs font-bold text-foreground shrink-0">
                   {{ ticket.assignedTechnicianName ? ticket.assignedTechnicianName.charAt(0) : '?' }}
                 </div>
                 <span class="truncate font-medium">{{ ticket.assignedTechnicianName || 'Unassigned' }}</span>
@@ -505,7 +505,7 @@ function handleResolveEscalation(event: Event, ticket: MaintenanceTicket) {
                 <button
                   v-if="!ticket.isEscalated"
                   @click="openEscalateModal($event, ticket)"
-                  class="px-2 py-1 bg-rose-500/10 hover:bg-rose-500/20 text-rose-700 dark:text-rose-400 text-[9px] font-bold uppercase rounded-lg border border-rose-500/30 transition-colors cursor-pointer"
+                  class="px-2 py-1 bg-rose-500/10 hover:bg-rose-500/20 text-rose-700 dark:text-rose-400 text-2xs font-bold rounded-lg border border-rose-500/30 transition-colors cursor-pointer"
                   title="Escalate ticket"
                 >
                   Escalate
@@ -515,7 +515,7 @@ function handleResolveEscalation(event: Event, ticket: MaintenanceTicket) {
                 <button
                   v-if="col.id === 'InProgress'"
                   @click.stop="openPendingSelector($event, ticket)"
-                  class="px-2 py-1 bg-amber-500/10 hover:bg-amber-500/20 text-amber-800 dark:text-amber-400 text-[9px] font-bold uppercase rounded-lg border border-amber-500/30 transition-colors cursor-pointer"
+                  class="px-2 py-1 bg-amber-500/10 hover:bg-amber-500/20 text-amber-800 dark:text-amber-400 text-2xs font-bold rounded-lg border border-amber-500/30 transition-colors cursor-pointer"
                   title="Set ticket to Pending"
                 >
                   Pending
@@ -525,7 +525,7 @@ function handleResolveEscalation(event: Event, ticket: MaintenanceTicket) {
                 <button
                   v-if="col.id === 'Pending'"
                   @click.stop="onQuickMove($event, ticket.id, 'Resolved')"
-                  class="px-2 py-1 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-800 dark:text-emerald-400 text-[9px] font-bold uppercase rounded-lg border border-emerald-500/30 transition-colors cursor-pointer"
+                  class="px-2 py-1 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-800 dark:text-emerald-400 text-2xs font-bold rounded-lg border border-emerald-500/30 transition-colors cursor-pointer"
                   title="Resolve ticket directly"
                 >
                   Resolve
@@ -535,7 +535,7 @@ function handleResolveEscalation(event: Event, ticket: MaintenanceTicket) {
                 <button
                   v-if="col.nextStatus"
                   @click="onQuickMove($event, ticket.id, col.nextStatus)"
-                  class="px-2 py-1 bg-muted hover:bg-primary text-[9px] font-black uppercase tracking-wider text-foreground hover:text-primary-foreground rounded-lg transition-colors flex items-center gap-1 shrink-0 cursor-pointer shadow-2xs"
+                  class="px-2 py-1 bg-muted hover:bg-primary text-2xs font-semibold text-foreground hover:text-primary-foreground rounded-lg transition-colors flex items-center gap-1 shrink-0 cursor-pointer shadow-2xs"
                   :title="`Move to ${col.nextLabel}`"
                 >
                   <span>{{ col.nextLabel }}</span>
@@ -548,7 +548,7 @@ function handleResolveEscalation(event: Event, ticket: MaintenanceTicket) {
           <button
             v-if="columnRemaining(col.id) > 0"
             type="button"
-            class="w-full py-2 rounded-2xl border border-dashed border-border text-[11px] font-semibold text-muted-foreground hover:text-foreground hover:bg-muted/40 transition-colors cursor-pointer"
+            class="w-full py-2 rounded-lg border border-dashed border-border text-2xs font-semibold text-muted-foreground hover:text-foreground hover:bg-muted/40 transition-colors cursor-pointer"
             :data-testid="`kanban-more-${col.id}`"
             @click="columnShowMore(col.id)"
           >
@@ -567,14 +567,12 @@ function handleResolveEscalation(event: Event, ticket: MaintenanceTicket) {
     >
       <div class="p-5 border-b border-border bg-amber-500/10 flex items-center justify-between shrink-0">
         <div class="flex items-center gap-2.5 min-w-0">
-          <div class="p-2 rounded-xl bg-amber-500/20 text-amber-800 dark:text-amber-300 shrink-0">
-            <Clock class="size-5" />
-          </div>
+          <Clock class="size-5 shrink-0 text-amber-800 dark:text-amber-300" />
           <div class="min-w-0">
-            <h4 class="text-sm font-black uppercase tracking-wider text-foreground">
+            <h4 class="text-sm font-semibold text-foreground">
               Set Pending Reason
             </h4>
-            <p class="text-[10px] font-mono text-muted-foreground mt-0.5 truncate">
+            <p class="text-2xs font-mono text-muted-foreground mt-0.5 truncate">
               {{ activePendingTicket.ticketNumber }} &mdash; {{ activePendingTicket.stationName }}
             </p>
           </div>
@@ -582,7 +580,7 @@ function handleResolveEscalation(event: Event, ticket: MaintenanceTicket) {
         <div class="flex items-center gap-2 shrink-0">
           <NuxtLink
             :to="`/dashboard/tickets/${activePendingTicket.id}`"
-            class="px-2.5 py-1.5 rounded-lg bg-primary text-primary-foreground text-[10px] font-bold uppercase tracking-wider hover:bg-primary/90 transition-colors flex items-center gap-1 shadow-xs cursor-pointer"
+            class="px-2.5 py-1.5 rounded-lg bg-primary text-primary-foreground text-2xs font-bold hover:bg-primary/90 transition-colors flex items-center gap-1 cursor-pointer"
           >
             <span>Open Full Investigation Page</span>
             <ArrowRight class="size-3" />
@@ -610,17 +608,17 @@ function handleResolveEscalation(event: Event, ticket: MaintenanceTicket) {
             :key="rKey"
             type="button"
             @click="pendingDraftReason = rKey"
-            class="p-2.5 rounded-xl border text-left flex items-start gap-2.5 transition-all cursor-pointer"
+            class="p-2.5 rounded-lg border text-left flex items-start gap-2.5 transition-colors cursor-pointer"
             :class="pendingDraftReason === rKey
-              ? 'border-amber-500 bg-amber-500/15 ring-2 ring-amber-500/30 text-foreground font-bold shadow-xs'
+              ? 'border-amber-500 bg-amber-500/15 ring-2 ring-amber-500/30 text-foreground font-bold'
               : 'border-border bg-muted/30 text-muted-foreground hover:bg-muted/70 hover:text-foreground'"
           >
             <div class="p-1 rounded-md bg-background border border-border/80 text-foreground shrink-0 mt-0.5">
               <Package class="size-3.5 text-amber-600 dark:text-amber-400" />
             </div>
             <div class="min-w-0">
-              <div class="text-xs font-black leading-tight">{{ cfg.label }}</div>
-              <div class="text-[9px] text-muted-foreground line-clamp-2 mt-0.5 leading-tight">
+              <div class="text-xs font-semibold leading-tight">{{ cfg.label }}</div>
+              <div class="text-2xs text-muted-foreground line-clamp-2 mt-0.5 leading-tight">
                 {{ cfg.description }}
               </div>
             </div>
@@ -629,14 +627,14 @@ function handleResolveEscalation(event: Event, ticket: MaintenanceTicket) {
 
         <!-- Pending Details Input -->
         <div class="space-y-1.5">
-          <label class="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+          <label class="text-xs font-medium text-muted-foreground">
             Additional Details (optional)
           </label>
           <input
             v-model="pendingDraftDetails"
             type="text"
             placeholder="e.g., PO #49281 ordered from vendor, ETA 2 days"
-            class="w-full px-3 py-2 bg-background border border-border rounded-xl text-xs text-foreground placeholder:text-muted-foreground focus:outline-hidden focus:ring-2 focus:ring-amber-500/50"
+            class="w-full px-3 py-2 bg-background border border-border rounded-lg text-xs text-foreground placeholder:text-muted-foreground focus:outline-hidden focus:ring-2 focus:ring-amber-500/50"
           />
         </div>
       </div>
@@ -652,7 +650,7 @@ function handleResolveEscalation(event: Event, ticket: MaintenanceTicket) {
         </Button>
         <Button
           size="sm"
-          class="bg-amber-600 hover:bg-amber-500 text-white font-black text-xs px-4 cursor-pointer shadow-xs"
+          class="bg-amber-600 hover:bg-amber-500 text-white font-semibold text-xs px-4 cursor-pointer"
           @click="applyPendingReason"
         >
           Apply Pending Reason

@@ -206,15 +206,13 @@ onMounted(() => {
     <!-- Header Area -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-border">
       <div class="flex items-center gap-3">
-        <div class="p-2.5 rounded-xl bg-muted border border-border text-foreground">
-          <Building2 class="size-6" />
-        </div>
+        <Building2 class="size-6 shrink-0 text-muted-foreground" />
         <div>
           <h1 class="text-2xl font-bold tracking-tight text-foreground">
-            Plant Organizations & Multi-Tenant Boundaries
+            Organizations
           </h1>
           <p class="text-sm text-muted-foreground mt-0.5">
-            Multi-tenant plant isolation, site governance, and member assignment
+            Plants, sites and their members.
           </p>
         </div>
       </div>
@@ -224,7 +222,7 @@ onMounted(() => {
           :has-permission="canCreate"
           tooltip="Requires the OrganizationManagement right: Heimdall administrators, middle managers and up, or an explicit grant."
           @click="showCreateModal = true"
-          class="bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg px-3.5 h-8 text-xs font-medium shadow-sm transition-colors border border-indigo-500/30"
+          class="bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg px-3.5 h-8 text-xs font-medium transition-colors border border-indigo-500/30"
         >
           <Plus class="size-3.5 mr-1.5" />
           <span>Create Organization</span>
@@ -235,8 +233,8 @@ onMounted(() => {
     <!-- Organizations Grid -->
     <SkeletonCardGrid v-if="loading && orgs.length === 0" :count="6" />
 
-    <div v-else-if="orgs.length === 0" class="bg-card border border-dashed border-border rounded-xl p-16 text-center shadow-sm">
-      <div class="size-14 bg-muted/50 rounded-xl flex items-center justify-center mx-auto mb-3 border border-border text-muted-foreground">
+    <div v-else-if="orgs.length === 0" class="bg-card border border-dashed border-border rounded-lg p-16 text-center">
+      <div class="size-14 bg-muted/50 rounded-lg flex items-center justify-center mx-auto mb-3 border border-border text-muted-foreground">
         <Building2 class="size-7" />
       </div>
       <h4 class="text-base font-bold text-foreground">No Organizations Configured</h4>
@@ -244,7 +242,7 @@ onMounted(() => {
       <Button
         v-if="canCreate"
         @click="showCreateModal = true"
-        class="mt-5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg px-4 h-8 font-medium text-xs shadow-sm transition-colors"
+        class="mt-5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg px-4 h-8 font-medium text-xs transition-colors"
       >
         Create Organization
       </Button>
@@ -269,9 +267,7 @@ onMounted(() => {
       <div class="p-6 border-b border-border flex items-center justify-between bg-muted/20">
         <div>
           <h3 class="text-base font-bold text-foreground flex items-center gap-2.5">
-            <div class="p-2 bg-muted border border-border rounded-lg text-foreground">
-              <Building2 class="size-4" />
-            </div>
+            <Building2 class="size-4 shrink-0 text-muted-foreground" />
             {{ editingOrg ? 'Edit Organization' : 'Create Organization' }}
           </h3>
           <p class="text-xs text-muted-foreground mt-1">
@@ -321,7 +317,7 @@ onMounted(() => {
             type="submit"
             size="sm"
             :disabled="creating"
-            class="bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg h-8 text-xs font-medium px-4 shadow-sm transition-colors"
+            class="bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg h-8 text-xs font-medium px-4 transition-colors"
           >
             {{ creating ? 'Saving...' : (editingOrg ? 'Update Organization' : 'Create Organization') }}
           </Button>
@@ -337,9 +333,7 @@ onMounted(() => {
       <div class="p-6 border-b border-border flex items-center justify-between bg-muted/20">
         <div>
           <h3 class="text-base font-bold text-foreground flex items-center gap-2.5">
-            <div class="p-2 bg-muted border border-border rounded-lg text-foreground">
-              <Users class="size-4" />
-            </div>
+            <Users class="size-4 shrink-0 text-muted-foreground" />
             Organization Members
           </h3>
           <p class="text-xs text-muted-foreground mt-1">
@@ -387,7 +381,7 @@ onMounted(() => {
                   size="sm"
                   class="mt-0.5"
                 />
-                <p v-else class="text-[11px] text-muted-foreground font-medium capitalize">{{ mem.role }}</p>
+                <p v-else class="text-2xs text-muted-foreground font-medium capitalize">{{ mem.role }}</p>
               </div>
             </div>
             <Button

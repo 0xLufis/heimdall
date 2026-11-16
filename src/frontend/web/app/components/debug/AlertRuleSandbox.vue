@@ -47,7 +47,7 @@ const handleRunSandbox = async (preset: 'thermal' | 'jitter' | 'pressure' | 'vib
 
 <template>
   <div class="space-y-5">
-    <div class="p-5 rounded-2xl bg-card border border-border space-y-4">
+    <div class="p-5 rounded-lg bg-card border border-border space-y-4">
       <div>
         <h4 class="text-sm font-semibold text-foreground flex items-center gap-2">
           <Play class="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
@@ -61,50 +61,50 @@ const handleRunSandbox = async (preset: 'thermal' | 'jitter' | 'pressure' | 'vib
 
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <button type="button" @click="handleRunSandbox('thermal')"
-          class="p-3 rounded-xl bg-muted/30 hover:bg-muted/60 border border-border text-left transition-all cursor-pointer group">
+          class="p-3 rounded-lg bg-muted/30 hover:bg-muted/60 border border-border text-left transition-colors cursor-pointer group">
           <div class="flex items-center justify-between text-xs text-rose-600 dark:text-rose-400 mb-1">
             <span class="font-semibold flex items-center gap-1">
               <Flame class="w-3.5 h-3.5" /> Thermal Spike
             </span>
-            <span class="font-mono text-[10px]">84.5 °C</span>
+            <span class="font-mono text-2xs">84.5 °C</span>
           </div>
-          <p class="text-[11px] text-muted-foreground group-hover:text-foreground">Spike Laser Cell OP20 spindle temperature
+          <p class="text-2xs text-muted-foreground group-hover:text-foreground">Spike Laser Cell OP20 spindle temperature
             above 72°C threshold.</p>
         </button>
 
         <button type="button" @click="handleRunSandbox('jitter')"
-          class="p-3 rounded-xl bg-muted/30 hover:bg-muted/60 border border-border text-left transition-all cursor-pointer group">
+          class="p-3 rounded-lg bg-muted/30 hover:bg-muted/60 border border-border text-left transition-colors cursor-pointer group">
           <div class="flex items-center justify-between text-xs text-amber-600 dark:text-amber-400 mb-1">
             <span class="font-semibold flex items-center gap-1">
               <Zap class="w-3.5 h-3.5" /> Soft-PLC Jitter
             </span>
-            <span class="font-mono text-[10px]">64.8 μs</span>
+            <span class="font-mono text-2xs">64.8 μs</span>
           </div>
-          <p class="text-[11px] text-muted-foreground group-hover:text-foreground">Simulate TwinCAT real-time cyclic task
+          <p class="text-2xs text-muted-foreground group-hover:text-foreground">Simulate TwinCAT real-time cyclic task
             jitter exceeding 45μs.</p>
         </button>
 
         <button type="button" @click="handleRunSandbox('pressure')"
-          class="p-3 rounded-xl bg-muted/30 hover:bg-muted/60 border border-border text-left transition-all cursor-pointer group">
+          class="p-3 rounded-lg bg-muted/30 hover:bg-muted/60 border border-border text-left transition-colors cursor-pointer group">
           <div class="flex items-center justify-between text-xs text-blue-600 dark:text-blue-400 mb-1">
             <span class="font-semibold flex items-center gap-1">
               <Wind class="w-3.5 h-3.5" /> Pressure Sag
             </span>
-            <span class="font-mono text-[10px]">4.65 bar</span>
+            <span class="font-mono text-2xs">4.65 bar</span>
           </div>
-          <p class="text-[11px] text-muted-foreground group-hover:text-foreground">Drop pneumatic supply line pressure below
+          <p class="text-2xs text-muted-foreground group-hover:text-foreground">Drop pneumatic supply line pressure below
             5.4 bar critical limit.</p>
         </button>
 
         <button type="button" @click="handleRunSandbox('vibration')"
-          class="p-3 rounded-xl bg-muted/30 hover:bg-muted/60 border border-border text-left transition-all cursor-pointer group">
+          class="p-3 rounded-lg bg-muted/30 hover:bg-muted/60 border border-border text-left transition-colors cursor-pointer group">
           <div class="flex items-center justify-between text-xs text-teal-600 dark:text-teal-400 mb-1">
             <span class="font-semibold flex items-center gap-1">
               <Activity class="w-3.5 h-3.5" /> Vibration Wave
             </span>
-            <span class="font-mono text-[10px]">3.45 mm/s</span>
+            <span class="font-mono text-2xs">3.45 mm/s</span>
           </div>
-          <p class="text-[11px] text-muted-foreground group-hover:text-foreground">Simulate robotic fastener drive bearing
+          <p class="text-2xs text-muted-foreground group-hover:text-foreground">Simulate robotic fastener drive bearing
             wear and harmonic drift.</p>
         </button>
       </div>
@@ -114,18 +114,18 @@ const handleRunSandbox = async (preset: 'thermal' | 'jitter' | 'pressure' | 'vib
         <div class="flex items-center justify-between text-xs text-muted-foreground">
           <span class="font-mono">Real-Time Event Stream Log</span>
           <button type="button" @click="sandboxLogs = []"
-            class="hover:text-foreground transition-colors text-[11px] cursor-pointer">
+            class="hover:text-foreground transition-colors text-2xs cursor-pointer">
             Clear Log
           </button>
         </div>
         <div
-          class="p-3 rounded-xl bg-muted/30 border border-border font-mono text-xs max-h-56 overflow-y-auto space-y-1.5">
+          class="p-3 rounded-lg bg-muted/30 border border-border font-mono text-xs max-h-56 overflow-y-auto space-y-1.5">
           <div v-if="sandboxLogs.length === 0" class="text-muted-foreground italic">
             Ready. Pick a sample above to preview the matching rules.
           </div>
           <div v-for="(log, idx) in sandboxLogs" :key="idx"
             :class="log.type === 'alert' ? 'text-rose-600 dark:text-rose-400' : (log.type === 'ticket' ? 'text-emerald-600 dark:text-emerald-400' : 'text-foreground')"
-            class="flex items-start gap-2 text-[11px]">
+            class="flex items-start gap-2 text-2xs">
             <span class="text-muted-foreground shrink-0">[{{ log.timestamp }}]</span>
             <span>{{ log.message }}</span>
           </div>

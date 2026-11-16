@@ -127,7 +127,7 @@ const openMachine = (m: TopFaultingMachine) => {
       <div
         v-for="tile in tiles"
         :key="tile.key"
-        class="rounded-xl border border-border bg-card px-4 py-3 min-w-0"
+        class="rounded-lg border border-border bg-card px-4 py-3 min-w-0"
         :data-testid="`summary-tile-${tile.key}`"
       >
         <div class="text-xs font-medium text-muted-foreground">{{ tile.label }}</div>
@@ -135,13 +135,13 @@ const openMachine = (m: TopFaultingMachine) => {
           <span v-if="tile.value !== null" class="text-2xl font-semibold text-foreground">{{ tile.value }}</span>
           <span v-else class="text-base font-medium text-muted-foreground leading-8">No data</span>
         </div>
-        <div class="mt-1 text-[11px] text-muted-foreground">{{ tile.detail }}</div>
+        <div class="mt-1 text-2xs text-muted-foreground">{{ tile.detail }}</div>
       </div>
     </div>
 
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
       <!-- Machines with the most tickets in the window -->
-      <div class="lg:col-span-2 bg-card border border-border rounded-xl p-5 space-y-4">
+      <div class="lg:col-span-2 bg-card border border-border rounded-lg p-5 space-y-4">
         <div class="flex items-center justify-between gap-3 flex-wrap">
           <div class="flex items-center gap-2">
             <Flame class="w-4 h-4 text-muted-foreground" />
@@ -155,7 +155,7 @@ const openMachine = (m: TopFaultingMachine) => {
         </p>
         <div v-else class="overflow-x-auto">
           <table class="w-full text-xs text-left">
-            <thead class="text-muted-foreground border-b border-border text-[11px] font-medium">
+            <thead class="text-muted-foreground border-b border-border text-2xs font-medium">
               <tr>
                 <th class="py-2 px-3 font-medium">Machine</th>
                 <th class="py-2 px-3 font-medium">Line</th>
@@ -187,20 +187,20 @@ const openMachine = (m: TopFaultingMachine) => {
                   {{ formatDurationMinutes(m.totalDowntimeMinutes) }}
                 </td>
                 <td class="py-2.5 px-3">
-                  <span v-if="m.primaryAlarmCode" class="px-1.5 py-0.5 rounded bg-muted border border-border text-[11px] font-mono text-foreground">{{ m.primaryAlarmCode }}</span>
+                  <span v-if="m.primaryAlarmCode" class="px-1.5 py-0.5 rounded bg-muted border border-border text-2xs font-mono text-foreground">{{ m.primaryAlarmCode }}</span>
                   <span v-else class="text-muted-foreground">—</span>
                 </td>
               </tr>
             </tbody>
           </table>
-          <p class="mt-2 text-[11px] text-muted-foreground">
+          <p class="mt-2 text-2xs text-muted-foreground">
             Downtime is the line-stop time recorded on the tickets; "—" means no ticket recorded one.
           </p>
         </div>
       </div>
 
       <!-- Age of the open tickets -->
-      <div class="bg-card border border-border rounded-xl p-5 space-y-4">
+      <div class="bg-card border border-border rounded-lg p-5 space-y-4">
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2">
             <Clock class="w-4 h-4 text-muted-foreground" />
@@ -248,7 +248,7 @@ const openMachine = (m: TopFaultingMachine) => {
     </div>
 
     <!-- Stock at or below its minimum -->
-    <div class="bg-card border border-border rounded-xl p-5 space-y-4">
+    <div class="bg-card border border-border rounded-lg p-5 space-y-4">
       <div class="flex items-center justify-between gap-3 flex-wrap">
         <div class="flex items-center gap-2">
           <AlertTriangle class="w-4 h-4 text-muted-foreground" />
@@ -270,7 +270,7 @@ const openMachine = (m: TopFaultingMachine) => {
         <div v-for="stock in summary.stockDepletion" :key="stock.partNumber" class="p-3 rounded-lg border border-border space-y-1.5">
           <div class="flex items-start justify-between gap-2">
             <span class="font-mono font-semibold text-xs text-foreground truncate" :title="stock.partNumber">{{ stock.partNumber }}</span>
-            <Badge variant="outline" class="text-[10px] shrink-0">{{ stock.criticality === 'Critical' ? 'Out of stock' : 'Low' }}</Badge>
+            <Badge variant="outline" class="text-2xs shrink-0">{{ stock.criticality === 'Critical' ? 'Out of stock' : 'Low' }}</Badge>
           </div>
           <p class="text-xs text-muted-foreground line-clamp-1">{{ stock.description }}</p>
           <div class="flex items-baseline justify-between pt-1 border-t border-border font-mono text-xs">

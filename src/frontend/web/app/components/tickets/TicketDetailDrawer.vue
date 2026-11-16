@@ -539,7 +539,7 @@ async function addComment() {
           <button
             type="button"
             @click="openFullPage"
-            class="font-mono text-xs font-black text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 hover:bg-indigo-500/20 px-2 py-0.5 rounded-md border border-indigo-500/20 transition-colors flex items-center gap-1 cursor-pointer"
+            class="font-mono text-xs font-semibold text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 hover:bg-indigo-500/20 px-2 py-0.5 rounded-md border border-indigo-500/20 transition-colors flex items-center gap-1 cursor-pointer"
             title="Open Dedicated Full Page"
           >
             <span>{{ localTicket.ticketNumber }}</span>
@@ -553,7 +553,7 @@ async function addComment() {
           <Badge
             v-if="localTicket.isLineStop"
             variant="outline"
-            class="text-[9px] bg-rose-600 text-white font-black uppercase px-2 py-0.5 flex items-center gap-1 animate-pulse border-transparent"
+            class="text-2xs bg-rose-600 text-white font-semibold px-2 py-0.5 flex items-center gap-1 border-transparent"
           >
             <Flame class="size-3" />
             <span>Line Stop ({{ localTicket.lineStopDurationMinutes || 0 }}m)</span>
@@ -563,7 +563,7 @@ async function addComment() {
           <Badge
             v-if="localTicket.isEscalated"
             variant="outline"
-            class="text-[9px] bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/40 uppercase font-black tracking-wider flex items-center gap-1 animate-pulse"
+            class="text-2xs bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/40 font-semibold flex items-center gap-1"
           >
             <AlertTriangle class="size-2.5" />
             Escalated {{ localTicket.escalationHandoverState ? `[${localTicket.escalationHandoverState}]` : '' }}
@@ -598,13 +598,13 @@ async function addComment() {
       <!-- Active Escalation Banner -->
       <div
         v-if="localTicket.isEscalated"
-        class="p-4 bg-rose-500/10 border-2 border-rose-500/40 rounded-2xl space-y-2 animate-in fade-in"
+        class="p-4 bg-rose-500/10 border-2 border-rose-500/40 rounded-lg space-y-2 animate-in fade-in"
       >
         <div class="flex items-center justify-between">
-          <div class="flex items-center gap-2 text-rose-700 dark:text-rose-300 font-black text-xs uppercase tracking-wider">
+          <div class="flex items-center gap-2 text-rose-700 dark:text-rose-300 font-semibold text-xs">
             <AlertTriangle class="size-4 shrink-0 text-rose-500" />
             <span>Active Incident Escalation</span>
-            <Badge v-if="localTicket.escalationHandoverState" class="bg-rose-600 text-white text-[9px] px-1.5 py-0">
+            <Badge v-if="localTicket.escalationHandoverState" class="bg-rose-600 text-white text-2xs px-1.5 py-0">
               State: {{ localTicket.escalationHandoverState }}
             </Badge>
           </div>
@@ -612,7 +612,7 @@ async function addComment() {
             size="sm"
             @click="resolveEscalation"
             :disabled="isSubmittingEscalation"
-            class="bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-[10px] font-black uppercase h-7 px-3 cursor-pointer"
+            class="bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-2xs font-semibold h-7 px-3 cursor-pointer"
           >
             Resolve Escalation
           </Button>
@@ -620,21 +620,21 @@ async function addComment() {
         <div class="text-xs text-rose-800 dark:text-rose-200">
           <strong>Reason:</strong> {{ localTicket.escalationReason || 'Operational priority review' }}
         </div>
-        <div class="flex items-center justify-between text-[10px] text-rose-600 dark:text-rose-400 font-mono">
+        <div class="flex items-center justify-between text-2xs text-rose-600 dark:text-rose-400 font-mono">
           <span>Target: {{ localTicket.escalationTarget || 'DedicatedEngineer' }}</span>
           <span>Escalated by {{ localTicket.escalatedBy || 'Technician' }}</span>
         </div>
       </div>
 
       <!-- Scannable QR Code & Pickup Box -->
-      <div class="p-4 bg-indigo-500/5 rounded-2xl border border-indigo-500/20 flex flex-col sm:flex-row items-center gap-4">
-        <div class="p-2 bg-white rounded-xl shadow-xs shrink-0 border border-border">
+      <div class="p-4 bg-indigo-500/5 rounded-lg border border-indigo-500/20 flex flex-col sm:flex-row items-center gap-4">
+        <div class="p-2 bg-white rounded-lg shrink-0 border border-border">
           <img :src="ticketQrDataUrl" alt="Ticket QR Code" class="size-24 rounded-lg" />
         </div>
         <div class="flex-1 space-y-1.5 text-center sm:text-left">
           <div class="flex items-center justify-center sm:justify-start gap-2">
             <QrCode class="size-4 text-indigo-600 dark:text-indigo-400" />
-            <h4 class="text-xs font-black uppercase tracking-wider text-foreground">
+            <h4 class="text-xs font-semibold uppercase tracking-wide text-foreground">
               Direct Floor QR Pickup
             </h4>
           </div>
@@ -650,7 +650,7 @@ async function addComment() {
               size="sm"
               @click="handleQrPickup"
               :disabled="isClaimingQr"
-              class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black uppercase tracking-wide h-8 px-3 rounded-xl cursor-pointer"
+              class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold h-8 px-3 rounded-lg cursor-pointer"
             >
               <BookmarkCheck class="size-3.5 mr-1" />
               <span>{{ isClaimingQr ? 'Claiming…' : 'Scan & Pickup Ticket' }}</span>
@@ -660,16 +660,16 @@ async function addComment() {
       </div>
 
       <!-- Equipment Box -->
-      <div class="p-4 bg-muted/40 rounded-2xl border border-border space-y-3">
+      <div class="p-4 bg-muted/40 rounded-lg border border-border space-y-3">
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2">
             <Cpu class="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
-            <span class="text-xs font-black uppercase tracking-wider text-muted-foreground">Target Machine &amp; Controller</span>
+            <span class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Target Machine &amp; Controller</span>
           </div>
           <button
             type="button"
             @click="isEditingEquipment = !isEditingEquipment"
-            class="text-[10px] text-indigo-600 dark:text-indigo-400 font-bold hover:underline cursor-pointer"
+            class="text-2xs text-indigo-600 dark:text-indigo-400 font-bold hover:underline cursor-pointer"
           >
             {{ isEditingEquipment ? 'Cancel' : 'Reassign Equipment' }}
           </button>
@@ -677,15 +677,15 @@ async function addComment() {
 
         <div v-if="!isEditingEquipment" class="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
           <div>
-            <span class="text-muted-foreground text-[10px] block font-medium">Station</span>
+            <span class="text-muted-foreground text-2xs block font-medium">Station</span>
             <span class="font-bold text-foreground">{{ localTicket.stationName || 'Unassigned Station' }}</span>
           </div>
           <div>
-            <span class="text-muted-foreground text-[10px] block font-medium">IPC / Controller</span>
+            <span class="text-muted-foreground text-2xs block font-medium">IPC / Controller</span>
             <span class="font-mono text-muted-foreground">{{ localTicket.controllerId || 'Direct' }}</span>
           </div>
           <div>
-            <span class="text-muted-foreground text-[10px] block font-medium">Department</span>
+            <span class="text-muted-foreground text-2xs block font-medium">Department</span>
             <span class="font-semibold text-indigo-600 dark:text-indigo-400">{{ localTicket.responsibleDepartment || 'Unassigned' }}</span>
           </div>
         </div>
@@ -695,13 +695,13 @@ async function addComment() {
       </div>
 
       <!-- Status & Pending Management -->
-      <div class="p-4 bg-muted/40 rounded-2xl border border-border space-y-4">
+      <div class="p-4 bg-muted/40 rounded-lg border border-border space-y-4">
         <div class="flex items-center justify-between flex-wrap gap-2">
           <div class="flex items-center gap-2">
             <Clock class="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
-            <span class="text-xs font-black uppercase tracking-wider text-muted-foreground">Status &amp; Workflow</span>
+            <span class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Status &amp; Workflow</span>
           </div>
-          <Badge variant="outline" :class="getAndonPriorityStyle(localTicket.priority).badgeClass" class="text-xs font-black uppercase tracking-widest px-3 py-1 flex items-center gap-1.5">
+          <Badge variant="outline" :class="getAndonPriorityStyle(localTicket.priority).badgeClass" class="text-xs font-semibold px-3 py-1 flex items-center gap-1.5">
             <span class="size-1.5 rounded-full" :class="getAndonPriorityStyle(localTicket.priority).dotClass" />
             <span>Priority: {{ getAndonPriorityStyle(localTicket.priority).label }}</span>
           </Badge>
@@ -717,8 +717,8 @@ async function addComment() {
             :title="s.value === 'Closed' && closeBlocked ? closureGateState.reason ?? undefined : undefined"
             @click="selectedStatus = s.value"
             :class="[
-              'px-2.5 py-2 rounded-lg border text-xs font-bold uppercase tracking-wide text-left transition-all flex items-center gap-2 cursor-pointer',
-              selectedStatus === s.value ? ['ring-2 ring-primary scale-[1.02] shadow-sm', s.color] : ['opacity-60 hover:opacity-90', s.color]
+              'px-2.5 py-2 rounded-lg border text-xs font-bold text-left transition-colors flex items-center gap-2 cursor-pointer',
+              selectedStatus === s.value ? ['ring-2 ring-primary scale-[1.02]', s.color] : ['opacity-60 hover:opacity-90', s.color]
             ]"
           >
             <span class="size-2 rounded-full shrink-0" :class="s.dotClass" />
@@ -727,8 +727,8 @@ async function addComment() {
         </div>
 
         <!-- Pending Reason Config when Pending is Selected -->
-        <div v-if="selectedStatus === 'Pending'" class="p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl space-y-2.5 animate-in fade-in">
-          <span class="text-[10px] font-black uppercase tracking-widest text-amber-800 dark:text-amber-300 flex items-center gap-1">
+        <div v-if="selectedStatus === 'Pending'" class="p-3 bg-amber-500/10 border border-amber-500/30 rounded-lg space-y-2.5 animate-in fade-in">
+          <span class="text-2xs font-semibold text-amber-800 dark:text-amber-300 flex items-center gap-1">
             <Package class="size-3 text-amber-600" />
             Select Pending Reason:
           </span>
@@ -740,19 +740,19 @@ async function addComment() {
               type="button"
               @click="selectedPendingReason = rKey"
               :class="[
-                'p-2 rounded-lg border text-left transition-all flex flex-col gap-0.5 cursor-pointer',
+                'p-2 rounded-lg border text-left transition-colors flex flex-col gap-0.5 cursor-pointer',
                 selectedPendingReason === rKey
-                  ? 'bg-amber-500/20 border-amber-500 text-amber-950 dark:text-amber-100 ring-2 ring-amber-500/50 shadow-xs'
+                  ? 'bg-amber-500/20 border-amber-500 text-amber-950 dark:text-amber-100 ring-2 ring-amber-500/50'
                   : 'bg-background/80 border-border text-foreground hover:bg-muted/80 opacity-80'
               ]"
             >
               <span class="font-bold text-xs">{{ cfg.label }}</span>
-              <p class="text-[10px] text-muted-foreground line-clamp-1 leading-tight">{{ cfg.description }}</p>
+              <p class="text-2xs text-muted-foreground line-clamp-1 leading-tight">{{ cfg.description }}</p>
             </button>
           </div>
 
           <div class="space-y-1 pt-1">
-            <label class="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+            <label class="text-xs font-medium text-muted-foreground">
               Pending Details / Custom Reason (optional)
             </label>
             <input
@@ -769,7 +769,7 @@ async function addComment() {
           v-if="isStatusOrPendingChanged"
           @click="applyStatusChange"
           :disabled="isChangingStatus"
-          class="w-full bg-primary hover:bg-primary/90 text-primary-foreground rounded-xl text-xs font-black uppercase tracking-wider h-8 shadow-sm cursor-pointer"
+          class="w-full bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg text-xs font-semibold h-8 cursor-pointer"
         >
           <span v-if="!isChangingStatus">Apply Status Change</span>
           <span v-else>Updating…</span>
@@ -781,7 +781,7 @@ async function addComment() {
             v-if="localTicket.status === 'Open'"
             size="sm"
             @click="updateStatus('InProgress')"
-            class="bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-[10px] font-black uppercase tracking-wider h-8 cursor-pointer"
+            class="bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-2xs font-semibold h-8 cursor-pointer"
           >
             <Play class="h-3.5 w-3.5 mr-1" />
             Start Work
@@ -791,7 +791,7 @@ async function addComment() {
             v-if="localTicket.status === 'InProgress'"
             size="sm"
             @click="updateStatus('Pending')"
-            class="bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-[10px] font-black uppercase tracking-wider h-8 cursor-pointer"
+            class="bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-2xs font-semibold h-8 cursor-pointer"
           >
             <Package class="h-3.5 w-3.5 mr-1" />
             Set Pending
@@ -801,7 +801,7 @@ async function addComment() {
             v-if="localTicket.status === 'Pending'"
             size="sm"
             @click="updateStatus('InProgress')"
-            class="bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-[10px] font-black uppercase tracking-wider h-8 cursor-pointer"
+            class="bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-2xs font-semibold h-8 cursor-pointer"
           >
             <Play class="h-3.5 w-3.5 mr-1" />
             Resume Work
@@ -811,7 +811,7 @@ async function addComment() {
             v-if="localTicket.status === 'InProgress' || localTicket.status === 'Pending'"
             size="sm"
             @click="updateStatus('Resolved')"
-            class="bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-[10px] font-black uppercase tracking-wider h-8 cursor-pointer"
+            class="bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-2xs font-semibold h-8 cursor-pointer"
           >
             <CheckCircle2 class="h-3.5 w-3.5 mr-1" />
             Mark Resolved
@@ -824,7 +824,7 @@ async function addComment() {
             :title="closeBlocked ? closureGateState.reason ?? undefined : undefined"
             data-testid="ticket-close-button"
             @click="updateStatus('Closed')"
-            class="bg-muted hover:bg-muted/80 text-foreground rounded-xl text-[10px] font-black uppercase tracking-wider h-8 cursor-pointer"
+            class="bg-muted hover:bg-muted/80 text-foreground rounded-lg text-2xs font-semibold h-8 cursor-pointer"
           >
             <Archive class="h-3.5 w-3.5 mr-1" />
             Close Ticket
@@ -834,7 +834,7 @@ async function addComment() {
             v-if="localTicket.status === 'Closed'"
             size="sm"
             @click="updateStatus('Open')"
-            class="bg-cyan-600 hover:bg-cyan-700 text-white rounded-xl text-[10px] font-black uppercase tracking-wider h-8 cursor-pointer"
+            class="bg-cyan-600 hover:bg-cyan-700 text-white rounded-lg text-2xs font-semibold h-8 cursor-pointer"
           >
             <RotateCcw class="h-3.5 w-3.5 mr-1" />
             Re-Open
@@ -846,7 +846,7 @@ async function addComment() {
             size="sm"
             variant="outline"
             @click="isEscalatingOpen = !isEscalatingOpen"
-            class="border-rose-500/40 text-rose-700 dark:text-rose-300 hover:bg-rose-500/10 rounded-xl text-[10px] font-black uppercase tracking-wider h-8 cursor-pointer ml-auto"
+            class="border-rose-500/40 text-rose-700 dark:text-rose-300 hover:bg-rose-500/10 rounded-lg text-2xs font-semibold h-8 cursor-pointer ml-auto"
           >
             <AlertTriangle class="h-3.5 w-3.5 mr-1 text-rose-500" />
             Escalate
@@ -862,14 +862,14 @@ async function addComment() {
         />
 
         <!-- Inline Escalation Input Form with Handover Sub-State -->
-        <div v-if="isEscalatingOpen && !localTicket.isEscalated" class="p-3.5 bg-rose-500/10 border border-rose-500/30 rounded-xl space-y-3 animate-in fade-in">
+        <div v-if="isEscalatingOpen && !localTicket.isEscalated" class="p-3.5 bg-rose-500/10 border border-rose-500/30 rounded-lg space-y-3 animate-in fade-in">
           <div class="text-xs font-bold text-rose-700 dark:text-rose-300 flex items-center justify-between">
             <span>Configure Incident Escalation &amp; Handover</span>
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
             <div>
-              <label class="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block mb-1">
+              <label class="text-xs font-medium text-muted-foreground block mb-1">
                 Escalation Target
               </label>
               <SegmentedControl
@@ -880,7 +880,7 @@ async function addComment() {
               />
             </div>
             <div>
-              <label class="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block mb-1">
+              <label class="text-xs font-medium text-muted-foreground block mb-1">
                 Handover State
               </label>
               <SegmentedControl
@@ -893,7 +893,7 @@ async function addComment() {
           </div>
 
           <div class="space-y-1">
-            <label class="text-[10px] font-bold uppercase tracking-wider text-rose-700 dark:text-rose-300">
+            <label class="text-xs font-medium text-rose-700 dark:text-rose-300">
               Escalation Reason *
             </label>
             <input
@@ -928,11 +928,11 @@ async function addComment() {
       <!-- Incident Description & In-Place Edit (Going back in time) -->
       <div class="space-y-2">
         <div class="flex items-center justify-between">
-          <h4 class="text-xs font-black uppercase tracking-widest text-muted-foreground">Incident Description</h4>
+          <h4 class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Incident Description</h4>
           <Button
             size="sm"
             variant="ghost"
-            class="h-6 px-2 text-[10px] font-bold text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/10 cursor-pointer"
+            class="h-6 px-2 text-2xs font-bold text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/10 cursor-pointer"
             @click="isEditingDetails ? (isEditingDetails = false) : openEditDetails()"
           >
             <Edit3 class="size-3 mr-1" />
@@ -941,12 +941,12 @@ async function addComment() {
         </div>
 
         <!-- Normal View -->
-        <div v-if="!isEditingDetails" class="p-4 bg-muted/30 rounded-2xl border border-border space-y-2">
+        <div v-if="!isEditingDetails" class="p-4 bg-muted/30 rounded-lg border border-border space-y-2">
           <h5 class="text-sm font-bold text-foreground">{{ localTicket.title }}</h5>
           <p class="text-xs text-muted-foreground leading-relaxed whitespace-pre-wrap">
             {{ localTicket.description || 'No detailed description provided.' }}
           </p>
-          <div class="flex items-center gap-3 pt-2 text-[11px] text-muted-foreground border-t border-border/40">
+          <div class="flex items-center gap-3 pt-2 text-2xs text-muted-foreground border-t border-border/40">
             <span>Department: <strong class="text-foreground">{{ localTicket.responsibleDepartment || 'Unassigned' }}</strong></span>
             <span>Issue Type: <strong class="text-foreground">{{ localTicket.issueType || 'Maintenance' }}</strong></span>
             <span>Originator: <strong class="text-foreground">{{ localTicket.originatorType || 'ManualUser' }}</strong></span>
@@ -954,13 +954,13 @@ async function addComment() {
         </div>
 
         <!-- In-Place Edit Form -->
-        <div v-else class="p-4 bg-card rounded-2xl border border-indigo-500/40 shadow-sm space-y-3 animate-in fade-in">
+        <div v-else class="p-4 bg-card rounded-lg border border-indigo-500/40 space-y-3 animate-in fade-in">
           <div class="space-y-1">
-            <label class="text-[10px] font-bold uppercase text-muted-foreground">Title</label>
+            <label class="text-2xs font-bold text-muted-foreground">Title</label>
             <Input v-model="editTitle" class="text-xs h-8" />
           </div>
           <div class="space-y-1">
-            <label class="text-[10px] font-bold uppercase text-muted-foreground">Description</label>
+            <label class="text-2xs font-bold text-muted-foreground">Description</label>
             <textarea
               v-model="editDescription"
               rows="3"
@@ -969,7 +969,7 @@ async function addComment() {
           </div>
           <div class="grid grid-cols-2 gap-2 text-xs">
             <div>
-              <label class="text-[10px] font-bold uppercase text-muted-foreground">Responsible Department</label>
+              <label class="text-2xs font-bold text-muted-foreground">Responsible Department</label>
               <SearchableSelect
                 v-model="editDepartment"
                 aria-label="Responsible Department"
@@ -991,7 +991,7 @@ async function addComment() {
             </div>
           </div>
           <div class="space-y-1">
-            <label class="text-[10px] font-bold uppercase text-muted-foreground">Reason for Edit (recorded in change history)</label>
+            <label class="text-2xs font-bold text-muted-foreground">Reason for Edit (recorded in change history)</label>
             <Input v-model="editReasonNote" placeholder="e.g. Fixed typo in alarm description" class="text-xs h-8" />
           </div>
           <div class="flex justify-end gap-2 pt-1">
@@ -1008,7 +1008,7 @@ async function addComment() {
         <button
           type="button"
           @click="showTelemetrySnapshot = !showTelemetrySnapshot"
-          class="flex items-center justify-between w-full text-xs font-black uppercase tracking-widest text-muted-foreground hover:text-foreground cursor-pointer"
+          class="flex items-center justify-between w-full text-xs font-semibold text-muted-foreground hover:text-foreground cursor-pointer"
         >
           <div class="flex items-center gap-1.5">
             <Activity class="size-3.5 text-indigo-600 dark:text-indigo-400" />
@@ -1018,9 +1018,9 @@ async function addComment() {
           <ChevronDown v-else class="size-4" />
         </button>
 
-        <div v-if="showTelemetrySnapshot" class="p-3.5 bg-muted/20 border border-border rounded-2xl grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs font-mono">
+        <div v-if="showTelemetrySnapshot" class="p-3.5 bg-muted/20 border border-border rounded-lg grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs font-mono">
           <div v-for="(val, key) in localTicket.telemetrySnapshot" :key="String(key)" class="p-2 bg-card rounded-lg border border-border/60">
-            <span class="text-[10px] text-muted-foreground block truncate uppercase">{{ key }}</span>
+            <span class="text-2xs text-muted-foreground block truncate uppercase">{{ key }}</span>
             <span class="font-bold text-foreground text-xs truncate block">{{ typeof val === 'object' ? JSON.stringify(val) : val }}</span>
           </div>
         </div>
@@ -1031,7 +1031,7 @@ async function addComment() {
         <button
           type="button"
           @click="showChangeHistory = !showChangeHistory"
-          class="flex items-center justify-between w-full text-xs font-black uppercase tracking-widest text-muted-foreground hover:text-foreground cursor-pointer"
+          class="flex items-center justify-between w-full text-xs font-semibold text-muted-foreground hover:text-foreground cursor-pointer"
         >
           <div class="flex items-center gap-1.5">
             <History class="size-3.5 text-indigo-600 dark:text-indigo-400" />
@@ -1045,27 +1045,27 @@ async function addComment() {
           <div
             v-for="chg in localTicket.changeHistory"
             :key="chg.id"
-            class="p-2.5 rounded-xl bg-muted/20 border border-border text-xs space-y-1"
+            class="p-2.5 rounded-lg bg-muted/20 border border-border text-xs space-y-1"
           >
-            <div class="flex items-center justify-between text-[10px] text-muted-foreground">
+            <div class="flex items-center justify-between text-2xs text-muted-foreground">
               <span class="font-bold text-foreground">{{ chg.changedBy }}</span>
               <span>{{ new Date(chg.timestamp).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) }}</span>
             </div>
-            <div class="text-[11px] font-mono">
+            <div class="text-2xs font-mono">
               <strong class="text-indigo-600 dark:text-indigo-400">{{ chg.field }}:</strong>
               <span class="line-through text-muted-foreground mx-1">{{ String(chg.oldValue) }}</span>
               &rarr;
               <span class="text-foreground font-semibold ml-1">{{ String(chg.newValue) }}</span>
             </div>
-            <p v-if="chg.note" class="text-[10px] text-muted-foreground italic">&ldquo;{{ chg.note }}&rdquo;</p>
+            <p v-if="chg.note" class="text-2xs text-muted-foreground italic">&ldquo;{{ chg.note }}&rdquo;</p>
           </div>
         </div>
       </div>
 
       <!-- Function Block State -->
       <div v-if="localTicket.fbState">
-        <h4 class="text-xs font-black uppercase tracking-widest text-muted-foreground mb-2">Function Block State</h4>
-        <div class="p-3 bg-muted/30 rounded-2xl border border-border">
+        <h4 class="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">Function Block State</h4>
+        <div class="p-3 bg-muted/30 rounded-lg border border-border">
           <code class="text-xs font-mono text-emerald-700 dark:text-emerald-400 leading-relaxed">
             {{ localTicket.fbState.blockName }}: {{ localTicket.fbState.state }}
             <span v-if="localTicket.fbState.subState"> / {{ localTicket.fbState.subState }}</span>
@@ -1076,12 +1076,12 @@ async function addComment() {
 
       <!-- Tags -->
       <div>
-        <h4 class="text-xs font-black uppercase tracking-widest text-muted-foreground mb-2">Tags</h4>
+        <h4 class="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">Tags</h4>
         <div class="flex flex-wrap gap-1.5 mb-2">
           <span
             v-for="t in localTicket.tags ?? []"
             :key="t"
-            class="text-[11px] font-mono px-2 py-0.5 rounded-md bg-muted text-foreground border border-border flex items-center gap-1 group"
+            class="text-2xs font-mono px-2 py-0.5 rounded-md bg-muted text-foreground border border-border flex items-center gap-1 group"
           >
             {{ t }}
             <button
@@ -1097,14 +1097,14 @@ async function addComment() {
           <Input
             v-model="newTagInput"
             placeholder="Add tag (e.g. #Safety)..."
-            class="bg-muted/40 border-border rounded-xl text-xs h-8 text-foreground"
+            class="bg-muted/40 border-border rounded-lg text-xs h-8 text-foreground"
             @keyup.enter="addTag"
           />
           <Button
             size="sm"
             @click="addTag"
             :disabled="!newTagInput.trim() || isUpdatingTags"
-            class="rounded-xl text-xs font-bold px-3 h-8 cursor-pointer"
+            class="rounded-lg text-xs font-bold px-3 h-8 cursor-pointer"
           >
             Add
           </Button>
@@ -1113,12 +1113,12 @@ async function addComment() {
 
       <!-- Ticket Attachments with Rendered Image Thumbnails -->
       <div>
-        <h4 class="text-xs font-black uppercase tracking-widest text-muted-foreground mb-2">Evidence &amp; Photos</h4>
+        <h4 class="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">Evidence &amp; Photos</h4>
         <div v-if="ticketLevelAttachments.length > 0" class="grid grid-cols-4 gap-2 mb-3">
           <div
             v-for="att in ticketLevelAttachments"
             :key="att.id"
-            class="relative group aspect-square bg-muted rounded-xl overflow-hidden border border-border cursor-pointer shadow-xs"
+            class="relative group aspect-square bg-muted rounded-lg overflow-hidden border border-border cursor-pointer"
             @click="openLightbox(att)"
           >
             <img v-if="att.url" :src="att.url" :alt="att.fileName" class="w-full h-full object-cover" />
@@ -1140,7 +1140,7 @@ async function addComment() {
           v-if="ticketAttachmentsDraft.length > 0"
           @click="uploadTicketAttachments"
           :disabled="isUploadingTicketAttachments"
-          class="mt-2 w-full bg-primary hover:bg-primary/90 text-primary-foreground rounded-xl text-xs font-black uppercase h-8 cursor-pointer"
+          class="mt-2 w-full bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg text-xs font-semibold h-8 cursor-pointer"
         >
           {{ isUploadingTicketAttachments ? 'Uploading…' : `Upload ${ticketAttachmentsDraft.length} Image(s)` }}
         </Button>
@@ -1148,34 +1148,34 @@ async function addComment() {
 
       <!-- Comments Timeline -->
       <div>
-        <h4 class="text-xs font-black uppercase tracking-widest text-muted-foreground mb-3">
+        <h4 class="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-3">
           Activity Timeline &amp; Notes
         </h4>
         <div class="space-y-2.5 mb-4 max-h-72 overflow-y-auto pr-1">
-          <div v-if="localTicket.comments.length === 0" class="p-4 text-center text-muted-foreground text-xs uppercase font-bold bg-muted/20 rounded-xl border border-border">
+          <div v-if="localTicket.comments.length === 0" class="p-4 text-center text-muted-foreground text-xs uppercase font-bold bg-muted/20 rounded-lg border border-border">
             No technician notes recorded yet.
           </div>
           <div
             v-for="cmt in localTicket.comments"
             :key="cmt.id"
-            class="p-3 bg-muted/30 rounded-xl border border-border space-y-1.5"
+            class="p-3 bg-muted/30 rounded-lg border border-border space-y-1.5"
           >
-            <div class="flex items-center justify-between text-[10px]">
-              <span class="font-bold text-indigo-600 dark:text-indigo-400 uppercase">{{ cmt.authorName }}</span>
+            <div class="flex items-center justify-between text-2xs">
+              <span class="font-bold text-indigo-600 dark:text-indigo-400">{{ cmt.authorName }}</span>
               <span class="text-muted-foreground font-mono">
                 {{ new Date(cmt.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }}
               </span>
             </div>
 
             <div v-if="cmt.transition" class="flex items-center gap-1.5 flex-wrap">
-              <span :class="['text-[10px] font-black px-2 py-0.5 rounded-full border', statusColor(cmt.transition.fromStatus)]">
+              <span :class="['text-2xs font-semibold px-2 py-0.5 rounded-full border', statusColor(cmt.transition.fromStatus)]">
                 {{ cmt.transition.fromStatus }}
               </span>
               <ArrowRightLeft class="h-3 w-3 text-muted-foreground" />
-              <span :class="['text-[10px] font-black px-2 py-0.5 rounded-full border', statusColor(cmt.transition.toStatus)]">
+              <span :class="['text-2xs font-semibold px-2 py-0.5 rounded-full border', statusColor(cmt.transition.toStatus)]">
                 {{ cmt.transition.toStatus }}
               </span>
-              <span v-if="cmt.transition.actor" class="text-[10px] text-muted-foreground ml-1">
+              <span v-if="cmt.transition.actor" class="text-2xs text-muted-foreground ml-1">
                 by {{ cmt.transition.actor }}
               </span>
             </div>
@@ -1187,7 +1187,7 @@ async function addComment() {
               <div
                 v-for="att in cmt.attachments"
                 :key="att.id"
-                class="relative group aspect-square bg-muted rounded-lg overflow-hidden border border-border cursor-pointer shadow-xs"
+                class="relative group aspect-square bg-muted rounded-lg overflow-hidden border border-border cursor-pointer"
                 @click="openLightbox(att)"
               >
                 <img v-if="att.url" :src="att.url" :alt="att.fileName" class="w-full h-full object-cover" />
@@ -1199,7 +1199,7 @@ async function addComment() {
           </div>
         </div>
 
-        <div v-if="showCommentAttachmentPanel" class="mb-2 p-3 bg-muted/40 rounded-xl border border-border">
+        <div v-if="showCommentAttachmentPanel" class="mb-2 p-3 bg-muted/40 rounded-lg border border-border">
           <ImageAttachmentUploader
             v-model="commentAttachments"
             label="Attach to this comment"
@@ -1212,7 +1212,7 @@ async function addComment() {
             type="button"
             @click="showCommentAttachmentPanel = !showCommentAttachmentPanel"
             :class="[
-              'p-2 rounded-xl border transition-colors shrink-0 cursor-pointer',
+              'p-2 rounded-lg border transition-colors shrink-0 cursor-pointer',
               showCommentAttachmentPanel || commentAttachments.length > 0
                 ? 'bg-primary/20 border-primary/50 text-primary'
                 : 'bg-background border-border text-muted-foreground hover:text-primary hover:border-primary/40'
@@ -1225,13 +1225,13 @@ async function addComment() {
           <Input
             v-model="commentText"
             placeholder="Add technician observation or note..."
-            class="bg-background border-border rounded-xl text-xs flex-1 text-foreground placeholder:text-muted-foreground"
+            class="bg-background border-border rounded-lg text-xs flex-1 text-foreground placeholder:text-muted-foreground"
             @keyup.enter="addComment"
           />
           <Button
             @click="addComment"
             :disabled="isSubmittingComment || (!commentText.trim() && commentAttachments.length === 0)"
-            class="bg-primary hover:bg-primary/90 text-primary-foreground rounded-xl px-4 text-xs font-black uppercase shrink-0 cursor-pointer"
+            class="bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg px-4 text-xs font-semibold shrink-0 cursor-pointer"
           >
             <Send class="h-3.5 w-3.5" />
           </Button>
@@ -1256,7 +1256,7 @@ async function addComment() {
         </Button>
       </DialogHeader>
       <div class="flex items-center justify-center p-4 max-h-[80vh] overflow-auto">
-        <img :src="lightboxSrc" :alt="lightboxName" class="max-w-full max-h-full object-contain rounded-xl" />
+        <img :src="lightboxSrc" :alt="lightboxName" class="max-w-full max-h-full object-contain rounded-lg" />
       </div>
     </DialogContent>
   </Dialog>

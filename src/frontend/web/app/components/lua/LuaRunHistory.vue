@@ -103,7 +103,7 @@ const formatTime = (iso: string) => new Date(iso).toLocaleString()
           :aria-expanded="expanded === run.id"
           @click="expanded = expanded === run.id ? null : run.id"
         >
-          <span class="w-20 shrink-0 rounded px-1.5 py-0.5 text-center text-[10px] font-semibold uppercase" :class="STATUS_CLASSES[run.status]" data-testid="run-status">
+          <span class="w-20 shrink-0 rounded px-1.5 py-0.5 text-center text-2xs font-semibold" :class="STATUS_CLASSES[run.status]" data-testid="run-status">
             {{ run.status === 'TimedOut' ? 'Timed out' : run.status }}
           </span>
           <span class="min-w-0 flex-1 truncate">{{ formatTime(run.startedAt) }}</span>
@@ -116,8 +116,8 @@ const formatTime = (iso: string) => new Date(iso).toLocaleString()
             <template v-if="run.scheduledFor">Scheduled for {{ formatTime(run.scheduledFor) }}. </template>
             <template v-if="run.triggeredBy">Started by {{ run.triggeredBy }}. </template>
           </p>
-          <pre v-if="run.output" class="max-h-48 overflow-auto whitespace-pre-wrap rounded bg-black/40 p-2 font-mono text-[11px] text-emerald-300">{{ run.output }}</pre>
-          <pre v-if="run.error" class="max-h-32 overflow-auto whitespace-pre-wrap rounded border border-red-800/40 bg-red-950/40 p-2 font-mono text-[11px] text-red-300">{{ run.error }}</pre>
+          <pre v-if="run.output" class="max-h-48 overflow-auto whitespace-pre-wrap rounded bg-black/40 p-2 font-mono text-2xs text-emerald-300">{{ run.output }}</pre>
+          <pre v-if="run.error" class="max-h-32 overflow-auto whitespace-pre-wrap rounded border border-red-800/40 bg-red-950/40 p-2 font-mono text-2xs text-red-300">{{ run.error }}</pre>
           <p v-if="!run.output && !run.error" class="text-muted-foreground">No output.</p>
         </div>
       </li>

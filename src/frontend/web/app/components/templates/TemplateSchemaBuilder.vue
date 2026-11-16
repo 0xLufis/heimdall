@@ -163,10 +163,10 @@ const slugifyKey = (field: TemplateFieldDefinition) => {
     <!-- Top Bar -->
     <div class="flex items-center justify-between pb-2 border-b">
       <div>
-        <h4 class="text-xs font-semibold text-foreground uppercase tracking-wider">
+        <h4 class="text-xs font-semibold text-foreground uppercase tracking-wide">
           Visual Field Schema Designer
         </h4>
-        <p class="text-[11px] text-muted-foreground">
+        <p class="text-2xs text-muted-foreground">
           Define dynamic fields, data validation constraints, and groupings for this template.
         </p>
       </div>
@@ -189,7 +189,7 @@ const slugifyKey = (field: TemplateFieldDefinition) => {
     >
       <Sliders class="w-8 h-8 mx-auto mb-2 opacity-40" />
       <p class="text-xs font-medium">No fields in this template schema</p>
-      <p class="text-[11px] text-muted-foreground mt-0.5">Click "Add Field" above to configure specifications.</p>
+      <p class="text-2xs text-muted-foreground mt-0.5">Click "Add Field" above to configure specifications.</p>
     </div>
 
     <!-- Fields List -->
@@ -197,8 +197,8 @@ const slugifyKey = (field: TemplateFieldDefinition) => {
       <div
         v-for="(field, index) in localFields"
         :key="field.key || index"
-        class="border rounded-lg bg-card transition-all"
-        :class="{ 'ring-1 ring-primary shadow-sm': editingIndex === index }"
+        class="border rounded-lg bg-card transition-colors"
+        :class="{ 'ring-1 ring-primary': editingIndex === index }"
       >
         <!-- Field Summary Row -->
         <div class="flex items-center justify-between px-3 py-2 bg-muted/20 hover:bg-muted/40 transition-colors">
@@ -215,21 +215,21 @@ const slugifyKey = (field: TemplateFieldDefinition) => {
             </button>
 
             <!-- Type badge -->
-            <Badge variant="outline" class="text-[10px] px-1.5 py-0 font-mono uppercase">
+            <Badge variant="outline" class="text-2xs px-1.5 py-0 font-mono">
               {{ field.fieldType }}
             </Badge>
 
             <!-- Field Label & Key -->
             <div class="flex items-center gap-2 truncate">
               <span class="text-xs font-medium text-foreground truncate">{{ field.label }}</span>
-              <span class="text-[10px] font-mono text-muted-foreground truncate opacity-70">({{ field.key }})</span>
+              <span class="text-2xs font-mono text-muted-foreground truncate opacity-70">({{ field.key }})</span>
             </div>
 
             <!-- Required badge -->
             <Badge
               v-if="field.required"
               variant="destructive"
-              class="text-[9px] px-1 py-0 h-4"
+              class="text-2xs px-1 py-0 h-4"
             >
               Required
             </Badge>
@@ -238,7 +238,7 @@ const slugifyKey = (field: TemplateFieldDefinition) => {
             <Badge
               v-if="field.section"
               variant="secondary"
-              class="text-[10px] px-1.5 py-0 hidden sm:inline-flex"
+              class="text-2xs px-1.5 py-0 hidden sm:inline-flex"
             >
               {{ field.section }}
             </Badge>
@@ -247,7 +247,7 @@ const slugifyKey = (field: TemplateFieldDefinition) => {
             <Badge
               v-if="field.unit"
               variant="outline"
-              class="text-[10px] px-1.5 py-0 font-mono text-muted-foreground hidden sm:inline-flex"
+              class="text-2xs px-1.5 py-0 font-mono text-muted-foreground hidden sm:inline-flex"
             >
               {{ field.unit }}
             </Badge>
@@ -305,7 +305,7 @@ const slugifyKey = (field: TemplateFieldDefinition) => {
           <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
             <!-- Label -->
             <div class="space-y-1">
-              <Label class="text-[11px] font-medium">Display Label</Label>
+              <Label class="text-2xs font-medium">Display Label</Label>
               <Input
                 v-model="field.label"
                 @blur="slugifyKey(field)"
@@ -316,7 +316,7 @@ const slugifyKey = (field: TemplateFieldDefinition) => {
 
             <!-- Key -->
             <div class="space-y-1">
-              <Label class="text-[11px] font-medium">Semantic Key</Label>
+              <Label class="text-2xs font-medium">Semantic Key</Label>
               <Input
                 v-model="field.key"
                 placeholder="e.g. rated_torque_nm"
@@ -326,7 +326,7 @@ const slugifyKey = (field: TemplateFieldDefinition) => {
 
             <!-- Field Type -->
             <div class="space-y-1">
-              <Label class="text-[11px] font-medium">Data Type</Label>
+              <Label class="text-2xs font-medium">Data Type</Label>
               <NativeSelect
                 v-model="field.fieldType"
                 aria-label="Data Type"
@@ -345,7 +345,7 @@ const slugifyKey = (field: TemplateFieldDefinition) => {
 
             <!-- Section -->
             <div class="space-y-1">
-              <Label class="text-[11px] font-medium">Section / Group</Label>
+              <Label class="text-2xs font-medium">Section / Group</Label>
               <Input
                 v-model="field.section"
                 placeholder="e.g. Specifications"
@@ -355,7 +355,7 @@ const slugifyKey = (field: TemplateFieldDefinition) => {
 
             <!-- Unit -->
             <div class="space-y-1">
-              <Label class="text-[11px] font-medium">Unit of Measure</Label>
+              <Label class="text-2xs font-medium">Unit of Measure</Label>
               <Input
                 v-model="field.unit"
                 placeholder="e.g. RPM, bar, °C, ms"
@@ -365,7 +365,7 @@ const slugifyKey = (field: TemplateFieldDefinition) => {
 
             <!-- Default Value -->
             <div class="space-y-1">
-              <Label class="text-[11px] font-medium">Default Value</Label>
+              <Label class="text-2xs font-medium">Default Value</Label>
               <Input
                 v-model="field.defaultValue"
                 placeholder="Initial default value"
@@ -389,7 +389,7 @@ const slugifyKey = (field: TemplateFieldDefinition) => {
             <!-- Numeric bounds if number -->
             <div v-if="field.fieldType === 'number'" class="flex items-center gap-2">
               <div class="flex items-center gap-1">
-                <span class="text-[11px] text-muted-foreground">Min:</span>
+                <span class="text-2xs text-muted-foreground">Min:</span>
                 <input
                   type="number"
                   v-model.number="field.min"
@@ -398,7 +398,7 @@ const slugifyKey = (field: TemplateFieldDefinition) => {
                 />
               </div>
               <div class="flex items-center gap-1">
-                <span class="text-[11px] text-muted-foreground">Max:</span>
+                <span class="text-2xs text-muted-foreground">Max:</span>
                 <input
                   type="number"
                   v-model.number="field.max"
@@ -412,7 +412,7 @@ const slugifyKey = (field: TemplateFieldDefinition) => {
           <!-- Description / Placeholder -->
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
             <div class="space-y-1">
-              <Label class="text-[11px] font-medium">Help Text / Description</Label>
+              <Label class="text-2xs font-medium">Help Text / Description</Label>
               <Input
                 v-model="field.description"
                 placeholder="Explains what this field configures..."
@@ -420,7 +420,7 @@ const slugifyKey = (field: TemplateFieldDefinition) => {
               />
             </div>
             <div class="space-y-1">
-              <Label class="text-[11px] font-medium">Input Placeholder</Label>
+              <Label class="text-2xs font-medium">Input Placeholder</Label>
               <Input
                 v-model="field.placeholder"
                 placeholder="e.g. Enter target speed..."
@@ -436,7 +436,7 @@ const slugifyKey = (field: TemplateFieldDefinition) => {
           >
             <div class="flex items-center justify-between">
               <span class="text-xs font-semibold">Dropdown Options List</span>
-              <span class="text-[10px] text-muted-foreground">{{ (field.options || []).length }} options</span>
+              <span class="text-2xs text-muted-foreground">{{ (field.options || []).length }} options</span>
             </div>
 
             <!-- Current options chips -->
@@ -447,7 +447,7 @@ const slugifyKey = (field: TemplateFieldDefinition) => {
                 class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs bg-background border font-mono"
               >
                 <span>{{ opt.label }}</span>
-                <span class="text-[10px] text-muted-foreground">({{ opt.value }})</span>
+                <span class="text-2xs text-muted-foreground">({{ opt.value }})</span>
                 <button
                   type="button"
                   @click="removeOptionFromField(field, optIdx)"

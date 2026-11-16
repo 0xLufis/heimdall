@@ -187,15 +187,13 @@ function when(value: string | null) {
     <template v-else>
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-5">
         <div>
-          <div class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-primary mb-1">
+          <div class="flex items-center gap-2 text-xs font-bold text-primary mb-1">
             <NuxtLink to="/dashboard" class="hover:underline">Dashboard</NuxtLink>
             <span class="text-muted-foreground/50">/</span>
             <span class="text-muted-foreground">Integrations</span>
           </div>
-          <h1 class="text-2xl font-black tracking-tight text-foreground flex items-center gap-3">
-            <div class="p-2 rounded-xl bg-primary/10 text-primary border border-primary/20">
-              <Plug class="h-6 w-6" />
-            </div>
+          <h1 class="text-2xl font-semibold tracking-tight text-foreground flex items-center gap-3">
+            <Plug class="h-6 w-6 shrink-0 text-muted-foreground" />
             <span>Integrations</span>
           </h1>
           <p class="text-sm text-muted-foreground mt-1">
@@ -217,7 +215,7 @@ function when(value: string | null) {
 
       <div
         v-if="revealedSecret"
-        class="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 space-y-2 text-sm"
+        class="rounded-lg border border-amber-500/40 bg-amber-500/10 p-4 space-y-2 text-sm"
         data-testid="integration-secret"
       >
         <div class="flex items-center justify-between">
@@ -235,7 +233,7 @@ function when(value: string | null) {
       </div>
 
       <!-- Create / edit form -->
-      <div v-if="form" class="rounded-xl border border-border bg-card p-4 space-y-3 max-w-4xl" data-testid="integration-form">
+      <div v-if="form" class="rounded-lg border border-border bg-card p-4 space-y-3 max-w-4xl" data-testid="integration-form">
         <div class="flex items-center justify-between">
           <h2 class="text-sm font-bold">{{ form.id ? `Edit ${form.name}` : 'New connection' }}</h2>
           <Button variant="ghost" size="sm" class="h-6 w-6 p-0" aria-label="Cancel" @click="form = null"><X class="size-3.5" /></Button>
@@ -314,7 +312,7 @@ function when(value: string | null) {
             v-model="form.settingsJson"
             rows="8"
             spellcheck="false"
-            class="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 font-mono text-[11px]"
+            class="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 font-mono text-2xs"
             placeholder='{"statusUrlTemplate": "{baseUrl}/issues/{key}", "statusPath": "state", "doneValues": ["closed"]}'
           />
         </div>
@@ -337,17 +335,17 @@ function when(value: string | null) {
         <article
           v-for="c in connections"
           :key="c.id"
-          class="rounded-xl border border-border bg-card p-4 space-y-3 text-xs"
+          class="rounded-lg border border-border bg-card p-4 space-y-3 text-xs"
           :data-testid="`integration-${c.id}`"
         >
           <header class="flex items-start justify-between gap-2">
             <div>
               <h2 class="text-sm font-bold text-foreground flex items-center gap-2">
                 {{ c.name }}
-                <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded border border-border text-muted-foreground">
+                <span class="text-2xs font-semibold px-1.5 py-0.5 rounded border border-border text-muted-foreground">
                   {{ providerLabel(c.provider) }}{{ c.provider === 'jira' ? ` ${c.deployment === 'datacenter' ? 'Data Center' : 'Cloud'}` : '' }}
                 </span>
-                <span v-if="!c.enabled" class="text-[10px] font-semibold px-1.5 py-0.5 rounded border border-border text-muted-foreground">Disabled</span>
+                <span v-if="!c.enabled" class="text-2xs font-semibold px-1.5 py-0.5 rounded border border-border text-muted-foreground">Disabled</span>
               </h2>
               <p class="text-muted-foreground break-all">{{ c.baseUrl || 'URL templates in settings' }}</p>
             </div>
@@ -383,9 +381,9 @@ function when(value: string | null) {
           <div v-if="c.webhooksEnabled" class="space-y-1">
             <span class="text-muted-foreground">Webhook URL</span>
             <div class="flex items-center gap-2">
-              <code class="font-mono text-[11px] break-all flex-1">{{ webhookUrl(c) }}</code>
-              <Button variant="outline" size="sm" class="h-6 px-2 text-[11px] gap-1" @click="copy(webhookUrl(c))"><Copy class="size-3" /></Button>
-              <Button variant="outline" size="sm" class="h-6 px-2 text-[11px] gap-1" title="Generate a new secret" @click="rotate(c)"><KeyRound class="size-3" /> New secret</Button>
+              <code class="font-mono text-2xs break-all flex-1">{{ webhookUrl(c) }}</code>
+              <Button variant="outline" size="sm" class="h-6 px-2 text-2xs gap-1" @click="copy(webhookUrl(c))"><Copy class="size-3" /></Button>
+              <Button variant="outline" size="sm" class="h-6 px-2 text-2xs gap-1" title="Generate a new secret" @click="rotate(c)"><KeyRound class="size-3" /> New secret</Button>
             </div>
           </div>
 

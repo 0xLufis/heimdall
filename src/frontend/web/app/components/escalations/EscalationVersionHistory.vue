@@ -85,7 +85,7 @@ const when = (iso: string) => new Date(iso).toLocaleString([], { dateStyle: 'med
               @click="select(v.version)"
             >
               <span class="flex items-center justify-between gap-2 text-sm">
-                <span class="font-semibold">Version {{ v.version }}<span v-if="v.current" class="ml-1.5 rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold uppercase">in force</span></span>
+                <span class="font-semibold">Version {{ v.version }}<span v-if="v.current" class="ml-1.5 rounded bg-muted px-1.5 py-0.5 text-2xs font-semibold">in force</span></span>
                 <span class="text-xs text-muted-foreground tabular-nums">{{ when(v.createdAt) }}</span>
               </span>
               <span class="block text-xs text-muted-foreground">{{ v.createdBy || 'unknown' }}<template v-if="v.restoredFromVersion !== null && v.restoredFromVersion !== undefined"> · restored v{{ v.restoredFromVersion }}</template></span>
@@ -98,11 +98,11 @@ const when = (iso: string) => new Date(iso).toLocaleString([], { dateStyle: 'med
           <p class="text-sm font-semibold">
             {{ selected.version === 0 ? 'Built-in default' : `Version ${selected.version}` }} against version {{ currentVersion }} (in force)
           </p>
-          <p class="text-[11px] text-muted-foreground">What restoring it would change (in force ⇒ restored):</p>
+          <p class="text-2xs text-muted-foreground">What restoring it would change (in force ⇒ restored):</p>
           <p v-if="changes.length === 0" class="text-xs text-muted-foreground">Identical to the matrix in force.</p>
           <ul v-else class="space-y-1 text-xs">
             <li v-for="(c, i) in changes" :key="i" class="flex gap-2">
-              <span class="shrink-0 rounded bg-muted px-1 text-[10px] uppercase text-muted-foreground">{{ c.kind }}</span>
+              <span class="shrink-0 rounded bg-muted px-1 text-2xs text-muted-foreground">{{ c.kind }}</span>
               <span>{{ c.text }}</span>
             </li>
           </ul>

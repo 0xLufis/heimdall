@@ -68,8 +68,8 @@ const reported = computed(() => {
 <template>
   <div v-if="resolution" class="rounded-lg border border-border bg-muted/40 p-2.5 space-y-1.5" data-testid="ticket-error-definition">
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <span class="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide">Error definition</span>
-      <Badge variant="outline" :class="resolution.tone" class="text-[10px] font-semibold" :title="resolution.hint">
+      <span class="text-2xs font-semibold text-muted-foreground uppercase tracking-wide">Error definition</span>
+      <Badge variant="outline" :class="resolution.tone" class="text-2xs font-semibold" :title="resolution.hint">
         {{ resolution.label }}
       </Badge>
     </div>
@@ -77,14 +77,14 @@ const reported = computed(() => {
       <div class="flex flex-wrap items-center gap-2">
         <span class="font-semibold text-foreground">{{ definition.errorCode }}</span>
         <span v-if="definition.numericCode != null" class="text-muted-foreground">#{{ definition.numericCode }}</span>
-        <Badge variant="outline" class="text-[10px]">v{{ version }}</Badge>
-        <Badge v-if="definition.isRetired" variant="outline" class="text-[10px] text-muted-foreground">retired</Badge>
+        <Badge variant="outline" class="text-2xs">v{{ version }}</Badge>
+        <Badge v-if="definition.isRetired" variant="outline" class="text-2xs text-muted-foreground">retired</Badge>
       </div>
       <p v-if="definition.shortDescription" class="font-sans text-xs text-foreground">{{ definition.shortDescription }}</p>
     </template>
     <p v-else-if="ticket.errorDefinitionId" class="text-muted-foreground">Definition {{ ticket.errorDefinitionId }} v{{ version }}</p>
     <p v-else class="font-sans text-xs text-muted-foreground">{{ resolution.hint }}</p>
-    <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-[11px]">
+    <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-2xs">
       <template v-if="reported">
         <dt class="text-muted-foreground">Reported</dt>
         <dd class="text-foreground break-all">{{ reported }}</dd>

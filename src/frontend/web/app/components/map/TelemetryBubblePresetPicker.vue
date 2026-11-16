@@ -32,7 +32,7 @@ async function save() {
     <PopoverTrigger as-child>
       <button
         type="button"
-        class="px-2 py-1 rounded-lg text-[11px] font-medium transition-colors flex items-center gap-1 text-slate-400 hover:text-slate-200"
+        class="px-2 py-1 rounded-lg text-2xs font-medium transition-colors flex items-center gap-1 text-slate-400 hover:text-slate-200"
         data-testid="bubble-preset-trigger"
         title="Choose which readings the station bubbles show"
       >
@@ -42,7 +42,7 @@ async function save() {
     </PopoverTrigger>
     <PopoverContent class="w-72 p-3 space-y-3 text-xs" align="start">
       <div class="space-y-1" role="radiogroup" aria-label="Bubble presets">
-        <div class="text-[11px] font-semibold text-muted-foreground">Presets</div>
+        <div class="text-2xs font-semibold text-muted-foreground">Presets</div>
         <div v-for="p in presets" :key="p.id" class="flex items-center justify-between gap-2">
           <button
             type="button"
@@ -68,14 +68,14 @@ async function save() {
       </div>
 
       <div class="space-y-1">
-        <div class="text-[11px] font-semibold text-muted-foreground">Readings</div>
+        <div class="text-2xs font-semibold text-muted-foreground">Readings</div>
         <div class="flex flex-wrap gap-1.5">
           <button
             v-for="key in BUBBLE_FIELD_KEYS"
             :key="key"
             type="button"
             :aria-pressed="fields[key]"
-            class="px-2 py-0.5 rounded-md border text-[11px]"
+            class="px-2 py-0.5 rounded-md border text-2xs"
             :class="fields[key] ? 'border-primary bg-primary/10 text-foreground' : 'border-border text-muted-foreground'"
             @click="toggleField(key)"
           >
@@ -93,12 +93,12 @@ async function save() {
           aria-label="Preset name"
           class="flex-1 min-w-0 bg-background border border-input rounded-md px-2 py-1 text-xs"
         />
-        <button type="submit" class="px-2 py-1 rounded-md bg-primary text-primary-foreground text-[11px] disabled:opacity-50" :disabled="!newName.trim() || !canSaveMore || saving">
+        <button type="submit" class="px-2 py-1 rounded-md bg-primary text-primary-foreground text-2xs disabled:opacity-50" :disabled="!newName.trim() || !canSaveMore || saving">
           Save
         </button>
       </form>
-      <p v-if="!canSaveMore" class="text-[11px] text-muted-foreground">Preset limit reached: delete one to save another.</p>
-      <p v-if="error" class="text-[11px] text-destructive" role="alert">{{ error }}</p>
+      <p v-if="!canSaveMore" class="text-2xs text-muted-foreground">Preset limit reached: delete one to save another.</p>
+      <p v-if="error" class="text-2xs text-destructive" role="alert">{{ error }}</p>
     </PopoverContent>
   </Popover>
 </template>

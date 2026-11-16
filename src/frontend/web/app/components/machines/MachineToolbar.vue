@@ -62,7 +62,7 @@ const filterOptions: ChoiceOption<string>[] = [
           :model-value="searchQuery"
           @update:model-value="emit('update:searchQuery', $event as string)"
           placeholder="Search station identifier, name, or controller..."
-          class="pl-9 text-xs h-9 bg-card border-border shadow-xs"
+          class="pl-9 text-xs h-9 bg-card border-border"
         />
       </div>
 
@@ -116,7 +116,7 @@ const filterOptions: ChoiceOption<string>[] = [
       v-if="showTypeFilterModal"
       class="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
     >
-      <div class="bg-card text-card-foreground border rounded-xl shadow-xl w-full max-w-md p-5 space-y-4">
+      <div class="bg-card text-card-foreground border rounded-lg shadow-xl w-full max-w-md p-5 space-y-4">
         <div class="flex items-center justify-between pb-2 border-b">
           <div class="flex items-center gap-2">
             <Sliders class="w-4 h-4 text-primary" />
@@ -144,7 +144,7 @@ const filterOptions: ChoiceOption<string>[] = [
           >
             <span>{{ cat }}</span>
             <div
-              class="w-4 h-4 rounded flex items-center justify-center border text-[10px]"
+              class="w-4 h-4 rounded flex items-center justify-center border text-2xs"
               :class="isCategoryEnabled(cat) ? 'bg-primary text-primary-foreground border-primary' : 'border-border bg-background'"
             >
               <Check v-if="isCategoryEnabled(cat)" class="w-3 h-3 stroke-[3]" />

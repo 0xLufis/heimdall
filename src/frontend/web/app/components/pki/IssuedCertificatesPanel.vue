@@ -131,7 +131,7 @@ async function handleRevoke(c: IssuedCertificateRecord) {
       </div>
     </CardHeader>
     <CardContent class="space-y-4">
-      <div v-if="showIssue" class="space-y-3 rounded-xl border border-border p-4" data-testid="pki-issue-form">
+      <div v-if="showIssue" class="space-y-3 rounded-lg border border-border p-4" data-testid="pki-issue-form">
         <div class="flex gap-2">
           <Button size="sm" :variant="kind === 'computer' ? 'default' : 'outline'" class="text-xs" @click="kind = 'computer'">Computer</Button>
           <Button size="sm" :variant="kind === 'user' ? 'default' : 'outline'" class="text-xs" @click="kind = 'user'">User</Button>
@@ -149,7 +149,7 @@ async function handleRevoke(c: IssuedCertificateRecord) {
           <Input v-model.number="validityDays" type="number" min="1" max="3650" placeholder="Validity (days)" class="text-xs" />
         </div>
         <label class="text-xs font-medium block">Certificate request (PEM, optional: without one a key is generated and shown once)</label>
-        <textarea v-model="csrPem" rows="3" placeholder="-----BEGIN CERTIFICATE REQUEST-----" class="w-full rounded-md border border-border bg-background px-3 py-2 text-[11px] font-mono" />
+        <textarea v-model="csrPem" rows="3" placeholder="-----BEGIN CERTIFICATE REQUEST-----" class="w-full rounded-md border border-border bg-background px-3 py-2 text-2xs font-mono" />
         <p v-if="formProblem" class="text-xs text-destructive">{{ formProblem }}</p>
         <RbacButton size="sm" capability="canManageActiveDirectory" class="text-xs" :disabled="issuing || !!formProblem" data-testid="pki-issue-submit" @click="handleIssue">
           Issue
@@ -185,16 +185,16 @@ async function handleRevoke(c: IssuedCertificateRecord) {
             <tr v-for="c in shown" :key="c.id" class="border-b border-border/60" data-testid="pki-cert-row">
               <td class="py-2 pr-3">
                 <div class="font-mono break-all">{{ c.commonName }}</div>
-                <div class="text-muted-foreground font-mono text-[10px] break-all">{{ c.thumbprint }}</div>
+                <div class="text-muted-foreground font-mono text-2xs break-all">{{ c.thumbprint }}</div>
               </td>
               <td class="py-2 pr-3">
                 {{ c.profileName || '-' }}
-                <div class="text-[10px] text-muted-foreground" data-testid="pki-cert-org">{{ c.organizationId ? `Org ${c.organizationId}` : 'No organisation' }}</div>
+                <div class="text-2xs text-muted-foreground" data-testid="pki-cert-org">{{ c.organizationId ? `Org ${c.organizationId}` : 'No organisation' }}</div>
               </td>
               <td class="py-2 pr-3">{{ fmt(c.validTo) }}</td>
               <td class="py-2 pr-3">
                 <Badge variant="outline" :class="statusClass(c)">{{ expiryState(c.validTo) === 'expired' && c.status === 'Active' ? 'Expired' : c.status }}</Badge>
-                <div v-if="c.status === 'Revoked'" class="text-[10px] text-muted-foreground mt-0.5" data-testid="pki-revocation-reason">
+                <div v-if="c.status === 'Revoked'" class="text-2xs text-muted-foreground mt-0.5" data-testid="pki-revocation-reason">
                   {{ revocationReasonLabel(c.revocationReason) }}<template v-if="c.revokedAt"> · {{ fmt(c.revokedAt) }}</template><template v-if="c.revokedBy"> · by {{ c.revokedBy }}</template>
                 </div>
               </td>

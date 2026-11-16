@@ -375,18 +375,16 @@ onMounted(() => {
         tabindex="0"
         @click="resetMapView"
         @keydown.enter="resetMapView"
-        class="flex items-center gap-3 cursor-pointer select-none group p-1 -m-1 rounded-xl transition-all hover:bg-muted/60"
+        class="flex items-center gap-3 cursor-pointer select-none group p-1 -m-1 rounded-lg transition-colors hover:bg-muted/60"
         title="Click to reset map selection and reload CAD data"
       >
-        <div class="p-2.5 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-600 dark:text-indigo-400 group-hover:scale-105 group-hover:bg-indigo-500/20 transition-all">
-          <MapIcon class="size-6" />
-        </div>
+        <MapIcon class="size-6 shrink-0 text-muted-foreground" />
         <div>
           <h1 class="text-2xl font-bold tracking-tight text-foreground transition-colors">
-            Plant Layout & Spatial CAD Mapping
+            Plant map
           </h1>
           <p class="text-sm text-muted-foreground mt-0.5 transition-colors">
-            Interactive AutoCAD (DXF) floor plan mapping of machines, sensors, and controllers
+            Machines, sensors and controllers on the DXF floor plan.
           </p>
         </div>
       </div>
@@ -401,8 +399,8 @@ onMounted(() => {
               <ChevronDown class="size-3 text-muted-foreground ml-1" />
             </Button>
           </PopoverTrigger>
-          <PopoverContent align="end" class="w-80 p-1.5 bg-card border-border shadow-2xl text-foreground max-h-96 overflow-y-auto rounded-xl">
-            <div class="px-3 py-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground border-b border-border mb-1">
+          <PopoverContent align="end" class="w-80 p-1.5 bg-card border-border shadow-2xl text-foreground max-h-96 overflow-y-auto rounded-lg">
+            <div class="px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground border-b border-border mb-1">
               Select Plant CAD Drawing
             </div>
             <div
@@ -414,9 +412,9 @@ onMounted(() => {
             >
               <div class="flex flex-col">
                 <span class="text-xs font-medium text-foreground">{{ plan.name }}</span>
-                <span class="text-[11px] text-muted-foreground font-mono">{{ plan.url }}</span>
+                <span class="text-2xs text-muted-foreground font-mono">{{ plan.url }}</span>
               </div>
-              <span class="text-[10px] font-medium px-1.5 py-0.5 rounded bg-muted border border-border text-muted-foreground group-hover:text-foreground">
+              <span class="text-2xs font-medium px-1.5 py-0.5 rounded bg-muted border border-border text-muted-foreground group-hover:text-foreground">
                 {{ plan.badge }}
               </span>
             </div>
@@ -424,7 +422,7 @@ onMounted(() => {
         </Popover>
 
         <div class="flex items-center gap-2 px-3 py-1 bg-emerald-500/10 border border-emerald-500/20 rounded-lg h-8">
-          <span class="size-2 rounded-full bg-emerald-600 dark:bg-emerald-400 animate-pulse"></span>
+          <span class="size-2 rounded-full bg-emerald-600 dark:bg-emerald-400"></span>
           <span class="text-xs font-medium text-emerald-600 dark:text-emerald-400">Live Sync</span>
         </div>
       </div>
@@ -432,19 +430,19 @@ onMounted(() => {
 
     <div class="grid grid-cols-1 lg:grid-cols-4 gap-6 h-[calc(100vh-220px)]">
       <!-- Map Canvas Area -->
-      <div class="lg:col-span-3 h-full rounded-xl overflow-hidden border border-border shadow-sm relative bg-card">
+      <div class="lg:col-span-3 h-full rounded-lg overflow-hidden border border-border relative bg-card">
         <!-- Floating Telemetry HUD Toolbar -->
         <div class="absolute top-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2 z-20 pointer-events-auto">
           <!-- Left: Overlay Mode Controls -->
-          <div class="flex items-center gap-1.5 p-1 bg-slate-950/90 backdrop-blur-md rounded-xl border border-slate-800 shadow-xl">
+          <div class="flex items-center gap-1.5 p-1 bg-slate-950/90 rounded-lg border border-slate-800">
             <!-- Master Toggle Button -->
             <button
               type="button"
               @click="showTelemetryOverlays = !showTelemetryOverlays"
-              class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all"
-              :class="showTelemetryOverlays ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'"
+              class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors"
+              :class="showTelemetryOverlays ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'"
             >
-              <Activity class="size-3.5" :class="showTelemetryOverlays ? 'animate-pulse text-emerald-300' : ''" />
+              <Activity class="size-3.5" :class="showTelemetryOverlays ? 'text-emerald-300' : ''" />
               <span>Telemetry HUD</span>
               <span
                 class="size-1.5 rounded-full"
@@ -459,7 +457,7 @@ onMounted(() => {
               <button
                 type="button"
                 @click="overlayFilterMode = 'alerts_only'"
-                class="px-2 py-1 rounded-lg text-[11px] font-medium transition-colors"
+                class="px-2 py-1 rounded-lg text-2xs font-medium transition-colors"
                 :class="overlayFilterMode === 'alerts_only' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 font-semibold' : 'text-slate-400 hover:text-slate-200'"
                 :title="`Pins only on stations that are faulted or in warning, SLA-critical, below ${PIN_LOW_OEE_PERCENT} % OEE, or with open tickets`"
               >
@@ -469,7 +467,7 @@ onMounted(() => {
               <button
                 type="button"
                 @click="overlayFilterMode = 'all'"
-                class="px-2 py-1 rounded-lg text-[11px] font-medium transition-colors"
+                class="px-2 py-1 rounded-lg text-2xs font-medium transition-colors"
                 :class="overlayFilterMode === 'all' ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 font-semibold' : 'text-slate-400 hover:text-slate-200'"
                 title="A colour-coded pin on every visible station"
               >
@@ -479,7 +477,7 @@ onMounted(() => {
               <button
                 type="button"
                 @click="overlayFilterMode = 'hover_only'"
-                class="px-2 py-1 rounded-lg text-[11px] font-medium transition-colors"
+                class="px-2 py-1 rounded-lg text-2xs font-medium transition-colors"
                 :class="overlayFilterMode === 'hover_only' ? 'bg-slate-800 text-slate-200 font-semibold' : 'text-slate-400 hover:text-slate-200'"
                 title="A pin only on the hovered or selected station"
               >
@@ -489,11 +487,11 @@ onMounted(() => {
               <button
                 type="button"
                 @click="bubbleFields = { ...bubbleFields, oscillation: !bubbleFields.oscillation }"
-                class="px-2 py-1 rounded-lg text-[11px] font-medium transition-colors flex items-center gap-1"
+                class="px-2 py-1 rounded-lg text-2xs font-medium transition-colors flex items-center gap-1"
                 :class="showOscillationBadge ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 font-semibold' : 'text-slate-400 hover:text-slate-200'"
                 title="Toggle sub-second machine oscillation & vibration readings"
               >
-                <Radio class="size-3" :class="showOscillationBadge ? 'animate-pulse text-cyan-400' : ''" />
+                <Radio class="size-3" :class="showOscillationBadge ? 'text-cyan-400' : ''" />
                 <span>Dynamics</span>
               </button>
 
@@ -502,7 +500,7 @@ onMounted(() => {
           </div>
 
           <!-- Right: Fleet Stats Ticker -->
-          <div class="hidden md:flex items-center gap-3 px-3 py-1 bg-slate-950/90 backdrop-blur-md rounded-xl border border-slate-800 shadow-xl text-xs font-mono">
+          <div class="hidden md:flex items-center gap-3 px-3 py-1 bg-slate-950/90 rounded-lg border border-slate-800 text-xs font-mono">
             <div v-if="kpisFirstLoad" class="flex items-center gap-3" role="status" aria-busy="true">
               <span class="sr-only">Loading fleet telemetry</span>
               <Skeleton class="h-3 w-20 bg-slate-800" />
@@ -536,7 +534,7 @@ onMounted(() => {
             <div class="flex items-center gap-1.5">
               <span class="text-slate-500">SLA:</span>
               <span
-                class="font-bold px-1.5 py-0.2 rounded text-[11px]"
+                class="font-bold px-1.5 py-0.2 rounded text-2xs"
                 :class="fleetKpiSummary.breachedCount > 0 ? 'bg-rose-500/20 text-rose-400 border border-rose-500/40' : 'bg-amber-500/20 text-amber-400 border border-amber-500/40'"
               >
                 {{ fleetKpiSummary.totalSlaTickets }} Tickets
@@ -568,7 +566,7 @@ onMounted(() => {
         />
 
         <!-- Pin legend: colours are sampled every 500 ms (staggered) and on hub alerts / ticket changes -->
-        <div class="absolute bottom-4 left-4 right-24 p-2.5 bg-card/90 backdrop-blur-md rounded-lg border border-border shadow-sm flex flex-wrap items-center gap-x-3 gap-y-1 z-10 pointer-events-none text-[11px]" data-pin-legend>
+        <div class="absolute bottom-4 left-4 right-24 p-2.5 bg-card/90 backdrop-blur-md rounded-lg border border-border shadow-sm flex flex-wrap items-center gap-x-3 gap-y-1 z-10 pointer-events-none text-2xs" data-pin-legend>
           <div v-for="tone in STATION_PIN_TONE_ORDER" :key="tone" class="flex items-center gap-1.5">
             <span class="size-2.5 rounded-full shrink-0" :style="{ backgroundColor: STATION_PIN_TONES[tone].color }"></span>
             <span class="font-medium text-foreground">{{ STATION_PIN_TONES[tone].label }}</span>
@@ -579,16 +577,16 @@ onMounted(() => {
 
       <!-- Spatial Sidebar -->
       <div class="h-full flex flex-col overflow-hidden">
-        <Card class="border border-border shadow-sm flex-1 flex flex-col bg-card rounded-xl overflow-hidden">
+        <Card class="border border-border flex-1 flex flex-col bg-card rounded-lg overflow-hidden">
           <CardHeader class="p-4 border-b border-border bg-muted/40">
-            <CardTitle class="text-xs font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-2">
+            <CardTitle class="text-xs font-semibold text-muted-foreground flex items-center gap-2">
               <MapPinIcon class="size-3.5 text-indigo-600 dark:text-indigo-400" />
               Spatial Anchors ({{ pinnedAssets.length }})
             </CardTitle>
           </CardHeader>
 
           <!-- Active Station Live Telemetry Inspection Card -->
-          <div v-if="activePin && !activeStationKpi" class="p-3 bg-muted/60 border-b border-border text-[11px] text-muted-foreground">
+          <div v-if="activePin && !activeStationKpi" class="p-3 bg-muted/60 border-b border-border text-2xs text-muted-foreground">
             <span class="font-mono font-bold text-foreground">{{ activePin }}</span>
             — no production telemetry reported for this station.
           </div>
@@ -601,40 +599,40 @@ onMounted(() => {
                   'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30': activeStationKpi.operationalStatus === 'IDLE' || activeStationKpi.operationalStatus === 'WARNING',
                   'bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/30': activeStationKpi.operationalStatus === 'FAULTED'
                 }"
-                class="text-[9px] px-1.5 py-0.2 rounded font-semibold border uppercase"
+                class="text-2xs px-1.5 py-0.2 rounded font-semibold border"
               >
                 {{ activeStationKpi.operationalStatus }}
               </span>
             </div>
-            <p class="text-[11px] text-muted-foreground truncate">{{ activeStationKpi.name }}</p>
+            <p class="text-2xs text-muted-foreground truncate">{{ activeStationKpi.name }}</p>
 
             <!-- At-A-Glance Stats Grid -->
             <div class="grid grid-cols-3 gap-1.5 p-2 bg-card rounded-lg border border-border text-center">
               <div>
-                <span class="text-[9px] text-muted-foreground uppercase font-semibold">OEE</span>
+                <span class="text-2xs text-muted-foreground uppercase font-semibold">OEE</span>
                 <p class="text-xs font-bold font-mono text-emerald-600 dark:text-emerald-400">{{ activeStationKpi.oee ?? '—' }}%</p>
               </div>
               <div class="border-l border-border">
-                <span class="text-[9px] text-muted-foreground uppercase font-semibold">Yield</span>
+                <span class="text-2xs text-muted-foreground uppercase font-semibold">Yield</span>
                 <p class="text-xs font-bold font-mono text-cyan-600 dark:text-cyan-400">{{ activeStationKpi.yield ?? '—' }}%</p>
               </div>
               <div class="border-l border-border">
-                <span class="text-[9px] text-muted-foreground uppercase font-semibold">Rate</span>
+                <span class="text-2xs text-muted-foreground uppercase font-semibold">Rate</span>
                 <p class="text-xs font-bold font-mono text-indigo-600 dark:text-indigo-400">{{ activeStationKpi.partsPerHour ?? '—' }}/h</p>
               </div>
             </div>
 
             <!-- Active Machine Sub-Second Dynamics -->
-            <div v-if="activeStationOscillation" class="flex items-center justify-between p-1.5 bg-cyan-500/10 border border-cyan-500/20 rounded-lg text-[10px] font-mono">
+            <div v-if="activeStationOscillation" class="flex items-center justify-between p-1.5 bg-cyan-500/10 border border-cyan-500/20 rounded-lg text-2xs font-mono">
               <div class="flex items-center gap-1.5 text-cyan-600 dark:text-cyan-300">
-                <Radio class="size-3 animate-pulse text-cyan-500 shrink-0" />
+                <Radio class="size-3 text-cyan-500 shrink-0" />
                 <span>Vib: <strong>{{ activeStationOscillation.vibrationMmS.toFixed(2) }}</strong> mm/s</span>
               </div>
               <span class="text-muted-foreground">{{ activeStationOscillation.spindleRpm !== null ? Math.round(activeStationOscillation.spindleRpm) : '—' }} RPM</span>
             </div>
 
             <!-- Active SLA Section -->
-            <div v-if="activeStationSla && activeStationSla.openTickets > 0" class="flex items-center justify-between p-1.5 bg-amber-500/10 border border-amber-500/30 rounded-lg text-[10px]">
+            <div v-if="activeStationSla && activeStationSla.openTickets > 0" class="flex items-center justify-between p-1.5 bg-amber-500/10 border border-amber-500/30 rounded-lg text-2xs">
               <div class="flex items-center gap-1.5 text-amber-700 dark:text-amber-300 font-medium truncate mr-1">
                 <AlertTriangle class="size-3 shrink-0" />
                 <span>{{ activeStationSla.openTickets }} Active Tickets</span>
@@ -654,11 +652,9 @@ onMounted(() => {
               </div>
             </div>
             <div v-else-if="pinnedAssets.length === 0" class="p-10 text-center">
-              <div class="size-10 bg-muted rounded-xl mx-auto mb-3 flex items-center justify-center text-muted-foreground">
-                <MapPinIcon class="size-5" />
-              </div>
+              <MapPinIcon class="size-5 shrink-0 text-muted-foreground" />
               <p class="text-xs font-medium text-muted-foreground">No pins assigned yet</p>
-              <p class="text-[11px] text-muted-foreground/70 mt-1">Click an object on the map to inspect or assign</p>
+              <p class="text-2xs text-muted-foreground/70 mt-1">Click an object on the map to inspect or assign</p>
             </div>
             <div v-else class="divide-y divide-border/60">
               <div
@@ -671,14 +667,14 @@ onMounted(() => {
                 @click="selectAsset(asset)"
                 @contextmenu="handlePinnedAssetContextMenu(asset, $event)"
                 :class="(activePin === asset.handle || selectedAssetId === asset.id) ? 'bg-muted border-l-2 border-l-indigo-600 ring-1 ring-indigo-500/20' : 'hover:bg-muted/50'"
-                class="p-4 transition-all cursor-pointer group"
+                class="p-4 transition-colors cursor-pointer group"
               >
                 <div class="flex justify-between items-start mb-1">
                   <p class="text-xs font-semibold text-foreground group-hover:text-indigo-600 dark:group-hover:text-indigo-300 transition-colors">{{ asset.name }}</p>
-                  <span class="text-[10px] font-medium px-1.5 py-0.5 bg-muted text-indigo-700 dark:text-indigo-400 border border-border rounded">{{ asset.type }}</span>
+                  <span class="text-2xs font-medium px-1.5 py-0.5 bg-muted text-indigo-700 dark:text-indigo-400 border border-border rounded">{{ asset.type }}</span>
                 </div>
                 <div class="flex items-center justify-between mt-1">
-                  <span class="text-[11px] font-mono text-muted-foreground group-hover:text-foreground transition-colors">Ref: {{ asset.handle }}</span>
+                  <span class="text-2xs font-mono text-muted-foreground group-hover:text-foreground transition-colors">Ref: {{ asset.handle }}</span>
                   <MonitorIcon v-if="asset.type === 'Client PC'" class="size-3.5 text-muted-foreground" />
                   <Cpu v-else class="size-3.5 text-muted-foreground" />
                 </div>

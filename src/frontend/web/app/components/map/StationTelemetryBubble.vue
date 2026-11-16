@@ -140,7 +140,7 @@ const slaBadgeClass = computed(() => {
     return 'text-emerald-400 bg-emerald-500/10 border-emerald-500/30'
   }
   if (props.sla.slaHealth === 'breached') {
-    return 'text-rose-400 bg-rose-500/20 border-rose-500/50 animate-pulse'
+    return 'text-rose-400 bg-rose-500/20 border-rose-500/50'
   }
   if (props.sla.slaHealth === 'warning') {
     return 'text-amber-400 bg-amber-500/20 border-amber-500/40'
@@ -157,9 +157,9 @@ const statusBadgeClass = computed(() => {
     case 'WARNING':
       return 'bg-orange-500/15 text-orange-400 border-orange-500/30'
     case 'FAULTED':
-      return 'bg-rose-500/20 text-rose-400 border-rose-500/40 animate-pulse'
+      return 'bg-rose-500/20 text-rose-400 border-rose-500/40'
     case 'MAINTENANCE':
-      return 'bg-purple-500/15 text-purple-400 border-purple-500/30'
+      return 'bg-muted text-muted-foreground border-border'
     default:
       return 'bg-slate-500/15 text-slate-400 border-slate-500/30'
   }
@@ -172,7 +172,7 @@ const statusBadgeClass = computed(() => {
     <div
       @click.stop
       :style="cardStyle"
-      class="expanded-card relative w-72 sm:w-80 max-h-[min(500px,calc(100vh-140px))] overflow-y-auto custom-scrollbar bg-slate-950/95 border border-slate-700 shadow-2xl rounded-xl p-3 backdrop-blur-xl text-slate-100 flex flex-col gap-2.5 animate-in fade-in zoom-in-95 duration-150"
+      class="expanded-card relative w-72 sm:w-80 max-h-[min(500px,calc(100vh-140px))] overflow-y-auto custom-scrollbar bg-slate-950/95 border border-slate-700 rounded-lg p-3 text-slate-100 flex flex-col gap-2.5 animate-in fade-in zoom-in-95 duration-150"
     >
       <!-- Pointer Connector Indicator -->
       <div
@@ -193,12 +193,12 @@ const statusBadgeClass = computed(() => {
           </div>
           <div>
             <div class="flex items-center gap-1.5">
-              <span class="text-xs font-bold text-white tracking-wide font-mono">{{ handle }}</span>
-              <span :class="statusBadgeClass" class="text-[9px] px-1.5 py-0.2 rounded font-semibold border uppercase">
+              <span class="text-xs font-bold text-white font-mono">{{ handle }}</span>
+              <span :class="statusBadgeClass" class="text-2xs px-1.5 py-0.2 rounded font-semibold border">
                 {{ kpi ? kpi.operationalStatus : 'NO DATA' }}
               </span>
             </div>
-            <p class="text-[10px] text-slate-400 truncate max-w-[170px]" :title="kpi?.name || name || handle">
+            <p class="text-2xs text-slate-400 truncate max-w-[170px]" :title="kpi?.name || name || handle">
               {{ kpi?.name || name || handle }}
             </p>
           </div>
@@ -217,49 +217,49 @@ const statusBadgeClass = computed(() => {
       <!-- Key At-A-Glance Stats Grid (OEE, Yield, Parts/Hour) -->
       <div
         v-if="!kpi"
-        class="no-telemetry p-2 bg-slate-900/80 rounded-lg border border-slate-800/80 text-[10px] text-slate-400"
+        class="no-telemetry p-2 bg-slate-900/80 rounded-lg border border-slate-800/80 text-2xs text-slate-400"
       >
         No production telemetry has been reported for this station yet.
       </div>
       <div v-else class="grid grid-cols-3 gap-2 p-2 bg-slate-900/80 rounded-lg border border-slate-800/80">
         <!-- OEE Metric Column -->
         <div class="flex flex-col">
-          <span class="text-[9px] uppercase font-semibold text-slate-400 tracking-wider">OEE</span>
-          <span class="text-sm font-black font-mono mt-0.5" :class="oeeColorClass.split(' ')[0]">
+          <span class="text-2xs font-semibold text-slate-400">OEE</span>
+          <span class="text-sm font-semibold font-mono mt-0.5" :class="oeeColorClass.split(' ')[0]">
             {{ fmt(kpi.oee) }}%
           </span>
           <div class="w-full bg-slate-800 rounded-full h-1 mt-1 overflow-hidden">
             <div :class="oeeBarColor" class="h-full rounded-full" :style="{ width: `${pct(kpi.oee)}%` }"></div>
           </div>
-          <span class="text-[8px] text-slate-400 mt-1 font-mono">
+          <span class="text-2xs text-slate-400 mt-1 font-mono">
             A:{{ fmt(kpi.availability) }}% P:{{ fmt(kpi.performance) }}%
           </span>
         </div>
 
         <!-- YIELD Metric Column -->
         <div class="flex flex-col border-l border-slate-800 pl-2">
-          <span class="text-[9px] uppercase font-semibold text-slate-400 tracking-wider">Yield</span>
-          <span class="text-sm font-black font-mono text-cyan-400 mt-0.5">
+          <span class="text-2xs font-semibold text-slate-400">Yield</span>
+          <span class="text-sm font-semibold font-mono text-cyan-400 mt-0.5">
             {{ fmt(kpi.yield) }}%
           </span>
           <div class="w-full bg-slate-800 rounded-full h-1 mt-1 overflow-hidden">
             <div class="bg-cyan-500 h-full rounded-full" :style="{ width: `${pct(kpi.yield)}%` }"></div>
           </div>
-          <span class="text-[8px] text-slate-400 mt-1 font-mono">
+          <span class="text-2xs text-slate-400 mt-1 font-mono">
             Scrap: {{ fmt(kpi.scrapParts) }} pcs
           </span>
         </div>
 
         <!-- PARTS/HOUR Metric Column -->
         <div class="flex flex-col border-l border-slate-800 pl-2">
-          <span class="text-[9px] uppercase font-semibold text-slate-400 tracking-wider">Parts / h</span>
-          <span class="text-sm font-black font-mono text-indigo-400 mt-0.5">
+          <span class="text-2xs font-semibold text-slate-400">Parts / h</span>
+          <span class="text-sm font-semibold font-mono text-indigo-400 mt-0.5">
             {{ fmt(kpi.partsPerHour) }}
           </span>
           <div class="w-full bg-slate-800 rounded-full h-1 mt-1 overflow-hidden">
             <div class="bg-indigo-500 h-full rounded-full" :style="{ width: `${partsRatePct}%` }"></div>
           </div>
-          <span class="text-[8px] text-slate-400 mt-1 font-mono">
+          <span class="text-2xs text-slate-400 mt-1 font-mono">
             Tact: {{ fmt(kpi.cycleTimeSeconds) }}s
           </span>
         </div>
@@ -269,13 +269,13 @@ const statusBadgeClass = computed(() => {
       <div v-if="showOscillation && activeOscillation" class="p-2 bg-slate-900/85 rounded-lg border border-slate-800/90 flex flex-col gap-1.5">
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-1.5">
-            <Radio class="size-3 text-cyan-400 animate-pulse" />
-            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-300">Live Machine Dynamics</span>
+            <Radio class="size-3 text-cyan-400" />
+            <span class="text-2xs font-bold text-slate-300">Live Machine Dynamics</span>
           </div>
 
           <div
             v-if="lastSampleText"
-            class="flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/30 text-[9px] font-mono text-emerald-400 font-semibold"
+            class="flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/30 text-2xs font-mono text-emerald-400 font-semibold"
             :title="'Timestamp of the last sample received from the backend'"
           >
             <span>{{ lastSampleText }}</span>
@@ -300,21 +300,21 @@ const statusBadgeClass = computed(() => {
         <!-- Dynamic Metrics Grid -->
         <div class="grid grid-cols-3 gap-1.5 text-center">
           <div class="bg-slate-950/70 p-1 rounded border border-slate-800/70">
-            <div class="text-[8px] uppercase text-slate-400 font-medium">Vibration</div>
-            <div class="text-[11px] font-mono font-bold text-cyan-300">
-              {{ activeOscillation.vibrationMmS.toFixed(2) }} <span class="text-[8px] font-normal text-slate-400">mm/s</span>
+            <div class="text-2xs text-slate-400 font-medium">Vibration</div>
+            <div class="text-2xs font-mono font-bold text-cyan-300">
+              {{ activeOscillation.vibrationMmS.toFixed(2) }} <span class="text-2xs font-normal text-slate-400">mm/s</span>
             </div>
           </div>
           <div class="bg-slate-950/70 p-1 rounded border border-slate-800/70">
-            <div class="text-[8px] uppercase text-slate-400 font-medium">Spindle</div>
-            <div class="text-[11px] font-mono font-bold text-indigo-300">
-              {{ fmt(activeOscillation.spindleRpm, 0) }} <span class="text-[8px] font-normal text-slate-400">RPM</span>
+            <div class="text-2xs text-slate-400 font-medium">Spindle</div>
+            <div class="text-2xs font-mono font-bold text-indigo-300">
+              {{ fmt(activeOscillation.spindleRpm, 0) }} <span class="text-2xs font-normal text-slate-400">RPM</span>
             </div>
           </div>
           <div class="bg-slate-950/70 p-1 rounded border border-slate-800/70">
-            <div class="text-[8px] uppercase text-slate-400 font-medium">Power</div>
-            <div class="text-[11px] font-mono font-bold text-amber-300">
-              {{ fmt(activeOscillation.powerKw, 1) }} <span class="text-[8px] font-normal text-slate-400">kW</span>
+            <div class="text-2xs text-slate-400 font-medium">Power</div>
+            <div class="text-2xs font-mono font-bold text-amber-300">
+              {{ fmt(activeOscillation.powerKw, 1) }} <span class="text-2xs font-normal text-slate-400">kW</span>
             </div>
           </div>
         </div>
@@ -325,12 +325,12 @@ const statusBadgeClass = computed(() => {
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-1.5">
             <Clock class="size-3 text-slate-400" />
-            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-300">SLA Tickets</span>
+            <span class="text-2xs font-bold text-slate-300">SLA Tickets</span>
           </div>
 
           <span
             :class="slaBadgeClass"
-            class="text-[9px] px-1.5 py-0.2 rounded font-mono font-bold border"
+            class="text-2xs px-1.5 py-0.2 rounded font-mono font-bold border"
           >
             {{ sla?.earliestDueText || (sla?.openTickets ? `${sla.openTickets} Active` : 'SLA Compliant') }}
           </span>
@@ -342,7 +342,7 @@ const statusBadgeClass = computed(() => {
             v-for="t in sla.tickets.slice(0, 3)"
             :key="t.id"
             @click="emit('view-ticket', t.id)"
-            class="p-1.5 rounded bg-slate-950 hover:bg-slate-800 border border-slate-800/90 cursor-pointer flex items-center justify-between text-[10px] transition-colors group"
+            class="p-1.5 rounded bg-slate-950 hover:bg-slate-800 border border-slate-800/90 cursor-pointer flex items-center justify-between text-2xs transition-colors group"
           >
             <div class="flex items-center gap-1.5 truncate mr-2">
               <span
@@ -352,7 +352,7 @@ const statusBadgeClass = computed(() => {
                   'bg-amber-500/20 text-amber-400 border-amber-500/40': t.priority === 'Medium',
                   'bg-slate-500/20 text-slate-400 border-slate-500/40': t.priority === 'Low'
                 }"
-                class="text-[8px] font-mono px-1 py-0.2 rounded border uppercase font-bold shrink-0"
+                class="text-2xs font-mono px-1 py-0.2 rounded border font-bold shrink-0"
               >
                 {{ t.priority }}
               </span>
@@ -365,7 +365,7 @@ const statusBadgeClass = computed(() => {
           </div>
         </div>
 
-        <div v-else class="text-[10px] text-slate-400 py-1 flex items-center gap-1.5">
+        <div v-else class="text-2xs text-slate-400 py-1 flex items-center gap-1.5">
           <CheckCircle2 class="size-3 text-emerald-400 shrink-0" />
           <span>Zero active maintenance tickets on this station.</span>
         </div>
@@ -376,7 +376,7 @@ const statusBadgeClass = computed(() => {
         <button
           type="button"
           @click="emit('select-station', handle)"
-          class="flex-1 py-1 px-2 rounded bg-slate-900 hover:bg-slate-800 border border-slate-800 text-[10px] font-semibold text-slate-200 transition-colors text-center"
+          class="flex-1 py-1 px-2 rounded bg-slate-900 hover:bg-slate-800 border border-slate-800 text-2xs font-semibold text-slate-200 transition-colors text-center"
         >
           Select Node
         </button>
@@ -384,7 +384,7 @@ const statusBadgeClass = computed(() => {
         <button
           type="button"
           @click="emit('create-ticket', handle)"
-          class="py-1 px-2 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-[10px] font-semibold flex items-center gap-1 transition-colors"
+          class="py-1 px-2 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-2xs font-semibold flex items-center gap-1 transition-colors"
         >
           <Plus class="size-2.5" />
           <span>Ticket</span>

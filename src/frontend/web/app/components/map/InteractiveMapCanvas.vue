@@ -221,7 +221,7 @@ watch(() => props.dxfUrl, (newUrl) => {
     <div v-else-if="error" class="flex flex-col items-center justify-center gap-3 p-12 text-rose-600 dark:text-rose-400">
       <AlertCircle class="w-8 h-8" />
       <span class="text-xs font-bold">{{ error }}</span>
-      <button @click="resetView" class="px-4 py-2 bg-muted hover:bg-muted/80 border border-border rounded-xl text-xs font-bold text-foreground transition-colors">
+      <button @click="resetView" class="px-4 py-2 bg-muted hover:bg-muted/80 border border-border rounded-lg text-xs font-bold text-foreground transition-colors">
         Retry
       </button>
     </div>
@@ -326,7 +326,7 @@ watch(() => props.dxfUrl, (newUrl) => {
                 fill="#030712"
                 :stroke="isHighlighted(entity) ? '#38bdf8' : '#0ea5e9'"
                 stroke-width="0.8"
-                class="shadow-xl"
+                class=""
               />
               <text
                 :x="entity.center.x"
@@ -396,7 +396,7 @@ watch(() => props.dxfUrl, (newUrl) => {
               :fill="isHighlighted(entity) ? '#2a2e34' : '#15181e'"
               :stroke="isHighlighted(entity) ? '#889098' : getBlockColor(entity.name)"
               stroke-width="1.4"
-              class="transition-colors group-hover:stroke-white shadow-md"
+              class="transition-colors group-hover:stroke-white"
             />
 
             <!-- Station Type Icon Core -->
@@ -429,7 +429,7 @@ watch(() => props.dxfUrl, (newUrl) => {
                 fill="#030712"
                 :stroke="isHighlighted(entity) ? '#818cf8' : '#38bdf8'"
                 stroke-width="0.8"
-                class="shadow-xl"
+                class=""
               />
               <text
                 :x="0"
@@ -478,7 +478,7 @@ watch(() => props.dxfUrl, (newUrl) => {
       <button
         type="button"
         @click="zoom(0.85)"
-        class="p-2.5 bg-card/90 hover:bg-muted text-foreground rounded-xl border border-border shadow-xl transition-all"
+        class="p-2.5 bg-card/90 hover:bg-muted text-foreground rounded-lg border border-border transition-colors"
         title="Zoom In"
       >
         <ZoomIn class="w-4 h-4" />
@@ -487,7 +487,7 @@ watch(() => props.dxfUrl, (newUrl) => {
       <button
         type="button"
         @click="zoom(1.15)"
-        class="p-2.5 bg-card/90 hover:bg-muted text-foreground rounded-xl border border-border shadow-xl transition-all"
+        class="p-2.5 bg-card/90 hover:bg-muted text-foreground rounded-lg border border-border transition-colors"
         title="Zoom Out"
       >
         <ZoomOut class="w-4 h-4" />
@@ -496,7 +496,7 @@ watch(() => props.dxfUrl, (newUrl) => {
       <button
         type="button"
         @click="resetView"
-        class="p-2.5 bg-card/90 hover:bg-muted text-foreground rounded-xl border border-border shadow-xl transition-all"
+        class="p-2.5 bg-card/90 hover:bg-muted text-foreground rounded-lg border border-border transition-colors"
         title="Reset Bounds"
       >
         <Maximize2 class="w-4 h-4" />

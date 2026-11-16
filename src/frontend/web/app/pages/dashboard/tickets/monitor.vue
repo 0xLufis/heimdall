@@ -143,23 +143,21 @@ onUnmounted(() => {
     <header class="flex items-center justify-between pb-4 border-b border-slate-800">
       <div class="flex items-center gap-4">
         <NuxtLink to="/dashboard/tickets">
-          <Button variant="ghost" size="icon" class="rounded-xl h-10 w-10 text-slate-400 hover:text-white hover:bg-slate-900">
+          <Button variant="ghost" size="icon" class="rounded-lg h-10 w-10 text-slate-400 hover:text-white hover:bg-slate-900">
             <ArrowLeft class="size-5" />
           </Button>
         </NuxtLink>
         <div class="flex items-center gap-3">
-          <div class="p-2.5 rounded-xl bg-indigo-500/20 text-indigo-400 border border-indigo-500/30">
-            <Tv class="size-6" />
-          </div>
+          <Tv class="size-6 shrink-0 text-muted-foreground" />
           <div>
-            <h1 class="text-2xl font-black tracking-wider uppercase text-white flex items-center gap-3">
-              <span>Plant Floor Incident Monitor</span>
-              <Badge v-if="lineStopTickets.length > 0" class="bg-rose-600 text-white font-bold animate-pulse px-3 py-0.5 text-xs">
+            <h1 class="text-2xl font-semibold text-white flex items-center gap-3">
+              <span>Incident monitor</span>
+              <Badge v-if="lineStopTickets.length > 0" class="bg-rose-600 text-white font-bold px-3 py-0.5 text-xs">
                 {{ lineStopTickets.length }} LINE STOP{{ lineStopTickets.length > 1 ? 'S' : '' }}
               </Badge>
             </h1>
             <p class="text-xs text-slate-400 font-mono">
-              Live shopfloor display &bull; Industrial OT Telemetry Synchronization
+              Live shopfloor display
             </p>
           </div>
         </div>
@@ -168,20 +166,20 @@ onUnmounted(() => {
       <!-- Controls & Carousel Indicators -->
       <div class="flex items-center gap-4">
         <!-- View selector pills -->
-        <div class="flex items-center gap-1 bg-slate-900 border border-slate-800 p-1 rounded-xl">
+        <div class="flex items-center gap-1 bg-slate-900 border border-slate-800 p-1 rounded-lg">
           <button
             v-for="(v, idx) in views"
             :key="v"
             @click="currentViewIndex = idx; secondsRemaining = ROTATION_SECONDS"
-            class="px-3 py-1 text-xs font-semibold uppercase tracking-wider rounded-lg transition-colors"
-            :class="currentViewIndex === idx ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'"
+            class="px-3 py-1 text-xs font-semibold rounded-lg transition-colors"
+            :class="currentViewIndex === idx ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'"
           >
             {{ v === 'stoppages' ? 'Line Stops' : v === 'queue' ? 'Incident Queue' : 'Analytics' }}
           </button>
         </div>
 
         <!-- Carousel Play / Pause & Timer -->
-        <div class="flex items-center gap-2 bg-slate-900 border border-slate-800 px-3 py-1.5 rounded-xl font-mono text-xs">
+        <div class="flex items-center gap-2 bg-slate-900 border border-slate-800 px-3 py-1.5 rounded-lg font-mono text-xs">
           <button @click="toggleAutoRotate" class="text-slate-300 hover:text-white">
             <Pause v-if="isAutoRotating" class="size-4" />
             <Play v-else class="size-4 text-emerald-400" />
@@ -190,7 +188,7 @@ onUnmounted(() => {
         </div>
 
         <!-- Fullscreen -->
-        <Button variant="ghost" size="icon" @click="toggleFullscreen" class="rounded-xl h-10 w-10 text-slate-300 hover:text-white hover:bg-slate-900">
+        <Button variant="ghost" size="icon" @click="toggleFullscreen" class="rounded-lg h-10 w-10 text-slate-300 hover:text-white hover:bg-slate-900">
           <Minimize v-if="isFullscreen" class="size-5" />
           <Maximize v-else class="size-5" />
         </Button>
@@ -208,26 +206,26 @@ onUnmounted(() => {
       <div v-if="currentView === 'stoppages'" class="space-y-6 animate-in fade-in zoom-in-95 duration-300">
         <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
           <!-- Critical Metric Cards -->
-          <div class="p-6 rounded-2xl bg-rose-950/40 border-2 border-rose-600/50 flex items-center justify-between">
+          <div class="p-6 rounded-lg bg-rose-950/40 border-2 border-rose-600/50 flex items-center justify-between">
             <div>
-              <p class="text-xs uppercase font-mono text-rose-400 font-bold tracking-wider">Active Line Stoppages</p>
-              <h2 class="text-5xl font-black text-white mt-1">{{ lineStopTickets.length }}</h2>
+              <p class="text-xs font-mono text-rose-400 font-bold">Active Line Stoppages</p>
+              <h2 class="text-5xl font-semibold text-white mt-1">{{ lineStopTickets.length }}</h2>
             </div>
             <AlertOctagon class="size-16 text-rose-500/40" />
           </div>
 
-          <div class="p-6 rounded-2xl bg-amber-950/40 border-2 border-amber-600/50 flex items-center justify-between">
+          <div class="p-6 rounded-lg bg-amber-950/40 border-2 border-amber-600/50 flex items-center justify-between">
             <div>
-              <p class="text-xs uppercase font-mono text-amber-400 font-bold tracking-wider">Critical & High Priority</p>
-              <h2 class="text-5xl font-black text-white mt-1">{{ criticalTickets.length }}</h2>
+              <p class="text-xs font-mono text-amber-400 font-bold">Critical & High Priority</p>
+              <h2 class="text-5xl font-semibold text-white mt-1">{{ criticalTickets.length }}</h2>
             </div>
             <Flame class="size-16 text-amber-500/40" />
           </div>
 
-          <div class="p-6 rounded-2xl bg-indigo-950/40 border-2 border-indigo-600/50 flex items-center justify-between">
+          <div class="p-6 rounded-lg bg-indigo-950/40 border-2 border-indigo-600/50 flex items-center justify-between">
             <div>
-              <p class="text-xs uppercase font-mono text-indigo-400 font-bold tracking-wider">Total Open Incidents</p>
-              <h2 class="text-5xl font-black text-white mt-1">{{ openTickets.length }}</h2>
+              <p class="text-xs font-mono text-indigo-400 font-bold">Total Open Incidents</p>
+              <h2 class="text-5xl font-semibold text-white mt-1">{{ openTickets.length }}</h2>
             </div>
             <Clock class="size-16 text-indigo-500/40" />
           </div>
@@ -235,7 +233,7 @@ onUnmounted(() => {
 
         <!-- Line Stoppage Alert Banner Cards -->
         <div class="space-y-4">
-          <div v-if="lineStopTickets.length === 0" class="p-12 text-center rounded-2xl bg-slate-900 border border-slate-800">
+          <div v-if="lineStopTickets.length === 0" class="p-12 text-center rounded-lg bg-slate-900 border border-slate-800">
             <CheckCircle2 class="size-16 text-emerald-500 mx-auto mb-3" />
             <h3 class="text-xl font-bold text-white">All Production Lines Operating Smoothly</h3>
             <p class="text-slate-400 text-sm mt-1">No active line stop incidents reported across manufacturing cells.</p>
@@ -245,19 +243,19 @@ onUnmounted(() => {
             v-for="tkt in lineStopTickets"
             :key="tkt.id"
             v-ctx:ticket="tkt"
-            class="p-6 rounded-2xl bg-rose-950/30 border-2 border-rose-600 flex items-center justify-between gap-6"
+            class="p-6 rounded-lg bg-rose-950/30 border-2 border-rose-600 flex items-center justify-between gap-6"
           >
             <div class="space-y-2 flex-1">
               <div class="flex items-center gap-3">
-                <span class="px-2.5 py-1 rounded bg-rose-600 text-white font-mono font-black text-sm">
+                <span class="px-2.5 py-1 rounded bg-rose-600 text-white font-mono font-semibold text-sm">
                   LINE STOP
                 </span>
                 <span class="font-mono text-base font-bold text-slate-300">{{ tkt.ticketNumber }}</span>
-                <Badge variant="outline" class="border-rose-500/50 text-rose-400 uppercase font-mono text-xs">
+                <Badge variant="outline" class="border-rose-500/50 text-rose-400 font-mono text-xs">
                   {{ tkt.stationName || tkt.stationId || 'Line Asset' }}
                 </Badge>
               </div>
-              <h3 class="text-2xl font-black text-white">{{ tkt.title }}</h3>
+              <h3 class="text-2xl font-semibold text-white">{{ tkt.title }}</h3>
               <p class="text-sm text-slate-400 line-clamp-1">{{ tkt.description }}</p>
             </div>
 
@@ -278,7 +276,7 @@ onUnmounted(() => {
       <!-- VIEW 2: ACTIVE INCIDENTS QUEUE (LIVE FLOOR ANDON) -->
       <div v-else-if="currentView === 'queue'" class="space-y-4 animate-in fade-in zoom-in-95 duration-300">
         <div class="flex items-center justify-between pb-2 border-b border-slate-800">
-          <h2 class="text-lg font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
+          <h2 class="text-lg font-bold text-slate-300 flex items-center gap-2">
             <Clock class="size-5 text-indigo-400" />
             <span>Active Incident Response Queue</span>
           </h2>
@@ -290,14 +288,14 @@ onUnmounted(() => {
             v-for="tkt in openTickets.slice(0, 9)"
             :key="tkt.id"
             v-ctx:ticket="tkt"
-            class="p-4 rounded-xl border bg-slate-900/80 transition-all flex flex-col justify-between"
+            class="p-4 rounded-lg border bg-slate-900/80 transition-colors flex flex-col justify-between"
             :class="tkt.isLineStop ? 'border-rose-600 bg-rose-950/20' : tkt.priority === 'Critical' ? 'border-rose-500/60' : tkt.priority === 'High' ? 'border-amber-500/60' : 'border-slate-800'"
           >
             <div>
               <div class="flex items-center justify-between gap-2 pb-2">
                 <span class="font-mono text-xs font-bold text-slate-400">{{ tkt.ticketNumber }}</span>
                 <Badge
-                  class="text-[10px] uppercase font-bold"
+                  class="text-2xs font-bold"
                   :class="tkt.priority === 'Critical' ? 'bg-rose-600 text-white' : tkt.priority === 'High' ? 'bg-amber-600 text-white' : 'bg-slate-700 text-slate-300'"
                 >
                   {{ tkt.priority }}
@@ -319,8 +317,8 @@ onUnmounted(() => {
       <div v-else-if="currentView === 'analytics'" class="space-y-6 animate-in fade-in zoom-in-95 duration-300">
         <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
           <!-- Top Downtime Machines -->
-          <div class="p-6 rounded-2xl bg-slate-900 border border-slate-800 space-y-4">
-            <h3 class="text-base font-bold uppercase tracking-wider text-slate-200 flex items-center gap-2">
+          <div class="p-6 rounded-lg bg-slate-900 border border-slate-800 space-y-4">
+            <h3 class="text-base font-bold text-slate-200 flex items-center gap-2">
               <AlertTriangle class="size-5 text-amber-400" />
               <span>Top Downtime Production Machines (Week)</span>
             </h3>
@@ -328,7 +326,7 @@ onUnmounted(() => {
               <div
                 v-for="(mach, idx) in worstMachines"
                 :key="mach.name"
-                class="p-3 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between"
+                class="p-3 rounded-lg bg-slate-950 border border-slate-800 flex items-center justify-between"
               >
                 <div class="flex items-center gap-3">
                   <span class="font-mono font-bold text-indigo-400 text-sm">#{{ idx + 1 }}</span>
@@ -338,16 +336,16 @@ onUnmounted(() => {
                   </div>
                 </div>
                 <div class="font-mono text-right">
-                  <div class="text-base font-black text-rose-400">{{ mach.minutes }} min</div>
-                  <div class="text-[10px] text-slate-500 uppercase">Stoppage</div>
+                  <div class="text-base font-semibold text-rose-400">{{ mach.minutes }} min</div>
+                  <div class="text-2xs text-slate-500">Stoppage</div>
                 </div>
               </div>
             </div>
           </div>
 
           <!-- Department Stoppage Breakdown -->
-          <div class="p-6 rounded-2xl bg-slate-900 border border-slate-800 space-y-4">
-            <h3 class="text-base font-bold uppercase tracking-wider text-slate-200 flex items-center gap-2">
+          <div class="p-6 rounded-lg bg-slate-900 border border-slate-800 space-y-4">
+            <h3 class="text-base font-bold text-slate-200 flex items-center gap-2">
               <BarChart3 class="size-5 text-indigo-400" />
               <span>Department Stoppage Share</span>
             </h3>
@@ -355,15 +353,15 @@ onUnmounted(() => {
               <div
                 v-for="dept in departmentBreakdown"
                 :key="dept.name"
-                class="p-3 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between"
+                class="p-3 rounded-lg bg-slate-950 border border-slate-800 flex items-center justify-between"
               >
                 <div>
                   <div class="text-sm font-bold text-white">{{ dept.name }}</div>
                   <div class="text-xs text-slate-400">{{ dept.count }} incidents</div>
                 </div>
                 <div class="font-mono text-right">
-                  <div class="text-base font-black text-indigo-400">{{ dept.minutes }} min</div>
-                  <div class="text-[10px] text-slate-500 uppercase">Total downtime</div>
+                  <div class="text-base font-semibold text-indigo-400">{{ dept.minutes }} min</div>
+                  <div class="text-2xs text-slate-500">Total downtime</div>
                 </div>
               </div>
             </div>
@@ -377,7 +375,7 @@ onUnmounted(() => {
       <div class="flex items-center gap-4">
         <span>HEIMDALL TELEMETRY EDGE &bull; V1.4.2</span>
         <span class="text-emerald-400 flex items-center gap-1">
-          <span class="size-2 rounded-full bg-emerald-400 inline-block animate-ping"></span>
+          <span class="size-2 rounded-full bg-emerald-400 inline-block"></span>
           REALTIME SIGNALR CONNECTED
         </span>
       </div>

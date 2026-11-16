@@ -37,22 +37,20 @@ const emit = defineEmits<{
     @keydown.enter.self="emit('select', pc)"
     @keydown.space.self.prevent="emit('select', pc)"
     @contextmenu="emit('context-menu', pc, $event)"
-    class="bg-card border rounded-xl p-5 transition-all duration-200 shadow-xs hover:shadow-lg hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.995] group flex flex-col justify-between cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary/50"
-    :class="selected ? 'border-zinc-500 border-primary ring-1 ring-primary/60 bg-card shadow-md' : 'border-border hover:border-primary/50 hover:bg-card/95'"
+    class="bg-card border rounded-lg p-5 transition-colors duration-200 group flex flex-col justify-between cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary/50"
+    :class="selected ? 'border-zinc-500 border-primary ring-1 ring-primary/60 bg-card' : 'border-border hover:border-primary/50 hover:bg-card/95'"
   >
     <div>
       <!-- Header -->
       <div class="flex items-start justify-between mb-4">
         <div class="flex items-center gap-3">
-          <div class="p-2.5 bg-muted rounded-lg border border-border group-hover:bg-accent transition-colors">
-            <Monitor class="w-5 h-5 text-foreground group-hover:text-primary transition-colors" />
-          </div>
+          <Monitor class="w-5 h-5 shrink-0 text-muted-foreground" />
           <div>
             <h4 class="text-sm font-semibold text-foreground group-hover:text-primary flex items-center gap-2 transition-colors">
               {{ pc.hostname || pc.name }}
               <span
                 class="w-2 h-2 rounded-full"
-                :class="pc.telemetry?.isOnline ? 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.6)]' : 'bg-muted-foreground/40'"
+                :class="pc.telemetry?.isOnline ? 'bg-emerald-500' : 'bg-muted-foreground/40'"
               ></span>
             </h4>
             <p class="text-xs font-mono text-muted-foreground">{{ pc.macAddress || 'No MAC' }}</p>
@@ -119,7 +117,7 @@ const emit = defineEmits<{
             v-if="pc.pinnedObjectHandle"
             type="button"
             @click.stop="emit('locate-dxf', pc.pinnedObjectHandle)"
-            class="px-2.5 py-1 rounded-md bg-card hover:bg-zinc-700 hover:bg-accent border border-border text-xs font-medium text-foreground transition-all shadow-xs active:scale-95 cursor-pointer"
+            class="px-2.5 py-1 rounded-md bg-card hover:bg-zinc-700 hover:bg-accent border border-border text-xs font-medium text-foreground transition-colors cursor-pointer"
             title="Locate on CAD Map"
           >
             View Map
@@ -130,7 +128,7 @@ const emit = defineEmits<{
               type="button"
               :disabled="!canManageEndpoints"
               @click.stop="canManageEndpoints && emit('link-dxf', pc)"
-              class="px-2.5 py-1 rounded-md bg-card hover:bg-accent border border-border text-xs font-medium text-foreground transition-all shadow-xs active:scale-95 disabled:opacity-50 disabled:pointer-events-none flex items-center gap-1 cursor-pointer"
+              class="px-2.5 py-1 rounded-md bg-card hover:bg-accent border border-border text-xs font-medium text-foreground transition-colors disabled:opacity-50 disabled:pointer-events-none flex items-center gap-1 cursor-pointer"
             >
               <Lock v-if="!canManageEndpoints" class="w-3 h-3 text-amber-500" />
               <span>{{ pc.pinnedObjectHandle ? 'Edit DXF' : '+ Link DXF' }}</span>
@@ -166,7 +164,7 @@ const emit = defineEmits<{
             type="button"
             :disabled="!canExecuteRemote"
             @click.stop="canExecuteRemote && emit('queue-command', pc)"
-            class="px-2.5 py-1.5 rounded-lg bg-card hover:bg-accent border border-border text-xs font-medium text-foreground shadow-xs transition-all active:scale-95 disabled:opacity-50 disabled:pointer-events-none flex items-center gap-1.5 cursor-pointer"
+            class="px-2.5 py-1.5 rounded-lg bg-card hover:bg-accent border border-border text-xs font-medium text-foreground transition-colors disabled:opacity-50 disabled:pointer-events-none flex items-center gap-1.5 cursor-pointer"
           >
             <Lock v-if="!canExecuteRemote" class="w-3.5 h-3.5 text-amber-500" />
             <Terminal v-else class="w-3.5 h-3.5 text-muted-foreground" />
@@ -179,7 +177,7 @@ const emit = defineEmits<{
             type="button"
             :disabled="!canExecuteRemote"
             @click.stop="canExecuteRemote && emit('quick-view', pc)"
-            class="px-2.5 py-1.5 rounded-lg bg-card hover:bg-zinc-800 hover:bg-accent border border-border text-xs font-medium text-foreground shadow-xs transition-all active:scale-95 disabled:opacity-50 disabled:pointer-events-none flex items-center gap-1.5 cursor-pointer"
+            class="px-2.5 py-1.5 rounded-lg bg-card hover:bg-zinc-800 hover:bg-accent border border-border text-xs font-medium text-foreground transition-colors disabled:opacity-50 disabled:pointer-events-none flex items-center gap-1.5 cursor-pointer"
             title="Remote Quick View"
           >
             <Eye class="w-3.5 h-3.5 text-muted-foreground" />
@@ -191,10 +189,10 @@ const emit = defineEmits<{
       <button
         type="button"
         @click.stop="emit('select', pc)"
-        class="px-3 py-1.5 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-semibold shadow-xs transition-all active:scale-95 flex items-center gap-1.5 group/btn cursor-pointer"
+        class="px-3 py-1.5 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-semibold transition-colors flex items-center gap-1.5 group/btn cursor-pointer"
       >
         <span>Telemetry</span>
-        <ChevronRight class="w-3.5 h-3.5 transition-transform duration-150 group-hover/btn:translate-x-0.5" />
+        <ChevronRight class="w-3.5 h-3.5 transition-transform duration-150" />
       </button>
     </div>
   </div>

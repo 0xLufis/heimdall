@@ -39,7 +39,7 @@ const children = computed(() =>
 )
 
 /** Colour of the level marker; cycles through the palette for deep trees. */
-const LEVEL_DOT = ['bg-blue-500', 'bg-primary', 'bg-purple-500', 'bg-teal-500', 'bg-amber-500']
+const LEVEL_DOT = ['bg-blue-500', 'bg-primary', 'bg-primary', 'bg-teal-500', 'bg-amber-500']
 const dotClass = computed(() => LEVEL_DOT[props.depth % LEVEL_DOT.length])
 </script>
 
@@ -61,13 +61,13 @@ const dotClass = computed(() => LEVEL_DOT[props.depth % LEVEL_DOT.length])
       <div class="flex items-center gap-2 min-w-0">
         <span class="w-2.5 h-2.5 rounded-full shrink-0" :class="dotClass" aria-hidden="true"></span>
         <span class="text-xs text-foreground truncate" :class="depth === 0 ? 'font-bold text-sm' : 'font-semibold'">{{ group.name }}</span>
-        <Badge v-if="group.groupType" variant="outline" class="text-[9px] uppercase font-bold py-0 px-1.5 shrink-0">
+        <Badge v-if="group.groupType" variant="outline" class="text-2xs font-bold py-0 px-1.5 shrink-0">
           {{ group.groupType }}
         </Badge>
-        <Badge v-if="group.machineIds?.length" variant="outline" class="text-[9px] font-mono py-0 px-1.5 shrink-0" :title="`${group.machineIds.length} member machines`">
+        <Badge v-if="group.machineIds?.length" variant="outline" class="text-2xs font-mono py-0 px-1.5 shrink-0" :title="`${group.machineIds.length} member machines`">
           {{ group.machineIds.length }} m
         </Badge>
-        <Badge v-if="group.leadEngineerName" variant="outline" class="text-[10px] border-primary/30 text-primary py-0 px-1.5 bg-primary/10 shrink-0 hidden sm:inline-flex">
+        <Badge v-if="group.leadEngineerName" variant="outline" class="text-2xs border-primary/30 text-primary py-0 px-1.5 bg-primary/10 shrink-0 hidden sm:inline-flex">
           Lead: {{ group.leadEngineerName }}
         </Badge>
       </div>
@@ -108,7 +108,7 @@ const dotClass = computed(() => LEVEL_DOT[props.depth % LEVEL_DOT.length])
       <span
         v-for="mt in group.machineTypes"
         :key="mt"
-        class="text-[9px] font-mono px-1.5 py-0.5 rounded-md bg-muted text-muted-foreground border border-border"
+        class="text-2xs font-mono px-1.5 py-0.5 rounded-md bg-muted text-muted-foreground border border-border"
       >{{ mt }}</span>
     </div>
 

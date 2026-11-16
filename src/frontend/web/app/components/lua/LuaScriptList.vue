@@ -46,24 +46,24 @@ const filtered = computed(() => (filter.value === 'all' ? props.scripts : props.
       <div
         v-for="s in filtered"
         :key="s.id"
-        class="cursor-pointer rounded-lg border p-3 text-left transition-all"
-        :class="selectedId === s.id ? 'border-primary bg-primary/5 shadow-sm' : 'border-border/60 hover:border-border hover:bg-muted/40'"
+        class="cursor-pointer rounded-lg border p-3 text-left transition-colors"
+        :class="selectedId === s.id ? 'border-primary bg-primary/5' : 'border-border/60 hover:border-border hover:bg-muted/40'"
         data-testid="script-list-item"
         @click="emit('select', s)"
       >
         <div class="flex items-start justify-between gap-2">
           <span class="line-clamp-1 text-sm font-medium text-foreground">{{ s.name }}</span>
-          <Badge v-if="isGlobalRow(s)" variant="outline" class="h-4 shrink-0 px-1.5 py-0 text-[10px] text-muted-foreground" title="Global script (platform-owned)">
+          <Badge v-if="isGlobalRow(s)" variant="outline" class="h-4 shrink-0 px-1.5 py-0 text-2xs text-muted-foreground" title="Global script (platform-owned)">
             Global
           </Badge>
-          <Badge :variant="s.isActive ? 'default' : 'secondary'" class="h-4 shrink-0 px-1.5 py-0 text-[10px]">
+          <Badge :variant="s.isActive ? 'default' : 'secondary'" class="h-4 shrink-0 px-1.5 py-0 text-2xs">
             {{ s.triggerType }}
           </Badge>
         </div>
         <p class="mt-1 line-clamp-2 text-xs text-muted-foreground">
           {{ s.description || 'No description provided' }}
         </p>
-        <div class="mt-2 flex items-center justify-between text-[11px] text-muted-foreground/70">
+        <div class="mt-2 flex items-center justify-between text-2xs text-muted-foreground/70">
           <span>{{ s.isActive ? 'Active' : 'Disabled' }}</span>
           <span v-if="s.lastExecutedAt">Ran {{ new Date(s.lastExecutedAt).toLocaleTimeString() }}</span>
         </div>

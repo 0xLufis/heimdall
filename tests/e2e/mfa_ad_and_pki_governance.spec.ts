@@ -29,7 +29,7 @@ test.describe('MFA Policy, AD VLAN Host Import, and PKI Root CA Governance', () 
     await page.waitForTimeout(1000)
 
     // Verify System Settings header
-    await expect(page.getByRole('heading', { name: /Master System Governance & Settings/i })).toBeVisible({ timeout: 10000 })
+    await expect(page.getByRole('heading', { name: /System settings/i })).toBeVisible({ timeout: 10000 })
 
     // Verify MFA Policy Tab is active
     await page.getByRole('button', { name: /Authentication & MFA Governance|MFA Policy & Timeout Governance/i }).click()

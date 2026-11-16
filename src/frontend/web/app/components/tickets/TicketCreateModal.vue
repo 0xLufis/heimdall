@@ -325,19 +325,17 @@ function handleClose() {
 
 <template>
   <div v-if="open" role="dialog" aria-modal="true" class="w-full my-4 animate-in fade-in duration-200">
-    <div class="bg-card border border-border rounded-3xl shadow-xl w-full max-w-3xl mx-auto overflow-hidden">
+    <div class="bg-card border border-border rounded-lg w-full max-w-3xl mx-auto overflow-hidden">
       
       <!-- Header -->
       <div class="p-6 border-b border-border flex items-center justify-between bg-muted/40">
         <div class="flex items-center gap-3">
-          <div class="p-2.5 rounded-2xl bg-indigo-600/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
-            <Plus class="h-6 w-6" />
-          </div>
+          <Plus class="h-6 w-6 shrink-0 text-muted-foreground" />
           <div>
-            <h3 class="text-lg font-black uppercase tracking-tight text-foreground">
+            <h3 class="text-lg font-semibold tracking-tight text-foreground">
               Report Maintenance Ticket
             </h3>
-            <p class="text-[10px] font-bold text-muted-foreground uppercase tracking-widest mt-0.5">
+            <p class="text-2xs font-bold text-muted-foreground mt-0.5">
               Industrial Equipment Failure & Incident Report
             </p>
           </div>
@@ -349,15 +347,14 @@ function handleClose() {
             variant="outline"
             size="sm"
             @click="showTemplateSelector = !showTemplateSelector"
-            class="border-indigo-500/30 bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 hover:bg-indigo-500/20 rounded-xl text-xs font-bold gap-1.5"
+            class="border-indigo-500/30 bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 hover:bg-indigo-500/20 rounded-lg text-xs font-bold gap-1.5"
           >
-            <Sparkles class="h-3.5 w-3.5" />
             <span>Use Template</span>
             <ChevronDown v-if="!showTemplateSelector" class="h-3 w-3" />
             <ChevronUp v-else class="h-3 w-3" />
           </Button>
 
-          <Button variant="ghost" size="icon" @click="handleClose" class="text-muted-foreground hover:text-foreground rounded-xl">
+          <Button variant="ghost" size="icon" @click="handleClose" class="text-muted-foreground hover:text-foreground rounded-lg">
             <X class="h-5 w-5" />
           </Button>
         </div>
@@ -366,16 +363,15 @@ function handleClose() {
       <!-- Template Selector Drawer (Collapsible) -->
       <div v-if="showTemplateSelector" class="p-4 bg-indigo-500/10 border-b border-indigo-500/20 space-y-3">
         <div class="flex items-center justify-between">
-          <span class="text-xs font-black uppercase tracking-wider text-indigo-700 dark:text-indigo-300 flex items-center gap-1.5">
-            <Sparkles class="w-3.5 h-3.5" />
+          <span class="text-xs font-semibold text-indigo-700 dark:text-indigo-300 flex items-center gap-1.5">
             Standard Error Catalog (4-Level Hierarchy)
           </span>
-          <span class="text-[10px] text-muted-foreground">Auto-populates description, code & tags</span>
+          <span class="text-2xs text-muted-foreground">Auto-populates description, code & tags</span>
         </div>
 
         <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
           <div>
-            <label class="block text-[9px] font-bold text-muted-foreground uppercase mb-1">1. Category</label>
+            <label class="block text-2xs font-bold text-muted-foreground mb-1">1. Category</label>
             <SegmentedControl
               v-model="selectedCategory"
               aria-label="1. Category"
@@ -385,7 +381,7 @@ function handleClose() {
           </div>
 
           <div>
-            <label class="block text-[9px] font-bold text-muted-foreground uppercase mb-1">2. Error Group</label>
+            <label class="block text-2xs font-bold text-muted-foreground mb-1">2. Error Group</label>
             <SearchableSelect
               v-model="selectedGroup"
               aria-label="2. Error Group"
@@ -395,7 +391,7 @@ function handleClose() {
           </div>
 
           <div>
-            <label class="block text-[9px] font-bold text-muted-foreground uppercase mb-1">3. Error Code</label>
+            <label class="block text-2xs font-bold text-muted-foreground mb-1">3. Error Code</label>
             <SearchableSelect
               v-model="selectedTemplateId"
               aria-label="3. Error Code"
@@ -424,14 +420,14 @@ function handleClose() {
       <!-- Form Body -->
       <div class="p-6 space-y-4 max-h-[70vh] overflow-y-auto">
         <!-- Error Alert -->
-        <div v-if="errorMessage" class="p-3 bg-rose-500/10 border border-rose-500/30 rounded-xl flex items-center gap-3 text-rose-700 dark:text-rose-400 text-xs">
+        <div v-if="errorMessage" class="p-3 bg-rose-500/10 border border-rose-500/30 rounded-lg flex items-center gap-3 text-rose-700 dark:text-rose-400 text-xs">
           <AlertTriangle class="h-4 w-4 shrink-0" />
           <span>{{ errorMessage }}</span>
         </div>
 
         <!-- Equipment ID / QR Scanner Trigger -->
         <div>
-          <label class="block text-[10px] font-black uppercase tracking-widest text-muted-foreground mb-1.5">
+          <label class="block text-xs font-medium text-muted-foreground mb-1.5">
             Equipment / Station Target
           </label>
           <div class="flex gap-2">
@@ -446,13 +442,13 @@ function handleClose() {
               type="button"
               variant="outline"
               @click="showScanner = !showScanner"
-              class="border-indigo-500/30 bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 hover:bg-indigo-500/20 rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-2 shrink-0 h-9"
+              class="border-indigo-500/30 bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 hover:bg-indigo-500/20 rounded-lg text-xs font-semibold flex items-center gap-2 shrink-0 h-9"
             >
               <Camera class="h-4 w-4" />
               <span>Scan QR</span>
             </Button>
           </div>
-          <div v-if="form.stationName && form.stationName !== form.stationId" class="mt-1.5 text-[11px] text-muted-foreground flex items-center gap-1.5">
+          <div v-if="form.stationName && form.stationName !== form.stationId" class="mt-1.5 text-2xs text-muted-foreground flex items-center gap-1.5">
             <span class="text-indigo-600 dark:text-indigo-400 font-bold">Target:</span>
             <span class="text-foreground">{{ form.stationName }}</span>
             <span v-if="form.machineType" class="text-muted-foreground font-mono">({{ form.machineType }})</span>
@@ -461,32 +457,32 @@ function handleClose() {
 
         <!-- Ticket Title -->
         <div>
-          <label class="block text-[10px] font-black uppercase tracking-widest text-muted-foreground mb-1.5">
+          <label class="block text-xs font-medium text-muted-foreground mb-1.5">
             Incident Title
           </label>
           <Input
             v-model="form.title"
             placeholder="e.g. Spindle Overheating & Abnormal Noise"
-            class="bg-background border-border rounded-xl text-xs text-foreground placeholder:text-muted-foreground"
+            class="bg-background border-border rounded-lg text-xs text-foreground placeholder:text-muted-foreground"
           />
         </div>
 
         <!-- Workpiece SFC Tracking Serial (Optional) -->
         <div>
-          <label class="block text-[10px] font-black uppercase tracking-widest text-muted-foreground mb-1.5 flex items-center gap-1">
+          <label class="block text-xs font-medium text-muted-foreground mb-1.5 flex items-center gap-1">
             <Layers class="w-3 h-3 text-cyan-600 dark:text-cyan-400" />
             <span>Workpiece SFC Serial Number (Shop Floor Control)</span>
           </label>
           <Input
             v-model="form.sfc"
             placeholder="e.g. SFC-BAT-20260904-0042 (Serial in work at time of defect)"
-            class="bg-background border-border rounded-xl text-xs font-mono text-cyan-700 dark:text-cyan-300 placeholder:text-muted-foreground"
+            class="bg-background border-border rounded-lg text-xs font-mono text-cyan-700 dark:text-cyan-300 placeholder:text-muted-foreground"
           />
         </div>
 
         <!-- Priority Level -->
         <div>
-          <label class="block text-[10px] font-black uppercase tracking-widest text-muted-foreground mb-1.5">
+          <label class="block text-xs font-medium text-muted-foreground mb-1.5">
             Priority Level
           </label>
           <div class="grid grid-cols-4 gap-2">
@@ -495,14 +491,14 @@ function handleClose() {
                 { id: 'Low', label: 'Low', class: 'border-border bg-muted text-muted-foreground' },
                 { id: 'Medium', label: 'Medium', class: 'border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-400' },
                 { id: 'High', label: 'High', class: 'border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-400' },
-                { id: 'Critical', label: 'Critical', class: 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-400 font-black' }
+                { id: 'Critical', label: 'Critical', class: 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-400' }
               ]"
               :key="pr.id"
               type="button"
               @click="form.priority = pr.id as any"
               :class="[
-                'p-2.5 rounded-xl border text-xs uppercase font-bold text-center transition-all',
-                form.priority === pr.id ? 'ring-2 ring-indigo-500 shadow-lg scale-105' : 'opacity-70 hover:opacity-100',
+                'p-2.5 rounded-lg border text-xs font-bold text-center transition-colors',
+                form.priority === pr.id ? 'ring-2 ring-indigo-500 scale-105' : 'opacity-70 hover:opacity-100',
                 pr.class
               ]"
             >
@@ -512,7 +508,7 @@ function handleClose() {
         </div>
 
         <!-- Line Stoppage & Attribution -->
-        <div class="p-3 bg-muted/20 border border-border rounded-2xl space-y-3">
+        <div class="p-3 bg-muted/20 border border-border rounded-lg space-y-3">
           <div class="flex items-center justify-between">
             <label class="flex items-center gap-2 cursor-pointer text-xs font-bold text-foreground">
               <input type="checkbox" v-model="form.isLineStop" class="rounded text-rose-600 size-4" />
@@ -522,7 +518,7 @@ function handleClose() {
               </span>
             </label>
             <div v-if="form.isLineStop" class="flex items-center gap-1.5">
-              <span class="text-[10px] text-muted-foreground uppercase font-bold">Est. Stoppage:</span>
+              <span class="text-2xs text-muted-foreground uppercase font-bold">Est. Stoppage:</span>
               <Input
                 v-model.number="form.lineStopDurationMinutes"
                 type="number"
@@ -530,13 +526,13 @@ function handleClose() {
                 class="w-20 h-7 text-xs bg-background"
                 placeholder="Mins"
               />
-              <span class="text-[10px] text-muted-foreground">min</span>
+              <span class="text-2xs text-muted-foreground">min</span>
             </div>
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
             <div>
-              <label class="block text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1">
+              <label class="block text-xs font-medium text-muted-foreground mb-1">
                 Responsible Dept
               </label>
               <SearchableSelect
@@ -551,7 +547,7 @@ function handleClose() {
             </div>
 
             <div>
-              <label class="block text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1">
+              <label class="block text-xs font-medium text-muted-foreground mb-1">
                 Issue Type
               </label>
               <SegmentedControl
@@ -563,7 +559,7 @@ function handleClose() {
             </div>
 
             <div>
-              <label class="block text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1">
+              <label class="block text-xs font-medium text-muted-foreground mb-1">
                 Originator
               </label>
               <SegmentedControl
@@ -577,7 +573,7 @@ function handleClose() {
 
           <div class="grid grid-cols-2 gap-2 text-xs">
             <div>
-              <label class="block text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1">
+              <label class="block text-xs font-medium text-muted-foreground mb-1">
                 Operator ID / Badge (optional)
               </label>
               <Input
@@ -587,7 +583,7 @@ function handleClose() {
               />
             </div>
             <div>
-              <label class="block text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1">
+              <label class="block text-xs font-medium text-muted-foreground mb-1">
                 Operator Name (optional)
               </label>
               <Input
@@ -601,34 +597,34 @@ function handleClose() {
 
         <!-- Description -->
         <div>
-          <label class="block text-[10px] font-black uppercase tracking-widest text-muted-foreground mb-1.5">
+          <label class="block text-xs font-medium text-muted-foreground mb-1.5">
             Failure Description & Observed Symptoms
           </label>
           <textarea
             v-model="form.description"
             rows="3"
             placeholder="Describe the defect, error code on PLC/HMI display, temperature reading, sound..."
-            class="w-full bg-background border border-border rounded-xl p-3 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-indigo-500"
+            class="w-full bg-background border border-border rounded-lg p-3 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-indigo-500"
           ></textarea>
         </div>
 
         <!-- Preferred Technician Suggestion Banner -->
-        <div v-if="suggestedTech" class="p-3 rounded-xl bg-muted/30 border border-border flex items-center justify-between">
+        <div v-if="suggestedTech" class="p-3 rounded-lg bg-muted/30 border border-border flex items-center justify-between">
           <div class="flex items-center gap-2">
             <UserCheck class="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
             <div>
               <span class="text-xs font-bold text-foreground">
                 {{ suggestedTech.isAbsent ? (suggestedTech.backupTechnicianName || suggestedTech.technicianName) : suggestedTech.technicianName }}
               </span>
-              <span class="text-[10px] text-muted-foreground ml-1.5">({{ suggestedTech.sourceLabel }})</span>
-              <div v-if="suggestedTech.isAbsent" class="text-[10px] text-amber-600 dark:text-amber-400">
+              <span class="text-2xs text-muted-foreground ml-1.5">({{ suggestedTech.sourceLabel }})</span>
+              <div v-if="suggestedTech.isAbsent" class="text-2xs text-amber-600 dark:text-amber-400">
                 Primary tech away ({{ suggestedTech.absenceReason }}). Rerouting to backup.
               </div>
             </div>
           </div>
           <button
             type="button"
-            class="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider rounded bg-indigo-600 hover:bg-indigo-500 text-white transition"
+            class="px-2.5 py-1 text-2xs font-bold rounded bg-indigo-600 hover:bg-indigo-500 text-white transition"
             @click="useSuggestedTechnician"
           >
             Assign
@@ -637,9 +633,9 @@ function handleClose() {
 
         <!-- Technician Assignment Input (Combobox with Query & Free-Text) -->
         <div>
-          <label class="block text-[10px] font-black uppercase tracking-widest text-muted-foreground mb-1.5 flex items-center justify-between">
+          <label class="block text-xs font-medium text-muted-foreground mb-1.5 flex items-center justify-between">
             <span>Assign Technician or Engineer (Query or Free-Text)</span>
-            <span class="text-[9px] text-muted-foreground lowercase font-normal">optional</span>
+            <span class="text-2xs text-muted-foreground lowercase font-normal">optional</span>
           </label>
           <SearchableTargetCombobox
             v-model="form.assignedTechnicianName"
@@ -652,7 +648,7 @@ function handleClose() {
 
         <!-- Image Attachments Uploader -->
         <div>
-          <label class="block text-[10px] font-black uppercase tracking-widest text-muted-foreground mb-1.5 flex items-center gap-1.5">
+          <label class="block text-xs font-medium text-muted-foreground mb-1.5 flex items-center gap-1.5">
             <Paperclip class="w-3 h-3 text-muted-foreground" />
             <span>Incident Photos & Defect Frames</span>
           </label>
@@ -666,13 +662,13 @@ function handleClose() {
 
       <!-- Footer -->
       <div class="p-6 border-t border-border bg-muted/40 flex items-center justify-end gap-3">
-        <Button variant="ghost" @click="handleClose" class="text-xs font-black uppercase text-muted-foreground hover:text-foreground rounded-xl">
+        <Button variant="ghost" @click="handleClose" class="text-xs font-semibold text-muted-foreground hover:text-foreground rounded-lg">
           Cancel
         </Button>
         <Button
           @click="handleSubmit"
           :disabled="isSubmitting"
-          class="bg-primary hover:bg-primary/90 text-primary-foreground rounded-xl text-xs font-black uppercase tracking-widest px-6"
+          class="bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg text-xs font-semibold px-6"
         >
           <span v-if="!isSubmitting">Submit Ticket</span>
           <span v-else>Submitting...</span>

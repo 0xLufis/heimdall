@@ -225,7 +225,7 @@ const withUnit = (value: number | null | undefined) => `${formatValue(value)}${t
 </script>
 
 <template>
-  <div class="bg-card border border-border rounded-2xl p-6 shadow-sm space-y-6">
+  <div class="bg-card border border-border rounded-lg p-6 space-y-6">
     <!-- Header Controls: Machine Selector, Recipe Selector & Time Range -->
     <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
       <div class="space-y-1">
@@ -240,7 +240,7 @@ const withUnit = (value: number | null | undefined) => `${formatValue(value)}${t
               'border-amber-500/30 text-amber-600 dark:text-amber-400 bg-amber-500/10': trendData.statisticalTrends.trendDirection === 'DriftingUp' || trendData.statisticalTrends.trendDirection === 'DriftingDown',
               'border-rose-500/30 text-rose-600 dark:text-rose-400 bg-rose-500/10': trendData.statisticalTrends.trendDirection === 'Volatile'
             }"
-            class="text-[10px] uppercase font-mono px-2 py-0.5"
+            class="text-2xs font-mono px-2 py-0.5"
           >
             {{ trendData.statisticalTrends.trendDirection }}
           </Badge>
@@ -267,8 +267,8 @@ const withUnit = (value: number | null | undefined) => `${formatValue(value)}${t
             :key="range.key"
             type="button"
             @click="activeRange = range.key"
-            :class="activeRange === range.key ? 'bg-primary text-primary-foreground font-semibold shadow-xs' : 'text-muted-foreground hover:text-foreground'"
-            class="px-2.5 py-1 rounded transition-all cursor-pointer"
+            :class="activeRange === range.key ? 'bg-primary text-primary-foreground font-semibold' : 'text-muted-foreground hover:text-foreground'"
+            class="px-2.5 py-1 rounded transition-colors cursor-pointer"
           >
             {{ range.label }}
           </button>
@@ -292,8 +292,8 @@ const withUnit = (value: number | null | undefined) => `${formatValue(value)}${t
         :key="m.key"
         type="button"
         @click="activeMetric = m.key"
-        :class="activeMetric === m.key ? 'bg-muted text-foreground border-border shadow-xs font-semibold' : 'bg-background text-muted-foreground border-border hover:text-foreground hover:bg-muted/40'"
-        class="px-3.5 py-1.5 rounded-lg border transition-all shrink-0 flex items-center gap-1.5 cursor-pointer"
+        :class="activeMetric === m.key ? 'bg-muted text-foreground border-border font-semibold' : 'bg-background text-muted-foreground border-border hover:text-foreground hover:bg-muted/40'"
+        class="px-3.5 py-1.5 rounded-lg border transition-colors shrink-0 flex items-center gap-1.5 cursor-pointer"
       >
         <span>{{ m.name }}<template v-if="m.unit"> ({{ m.unit }})</template></span>
       </button>
@@ -330,7 +330,7 @@ const withUnit = (value: number | null | undefined) => `${formatValue(value)}${t
         </span>
       </div>
 
-      <div class="text-[11px] text-muted-foreground flex items-center gap-3 flex-wrap">
+      <div class="text-2xs text-muted-foreground flex items-center gap-3 flex-wrap">
         <span v-if="coverageText" data-testid="trend-coverage">{{ coverageText }}</span>
         <span v-if="fitText" data-testid="trend-fit">{{ fitText }}</span>
       </div>
@@ -375,25 +375,25 @@ const withUnit = (value: number | null | undefined) => `${formatValue(value)}${t
     <!-- Summary Metrics Bar & Detected Anomalies -->
     <div class="grid grid-cols-2 md:grid-cols-4 gap-3 pt-2 text-xs">
       <div class="p-3 rounded-lg bg-muted/30 border border-border space-y-0.5">
-        <span class="text-muted-foreground block text-[11px]">Latest {{ trendUnitNoun(trendData, false) }}</span>
+        <span class="text-muted-foreground block text-2xs">Latest {{ trendUnitNoun(trendData, false) }}</span>
         <template v-if="currentVal !== null">
           <span class="text-foreground font-bold text-sm">{{ withUnit(currentVal) }}</span>
-          <span v-if="latestAt" class="block text-[11px] text-muted-foreground">{{ latestAt }}</span>
+          <span v-if="latestAt" class="block text-2xs text-muted-foreground">{{ latestAt }}</span>
         </template>
         <span v-else class="text-muted-foreground text-sm">No data</span>
       </div>
       <div class="p-3 rounded-lg bg-muted/30 border border-border space-y-0.5">
-        <span class="text-muted-foreground block text-[11px]">Mean of shown {{ unitNoun }} (μ)</span>
+        <span class="text-muted-foreground block text-2xs">Mean of shown {{ unitNoun }} (μ)</span>
         <span v-if="meanVal !== null" class="text-foreground font-bold text-sm">{{ withUnit(meanVal) }}</span>
         <span v-else class="text-muted-foreground text-sm">No data</span>
       </div>
       <div class="p-3 rounded-lg bg-muted/30 border border-border space-y-0.5">
-        <span class="text-muted-foreground block text-[11px]">Station target</span>
+        <span class="text-muted-foreground block text-2xs">Station target</span>
         <span v-if="trendData.nominalValue != null" class="text-foreground font-bold text-sm">{{ withUnit(trendData.nominalValue) }}</span>
         <span v-else class="text-muted-foreground text-sm">Not reported</span>
       </div>
       <div class="p-3 rounded-lg bg-muted/30 border border-border space-y-0.5">
-        <span class="text-muted-foreground block text-[11px]">Outliers (|z| &gt; 2.5)</span>
+        <span class="text-muted-foreground block text-2xs">Outliers (|z| &gt; 2.5)</span>
         <span v-if="hasPoints" class="text-foreground font-bold text-sm">{{ trendData.detectedAnomalies.length }} in {{ trendData.points.length }} {{ unitNoun }}</span>
         <span v-else class="text-muted-foreground text-sm">No data</span>
       </div>
@@ -402,7 +402,7 @@ const withUnit = (value: number | null | undefined) => `${formatValue(value)}${t
     <!-- The most extreme outliers of the window, as text -->
     <div
       v-if="trendData.detectedAnomalies.length > 0"
-      class="p-4 rounded-xl border border-border space-y-2 text-xs"
+      class="p-4 rounded-lg border border-border space-y-2 text-xs"
       data-testid="trend-outliers"
     >
       <div class="flex items-center gap-2 text-foreground font-semibold">
@@ -412,7 +412,7 @@ const withUnit = (value: number | null | undefined) => `${formatValue(value)}${t
           {{ shownOutliers.length }} most extreme of {{ trendData.detectedAnomalies.length }}
         </span>
       </div>
-      <p v-for="a in shownOutliers" :key="a.timestamp" class="text-muted-foreground text-[11px]">
+      <p v-for="a in shownOutliers" :key="a.timestamp" class="text-muted-foreground text-2xs">
         <span class="text-foreground">{{ outlierTime(a.timestamp) }}</span>
         · {{ withUnit(a.value) }}, {{ a.zScore > 0 ? '+' : '' }}{{ a.zScore }}σ from the window mean of {{ withUnit(a.expectedValue) }}
       </p>

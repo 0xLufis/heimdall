@@ -382,14 +382,14 @@ onMounted(() => {
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border">
       <div class="flex items-center gap-3">
         <NuxtLink to="/dashboard/tickets">
-          <Button variant="ghost" size="icon" class="rounded-xl h-9 w-9 text-muted-foreground hover:text-foreground">
+          <Button variant="ghost" size="icon" class="rounded-lg h-9 w-9 text-muted-foreground hover:text-foreground">
             <ArrowLeft class="size-4" />
           </Button>
         </NuxtLink>
         <div>
           <div class="flex items-center gap-2.5">
             <h1 class="text-2xl font-bold tracking-tight text-foreground">
-              4-Tier Ticket Templates Catalog
+              Ticket templates
             </h1>
             <Badge variant="outline" class="border-indigo-500/30 text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 text-xs">
               {{ templates.length }} Profiles
@@ -440,7 +440,7 @@ onMounted(() => {
           size="sm"
           capability="canManageFunctionalSettings"
           @click="openCreateForm"
-          class="bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg px-3.5 h-8 text-xs font-medium flex items-center gap-1.5 shadow-sm transition-colors"
+          class="bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg px-3.5 h-8 text-xs font-medium flex items-center gap-1.5 transition-colors"
         >
           <Plus class="size-3.5" />
           <span>New Template</span>
@@ -451,14 +451,14 @@ onMounted(() => {
     <p v-if="importMessage" class="text-xs text-muted-foreground" data-testid="templates-import-message">{{ importMessage }}</p>
 
     <!-- Filter & Scope Bar -->
-    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-card border border-border p-4 rounded-2xl shadow-xs">
+    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-card border border-border p-4 rounded-lg">
       <!-- Category Tabs -->
       <div class="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0">
         <Button
           variant="ghost"
           size="sm"
           @click="activeCategory = 'All'"
-          :class="activeCategory === 'All' ? 'bg-primary text-primary-foreground font-semibold shadow-xs' : 'text-muted-foreground hover:text-foreground'"
+          :class="activeCategory === 'All' ? 'bg-primary text-primary-foreground font-semibold' : 'text-muted-foreground hover:text-foreground'"
           class="rounded-lg h-8 text-xs"
         >
           All
@@ -469,7 +469,7 @@ onMounted(() => {
           variant="ghost"
           size="sm"
           @click="activeCategory = cat"
-          :class="activeCategory === cat ? 'bg-primary text-primary-foreground font-semibold shadow-xs' : 'text-muted-foreground hover:text-foreground'"
+          :class="activeCategory === cat ? 'bg-primary text-primary-foreground font-semibold' : 'text-muted-foreground hover:text-foreground'"
           class="rounded-lg h-8 text-xs"
         >
           {{ cat }}
@@ -514,7 +514,7 @@ onMounted(() => {
         v-for="tmpl in templates"
         :key="tmpl.id"
         v-ctx="templateContext(tmpl)"
-        class="bg-card border-border hover:border-border/80 transition-all rounded-2xl flex flex-col justify-between group shadow-xs hover:shadow-md"
+        class="bg-card border-border hover:border-border/80 transition-colors rounded-lg flex flex-col justify-between group"
       >
         <CardHeader class="pb-3">
           <div class="flex items-start justify-between gap-2">
@@ -522,8 +522,8 @@ onMounted(() => {
               <span class="font-mono text-xs font-bold text-foreground bg-muted px-2 py-0.5 rounded-md border border-border">
                 {{ tmpl.errorCode }}
               </span>
-              <span v-if="tmpl.numericCode != null" class="font-mono text-[11px] text-muted-foreground" title="Numeric PLC error code">#{{ tmpl.numericCode }}</span>
-              <Badge variant="outline" :class="getCategoryColor(tmpl.category)" class="text-[10px] font-semibold uppercase">
+              <span v-if="tmpl.numericCode != null" class="font-mono text-2xs text-muted-foreground" title="Numeric PLC error code">#{{ tmpl.numericCode }}</span>
+              <Badge variant="outline" :class="getCategoryColor(tmpl.category)" class="text-2xs font-semibold">
                 {{ tmpl.category }}
               </Badge>
             </div>
@@ -533,7 +533,7 @@ onMounted(() => {
                 variant="ghost"
                 size="sm"
                 @click="openHistory(tmpl)"
-                class="h-7 px-1.5 rounded-md text-[10px] font-mono text-muted-foreground hover:text-foreground flex items-center gap-1"
+                class="h-7 px-1.5 rounded-md text-2xs font-mono text-muted-foreground hover:text-foreground flex items-center gap-1"
                 :title="`Version ${tmpl.currentVersion}: show version history`"
                 data-testid="template-version-history"
               >
@@ -563,7 +563,7 @@ onMounted(() => {
 
         <CardContent class="pt-0 space-y-3">
           <!-- PLC Function Block & Error Code -->
-          <div v-if="tmpl.sampleFbState" class="p-2 rounded-lg bg-muted/60 border border-border/80 space-y-1 font-mono text-[11px]">
+          <div v-if="tmpl.sampleFbState" class="p-2 rounded-lg bg-muted/60 border border-border/80 space-y-1 font-mono text-2xs">
             <div class="flex items-center justify-between text-muted-foreground">
               <span>PLC Block:</span>
               <span class="font-semibold text-foreground">{{ tmpl.sampleFbState.blockName }}</span>
@@ -575,7 +575,7 @@ onMounted(() => {
           </div>
 
           <!-- Technologies & Machine Types -->
-          <div class="flex flex-wrap gap-1 text-[10px]">
+          <div class="flex flex-wrap gap-1 text-2xs">
             <span
               v-for="tech in (tmpl.assignedTechnologies || [])"
               :key="tech"
@@ -594,7 +594,7 @@ onMounted(() => {
 
           <!-- Bottom Footer Action -->
           <div class="pt-2 border-t border-border flex items-center justify-between">
-            <span class="text-[10px] text-muted-foreground">Initial: <strong class="text-foreground">Open</strong></span>
+            <span class="text-2xs text-muted-foreground">Initial: <strong class="text-foreground">Open</strong></span>
             <Button
               size="sm"
               variant="outline"
@@ -638,21 +638,21 @@ onMounted(() => {
 
           <div class="grid grid-cols-2 gap-4">
             <div>
-              <label class="text-[11px] font-bold text-muted-foreground uppercase">Error Code (enum name) *</label>
+              <label class="text-2xs font-bold text-muted-foreground">Error Code (enum name) *</label>
               <Input v-model="form.errorCode" class="mt-1 h-8 text-xs font-mono" placeholder="E-MOT-01" required />
             </div>
             <div>
-              <label class="text-[11px] font-bold text-muted-foreground uppercase">Numeric Code</label>
+              <label class="text-2xs font-bold text-muted-foreground">Numeric Code</label>
               <Input v-model="form.numericCode" inputmode="numeric" class="mt-1 h-8 text-xs font-mono" placeholder="4012" data-testid="template-numeric-code" />
             </div>
           </div>
-          <p class="text-[10px] text-muted-foreground -mt-2">
+          <p class="text-2xs text-muted-foreground -mt-2">
             Changing the name, the number or any other field records a new version; PLCs built against an older catalog revision keep resolving to the version they knew.
           </p>
 
           <div class="grid grid-cols-2 gap-4">
             <div>
-              <label class="text-[11px] font-bold text-muted-foreground uppercase">Category *</label>
+              <label class="text-2xs font-bold text-muted-foreground">Category *</label>
               <SegmentedControl
                 v-model="form.category"
                 aria-label="Category"
@@ -665,12 +665,12 @@ onMounted(() => {
           </div>
 
           <div>
-            <label class="text-[11px] font-bold text-muted-foreground uppercase">Short Description *</label>
+            <label class="text-2xs font-bold text-muted-foreground">Short Description *</label>
             <Input v-model="form.shortDescription" class="mt-1 h-8 text-xs" placeholder="Axis Position Divergence" required />
           </div>
 
           <div>
-            <label class="text-[11px] font-bold text-muted-foreground uppercase">Detailed Description</label>
+            <label class="text-2xs font-bold text-muted-foreground">Detailed Description</label>
             <textarea
               v-model="form.detailedDescription"
               rows="3"
@@ -681,32 +681,32 @@ onMounted(() => {
 
           <div class="grid grid-cols-2 gap-4">
             <div>
-              <label class="text-[11px] font-bold text-muted-foreground uppercase">Error Group</label>
+              <label class="text-2xs font-bold text-muted-foreground">Error Group</label>
               <Input v-model="form.errorGroup" class="mt-1 h-8 text-xs" placeholder="Motion & Drive" />
             </div>
             <div>
-              <label class="text-[11px] font-bold text-muted-foreground uppercase">Initial State (Enforced)</label>
+              <label class="text-2xs font-bold text-muted-foreground">Initial State (Enforced)</label>
               <Input :value="'Open'" disabled class="mt-1 h-8 text-xs bg-muted font-bold" />
             </div>
           </div>
 
           <!-- PLC Function Block Linking -->
-          <div class="p-3 bg-muted/40 rounded-xl border border-border space-y-3">
+          <div class="p-3 bg-muted/40 rounded-lg border border-border space-y-3">
             <h4 class="text-xs font-bold text-foreground flex items-center gap-1.5">
               <Cpu class="size-3.5 text-indigo-600 dark:text-indigo-400" />
               <span>TwinCAT PLC Function Block Binding</span>
             </h4>
             <div class="grid grid-cols-3 gap-2">
               <div>
-                <label class="text-[10px] text-muted-foreground">FB Name</label>
+                <label class="text-2xs text-muted-foreground">FB Name</label>
                 <Input v-model="form.fbBlockName" class="mt-0.5 h-7 text-xs font-mono" placeholder="FB_AxisControl" />
               </div>
               <div>
-                <label class="text-[10px] text-muted-foreground">State</label>
+                <label class="text-2xs text-muted-foreground">State</label>
                 <Input v-model="form.fbState" class="mt-0.5 h-7 text-xs font-mono" placeholder="ERROR_STOP" />
               </div>
               <div>
-                <label class="text-[10px] text-muted-foreground">Hex Code</label>
+                <label class="text-2xs text-muted-foreground">Hex Code</label>
                 <Input v-model="form.fbErrorCode" class="mt-0.5 h-7 text-xs font-mono" placeholder="16#4330" />
               </div>
             </div>
@@ -714,7 +714,7 @@ onMounted(() => {
 
           <!-- Technologies Checklist -->
           <div>
-            <label class="text-[11px] font-bold text-muted-foreground uppercase">Assigned Technologies</label>
+            <label class="text-2xs font-bold text-muted-foreground">Assigned Technologies</label>
             <div class="mt-1.5 flex flex-wrap gap-1.5">
               <label
                 v-for="tech in TECHNOLOGIES"
@@ -735,7 +735,7 @@ onMounted(() => {
 
           <!-- Tags -->
           <div>
-            <label class="text-[11px] font-bold text-muted-foreground uppercase">Default Tags (Comma separated)</label>
+            <label class="text-2xs font-bold text-muted-foreground">Default Tags (Comma separated)</label>
             <Input v-model="form.defaultTags" class="mt-1 h-8 text-xs font-mono" placeholder="#Motion, #Axis, #Servo" />
           </div>
 
@@ -775,13 +775,13 @@ onMounted(() => {
         <ol v-else class="space-y-2">
           <li v-for="v in historyVersions" :key="v.version" class="rounded-lg border border-border p-2.5 space-y-1">
             <div class="flex flex-wrap items-center gap-2">
-              <Badge variant="outline" class="text-[10px] font-mono">v{{ v.version }}</Badge>
+              <Badge variant="outline" class="text-2xs font-mono">v{{ v.version }}</Badge>
               <span class="font-mono font-semibold text-foreground">{{ v.errorCode }}</span>
               <span v-if="v.numericCode != null" class="font-mono text-muted-foreground">#{{ v.numericCode }}</span>
-              <Badge v-for="k in changeKindLabels(v.changeKind)" :key="k" variant="outline" class="text-[10px]">{{ k }}</Badge>
+              <Badge v-for="k in changeKindLabels(v.changeKind)" :key="k" variant="outline" class="text-2xs">{{ k }}</Badge>
             </div>
             <p class="text-foreground">{{ v.shortDescription }}</p>
-            <p class="text-[10px] text-muted-foreground">
+            <p class="text-2xs text-muted-foreground">
               Catalog rev. {{ v.catalogRevision }} - {{ new Date(v.validFrom).toLocaleString() }}<span v-if="v.createdBy"> - {{ v.createdBy }}</span>
               <span class="font-mono" :title="v.contentHash"> - {{ v.contentHash.slice(0, 10) }}</span>
             </p>

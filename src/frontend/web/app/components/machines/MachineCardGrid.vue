@@ -32,7 +32,7 @@ useIntervalFn(() => { now.value = Date.now() }, 15_000)
     <SkeletonCardGrid v-if="loading" :count="6" />
 
     <!-- Empty state -->
-    <div v-else-if="machines.length === 0" class="text-center py-12 border border-dashed border-border rounded-xl">
+    <div v-else-if="machines.length === 0" class="text-center py-12 border border-dashed border-border rounded-lg">
       <p class="text-xs text-muted-foreground font-mono">No machine stations match the current filter criteria.</p>
     </div>
 

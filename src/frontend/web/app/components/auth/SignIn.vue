@@ -140,7 +140,7 @@ async function handleSocialSignIn(provider: 'github' | 'google') {
         type="button"
         @click="handleAzureSso"
         :disabled="isSsoLoading || isLoading"
-        class="w-full relative group flex items-center justify-between px-4 py-3 rounded-xl border border-border/80 bg-background/95 hover:bg-muted/60 hover:border-primary/50 text-foreground transition-all duration-200 shadow-sm disabled:opacity-60 disabled:pointer-events-none cursor-pointer"
+        class="w-full relative group flex items-center justify-between px-4 py-3 rounded-lg border border-border/80 bg-background/95 hover:bg-muted/60 hover:border-primary/50 text-foreground transition-colors duration-200 disabled:opacity-60 disabled:pointer-events-none cursor-pointer"
       >
         <div class="flex items-center gap-3">
           <!-- Microsoft 4-Color Corporate Logo -->
@@ -152,7 +152,7 @@ async function handleSocialSignIn(provider: 'github' | 'google') {
           </svg>
           <div class="text-left">
             <div class="text-xs font-bold tracking-tight">Sign in with Microsoft Entra ID</div>
-            <div class="text-[10px] text-muted-foreground font-mono">
+            <div class="text-2xs text-muted-foreground font-mono">
               {{ ssoStatus?.isConfigured ? 'Enterprise Azure Cloud SSO' : 'Plant Directory SSO (Sandbox)' }}
             </div>
           </div>
@@ -162,7 +162,7 @@ async function handleSocialSignIn(provider: 'github' | 'google') {
           <Loader2 v-if="isSsoLoading" class="size-4 animate-spin text-primary" />
           <span 
             v-else 
-            class="text-[9px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border border-sky-500/30 bg-sky-500/10 text-sky-400"
+            class="text-2xs font-mono font-bold px-2 py-0.5 rounded-full border border-sky-500/30 bg-sky-500/10 text-sky-400"
           >
             SSO
           </span>
@@ -199,15 +199,15 @@ async function handleSocialSignIn(provider: 'github' | 'google') {
       <div class="absolute inset-0 flex items-center">
         <span class="w-full border-t border-border/70" />
       </div>
-      <div class="relative flex justify-center text-xs uppercase">
-        <span class="bg-card px-2.5 text-muted-foreground font-mono text-[10px] tracking-widest font-semibold">
+      <div class="relative flex justify-center text-xs">
+        <span class="bg-card px-2.5 text-muted-foreground font-mono text-2xs font-semibold">
           Or with operator token
         </span>
       </div>
     </div>
     
     <div class="grid gap-2">
-      <Label for="email" class="text-xs uppercase font-bold tracking-widest text-muted-foreground">
+      <Label for="email" class="text-xs font-medium text-muted-foreground">
         Identity Identifier
       </Label>
       <Input
@@ -224,7 +224,7 @@ async function handleSocialSignIn(provider: 'github' | 'google') {
     </div>
     <div class="grid gap-2">
       <div class="flex items-center">
-        <Label for="password" class="text-xs uppercase font-bold tracking-widest text-muted-foreground">
+        <Label for="password" class="text-xs font-medium text-muted-foreground">
           Access Token
         </Label>
         <NuxtLink
@@ -264,7 +264,7 @@ async function handleSocialSignIn(provider: 'github' | 'google') {
       </div>
     </div>
 
-    <div v-if="error" class="bg-destructive/10 border border-destructive/20 text-destructive text-[10px] font-bold uppercase tracking-widest py-3 px-4 rounded-lg text-center">
+    <div v-if="error" class="bg-destructive/10 border border-destructive/20 text-destructive text-2xs font-bold py-3 px-4 rounded-lg text-center">
       {{ error }}
     </div>
 
@@ -272,7 +272,7 @@ async function handleSocialSignIn(provider: 'github' | 'google') {
       id="btn-login-submit"
       type="submit"
       @click="onSubmit"
-      class="w-full font-bold uppercase tracking-widest py-3 px-4 rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 transition-all flex items-center justify-center gap-2 cursor-pointer shadow-md disabled:opacity-50 disabled:pointer-events-none"
+      class="w-full font-bold py-3 px-4 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:pointer-events-none"
       :disabled="isLoading"
     >
       <Loader2 v-if="isLoading" class="mr-2 h-4 w-4 animate-spin" />

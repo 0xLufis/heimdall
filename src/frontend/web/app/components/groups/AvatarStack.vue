@@ -10,7 +10,7 @@ const props = withDefaults(defineProps<{
 
 const shown = computed(() => props.people.slice(0, props.max))
 const rest = computed(() => Math.max(0, props.people.length - props.max))
-const PALETTE = ['bg-sky-500/15 text-sky-700 dark:text-sky-300', 'bg-violet-500/15 text-violet-700 dark:text-violet-300',
+const PALETTE = ['bg-sky-500/15 text-sky-700 dark:text-sky-300', 'bg-muted text-muted-foreground',
   'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300', 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
   'bg-rose-500/15 text-rose-700 dark:text-rose-300', 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300']
 const tone = (id: string) => PALETTE[[...id].reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % PALETTE.length]
@@ -24,8 +24,8 @@ const tone = (id: string) => PALETTE[[...id].reduce((sum, ch) => sum + ch.charCo
       :key="p.userId"
       :title="p.userName || p.userId"
       :class="tone(p.userId)"
-      class="-ml-1.5 first:ml-0 inline-flex size-7 items-center justify-center rounded-full border-2 border-card text-[10px] font-bold"
+      class="-ml-1.5 first:ml-0 inline-flex size-7 items-center justify-center rounded-full border-2 border-card text-2xs font-bold"
     >{{ initials(p.userName || p.userId) }}</span>
-    <span v-if="rest > 0" class="-ml-1.5 inline-flex size-7 items-center justify-center rounded-full border-2 border-card bg-muted text-[10px] font-bold text-muted-foreground">+{{ rest }}</span>
+    <span v-if="rest > 0" class="-ml-1.5 inline-flex size-7 items-center justify-center rounded-full border-2 border-card bg-muted text-2xs font-bold text-muted-foreground">+{{ rest }}</span>
   </div>
 </template>

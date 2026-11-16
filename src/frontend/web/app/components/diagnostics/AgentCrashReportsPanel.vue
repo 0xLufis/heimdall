@@ -51,7 +51,7 @@ const formatTime = (value: string) => {
 <template>
   <section class="space-y-2" aria-labelledby="crash-reports-title">
     <div class="flex items-center justify-between">
-      <h5 id="crash-reports-title" class="text-xs font-black uppercase tracking-widest text-foreground">Agent Crash Reports</h5>
+      <h5 id="crash-reports-title" class="text-xs font-semibold uppercase tracking-wide text-foreground">Agent Crash Reports</h5>
       <Button variant="ghost" size="sm" class="h-7 text-xs gap-1" :disabled="loading" @click="load">
         <RefreshCw class="w-3 h-3" :class="loading ? 'animate-spin' : ''" /> Refresh
       </Button>
@@ -70,13 +70,13 @@ const formatTime = (value: string) => {
             <span class="font-semibold text-foreground">{{ r.reason || 'Crash' }}</span>
             <span v-if="r.exceptionType" class="ml-1 font-mono text-muted-foreground">{{ r.exceptionType }}</span>
           </span>
-          <span class="shrink-0 font-mono text-[11px] text-muted-foreground">{{ formatTime(r.crashedAtUtc) }}</span>
+          <span class="shrink-0 font-mono text-2xs text-muted-foreground">{{ formatTime(r.crashedAtUtc) }}</span>
         </button>
         <div v-if="expandedId === r.id" class="px-2 pb-2 space-y-1.5">
-          <p class="font-mono text-[11px] text-muted-foreground">
+          <p class="font-mono text-2xs text-muted-foreground">
             {{ r.hostname }} · exit {{ r.exitCode }} · {{ Math.round(r.workingSetBytes / BYTES_PER_MB) }} MB · {{ r.threadCount }} threads
           </p>
-          <pre v-if="r.stackTrace" class="max-h-48 overflow-auto rounded bg-background border border-border p-2 text-[10px] leading-snug whitespace-pre-wrap">{{ r.stackTrace }}</pre>
+          <pre v-if="r.stackTrace" class="max-h-48 overflow-auto rounded bg-background border border-border p-2 text-2xs leading-snug whitespace-pre-wrap">{{ r.stackTrace }}</pre>
         </div>
       </li>
     </ul>

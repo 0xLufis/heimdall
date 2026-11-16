@@ -181,12 +181,12 @@ defineExpose({ session, focusInput })
             class="mb-1"
           >
             <div class="flex items-center justify-between px-3 pb-1 pt-2">
-              <span :id="`${listboxId}-g${g}`" class="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{{ group.label }}</span>
+              <span :id="`${listboxId}-g${g}`" class="text-2xs font-semibold uppercase tracking-wide text-muted-foreground">{{ group.label }}</span>
               <NuxtLink
                 v-if="group.showAllRoute"
                 :to="group.showAllRoute"
                 tabindex="-1"
-                class="text-[11px] text-primary hover:underline"
+                class="text-2xs text-primary hover:underline"
                 @click="effects.close()"
               >Show all</NuxtLink>
             </div>
@@ -213,7 +213,7 @@ defineExpose({ session, focusInput })
           class="absolute bottom-2 right-2 z-10 w-72 max-w-[calc(100%-1rem)] rounded-lg border border-border bg-popover p-1 shadow-lg"
           data-testid="launcher-actions"
         >
-          <div class="truncate px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{{ active.title }}</div>
+          <div class="truncate px-2 py-1 text-2xs font-semibold uppercase tracking-wide text-muted-foreground">{{ active.title }}</div>
           <div
             v-for="(action, a) in panelActions"
             :id="actionId(a)"
@@ -227,8 +227,8 @@ defineExpose({ session, focusInput })
           >
             <Icon :name="action.icon || 'i-lucide-chevron-right'" class="size-3.5 shrink-0" aria-hidden="true" />
             <span class="flex-1 truncate">{{ action.label }}</span>
-            <kbd v-if="a === 0" class="font-mono text-[10px] text-muted-foreground">Enter</kbd>
-            <kbd v-else-if="a === 1" class="font-mono text-[10px] text-muted-foreground">Shift Enter</kbd>
+            <kbd v-if="a === 0" class="font-mono text-2xs text-muted-foreground">Enter</kbd>
+            <kbd v-else-if="a === 1" class="font-mono text-2xs text-muted-foreground">Shift Enter</kbd>
           </div>
         </div>
       </div>
@@ -240,7 +240,7 @@ defineExpose({ session, focusInput })
     </div>
 
     <!-- Hints -->
-    <div class="hidden sm:flex items-center gap-4 border-t border-border px-3 py-1.5 text-[11px] text-muted-foreground">
+    <div class="hidden sm:flex items-center gap-4 border-t border-border px-3 py-1.5 text-2xs text-muted-foreground">
       <span><kbd class="font-mono">Enter</kbd> {{ active?.actions[0]?.label ?? 'open' }}</span>
       <span><kbd class="font-mono">Ctrl Enter</kbd> new tab</span>
       <span><kbd class="font-mono">Tab</kbd> actions</span>

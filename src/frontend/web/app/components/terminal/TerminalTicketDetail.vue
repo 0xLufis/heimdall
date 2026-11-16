@@ -51,13 +51,13 @@ const facts = computed(() => {
       <button
         type="button"
         data-testid="terminal-ticket-back"
-        class="h-10 px-3 rounded-lg border border-slate-700 text-slate-200 text-xs font-bold uppercase tracking-wide flex items-center gap-1.5 cursor-pointer hover:border-slate-500"
+        class="h-10 px-3 rounded-lg border border-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer hover:border-slate-500"
         @click="emit('close')"
       >
         <ArrowLeft class="w-4 h-4" />
         Back
       </button>
-      <span class="text-[11px] font-mono text-slate-500 flex items-center gap-1">
+      <span class="text-2xs font-mono text-slate-500 flex items-center gap-1">
         <Lock class="w-3 h-3" />
         Read-only
       </span>
@@ -66,26 +66,26 @@ const facts = computed(() => {
     <div class="mt-3">
       <div class="flex flex-wrap items-center gap-2">
         <span class="text-xs font-mono font-bold text-cyan-400">{{ ticket.ticketNumber }}</span>
-        <span class="text-[10px] px-1.5 py-0.5 rounded border font-bold uppercase" :class="terminalPriorityClass(ticket.priority)">
+        <span class="text-2xs px-1.5 py-0.5 rounded border font-bold" :class="terminalPriorityClass(ticket.priority)">
           {{ ticket.priority }}
         </span>
-        <span class="text-[11px] font-mono font-semibold px-2 py-0.5 rounded bg-slate-800 text-slate-200" data-testid="terminal-ticket-status">
+        <span class="text-2xs font-mono font-semibold px-2 py-0.5 rounded bg-slate-800 text-slate-200" data-testid="terminal-ticket-status">
           {{ ticket.status }}
         </span>
         <span
           v-if="ticket.isLineStop"
-          class="text-[10px] px-1.5 py-0.5 rounded border border-red-500/50 bg-red-500/10 text-red-300 font-bold uppercase flex items-center gap-1"
+          class="text-2xs px-1.5 py-0.5 rounded border border-red-500/50 bg-red-500/10 text-red-300 font-bold flex items-center gap-1"
         >
           <Zap class="w-3 h-3" />
           Line stop
         </span>
       </div>
-      <h3 class="font-black text-white mt-1 leading-snug" :class="compact ? 'text-sm' : 'text-base'">{{ ticket.title }}</h3>
+      <h3 class="font-semibold text-white mt-1 leading-snug" :class="compact ? 'text-sm' : 'text-base'">{{ ticket.title }}</h3>
     </div>
 
     <dl class="mt-3 grid grid-cols-2 gap-x-3 gap-y-2">
       <div v-for="f in facts" :key="f.label" class="min-w-0">
-        <dt class="text-[10px] font-bold uppercase tracking-wide text-slate-500">{{ f.label }}</dt>
+        <dt class="text-2xs font-bold uppercase tracking-wide text-slate-500">{{ f.label }}</dt>
         <dd class="text-xs text-slate-200 font-mono truncate">{{ f.value }}</dd>
       </div>
     </dl>
@@ -97,14 +97,14 @@ const facts = computed(() => {
     >{{ ticket.description }}</p>
 
     <div v-if="ticket.comments?.length" class="mt-3">
-      <div class="text-[10px] font-bold uppercase tracking-wide text-slate-500 mb-1">Latest notes</div>
+      <div class="text-2xs font-bold text-slate-500 mb-1">Latest notes</div>
       <ul class="space-y-1.5">
         <li
           v-for="(c, i) in ticket.comments"
           :key="`${c.createdAt}-${i}`"
           class="bg-slate-950/60 border border-slate-800 rounded-lg px-2.5 py-1.5"
         >
-          <div class="text-[10px] font-mono text-slate-500">{{ c.authorName }} · {{ formatTerminalTime(c.createdAt) }}</div>
+          <div class="text-2xs font-mono text-slate-500">{{ c.authorName }} · {{ formatTerminalTime(c.createdAt) }}</div>
           <div class="text-xs text-slate-300 whitespace-pre-line">{{ c.content }}</div>
         </li>
       </ul>
@@ -114,7 +114,7 @@ const facts = computed(() => {
       type="button"
       data-testid="terminal-ticket-qr"
       :aria-pressed="showQr"
-      class="mt-4 w-full min-h-[52px] rounded-xl border-2 border-cyan-500/60 bg-cyan-500/10 text-cyan-100 font-black uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer hover:bg-cyan-500/20"
+      class="mt-4 w-full min-h-[52px] rounded-lg border-2 border-cyan-500/60 bg-cyan-500/10 text-cyan-100 font-semibold flex items-center justify-center gap-2 cursor-pointer hover:bg-cyan-500/20"
       @click="showQr = !showQr"
     >
       <QrCode class="w-5 h-5" />

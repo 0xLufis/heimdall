@@ -54,7 +54,7 @@ const {
           <div
             v-for="p in DEMO_PERSONAS"
             :key="p.id"
-            class="p-3.5 rounded-lg border transition-all flex flex-col justify-between gap-3 bg-card"
+            class="p-3.5 rounded-lg border transition-colors flex flex-col justify-between gap-3 bg-card"
             :class="simulatedPersona?.id === p.id ? 'border-primary ring-1 ring-primary/30' : 'border-border/60 hover:border-border'"
           >
             <div>
@@ -62,7 +62,7 @@ const {
                 <span class="font-bold text-sm">{{ p.name }}</span>
                 <RoleBadge :role="p.role" class="scale-90 origin-right" />
               </div>
-              <div class="font-mono text-[11px] text-muted-foreground mt-0.5">{{ p.email }}</div>
+              <div class="font-mono text-2xs text-muted-foreground mt-0.5">{{ p.email }}</div>
               <p class="text-xs text-muted-foreground mt-2 line-clamp-2">{{ p.description }}</p>
             </div>
             <Button 

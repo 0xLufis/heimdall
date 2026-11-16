@@ -180,9 +180,7 @@ const handleSubmit = async () => {
     <!-- Header -->
     <div class="flex items-center justify-between px-6 py-4 border-b border-border bg-muted/30">
         <div class="flex items-center gap-3">
-          <div class="p-2 rounded-lg bg-primary/10 border border-primary/20 text-primary">
-            <Edit3 class="size-5" />
-          </div>
+          <Edit3 class="size-5 shrink-0 text-muted-foreground" />
           <div>
             <h2 class="text-base font-semibold text-foreground flex items-center gap-2">
               <span>Edit Part Post-Intake</span>
@@ -286,12 +284,12 @@ const handleSubmit = async () => {
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div class="space-y-1">
-              <Label class="text-[11px] text-muted-foreground">Wear Depreciation (%)</Label>
+              <Label class="text-2xs text-muted-foreground">Wear Depreciation (%)</Label>
               <Input v-model.number="wearDepreciation" type="number" min="0" max="100" class="h-8 text-xs font-mono" />
             </div>
 
             <div class="space-y-1">
-              <Label class="text-[11px] text-muted-foreground">Resell Price Override (EUR)</Label>
+              <Label class="text-2xs text-muted-foreground">Resell Price Override (EUR)</Label>
               <Input v-model.number="resellPriceOverride" type="number" min="0" placeholder="Leave empty for auto math" class="h-8 text-xs font-mono" />
             </div>
           </div>
@@ -315,7 +313,7 @@ const handleSubmit = async () => {
           </div>
 
           <div class="flex flex-col justify-end pb-1.5 text-xs">
-            <span class="text-muted-foreground text-[10px]">Effective Min:</span>
+            <span class="text-muted-foreground text-2xs">Effective Min:</span>
             <span class="font-mono font-bold text-primary">{{ effectiveMinPreview }} units</span>
           </div>
         </div>
@@ -361,7 +359,7 @@ const handleSubmit = async () => {
           <!-- Machine selection if in_machine -->
           <div v-if="selectedLifecycleAction === 'in_machine'" class="space-y-2 pt-2 border-t border-primary/20">
             <div class="space-y-1">
-              <Label class="text-[11px] font-semibold text-foreground">Target Machine (or enter justification)</Label>
+              <Label class="text-2xs font-semibold text-foreground">Target Machine (or enter justification)</Label>
               <SearchableSelect
                 v-model="targetMachineId"
                 aria-label="Target Machine (or enter justification)"
@@ -374,7 +372,7 @@ const handleSubmit = async () => {
             </div>
 
             <div class="space-y-1">
-              <Label class="text-[11px] font-semibold text-foreground">Installation Justification / Location</Label>
+              <Label class="text-2xs font-semibold text-foreground">Installation Justification / Location</Label>
               <Input
                 v-model="lifecycleJustification"
                 placeholder="Required if machine is not indexed (e.g. Line 3 Dispenser Head)"

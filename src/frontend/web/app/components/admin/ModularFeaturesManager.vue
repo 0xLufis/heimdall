@@ -91,7 +91,7 @@ function handleReset() {
     <!-- Live Notification Banner -->
     <div
       v-if="notification"
-      class="p-4 rounded-xl bg-blue-500/15 text-blue-700 dark:text-blue-300 text-sm flex items-center gap-2 border border-blue-500/30 transition-all shadow-sm"
+      class="p-4 rounded-lg bg-blue-500/15 text-blue-700 dark:text-blue-300 text-sm flex items-center gap-2 border border-blue-500/30 transition-colors"
       data-testid="module-notification"
     >
       <CheckCircle2Icon class="h-4 w-4 shrink-0" />
@@ -99,7 +99,7 @@ function handleReset() {
     </div>
 
     <!-- Governance Header Card -->
-    <Card class="border-border/80 shadow-xs">
+    <Card class="border-border/80">
       <CardHeader>
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div class="space-y-1">
@@ -134,7 +134,7 @@ function handleReset() {
       <CardContent>
         <div class="space-y-4">
           <div>
-            <div class="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2">Quick Deployment Presets</div>
+            <div class="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">Quick Deployment Presets</div>
             <div class="flex flex-wrap gap-2">
               <Button
                 variant="outline"
@@ -191,13 +191,11 @@ function handleReset() {
         <CardHeader class="pb-3">
           <div class="flex items-start justify-between gap-2">
             <div class="flex items-center gap-2.5">
-              <div class="p-2 rounded-lg bg-blue-500/10 text-blue-500 border border-blue-500/20">
-                <ShieldCheckIcon class="h-5 w-5" />
-              </div>
+              <ShieldCheckIcon class="h-5 w-5 shrink-0 text-muted-foreground" />
               <div>
                 <CardTitle class="text-base flex items-center gap-2">
                   <span>{{ PLATFORM_MODULE_MANIFESTS.core.name }}</span>
-                  <Badge variant="outline" class="text-[10px] bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/30">
+                  <Badge variant="outline" class="text-2xs bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/30">
                     Foundation
                   </Badge>
                 </CardTitle>
@@ -213,7 +211,7 @@ function handleReset() {
           </CardDescription>
         </CardHeader>
         <CardContent class="text-xs space-y-2.5 pt-0">
-          <div class="text-[11px] font-semibold text-muted-foreground uppercase">Key Capabilities:</div>
+          <div class="text-2xs font-semibold text-muted-foreground uppercase">Key Capabilities:</div>
           <ul class="space-y-1 text-muted-foreground list-disc list-inside">
             <li>Machine registry, station controllers &amp; plant maps</li>
             <li>Authentication, user roles, organizations &amp; Active Directory</li>
@@ -224,20 +222,18 @@ function handleReset() {
 
       <!-- 2. Maintenance Ticketing -->
       <Card
-        class="border-border/80 relative overflow-hidden transition-all"
-        :class="enableTicketing ? 'bg-card/90 shadow-xs' : 'bg-muted/30 opacity-75'"
+        class="border-border/80 relative overflow-hidden transition-colors"
+        :class="enableTicketing ? 'bg-card/90' : 'bg-muted/30 opacity-75'"
       >
         <div class="absolute top-0 left-0 w-1 h-full" :class="enableTicketing ? 'bg-indigo-500' : 'bg-muted-foreground/30'" />
         <CardHeader class="pb-3">
           <div class="flex items-start justify-between gap-2">
             <div class="flex items-center gap-2.5">
-              <div class="p-2 rounded-lg bg-indigo-500/10 text-indigo-500 border border-indigo-500/20">
-                <WrenchIcon class="h-5 w-5" />
-              </div>
+              <WrenchIcon class="h-5 w-5 shrink-0 text-muted-foreground" />
               <div>
                 <CardTitle class="text-base flex items-center gap-2">
                   <span>{{ PLATFORM_MODULE_MANIFESTS.ticketing.name }}</span>
-                  <Badge variant="outline" class="text-[10px]">
+                  <Badge variant="outline" class="text-2xs">
                     Addon
                   </Badge>
                 </CardTitle>
@@ -253,7 +249,7 @@ function handleReset() {
               @click="handleToggle('ticketing', enableTicketing)"
             >
               <span
-                class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out"
+                class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white ring-0 transition duration-200 ease-in-out"
                 :class="enableTicketing ? 'translate-x-5' : 'translate-x-0'"
               />
             </button>
@@ -264,11 +260,11 @@ function handleReset() {
         </CardHeader>
         <CardContent class="text-xs space-y-2.5 pt-0">
           <div class="flex items-center justify-between">
-            <span class="text-[11px] font-semibold text-muted-foreground uppercase">Dependencies:</span>
+            <span class="text-2xs font-semibold text-muted-foreground uppercase">Dependencies:</span>
             <span class="font-mono text-xs">Core Platform</span>
           </div>
           <div class="flex items-center justify-between">
-            <span class="text-[11px] font-semibold text-muted-foreground uppercase">Managed Routes:</span>
+            <span class="text-2xs font-semibold text-muted-foreground uppercase">Managed Routes:</span>
             <span class="font-mono text-xs text-muted-foreground">/dashboard/tickets, /dashboard/delegations</span>
           </div>
         </CardContent>
@@ -276,20 +272,18 @@ function handleReset() {
 
       <!-- 3. Inventory & Spare Parts -->
       <Card
-        class="border-border/80 relative overflow-hidden transition-all"
-        :class="enableInventory ? 'bg-card/90 shadow-xs' : 'bg-muted/30 opacity-75'"
+        class="border-border/80 relative overflow-hidden transition-colors"
+        :class="enableInventory ? 'bg-card/90' : 'bg-muted/30 opacity-75'"
       >
         <div class="absolute top-0 left-0 w-1 h-full" :class="enableInventory ? 'bg-amber-500' : 'bg-muted-foreground/30'" />
         <CardHeader class="pb-3">
           <div class="flex items-start justify-between gap-2">
             <div class="flex items-center gap-2.5">
-              <div class="p-2 rounded-lg bg-amber-500/10 text-amber-500 border border-amber-500/20">
-                <PackageIcon class="h-5 w-5" />
-              </div>
+              <PackageIcon class="h-5 w-5 shrink-0 text-amber-500" />
               <div>
                 <CardTitle class="text-base flex items-center gap-2">
                   <span>{{ PLATFORM_MODULE_MANIFESTS.inventory.name }}</span>
-                  <Badge variant="outline" class="text-[10px]">
+                  <Badge variant="outline" class="text-2xs">
                     Addon
                   </Badge>
                 </CardTitle>
@@ -305,7 +299,7 @@ function handleReset() {
               @click="handleToggle('inventory', enableInventory)"
             >
               <span
-                class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out"
+                class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white ring-0 transition duration-200 ease-in-out"
                 :class="enableInventory ? 'translate-x-5' : 'translate-x-0'"
               />
             </button>
@@ -316,11 +310,11 @@ function handleReset() {
         </CardHeader>
         <CardContent class="text-xs space-y-2.5 pt-0">
           <div class="flex items-center justify-between">
-            <span class="text-[11px] font-semibold text-muted-foreground uppercase">Dependencies:</span>
+            <span class="text-2xs font-semibold text-muted-foreground uppercase">Dependencies:</span>
             <span class="font-mono text-xs">Core Platform</span>
           </div>
           <div class="flex items-center justify-between">
-            <span class="text-[11px] font-semibold text-muted-foreground uppercase">Managed Routes:</span>
+            <span class="text-2xs font-semibold text-muted-foreground uppercase">Managed Routes:</span>
             <span class="font-mono text-xs text-muted-foreground">/dashboard/inventory</span>
           </div>
         </CardContent>
@@ -328,20 +322,18 @@ function handleReset() {
 
       <!-- 4. Industrial Telemetry -->
       <Card
-        class="border-border/80 relative overflow-hidden transition-all"
-        :class="enableTelemetry ? 'bg-card/90 shadow-xs' : 'bg-muted/30 opacity-75'"
+        class="border-border/80 relative overflow-hidden transition-colors"
+        :class="enableTelemetry ? 'bg-card/90' : 'bg-muted/30 opacity-75'"
       >
         <div class="absolute top-0 left-0 w-1 h-full" :class="enableTelemetry ? 'bg-emerald-500' : 'bg-muted-foreground/30'" />
         <CardHeader class="pb-3">
           <div class="flex items-start justify-between gap-2">
             <div class="flex items-center gap-2.5">
-              <div class="p-2 rounded-lg bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
-                <ActivityIcon class="h-5 w-5" />
-              </div>
+              <ActivityIcon class="h-5 w-5 shrink-0 text-emerald-500" />
               <div>
                 <CardTitle class="text-base flex items-center gap-2">
                   <span>{{ PLATFORM_MODULE_MANIFESTS.telemetry.name }}</span>
-                  <Badge variant="outline" class="text-[10px]">
+                  <Badge variant="outline" class="text-2xs">
                     Addon
                   </Badge>
                 </CardTitle>
@@ -357,7 +349,7 @@ function handleReset() {
               @click="handleToggle('telemetry', enableTelemetry)"
             >
               <span
-                class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out"
+                class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white ring-0 transition duration-200 ease-in-out"
                 :class="enableTelemetry ? 'translate-x-5' : 'translate-x-0'"
               />
             </button>
@@ -368,11 +360,11 @@ function handleReset() {
         </CardHeader>
         <CardContent class="text-xs space-y-2.5 pt-0">
           <div class="flex items-center justify-between">
-            <span class="text-[11px] font-semibold text-muted-foreground uppercase">Dependencies:</span>
+            <span class="text-2xs font-semibold text-muted-foreground uppercase">Dependencies:</span>
             <span class="font-mono text-xs">Core Platform</span>
           </div>
           <div class="flex items-center justify-between">
-            <span class="text-[11px] font-semibold text-muted-foreground uppercase">Managed Routes:</span>
+            <span class="text-2xs font-semibold text-muted-foreground uppercase">Managed Routes:</span>
             <span class="font-mono text-xs text-muted-foreground">/dashboard/telemetry, /dashboard/analytics</span>
           </div>
         </CardContent>
@@ -380,7 +372,7 @@ function handleReset() {
     </div>
 
     <!-- Plugin Registry & Dynamic Addons -->
-    <Card class="border-border/80 shadow-xs" data-testid="plugin-registry-card">
+    <Card class="border-border/80" data-testid="plugin-registry-card">
       <CardHeader>
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div class="space-y-1">
@@ -404,7 +396,7 @@ function handleReset() {
           <div
             v-for="p in plugins"
             :key="p.id"
-            class="p-4 rounded-xl border border-border bg-card/60 space-y-3 flex flex-col justify-between"
+            class="p-4 rounded-lg border border-border bg-card/60 space-y-3 flex flex-col justify-between"
             :data-testid="`plugin-card-${p.id}`"
           >
             <div class="space-y-2">
@@ -414,7 +406,7 @@ function handleReset() {
                 </div>
                 <Badge
                   :variant="p.enabled ? 'default' : 'outline'"
-                  class="text-[10px] uppercase font-mono px-2 py-0.5"
+                  class="text-2xs font-mono px-2 py-0.5"
                   :class="p.enabled ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'"
                 >
                   {{ p.category }}
@@ -423,7 +415,7 @@ function handleReset() {
               <p class="text-xs text-muted-foreground line-clamp-2">
                 {{ p.description }}
               </p>
-              <div class="text-[11px] text-muted-foreground flex items-center gap-2 font-mono">
+              <div class="text-2xs text-muted-foreground flex items-center gap-2 font-mono">
                 <span>v{{ p.version }}</span>
                 <span>•</span>
                 <span>{{ p.author || 'Internal' }}</span>
@@ -445,7 +437,7 @@ function handleReset() {
                 class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-hidden"
               >
                 <span
-                  class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out"
+                  class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white ring-0 transition duration-200 ease-in-out"
                   :class="p.enabled ? 'translate-x-5' : 'translate-x-0'"
                 />
               </button>
@@ -459,7 +451,6 @@ function handleReset() {
     <Card class="border-border/80">
       <CardHeader>
         <CardTitle class="text-sm font-semibold flex items-center gap-2">
-          <SparklesIcon class="h-4 w-4 text-blue-500" />
           <span>Module Decoupling &amp; Dependency Architecture</span>
         </CardTitle>
       </CardHeader>
@@ -467,7 +458,7 @@ function handleReset() {
         <p>
           Heimdall adheres to strict inward dependency rules: <strong>Core Platform</strong> does not depend on any addon module. Each addon (<span class="text-foreground font-medium">Ticketing</span>, <span class="text-foreground font-medium">Inventory</span>, <span class="text-foreground font-medium">Telemetry</span>) can be compiled, deployed, or toggled off completely without cascading failures or broken references.
         </p>
-        <div class="flex flex-wrap items-center gap-2 pt-1 font-mono text-[11px]">
+        <div class="flex flex-wrap items-center gap-2 pt-1 font-mono text-2xs">
           <span class="px-2 py-1 rounded bg-muted text-foreground border border-border">Core Platform</span>
           <ArrowRightIcon class="h-3.5 w-3.5 text-muted-foreground" />
           <span class="px-2 py-1 rounded bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">Maintenance Ticketing</span>

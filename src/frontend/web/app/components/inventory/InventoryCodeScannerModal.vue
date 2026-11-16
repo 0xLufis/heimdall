@@ -202,19 +202,17 @@ const triggerUseScanned = () => {
     <!-- Header -->
     <div class="flex items-center justify-between px-5 py-3.5 border-b border-border bg-muted/30">
         <div class="flex items-center gap-2.5">
-          <div class="p-2 rounded-lg bg-primary/10 border border-primary/20 text-primary">
-            <QrCode class="size-5" />
-          </div>
+          <QrCode class="size-5 shrink-0 text-muted-foreground" />
           <div>
             <div class="flex items-center gap-2">
               <h2 class="text-sm font-bold text-foreground">
                 Code Scan Interface
               </h2>
-              <span class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-primary/10 text-primary border border-primary/20">
+              <span class="px-1.5 py-0.5 rounded text-2xs font-mono bg-primary/10 text-primary border border-primary/20">
                 QR · Barcode · RFID
               </span>
             </div>
-            <p class="text-[11px] text-muted-foreground">
+            <p class="text-2xs text-muted-foreground">
               Mobile optical camera reader & hardware RFID input
             </p>
           </div>
@@ -233,8 +231,8 @@ const triggerUseScanned = () => {
         <button
           type="button"
           @click="activeAction = 'lookup'"
-          class="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg border font-semibold transition-all cursor-pointer"
-          :class="activeAction === 'lookup' ? 'bg-primary text-primary-foreground border-primary shadow-xs' : 'bg-card border-border text-muted-foreground hover:text-foreground'"
+          class="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg border font-semibold transition-colors cursor-pointer"
+          :class="activeAction === 'lookup' ? 'bg-primary text-primary-foreground border-primary' : 'bg-card border-border text-muted-foreground hover:text-foreground'"
         >
           <Search class="size-3.5" />
           <span>Look-up</span>
@@ -243,8 +241,8 @@ const triggerUseScanned = () => {
         <button
           type="button"
           @click="activeAction = 'use'"
-          class="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg border font-semibold transition-all cursor-pointer"
-          :class="activeAction === 'use' ? 'bg-amber-600 text-white border-amber-600 shadow-xs' : 'bg-card border-border text-muted-foreground hover:text-foreground'"
+          class="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg border font-semibold transition-colors cursor-pointer"
+          :class="activeAction === 'use' ? 'bg-amber-600 text-white border-amber-600' : 'bg-card border-border text-muted-foreground hover:text-foreground'"
         >
           <Send class="size-3.5" />
           <span>Use Up</span>
@@ -253,8 +251,8 @@ const triggerUseScanned = () => {
         <button
           type="button"
           @click="activeAction = 'log'"
-          class="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg border font-semibold transition-all cursor-pointer"
-          :class="activeAction === 'log' ? 'bg-teal-600 text-white border-teal-600 shadow-xs' : 'bg-card border-border text-muted-foreground hover:text-foreground'"
+          class="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg border font-semibold transition-colors cursor-pointer"
+          :class="activeAction === 'log' ? 'bg-teal-600 text-white border-teal-600' : 'bg-card border-border text-muted-foreground hover:text-foreground'"
         >
           <PackagePlus class="size-3.5" />
           <span>Log Part</span>
@@ -264,7 +262,7 @@ const triggerUseScanned = () => {
       <!-- Scanner Area -->
       <div class="p-4 space-y-3.5 overflow-y-auto flex-1 custom-scrollbar">
         <!-- Live Camera Viewport or Viewport Simulation -->
-        <div class="relative w-full aspect-video sm:h-52 bg-black/90 rounded-xl overflow-hidden border border-border flex items-center justify-center">
+        <div class="relative w-full aspect-video sm:h-52 bg-black/90 rounded-lg overflow-hidden border border-border flex items-center justify-center">
           <video
             ref="videoRef"
             autoplay
@@ -275,19 +273,19 @@ const triggerUseScanned = () => {
 
           <!-- Viewfinder Overlay Reticle -->
           <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
-            <div class="size-40 border-2 border-primary/80 rounded-xl relative shadow-lg">
+            <div class="size-40 border-2 border-primary/80 rounded-lg relative">
               <div class="absolute top-0 left-0 w-4 h-4 border-t-2 border-l-2 border-primary -translate-x-0.5 -translate-y-0.5" />
               <div class="absolute top-0 right-0 w-4 h-4 border-t-2 border-r-2 border-primary translate-x-0.5 -translate-y-0.5" />
               <div class="absolute bottom-0 left-0 w-4 h-4 border-b-2 border-l-2 border-primary -translate-x-0.5 translate-y-0.5" />
               <div class="absolute bottom-0 right-0 w-4 h-4 border-b-2 border-r-2 border-primary translate-x-0.5 translate-y-0.5" />
-              <div class="absolute top-1/2 inset-x-2 h-0.5 bg-primary/40 animate-pulse" />
+              <div class="absolute top-1/2 inset-x-2 h-0.5 bg-primary/40" />
             </div>
           </div>
 
           <!-- Camera Status Indicator -->
           <div class="absolute bottom-2.5 inset-x-0 flex items-center justify-center pointer-events-none">
-            <span class="px-2.5 py-1 rounded-full text-[10px] font-mono bg-black/70 text-white/90 backdrop-blur-xs flex items-center gap-1.5">
-              <span class="size-1.5 rounded-full" :class="isCameraActive ? 'bg-emerald-400 animate-ping' : 'bg-amber-400'" />
+            <span class="px-2.5 py-1 rounded-full text-2xs font-mono bg-black/70 text-white/90 flex items-center gap-1.5">
+              <span class="size-1.5 rounded-full" :class="isCameraActive ? 'bg-emerald-400' : 'bg-amber-400'" />
               <span>{{ isCameraActive ? 'Camera Active · Scan Target' : 'Hardware / Virtual Scanner Active' }}</span>
             </span>
           </div>
@@ -295,7 +293,7 @@ const triggerUseScanned = () => {
 
         <!-- Manual Input / Bluetooth Barcode Gun / RFID Reader -->
         <div class="space-y-1.5">
-          <label class="text-[11px] font-semibold text-muted-foreground flex items-center gap-1.5">
+          <label class="text-2xs font-semibold text-muted-foreground flex items-center gap-1.5">
             <Barcode class="size-3.5" />
             <span>Manual Code / Barcode Gun / RFID Payload</span>
           </label>
@@ -319,7 +317,7 @@ const triggerUseScanned = () => {
 
         <!-- Quick Test Buttons -->
         <div class="space-y-1.5">
-          <span class="text-[10px] uppercase font-bold text-muted-foreground tracking-wider">
+          <span class="text-2xs uppercase font-bold text-muted-foreground tracking-wide">
             Quick Scan Simulation Presets:
           </span>
           <div class="flex flex-wrap gap-1.5">
@@ -328,7 +326,7 @@ const triggerUseScanned = () => {
               :key="item.code"
               type="button"
               @click="handleCodeScan(item.code)"
-              class="px-2 py-1 rounded-md text-[11px] font-mono bg-muted/60 hover:bg-muted text-muted-foreground hover:text-foreground border border-border transition-colors cursor-pointer"
+              class="px-2 py-1 rounded-md text-2xs font-mono bg-muted/60 hover:bg-muted text-muted-foreground hover:text-foreground border border-border transition-colors cursor-pointer"
             >
               {{ item.label }}
             </button>
@@ -342,17 +340,17 @@ const triggerUseScanned = () => {
         </div>
 
         <!-- Scanned Part Card Details -->
-        <div v-if="scannedPart" class="p-3.5 rounded-xl bg-card border border-border shadow-xs space-y-2 animate-in fade-in duration-200">
+        <div v-if="scannedPart" class="p-3.5 rounded-lg bg-card border border-border space-y-2 animate-in fade-in duration-200">
           <div class="flex items-start justify-between gap-2">
             <div>
               <div class="font-mono text-xs font-bold text-primary">{{ scannedPart.customIdentifier }}</div>
               <div class="text-sm font-semibold text-foreground">{{ scannedPart.name }}</div>
-              <div class="text-[11px] text-muted-foreground">{{ scannedPart.manufacturer.name }} · {{ scannedPart.category }}</div>
+              <div class="text-2xs text-muted-foreground">{{ scannedPart.manufacturer.name }} · {{ scannedPart.category }}</div>
             </div>
             <div class="flex flex-col items-end gap-1">
               <span
-                class="px-2 py-0.5 rounded text-[10px] font-semibold uppercase"
-                :class="scannedPart.trackingType === 'serialized' ? 'bg-teal-500/15 text-teal-600' : 'bg-purple-500/15 text-purple-600'"
+                class="px-2 py-0.5 rounded text-2xs font-semibold"
+                :class="scannedPart.trackingType === 'serialized' ? 'bg-teal-500/15 text-teal-600' : 'bg-muted text-muted-foreground'"
               >
                 {{ scannedPart.trackingType }}
               </span>
@@ -363,7 +361,7 @@ const triggerUseScanned = () => {
           </div>
 
           <div class="grid grid-cols-2 gap-2 text-xs pt-2 border-t border-border/60">
-            <div class="flex items-center gap-1 text-muted-foreground text-[11px]">
+            <div class="flex items-center gap-1 text-muted-foreground text-2xs">
               <MapPin class="size-3 text-primary shrink-0" />
               <span class="truncate">{{ scannedPart.location }}</span>
             </div>

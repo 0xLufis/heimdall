@@ -151,12 +151,10 @@ onMounted(() => {
     <!-- Header with Actions -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-border">
       <div class="flex items-center gap-3">
-        <div class="p-2.5 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-600 dark:text-indigo-400">
-          <Users class="size-6" />
-        </div>
+        <Users class="size-6 shrink-0 text-muted-foreground" />
         <div>
-          <h1 class="text-2xl font-bold tracking-tight text-foreground">User Directory & Access Governance</h1>
-          <p class="text-sm text-muted-foreground mt-0.5">System access control, RBAC policy assignments, and directory audit</p>
+          <h1 class="text-2xl font-bold tracking-tight text-foreground">Users</h1>
+          <p class="text-sm text-muted-foreground mt-0.5">Accounts, roles and access.</p>
         </div>
       </div>
       <div class="flex items-center gap-2.5">
@@ -170,7 +168,7 @@ onMounted(() => {
             <span>Identity Studio</span>
           </Button>
         </NuxtLink>
-        <RbacButton capability="canManageUsers" size="sm" class="bg-primary hover:bg-primary/90 text-primary-foreground gap-1.5 rounded-lg h-8 px-3.5 text-xs font-medium shadow-sm transition-colors">
+        <RbacButton capability="canManageUsers" size="sm" class="bg-primary hover:bg-primary/90 text-primary-foreground gap-1.5 rounded-lg h-8 px-3.5 text-xs font-medium transition-colors">
           <UserPlusIcon class="size-3.5" />
           <span>Invite User</span>
         </RbacButton>
@@ -178,7 +176,7 @@ onMounted(() => {
     </div>
 
     <!-- Filters & Search -->
-    <Card class="border-border bg-card rounded-xl shadow-sm overflow-hidden">
+    <Card class="border-border bg-card rounded-lg overflow-hidden">
        <CardContent class="p-4 flex flex-col md:flex-row gap-3 items-center">
           <div class="relative flex-grow w-full md:w-auto group">
               <SearchIcon class="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground group-focus-within:text-indigo-600 dark:group-focus-within:text-indigo-400 transition-colors z-10" />
@@ -207,10 +205,10 @@ onMounted(() => {
     </Card>
 
     <!-- Error State -->
-    <div v-if="error" class="bg-rose-500/10 border border-rose-500/50 p-4 rounded-xl flex items-start gap-3 shadow-lg">
+    <div v-if="error" class="bg-rose-500/10 border border-rose-500/50 p-4 rounded-lg flex items-start gap-3">
       <ShieldAlertIcon class="h-5 w-5 text-rose-500 mt-0.5" />
       <div>
-        <p class="text-[10px] font-black text-rose-500 uppercase tracking-widest leading-none">Authorization Error</p>
+        <p class="text-2xs font-semibold text-rose-500 leading-none">Authorization Error</p>
         <p class="text-xs text-rose-200 mt-1 font-medium opacity-80">{{ error }}</p>
       </div>
     </div>

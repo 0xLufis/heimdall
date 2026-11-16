@@ -58,7 +58,7 @@ function submit() {
 </script>
 
 <template>
-  <div class="rounded-xl border border-primary/30 bg-card shadow-sm" data-testid="lua-kpi-wizard">
+  <div class="rounded-lg border border-primary/30 bg-card" data-testid="lua-kpi-wizard">
     <div class="flex items-center justify-between border-b px-4 py-2.5">
       <div class="flex items-center gap-2 text-sm font-semibold">
         <GaugeIcon class="h-4 w-4 text-primary" />
@@ -83,7 +83,7 @@ function submit() {
         >
           <div class="flex items-center justify-between text-sm font-medium">
             <span>{{ t.name }}</span>
-            <span class="font-mono text-[10px] text-muted-foreground">{{ t.unit }}</span>
+            <span class="font-mono text-2xs text-muted-foreground">{{ t.unit }}</span>
           </div>
           <p class="mt-0.5 text-xs text-muted-foreground">{{ t.description }}</p>
         </button>
@@ -112,7 +112,7 @@ function submit() {
             :class="p.type === 'metric' ? 'font-mono' : ''"
           />
           <p v-if="visibleErrors[p.key]" class="text-xs text-destructive" role="alert">{{ visibleErrors[p.key] }}</p>
-          <p v-else-if="p.help" class="text-[11px] text-muted-foreground">{{ p.help }}</p>
+          <p v-else-if="p.help" class="text-2xs text-muted-foreground">{{ p.help }}</p>
         </div>
         <p v-if="stations.length === 0" class="text-xs text-amber-500">No stations are loaded yet; the script needs one.</p>
         <div class="flex justify-end gap-2 pt-1">

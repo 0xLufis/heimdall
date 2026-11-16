@@ -27,11 +27,11 @@ const exact = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : un
 </script>
 
 <template>
-  <div v-if="drivers.length > 0" class="rounded-xl border border-border bg-muted/20 p-4 space-y-3" data-testid="plc-driver-health">
+  <div v-if="drivers.length > 0" class="rounded-lg border border-border bg-muted/20 p-4 space-y-3" data-testid="plc-driver-health">
     <div class="flex items-center gap-2 text-sm font-semibold text-foreground">
       <Cable class="w-4 h-4 text-primary" />
       <span>PLC Drivers</span>
-      <span class="text-[11px] font-normal text-muted-foreground">(agent report)</span>
+      <span class="text-2xs font-normal text-muted-foreground">(agent report)</span>
     </div>
 
     <div class="space-y-2">
@@ -45,12 +45,12 @@ const exact = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : un
           <div class="min-w-0">
             <div class="font-semibold text-foreground truncate">
               {{ d.name }}
-              <span v-if="d.kind" class="ml-1 font-mono text-[10px] text-muted-foreground">{{ d.kind }}</span>
+              <span v-if="d.kind" class="ml-1 font-mono text-2xs text-muted-foreground">{{ d.kind }}</span>
             </div>
-            <div v-if="d.endpoint" class="font-mono text-[11px] text-muted-foreground truncate" :title="d.endpoint">{{ d.endpoint }}</div>
+            <div v-if="d.endpoint" class="font-mono text-2xs text-muted-foreground truncate" :title="d.endpoint">{{ d.endpoint }}</div>
           </div>
           <span
-            class="shrink-0 text-[10px] font-bold uppercase px-1.5 py-0.5 rounded border"
+            class="shrink-0 text-2xs font-bold px-1.5 py-0.5 rounded border"
             :class="toneClass[plcDriverTone(d)]"
             data-testid="plc-driver-state"
           >
@@ -58,7 +58,7 @@ const exact = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : un
           </span>
         </div>
 
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-x-3 gap-y-1 text-[11px]">
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-x-3 gap-y-1 text-2xs">
           <div><span class="text-muted-foreground">Last read </span><span class="text-foreground" :title="exact(d.lastReadAt)">{{ at(d.lastReadAt) }}</span></div>
           <div><span class="text-muted-foreground">Last publish </span><span class="text-foreground" :title="exact(d.lastPublishedAt)">{{ at(d.lastPublishedAt) }}</span></div>
           <div v-if="d.pointsConfigured > 0">
@@ -75,10 +75,10 @@ const exact = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : un
           <div v-if="d.lastConnectedAt"><span class="text-muted-foreground">Connected </span><span class="text-foreground" :title="exact(d.lastConnectedAt)">{{ at(d.lastConnectedAt) }}</span></div>
         </div>
 
-        <div v-if="d.detail" class="text-[11px] text-muted-foreground">{{ d.detail }}</div>
+        <div v-if="d.detail" class="text-2xs text-muted-foreground">{{ d.detail }}</div>
         <div
           v-if="d.lastError"
-          class="text-[11px] rounded-md border border-rose-500/30 bg-rose-500/5 px-2 py-1 text-rose-700 dark:text-rose-400 break-words"
+          class="text-2xs rounded-md border border-rose-500/30 bg-rose-500/5 px-2 py-1 text-rose-700 dark:text-rose-400 break-words"
           data-testid="plc-driver-last-error"
         >
           Last error<span v-if="d.lastErrorAt" :title="exact(d.lastErrorAt)"> ({{ at(d.lastErrorAt) }})</span>: {{ d.lastError }}

@@ -237,19 +237,19 @@ const STATUS_STYLE: Record<PhysicalNode['status'], { bg: string; text: string; d
 </script>
 
 <template>
-  <div class="p-5 rounded-2xl bg-card border border-border space-y-5 select-none shadow-xs">
+  <div class="p-5 rounded-lg bg-card border border-border space-y-5 select-none">
     <!-- Top bar: which station, how much hardware -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border">
       <div class="min-w-0">
         <div class="flex items-center gap-2 flex-wrap">
-          <Badge variant="outline" class="text-[10px] font-mono px-2 py-0.5 border-primary/40 text-primary bg-primary/5 uppercase">
+          <Badge variant="outline" class="text-2xs font-mono px-2 py-0.5 border-primary/40 text-primary bg-primary/5">
             Station Hardware Schematic
           </Badge>
           <span v-if="tree?.customIdentifier || effectiveStationId" class="text-xs font-mono text-muted-foreground truncate">
             {{ tree?.customIdentifier || effectiveStationId }}
           </span>
         </div>
-        <h3 class="text-base font-black text-foreground mt-0.5 truncate">
+        <h3 class="text-base font-semibold text-foreground mt-0.5 truncate">
           {{ title || (effectiveStationId ? 'Station' : 'No station selected') }}
         </h3>
       </div>
@@ -278,7 +278,7 @@ const STATUS_STYLE: Record<PhysicalNode['status'], { bg: string; text: string; d
     </div>
 
     <!-- Schematic -->
-    <div class="relative w-full aspect-[21/9] min-h-[320px] rounded-2xl bg-slate-950 border border-slate-800 p-4 overflow-hidden flex flex-col justify-end shadow-inner">
+    <div class="relative w-full aspect-[21/9] min-h-[320px] rounded-lg bg-slate-950 border border-slate-800 p-4 overflow-hidden flex flex-col justify-end">
       <div class="absolute inset-0 bg-[radial-gradient(#1e293b_1px,transparent_1px)] [background-size:24px_24px] opacity-40 pointer-events-none" />
 
       <!-- Rails: controllers on top, installed hardware below -->
@@ -314,14 +314,14 @@ const STATUS_STYLE: Record<PhysicalNode['status'], { bg: string; text: string; d
           v-for="node in nodes"
           :key="node.id"
           type="button"
-          class="absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer transition-all duration-200 text-left focus:outline-hidden"
+          class="absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer transition-colors duration-200 text-left focus:outline-hidden"
           :style="{ left: `${node.x}%`, top: `${node.y}%` }"
           :aria-pressed="selectedNodeId === node.id"
           :aria-label="`${node.subsystem}: ${node.name}`"
           @click="selectNode(node)"
         >
           <div
-            class="relative p-2 rounded-xl border backdrop-blur-md transition-all duration-200 shadow-lg flex items-center gap-2"
+            class="relative p-2 rounded-lg border transition-colors duration-200 flex items-center gap-2"
             :class="selectedNodeId === node.id
               ? 'bg-slate-900 border-primary ring-2 ring-primary/50 scale-105 z-20'
               : 'bg-slate-900/90 border-slate-700 hover:border-slate-500 z-10'"
@@ -332,16 +332,16 @@ const STATUS_STYLE: Record<PhysicalNode['status'], { bg: string; text: string; d
             </div>
             <div class="min-w-[96px] max-w-[140px]">
               <div class="flex items-center justify-between gap-1">
-                <span class="font-mono text-[9px] font-bold text-slate-400 uppercase tracking-wider truncate">{{ node.code }}</span>
+                <span class="font-mono text-2xs font-bold text-slate-400 truncate">{{ node.code }}</span>
               </div>
-              <div class="text-[11px] font-bold text-slate-100 truncate" :title="node.name">{{ node.name }}</div>
-              <div class="text-[9px] font-mono" :class="STATUS_STYLE[node.status].text">{{ node.subsystem }}</div>
+              <div class="text-2xs font-bold text-slate-100 truncate" :title="node.name">{{ node.name }}</div>
+              <div class="text-2xs font-mono" :class="STATUS_STYLE[node.status].text">{{ node.subsystem }}</div>
             </div>
           </div>
         </button>
       </template>
 
-      <div class="relative z-10 flex items-center justify-between gap-4 text-[11px] font-mono text-slate-400 bg-slate-900/80 px-4 py-2 rounded-xl border border-slate-800/80 flex-wrap">
+      <div class="relative z-10 flex items-center justify-between gap-4 text-2xs font-mono text-slate-400 bg-slate-900/80 px-4 py-2 rounded-lg border border-slate-800/80 flex-wrap">
         <div class="flex items-center gap-4 flex-wrap">
           <span v-for="(style, key) in STATUS_STYLE" :key="key" class="flex items-center gap-1.5">
             <span class="w-2 h-2 rounded-full" :class="style.dot" /> {{ style.label }}
@@ -352,15 +352,15 @@ const STATUS_STYLE: Record<PhysicalNode['status'], { bg: string; text: string; d
     </div>
 
     <!-- Selected component -->
-    <div v-if="selectedNode" class="p-4 rounded-xl bg-muted/20 border border-border flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div v-if="selectedNode" class="p-4 rounded-lg bg-muted/20 border border-border flex flex-col sm:flex-row sm:items-center justify-between gap-4">
       <div class="flex items-start gap-3 min-w-0">
-        <div class="p-2.5 rounded-xl border shrink-0" :class="STATUS_STYLE[selectedNode.status].bg">
+        <div class="p-2.5 rounded-lg border shrink-0" :class="STATUS_STYLE[selectedNode.status].bg">
           <Activity class="w-5 h-5" />
         </div>
         <div class="space-y-1 min-w-0">
           <div class="flex items-center gap-2 flex-wrap">
-            <span class="text-xs font-mono font-bold uppercase text-primary">{{ selectedNode.code }}</span>
-            <Badge variant="outline" class="text-[10px] font-mono uppercase px-1.5 py-0">{{ selectedNode.subsystem }}</Badge>
+            <span class="text-xs font-mono font-bold text-primary">{{ selectedNode.code }}</span>
+            <Badge variant="outline" class="text-2xs font-mono px-1.5 py-0">{{ selectedNode.subsystem }}</Badge>
             <span class="text-xs font-mono" :class="STATUS_STYLE[selectedNode.status].text">
               {{ selectedNode.equipmentStatus || STATUS_STYLE[selectedNode.status].label }}
             </span>

@@ -10,7 +10,7 @@ const props = defineProps<{
 <template>
   <div
     data-slot="card-header"
-    :class="cn('flex flex-col space-y-1.5 p-6', props.class)"
+    :class="cn('flex flex-col space-y-1 p-4', props.class)"
   >
     <slot />
   </div>

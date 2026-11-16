@@ -132,7 +132,7 @@ const { sidebar } = useAppSettings()
         <SidebarGroup class="py-1">
           <SidebarGroupLabel v-if="nav.heading" as-child>
             <CollapsibleTrigger
-              class="w-full cursor-pointer uppercase tracking-wider text-[11px] hover:text-sidebar-foreground"
+              class="w-full cursor-pointer text-2xs hover:text-sidebar-foreground"
               :disabled="iconRail"
             >
               <span class="truncate">{{ nav.heading }}</span>

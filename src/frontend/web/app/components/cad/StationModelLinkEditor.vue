@@ -96,7 +96,7 @@ async function removeStored() {
 </script>
 
 <template>
-  <form class="mt-3 p-3 rounded-xl border border-border bg-card space-y-2" data-testid="station-model-link" @submit.prevent="save()">
+  <form class="mt-3 p-3 rounded-lg border border-border bg-card space-y-2" data-testid="station-model-link" @submit.prevent="save()">
     <label :for="`model-url-${stationId}`" class="text-xs font-semibold text-foreground flex items-center gap-1.5">
       <Link2 class="w-3.5 h-3.5 text-muted-foreground" />
       3D model
@@ -124,7 +124,7 @@ async function removeStored() {
         Delete uploaded model
       </Button>
     </div>
-    <p class="text-[11px] text-muted-foreground">Upload a glTF file (.glb / .gltf, up to 50 MB; stored by Heimdall) or link one served by this web UI.</p>
-    <p v-if="error" class="text-[11px] text-destructive" role="alert">{{ error }}</p>
+    <p class="text-2xs text-muted-foreground">Upload a glTF file (.glb / .gltf, up to 50 MB; stored by Heimdall) or link one served by this web UI.</p>
+    <p v-if="error" class="text-2xs text-destructive" role="alert">{{ error }}</p>
   </form>
 </template>

@@ -83,13 +83,13 @@ watch(() => range.value.end, (end) => {
 
 // Plain elements with the classes the ui/ Table, Badge and Button components would render: the
 // components cost an instance each, seven to twelve per row.
-const BADGE = 'inline-flex items-center justify-center rounded-full border tracking-wider max-w-full truncate whitespace-nowrap leading-none font-mono'
-const ICON_BUTTON = 'inline-flex items-center justify-center rounded-md transition-all cursor-pointer outline-none focus-visible:ring-ring/50 focus-visible:ring-[3px] hover:bg-accent dark:hover:bg-accent/50 h-7 w-7 p-0 text-muted-foreground'
-const HEAD = 'h-12 px-4 py-3 text-left align-middle uppercase tracking-wider font-semibold text-muted-foreground text-xs'
+const BADGE = 'inline-flex items-center justify-center rounded-full border max-w-full truncate whitespace-nowrap leading-none font-mono'
+const ICON_BUTTON = 'inline-flex items-center justify-center rounded-md transition-colors cursor-pointer outline-none focus-visible:ring-ring/50 focus-visible:ring-[3px] hover:bg-accent dark:hover:bg-accent/50 h-7 w-7 p-0 text-muted-foreground'
+const HEAD = 'h-12 px-4 py-3 text-left align-middle font-semibold text-muted-foreground text-xs'
 </script>
 
 <template>
-  <Card class="border-border shadow-xs overflow-hidden bg-card" :class="{'!bg-transparent !shadow-none !border-none': isChild}">
+  <Card class="border-border overflow-hidden bg-card" :class="{'!bg-transparent ! !border-none': isChild}">
     <CardContent class="p-0">
       <!-- Loading Skeleton -->
       <div v-if="loading" class="p-4 space-y-3">
@@ -136,10 +136,10 @@ const HEAD = 'h-12 px-4 py-3 text-left align-middle uppercase tracking-wider fon
                   </div>
                   <div>
                     <div class="flex items-center gap-1.5">
-                      <span class="font-mono text-[10px] text-cyan-400 font-bold uppercase">
+                      <span class="font-mono text-2xs text-cyan-400 font-bold">
                         {{ item.customIdentifier || item.id?.substring(0, 8) }}
                       </span>
-                      <span :class="BADGE" class="text-[9px] px-1 py-0 font-bold text-muted-foreground">
+                      <span :class="BADGE" class="text-2xs px-1 py-0 font-bold text-muted-foreground">
                         {{ item.category || item.itemType || 'Hardware' }}
                       </span>
                     </div>
@@ -170,7 +170,7 @@ const HEAD = 'h-12 px-4 py-3 text-left align-middle uppercase tracking-wider fon
               <td class="px-4 py-3 align-middle">
                 <span
                   :class="[BADGE, stockBadgeOf(item).class]"
-                  class="text-[10px] px-2 py-0.5 font-bold"
+                  class="text-2xs px-2 py-0.5 font-bold"
                   data-testid="stock-badge"
                 >
                   {{ stockBadgeOf(item).label }}

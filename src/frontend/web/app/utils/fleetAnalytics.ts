@@ -222,7 +222,7 @@ export const LIVE_STATE_META: Record<LiveState, LiveStateMeta> = {
   IDLE: { label: 'Idle', dot: 'bg-sky-600 dark:bg-sky-500', description: 'PLC reports idle / stopped / waiting; telemetry is fresh.' },
   WARNING: { label: 'Warning', dot: 'bg-amber-600 dark:bg-amber-500', description: 'PLC reports a warning; telemetry is fresh.' },
   FAULTED: { label: 'Faulted', dot: 'bg-rose-600 dark:bg-rose-500', description: 'PLC reports a fault; telemetry is fresh.' },
-  MAINTENANCE: { label: 'Maintenance', dot: 'bg-violet-600 dark:bg-violet-500', description: 'PLC reports maintenance / setup; telemetry is fresh.' },
+  MAINTENANCE: { label: 'Maintenance', dot: 'bg-primary', description: 'PLC reports maintenance / setup; telemetry is fresh.' },
   UNKNOWN: { label: 'Reporting', dot: 'bg-slate-400 dark:bg-slate-300', description: 'Telemetry is fresh but the PLC sends no machine state.' },
   // Hollow, not grey: the theme maps sky to slate, so a filled grey Stale mark was the same colour as Idle.
   // Filled marks are stations reporting now; hollow marks (Stale, No data) are not.

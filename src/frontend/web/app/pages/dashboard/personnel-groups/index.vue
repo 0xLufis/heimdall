@@ -98,15 +98,13 @@ function groupContext(g: PersonnelGroup) {
   <div class="space-y-6 pb-12">
     <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-border pb-5">
       <div>
-        <div class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-violet-600 dark:text-violet-400 mb-1">
+        <div class="flex items-center gap-2 text-xs font-bold text-foreground mb-1">
           <NuxtLink to="/dashboard" class="hover:underline">Dashboard</NuxtLink>
           <span class="text-muted-foreground/60">/</span>
           <span class="text-muted-foreground">Personnel Groups</span>
         </div>
-        <h1 class="text-2xl font-black tracking-tight text-foreground flex items-center gap-3">
-          <div class="p-2 rounded-xl bg-violet-500/10 text-violet-600 dark:text-violet-400 border border-violet-500/20">
-            <UsersRound class="h-6 w-6" />
-          </div>
+        <h1 class="text-2xl font-semibold tracking-tight text-foreground flex items-center gap-3">
+          <UsersRound class="h-6 w-6 shrink-0 text-muted-foreground" />
           <span>Personnel Groups</span>
         </h1>
         <p class="text-sm text-muted-foreground mt-1">
@@ -115,11 +113,11 @@ function groupContext(g: PersonnelGroup) {
         <GroupingViewNav current="personnel-groups" class="mt-3" />
       </div>
       <div class="flex items-center gap-2">
-        <Button variant="outline" size="sm" class="rounded-xl text-xs" :disabled="views.loading.value" @click="load">
+        <Button variant="outline" size="sm" class="rounded-lg text-xs" :disabled="views.loading.value" @click="load">
           <RefreshCw class="w-3.5 h-3.5 mr-1.5" :class="views.loading.value ? 'animate-spin' : ''" />
           Refresh
         </Button>
-        <Button v-if="canManage" size="sm" class="rounded-xl text-xs" data-testid="create-group" @click="openCreate">
+        <Button v-if="canManage" size="sm" class="rounded-lg text-xs" data-testid="create-group" @click="openCreate">
           <Plus class="w-3.5 h-3.5 mr-1.5" />
           New Group
         </Button>
@@ -128,7 +126,7 @@ function groupContext(g: PersonnelGroup) {
 
     <SkeletonStatTiles v-if="showSkeleton" />
     <div v-else class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-      <div v-for="s in stats" :key="s.label" class="rounded-xl border border-border bg-card p-4">
+      <div v-for="s in stats" :key="s.label" class="rounded-lg border border-border bg-card p-4">
         <div class="text-xs text-muted-foreground">{{ s.label }}</div>
         <div class="text-2xl font-bold text-foreground tabular-nums">{{ s.value }}</div>
       </div>
@@ -149,12 +147,12 @@ function groupContext(g: PersonnelGroup) {
       </NativeSelect>
     </div>
 
-    <div v-if="views.loadError.value" class="rounded-xl border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive">
+    <div v-if="views.loadError.value" class="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive">
       {{ views.loadError.value }}
     </div>
 
     <SkeletonCardGrid v-if="showSkeleton" />
-    <div v-else-if="filtered.length === 0" class="rounded-xl border border-dashed border-border p-10 text-center text-sm text-muted-foreground">
+    <div v-else-if="filtered.length === 0" class="rounded-lg border border-dashed border-border p-10 text-center text-sm text-muted-foreground">
       {{ groups.length === 0 ? 'No personnel groups yet.' : 'No group matches the filters.' }}
     </div>
     <div v-else class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4" data-testid="personnel-group-grid">
@@ -163,7 +161,7 @@ function groupContext(g: PersonnelGroup) {
         :key="g.id"
         v-ctx="groupContext(g)"
         :to="`/dashboard/personnel-groups/${g.id}`"
-        class="group rounded-xl border border-border bg-card p-4 flex flex-col gap-3 hover:border-primary/40 hover:shadow-sm transition-all"
+        class="group rounded-lg border border-border bg-card p-4 flex flex-col gap-3 hover:border-primary/40 transition-colors"
         data-testid="personnel-group-card"
       >
         <div class="flex items-start justify-between gap-2">
@@ -171,7 +169,7 @@ function groupContext(g: PersonnelGroup) {
             <div class="font-semibold text-foreground truncate group-hover:text-primary">{{ g.name }}</div>
             <div class="text-xs text-muted-foreground line-clamp-2">{{ g.description || 'No description' }}</div>
           </div>
-          <Badge variant="outline" class="shrink-0 text-[10px]">{{ disciplineName(g.discipline) }}</Badge>
+          <Badge variant="outline" class="shrink-0 text-2xs">{{ disciplineName(g.discipline) }}</Badge>
         </div>
         <div class="flex items-center gap-2 text-xs text-muted-foreground">
           <Clock class="size-3.5" />
@@ -180,7 +178,7 @@ function groupContext(g: PersonnelGroup) {
         </div>
         <AvatarStack :people="g.members" />
         <div class="border-t border-border pt-3 mt-auto">
-          <div class="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground mb-1.5">
+          <div class="flex items-center gap-1.5 text-2xs font-semibold uppercase tracking-wide text-muted-foreground mb-1.5">
             <FolderTree class="size-3.5" />
             Dedicated to
             <span v-if="matrix" class="ml-auto normal-case font-normal">{{ coveredMachineGroupCount(matrix, g.id) }} groups covered</span>
@@ -190,9 +188,9 @@ function groupContext(g: PersonnelGroup) {
               v-for="mg in directMachineGroupsOf(matrix, g.id).slice(0, 4)"
               :key="mg.id"
               variant="secondary"
-              class="text-[10px]"
+              class="text-2xs"
             >{{ mg.name }}</Badge>
-            <span v-if="directMachineGroupsOf(matrix, g.id).length > 4" class="text-[10px] text-muted-foreground">
+            <span v-if="directMachineGroupsOf(matrix, g.id).length > 4" class="text-2xs text-muted-foreground">
               +{{ directMachineGroupsOf(matrix, g.id).length - 4 }} more
             </span>
             <span v-if="matrix && directMachineGroupsOf(matrix, g.id).length === 0" class="text-xs text-muted-foreground italic">No machine-group dedication</span>

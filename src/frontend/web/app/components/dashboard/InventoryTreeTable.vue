@@ -192,17 +192,17 @@ const toggleGroup = (group: string) => {
           <Input 
             v-model="searchQuery" 
             placeholder="Filter stations or host nodes..." 
-            class="pl-10 bg-background border-border rounded-xl text-foreground"
+            class="pl-10 bg-background border-border rounded-lg text-foreground"
           />
         </div>
 
-        <div class="flex p-1 bg-muted/40 rounded-xl border border-border gap-1 overflow-x-auto whitespace-nowrap scrollbar-hide">
+        <div class="flex p-1 bg-muted/40 rounded-lg border border-border gap-1 overflow-x-auto whitespace-nowrap scrollbar-hide">
           <Button 
             variant="ghost" 
             size="sm"
             @click="responsibilityFilter = 'all'"
-            :class="responsibilityFilter === 'all' ? 'bg-indigo-600 text-white shadow-lg' : 'text-muted-foreground hover:text-foreground'"
-            class="rounded-lg text-[9px] font-black uppercase px-3 flex items-center gap-1.5"
+            :class="responsibilityFilter === 'all' ? 'bg-indigo-600 text-white' : 'text-muted-foreground hover:text-foreground'"
+            class="rounded-lg text-2xs font-semibold px-3 flex items-center gap-1.5"
           >
             All Teams
           </Button>
@@ -212,8 +212,8 @@ const toggleGroup = (group: string) => {
             variant="ghost" 
             size="sm"
             @click="responsibilityFilter = team.id"
-            :class="responsibilityFilter === team.id ? 'bg-indigo-600 text-white shadow-lg' : 'text-muted-foreground hover:text-foreground'"
-            class="rounded-lg text-[9px] font-black uppercase px-3 flex items-center gap-1.5"
+            :class="responsibilityFilter === team.id ? 'bg-indigo-600 text-white' : 'text-muted-foreground hover:text-foreground'"
+            class="rounded-lg text-2xs font-semibold px-3 flex items-center gap-1.5"
           >
             {{ team.name }}
           </Button>
@@ -223,18 +223,18 @@ const toggleGroup = (group: string) => {
       <div class="flex items-center gap-2 shrink-0">
         <Popover>
           <PopoverTrigger as-child>
-            <Button variant="outline" class="border-border bg-card text-foreground hover:bg-muted rounded-xl text-[10px] font-black uppercase tracking-widest">
+            <Button variant="outline" class="border-border bg-card text-foreground hover:bg-muted rounded-lg text-2xs font-semibold">
               <Settings2 class="h-4 w-4 mr-2" />
               Columns
             </Button>
           </PopoverTrigger>
           <PopoverContent align="end" class="w-80 p-0 bg-card border-border shadow-2xl overflow-hidden text-foreground">
             <div class="p-4 border-b border-border bg-muted/30">
-               <h4 class="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Hierarchy View Config</h4>
+               <h4 class="text-2xs font-semibold uppercase tracking-wide text-muted-foreground">Hierarchy View Config</h4>
             </div>
             
             <div class="p-2 max-h-[500px] overflow-y-auto custom-scrollbar">
-               <div class="px-3 py-2 text-[9px] font-black text-muted-foreground uppercase tracking-widest flex items-center gap-2">
+               <div class="px-3 py-2 text-2xs font-semibold text-muted-foreground uppercase tracking-wide flex items-center gap-2">
                  <Layout class="size-3 text-muted-foreground" />
                  Base Fields
                </div>
@@ -246,11 +246,11 @@ const toggleGroup = (group: string) => {
                     :class="defaultColumns[key as keyof typeof defaultColumns] ? 'bg-indigo-600 border-indigo-600' : 'border-border bg-muted/40'">
                     <Check v-if="defaultColumns[key as keyof typeof defaultColumns]" class="size-3 text-white" />
                   </div>
-                  <span class="text-xs font-bold text-foreground uppercase">{{ key }}</span>
+                  <span class="text-xs font-bold text-foreground">{{ key }}</span>
                </div>
 
                <Separator class="my-2 bg-border" />
-               <div class="px-3 py-1 text-[9px] font-black text-muted-foreground uppercase tracking-widest flex items-center gap-2">
+               <div class="px-3 py-1 text-2xs font-semibold text-muted-foreground uppercase tracking-wide flex items-center gap-2">
                  <FolderTree class="size-3 text-muted-foreground" />
                  Metadata Fields
                </div>
@@ -264,8 +264,8 @@ const toggleGroup = (group: string) => {
                       class="size-3 text-muted-foreground transition-transform" 
                       :class="{'rotate-90': expandedGroups[group.group]}" 
                     />
-                    <span class="text-[10px] font-black text-muted-foreground uppercase tracking-tight group-hover/group:text-foreground">{{ group.group }}</span>
-                    <Badge variant="outline" class="ml-auto text-[8px] border-border text-muted-foreground">{{ group.keys.length }}</Badge>
+                    <span class="text-2xs font-semibold text-muted-foreground uppercase tracking-tight group-hover/group:text-foreground">{{ group.group }}</span>
+                    <Badge variant="outline" class="ml-auto text-2xs border-border text-muted-foreground">{{ group.keys.length }}</Badge>
                   </div>
 
                   <div v-if="expandedGroups[group.group]" class="pl-6 space-y-0.5 mt-1 border-l border-border ml-4.5">
@@ -279,7 +279,7 @@ const toggleGroup = (group: string) => {
                         :class="selectedDynamicColumns.includes(key) ? 'bg-emerald-600 border-emerald-600' : 'border-border bg-muted/40'">
                         <Check v-if="selectedDynamicColumns.includes(key)" class="size-2.5 text-white" />
                       </div>
-                      <span class="text-[11px] font-medium text-muted-foreground" :class="{'text-foreground': selectedDynamicColumns.includes(key)}">{{ key }}</span>
+                      <span class="text-2xs font-medium text-muted-foreground" :class="{'text-foreground': selectedDynamicColumns.includes(key)}">{{ key }}</span>
                     </div>
                   </div>
                </div>
@@ -287,35 +287,35 @@ const toggleGroup = (group: string) => {
           </PopoverContent>
         </Popover>
 
-        <Button @click="fetchData" variant="outline" class="border-border bg-card text-foreground hover:bg-muted rounded-xl">
-          <Activity class="h-4 w-4 mr-2" :class="{'animate-pulse text-emerald-500': loading}" />
+        <Button @click="fetchData" variant="outline" class="border-border bg-card text-foreground hover:bg-muted rounded-lg">
+          <Activity class="h-4 w-4 mr-2" :class="{'text-emerald-500': loading}" />
           Refresh
         </Button>
       </div>
     </div>
 
     <!-- Table -->
-    <div class="rounded-2xl border border-border bg-card overflow-hidden shadow-2xl text-foreground">
+    <div class="rounded-lg border border-border bg-card overflow-hidden text-foreground">
       <Table>
         <TableHeader class="bg-muted/30">
           <TableRow class="border-b border-border hover:bg-transparent">
             <TableHead class="w-12 text-center"></TableHead>
-            <TableHead v-if="defaultColumns.name" class="text-[10px] font-black uppercase tracking-[0.2em] text-muted-foreground py-4">
+            <TableHead v-if="defaultColumns.name" class="text-2xs font-semibold uppercase tracking-wide text-muted-foreground py-4">
                {{ primaryKey === 'client' ? 'Reporting Node' : 'Process Station' }}
             </TableHead>
-            <TableHead v-if="primaryKey === 'client' && defaultColumns.lastOnline" class="text-[10px] font-black uppercase tracking-[0.2em] text-muted-foreground">
+            <TableHead v-if="primaryKey === 'client' && defaultColumns.lastOnline" class="text-2xs font-semibold uppercase tracking-wide text-muted-foreground">
                Connection
             </TableHead>
-            <TableHead v-if="defaultColumns.owner" class="text-[10px] font-black uppercase tracking-[0.2em] text-muted-foreground">
+            <TableHead v-if="defaultColumns.owner" class="text-2xs font-semibold uppercase tracking-wide text-muted-foreground">
                Org Unit
             </TableHead>
-            <TableHead v-if="defaultColumns.linkedAsset" class="text-[10px] font-black uppercase tracking-[0.2em] text-muted-foreground">
+            <TableHead v-if="defaultColumns.linkedAsset" class="text-2xs font-semibold uppercase tracking-wide text-muted-foreground">
                {{ primaryKey === 'client' ? 'Controlled Machines' : 'Assigned PCs' }}
             </TableHead>
-            <TableHead v-if="defaultColumns.teams" class="text-[10px] font-black uppercase tracking-[0.2em] text-muted-foreground">
+            <TableHead v-if="defaultColumns.teams" class="text-2xs font-semibold uppercase tracking-wide text-muted-foreground">
                Responsible Teams
             </TableHead>
-            <TableHead v-for="col in selectedDynamicColumns" :key="col" class="text-[10px] font-black uppercase tracking-[0.2em] text-muted-foreground">
+            <TableHead v-for="col in selectedDynamicColumns" :key="col" class="text-2xs font-semibold uppercase tracking-wide text-muted-foreground">
                {{ col }}
             </TableHead>
           </TableRow>
@@ -323,7 +323,7 @@ const toggleGroup = (group: string) => {
         <TableBody>
           <template v-if="filteredItems.length === 0 && !loading">
             <TableRow>
-              <TableCell colspan="7" class="h-32 text-center text-muted-foreground uppercase font-black text-xs tracking-widest">
+              <TableCell colspan="7" class="h-32 text-center text-muted-foreground font-semibold text-xs">
                 No hierarchy entities found matching the active filters.
               </TableCell>
             </TableRow>
@@ -340,15 +340,15 @@ const toggleGroup = (group: string) => {
                 <!-- Primary Name -->
                 <TableCell v-if="defaultColumns.name">
                   <div class="flex items-center gap-4">
-                    <div class="p-2.5 bg-muted rounded-xl text-muted-foreground group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-all border border-border group-hover:border-indigo-500/30">
+                    <div class="p-2.5 bg-muted rounded-lg text-muted-foreground group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors border border-border group-hover:border-indigo-500/30">
                       <Monitor v-if="primaryKey === 'client'" class="h-4.5 w-4.5" />
                       <Cpu v-else class="h-4.5 w-4.5" />
                     </div>
                     <div class="flex flex-col">
-                      <span class="text-sm font-black text-foreground uppercase tracking-tight">
+                      <span class="text-sm font-semibold text-foreground tracking-tight">
                         {{ item.name || item.hostname || item.customIdentifier }}
                       </span>
-                      <span v-if="item.displayName" class="text-[10px] text-muted-foreground font-bold uppercase tracking-wider">{{ item.displayName }}</span>
+                      <span v-if="item.displayName" class="text-2xs text-muted-foreground font-bold uppercase tracking-wide">{{ item.displayName }}</span>
                     </div>
                   </div>
                 </TableCell>
@@ -357,7 +357,7 @@ const toggleGroup = (group: string) => {
                 <TableCell v-if="primaryKey === 'client' && defaultColumns.lastOnline">
                    <div class="flex items-center gap-2">
                       <span class="w-2 h-2 rounded-full" :class="isOnline(item.lastOnline) ? 'bg-emerald-500' : 'bg-muted-foreground/30'"></span>
-                      <span class="text-[10px] font-mono font-medium uppercase tracking-wider" :class="isOnline(item.lastOnline) ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground'">
+                      <span class="text-2xs font-mono font-medium" :class="isOnline(item.lastOnline) ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground'">
                          {{ isOnline(item.lastOnline) ? 'ONLINE' : 'OFFLINE' }}
                       </span>
                    </div>
@@ -365,7 +365,7 @@ const toggleGroup = (group: string) => {
 
                 <!-- Owner -->
                 <TableCell v-if="defaultColumns.owner">
-                   <Badge variant="outline" class="text-[8px] font-mono uppercase tracking-wider border-border text-muted-foreground bg-muted/40 px-3 py-1 rounded-full shadow-sm">
+                   <Badge variant="outline" class="text-2xs font-mono border-border text-muted-foreground bg-muted/40 px-3 py-1 rounded-full">
                       {{ item.organizationId || 'Heimdall Root' }}
                    </Badge>
                 </TableCell>
@@ -374,12 +374,12 @@ const toggleGroup = (group: string) => {
                 <TableCell v-if="defaultColumns.linkedAsset">
                    <div class="flex flex-wrap gap-1.5">
                       <template v-if="primaryKey === 'client'">
-                         <Badge v-for="m in item.controlledMachines" :key="m.id" variant="secondary" class="bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 border-indigo-500/20 text-[8px] font-black uppercase tracking-wider px-3 py-1 rounded-full shadow-sm">
+                         <Badge v-for="m in item.controlledMachines" :key="m.id" variant="secondary" class="bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 border-indigo-500/20 text-2xs font-semibold px-3 py-1 rounded-full">
                             {{ m.customIdentifier || m.name }}
                          </Badge>
                       </template>
                       <template v-else>
-                         <Badge v-for="c in item.controllers" :key="c.id" variant="secondary" class="bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 border-indigo-500/20 text-[8px] font-black uppercase tracking-wider px-3 py-1 rounded-full shadow-sm">
+                         <Badge v-for="c in item.controllers" :key="c.id" variant="secondary" class="bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 border-indigo-500/20 text-2xs font-semibold px-3 py-1 rounded-full">
                             {{ c.hostname || c.name }}
                          </Badge>
                       </template>
@@ -389,7 +389,7 @@ const toggleGroup = (group: string) => {
                 <!-- Teams -->
                 <TableCell v-if="defaultColumns.teams">
                   <div class="flex flex-wrap gap-1.5">
-                    <Badge v-for="team in item.responsibleTeams" :key="team.id" variant="outline" class="text-[7.5px] font-black uppercase tracking-wider border-indigo-500/20 text-indigo-700 dark:text-indigo-400 bg-indigo-500/5 px-3 py-1 rounded-full shadow-sm">
+                    <Badge v-for="team in item.responsibleTeams" :key="team.id" variant="outline" class="text-[7.5px] font-semibold border-indigo-500/20 text-indigo-700 dark:text-indigo-400 bg-indigo-500/5 px-3 py-1 rounded-full">
                       {{ team.name }}
                     </Badge>
                   </div>
@@ -422,8 +422,8 @@ const toggleGroup = (group: string) => {
     </div>
 
     <!-- Pagination Controls Bar -->
-    <div v-if="filteredItems.length > 0" class="flex flex-col sm:flex-row items-center justify-between gap-4 p-4 rounded-2xl bg-card border border-border text-xs text-foreground">
-      <div class="flex items-center gap-3 text-muted-foreground font-bold uppercase tracking-wider text-[10px]">
+    <div v-if="filteredItems.length > 0" class="flex flex-col sm:flex-row items-center justify-between gap-4 p-4 rounded-lg bg-card border border-border text-xs text-foreground">
+      <div class="flex items-center gap-3 text-muted-foreground font-bold uppercase tracking-wide text-2xs">
         <span>
           Showing 
           <span class="font-mono text-foreground">{{ Math.min((currentPage - 1) * effectivePageSize + 1, filteredItems.length) }}</span> 
@@ -438,16 +438,16 @@ const toggleGroup = (group: string) => {
       <div class="flex flex-wrap items-center gap-4">
         <!-- Page Size Selector -->
         <div class="flex items-center gap-2">
-          <span class="text-[10px] font-black uppercase text-muted-foreground tracking-wider">Per Page:</span>
-          <div class="flex p-0.5 bg-muted/40 rounded-xl border border-border gap-1">
+          <span class="text-2xs font-semibold uppercase text-muted-foreground tracking-wide">Per Page:</span>
+          <div class="flex p-0.5 bg-muted/40 rounded-lg border border-border gap-1">
             <Button 
               v-for="size in [5, 10, 50, 100, 1000]" 
               :key="size"
               variant="ghost" 
               size="sm"
               @click="pageSize = size"
-              :class="pageSize === size ? 'bg-indigo-600 text-white shadow-sm' : 'text-muted-foreground hover:text-foreground'"
-              class="h-7 px-2.5 rounded-lg text-[10px] font-black uppercase font-mono"
+              :class="pageSize === size ? 'bg-indigo-600 text-white' : 'text-muted-foreground hover:text-foreground'"
+              class="h-7 px-2.5 rounded-lg text-2xs font-semibold font-mono"
             >
               {{ size }}
             </Button>
@@ -455,8 +455,8 @@ const toggleGroup = (group: string) => {
               variant="ghost" 
               size="sm"
               @click="pageSize = 'custom'"
-              :class="pageSize === 'custom' ? 'bg-indigo-600 text-white shadow-sm' : 'text-muted-foreground hover:text-foreground'"
-              class="h-7 px-2.5 rounded-lg text-[10px] font-black uppercase"
+              :class="pageSize === 'custom' ? 'bg-indigo-600 text-white' : 'text-muted-foreground hover:text-foreground'"
+              class="h-7 px-2.5 rounded-lg text-2xs font-semibold"
             >
               Custom
             </Button>
@@ -481,7 +481,7 @@ const toggleGroup = (group: string) => {
             size="sm" 
             :disabled="currentPage === 1" 
             @click="setPage(1)"
-            class="h-7 px-2 border-border bg-card text-muted-foreground hover:text-foreground text-[10px] font-black uppercase disabled:opacity-30 rounded-lg"
+            class="h-7 px-2 border-border bg-card text-muted-foreground hover:text-foreground text-2xs font-semibold disabled:opacity-30 rounded-lg"
           >
             First
           </Button>
@@ -490,12 +490,12 @@ const toggleGroup = (group: string) => {
             size="sm" 
             :disabled="currentPage === 1" 
             @click="setPage(currentPage - 1)"
-            class="h-7 px-2.5 border-border bg-card text-muted-foreground hover:text-foreground text-[10px] font-black uppercase disabled:opacity-30 rounded-lg"
+            class="h-7 px-2.5 border-border bg-card text-muted-foreground hover:text-foreground text-2xs font-semibold disabled:opacity-30 rounded-lg"
           >
             Prev
           </Button>
 
-          <span class="text-[10px] font-bold uppercase tracking-wider text-muted-foreground px-2 font-mono">
+          <span class="text-2xs font-bold text-muted-foreground px-2 font-mono">
             {{ currentPage }} / {{ totalPages }}
           </span>
 
@@ -504,7 +504,7 @@ const toggleGroup = (group: string) => {
             size="sm" 
             :disabled="currentPage >= totalPages" 
             @click="setPage(currentPage + 1)"
-            class="h-7 px-2.5 border-border bg-card text-muted-foreground hover:text-foreground text-[10px] font-black uppercase disabled:opacity-30 rounded-lg"
+            class="h-7 px-2.5 border-border bg-card text-muted-foreground hover:text-foreground text-2xs font-semibold disabled:opacity-30 rounded-lg"
           >
             Next
           </Button>
@@ -513,7 +513,7 @@ const toggleGroup = (group: string) => {
             size="sm" 
             :disabled="currentPage >= totalPages" 
             @click="setPage(totalPages)"
-            class="h-7 px-2 border-border bg-card text-muted-foreground hover:text-foreground text-[10px] font-black uppercase disabled:opacity-30 rounded-lg"
+            class="h-7 px-2 border-border bg-card text-muted-foreground hover:text-foreground text-2xs font-semibold disabled:opacity-30 rounded-lg"
           >
             Last
           </Button>

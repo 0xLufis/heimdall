@@ -356,7 +356,7 @@ function clear() {
 
                 <span
                   v-if="item.badge || item.role"
-                  class="px-1.5 py-0.5 text-[11px] leading-none rounded border"
+                  class="px-1.5 py-0.5 text-2xs leading-none rounded border"
                   :class="item.badgeColor || 'border-border bg-muted text-muted-foreground'"
                 >
                   {{ item.badge || item.role }}
@@ -364,7 +364,7 @@ function clear() {
 
                 <span
                   v-if="item.isOutOfOffice"
-                  class="px-1.5 py-0.5 text-[11px] leading-none rounded border border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300"
+                  class="px-1.5 py-0.5 text-2xs leading-none rounded border border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300"
                 >
                   Out of Office
                 </span>
@@ -376,7 +376,7 @@ function clear() {
             </div>
           </div>
 
-          <div class="flex items-center gap-1.5 shrink-0 text-[11px] font-mono text-muted-foreground">
+          <div class="flex items-center gap-1.5 shrink-0 text-2xs font-mono text-muted-foreground">
             <span v-if="item.id && item.id !== item.label" class="max-w-28 truncate">
               {{ item.id }}
             </span>
@@ -403,7 +403,7 @@ function clear() {
             Use custom: <strong class="font-semibold">"{{ searchQuery }}"</strong>
           </span>
         </div>
-        <span class="text-[11px] text-muted-foreground shrink-0">
+        <span class="text-2xs text-muted-foreground shrink-0">
           {{ customNotice }}
         </span>
       </div>

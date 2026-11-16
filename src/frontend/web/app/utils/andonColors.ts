@@ -30,10 +30,10 @@ export const ANDON_STYLES: Record<AndonColorType, AndonStyleConfig> = {
   red: {
     andonType: 'red',
     label: 'Escalated',
-    dotClass: 'bg-rose-500 animate-pulse ring-2 ring-rose-500/40 shadow-[0_0_8px_rgba(244,63,94,0.6)]',
+    dotClass: 'bg-rose-500 ring-2 ring-rose-500/40',
     badgeClass: 'bg-rose-500/15 text-rose-700 dark:text-rose-400 border border-rose-500/30',
     borderClass: 'border-rose-500/50 hover:border-rose-500',
-    stripeClass: 'bg-gradient-to-r from-rose-600 via-rose-500 to-rose-600',
+    stripeClass: 'bg-rose-600',
     cardBgClass: 'bg-card hover:bg-rose-500/[0.03] dark:hover:bg-rose-950/20',
     tableBorderClass: 'border-l-4 border-l-rose-500',
     textClass: 'text-rose-600 dark:text-rose-400'
@@ -41,10 +41,10 @@ export const ANDON_STYLES: Record<AndonColorType, AndonStyleConfig> = {
   yellow: {
     andonType: 'yellow',
     label: 'Pending',
-    dotClass: 'bg-amber-500 ring-2 ring-amber-500/40 shadow-[0_0_8px_rgba(245,158,11,0.5)]',
+    dotClass: 'bg-amber-500 ring-2 ring-amber-500/40',
     badgeClass: 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30',
     borderClass: 'border-amber-500/50 hover:border-amber-500',
-    stripeClass: 'bg-gradient-to-r from-amber-600 via-amber-500 to-amber-600',
+    stripeClass: 'bg-amber-500',
     cardBgClass: 'bg-card hover:bg-amber-500/[0.03] dark:hover:bg-amber-950/20',
     tableBorderClass: 'border-l-4 border-l-amber-500',
     textClass: 'text-amber-600 dark:text-amber-400'
@@ -52,10 +52,10 @@ export const ANDON_STYLES: Record<AndonColorType, AndonStyleConfig> = {
   blue: {
     andonType: 'blue',
     label: 'In Progress',
-    dotClass: 'bg-blue-600 ring-2 ring-blue-500/40 shadow-[0_0_8px_rgba(37,99,235,0.5)]',
+    dotClass: 'bg-blue-600 ring-2 ring-blue-500/40',
     badgeClass: 'bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-500/30',
     borderClass: 'border-blue-500/50 hover:border-blue-500',
-    stripeClass: 'bg-gradient-to-r from-blue-700 via-blue-600 to-blue-500',
+    stripeClass: 'bg-blue-600',
     cardBgClass: 'bg-card hover:bg-blue-500/[0.03] dark:hover:bg-blue-950/20',
     tableBorderClass: 'border-l-4 border-l-blue-600',
     textClass: 'text-blue-600 dark:text-blue-400'
@@ -63,7 +63,7 @@ export const ANDON_STYLES: Record<AndonColorType, AndonStyleConfig> = {
   cyan: {
     andonType: 'cyan',
     label: 'Open',
-    dotClass: 'bg-cyan-400 ring-2 ring-cyan-400/40 shadow-[0_0_8px_rgba(34,211,238,0.5)]',
+    dotClass: 'bg-cyan-400 ring-2 ring-cyan-400/40',
     badgeClass: 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border border-cyan-500/30',
     borderClass: 'border-cyan-500/50 hover:border-cyan-500',
     stripeClass: 'bg-gradient-to-r from-cyan-600 via-cyan-500 to-cyan-400',
@@ -74,7 +74,7 @@ export const ANDON_STYLES: Record<AndonColorType, AndonStyleConfig> = {
   green: {
     andonType: 'green',
     label: 'Resolved',
-    dotClass: 'bg-emerald-500 ring-2 ring-emerald-500/40 shadow-[0_0_8px_rgba(16,185,129,0.5)]',
+    dotClass: 'bg-emerald-500 ring-2 ring-emerald-500/40',
     badgeClass: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30',
     borderClass: 'border-emerald-500/50 hover:border-emerald-500',
     stripeClass: 'bg-gradient-to-r from-emerald-600 via-emerald-500 to-emerald-400',
@@ -118,8 +118,8 @@ export function getAndonPriorityStyle(priority: TicketPriority | string): {
   switch (priority) {
     case 'Critical':
       return {
-        dotClass: 'bg-rose-500 animate-pulse',
-        badgeClass: 'bg-rose-500/15 text-rose-700 dark:text-rose-400 border border-rose-500/30 font-black',
+        dotClass: 'bg-rose-500',
+        badgeClass: 'bg-rose-500/15 text-rose-700 dark:text-rose-400 border border-rose-500/30 font-semibold',
         label: 'Critical'
       }
     case 'High':
@@ -184,7 +184,7 @@ export const PENDING_REASON_CONFIGS: Record<PendingReason, PendingReasonConfig> 
     id: 'SignOff',
     label: 'Pending sign-off',
     description: 'Awaiting formal engineering, quality, or management sign-off',
-    badgeClass: 'bg-purple-500/15 text-purple-800 dark:text-purple-300 border border-purple-500/30'
+    badgeClass: 'bg-muted text-muted-foreground border border-border'
   },
   External: {
     id: 'External',

@@ -28,18 +28,16 @@ const leadCriticalTicket = computed<MaintenanceTicket | undefined>(() => activeC
 <template>
   <div
     v-if="leadCriticalTicket"
-    class="border border-rose-500/40 bg-rose-950/30 text-rose-200 rounded-xl p-3.5 shadow-lg shadow-rose-950/20 animate-pulse flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+    class="border border-rose-500/40 bg-rose-950/30 text-rose-200 rounded-lg p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
   >
     <div class="flex items-center gap-3">
-      <div class="p-2 rounded-lg bg-rose-500/20 text-rose-400">
-        <ShieldAlert class="w-5 h-5" />
-      </div>
+      <ShieldAlert class="w-5 h-5 shrink-0 text-rose-400" />
       <div>
         <div class="flex items-center gap-2">
-          <span class="text-xs font-black tracking-wider uppercase text-rose-400">
+          <span class="text-xs font-semibold text-rose-400">
             Active Line-Stop / Critical Stoppage Alarm
           </span>
-          <Badge variant="outline" class="text-[9px] border-rose-500/50 text-rose-300 bg-rose-500/20 font-mono">
+          <Badge variant="outline" class="text-2xs border-rose-500/50 text-rose-300 bg-rose-500/20 font-mono">
             {{ activeCriticalTickets.length }} Active
           </Badge>
         </div>

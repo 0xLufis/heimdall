@@ -111,7 +111,7 @@ const BADGE_CLASSES: Record<string, string> = {
   amber: 'border-amber-500/30 bg-amber-500/10 text-amber-600',
   red: 'border-red-500/30 bg-red-500/10 text-red-500',
   indigo: 'border-indigo-500/30 bg-indigo-500/10 text-indigo-400',
-  purple: 'border-purple-500/30 bg-purple-500/10 text-purple-500'
+  purple: 'border-border bg-muted text-muted-foreground'
 }
 
 function feedbackText(returnValue: unknown, fallback: string) {
@@ -167,7 +167,6 @@ async function handleActionClick(ext: LuaUiExtension) {
         :key="b.id"
         class="flex items-start gap-3 rounded-lg border border-primary/20 bg-primary/5 p-3 text-primary text-sm"
       >
-        <SparklesIcon class="h-4 w-4 shrink-0 mt-0.5" />
         <div>
           <h5 class="font-semibold leading-none tracking-tight mb-1">{{ b.title }}</h5>
           <div v-if="b.description" class="text-xs opacity-90">{{ b.description }}</div>
@@ -183,7 +182,6 @@ async function handleActionClick(ext: LuaUiExtension) {
         variant="outline"
         class="border-indigo-500/30 bg-indigo-500/10 text-indigo-400 gap-1.5 py-0.5 px-2 text-xs font-medium"
       >
-        <SparklesIcon class="h-3 w-3" />
         {{ badge.title }}
       </Badge>
       <Badge
@@ -212,7 +210,6 @@ async function handleActionClick(ext: LuaUiExtension) {
       >
         <Loader2Icon v-if="activeActionId === btn.id" class="h-3.5 w-3.5 animate-spin" />
         <MonitorIcon v-else-if="clientScriptOf(btn)" class="h-3.5 w-3.5 text-sky-500" />
-        <SparklesIcon v-else class="h-3.5 w-3.5 text-primary" />
         <span>{{ btn.title }}</span>
       </Button>
     </div>
@@ -220,7 +217,7 @@ async function handleActionClick(ext: LuaUiExtension) {
     <!-- Feedback Notice -->
     <div
       v-if="invocationFeedback"
-      class="text-xs p-2 rounded-md flex items-center gap-2 transition-all duration-300"
+      class="text-xs p-2 rounded-md flex items-center gap-2 transition-colors duration-300"
       :class="invocationFeedback.success ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 'bg-red-500/10 text-red-400 border border-red-500/20'"
     >
       <CheckCircle2Icon v-if="invocationFeedback.success" class="h-3.5 w-3.5 shrink-0" />

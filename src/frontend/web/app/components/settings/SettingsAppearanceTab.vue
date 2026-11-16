@@ -11,7 +11,7 @@ const colorMode = useColorMode()
     <Card class="border-border/80">
       <CardHeader>
         <CardTitle class="text-lg flex items-center gap-2">
-          <PaletteIcon class="h-5 w-5 text-purple-400" />
+          <PaletteIcon class="h-5 w-5 text-muted-foreground" />
           <span>Theme Appearance & Interface Preferences</span>
         </CardTitle>
         <CardDescription>
@@ -25,8 +25,8 @@ const colorMode = useColorMode()
             <button
               type="button"
               @click="colorMode.preference = 'light'"
-              class="p-4 rounded-xl border-2 text-left transition-all flex flex-col items-center justify-center gap-3 cursor-pointer"
-              :class="colorMode.preference === 'light' ? 'border-primary bg-primary/5 text-primary shadow-sm' : 'border-border bg-card hover:bg-muted/40'"
+              class="p-4 rounded-lg border-2 text-left transition-colors flex flex-col items-center justify-center gap-3 cursor-pointer"
+              :class="colorMode.preference === 'light' ? 'border-primary bg-primary/5 text-primary' : 'border-border bg-card hover:bg-muted/40'"
             >
               <SunIcon class="h-8 w-8 text-amber-500" />
               <div class="font-bold text-sm">Light Mode</div>
@@ -35,8 +35,8 @@ const colorMode = useColorMode()
             <button
               type="button"
               @click="colorMode.preference = 'dark'"
-              class="p-4 rounded-xl border-2 text-left transition-all flex flex-col items-center justify-center gap-3 cursor-pointer"
-              :class="colorMode.preference === 'dark' ? 'border-primary bg-primary/5 text-primary shadow-sm' : 'border-border bg-card hover:bg-muted/40'"
+              class="p-4 rounded-lg border-2 text-left transition-colors flex flex-col items-center justify-center gap-3 cursor-pointer"
+              :class="colorMode.preference === 'dark' ? 'border-primary bg-primary/5 text-primary' : 'border-border bg-card hover:bg-muted/40'"
             >
               <MoonIcon class="h-8 w-8 text-indigo-500 dark:text-indigo-400" />
               <div class="font-bold text-sm">Dark Mode (Default)</div>
@@ -45,8 +45,8 @@ const colorMode = useColorMode()
             <button
               type="button"
               @click="colorMode.preference = 'system'"
-              class="p-4 rounded-xl border-2 text-left transition-all flex flex-col items-center justify-center gap-3 cursor-pointer"
-              :class="colorMode.preference === 'system' ? 'border-primary bg-primary/5 text-primary shadow-sm' : 'border-border bg-card hover:bg-muted/40'"
+              class="p-4 rounded-lg border-2 text-left transition-colors flex flex-col items-center justify-center gap-3 cursor-pointer"
+              :class="colorMode.preference === 'system' ? 'border-primary bg-primary/5 text-primary' : 'border-border bg-card hover:bg-muted/40'"
             >
               <MonitorIcon class="h-8 w-8 text-muted-foreground" />
               <div class="font-bold text-sm">System Default</div>

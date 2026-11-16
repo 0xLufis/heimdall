@@ -343,18 +343,16 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="relative rounded-2xl border border-border bg-card p-6 shadow-2xl overflow-hidden max-w-xl mx-auto">
+  <div class="relative rounded-lg border border-border bg-card p-6 overflow-hidden max-w-xl mx-auto">
     <!-- Header -->
     <div class="flex items-center justify-between pb-4 border-b border-border">
       <div class="flex items-center gap-3">
-        <div class="p-2 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
-          <Camera class="h-5 w-5" />
-        </div>
+        <Camera class="h-5 w-5 shrink-0 text-muted-foreground" />
         <div>
-          <h4 class="text-sm font-black uppercase tracking-tight text-foreground">
+          <h4 class="text-sm font-semibold tracking-tight text-foreground">
             {{ title || 'Equipment QR Code Scanner' }}
           </h4>
-          <p class="text-[10px] font-bold text-muted-foreground uppercase tracking-wider mt-0.5">
+          <p class="text-2xs font-bold text-muted-foreground mt-0.5">
             ISO/IEC 18004 Live Optical Feed & Barcode Reader
           </p>
         </div>
@@ -383,7 +381,7 @@ onUnmounted(() => {
     </div>
 
     <!-- Video Viewfinder Area (Always mounted to avoid Vue ref race conditions) -->
-    <div class="relative mt-4 bg-black rounded-xl overflow-hidden aspect-video border border-border flex items-center justify-center shadow-inner">
+    <div class="relative mt-4 bg-black rounded-lg overflow-hidden aspect-video border border-border flex items-center justify-center">
       <!-- Real Camera Video Element -->
       <video
         ref="videoElement"
@@ -404,27 +402,27 @@ onUnmounted(() => {
       <!-- Viewfinder Reticle Overlay -->
       <div v-if="isScanning && !errorMessage" class="absolute inset-0 pointer-events-none flex items-center justify-center">
         <!-- Reticle corners -->
-        <div class="relative w-48 h-48 border-2 border-indigo-500/40 rounded-2xl flex items-center justify-center">
+        <div class="relative w-48 h-48 border-2 border-indigo-500/40 rounded-lg flex items-center justify-center">
           <div class="absolute -top-1 -left-1 w-6 h-6 border-t-4 border-l-4 border-indigo-500 rounded-tl"></div>
           <div class="absolute -top-1 -right-1 w-6 h-6 border-t-4 border-r-4 border-indigo-500 rounded-tr"></div>
           <div class="absolute -bottom-1 -left-1 w-6 h-6 border-b-4 border-l-4 border-indigo-500 rounded-bl"></div>
           <div class="absolute -bottom-1 -right-1 w-6 h-6 border-b-4 border-r-4 border-indigo-500 rounded-br"></div>
           
           <!-- Animated laser scanline -->
-          <div class="w-full h-0.5 bg-gradient-to-r from-transparent via-emerald-500 to-transparent shadow-[0_0_15px_#57715b] animate-pulse"></div>
+          <div class="w-full h-0.5 animate-pulse bg-emerald-500"></div>
         </div>
 
         <!-- Telemetry Pill -->
-        <div class="absolute bottom-2.5 px-3 py-1 rounded-full bg-black/70 backdrop-blur-xs text-[10px] font-mono text-white/90 border border-white/10 flex items-center gap-1.5">
-          <span class="size-2 rounded-full" :class="isCameraStreamActive ? 'bg-emerald-400 animate-ping' : 'bg-indigo-400 animate-pulse'" />
+        <div class="absolute bottom-2.5 px-3 py-1 rounded-full bg-black/70 text-2xs font-mono text-white/90 border border-white/10 flex items-center gap-1.5">
+          <span class="size-2 rounded-full" :class="isCameraStreamActive ? 'bg-emerald-400' : 'bg-indigo-400'" />
           <span>{{ isCameraStreamActive ? 'Live Camera Feed' : isSimulatedFeed ? 'Simulated Vision Feed' : 'Optical Engine Ready' }}</span>
         </div>
       </div>
 
       <!-- Scanned Confirmation Overlay -->
       <div v-if="lastScannedCode" class="absolute inset-0 bg-background/95 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center z-10 animate-in fade-in">
-        <CheckCircle2 class="h-12 w-12 text-emerald-600 dark:text-emerald-400 mb-2 animate-bounce" />
-        <span class="text-xs font-black text-foreground uppercase tracking-widest">QR Code Detected</span>
+        <CheckCircle2 class="h-12 w-12 text-emerald-600 dark:text-emerald-400 mb-2" />
+        <span class="text-xs font-semibold text-foreground">QR Code Detected</span>
         <code class="mt-2 px-3 py-1.5 rounded-lg bg-muted border border-border text-indigo-600 dark:text-indigo-300 font-mono text-sm max-w-full truncate">
           {{ lastScannedCode }}
         </code>
@@ -434,8 +432,8 @@ onUnmounted(() => {
       <div v-if="errorMessage && !isSimulatedFeed" class="absolute inset-0 bg-background/95 p-6 flex flex-col items-center justify-center text-center z-10 space-y-3">
         <AlertCircle class="h-10 w-10 text-amber-500" />
         <div class="space-y-1">
-          <span class="text-xs font-bold text-amber-600 dark:text-amber-400 uppercase tracking-wider block">Camera Unavailable</span>
-          <p class="text-[11px] text-muted-foreground max-w-xs leading-relaxed">
+          <span class="text-xs font-bold text-amber-600 dark:text-amber-400 block">Camera Unavailable</span>
+          <p class="text-2xs text-muted-foreground max-w-xs leading-relaxed">
             {{ errorMessage }}
           </p>
         </div>
@@ -447,7 +445,6 @@ onUnmounted(() => {
           </Button>
 
           <Button size="sm" variant="outline" @click="startSimulatedVisionFeed" class="text-xs font-bold cursor-pointer">
-            <Sparkles class="size-3 mr-1 text-indigo-500" />
             Simulate Vision Feed
           </Button>
 
@@ -466,12 +463,12 @@ onUnmounted(() => {
           <Badge
             variant="outline"
             :class="isScanning ? 'border-emerald-500/30 text-emerald-600 dark:text-emerald-400 bg-emerald-500/10' : 'border-border text-muted-foreground bg-muted'"
-            class="text-[9px] font-black uppercase tracking-widest"
+            class="text-2xs font-semibold"
           >
-            <span class="w-1.5 h-1.5 rounded-full mr-1.5" :class="isScanning ? 'bg-emerald-500 dark:bg-emerald-400 animate-ping' : 'bg-muted-foreground'"></span>
+            <span class="w-1.5 h-1.5 rounded-full mr-1.5" :class="isScanning ? 'bg-emerald-500 dark:bg-emerald-400' : 'bg-muted-foreground'"></span>
             {{ isScanning ? 'Scanner Active' : 'Scanner Idle' }}
           </Badge>
-          <span class="text-[10px] text-muted-foreground font-mono">
+          <span class="text-2xs text-muted-foreground font-mono">
             {{ facingMode === 'environment' ? 'Rear Camera' : 'Front Camera' }}
           </span>
         </div>
@@ -481,7 +478,7 @@ onUnmounted(() => {
             size="sm"
             variant="outline"
             @click="fileInput?.click()"
-            class="text-[10px] font-bold h-7 px-2 border-border cursor-pointer"
+            class="text-2xs font-bold h-7 px-2 border-border cursor-pointer"
             title="Scan from image file"
           >
             <Upload class="size-3 mr-1" />
@@ -493,9 +490,8 @@ onUnmounted(() => {
             size="sm"
             variant="outline"
             @click="startSimulatedVisionFeed"
-            class="text-[10px] font-bold h-7 px-2 border-indigo-500/30 text-indigo-600 dark:text-indigo-400 cursor-pointer"
+            class="text-2xs font-bold h-7 px-2 border-indigo-500/30 text-indigo-600 dark:text-indigo-400 cursor-pointer"
           >
-            <Sparkles class="size-3 mr-1" />
             <span>Simulate Feed</span>
           </Button>
         </div>
@@ -503,7 +499,7 @@ onUnmounted(() => {
 
       <!-- Quick Test Barcode Buttons -->
       <div class="space-y-1 pt-1">
-        <span class="text-[10px] font-bold text-muted-foreground uppercase tracking-wider block">
+        <span class="text-2xs font-bold text-muted-foreground uppercase tracking-wide block">
           Quick Test Target Barcodes
         </span>
         <div class="flex flex-wrap gap-1.5">
@@ -512,7 +508,7 @@ onUnmounted(() => {
             :key="code"
             type="button"
             @click="onCodeDetected(code)"
-            class="px-2 py-0.5 rounded-md bg-muted/60 hover:bg-muted text-[10px] font-mono text-foreground border border-border transition-colors cursor-pointer"
+            class="px-2 py-0.5 rounded-md bg-muted/60 hover:bg-muted text-2xs font-mono text-foreground border border-border transition-colors cursor-pointer"
           >
             {{ code }}
           </button>
@@ -521,20 +517,20 @@ onUnmounted(() => {
 
       <!-- Manual Input Fallback -->
       <div class="pt-2 border-t border-border">
-        <label class="block text-[10px] font-black uppercase tracking-widest text-muted-foreground mb-1.5">
+        <label class="block text-xs font-medium text-muted-foreground mb-1.5">
           Manual Equipment ID Entry
         </label>
         <div class="flex gap-2">
           <Input
             v-model="manualInput"
             placeholder="e.g. STATION-OP10-01 or ctrl-101"
-            class="bg-background border-input text-foreground rounded-xl text-xs font-mono"
+            class="bg-background border-input text-foreground rounded-lg text-xs font-mono"
             @keyup.enter="submitManualInput"
           />
           <Button
             @click="submitManualInput"
             :disabled="!manualInput.trim()"
-            class="bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-black uppercase tracking-wider px-4 cursor-pointer"
+            class="bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold px-4 cursor-pointer"
           >
             Use ID
           </Button>

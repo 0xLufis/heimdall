@@ -281,12 +281,12 @@ onInventoryUpdate((change) => {
     <!-- Top Header & Consolidated Industrial Action Bar (No Random Buttons!) -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
       <div>
-        <h1 class="text-2xl font-black tracking-tight text-foreground flex items-center gap-2">
+        <h1 class="text-2xl font-semibold tracking-tight text-foreground flex items-center gap-2">
           <Boxes class="w-6 h-6 text-primary" />
-          <span>Industrial Inventory & Node Assets</span>
+          <span>Inventory</span>
         </h1>
         <p class="text-xs text-muted-foreground mt-0.5">
-          Master equipment registry, kinematic components, hardware BOM tracking, and live crib stock
+          Equipment, components and spare-part stock.
         </p>
       </div>
 
@@ -299,7 +299,7 @@ onInventoryUpdate((change) => {
             type="button"
             @click="setCurrency(curr)"
             class="px-2 py-0.5 text-xs font-mono font-bold rounded-md transition-colors cursor-pointer"
-            :class="displayCurrency === curr ? 'bg-background text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'"
+            :class="displayCurrency === curr ? 'bg-background text-foreground' : 'text-muted-foreground hover:text-foreground'"
           >
             {{ curr }}
           </button>
@@ -309,7 +309,7 @@ onInventoryUpdate((change) => {
         <NuxtLink to="/dashboard/inventory/new">
           <Button
             size="sm"
-            class="h-8 text-xs gap-1.5 bg-primary text-primary-foreground hover:bg-primary/90 font-bold cursor-pointer shadow-xs"
+            class="h-8 text-xs gap-1.5 bg-primary text-primary-foreground hover:bg-primary/90 font-bold cursor-pointer"
           >
             <Plus class="w-3.5 h-3.5" />
             <span>Ingest & Intake Asset</span>
@@ -342,48 +342,48 @@ onInventoryUpdate((change) => {
     </div>
 
     <!-- SolarWinds-style Rollup Status Filter Bar (Immediate Filtering, Zero Overlays) -->
-    <div class="flex flex-wrap items-center gap-2 p-1.5 bg-muted/20 border border-border rounded-xl">
+    <div class="flex flex-wrap items-center gap-2 p-1.5 bg-muted/20 border border-border rounded-lg">
       <button
         type="button"
         @click="activeRollup = 'all'"
-        class="px-3 py-1.5 rounded-lg text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer"
-        :class="activeRollup === 'all' ? 'bg-background text-foreground shadow-xs font-bold border border-border' : 'text-muted-foreground hover:text-foreground'"
+        class="px-3 py-1.5 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer"
+        :class="activeRollup === 'all' ? 'bg-background text-foreground font-bold border border-border' : 'text-muted-foreground hover:text-foreground'"
       >
         <span>All Units</span>
-        <Badge variant="outline" class="text-[10px] px-1 py-0 font-mono">{{ rollupCounts.all }}</Badge>
+        <Badge variant="outline" class="text-2xs px-1 py-0 font-mono">{{ rollupCounts.all }}</Badge>
       </button>
 
       <button
         type="button"
         @click="activeRollup = 'optimal'"
-        class="px-3 py-1.5 rounded-lg text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer"
-        :class="activeRollup === 'optimal' ? 'bg-emerald-950/40 text-emerald-400 border border-emerald-500/40 shadow-xs font-bold' : 'text-muted-foreground hover:text-emerald-400'"
+        class="px-3 py-1.5 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer"
+        :class="activeRollup === 'optimal' ? 'bg-emerald-950/40 text-emerald-400 border border-emerald-500/40 font-bold' : 'text-muted-foreground hover:text-emerald-400'"
       >
         <CheckCircle2 class="w-3.5 h-3.5 text-emerald-400" />
         <span>Optimal Stock</span>
-        <Badge variant="outline" class="text-[10px] px-1 py-0 font-mono border-emerald-500/30 text-emerald-400">{{ rollupCounts.optimal }}</Badge>
+        <Badge variant="outline" class="text-2xs px-1 py-0 font-mono border-emerald-500/30 text-emerald-400">{{ rollupCounts.optimal }}</Badge>
       </button>
 
       <button
         type="button"
         @click="activeRollup = 'low'"
-        class="px-3 py-1.5 rounded-lg text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer"
-        :class="activeRollup === 'low' ? 'bg-amber-950/40 text-amber-400 border border-amber-500/40 shadow-xs font-bold' : 'text-muted-foreground hover:text-amber-400'"
+        class="px-3 py-1.5 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer"
+        :class="activeRollup === 'low' ? 'bg-amber-950/40 text-amber-400 border border-amber-500/40 font-bold' : 'text-muted-foreground hover:text-amber-400'"
       >
         <AlertTriangle class="w-3.5 h-3.5 text-amber-400" />
         <span>Low Stock Alert</span>
-        <Badge variant="outline" class="text-[10px] px-1 py-0 font-mono border-amber-500/30 text-amber-400">{{ rollupCounts.low }}</Badge>
+        <Badge variant="outline" class="text-2xs px-1 py-0 font-mono border-amber-500/30 text-amber-400">{{ rollupCounts.low }}</Badge>
       </button>
 
       <button
         type="button"
         @click="activeRollup = 'depleted'"
-        class="px-3 py-1.5 rounded-lg text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer"
-        :class="activeRollup === 'depleted' ? 'bg-rose-950/40 text-rose-400 border border-rose-500/40 shadow-xs font-bold' : 'text-muted-foreground hover:text-rose-400'"
+        class="px-3 py-1.5 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer"
+        :class="activeRollup === 'depleted' ? 'bg-rose-950/40 text-rose-400 border border-rose-500/40 font-bold' : 'text-muted-foreground hover:text-rose-400'"
       >
         <ShieldAlert class="w-3.5 h-3.5 text-rose-400" />
         <span>Critical Depleted</span>
-        <Badge variant="outline" class="text-[10px] px-1 py-0 font-mono border-rose-500/30 text-rose-400">{{ rollupCounts.depleted }}</Badge>
+        <Badge variant="outline" class="text-2xs px-1 py-0 font-mono border-rose-500/30 text-rose-400">{{ rollupCounts.depleted }}</Badge>
       </button>
 
       <div class="h-4 w-px bg-border mx-1" />
@@ -391,23 +391,23 @@ onInventoryUpdate((change) => {
       <button
         type="button"
         @click="activeRollup = 'serialized'"
-        class="px-3 py-1.5 rounded-lg text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer"
-        :class="activeRollup === 'serialized' ? 'bg-primary/20 text-primary border border-primary/40 shadow-xs font-bold' : 'text-muted-foreground hover:text-foreground'"
+        class="px-3 py-1.5 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer"
+        :class="activeRollup === 'serialized' ? 'bg-primary/20 text-primary border border-primary/40 font-bold' : 'text-muted-foreground hover:text-foreground'"
       >
         <Cpu class="w-3.5 h-3.5 text-primary" />
         <span>Serialized Equipment</span>
-        <Badge variant="outline" class="text-[10px] px-1 py-0 font-mono">{{ rollupCounts.serialized }}</Badge>
+        <Badge variant="outline" class="text-2xs px-1 py-0 font-mono">{{ rollupCounts.serialized }}</Badge>
       </button>
 
       <button
         type="button"
         @click="activeRollup = 'bulk'"
-        class="px-3 py-1.5 rounded-lg text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer"
-        :class="activeRollup === 'bulk' ? 'bg-cyan-950/40 text-cyan-400 border border-cyan-500/40 shadow-xs font-bold' : 'text-muted-foreground hover:text-cyan-400'"
+        class="px-3 py-1.5 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer"
+        :class="activeRollup === 'bulk' ? 'bg-cyan-950/40 text-cyan-400 border border-cyan-500/40 font-bold' : 'text-muted-foreground hover:text-cyan-400'"
       >
         <Layers class="w-3.5 h-3.5 text-cyan-400" />
         <span>Bulk Consumables</span>
-        <Badge variant="outline" class="text-[10px] px-1 py-0 font-mono">{{ rollupCounts.bulk }}</Badge>
+        <Badge variant="outline" class="text-2xs px-1 py-0 font-mono">{{ rollupCounts.bulk }}</Badge>
       </button>
     </div>
 
@@ -417,29 +417,29 @@ onInventoryUpdate((change) => {
         type="button"
         @click="activeSection = 'registry'"
         class="px-3.5 py-1.5 text-xs font-medium rounded-lg transition-colors flex items-center gap-2 cursor-pointer"
-        :class="activeSection === 'registry' ? 'bg-primary text-primary-foreground font-semibold shadow-xs' : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'"
+        :class="activeSection === 'registry' ? 'bg-primary text-primary-foreground font-semibold' : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'"
       >
         <Boxes class="w-3.5 h-3.5" />
         <span>Parts & Asset Registry</span>
-        <Badge variant="outline" class="text-[9px] px-1 py-0 font-mono" data-testid="registry-total">{{ registry.total.value }}</Badge>
+        <Badge variant="outline" class="text-2xs px-1 py-0 font-mono" data-testid="registry-total">{{ registry.total.value }}</Badge>
       </button>
 
       <button
         type="button"
         @click="activeSection = 'templates'"
         class="px-3.5 py-1.5 text-xs font-medium rounded-lg transition-colors flex items-center gap-2 cursor-pointer"
-        :class="activeSection === 'templates' ? 'bg-primary text-primary-foreground font-semibold shadow-xs' : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'"
+        :class="activeSection === 'templates' ? 'bg-primary text-primary-foreground font-semibold' : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'"
       >
         <Layers class="w-3.5 h-3.5" />
         <span>Blueprint Templates</span>
-        <Badge variant="outline" class="text-[9px] px-1 py-0 font-mono">{{ templates?.length || 0 }}</Badge>
+        <Badge variant="outline" class="text-2xs px-1 py-0 font-mono">{{ templates?.length || 0 }}</Badge>
       </button>
 
       <button
         type="button"
         @click="activeSection = 'provisioning'"
         class="px-3.5 py-1.5 text-xs font-medium rounded-lg transition-colors flex items-center gap-2 cursor-pointer"
-        :class="activeSection === 'provisioning' ? 'bg-primary text-primary-foreground font-semibold shadow-xs' : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'"
+        :class="activeSection === 'provisioning' ? 'bg-primary text-primary-foreground font-semibold' : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'"
       >
         <Send class="w-3.5 h-3.5" />
         <span>Provisioning Station</span>
@@ -449,7 +449,7 @@ onInventoryUpdate((change) => {
         type="button"
         @click="activeSection = 'policy'"
         class="px-3.5 py-1.5 text-xs font-medium rounded-lg transition-colors flex items-center gap-2 cursor-pointer"
-        :class="activeSection === 'policy' ? 'bg-primary text-primary-foreground font-semibold shadow-xs' : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'"
+        :class="activeSection === 'policy' ? 'bg-primary text-primary-foreground font-semibold' : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'"
       >
         <ShieldAlert class="w-3.5 h-3.5" />
         <span>Spares Policy & SLA</span>
@@ -459,14 +459,14 @@ onInventoryUpdate((change) => {
     <!-- Section 1: Master-Detail Workstation Layout (Zero Pop-ups, 100% Context) -->
     <div v-if="activeSection === 'registry'" class="space-y-4">
       <!-- Search & Layout Controls Bar -->
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 bg-muted/20 border border-border rounded-xl">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 bg-muted/20 border border-border rounded-lg">
         <!-- Search Input -->
         <div class="relative flex-1 max-w-sm">
           <Search class="absolute left-3 top-2.5 w-3.5 h-3.5 text-muted-foreground" />
           <Input
             v-model="searchQuery"
             placeholder="Search part ID, serial number, storage crib location..."
-            class="pl-9 text-xs h-8 bg-card border-border shadow-xs"
+            class="pl-9 text-xs h-8 bg-card border-border"
           />
         </div>
 
@@ -481,7 +481,7 @@ onInventoryUpdate((change) => {
               :aria-pressed="placement === option[0]"
               @click="placement = option[0]"
               class="px-2.5 py-1 rounded-md transition-colors cursor-pointer"
-              :class="placement === option[0] ? 'bg-background text-foreground shadow-xs font-medium' : 'text-muted-foreground hover:text-foreground'"
+              :class="placement === option[0] ? 'bg-background text-foreground font-medium' : 'text-muted-foreground hover:text-foreground'"
             >
               {{ option[1] }}
             </button>
@@ -493,7 +493,7 @@ onInventoryUpdate((change) => {
               type="button"
               @click="classification = 'all'"
               class="px-2.5 py-1 rounded-md transition-colors cursor-pointer"
-              :class="classification === 'all' ? 'bg-background text-foreground shadow-xs font-medium' : 'text-muted-foreground hover:text-foreground'"
+              :class="classification === 'all' ? 'bg-background text-foreground font-medium' : 'text-muted-foreground hover:text-foreground'"
             >
               All Classes
             </button>
@@ -501,7 +501,7 @@ onInventoryUpdate((change) => {
               type="button"
               @click="classification = 'hardware'"
               class="px-2.5 py-1 rounded-md transition-colors cursor-pointer"
-              :class="classification === 'hardware' ? 'bg-background text-foreground shadow-xs font-medium' : 'text-muted-foreground hover:text-foreground'"
+              :class="classification === 'hardware' ? 'bg-background text-foreground font-medium' : 'text-muted-foreground hover:text-foreground'"
             >
               Hardware
             </button>
@@ -509,7 +509,7 @@ onInventoryUpdate((change) => {
               type="button"
               @click="classification = 'software'"
               class="px-2.5 py-1 rounded-md transition-colors cursor-pointer"
-              :class="classification === 'software' ? 'bg-background text-foreground shadow-xs font-medium' : 'text-muted-foreground hover:text-foreground'"
+              :class="classification === 'software' ? 'bg-background text-foreground font-medium' : 'text-muted-foreground hover:text-foreground'"
             >
               Software
             </button>
@@ -521,7 +521,7 @@ onInventoryUpdate((change) => {
               type="button"
               @click="layoutMode = 'table'"
               class="p-1.5 rounded-md transition-colors cursor-pointer"
-              :class="layoutMode === 'table' ? 'bg-background text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'"
+              :class="layoutMode === 'table' ? 'bg-background text-foreground' : 'text-muted-foreground hover:text-foreground'"
               title="Dense Table View"
             >
               <List class="w-3.5 h-3.5" />
@@ -530,7 +530,7 @@ onInventoryUpdate((change) => {
               type="button"
               @click="layoutMode = 'grid'"
               class="p-1.5 rounded-md transition-colors cursor-pointer"
-              :class="layoutMode === 'grid' ? 'bg-background text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'"
+              :class="layoutMode === 'grid' ? 'bg-background text-foreground' : 'text-muted-foreground hover:text-foreground'"
               title="Card Grid View"
             >
               <LayoutGrid class="w-3.5 h-3.5" />
@@ -539,7 +539,7 @@ onInventoryUpdate((change) => {
               type="button"
               @click="layoutMode = 'schematic'"
               class="p-1.5 rounded-md transition-colors cursor-pointer"
-              :class="layoutMode === 'schematic' ? 'bg-background text-foreground shadow-xs text-primary' : 'text-muted-foreground hover:text-foreground'"
+              :class="layoutMode === 'schematic' ? 'bg-background text-foreground text-primary' : 'text-muted-foreground hover:text-foreground'"
               title="Physical Cell Schematic"
             >
               <Network class="w-3.5 h-3.5" />
@@ -552,7 +552,7 @@ onInventoryUpdate((change) => {
       <div class="grid grid-cols-12 gap-5 items-start">
         <!-- Master Pane: Schematic, Data Table, or Cards -->
         <div
-          class="transition-all duration-200"
+          class="transition-colors duration-200"
           :class="selectedPart ? 'col-span-12 lg:col-span-7 xl:col-span-8' : 'col-span-12'"
         >
           <!-- 1. Physical Cell Schematic Mode -->
@@ -602,7 +602,7 @@ onInventoryUpdate((change) => {
         <!-- Detail Inspector Pane: SolarWinds-style Contextual Inspector (Zero Pop-ups!) -->
         <div
           v-if="selectedPart"
-          class="col-span-12 lg:col-span-5 xl:col-span-4 sticky top-4 border border-border rounded-2xl overflow-hidden shadow-xl bg-card"
+          class="col-span-12 lg:col-span-5 xl:col-span-4 sticky top-4 border border-border rounded-lg overflow-hidden bg-card"
         >
           <AssetDetailInspector
             :part="selectedPart"

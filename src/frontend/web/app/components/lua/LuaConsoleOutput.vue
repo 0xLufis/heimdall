@@ -28,24 +28,24 @@ const formatValue = (value: unknown) => (typeof value === 'object' ? JSON.string
     <CardHeader class="flex flex-row items-center justify-between border-b px-4 py-2.5">
       <div class="flex items-center gap-2">
         <TerminalIcon class="h-4 w-4 text-primary" />
-        <CardTitle class="font-mono text-xs uppercase tracking-wider">
+        <CardTitle class="font-mono text-xs">
           Sandbox Console Output
         </CardTitle>
       </div>
       <div v-if="browserResult" class="flex items-center gap-3 text-xs">
         <span class="text-muted-foreground">Browser · {{ browserResult.durationMs }} ms</span>
-        <Badge :variant="browserResult.success ? 'default' : 'destructive'" class="text-[10px]">{{ browserResult.success ? 'Success' : 'Error' }}</Badge>
+        <Badge :variant="browserResult.success ? 'default' : 'destructive'" class="text-2xs">{{ browserResult.success ? 'Success' : 'Error' }}</Badge>
       </div>
       <div v-else-if="result" class="flex items-center gap-3 text-xs">
         <span v-if="result.duration" class="text-muted-foreground">Time: {{ result.duration }}</span>
-        <Badge :variant="result.success ? 'default' : 'destructive'" class="text-[10px]">
+        <Badge :variant="result.success ? 'default' : 'destructive'" class="text-2xs">
           {{ result.success ? 'Success' : 'Error' }}
         </Badge>
       </div>
     </CardHeader>
 
     <CardContent class="max-h-56 space-y-1 overflow-y-auto bg-black/40 p-4 font-mono text-xs text-emerald-300" data-testid="lua-console">
-      <div v-if="executing" class="animate-pulse text-muted-foreground">
+      <div v-if="executing" class="text-muted-foreground">
         Running script in isolated sandbox...
       </div>
       <template v-else-if="browserResult">
@@ -67,7 +67,7 @@ const formatValue = (value: unknown) => (typeof value === 'object' ? JSON.string
             <span class="text-xs text-muted-foreground">{{ kpiResult.kpi }}<template v-if="kpiResult.station"> · {{ kpiResult.station }}</template></span>
             <span
               v-if="kpiResult.status"
-              class="rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase"
+              class="rounded px-1.5 py-0.5 text-2xs font-semibold"
               :class="kpiResult.status === 'ok' ? 'bg-emerald-500/15 text-emerald-500' : 'bg-amber-500/15 text-amber-500'"
             >{{ kpiResult.status.replace('_', ' ') }}</span>
           </div>
@@ -75,7 +75,7 @@ const formatValue = (value: unknown) => (typeof value === 'object' ? JSON.string
             {{ kpiResult.value }}<span class="ml-1 text-sm font-normal text-muted-foreground">{{ kpiResult.unit }}</span>
             <span v-if="kpiResult.target !== undefined" class="ml-2 text-xs font-normal text-muted-foreground">target {{ kpiResult.target }}{{ kpiResult.unit }}</span>
           </div>
-          <div v-if="kpiResult.details" class="mt-1 flex flex-wrap gap-x-3 text-[11px] text-muted-foreground">
+          <div v-if="kpiResult.details" class="mt-1 flex flex-wrap gap-x-3 text-2xs text-muted-foreground">
             <span v-for="(v, k) in kpiResult.details" :key="String(k)">{{ k }}: {{ formatDetail(v) }}</span>
           </div>
         </div>

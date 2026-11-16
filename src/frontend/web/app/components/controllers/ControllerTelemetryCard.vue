@@ -314,17 +314,15 @@ const getStatusColor = (status?: string) => {
 </script>
 
 <template>
-  <div class="p-6 bg-card border border-border rounded-xl space-y-6 shadow-xs">
+  <div class="p-6 bg-card border border-border rounded-lg space-y-6">
     <!-- Controller Identity Banner -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border">
       <div class="flex items-center gap-3.5">
-        <div class="p-2.5 bg-primary/10 border border-primary/20 rounded-lg text-primary">
-          <Monitor class="w-6 h-6" />
-        </div>
+        <Monitor class="w-6 h-6 shrink-0 text-muted-foreground" />
         <div>
           <div class="flex items-center gap-2.5">
             <h3 class="text-lg font-bold text-foreground tracking-tight">{{ controller.hostname || controller.name }}</h3>
-            <span class="w-2 h-2 rounded-full" :class="controller.telemetry?.isOnline ? 'bg-emerald-500 shadow-[0_0_8px_rgba(52,211,153,0.8)] animate-pulse' : 'bg-muted-foreground/40'"></span>
+            <span class="w-2 h-2 rounded-full" :class="controller.telemetry?.isOnline ? 'bg-emerald-500' : 'bg-muted-foreground/40'"></span>
           </div>
           <p class="text-xs font-mono text-muted-foreground flex items-center gap-2 mt-0.5">
             <span>MAC: {{ controller.macAddress }}</span>
@@ -348,7 +346,7 @@ const getStatusColor = (status?: string) => {
           variant="outline"
           size="sm"
           @click="emit('quick-view', controller)"
-          class="h-8 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground border-0 text-xs font-semibold flex items-center gap-1.5 shadow-xs cursor-pointer transition-all active:scale-95"
+          class="h-8 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground border-0 text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
           title="Launch Remote Quick View Session"
         >
           <Eye class="size-3.5" />
@@ -372,9 +370,7 @@ const getStatusColor = (status?: string) => {
     <!-- Spatial CAD / DXF Tag Link Banner -->
     <div class="p-3 bg-muted/30 border border-border rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3">
       <div class="flex items-center gap-3">
-        <div class="p-2 rounded-md bg-primary/10 text-primary border border-primary/20">
-          <MapPin class="size-4" />
-        </div>
+        <MapPin class="size-4 shrink-0 text-muted-foreground" />
         <div>
           <div class="flex items-center gap-2">
             <span class="text-xs text-muted-foreground">AutoCAD (DXF) Spatial Tag:</span>
@@ -443,7 +439,7 @@ const getStatusColor = (status?: string) => {
         <div
           v-for="prop in pinnedProperties"
           :key="`pinned-${prop.id}`"
-          class="p-3.5 bg-muted/30 border border-border hover:border-primary/40 rounded-lg flex flex-col justify-between transition-all group"
+          class="p-3.5 bg-muted/30 border border-border hover:border-primary/40 rounded-lg flex flex-col justify-between transition-colors group"
         >
           <div class="flex items-start justify-between gap-2">
             <span class="text-xs font-medium text-muted-foreground truncate">{{ prop.name }}</span>
@@ -474,7 +470,7 @@ const getStatusColor = (status?: string) => {
     </div>
 
     <!-- Agent lifecycle: start / stop / last will, with the previous run's classification -->
-    <div class="rounded-xl border border-border bg-muted/20 p-4">
+    <div class="rounded-lg border border-border bg-muted/20 p-4">
       <AgentLifecycleTimeline
         :entries="lifecycleTimeline"
         :state="controller.agentLifecycle?.state"
@@ -488,7 +484,7 @@ const getStatusColor = (status?: string) => {
     <PlcDriverHealthPanel :system-metadata="controller.systemMetadata" />
 
     <!-- Crash reports of this client PC (endpoint managers) -->
-    <div v-if="canManageEndpoints" class="rounded-xl border border-border bg-muted/20 p-4" data-testid="controller-crash-reports">
+    <div v-if="canManageEndpoints" class="rounded-lg border border-border bg-muted/20 p-4" data-testid="controller-crash-reports">
       <AgentCrashReportsPanel :client-pc-id="controller.id" />
     </div>
 
@@ -503,8 +499,8 @@ const getStatusColor = (status?: string) => {
             :key="cat"
             type="button"
             @click="selectedCategory = cat"
-            class="px-3 py-1.5 rounded-lg text-xs font-medium transition-all border cursor-pointer"
-            :class="selectedCategory === cat ? 'bg-primary text-primary-foreground border-primary shadow-xs' : 'bg-card border-border text-muted-foreground hover:text-foreground hover:bg-accent'"
+            class="px-3 py-1.5 rounded-lg text-xs font-medium transition-colors border cursor-pointer"
+            :class="selectedCategory === cat ? 'bg-primary text-primary-foreground border-primary' : 'bg-card border-border text-muted-foreground hover:text-foreground hover:bg-accent'"
           >
             {{ cat }}
           </button>
@@ -573,7 +569,7 @@ const getStatusColor = (status?: string) => {
               <button
                 type="button"
                 @click="togglePin(prop.id)"
-                class="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-all border cursor-pointer"
+                class="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors border cursor-pointer"
                 :class="isPinned(prop.id) 
                   ? 'bg-primary/15 border-primary/30 text-primary hover:bg-primary/25' 
                   : 'bg-card border-border text-muted-foreground hover:text-foreground hover:bg-accent'"

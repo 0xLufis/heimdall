@@ -64,20 +64,18 @@ function getStatusBadge(status: string) {
   <div
     v-if="dedicatedTickets.length > 0"
     data-testid="ticket-personal-header"
-    class="p-4 rounded-2xl bg-gradient-to-r from-indigo-500/10 via-card to-indigo-500/5 border border-indigo-500/30 shadow-sm space-y-3"
+    class="p-4 rounded-lg border border-indigo-500/30 space-y-3 bg-muted"
   >
     <!-- Header Title Bar -->
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div class="flex items-center gap-2.5">
-        <div class="p-2 rounded-xl bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 border border-indigo-500/30">
-          <UserCheck class="size-5" />
-        </div>
+        <UserCheck class="size-5 shrink-0 text-muted-foreground" />
         <div>
           <div class="flex items-center gap-2">
-            <h2 class="text-sm font-black uppercase tracking-wider text-foreground">
+            <h2 class="text-sm font-semibold text-foreground">
               My Dedicated Incidents &amp; Work Queue
             </h2>
-            <Badge class="bg-indigo-600 text-white text-[10px] font-black px-2 py-0.5 rounded-full">
+            <Badge class="bg-indigo-600 text-white text-2xs font-semibold px-2 py-0.5 rounded-full">
               {{ dedicatedTickets.length }} Assigned
             </Badge>
           </div>
@@ -92,7 +90,7 @@ function getStatusBadge(status: string) {
         <Badge
           v-if="lineStopCount > 0"
           variant="outline"
-          class="bg-rose-500/15 border-rose-500/40 text-rose-700 dark:text-rose-300 font-bold text-xs flex items-center gap-1.5 animate-pulse"
+          class="bg-rose-500/15 border-rose-500/40 text-rose-700 dark:text-rose-300 font-bold text-xs flex items-center gap-1.5"
         >
           <Flame class="size-3.5" />
           <span>{{ lineStopCount }} Line-Stop Incident{{ lineStopCount > 1 ? 's' : '' }}</span>
@@ -118,25 +116,25 @@ function getStatusBadge(status: string) {
         tabindex="0"
         @click="emit('selectTicket', tkt)"
         @keydown.enter="emit('selectTicket', tkt)"
-        class="p-3 bg-card/90 hover:bg-muted/60 border border-border hover:border-indigo-500/40 rounded-xl shadow-xs transition-all duration-150 flex flex-col justify-between gap-2.5 cursor-pointer group text-left"
+        class="p-3 bg-card/90 hover:bg-muted/60 border border-border hover:border-indigo-500/40 rounded-lg transition-colors duration-150 flex flex-col justify-between gap-2.5 cursor-pointer group text-left"
       >
         <div class="space-y-1.5">
           <div class="flex items-center justify-between gap-1.5">
-            <span class="font-mono text-[11px] font-bold text-indigo-600 dark:text-indigo-400">
+            <span class="font-mono text-2xs font-bold text-indigo-600 dark:text-indigo-400">
               {{ tkt.ticketNumber }}
             </span>
             <div class="flex items-center gap-1">
               <!-- Line Stop Badge -->
               <span
                 v-if="tkt.isLineStop"
-                class="px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wider bg-rose-600 text-white flex items-center gap-0.5 animate-pulse"
+                class="px-1.5 py-0.5 rounded text-2xs font-semibold bg-rose-600 text-white flex items-center gap-0.5"
               >
                 <Flame class="size-2.5" />
                 Line Stop
               </span>
               <!-- Status Badge -->
               <span
-                class="px-2 py-0.5 rounded text-[10px] font-semibold border flex items-center gap-1"
+                class="px-2 py-0.5 rounded text-2xs font-semibold border flex items-center gap-1"
                 :class="getStatusBadge(tkt.status).badgeClass"
               >
                 <span class="size-1.5 rounded-full shrink-0" :class="getStatusBadge(tkt.status).dotClass" />
@@ -149,16 +147,16 @@ function getStatusBadge(status: string) {
             {{ tkt.title }}
           </h4>
 
-          <div class="flex items-center justify-between text-[11px] text-muted-foreground">
+          <div class="flex items-center justify-between text-2xs text-muted-foreground">
             <span class="truncate">{{ tkt.stationName || tkt.stationId || 'Station' }}</span>
-            <span v-if="tkt.responsibleDepartment" class="font-semibold text-indigo-500 dark:text-indigo-400 text-[10px]">
+            <span v-if="tkt.responsibleDepartment" class="font-semibold text-indigo-500 dark:text-indigo-400 text-2xs">
               [{{ tkt.responsibleDepartment }}]
             </span>
           </div>
         </div>
 
         <!-- Footer / Action Row -->
-        <div class="flex items-center justify-between pt-1 border-t border-border/50 text-[10px] text-muted-foreground">
+        <div class="flex items-center justify-between pt-1 border-t border-border/50 text-2xs text-muted-foreground">
           <span class="flex items-center gap-1 font-mono">
             <Clock class="size-3" />
             {{ new Date(tkt.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }}
@@ -168,7 +166,7 @@ function getStatusBadge(status: string) {
             <Button
               v-if="tkt.status === 'Open'"
               size="sm"
-              class="h-6 px-2 text-[10px] font-bold bg-indigo-600 hover:bg-indigo-700 text-white rounded-md"
+              class="h-6 px-2 text-2xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white rounded-md"
               @click="emit('pickupTicket', tkt.id)"
             >
               <Play class="size-2.5 mr-1" />
@@ -177,7 +175,7 @@ function getStatusBadge(status: string) {
             <Button
               v-else-if="tkt.status === 'Pending'"
               size="sm"
-              class="h-6 px-2 text-[10px] font-bold bg-amber-600 hover:bg-amber-700 text-white rounded-md"
+              class="h-6 px-2 text-2xs font-bold bg-amber-600 hover:bg-amber-700 text-white rounded-md"
               @click="emit('resumeTicket', tkt.id)"
             >
               <Play class="size-2.5 mr-1" />

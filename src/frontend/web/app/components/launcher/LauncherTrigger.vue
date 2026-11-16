@@ -23,8 +23,8 @@ const { open } = useLauncher()
   <div :class="variant === 'sidebar' ? 'w-full px-2 py-1' : 'w-full'">
     <button
       type="button"
-      class="group flex w-full items-center justify-between border border-border/60 bg-muted/40 text-muted-foreground shadow-sm transition-colors hover:bg-muted/70 hover:text-foreground focus:outline-none focus:ring-2 focus:ring-ring/40 cursor-pointer"
-      :class="variant === 'sidebar' ? 'rounded-xl px-3 py-2 text-xs' : 'rounded-xl px-4 py-3 text-sm'"
+      class="group flex w-full items-center justify-between border border-border/60 bg-muted/40 text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground focus:outline-none focus:ring-2 focus:ring-ring/40 cursor-pointer"
+      :class="variant === 'sidebar' ? 'rounded-lg px-3 py-2 text-xs' : 'rounded-lg px-4 py-3 text-sm'"
       aria-haspopup="dialog"
       aria-label="Open the launcher (search and commands)"
       data-testid="launcher-trigger"
@@ -34,7 +34,7 @@ const { open } = useLauncher()
         <Icon name="i-lucide-search" class="size-3.5 shrink-0" aria-hidden="true" />
         <span class="truncate">{{ placeholder }}</span>
       </span>
-      <kbd class="pointer-events-none ml-1.5 inline-flex h-5 shrink-0 select-none items-center gap-0.5 rounded border border-border/80 bg-background/80 px-1.5 font-mono text-[10px] font-medium">
+      <kbd class="pointer-events-none ml-1.5 inline-flex h-5 shrink-0 select-none items-center gap-0.5 rounded border border-border/80 bg-background/80 px-1.5 font-mono text-2xs font-medium">
         <ClientOnly>
           <span>{{ metaSymbol }}</span>
           <template #fallback><span>Ctrl</span></template>

@@ -248,7 +248,7 @@ function clear() {
         @input="handleInput"
         @focus="isOpen = true; loadMachines()"
         @keydown="onKeyDown"
-        class="w-full bg-background border border-input rounded-xl pl-9 pr-14 py-2 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 disabled:opacity-50 transition-colors"
+        class="w-full bg-background border border-input rounded-lg pl-9 pr-14 py-2 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 disabled:opacity-50 transition-colors"
       />
 
       <div class="absolute right-2 flex items-center gap-1">
@@ -276,9 +276,9 @@ function clear() {
     <!-- Floating Dropdown -->
     <div
       v-if="isOpen"
-      class="absolute z-50 left-0 right-0 mt-1.5 bg-card border border-border rounded-2xl shadow-2xl overflow-hidden max-h-64 overflow-y-auto animate-in fade-in zoom-in-95 duration-150"
+      class="absolute z-50 left-0 right-0 mt-1.5 bg-card border border-border rounded-lg shadow-2xl overflow-hidden max-h-64 overflow-y-auto animate-in fade-in zoom-in-95 duration-150"
     >
-      <div class="p-2 border-b border-border flex items-center justify-between text-[10px] font-black uppercase tracking-wider text-muted-foreground bg-muted/30">
+      <div class="p-2 border-b border-border flex items-center justify-between text-2xs font-semibold uppercase tracking-wide text-muted-foreground bg-muted/30">
         <span>Found Machines & Stations</span>
         <span v-if="filteredMachines.length > 0" class="text-indigo-600 dark:text-indigo-400 font-mono">
           {{ filteredMachines.length }} matches
@@ -287,7 +287,7 @@ function clear() {
 
       <div v-if="filteredMachines.length === 0" class="p-3 text-center text-xs text-muted-foreground space-y-1">
         <p>No matching registered machines.</p>
-        <p class="text-[10px] text-muted-foreground">Press Enter or click below to use free-text.</p>
+        <p class="text-2xs text-muted-foreground">Press Enter or click below to use free-text.</p>
         <button
           type="button"
           @click="selectCustomText"
@@ -303,32 +303,30 @@ function clear() {
           :key="machine.id || machine.name"
           @click="selectMachine(machine)"
           @mouseenter="highlightedIndex = idx"
-          class="px-3 py-2 rounded-xl text-xs flex items-center justify-between cursor-pointer transition-colors"
+          class="px-3 py-2 rounded-lg text-xs flex items-center justify-between cursor-pointer transition-colors"
           :class="[
             highlightedIndex === idx ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-200' : 'hover:bg-muted/60 text-foreground',
             (modelValue && (machine.customIdentifier === modelValue || machine.name === modelValue)) ? 'border border-indigo-500/30 font-semibold' : ''
           ]"
         >
           <div class="flex items-center gap-2.5 min-w-0 flex-1 pr-2">
-            <div class="p-1.5 rounded-lg bg-muted text-indigo-600 dark:text-indigo-400 shrink-0">
-              <Cpu class="h-3.5 w-3.5" />
-            </div>
+            <Cpu class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
             <div class="min-w-0 flex-1">
               <div class="flex items-center gap-2">
                 <span class="font-bold text-foreground truncate">
                   {{ machine.customIdentifier || machine.name }}
                 </span>
-                <span v-if="machine.organizationId" class="px-1.5 py-0.5 text-[9px] font-black uppercase rounded bg-muted text-muted-foreground">
+                <span v-if="machine.organizationId" class="px-1.5 py-0.5 text-2xs font-semibold rounded bg-muted text-muted-foreground">
                   {{ machine.organizationId }}
                 </span>
               </div>
-              <p v-if="machine.displayName && machine.displayName !== machine.name" class="text-[10px] text-muted-foreground truncate">
+              <p v-if="machine.displayName && machine.displayName !== machine.name" class="text-2xs text-muted-foreground truncate">
                 {{ machine.displayName }}
               </p>
             </div>
           </div>
 
-          <div class="flex items-center gap-1.5 shrink-0 text-[10px] font-mono text-muted-foreground">
+          <div class="flex items-center gap-1.5 shrink-0 text-2xs font-mono text-muted-foreground">
             <span v-if="machine.controllers?.[0]?.hostname" class="text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 px-1.5 py-0.5 rounded">
               {{ machine.controllers[0].hostname }}
             </span>

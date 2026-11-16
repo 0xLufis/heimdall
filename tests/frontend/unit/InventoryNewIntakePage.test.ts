@@ -110,7 +110,7 @@ describe('Inventory New Intake Page (/dashboard/inventory/new)', () => {
     expect(text).toContain('Dashboard')
     expect(text).toContain('Inventory')
     expect(text).toContain('Ingest New Asset')
-    expect(text).toContain('Industrial Asset & Parts Ingestion Workbench')
+    expect(text).toContain('Add inventory')
   })
 
   it('renders mode switch buttons for Single Item Intake and Batch CSV / JSON Import', async () => {

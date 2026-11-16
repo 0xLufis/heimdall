@@ -277,10 +277,8 @@ onMounted(() => {
     <SkeletonPanes v-if="loading" layout="detail" />
 
     <!-- Error State -->
-    <div v-else-if="error" class="bg-rose-500/10 border border-rose-500/20 p-6 rounded-xl text-center max-w-lg mx-auto">
-      <div class="w-10 h-10 bg-rose-500/20 rounded-xl flex items-center justify-center mx-auto mb-3 text-rose-600 dark:text-rose-400">
-        <AlertTriangle class="size-5" />
-      </div>
+    <div v-else-if="error" class="bg-rose-500/10 border border-rose-500/20 p-6 rounded-lg text-center max-w-lg mx-auto">
+      <AlertTriangle class="size-5 shrink-0 text-rose-600 dark:text-rose-400" />
       <h3 class="text-base font-semibold text-rose-700 dark:text-rose-300">User Profile Unavailable</h3>
       <p class="text-xs text-rose-600/80 dark:text-rose-400/80 mt-1">{{ error }}</p>
       <div class="mt-4 flex items-center justify-center gap-2">
@@ -299,7 +297,7 @@ onMounted(() => {
     <div v-else-if="user" class="grid grid-cols-1 lg:grid-cols-3 gap-6">
       <!-- Left Column: Profile Card -->
       <div class="lg:col-span-1 space-y-6">
-        <div class="bg-card rounded-xl shadow-sm border border-border overflow-hidden">
+        <div class="bg-card rounded-lg border border-border overflow-hidden">
           <div class="h-20 bg-muted/40 border-b border-border flex items-center justify-end px-4">
             <Badge v-if="user.banned" class="bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/30 text-xs font-medium px-2 py-0.5 rounded-md">
               Suspended
@@ -310,7 +308,7 @@ onMounted(() => {
           </div>
           <div class="px-5 pb-5">
             <div class="-mt-10 mb-3 flex justify-center">
-              <div class="size-20 rounded-xl bg-card p-1 border-2 border-border shadow-md">
+              <div class="size-20 rounded-lg bg-card p-1 border-2 border-border">
                 <div class="w-full h-full rounded-lg bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-2xl font-bold text-indigo-600 dark:text-indigo-400">
                   {{ (user.name || 'U').charAt(0).toUpperCase() }}
                 </div>
@@ -371,59 +369,53 @@ onMounted(() => {
       <div class="lg:col-span-2 space-y-6">
         <!-- Account Statistics -->
         <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-          <div class="bg-card p-4 rounded-xl border border-border shadow-sm flex items-center justify-between">
+          <div class="bg-card p-4 rounded-lg border border-border flex items-center justify-between">
             <div>
               <p class="text-xs font-medium text-muted-foreground">Active Sessions</p>
               <p class="text-xl font-bold text-foreground mt-0.5">{{ sessions.length }}</p>
             </div>
-            <div class="p-2 rounded-lg bg-muted text-foreground">
-              <Monitor class="size-4" />
-            </div>
+            <Monitor class="size-4 shrink-0 text-muted-foreground" />
           </div>
-          <div class="bg-card p-4 rounded-xl border border-border shadow-sm flex items-center justify-between">
+          <div class="bg-card p-4 rounded-lg border border-border flex items-center justify-between">
             <div>
               <p class="text-xs font-medium text-muted-foreground">Last Activity</p>
               <p class="text-xs font-medium text-foreground mt-1">{{ sessions.length > 0 ? formatDate(sessions[0].updatedAt) : 'Never' }}</p>
             </div>
-            <div class="p-2 rounded-lg bg-muted text-foreground">
-              <Activity class="size-4" />
-            </div>
+            <Activity class="size-4 shrink-0 text-muted-foreground" />
           </div>
-          <div class="bg-card p-4 rounded-xl border border-border shadow-sm flex items-center justify-between">
+          <div class="bg-card p-4 rounded-lg border border-border flex items-center justify-between">
             <div>
               <p class="text-xs font-medium text-muted-foreground">Organizations</p>
               <p class="text-xl font-bold text-foreground mt-0.5">{{ user.organizationCount ?? '—' }}</p>
             </div>
-            <div class="p-2 rounded-lg bg-muted text-foreground">
-              <Building2 class="size-4" />
-            </div>
+            <Building2 class="size-4 shrink-0 text-muted-foreground" />
           </div>
         </div>
 
         <!-- Organizations & explicit permission grants -->
-        <div class="bg-card rounded-xl shadow-sm border border-border p-5 space-y-4">
+        <div class="bg-card rounded-lg border border-border p-5 space-y-4">
           <div>
-            <h4 class="text-xs font-semibold text-foreground uppercase tracking-wider flex items-center gap-1.5">
+            <h4 class="text-xs font-semibold text-foreground uppercase tracking-wide flex items-center gap-1.5">
               <Building2 class="size-3.5" />
               Organizations
             </h4>
             <div v-if="user.organizations?.length" class="mt-2 flex flex-wrap gap-1.5">
-              <Badge v-for="o in user.organizations" :key="o.id" variant="outline" class="text-[11px] font-medium border-border">
+              <Badge v-for="o in user.organizations" :key="o.id" variant="outline" class="text-2xs font-medium border-border">
                 {{ o.name }}<span class="ml-1 text-muted-foreground">· {{ o.role }}</span>
               </Badge>
             </div>
             <p v-else class="mt-2 text-xs text-muted-foreground">Not a member of any organization.</p>
           </div>
           <div class="border-t border-border pt-4">
-            <h4 class="text-xs font-semibold text-foreground uppercase tracking-wider flex items-center gap-1.5">
+            <h4 class="text-xs font-semibold text-foreground uppercase tracking-wide flex items-center gap-1.5">
               <Lock class="size-3.5" />
               Permissions
             </h4>
             <div v-for="(label, key) in GRANTABLE_PERMISSIONS" :key="key" class="mt-2 flex items-center justify-between gap-3 text-xs">
               <div>
                 <span class="font-medium text-foreground">{{ label }}</span>
-                <span class="ml-1.5 font-mono text-[10px] text-muted-foreground">{{ key }}</span>
-                <p v-if="key === ORGANIZATIONS_MANAGE_PERMISSION && canManageOrganizations(user.role) " class="text-[11px] text-muted-foreground">
+                <span class="ml-1.5 font-mono text-2xs text-muted-foreground">{{ key }}</span>
+                <p v-if="key === ORGANIZATIONS_MANAGE_PERMISSION && canManageOrganizations(user.role) " class="text-2xs text-muted-foreground">
                   Already held by role ({{ roleLabel(user.role) }}).
                 </p>
               </div>
@@ -442,15 +434,15 @@ onMounted(() => {
         </div>
 
         <!-- Machine Dedications & Technology Coverage Card -->
-        <div class="bg-card rounded-xl shadow-sm border border-border overflow-hidden space-y-4 p-5">
+        <div class="bg-card rounded-lg border border-border overflow-hidden space-y-4 p-5">
           <div class="flex items-center justify-between border-b border-border pb-3.5">
             <div class="flex items-center gap-2">
               <Cpu class="size-4 text-indigo-600 dark:text-indigo-400" />
-              <h4 class="text-xs font-semibold text-foreground uppercase tracking-wider">
+              <h4 class="text-xs font-semibold text-foreground uppercase tracking-wide">
                 Machine Dedications & Coverage
               </h4>
             </div>
-            <Badge variant="outline" class="text-[10px] uppercase font-mono text-indigo-600 dark:text-indigo-400 border-indigo-500/30 bg-indigo-500/10">
+            <Badge variant="outline" class="text-2xs font-mono text-indigo-600 dark:text-indigo-400 border-indigo-500/30 bg-indigo-500/10">
               {{ (userDedications?.directlyDedicatedMachines?.length || 0) + (userDedications?.dedicatedMachineGroups?.length || 0) }} Dedicated Targets
             </Badge>
           </div>
@@ -459,7 +451,7 @@ onMounted(() => {
           <div class="space-y-3">
             <div class="flex items-center justify-between">
               <span class="text-xs font-semibold text-foreground">Directly Dedicated Machines</span>
-              <span class="text-[11px] text-muted-foreground">{{ userDedications?.directlyDedicatedMachines?.length || 0 }} machines</span>
+              <span class="text-2xs text-muted-foreground">{{ userDedications?.directlyDedicatedMachines?.length || 0 }} machines</span>
             </div>
 
             <div v-if="userDedications?.directlyDedicatedMachines?.length" class="space-y-2">
@@ -472,13 +464,13 @@ onMounted(() => {
                 <div class="space-y-1">
                   <div class="flex items-center gap-2 flex-wrap">
                     <span class="text-xs font-semibold text-foreground">{{ mach.machineName }}</span>
-                    <Badge variant="outline" class="text-[9px] font-mono border-border">
+                    <Badge variant="outline" class="text-2xs font-mono border-border">
                       {{ mach.customIdentifier || mach.machineType || 'Machine' }}
                     </Badge>
                     <Badge
                       variant="outline"
-                      class="text-[9px] font-mono px-1.5 py-0 uppercase"
-                      :class="mach.technology === 'Vision' ? 'border-violet-500/40 text-violet-500 bg-violet-500/10' :
+                      class="text-2xs font-mono px-1.5 py-0"
+                      :class="mach.technology === 'Vision' ? 'border-border text-muted-foreground bg-muted' :
                               mach.technology === 'Controls' ? 'border-sky-500/40 text-sky-500 bg-sky-500/10' :
                               mach.technology === 'Mechanical' ? 'border-amber-500/40 text-amber-500 bg-amber-500/10' :
                               'border-emerald-500/30 text-emerald-500 bg-emerald-500/10'"
@@ -487,12 +479,12 @@ onMounted(() => {
                     </Badge>
                     <Badge
                       v-if="mach.supersedesTechnologicalGroup"
-                      class="text-[9px] bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/30 px-1.5 py-0"
+                      class="text-2xs bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/30 px-1.5 py-0"
                     >
                       ⚡ Supersedes {{ mach.supersededGroupName }}
                     </Badge>
                   </div>
-                  <p class="text-[11px] text-muted-foreground">
+                  <p class="text-2xs text-muted-foreground">
                     Physical Line: <span class="text-foreground font-medium">{{ mach.groupName || 'Primary Line' }}</span>
                   </p>
                 </div>
@@ -516,7 +508,7 @@ onMounted(() => {
 
           <!-- Vice-Versa Selector: Dedicate User to Additional Machine -->
           <div class="p-3.5 rounded-lg bg-muted/20 border border-border space-y-2.5">
-            <span class="text-[11px] font-semibold text-foreground uppercase tracking-wider flex items-center gap-1.5">
+            <span class="text-2xs font-semibold text-foreground flex items-center gap-1.5">
               <Plus class="size-3.5 text-indigo-500" />
               Dedicate User to a Machine
             </span>
@@ -572,11 +564,11 @@ onMounted(() => {
               >
                 <div>
                   <span class="font-semibold text-foreground">{{ grp.groupName }}</span>
-                  <Badge variant="outline" class="ml-2 text-[9px] uppercase font-mono">
+                  <Badge variant="outline" class="ml-2 text-2xs font-mono">
                     {{ grp.groupType }}
                   </Badge>
                 </div>
-                <span class="text-[11px] text-muted-foreground">{{ grp.machineCount }} child machines</span>
+                <span class="text-2xs text-muted-foreground">{{ grp.machineCount }} child machines</span>
               </div>
             </div>
           </div>
@@ -585,11 +577,10 @@ onMounted(() => {
           <div v-if="userDedications?.technologicalCoverage?.length" class="space-y-2.5 pt-2 border-t border-border">
             <div class="flex items-center justify-between">
               <span class="text-xs font-semibold text-foreground flex items-center gap-1.5">
-                <Sparkles class="size-3.5 text-indigo-500" />
                 Technological Team Coverage
               </span>
             </div>
-            <p class="text-[11px] text-muted-foreground">
+            <p class="text-2xs text-muted-foreground">
               Machines possessing technology maintained by this user's technological groups.
             </p>
 
@@ -600,7 +591,7 @@ onMounted(() => {
             >
               <div class="flex items-center justify-between">
                 <span class="font-bold text-foreground">{{ cov.groupName }}</span>
-                <Badge class="text-[9px] font-mono bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/30">
+                <Badge class="text-2xs font-mono bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/30">
                   {{ cov.technology }}
                 </Badge>
               </div>
@@ -610,21 +601,21 @@ onMounted(() => {
                   v-for="cm in cov.coveredMachines"
                   :key="cm.machineId"
                   v-ctx="{ entityType: 'machine', entityId: cm.machineId, entityName: cm.machineName }"
-                  class="p-2 rounded-md bg-card border border-border flex items-center justify-between text-[11px]"
+                  class="p-2 rounded-md bg-card border border-border flex items-center justify-between text-2xs"
                 >
                   <span class="font-medium text-foreground truncate mr-2">{{ cm.machineName }}</span>
                   <Badge
                     v-if="cm.supersedesTechnologicalGroup"
-                    class="text-[8px] bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30 shrink-0"
+                    class="text-2xs bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30 shrink-0"
                   >
                     ⚡ Superseded by You
                   </Badge>
-                  <span v-else class="text-[10px] text-emerald-600 dark:text-emerald-400 shrink-0">
+                  <span v-else class="text-2xs text-emerald-600 dark:text-emerald-400 shrink-0">
                     Auto-Covered
                   </span>
                 </div>
               </div>
-              <div v-else class="text-[11px] text-muted-foreground italic">
+              <div v-else class="text-2xs text-muted-foreground italic">
                 No active stations found requiring this technology.
               </div>
             </div>
@@ -632,9 +623,9 @@ onMounted(() => {
         </div>
 
         <!-- Sessions List -->
-        <div class="bg-card rounded-xl shadow-sm border border-border overflow-hidden">
+        <div class="bg-card rounded-lg border border-border overflow-hidden">
           <div class="px-5 py-3.5 border-b border-border flex justify-between items-center bg-muted/40">
-            <h4 class="text-xs font-semibold text-foreground uppercase tracking-wider">Active Device Sessions</h4>
+            <h4 class="text-xs font-semibold text-foreground uppercase tracking-wide">Active Device Sessions</h4>
             <Button
               variant="ghost"
               size="sm"
@@ -658,7 +649,7 @@ onMounted(() => {
                 </div>
                 <div>
                   <div class="text-xs font-semibold text-foreground">{{ parseUserAgent(sess.userAgent) }}</div>
-                  <div class="text-[11px] text-muted-foreground font-mono mt-0.5">{{ sess.ipAddress || 'Unknown IP' }} • Last seen {{ formatDate(sess.updatedAt) }}</div>
+                  <div class="text-2xs text-muted-foreground font-mono mt-0.5">{{ sess.ipAddress || 'Unknown IP' }} • Last seen {{ formatDate(sess.updatedAt) }}</div>
                 </div>
               </div>
               <Button

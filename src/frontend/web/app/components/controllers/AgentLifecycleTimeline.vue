@@ -58,10 +58,10 @@ function by(initiator: string | null, initiatedBy: string | null) {
 <template>
   <section class="space-y-3" data-testid="agent-lifecycle-timeline">
     <div class="flex items-center justify-between">
-      <h3 class="text-xs font-black uppercase tracking-widest text-foreground flex items-center gap-2">
+      <h3 class="text-xs font-semibold text-foreground flex items-center gap-2">
         <History class="w-4 h-4" /> Agent lifecycle
       </h3>
-      <Badge v-if="state" variant="outline" class="text-[10px] uppercase">{{ state }}</Badge>
+      <Badge v-if="state" variant="outline" class="text-2xs">{{ state }}</Badge>
     </div>
 
     <p v-if="list.length === 0" class="text-xs text-muted-foreground">
@@ -76,7 +76,7 @@ function by(initiator: string | null, initiatedBy: string | null) {
           {{ lifecycleEntryTitle(entry) }}
           <span class="font-normal text-muted-foreground">{{ when(entry.at) }}</span>
         </div>
-        <div class="text-[11px] text-muted-foreground space-y-0.5 mt-0.5">
+        <div class="text-2xs text-muted-foreground space-y-0.5 mt-0.5">
           <p v-if="entry.phase === 'started' && entry.previousClassification" :class="TEXT[lifecycleEntrySeverity(entry)]">
             Previous run: {{ previousRunLabel(entry.previousClassification, entry.previousCause) }}{{ by(entry.previousInitiator, entry.previousInitiatedBy) }}
             <span v-if="entry.downtimeSeconds !== null" class="text-muted-foreground"> - down {{ formatDowntime(entry.downtimeSeconds) }}</span>
@@ -93,7 +93,7 @@ function by(initiator: string | null, initiatedBy: string | null) {
             the next start report classifies it.
           </p>
           <p v-if="entry.message && entry.message !== lifecycleEntryTitle(entry)">{{ entry.message }}</p>
-          <p v-if="entry.sessionId || entry.agentVersion" class="font-mono text-[10px]">
+          <p v-if="entry.sessionId || entry.agentVersion" class="font-mono text-2xs">
             <span v-if="entry.sessionId">session {{ entry.sessionId }}</span>
             <span v-if="entry.agentVersion"> · v{{ entry.agentVersion }}</span>
           </p>
@@ -103,7 +103,7 @@ function by(initiator: string | null, initiatedBy: string | null) {
     <button
       v-if="hasMore"
       type="button"
-      class="ml-6 text-[11px] text-primary hover:underline disabled:opacity-50"
+      class="ml-6 text-2xs text-primary hover:underline disabled:opacity-50"
       :disabled="loading"
       data-testid="agent-lifecycle-older"
       @click="emit('load-older')"

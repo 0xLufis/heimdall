@@ -105,9 +105,9 @@ async function toggle(row: TrustedCa) {
       </RbacButton>
     </CardHeader>
     <CardContent class="space-y-4">
-      <div v-if="showImport" class="space-y-3 rounded-xl border border-border p-4" data-testid="pki-trust-import">
+      <div v-if="showImport" class="space-y-3 rounded-lg border border-border p-4" data-testid="pki-trust-import">
         <label class="text-xs font-medium block">CA certificate(s), PEM (root and intermediates; certificates only)</label>
-        <textarea v-model="pem" rows="6" placeholder="-----BEGIN CERTIFICATE-----" class="w-full rounded-md border border-border bg-background px-3 py-2 text-[11px] font-mono" />
+        <textarea v-model="pem" rows="6" placeholder="-----BEGIN CERTIFICATE-----" class="w-full rounded-md border border-border bg-background px-3 py-2 text-2xs font-mono" />
         <p v-if="pemError" class="text-xs text-destructive">{{ pemError }}</p>
         <p v-else-if="pemCount" class="text-xs text-muted-foreground">{{ pemCount }} certificate(s) found.</p>
         <div class="flex flex-col md:flex-row gap-2">
@@ -139,8 +139,8 @@ async function toggle(row: TrustedCa) {
             <tr v-for="row in listed" :key="row.id" class="border-b border-border/60" data-testid="pki-trust-row">
               <td class="py-2 pr-3">
                 <div class="font-mono break-all">{{ row.subject }}</div>
-                <div class="text-muted-foreground font-mono text-[10px] break-all">{{ row.thumbprint }}</div>
-                <div v-if="row.notes" class="text-muted-foreground text-[10px]">{{ row.notes }}</div>
+                <div class="text-muted-foreground font-mono text-2xs break-all">{{ row.thumbprint }}</div>
+                <div v-if="row.notes" class="text-muted-foreground text-2xs">{{ row.notes }}</div>
               </td>
               <td class="py-2 pr-3">{{ trustSourceLabel(row.source) }}</td>
               <td class="py-2 pr-3" :class="expiryState(row.validTo) === 'expired' ? 'text-destructive' : expiryState(row.validTo) === 'expiring' ? 'text-amber-600 dark:text-amber-400' : ''">

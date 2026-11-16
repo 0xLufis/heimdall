@@ -9,22 +9,22 @@ const props = defineProps<{
 const roleConfig = computed(() => {
   switch (props.role?.toLowerCase()) {
     case 'system_admin':
-      return { class: 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/40', dot: 'bg-rose-500 animate-pulse' }
+      return { class: 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/40', dot: 'bg-rose-500' }
     case 'plant_director':
-      return { class: 'bg-violet-500/15 text-violet-700 dark:text-violet-300 border-violet-500/40', dot: 'bg-violet-500' }
+      return { class: 'bg-muted text-muted-foreground border-border', dot: 'bg-primary' }
     case 'plant_engineering_manager':
       return { class: 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/40', dot: 'bg-rose-500' }
     case 'senior_engineering_manager':
       return { class: 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/40', dot: 'bg-amber-500' }
     case 'heimdall_admin':
-      return { class: 'bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-500/40', dot: 'bg-purple-500' }
+      return { class: 'bg-muted text-muted-foreground border-border', dot: 'bg-primary' }
     case 'it_admin':
     case 'it_site_admin':
       return { class: 'bg-cyan-500/15 text-cyan-800 dark:text-cyan-300 border-cyan-500/40', dot: 'bg-cyan-500' }
     case 'engineering_admin':
       return { class: 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/40', dot: 'bg-amber-500' }
     case 'admin':
-      return { class: 'bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-500/40', dot: 'bg-purple-500' }
+      return { class: 'bg-muted text-muted-foreground border-border', dot: 'bg-primary' }
     case 'operative_planner':
     case 'manager':
       return { class: 'bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/40', dot: 'bg-blue-500' }
@@ -48,7 +48,7 @@ const roleConfig = computed(() => {
 <template>
   <Badge 
     variant="outline"
-    class="gap-2 px-3 py-1.5 text-[9px] font-black uppercase tracking-widest rounded-full transition-all shadow-sm"
+    class="gap-2 px-3 py-1.5 text-2xs font-semibold rounded-full transition-colors"
     :class="roleConfig.class"
   >
     <div class="w-1.5 h-1.5 rounded-full shrink-0" :class="roleConfig.dot"></div>

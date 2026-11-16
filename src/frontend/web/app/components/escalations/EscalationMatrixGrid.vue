@@ -64,11 +64,11 @@ function cellState(rowKey: string, levelId: string) {
 <template>
   <div class="space-y-3" data-testid="escalation-matrix-grid">
     <!-- ───────── Desktop / tablet: the grid ───────── -->
-    <div class="hidden md:block overflow-x-auto rounded-xl border border-border bg-card">
+    <div class="hidden md:block overflow-x-auto rounded-lg border border-border bg-card">
       <div class="grid" :style="gridStyle" role="table" aria-label="Escalation matrix">
         <!-- header -->
         <div role="row" class="contents">
-          <div role="columnheader" class="sticky left-0 z-10 bg-card border-b border-border p-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground flex items-end">
+          <div role="columnheader" class="sticky left-0 z-10 bg-card border-b border-border p-3 text-2xs font-semibold uppercase tracking-wide text-muted-foreground flex items-end">
             Ticket class · level
           </div>
           <div
@@ -79,7 +79,7 @@ function cellState(rowKey: string, levelId: string) {
             :data-level-header="level.id"
           >
             <div class="flex items-center gap-1.5">
-              <span class="shrink-0 rounded-full border px-1.5 text-[11px] font-bold tabular-nums" :class="levelTone(i + 1)">L{{ i + 1 }}</span>
+              <span class="shrink-0 rounded-full border px-1.5 text-2xs font-bold tabular-nums" :class="levelTone(i + 1)">L{{ i + 1 }}</span>
               <input
                 :value="level.name"
                 :readonly="readonly"
@@ -92,7 +92,7 @@ function cellState(rowKey: string, levelId: string) {
                 @change="set(renameLevel(matrix, level.id, ($event.target as HTMLInputElement).value))"
               >
             </div>
-            <p v-if="levelIssue(i)" class="text-[11px] text-destructive">{{ levelIssue(i)!.message }}</p>
+            <p v-if="levelIssue(i)" class="text-2xs text-destructive">{{ levelIssue(i)!.message }}</p>
             <div v-if="!readonly" class="flex items-center gap-0.5 text-muted-foreground">
               <button type="button" class="p-1 rounded hover:bg-muted hover:text-foreground disabled:opacity-30 cursor-pointer" :disabled="i === 0" :aria-label="`Move ${level.name} left`" @click="set(moveLevel(matrix, level.id, -1))">
                 <ArrowLeft class="size-3.5" />
@@ -113,13 +113,13 @@ function cellState(rowKey: string, levelId: string) {
             <div role="rowheader" class="sticky left-0 z-10 bg-card border-t border-border p-3 space-y-1">
               <div class="flex items-center justify-between gap-2">
                 <span class="font-semibold text-sm" :class="row!.key === 'LineStop' ? 'text-destructive' : ''">{{ ROW_LABELS[row!.key as RowKey] }}</span>
-                <label class="inline-flex items-center gap-1 text-[11px] text-muted-foreground cursor-pointer" :title="row!.enabled ? 'Row escalates automatically' : 'Row disabled'">
+                <label class="inline-flex items-center gap-1 text-2xs text-muted-foreground cursor-pointer" :title="row!.enabled ? 'Row escalates automatically' : 'Row disabled'">
                   <input type="checkbox" class="size-3.5 accent-orange-600" :checked="row!.enabled" :disabled="readonly" :aria-label="`${ROW_LABELS[row!.key as RowKey]} row enabled`" data-testid="row-enabled" @change="set(setRowEnabled(matrix, row!.key, ($event.target as HTMLInputElement).checked))">
                   on
                 </label>
               </div>
-              <p class="text-[11px] text-muted-foreground leading-snug">{{ ROW_HINTS[row!.key as RowKey] }}</p>
-              <p v-if="rowWarning(row!.key)" class="text-[11px] text-amber-700 dark:text-amber-400 flex gap-1"><AlertTriangle class="size-3 shrink-0 mt-0.5" />{{ rowWarning(row!.key)!.message }}</p>
+              <p class="text-2xs text-muted-foreground leading-snug">{{ ROW_HINTS[row!.key as RowKey] }}</p>
+              <p v-if="rowWarning(row!.key)" class="text-2xs text-amber-700 dark:text-amber-400 flex gap-1"><AlertTriangle class="size-3 shrink-0 mt-0.5" />{{ rowWarning(row!.key)!.message }}</p>
             </div>
             <div
               v-for="(level, i) in matrix.levels"
@@ -146,7 +146,7 @@ function cellState(rowKey: string, levelId: string) {
                         <AlertCircle v-if="cellState(row!.key, level.id).errors.length" class="size-3.5 text-destructive" aria-hidden="true" />
                       </span>
                       <span class="block truncate text-xs text-foreground/80">{{ targetLabel(cellState(row!.key, level.id).cell!.target) }}</span>
-                      <span class="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground">
+                      <span class="mt-0.5 flex items-center gap-1 text-2xs text-muted-foreground">
                         <component :is="HANDOVER_ICONS[cellState(row!.key, level.id).cell!.handover]" class="size-3" aria-hidden="true" />
                         {{ HANDOVER_LABELS[cellState(row!.key, level.id).cell!.handover as HandoverMode] ?? cellState(row!.key, level.id).cell!.handover }}
                       </span>
@@ -171,7 +171,7 @@ function cellState(rowKey: string, levelId: string) {
             </div>
           </div>
           <div role="row" class="contents">
-            <div role="cell" class="sticky left-0 z-10 bg-card px-3 pb-2 text-[11px] text-muted-foreground self-center">
+            <div role="cell" class="sticky left-0 z-10 bg-card px-3 pb-2 text-2xs text-muted-foreground self-center">
               Timeline
             </div>
             <div role="cell" class="border-l border-border pb-1" :style="{ gridColumn: `2 / span ${matrix.levels.length}` }" :class="row!.enabled ? '' : 'bg-muted/30'">
@@ -184,10 +184,10 @@ function cellState(rowKey: string, levelId: string) {
 
     <!-- ───────── Mobile: one card per row ───────── -->
     <div class="md:hidden space-y-3">
-      <div class="rounded-xl border border-border bg-card p-3 space-y-2">
-        <p class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Levels</p>
+      <div class="rounded-lg border border-border bg-card p-3 space-y-2">
+        <p class="text-2xs font-semibold text-muted-foreground">Levels</p>
         <div v-for="(level, i) in matrix.levels" :key="level.id" class="flex items-center gap-2">
-          <span class="shrink-0 rounded-full border px-1.5 text-[11px] font-bold" :class="levelTone(i + 1)">L{{ i + 1 }}</span>
+          <span class="shrink-0 rounded-full border px-1.5 text-2xs font-bold" :class="levelTone(i + 1)">L{{ i + 1 }}</span>
           <input :value="level.name" :readonly="readonly" maxlength="64" class="min-w-0 flex-1 h-8 rounded-md border border-input bg-background px-2 text-sm" :aria-label="`Name of level ${i + 1}`" @change="set(renameLevel(matrix, level.id, ($event.target as HTMLInputElement).value))">
           <template v-if="!readonly">
             <button type="button" class="p-1.5 rounded hover:bg-muted disabled:opacity-30" :disabled="i === 0" :aria-label="`Move ${level.name} up`" @click="set(moveLevel(matrix, level.id, -1))"><ArrowLeft class="size-4 rotate-90" /></button>
@@ -199,11 +199,11 @@ function cellState(rowKey: string, levelId: string) {
         </button>
       </div>
 
-      <div v-for="row in rows" :key="row!.key" class="rounded-xl border border-border bg-card" :data-row-card="row!.key">
+      <div v-for="row in rows" :key="row!.key" class="rounded-lg border border-border bg-card" :data-row-card="row!.key">
         <div class="flex items-center justify-between gap-2 p-3 pb-1">
           <div>
             <p class="font-semibold text-sm" :class="row!.key === 'LineStop' ? 'text-destructive' : ''">{{ ROW_LABELS[row!.key as RowKey] }}</p>
-            <p class="text-[11px] text-muted-foreground">{{ ROW_HINTS[row!.key as RowKey] }}</p>
+            <p class="text-2xs text-muted-foreground">{{ ROW_HINTS[row!.key as RowKey] }}</p>
           </div>
           <label class="inline-flex items-center gap-1 text-xs text-muted-foreground">
             <input type="checkbox" class="size-4 accent-orange-600" :checked="row!.enabled" :disabled="readonly" :aria-label="`${ROW_LABELS[row!.key as RowKey]} row enabled`" @change="set(setRowEnabled(matrix, row!.key, ($event.target as HTMLInputElement).checked))">
@@ -216,10 +216,10 @@ function cellState(rowKey: string, levelId: string) {
             <Popover>
               <PopoverTrigger as-child>
                 <button type="button" class="w-full flex items-center gap-3 px-3 py-2 text-left" :class="[cellState(row!.key, level.id).errors.length ? 'bg-destructive/5' : '', cellState(row!.key, level.id).cell?.enabled ? '' : 'opacity-55']">
-                  <span class="shrink-0 rounded-full border px-1.5 text-[11px] font-bold" :class="levelTone(i + 1)">L{{ i + 1 }}</span>
+                  <span class="shrink-0 rounded-full border px-1.5 text-2xs font-bold" :class="levelTone(i + 1)">L{{ i + 1 }}</span>
                   <span class="min-w-0 flex-1">
                     <span class="block text-xs font-medium truncate">{{ level.name }}</span>
-                    <span class="block text-[11px] text-muted-foreground truncate">
+                    <span class="block text-2xs text-muted-foreground truncate">
                       {{ cellState(row!.key, level.id).cell?.enabled ? `${targetLabel(cellState(row!.key, level.id).cell!.target)} · ${HANDOVER_LABELS[cellState(row!.key, level.id).cell!.handover as HandoverMode] ?? ''}` : 'off' }}
                     </span>
                   </span>

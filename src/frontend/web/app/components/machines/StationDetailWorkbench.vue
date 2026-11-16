@@ -453,19 +453,17 @@ const handleLifecycleSubmit = async () => {
     <div class="p-4 border-b border-border bg-muted/20 shrink-0">
       <div class="flex items-center justify-between">
         <div class="flex items-center gap-2.5">
-          <div class="p-2 rounded-xl bg-primary/10 text-primary border border-primary/20">
-            <Monitor class="w-5 h-5" />
-          </div>
+          <Monitor class="w-5 h-5 shrink-0 text-muted-foreground" />
           <div>
             <div class="flex items-center gap-2">
-              <h2 :id="titleId" class="text-sm font-black uppercase tracking-tight text-foreground">
+              <h2 :id="titleId" class="text-sm font-semibold tracking-tight text-foreground">
                 {{ machine?.displayName || machine?.name || 'Station Inspector' }}
               </h2>
-              <Badge variant="outline" class="text-[9px] uppercase font-mono text-primary border-primary/40 bg-primary/10">
+              <Badge variant="outline" class="text-2xs font-mono text-primary border-primary/40 bg-primary/10">
                 {{ machine?.machineType || 'Cell' }}
               </Badge>
             </div>
-            <p class="text-[11px] text-muted-foreground font-medium mt-0.5">
+            <p class="text-2xs text-muted-foreground font-medium mt-0.5">
               Physical Line: <span class="text-foreground font-semibold">{{ machine?.groupId || 'Line 1' }}</span> • Status: <span class="capitalize text-emerald-500 font-bold">{{ machine?.status || 'Active' }}</span>
             </p>
           </div>
@@ -494,7 +492,7 @@ const handleLifecycleSubmit = async () => {
           type="button"
           @click="activeTab = 'tree'"
           class="px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer"
-          :class="activeTab === 'tree' ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted-foreground hover:bg-muted hover:text-foreground'"
+          :class="activeTab === 'tree' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground'"
         >
           <FolderTree class="w-3.5 h-3.5" />
           <span>Hardware Topology & BOM</span>
@@ -503,7 +501,7 @@ const handleLifecycleSubmit = async () => {
           type="button"
           @click="activeTab = '3d-twin'"
           class="px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer"
-          :class="activeTab === '3d-twin' ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted-foreground hover:bg-muted hover:text-foreground'"
+          :class="activeTab === '3d-twin' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground'"
         >
           <Box class="w-3.5 h-3.5 text-cyan-400" />
           <span>3D Digital Twin</span>
@@ -512,7 +510,7 @@ const handleLifecycleSubmit = async () => {
           type="button"
           @click="activeTab = 'diagnostics'"
           class="px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer"
-          :class="activeTab === 'diagnostics' ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted-foreground hover:bg-muted hover:text-foreground'"
+          :class="activeTab === 'diagnostics' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground'"
         >
           <Activity class="w-3.5 h-3.5" />
           <span>Controller Diagnostics</span>
@@ -521,7 +519,7 @@ const handleLifecycleSubmit = async () => {
           type="button"
           @click="activeTab = 'lifecycle'"
           class="px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer"
-          :class="activeTab === 'lifecycle' ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted-foreground hover:bg-muted hover:text-foreground'"
+          :class="activeTab === 'lifecycle' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground'"
         >
           <Wrench class="w-3.5 h-3.5" />
           <span>Station Lifecycle</span>
@@ -530,7 +528,7 @@ const handleLifecycleSubmit = async () => {
           type="button"
           @click="activeTab = 'dedications'"
           class="px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer"
-          :class="activeTab === 'dedications' ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted-foreground hover:bg-muted hover:text-foreground'"
+          :class="activeTab === 'dedications' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground'"
         >
           <Users class="w-3.5 h-3.5" />
           <span>Dedications</span>
@@ -556,7 +554,7 @@ const handleLifecycleSubmit = async () => {
               variant="outline"
               size="sm"
               @click="expandAll"
-              class="h-8 px-2.5 text-[10px] font-bold uppercase tracking-wider"
+              class="h-8 px-2.5 text-2xs font-bold"
             >
               Expand All
             </Button>
@@ -564,20 +562,20 @@ const handleLifecycleSubmit = async () => {
               variant="outline"
               size="sm"
               @click="collapseAll"
-              class="h-8 px-2.5 text-[10px] font-bold uppercase tracking-wider"
+              class="h-8 px-2.5 text-2xs font-bold"
             >
               Collapse
             </Button>
           </div>
         </div>
 
-        <div v-if="treeLoading" class="p-8 text-center text-xs font-semibold text-muted-foreground animate-pulse">
+        <div v-if="treeLoading" class="p-8 text-center text-xs font-semibold text-muted-foreground">
           Querying fieldbus nodes and serialized components...
         </div>
 
         <div v-else class="space-y-3">
           <!-- Station Root Card -->
-          <div class="p-3.5 rounded-xl bg-card border border-primary/30 shadow-xs">
+          <div class="p-3.5 rounded-lg bg-card border border-primary/30">
             <div class="flex items-center justify-between">
               <div class="flex items-center gap-2.5">
                 <button
@@ -588,20 +586,18 @@ const handleLifecycleSubmit = async () => {
                   <ChevronDown v-if="expandedNodes['root']" class="w-4 h-4 text-primary" />
                   <ChevronRight v-else class="w-4 h-4" />
                 </button>
-                <div class="p-1.5 rounded-lg bg-primary/10 text-primary border border-primary/20">
-                  <FolderTree class="w-4 h-4" />
-                </div>
+                <FolderTree class="w-4 h-4 shrink-0 text-muted-foreground" />
                 <div>
-                  <div class="text-xs font-black uppercase text-foreground">
+                  <div class="text-xs font-semibold text-foreground">
                     {{ treeData?.stationName || machine?.displayName || machine?.name }}
                   </div>
-                  <div class="text-[10px] text-muted-foreground">
+                  <div class="text-2xs text-muted-foreground">
                     Line: {{ treeData?.lineName || machine?.groupId || 'Line 1' }} • Tech: {{ treeData?.technology || machine?.machineType || 'Assembly' }}
                   </div>
                 </div>
               </div>
 
-              <div class="flex items-center gap-1.5 text-[9px] font-mono">
+              <div class="flex items-center gap-1.5 text-2xs font-mono">
                 <span class="px-2 py-0.5 rounded-full bg-muted text-muted-foreground border border-border">
                   {{ filteredControllers.length }} IPC(s)
                 </span>
@@ -615,7 +611,7 @@ const handleLifecycleSubmit = async () => {
             <div v-if="expandedNodes['root']" class="mt-3.5 pl-5 border-l-2 border-border space-y-3">
               <!-- Controllers Section -->
               <div class="space-y-1.5">
-                <div class="text-[9px] font-black uppercase tracking-wider text-muted-foreground flex items-center gap-1">
+                <div class="text-2xs font-semibold uppercase tracking-wide text-muted-foreground flex items-center gap-1">
                   <Monitor class="w-3 h-3 text-primary" />
                   <span>Host Industrial IPCs</span>
                 </div>
@@ -635,9 +631,9 @@ const handleLifecycleSubmit = async () => {
                         <ChevronRight v-else class="w-3.5 h-3.5" />
                       </button>
                       <span class="text-xs font-mono font-bold text-foreground">{{ ctrl.hostname }}</span>
-                      <span class="size-2 rounded-full bg-emerald-500 animate-pulse" />
+                      <span class="size-2 rounded-full bg-emerald-500" />
                     </div>
-                    <Badge variant="outline" class="text-[8px] font-mono text-primary bg-primary/10">
+                    <Badge variant="outline" class="text-2xs font-mono text-primary bg-primary/10">
                       IP: {{ ctrl.ipAddress || '192.168.1.100' }}
                     </Badge>
                   </div>
@@ -646,7 +642,7 @@ const handleLifecycleSubmit = async () => {
                     <div
                       v-for="hw in ctrl.hardware"
                       :key="hw.id || hw.name"
-                      class="flex items-center justify-between p-1.5 rounded bg-card border border-border text-[10px]"
+                      class="flex items-center justify-between p-1.5 rounded bg-card border border-border text-2xs"
                     >
                       <div class="flex items-center gap-1.5">
                         <Cpu class="w-3 h-3 text-emerald-500" />
@@ -662,7 +658,7 @@ const handleLifecycleSubmit = async () => {
 
               <!-- Serialized Parts Section -->
               <div class="space-y-1.5 pt-1">
-                <div class="text-[9px] font-black uppercase tracking-wider text-muted-foreground flex items-center gap-1">
+                <div class="text-2xs font-semibold uppercase tracking-wide text-muted-foreground flex items-center gap-1">
                   <Layers class="w-3 h-3 text-emerald-500" />
                   <span>Installed High-Value Spares</span>
                 </div>
@@ -676,16 +672,16 @@ const handleLifecycleSubmit = async () => {
                     <Zap class="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                     <div>
                       <div class="text-xs font-bold text-foreground">{{ part.name }}</div>
-                      <div class="text-[9px] font-mono text-muted-foreground">
+                      <div class="text-2xs font-mono text-muted-foreground">
                         SN: <span class="text-primary font-bold">{{ part.serialNumber }}</span> • Pos: {{ part.storageLocation || 'Slot A' }}
                       </div>
                     </div>
                   </div>
                   <div class="text-right">
-                    <Badge variant="outline" class="text-[8px] uppercase font-mono text-emerald-600 bg-emerald-500/10 border-emerald-500/30">
+                    <Badge variant="outline" class="text-2xs font-mono text-emerald-600 bg-emerald-500/10 border-emerald-500/30">
                       {{ part.technology || 'Assembly' }}
                     </Badge>
-                    <div v-if="part.costInHUF" class="text-[9px] font-mono text-muted-foreground mt-0.5">
+                    <div v-if="part.costInHUF" class="text-2xs font-mono text-muted-foreground mt-0.5">
                       {{ new Intl.NumberFormat('hu-HU').format(part.costInHUF) }} HUF
                     </div>
                   </div>
@@ -712,8 +708,8 @@ const handleLifecycleSubmit = async () => {
                 @select-slot="on3dSlotSelected"
               />
               <template #fallback>
-                <div class="w-full h-[560px] rounded-xl border border-border/60 bg-slate-950 flex flex-col items-center justify-center p-6 text-center">
-                  <Box class="w-8 h-8 text-cyan-400 mb-2 animate-bounce" />
+                <div class="w-full h-[560px] rounded-lg border border-border/60 bg-slate-950 flex flex-col items-center justify-center p-6 text-center">
+                  <Box class="w-8 h-8 text-cyan-400 mb-2" />
                   <span class="text-xs font-mono text-muted-foreground">Initializing 3D Digital Twin Engine...</span>
                 </div>
               </template>
@@ -732,17 +728,17 @@ const handleLifecycleSubmit = async () => {
 
           <!-- Digital Twin Component Explorer / Inspector (4 cols on lg) -->
           <div class="lg:col-span-4 flex flex-col gap-3">
-            <div class="p-4 rounded-xl bg-card border border-border shadow-xs flex-1 flex flex-col">
+            <div class="p-4 rounded-lg bg-card border border-border flex-1 flex flex-col">
               <div class="flex items-center justify-between mb-2">
-                <div class="text-xs font-bold uppercase tracking-wider text-foreground flex items-center gap-1.5">
+                <div class="text-xs font-bold text-foreground flex items-center gap-1.5">
                   <Layers class="w-3.5 h-3.5 text-primary" />
                   <span>CAD Component Slots</span>
                 </div>
-                <Badge variant="outline" class="text-[10px] font-mono">
+                <Badge variant="outline" class="text-2xs font-mono">
                   {{ installed3dParts.length }} Nodes
                 </Badge>
               </div>
-              <p class="text-[11px] text-muted-foreground leading-relaxed mb-3">
+              <p class="text-2xs text-muted-foreground leading-relaxed mb-3">
                 Click any mechanical component in 3D or pick a slot below to zoom and inspect telemetry.
               </p>
 
@@ -751,7 +747,7 @@ const handleLifecycleSubmit = async () => {
                 <div
                   v-for="part in installed3dParts"
                   :key="part.id || part.cad3dNodePath"
-                  class="p-2.5 rounded-lg border transition-all cursor-pointer flex items-center justify-between"
+                  class="p-2.5 rounded-lg border transition-colors cursor-pointer flex items-center justify-between"
                   :class="[
                     (selected3dSlot && (part.cad3dNodePath === selected3dSlot || part.functionalSlotIdentifier === selected3dSlot))
                       ? 'bg-primary/10 border-primary text-foreground ring-1 ring-primary/40'
@@ -768,12 +764,12 @@ const handleLifecycleSubmit = async () => {
                       <div class="text-xs font-semibold text-foreground truncate">
                         {{ part.name || part.displayName || part.cad3dNodePath }}
                       </div>
-                      <div class="text-[10px] font-mono text-muted-foreground truncate">
+                      <div class="text-2xs font-mono text-muted-foreground truncate">
                         Slot: <span class="font-bold text-primary">{{ part.cad3dNodePath || part.functionalSlotIdentifier }}</span>
                       </div>
                     </div>
                   </div>
-                  <Badge variant="outline" class="text-[9px] uppercase font-mono shrink-0 ml-1">
+                  <Badge variant="outline" class="text-2xs font-mono shrink-0 ml-1">
                     {{ part.technology || 'Hardware' }}
                   </Badge>
                 </div>
@@ -786,19 +782,19 @@ const handleLifecycleSubmit = async () => {
       <!-- TAB 2: CONTROLLER DIAGNOSTICS -->
       <div v-else-if="activeTab === 'diagnostics'" class="space-y-4">
         <!-- Live station telemetry (as reported by the station's PLC; empty until it reports) -->
-        <div class="p-4 rounded-xl bg-card border border-border space-y-3">
+        <div class="p-4 rounded-lg bg-card border border-border space-y-3">
           <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-2">
               <Activity class="w-4 h-4 text-cyan-500" />
               <span class="text-xs font-bold text-foreground">Station Telemetry</span>
-              <Badge v-if="stationKpi" variant="outline" class="text-[9px] font-mono">
+              <Badge v-if="stationKpi" variant="outline" class="text-2xs font-mono">
                 {{ stationKpi.operationalStatus }}
               </Badge>
             </div>
             <NuxtLink
               v-if="stationTelemetryKey"
               :to="{ path: '/dashboard/telemetry', query: { station: stationTelemetryKey } }"
-              class="text-[11px] font-medium text-primary hover:underline inline-flex items-center gap-1"
+              class="text-2xs font-medium text-primary hover:underline inline-flex items-center gap-1"
             >
               <span>Open live view</span>
               <ExternalLink class="w-3 h-3" />
@@ -807,35 +803,35 @@ const handleLifecycleSubmit = async () => {
 
           <div v-if="stationKpi?.lastTelemetryAt || stationOscillation" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             <div class="p-2.5 rounded-lg bg-muted/40 border border-border">
-              <span class="text-[9px] uppercase font-semibold text-muted-foreground">OEE</span>
+              <span class="text-2xs uppercase font-semibold text-muted-foreground">OEE</span>
               <div class="text-xs font-mono font-bold text-foreground mt-0.5">{{ formatMetric(stationKpi?.oee) }} %</div>
             </div>
             <div class="p-2.5 rounded-lg bg-muted/40 border border-border">
-              <span class="text-[9px] uppercase font-semibold text-muted-foreground">Parts / h</span>
+              <span class="text-2xs uppercase font-semibold text-muted-foreground">Parts / h</span>
               <div class="text-xs font-mono font-bold text-foreground mt-0.5">
                 {{ formatMetric(stationKpi?.partsPerHour, 0) }}
                 <span v-if="stationKpi?.targetPartsPerHour != null" class="text-muted-foreground font-normal">/ {{ formatMetric(stationKpi.targetPartsPerHour, 0) }}</span>
               </div>
             </div>
             <div class="p-2.5 rounded-lg bg-muted/40 border border-border">
-              <span class="text-[9px] uppercase font-semibold text-muted-foreground">Vibration</span>
+              <span class="text-2xs uppercase font-semibold text-muted-foreground">Vibration</span>
               <div class="text-xs font-mono font-bold text-foreground mt-0.5">{{ formatMetric(stationOscillation?.vibrationMmS, 2) }} mm/s</div>
             </div>
             <div class="p-2.5 rounded-lg bg-muted/40 border border-border">
-              <span class="text-[9px] uppercase font-semibold text-muted-foreground">Temperature</span>
+              <span class="text-2xs uppercase font-semibold text-muted-foreground">Temperature</span>
               <div class="text-xs font-mono font-bold text-foreground mt-0.5">{{ formatMetric(stationOscillation?.temperatureC) }} °C</div>
             </div>
           </div>
-          <p v-else class="text-[11px] text-muted-foreground">
+          <p v-else class="text-2xs text-muted-foreground">
             No telemetry has been received for this station yet.
           </p>
-          <p v-if="stationKpi?.lastTelemetryAt" class="text-[10px] font-mono text-muted-foreground">
+          <p v-if="stationKpi?.lastTelemetryAt" class="text-2xs font-mono text-muted-foreground">
             Last sample {{ formatLastSeen(stationKpi.lastTelemetryAt) }}
           </p>
         </div>
 
         <!-- Controllers bound to this station -->
-        <div v-if="stationControllers.length === 0" class="p-6 rounded-xl border border-dashed border-border text-center">
+        <div v-if="stationControllers.length === 0" class="p-6 rounded-lg border border-dashed border-border text-center">
           <Monitor class="w-6 h-6 mx-auto mb-2 text-muted-foreground/50" />
           <p class="text-xs text-muted-foreground">No controller is bound to this station.</p>
         </div>
@@ -844,47 +840,47 @@ const handleLifecycleSubmit = async () => {
           v-for="ctrl in stationControllers"
           :key="ctrl.id || ctrl.hostname"
           v-ctx:controller="ctrl"
-          class="p-4 rounded-xl bg-card border border-border space-y-3"
+          class="p-4 rounded-lg bg-card border border-border space-y-3"
         >
           <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-2 min-w-0">
               <span
                 class="size-2.5 rounded-full shrink-0"
-                :class="(ctrl as any).isOnline ? 'bg-emerald-500 animate-pulse' : 'bg-muted-foreground/40'"
+                :class="(ctrl as any).isOnline ? 'bg-emerald-500' : 'bg-muted-foreground/40'"
               />
               <span class="text-xs font-bold text-foreground font-mono truncate">{{ ctrl.hostname || ctrl.name }}</span>
               <Badge
                 variant="outline"
-                class="text-[9px]"
+                class="text-2xs"
                 :class="(ctrl as any).isOnline ? 'text-emerald-600 border-emerald-500/30 bg-emerald-500/10' : 'text-muted-foreground border-border bg-muted/40'"
               >
                 {{ (ctrl as any).isOnline ? 'Online' : 'Offline' }}
               </Badge>
             </div>
-            <span class="text-[10px] font-mono text-muted-foreground shrink-0">Last seen {{ formatLastSeen(ctrl.lastOnline) }}</span>
+            <span class="text-2xs font-mono text-muted-foreground shrink-0">Last seen {{ formatLastSeen(ctrl.lastOnline) }}</span>
           </div>
 
           <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5 pt-2 border-t border-border">
             <div class="p-2.5 rounded-lg bg-muted/40 border border-border">
-              <span class="text-[9px] uppercase font-semibold text-muted-foreground">IPv4 Address</span>
+              <span class="text-2xs uppercase font-semibold text-muted-foreground">IPv4 Address</span>
               <div class="text-xs font-mono font-bold text-foreground mt-0.5">{{ ctrl.ipAddress || '—' }}</div>
             </div>
             <div class="p-2.5 rounded-lg bg-muted/40 border border-border">
-              <span class="text-[9px] uppercase font-semibold text-muted-foreground">Hardware MAC</span>
+              <span class="text-2xs uppercase font-semibold text-muted-foreground">Hardware MAC</span>
               <div class="text-xs font-mono font-bold text-foreground mt-0.5 truncate">{{ ctrl.macAddress || '—' }}</div>
             </div>
             <div class="p-2.5 rounded-lg bg-muted/40 border border-border">
-              <span class="text-[9px] uppercase font-semibold text-muted-foreground">VLAN</span>
+              <span class="text-2xs uppercase font-semibold text-muted-foreground">VLAN</span>
               <div class="text-xs font-mono font-bold text-foreground mt-0.5">{{ (ctrl as any).vlanId != null ? `VLAN-${(ctrl as any).vlanId}` : '—' }}</div>
             </div>
             <div class="p-2.5 rounded-lg bg-muted/40 border border-border">
-              <span class="text-[9px] uppercase font-semibold text-muted-foreground">CPU Load</span>
+              <span class="text-2xs uppercase font-semibold text-muted-foreground">CPU Load</span>
               <div class="text-xs font-mono font-bold text-foreground mt-0.5">
                 {{ ctrl.telemetry?.cpuUsagePercent != null ? `${Math.round(ctrl.telemetry.cpuUsagePercent)} %` : '—' }}
               </div>
             </div>
             <div class="p-2.5 rounded-lg bg-muted/40 border border-border">
-              <span class="text-[9px] uppercase font-semibold text-muted-foreground">Memory</span>
+              <span class="text-2xs uppercase font-semibold text-muted-foreground">Memory</span>
               <div class="text-xs font-mono font-bold text-foreground mt-0.5">
                 {{ ctrl.telemetry?.ramUsagePercent != null ? `${Math.round(ctrl.telemetry.ramUsagePercent)} %` : '—' }}
               </div>
@@ -928,17 +924,17 @@ const handleLifecycleSubmit = async () => {
 
       <!-- TAB 3: STATION LIFECYCLE & DISPOSITION -->
       <div v-else-if="activeTab === 'lifecycle'" class="space-y-4">
-        <div class="p-4 rounded-xl bg-card border border-border space-y-4">
+        <div class="p-4 rounded-lg bg-card border border-border space-y-4">
           <div>
-            <h3 class="text-xs font-black uppercase text-foreground">Station Disposition & Decommission</h3>
-            <p class="text-[11px] text-muted-foreground mt-0.5">
+            <h3 class="text-xs font-semibold text-foreground">Station Disposition & Decommission</h3>
+            <p class="text-2xs text-muted-foreground mt-0.5">
               Retire or shift machine records from active shopfloor routing without blocking modal overlays.
             </p>
           </div>
 
           <!-- Disposition Option Radio Cards -->
           <div class="space-y-2">
-            <Label class="text-[10px] uppercase font-bold text-muted-foreground">Target Status</Label>
+            <Label class="text-2xs font-bold text-muted-foreground">Target Status</Label>
             <div class="grid grid-cols-2 gap-2">
               <button
                 type="button"
@@ -947,7 +943,7 @@ const handleLifecycleSubmit = async () => {
                 :class="targetDisposition === 'decommissioned' ? 'border-primary bg-primary/10 text-foreground' : 'border-border bg-card text-muted-foreground hover:bg-muted/50'"
               >
                 <div class="text-xs font-bold">Decommission</div>
-                <div class="text-[10px] text-muted-foreground mt-0.5">Mark inactive, retain genealogy</div>
+                <div class="text-2xs text-muted-foreground mt-0.5">Mark inactive, retain genealogy</div>
               </button>
               <button
                 type="button"
@@ -956,14 +952,14 @@ const handleLifecycleSubmit = async () => {
                 :class="targetDisposition === 'dismantled' ? 'border-amber-500 bg-amber-500/10 text-foreground' : 'border-border bg-card text-muted-foreground hover:bg-muted/50'"
               >
                 <div class="text-xs font-bold">Full Dismantle</div>
-                <div class="text-[10px] text-muted-foreground mt-0.5">Scrap or cannibalize components</div>
+                <div class="text-2xs text-muted-foreground mt-0.5">Scrap or cannibalize components</div>
               </button>
             </div>
           </div>
 
           <!-- Parts Handling Option -->
           <div class="space-y-1.5">
-            <Label class="text-[10px] uppercase font-bold text-muted-foreground">Installed Spares Disposition</Label>
+            <Label class="text-2xs font-bold text-muted-foreground">Installed Spares Disposition</Label>
             <SegmentedControl
               v-model="partsHandling"
               aria-label="Installed Spares Disposition"
@@ -975,7 +971,7 @@ const handleLifecycleSubmit = async () => {
           <!-- Reason & Date -->
           <div class="space-y-2">
             <div class="space-y-1">
-              <Label class="text-[10px] uppercase font-bold text-muted-foreground">Engineering Justification</Label>
+              <Label class="text-2xs font-bold text-muted-foreground">Engineering Justification</Label>
               <Input
                 v-model="decommissionReason"
                 placeholder="e.g. Line retooling, end of life cycle, replacement by Cell 4"
@@ -984,7 +980,7 @@ const handleLifecycleSubmit = async () => {
             </div>
 
             <div class="space-y-1">
-              <Label class="text-[10px] uppercase font-bold text-muted-foreground">Effective Date</Label>
+              <Label class="text-2xs font-bold text-muted-foreground">Effective Date</Label>
               <Input
                 v-model="decommissionDate"
                 type="date"
@@ -1014,16 +1010,16 @@ const handleLifecycleSubmit = async () => {
 
       <!-- TAB 4: DEDICATIONS & SPECIALISTS -->
       <div v-if="activeTab === 'dedications'" class="space-y-5">
-        <div v-if="dedicationsLoading" class="p-8 text-center text-xs font-semibold text-muted-foreground animate-pulse">
+        <div v-if="dedicationsLoading" class="p-8 text-center text-xs font-semibold text-muted-foreground">
           Loading machine dedications, specialists, and technological groups...
         </div>
 
         <div v-else class="space-y-4">
           <!-- Station Inferred / Required Technologies -->
-          <div class="p-3.5 rounded-xl bg-card border border-border shadow-xs flex flex-wrap items-center justify-between gap-2">
+          <div class="p-3.5 rounded-lg bg-card border border-border flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-2">
               <Cpu class="w-4 h-4 text-primary" />
-              <span class="text-xs font-bold uppercase tracking-wider text-foreground">
+              <span class="text-xs font-bold text-foreground">
                 Technology Requirements
               </span>
             </div>
@@ -1032,8 +1028,8 @@ const handleLifecycleSubmit = async () => {
                 v-for="tech in dedicationsData?.technologies || ['Controls', 'Mechanical']"
                 :key="tech"
                 variant="outline"
-                class="text-[10px] font-mono font-semibold"
-                :class="tech === 'Vision' ? 'border-violet-500/40 text-violet-500 bg-violet-500/10' :
+                class="text-2xs font-mono font-semibold"
+                :class="tech === 'Vision' ? 'border-border text-muted-foreground bg-muted' :
                         tech === 'Controls' ? 'border-sky-500/40 text-sky-500 bg-sky-500/10' :
                         tech === 'Mechanical' ? 'border-amber-500/40 text-amber-500 bg-amber-500/10' :
                         'border-border text-foreground bg-muted/30'"
@@ -1044,32 +1040,32 @@ const handleLifecycleSubmit = async () => {
           </div>
 
           <!-- Active Direct Dedications List (Multiple & Per-Technology) -->
-          <div class="p-4 rounded-xl bg-card border border-border shadow-xs space-y-3">
+          <div class="p-4 rounded-lg bg-card border border-border space-y-3">
             <div class="flex items-center justify-between">
               <div class="flex items-center gap-2">
                 <UserCheck class="w-4 h-4 text-primary" />
-                <h3 class="text-xs font-bold uppercase tracking-wider text-foreground">
+                <h3 class="text-xs font-bold text-foreground">
                   Current Machine Dedication
                 </h3>
               </div>
               <Badge
                 v-if="dedicationsData?.directDedications?.some(d => d.targetType === 'person') || dedicationsData?.dedicatedPerson"
                 variant="outline"
-                class="text-[9px] uppercase font-mono text-emerald-500 border-emerald-500/30 bg-emerald-500/10"
+                class="text-2xs font-mono text-emerald-500 border-emerald-500/30 bg-emerald-500/10"
               >
                 Direct Specialist
               </Badge>
               <Badge
                 v-else-if="dedicationsData?.directDedications?.some(d => d.targetType === 'group') || dedicationsData?.dedicatedGroup"
                 variant="outline"
-                class="text-[9px] uppercase font-mono text-indigo-500 border-indigo-500/30 bg-indigo-500/10"
+                class="text-2xs font-mono text-indigo-500 border-indigo-500/30 bg-indigo-500/10"
               >
                 Direct Group
               </Badge>
               <Badge
                 v-else
                 variant="outline"
-                class="text-[9px] uppercase font-mono text-muted-foreground border-border bg-muted/40"
+                class="text-2xs font-mono text-muted-foreground border-border bg-muted/40"
               >
                 Not Assigned
               </Badge>
@@ -1097,8 +1093,8 @@ const handleLifecycleSubmit = async () => {
                       <span>{{ ded.targetName }}</span>
                       <Badge
                         variant="outline"
-                        class="text-[9px] font-mono px-1.5 py-0 uppercase"
-                        :class="ded.technology === 'Vision' ? 'border-violet-500/40 text-violet-500 bg-violet-500/10' :
+                        class="text-2xs font-mono px-1.5 py-0"
+                        :class="ded.technology === 'Vision' ? 'border-border text-muted-foreground bg-muted' :
                                 ded.technology === 'Controls' ? 'border-sky-500/40 text-sky-500 bg-sky-500/10' :
                                 ded.technology === 'Mechanical' ? 'border-amber-500/40 text-amber-500 bg-amber-500/10' :
                                 'border-emerald-500/30 text-emerald-500 bg-emerald-500/10'"
@@ -1107,15 +1103,15 @@ const handleLifecycleSubmit = async () => {
                       </Badge>
                       <Badge
                         v-if="ded.isGroupMemberOverride"
-                        class="text-[9px] bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/30 px-1.5 py-0"
+                        class="text-2xs bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/30 px-1.5 py-0"
                       >
                         ⚡ Group Member Override
                       </Badge>
                     </div>
-                    <div class="text-[11px] text-muted-foreground font-mono mt-0.5">
+                    <div class="text-2xs text-muted-foreground font-mono mt-0.5">
                       {{ ded.targetEmail || (ded.targetType === 'group' ? 'Maintenance Group' : ded.targetId) }}
                     </div>
-                    <p v-if="ded.isGroupMemberOverride" class="text-[10px] text-amber-600/90 dark:text-amber-400/90 mt-1">
+                    <p v-if="ded.isGroupMemberOverride" class="text-2xs text-amber-600/90 dark:text-amber-400/90 mt-1">
                       Direct assignment supersedes '{{ ded.overriddenGroupName }}' group dedication for {{ ded.technology }} on this machine.
                     </p>
                   </div>
@@ -1141,20 +1137,20 @@ const handleLifecycleSubmit = async () => {
                 <div>
                   <div class="text-xs font-semibold text-foreground flex items-center gap-1.5 flex-wrap">
                     <span>{{ dedicationsData.dedicatedPerson.userName }}</span>
-                    <Badge variant="outline" class="text-[9px] font-mono px-1.5 py-0 uppercase border-emerald-500/30 text-emerald-500 bg-emerald-500/10">
+                    <Badge variant="outline" class="text-2xs font-mono px-1.5 py-0 border-emerald-500/30 text-emerald-500 bg-emerald-500/10">
                       {{ dedicationsData.dedicatedPerson.technology || 'General' }}
                     </Badge>
                     <Badge
                       v-if="dedicationsData.dedicatedPerson.isGroupMemberOverride"
-                      class="text-[9px] bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/30 px-1.5 py-0"
+                      class="text-2xs bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/30 px-1.5 py-0"
                     >
                       ⚡ Group Member Override
                     </Badge>
                   </div>
-                  <div class="text-[11px] text-muted-foreground font-mono mt-0.5">
+                  <div class="text-2xs text-muted-foreground font-mono mt-0.5">
                     {{ dedicationsData.dedicatedPerson.email || dedicationsData.dedicatedPerson.userId }}
                   </div>
-                  <p v-if="dedicationsData.dedicatedPerson.isGroupMemberOverride" class="text-[10px] text-amber-600/90 dark:text-amber-400/90 mt-1">
+                  <p v-if="dedicationsData.dedicatedPerson.isGroupMemberOverride" class="text-2xs text-amber-600/90 dark:text-amber-400/90 mt-1">
                     Direct assignment supersedes '{{ dedicationsData.dedicatedPerson.overriddenGroupName }}' group dedication on this machine.
                   </p>
                 </div>
@@ -1176,21 +1172,21 @@ const handleLifecycleSubmit = async () => {
           </div>
 
           <!-- Dedicate Person or Group Selector -->
-          <div class="p-4 rounded-xl bg-card border border-border shadow-xs space-y-3.5">
+          <div class="p-4 rounded-lg bg-card border border-border space-y-3.5">
             <div class="flex items-center justify-between">
               <div class="flex items-center gap-2">
                 <UserPlus class="w-4 h-4 text-primary" />
-                <h3 class="text-xs font-bold uppercase tracking-wider text-foreground">
+                <h3 class="text-xs font-bold text-foreground">
                   Dedicate to Machine
                 </h3>
               </div>
               <!-- Target Type Toggle -->
-              <div class="flex items-center p-0.5 rounded-lg bg-muted border border-border text-[11px] font-semibold">
+              <div class="flex items-center p-0.5 rounded-lg bg-muted border border-border text-2xs font-semibold">
                 <button
                   type="button"
                   @click="targetType = 'person'"
                   class="px-2.5 py-1 rounded-md transition-colors cursor-pointer"
-                  :class="targetType === 'person' ? 'bg-card text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'"
+                  :class="targetType === 'person' ? 'bg-card text-foreground' : 'text-muted-foreground hover:text-foreground'"
                 >
                   Person
                 </button>
@@ -1198,7 +1194,7 @@ const handleLifecycleSubmit = async () => {
                   type="button"
                   @click="targetType = 'group'"
                   class="px-2.5 py-1 rounded-md transition-colors cursor-pointer"
-                  :class="targetType === 'group' ? 'bg-card text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'"
+                  :class="targetType === 'group' ? 'bg-card text-foreground' : 'text-muted-foreground hover:text-foreground'"
                 >
                   Group
                 </button>
@@ -1207,7 +1203,7 @@ const handleLifecycleSubmit = async () => {
 
             <!-- Technology Scope Selection -->
             <div class="space-y-1.5">
-              <Label class="text-[10px] uppercase font-bold text-muted-foreground">Technology Scope</Label>
+              <Label class="text-2xs font-bold text-muted-foreground">Technology Scope</Label>
               <SearchableSelect
                 v-model="selectedTechnology"
                 aria-label="Technology Scope"
@@ -1218,7 +1214,7 @@ const handleLifecycleSubmit = async () => {
 
             <!-- Person Selector -->
             <div v-if="targetType === 'person'" class="space-y-2">
-              <Label class="text-[10px] uppercase font-bold text-muted-foreground">Select Specialist / Engineer</Label>
+              <Label class="text-2xs font-bold text-muted-foreground">Select Specialist / Engineer</Label>
               <SearchableSelect
                 v-model="selectedUserId"
                 aria-label="Select Specialist / Engineer"
@@ -1230,7 +1226,7 @@ const handleLifecycleSubmit = async () => {
 
             <!-- Group Selector -->
             <div v-else class="space-y-2">
-              <Label class="text-[10px] uppercase font-bold text-muted-foreground">Select Maintenance Group</Label>
+              <Label class="text-2xs font-bold text-muted-foreground">Select Maintenance Group</Label>
               <SearchableSelect
                 v-model="selectedGroupId"
                 aria-label="Select Maintenance Group"
@@ -1256,19 +1252,18 @@ const handleLifecycleSubmit = async () => {
           </div>
 
           <!-- Technological Groups (Automatic Coverage & Member Superseding) -->
-          <div class="p-4 rounded-xl bg-card border border-border shadow-xs space-y-3">
+          <div class="p-4 rounded-lg bg-card border border-border space-y-3">
             <div class="flex items-center justify-between">
               <div class="flex items-center gap-2">
-                <Sparkles class="w-4 h-4 text-indigo-500" />
-                <h3 class="text-xs font-bold uppercase tracking-wider text-foreground">
+                <h3 class="text-xs font-bold text-foreground">
                   Technological Groups (Auto Coverage)
                 </h3>
               </div>
-              <Badge variant="outline" class="text-[9px] uppercase font-mono text-indigo-500 border-indigo-500/30 bg-indigo-500/10">
+              <Badge variant="outline" class="text-2xs font-mono text-indigo-500 border-indigo-500/30 bg-indigo-500/10">
                 Technology Primary
               </Badge>
             </div>
-            <p class="text-[11px] text-muted-foreground">
+            <p class="text-2xs text-muted-foreground">
               Teams automatically dedicated based on machine technology capabilities (<span class="text-foreground font-semibold">{{ machine?.machineType || 'General' }}</span>). Dedicated individual group members supersede generic team coverage.
             </p>
 
@@ -1283,11 +1278,11 @@ const handleLifecycleSubmit = async () => {
                   <div>
                     <div class="flex items-center gap-2">
                       <span class="text-xs font-semibold text-foreground">{{ tg.groupName }}</span>
-                      <Badge variant="outline" class="text-[9px] font-mono border-border">
+                      <Badge variant="outline" class="text-2xs font-mono border-border">
                         {{ tg.technology }}
                       </Badge>
                     </div>
-                    <div class="text-[11px] mt-1.5" :class="tg.isSuperseded ? 'text-amber-700 dark:text-amber-400 font-medium' : 'text-emerald-700 dark:text-emerald-400 font-medium'">
+                    <div class="text-2xs mt-1.5" :class="tg.isSuperseded ? 'text-amber-700 dark:text-amber-400 font-medium' : 'text-emerald-700 dark:text-emerald-400 font-medium'">
                       <span v-if="tg.isSuperseded" class="flex items-center gap-1">
                         <ShieldAlert class="w-3.5 h-3.5 shrink-0" />
                         <span>Dedicated member <strong>{{ tg.supersededByUserName }}</strong> supersedes this group on this machine.</span>
@@ -1299,7 +1294,7 @@ const handleLifecycleSubmit = async () => {
                     </div>
                   </div>
                   <Badge
-                    class="text-[9px] uppercase font-mono shrink-0"
+                    class="text-2xs font-mono shrink-0"
                     :class="tg.isSuperseded ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30' : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'"
                   >
                     {{ tg.isSuperseded ? '⚡ Superseded' : '✓ Active Auto' }}
@@ -1313,10 +1308,10 @@ const handleLifecycleSubmit = async () => {
           </div>
 
           <!-- Inherited Machine Group Hierarchy Dedications -->
-          <div v-if="dedicationsData?.inheritedDedications?.length" class="p-4 rounded-xl bg-card border border-border shadow-xs space-y-3">
+          <div v-if="dedicationsData?.inheritedDedications?.length" class="p-4 rounded-lg bg-card border border-border space-y-3">
             <div class="flex items-center gap-2">
               <Layers class="w-4 h-4 text-primary" />
-              <h3 class="text-xs font-bold uppercase tracking-wider text-foreground">
+              <h3 class="text-xs font-bold text-foreground">
                 Inherited Dedications (Hierarchy)
               </h3>
             </div>
@@ -1329,15 +1324,15 @@ const handleLifecycleSubmit = async () => {
                 <div>
                   <div class="font-semibold text-foreground flex items-center gap-1.5">
                     <span>{{ inh.machineGroupName }}</span>
-                    <Badge variant="outline" class="text-[9px] uppercase font-mono text-muted-foreground border-border">
+                    <Badge variant="outline" class="text-2xs font-mono text-muted-foreground border-border">
                       {{ inh.groupType }}
                     </Badge>
                   </div>
-                  <p class="text-[11px] text-muted-foreground mt-0.5">
+                  <p class="text-2xs text-muted-foreground mt-0.5">
                     Assigned: <span class="text-foreground font-medium">{{ inh.dedicatedPerson?.userName || inh.dedicatedGroup?.groupName }}</span>
                   </p>
                 </div>
-                <Badge class="text-[9px] bg-primary/10 text-primary border-primary/20">
+                <Badge class="text-2xs bg-primary/10 text-primary border-primary/20">
                   Inherited
                 </Badge>
               </div>

@@ -18,7 +18,7 @@ const groups = computed(() => {
 
 <template>
   <div class="space-y-2 text-xs" data-testid="lua-api-reference">
-    <div class="flex items-center gap-2 font-semibold uppercase tracking-wider text-muted-foreground">
+    <div class="flex items-center gap-2 font-semibold uppercase tracking-wide text-muted-foreground">
       <BookOpenIcon class="h-3.5 w-3.5" />
       Script API
     </div>
@@ -31,7 +31,7 @@ const groups = computed(() => {
     <div class="max-h-[420px] space-y-3 overflow-y-auto pr-1">
       <div v-for="g in groups" :key="g.global">
         <div class="font-mono font-semibold text-primary">{{ g.global }}</div>
-        <p class="mb-1 text-[11px] text-muted-foreground">{{ g.description }}</p>
+        <p class="mb-1 text-2xs text-muted-foreground">{{ g.description }}</p>
         <button
           v-for="f in g.functions"
           :key="f.name"
@@ -40,14 +40,14 @@ const groups = computed(() => {
           :title="`Insert ${f.signature}`"
           @click="emit('insert', f.signature)"
         >
-          <code class="break-all font-mono text-[11px] text-foreground">{{ f.signature }}</code>
-          <span v-if="f.mutates" class="ml-1 rounded bg-amber-500/15 px-1 text-[10px] text-amber-500">changes data</span>
-          <span class="block text-[11px] text-muted-foreground">{{ f.description }}</span>
+          <code class="break-all font-mono text-2xs text-foreground">{{ f.signature }}</code>
+          <span v-if="f.mutates" class="ml-1 rounded bg-amber-500/15 px-1 text-2xs text-amber-500">changes data</span>
+          <span class="block text-2xs text-muted-foreground">{{ f.description }}</span>
         </button>
       </div>
       <div>
         <div class="font-mono font-semibold text-primary">context</div>
-        <p v-for="c in LUA_CONTEXT_GLOBALS" :key="c.name" class="text-[11px] text-muted-foreground">
+        <p v-for="c in LUA_CONTEXT_GLOBALS" :key="c.name" class="text-2xs text-muted-foreground">
           <code class="font-mono text-foreground">{{ c.name }}</code> – {{ c.description }}
         </p>
       </div>

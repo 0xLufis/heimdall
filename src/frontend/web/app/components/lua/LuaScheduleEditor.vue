@@ -250,11 +250,11 @@ defineExpose({ reload: load })
       <div class="flex items-center gap-2">
         <CalendarClockIcon class="h-4 w-4 text-primary" />
         <span class="text-sm font-semibold">Schedule</span>
-        <Badge v-if="loaded?.configured" :variant="enabled ? 'default' : 'secondary'" class="text-[10px]" data-testid="schedule-state">
+        <Badge v-if="loaded?.configured" :variant="enabled ? 'default' : 'secondary'" class="text-2xs" data-testid="schedule-state">
           {{ enabled ? 'Active' : 'Paused' }}
         </Badge>
-        <Badge v-else variant="outline" class="text-[10px]">Not saved yet</Badge>
-        <Badge v-if="loaded?.running" variant="outline" class="text-[10px] gap-1"><Loader2Icon class="h-3 w-3 animate-spin" />Running</Badge>
+        <Badge v-else variant="outline" class="text-2xs">Not saved yet</Badge>
+        <Badge v-if="loaded?.running" variant="outline" class="text-2xs gap-1"><Loader2Icon class="h-3 w-3 animate-spin" />Running</Badge>
       </div>
       <div class="flex items-center gap-2">
         <Button v-if="editable" size="sm" variant="outline" class="h-8 gap-1.5 text-xs" data-testid="schedule-pause-toggle" @click="togglePaused">
@@ -356,7 +356,7 @@ defineExpose({ reload: load })
               aria-label="Cron expression"
               data-testid="cron-expression"
             />
-            <p v-else class="font-mono text-[11px] text-muted-foreground" data-testid="cron-expression-preview">{{ cronExpression }}</p>
+            <p v-else class="font-mono text-2xs text-muted-foreground" data-testid="cron-expression-preview">{{ cronExpression }}</p>
           </template>
 
           <div v-else class="flex items-center gap-2 text-xs">
@@ -383,7 +383,7 @@ defineExpose({ reload: load })
               size="sm"
               class="min-w-0 flex-1"
             />
-            <button v-if="timeZone !== myZone && editable" type="button" class="shrink-0 text-[11px] text-primary hover:underline" @click="timeZone = myZone">Use mine</button>
+            <button v-if="timeZone !== myZone && editable" type="button" class="shrink-0 text-2xs text-primary hover:underline" @click="timeZone = myZone">Use mine</button>
           </div>
 
           <div class="grid grid-cols-2 gap-2 text-xs">
@@ -442,13 +442,13 @@ defineExpose({ reload: load })
           <Loader2Icon v-if="previewing" class="h-3 w-3 animate-spin text-muted-foreground" />
         </div>
         <p v-if="previewError" class="text-xs text-red-500" data-testid="schedule-preview-error">{{ previewError }}</p>
-        <ol v-else-if="nextRuns.length" class="space-y-0.5 font-mono text-[11px] text-muted-foreground">
+        <ol v-else-if="nextRuns.length" class="space-y-0.5 font-mono text-2xs text-muted-foreground">
           <li v-for="run in nextRuns" :key="run">{{ formatInZone(run, timeZone) }}</li>
         </ol>
         <p v-else class="text-xs text-muted-foreground">No upcoming run in this window.</p>
       </div>
 
-      <p v-if="loaded?.configured" class="text-[11px] text-muted-foreground">
+      <p v-if="loaded?.configured" class="text-2xs text-muted-foreground">
         <template v-if="loaded.nextRunAt">Next run {{ formatInZone(loaded.nextRunAt, loaded.timeZone) }}. </template>
         <template v-if="loaded.lastRunAt">Last run {{ formatInZone(loaded.lastRunAt, loaded.timeZone) }} ({{ loaded.lastRunStatus }}).</template>
       </p>

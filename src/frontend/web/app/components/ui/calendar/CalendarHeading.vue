@@ -20,7 +20,7 @@ const forwardedProps = useForwardProps(delegatedProps)
   <CalendarHeading
     v-slot="{ headingValue }"
     data-slot="calendar-heading"
-    :class="cn('text-xs font-black uppercase tracking-wider text-foreground select-none', props.class)"
+    :class="cn('text-sm font-semibold text-foreground select-none', props.class)"
     v-bind="forwardedProps"
   >
     <slot :heading-value>

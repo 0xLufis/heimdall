@@ -39,7 +39,7 @@ const context = computed(() => ({
 
 <template>
   <li class="space-y-2" data-testid="overview-node">
-    <div v-ctx="context" class="rounded-xl border border-border bg-card p-3 hover:border-primary/40 transition-colors">
+    <div v-ctx="context" class="rounded-lg border border-border bg-card p-3 hover:border-primary/40 transition-colors">
       <div class="flex items-start gap-2">
         <button
           v-if="childrenOf(group.id).length"
@@ -56,9 +56,9 @@ const context = computed(() => ({
         <div class="min-w-0 flex-1 space-y-2">
           <div class="flex flex-wrap items-center gap-2">
             <NuxtLink :to="`/dashboard/machine-groups/${group.id}`" class="font-semibold text-foreground hover:underline truncate">{{ group.name }}</NuxtLink>
-            <Badge v-if="group.groupType" variant="outline" class="text-[10px]">{{ group.groupType }}</Badge>
-            <span v-if="group.leadEngineerName" class="inline-flex items-center gap-1 text-[11px] text-amber-700 dark:text-amber-400"><Crown class="size-3" />{{ group.leadEngineerName }}</span>
-            <span v-if="childrenOf(group.id).length" class="text-[11px] text-muted-foreground">{{ childrenOf(group.id).length }} sub-groups</span>
+            <Badge v-if="group.groupType" variant="outline" class="text-2xs">{{ group.groupType }}</Badge>
+            <span v-if="group.leadEngineerName" class="inline-flex items-center gap-1 text-2xs text-amber-700 dark:text-amber-400"><Crown class="size-3" />{{ group.leadEngineerName }}</span>
+            <span v-if="childrenOf(group.id).length" class="text-2xs text-muted-foreground">{{ childrenOf(group.id).length }} sub-groups</span>
           </div>
           <div v-if="rollup" class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
             <span class="inline-flex items-center gap-1 text-muted-foreground"><Cpu class="size-3.5" /><b class="text-foreground tabular-nums">{{ rollup.machineIds.length }}</b> stations</span>
@@ -69,13 +69,13 @@ const context = computed(() => ({
           <GroupHealthBar v-if="rollup && rollup.machineIds.length" :health="rollup.health" />
           <div class="flex flex-wrap items-center gap-1">
             <UsersRound class="size-3.5 text-muted-foreground" />
-            <span v-if="!teams.length && !people.length" class="text-[11px] italic text-muted-foreground">No dedicated team</span>
+            <span v-if="!teams.length && !people.length" class="text-2xs italic text-muted-foreground">No dedicated team</span>
             <NuxtLink v-for="c in teams" :key="`g-${c.targetId}`" :to="`/dashboard/personnel-groups/${c.targetId}`">
-              <Badge :variant="c.isDirect ? 'default' : 'outline'" class="text-[10px]" :title="c.isDirect ? (c.recipeName || 'Direct') : `Inherited from ${c.sourceMachineGroupName}`">
+              <Badge :variant="c.isDirect ? 'default' : 'outline'" class="text-2xs" :title="c.isDirect ? (c.recipeName || 'Direct') : `Inherited from ${c.sourceMachineGroupName}`">
                 {{ c.targetName }}<span v-if="!c.isDirect" class="opacity-70">&nbsp;↳</span>
               </Badge>
             </NuxtLink>
-            <Badge v-for="c in people" :key="`p-${c.targetId}`" variant="secondary" class="text-[10px]" :title="c.isDirect ? (c.source === 'group_lead' ? 'Group lead' : c.recipeName || 'Direct') : `Inherited from ${c.sourceMachineGroupName}`">
+            <Badge v-for="c in people" :key="`p-${c.targetId}`" variant="secondary" class="text-2xs" :title="c.isDirect ? (c.source === 'group_lead' ? 'Group lead' : c.recipeName || 'Direct') : `Inherited from ${c.sourceMachineGroupName}`">
               {{ c.targetName }}<span v-if="!c.isDirect" class="opacity-70">&nbsp;↳</span>
             </Badge>
           </div>

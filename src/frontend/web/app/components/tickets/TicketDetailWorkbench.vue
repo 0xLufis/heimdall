@@ -190,7 +190,7 @@ async function onSubmitComment() {
 </script>
 
 <template>
-  <div v-if="ticket" class="flex flex-col h-full bg-card border border-border rounded-2xl shadow-xl overflow-hidden animate-in fade-in duration-200">
+  <div v-if="ticket" class="flex flex-col h-full bg-card border border-border rounded-lg overflow-hidden animate-in fade-in duration-200">
     <!-- Header -->
     <div class="p-4 border-b border-border bg-muted/30 flex items-center justify-between gap-3">
       <div class="space-y-1 min-w-0">
@@ -207,7 +207,7 @@ async function onSubmitComment() {
           <Badge
             variant="outline"
             :class="[
-              'text-[10px] font-bold uppercase px-2 py-0.5 flex items-center gap-1',
+              'text-2xs font-bold px-2 py-0.5 flex items-center gap-1',
               ANDON_STYLES[getAndonColorForStatus(ticket.status)].badgeClass
             ]"
           >
@@ -218,7 +218,7 @@ async function onSubmitComment() {
           <Badge
             variant="outline"
             :class="[
-              'text-[10px] font-bold uppercase px-2 py-0.5',
+              'text-2xs font-bold px-2 py-0.5',
               getAndonPriorityStyle(ticket.priority).badgeClass
             ]"
           >
@@ -228,7 +228,7 @@ async function onSubmitComment() {
           <Badge
             v-if="ticket.isLineStop"
             variant="outline"
-            class="text-[9px] bg-rose-600 text-white font-black uppercase px-2 py-0.5 border-transparent flex items-center gap-1 animate-pulse"
+            class="text-2xs bg-rose-600 text-white font-semibold px-2 py-0.5 border-transparent flex items-center gap-1"
           >
             <Flame class="size-2.5" />
             <span>Line Stop ({{ ticket.lineStopDurationMinutes || 0 }}m)</span>
@@ -266,20 +266,20 @@ async function onSubmitComment() {
       <!-- Active Escalation Banner -->
       <div
         v-if="ticket.isEscalated"
-        class="p-3 rounded-xl bg-rose-500/10 border border-rose-500/40 text-rose-800 dark:text-rose-300 flex items-center justify-between gap-3 animate-in fade-in duration-150"
+        class="p-3 rounded-lg bg-rose-500/10 border border-rose-500/40 text-rose-800 dark:text-rose-300 flex items-center justify-between gap-3 animate-in fade-in duration-150"
       >
         <div class="flex items-center gap-2.5 min-w-0">
-          <ShieldAlert class="size-5 text-rose-600 dark:text-rose-400 shrink-0 animate-pulse" />
+          <ShieldAlert class="size-5 text-rose-600 dark:text-rose-400 shrink-0" />
           <div class="min-w-0">
             <div class="flex items-center gap-1.5 flex-wrap">
-              <span class="text-[10px] font-black uppercase tracking-wider text-rose-700 dark:text-rose-400">
+              <span class="text-2xs font-semibold text-rose-700 dark:text-rose-400">
                 <template v-if="levelBadge(ticket.escalationLevel, ticket.isEscalated) !== 'Esc'">{{ levelBadge(ticket.escalationLevel, ticket.isEscalated) }} · </template>ESCALATED TO {{ ticket.escalationTarget || 'ENGINEERING' }}
               </span>
-              <Badge v-if="ticket.escalationHandoverState" variant="outline" class="text-[9px] border-rose-500/30">
+              <Badge v-if="ticket.escalationHandoverState" variant="outline" class="text-2xs border-rose-500/30">
                 {{ ticket.escalationHandoverState }}
               </Badge>
             </div>
-            <p class="text-[11px] font-medium text-foreground truncate mt-0.5">
+            <p class="text-2xs font-medium text-foreground truncate mt-0.5">
               Reason: {{ ticket.escalationReason || 'Specialist intervention requested' }}
               <span v-if="ticket.escalatedBy" class="text-muted-foreground ml-1">
                 (by {{ ticket.escalatedBy }})
@@ -292,7 +292,7 @@ async function onSubmitComment() {
           size="sm"
           variant="outline"
           @click="onResolveEscalation"
-          class="border-rose-500/40 text-rose-700 dark:text-rose-300 hover:bg-rose-500/20 text-[10px] font-semibold h-7 px-2 shrink-0 cursor-pointer"
+          class="border-rose-500/40 text-rose-700 dark:text-rose-300 hover:bg-rose-500/20 text-2xs font-semibold h-7 px-2 shrink-0 cursor-pointer"
         >
           Clear
         </Button>
@@ -308,12 +308,12 @@ async function onSubmitComment() {
           <Clock class="size-3.5" />
           <span>{{ slaText.text }}</span>
         </div>
-        <span class="text-[10px] uppercase font-mono font-medium">Target Response</span>
+        <span class="text-2xs font-mono font-medium">Target Response</span>
       </div>
 
       <!-- Quick Action Transitions -->
-      <div class="p-3 bg-muted/20 border border-border rounded-xl space-y-2">
-        <span class="text-[10px] font-bold text-muted-foreground uppercase tracking-wider block">
+      <div class="p-3 bg-muted/20 border border-border rounded-lg space-y-2">
+        <span class="text-2xs font-bold text-muted-foreground uppercase tracking-wide block">
           Investigation Actions
         </span>
         <div class="flex items-center gap-2 flex-wrap">
@@ -408,8 +408,8 @@ async function onSubmitComment() {
             />
           </div>
           <div class="flex justify-end gap-1.5">
-            <Button size="sm" variant="ghost" @click="showPendingInput = false" class="h-6 text-[11px]">Cancel</Button>
-            <Button size="sm" @click="onConfirmPending" class="bg-amber-600 hover:bg-amber-500 text-white h-6 text-[11px] px-2.5">
+            <Button size="sm" variant="ghost" @click="showPendingInput = false" class="h-6 text-2xs">Cancel</Button>
+            <Button size="sm" @click="onConfirmPending" class="bg-amber-600 hover:bg-amber-500 text-white h-6 text-2xs px-2.5">
               Confirm Hold
             </Button>
           </div>
@@ -425,22 +425,22 @@ async function onSubmitComment() {
       />
 
       <!-- Station & Machine Metadata -->
-      <div class="p-3 bg-muted/20 border border-border rounded-xl space-y-2">
-        <div class="flex items-center justify-between text-muted-foreground text-[11px]">
-          <span class="font-bold uppercase tracking-wider">Equipment Node</span>
+      <div class="p-3 bg-muted/20 border border-border rounded-lg space-y-2">
+        <div class="flex items-center justify-between text-muted-foreground text-2xs">
+          <span class="font-bold">Equipment Node</span>
           <span class="font-mono text-foreground font-semibold">{{ ticket.stationId }}</span>
         </div>
         <div v-if="ticket.stationName" class="text-foreground font-medium">
           {{ ticket.stationName }}
         </div>
-        <div class="grid grid-cols-2 gap-2 text-[11px] text-muted-foreground pt-1 border-t border-border">
+        <div class="grid grid-cols-2 gap-2 text-2xs text-muted-foreground pt-1 border-t border-border">
           <div>Controller: <span class="text-foreground font-mono font-medium">{{ ticket.controllerId || 'Local IPC' }}</span></div>
           <div>Machine: <span class="text-foreground font-medium">{{ ticket.machineType || 'Standard' }}</span></div>
         </div>
       </div>
 
       <!-- Specialist Ownership -->
-      <div class="p-3 bg-muted/20 border border-border rounded-xl flex items-center justify-between">
+      <div class="p-3 bg-muted/20 border border-border rounded-lg flex items-center justify-between">
         <div class="flex items-center gap-2 min-w-0">
           <div class="size-7 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 font-bold flex items-center justify-center shrink-0">
             {{ ticket.assignedTechnicianName ? ticket.assignedTechnicianName.charAt(0).toUpperCase() : '?' }}
@@ -449,7 +449,7 @@ async function onSubmitComment() {
             <div class="font-bold text-foreground truncate">
               {{ ticket.assignedTechnicianName || 'Unassigned Queue' }}
             </div>
-            <div class="text-[10px] text-muted-foreground">
+            <div class="text-2xs text-muted-foreground">
               {{ ticket.responsibleDepartment || 'Operations Floor' }}
             </div>
           </div>
@@ -460,7 +460,7 @@ async function onSubmitComment() {
           size="sm"
           variant="outline"
           @click="onSelfAssign"
-          class="h-7 text-[11px] px-2.5 rounded-lg border-indigo-500/30 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/10"
+          class="h-7 text-2xs px-2.5 rounded-lg border-indigo-500/30 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/10"
         >
           Claim Ticket
         </Button>
@@ -468,17 +468,17 @@ async function onSubmitComment() {
 
       <!-- Description -->
       <div class="space-y-1">
-        <span class="text-[10px] font-bold text-muted-foreground uppercase tracking-wider block">
+        <span class="text-2xs font-bold text-muted-foreground uppercase tracking-wide block">
           Failure Description
         </span>
-        <p class="text-foreground leading-relaxed whitespace-pre-wrap bg-muted/10 p-2.5 rounded-xl border border-border">
+        <p class="text-foreground leading-relaxed whitespace-pre-wrap bg-muted/10 p-2.5 rounded-lg border border-border">
           {{ ticket.description || 'No failure description provided.' }}
         </p>
       </div>
 
       <!-- Attachments Preview -->
       <div v-if="ticket.attachments && ticket.attachments.length > 0" class="space-y-1.5">
-        <span class="text-[10px] font-bold text-muted-foreground uppercase tracking-wider block">
+        <span class="text-2xs font-bold text-muted-foreground uppercase tracking-wide block">
           Attachments ({{ ticket.attachments.length }})
         </span>
         <div class="grid grid-cols-3 gap-2">
@@ -488,7 +488,7 @@ async function onSubmitComment() {
             class="border border-border rounded-lg overflow-hidden bg-muted/30 group relative"
           >
             <img :src="att.url" :alt="att.fileName" class="w-full h-16 object-cover" />
-            <div class="p-1 text-[10px] truncate bg-card border-t border-border">
+            <div class="p-1 text-2xs truncate bg-card border-t border-border">
               {{ att.fileName }}
             </div>
           </div>
@@ -497,18 +497,18 @@ async function onSubmitComment() {
 
       <!-- Recent Comments Stream -->
       <div class="space-y-2 pt-2 border-t border-border">
-        <span class="text-[10px] font-bold text-muted-foreground uppercase tracking-wider block">
+        <span class="text-2xs font-bold text-muted-foreground uppercase tracking-wide block">
           Activity Stream ({{ ticket.comments?.length || 0 }})
         </span>
         <div class="space-y-2 max-h-40 overflow-y-auto">
           <div
             v-for="cmt in ticket.comments"
             :key="cmt.id"
-            class="p-2 rounded-lg bg-muted/30 border border-border space-y-1 text-[11px]"
+            class="p-2 rounded-lg bg-muted/30 border border-border space-y-1 text-2xs"
           >
             <div class="flex justify-between font-medium">
               <span class="font-bold text-foreground">{{ cmt.authorName }}</span>
-              <span class="text-muted-foreground text-[10px] font-mono">
+              <span class="text-muted-foreground text-2xs font-mono">
                 {{ new Date(cmt.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }}
               </span>
             </div>

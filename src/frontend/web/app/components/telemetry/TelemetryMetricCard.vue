@@ -72,7 +72,7 @@ const deltaToTarget = computed(() => {
 
 <template>
   <Card
-    class="border bg-card shadow-xs transition-colors"
+    class="border bg-card transition-colors"
     :class="{
       'border-rose-500/50': level === 'crit',
       'border-amber-500/50': level === 'warn',
@@ -81,7 +81,7 @@ const deltaToTarget = computed(() => {
   >
     <CardContent class="p-4 space-y-2">
       <div class="flex items-center justify-between">
-        <span class="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{{ label }}</span>
+        <span class="text-2xs font-bold uppercase tracking-wide text-muted-foreground">{{ label }}</span>
         <component :is="icon" v-if="icon" class="w-4 h-4 text-muted-foreground" aria-hidden="true" />
       </div>
 
@@ -105,7 +105,7 @@ const deltaToTarget = computed(() => {
       <!-- A limit is a state, so it is said in words next to the colour. -->
       <div
         v-if="level === 'warn' || level === 'crit'"
-        class="flex items-center gap-1 text-[10px] font-medium"
+        class="flex items-center gap-1 text-2xs font-medium"
         :class="level === 'crit' ? 'text-rose-600 dark:text-rose-400' : 'text-amber-600 dark:text-amber-400'"
         data-testid="metric-limit"
       >
@@ -113,8 +113,8 @@ const deltaToTarget = computed(() => {
         <span>{{ level === 'crit' ? 'Critical' : 'Warning' }}: at or above {{ fmt(level === 'crit' ? critAt : warnAt) }} {{ unit }}</span>
       </div>
 
-      <div v-if="value === null" class="text-[10px] text-muted-foreground">Not reported by this station</div>
-      <div v-else class="flex items-center justify-between gap-2 text-[10px] text-muted-foreground tabular-nums">
+      <div v-if="value === null" class="text-2xs text-muted-foreground">Not reported by this station</div>
+      <div v-else class="flex items-center justify-between gap-2 text-2xs text-muted-foreground tabular-nums">
         <span v-if="stats && stats.count > 1">
           min {{ fmt(stats.min) }} · avg {{ fmt(stats.avg) }} · max {{ fmt(stats.max) }}<template v-if="stats.spanMs > 0"> · last {{ formatTimeSpan(stats.spanMs) }}</template>
         </span>

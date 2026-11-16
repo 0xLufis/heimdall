@@ -174,17 +174,17 @@ onUnmounted(() => {
     <!-- Top Branding Header -->
     <header class="flex items-center justify-between pb-4 border-b border-slate-800">
       <div class="flex items-center gap-3">
-        <div class="size-10 rounded-2xl bg-indigo-600 text-white flex items-center justify-center font-black shadow-lg shadow-indigo-600/30">
+        <div class="size-10 rounded-lg bg-indigo-600 text-white flex items-center justify-center font-semibold">
           <QrCode class="size-6" />
         </div>
         <div>
           <div class="flex items-center gap-2">
-            <h1 class="text-base font-black tracking-tight text-white">HEIMDALL</h1>
-            <Badge class="bg-indigo-500/20 text-indigo-400 border-indigo-500/30 text-[10px] uppercase font-bold">
+            <h1 class="text-base font-semibold tracking-tight text-white">HEIMDALL</h1>
+            <Badge class="bg-indigo-500/20 text-indigo-400 border-indigo-500/30 text-2xs font-bold">
               Mobile Optical Action
             </Badge>
           </div>
-          <p class="text-[11px] text-slate-400">Industrial Factory Floor Optical Dispatch</p>
+          <p class="text-2xs text-slate-400">Industrial Factory Floor Optical Dispatch</p>
         </div>
       </div>
 
@@ -198,46 +198,44 @@ onUnmounted(() => {
     <!-- Main Action Card Container -->
     <main class="my-auto py-6 max-w-md w-full mx-auto space-y-4">
       <!-- Target Equipment Banner Card -->
-      <div class="p-5 rounded-3xl bg-slate-900 border border-slate-800 shadow-2xl space-y-4">
+      <div class="p-5 rounded-lg bg-slate-900 border border-slate-800 space-y-4">
         <div class="flex items-start justify-between gap-3">
           <div class="space-y-1">
-            <span class="text-[10px] font-black uppercase tracking-widest text-indigo-400">
+            <span class="text-2xs font-semibold text-indigo-400">
               Scanned Equipment Target
             </span>
             <h2 class="text-lg font-bold text-white leading-tight">
               {{ stationId || 'General Production Cell' }}
             </h2>
             <div class="flex items-center gap-2 flex-wrap pt-0.5">
-              <Badge v-if="machineType" variant="outline" class="text-[10px] border-slate-700 text-slate-300">
+              <Badge v-if="machineType" variant="outline" class="text-2xs border-slate-700 text-slate-300">
                 <Cpu class="size-3 mr-1 text-indigo-400" />
                 {{ machineType }}
               </Badge>
-              <Badge v-if="groupId" variant="outline" class="text-[10px] border-slate-700 text-slate-300">
+              <Badge v-if="groupId" variant="outline" class="text-2xs border-slate-700 text-slate-300">
                 <Building2 class="size-3 mr-1 text-slate-400" />
                 {{ groupId }}
               </Badge>
-              <Badge v-if="ticketId" variant="outline" class="text-[10px] border-indigo-500/40 text-indigo-300 bg-indigo-500/10">
+              <Badge v-if="ticketId" variant="outline" class="text-2xs border-indigo-500/40 text-indigo-300 bg-indigo-500/10">
                 #{{ ticketId }}
               </Badge>
             </div>
           </div>
 
-          <div class="size-10 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 flex items-center justify-center shrink-0">
-            <ShieldCheck class="size-5" />
-          </div>
+          <ShieldCheck class="size-5 shrink-0 text-muted-foreground" />
         </div>
 
         <!-- Intent Breakdown -->
-        <div class="p-3.5 rounded-2xl bg-slate-950/60 border border-slate-800/80 space-y-2 text-xs">
-          <div class="flex items-center justify-between text-[11px]">
+        <div class="p-3.5 rounded-lg bg-slate-950/60 border border-slate-800/80 space-y-2 text-xs">
+          <div class="flex items-center justify-between text-2xs">
             <span class="text-slate-400 font-medium">Requested Action:</span>
-            <span class="font-bold text-indigo-400 uppercase tracking-wide">{{ action }}</span>
+            <span class="font-bold text-indigo-400">{{ action }}</span>
           </div>
-          <div v-if="prefillTitle" class="flex items-center justify-between text-[11px]">
+          <div v-if="prefillTitle" class="flex items-center justify-between text-2xs">
             <span class="text-slate-400 font-medium">Preset Title:</span>
             <span class="font-medium text-slate-200 truncate max-w-[200px]">{{ prefillTitle }}</span>
           </div>
-          <div class="flex items-center justify-between text-[11px]">
+          <div class="flex items-center justify-between text-2xs">
             <span class="text-slate-400 font-medium">Scanned By:</span>
             <span class="font-mono text-slate-300">{{ currentUser }}</span>
           </div>
@@ -248,7 +246,7 @@ onUnmounted(() => {
         <div v-if="action === 'report-incident'" class="space-y-3 pt-2">
           <Button
             size="lg"
-            class="w-full bg-rose-600 hover:bg-rose-500 text-white font-black text-sm h-12 rounded-2xl gap-2 shadow-lg shadow-rose-600/20 cursor-pointer"
+            class="w-full bg-rose-600 hover:bg-rose-500 text-white font-semibold text-sm h-12 rounded-lg gap-2 cursor-pointer"
             @click="navigateToReport"
           >
             <AlertTriangle class="size-4" />
@@ -272,7 +270,7 @@ onUnmounted(() => {
         <div v-else-if="action === 'view-ticket'" class="space-y-3 pt-2">
           <Button
             size="lg"
-            class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-black text-sm h-12 rounded-2xl gap-2 shadow-lg shadow-indigo-600/20 cursor-pointer"
+            class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm h-12 rounded-lg gap-2 cursor-pointer"
             @click="navigateToTicket"
           >
             <ExternalLink class="size-4" />
@@ -283,10 +281,10 @@ onUnmounted(() => {
 
         <!-- Case 3: Technician Physical Check-In -->
         <div v-else-if="action === 'check-in'" class="space-y-3 pt-2">
-          <div v-if="checkInSuccess" class="p-4 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-center space-y-1">
-            <CheckCircle2 class="size-8 mx-auto text-emerald-400 animate-bounce" />
+          <div v-if="checkInSuccess" class="p-4 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-center space-y-1">
+            <CheckCircle2 class="size-8 mx-auto text-emerald-400" />
             <div class="font-bold text-sm">Physical Check-In Verified!</div>
-            <div class="text-[11px] text-emerald-400/80">Arrival logged to telemetry log.</div>
+            <div class="text-2xs text-emerald-400/80">Arrival logged to telemetry log.</div>
             <Button
               variant="outline"
               size="sm"
@@ -301,7 +299,7 @@ onUnmounted(() => {
             v-else
             size="lg"
             :disabled="isExecuting"
-            class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-black text-sm h-12 rounded-2xl gap-2 shadow-lg shadow-emerald-600/20 cursor-pointer"
+            class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm h-12 rounded-lg gap-2 cursor-pointer"
             @click="handleCheckIn"
           >
             <CheckCircle2 class="size-4" />
@@ -313,7 +311,7 @@ onUnmounted(() => {
         <div v-else class="space-y-3 pt-2">
           <Button
             size="lg"
-            class="w-full bg-blue-600 hover:bg-blue-500 text-white font-black text-sm h-12 rounded-2xl gap-2 shadow-lg shadow-blue-600/20 cursor-pointer"
+            class="w-full bg-blue-600 hover:bg-blue-500 text-white font-semibold text-sm h-12 rounded-lg gap-2 cursor-pointer"
             @click="navigateToMachine"
           >
             <Cpu class="size-4" />
@@ -327,7 +325,7 @@ onUnmounted(() => {
     <!-- Bottom Mobile Footer -->
     <footer class="pt-4 border-t border-slate-800 text-center text-xs text-slate-500 space-y-1">
       <div>Heimdall Factory Floor Architecture &bull; ISO/IEC 18004 Optical Telemetry</div>
-      <div class="text-[10px]">Real-Time OT Dispatch & Synchronization Engine</div>
+      <div class="text-2xs">Real-Time OT Dispatch & Synchronization Engine</div>
     </footer>
   </div>
 </template>

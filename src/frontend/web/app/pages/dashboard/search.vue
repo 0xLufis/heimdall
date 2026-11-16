@@ -146,7 +146,7 @@ const busy = computed(() => sections.value.some(s => s.loading))
     <p v-else-if="!busy && total === 0" class="text-sm text-muted-foreground" data-testid="search-page-empty">No results for "{{ text }}".</p>
 
     <section v-for="section in sections" v-show="section.results.length || section.loading || section.error" :key="section.kind" :aria-label="section.label" class="space-y-2" :data-testid="`search-section-${section.kind}`">
-      <h2 class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{{ section.label }} <span v-if="section.results.length">({{ section.results.length }}{{ section.hasMore ? '+' : '' }})</span></h2>
+      <h2 class="text-xs font-semibold text-muted-foreground">{{ section.label }} <span v-if="section.results.length">({{ section.results.length }}{{ section.hasMore ? '+' : '' }})</span></h2>
       <ul class="divide-y divide-border rounded-lg border border-border">
         <li v-for="result in section.results" :key="result.id" class="flex items-center gap-3 px-3 py-2">
           <Icon :name="result.icon" class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -154,7 +154,7 @@ const busy = computed(() => sections.value.some(s => s.loading))
             <div class="truncate text-sm font-medium">{{ result.title }}</div>
             <div v-if="result.subtitle" class="truncate text-xs text-muted-foreground">{{ result.subtitle }}</div>
           </NuxtLink>
-          <span v-if="result.badge" class="hidden sm:inline shrink-0 rounded border border-border px-1.5 py-0.5 text-[10px]">{{ result.badge }}</span>
+          <span v-if="result.badge" class="hidden sm:inline shrink-0 rounded border border-border px-1.5 py-0.5 text-2xs">{{ result.badge }}</span>
           <button
             v-for="action in result.actions.slice(1, 3).filter(a => a.route || a.copy !== undefined)"
             :key="action.id"

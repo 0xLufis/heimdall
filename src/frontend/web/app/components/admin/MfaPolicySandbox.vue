@@ -76,7 +76,6 @@ onMounted(() => {
           <div class="flex items-center justify-between">
             <div>
               <CardTitle class="text-base text-foreground flex items-center gap-2">
-                <SparklesIcon class="h-5 w-5 text-amber-600 dark:text-amber-400" />
                 Live MFA Policy Evaluation Sandbox
               </CardTitle>
               <CardDescription class="text-xs text-muted-foreground">
@@ -132,7 +131,7 @@ onMounted(() => {
                   :key="p.id"
                   type="button"
                   @click="sandboxPreset = p.id as any; runSandboxEvaluation()"
-                  class="text-xs px-2.5 py-1 rounded-md border transition-all"
+                  class="text-xs px-2.5 py-1 rounded-md border transition-colors"
                   :class="sandboxPreset === p.id ? 'border-amber-500 bg-amber-500/20 text-amber-700 dark:text-amber-300 font-semibold' : 'border-border bg-background text-muted-foreground hover:text-foreground hover:bg-muted/50'"
                 >
                   {{ p.label }}
@@ -142,7 +141,7 @@ onMounted(() => {
           </div>
 
           <!-- Sandbox Live Output -->
-          <div v-if="sandboxResult" class="p-4 rounded-xl border" :class="sandboxResult.mfaRequired ? 'border-rose-500/40 bg-rose-500/10' : 'border-emerald-500/40 bg-emerald-500/10'">
+          <div v-if="sandboxResult" class="p-4 rounded-lg border" :class="sandboxResult.mfaRequired ? 'border-rose-500/40 bg-rose-500/10' : 'border-emerald-500/40 bg-emerald-500/10'">
             <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
               <div class="flex items-center gap-3">
                 <div class="h-9 w-9 rounded-lg flex items-center justify-center font-bold" :class="sandboxResult.mfaRequired ? 'bg-rose-500/20 text-rose-600 dark:text-rose-400' : 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400'">

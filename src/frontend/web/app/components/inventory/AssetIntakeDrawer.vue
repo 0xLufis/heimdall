@@ -153,12 +153,10 @@ const handleSimulatedScan = (code: string) => {
     <!-- Drawer Top Header -->
     <div class="p-4 border-b border-border bg-muted/30 flex items-center justify-between">
       <div class="flex items-center gap-2.5">
-        <div class="w-8 h-8 rounded-lg bg-primary/10 border border-primary/20 text-primary flex items-center justify-center">
-          <PackagePlus class="w-4 h-4" />
-        </div>
+        <PackagePlus class="w-4 h-4 shrink-0 text-muted-foreground" />
         <div>
           <h2 class="text-sm font-bold text-foreground">Asset Ingestion & Registration</h2>
-          <p class="text-[11px] text-muted-foreground">Unified hardware intake, batch BOM loading, and barcode registration</p>
+          <p class="text-2xs text-muted-foreground">Unified hardware intake, batch BOM loading, and barcode registration</p>
         </div>
       </div>
 
@@ -166,7 +164,7 @@ const handleSimulatedScan = (code: string) => {
         <NuxtLink
           to="/dashboard/inventory/new"
           @click="emit('close')"
-          class="text-[11px] font-semibold text-primary hover:underline flex items-center gap-1 px-2.5 py-1 rounded-lg bg-primary/10 border border-primary/20 transition-colors"
+          class="text-2xs font-semibold text-primary hover:underline flex items-center gap-1 px-2.5 py-1 rounded-lg bg-primary/10 border border-primary/20 transition-colors"
           title="Open dedicated full page intake workbench"
         >
           <span>Full Page</span>
@@ -190,8 +188,8 @@ const handleSimulatedScan = (code: string) => {
         <button
           type="button"
           @click="activeMode = 'single'"
-          class="flex-1 py-1.5 px-3 text-xs font-semibold rounded-md transition-all cursor-pointer flex items-center justify-center gap-1.5"
-          :class="activeMode === 'single' ? 'bg-background text-foreground shadow-xs font-bold' : 'text-muted-foreground hover:text-foreground'"
+          class="flex-1 py-1.5 px-3 text-xs font-semibold rounded-md transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+          :class="activeMode === 'single' ? 'bg-background text-foreground font-bold' : 'text-muted-foreground hover:text-foreground'"
         >
           <PackagePlus class="w-3.5 h-3.5 text-primary" />
           <span>Single Item</span>
@@ -200,8 +198,8 @@ const handleSimulatedScan = (code: string) => {
         <button
           type="button"
           @click="activeMode = 'batch'"
-          class="flex-1 py-1.5 px-3 text-xs font-semibold rounded-md transition-all cursor-pointer flex items-center justify-center gap-1.5"
-          :class="activeMode === 'batch' ? 'bg-background text-foreground shadow-xs font-bold' : 'text-muted-foreground hover:text-foreground'"
+          class="flex-1 py-1.5 px-3 text-xs font-semibold rounded-md transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+          :class="activeMode === 'batch' ? 'bg-background text-foreground font-bold' : 'text-muted-foreground hover:text-foreground'"
         >
           <Layers class="w-3.5 h-3.5 text-cyan-400" />
           <span>Batch / BOM</span>
@@ -210,8 +208,8 @@ const handleSimulatedScan = (code: string) => {
         <button
           type="button"
           @click="activeMode = 'scanner'"
-          class="flex-1 py-1.5 px-3 text-xs font-semibold rounded-md transition-all cursor-pointer flex items-center justify-center gap-1.5"
-          :class="activeMode === 'scanner' ? 'bg-background text-foreground shadow-xs font-bold' : 'text-muted-foreground hover:text-foreground'"
+          class="flex-1 py-1.5 px-3 text-xs font-semibold rounded-md transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+          :class="activeMode === 'scanner' ? 'bg-background text-foreground font-bold' : 'text-muted-foreground hover:text-foreground'"
         >
           <QrCode class="w-3.5 h-3.5 text-emerald-400" />
           <span>Scan Code</span>
@@ -224,8 +222,8 @@ const handleSimulatedScan = (code: string) => {
       <!-- 1. Single Item Registration -->
       <div v-if="activeMode === 'single'" class="space-y-4 text-xs">
         <!-- Blueprint Template Selector -->
-        <div v-if="templates && templates.length > 0" class="p-3 rounded-xl bg-muted/20 border border-border space-y-1.5">
-          <label class="font-bold text-[10px] uppercase text-muted-foreground block">
+        <div v-if="templates && templates.length > 0" class="p-3 rounded-lg bg-muted/20 border border-border space-y-1.5">
+          <label class="font-bold text-2xs text-muted-foreground block">
             Inherit from Blueprint Template (Optional)
           </label>
           <SearchableSelect
@@ -243,7 +241,7 @@ const handleSimulatedScan = (code: string) => {
 
         <div class="grid grid-cols-2 gap-3">
           <div>
-            <label class="font-bold text-[10px] uppercase text-muted-foreground block mb-1">
+            <label class="font-bold text-2xs text-muted-foreground block mb-1">
               Part Identifier / Code
             </label>
             <Input
@@ -254,7 +252,7 @@ const handleSimulatedScan = (code: string) => {
           </div>
 
           <div>
-            <label class="font-bold text-[10px] uppercase text-muted-foreground block mb-1">
+            <label class="font-bold text-2xs text-muted-foreground block mb-1">
               Manufacturer / OEM
             </label>
             <Input
@@ -266,7 +264,7 @@ const handleSimulatedScan = (code: string) => {
         </div>
 
         <div>
-          <label class="font-bold text-[10px] uppercase text-muted-foreground block mb-1">
+          <label class="font-bold text-2xs text-muted-foreground block mb-1">
             Part Name & Model Description
           </label>
           <Input
@@ -278,7 +276,7 @@ const handleSimulatedScan = (code: string) => {
 
         <div class="grid grid-cols-3 gap-3">
           <div>
-            <label class="font-bold text-[10px] uppercase text-muted-foreground block mb-1">
+            <label class="font-bold text-2xs text-muted-foreground block mb-1">
               Tracking Paradigm
             </label>
             <SegmentedControl
@@ -291,7 +289,7 @@ const handleSimulatedScan = (code: string) => {
           </div>
 
           <div>
-            <label class="font-bold text-[10px] uppercase text-muted-foreground block mb-1">
+            <label class="font-bold text-2xs text-muted-foreground block mb-1">
               Intake Quantity
             </label>
             <input
@@ -303,7 +301,7 @@ const handleSimulatedScan = (code: string) => {
           </div>
 
           <div>
-            <label class="font-bold text-[10px] uppercase text-muted-foreground block mb-1">
+            <label class="font-bold text-2xs text-muted-foreground block mb-1">
               Min Threshold
             </label>
             <input
@@ -317,7 +315,7 @@ const handleSimulatedScan = (code: string) => {
 
         <div class="grid grid-cols-2 gap-3">
           <div>
-            <label class="font-bold text-[10px] uppercase text-muted-foreground block mb-1">
+            <label class="font-bold text-2xs text-muted-foreground block mb-1">
               Unit Purchase Price (EUR)
             </label>
             <input
@@ -330,7 +328,7 @@ const handleSimulatedScan = (code: string) => {
           </div>
 
           <div>
-            <label class="font-bold text-[10px] uppercase text-muted-foreground block mb-1">
+            <label class="font-bold text-2xs text-muted-foreground block mb-1">
               Storage Bay / Bin
             </label>
             <Input
@@ -342,7 +340,7 @@ const handleSimulatedScan = (code: string) => {
         </div>
 
         <div v-if="singleForm.trackingType === 'serialized'">
-          <label class="font-bold text-[10px] uppercase text-muted-foreground block mb-1">
+          <label class="font-bold text-2xs text-muted-foreground block mb-1">
             Factory Serial Number (Optional)
           </label>
           <Input
@@ -356,7 +354,7 @@ const handleSimulatedScan = (code: string) => {
           <Button
             @click="submitSinglePart"
             :disabled="!singleForm.name.trim() || isSingleSubmitting"
-            class="w-full bg-primary text-primary-foreground font-bold text-xs gap-2 cursor-pointer shadow-xs"
+            class="w-full bg-primary text-primary-foreground font-bold text-xs gap-2 cursor-pointer"
           >
             <CheckCircle2 class="w-4 h-4" />
             <span>Complete Component Intake</span>
@@ -366,11 +364,11 @@ const handleSimulatedScan = (code: string) => {
 
       <!-- 2. Batch / Document AI Intake -->
       <div v-else-if="activeMode === 'batch'" class="space-y-4 text-xs">
-        <div class="p-3 rounded-xl bg-cyan-950/20 border border-cyan-500/30 text-cyan-400 text-xs flex items-start gap-2">
+        <div class="p-3 rounded-lg bg-cyan-950/20 border border-cyan-500/30 text-cyan-400 text-xs flex items-start gap-2">
           <Layers class="w-4 h-4 shrink-0 mt-0.5 text-cyan-400" />
           <div>
             <strong class="font-bold">Automated Batch Ingestion</strong>
-            <p class="text-[11px] text-cyan-300/80 mt-0.5">
+            <p class="text-2xs text-cyan-300/80 mt-0.5">
               Paste BOM component list or OEM JSON documentation. Multiple assets are created and linked in one atomic operation.
             </p>
           </div>
@@ -378,17 +376,17 @@ const handleSimulatedScan = (code: string) => {
 
         <div>
           <div class="flex items-center justify-between mb-1">
-            <label class="font-bold text-[10px] uppercase text-muted-foreground">
+            <label class="font-bold text-2xs text-muted-foreground">
               JSON Specification Array
             </label>
-            <span class="font-mono text-[10px]" :class="batchItemsCount > 0 ? 'text-emerald-400 font-bold' : 'text-muted-foreground'">
+            <span class="font-mono text-2xs" :class="batchItemsCount > 0 ? 'text-emerald-400 font-bold' : 'text-muted-foreground'">
               Detected: {{ batchItemsCount }} item(s)
             </span>
           </div>
           <textarea
             v-model="rawBatchInput"
             rows="10"
-            class="w-full bg-background border border-border rounded-xl p-3 font-mono text-xs text-foreground focus:outline-none focus:border-cyan-500"
+            class="w-full bg-background border border-border rounded-lg p-3 font-mono text-xs text-foreground focus:outline-none focus:border-cyan-500"
           />
         </div>
 
@@ -396,7 +394,7 @@ const handleSimulatedScan = (code: string) => {
           <Button
             @click="submitBatchIntake"
             :disabled="batchItemsCount === 0"
-            class="w-full bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs gap-2 cursor-pointer shadow-md shadow-cyan-950/40"
+            class="w-full bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs gap-2 cursor-pointer"
           >
             <Upload class="w-4 h-4" />
             <span>Import {{ batchItemsCount }} Assets to Registry</span>
@@ -406,13 +404,11 @@ const handleSimulatedScan = (code: string) => {
 
       <!-- 3. Optical Barcode Scanner -->
       <div v-else-if="activeMode === 'scanner'" class="space-y-4 text-xs">
-        <div class="p-6 rounded-2xl bg-muted/20 border-2 border-dashed border-border text-center space-y-3">
-          <div class="w-12 h-12 rounded-full bg-emerald-500/10 text-emerald-400 mx-auto flex items-center justify-center">
-            <Camera class="w-6 h-6" />
-          </div>
+        <div class="p-6 rounded-lg bg-muted/20 border-2 border-dashed border-border text-center space-y-3">
+          <Camera class="w-6 h-6 shrink-0 text-emerald-400" />
           <div>
             <h4 class="font-bold text-foreground">Optical Camera Ready</h4>
-            <p class="text-[11px] text-muted-foreground mt-0.5">Point camera at QR matrix or standard 1D barcode on component housing</p>
+            <p class="text-2xs text-muted-foreground mt-0.5">Point camera at QR matrix or standard 1D barcode on component housing</p>
           </div>
 
           <div class="pt-2">
@@ -423,8 +419,8 @@ const handleSimulatedScan = (code: string) => {
         </div>
 
         <!-- Simulation Quick-Select Chips -->
-        <div class="p-3 rounded-xl bg-muted/20 border border-border space-y-2">
-          <span class="text-[10px] font-mono uppercase text-muted-foreground block font-bold">
+        <div class="p-3 rounded-lg bg-muted/20 border border-border space-y-2">
+          <span class="text-2xs font-mono text-muted-foreground block font-bold">
             Simulate Hardware Scan (Test Tags)
           </span>
           <div class="flex flex-wrap gap-2">

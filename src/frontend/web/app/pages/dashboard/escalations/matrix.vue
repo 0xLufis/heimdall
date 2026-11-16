@@ -231,14 +231,14 @@ const runnerLabel = computed(() => doc.value?.runnerLastRunAt ? new Date(doc.val
       <SkeletonTable :rows="10" :columns="5" :toolbar="false" />
     </template>
 
-    <div v-else-if="!draft" class="rounded-xl border border-border p-8 text-center text-sm text-muted-foreground" role="alert">
+    <div v-else-if="!draft" class="rounded-lg border border-border p-8 text-center text-sm text-muted-foreground" role="alert">
       {{ loadError || 'The escalation matrix could not be loaded.' }}
       <button type="button" class="ml-2 text-primary hover:underline cursor-pointer" @click="track(load())">Try again</button>
     </div>
 
     <template v-else>
       <!-- status strip -->
-      <div class="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-border bg-card px-4 py-2.5 text-xs">
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-border bg-card px-4 py-2.5 text-xs">
         <span class="inline-flex items-center gap-1.5 font-medium">
           <ShieldCheck class="size-3.5 text-muted-foreground" aria-hidden="true" />
           {{ doc?.version ? `Version ${doc.version}` : 'Built-in default' }}
@@ -255,7 +255,7 @@ const runnerLabel = computed(() => doc.value?.runnerLastRunAt ? new Date(doc.val
       </div>
 
       <!-- validation summary -->
-      <div v-if="validation.errors.length || validation.warnings.length" class="rounded-xl border p-3 text-xs space-y-1" :class="validation.errors.length ? 'border-destructive/50 bg-destructive/5' : 'border-amber-500/50 bg-amber-500/5'" role="alert" data-testid="matrix-issues">
+      <div v-if="validation.errors.length || validation.warnings.length" class="rounded-lg border p-3 text-xs space-y-1" :class="validation.errors.length ? 'border-destructive/50 bg-destructive/5' : 'border-amber-500/50 bg-amber-500/5'" role="alert" data-testid="matrix-issues">
         <p v-for="e in validation.errors" :key="e.path + e.message" class="flex gap-1.5 text-destructive"><AlertCircle class="size-3.5 shrink-0 mt-px" />{{ e.message }}</p>
         <p v-for="w in validation.warnings" :key="w.path + w.message" class="flex gap-1.5 text-amber-700 dark:text-amber-400"><AlertTriangle class="size-3.5 shrink-0 mt-px" />{{ w.message }}</p>
       </div>
@@ -263,7 +263,7 @@ const runnerLabel = computed(() => doc.value?.runnerLastRunAt ? new Date(doc.val
       <EscalationMatrixGrid v-model:matrix="draft" :validation="validation" :directory="directory" :readonly="!canEdit" />
 
       <!-- preview -->
-      <section class="rounded-xl border border-border bg-card p-4 space-y-3" aria-labelledby="preview-heading" data-testid="matrix-preview">
+      <section class="rounded-lg border border-border bg-card p-4 space-y-3" aria-labelledby="preview-heading" data-testid="matrix-preview">
         <div class="flex flex-wrap items-end gap-3">
           <h2 id="preview-heading" class="mr-auto text-sm font-semibold flex items-center gap-1.5"><Eye class="size-4" /> What happens to a ticket{{ dirty ? ' (with your changes)' : '' }}</h2>
           <div class="text-xs space-y-1">
@@ -295,7 +295,7 @@ const runnerLabel = computed(() => doc.value?.runnerLastRunAt ? new Date(doc.val
           <EscalationLadder :steps="previewSteps" :created-at="previewCreatedAt" :now="previewNow" label="Preview ladder" />
           <ul class="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
             <li v-for="s in preview.ladder.filter(x => x.enabled)" :key="s.levelId" class="rounded-lg border border-border p-2 text-xs" :class="s.current ? 'outline-2 outline-foreground' : ''">
-              <span class="flex items-center gap-1.5 font-semibold"><span class="rounded-full border px-1.5 text-[10px]" :class="levelTone(s.level)">L{{ s.level }}</span>{{ s.name }}</span>
+              <span class="flex items-center gap-1.5 font-semibold"><span class="rounded-full border px-1.5 text-2xs" :class="levelTone(s.level)">L{{ s.level }}</span>{{ s.name }}</span>
               <span class="block text-muted-foreground">after {{ formatMinutes(s.thresholdMinutes) }} · {{ s.handover }}</span>
               <span class="block truncate">{{ s.targetLabel }}</span>
               <span v-if="s.recipients.length" class="block truncate text-muted-foreground">{{ s.recipients.map(r => r.name).join(', ') }}</span>

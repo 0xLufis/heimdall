@@ -462,17 +462,15 @@ function addTagFromInput(e: KeyboardEvent) {
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border">
       <div class="flex items-center gap-3">
         <NuxtLink to="/dashboard/tickets">
-          <Button variant="ghost" size="icon" class="rounded-xl h-9 w-9 text-muted-foreground hover:text-foreground">
+          <Button variant="ghost" size="icon" class="rounded-lg h-9 w-9 text-muted-foreground hover:text-foreground">
             <ArrowLeft class="size-4" />
           </Button>
         </NuxtLink>
         <div>
           <div class="flex items-center gap-2.5">
-            <div class="p-2 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
-              <Wrench class="size-5" />
-            </div>
+            <Wrench class="size-5 shrink-0 text-muted-foreground" />
             <h1 class="text-2xl font-bold tracking-tight text-foreground">
-              Report Maintenance Incident
+              New ticket
             </h1>
           </div>
           <p class="text-xs text-muted-foreground mt-1">
@@ -488,16 +486,15 @@ function addTagFromInput(e: KeyboardEvent) {
           variant="outline"
           size="sm"
           @click="showTemplateSelector = !showTemplateSelector"
-          class="border-indigo-500/30 bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 hover:bg-indigo-500/20 rounded-xl text-xs font-medium gap-1.5 h-8"
+          class="border-indigo-500/30 bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 hover:bg-indigo-500/20 rounded-lg text-xs font-medium gap-1.5 h-8"
         >
-          <Sparkles class="size-3.5" />
           <span>{{ showTemplateSelector ? 'Hide Templates' : '4-Tier Templates' }}</span>
           <ChevronDown v-if="!showTemplateSelector" class="size-3" />
           <ChevronUp v-else class="size-3" />
         </Button>
 
         <NuxtLink to="/dashboard/tickets/templates">
-          <Button variant="outline" size="sm" class="border-border text-xs rounded-xl h-8">
+          <Button variant="outline" size="sm" class="border-border text-xs rounded-lg h-8">
             Catalog
           </Button>
         </NuxtLink>
@@ -507,7 +504,7 @@ function addTagFromInput(e: KeyboardEvent) {
     <!-- Restored Draft Notice Banner -->
     <div
       v-if="hasRestoredDraft"
-      class="flex items-center justify-between p-3 bg-muted/40 border border-border rounded-xl text-xs"
+      class="flex items-center justify-between p-3 bg-muted/40 border border-border rounded-lg text-xs"
     >
       <div class="flex items-center gap-2 text-foreground font-medium">
         <CheckCircle2 class="size-4 text-emerald-500 shrink-0" />
@@ -525,22 +522,21 @@ function addTagFromInput(e: KeyboardEvent) {
     </div>
 
     <!-- 4-Tier Template Inline Drawer / Accordion -->
-    <Card v-if="showTemplateSelector" class="border-indigo-500/30 bg-indigo-500/5 shadow-xs animate-in fade-in duration-200">
+    <Card v-if="showTemplateSelector" class="border-indigo-500/30 bg-indigo-500/5 animate-in fade-in duration-200">
       <CardHeader class="pb-3 pt-4 px-5">
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2">
-            <Sparkles class="size-4 text-indigo-600 dark:text-indigo-400" />
             <CardTitle class="text-sm font-bold text-indigo-950 dark:text-indigo-200">
               Standard Error Catalog (4-Level Hierarchy)
             </CardTitle>
           </div>
-          <span class="text-[11px] text-muted-foreground">Select category, group, and code to auto-populate failure details</span>
+          <span class="text-2xs text-muted-foreground">Select category, group, and code to auto-populate failure details</span>
         </div>
       </CardHeader>
       <CardContent class="px-5 pb-4 space-y-3">
         <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
           <div>
-            <label class="block text-[10px] font-bold text-muted-foreground uppercase mb-1">1. Category</label>
+            <label class="block text-2xs font-bold text-muted-foreground mb-1">1. Category</label>
             <SegmentedControl
               v-model="selectedCategory"
               aria-label="1. Category"
@@ -550,7 +546,7 @@ function addTagFromInput(e: KeyboardEvent) {
           </div>
 
           <div>
-            <label class="block text-[10px] font-bold text-muted-foreground uppercase mb-1">2. Error Group</label>
+            <label class="block text-2xs font-bold text-muted-foreground mb-1">2. Error Group</label>
             <SearchableSelect
               v-model="selectedGroup"
               aria-label="2. Error Group"
@@ -560,7 +556,7 @@ function addTagFromInput(e: KeyboardEvent) {
           </div>
 
           <div>
-            <label class="block text-[10px] font-bold text-muted-foreground uppercase mb-1">3. Error Code & Template</label>
+            <label class="block text-2xs font-bold text-muted-foreground mb-1">3. Error Code & Template</label>
             <SearchableSelect
               v-model="selectedTemplateId"
               aria-label="3. Error Code & Template"
@@ -583,7 +579,7 @@ function addTagFromInput(e: KeyboardEvent) {
     </Card>
 
     <!-- Inline QR Scanner Dynamic View -->
-    <div v-if="showScanner" class="p-4 bg-card border border-border rounded-2xl shadow-lg animate-in fade-in duration-200">
+    <div v-if="showScanner" class="p-4 bg-card border border-border rounded-lg animate-in fade-in duration-200">
       <div class="flex items-center justify-between pb-3 mb-3 border-b border-border">
         <div class="flex items-center gap-2">
           <Camera class="size-4 text-indigo-500" />
@@ -603,7 +599,7 @@ function addTagFromInput(e: KeyboardEvent) {
       <div class="lg:col-span-8 space-y-6">
 
         <!-- 1. Equipment & Station Selection -->
-        <Card class="border-border bg-card shadow-xs">
+        <Card class="border-border bg-card">
           <CardHeader class="pb-3">
             <div class="flex items-center gap-2">
               <Factory class="size-4 text-indigo-500" />
@@ -615,7 +611,7 @@ function addTagFromInput(e: KeyboardEvent) {
           </CardHeader>
           <CardContent class="space-y-4">
             <div>
-              <label class="block text-[11px] font-semibold text-muted-foreground mb-1.5">
+              <label class="block text-2xs font-semibold text-muted-foreground mb-1.5">
                 Station / Machine Target <span class="text-rose-500">*</span>
               </label>
               <div class="flex gap-2">
@@ -630,7 +626,7 @@ function addTagFromInput(e: KeyboardEvent) {
                   type="button"
                   variant="outline"
                   @click="showScanner = !showScanner"
-                  class="border-indigo-500/30 bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 hover:bg-indigo-500/20 rounded-xl text-xs font-semibold gap-1.5 shrink-0 h-9"
+                  class="border-indigo-500/30 bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 hover:bg-indigo-500/20 rounded-lg text-xs font-semibold gap-1.5 shrink-0 h-9"
                 >
                   <Camera class="size-4" />
                   <span>Scan QR</span>
@@ -646,7 +642,7 @@ function addTagFromInput(e: KeyboardEvent) {
             <!-- Controller & Line Sub-grid -->
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
               <div>
-                <label class="block text-[10px] font-semibold text-muted-foreground uppercase mb-1">
+                <label class="block text-2xs font-semibold text-muted-foreground mb-1">
                   Controller Node / Hostname
                 </label>
                 <Input
@@ -657,7 +653,7 @@ function addTagFromInput(e: KeyboardEvent) {
               </div>
 
               <div>
-                <label class="block text-[10px] font-semibold text-muted-foreground uppercase mb-1">
+                <label class="block text-2xs font-semibold text-muted-foreground mb-1">
                   Machine Type / Class
                 </label>
                 <Input
@@ -668,7 +664,7 @@ function addTagFromInput(e: KeyboardEvent) {
               </div>
 
               <div>
-                <label class="block text-[10px] font-semibold text-muted-foreground uppercase mb-1">
+                <label class="block text-2xs font-semibold text-muted-foreground mb-1">
                   Line / Cluster Group
                 </label>
                 <Input
@@ -682,7 +678,7 @@ function addTagFromInput(e: KeyboardEvent) {
         </Card>
 
         <!-- 2. Incident Summary & Failure Description -->
-        <Card class="border-border bg-card shadow-xs">
+        <Card class="border-border bg-card">
           <CardHeader class="pb-3">
             <CardTitle class="text-sm font-bold">Failure Details & Observed Symptoms</CardTitle>
             <CardDescription class="text-xs">
@@ -691,45 +687,45 @@ function addTagFromInput(e: KeyboardEvent) {
           </CardHeader>
           <CardContent class="space-y-4">
             <div>
-              <label class="block text-[11px] font-semibold text-muted-foreground mb-1.5">
+              <label class="block text-2xs font-semibold text-muted-foreground mb-1.5">
                 Incident Title <span class="text-rose-500">*</span>
               </label>
               <Input
                 v-model="form.title"
                 placeholder="e.g. Spindle Overheating & Abnormal Vibration on Axis 3"
-                class="bg-background border-border rounded-xl text-xs font-medium text-foreground"
+                class="bg-background border-border rounded-lg text-xs font-medium text-foreground"
               />
             </div>
 
             <div>
-              <label class="block text-[11px] font-semibold text-muted-foreground mb-1.5">
+              <label class="block text-2xs font-semibold text-muted-foreground mb-1.5">
                 Observed Symptoms & Fault Description <span class="text-rose-500">*</span>
               </label>
               <textarea
                 v-model="form.description"
                 rows="4"
                 placeholder="Describe what occurred, any PLC error codes on the HMI, thermal readings, abnormal noise, or cycle interruption..."
-                class="w-full bg-background border border-border rounded-xl p-3 text-xs text-foreground placeholder:text-muted-foreground focus:outline-hidden focus:ring-1 focus:ring-primary"
+                class="w-full bg-background border border-border rounded-lg p-3 text-xs text-foreground placeholder:text-muted-foreground focus:outline-hidden focus:ring-1 focus:ring-primary"
               ></textarea>
             </div>
 
             <!-- SFC Batch Serial Tracking -->
             <div>
-              <label class="block text-[11px] font-semibold text-muted-foreground mb-1.5 flex items-center gap-1.5">
+              <label class="block text-2xs font-semibold text-muted-foreground mb-1.5 flex items-center gap-1.5">
                 <Layers class="size-3.5 text-cyan-600 dark:text-cyan-400" />
                 <span>Workpiece SFC Serial Number (Shop Floor Control)</span>
-                <span class="text-[10px] text-muted-foreground font-normal">(Optional)</span>
+                <span class="text-2xs text-muted-foreground font-normal">(Optional)</span>
               </label>
               <Input
                 v-model="form.sfc"
                 placeholder="e.g. SFC-BAT-20261015-0941 (Serial active at time of defect)"
-                class="bg-background border-border rounded-xl text-xs font-mono text-cyan-700 dark:text-cyan-300"
+                class="bg-background border-border rounded-lg text-xs font-mono text-cyan-700 dark:text-cyan-300"
               />
             </div>
 
             <!-- Tags -->
             <div>
-              <label class="block text-[11px] font-semibold text-muted-foreground mb-1.5">
+              <label class="block text-2xs font-semibold text-muted-foreground mb-1.5">
                 Contextual Tags
               </label>
               <div class="flex flex-wrap gap-1.5 items-center">
@@ -759,7 +755,7 @@ function addTagFromInput(e: KeyboardEvent) {
         </Card>
 
         <!-- 3. Photo & Diagnostic Attachments -->
-        <Card class="border-border bg-card shadow-xs">
+        <Card class="border-border bg-card">
           <CardHeader class="pb-3">
             <div class="flex items-center gap-2">
               <Paperclip class="size-4 text-muted-foreground" />
@@ -783,7 +779,7 @@ function addTagFromInput(e: KeyboardEvent) {
       <div class="lg:col-span-4 space-y-6">
 
         <!-- 1. Priority Selector -->
-        <Card class="border-border bg-card shadow-xs">
+        <Card class="border-border bg-card">
           <CardHeader class="pb-3">
             <CardTitle class="text-sm font-bold">Priority Level</CardTitle>
           </CardHeader>
@@ -800,8 +796,8 @@ function addTagFromInput(e: KeyboardEvent) {
                 type="button"
                 @click="form.priority = pr.id as TicketPriority"
                 :class="[
-                  'p-2.5 rounded-xl border text-xs font-semibold text-center transition-all cursor-pointer',
-                  form.priority === pr.id ? 'ring-2 ring-primary shadow-sm scale-102 font-bold' : 'opacity-70 hover:opacity-100',
+                  'p-2.5 rounded-lg border text-xs font-semibold text-center transition-colors cursor-pointer',
+                  form.priority === pr.id ? 'ring-2 ring-primary scale-102 font-bold' : 'opacity-70 hover:opacity-100',
                   pr.color
                 ]"
               >
@@ -812,7 +808,7 @@ function addTagFromInput(e: KeyboardEvent) {
         </Card>
 
         <!-- 2. Category Selector -->
-        <Card class="border-border bg-card shadow-xs">
+        <Card class="border-border bg-card">
           <CardHeader class="pb-3">
             <CardTitle class="text-sm font-bold">Category</CardTitle>
           </CardHeader>
@@ -824,9 +820,9 @@ function addTagFromInput(e: KeyboardEvent) {
                 type="button"
                 @click="form.category = cat"
                 :class="[
-                  'py-2 px-3 rounded-xl border text-xs font-semibold text-center transition-all cursor-pointer',
+                  'py-2 px-3 rounded-lg border text-xs font-semibold text-center transition-colors cursor-pointer',
                   form.category === cat
-                    ? 'bg-primary text-primary-foreground border-primary shadow-xs font-bold'
+                    ? 'bg-primary text-primary-foreground border-primary font-bold'
                     : 'bg-muted/40 text-muted-foreground border-border hover:text-foreground'
                 ]"
               >
@@ -838,7 +834,7 @@ function addTagFromInput(e: KeyboardEvent) {
 
         <!-- 3. Line Stop & Active Plant Downtime -->
         <Card
-          class="border-border bg-card shadow-xs transition-colors"
+          class="border-border bg-card transition-colors"
           :class="form.isLineStop ? 'border-rose-500/40 bg-rose-500/5' : ''"
         >
           <CardHeader class="pb-3">
@@ -857,7 +853,7 @@ function addTagFromInput(e: KeyboardEvent) {
             </div>
           </CardHeader>
           <CardContent v-if="form.isLineStop" class="space-y-3 pt-0">
-            <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-xs">
+            <div class="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/20 text-xs">
               <span class="text-muted-foreground font-medium">Estimated Stoppage Duration:</span>
               <div class="flex items-center gap-1.5">
                 <Input
@@ -874,13 +870,13 @@ function addTagFromInput(e: KeyboardEvent) {
         </Card>
 
         <!-- 4. Department & Attribution -->
-        <Card class="border-border bg-card shadow-xs">
+        <Card class="border-border bg-card">
           <CardHeader class="pb-3">
             <CardTitle class="text-sm font-bold">Ownership & Department</CardTitle>
           </CardHeader>
           <CardContent class="space-y-3.5 text-xs">
             <div>
-              <label class="block text-[10px] font-semibold text-muted-foreground uppercase mb-1">
+              <label class="block text-2xs font-semibold text-muted-foreground mb-1">
                 Responsible Department
               </label>
               <SearchableSelect
@@ -895,7 +891,7 @@ function addTagFromInput(e: KeyboardEvent) {
             </div>
 
             <div>
-              <label class="block text-[10px] font-semibold text-muted-foreground uppercase mb-1">
+              <label class="block text-2xs font-semibold text-muted-foreground mb-1">
                 Issue Type
               </label>
               <SegmentedControl
@@ -907,7 +903,7 @@ function addTagFromInput(e: KeyboardEvent) {
             </div>
 
             <div>
-              <label class="block text-[10px] font-semibold text-muted-foreground uppercase mb-1">
+              <label class="block text-2xs font-semibold text-muted-foreground mb-1">
                 Originator Type
               </label>
               <SegmentedControl
@@ -921,7 +917,7 @@ function addTagFromInput(e: KeyboardEvent) {
             <!-- Optional External Operator -->
             <div class="grid grid-cols-2 gap-2 pt-1 border-t border-border">
               <div>
-                <label class="block text-[10px] font-semibold text-muted-foreground uppercase mb-1">
+                <label class="block text-2xs font-semibold text-muted-foreground mb-1">
                   Operator Badge ID
                 </label>
                 <Input
@@ -931,7 +927,7 @@ function addTagFromInput(e: KeyboardEvent) {
                 />
               </div>
               <div>
-                <label class="block text-[10px] font-semibold text-muted-foreground uppercase mb-1">
+                <label class="block text-2xs font-semibold text-muted-foreground mb-1">
                   Operator Name
                 </label>
                 <Input
@@ -945,7 +941,7 @@ function addTagFromInput(e: KeyboardEvent) {
         </Card>
 
         <!-- 5. Assigned Technician & Auto-Routing -->
-        <Card class="border-border bg-card shadow-xs">
+        <Card class="border-border bg-card">
           <CardHeader class="pb-3">
             <CardTitle class="text-sm font-bold">Technician Assignment</CardTitle>
           </CardHeader>
@@ -953,7 +949,7 @@ function addTagFromInput(e: KeyboardEvent) {
             <!-- Suggested Technician Recommendation -->
             <div
               v-if="suggestedTech"
-              class="p-3 rounded-xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-between"
+              class="p-3 rounded-lg bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-between"
             >
               <div class="flex items-center gap-2 min-w-0">
                 <UserCheck class="size-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
@@ -961,10 +957,10 @@ function addTagFromInput(e: KeyboardEvent) {
                   <div class="text-xs font-bold text-foreground truncate">
                     {{ suggestedTech.isAbsent ? (suggestedTech.backupTechnicianName || suggestedTech.technicianName) : suggestedTech.technicianName }}
                   </div>
-                  <div class="text-[10px] text-muted-foreground">
+                  <div class="text-2xs text-muted-foreground">
                     Suggested via {{ suggestedTech.sourceLabel }}
                   </div>
-                  <div v-if="suggestedTech.isAbsent" class="text-[10px] text-amber-600 dark:text-amber-400 font-medium">
+                  <div v-if="suggestedTech.isAbsent" class="text-2xs text-amber-600 dark:text-amber-400 font-medium">
                     Primary tech away. Rerouted to backup.
                   </div>
                 </div>
@@ -993,12 +989,12 @@ function addTagFromInput(e: KeyboardEvent) {
         </Card>
 
         <!-- Submit & Navigation Action Card -->
-        <Card class="border-border bg-card shadow-sm">
+        <Card class="border-border bg-card">
           <CardContent class="pt-6 space-y-3">
             <Button
               type="submit"
               :disabled="isSubmitting"
-              class="w-full h-10 text-xs font-bold uppercase tracking-wider bg-primary hover:bg-primary/90 text-primary-foreground rounded-xl flex items-center justify-center gap-2 cursor-pointer shadow-xs"
+              class="w-full h-10 text-xs font-bold bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg flex items-center justify-center gap-2 cursor-pointer"
             >
               <Send class="size-4" />
               <span v-if="!isSubmitting">Dispatch Incident Ticket</span>
@@ -1009,7 +1005,7 @@ function addTagFromInput(e: KeyboardEvent) {
               <Button
                 type="button"
                 variant="ghost"
-                class="w-full h-9 text-xs font-semibold text-muted-foreground hover:text-foreground rounded-xl"
+                class="w-full h-9 text-xs font-semibold text-muted-foreground hover:text-foreground rounded-lg"
               >
                 Cancel & Return
               </Button>

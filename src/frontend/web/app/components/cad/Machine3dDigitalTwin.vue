@@ -280,7 +280,7 @@ const handleMouseLeave = () => {
 <template>
   <div
     ref="containerRef"
-    class="relative w-full rounded-xl overflow-hidden border border-border/60 bg-gradient-to-b from-slate-950/90 via-slate-900/95 to-slate-950 select-none shadow-2xl"
+    class="relative w-full rounded-lg overflow-hidden border border-border/60 select-none bg-muted"
     :style="{ height: props.height }"
     @mousedown="handleMouseDown"
     @mousemove="handleMouseMove"
@@ -292,7 +292,7 @@ const handleMouseLeave = () => {
 
     <!-- Top Left Controls & Badges -->
     <div class="absolute top-3 left-3 flex flex-wrap items-center gap-2 z-10 pointer-events-none">
-      <Badge variant="outline" class="bg-background/80 backdrop-blur-md text-xs font-mono font-medium border-border/80 text-foreground px-2.5 py-1 shadow-sm">
+      <Badge variant="outline" class="bg-background/80 text-xs font-mono font-medium border-border/80 text-foreground px-2.5 py-1">
         <Box class="w-3.5 h-3.5 mr-1.5 text-cyan-400" />
         3D Digital Twin
       </Badge>
@@ -300,7 +300,7 @@ const handleMouseLeave = () => {
       <Badge
         v-if="availableNodeNames.length > 0"
         variant="secondary"
-        class="bg-background/70 backdrop-blur-md text-[11px] font-mono text-muted-foreground px-2 py-0.5 border border-border/40"
+        class="bg-background/70 text-2xs font-mono text-muted-foreground px-2 py-0.5 border border-border/40"
       >
         {{ availableNodeNames.length }} CAD Nodes
       </Badge>
@@ -345,7 +345,7 @@ const handleMouseLeave = () => {
         title="Toggle 3D HUD Telemetry Overlays"
         @click="show3dOverlays = !show3dOverlays"
       >
-        <Radio class="w-3.5 h-3.5" :class="show3dOverlays ? 'animate-pulse text-cyan-400' : ''" />
+        <Radio class="w-3.5 h-3.5" :class="show3dOverlays ? 'text-cyan-400' : ''" />
       </Button>
     </div>
 
@@ -366,7 +366,7 @@ const handleMouseLeave = () => {
             @mousedown.stop
             @mouseup.stop
             @click.stop="focusComponent(String(nodeName)); emit('select-slot', String(nodeName)); expandedNode = String(nodeName)"
-            class="hud-3d-pill pointer-events-auto max-w-full overflow-hidden group flex items-center gap-1.5 px-2 py-1 bg-slate-950/90 hover:bg-slate-900 border rounded-full shadow-xl backdrop-blur-md cursor-pointer transition-all duration-150 transform hover:scale-105"
+            class="hud-3d-pill pointer-events-auto max-w-full overflow-hidden group flex items-center gap-1.5 px-2 py-1 bg-slate-950/90 hover:bg-slate-900 border rounded-full cursor-pointer transition-colors duration-150 transform"
             :class="[
               selectedNodeName === nodeName
                 ? 'border-cyan-400 ring-2 ring-cyan-400/50 bg-slate-900'
@@ -385,7 +385,7 @@ const handleMouseLeave = () => {
                 'bg-slate-500': !getNodeStatus(String(nodeName))
               }"
             />
-            <span class="text-[10px] font-mono font-bold text-slate-200 group-hover:text-cyan-300 transition-colors truncate">
+            <span class="text-2xs font-mono font-bold text-slate-200 group-hover:text-cyan-300 transition-colors truncate">
               {{ nodeName }}
             </span>
           </div>
@@ -396,7 +396,7 @@ const handleMouseLeave = () => {
             @mousedown.stop
             @mouseup.stop
             @click.stop
-            class="hud-3d-card pointer-events-auto w-full max-h-full overflow-y-auto bg-slate-950/95 border border-cyan-500/60 shadow-2xl rounded-xl p-2.5 backdrop-blur-xl text-slate-100 flex flex-col gap-2 animate-in fade-in zoom-in-95 duration-150"
+            class="hud-3d-card pointer-events-auto w-full max-h-full overflow-y-auto bg-slate-950/95 border border-cyan-500/60 rounded-lg p-2.5 text-slate-100 flex flex-col gap-2 animate-in fade-in zoom-in-95 duration-150"
           >
             <div class="flex items-center justify-between pb-1.5 border-b border-slate-800">
               <div class="flex items-center gap-1.5 truncate">
@@ -413,7 +413,7 @@ const handleMouseLeave = () => {
               </button>
             </div>
 
-            <div class="text-[10px] text-slate-300 truncate">
+            <div class="text-2xs text-slate-300 truncate">
               {{ findComponentForNode(String(nodeName))?.displayName || findComponentForNode(String(nodeName))?.name || 'No component bound to this slot' }}
             </div>
 
@@ -422,29 +422,29 @@ const handleMouseLeave = () => {
               <div
                 v-for="v in nodeTelemetry(String(nodeName))!.values"
                 :key="v.metric"
-                class="bg-slate-900/80 p-1 rounded border border-cyan-900/60 text-[10px] font-mono"
+                class="bg-slate-900/80 p-1 rounded border border-cyan-900/60 text-2xs font-mono"
                 :title="v.timestamp ? `${v.metric} · ${v.source ?? ''} · ${v.timestamp}` : `${v.metric} · no value yet`"
               >
-                <span class="text-[8px] uppercase text-slate-400 block font-sans truncate">{{ v.label || v.metric }}</span>
+                <span class="text-2xs text-slate-400 block font-sans truncate">{{ v.label || v.metric }}</span>
                 <span class="font-bold" :class="v.source === 'live' ? 'text-cyan-300' : 'text-slate-300'">{{ formatComponentValue(v) }}</span>
               </div>
             </div>
 
             <!-- Station-level live dynamics (telemetry is reported per station, not per CAD node) -->
             <div v-if="stationOscillation" class="grid grid-cols-2 gap-1.5 text-center">
-              <div class="bg-slate-900/80 p-1 rounded border border-slate-800 text-[10px] font-mono">
-                <span class="text-[8px] uppercase text-slate-400 block font-sans">Station vibration</span>
+              <div class="bg-slate-900/80 p-1 rounded border border-slate-800 text-2xs font-mono">
+                <span class="text-2xs text-slate-400 block font-sans">Station vibration</span>
                 <span
                   class="font-bold"
                   :class="stationOscillation.vibrationMmS > VIBRATION_ALERT_MM_S ? 'text-amber-300' : 'text-cyan-300'"
                 >{{ stationOscillation.vibrationMmS.toFixed(2) }} mm/s</span>
               </div>
-              <div class="bg-slate-900/80 p-1 rounded border border-slate-800 text-[10px] font-mono">
-                <span class="text-[8px] uppercase text-slate-400 block font-sans">Station temp.</span>
+              <div class="bg-slate-900/80 p-1 rounded border border-slate-800 text-2xs font-mono">
+                <span class="text-2xs text-slate-400 block font-sans">Station temp.</span>
                 <span class="font-bold text-amber-300">{{ stationOscillation.temperatureC !== null ? stationOscillation.temperatureC.toFixed(1) : '—' }} °C</span>
               </div>
             </div>
-            <div v-else class="hud-3d-no-telemetry text-[10px] text-slate-400">
+            <div v-else class="hud-3d-no-telemetry text-2xs text-slate-400">
               No live telemetry received for this station.
             </div>
 
@@ -452,14 +452,14 @@ const handleMouseLeave = () => {
               <button
                 type="button"
                 @click.stop="focusComponent(String(nodeName))"
-                class="flex-1 py-1 px-2 rounded bg-cyan-600/30 hover:bg-cyan-600/50 border border-cyan-500/40 text-[9px] font-semibold text-cyan-200 transition-colors text-center"
+                class="flex-1 py-1 px-2 rounded bg-cyan-600/30 hover:bg-cyan-600/50 border border-cyan-500/40 text-2xs font-semibold text-cyan-200 transition-colors text-center"
               >
                 Focus 3D View
               </button>
               <button
                 type="button"
                 @click.stop="expandedNode = null"
-                class="py-1 px-2 rounded bg-slate-900 hover:bg-slate-800 border border-slate-800 text-[9px] text-slate-300"
+                class="py-1 px-2 rounded bg-slate-900 hover:bg-slate-800 border border-slate-800 text-2xs text-slate-300"
               >
                 Close
               </button>
@@ -480,7 +480,7 @@ const handleMouseLeave = () => {
         </span>
         <Badge
           :class="[
-            'text-[10px] px-1.5 py-0 uppercase tracking-wider',
+            'text-2xs px-1.5 py-0',
             activeSlotData.equipmentStatus === 'InMachine' || activeSlotData.equipmentStatus === 'active'
               ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
               : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
@@ -494,7 +494,7 @@ const handleMouseLeave = () => {
         {{ activeSlotData.componentName }}
       </div>
 
-      <div class="flex items-center gap-2 text-[11px] text-muted-foreground font-mono">
+      <div class="flex items-center gap-2 text-2xs text-muted-foreground font-mono">
         <span v-if="activeSlotData.serialNumber">S/N: {{ activeSlotData.serialNumber }}</span>
         <span v-if="activeSlotData.serialNumber && activeSlotData.technology">•</span>
         <span v-if="activeSlotData.technology">{{ activeSlotData.technology }}</span>
@@ -502,7 +502,7 @@ const handleMouseLeave = () => {
     </div>
 
     <!-- Bottom Right Controls Help Hint -->
-    <div class="absolute bottom-3 right-3 text-[10px] text-muted-foreground/60 font-mono pointer-events-none select-none bg-background/40 backdrop-blur-sm px-2 py-1 rounded border border-border/20">
+    <div class="absolute bottom-3 right-3 text-2xs text-muted-foreground/60 font-mono pointer-events-none select-none bg-background/40 px-2 py-1 rounded border border-border/20">
       Left Drag: Orbit • Right Drag: Pan • Scroll: Zoom • Click: Pick
     </div>
 
@@ -525,7 +525,7 @@ const handleMouseLeave = () => {
       class="absolute inset-0 flex flex-col items-center justify-center bg-slate-950/85 backdrop-blur-sm z-20"
     >
       <Loader2 class="w-8 h-8 text-primary animate-spin mb-3" />
-      <span class="text-xs font-mono text-muted-foreground tracking-wide">
+      <span class="text-xs font-mono text-muted-foreground">
         Loading 3D Digital Twin Mesh... {{ loadProgress }}%
       </span>
     </div>

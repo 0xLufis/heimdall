@@ -149,8 +149,8 @@ function sortIcon(key: SortKey) {
     <!-- Header -->
     <div class="flex items-center gap-3">
       <CheckCircle2 class="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
-      <h2 class="text-sm font-black uppercase tracking-wider text-foreground">Resolved &amp; Closed Incidents</h2>
-      <Badge class="text-[10px] font-mono bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 border">
+      <h2 class="text-sm font-semibold text-foreground">Resolved &amp; Closed Incidents</h2>
+      <Badge class="text-2xs font-mono bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 border">
         {{ resolvedTickets.length }}
       </Badge>
     </div>
@@ -158,7 +158,7 @@ function sortIcon(key: SortKey) {
     <!-- Empty state -->
     <div
       v-if="resolvedTickets.length === 0"
-      class="flex flex-col items-center justify-center py-16 text-center border border-dashed border-border rounded-2xl"
+      class="flex flex-col items-center justify-center py-16 text-center border border-dashed border-border rounded-lg"
     >
       <CheckCircle2 class="w-10 h-10 text-muted-foreground/40 mb-3" />
       <p class="text-sm font-bold text-muted-foreground">No resolved tickets</p>
@@ -166,7 +166,7 @@ function sortIcon(key: SortKey) {
     </div>
 
     <!-- Table -->
-    <div v-else class="overflow-x-auto rounded-2xl border border-border bg-card">
+    <div v-else class="overflow-x-auto rounded-lg border border-border bg-card">
       <table class="w-full text-left text-xs border-collapse">
         <thead>
           <tr class="border-b border-border">
@@ -183,7 +183,7 @@ function sortIcon(key: SortKey) {
                 { key: 'assignedTechnicianName', label: 'Resolved By' }
               ]"
               :key="col.key"
-              class="px-4 py-3 font-black uppercase tracking-wider text-[10px] text-muted-foreground bg-muted/50 whitespace-nowrap cursor-pointer hover:text-foreground select-none group"
+              class="px-4 py-3 font-semibold uppercase tracking-wide text-2xs text-muted-foreground bg-muted/50 whitespace-nowrap cursor-pointer hover:text-foreground select-none group"
               @click="toggleSort(col.key as SortKey)"
             >
               <div class="flex items-center gap-1">
@@ -209,7 +209,7 @@ function sortIcon(key: SortKey) {
             class="border-b border-border hover:bg-muted/50 cursor-pointer transition-colors group"
             @click="openDrawer(ticket)"
           >
-            <td class="px-4 py-3 font-mono text-[11px] text-indigo-600 dark:text-indigo-400 font-bold whitespace-nowrap">
+            <td class="px-4 py-3 font-mono text-2xs text-indigo-600 dark:text-indigo-400 font-bold whitespace-nowrap">
               {{ ticket.ticketNumber }}
             </td>
             <td class="px-4 py-3 whitespace-nowrap">
@@ -219,25 +219,25 @@ function sortIcon(key: SortKey) {
               {{ ticket.machineType || '—' }}
             </td>
             <td class="px-4 py-3 whitespace-nowrap">
-              <span v-if="ticket.errorCode" class="font-mono text-[10px] bg-muted text-amber-800 dark:text-amber-400 px-1.5 py-0.5 rounded border border-border">
+              <span v-if="ticket.errorCode" class="font-mono text-2xs bg-muted text-amber-800 dark:text-amber-400 px-1.5 py-0.5 rounded border border-border">
                 {{ ticket.errorCode }}
               </span>
               <span v-else class="text-muted-foreground/60">—</span>
             </td>
-            <td class="px-4 py-3 whitespace-nowrap text-muted-foreground font-mono text-[10px]">
+            <td class="px-4 py-3 whitespace-nowrap text-muted-foreground font-mono text-2xs">
               {{ ticket.sfc || '—' }}
             </td>
             <td class="px-4 py-3 whitespace-nowrap">
-              <Badge class="text-[9px] font-mono uppercase px-1.5 py-0.5 border" :class="priorityClass(ticket.priority)">
+              <Badge class="text-2xs font-mono px-1.5 py-0.5 border" :class="priorityClass(ticket.priority)">
                 {{ ticket.priority }}
               </Badge>
             </td>
-            <td class="px-4 py-3 whitespace-nowrap text-muted-foreground text-[10px] font-mono">
+            <td class="px-4 py-3 whitespace-nowrap text-muted-foreground text-2xs font-mono">
               {{ formatDate(ticket.resolvedAt) }}
             </td>
             <td class="px-4 py-3 whitespace-nowrap">
               <span
-                class="text-[10px] font-mono font-bold"
+                class="text-2xs font-mono font-bold"
                 :class="getMttrMinutes(ticket) > 240 ? 'text-rose-600 dark:text-rose-400' : getMttrMinutes(ticket) > 60 ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400'"
               >
                 {{ formatMttr(getMttrMinutes(ticket)) }}
@@ -265,15 +265,15 @@ function sortIcon(key: SortKey) {
           <div class="flex items-start justify-between gap-4">
             <div>
               <div class="flex items-center gap-2 mb-1">
-                <span class="text-[10px] font-mono text-muted-foreground">{{ selectedTicket.ticketNumber }}</span>
-                <Badge class="text-[9px] border" :class="statusClass(selectedTicket.status)">
+                <span class="text-2xs font-mono text-muted-foreground">{{ selectedTicket.ticketNumber }}</span>
+                <Badge class="text-2xs border" :class="statusClass(selectedTicket.status)">
                   {{ selectedTicket.status }}
                 </Badge>
-                <Badge class="text-[9px] border" :class="priorityClass(selectedTicket.priority)">
+                <Badge class="text-2xs border" :class="priorityClass(selectedTicket.priority)">
                   {{ selectedTicket.priority }}
                 </Badge>
               </div>
-              <DialogTitle class="text-base font-black text-foreground leading-tight">
+              <DialogTitle class="text-base font-semibold text-foreground leading-tight">
                 {{ selectedTicket.title }}
               </DialogTitle>
               <p v-if="selectedTicket.description" class="text-xs text-muted-foreground mt-1 leading-relaxed">
@@ -289,7 +289,7 @@ function sortIcon(key: SortKey) {
               <X class="w-4 h-4" />
             </Button>
           </div>
-          <div class="flex flex-wrap gap-4 mt-3 text-[10px] text-muted-foreground">
+          <div class="flex flex-wrap gap-4 mt-3 text-2xs text-muted-foreground">
             <span v-if="selectedTicket.stationName" class="flex items-center gap-1">
               <Activity class="w-3 h-3" /> {{ selectedTicket.stationName }}
             </span>
@@ -303,7 +303,7 @@ function sortIcon(key: SortKey) {
         <div class="space-y-6 pt-2">
           <!-- Comment / Audit Timeline -->
           <div v-if="selectedTicket.comments?.length">
-            <h3 class="text-[10px] font-black uppercase tracking-wider text-muted-foreground mb-3 flex items-center gap-2">
+            <h3 class="text-2xs font-semibold text-muted-foreground mb-3 flex items-center gap-2">
               <Activity class="w-3.5 h-3.5" /> Timeline
             </h3>
             <div class="space-y-3 border-l border-border ml-3 pl-5">
@@ -314,21 +314,21 @@ function sortIcon(key: SortKey) {
               >
                 <div class="absolute -left-[29px] top-1 w-2 h-2 rounded-full border border-border bg-card" />
                 <div v-if="comment.transition" class="flex items-center gap-1 mb-1 flex-wrap">
-                  <Badge class="text-[9px] border px-1.5 py-0 font-mono" :class="transitionClass(comment.transition.fromStatus)">
+                  <Badge class="text-2xs border px-1.5 py-0 font-mono" :class="transitionClass(comment.transition.fromStatus)">
                     {{ comment.transition.fromStatus }}
                   </Badge>
                   <ArrowRight class="w-3 h-3 text-muted-foreground/60 shrink-0" />
-                  <Badge class="text-[9px] border px-1.5 py-0 font-mono" :class="transitionClass(comment.transition.toStatus)">
+                  <Badge class="text-2xs border px-1.5 py-0 font-mono" :class="transitionClass(comment.transition.toStatus)">
                     {{ comment.transition.toStatus }}
                   </Badge>
                 </div>
-                <div class="bg-muted/30 border border-border rounded-xl p-3">
+                <div class="bg-muted/30 border border-border rounded-lg p-3">
                   <div class="flex items-center justify-between mb-1.5">
                     <div class="flex items-center gap-1.5">
                       <User class="w-3 h-3 text-muted-foreground" />
-                      <span class="text-[10px] font-bold text-foreground">{{ comment.authorName }}</span>
+                      <span class="text-2xs font-bold text-foreground">{{ comment.authorName }}</span>
                     </div>
-                    <span class="text-[10px] font-mono text-muted-foreground">{{ formatDate(comment.createdAt) }}</span>
+                    <span class="text-2xs font-mono text-muted-foreground">{{ formatDate(comment.createdAt) }}</span>
                   </div>
                   <p class="text-xs text-muted-foreground leading-relaxed">{{ comment.content }}</p>
                 </div>
@@ -338,14 +338,14 @@ function sortIcon(key: SortKey) {
 
           <!-- Attachments Gallery -->
           <div v-if="selectedTicket.attachments?.length">
-            <h3 class="text-[10px] font-black uppercase tracking-wider text-muted-foreground mb-3 flex items-center gap-2">
+            <h3 class="text-2xs font-semibold text-muted-foreground mb-3 flex items-center gap-2">
               <Image class="w-3.5 h-3.5" /> Attached Images
             </h3>
             <div class="grid grid-cols-3 sm:grid-cols-4 gap-2">
               <div
                 v-for="att in selectedTicket.attachments"
                 :key="att.id"
-                class="relative group aspect-square bg-muted rounded-xl overflow-hidden border border-border hover:border-primary/50 cursor-pointer transition-colors"
+                class="relative group aspect-square bg-muted rounded-lg overflow-hidden border border-border hover:border-primary/50 cursor-pointer transition-colors"
                 @click="openLightbox(att)"
               >
                 <img v-if="att.url" :src="att.url" :alt="att.fileName" class="w-full h-full object-cover" />
@@ -374,7 +374,7 @@ function sortIcon(key: SortKey) {
           </Button>
         </DialogHeader>
         <div class="flex items-center justify-center p-4 max-h-[80vh] overflow-auto">
-          <img :src="lightboxSrc" :alt="lightboxName" class="max-w-full max-h-full object-contain rounded-xl" />
+          <img :src="lightboxSrc" :alt="lightboxName" class="max-w-full max-h-full object-contain rounded-lg" />
         </div>
       </DialogContent>
     </Dialog>

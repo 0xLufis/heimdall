@@ -71,14 +71,12 @@ const formatDate = (iso: string) => {
     <!-- Drawer Header -->
       <div class="flex items-center justify-between p-4 border-b border-border bg-muted/30">
         <div class="flex items-center gap-2.5">
-          <div class="p-2 rounded-lg bg-primary/10 border border-primary/20 text-primary">
-            <History class="size-5" />
-          </div>
+          <History class="size-5 shrink-0 text-muted-foreground" />
           <div>
             <h2 class="text-sm font-bold text-foreground">
               Parts & Consumption Audit Log
             </h2>
-            <p class="text-[11px] text-muted-foreground">
+            <p class="text-2xs text-muted-foreground">
               Immutable ledger of part intake, consumption, scrap, and cost center allocations
             </p>
           </div>
@@ -98,7 +96,7 @@ const formatDate = (iso: string) => {
           variant="ghost"
           size="sm"
           @click="filterAction = 'all'"
-          :class="filterAction === 'all' ? 'bg-primary text-primary-foreground shadow-xs font-semibold' : 'text-muted-foreground hover:text-foreground'"
+          :class="filterAction === 'all' ? 'bg-primary text-primary-foreground font-semibold' : 'text-muted-foreground hover:text-foreground'"
           class="h-7 px-2.5 text-xs cursor-pointer"
         >
           All ({{ effectiveLogs.length }})
@@ -107,7 +105,7 @@ const formatDate = (iso: string) => {
           variant="ghost"
           size="sm"
           @click="filterAction = 'use_part'"
-          :class="filterAction === 'use_part' ? 'bg-amber-600 text-white shadow-xs font-semibold' : 'text-muted-foreground hover:text-foreground'"
+          :class="filterAction === 'use_part' ? 'bg-amber-600 text-white font-semibold' : 'text-muted-foreground hover:text-foreground'"
           class="h-7 px-2.5 text-xs cursor-pointer"
         >
           Used Parts
@@ -116,7 +114,7 @@ const formatDate = (iso: string) => {
           variant="ghost"
           size="sm"
           @click="filterAction = 'log_part'"
-          :class="filterAction === 'log_part' ? 'bg-teal-600 text-white shadow-xs font-semibold' : 'text-muted-foreground hover:text-foreground'"
+          :class="filterAction === 'log_part' ? 'bg-teal-600 text-white font-semibold' : 'text-muted-foreground hover:text-foreground'"
           class="h-7 px-2.5 text-xs cursor-pointer"
         >
           Intake / Log
@@ -125,7 +123,7 @@ const formatDate = (iso: string) => {
           variant="ghost"
           size="sm"
           @click="filterAction = 'scrap'"
-          :class="filterAction === 'scrap' ? 'bg-destructive text-destructive-foreground shadow-xs font-semibold' : 'text-muted-foreground hover:text-foreground'"
+          :class="filterAction === 'scrap' ? 'bg-destructive text-destructive-foreground font-semibold' : 'text-muted-foreground hover:text-foreground'"
           class="h-7 px-2.5 text-xs cursor-pointer"
         >
           Scrapped
@@ -141,14 +139,14 @@ const formatDate = (iso: string) => {
         <div
           v-for="record in filteredLogs"
           :key="record.id"
-          class="p-3.5 rounded-xl border border-border bg-card shadow-xs space-y-2 text-xs"
+          class="p-3.5 rounded-lg border border-border bg-card space-y-2 text-xs"
         >
           <!-- Record Header -->
           <div class="flex items-start justify-between gap-2">
             <div>
               <div class="flex items-center gap-1.5">
                 <span
-                  class="px-2 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wider"
+                  class="px-2 py-0.5 rounded text-2xs font-semibold"
                   :class="{
                     'bg-amber-500/15 text-amber-600': record.action === 'use_part',
                     'bg-teal-500/15 text-teal-600': record.action === 'log_part' || record.action === 'bulk_log',
@@ -164,11 +162,11 @@ const formatDate = (iso: string) => {
             </div>
 
             <div class="text-right shrink-0">
-              <div class="text-[10px] text-muted-foreground flex items-center justify-end gap-1">
+              <div class="text-2xs text-muted-foreground flex items-center justify-end gap-1">
                 <Clock class="size-3" />
                 <span>{{ formatDate(record.timestamp) }}</span>
               </div>
-              <div class="text-[11px] font-medium text-foreground mt-0.5">
+              <div class="text-2xs font-medium text-foreground mt-0.5">
                 {{ record.actorName }}
               </div>
             </div>
@@ -176,11 +174,11 @@ const formatDate = (iso: string) => {
 
           <!-- Mandatory Cost Center Tagging (if use_part) -->
           <div v-if="record.costCenter" class="p-2.5 rounded-lg bg-amber-500/5 border border-amber-500/20 space-y-1">
-            <div class="text-[10px] font-bold uppercase tracking-wider text-amber-600 flex items-center gap-1">
+            <div class="text-2xs font-bold text-amber-600 flex items-center gap-1">
               <Layers class="size-3" />
               <span>Mandatory Cost Center Attribution:</span>
             </div>
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-1.5 text-[11px] font-mono">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-1.5 text-2xs font-mono">
               <div class="text-foreground">
                 <span class="text-muted-foreground font-sans">Line:</span> {{ record.costCenter.prodLine }}
               </div>
@@ -194,7 +192,7 @@ const formatDate = (iso: string) => {
           </div>
 
           <!-- Notes -->
-          <p v-if="record.notes" class="text-muted-foreground text-[11px] italic">
+          <p v-if="record.notes" class="text-muted-foreground text-2xs italic">
             "{{ record.notes }}"
           </p>
         </div>

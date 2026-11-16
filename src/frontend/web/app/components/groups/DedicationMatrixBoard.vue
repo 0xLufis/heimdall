@@ -152,9 +152,9 @@ const view = (groupId: string, columnId: string): CellView =>
   grid.value.get(`${groupId}|${columnId}`) ?? { list: [], state: 'empty', label: '', title: '', lead: false }
 
 const STATE_CLASS: Record<CellView['state'], string> = {
-  direct: 'bg-violet-600 text-white hover:bg-violet-700',
-  team: 'bg-violet-500/15 text-violet-700 dark:text-violet-300 hover:bg-violet-500/25',
-  inherited: 'border border-dashed border-violet-500/50 text-violet-700 dark:text-violet-300 hover:bg-violet-500/10',
+  direct: 'bg-primary text-white hover:bg-primary/90',
+  team: 'bg-muted text-muted-foreground hover:bg-muted',
+  inherited: 'border border-dashed border-border text-muted-foreground hover:bg-muted',
   empty: 'text-muted-foreground/40 hover:bg-muted hover:text-foreground'
 }
 
@@ -168,7 +168,7 @@ const GROUP_TYPE_TONE: Record<string, string> = {
 </script>
 
 <template>
-  <div class="rounded-xl border border-border bg-card overflow-auto max-h-[70vh]" data-testid="dedication-board">
+  <div class="rounded-lg border border-border bg-card overflow-auto max-h-[70vh]" data-testid="dedication-board">
     <table class="min-w-full text-sm border-separate border-spacing-0">
       <thead class="sticky top-0 z-20 bg-card">
         <tr>
@@ -184,10 +184,10 @@ const GROUP_TYPE_TONE: Record<string, string> = {
           >
             <NuxtLink v-if="c.type === 'group'" :to="`/dashboard/personnel-groups/${c.id}`" class="block text-xs font-semibold text-foreground hover:underline truncate" :title="c.name">{{ c.name }}</NuxtLink>
             <NuxtLink v-else :to="`/dashboard/users/${encodeURIComponent(c.id)}`" class="flex items-center gap-1.5 text-xs font-semibold text-foreground hover:underline" :title="c.name">
-              <span class="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-muted text-[9px] font-bold">{{ initials(c.name) }}</span>
+              <span class="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-muted text-2xs font-bold">{{ initials(c.name) }}</span>
               <span class="truncate">{{ c.name }}</span>
             </NuxtLink>
-            <div class="text-[10px] font-normal text-muted-foreground truncate" :title="c.sub">{{ c.sub }}</div>
+            <div class="text-2xs font-normal text-muted-foreground truncate" :title="c.sub">{{ c.sub }}</div>
           </th>
         </tr>
       </thead>
@@ -211,7 +211,7 @@ const GROUP_TYPE_TONE: Record<string, string> = {
               </button>
               <span v-else class="size-5" />
               <NuxtLink :to="`/dashboard/machine-groups/${r.group.id}`" class="truncate hover:underline text-sm">{{ r.group.name }}</NuxtLink>
-              <span class="text-[10px] ml-1 shrink-0" :class="GROUP_TYPE_TONE[r.group.groupType] ?? 'text-muted-foreground'">{{ r.group.groupType }}</span>
+              <span class="text-2xs ml-1 shrink-0" :class="GROUP_TYPE_TONE[r.group.groupType] ?? 'text-muted-foreground'">{{ r.group.groupType }}</span>
               <Crown v-if="r.group.leadEngineerName" class="size-3 text-amber-500 shrink-0" :title="`Lead: ${r.group.leadEngineerName}`" />
             </div>
           </th>
@@ -228,7 +228,7 @@ const GROUP_TYPE_TONE: Record<string, string> = {
               :aria-label="view(r.group.id, c.id).title"
               :disabled="!canManage && view(r.group.id, c.id).state === 'empty'"
               :data-state="view(r.group.id, c.id).state"
-              class="group/cell w-full h-8 rounded-md inline-flex items-center justify-center gap-1 text-[10px] font-semibold transition-colors"
+              class="group/cell w-full h-8 rounded-md inline-flex items-center justify-center gap-1 text-2xs font-semibold transition-colors"
               :class="[STATE_CLASS[view(r.group.id, c.id).state], canManage ? '' : 'cursor-default']"
               @click="onCellClick(r.group.id, c, view(r.group.id, c.id).list)"
             >

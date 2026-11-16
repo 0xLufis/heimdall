@@ -51,12 +51,12 @@ const badgeClass = computed(() => TONE[props.result.badgeTone ?? 'muted'])
     </div>
     <span
       v-if="result.badge"
-      class="shrink-0 max-w-[40%] truncate rounded border px-1.5 py-0.5 text-[10px] font-medium"
+      class="shrink-0 max-w-[40%] truncate rounded border px-1.5 py-0.5 text-2xs font-medium"
       :class="badgeClass"
     >{{ result.badge }}</span>
     <kbd
       v-if="position <= 9"
-      class="hidden sm:inline-flex shrink-0 h-5 items-center rounded border border-border bg-background px-1 font-mono text-[10px] text-muted-foreground"
+      class="hidden sm:inline-flex shrink-0 h-5 items-center rounded border border-border bg-background px-1 font-mono text-2xs text-muted-foreground"
       aria-hidden="true"
     >Alt {{ position }}</kbd>
   </div>

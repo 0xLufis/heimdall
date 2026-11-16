@@ -43,14 +43,14 @@ withDefaults(defineProps<{
         <SkeletonStatTiles />
         <SkeletonCardGrid :count="4" grid-class="grid-cols-1 xl:grid-cols-2" card-class="h-72" />
       </template>
-      <div v-else-if="variant === 'form'" data-skeleton-part="form" class="max-w-3xl rounded-xl border border-border bg-card p-6 space-y-5">
+      <div v-else-if="variant === 'form'" data-skeleton-part="form" class="max-w-3xl rounded-lg border border-border bg-card p-6 space-y-5">
         <div v-for="i in 5" :key="i" class="space-y-2">
           <Skeleton class="h-3 w-32" />
           <Skeleton class="h-9 w-full" />
         </div>
         <Skeleton class="h-9 w-32 ml-auto" />
       </div>
-      <Skeleton v-else-if="variant === 'canvas'" data-skeleton-part="canvas" class="h-[calc(100vh-14rem)] min-h-[24rem] w-full rounded-xl" />
+      <Skeleton v-else-if="variant === 'canvas'" data-skeleton-part="canvas" class="h-[calc(100vh-14rem)] min-h-[24rem] w-full rounded-lg" />
     </template>
   </div>
 </template>

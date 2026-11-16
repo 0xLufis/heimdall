@@ -218,7 +218,7 @@ onMounted(() => {
           </div>
         </CardHeader>
         <CardContent>
-          <div v-if="rootCa" class="p-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 space-y-3">
+          <div v-if="rootCa" class="p-4 rounded-lg border border-emerald-500/30 bg-emerald-500/10 space-y-3">
             <div class="flex flex-col md:flex-row md:items-center justify-between gap-2 border-b border-border/80 pb-3">
               <div>
                 <div class="text-sm font-bold text-emerald-700 dark:text-emerald-300">{{ rootCa.commonName }}</div>
@@ -232,17 +232,17 @@ onMounted(() => {
             <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
               <div>
                 <span class="text-muted-foreground">SHA-1 Thumbprint:</span>
-                <div class="font-mono text-emerald-600 dark:text-emerald-400 text-[11px] mt-0.5 truncate">{{ rootCa.thumbprint }}</div>
+                <div class="font-mono text-emerald-600 dark:text-emerald-400 text-2xs mt-0.5 truncate">{{ rootCa.thumbprint }}</div>
               </div>
               <div>
                 <span class="text-muted-foreground">Algorithm & Serial:</span>
-                <div class="font-mono text-foreground text-[11px] mt-0.5">
+                <div class="font-mono text-foreground text-2xs mt-0.5">
                   {{ rootCa.keyAlgorithm || 'RSA-4096' }} • {{ rootCa.serialNumber || 'Primary' }}
                 </div>
               </div>
               <div>
                 <span class="text-muted-foreground">Validity Window:</span>
-                <div class="text-foreground text-[11px] mt-0.5">
+                <div class="text-foreground text-2xs mt-0.5">
                   Until {{ new Date(rootCa.validTo).toLocaleDateString() }}
                 </div>
               </div>
@@ -291,7 +291,7 @@ onMounted(() => {
         <CardContent class="space-y-4">
           <div class="overflow-x-auto rounded-lg border border-border">
             <table class="w-full text-left text-sm">
-              <thead class="bg-muted/50 text-muted-foreground text-xs uppercase tracking-wider border-b border-border">
+              <thead class="bg-muted/50 text-muted-foreground text-xs border-b border-border">
                 <tr>
                   <th class="px-4 py-3">AD OU Distinguished Name</th>
                   <th class="px-4 py-3">Certificate Profile</th>
@@ -305,7 +305,7 @@ onMounted(() => {
                 <tr v-for="rule in ouRules" :key="rule.id" class="hover:bg-muted/40 transition-colors">
                   <td class="px-4 py-3 font-mono text-xs text-foreground">
                     {{ rule.ouPath }}
-                    <Badge v-if="!rule.organizationId" variant="outline" class="ml-1 text-[9px] uppercase" data-testid="ou-rule-global" title="Applies to every organisation without its own rule for this OU; platform administrators maintain it">Global</Badge>
+                    <Badge v-if="!rule.organizationId" variant="outline" class="ml-1 text-2xs" data-testid="ou-rule-global" title="Applies to every organisation without its own rule for this OU; platform administrators maintain it">Global</Badge>
                   </td>
                   <td class="px-4 py-3 font-medium text-indigo-700 dark:text-indigo-300">{{ rule.profileName }}</td>
                   <td class="px-4 py-3 font-mono text-xs text-muted-foreground">{{ rule.keyAlgorithm || 'RSA-2048' }}</td>
@@ -315,7 +315,7 @@ onMounted(() => {
                       {{ rule.autoEnroll ? 'Enabled' : 'Disabled' }}
                     </Badge>
                   </td>
-                  <td v-if="ouRuleReadOnly(rule)" class="px-4 py-3 text-right text-[11px] text-muted-foreground" data-testid="ou-rule-readonly">Read-only (global)</td>
+                  <td v-if="ouRuleReadOnly(rule)" class="px-4 py-3 text-right text-2xs text-muted-foreground" data-testid="ou-rule-readonly">Read-only (global)</td>
                   <td v-else class="px-4 py-3 text-right space-x-1">
                     <RbacButton capability="canManageActiveDirectory" variant="ghost" size="sm" class="h-8 px-2 text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 hover:bg-indigo-500/10" @click="openEditOuRule(rule)">
                       Edit
@@ -352,7 +352,7 @@ onMounted(() => {
 
           <div class="overflow-x-auto rounded-lg border border-border">
             <table class="w-full text-sm text-left">
-              <thead class="bg-muted/50 text-muted-foreground text-xs uppercase border-b border-border">
+              <thead class="bg-muted/50 text-muted-foreground text-xs border-b border-border">
                 <tr>
                   <th class="px-4 py-3">Common Name</th>
                   <th class="px-4 py-3">Profile / AD OU</th>
@@ -367,7 +367,7 @@ onMounted(() => {
                   <td class="px-4 py-3 font-medium text-foreground">{{ c.commonName }}</td>
                   <td class="px-4 py-3 text-xs text-muted-foreground">
                     <div>{{ c.profileName || 'Standard Client' }}</div>
-                    <div v-if="c.adOuPath" class="text-[10px] font-mono text-muted-foreground/80 truncate max-w-[200px]">{{ c.adOuPath }}</div>
+                    <div v-if="c.adOuPath" class="text-2xs font-mono text-muted-foreground/80 truncate max-w-[200px]">{{ c.adOuPath }}</div>
                   </td>
                   <td class="px-4 py-3 font-mono text-xs text-muted-foreground">{{ c.thumbprint }}</td>
                   <td class="px-4 py-3 text-xs text-muted-foreground">Until {{ new Date(c.validTo).toLocaleDateString() }}</td>

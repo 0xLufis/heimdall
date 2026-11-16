@@ -114,7 +114,7 @@ const codePlaceholder = computed(() => {
         <Badge
           v-if="field.isInherited"
           variant="outline"
-          class="text-[10px] px-1.5 py-0 bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/30"
+          class="text-2xs px-1.5 py-0 bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/30"
           title="Inherited from parent template lineage"
         >
           Inherited: {{ field.inheritedFromCode || 'Base' }}
@@ -124,19 +124,19 @@ const codePlaceholder = computed(() => {
         <Badge
           v-if="field.unit"
           variant="secondary"
-          class="text-[10px] px-1.5 py-0 font-mono text-muted-foreground"
+          class="text-2xs px-1.5 py-0 font-mono text-muted-foreground"
         >
           {{ field.unit }}
         </Badge>
       </div>
 
-      <span class="text-[10px] font-mono text-muted-foreground opacity-60">
+      <span class="text-2xs font-mono text-muted-foreground opacity-60">
         {{ field.key }}
       </span>
     </div>
 
     <!-- Description -->
-    <p v-if="field.description" class="text-[11px] text-muted-foreground leading-snug">
+    <p v-if="field.description" class="text-2xs text-muted-foreground leading-snug">
       {{ field.description }}
     </p>
 
@@ -169,12 +169,12 @@ const codePlaceholder = computed(() => {
         />
         <span
           v-if="field.unit"
-          class="absolute right-3 text-[11px] font-mono text-muted-foreground pointer-events-none select-none"
+          class="absolute right-3 text-2xs font-mono text-muted-foreground pointer-events-none select-none"
         >
           {{ field.unit }}
         </span>
       </div>
-      <div v-if="field.min !== undefined || field.max !== undefined" class="flex items-center gap-2 text-[10px] text-muted-foreground mt-0.5">
+      <div v-if="field.min !== undefined || field.max !== undefined" class="flex items-center gap-2 text-2xs text-muted-foreground mt-0.5">
         <span v-if="field.min !== undefined">Min: {{ field.min }}</span>
         <span v-if="field.max !== undefined">Max: {{ field.max }}</span>
       </div>
@@ -188,7 +188,7 @@ const codePlaceholder = computed(() => {
         :aria-checked="!!currentValue"
         :disabled="disabled"
         @click="toggleBoolean"
-        class="inline-flex items-center gap-2 px-3 py-1.5 rounded-md border text-xs font-medium transition-all"
+        class="inline-flex items-center gap-2 px-3 py-1.5 rounded-md border text-xs font-medium transition-colors"
         :class="[
           currentValue
             ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
@@ -281,7 +281,7 @@ const codePlaceholder = computed(() => {
         <span
           v-for="tag in tagsList"
           :key="tag"
-          class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] bg-secondary text-secondary-foreground font-mono"
+          class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-2xs bg-secondary text-secondary-foreground font-mono"
         >
           <span>#{{ tag }}</span>
           <button
@@ -305,7 +305,7 @@ const codePlaceholder = computed(() => {
     </div>
 
     <!-- Validation Error Alert -->
-    <div v-if="error" class="flex items-center gap-1.5 text-rose-500 text-[11px] mt-1 font-medium">
+    <div v-if="error" class="flex items-center gap-1.5 text-rose-500 text-2xs mt-1 font-medium">
       <AlertCircle class="w-3.5 h-3.5 shrink-0" />
       <span>{{ error }}</span>
     </div>

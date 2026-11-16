@@ -54,30 +54,30 @@ async function handleSocialSignIn(provider: 'github' | 'google' | 'microsoft') {
   <form class="grid gap-6" @submit="onSubmit">
     <div class="grid grid-cols-2 gap-4">
       <div class="grid gap-2">
-        <Label for="name" class="text-xs uppercase font-bold tracking-widest text-muted-foreground">Name</Label>
+        <Label for="name" class="text-xs font-medium text-muted-foreground">Name</Label>
         <Input id="name" v-model="name" placeholder="John Doe" required :disabled="isLoading" />
       </div>
       <div class="grid gap-2">
-        <Label for="username" class="text-xs uppercase font-bold tracking-widest text-muted-foreground">Username</Label>
+        <Label for="username" class="text-xs font-medium text-muted-foreground">Username</Label>
         <Input id="username" v-model="username" placeholder="jdoe" required :disabled="isLoading" />
       </div>
     </div>
     
     <div class="grid gap-2">
-      <Label for="email" class="text-xs uppercase font-bold tracking-widest text-muted-foreground">Email</Label>
+      <Label for="email" class="text-xs font-medium text-muted-foreground">Email</Label>
       <Input id="email" v-model="email" type="email" placeholder="name@example.com" required :disabled="isLoading" />
     </div>
 
     <div class="grid gap-2">
-      <Label for="password" class="text-xs uppercase font-bold tracking-widest text-muted-foreground">Access Token</Label>
+      <Label for="password" class="text-xs font-medium text-muted-foreground">Access Token</Label>
       <PasswordInput id="password" v-model="password" required :disabled="isLoading" />
     </div>
 
-    <div v-if="error" class="bg-destructive/10 border border-destructive/20 text-destructive text-[10px] font-bold uppercase tracking-widest py-3 px-4 rounded-lg text-center">
+    <div v-if="error" class="bg-destructive/10 border border-destructive/20 text-destructive text-2xs font-bold py-3 px-4 rounded-lg text-center">
       {{ error }}
     </div>
 
-    <Button type="submit" class="w-full font-bold uppercase tracking-widest py-6 h-auto" :disabled="isLoading">
+    <Button type="submit" class="w-full font-bold py-6 h-auto" :disabled="isLoading">
       <Loader2 v-if="isLoading" class="mr-2 h-4 w-4 animate-spin" />
       {{ isLoading ? 'Provisioning...' : 'Initialize Account' }}
     </Button>
@@ -86,8 +86,8 @@ async function handleSocialSignIn(provider: 'github' | 'google' | 'microsoft') {
       <div class="absolute inset-0 flex items-center">
         <span class="w-full border-t" />
       </div>
-      <div class="relative flex justify-center text-xs uppercase">
-        <span class="bg-background px-2 text-muted-foreground font-bold tracking-widest">
+      <div class="relative flex justify-center text-xs">
+        <span class="bg-background px-2 text-muted-foreground font-bold">
           External Identity
         </span>
       </div>

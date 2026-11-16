@@ -320,10 +320,10 @@ const stateTitle = (row: FleetStation) => {
       <div
         v-for="tile in tiles"
         :key="tile.key"
-        class="rounded-xl border border-border bg-card px-4 py-3 min-w-0"
+        class="rounded-lg border border-border bg-card px-4 py-3 min-w-0"
         :data-testid="`fleet-tile-${tile.key}`"
       >
-        <div class="text-[11px] font-medium text-muted-foreground truncate" :title="tile.label">{{ tile.label }}</div>
+        <div class="text-2xs font-medium text-muted-foreground truncate" :title="tile.label">{{ tile.label }}</div>
         <div class="mt-1 flex items-baseline gap-1.5 min-w-0">
           <span v-if="tile.value !== null" class="text-2xl font-semibold text-foreground leading-tight">{{ tile.value }}</span>
           <span v-else class="text-base font-medium text-muted-foreground leading-8">No data</span>
@@ -345,14 +345,14 @@ const stateTitle = (row: FleetStation) => {
           />
           <span v-if="fleet.states.NO_DATA > 0" class="h-full rounded-full bg-muted" :style="{ flex: `${fleet.states.NO_DATA} 1 0%` }" />
         </div>
-        <div class="mt-1 text-[11px] leading-snug text-muted-foreground line-clamp-2" :title="tile.detail">{{ tile.detail }}</div>
+        <div class="mt-1 text-2xs leading-snug text-muted-foreground line-clamp-2" :title="tile.detail">{{ tile.detail }}</div>
       </div>
     </div>
 
     <!-- One filter row for everything below it -->
-    <div class="rounded-xl border border-border bg-card px-3 py-2.5 space-y-2 shrink-0">
+    <div class="rounded-lg border border-border bg-card px-3 py-2.5 space-y-2 shrink-0">
       <div class="flex flex-wrap items-center gap-2">
-        <div class="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+        <div class="flex items-center gap-1.5 text-2xs text-muted-foreground">
           <span>Tickets of the last</span>
           <SegmentedControl
             v-model="view.windowDays"
@@ -362,7 +362,7 @@ const stateTitle = (row: FleetStation) => {
           />
         </div>
 
-        <label class="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+        <label class="flex items-center gap-1.5 text-2xs text-muted-foreground">
           <span>Group by</span>
           <NativeSelect
             v-model="view.groupBy"
@@ -391,7 +391,7 @@ const stateTitle = (row: FleetStation) => {
           <PopoverTrigger as-child>
             <Button variant="outline" size="sm" class="h-8 text-xs gap-1.5" :data-testid="`fleet-filter-${filter.key}`">
               <span>{{ filter.label }}</span>
-              <Badge v-if="filter.selected.length" class="px-1.5 py-0 text-[10px]">{{ filter.selected.length }}</Badge>
+              <Badge v-if="filter.selected.length" class="px-1.5 py-0 text-2xs">{{ filter.selected.length }}</Badge>
               <ChevronDown class="size-3 text-muted-foreground" />
             </Button>
           </PopoverTrigger>
@@ -413,7 +413,7 @@ const stateTitle = (row: FleetStation) => {
             <button
               v-if="filter.selected.length"
               type="button"
-              class="mt-1 w-full rounded px-2 py-1 text-left text-[11px] text-muted-foreground hover:bg-muted cursor-pointer"
+              class="mt-1 w-full rounded px-2 py-1 text-left text-2xs text-muted-foreground hover:bg-muted cursor-pointer"
               @click="clearListFilter(filter.key)"
             >
               Clear {{ filter.label.toLowerCase() }} filter
@@ -446,19 +446,19 @@ const stateTitle = (row: FleetStation) => {
             </PopoverTrigger>
             <PopoverContent align="end" class="w-96 p-3 max-h-[28rem] overflow-y-auto custom-scrollbar space-y-3">
               <div class="flex flex-wrap items-center gap-1.5">
-                <span class="text-[11px] text-muted-foreground">Presets</span>
+                <span class="text-2xs text-muted-foreground">Presets</span>
                 <button
                   v-for="preset in COLUMN_PRESETS"
                   :key="preset.key"
                   type="button"
-                  class="rounded-md border border-border px-2 py-1 text-[11px] text-foreground hover:bg-muted cursor-pointer"
+                  class="rounded-md border border-border px-2 py-1 text-2xs text-foreground hover:bg-muted cursor-pointer"
                   @click="applyPreset(preset.columns)"
                 >
                   {{ preset.label }}
                 </button>
               </div>
               <div v-for="group in columnCategories" :key="group.category" class="space-y-1">
-                <div class="text-[11px] font-medium text-muted-foreground">{{ group.label }}</div>
+                <div class="text-2xs font-medium text-muted-foreground">{{ group.label }}</div>
                 <label
                   v-for="column in group.columns"
                   :key="column.key"
@@ -474,14 +474,14 @@ const stateTitle = (row: FleetStation) => {
                   <span class="flex-1">
                     <span class="text-foreground">{{ column.label }}</span>
                     <span v-if="column.unit" class="text-muted-foreground"> · {{ column.unit }}</span>
-                    <span class="block text-[10px] leading-snug text-muted-foreground">{{ column.description }}</span>
+                    <span class="block text-2xs leading-snug text-muted-foreground">{{ column.description }}</span>
                   </span>
                 </label>
               </div>
             </PopoverContent>
           </Popover>
 
-          <label class="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+          <label class="flex items-center gap-1.5 text-2xs text-muted-foreground">
             <span>Sort</span>
             <NativeSelect
               :model-value="view.sort.key"
@@ -504,7 +504,7 @@ const stateTitle = (row: FleetStation) => {
             </button>
           </label>
 
-          <div v-if="view.groupBy !== 'none'" class="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+          <div v-if="view.groupBy !== 'none'" class="flex items-center gap-1.5 text-2xs text-muted-foreground">
             <span>Groups</span>
             <SegmentedControl
               v-model="view.groupOrder"
@@ -525,7 +525,7 @@ const stateTitle = (row: FleetStation) => {
             <Rows2 v-else class="size-3.5" />
           </button>
 
-          <div class="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+          <div class="flex items-center gap-1.5 text-2xs text-muted-foreground">
             <span>Refresh</span>
             <SegmentedControl
               v-model="view.autoRefreshSeconds"
@@ -550,7 +550,7 @@ const stateTitle = (row: FleetStation) => {
       </div>
 
       <!-- State legend; each entry also filters by that state -->
-      <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
+      <div class="flex flex-wrap items-center gap-1.5 text-2xs">
         <span class="text-muted-foreground">Live state</span>
         <button
           v-for="chip in stateChips"
@@ -589,7 +589,7 @@ const stateTitle = (row: FleetStation) => {
     </div>
 
     <!-- Grouped station list: scrolls inside this card -->
-    <div class="flex-1 min-h-[360px] lg:min-h-0 rounded-xl border border-border bg-card overflow-hidden flex flex-col">
+    <div class="flex-1 min-h-[360px] lg:min-h-0 rounded-lg border border-border bg-card overflow-hidden flex flex-col">
       <div
         v-if="error"
         class="shrink-0 border-b border-border bg-muted px-3 py-2 text-xs text-foreground flex items-center gap-2"
@@ -636,7 +636,7 @@ const stateTitle = (row: FleetStation) => {
         <div :style="{ minWidth: `${totalWidth}px` }">
           <!-- Column header -->
           <div
-            class="sticky top-0 z-30 grid items-stretch border-b border-border bg-muted text-[11px] font-medium text-muted-foreground"
+            class="sticky top-0 z-30 grid items-stretch border-b border-border bg-muted text-2xs font-medium text-muted-foreground"
             :style="{ gridTemplateColumns, height: `${COLUMN_HEADER_HEIGHT}px` }"
             role="row"
           >
@@ -691,7 +691,7 @@ const stateTitle = (row: FleetStation) => {
               >
                 <ChevronRight class="size-3.5 shrink-0 text-muted-foreground transition-transform" :class="{ 'rotate-90': !isCollapsed(group.key) }" />
                 <span class="font-semibold text-foreground truncate" :class="{ 'italic font-medium text-muted-foreground': group.isUnassigned }">{{ group.label }}</span>
-                <span class="shrink-0 font-mono text-[11px] text-muted-foreground">{{ group.rows.length }}</span>
+                <span class="shrink-0 font-mono text-2xs text-muted-foreground">{{ group.rows.length }}</span>
                 <span class="ml-auto flex h-1.5 w-20 shrink-0 gap-0.5" aria-hidden="true">
                   <span
                     v-for="segment in barSegments(group.rollup)"
@@ -712,10 +712,10 @@ const stateTitle = (row: FleetStation) => {
                 :title="column.kind === 'metric' ? rollupExplanation(group.rollup.metrics[column.key], column, group.rollup.stationCount) : undefined"
               >
                 <template v-if="column.kind === 'metric'">
-                  <span v-if="group.rollup.metrics[column.key]?.value != null && column.aggregate && AGGREGATION_PREFIX[column.aggregate]" class="mr-1 font-sans text-[10px] text-muted-foreground">{{ AGGREGATION_PREFIX[column.aggregate] }}</span>
+                  <span v-if="group.rollup.metrics[column.key]?.value != null && column.aggregate && AGGREGATION_PREFIX[column.aggregate]" class="mr-1 font-sans text-2xs text-muted-foreground">{{ AGGREGATION_PREFIX[column.aggregate] }}</span>
                   <span class="truncate font-semibold" :class="{ 'font-normal text-muted-foreground': group.rollup.metrics[column.key]?.value == null }">{{ rollupCellText(group.rollup.metrics[column.key], column) }}</span>
                 </template>
-                <span v-else-if="column.kind === 'state'" class="truncate text-[11px] text-muted-foreground">
+                <span v-else-if="column.kind === 'state'" class="truncate text-2xs text-muted-foreground">
                   {{ group.rollup.reporting }}/{{ group.rollup.stationCount }} reporting
                 </span>
               </div>
@@ -779,7 +779,7 @@ const stateTitle = (row: FleetStation) => {
         </div>
       </div>
 
-      <div v-if="hasLoaded" class="shrink-0 border-t border-border px-3 py-1.5 text-[11px] text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-0.5" data-testid="fleet-footer">
+      <div v-if="hasLoaded" class="shrink-0 border-t border-border px-3 py-1.5 text-2xs text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-0.5" data-testid="fleet-footer">
         <span>{{ filtered.length }} of {{ stations.length }} stations<template v-if="view.groupBy !== 'none'"> in {{ groups.length }} group{{ groups.length === 1 ? '' : 's' }}</template></span>
         <span>Telemetry columns: latest sample per station</span>
         <span>Ticket columns: created in the last {{ windowLabel }}</span>

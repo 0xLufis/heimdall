@@ -165,7 +165,7 @@ async function saveRule() {
             class="mt-1 bg-background border-border text-foreground text-xs font-mono" />
           <div class="mt-2 flex flex-wrap gap-1.5">
             <button v-for="p in sampleOus" :key="p" type="button" @click="selectSampleOu(p)"
-              class="text-[10px] px-2 py-0.5 rounded bg-muted hover:bg-muted/80 border border-border/50 text-foreground transition-colors">
+              class="text-2xs px-2 py-0.5 rounded bg-muted hover:bg-muted/80 border border-border/50 text-foreground transition-colors">
               {{ ouSegment(p, 0) }} ({{ ouSegment(p, 1) }})
             </button>
           </div>
@@ -199,7 +199,7 @@ async function saveRule() {
         <div class="flex items-center justify-between p-3 rounded-lg border border-border bg-muted/30">
           <div>
             <div class="text-xs font-medium text-foreground">Auto-Enroll Upon Discovery</div>
-            <div class="text-[11px] text-muted-foreground">Issue certificate automatically when edge host imports from this OU
+            <div class="text-2xs text-muted-foreground">Issue certificate automatically when edge host imports from this OU
             </div>
           </div>
           <input type="checkbox" v-model="autoEnroll"

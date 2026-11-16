@@ -144,13 +144,13 @@ const thumbnailCount = computed(() => props.modelValue.length)
   <div class="space-y-3">
     <div v-if="label" class="flex items-center gap-2">
       <Paperclip class="w-4 h-4 text-muted-foreground" />
-      <span class="text-xs font-bold uppercase tracking-wider text-muted-foreground">{{ label }}</span>
-      <span class="text-[10px] font-mono text-muted-foreground/60">({{ thumbnailCount }}/{{ maxFiles }})</span>
+      <span class="text-xs font-bold uppercase tracking-wide text-muted-foreground">{{ label }}</span>
+      <span class="text-2xs font-mono text-muted-foreground/60">({{ thumbnailCount }}/{{ maxFiles }})</span>
     </div>
 
     <!-- Drop Zone -->
     <div
-      class="relative border-2 border-dashed rounded-2xl p-6 text-center transition-colors duration-200 cursor-pointer"
+      class="relative border-2 border-dashed rounded-lg p-6 text-center transition-colors duration-200 cursor-pointer"
       :class="[
         isDragging
           ? 'border-primary bg-primary/10 text-primary'
@@ -176,7 +176,7 @@ const thumbnailCount = computed(() => props.modelValue.length)
       <p class="text-xs font-semibold">
         {{ isAtLimit() ? 'Maximum attachments reached' : 'Drop images here, click to browse, or paste from clipboard' }}
       </p>
-      <p class="text-[10px] text-muted-foreground mt-1">PNG, JPEG, WebP, SVG</p>
+      <p class="text-2xs text-muted-foreground mt-1">PNG, JPEG, WebP, SVG</p>
     </div>
 
     <!-- Thumbnail Grid -->
@@ -184,7 +184,7 @@ const thumbnailCount = computed(() => props.modelValue.length)
       <div
         v-for="att in modelValue"
         :key="att.id"
-        class="relative group aspect-square bg-muted rounded-xl overflow-hidden border border-border hover:border-primary/50 transition-colors"
+        class="relative group aspect-square bg-muted rounded-lg overflow-hidden border border-border hover:border-primary/50 transition-colors"
       >
         <!-- Thumbnail -->
         <img
@@ -217,7 +217,7 @@ const thumbnailCount = computed(() => props.modelValue.length)
 
         <!-- File name tooltip at bottom -->
         <div class="absolute bottom-0 inset-x-0 px-1.5 py-1 bg-background/80 opacity-0 group-hover:opacity-100 transition-opacity">
-          <p class="text-[9px] font-mono text-foreground truncate">{{ att.fileName }}</p>
+          <p class="text-2xs font-mono text-foreground truncate">{{ att.fileName }}</p>
         </div>
       </div>
     </div>
@@ -240,7 +240,7 @@ const thumbnailCount = computed(() => props.modelValue.length)
           <img
             :src="lightboxSrc"
             :alt="lightboxName"
-            class="max-w-full max-h-full object-contain rounded-xl"
+            class="max-w-full max-h-full object-contain rounded-lg"
           />
         </div>
       </DialogContent>

@@ -176,7 +176,7 @@ onMounted(fetchData)
           size="sm"
           :disabled="!component"
           @click="showEditModal = true"
-          class="h-8 text-xs gap-1.5 bg-primary text-primary-foreground hover:bg-primary/90 font-semibold cursor-pointer shadow-xs disabled:opacity-50"
+          class="h-8 text-xs gap-1.5 bg-primary text-primary-foreground hover:bg-primary/90 font-semibold cursor-pointer disabled:opacity-50"
         >
           <Edit3 class="h-3.5 w-3.5" />
           <span>Edit Asset</span>
@@ -192,23 +192,21 @@ onMounted(fetchData)
       <!-- Top Hero Section -->
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <!-- Main Asset Identity Card -->
-        <Card class="lg:col-span-2 border-border bg-card shadow-xs">
+        <Card class="lg:col-span-2 border-border bg-card">
           <CardHeader class="p-6 pb-3">
             <div class="flex items-start justify-between gap-4">
               <div class="flex items-center gap-3.5">
-                <div class="p-3 rounded-xl bg-primary/10 border border-primary/20 text-primary shrink-0">
-                  <Package class="h-7 w-7" />
-                </div>
+                <Package class="h-7 w-7 shrink-0 text-muted-foreground" />
                 <div>
                   <div class="flex items-center gap-2 flex-wrap">
-                    <span class="font-mono text-xs text-cyan-400 font-bold uppercase">
+                    <span class="font-mono text-xs text-cyan-400 font-bold">
                       {{ component.customIdentifier || component.id }}
                     </span>
-                    <Badge variant="outline" class="text-[10px] px-2 py-0.5 font-mono">
+                    <Badge variant="outline" class="text-2xs px-2 py-0.5 font-mono">
                       {{ component.category || component.itemType || 'Hardware' }}
                     </Badge>
                   </div>
-                  <h1 class="text-2xl font-black text-foreground tracking-tight mt-1">
+                  <h1 class="text-2xl font-semibold text-foreground tracking-tight mt-1">
                     {{ component.displayName || component.name }}
                   </h1>
                 </div>
@@ -219,30 +217,30 @@ onMounted(fetchData)
           <CardContent class="p-6 pt-3">
             <div class="grid grid-cols-2 md:grid-cols-4 gap-4 pt-3 border-t border-border/50">
               <div class="space-y-1">
-                <span class="text-[10px] font-mono uppercase text-muted-foreground">Manufacturer</span>
+                <span class="text-2xs font-mono text-muted-foreground">Manufacturer</span>
                 <div class="text-xs font-bold text-foreground truncate">
                   {{ component.manufacturer?.name || component.manufacturer || 'OEM Standard' }}
                 </div>
               </div>
 
               <div class="space-y-1">
-                <span class="text-[10px] font-mono uppercase text-muted-foreground">Location</span>
+                <span class="text-2xs font-mono text-muted-foreground">Location</span>
                 <div class="text-xs font-bold text-foreground truncate">
                   {{ component.location || component.storageLocation || 'Warehouse Central' }}
                 </div>
               </div>
 
               <div class="space-y-1">
-                <span class="text-[10px] font-mono uppercase text-muted-foreground">Stock Quantity</span>
+                <span class="text-2xs font-mono text-muted-foreground">Stock Quantity</span>
                 <div class="text-xs font-bold font-mono text-emerald-400">
                   {{ component.quantity ?? component.stockQuantity ?? 1 }} Units
                 </div>
               </div>
 
               <div class="space-y-1">
-                <span class="text-[10px] font-mono uppercase text-muted-foreground">Operational State</span>
+                <span class="text-2xs font-mono text-muted-foreground">Operational State</span>
                 <div class="flex items-center gap-1.5">
-                  <span class="size-2 rounded-full bg-emerald-500 animate-pulse" />
+                  <span class="size-2 rounded-full bg-emerald-500" />
                   <span class="text-xs font-semibold text-emerald-400">Verified</span>
                 </div>
               </div>
@@ -251,16 +249,16 @@ onMounted(fetchData)
         </Card>
 
         <!-- Financials & Allocation Card -->
-        <Card class="border-border bg-card shadow-xs">
+        <Card class="border-border bg-card">
           <CardHeader class="p-6 pb-3">
-            <CardTitle class="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+            <CardTitle class="text-xs font-bold text-muted-foreground">
               Valuation & Accounting
             </CardTitle>
           </CardHeader>
           <CardContent class="p-6 pt-0 space-y-4">
             <div class="flex justify-between items-baseline border-b border-border pb-3">
               <span class="text-xs text-muted-foreground">Unit Asset Value</span>
-              <div class="text-xl font-black font-mono text-foreground">
+              <div class="text-xl font-semibold font-mono text-foreground">
                 €{{ formatCurrency(component.priceEur ?? component.unitPrice ?? 0, 'EUR') }}
               </div>
             </div>
@@ -286,11 +284,11 @@ onMounted(fetchData)
       <!-- Extended Details & Hierarchy -->
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <!-- Extended Specs -->
-        <Card class="lg:col-span-2 border-border bg-card shadow-xs">
+        <Card class="lg:col-span-2 border-border bg-card">
           <CardHeader class="p-5 border-b border-border">
             <div class="flex items-center gap-2">
               <Tag class="w-4 h-4 text-cyan-400" />
-              <CardTitle class="text-xs font-bold uppercase tracking-wider text-foreground">
+              <CardTitle class="text-xs font-bold text-foreground">
                 Technical Specifications & Metadata
               </CardTitle>
             </div>
@@ -313,18 +311,18 @@ onMounted(fetchData)
         </Card>
 
         <!-- Hierarchy & Linkage -->
-        <Card class="border-border bg-card shadow-xs">
+        <Card class="border-border bg-card">
           <CardHeader class="p-5 border-b border-border">
             <div class="flex items-center gap-2">
               <Box class="w-4 h-4 text-primary" />
-              <CardTitle class="text-xs font-bold uppercase tracking-wider text-foreground">
+              <CardTitle class="text-xs font-bold text-foreground">
                 Plant Topology Linkage
               </CardTitle>
             </div>
           </CardHeader>
           <CardContent class="p-5 space-y-4">
             <div v-if="component.parent" class="space-y-1">
-              <span class="text-[10px] font-mono text-muted-foreground uppercase">Parent Assembly</span>
+              <span class="text-2xs font-mono text-muted-foreground">Parent Assembly</span>
               <NuxtLink
                 :to="`/dashboard/inventory/${component.parent.id}`"
                 class="flex items-center gap-2 p-2.5 rounded-lg bg-muted/40 border border-border hover:border-primary/50 text-xs font-mono text-foreground"
@@ -335,7 +333,7 @@ onMounted(fetchData)
             </div>
 
             <div class="space-y-1">
-              <span class="text-[10px] font-mono text-muted-foreground uppercase">Assigned Machine</span>
+              <span class="text-2xs font-mono text-muted-foreground">Assigned Machine</span>
               <NuxtLink
                 v-if="component.machineId || component.linkedMachineId"
                 :to="{ path: '/dashboard/machines', query: { tree: component.machineId || component.linkedMachineId } }"
@@ -350,7 +348,7 @@ onMounted(fetchData)
             </div>
 
             <div v-if="hostController" class="space-y-1">
-              <span class="text-[10px] font-mono text-muted-foreground uppercase">Host Controller</span>
+              <span class="text-2xs font-mono text-muted-foreground">Host Controller</span>
               <div class="flex items-center gap-2">
                 <NuxtLink
                   :to="{ path: '/dashboard/clients', query: { selected: hostController.id, hostname: hostController.hostname || undefined } }"
@@ -376,10 +374,8 @@ onMounted(fetchData)
 
     <!-- Asset Not Found State -->
     <div v-else class="flex flex-col items-center justify-center py-20 px-4">
-      <Card class="max-w-md w-full border-border bg-card shadow-sm text-center p-8">
-        <div class="mx-auto w-12 h-12 rounded-full bg-amber-500/10 flex items-center justify-center text-amber-500 mb-4 border border-amber-500/20">
-          <AlertTriangle class="h-6 w-6" />
-        </div>
+      <Card class="max-w-md w-full border-border bg-card text-center p-8">
+        <AlertTriangle class="h-6 w-6 shrink-0 text-amber-500" />
         <h2 class="text-lg font-bold text-foreground">Asset Not Found</h2>
         <p class="text-xs text-muted-foreground mt-2 leading-relaxed">
           No inventory item or canonical part was found matching identifier <code class="font-mono text-primary font-semibold">{{ id }}</code>. It may have been decommissioned, consumed, or does not exist in the registry.

@@ -104,7 +104,7 @@ async function copyHash(hash: string) {
 <template>
   <div class="space-y-3">
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <span class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Diagnostic snapshots (debug)</span>
+      <span class="text-2xs font-semibold uppercase tracking-wide text-muted-foreground">Diagnostic snapshots (debug)</span>
       <div class="flex items-center gap-2">
         <Button
           variant="outline"
@@ -137,11 +137,11 @@ async function copyHash(hash: string) {
         <AlertTriangle class="size-4 shrink-0" />
         <span>{{ snapshotError }}</span>
       </div>
-      <Button variant="ghost" size="sm" class="h-6 text-[10px] text-rose-600 dark:text-rose-300 hover:bg-rose-500/20" @click="snapshotError = null">Dismiss</Button>
+      <Button variant="ghost" size="sm" class="h-6 text-2xs text-rose-600 dark:text-rose-300 hover:bg-rose-500/20" @click="snapshotError = null">Dismiss</Button>
     </div>
 
     <!-- Real Diagnostic Snapshot Card -->
-    <div v-if="latestSnapshot" class="p-3.5 rounded-xl bg-muted/30 border border-emerald-500/30 text-foreground space-y-2.5 shadow-lg">
+    <div v-if="latestSnapshot" class="p-3.5 rounded-lg bg-muted/30 border border-emerald-500/30 text-foreground space-y-2.5">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div class="flex items-center gap-2">
           <div class="p-1 rounded-md bg-emerald-500/20 text-emerald-600 dark:text-emerald-400">
@@ -149,7 +149,7 @@ async function copyHash(hash: string) {
           </div>
           <div>
             <span class="text-xs font-bold text-emerald-600 dark:text-emerald-400">Diagnostic Snapshot Captured</span>
-            <span class="text-[11px] text-muted-foreground ml-2">
+            <span class="text-2xs text-muted-foreground ml-2">
               {{ new Date(latestSnapshot.capturedAtUtc).toLocaleString() }}
             </span>
           </div>
@@ -183,7 +183,7 @@ async function copyHash(hash: string) {
           </Button>
         </div>
       </div>
-      <div class="flex flex-wrap items-center gap-3 text-[10px] text-muted-foreground pt-1 border-t border-border/80">
+      <div class="flex flex-wrap items-center gap-3 text-2xs text-muted-foreground pt-1 border-t border-border/80">
         <span>ID: <code class="text-foreground font-mono">{{ latestSnapshot.id.substring(0, 8) }}...</code></span>
         <span class="flex items-center gap-1">
           SHA-256: 
@@ -205,7 +205,7 @@ async function copyHash(hash: string) {
 
     <!-- Diagnostic Snapshot Payload Dialog -->
     <Dialog :open="isPayloadModalOpen" @update:open="isPayloadModalOpen = $event">
-      <DialogContent :show-close="false" class="max-w-2xl bg-card border-border text-foreground p-0 overflow-hidden rounded-2xl shadow-2xl">
+      <DialogContent :show-close="false" class="max-w-2xl bg-card border-border text-foreground p-0 overflow-hidden rounded-lg shadow-2xl">
         <DialogHeader class="p-5 border-b border-border bg-muted/30 flex flex-row items-center justify-between">
           <div class="flex items-center gap-2.5">
             <FileText class="size-5 text-indigo-600 dark:text-indigo-400" />
@@ -237,14 +237,14 @@ async function copyHash(hash: string) {
           </div>
         </DialogHeader>
         <div class="p-5 max-h-[500px] overflow-y-auto">
-          <pre class="text-xs font-mono bg-background p-4 rounded-xl border border-border text-foreground overflow-x-auto whitespace-pre-wrap">{{ latestSnapshot?.snapshotPayloadJson || JSON.stringify(latestSnapshot, null, 2) }}</pre>
+          <pre class="text-xs font-mono bg-background p-4 rounded-lg border border-border text-foreground overflow-x-auto whitespace-pre-wrap">{{ latestSnapshot?.snapshotPayloadJson || JSON.stringify(latestSnapshot, null, 2) }}</pre>
         </div>
       </DialogContent>
     </Dialog>
 
     <!-- Diagnostic Snapshot History Dialog -->
     <Dialog :open="isHistoryModalOpen" @update:open="isHistoryModalOpen = $event">
-      <DialogContent :show-close="false" class="max-w-3xl bg-card border-border text-foreground p-0 overflow-hidden rounded-2xl shadow-2xl">
+      <DialogContent :show-close="false" class="max-w-3xl bg-card border-border text-foreground p-0 overflow-hidden rounded-lg shadow-2xl">
         <DialogHeader class="p-5 border-b border-border bg-muted/30 flex flex-row items-center justify-between">
           <div class="flex items-center gap-2.5">
             <History class="size-5 text-indigo-600 dark:text-indigo-400" />
@@ -275,16 +275,16 @@ async function copyHash(hash: string) {
           <div
             v-for="s in snapshotHistory"
             :key="s.id"
-            class="p-3.5 rounded-xl bg-muted/30 border border-border hover:border-border/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors"
+            class="p-3.5 rounded-lg bg-muted/30 border border-border hover:border-border/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors"
           >
             <div class="space-y-1">
               <div class="flex items-center gap-2">
                 <span class="text-xs font-semibold text-foreground font-mono">{{ new Date(s.capturedAtUtc).toLocaleString() }}</span>
-                <Badge variant="outline" class="text-[10px] font-mono border-indigo-500/30 text-indigo-600 dark:text-indigo-400 bg-indigo-500/10">
+                <Badge variant="outline" class="text-2xs font-mono border-indigo-500/30 text-indigo-600 dark:text-indigo-400 bg-indigo-500/10">
                   SHA-256: {{ s.payloadHashSha256.substring(0, 10) }}...
                 </Badge>
               </div>
-              <div class="text-[11px] text-muted-foreground flex items-center gap-3">
+              <div class="text-2xs text-muted-foreground flex items-center gap-3">
                 <span>By: {{ s.capturedByUserName || s.capturedByUserId }}</span>
                 <span>Size: {{ Math.round((s.payloadSizeBytes || 0) / 1024) }} KB</span>
               </div>

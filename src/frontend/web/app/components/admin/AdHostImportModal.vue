@@ -263,9 +263,9 @@ async function executeImport() {
         </div>
 
         <!-- Step 1: OU Selection with VLAN Badges -->
-        <div class="rounded-xl border border-border bg-muted/30 p-4 space-y-3">
+        <div class="rounded-lg border border-border bg-muted/30 p-4 space-y-3">
           <div class="flex items-center justify-between">
-            <h4 class="text-xs font-semibold text-foreground uppercase tracking-wider flex items-center gap-1.5">
+            <h4 class="text-xs font-semibold text-foreground uppercase tracking-wide flex items-center gap-1.5">
               <FolderTreeIcon class="h-4 w-4 text-cyan-600 dark:text-cyan-400" />
               1. Select Target Organizational Units (Network Segments)
             </h4>
@@ -284,7 +284,7 @@ async function executeImport() {
               v-for="ou in props.ous"
               :key="ou.ouPath"
               @click="toggleOu(ou.ouPath)"
-              class="flex items-center justify-between p-2.5 rounded-lg border cursor-pointer transition-all"
+              class="flex items-center justify-between p-2.5 rounded-lg border cursor-pointer transition-colors"
               :class="selectedOuPaths.includes(ou.ouPath) ? 'border-cyan-500/50 bg-cyan-500/10' : 'border-border bg-card/60 opacity-60 hover:opacity-100'"
             >
               <div class="flex items-center gap-2 min-w-0">
@@ -297,9 +297,9 @@ async function executeImport() {
                 <div class="truncate">
                   <div class="text-xs font-medium text-foreground flex items-center gap-1.5">
                     {{ ou.name }}
-                    <span class="text-[10px] text-muted-foreground">({{ ou.candidateHosts?.length || 0 }} hosts)</span>
+                    <span class="text-2xs text-muted-foreground">({{ ou.candidateHosts?.length || 0 }} hosts)</span>
                   </div>
-                  <div class="text-[10px] font-mono text-muted-foreground truncate">{{ ou.ouPath }}</div>
+                  <div class="text-2xs font-mono text-muted-foreground truncate">{{ ou.ouPath }}</div>
                 </div>
               </div>
 
@@ -307,7 +307,7 @@ async function executeImport() {
                 <Badge
                   v-if="!isImportable(ou)"
                   variant="outline"
-                  class="text-[10px] border-amber-500/40 text-amber-700 dark:text-amber-400"
+                  class="text-2xs border-amber-500/40 text-amber-700 dark:text-amber-400"
                   title="Not approved for Read/Write: an IT administrator approves OUs on the Security Groups page. The import refuses unapproved OUs."
                   data-testid="ou-not-approved"
                 >
@@ -315,7 +315,7 @@ async function executeImport() {
                 </Badge>
                 <Badge
                   variant="outline"
-                  class="text-[10px] border-cyan-500/40 text-cyan-700 dark:text-cyan-400 font-mono"
+                  class="text-2xs border-cyan-500/40 text-cyan-700 dark:text-cyan-400 font-mono"
                 >
                   VLAN {{ ou.vlanId }}
                 </Badge>
@@ -325,10 +325,9 @@ async function executeImport() {
         </div>
 
         <!-- Step 2: Templating Engine Configuration -->
-        <div class="rounded-xl border border-border bg-muted/30 p-4 space-y-4">
+        <div class="rounded-lg border border-border bg-muted/30 p-4 space-y-4">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <h4 class="text-xs font-semibold text-foreground uppercase tracking-wider flex items-center gap-1.5">
-              <SparklesIcon class="h-4 w-4 text-cyan-600 dark:text-cyan-400" />
+            <h4 class="text-xs font-semibold text-foreground uppercase tracking-wide flex items-center gap-1.5">
               2. Configure Ingestion Metadata Schema & Token Templates
             </h4>
             <div class="flex items-center gap-2">
@@ -342,8 +341,8 @@ async function executeImport() {
           <!-- Dynamic Substitution Tokens Toolbar -->
           <div class="p-2.5 rounded-lg bg-muted/40 border border-border space-y-1.5">
             <div class="flex items-center justify-between">
-              <span class="text-[11px] font-medium text-muted-foreground">Available Substitution Tokens (Click to Copy):</span>
-              <span v-if="copiedToken" class="text-[10px] text-emerald-600 dark:text-emerald-400 font-mono">Copied {{ copiedToken }}!</span>
+              <span class="text-2xs font-medium text-muted-foreground">Available Substitution Tokens (Click to Copy):</span>
+              <span v-if="copiedToken" class="text-2xs text-emerald-600 dark:text-emerald-400 font-mono">Copied {{ copiedToken }}!</span>
             </div>
             <div class="flex flex-wrap gap-1.5">
               <button
@@ -351,7 +350,7 @@ async function executeImport() {
                 :key="tok"
                 type="button"
                 @click="copyToken(tok)"
-                class="px-2 py-0.5 rounded bg-background hover:bg-muted border border-border text-[10px] font-mono text-cyan-700 dark:text-cyan-300 transition-colors"
+                class="px-2 py-0.5 rounded bg-background hover:bg-muted border border-border text-2xs font-mono text-cyan-700 dark:text-cyan-300 transition-colors"
               >
                 {{ tok }}
               </button>
@@ -360,30 +359,30 @@ async function executeImport() {
 
           <!-- Device Hostname Template Input -->
           <div>
-            <label class="text-[11px] font-medium text-muted-foreground">Device Hostname / Identity Template</label>
+            <label class="text-2xs font-medium text-muted-foreground">Device Hostname / Identity Template</label>
             <Input v-model="namingPattern" class="mt-1 h-8 bg-background border-border text-xs font-mono text-foreground" />
-            <div class="text-[10px] text-muted-foreground mt-0.5">Example: <code class="font-mono">{NAME}</code> or <code class="font-mono">CPC-{VLAN_ID}-{HOSTNAME}</code></div>
+            <div class="text-2xs text-muted-foreground mt-0.5">Example: <code class="font-mono">{NAME}</code> or <code class="font-mono">CPC-{VLAN_ID}-{HOSTNAME}</code></div>
           </div>
 
           <!-- Key and Value Dynamic Rules Table -->
           <div class="space-y-2">
             <div class="flex items-center justify-between">
-              <label class="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+              <label class="text-xs font-medium text-muted-foreground">
                 Metadata Tag Mapping Rules (Key & Value Templating)
               </label>
               <div class="flex items-center gap-2">
                 <button
                   type="button"
                   @click="loadStandardPreset"
-                  class="text-[10px] text-cyan-600 dark:text-cyan-400 hover:text-cyan-700 dark:hover:text-cyan-300 underline"
+                  class="text-2xs text-cyan-600 dark:text-cyan-400 hover:text-cyan-700 dark:hover:text-cyan-300 underline"
                 >
                   Standard Preset
                 </button>
-                <span class="text-muted-foreground/60 text-[10px]">•</span>
+                <span class="text-muted-foreground/60 text-2xs">•</span>
                 <button
                   type="button"
                   @click="loadHierarchicalPreset"
-                  class="text-[10px] text-cyan-600 dark:text-cyan-400 hover:text-cyan-700 dark:hover:text-cyan-300 underline"
+                  class="text-2xs text-cyan-600 dark:text-cyan-400 hover:text-cyan-700 dark:hover:text-cyan-300 underline"
                 >
                   Hierarchical Dot-Notation Preset
                 </button>
@@ -392,7 +391,7 @@ async function executeImport() {
 
             <div class="rounded-lg border border-border overflow-hidden">
               <table class="w-full text-left text-xs">
-                <thead class="bg-muted/50 text-muted-foreground text-[11px] uppercase border-b border-border">
+                <thead class="bg-muted/50 text-muted-foreground text-2xs border-b border-border">
                   <tr>
                     <th class="px-3 py-2 w-5/12">Tag Key Expression</th>
                     <th class="px-3 py-2 w-6/12">Tag Value Expression</th>
@@ -442,7 +441,7 @@ async function executeImport() {
                 <PlusIcon class="h-3 w-3 mr-1 text-cyan-600 dark:text-cyan-400" />
                 Add Metadata Tag Rule
               </Button>
-              <span class="text-[10px] text-muted-foreground">
+              <span class="text-2xs text-muted-foreground">
                 Both Key and Value resolve substitution tokens dynamically.
               </span>
             </div>
@@ -450,9 +449,9 @@ async function executeImport() {
         </div>
 
         <!-- Step 3: Discovered Candidate Hosts Live Preview -->
-        <div class="rounded-xl border border-border bg-muted/30 p-4 space-y-3">
+        <div class="rounded-lg border border-border bg-muted/30 p-4 space-y-3">
           <div class="flex items-center justify-between">
-            <h4 class="text-xs font-semibold text-foreground uppercase tracking-wider flex items-center gap-1.5">
+            <h4 class="text-xs font-semibold text-foreground uppercase tracking-wide flex items-center gap-1.5">
               <CpuIcon class="h-4 w-4 text-cyan-600 dark:text-cyan-400" />
               3. Discovered Candidate Hosts Verification ({{ previewResults.length }} Provisionable Hosts)
             </h4>
@@ -463,7 +462,7 @@ async function executeImport() {
 
           <div class="overflow-x-auto rounded-lg border border-border">
             <table class="w-full text-left text-xs">
-              <thead class="bg-muted/50 text-muted-foreground uppercase tracking-wider border-b border-border">
+              <thead class="bg-muted/50 text-muted-foreground border-b border-border">
                 <tr>
                   <th class="px-3 py-2.5">Hostname & Name</th>
                   <th class="px-3 py-2.5">VLAN & Subnet</th>
@@ -475,27 +474,27 @@ async function executeImport() {
                 <tr v-for="host in previewResults" :key="host.hostname" class="hover:bg-muted/40 transition-colors">
                   <td class="px-3 py-2.5">
                     <div class="font-semibold text-foreground">{{ host.hostname }}</div>
-                    <div class="text-[11px] text-muted-foreground">{{ host.name }}</div>
+                    <div class="text-2xs text-muted-foreground">{{ host.name }}</div>
                   </td>
                   <td class="px-3 py-2.5">
                     <div class="flex items-center gap-1.5">
-                      <Badge class="bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border-cyan-500/30 text-[10px]">
+                      <Badge class="bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border-cyan-500/30 text-2xs">
                         VLAN {{ host.vlanId }}
                       </Badge>
-                      <span class="text-[11px] font-mono text-muted-foreground">{{ host.subnet }}</span>
+                      <span class="text-2xs font-mono text-muted-foreground">{{ host.subnet }}</span>
                     </div>
-                    <div class="text-[10px] text-muted-foreground truncate max-w-[180px]">{{ host.vlanName }}</div>
+                    <div class="text-2xs text-muted-foreground truncate max-w-[180px]">{{ host.vlanName }}</div>
                   </td>
-                  <td class="px-3 py-2.5 font-mono text-[11px]">
+                  <td class="px-3 py-2.5 font-mono text-2xs">
                     <div class="text-foreground">{{ host.ipAddress }}</div>
-                    <div class="text-[10px] text-muted-foreground">{{ host.macAddress }}</div>
+                    <div class="text-2xs text-muted-foreground">{{ host.macAddress }}</div>
                   </td>
                   <td class="px-3 py-2.5">
                     <div class="flex flex-wrap gap-1">
                       <span
                         v-for="(val, key) in host.ouTags"
                         :key="key"
-                        class="px-1.5 py-0.5 rounded bg-muted/60 border border-border text-[10px] text-foreground"
+                        class="px-1.5 py-0.5 rounded bg-muted/60 border border-border text-2xs text-foreground"
                       >
                         <strong class="text-cyan-700 dark:text-cyan-400">{{ key }}:</strong> {{ val }}
                       </span>
@@ -514,7 +513,7 @@ async function executeImport() {
         </Button>
         <Button
           size="sm"
-          class="bg-cyan-600 hover:bg-cyan-500 text-white font-medium shadow-lg shadow-cyan-950/40"
+          class="bg-cyan-600 hover:bg-cyan-500 text-white font-medium"
           :disabled="importing || previewResults.length === 0"
           @click="executeImport"
         >

@@ -65,7 +65,7 @@ const summary = computed(() => props.steps.length === 0
           <div
             v-for="tick in scale.ticks"
             :key="tick.minutes"
-            class="absolute top-3 text-[10px] tabular-nums text-muted-foreground whitespace-nowrap"
+            class="absolute top-3 text-2xs tabular-nums text-muted-foreground whitespace-nowrap"
             :class="tick.percent >= 99 ? '-translate-x-full text-right' : tick.percent <= 1 ? '' : '-translate-x-1/2'"
             :style="{ left: `${tick.percent}%` }"
           >
@@ -80,7 +80,7 @@ const summary = computed(() => props.steps.length === 0
           data-testid="ladder-now"
         >
           <span class="h-6 w-0.5 rounded bg-foreground" />
-          <span class="mt-0.5 text-[10px] font-semibold text-foreground">now</span>
+          <span class="mt-0.5 text-2xs font-semibold text-foreground">now</span>
         </div>
         <!-- level markers -->
         <div
@@ -92,16 +92,16 @@ const summary = computed(() => props.steps.length === 0
           :data-level="step.level"
         >
           <span
-            class="flex items-center justify-center rounded-full border font-bold tabular-nums shadow-sm ring-2 ring-background"
+            class="flex items-center justify-center rounded-full border font-bold tabular-nums ring-2 ring-background"
             :class="[
               levelTone(step.level),
-              compact ? 'size-5 text-[9px]' : 'size-7 text-[11px]',
+              compact ? 'size-5 text-2xs' : 'size-7 text-2xs',
               step.current ? 'outline-2 outline-offset-2 outline-foreground' : '',
               step.reached === false && createdAt ? 'opacity-60' : ''
             ]"
           >L{{ step.level }}</span>
           <span
-            class="absolute whitespace-nowrap text-[10px] font-medium tabular-nums text-foreground/80"
+            class="absolute whitespace-nowrap text-2xs font-medium tabular-nums text-foreground/80"
             :class="step.below ? (compact ? 'top-6' : 'top-8') : (compact ? '-top-4' : '-top-5')"
           >{{ formatMinutes(step.minutes) }}</span>
         </div>

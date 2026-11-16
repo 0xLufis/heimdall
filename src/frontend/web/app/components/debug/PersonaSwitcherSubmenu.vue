@@ -16,7 +16,7 @@ const { simulatedPersona, setSimulatedPersona, clearSimulatedPersona, DEMO_PERSO
       <span>Switch Persona</span>
     </DropdownMenuSubTrigger>
     <DropdownMenuSubContent class="w-72 max-h-80 overflow-y-auto p-1">
-      <div class="px-2 py-1 text-[10px] uppercase font-bold text-muted-foreground tracking-wider">
+      <div class="px-2 py-1 text-2xs uppercase font-bold text-muted-foreground tracking-wide">
         Simulate Role Privileges
       </div>
       <DropdownMenuItem 

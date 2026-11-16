@@ -64,7 +64,7 @@ const tooltipLeftPct = computed(() => tooltip.value ? Math.min(78, Math.max(4, (
 
 <template>
   <div ref="root" class="trend-chart relative">
-    <div class="flex items-center gap-4 text-[11px] text-muted-foreground mb-2" aria-hidden="true">
+    <div class="flex items-center gap-4 text-2xs text-muted-foreground mb-2" aria-hidden="true">
       <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm swatch-opened" />Opened</span>
       <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm swatch-resolved" />Resolved</span>
       <span class="ml-auto">Tickets per day · days in UTC</span>
@@ -93,7 +93,7 @@ const tooltipLeftPct = computed(() => tooltip.value ? Math.min(78, Math.max(4, (
 
     <div
       v-if="tooltip"
-      class="absolute top-6 pointer-events-none rounded-md border border-border bg-popover text-popover-foreground shadow-md px-2.5 py-1.5 text-[11px] min-w-[130px]"
+      class="absolute top-6 pointer-events-none rounded-md border border-border bg-popover text-popover-foreground px-2.5 py-1.5 text-2xs min-w-[130px]"
       :style="{ left: tooltipLeftPct + '%' }"
     >
       <div class="font-medium mb-1">{{ fullDate(tooltip.date) }}<span v-if="tooltip.isLast" class="font-normal text-muted-foreground"> · so far</span></div>

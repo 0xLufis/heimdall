@@ -260,15 +260,13 @@ function handleImportJson(event: Event) {
     <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-2 border-b border-border">
       <div>
         <div class="flex items-center gap-3">
-          <div class="p-2.5 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-600 dark:text-indigo-400">
-            <FileCode2 class="size-6" />
-          </div>
+          <FileCode2 class="size-6 shrink-0 text-muted-foreground" />
           <div>
             <h1 class="text-2xl font-bold tracking-tight text-foreground">
-              Agent Telemetry Templating Studio
+              Telemetry templates
             </h1>
             <p class="text-sm text-muted-foreground mt-0.5">
-              Declarative data point recipes, sampling schedules, deadband filters, and live JSON payload preview
+              Data point recipes, sampling schedules and deadband filters, with a payload preview.
             </p>
           </div>
         </div>
@@ -289,7 +287,7 @@ function handleImportJson(event: Event) {
           Export
         </Button>
 
-        <RbacButton capability="canManageEndpoints" size="sm" @click="handleCreateNew" class="bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-medium h-8 px-3.5 shadow-sm transition-all border-0">
+        <RbacButton capability="canManageEndpoints" size="sm" @click="handleCreateNew" class="bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-medium h-8 px-3.5 transition-colors border-0">
           <Plus class="size-3.5 mr-1.5" />
           New Template
         </RbacButton>
@@ -298,7 +296,7 @@ function handleImportJson(event: Event) {
 
     <template v-if="showSkeleton">
       <SkeletonCardGrid :count="3" grid-class="grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4" card-class="h-44" data-testid="telemetry-templates-skeleton" />
-      <div class="rounded-xl border border-border bg-card p-5 space-y-4" role="status" aria-busy="true">
+      <div class="rounded-lg border border-border bg-card p-5 space-y-4" role="status" aria-busy="true">
         <span class="sr-only">Loading telemetry templates...</span>
         <div class="flex items-center justify-between gap-4">
           <Skeleton class="h-6 w-64 max-w-[60%]" />
@@ -315,9 +313,9 @@ function handleImportJson(event: Event) {
         :key="tpl.recipeId"
         v-ctx="templateContext(tpl)"
         @click="loadTemplateIntoEditor(tpl)"
-        class="cursor-pointer border rounded-xl transition-all duration-200"
+        class="cursor-pointer border rounded-lg transition-colors duration-200"
         :class="selectedTemplateId === tpl.recipeId 
-          ? 'bg-indigo-500/10 border-indigo-500/50 shadow-sm' 
+          ? 'bg-indigo-500/10 border-indigo-500/50' 
           : 'bg-card border-border hover:border-border/80 hover:bg-muted/40'"
       >
         <CardHeader class="p-4 sm:p-5 pb-2">
@@ -327,7 +325,7 @@ function handleImportJson(event: Event) {
                 <Badge
                   variant="outline"
                   class="text-xs font-medium px-2 py-0.5 rounded-md"
-                  :class="tpl.isBuiltin ? 'border-indigo-500/30 text-indigo-600 dark:text-indigo-400 bg-indigo-500/10' : 'border-purple-500/30 text-purple-600 dark:text-purple-400 bg-purple-500/10'"
+                  :class="tpl.isBuiltin ? 'border-indigo-500/30 text-indigo-600 dark:text-indigo-400 bg-indigo-500/10' : 'border-border text-muted-foreground bg-muted'"
                 >
                   {{ tpl.isBuiltin ? 'Built-in Standard' : 'Custom Recipe' }}
                 </Badge>
@@ -360,7 +358,7 @@ function handleImportJson(event: Event) {
     </div>
 
     <!-- Main Workspace: Split Tabs for Designer, JSON Recipe, and Live Simulator -->
-    <Card class="bg-card border-border rounded-xl shadow-sm">
+    <Card class="bg-card border-border rounded-lg">
       <CardHeader class="p-4 sm:p-5 border-b border-border flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div class="flex items-center gap-3">
           <div class="bg-muted/60 p-1 rounded-lg border border-border flex gap-1">
@@ -368,7 +366,7 @@ function handleImportJson(event: Event) {
               variant="ghost"
               size="sm"
               @click="activeTab = 'designer'"
-              :class="activeTab === 'designer' ? 'bg-indigo-600 text-white shadow-sm' : 'text-muted-foreground hover:text-foreground'"
+              :class="activeTab === 'designer' ? 'bg-indigo-600 text-white' : 'text-muted-foreground hover:text-foreground'"
               class="rounded-md text-xs font-medium px-3 h-8"
             >
               <Sliders class="size-3.5 mr-1.5" />
@@ -378,7 +376,7 @@ function handleImportJson(event: Event) {
               variant="ghost"
               size="sm"
               @click="activeTab = 'json'"
-              :class="activeTab === 'json' ? 'bg-indigo-600 text-white shadow-sm' : 'text-muted-foreground hover:text-foreground'"
+              :class="activeTab === 'json' ? 'bg-indigo-600 text-white' : 'text-muted-foreground hover:text-foreground'"
               class="rounded-md text-xs font-medium px-3 h-8"
             >
               <Code class="size-3.5 mr-1.5" />
@@ -388,7 +386,7 @@ function handleImportJson(event: Event) {
               variant="ghost"
               size="sm"
               @click="activeTab = 'simulator'; if (!simulationOutput) runSimulation()"
-              :class="activeTab === 'simulator' ? 'bg-indigo-600 text-white shadow-sm' : 'text-muted-foreground hover:text-foreground'"
+              :class="activeTab === 'simulator' ? 'bg-indigo-600 text-white' : 'text-muted-foreground hover:text-foreground'"
               class="rounded-md text-xs font-medium px-3 h-8"
             >
               <Play class="size-3.5 mr-1.5" />
@@ -406,7 +404,7 @@ function handleImportJson(event: Event) {
             size="sm"
             @click="handleSave"
             :disabled="isSaving"
-            class="bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-medium h-8 px-3.5 border-0 shadow-sm"
+            class="bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-medium h-8 px-3.5 border-0"
           >
             <Check class="size-3.5 mr-1.5" />
             Save Recipe
@@ -418,7 +416,7 @@ function handleImportJson(event: Event) {
         <!-- TAB 1: DESIGNER -->
         <div v-if="activeTab === 'designer'" class="space-y-6">
           <!-- Metadata Form -->
-          <div class="grid grid-cols-1 md:grid-cols-3 gap-4 p-4 rounded-xl bg-muted/30 border border-border">
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4 p-4 rounded-lg bg-muted/30 border border-border">
             <div class="space-y-1.5 md:col-span-2">
               <Label class="text-xs font-medium text-muted-foreground">Recipe Name</Label>
               <Input v-model="editorForm.name" class="bg-background border-border text-foreground text-xs font-semibold h-9 rounded-lg" />
@@ -453,7 +451,7 @@ function handleImportJson(event: Event) {
                   Signal drivers, sampling strategies, and bandwidth deadbands
                 </p>
               </div>
-              <RbacButton capability="canManageEndpoints" size="sm" @click="addProbe" class="bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-medium h-8 px-3 shadow-sm border-0">
+              <RbacButton capability="canManageEndpoints" size="sm" @click="addProbe" class="bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-medium h-8 px-3 border-0">
                 <Plus class="size-3.5 mr-1" />
                 Add Probe
               </RbacButton>
@@ -562,7 +560,7 @@ function handleImportJson(event: Event) {
               <h4 class="text-sm font-semibold text-foreground">Telemetry Simulation Engine</h4>
               <p class="text-xs text-muted-foreground mt-0.5">Executes recipe probes against mock edge environment and evaluates deadbands</p>
             </div>
-            <Button size="sm" @click="runSimulation" :disabled="isSimulating" class="bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-medium h-8 px-3.5 shadow-sm border-0">
+            <Button size="sm" @click="runSimulation" :disabled="isSimulating" class="bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-medium h-8 px-3.5 border-0">
               <RefreshCw class="size-3.5 mr-1.5" :class="{'animate-spin': isSimulating}" />
               Run Probe Simulation
             </Button>

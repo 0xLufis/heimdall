@@ -18,8 +18,8 @@ const props = withDefaults(defineProps<{
 <template>
   <div data-skeleton-part="stat-tiles" :class="cn('grid gap-4', props.gridClass)">
     <template v-if="props.layout === 'compact'">
-      <div v-for="i in count" :key="i" class="rounded-2xl border border-border bg-card p-3.5 h-[72px] flex items-center gap-3">
-        <Skeleton class="size-10 shrink-0 rounded-xl" />
+      <div v-for="i in count" :key="i" class="rounded-lg border border-border bg-card p-3.5 h-[72px] flex items-center gap-3">
+        <Skeleton class="size-10 shrink-0 rounded-lg" />
         <div class="flex-1 min-w-0 space-y-2">
           <Skeleton class="h-2.5 w-24 max-w-full" />
           <Skeleton class="h-5 w-12" />
@@ -27,7 +27,7 @@ const props = withDefaults(defineProps<{
       </div>
     </template>
     <template v-else>
-      <div v-for="i in count" :key="i" class="rounded-xl border border-border bg-card p-4 space-y-3 h-[104px]">
+      <div v-for="i in count" :key="i" class="rounded-lg border border-border bg-card p-4 space-y-3 h-[104px]">
         <div class="flex items-center justify-between">
           <Skeleton class="h-3 w-24" />
           <Skeleton class="size-6 rounded-md" />

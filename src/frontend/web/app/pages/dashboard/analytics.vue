@@ -71,9 +71,7 @@ const rootClass = computed(() =>
     <!-- Header and tabs -->
     <div class="shrink-0 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
       <div class="flex items-center gap-2.5 min-w-0">
-        <div class="p-2 rounded-lg bg-muted border border-border text-foreground shrink-0">
-          <BarChart3 class="w-5 h-5" />
-        </div>
+        <BarChart3 class="w-5 h-5 shrink-0 text-muted-foreground" />
         <div class="min-w-0">
           <h2 class="text-lg font-bold text-foreground leading-tight">Fleet Analytics</h2>
           <p class="text-xs text-muted-foreground truncate">
@@ -82,7 +80,7 @@ const rootClass = computed(() =>
         </div>
       </div>
 
-      <div class="flex items-center bg-card p-1 rounded-xl border border-border text-xs font-medium overflow-x-auto" role="tablist">
+      <div class="flex items-center bg-card p-1 rounded-lg border border-border text-xs font-medium overflow-x-auto" role="tablist">
         <button
           v-for="tab in tabs"
           :key="tab.key"
@@ -90,13 +88,13 @@ const rootClass = computed(() =>
           role="tab"
           :aria-selected="activeTab === tab.key"
           :data-testid="`analytics-tab-${tab.key}`"
-          :class="activeTab === tab.key ? 'bg-muted text-foreground shadow-xs border border-border' : 'text-muted-foreground hover:text-foreground border border-transparent'"
+          :class="activeTab === tab.key ? 'bg-muted text-foreground border border-border' : 'text-muted-foreground hover:text-foreground border border-transparent'"
           class="px-3.5 py-1.5 rounded-lg transition-colors flex items-center gap-2 shrink-0 cursor-pointer"
           @click="activeTab = tab.key"
         >
           <component :is="tab.icon" class="w-4 h-4" />
           <span>{{ tab.label }}</span>
-          <Badge v-if="tab.key === 'rules-alerts' && activeAlertsCount > 0" class="text-[10px] px-1.5 py-0">
+          <Badge v-if="tab.key === 'rules-alerts' && activeAlertsCount > 0" class="text-2xs px-1.5 py-0">
             {{ activeAlertsCount }}
           </Badge>
         </button>

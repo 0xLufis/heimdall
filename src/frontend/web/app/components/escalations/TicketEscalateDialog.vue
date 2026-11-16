@@ -131,10 +131,10 @@ const inputClass = 'h-9 w-full rounded-md border border-input bg-background px-2
             :data-escalate-level="s.level"
           >
             <input v-model="level" type="radio" name="escalate-level" :value="s.level" class="mt-1 accent-orange-600">
-            <span class="shrink-0 rounded-full border px-1.5 text-[11px] font-bold" :class="levelTone(s.level)">L{{ s.level }}</span>
+            <span class="shrink-0 rounded-full border px-1.5 text-2xs font-bold" :class="levelTone(s.level)">L{{ s.level }}</span>
             <span class="min-w-0 flex-1 text-sm">
               <span class="font-semibold">{{ s.name }}</span>
-              <span v-if="s.current" class="ml-1.5 text-[10px] uppercase font-semibold text-muted-foreground">current</span>
+              <span v-if="s.current" class="ml-1.5 text-2xs uppercase font-semibold text-muted-foreground">current</span>
               <span class="block text-xs text-muted-foreground truncate">
                 {{ s.targetLabel }} · {{ HANDOVER_LABELS[s.handover as HandoverMode] ?? s.handover }}
                 <template v-if="s.enabled"> · automatic after {{ formatMinutes(s.thresholdMinutes) }}</template>

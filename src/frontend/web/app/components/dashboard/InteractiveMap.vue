@@ -212,19 +212,19 @@ const getBlockAsset = (name: string) => {
 </script>
 
 <template>
-    <Card class="w-full h-full relative overflow-hidden bg-card border-border shadow-2xl group p-0">
+    <Card class="w-full h-full relative overflow-hidden bg-card border-border group p-0">
         <CardContent class="p-0 w-full h-full">
             <div v-if="loading" class="absolute inset-0 z-20 flex items-center justify-center bg-card/80 backdrop-blur-sm">
                 <div class="flex flex-col items-center gap-4">
                     <div class="w-12 h-12 border-4 border-border border-t-emerald-500 rounded-full animate-spin"></div>
-                    <p class="text-muted-foreground text-[10px] font-black uppercase tracking-widest animate-pulse">Synchronizing Plant Layout...</p>
+                    <p class="text-muted-foreground text-2xs font-semibold">Synchronizing Plant Layout...</p>
                 </div>
             </div>
             
             <div v-else-if="error" class="absolute inset-0 z-20 flex items-center justify-center bg-card p-6 text-rose-600 dark:text-rose-400">
                 <div class="text-center">
-                    <p class="text-xs font-black uppercase tracking-widest mb-2">Protocol Error</p>
-                    <p class="text-[10px] opacity-70">{{ error }}</p>
+                    <p class="text-xs font-semibold mb-2">Protocol Error</p>
+                    <p class="text-2xs opacity-70">{{ error }}</p>
                 </div>
             </div>
 
@@ -277,7 +277,7 @@ const getBlockAsset = (name: string) => {
                                 :stroke-width="isHighlighted(entity.handle) ? 1.5 : 0.8"
                                 @click.stop="emit('object-clicked', entity.handle, entity.name || 'TANK')"
                                 @dblclick.stop="emit('object-dblclicked', entity.handle, entity.name || 'TANK')"
-                                class="cursor-pointer transition-all duration-300" />
+                                class="cursor-pointer transition-colors duration-300" />
 
                         <text v-if="entity.type === 'TEXT'"
                               :x="entity.startPoint.x" :y="-entity.startPoint.y"
@@ -288,7 +288,7 @@ const getBlockAsset = (name: string) => {
                               text-anchor="middle"
                               dominant-baseline="central"
                               transform="scale(1, -1)"
-                              class="uppercase tracking-tighter pointer-events-none opacity-40">
+                              class="tracking-tighter pointer-events-none opacity-40">
                               {{ entity.text }}
                         </text>
                               
@@ -297,7 +297,7 @@ const getBlockAsset = (name: string) => {
                            :transform="`translate(${entity.position.x}, ${entity.position.y}) rotate(${entity.rotation || 0})`"
                            @click.stop="emit('object-clicked', entity.handle, entity.name)"
                            @dblclick.stop="emit('object-dblclicked', entity.handle, entity.name)"
-                           class="cursor-pointer transition-all duration-300 group/insert"
+                           class="cursor-pointer transition-colors duration-300 group/insert"
                         >
                             <!-- Selection Outline -->
                             <rect v-if="isHighlighted(entity.handle)" 
@@ -331,7 +331,7 @@ const getBlockAsset = (name: string) => {
                                       font-weight="bold" 
                                       text-anchor="middle" 
                                       transform="scale(1, -1)"
-                                      class="opacity-0 group-hover/insert:opacity-100 transition-opacity uppercase tracking-widest font-mono">
+                                      class="opacity-0 group-hover/insert:opacity-100 transition-opacity font-mono">
                                       {{ entity.name.replace('_', ' ') }}
                                 </text>
                             </template>

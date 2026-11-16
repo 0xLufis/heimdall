@@ -14,7 +14,7 @@ withDefaults(defineProps<{
     <div class="space-y-2 min-w-0">
       <Skeleton v-if="breadcrumb" class="h-3 w-40" />
       <div class="flex items-center gap-3">
-        <Skeleton class="size-10 shrink-0 rounded-xl" />
+        <Skeleton class="size-10 shrink-0 rounded-lg" />
         <Skeleton class="h-7 w-64 max-w-[60vw]" />
       </div>
       <Skeleton v-if="subtitle" class="h-4 w-[28rem] max-w-[80vw]" />

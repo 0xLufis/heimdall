@@ -59,13 +59,13 @@ const groups = computed(() => {
 
 <template>
   <div class="space-y-6">
-    <div v-if="groups.length === 0" class="text-center py-12 border border-dashed border-border rounded-xl">
+    <div v-if="groups.length === 0" class="text-center py-12 border border-dashed border-border rounded-lg">
       <p class="text-xs text-muted-foreground font-mono">No machine stations match the current filter criteria.</p>
     </div>
     <div
       v-for="grp in groups"
       :key="grp.name"
-      class="border border-border rounded-xl bg-card/60 p-4 space-y-4"
+      class="border border-border rounded-lg bg-card/60 p-4 space-y-4"
     >
       <!-- Group Header -->
       <div class="flex items-center justify-between border-b border-border/50 pb-3">
@@ -75,17 +75,17 @@ const groups = computed(() => {
           </div>
           <div>
             <h3 class="text-sm font-bold text-foreground">{{ grp.name }}</h3>
-            <span class="text-[10px] font-mono text-muted-foreground">
+            <span class="text-2xs font-mono text-muted-foreground">
               {{ grp.activeCount }} of {{ grp.totalCount }} stations active
             </span>
           </div>
         </div>
 
         <div class="flex items-center gap-2">
-          <Badge v-if="grp.kpi?.oee != null" variant="outline" class="text-[10px] font-mono" title="Mean OEE of the line's stations that report it">
+          <Badge v-if="grp.kpi?.oee != null" variant="outline" class="text-2xs font-mono" title="Mean OEE of the line's stations that report it">
             OEE ⌀ {{ grp.kpi.oee }}%
           </Badge>
-          <Badge variant="outline" class="text-[10px] font-mono">
+          <Badge variant="outline" class="text-2xs font-mono">
             {{ grp.totalCount }} Machines
           </Badge>
         </div>

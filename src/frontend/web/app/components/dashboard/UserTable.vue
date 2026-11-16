@@ -31,7 +31,7 @@ defineEmits(['update-role', 'ban-user', 'unban-user'])
  * a button styled as the Select's trigger, and clicking it mounts that row's Select already open.
  */
 const roleMenuUserId = ref<string | null>(null)
-const ROLE_TRIGGER = 'flex h-7 w-full max-w-[130px] items-center justify-between rounded-md border border-border bg-background px-3 py-2 text-xs font-medium text-foreground hover:bg-muted transition-colors shadow-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1'
+const ROLE_TRIGGER = 'flex h-7 w-full max-w-[130px] items-center justify-between rounded-md border border-border bg-background px-3 py-2 text-xs font-medium text-foreground hover:bg-muted transition-colors ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1'
 
 function onRoleMenuOpenChange(userId: string, open: boolean) {
   if (open || roleMenuUserId.value !== userId) return
@@ -52,7 +52,7 @@ function formatDate(date: string | Date) {
 </script>
 
 <template>
-  <div class="bg-card rounded-xl shadow-sm border border-border overflow-hidden relative font-sans">
+  <div class="bg-card rounded-lg border border-border overflow-hidden relative font-sans">
     <!-- Loading Overlay -->
     <div v-if="loading" class="absolute inset-0 bg-card/60 backdrop-blur-[1px] z-10 flex items-center justify-center">
       <div class="flex flex-col items-center gap-3">
@@ -65,11 +65,11 @@ function formatDate(date: string | Date) {
       <Table>
         <TableHeader class="bg-muted/50 border-b border-border">
           <TableRow class="border-b border-border hover:bg-transparent">
-            <TableHead class="px-4 py-3 text-xs text-muted-foreground uppercase tracking-wider font-semibold">Identity</TableHead>
-            <TableHead class="px-4 py-3 text-xs text-muted-foreground uppercase tracking-wider font-semibold">Access Level</TableHead>
-            <TableHead class="px-4 py-3 text-xs text-muted-foreground uppercase tracking-wider font-semibold">Account Health</TableHead>
-            <TableHead class="px-4 py-3 text-xs text-muted-foreground uppercase tracking-wider font-semibold">Metadata</TableHead>
-            <TableHead class="px-4 py-3 text-xs text-muted-foreground uppercase tracking-wider font-semibold text-right">Actions</TableHead>
+            <TableHead class="px-4 py-3 text-xs text-muted-foreground uppercase tracking-wide font-semibold">Identity</TableHead>
+            <TableHead class="px-4 py-3 text-xs text-muted-foreground uppercase tracking-wide font-semibold">Access Level</TableHead>
+            <TableHead class="px-4 py-3 text-xs text-muted-foreground uppercase tracking-wide font-semibold">Account Health</TableHead>
+            <TableHead class="px-4 py-3 text-xs text-muted-foreground uppercase tracking-wide font-semibold">Metadata</TableHead>
+            <TableHead class="px-4 py-3 text-xs text-muted-foreground uppercase tracking-wide font-semibold text-right">Actions</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody class="divide-y divide-border">
@@ -89,7 +89,7 @@ function formatDate(date: string | Date) {
                     @update:open="(open: boolean) => onRoleMenuOpenChange(user.id, open)"
                     @update:model-value="(val) => canChangeRoleOf(user) && $emit('update-role', user.id, val)"
                   >
-                    <SelectTrigger :disabled="!canChangeRoleOf(user)" class="h-7 w-full max-w-[130px] text-xs bg-background border-border font-medium text-foreground hover:bg-muted rounded-md transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed">
+                    <SelectTrigger :disabled="!canChangeRoleOf(user)" class="h-7 w-full max-w-[130px] text-xs bg-background border-border font-medium text-foreground hover:bg-muted rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
                       <SelectValue placeholder="Select Role" />
                     </SelectTrigger>
                     <SelectContent class="bg-popover border-border text-popover-foreground">
@@ -118,7 +118,7 @@ function formatDate(date: string | Date) {
             </TableCell>
             <TableCell class="px-4 py-3 text-xs font-medium">
               <div v-if="user.banned" class="text-rose-600 dark:text-rose-400 flex items-center gap-1.5">
-                <span class="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse"></span>
+                <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
                 Suspended
               </div>
               <div v-else class="text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
@@ -127,7 +127,7 @@ function formatDate(date: string | Date) {
               </div>
             </TableCell>
             <TableCell class="px-4 py-3">
-              <div class="text-[11px] text-muted-foreground font-medium">Active since</div>
+              <div class="text-2xs text-muted-foreground font-medium">Active since</div>
               <div class="text-xs text-foreground font-medium">{{ formatDate(user.createdAt) }}</div>
             </TableCell>
             <TableCell class="px-4 py-3 text-right">
@@ -174,9 +174,7 @@ function formatDate(date: string | Date) {
     
     <!-- Empty State -->
     <div v-if="!loading && users.length === 0" class="flex flex-col items-center justify-center py-20 px-4">
-      <div class="w-12 h-12 bg-muted text-muted-foreground rounded-xl flex items-center justify-center mb-3">
-        <Users class="size-6" />
-      </div>
+      <Users class="size-6 shrink-0 text-muted-foreground" />
       <p class="text-xs font-medium text-muted-foreground">No matching user records found.</p>
     </div>
   </div>

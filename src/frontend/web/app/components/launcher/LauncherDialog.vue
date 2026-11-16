@@ -95,9 +95,7 @@ onUnmounted(() => window.removeEventListener('keydown', onGlobalKeydown, { captu
   <Dialog :open="isOpen" @update:open="setOpen">
     <DialogContent
       :show-close="false"
-      class="flex flex-col gap-0 overflow-hidden p-0 motion-reduce:animate-none
-        max-sm:inset-0 max-sm:h-[100dvh] max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none max-sm:border-0
-        sm:top-[12vh] sm:translate-y-0 sm:h-[min(560px,76vh)] sm:max-w-2xl lg:max-w-5xl"
+      class="flex flex-col gap-0 overflow-hidden p-0 motion-reduce:animate-none max-sm:inset-0 max-sm:h-[100dvh] max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none max-sm:border-0 sm:top-[12vh] sm:translate-y-0 sm:h-[min(560px,76vh)] sm:max-w-2xl lg:max-w-5xl"
     >
       <DialogTitle class="sr-only">Launcher</DialogTitle>
       <DialogDescription class="sr-only">Search stations, controllers, tickets, people, parts and pages, or run a command. Press question mark for keywords and shortcuts.</DialogDescription>

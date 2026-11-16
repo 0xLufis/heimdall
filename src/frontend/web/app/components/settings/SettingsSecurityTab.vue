@@ -493,7 +493,7 @@ onMounted(() => {
     <SkeletonCardGrid v-if="showSkeleton" :count="4" grid-class="grid-cols-1 gap-6" card-class="h-56" data-testid="security-tab-skeleton" />
     <template v-else>
     <!-- Enterprise Single Sign-On (Azure AD / Entra ID) Card -->
-    <Card class="border-sky-500/30 bg-sky-500/5 dark:bg-sky-950/15 shadow-xs">
+    <Card class="border-sky-500/30 bg-sky-500/5 dark:bg-sky-950/15">
       <CardHeader>
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div class="space-y-1">
@@ -512,7 +512,7 @@ onMounted(() => {
           </div>
           <Badge 
             :variant="ssoStatus?.isConfigured ? 'default' : 'outline'" 
-            class="self-start sm:self-center font-mono text-xs px-2.5 py-0.5 tracking-wider uppercase"
+            class="self-start sm:self-center font-mono text-xs px-2.5 py-0.5"
             :class="ssoStatus?.isConfigured ? 'bg-emerald-600 text-white' : 'border-sky-500/40 text-sky-400 bg-sky-500/10'"
           >
             {{ ssoStatus?.isConfigured ? 'Azure Cloud Connected' : 'Dev SSO Sandbox' }}
@@ -522,28 +522,28 @@ onMounted(() => {
       <CardContent class="space-y-4">
         <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
           <div class="p-3 rounded-lg bg-background/80 border border-border">
-            <div class="text-[10px] uppercase font-bold text-muted-foreground tracking-wider mb-1">Identity Provider</div>
+            <div class="text-2xs uppercase font-bold text-muted-foreground tracking-wide mb-1">Identity Provider</div>
             <div class="font-semibold text-foreground">Microsoft Entra ID (Azure AD)</div>
-            <div class="text-[11px] text-muted-foreground mt-0.5">OAuth 2.0 / OpenID Connect</div>
+            <div class="text-2xs text-muted-foreground mt-0.5">OAuth 2.0 / OpenID Connect</div>
           </div>
           <div class="p-3 rounded-lg bg-background/80 border border-border">
-            <div class="text-[10px] uppercase font-bold text-muted-foreground tracking-wider mb-1">Configured Tenant ID</div>
-            <div class="font-mono text-[11px] text-foreground font-semibold truncate">
+            <div class="text-2xs uppercase font-bold text-muted-foreground tracking-wide mb-1">Configured Tenant ID</div>
+            <div class="font-mono text-2xs text-foreground font-semibold truncate">
               {{ ssoStatus?.tenantId || '00000000-de70-4e1d-8000-00000000c0de' }}
             </div>
-            <div class="text-[11px] text-muted-foreground mt-0.5">Multi-tenant Plant Partition</div>
+            <div class="text-2xs text-muted-foreground mt-0.5">Multi-tenant Plant Partition</div>
           </div>
           <div class="p-3 rounded-lg bg-background/80 border border-border">
-            <div class="text-[10px] uppercase font-bold text-muted-foreground tracking-wider mb-1">Claims Transformation</div>
+            <div class="text-2xs uppercase font-bold text-muted-foreground tracking-wide mb-1">Claims Transformation</div>
             <div class="font-semibold text-emerald-500">Auto-Role &amp; Org Provisioning</div>
-            <div class="text-[11px] text-muted-foreground mt-0.5">Claims: groups, roles, wids</div>
+            <div class="text-2xs text-muted-foreground mt-0.5">Claims: groups, roles, wids</div>
           </div>
         </div>
       </CardContent>
     </Card>
 
     <!-- Two-Factor Authentication (TOTP) Card -->
-    <Card class="border-border/80 shadow-xs">
+    <Card class="border-border/80">
       <CardHeader>
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div class="space-y-1">
@@ -557,7 +557,7 @@ onMounted(() => {
           </div>
           <Badge 
             :variant="mfaState.enabled ? 'default' : 'outline'" 
-            class="self-start sm:self-center font-mono text-xs px-2.5 py-0.5 tracking-wider uppercase"
+            class="self-start sm:self-center font-mono text-xs px-2.5 py-0.5"
             :class="mfaState.enabled ? 'bg-emerald-600 hover:bg-emerald-600 text-white' : 'border-amber-500/50 text-amber-500 bg-amber-500/10'"
           >
             <ShieldCheckIcon v-if="mfaState.enabled" class="size-3.5 mr-1" />
@@ -568,7 +568,7 @@ onMounted(() => {
       </CardHeader>
       <CardContent class="space-y-5">
         <!-- Case 1: Setup Wizard Active -->
-        <div v-if="isSettingUpMfa" class="space-y-6 rounded-xl border border-indigo-500/20 bg-indigo-500/5 p-5">
+        <div v-if="isSettingUpMfa" class="space-y-6 rounded-lg border border-indigo-500/20 bg-indigo-500/5 p-5">
           <div class="flex items-center justify-between border-b border-border/60 pb-3">
             <div class="flex items-center gap-2">
               <div class="flex items-center justify-center size-6 rounded-full bg-indigo-600 text-white text-xs font-bold font-mono">
@@ -589,8 +589,8 @@ onMounted(() => {
               Open your mobile authenticator app, tap <strong>Add Account</strong>, and scan the QR code below.
             </p>
 
-            <div class="flex flex-col md:flex-row items-center gap-6 p-4 rounded-xl bg-background/80 border border-border">
-              <div class="shrink-0 p-2 rounded-lg bg-white shadow-xs border border-border">
+            <div class="flex flex-col md:flex-row items-center gap-6 p-4 rounded-lg bg-background/80 border border-border">
+              <div class="shrink-0 p-2 rounded-lg bg-white border border-border">
                 <img 
                   v-if="mfaSetupData?.qrCode" 
                   :src="mfaSetupData.qrCode" 
@@ -604,7 +604,7 @@ onMounted(() => {
 
               <div class="space-y-3 w-full">
                 <div>
-                  <label class="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block mb-1">
+                  <label class="text-xs font-medium text-muted-foreground block mb-1">
                     Manual Base32 Secret Key
                   </label>
                   <div class="flex items-center gap-2">
@@ -648,7 +648,7 @@ onMounted(() => {
 
             <div class="flex flex-col items-center justify-center py-4 space-y-3">
               <div class="space-y-1.5 text-center">
-                <label class="text-xs font-semibold uppercase text-muted-foreground tracking-wider">
+                <label class="text-xs font-medium text-muted-foreground">
                   6-Digit Security Code
                 </label>
                 <Input 
@@ -658,7 +658,7 @@ onMounted(() => {
                   pattern="[0-9]*"
                   maxlength="6" 
                   placeholder="000000" 
-                  class="font-mono text-center text-2xl tracking-[0.4em] max-w-[220px] h-12 font-bold"
+                  class="font-mono text-center text-2xl max-w-[220px] h-12 font-bold"
                   @keyup.enter="handleVerifyAndEnableMfa"
                 />
               </div>
@@ -691,8 +691,8 @@ onMounted(() => {
             <div class="space-y-2">
               <div class="flex items-center justify-between">
                 <div>
-                  <h4 class="text-xs font-bold uppercase tracking-wider text-foreground">One-Time Backup Recovery Codes</h4>
-                  <p class="text-[11px] text-muted-foreground mt-0.5">
+                  <h4 class="text-xs font-bold uppercase tracking-wide text-foreground">One-Time Backup Recovery Codes</h4>
+                  <p class="text-2xs text-muted-foreground mt-0.5">
                     Save these one-time recovery codes in a safe place.
                   </p>
                 </div>
@@ -723,7 +723,7 @@ onMounted(() => {
                 <div 
                   v-for="(code, idx) in mfaSetupData?.backupCodes" 
                   :key="idx" 
-                  class="p-2 rounded bg-background border border-border/80 tracking-wider text-foreground"
+                  class="p-2 rounded bg-background border border-border/80 text-foreground"
                 >
                   {{ code }}
                 </div>
@@ -739,11 +739,11 @@ onMounted(() => {
         </div>
 
         <!-- Case 2: Not Configured -->
-        <div v-else-if="!mfaState.enabled" class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl bg-muted/30 border border-border/70">
+        <div v-else-if="!mfaState.enabled" class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-lg bg-muted/30 border border-border/70">
           <div class="space-y-1">
             <div class="font-semibold text-sm text-foreground flex items-center gap-2">
               <span>Enhance Identity Security</span>
-              <Badge variant="outline" class="text-[10px] text-amber-500 border-amber-500/40">Recommended</Badge>
+              <Badge variant="outline" class="text-2xs text-amber-500 border-amber-500/40">Recommended</Badge>
             </div>
             <p class="text-xs text-muted-foreground max-w-xl">
               Two-Factor Authentication is currently not enabled for your account.
@@ -759,7 +759,7 @@ onMounted(() => {
         <div v-else class="space-y-4">
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div class="p-3.5 rounded-lg border border-border/60 bg-muted/20">
-              <div class="text-[10px] font-semibold text-muted-foreground uppercase">MFA Method</div>
+              <div class="text-2xs font-semibold text-muted-foreground uppercase">MFA Method</div>
               <div class="text-xs font-bold mt-1 text-foreground flex items-center gap-1.5">
                 <SmartphoneIcon class="size-3.5 text-indigo-400" />
                 <span>Authenticator App (TOTP)</span>
@@ -767,14 +767,14 @@ onMounted(() => {
             </div>
 
             <div class="p-3.5 rounded-lg border border-border/60 bg-muted/20">
-              <div class="text-[10px] font-semibold text-muted-foreground uppercase">Enrolled Since</div>
+              <div class="text-2xs font-semibold text-muted-foreground uppercase">Enrolled Since</div>
               <div class="text-xs font-bold mt-1 text-foreground">
                 {{ mfaState.enrolledAt ? new Date(mfaState.enrolledAt).toLocaleDateString() : 'Active' }}
               </div>
             </div>
 
             <div class="p-3.5 rounded-lg border border-border/60 bg-muted/20">
-              <div class="text-[10px] font-semibold text-muted-foreground uppercase">Backup Recovery Codes</div>
+              <div class="text-2xs font-semibold text-muted-foreground uppercase">Backup Recovery Codes</div>
               <div class="text-xs font-bold mt-1 text-foreground flex items-center gap-1.5">
                 <KeyRoundIcon class="size-3.5 text-cyan-400" />
                 <span>{{ mfaState.backupCodesCount }} codes remaining</span>
@@ -803,7 +803,7 @@ onMounted(() => {
     </Card>
 
     <!-- Copia Automation Personal Credentials & EULA Anti-Pooling Card -->
-    <Card class="border-border/80 shadow-xs">
+    <Card class="border-border/80">
       <CardHeader>
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div class="space-y-1">
@@ -817,7 +817,7 @@ onMounted(() => {
           </div>
           <Badge
             variant="outline"
-            class="font-mono text-[10px] px-2.5 py-0.5 text-indigo-400 border-indigo-500/40 bg-indigo-500/10"
+            class="font-mono text-2xs px-2.5 py-0.5 text-indigo-400 border-indigo-500/40 bg-indigo-500/10"
           >
             EULA STRICT 1:1 SEAT ENFORCEMENT
           </Badge>
@@ -833,7 +833,7 @@ onMounted(() => {
             To strictly comply with Copia Automation licensing terms (which prohibit service account pooling),
             Heimdall separates PLC version control into two stages:
           </p>
-          <ul class="list-disc list-inside space-y-1 pl-1 text-[11px]">
+          <ul class="list-disc list-inside space-y-1 pl-1 text-2xs">
             <li><strong>Local Git Tracking:</strong> ADS download snapshots are captured on-premise using the service identity <code class="text-indigo-400 font-mono">heimdall-probe</code> without cloud calls.</li>
             <li><strong>Cloud Synchronization:</strong> Pushing or pulling repositories into Copia Cloud requires your personal named API token below.</li>
           </ul>
@@ -850,9 +850,9 @@ onMounted(() => {
 
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
           <div class="sm:col-span-2 space-y-1.5">
-            <label class="text-xs font-semibold text-muted-foreground uppercase flex items-center justify-between">
+            <label class="text-xs font-semibold text-muted-foreground flex items-center justify-between">
               <span>My Personal Copia API Key / PAT</span>
-              <span v-if="hasCopiaKey" class="text-emerald-400 font-mono text-[10px] lowercase font-normal">Active: {{ maskedCopiaKey }}</span>
+              <span v-if="hasCopiaKey" class="text-emerald-400 font-mono text-2xs lowercase font-normal">Active: {{ maskedCopiaKey }}</span>
             </label>
             <Input
               v-model="personalCopiaKey"
@@ -920,11 +920,11 @@ onMounted(() => {
             <div class="space-y-0.5">
               <div class="font-bold flex items-center gap-2">
                 <span>{{ s?.userAgent || 'Web Browser' }}</span>
-                <Badge v-if="s?.isCurrent" variant="default" class="text-[9px] uppercase">Current Session</Badge>
+                <Badge v-if="s?.isCurrent" variant="default" class="text-2xs">Current Session</Badge>
               </div>
-              <div class="text-muted-foreground font-mono text-[11px]">{{ s?.ipAddress }}</div>
+              <div class="text-muted-foreground font-mono text-2xs">{{ s?.ipAddress }}</div>
             </div>
-            <div class="text-muted-foreground text-[11px]">
+            <div class="text-muted-foreground text-2xs">
               Started: {{ s?.createdAt ? new Date(s.createdAt).toLocaleDateString() : 'Active' }}
             </div>
           </div>
@@ -957,12 +957,12 @@ onMounted(() => {
           </div>
 
           <div class="space-y-1.5">
-            <label class="text-xs font-semibold uppercase text-muted-foreground tracking-wider">Passcode or Recovery Code</label>
+            <label class="text-xs font-medium text-muted-foreground">Passcode or Recovery Code</label>
             <Input 
               v-model="challengeCode" 
               type="text" 
               placeholder="e.g. 123456" 
-              class="font-mono text-center text-lg tracking-widest uppercase font-bold"
+              class="font-mono text-center text-lg font-bold"
               @keyup.enter="handleVerifyChallenge"
             />
           </div>
@@ -1019,7 +1019,7 @@ onMounted(() => {
               <div 
                 v-for="(code, idx) in userBackupCodes" 
                 :key="idx" 
-                class="p-2 rounded bg-background border border-border/80 tracking-wider text-foreground"
+                class="p-2 rounded bg-background border border-border/80 text-foreground"
               >
                 {{ code }}
               </div>
@@ -1062,14 +1062,14 @@ onMounted(() => {
 
         <div class="space-y-3 py-2">
           <div class="space-y-2">
-            <label for="mfa-disable-code" class="text-xs font-semibold uppercase text-muted-foreground tracking-wider">Passcode or Recovery Code</label>
+            <label for="mfa-disable-code" class="text-xs font-medium text-muted-foreground">Passcode or Recovery Code</label>
             <Input
               id="mfa-disable-code"
               v-model="disableCode"
               type="text"
               autocomplete="one-time-code"
               placeholder="e.g. 123456"
-              class="font-mono text-center text-lg tracking-widest uppercase font-bold"
+              class="font-mono text-center text-lg font-bold"
               @keyup.enter="handleDisableMfa"
             />
           </div>

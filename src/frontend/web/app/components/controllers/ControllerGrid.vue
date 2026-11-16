@@ -43,7 +43,7 @@ const handleCardContextMenu = (pc: IndustrialController, e: MouseEvent) => {
   <div class="space-y-4">
     <SkeletonCardGrid v-if="loading && controllers.length === 0" :count="6" grid-class="grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" card-class="h-60" />
 
-    <div v-else-if="controllers.length === 0" class="p-16 text-center bg-card border border-border rounded-xl text-muted-foreground">
+    <div v-else-if="controllers.length === 0" class="p-16 text-center bg-card border border-border rounded-lg text-muted-foreground">
       <Monitor class="w-12 h-12 mx-auto mb-3 opacity-30" />
       <p class="text-xs font-medium text-muted-foreground">No industrial controllers connected</p>
     </div>

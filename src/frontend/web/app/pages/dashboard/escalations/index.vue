@@ -115,7 +115,7 @@ const timelineMax = computed(() => Math.max(1, ...(overview.value?.timeline ?? [
       <SkeletonCardGrid :count="4" grid-class="grid-cols-1 md:grid-cols-2 xl:grid-cols-4" card-class="h-72" />
     </template>
 
-    <div v-else-if="!overview" class="rounded-xl border border-border p-8 text-center text-sm text-muted-foreground" role="alert">
+    <div v-else-if="!overview" class="rounded-lg border border-border p-8 text-center text-sm text-muted-foreground" role="alert">
       {{ error || 'The escalations could not be loaded.' }}
       <button type="button" class="ml-2 text-primary hover:underline cursor-pointer" @click="track(load())">Try again</button>
     </div>
@@ -123,9 +123,9 @@ const timelineMax = computed(() => Math.max(1, ...(overview.value?.timeline ?? [
     <template v-else>
       <!-- KPIs -->
       <div class="grid grid-cols-2 xl:grid-cols-4 gap-3" data-testid="escalation-kpis">
-        <div v-for="k in kpis" :key="k.key" class="rounded-xl border bg-card p-4 flex flex-col gap-1" :class="TONE[k.tone]" :data-kpi="k.key">
+        <div v-for="k in kpis" :key="k.key" class="rounded-lg border bg-card p-4 flex flex-col gap-1" :class="TONE[k.tone]" :data-kpi="k.key">
           <div class="flex items-center justify-between gap-2">
-            <span class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground leading-tight">{{ k.label }}</span>
+            <span class="text-2xs font-semibold uppercase tracking-wide text-muted-foreground leading-tight">{{ k.label }}</span>
             <component :is="k.icon" class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
           </div>
           <span class="text-3xl font-bold tabular-nums leading-tight">{{ k.value }}</span>
@@ -135,9 +135,9 @@ const timelineMax = computed(() => Math.max(1, ...(overview.value?.timeline ?? [
 
       <!-- Lanes per level -->
       <section aria-labelledby="lanes-heading" class="space-y-2">
-        <h2 id="lanes-heading" class="text-xs font-bold uppercase tracking-wider text-muted-foreground">Escalated now</h2>
+        <h2 id="lanes-heading" class="text-xs font-bold text-muted-foreground">Escalated now</h2>
         <div class="grid gap-3 grid-cols-1 md:grid-cols-2" :class="lanes.length >= 4 ? 'xl:grid-cols-4' : 'xl:grid-cols-3'" data-testid="escalation-lanes">
-          <div v-for="lane in lanes" :key="lane.level" class="rounded-xl border border-border bg-muted/30 flex flex-col min-h-40" :data-lane="lane.level">
+          <div v-for="lane in lanes" :key="lane.level" class="rounded-lg border border-border bg-muted/30 flex flex-col min-h-40" :data-lane="lane.level">
             <div class="flex items-center gap-2 px-3 py-2.5 border-b border-border">
               <span class="rounded-full border px-2 text-xs font-bold tabular-nums" :class="levelTone(lane.level)">L{{ lane.level }}</span>
               <span class="font-semibold text-sm truncate">{{ lane.name }}</span>
@@ -149,15 +149,15 @@ const timelineMax = computed(() => Math.max(1, ...(overview.value?.timeline ?? [
                 <NuxtLink :to="`/dashboard/tickets/${t.ticketId}`" class="block rounded-lg border border-border bg-card p-3 space-y-1.5 hover:border-foreground/40 transition-colors" :data-ticket="t.ticketId">
                   <div class="flex items-start justify-between gap-2">
                     <span class="min-w-0">
-                      <span class="block text-[11px] font-mono text-muted-foreground">{{ t.ticketNumber || t.ticketId.slice(0, 8) }}</span>
+                      <span class="block text-2xs font-mono text-muted-foreground">{{ t.ticketNumber || t.ticketId.slice(0, 8) }}</span>
                       <span class="block text-sm font-semibold leading-snug line-clamp-2">{{ t.title }}</span>
                     </span>
-                    <span v-if="t.isLineStop" class="shrink-0 rounded bg-destructive/10 px-1.5 py-0.5 text-[10px] font-bold uppercase text-destructive">Line stop</span>
-                    <span v-else class="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold uppercase">{{ t.priority }}</span>
+                    <span v-if="t.isLineStop" class="shrink-0 rounded bg-destructive/10 px-1.5 py-0.5 text-2xs font-bold text-destructive">Line stop</span>
+                    <span v-else class="shrink-0 rounded bg-muted px-1.5 py-0.5 text-2xs font-semibold">{{ t.priority }}</span>
                   </div>
                   <p v-if="t.stationName" class="text-xs text-muted-foreground truncate">{{ t.stationName }}</p>
                   <p class="text-xs"><span class="text-muted-foreground">To</span> {{ t.target || '—' }} · {{ HANDOVER_LABELS[t.handover as HandoverMode] ?? t.handover }}</p>
-                  <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+                  <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs text-muted-foreground">
                     <span class="inline-flex items-center gap-1" :title="SOURCE_LABELS[t.source ?? ''] ?? 'Manual'">
                       <component :is="isAutomaticSource(t.source) ? Bot : User" class="size-3" aria-hidden="true" />{{ isAutomaticSource(t.source) ? 'auto' : 'manual' }}
                     </span>
@@ -174,10 +174,10 @@ const timelineMax = computed(() => Math.max(1, ...(overview.value?.timeline ?? [
       </section>
 
       <!-- Last days: per day and level -->
-      <section aria-labelledby="timeline-heading" class="rounded-xl border border-border bg-card p-4 space-y-3">
+      <section aria-labelledby="timeline-heading" class="rounded-lg border border-border bg-card p-4 space-y-3">
         <div class="flex flex-wrap items-baseline justify-between gap-2">
           <h2 id="timeline-heading" class="text-sm font-semibold">Levels reached per day · last {{ overview.days }} days</h2>
-          <p class="text-[11px] text-muted-foreground">Darker cells: more escalations. Every cell shows its count.</p>
+          <p class="text-2xs text-muted-foreground">Darker cells: more escalations. Every cell shows its count.</p>
         </div>
         <div class="overflow-x-auto">
           <table class="w-full text-xs tabular-nums" data-testid="escalation-heat">
@@ -207,7 +207,7 @@ const timelineMax = computed(() => Math.max(1, ...(overview.value?.timeline ?? [
             </tbody>
           </table>
         </div>
-        <p class="flex items-center gap-3 text-[11px] text-muted-foreground">
+        <p class="flex items-center gap-3 text-2xs text-muted-foreground">
           <span class="inline-flex items-center gap-1"><span class="size-2.5 rounded-sm bg-orange-500 dark:bg-orange-400" /> automatic (matrix, rules, scripts)</span>
           <span class="inline-flex items-center gap-1"><span class="size-2.5 rounded-sm bg-slate-400 dark:bg-slate-500" /> manual</span>
         </p>

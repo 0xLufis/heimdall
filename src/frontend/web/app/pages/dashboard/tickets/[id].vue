@@ -360,10 +360,8 @@ async function handleAddComment() {
     <SkeletonPanes v-if="isLoading && !localTicket" layout="detail" />
 
     <!-- Error State -->
-    <div v-else-if="error" class="bg-rose-500/10 border border-rose-500/20 p-6 rounded-2xl text-center space-y-3">
-      <div class="w-10 h-10 bg-rose-500/20 rounded-xl flex items-center justify-center mx-auto text-rose-600 dark:text-rose-400">
-        <AlertTriangle class="size-5" />
-      </div>
+    <div v-else-if="error" class="bg-rose-500/10 border border-rose-500/20 p-6 rounded-lg text-center space-y-3">
+      <AlertTriangle class="size-5 shrink-0 text-rose-600 dark:text-rose-400" />
       <h3 class="text-base font-bold text-rose-700 dark:text-rose-300">Incident Record Not Found</h3>
       <p class="text-xs text-muted-foreground">{{ error }}</p>
       <NuxtLink to="/dashboard/tickets">
@@ -379,15 +377,13 @@ async function handleAddComment() {
       <!-- Line-Stop Active Alarm Banner -->
       <div
         v-if="localTicket.isLineStop"
-        class="p-4 rounded-2xl bg-rose-600 text-white shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-in fade-in duration-200"
+        class="p-4 rounded-lg bg-rose-600 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-in fade-in duration-200"
       >
         <div class="flex items-center gap-3">
-          <div class="p-2.5 rounded-xl bg-white/20 text-white shrink-0">
-            <Flame class="size-6 animate-pulse" />
-          </div>
+          <Flame class="size-6 shrink-0 text-muted-foreground" />
           <div>
             <div class="flex items-center gap-2">
-              <span class="text-xs font-black uppercase tracking-wider bg-white text-rose-700 px-2 py-0.5 rounded">
+              <span class="text-xs font-semibold bg-white text-rose-700 px-2 py-0.5 rounded">
                 CRITICAL LINE STOP
               </span>
               <span class="text-xs font-mono opacity-90">
@@ -434,7 +430,7 @@ async function handleAddComment() {
             <Badge
               variant="outline"
               :class="[
-                'text-xs font-bold uppercase px-2.5 py-0.5 flex items-center gap-1.5',
+                'text-xs font-bold px-2.5 py-0.5 flex items-center gap-1.5',
                 ANDON_STYLES[getAndonColorForStatus(localTicket.status)].badgeClass
               ]"
             >
@@ -452,7 +448,7 @@ async function handleAddComment() {
             <Badge
               variant="outline"
               :class="[
-                'text-xs font-bold uppercase px-2.5 py-0.5',
+                'text-xs font-bold px-2.5 py-0.5',
                 getAndonPriorityStyle(localTicket.priority).badgeClass
               ]"
             >
@@ -496,7 +492,7 @@ async function handleAddComment() {
             size="sm"
             @click="handleStartWork"
             :disabled="isChangingStatus"
-            class="bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs h-9 px-3.5 rounded-xl gap-1.5 cursor-pointer shadow-xs"
+            class="bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs h-9 px-3.5 rounded-lg gap-1.5 cursor-pointer"
           >
             <Play class="size-3.5" />
             <span>Start Investigation</span>
@@ -508,7 +504,7 @@ async function handleAddComment() {
             size="sm"
             variant="outline"
             @click="showPendingForm = !showPendingForm"
-            class="border-amber-500/40 text-amber-800 dark:text-amber-400 hover:bg-amber-500/10 font-semibold text-xs h-9 px-3.5 rounded-xl gap-1.5 cursor-pointer"
+            class="border-amber-500/40 text-amber-800 dark:text-amber-400 hover:bg-amber-500/10 font-semibold text-xs h-9 px-3.5 rounded-lg gap-1.5 cursor-pointer"
           >
             <Clock class="size-3.5" />
             <span>Hold / Pending</span>
@@ -520,7 +516,7 @@ async function handleAddComment() {
             size="sm"
             @click="handleStartWork"
             :disabled="isChangingStatus"
-            class="bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs h-9 px-3.5 rounded-xl gap-1.5 cursor-pointer shadow-xs"
+            class="bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs h-9 px-3.5 rounded-lg gap-1.5 cursor-pointer"
           >
             <Play class="size-3.5" />
             <span>Resume Work</span>
@@ -531,7 +527,7 @@ async function handleAddComment() {
             v-if="localTicket.status === 'InProgress' || localTicket.status === 'Pending'"
             size="sm"
             @click="showResolveForm = !showResolveForm"
-            class="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs h-9 px-3.5 rounded-xl gap-1.5 cursor-pointer shadow-xs"
+            class="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs h-9 px-3.5 rounded-lg gap-1.5 cursor-pointer"
           >
             <CheckCircle2 class="size-3.5" />
             <span>Resolve Incident</span>
@@ -544,7 +540,7 @@ async function handleAddComment() {
               @click="handleCloseTicket"
               :disabled="isChangingStatus || !closureGateState.canClose"
               data-testid="ticket-close-button"
-              class="bg-slate-700 hover:bg-slate-800 text-white font-semibold text-xs h-9 px-3.5 rounded-xl gap-1.5 cursor-pointer"
+              class="bg-slate-700 hover:bg-slate-800 text-white font-semibold text-xs h-9 px-3.5 rounded-lg gap-1.5 cursor-pointer"
             >
               <span>Close Ticket</span>
             </Button>
@@ -557,7 +553,7 @@ async function handleAddComment() {
             variant="outline"
             @click="handleReopenTicket"
             :disabled="isChangingStatus"
-            class="border-border text-xs h-9 px-3 rounded-xl gap-1.5 cursor-pointer"
+            class="border-border text-xs h-9 px-3 rounded-lg gap-1.5 cursor-pointer"
           >
             <RotateCcw class="size-3.5" />
             <span>Re-open</span>
@@ -569,7 +565,7 @@ async function handleAddComment() {
             size="sm"
             variant="outline"
             @click="escalationPanel?.openEscalate()"
-            class="border-rose-500/30 text-rose-700 dark:text-rose-400 hover:bg-rose-500/10 font-semibold text-xs h-9 px-3 rounded-xl gap-1.5 cursor-pointer"
+            class="border-rose-500/30 text-rose-700 dark:text-rose-400 hover:bg-rose-500/10 font-semibold text-xs h-9 px-3 rounded-lg gap-1.5 cursor-pointer"
           >
             <AlertTriangle class="size-3.5" />
             <span>Escalate</span>
@@ -580,14 +576,12 @@ async function handleAddComment() {
       <!-- Critical Line-Stop Production Stoppage Banner -->
       <div
         v-if="localTicket.isLineStop"
-        class="p-4 rounded-2xl border-2 border-rose-500/60 bg-rose-950/40 text-rose-300 flex items-center justify-between gap-4 animate-pulse shadow-lg"
+        class="p-4 rounded-lg border-2 border-rose-500/60 bg-rose-950/40 text-rose-300 flex items-center justify-between gap-4"
       >
         <div class="flex items-center gap-3">
-          <div class="size-10 rounded-xl bg-rose-500/20 border border-rose-500/40 text-rose-400 flex items-center justify-center shrink-0">
-            <Flame class="size-6 text-rose-500 animate-bounce" />
-          </div>
+          <Flame class="size-6 shrink-0 text-rose-400" />
           <div>
-            <div class="font-black text-sm text-rose-400 uppercase tracking-wider flex items-center gap-2">
+            <div class="font-semibold text-sm text-rose-400 flex items-center gap-2">
               <span>Line-Stop Alarm Active — Production Halted</span>
             </div>
             <div class="text-xs text-rose-300/80 font-mono mt-0.5">
@@ -616,7 +610,7 @@ async function handleAddComment() {
         <CardContent class="px-5 pb-4 space-y-3">
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
             <div>
-              <label class="block text-[10px] font-bold text-muted-foreground uppercase mb-1">
+              <label class="block text-2xs font-bold text-muted-foreground mb-1">
                 Pending Reason
               </label>
               <ChipGroup
@@ -626,7 +620,7 @@ async function handleAddComment() {
               />
             </div>
             <div>
-              <label class="block text-[10px] font-bold text-muted-foreground uppercase mb-1">
+              <label class="block text-2xs font-bold text-muted-foreground mb-1">
                 Details / Component Tracking Note
               </label>
               <Input
@@ -665,14 +659,14 @@ async function handleAddComment() {
         </CardHeader>
         <CardContent class="px-5 pb-4 space-y-3">
           <div>
-            <label class="block text-[10px] font-bold text-muted-foreground uppercase mb-1">
+            <label class="block text-2xs font-bold text-muted-foreground mb-1">
               Corrective Action Taken & Root Cause Note
             </label>
             <textarea
               v-model="resolutionNote"
               rows="2"
               placeholder="e.g. Cleared workpiece jam on sensor S3, replaced defective pneumatic valve, recalibrated home position..."
-              class="w-full bg-background border border-border rounded-xl p-2.5 text-xs text-foreground focus:outline-hidden"
+              class="w-full bg-background border border-border rounded-lg p-2.5 text-xs text-foreground focus:outline-hidden"
             ></textarea>
           </div>
           <div class="flex justify-end gap-2 pt-2 border-t border-emerald-500/20">
@@ -696,7 +690,7 @@ async function handleAddComment() {
         <div class="lg:col-span-8 space-y-6">
 
           <!-- Description Card -->
-          <Card class="border-border bg-card shadow-xs">
+          <Card class="border-border bg-card">
             <CardHeader class="pb-3">
               <CardTitle class="text-sm font-bold">Failure Description & Observations</CardTitle>
             </CardHeader>
@@ -732,7 +726,7 @@ async function handleAddComment() {
                     v-for="tg in localTicket.tags"
                     :key="tg"
                     variant="outline"
-                    class="text-[11px] font-mono py-0 px-2 bg-muted/40"
+                    class="text-2xs font-mono py-0 px-2 bg-muted/40"
                   >
                     {{ tg }}
                   </Badge>
@@ -742,7 +736,7 @@ async function handleAddComment() {
           </Card>
 
           <!-- Attachments Gallery Card -->
-          <Card class="border-border bg-card shadow-xs">
+          <Card class="border-border bg-card">
             <CardHeader class="pb-3 flex flex-row items-center justify-between">
               <div>
                 <CardTitle class="text-sm font-bold flex items-center gap-2">
@@ -765,15 +759,15 @@ async function handleAddComment() {
                 <div
                   v-for="att in localTicket.attachments"
                   :key="att.id"
-                  class="group relative border border-border rounded-xl overflow-hidden bg-muted/20 hover:border-primary transition-all cursor-pointer"
+                  class="group relative border border-border rounded-lg overflow-hidden bg-muted/20 hover:border-primary transition-colors cursor-pointer"
                   @click="previewImage = { url: att.url, name: att.fileName }"
                 >
                   <img
                     :src="att.url"
                     :alt="att.fileName"
-                    class="w-full h-28 object-cover group-hover:scale-105 transition-transform duration-200"
+                    class="w-full h-28 object-cover transition-transform duration-200"
                   />
-                  <div class="p-2 bg-card border-t border-border text-[11px] truncate font-medium">
+                  <div class="p-2 bg-card border-t border-border text-2xs truncate font-medium">
                     {{ att.fileName }}
                   </div>
                   <div class="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white">
@@ -785,7 +779,7 @@ async function handleAddComment() {
               <!-- Inline Lightbox / Expanded Preview (Zero Blocking Backdrop) -->
               <div
                 v-if="previewImage"
-                class="mt-4 p-4 border border-border rounded-2xl bg-muted/30 relative animate-in fade-in duration-200"
+                class="mt-4 p-4 border border-border rounded-lg bg-muted/30 relative animate-in fade-in duration-200"
               >
                 <div class="flex items-center justify-between pb-2 mb-3 border-b border-border">
                   <span class="text-xs font-bold text-foreground truncate">{{ previewImage.name }}</span>
@@ -793,7 +787,7 @@ async function handleAddComment() {
                     <X class="size-3.5" />
                   </Button>
                 </div>
-                <div class="flex justify-center bg-black/10 dark:bg-black/40 rounded-xl p-2 overflow-hidden max-h-96">
+                <div class="flex justify-center bg-black/10 dark:bg-black/40 rounded-lg p-2 overflow-hidden max-h-96">
                   <img :src="previewImage.url" :alt="previewImage.name" class="max-h-88 object-contain rounded-lg" />
                 </div>
               </div>
@@ -801,7 +795,7 @@ async function handleAddComment() {
           </Card>
 
           <!-- Timeline & Comments Feed Card -->
-          <Card class="border-border bg-card shadow-xs">
+          <Card class="border-border bg-card">
             <CardHeader class="pb-3">
               <CardTitle class="text-sm font-bold flex items-center gap-2">
                 <MessageSquare class="size-4 text-indigo-500" />
@@ -824,19 +818,19 @@ async function handleAddComment() {
                 <div
                   v-for="cmt in localTicket.comments"
                   :key="cmt.id"
-                  class="p-3.5 rounded-xl border border-border bg-muted/20 space-y-1.5"
+                  class="p-3.5 rounded-lg border border-border bg-muted/20 space-y-1.5"
                 >
                   <div class="flex items-center justify-between text-xs">
                     <div class="flex items-center gap-2">
-                      <div class="size-6 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-bold text-[10px]">
+                      <div class="size-6 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-bold text-2xs">
                         {{ cmt.authorName ? cmt.authorName.charAt(0).toUpperCase() : 'U' }}
                       </div>
                       <span class="font-bold text-foreground">{{ cmt.authorName }}</span>
-                      <Badge v-if="cmt.transition" variant="outline" class="text-[9px] font-mono">
+                      <Badge v-if="cmt.transition" variant="outline" class="text-2xs font-mono">
                         {{ cmt.transition.fromStatus }} -> {{ cmt.transition.toStatus }}
                       </Badge>
                     </div>
-                    <span class="text-muted-foreground text-[11px] font-mono">
+                    <span class="text-muted-foreground text-2xs font-mono">
                       {{ new Date(cmt.createdAt).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) }}
                     </span>
                   </div>
@@ -848,14 +842,14 @@ async function handleAddComment() {
 
               <!-- New Comment Box -->
               <div class="pt-3 border-t border-border space-y-3">
-                <label class="block text-[11px] font-semibold text-muted-foreground">
+                <label class="block text-2xs font-semibold text-muted-foreground">
                   Post Diagnostic Finding / Progress Note
                 </label>
                 <textarea
                   v-model="commentText"
                   rows="3"
                   placeholder="Record symptoms checked, voltage readings, mechanical adjustments, or parts ordered..."
-                  class="w-full bg-background border border-border rounded-xl p-3 text-xs text-foreground placeholder:text-muted-foreground focus:outline-hidden focus:ring-1 focus:ring-primary"
+                  class="w-full bg-background border border-border rounded-lg p-3 text-xs text-foreground placeholder:text-muted-foreground focus:outline-hidden focus:ring-1 focus:ring-primary"
                 ></textarea>
 
                 <div class="flex items-center justify-between">
@@ -868,7 +862,7 @@ async function handleAddComment() {
                     size="sm"
                     @click="handleAddComment"
                     :disabled="isSubmittingComment || (!commentText.trim() && commentAttachments.length === 0)"
-                    class="bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-xs h-8 px-4 rounded-xl gap-1.5 cursor-pointer shadow-xs"
+                    class="bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-xs h-8 px-4 rounded-lg gap-1.5 cursor-pointer"
                   >
                     <Send class="size-3.5" />
                     <span>Post Note</span>
@@ -885,7 +879,7 @@ async function handleAddComment() {
         <div class="lg:col-span-4 space-y-6">
 
           <!-- Equipment & Physical Cell Details -->
-          <Card class="border-border bg-card shadow-xs">
+          <Card class="border-border bg-card">
             <CardHeader class="pb-3">
               <CardTitle class="text-sm font-bold flex items-center gap-2">
                 <Factory class="size-4 text-indigo-500" />
@@ -921,7 +915,7 @@ async function handleAddComment() {
           </Card>
 
           <!-- Assigned Specialist & Ownership -->
-          <Card class="border-border bg-card shadow-xs">
+          <Card class="border-border bg-card">
             <CardHeader class="pb-3">
               <CardTitle class="text-sm font-bold flex items-center gap-2">
                 <UserCheck class="size-4 text-indigo-500" />
@@ -929,15 +923,15 @@ async function handleAddComment() {
               </CardTitle>
             </CardHeader>
             <CardContent class="space-y-3.5 text-xs">
-              <div class="flex items-center gap-3 p-3 rounded-xl bg-muted/30 border border-border">
-                <div class="size-10 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 flex items-center justify-center font-bold text-sm shrink-0">
+              <div class="flex items-center gap-3 p-3 rounded-lg bg-muted/30 border border-border">
+                <div class="size-10 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 flex items-center justify-center font-bold text-sm shrink-0">
                   {{ localTicket.assignedTechnicianName ? localTicket.assignedTechnicianName.charAt(0).toUpperCase() : '?' }}
                 </div>
                 <div class="min-w-0 flex-1">
                   <div class="font-bold text-foreground truncate">
                     {{ localTicket.assignedTechnicianName || 'Unassigned Queue' }}
                   </div>
-                  <div class="text-[11px] text-muted-foreground">
+                  <div class="text-2xs text-muted-foreground">
                     {{ localTicket.responsibleDepartment || 'Operations Floor' }}
                   </div>
                 </div>
@@ -950,7 +944,7 @@ async function handleAddComment() {
                   size="sm"
                   variant="outline"
                   @click="handleSelfAssign"
-                  class="w-full text-xs font-semibold h-8 rounded-xl gap-1.5 cursor-pointer"
+                  class="w-full text-xs font-semibold h-8 rounded-lg gap-1.5 cursor-pointer"
                 >
                   <UserCheck class="size-3.5 text-indigo-500" />
                   <span>Claim / Self-Assign to {{ currentUser }}</span>
@@ -960,7 +954,7 @@ async function handleAddComment() {
                   size="sm"
                   variant="outline"
                   @click="handleQrPickup"
-                  class="w-full text-xs font-semibold h-8 rounded-xl gap-1.5 border-indigo-500/30 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/10 cursor-pointer"
+                  class="w-full text-xs font-semibold h-8 rounded-lg gap-1.5 border-indigo-500/30 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/10 cursor-pointer"
                 >
                   <QrCode class="size-3.5" />
                   <span>Log Scene Arrival (QR Pickup)</span>
@@ -980,7 +974,7 @@ async function handleAddComment() {
           <!-- Machine-raised alarm context (PLC / controller) -->
           <Card
             v-if="localTicket.alarmCode || localTicket.errorResolution || localTicket.controllerSource || localTicket.telemetryProbes?.length"
-            class="border-border bg-card shadow-xs"
+            class="border-border bg-card"
           >
             <CardHeader class="pb-3">
               <CardTitle class="text-sm font-bold flex items-center gap-2">
@@ -1008,7 +1002,7 @@ async function handleAddComment() {
                   <dd class="text-foreground">{{ localTicket.targetComponentBmk }}</dd>
                 </template>
               </dl>
-              <table v-if="localTicket.telemetryProbes?.length" class="w-full text-[11px]">
+              <table v-if="localTicket.telemetryProbes?.length" class="w-full text-2xs">
                 <caption class="sr-only">Telemetry probes captured when the alarm was raised</caption>
                 <thead>
                   <tr class="text-muted-foreground text-left border-b border-border">
@@ -1038,7 +1032,7 @@ async function handleAddComment() {
           </Card>
 
           <!-- Telemetry & Diagnostic Snapshot -->
-          <Card v-if="localTicket.telemetrySnapshot" class="border-border bg-card shadow-xs">
+          <Card v-if="localTicket.telemetrySnapshot" class="border-border bg-card">
             <CardHeader class="pb-3">
               <CardTitle class="text-sm font-bold flex items-center gap-2">
                 <Activity class="size-4 text-cyan-500" />
@@ -1051,7 +1045,7 @@ async function handleAddComment() {
                 :key="key"
                 class="flex justify-between items-center py-1 border-b border-border"
               >
-                <span class="text-muted-foreground text-[11px]">{{ key }}:</span>
+                <span class="text-muted-foreground text-2xs">{{ key }}:</span>
                 <span class="text-foreground font-semibold">{{ val }}</span>
               </div>
             </CardContent>

@@ -406,7 +406,7 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
 <template>
   <div class="space-y-4">
     <!-- Filter & Toolbar Bar -->
-    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-card border border-border p-4 rounded-2xl shadow-xs">
+    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-card border border-border p-4 rounded-lg">
       <div class="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0">
         <button
           v-for="tab in statusTabs"
@@ -414,9 +414,9 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
           type="button"
           @click="activeStatusTab = tab.id"
           :class="[
-            'px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-2 cursor-pointer',
+            'px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors flex items-center gap-2 cursor-pointer',
             activeStatusTab === tab.id
-              ? 'bg-primary text-primary-foreground shadow-xs'
+              ? 'bg-primary text-primary-foreground'
               : 'text-muted-foreground hover:bg-muted hover:text-foreground'
           ]"
         >
@@ -427,7 +427,7 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
           />
           <span>{{ tab.label }}</span>
           <span 
-            class="text-[10px] px-1.5 py-0.2 rounded-full font-mono"
+            class="text-2xs px-1.5 py-0.2 rounded-full font-mono"
             :class="activeStatusTab === tab.id ? 'bg-primary-foreground/20 text-primary-foreground' : 'bg-muted text-muted-foreground'"
           >
             {{ getTabCount(tab.id) }}
@@ -441,7 +441,7 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
           <Input 
             v-model="searchQuery" 
             placeholder="Search tickets, hosts, tags..." 
-            class="pl-9 h-9 text-xs bg-muted/30 border-border rounded-xl"
+            class="pl-9 h-9 text-xs bg-muted/30 border-border rounded-lg"
           />
         </div>
 
@@ -489,9 +489,9 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
           <!-- Column Picker Dropdown -->
           <div
             v-if="showColumnPicker"
-            class="absolute right-0 top-11 z-30 w-56 p-2 bg-card border border-border rounded-xl shadow-xl space-y-1 text-xs"
+            class="absolute right-0 top-11 z-30 w-56 p-2 bg-card border border-border rounded-lg shadow-xl space-y-1 text-xs"
           >
-            <div class="px-2 py-1 font-bold text-[10px] uppercase text-muted-foreground border-b border-border mb-1">
+            <div class="px-2 py-1 font-bold text-2xs uppercase text-muted-foreground border-b border-border mb-1">
               Toggle Columns
             </div>
             <div
@@ -518,9 +518,9 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
     <!-- Pending Reason Sub-Filter (when Pending is selected) -->
     <div 
       v-if="activeStatusTab === 'Pending'" 
-      class="flex flex-wrap items-center gap-1.5 p-3 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-xs"
+      class="flex flex-wrap items-center gap-1.5 p-3 rounded-lg bg-amber-500/10 border border-amber-500/20 text-xs"
     >
-      <span class="text-[10px] font-black uppercase tracking-wider text-amber-800 dark:text-amber-300 mr-2 flex items-center gap-1">
+      <span class="text-2xs font-semibold text-amber-800 dark:text-amber-300 mr-2 flex items-center gap-1">
         <Filter class="size-3 text-amber-600" />
         Filter Pending Reason:
       </span>
@@ -529,7 +529,7 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
         @click="pendingSubFilter = 'All'"
         class="px-2 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer"
         :class="pendingSubFilter === 'All'
-          ? 'bg-amber-500 text-amber-950 font-bold shadow-xs'
+          ? 'bg-amber-500 text-amber-950 font-bold'
           : 'bg-background/80 text-foreground hover:bg-muted'"
       >
         All ({{ getPendingCount('All') }})
@@ -541,20 +541,20 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
         @click="pendingSubFilter = rKey"
         class="px-2 py-1 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer"
         :class="pendingSubFilter === rKey
-          ? 'bg-amber-500 text-amber-950 font-bold shadow-xs'
+          ? 'bg-amber-500 text-amber-950 font-bold'
           : 'bg-background/80 text-foreground hover:bg-muted'"
       >
         <span>{{ cfg.label }}</span>
-        <span class="text-[10px] opacity-75 font-mono">({{ getPendingCount(rKey) }})</span>
+        <span class="text-2xs opacity-75 font-mono">({{ getPendingCount(rKey) }})</span>
       </button>
     </div>
 
     <!-- Tickets Table -->
-    <div class="border border-border rounded-2xl overflow-hidden bg-card shadow-xs">
+    <div class="border border-border rounded-lg overflow-hidden bg-card">
       <Table>
         <TableHeader class="bg-muted/40 border-b border-border">
           <TableRow>
-            <TableHead v-if="isColVisible('ticketId')" class="text-xs font-semibold uppercase tracking-wider text-muted-foreground py-3 px-3">
+            <TableHead v-if="isColVisible('ticketId')" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground py-3 px-3">
               Ticket ID
             </TableHead>
             <TableHead
@@ -562,20 +562,20 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
               sortable
               :sort-direction="activeSortColumn === 'title' ? activeSortDirection : null"
               @sort="handleSort('title', $event)"
-              class="text-xs font-semibold uppercase tracking-wider text-muted-foreground py-3 px-3"
+              class="text-xs font-semibold uppercase tracking-wide text-muted-foreground py-3 px-3"
             >
               Machine &amp; Operator
             </TableHead>
-            <TableHead v-if="isColVisible('controller')" class="text-xs font-semibold uppercase tracking-wider text-muted-foreground py-3 px-3">
+            <TableHead v-if="isColVisible('controller')" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground py-3 px-3">
               Agent Host (IPC)
             </TableHead>
-            <TableHead v-if="isColVisible('prodCell')" class="text-xs font-semibold uppercase tracking-wider text-muted-foreground py-3 px-3">
+            <TableHead v-if="isColVisible('prodCell')" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground py-3 px-3">
               Prod Cell / Line
             </TableHead>
-            <TableHead v-if="isColVisible('lineStop')" class="text-xs font-semibold uppercase tracking-wider text-muted-foreground py-3 px-3">
+            <TableHead v-if="isColVisible('lineStop')" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground py-3 px-3">
               Line Stop
             </TableHead>
-            <TableHead v-if="isColVisible('department')" class="text-xs font-semibold uppercase tracking-wider text-muted-foreground py-3 px-3">
+            <TableHead v-if="isColVisible('department')" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground py-3 px-3">
               Department
             </TableHead>
             <TableHead
@@ -583,20 +583,20 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
               sortable
               :sort-direction="activeSortColumn === 'raisedAt' ? activeSortDirection : null"
               @sort="handleSort('raisedAt', $event)"
-              class="text-xs font-semibold uppercase tracking-wider text-muted-foreground py-3 px-3"
+              class="text-xs font-semibold uppercase tracking-wide text-muted-foreground py-3 px-3"
             >
               Raised At
             </TableHead>
-            <TableHead v-if="isColVisible('startedAt')" class="text-xs font-semibold uppercase tracking-wider text-muted-foreground py-3 px-3">
+            <TableHead v-if="isColVisible('startedAt')" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground py-3 px-3">
               Started At
             </TableHead>
-            <TableHead v-if="isColVisible('originator')" class="text-xs font-semibold uppercase tracking-wider text-muted-foreground py-3 px-3">
+            <TableHead v-if="isColVisible('originator')" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground py-3 px-3">
               Originator
             </TableHead>
-            <TableHead v-if="isColVisible('worker')" class="text-xs font-semibold uppercase tracking-wider text-muted-foreground py-3 px-3">
+            <TableHead v-if="isColVisible('worker')" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground py-3 px-3">
               Assigned / Working
             </TableHead>
-            <TableHead v-if="isColVisible('escalation')" class="text-xs font-semibold uppercase tracking-wider text-muted-foreground py-3 px-3">
+            <TableHead v-if="isColVisible('escalation')" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground py-3 px-3">
               Escalation
             </TableHead>
             <TableHead
@@ -604,7 +604,7 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
               sortable
               :sort-direction="activeSortColumn === 'priority' ? activeSortDirection : null"
               @sort="handleSort('priority', $event)"
-              class="text-xs font-semibold uppercase tracking-wider text-muted-foreground py-3 px-3"
+              class="text-xs font-semibold uppercase tracking-wide text-muted-foreground py-3 px-3"
             >
               Priority
             </TableHead>
@@ -613,7 +613,7 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
               sortable
               :sort-direction="activeSortColumn === 'status' ? activeSortDirection : null"
               @sort="handleSort('status', $event)"
-              class="text-xs font-semibold uppercase tracking-wider text-muted-foreground py-3 px-3"
+              class="text-xs font-semibold uppercase tracking-wide text-muted-foreground py-3 px-3"
             >
               Status &amp; Reason
             </TableHead>
@@ -622,11 +622,11 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
               sortable
               :sort-direction="activeSortColumn === 'sla' ? activeSortDirection : null"
               @sort="handleSort('sla', $event)"
-              class="text-xs font-semibold uppercase tracking-wider text-muted-foreground py-3 px-3"
+              class="text-xs font-semibold uppercase tracking-wide text-muted-foreground py-3 px-3"
             >
               SLA Due
             </TableHead>
-            <TableHead v-if="isColVisible('actions')" class="text-xs font-semibold uppercase tracking-wider text-muted-foreground text-right py-3 px-3">
+            <TableHead v-if="isColVisible('actions')" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground text-right py-3 px-3">
               Action
             </TableHead>
           </TableRow>
@@ -660,13 +660,11 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
               <!-- Machine & Operator -->
               <TableCell v-if="isColVisible('machine')" class="py-3 px-3">
                 <div class="flex items-start gap-2.5">
-                  <div class="p-1.5 rounded-lg bg-muted text-indigo-600 dark:text-indigo-400 shrink-0">
-                    <Cpu class="size-3.5" />
-                  </div>
+                  <Cpu class="size-3.5 shrink-0 text-muted-foreground" />
                   <div>
                     <div class="flex items-center gap-1.5">
                       <span class="text-xs font-bold text-foreground">{{ tkt.stationName || tkt.stationId || 'Station' }}</span>
-                      <span v-if="tkt.externalOperatorName || tkt.externalOperatorId" class="text-[10px] font-mono text-muted-foreground">
+                      <span v-if="tkt.externalOperatorName || tkt.externalOperatorId" class="text-2xs font-mono text-muted-foreground">
                         ({{ tkt.externalOperatorName || tkt.externalOperatorId }})
                       </span>
                     </div>
@@ -692,20 +690,20 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
                 <Badge
                   v-if="tkt.isLineStop"
                   variant="outline"
-                  class="bg-rose-600 text-white text-[9px] font-black uppercase tracking-wider border-transparent flex items-center gap-1 animate-pulse"
+                  class="bg-rose-600 text-white text-2xs font-semibold border-transparent flex items-center gap-1"
                 >
                   <Flame class="size-2.5" />
                   <span>STOP {{ tkt.lineStopDurationMinutes ? `(${tkt.lineStopDurationMinutes}m)` : '' }}</span>
                 </Badge>
-                <span v-else class="text-[11px] text-muted-foreground">No</span>
+                <span v-else class="text-2xs text-muted-foreground">No</span>
               </TableCell>
 
               <!-- Responsible Department -->
               <TableCell v-if="isColVisible('department')" class="py-3 px-3">
-                <span v-if="tkt.responsibleDepartment" class="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 px-2 py-0.5 rounded-md">
+                <span v-if="tkt.responsibleDepartment" class="text-2xs font-semibold text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 px-2 py-0.5 rounded-md">
                   {{ tkt.responsibleDepartment }}
                 </span>
-                <span v-else class="text-[11px] text-muted-foreground">-</span>
+                <span v-else class="text-2xs text-muted-foreground">-</span>
               </TableCell>
 
               <!-- Raised At -->
@@ -718,7 +716,7 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
               <TableCell v-if="isColVisible('startedAt')" class="py-3 px-3 text-xs font-mono text-muted-foreground whitespace-nowrap">
                 <span v-if="tkt.startedAt || tkt.qrScannedAt" class="text-blue-600 dark:text-blue-400 font-medium">
                   {{ new Date(tkt.startedAt || tkt.qrScannedAt!).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }}
-                  <span v-if="tkt.reactionTimeMinutes !== undefined" class="text-[10px] text-muted-foreground ml-1">
+                  <span v-if="tkt.reactionTimeMinutes !== undefined" class="text-2xs text-muted-foreground ml-1">
                     ({{ tkt.reactionTimeMinutes }}m RT)
                   </span>
                 </span>
@@ -727,7 +725,7 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
 
               <!-- Originator -->
               <TableCell v-if="isColVisible('originator')" class="py-3 px-3">
-                <div class="flex items-center gap-1 text-[11px] font-medium">
+                <div class="flex items-center gap-1 text-2xs font-medium">
                   <Bot v-if="tkt.originatorType === 'MachineAutomatic'" class="size-3 text-cyan-600" />
                   <CalendarClock v-else-if="tkt.originatorType === 'ScheduledMaintenance'" class="size-3 text-emerald-600" />
                   <User v-else class="size-3 text-indigo-600" />
@@ -740,14 +738,14 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
               <!-- Working Tech / Reserved -->
               <TableCell v-if="isColVisible('worker')" class="py-3 px-3 text-xs">
                 <div class="flex items-center gap-1.5">
-                  <div class="w-5 h-5 rounded-full bg-muted text-foreground flex items-center justify-center text-[10px] font-bold shrink-0">
+                  <div class="w-5 h-5 rounded-full bg-muted text-foreground flex items-center justify-center text-2xs font-bold shrink-0">
                     {{ (tkt.assignedTechnicianName || tkt.reservedBy || '?').charAt(0) }}
                   </div>
                   <div class="truncate max-w-[100px]">
                     <span class="text-foreground font-medium text-xs block truncate">
                       {{ tkt.assignedTechnicianName || tkt.reservedBy || 'Unassigned' }}
                     </span>
-                    <span v-if="tkt.reservedBy && !tkt.assignedTechnicianName" class="text-[9px] text-amber-600 dark:text-amber-400 font-bold block">
+                    <span v-if="tkt.reservedBy && !tkt.assignedTechnicianName" class="text-2xs text-amber-600 dark:text-amber-400 font-bold block">
                       (Reserved)
                     </span>
                   </div>
@@ -759,18 +757,18 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
                 <Badge
                   v-if="tkt.isEscalated"
                   variant="outline"
-                  class="text-[9px] bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30 uppercase font-black px-1.5 py-0 flex items-center gap-1 animate-pulse"
+                  class="text-2xs bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30 font-semibold px-1.5 py-0 flex items-center gap-1"
                 >
                   <AlertTriangle class="size-2.5" />
                   <span data-testid="list-escalation-level">{{ levelBadge(tkt.escalationLevel, tkt.isEscalated) }}</span>
                   <span>Escalated {{ tkt.escalationHandoverState ? `[${tkt.escalationHandoverState}]` : '' }}</span>
                 </Badge>
-                <span v-else class="text-[11px] text-muted-foreground">-</span>
+                <span v-else class="text-2xs text-muted-foreground">-</span>
               </TableCell>
 
               <!-- Priority -->
               <TableCell v-if="isColVisible('priority')" class="py-3 px-3">
-                <Badge variant="outline" :class="getPriorityBadge(tkt.priority).class" class="text-[10px] font-medium px-2 py-0.5 rounded-md inline-flex items-center gap-1.5">
+                <Badge variant="outline" :class="getPriorityBadge(tkt.priority).class" class="text-2xs font-medium px-2 py-0.5 rounded-md inline-flex items-center gap-1.5">
                   <span class="size-1.5 rounded-full shrink-0" :class="getPriorityBadge(tkt.priority).dotClass" />
                   <span>{{ getPriorityBadge(tkt.priority).label }}</span>
                 </Badge>
@@ -780,7 +778,7 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
               <TableCell v-if="isColVisible('status')" class="py-3 px-3">
                 <div class="flex flex-col gap-1 items-start">
                   <div
-                    class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[11px] font-semibold"
+                    class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-2xs font-semibold"
                     :class="getStatusBadge(tkt.status).class"
                   >
                     <span class="size-1.5 rounded-full shrink-0" :class="getStatusBadge(tkt.status).dotClass" />
@@ -790,7 +788,7 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
                   <!-- Pending reason chip if Pending -->
                   <div 
                     v-if="tkt.status === 'Pending'"
-                    class="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.2 rounded border"
+                    class="inline-flex items-center gap-1 text-2xs font-medium px-1.5 py-0.2 rounded border"
                     :class="PENDING_REASON_CONFIGS[tkt.pendingReason || 'None']?.badgeClass"
                   >
                     <Package class="size-2.5 shrink-0" />
@@ -801,7 +799,7 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
 
               <!-- SLA Due -->
               <TableCell v-if="isColVisible('sla')" class="py-3 px-3">
-                <div class="flex items-center gap-1 font-mono text-[11px]" :class="formatSlaDue(tkt.slaDueAt, tkt.status).overdue ? 'text-rose-600 dark:text-rose-400 font-medium' : 'text-muted-foreground'">
+                <div class="flex items-center gap-1 font-mono text-2xs" :class="formatSlaDue(tkt.slaDueAt, tkt.status).overdue ? 'text-rose-600 dark:text-rose-400 font-medium' : 'text-muted-foreground'">
                   <Clock class="size-3" />
                   <span>{{ formatSlaDue(tkt.slaDueAt, tkt.status).text }}</span>
                 </div>
@@ -815,7 +813,7 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
                     v-if="tkt.status === 'Open' && !tkt.reservedBy"
                     size="sm"
                     variant="outline"
-                    class="h-7 px-2 text-[10px] font-bold text-amber-700 dark:text-amber-300 border-amber-500/30 hover:bg-amber-500/10 cursor-pointer"
+                    class="h-7 px-2 text-2xs font-bold text-amber-700 dark:text-amber-300 border-amber-500/30 hover:bg-amber-500/10 cursor-pointer"
                     @click="emit('reserveTicket', tkt.id)"
                     title="Reserve ticket for yourself"
                   >
@@ -827,7 +825,7 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
                     v-if="tkt.status === 'Open'"
                     size="sm"
                     variant="outline"
-                    class="h-7 px-2 text-[10px] font-black uppercase tracking-wider text-indigo-600 dark:text-indigo-400 border-indigo-500/30 hover:bg-indigo-500/10 cursor-pointer"
+                    class="h-7 px-2 text-2xs font-semibold text-indigo-600 dark:text-indigo-400 border-indigo-500/30 hover:bg-indigo-500/10 cursor-pointer"
                     @click="emit('moveStatus', tkt.id, 'InProgress')"
                     title="Start work"
                   >
@@ -837,7 +835,7 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
                     v-else-if="tkt.status === 'InProgress'"
                     size="sm"
                     variant="outline"
-                    class="h-7 px-2 text-[10px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/10 cursor-pointer"
+                    class="h-7 px-2 text-2xs font-semibold text-emerald-600 dark:text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/10 cursor-pointer"
                     @click="emit('moveStatus', tkt.id, 'Resolved')"
                     title="Mark Resolved"
                   >
@@ -847,7 +845,7 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
                     v-else-if="tkt.status === 'Pending'"
                     size="sm"
                     variant="outline"
-                    class="h-7 px-2 text-[10px] font-black uppercase tracking-wider text-blue-600 dark:text-blue-400 border-blue-500/30 hover:bg-blue-500/10 cursor-pointer"
+                    class="h-7 px-2 text-2xs font-semibold text-blue-600 dark:text-blue-400 border-blue-500/30 hover:bg-blue-500/10 cursor-pointer"
                     @click="emit('moveStatus', tkt.id, 'InProgress')"
                     title="Resume work"
                   >
@@ -857,7 +855,7 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
                     v-else-if="tkt.status === 'Resolved'"
                     size="sm"
                     variant="outline"
-                    class="h-7 px-2 text-[10px] font-black uppercase tracking-wider text-muted-foreground border-border hover:bg-muted cursor-pointer"
+                    class="h-7 px-2 text-2xs font-semibold text-muted-foreground border-border hover:bg-muted cursor-pointer"
                     @click="emit('moveStatus', tkt.id, 'Closed')"
                     title="Close ticket"
                   >
@@ -867,7 +865,7 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
                     v-else-if="tkt.status === 'Closed'"
                     size="sm"
                     variant="outline"
-                    class="h-7 px-2 text-[10px] font-black uppercase tracking-wider text-cyan-600 dark:text-cyan-400 border-cyan-500/30 hover:bg-cyan-500/10 cursor-pointer"
+                    class="h-7 px-2 text-2xs font-semibold text-cyan-600 dark:text-cyan-400 border-cyan-500/30 hover:bg-cyan-500/10 cursor-pointer"
                     @click="emit('moveStatus', tkt.id, 'Open')"
                     title="Re-Open ticket"
                   >

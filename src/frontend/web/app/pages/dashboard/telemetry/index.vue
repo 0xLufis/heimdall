@@ -219,7 +219,7 @@ const STATUS_DOT: Record<string, string> = {
   IDLE: 'bg-sky-500',
   WARNING: 'bg-amber-500',
   FAULTED: 'bg-rose-500',
-  MAINTENANCE: 'bg-violet-500',
+  MAINTENANCE: 'bg-primary',
   UNKNOWN: 'bg-muted-foreground/40'
 }
 
@@ -253,12 +253,12 @@ const filteredCatalog = computed(() => {
     <!-- Header -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
       <div>
-        <h1 class="text-2xl font-black tracking-tight text-foreground flex items-center gap-2">
+        <h1 class="text-2xl font-semibold tracking-tight text-foreground flex items-center gap-2">
           <Activity class="w-6 h-6 text-primary" />
-          <span>Telemetry & Edge Monitoring Hub</span>
+          <span>Telemetry</span>
         </h1>
         <p class="text-xs text-muted-foreground mt-1">
-          Live station dynamics and production KPIs as reported by the plant's PLCs
+          Live station values and production KPIs reported by the PLCs
           <span v-if="lastUpdated"> · KPIs refreshed {{ relativeTime(lastUpdated.toISOString()) }}</span>
         </p>
       </div>
@@ -294,7 +294,7 @@ const filteredCatalog = computed(() => {
         type="button"
         @click="setTab('live')"
         class="px-3.5 py-1.5 text-xs font-medium rounded-lg transition-colors flex items-center gap-2 cursor-pointer"
-        :class="activeTab === 'live' ? 'bg-primary text-primary-foreground font-semibold shadow-xs' : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'"
+        :class="activeTab === 'live' ? 'bg-primary text-primary-foreground font-semibold' : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'"
       >
         <Activity class="w-3.5 h-3.5" />
         <span>Live Telemetry</span>
@@ -304,18 +304,18 @@ const filteredCatalog = computed(() => {
         type="button"
         @click="setTab('templates')"
         class="px-3.5 py-1.5 text-xs font-medium rounded-lg transition-colors flex items-center gap-2 cursor-pointer"
-        :class="activeTab === 'templates' ? 'bg-primary text-primary-foreground font-semibold shadow-xs' : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'"
+        :class="activeTab === 'templates' ? 'bg-primary text-primary-foreground font-semibold' : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'"
       >
         <Layers class="w-3.5 h-3.5" />
         <span>Layout Templates</span>
-        <Badge variant="outline" class="text-[9px] px-1 py-0 font-mono">{{ templates?.length || 0 }}</Badge>
+        <Badge variant="outline" class="text-2xs px-1 py-0 font-mono">{{ templates?.length || 0 }}</Badge>
       </button>
 
       <button
         type="button"
         @click="setTab('configurations')"
         class="px-3.5 py-1.5 text-xs font-medium rounded-lg transition-colors flex items-center gap-2 cursor-pointer"
-        :class="activeTab === 'configurations' ? 'bg-primary text-primary-foreground font-semibold shadow-xs' : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'"
+        :class="activeTab === 'configurations' ? 'bg-primary text-primary-foreground font-semibold' : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'"
       >
         <SlidersHorizontal class="w-3.5 h-3.5" />
         <span>Data Point Catalog</span>
@@ -325,7 +325,7 @@ const filteredCatalog = computed(() => {
         type="button"
         @click="setTab('alerts')"
         class="px-3.5 py-1.5 text-xs font-medium rounded-lg transition-colors flex items-center gap-2 cursor-pointer"
-        :class="activeTab === 'alerts' ? 'bg-primary text-primary-foreground font-semibold shadow-xs' : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'"
+        :class="activeTab === 'alerts' ? 'bg-primary text-primary-foreground font-semibold' : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'"
       >
         <Bell class="w-3.5 h-3.5" />
         <span>Alert Rules</span>
@@ -337,11 +337,11 @@ const filteredCatalog = computed(() => {
       <!-- Backend unreachable / request failed -->
       <div
         v-if="stationKpisError"
-        class="flex items-center gap-3 p-3 rounded-xl border border-rose-500/30 bg-rose-500/10 text-xs text-rose-700 dark:text-rose-300"
+        class="flex items-center gap-3 p-3 rounded-lg border border-rose-500/30 bg-rose-500/10 text-xs text-rose-700 dark:text-rose-300"
       >
         <AlertTriangle class="w-4 h-4 shrink-0" />
         <span class="flex-1">Station telemetry could not be loaded: {{ stationKpisError }}</span>
-        <Button variant="outline" size="sm" class="h-7 text-[11px] cursor-pointer" @click="refresh">Retry</Button>
+        <Button variant="outline" size="sm" class="h-7 text-2xs cursor-pointer" @click="refresh">Retry</Button>
       </div>
 
       <!-- Fleet summary (each tile filters the station directory) -->
@@ -349,63 +349,63 @@ const filteredCatalog = computed(() => {
       <div v-else class="grid grid-cols-2 lg:grid-cols-5 gap-3">
         <button
           type="button"
-          class="text-left p-3.5 rounded-xl border bg-card transition-colors cursor-pointer hover:border-primary/50"
+          class="text-left p-3.5 rounded-lg border bg-card transition-colors cursor-pointer hover:border-primary/50"
           :class="statusFilter === 'reporting' ? 'border-primary ring-1 ring-primary/40' : 'border-border'"
           :aria-pressed="statusFilter === 'reporting'"
           @click="statusFilter = statusFilter === 'reporting' ? 'all' : 'reporting'"
         >
-          <div class="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Reporting</div>
-          <div class="text-2xl font-black font-mono tabular-nums text-foreground mt-1">
+          <div class="text-2xs font-semibold uppercase tracking-wide text-muted-foreground">Reporting</div>
+          <div class="text-2xl font-semibold font-mono tabular-nums text-foreground mt-1">
             {{ fleet.reporting }}<span class="text-sm text-muted-foreground font-medium"> / {{ fleet.total }}</span>
           </div>
-          <div class="text-[10px] text-muted-foreground mt-0.5">stations with a sample in the last 5 min</div>
+          <div class="text-2xs text-muted-foreground mt-0.5">stations with a sample in the last 5 min</div>
         </button>
 
-        <div class="p-3.5 rounded-xl border border-border bg-card">
-          <div class="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Running</div>
-          <div class="text-2xl font-black font-mono tabular-nums text-foreground mt-1">{{ fleet.running }}</div>
-          <div class="text-[10px] text-muted-foreground mt-0.5">stations in production state</div>
+        <div class="p-3.5 rounded-lg border border-border bg-card">
+          <div class="text-2xs font-semibold uppercase tracking-wide text-muted-foreground">Running</div>
+          <div class="text-2xl font-semibold font-mono tabular-nums text-foreground mt-1">{{ fleet.running }}</div>
+          <div class="text-2xs text-muted-foreground mt-0.5">stations in production state</div>
         </div>
 
         <button
           type="button"
-          class="text-left p-3.5 rounded-xl border bg-card transition-colors cursor-pointer hover:border-amber-500/50"
+          class="text-left p-3.5 rounded-lg border bg-card transition-colors cursor-pointer hover:border-amber-500/50"
           :class="statusFilter === 'attention' ? 'border-amber-500 ring-1 ring-amber-500/40' : 'border-border'"
           :aria-pressed="statusFilter === 'attention'"
           @click="statusFilter = statusFilter === 'attention' ? 'all' : 'attention'"
         >
-          <div class="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Needs Attention</div>
+          <div class="text-2xs font-semibold uppercase tracking-wide text-muted-foreground">Needs Attention</div>
           <div
-            class="text-2xl font-black font-mono tabular-nums mt-1"
+            class="text-2xl font-semibold font-mono tabular-nums mt-1"
             :class="fleet.attention > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-foreground'"
           >
             {{ fleet.attention }}
           </div>
-          <div class="text-[10px] text-muted-foreground mt-0.5">faulted, warning, critical ticket or SLA breach</div>
+          <div class="text-2xs text-muted-foreground mt-0.5">faulted, warning, critical ticket or SLA breach</div>
         </button>
 
-        <div class="p-3.5 rounded-xl border border-border bg-card">
-          <div class="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Mean station OEE</div>
-          <div class="text-2xl font-black font-mono tabular-nums text-foreground mt-1">
+        <div class="p-3.5 rounded-lg border border-border bg-card">
+          <div class="text-2xs font-semibold uppercase tracking-wide text-muted-foreground">Mean station OEE</div>
+          <div class="text-2xl font-semibold font-mono tabular-nums text-foreground mt-1">
             {{ fmt(fleet.avgOee) }}<span v-if="fleet.avgOee !== null" class="text-sm text-muted-foreground font-medium"> %</span>
           </div>
-          <div class="text-[10px] text-muted-foreground mt-0.5">{{ fleet.oeeCount > 0 ? `unweighted mean of the latest OEE of ${fleet.oeeCount} reporting station${fleet.oeeCount === 1 ? '' : 's'}` : 'no reporting station has an OEE' }}</div>
+          <div class="text-2xs text-muted-foreground mt-0.5">{{ fleet.oeeCount > 0 ? `unweighted mean of the latest OEE of ${fleet.oeeCount} reporting station${fleet.oeeCount === 1 ? '' : 's'}` : 'no reporting station has an OEE' }}</div>
         </div>
 
         <NuxtLink
           to="/dashboard/tickets"
-          class="block p-3.5 rounded-xl border border-border bg-card transition-colors hover:border-primary/50 col-span-2 lg:col-span-1"
+          class="block p-3.5 rounded-lg border border-border bg-card transition-colors hover:border-primary/50 col-span-2 lg:col-span-1"
         >
-          <div class="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Open Tickets</div>
-          <div class="text-2xl font-black font-mono tabular-nums text-foreground mt-1">{{ fleet.openTickets }}</div>
-          <div class="text-[10px] text-muted-foreground mt-0.5">on monitored stations · open board</div>
+          <div class="text-2xs font-semibold uppercase tracking-wide text-muted-foreground">Open Tickets</div>
+          <div class="text-2xl font-semibold font-mono tabular-nums text-foreground mt-1">{{ fleet.openTickets }}</div>
+          <div class="text-2xs text-muted-foreground mt-0.5">on monitored stations · open board</div>
         </NuxtLink>
       </div>
 
       <!-- No stations at all -->
       <div
         v-if="!stationsLoading && !stationsFirstLoad && stations.length === 0 && !stationKpisError"
-        class="p-10 rounded-xl border border-dashed border-border text-center space-y-2"
+        class="p-10 rounded-lg border border-dashed border-border text-center space-y-2"
       >
         <Factory class="w-8 h-8 mx-auto text-muted-foreground/50" />
         <p class="text-sm font-semibold text-foreground">No stations are registered for this organization</p>
@@ -417,7 +417,7 @@ const filteredCatalog = computed(() => {
 
       <div v-else class="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <!-- Station directory -->
-        <Card class="lg:col-span-4 xl:col-span-3 border border-border bg-card shadow-xs self-start">
+        <Card class="lg:col-span-4 xl:col-span-3 border border-border bg-card self-start">
           <CardHeader class="p-3 pb-2 space-y-2">
             <div class="relative">
               <Search class="absolute left-2.5 top-2.5 w-3.5 h-3.5 text-muted-foreground" />
@@ -428,7 +428,7 @@ const filteredCatalog = computed(() => {
                 class="pl-8 text-xs h-8 bg-background border-border"
               />
             </div>
-            <div class="flex items-center gap-1 text-[11px]" role="group" aria-label="Station status filter">
+            <div class="flex items-center gap-1 text-2xs" role="group" aria-label="Station status filter">
               <button
                 v-for="opt in ([['all', 'All'], ['reporting', 'Reporting'], ['attention', 'Attention'], ['silent', 'Silent']] as const)"
                 :key="opt[0]"
@@ -450,7 +450,7 @@ const filteredCatalog = computed(() => {
               No station matches this filter.
             </p>
             <div v-for="group in stationGroups" :key="group.line" class="mb-2">
-              <div class="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center justify-between">
+              <div class="px-2 py-1 text-2xs font-bold uppercase tracking-wide text-muted-foreground flex items-center justify-between">
                 <span class="truncate">{{ group.line }}</span>
                 <span class="font-mono">{{ group.items.length }}</span>
               </div>
@@ -471,7 +471,7 @@ const filteredCatalog = computed(() => {
                 />
                 <span class="min-w-0 flex-1">
                   <span class="block text-xs font-semibold text-foreground truncate">{{ s.name }}</span>
-                  <span class="block text-[10px] font-mono text-muted-foreground truncate">
+                  <span class="block text-2xs font-mono text-muted-foreground truncate">
                     {{ s.handle }} · {{ s.lastTelemetryAt ? relativeTime(s.lastTelemetryAt) : 'no telemetry' }}
                   </span>
                 </span>
@@ -479,7 +479,7 @@ const filteredCatalog = computed(() => {
                   <span class="block text-xs font-mono font-bold tabular-nums text-foreground">{{ s.oee !== null ? `${fmt(s.oee, 0)}%` : '—' }}</span>
                   <span
                     v-if="s.activeTicketCount > 0"
-                    class="block text-[10px] font-mono"
+                    class="block text-2xs font-mono"
                     :class="s.hasSlaBreach || s.criticalTicketCount > 0 ? 'text-rose-500' : 'text-amber-500'"
                   >
                     {{ s.activeTicketCount }} ticket{{ s.activeTicketCount === 1 ? '' : 's' }}
@@ -492,15 +492,15 @@ const filteredCatalog = computed(() => {
 
         <!-- Selected station -->
         <div class="lg:col-span-8 xl:col-span-9 space-y-5">
-          <div v-if="!selectedStation" class="p-10 rounded-xl border border-dashed border-border text-center text-xs text-muted-foreground">
+          <div v-if="!selectedStation" class="p-10 rounded-lg border border-dashed border-border text-center text-xs text-muted-foreground">
             Select a station to see its live telemetry.
           </div>
 
           <template v-else>
             <!-- Station identity + navigation -->
-            <div class="flex items-start justify-between gap-3 flex-wrap p-4 rounded-xl border border-border bg-card">
+            <div class="flex items-start justify-between gap-3 flex-wrap p-4 rounded-lg border border-border bg-card">
               <div class="min-w-0">
-                <div class="flex items-center gap-2 text-[10px] font-mono uppercase tracking-wider text-muted-foreground">
+                <div class="flex items-center gap-2 text-2xs font-mono text-muted-foreground">
                   <span>{{ selectedStation.handle }}</span>
                   <span v-if="selectedStation.lineName">· {{ selectedStation.lineName }}</span>
                 </div>
@@ -509,18 +509,18 @@ const filteredCatalog = computed(() => {
                   <Badge
                     v-if="selectedStation.hasSlaBreach"
                     variant="outline"
-                    class="text-[10px] border-rose-500/40 text-rose-600 dark:text-rose-400 bg-rose-500/10"
+                    class="text-2xs border-rose-500/40 text-rose-600 dark:text-rose-400 bg-rose-500/10"
                   >
                     SLA breached
                   </Badge>
                   <Badge
                     v-if="selectedStation.criticalTicketCount > 0"
                     variant="outline"
-                    class="text-[10px] border-rose-500/40 text-rose-600 dark:text-rose-400 bg-rose-500/10"
+                    class="text-2xs border-rose-500/40 text-rose-600 dark:text-rose-400 bg-rose-500/10"
                   >
                     {{ selectedStation.criticalTicketCount }} critical
                   </Badge>
-                  <span class="text-[11px] text-muted-foreground">
+                  <span class="text-2xs text-muted-foreground">
                     {{ selectedStation.activeTicketCount }} open ticket{{ selectedStation.activeTicketCount === 1 ? '' : 's' }}
                   </span>
                 </div>
@@ -566,7 +566,7 @@ const filteredCatalog = computed(() => {
 
             <div
               v-if="stream.signalState.value === 'waiting'"
-              class="p-3 rounded-xl border border-dashed border-border text-xs text-muted-foreground flex items-start gap-2"
+              class="p-3 rounded-lg border border-dashed border-border text-xs text-muted-foreground flex items-start gap-2"
             >
               <Radio class="w-4 h-4 shrink-0 mt-0.5" />
               <span>
@@ -581,21 +581,21 @@ const filteredCatalog = computed(() => {
 
             <!-- Production KPIs -->
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <Card class="border border-border bg-card shadow-xs">
+              <Card class="border border-border bg-card">
                 <CardHeader class="p-4 pb-2">
-                  <CardTitle class="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
+                  <CardTitle class="text-xs font-bold text-muted-foreground flex items-center gap-2">
                     <Gauge class="w-4 h-4 text-primary" />
                     <span>Overall Equipment Effectiveness</span>
                   </CardTitle>
                 </CardHeader>
                 <CardContent class="p-4 pt-0 space-y-3">
                   <div class="flex items-baseline gap-2">
-                    <span class="text-3xl font-black font-mono tabular-nums text-foreground">{{ fmt(selectedStation.oee) }}</span>
+                    <span class="text-3xl font-semibold font-mono tabular-nums text-foreground">{{ fmt(selectedStation.oee) }}</span>
                     <span class="text-sm text-muted-foreground">%</span>
                   </div>
                   <!-- Three ratios, each against 100 %: one hue, bars aligned (identity is the row label) -->
                   <div v-for="row in oeeFactors" :key="row.label" class="space-y-1">
-                    <div class="flex items-center justify-between text-[11px]">
+                    <div class="flex items-center justify-between text-2xs">
                       <span class="text-muted-foreground">{{ row.label }}</span>
                       <span class="font-semibold text-foreground tabular-nums">{{ row.value !== null ? `${fmt(row.value)} %` : 'not reported' }}</span>
                     </div>
@@ -607,20 +607,20 @@ const filteredCatalog = computed(() => {
                       <div v-if="row.value !== null" class="h-full rounded-full" :style="{ width: `${pct(row.value)}%`, background: 'var(--viz-series-1)' }" />
                     </div>
                   </div>
-                  <p class="text-[10px] text-muted-foreground">OEE = availability × performance × quality, as last reported by the station's PLC.</p>
+                  <p class="text-2xs text-muted-foreground">OEE = availability × performance × quality, as last reported by the station's PLC.</p>
                 </CardContent>
               </Card>
 
-              <Card class="border border-border bg-card shadow-xs">
+              <Card class="border border-border bg-card">
                 <CardHeader class="p-4 pb-2">
-                  <CardTitle class="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
+                  <CardTitle class="text-xs font-bold text-muted-foreground flex items-center gap-2">
                     <Factory class="w-4 h-4 text-primary" />
                     <span>Production</span>
                   </CardTitle>
                 </CardHeader>
                 <CardContent class="p-4 pt-0 space-y-3">
                   <div class="space-y-1">
-                    <div class="flex items-center justify-between text-[11px]">
+                    <div class="flex items-center justify-between text-2xs">
                       <span class="text-muted-foreground">Throughput</span>
                       <span class="font-mono font-semibold text-foreground">
                         {{ fmtInt(selectedStation.partsPerHour) }}
@@ -634,29 +634,29 @@ const filteredCatalog = computed(() => {
                     >
                       <div v-if="throughputPct !== null" class="h-full rounded-full" :style="{ width: `${pct(throughputPct)}%`, background: 'var(--viz-series-1)' }" />
                     </div>
-                    <div class="text-[10px] text-muted-foreground" data-testid="throughput-share">
+                    <div class="text-2xs text-muted-foreground" data-testid="throughput-share">
                       {{ throughputPct !== null ? `${fmt(throughputPct, 0)} % of target${throughputPct > 100 ? ' (bar is full at 100 %)' : ''}` : 'No throughput or no target reported' }}
                     </div>
                   </div>
 
                   <div class="grid grid-cols-2 gap-2.5 pt-1">
                     <div class="p-2.5 rounded-lg bg-muted/40 border border-border">
-                      <div class="text-[9px] uppercase font-semibold text-muted-foreground">Cycle time</div>
+                      <div class="text-2xs uppercase font-semibold text-muted-foreground">Cycle time</div>
                       <div class="text-sm font-mono font-bold text-foreground mt-0.5">
                         {{ fmt(selectedStation.cycleTimeSeconds, 1) }} s
-                        <span class="text-[10px] text-muted-foreground font-normal">/ {{ fmt(selectedStation.targetCycleTimeSeconds, 1) }} s</span>
+                        <span class="text-2xs text-muted-foreground font-normal">/ {{ fmt(selectedStation.targetCycleTimeSeconds, 1) }} s</span>
                       </div>
                     </div>
                     <div class="p-2.5 rounded-lg bg-muted/40 border border-border">
-                      <div class="text-[9px] uppercase font-semibold text-muted-foreground">First-pass yield</div>
+                      <div class="text-2xs uppercase font-semibold text-muted-foreground">First-pass yield</div>
                       <div class="text-sm font-mono font-bold text-foreground mt-0.5">{{ fmt(selectedStation.yield, 2) }} %</div>
                     </div>
                     <div class="p-2.5 rounded-lg bg-muted/40 border border-border">
-                      <div class="text-[9px] uppercase font-semibold text-muted-foreground">Parts produced</div>
+                      <div class="text-2xs uppercase font-semibold text-muted-foreground">Parts produced</div>
                       <div class="text-sm font-mono font-bold text-foreground mt-0.5">{{ fmtInt(selectedStation.totalPartsProduced) }}</div>
                     </div>
                     <div class="p-2.5 rounded-lg bg-muted/40 border border-border">
-                      <div class="text-[9px] uppercase font-semibold text-muted-foreground">Scrap</div>
+                      <div class="text-2xs uppercase font-semibold text-muted-foreground">Scrap</div>
                       <div class="text-sm font-mono font-bold text-foreground mt-0.5">{{ fmtInt(selectedStation.scrapParts) }}</div>
                     </div>
                   </div>
@@ -665,12 +665,12 @@ const filteredCatalog = computed(() => {
             </div>
 
             <!-- Controllers bound to the station -->
-            <Card class="border border-border bg-card shadow-xs">
+            <Card class="border border-border bg-card">
               <CardHeader class="p-4 pb-2">
-                <CardTitle class="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
+                <CardTitle class="text-xs font-bold text-muted-foreground flex items-center gap-2">
                   <Monitor class="w-4 h-4 text-primary" />
                   <span>Controllers</span>
-                  <Badge variant="outline" class="text-[9px] font-mono">{{ stationControllers.length }}</Badge>
+                  <Badge variant="outline" class="text-2xs font-mono">{{ stationControllers.length }}</Badge>
                 </CardTitle>
               </CardHeader>
               <CardContent class="p-4 pt-0">
@@ -688,11 +688,11 @@ const filteredCatalog = computed(() => {
                     <span class="size-2.5 rounded-full shrink-0" :class="c.telemetry?.isOnline ? 'bg-emerald-500' : 'bg-muted-foreground/40'" />
                     <span class="min-w-0 flex-1">
                       <span class="block text-xs font-semibold font-mono text-foreground truncate">{{ c.hostname || c.name }}</span>
-                      <span class="block text-[10px] font-mono text-muted-foreground truncate">
+                      <span class="block text-2xs font-mono text-muted-foreground truncate">
                         {{ c.ipAddress || 'no address' }} · {{ c.telemetry?.isOnline ? 'online' : 'offline' }}
                       </span>
                     </span>
-                    <span class="text-right text-[10px] font-mono text-muted-foreground shrink-0">
+                    <span class="text-right text-2xs font-mono text-muted-foreground shrink-0">
                       <span class="block">CPU {{ c.telemetry?.cpuUsagePercent != null ? `${Math.round(c.telemetry.cpuUsagePercent)}%` : '—' }}</span>
                       <span class="block">RAM {{ c.telemetry?.ramUsagePercent != null ? `${Math.round(c.telemetry.ramUsagePercent)}%` : '—' }}</span>
                     </span>
@@ -711,7 +711,7 @@ const filteredCatalog = computed(() => {
       <Card
         v-for="tmpl in (templates || [])"
         :key="tmpl.recipeId || (tmpl as any).id"
-        class="border border-border bg-card shadow-xs transition-all hover:border-primary/50 flex flex-col justify-between"
+        class="border border-border bg-card transition-colors hover:border-primary/50 flex flex-col justify-between"
       >
         <CardHeader>
           <div class="flex items-start justify-between">
@@ -723,13 +723,13 @@ const filteredCatalog = computed(() => {
                 {{ tmpl.description }}
               </CardDescription>
             </div>
-            <Badge v-if="(activeTemplate?.recipeId || (activeTemplate as any)?.id) === (tmpl.recipeId || (tmpl as any).id)" variant="default" class="text-[10px] px-2 py-0.5">
+            <Badge v-if="(activeTemplate?.recipeId || (activeTemplate as any)?.id) === (tmpl.recipeId || (tmpl as any).id)" variant="default" class="text-2xs px-2 py-0.5">
               Active
             </Badge>
           </div>
         </CardHeader>
         <CardContent class="pt-0 space-y-3">
-          <div class="text-[11px] text-muted-foreground font-mono flex items-center justify-between">
+          <div class="text-2xs text-muted-foreground font-mono flex items-center justify-between">
             <span>Data Points: {{ tmpl.dataPoints?.length || (tmpl as any).widgets?.length || 4 }}</span>
             <span>Platform: {{ tmpl.targetSelector?.osPlatform || (tmpl as any).layoutType || 'Windows IPC' }}</span>
           </div>
@@ -747,7 +747,7 @@ const filteredCatalog = computed(() => {
 
     <!-- Tab 3: Data Point Catalog -->
     <div v-else-if="activeTab === 'configurations'" class="space-y-4">
-      <div class="flex items-center justify-between gap-3 p-3 bg-muted/20 border border-border rounded-xl">
+      <div class="flex items-center justify-between gap-3 p-3 bg-muted/20 border border-border rounded-lg">
         <div class="relative flex-1 max-w-sm">
           <Search class="absolute left-2.5 top-2.5 w-3.5 h-3.5 text-muted-foreground" />
           <Input
@@ -756,25 +756,25 @@ const filteredCatalog = computed(() => {
             class="pl-8 text-xs h-8 bg-background border-border"
           />
         </div>
-        <Badge variant="outline" class="text-[10px] font-mono">
+        <Badge variant="outline" class="text-2xs font-mono">
           {{ filteredCatalog.length }} Signals Registered
         </Badge>
       </div>
 
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        <Card v-for="item in filteredCatalog" :key="item.id" class="border border-border bg-card shadow-xs">
+        <Card v-for="item in filteredCatalog" :key="item.id" class="border border-border bg-card">
           <CardHeader class="pb-2">
             <div class="flex items-start justify-between">
               <div>
-                <span class="text-[10px] font-mono text-cyan-500 uppercase">{{ item.category }}</span>
+                <span class="text-2xs font-mono text-cyan-500">{{ item.category }}</span>
                 <CardTitle class="text-xs font-bold text-foreground mt-0.5">{{ item.name }}</CardTitle>
               </div>
-              <Badge variant="outline" class="text-[9px] font-mono">{{ item.unit || 'raw' }}</Badge>
+              <Badge variant="outline" class="text-2xs font-mono">{{ item.unit || 'raw' }}</Badge>
             </div>
           </CardHeader>
           <CardContent class="text-xs space-y-1 font-mono text-muted-foreground">
-            <div class="truncate text-[10px]">Symbol: {{ item.pathOrSymbol }}</div>
-            <div class="text-[10px]">Freq: {{ item.updateFrequencyMs || 100 }}ms</div>
+            <div class="truncate text-2xs">Symbol: {{ item.pathOrSymbol }}</div>
+            <div class="text-2xs">Freq: {{ item.updateFrequencyMs || 100 }}ms</div>
           </CardContent>
         </Card>
       </div>

@@ -79,7 +79,7 @@ watch(() => props.stationId, load)
 </script>
 
 <template>
-  <form class="mt-3 p-3 rounded-xl border border-border bg-card space-y-2" data-testid="component-telemetry-bindings" @submit.prevent="save">
+  <form class="mt-3 p-3 rounded-lg border border-border bg-card space-y-2" data-testid="component-telemetry-bindings" @submit.prevent="save">
     <div class="flex items-center justify-between gap-2">
       <span class="text-xs font-semibold text-foreground flex items-center gap-1.5">
         <Activity class="w-3.5 h-3.5 text-muted-foreground" />
@@ -89,9 +89,9 @@ watch(() => props.stationId, load)
         <Plus class="w-3 h-3" /> Add metric
       </Button>
     </div>
-    <p class="text-[11px] text-muted-foreground">Show a station metric on a component's 3D node (by its CAD handle, slot or device tag).</p>
-    <div v-if="loading" class="text-[11px] text-muted-foreground">Loading…</div>
-    <div v-else-if="rows.length === 0" class="text-[11px] text-muted-foreground italic">No metrics bound to components.</div>
+    <p class="text-2xs text-muted-foreground">Show a station metric on a component's 3D node (by its CAD handle, slot or device tag).</p>
+    <div v-if="loading" class="text-2xs text-muted-foreground">Loading…</div>
+    <div v-else-if="rows.length === 0" class="text-2xs text-muted-foreground italic">No metrics bound to components.</div>
     <div v-for="(row, i) in rows" :key="i" class="flex flex-wrap items-center gap-1.5" data-testid="component-telemetry-row">
       <NativeSelect
         v-model="row.componentId"
@@ -112,8 +112,8 @@ watch(() => props.stationId, load)
     </div>
     <div class="flex items-center gap-2">
       <Button type="submit" size="sm" class="h-8 text-xs" :disabled="loading || saving">{{ saving ? 'Saving…' : 'Save bindings' }}</Button>
-      <span v-if="message" class="text-[11px] text-muted-foreground">{{ message }}</span>
+      <span v-if="message" class="text-2xs text-muted-foreground">{{ message }}</span>
     </div>
-    <p v-if="error" class="text-[11px] text-destructive" role="alert">{{ error }}</p>
+    <p v-if="error" class="text-2xs text-destructive" role="alert">{{ error }}</p>
   </form>
 </template>

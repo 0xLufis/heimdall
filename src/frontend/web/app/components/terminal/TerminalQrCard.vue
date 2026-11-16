@@ -66,12 +66,12 @@ const size = computed(() => (props.compact ? 200 : 260))
 <template>
   <section
     data-testid="terminal-qr-card"
-    class="w-full bg-slate-900 border-2 border-cyan-500/50 rounded-2xl p-4 shadow-2xl ring-1 ring-cyan-500/20"
+    class="w-full bg-slate-900 border-2 border-cyan-500/50 rounded-lg p-4 ring-1 ring-cyan-500/20"
     :aria-label="title"
   >
     <div class="flex items-start justify-between gap-3">
       <div class="min-w-0">
-        <div class="text-xs font-bold uppercase tracking-wider text-cyan-400 flex items-center gap-2">
+        <div class="text-xs font-bold text-cyan-400 flex items-center gap-2">
           <QrCode class="w-4 h-4 shrink-0" />
           <span class="truncate">{{ title }}</span>
         </div>
@@ -80,7 +80,7 @@ const size = computed(() => (props.compact ? 200 : 260))
       <button
         type="button"
         data-testid="terminal-qr-close"
-        class="shrink-0 h-10 px-3 rounded-lg border border-slate-700 text-slate-300 text-xs font-bold uppercase tracking-wide cursor-pointer hover:border-slate-500"
+        class="shrink-0 h-10 px-3 rounded-lg border border-slate-700 text-slate-300 text-xs font-bold cursor-pointer hover:border-slate-500"
         @click="emit('close')"
       >
         Hide
@@ -94,7 +94,7 @@ const size = computed(() => (props.compact ? 200 : 260))
         type="button"
         :data-testid="`terminal-qr-action-${c.action}`"
         :aria-pressed="selected === c.action"
-        class="min-h-[48px] rounded-xl border-2 text-sm font-black uppercase tracking-wide cursor-pointer transition-colors"
+        class="min-h-[48px] rounded-lg border-2 text-sm font-semibold cursor-pointer transition-colors"
         :class="selected === c.action
           ? 'border-cyan-400 bg-cyan-500/15 text-cyan-100'
           : 'border-slate-700 bg-slate-950 text-slate-400 hover:border-slate-500'"
@@ -105,7 +105,7 @@ const size = computed(() => (props.compact ? 200 : 260))
     </div>
 
     <div class="mt-4 flex flex-col items-center gap-2">
-      <div class="bg-white rounded-xl p-2">
+      <div class="bg-white rounded-lg p-2">
         <img
           v-if="qrDataUrl"
           :src="qrDataUrl"
@@ -117,7 +117,7 @@ const size = computed(() => (props.compact ? 200 : 260))
         >
       </div>
       <p v-if="renderError" class="text-xs text-rose-400">{{ renderError }}</p>
-      <p class="text-[11px] font-mono text-slate-500 break-all text-center" data-testid="terminal-qr-url">{{ activeUri }}</p>
+      <p class="text-2xs font-mono text-slate-500 break-all text-center" data-testid="terminal-qr-url">{{ activeUri }}</p>
     </div>
   </section>
 </template>

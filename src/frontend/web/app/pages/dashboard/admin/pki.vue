@@ -46,15 +46,13 @@ const stopAccessWatch = watch(accessKnown, (known) => {
   <div class="space-y-6 pb-12">
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-5">
       <div>
-        <div class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-primary mb-1">
+        <div class="flex items-center gap-2 text-xs font-bold text-primary mb-1">
           <NuxtLink to="/dashboard" class="hover:underline">Dashboard</NuxtLink>
           <span class="text-muted-foreground/50">/</span>
           <span class="text-muted-foreground">Certificates &amp; Trust</span>
         </div>
-        <h1 class="text-2xl font-black tracking-tight text-foreground flex items-center gap-3">
-          <div class="p-2 rounded-xl bg-primary/10 text-primary border border-primary/20">
-            <KeyRound class="h-6 w-6" />
-          </div>
+        <h1 class="text-2xl font-semibold tracking-tight text-foreground flex items-center gap-3">
+          <KeyRound class="h-6 w-6 shrink-0 text-muted-foreground" />
           <span>Certificates &amp; Trust</span>
         </h1>
         <p class="text-sm text-muted-foreground mt-1">
@@ -66,11 +64,11 @@ const stopAccessWatch = watch(accessKnown, (known) => {
       </Button>
     </div>
 
-    <div v-if="accessKnown && !isItAdmin" class="rounded-xl border border-border bg-muted/40 p-6 text-sm text-muted-foreground" data-testid="pki-forbidden">
+    <div v-if="accessKnown && !isItAdmin" class="rounded-lg border border-border bg-muted/40 p-6 text-sm text-muted-foreground" data-testid="pki-forbidden">
       {{ RBAC_TOOLTIPS.IT_ADMIN }}
     </div>
     <template v-else>
-      <div v-if="error" class="rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive">{{ error }}</div>
+      <div v-if="error" class="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive">{{ error }}</div>
       <span v-if="showSkeleton" class="sr-only" role="status">Loading certificates...</span>
       <SkeletonCardGrid v-if="showSkeleton" :count="1" grid-class="grid-cols-1" card-class="h-56" data-testid="pki-ca-skeleton" />
       <HeimdallCaPanel

@@ -147,7 +147,7 @@ function copyCsr() {
 
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <!-- New self-signed root -->
-        <section class="space-y-3 rounded-xl border border-border p-4">
+        <section class="space-y-3 rounded-lg border border-border p-4">
           <h3 class="text-sm font-semibold flex items-center gap-2"><RefreshCcw class="w-4 h-4" /> New self-signed root</h3>
           <p class="text-xs text-muted-foreground">
             Replaces the active Heimdall CA. The current CA stays trusted (Superseded), so certificates it issued keep validating;
@@ -167,7 +167,7 @@ function copyCsr() {
         </section>
 
         <!-- Subordinate CA -->
-        <section class="space-y-3 rounded-xl border border-border p-4">
+        <section class="space-y-3 rounded-lg border border-border p-4">
           <h3 class="text-sm font-semibold flex items-center gap-2"><FileKey2 class="w-4 h-4" /> Subordinate to an enterprise CA</h3>
           <p class="text-xs text-muted-foreground">
             1. Generate a certificate request (the key stays on the Heimdall server). 2. Have it signed by your AD CS / enterprise CA
@@ -192,12 +192,12 @@ function copyCsr() {
                 </Button>
               </div>
             </div>
-            <textarea :value="csrPem" readonly rows="4" class="w-full rounded-md border border-border bg-muted/40 px-3 py-2 text-[11px] font-mono" />
+            <textarea :value="csrPem" readonly rows="4" class="w-full rounded-md border border-border bg-muted/40 px-3 py-2 text-2xs font-mono" />
             <label class="text-xs font-medium block">Signed certificate (PEM)</label>
-            <textarea v-model="signedPem" rows="4" placeholder="-----BEGIN CERTIFICATE-----" class="w-full rounded-md border border-border bg-background px-3 py-2 text-[11px] font-mono" />
+            <textarea v-model="signedPem" rows="4" placeholder="-----BEGIN CERTIFICATE-----" class="w-full rounded-md border border-border bg-background px-3 py-2 text-2xs font-mono" />
             <p v-if="signedError" class="text-xs text-destructive">{{ signedError }}</p>
             <label class="text-xs font-medium block">Issuing CA chain up to the root (PEM, optional when already trusted)</label>
-            <textarea v-model="chainPem" rows="3" placeholder="-----BEGIN CERTIFICATE-----" class="w-full rounded-md border border-border bg-background px-3 py-2 text-[11px] font-mono" />
+            <textarea v-model="chainPem" rows="3" placeholder="-----BEGIN CERTIFICATE-----" class="w-full rounded-md border border-border bg-background px-3 py-2 text-2xs font-mono" />
             <RbacButton size="sm" capability="canManageActiveDirectory" class="text-xs" :disabled="busy === 'complete' || !signedPem || !!signedError" data-testid="pki-complete-subordinate" @click="handleComplete">
               <Upload class="w-3.5 h-3.5 mr-1.5" /> Import signed certificate
             </RbacButton>

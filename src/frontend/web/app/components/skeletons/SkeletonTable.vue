@@ -19,7 +19,7 @@ withDefaults(defineProps<{
         <Skeleton class="h-9 w-24" />
       </div>
     </div>
-    <div class="rounded-xl border border-border bg-card overflow-hidden">
+    <div class="rounded-lg border border-border bg-card overflow-hidden">
       <div class="flex gap-4 px-4 h-12 items-center bg-muted/40 border-b border-border">
         <div v-for="c in columns" :key="c" class="flex-1 min-w-0">
           <Skeleton class="h-3 w-20 max-w-full" />

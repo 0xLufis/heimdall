@@ -110,34 +110,34 @@ function selectPresetDays(daysToAdd: number) {
         </button>
       </PopoverTrigger>
 
-      <PopoverContent class="w-auto p-0 bg-popover text-popover-foreground border-border shadow-xl rounded-2xl overflow-hidden" align="start">
+      <PopoverContent class="w-auto p-0 bg-popover text-popover-foreground border-border shadow-xl rounded-lg overflow-hidden" align="start">
         <div class="p-3 border-b border-border/70 bg-muted/20 flex flex-wrap items-center gap-1.5">
-          <span class="text-[10px] font-black uppercase tracking-wider text-muted-foreground mr-1">Quick:</span>
+          <span class="text-2xs font-semibold uppercase tracking-wide text-muted-foreground mr-1">Quick:</span>
           <button
             type="button"
             @click="selectPresetDays(0)"
-            class="px-2 py-0.5 rounded text-[10px] font-bold bg-background hover:bg-accent border border-border text-foreground transition-colors"
+            class="px-2 py-0.5 rounded text-2xs font-bold bg-background hover:bg-accent border border-border text-foreground transition-colors"
           >
             Today
           </button>
           <button
             type="button"
             @click="selectPresetDays(1)"
-            class="px-2 py-0.5 rounded text-[10px] font-bold bg-background hover:bg-accent border border-border text-foreground transition-colors"
+            class="px-2 py-0.5 rounded text-2xs font-bold bg-background hover:bg-accent border border-border text-foreground transition-colors"
           >
             +1 Day
           </button>
           <button
             type="button"
             @click="selectPresetDays(3)"
-            class="px-2 py-0.5 rounded text-[10px] font-bold bg-background hover:bg-accent border border-border text-foreground transition-colors"
+            class="px-2 py-0.5 rounded text-2xs font-bold bg-background hover:bg-accent border border-border text-foreground transition-colors"
           >
             +3 Days
           </button>
           <button
             type="button"
             @click="selectPresetDays(7)"
-            class="px-2 py-0.5 rounded text-[10px] font-bold bg-background hover:bg-accent border border-border text-foreground transition-colors"
+            class="px-2 py-0.5 rounded text-2xs font-bold bg-background hover:bg-accent border border-border text-foreground transition-colors"
           >
             +1 Week
           </button>

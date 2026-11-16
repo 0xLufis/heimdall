@@ -115,7 +115,7 @@ const machineLabel = (m: DetailMachine) => m.customIdentifier && m.name && m.cus
   <div class="space-y-6 pb-12">
     <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-border pb-5">
       <div class="min-w-0">
-        <div class="flex flex-wrap items-center gap-2 text-xs font-bold uppercase tracking-wider text-primary mb-1">
+        <div class="flex flex-wrap items-center gap-2 text-xs font-bold text-primary mb-1">
           <NuxtLink to="/dashboard" class="hover:underline">Dashboard</NuxtLink>
           <span class="text-muted-foreground/50">/</span>
           <NuxtLink to="/dashboard/machine-groups" class="hover:underline">Machine Groups</NuxtLink>
@@ -126,8 +126,8 @@ const machineLabel = (m: DetailMachine) => m.customIdentifier && m.name && m.cus
           <span class="text-muted-foreground/50">/</span>
           <span class="text-muted-foreground">{{ detail?.group.name ?? '…' }}</span>
         </div>
-        <h1 class="text-2xl font-black tracking-tight text-foreground flex items-center gap-3">
-          <div class="p-2 rounded-xl bg-primary/10 text-primary border border-primary/20"><FolderTree class="h-6 w-6" /></div>
+        <h1 class="text-2xl font-semibold tracking-tight text-foreground flex items-center gap-3">
+          <FolderTree class="h-6 w-6 shrink-0 text-muted-foreground" />
           <span class="truncate" data-testid="machine-group-title">{{ detail?.group.name ?? 'Machine group' }}</span>
         </h1>
         <div v-if="detail" class="flex flex-wrap items-center gap-2 mt-2 text-xs text-muted-foreground">
@@ -139,9 +139,9 @@ const machineLabel = (m: DetailMachine) => m.customIdentifier && m.name && m.cus
         <GroupingViewNav current="machine-groups" class="mt-3" />
       </div>
       <div class="flex flex-wrap items-center gap-2">
-        <NuxtLink to="/dashboard/machine-groups"><Button variant="outline" size="sm" class="rounded-xl text-xs"><ArrowLeft class="w-3.5 h-3.5 mr-1.5" />All groups</Button></NuxtLink>
-        <NuxtLink to="/dashboard/dedications"><Button variant="outline" size="sm" class="rounded-xl text-xs"><Grid3x3 class="w-3.5 h-3.5 mr-1.5" />Dedications board</Button></NuxtLink>
-        <NuxtLink :to="{ path: '/dashboard/machine-groups', query: { tab: 'manage' } }"><Button variant="outline" size="sm" class="rounded-xl text-xs"><Settings2 class="w-3.5 h-3.5 mr-1.5" />Edit structure</Button></NuxtLink>
+        <NuxtLink to="/dashboard/machine-groups"><Button variant="outline" size="sm" class="rounded-lg text-xs"><ArrowLeft class="w-3.5 h-3.5 mr-1.5" />All groups</Button></NuxtLink>
+        <NuxtLink to="/dashboard/dedications"><Button variant="outline" size="sm" class="rounded-lg text-xs"><Grid3x3 class="w-3.5 h-3.5 mr-1.5" />Dedications board</Button></NuxtLink>
+        <NuxtLink :to="{ path: '/dashboard/machine-groups', query: { tab: 'manage' } }"><Button variant="outline" size="sm" class="rounded-lg text-xs"><Settings2 class="w-3.5 h-3.5 mr-1.5" />Edit structure</Button></NuxtLink>
       </div>
     </div>
 
@@ -149,24 +149,24 @@ const machineLabel = (m: DetailMachine) => m.customIdentifier && m.name && m.cus
       <SkeletonStatTiles />
       <SkeletonPanes layout="detail" />
     </template>
-    <div v-else-if="notFound" class="rounded-xl border border-dashed border-border p-10 text-center text-sm text-muted-foreground">This machine group does not exist.</div>
-    <div v-else-if="error && !detail" class="rounded-xl border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive">{{ error }}</div>
+    <div v-else-if="notFound" class="rounded-lg border border-dashed border-border p-10 text-center text-sm text-muted-foreground">This machine group does not exist.</div>
+    <div v-else-if="error && !detail" class="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive">{{ error }}</div>
     <template v-else-if="detail">
       <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div class="rounded-xl border border-border bg-card p-3 space-y-2">
+        <div class="rounded-lg border border-border bg-card p-3 space-y-2">
           <div class="text-xs text-muted-foreground flex items-center gap-1"><Cpu class="size-3.5" />Stations</div>
           <div class="text-xl font-bold tabular-nums">{{ detail.rollup.machineIds.length }}</div>
           <GroupHealthBar v-if="detail.rollup.machineIds.length" :health="detail.rollup.health" />
         </div>
-        <div class="rounded-xl border border-border bg-card p-3">
+        <div class="rounded-lg border border-border bg-card p-3">
           <div class="text-xs text-muted-foreground flex items-center gap-1"><Ticket class="size-3.5" />Open tickets</div>
           <div class="text-xl font-bold tabular-nums">{{ detail.ticketsAvailable ? detail.rollup.openTickets : 'n/a' }}</div>
         </div>
-        <div class="rounded-xl border border-border bg-card p-3">
+        <div class="rounded-lg border border-border bg-card p-3">
           <div class="text-xs text-muted-foreground flex items-center gap-1"><Clock class="size-3.5" />SLA overdue</div>
           <div class="text-xl font-bold tabular-nums" :class="detail.rollup.overdueTickets ? 'text-rose-600 dark:text-rose-400' : ''">{{ detail.rollup.overdueTickets }}</div>
         </div>
-        <div class="rounded-xl border border-border bg-card p-3">
+        <div class="rounded-lg border border-border bg-card p-3">
           <div class="text-xs text-muted-foreground flex items-center gap-1"><AlertTriangle class="size-3.5" />Critical · line stops</div>
           <div class="text-xl font-bold tabular-nums" :class="detail.rollup.criticalTickets || detail.rollup.lineStops ? 'text-rose-600 dark:text-rose-400' : ''">{{ detail.rollup.criticalTickets }} · {{ detail.rollup.lineStops }}</div>
         </div>
@@ -182,12 +182,12 @@ const machineLabel = (m: DetailMachine) => m.customIdentifier && m.name && m.cus
                 :key="c.id"
                 v-ctx="{ entityType: 'general', kindLabel: 'Machine group', entityId: c.id, entityName: c.name, link: `/dashboard/machine-groups/${c.id}` }"
                 :to="`/dashboard/machine-groups/${c.id}`"
-                class="rounded-xl border border-border bg-card p-3 space-y-1.5 hover:border-primary/40"
+                class="rounded-lg border border-border bg-card p-3 space-y-1.5 hover:border-primary/40"
                 data-testid="child-group"
               >
                 <div class="flex items-center gap-2">
                   <span class="font-medium truncate flex-1">{{ c.name }}</span>
-                  <Badge v-if="c.groupType" variant="outline" class="text-[10px]">{{ c.groupType }}</Badge>
+                  <Badge v-if="c.groupType" variant="outline" class="text-2xs">{{ c.groupType }}</Badge>
                 </div>
                 <div v-if="c.rollup" class="text-xs text-muted-foreground">
                   {{ c.rollup.machineIds.length }} stations · {{ c.rollup.openTickets }} open
@@ -198,7 +198,7 @@ const machineLabel = (m: DetailMachine) => m.customIdentifier && m.name && m.cus
             </div>
           </section>
 
-          <section class="rounded-xl border border-border bg-card" aria-labelledby="stations-heading">
+          <section class="rounded-lg border border-border bg-card" aria-labelledby="stations-heading">
             <header class="flex items-center justify-between gap-2 px-4 py-3 border-b border-border">
               <h2 id="stations-heading" class="text-sm font-semibold flex items-center gap-2"><Cpu class="size-4" />Stations</h2>
               <NativeSelect v-model="stationFilter" class="h-8 text-xs" aria-label="Station filter">
@@ -224,7 +224,7 @@ const machineLabel = (m: DetailMachine) => m.customIdentifier && m.name && m.cus
                   </div>
                 </div>
                 <NuxtLink v-if="m.openTickets" :to="{ path: '/dashboard/tickets', query: { stationId: m.id } }">
-                  <Badge variant="destructive" class="text-[10px]">{{ m.openTickets }} open</Badge>
+                  <Badge variant="destructive" class="text-2xs">{{ m.openTickets }} open</Badge>
                 </NuxtLink>
                 <Button variant="ghost" size="sm" class="h-7 text-xs" :aria-label="`Who covers ${machineLabel(m)}`" @click="whoCovers(m.id)">
                   <UserSearch class="size-3.5 mr-1" />Who covers
@@ -236,7 +236,7 @@ const machineLabel = (m: DetailMachine) => m.customIdentifier && m.name && m.cus
         </div>
 
         <div class="xl:col-span-2 space-y-4">
-          <section class="rounded-xl border border-border bg-card" aria-labelledby="dedicated-heading">
+          <section class="rounded-lg border border-border bg-card" aria-labelledby="dedicated-heading">
             <header class="px-4 py-3 border-b border-border">
               <h2 id="dedicated-heading" class="text-sm font-semibold flex items-center gap-2"><UsersRound class="size-4" />Dedicated teams & technicians</h2>
             </header>
@@ -256,11 +256,11 @@ const machineLabel = (m: DetailMachine) => m.customIdentifier && m.name && m.cus
                     <NuxtLink v-if="c.targetType === 'group'" :to="`/dashboard/personnel-groups/${c.targetId}`" class="text-sm font-medium hover:underline">{{ c.targetName }}</NuxtLink>
                     <NuxtLink v-else :to="`/dashboard/users/${encodeURIComponent(c.targetId)}`" class="text-sm font-medium hover:underline">{{ c.targetName }}</NuxtLink>
                     <div class="text-xs text-muted-foreground">{{ cellSourceLabel(c) }}</div>
-                    <div v-if="c.targetType === 'group' && teamById.get(c.targetId)" class="text-[11px] text-muted-foreground">
+                    <div v-if="c.targetType === 'group' && teamById.get(c.targetId)" class="text-2xs text-muted-foreground">
                       {{ disciplineName(teamById.get(c.targetId)!.discipline) }} · {{ teamById.get(c.targetId)!.memberUserIds.length }} members
                     </div>
                   </div>
-                  <Badge :variant="c.isDirect ? 'default' : 'outline'" class="text-[10px] shrink-0">{{ c.isDirect ? 'Direct' : 'Inherited' }}</Badge>
+                  <Badge :variant="c.isDirect ? 'default' : 'outline'" class="text-2xs shrink-0">{{ c.isDirect ? 'Direct' : 'Inherited' }}</Badge>
                   <Button
                     v-if="canManage && c.isDirect && c.source !== 'group_lead'"
                     variant="ghost" size="icon" class="size-7 shrink-0"
@@ -273,7 +273,7 @@ const machineLabel = (m: DetailMachine) => m.customIdentifier && m.name && m.cus
             </template>
           </section>
 
-          <section class="rounded-xl border border-border bg-card" aria-labelledby="tickets-heading">
+          <section class="rounded-lg border border-border bg-card" aria-labelledby="tickets-heading">
             <header class="flex items-center justify-between px-4 py-3 border-b border-border">
               <h2 id="tickets-heading" class="text-sm font-semibold flex items-center gap-2"><Ticket class="size-4" />Open tickets</h2>
               <span class="text-xs text-muted-foreground tabular-nums">{{ detail.openTickets.length }}</span>
@@ -283,7 +283,7 @@ const machineLabel = (m: DetailMachine) => m.customIdentifier && m.name && m.cus
               <li v-for="t in detail.openTickets" :key="t.id" v-ctx:ticket="t" class="px-4 py-2 space-y-0.5">
                 <div class="flex items-center gap-2">
                   <NuxtLink :to="`/dashboard/tickets/${t.ticketNumber || t.id}`" class="text-sm font-medium hover:underline truncate flex-1">{{ t.ticketNumber ? `${t.ticketNumber} · ` : '' }}{{ t.title }}</NuxtLink>
-                  <Badge :variant="t.priority === 'Critical' ? 'destructive' : 'outline'" class="text-[10px]">{{ t.priority }}</Badge>
+                  <Badge :variant="t.priority === 'Critical' ? 'destructive' : 'outline'" class="text-2xs">{{ t.priority }}</Badge>
                 </div>
                 <div class="text-xs text-muted-foreground">
                   {{ t.stationName || 'Group ticket' }} · {{ t.status }}<span v-if="t.assignedTechnicianName"> · {{ t.assignedTechnicianName }}</span>

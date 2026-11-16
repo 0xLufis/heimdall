@@ -563,15 +563,13 @@ async function pushToAllHosts() {
     <!-- Header Section -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-border">
       <div class="flex items-center gap-3">
-        <div class="p-2.5 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-600 dark:text-indigo-400">
-          <SlidersHorizontal class="size-6" />
-        </div>
+        <SlidersHorizontal class="size-6 shrink-0 text-muted-foreground" />
         <div>
           <h1 class="text-2xl font-bold tracking-tight text-foreground">
-            Fleet Telemetry Orchestration
+            Telemetry configuration
           </h1>
           <p class="text-sm text-muted-foreground mt-0.5">
-            Active Directory OU & asset tag policy engine, security sealing, and high-scale node configuration
+            OU and tag rules, security settings and per-node configuration.
           </p>
         </div>
       </div>
@@ -580,7 +578,7 @@ async function pushToAllHosts() {
         <Button
           @click="saveFleetPolicy"
           :disabled="isSavingPolicy"
-          class="bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg px-3.5 h-8 text-xs font-medium shadow-sm transition-colors"
+          class="bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg px-3.5 h-8 text-xs font-medium transition-colors"
         >
           <RefreshCw v-if="isSavingPolicy" class="size-3.5 mr-1.5 animate-spin" />
           <ShieldCheck v-else class="size-3.5 mr-1.5" />
@@ -590,17 +588,17 @@ async function pushToAllHosts() {
     </div>
 
     <!-- Alert / Status Notifications -->
-    <div v-if="saveSuccess" class="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-xs font-medium flex items-center gap-2.5">
+    <div v-if="saveSuccess" class="p-3.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-xs font-medium flex items-center gap-2.5">
       <CheckCircle2 class="size-4 shrink-0" />
       <span>Fleet Master Policy and OU & asset tag rules saved successfully.</span>
     </div>
 
-    <div v-if="dispatchSuccessMessage" class="p-3.5 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-600 dark:text-indigo-400 text-xs font-medium flex items-center gap-2.5">
+    <div v-if="dispatchSuccessMessage" class="p-3.5 rounded-lg bg-indigo-500/10 border border-indigo-500/20 text-indigo-600 dark:text-indigo-400 text-xs font-medium flex items-center gap-2.5">
       <CheckCircle2 class="size-4 shrink-0" />
       <span>{{ dispatchSuccessMessage }}</span>
     </div>
 
-    <div v-if="isPushingBulk" class="p-3.5 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-600 dark:text-indigo-400 text-xs font-medium flex items-center justify-between">
+    <div v-if="isPushingBulk" class="p-3.5 rounded-lg bg-indigo-500/10 border border-indigo-500/20 text-indigo-600 dark:text-indigo-400 text-xs font-medium flex items-center justify-between">
       <div class="flex items-center gap-2.5">
         <RefreshCw class="size-4 animate-spin shrink-0" />
         <span>Deploying configuration across fleet: {{ bulkProgress.current }} / {{ bulkProgress.total }} nodes completed...</span>
@@ -613,11 +611,10 @@ async function pushToAllHosts() {
     <SkeletonCardGrid v-if="showSkeleton" :count="3" grid-class="grid-cols-1 gap-6" card-class="h-80" data-testid="telemetry-configure-skeleton" />
     <template v-else>
     <!-- Section 1: OU & Asset Tag Recipe Rules -->
-    <Card class="bg-card border-border rounded-xl shadow-sm">
+    <Card class="bg-card border-border rounded-lg">
       <CardHeader class="p-5 border-b border-border flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div class="flex items-center gap-2">
-            <Sparkles class="size-4 text-indigo-600 dark:text-indigo-400" />
             <CardTitle class="text-base font-semibold text-foreground">
               Active Directory OU & Asset Tag Recipe Rules
             </CardTitle>
@@ -627,7 +624,7 @@ async function pushToAllHosts() {
           </CardDescription>
         </div>
         <div class="flex items-center gap-3">
-          <Button size="sm" @click="openAddRuleModal" class="bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-medium px-3 h-8 border-0 shadow-sm transition-colors">
+          <Button size="sm" @click="openAddRuleModal" class="bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-medium px-3 h-8 border-0 transition-colors">
             <Plus class="size-3.5 mr-1.5" />
             Add Rule
           </Button>
@@ -650,7 +647,7 @@ async function pushToAllHosts() {
             @dragleave="onRuleDragLeave(idx)"
             @drop.prevent="onRuleDrop($event, idx)"
             @dragend="onRuleDragEnd"
-            class="flex flex-col lg:flex-row lg:items-center justify-between p-4 rounded-xl border transition-all select-none"
+            class="flex flex-col lg:flex-row lg:items-center justify-between p-4 rounded-lg border transition-colors select-none"
             :class="[
               rule.enabled ? 'bg-card border-border hover:border-border/80' : 'bg-muted/30 border-border/60 opacity-60',
               draggedRuleIdx === idx ? 'opacity-40 border-dashed border-indigo-500/70 scale-[0.99]' : '',
@@ -760,7 +757,7 @@ async function pushToAllHosts() {
     </Card>
 
     <!-- Section 2: Fleet Agent Master Policy -->
-    <Card class="bg-card border-border rounded-xl shadow-sm">
+    <Card class="bg-card border-border rounded-lg">
       <CardHeader class="p-5 border-b border-border">
         <CardTitle class="text-base font-semibold text-foreground">
           Fleet Agent Master Policy & Security Controls
@@ -837,7 +834,7 @@ async function pushToAllHosts() {
 
         <!-- Master Security Switches -->
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4 border-t border-border">
-          <div class="flex items-center justify-between p-3.5 rounded-xl bg-muted/30 border border-border">
+          <div class="flex items-center justify-between p-3.5 rounded-lg bg-muted/30 border border-border">
             <div>
               <div class="text-xs font-semibold text-foreground">Hardware-Bound Cryptographic Sealing</div>
               <div class="text-xs text-muted-foreground mt-0.5">Binds secrets and agent tokens to CPU/Machine-ID and TPM</div>
@@ -845,7 +842,7 @@ async function pushToAllHosts() {
             <input type="checkbox" v-model="fleetPolicy.enforceHardwareBinding" class="size-4 rounded border-border text-indigo-600 focus:ring-indigo-500" />
           </div>
 
-          <div class="flex items-center justify-between p-3.5 rounded-xl bg-muted/30 border border-border">
+          <div class="flex items-center justify-between p-3.5 rounded-lg bg-muted/30 border border-border">
             <div>
               <div class="text-xs font-semibold text-foreground">Allow Remote Diagnostic & File Checks</div>
               <div class="text-xs text-muted-foreground mt-0.5">Master kill-switch for remote commands (locked to Admin)</div>
@@ -857,7 +854,7 @@ async function pushToAllHosts() {
     </Card>
 
     <!-- Section 3: Fleet Node Deployment & Assignment Matrix -->
-    <Card class="bg-card border-border rounded-xl shadow-sm">
+    <Card class="bg-card border-border rounded-lg">
       <CardHeader class="p-5 border-b border-border flex flex-col gap-4">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
@@ -879,7 +876,7 @@ async function pushToAllHosts() {
               size="sm"
               @click="pushToFilteredHosts"
               :disabled="filteredAllControllers.length === 0 || isPushingBulk"
-              class="bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-medium px-3 h-8 border-0 shadow-sm transition-colors"
+              class="bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-medium px-3 h-8 border-0 transition-colors"
             >
               <Send class="size-3.5 mr-1.5" />
               Push to Filtered ({{ filteredAllControllers.length }})
@@ -929,7 +926,6 @@ async function pushToAllHosts() {
               class="px-2.5 py-1 rounded-lg text-xs font-medium transition-colors flex items-center gap-1"
               :class="filterMode === 'rule' ? 'bg-indigo-600 text-white' : 'bg-card text-muted-foreground hover:text-foreground border border-border'"
             >
-              <Sparkles class="size-3" />
               Rule Matched ({{ countsByMode.rule }})
             </button>
             <button
@@ -958,7 +954,7 @@ async function pushToAllHosts() {
                 sortable
                 :sort-direction="sortKey === 'hostname' ? sortOrder : null"
                 @sort="handleSort('hostname', $event)"
-                class="px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider"
+                class="px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide"
               >
                 Host Node / Controller
               </TableHead>
@@ -966,7 +962,7 @@ async function pushToAllHosts() {
                 sortable
                 :sort-direction="sortKey === 'ou' ? sortOrder : null"
                 @sort="handleSort('ou', $event)"
-                class="px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider"
+                class="px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide"
               >
                 Active Directory OU & Tags
               </TableHead>
@@ -974,7 +970,7 @@ async function pushToAllHosts() {
                 sortable
                 :sort-direction="sortKey === 'network' ? sortOrder : null"
                 @sort="handleSort('network', $event)"
-                class="px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider"
+                class="px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide"
               >
                 Network Identity
               </TableHead>
@@ -982,7 +978,7 @@ async function pushToAllHosts() {
                 sortable
                 :sort-direction="sortKey === 'status' ? sortOrder : null"
                 @sort="handleSort('status', $event)"
-                class="px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider"
+                class="px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide"
               >
                 Status & Heartbeat
               </TableHead>
@@ -990,11 +986,11 @@ async function pushToAllHosts() {
                 sortable
                 :sort-direction="sortKey === 'recipe' ? sortOrder : null"
                 @sort="handleSort('recipe', $event)"
-                class="px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider w-72"
+                class="px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide w-72"
               >
                 Assigned Telemetry Recipe
               </TableHead>
-              <TableHead class="px-4 py-3 text-right text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+              <TableHead class="px-4 py-3 text-right text-xs font-semibold text-muted-foreground uppercase tracking-wide">
                 Action
               </TableHead>
             </TableRow>
@@ -1018,12 +1014,10 @@ async function pushToAllHosts() {
                 <!-- Host Identity -->
                 <TableCell class="px-4 py-3">
                   <div class="flex items-center gap-3">
-                    <div class="p-2 rounded-lg bg-muted text-foreground">
-                      <Server class="size-4" />
-                    </div>
+                    <Server class="size-4 shrink-0 text-muted-foreground" />
                     <div>
                       <div class="text-foreground font-semibold text-xs">{{ c.hostname }}</div>
-                      <div class="text-[11px] text-muted-foreground font-mono">{{ c.id }}</div>
+                      <div class="text-2xs text-muted-foreground font-mono">{{ c.id }}</div>
                     </div>
                   </div>
                 </TableCell>
@@ -1032,7 +1026,7 @@ async function pushToAllHosts() {
                 <TableCell class="px-4 py-3">
                   <div class="space-y-1 max-w-xs">
                     <!-- AD OU Path Badge -->
-                    <div v-if="fleetEvaluations[c.id]?.adOuPath" class="text-muted-foreground font-mono text-[11px] truncate" :title="fleetEvaluations[c.id]?.adOuPath">
+                    <div v-if="fleetEvaluations[c.id]?.adOuPath" class="text-muted-foreground font-mono text-2xs truncate" :title="fleetEvaluations[c.id]?.adOuPath">
                       <span class="text-indigo-600 dark:text-indigo-400 font-medium">OU:</span> {{ fleetEvaluations[c.id]?.adOuPath }}
                     </div>
                     <!-- Detected Tags Chips -->
@@ -1041,11 +1035,11 @@ async function pushToAllHosts() {
                         v-for="tag in (fleetEvaluations[c.id]?.detectedTags || []).slice(0, 4)"
                         :key="tag"
                         variant="outline"
-                        class="bg-muted border-border text-muted-foreground text-[10px] px-1.5 py-0.5 rounded"
+                        class="bg-muted border-border text-muted-foreground text-2xs px-1.5 py-0.5 rounded"
                       >
                         {{ tag }}
                       </Badge>
-                      <span v-if="(fleetEvaluations[c.id]?.detectedTags?.length || 0) > 4" class="text-[10px] text-muted-foreground">
+                      <span v-if="(fleetEvaluations[c.id]?.detectedTags?.length || 0) > 4" class="text-2xs text-muted-foreground">
                         +{{ (fleetEvaluations[c.id]?.detectedTags?.length || 0) - 4 }}
                       </span>
                     </div>
@@ -1055,7 +1049,7 @@ async function pushToAllHosts() {
                 <!-- Network -->
                 <TableCell class="px-4 py-3 text-xs font-mono text-muted-foreground">
                   <div>{{ c.ipAddress || '10.10.x.x' }}</div>
-                  <div class="text-[11px] text-muted-foreground/80">{{ c.macAddress }}</div>
+                  <div class="text-2xs text-muted-foreground/80">{{ c.macAddress }}</div>
                 </TableCell>
 
                 <!-- Heartbeat -->
@@ -1066,7 +1060,7 @@ async function pushToAllHosts() {
                       {{ c.telemetry?.isOnline ? 'Online' : 'Offline' }}
                     </span>
                   </div>
-                  <div class="text-[11px] text-muted-foreground mt-0.5">
+                  <div class="text-2xs text-muted-foreground mt-0.5">
                     CPU: {{ c.telemetry?.cpuUsagePercent || 0 }}% • RAM: {{ c.telemetry?.ramUsagePercent || 0 }}%
                   </div>
                 </TableCell>
@@ -1083,25 +1077,24 @@ async function pushToAllHosts() {
                     />
 
                     <!-- Origin Indicator Badge -->
-                    <div class="flex items-center justify-between gap-1 text-[11px]">
+                    <div class="flex items-center justify-between gap-1 text-2xs">
                       <!-- Rule Mode -->
                       <Badge
                         v-if="fleetEvaluations[c.id]?.assignmentMode === 'rule'"
-                        class="bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 border border-indigo-500/30 text-[10px] px-1.5 py-0 flex items-center gap-1 font-medium rounded"
+                        class="bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 border border-indigo-500/30 text-2xs px-1.5 py-0 flex items-center gap-1 font-medium rounded"
                         :title="`Matched Rule #${fleetEvaluations[c.id]?.matchedRule?.priority}: ${fleetEvaluations[c.id]?.matchedRule?.name}`"
                       >
-                        <Sparkles class="size-2.5" />
                         Rule: {{ fleetEvaluations[c.id]?.matchedRule?.name }}
                       </Badge>
 
                       <!-- Manual Override Mode -->
                       <div v-else-if="fleetEvaluations[c.id]?.assignmentMode === 'manual'" class="flex items-center gap-1.5">
-                        <Badge class="bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/30 text-[10px] px-1.5 py-0 font-medium rounded">
+                        <Badge class="bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/30 text-2xs px-1.5 py-0 font-medium rounded">
                           Manual Override
                         </Badge>
                         <button
                           @click="revertToRule(c.id)"
-                          class="text-[10px] text-muted-foreground hover:text-foreground underline flex items-center gap-0.5"
+                          class="text-2xs text-muted-foreground hover:text-foreground underline flex items-center gap-0.5"
                           title="Revert to evaluated rule recipe"
                         >
                           <Undo2 class="size-2.5" />
@@ -1110,7 +1103,7 @@ async function pushToAllHosts() {
                       </div>
 
                       <!-- Default Mode -->
-                      <Badge v-else class="bg-muted text-muted-foreground border-0 text-[10px] px-1.5 py-0 rounded">
+                      <Badge v-else class="bg-muted text-muted-foreground border-0 text-2xs px-1.5 py-0 rounded">
                         Fleet Default
                       </Badge>
                     </div>
@@ -1236,9 +1229,9 @@ async function pushToAllHosts() {
     </template>
 
     <!-- Dispatched Audit History -->
-    <Card v-if="dispatchedLogs.length > 0" class="bg-card border-border rounded-xl shadow-sm">
+    <Card v-if="dispatchedLogs.length > 0" class="bg-card border-border rounded-lg">
       <CardHeader class="p-4 pb-2">
-        <CardTitle class="text-xs font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-2">
+        <CardTitle class="text-xs font-semibold text-muted-foreground flex items-center gap-2">
           <Clock class="size-3.5 text-indigo-600 dark:text-indigo-400" />
           Recent Command Dispatch Activity
         </CardTitle>
@@ -1255,8 +1248,8 @@ async function pushToAllHosts() {
             <span class="text-muted-foreground">→ {{ log.template }}</span>
           </div>
           <div class="flex items-center gap-3">
-            <span class="text-[11px] text-indigo-600 dark:text-indigo-400 font-medium">{{ log.status }}</span>
-            <span class="text-[11px] text-muted-foreground">{{ log.time }}</span>
+            <span class="text-2xs text-indigo-600 dark:text-indigo-400 font-medium">{{ log.status }}</span>
+            <span class="text-2xs text-muted-foreground">{{ log.time }}</span>
           </div>
         </div>
       </CardContent>
@@ -1270,9 +1263,6 @@ async function pushToAllHosts() {
       <div class="space-y-5">
         <div class="flex items-center justify-between border-b border-border pb-4">
           <div class="flex items-center gap-2.5">
-            <div class="p-2 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
-              <Sparkles class="size-5" />
-            </div>
             <div>
               <h3 class="text-base font-bold text-foreground">
                 {{ editingRuleId ? 'Edit OU & Tag Recipe Rule' : 'Add New OU & Tag Recipe Rule' }}
@@ -1410,7 +1400,7 @@ async function pushToAllHosts() {
           <Button variant="ghost" size="sm" @click="isRuleModalOpen = false" class="text-xs font-medium text-muted-foreground hover:text-foreground rounded-lg h-8">
             Cancel
           </Button>
-          <Button size="sm" @click="saveRuleModal" class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium px-4 rounded-lg h-8 shadow-sm transition-colors">
+          <Button size="sm" @click="saveRuleModal" class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium px-4 rounded-lg h-8 transition-colors">
             Save Rule
           </Button>
         </div>

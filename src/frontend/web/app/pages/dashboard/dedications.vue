@@ -67,16 +67,14 @@ async function confirmRemoval() {
   <div class="space-y-6 pb-12">
     <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-border pb-5">
       <div>
-        <div class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-violet-600 dark:text-violet-400 mb-1">
+        <div class="flex items-center gap-2 text-xs font-bold text-foreground mb-1">
           <NuxtLink to="/dashboard" class="hover:underline">Dashboard</NuxtLink>
           <span class="text-muted-foreground/60">/</span>
           <span class="text-muted-foreground">Dedications</span>
         </div>
-        <h1 class="text-2xl font-black tracking-tight text-foreground flex items-center gap-3">
-          <div class="p-2 rounded-xl bg-violet-500/10 text-violet-600 dark:text-violet-400 border border-violet-500/20">
-            <Grid3x3 class="h-6 w-6" />
-          </div>
-          <span>Dedications Board</span>
+        <h1 class="text-2xl font-semibold tracking-tight text-foreground flex items-center gap-3">
+          <Grid3x3 class="h-6 w-6 shrink-0 text-muted-foreground" />
+          <span>Dedications</span>
         </h1>
         <p class="text-sm text-muted-foreground mt-1 max-w-3xl">
           Who is dedicated to which machine group. A dedication on a group applies to every group below it;
@@ -94,17 +92,17 @@ async function confirmRemoval() {
             <User class="size-3.5 mr-1" />Technicians
           </Button>
         </div>
-        <Button variant="outline" size="sm" class="rounded-xl text-xs" :disabled="views.loading.value" @click="load">
+        <Button variant="outline" size="sm" class="rounded-lg text-xs" :disabled="views.loading.value" @click="load">
           <RefreshCw class="w-3.5 h-3.5 mr-1.5" :class="views.loading.value ? 'animate-spin' : ''" />Refresh
         </Button>
       </div>
     </div>
 
     <div v-if="summary" class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-      <div class="rounded-xl border border-border bg-card p-3"><div class="text-xs text-muted-foreground">Machine groups</div><div class="text-xl font-bold tabular-nums">{{ summary.groups }}</div></div>
-      <div class="rounded-xl border border-border bg-card p-3"><div class="text-xs text-muted-foreground">Without any dedication</div><div class="text-xl font-bold tabular-nums" :class="summary.uncovered ? 'text-amber-600 dark:text-amber-400' : ''">{{ summary.uncovered }}</div></div>
-      <div class="rounded-xl border border-border bg-card p-3"><div class="text-xs text-muted-foreground">Direct dedications</div><div class="text-xl font-bold tabular-nums">{{ summary.direct }}</div></div>
-      <div class="rounded-xl border border-border bg-card p-3"><div class="text-xs text-muted-foreground">Inherited cells</div><div class="text-xl font-bold tabular-nums">{{ summary.inherited }}</div></div>
+      <div class="rounded-lg border border-border bg-card p-3"><div class="text-xs text-muted-foreground">Machine groups</div><div class="text-xl font-bold tabular-nums">{{ summary.groups }}</div></div>
+      <div class="rounded-lg border border-border bg-card p-3"><div class="text-xs text-muted-foreground">Without any dedication</div><div class="text-xl font-bold tabular-nums" :class="summary.uncovered ? 'text-amber-600 dark:text-amber-400' : ''">{{ summary.uncovered }}</div></div>
+      <div class="rounded-lg border border-border bg-card p-3"><div class="text-xs text-muted-foreground">Direct dedications</div><div class="text-xl font-bold tabular-nums">{{ summary.direct }}</div></div>
+      <div class="rounded-lg border border-border bg-card p-3"><div class="text-xs text-muted-foreground">Inherited cells</div><div class="text-xl font-bold tabular-nums">{{ summary.inherited }}</div></div>
     </div>
 
     <div class="flex flex-col md:flex-row gap-2">
@@ -118,19 +116,19 @@ async function confirmRemoval() {
         <NativeSelectOption v-for="d in DISCIPLINE_OPTIONS" :key="d.value" :value="String(d.value)">{{ d.label }}</NativeSelectOption>
       </NativeSelect>
       <label class="inline-flex items-center gap-2 text-xs text-muted-foreground px-2">
-        <input v-model="uncoveredOnly" type="checkbox" class="accent-violet-600" />
+        <input v-model="uncoveredOnly" type="checkbox" class="accent-current" />
         Only uncovered groups
       </label>
     </div>
 
-    <div v-if="views.loadError.value" class="rounded-xl border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive">{{ views.loadError.value }}</div>
+    <div v-if="views.loadError.value" class="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive">{{ views.loadError.value }}</div>
 
     <SkeletonTable v-if="showSkeleton" :columns="6" :toolbar="false" />
     <template v-else-if="matrix">
-      <div v-if="matrix.machineGroups.length === 0" class="rounded-xl border border-dashed border-border p-10 text-center text-sm text-muted-foreground">
+      <div v-if="matrix.machineGroups.length === 0" class="rounded-lg border border-dashed border-border p-10 text-center text-sm text-muted-foreground">
         No machine groups yet. <NuxtLink to="/dashboard/machine-groups" class="underline">Create the hierarchy</NuxtLink> first.
       </div>
-      <div v-else-if="mode === 'groups' && matrix.personnelGroups.length === 0" class="rounded-xl border border-dashed border-border p-10 text-center text-sm text-muted-foreground">
+      <div v-else-if="mode === 'groups' && matrix.personnelGroups.length === 0" class="rounded-lg border border-dashed border-border p-10 text-center text-sm text-muted-foreground">
         No personnel groups yet. <NuxtLink to="/dashboard/personnel-groups" class="underline">Create a team</NuxtLink> to dedicate it.
       </div>
       <DedicationMatrixBoard
@@ -147,9 +145,9 @@ async function confirmRemoval() {
         @remove="onRemove"
       />
       <div class="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
-        <span class="inline-flex items-center gap-1.5"><span class="inline-block w-5 h-3 rounded bg-violet-600" />Direct</span>
-        <span class="inline-flex items-center gap-1.5"><span class="inline-block w-5 h-3 rounded border border-dashed border-violet-500/60" />Inherited from a parent group</span>
-        <span v-if="mode === 'technicians'" class="inline-flex items-center gap-1.5"><span class="inline-block w-5 h-3 rounded bg-violet-500/20" />Through a team</span>
+        <span class="inline-flex items-center gap-1.5"><span class="inline-block w-5 h-3 rounded bg-primary" />Direct</span>
+        <span class="inline-flex items-center gap-1.5"><span class="inline-block w-5 h-3 rounded border border-dashed border-border" />Inherited from a parent group</span>
+        <span v-if="mode === 'technicians'" class="inline-flex items-center gap-1.5"><span class="inline-block w-5 h-3 rounded bg-muted" />Through a team</span>
         <span v-if="canManage">Click an empty or inherited cell to dedicate, a direct one to remove it; right-click for more.</span>
         <span v-else>Read only: changing dedications needs the delegation management permission.</span>
       </div>

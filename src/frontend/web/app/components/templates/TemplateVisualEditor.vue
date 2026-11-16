@@ -348,19 +348,17 @@ onMounted(() => trackInitialLoad((async () => {
 <template>
   <div class="h-full flex flex-col bg-background text-foreground">
     <!-- Top Action Ribbon -->
-    <header class="border-b bg-card/60 backdrop-blur-xs px-4 py-2.5 flex items-center justify-between gap-3 shrink-0">
+    <header class="border-b bg-card/60 px-4 py-2.5 flex items-center justify-between gap-3 shrink-0">
       <div class="flex items-center gap-3">
-        <div class="w-9 h-9 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-center text-primary">
-          <Layers class="w-5 h-5" />
-        </div>
+        <Layers class="w-5 h-5 shrink-0 text-muted-foreground" />
         <div>
           <div class="flex items-center gap-2">
             <h1 class="text-sm font-bold tracking-tight text-foreground">Universal Recipe & Template Studio</h1>
-            <Badge variant="outline" class="text-[10px] px-1.5 py-0 bg-primary/5 text-primary border-primary/20">
+            <Badge variant="outline" class="text-2xs px-1.5 py-0 bg-primary/5 text-primary border-primary/20">
               Generic Engine v2.0
             </Badge>
           </div>
-          <p class="text-[11px] text-muted-foreground">
+          <p class="text-2xs text-muted-foreground">
             Standardized blueprint design, prototype inheritance, and dynamic schema composition
           </p>
         </div>
@@ -447,7 +445,7 @@ onMounted(() => trackInitialLoad((async () => {
           </div>
 
           <!-- Type Filter Pills -->
-          <div class="flex items-center gap-1 overflow-x-auto pb-1 text-[11px] scrollbar-none">
+          <div class="flex items-center gap-1 overflow-x-auto pb-1 text-2xs scrollbar-none">
             <button
               type="button"
               @click="selectedTypeFilter = 'all'"
@@ -500,7 +498,7 @@ onMounted(() => trackInitialLoad((async () => {
             v-for="t in filteredTemplates"
             :key="t.id"
             @click="selectTemplate(t)"
-            class="group p-2.5 rounded-lg border bg-card hover:border-primary/50 transition-all cursor-pointer relative"
+            class="group p-2.5 rounded-lg border bg-card hover:border-primary/50 transition-colors cursor-pointer relative"
             :class="{ 'ring-1 ring-primary border-primary bg-primary/5': activeTemplateId === t.id }"
           >
             <div class="flex items-start justify-between gap-2">
@@ -516,24 +514,24 @@ onMounted(() => trackInitialLoad((async () => {
                     <span class="text-xs font-semibold text-foreground truncate">{{ t.name }}</span>
                   </div>
                   <div class="flex items-center gap-1.5 mt-0.5">
-                    <span class="text-[10px] font-mono text-muted-foreground bg-muted/60 px-1 py-0.2 rounded">{{ t.code }}</span>
-                    <span class="text-[10px] text-muted-foreground">&bull; {{ t.category }}</span>
+                    <span class="text-2xs font-mono text-muted-foreground bg-muted/60 px-1 py-0.2 rounded">{{ t.code }}</span>
+                    <span class="text-2xs text-muted-foreground">&bull; {{ t.category }}</span>
                   </div>
                 </div>
               </div>
             </div>
 
             <!-- Footer Meta -->
-            <div class="flex items-center justify-between gap-1 mt-2 pt-1.5 border-t border-border/40 text-[10px] text-muted-foreground">
+            <div class="flex items-center justify-between gap-1 mt-2 pt-1.5 border-t border-border/40 text-2xs text-muted-foreground">
               <div class="flex items-center gap-1 truncate">
-                <Badge variant="outline" class="text-[9px] px-1 py-0 font-mono uppercase">
+                <Badge variant="outline" class="text-2xs px-1 py-0 font-mono">
                   {{ t.templateType }}
                 </Badge>
-                <span v-if="t.extendsTemplateCode" class="text-blue-500 font-mono text-[9px] truncate">
+                <span v-if="t.extendsTemplateCode" class="text-blue-500 font-mono text-2xs truncate">
                   &larr; {{ t.extendsTemplateCode }}
                 </span>
               </div>
-              <span class="font-mono text-[10px]">
+              <span class="font-mono text-2xs">
                 {{ (t.schema || []).length }} specs
               </span>
             </div>
@@ -561,10 +559,10 @@ onMounted(() => trackInitialLoad((async () => {
                 <div class="min-w-0">
                   <div class="flex items-center gap-2 flex-wrap">
                     <h2 class="text-sm font-bold text-foreground truncate">{{ localTemplate.name }}</h2>
-                    <Badge variant="outline" class="text-[10px] font-mono px-1.5 py-0">
+                    <Badge variant="outline" class="text-2xs font-mono px-1.5 py-0">
                       {{ localTemplate.code }}
                     </Badge>
-                    <Badge variant="secondary" class="text-[10px] px-1.5 py-0 uppercase">
+                    <Badge variant="secondary" class="text-2xs px-1.5 py-0">
                       {{ localTemplate.templateType }}
                     </Badge>
                   </div>
@@ -590,11 +588,11 @@ onMounted(() => trackInitialLoad((async () => {
             <!-- Inheritance Lineage Trail -->
             <div
               v-if="effectiveResolution && effectiveResolution.lineage.length > 1"
-              class="flex items-center gap-1 text-[11px] bg-blue-500/10 border border-blue-500/20 px-2.5 py-1 rounded-md text-blue-700 dark:text-blue-300 overflow-x-auto"
+              class="flex items-center gap-1 text-2xs bg-blue-500/10 border border-blue-500/20 px-2.5 py-1 rounded-md text-blue-700 dark:text-blue-300 overflow-x-auto"
             >
               <GitBranch class="w-3.5 h-3.5 shrink-0 text-blue-500" />
               <span class="font-semibold shrink-0">Lineage:</span>
-              <div class="flex items-center gap-1 font-mono text-[10px]">
+              <div class="flex items-center gap-1 font-mono text-2xs">
                 <template v-for="(item, idx) in effectiveResolution.lineage" :key="item.id">
                   <span :class="item.id === localTemplate.id ? 'font-bold underline' : 'opacity-80'">
                     {{ item.code }}
@@ -622,7 +620,6 @@ onMounted(() => trackInitialLoad((async () => {
                 class="px-3 py-1.5 border-b-2 font-medium transition-colors cursor-pointer flex items-center gap-1.5"
                 :class="designerTab === 'defaults' ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'"
               >
-                <Sparkles class="w-3.5 h-3.5" />
                 <span>Default Values</span>
               </button>
 
@@ -662,10 +659,10 @@ onMounted(() => trackInitialLoad((async () => {
             <div v-else-if="designerTab === 'defaults'" class="space-y-3">
               <div class="flex items-center justify-between pb-2 border-b">
                 <div>
-                  <h4 class="text-xs font-semibold text-foreground uppercase tracking-wider">
+                  <h4 class="text-xs font-semibold text-foreground uppercase tracking-wide">
                     Default Values Configuration
                   </h4>
-                  <p class="text-[11px] text-muted-foreground">
+                  <p class="text-2xs text-muted-foreground">
                     Define default parameters for newly created instances of this recipe.
                   </p>
                 </div>
@@ -708,7 +705,7 @@ onMounted(() => trackInitialLoad((async () => {
                     clearable
                     size="sm"
                   />
-                  <p class="text-[10px] text-muted-foreground mt-0.5">
+                  <p class="text-2xs text-muted-foreground mt-0.5">
                     Child blueprints inherit all schema specifications and default values from their parent lineage.
                   </p>
                 </div>
@@ -770,16 +767,16 @@ onMounted(() => trackInitialLoad((async () => {
         <div class="p-3 border-b bg-card/40 flex items-center justify-between shrink-0">
           <div class="flex items-center gap-2">
             <Eye class="w-4 h-4 text-primary" />
-            <span class="text-xs font-bold uppercase tracking-wider text-foreground">Interactive Sandbox</span>
+            <span class="text-xs font-bold text-foreground">Interactive Sandbox</span>
           </div>
 
           <!-- Sub-tabs -->
-          <div class="flex items-center gap-1 bg-muted/50 p-0.5 rounded-md text-[11px]">
+          <div class="flex items-center gap-1 bg-muted/50 p-0.5 rounded-md text-2xs">
             <button
               type="button"
               @click="sandboxTab = 'preview'"
               class="px-2 py-0.5 rounded transition-colors cursor-pointer"
-              :class="sandboxTab === 'preview' ? 'bg-background shadow-xs text-foreground font-medium' : 'text-muted-foreground'"
+              :class="sandboxTab === 'preview' ? 'bg-background text-foreground font-medium' : 'text-muted-foreground'"
             >
               Live UI Form
             </button>
@@ -787,7 +784,7 @@ onMounted(() => trackInitialLoad((async () => {
               type="button"
               @click="sandboxTab = 'instantiate'"
               class="px-2 py-0.5 rounded transition-colors cursor-pointer"
-              :class="sandboxTab === 'instantiate' ? 'bg-background shadow-xs text-foreground font-medium' : 'text-muted-foreground'"
+              :class="sandboxTab === 'instantiate' ? 'bg-background text-foreground font-medium' : 'text-muted-foreground'"
             >
               Test Instantiate
             </button>
@@ -802,9 +799,9 @@ onMounted(() => trackInitialLoad((async () => {
         <div v-else class="flex-1 overflow-y-auto p-3.5 space-y-4">
           <!-- SUB-TAB 1: LIVE UI FORM PREVIEW -->
           <div v-if="sandboxTab === 'preview'" class="space-y-3">
-            <div class="p-2.5 rounded bg-muted/30 border text-[11px] text-muted-foreground flex items-center justify-between">
+            <div class="p-2.5 rounded bg-muted/30 border text-2xs text-muted-foreground flex items-center justify-between">
               <span>This renders how end users see and fill this template across the plant:</span>
-              <Badge variant="outline" class="text-[9px] font-mono">
+              <Badge variant="outline" class="text-2xs font-mono">
                 {{ (effectiveResolution?.effectiveSchema || localTemplate.schema || []).length }} specs
               </Badge>
             </div>
@@ -842,7 +839,7 @@ onMounted(() => trackInitialLoad((async () => {
                 <AlertTriangle class="w-3.5 h-3.5" />
                 <span>Validation Errors ({{ sandboxErrors.length }})</span>
               </div>
-              <ul class="list-disc list-inside text-[11px] space-y-0.5">
+              <ul class="list-disc list-inside text-2xs space-y-0.5">
                 <li v-for="(err, i) in sandboxErrors" :key="i">{{ err }}</li>
               </ul>
             </div>
@@ -854,9 +851,9 @@ onMounted(() => trackInitialLoad((async () => {
                   <CheckCircle2 class="w-3.5 h-3.5" />
                   Instantiated Payload
                 </span>
-                <span class="text-[10px] text-muted-foreground font-mono">Dynamic tokens evaluated</span>
+                <span class="text-2xs text-muted-foreground font-mono">Dynamic tokens evaluated</span>
               </div>
-              <pre class="p-3 rounded-lg bg-zinc-950 text-emerald-400 dark:bg-black font-mono text-[11px] overflow-x-auto border border-zinc-800 leading-relaxed">{{ JSON.stringify(sandboxResult, null, 2) }}</pre>
+              <pre class="p-3 rounded-lg bg-zinc-950 text-emerald-400 dark:bg-black font-mono text-2xs overflow-x-auto border border-zinc-800 leading-relaxed">{{ JSON.stringify(sandboxResult, null, 2) }}</pre>
             </div>
           </div>
         </div>
@@ -868,7 +865,7 @@ onMounted(() => trackInitialLoad((async () => {
       v-if="showCreateModal"
       class="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
     >
-      <div class="bg-card text-card-foreground border rounded-xl shadow-xl w-full max-w-md p-5 space-y-4">
+      <div class="bg-card text-card-foreground border rounded-lg shadow-xl w-full max-w-md p-5 space-y-4">
         <div class="flex items-center justify-between pb-2 border-b">
           <h3 class="text-sm font-bold">Create New Recipe / Template</h3>
           <button @click="showCreateModal = false" class="text-muted-foreground hover:text-foreground">
@@ -928,7 +925,7 @@ onMounted(() => trackInitialLoad((async () => {
       v-if="showDeriveModal"
       class="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
     >
-      <div class="bg-card text-card-foreground border rounded-xl shadow-xl w-full max-w-md p-5 space-y-4">
+      <div class="bg-card text-card-foreground border rounded-lg shadow-xl w-full max-w-md p-5 space-y-4">
         <div class="flex items-center justify-between pb-2 border-b">
           <div class="flex items-center gap-2">
             <GitBranch class="w-4 h-4 text-blue-500" />
@@ -973,7 +970,7 @@ onMounted(() => trackInitialLoad((async () => {
       v-if="showImportModal"
       class="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
     >
-      <div class="bg-card text-card-foreground border rounded-xl shadow-xl w-full max-w-lg p-5 space-y-4">
+      <div class="bg-card text-card-foreground border rounded-lg shadow-xl w-full max-w-lg p-5 space-y-4">
         <div class="flex items-center justify-between pb-2 border-b">
           <h3 class="text-sm font-bold">Import Template from JSON</h3>
           <button @click="showImportModal = false" class="text-muted-foreground hover:text-foreground">

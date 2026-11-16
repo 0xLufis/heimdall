@@ -26,18 +26,16 @@ function setTab(next: 'overview' | 'manage') {
     <!-- Page Header & Breadcrumbs -->
     <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-border pb-5">
       <div>
-        <div class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-primary mb-1">
+        <div class="flex items-center gap-2 text-xs font-bold text-primary mb-1">
           <NuxtLink to="/dashboard" class="hover:underline">Dashboard</NuxtLink>
           <span class="text-muted-foreground/50">/</span>
           <NuxtLink to="/dashboard/machines" class="hover:underline">Machines</NuxtLink>
           <span class="text-muted-foreground/50">/</span>
           <span class="text-muted-foreground">Machine Groups</span>
         </div>
-        <h1 class="text-2xl font-black tracking-tight text-foreground flex items-center gap-3">
-          <div class="p-2 rounded-xl bg-primary/10 text-primary border border-primary/20">
-            <FolderTree class="h-6 w-6" />
-          </div>
-          <span>Machine Groups & Envelope Hierarchy</span>
+        <h1 class="text-2xl font-semibold tracking-tight text-foreground flex items-center gap-3">
+          <FolderTree class="h-6 w-6 shrink-0 text-muted-foreground" />
+          <span>Machine groups</span>
         </h1>
         <p class="text-sm text-muted-foreground mt-1">
           Business units, projects, lines and cells with their live status and the teams dedicated to them.
@@ -55,7 +53,7 @@ function setTab(next: 'overview' | 'manage') {
           </Button>
         </div>
         <NuxtLink to="/dashboard/machines">
-          <Button variant="outline" size="sm" class="border-border bg-card hover:bg-accent text-foreground rounded-xl text-xs cursor-pointer">
+          <Button variant="outline" size="sm" class="border-border bg-card hover:bg-accent text-foreground rounded-lg text-xs cursor-pointer">
             <ArrowLeft class="w-3.5 h-3.5 mr-1.5" />
             Back to Machines
           </Button>

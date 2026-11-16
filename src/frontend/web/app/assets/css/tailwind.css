@@ -7,6 +7,10 @@
   --font-sans: "Geist", Arial, ui-sans-serif, system-ui, sans-serif;
   --font-mono: "Geist Mono", ui-monospace, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
 
+  /* The one size below text-xs (11px): dense meta text, badges, table footnotes. Nothing in the app is smaller. */
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1rem;
+
   /* Industrial Tool Steel & Neutral Enclosure Remap for Slate (eliminates navy blue cast site-wide) */
   --color-slate-50: #f4f5f6;
   --color-slate-100: #e5e7eb;
@@ -268,7 +272,7 @@
   }
 }
 
-/* Beautiful Custom Scrollbar Styling - Clean Industrial Graphite */
+/* Scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -342,13 +346,13 @@
 
 /* Card and Badge Fill-Mode Variants (docs/TODO/UI.TODO.md) */
 @utility card-outline {
-  @apply bg-transparent border border-border shadow-xs;
+  @apply bg-transparent border border-border;
 }
 @utility card-semi-filled {
-  @apply bg-card/60 backdrop-blur-xs border border-border shadow-xs;
+  @apply bg-card/60 border border-border;
 }
 @utility card-solid-filled {
-  @apply bg-card border border-border shadow-xs;
+  @apply bg-card border border-border;
 }
 
 @utility badge-outline {

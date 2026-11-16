@@ -584,24 +584,22 @@ onUnmounted(() => {
       :show-close="false"
       :class="[
         isFullscreen ? 'fixed inset-0 w-screen h-screen max-w-none max-h-none rounded-none z-50 p-0 m-0 flex flex-col' : 'w-[95vw] sm:max-w-5xl lg:max-w-6xl max-h-[92vh] flex flex-col',
-        'bg-card border-border text-foreground overflow-hidden rounded-2xl shadow-2xl transition-all'
+        'bg-card border-border text-foreground overflow-hidden rounded-lg transition-colors'
       ]"
     >
       <!-- Dialog Header -->
       <div class="px-6 pt-5 pb-4 border-b border-border bg-muted/30 flex items-center justify-between flex-wrap gap-3">
         <div class="flex items-center gap-3">
-          <div class="p-2.5 rounded-lg bg-primary/10 border border-primary/20 text-primary">
-            <Monitor class="w-5 h-5" />
-          </div>
+          <Monitor class="w-5 h-5 shrink-0 text-muted-foreground" />
           <div>
             <DialogTitle class="text-base font-semibold text-foreground flex items-center gap-2">
               <span>{{ controller.name }}</span>
-              <Badge variant="outline" class="text-[10px] font-mono border-border bg-muted text-muted-foreground">
+              <Badge variant="outline" class="text-2xs font-mono border-border bg-muted text-muted-foreground">
                 {{ targetAddress || 'no address' }}
               </Badge>
               <Badge
                 :class="isControllerOnline ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30' : 'bg-destructive/10 text-destructive border-destructive/30'"
-                class="text-[10px] border"
+                class="text-2xs border"
               >
                 {{ isControllerOnline ? 'Online' : 'Offline' }}
               </Badge>
@@ -618,8 +616,8 @@ onUnmounted(() => {
             <button
               type="button"
               @click="activeProvider = 'vnc'"
-              :class="activeProvider === 'vnc' ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'"
-              class="px-3 py-1 rounded-md transition-all flex items-center gap-1.5 cursor-pointer"
+              :class="activeProvider === 'vnc' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'"
+              class="px-3 py-1 rounded-md transition-colors flex items-center gap-1.5 cursor-pointer"
             >
               <Zap class="w-3 h-3" />
               <span>HTML5 VNC</span>
@@ -627,8 +625,8 @@ onUnmounted(() => {
             <button
               type="button"
               @click="activeProvider = 'dameware'"
-              :class="activeProvider === 'dameware' ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'"
-              class="px-3 py-1 rounded-md transition-all flex items-center gap-1.5 cursor-pointer"
+              :class="activeProvider === 'dameware' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'"
+              class="px-3 py-1 rounded-md transition-colors flex items-center gap-1.5 cursor-pointer"
             >
               <Radio class="w-3 h-3" />
               <span>DameWare MRC</span>
@@ -636,8 +634,8 @@ onUnmounted(() => {
             <button
               type="button"
               @click="activeProvider = 'rdp'"
-              :class="activeProvider === 'rdp' ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'"
-              class="px-3 py-1 rounded-md transition-all flex items-center gap-1.5 cursor-pointer"
+              :class="activeProvider === 'rdp' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'"
+              class="px-3 py-1 rounded-md transition-colors flex items-center gap-1.5 cursor-pointer"
             >
               <Terminal class="w-3 h-3" />
               <span>RDP</span>
@@ -656,7 +654,7 @@ onUnmounted(() => {
       </div>
 
       <!-- Unauthorized Alert when user lacks canExecuteRemote -->
-      <div v-if="!canExecuteRemote" class="p-4 mx-6 mt-4 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center gap-3">
+      <div v-if="!canExecuteRemote" class="p-4 mx-6 mt-4 rounded-lg bg-amber-500/10 border border-amber-500/30 flex items-center gap-3">
         <Lock class="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
         <div class="text-xs text-amber-900 dark:text-amber-200">
           <span class="font-semibold">Restricted Operational Privilege:</span> Remote session interaction requires
@@ -675,33 +673,33 @@ onUnmounted(() => {
               <!-- Live State Indicator Badge -->
               <div v-if="vncMode === 'live'" class="flex items-center gap-2">
                 <template v-if="connectionState === 'connected'">
-                  <span class="size-2 rounded-full bg-emerald-500 dark:bg-emerald-400 animate-pulse"></span>
-                  <span class="font-mono text-emerald-600 dark:text-emerald-400 text-[11px] font-semibold">RFB 3.8 Connected</span>
-                  <span v-if="desktopName" class="text-muted-foreground text-[10px] font-mono">({{ desktopName }})</span>
+                  <span class="size-2 rounded-full bg-emerald-500 dark:bg-emerald-400"></span>
+                  <span class="font-mono text-emerald-600 dark:text-emerald-400 text-2xs font-semibold">RFB 3.8 Connected</span>
+                  <span v-if="desktopName" class="text-muted-foreground text-2xs font-mono">({{ desktopName }})</span>
                 </template>
                 <template v-else-if="connectionState === 'connecting'">
-                  <span class="size-2 rounded-full bg-amber-500 dark:bg-amber-400 animate-pulse"></span>
-                  <span class="font-mono text-amber-600 dark:text-amber-300 text-[11px]">Connecting {{ endpointLabel }}...</span>
+                  <span class="size-2 rounded-full bg-amber-500 dark:bg-amber-400"></span>
+                  <span class="font-mono text-amber-600 dark:text-amber-300 text-2xs">Connecting {{ endpointLabel }}...</span>
                 </template>
                 <template v-else-if="connectionState === 'error'">
                   <span class="size-2 rounded-full bg-rose-500"></span>
-                  <span class="font-mono text-rose-600 dark:text-rose-400 text-[11px]">VNC Connection Failed</span>
+                  <span class="font-mono text-rose-600 dark:text-rose-400 text-2xs">VNC Connection Failed</span>
                 </template>
                 <template v-else-if="linkState === 'resolving'">
-                  <span class="size-2 rounded-full bg-amber-500 dark:bg-amber-400 animate-pulse"></span>
-                  <span class="font-mono text-amber-600 dark:text-amber-300 text-[11px]">Resolving endpoint...</span>
+                  <span class="size-2 rounded-full bg-amber-500 dark:bg-amber-400"></span>
+                  <span class="font-mono text-amber-600 dark:text-amber-300 text-2xs">Resolving endpoint...</span>
                 </template>
                 <template v-else-if="linkState === 'unlinked' && !formEndpoint">
                   <span class="size-2 rounded-full bg-muted-foreground"></span>
-                  <span class="font-mono text-muted-foreground text-[11px]">No endpoint linked</span>
+                  <span class="font-mono text-muted-foreground text-2xs">No endpoint linked</span>
                 </template>
                 <template v-else>
                   <span class="size-2 rounded-full bg-muted-foreground"></span>
-                  <span class="font-mono text-muted-foreground text-[11px]">Disconnected</span>
+                  <span class="font-mono text-muted-foreground text-2xs">Disconnected</span>
                 </template>
                 <span
                   v-if="formEndpoint && connectionState !== 'connecting'"
-                  class="font-mono text-[10px] text-muted-foreground hidden md:inline"
+                  class="font-mono text-2xs text-muted-foreground hidden md:inline"
                   :title="hasUnsavedEndpoint ? 'Endpoint entered for this session (not saved to the controller)' : 'Endpoint linked to this controller'"
                 >
                   {{ endpointLabel }}<span v-if="hasUnsavedEndpoint"> (unsaved)</span>
@@ -711,26 +709,26 @@ onUnmounted(() => {
               <!-- Simulation Mode Indicator Badge -->
               <div v-else class="flex items-center gap-1.5">
                 <span class="size-2 rounded-full bg-blue-500 dark:bg-blue-400"></span>
-                <span class="font-mono text-blue-600 dark:text-blue-300 text-[11px]">TwinCAT Viewport Simulation</span>
+                <span class="font-mono text-blue-600 dark:text-blue-300 text-2xs">TwinCAT Viewport Simulation</span>
               </div>
 
               <div class="h-3 w-px bg-border hidden sm:block"></div>
 
               <!-- Live / Simulation Mode Switcher -->
-              <div class="flex items-center bg-muted/40 rounded p-0.5 border border-border text-[11px]">
+              <div class="flex items-center bg-muted/40 rounded p-0.5 border border-border text-2xs">
                 <button
                   type="button"
                   @click="handleSwitchToLive"
-                  :class="vncMode === 'live' ? 'bg-indigo-600 text-white font-medium shadow-xs' : 'text-muted-foreground hover:text-foreground'"
-                  class="px-2 py-0.5 rounded transition-all cursor-pointer"
+                  :class="vncMode === 'live' ? 'bg-indigo-600 text-white font-medium' : 'text-muted-foreground hover:text-foreground'"
+                  class="px-2 py-0.5 rounded transition-colors cursor-pointer"
                 >
                   Live RFB
                 </button>
                 <button
                   type="button"
                   @click="handleSwitchToSimulation"
-                  :class="vncMode === 'simulation' ? 'bg-indigo-600 text-white font-medium shadow-xs' : 'text-muted-foreground hover:text-foreground'"
-                  class="px-2 py-0.5 rounded transition-all cursor-pointer"
+                  :class="vncMode === 'simulation' ? 'bg-indigo-600 text-white font-medium' : 'text-muted-foreground hover:text-foreground'"
+                  class="px-2 py-0.5 rounded transition-colors cursor-pointer"
                 >
                   Simulation
                 </button>
@@ -745,7 +743,7 @@ onUnmounted(() => {
                 type="button"
                 :disabled="connectionState !== 'connected' || !canExecuteRemote"
                 @click="handleSendCtrlAltDel"
-                class="px-2.5 py-1 rounded bg-muted hover:bg-muted/80 disabled:opacity-40 disabled:pointer-events-none text-foreground text-xs font-medium border border-border flex items-center gap-1 transition-all cursor-pointer"
+                class="px-2.5 py-1 rounded bg-muted hover:bg-muted/80 disabled:opacity-40 disabled:pointer-events-none text-foreground text-xs font-medium border border-border flex items-center gap-1 transition-colors cursor-pointer"
                 title="Send Ctrl+Alt+Del to Windows Node"
               >
                 <Keyboard class="w-3 h-3 text-indigo-600 dark:text-indigo-400" />
@@ -757,7 +755,7 @@ onUnmounted(() => {
                 type="button"
                 @click="handleToggleReadOnly"
                 :class="isReadOnly ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30' : 'bg-muted text-muted-foreground border-border'"
-                class="px-2.5 py-1 rounded border text-xs font-medium flex items-center gap-1 transition-all cursor-pointer"
+                class="px-2.5 py-1 rounded border text-xs font-medium flex items-center gap-1 transition-colors cursor-pointer"
                 :title="isReadOnly ? 'Click to make session interactive' : 'Click to lock session to read-only'"
               >
                 <Lock class="w-3 h-3" />
@@ -800,28 +798,28 @@ onUnmounted(() => {
           </div>
 
           <!-- Mobile / Phone responsive touch helper bar -->
-          <div class="sm:hidden px-3 py-1.5 rounded-lg bg-muted/40 border border-border text-[11px] text-muted-foreground flex items-center justify-between">
+          <div class="sm:hidden px-3 py-1.5 rounded-lg bg-muted/40 border border-border text-2xs text-muted-foreground flex items-center justify-between">
             <span class="flex items-center gap-1.5 text-indigo-600 dark:text-indigo-300">
               <Smartphone class="w-3.5 h-3.5" />
               <span>Mobile Touch Optimized (Pinch to zoom / tap to click)</span>
             </span>
-            <span class="font-mono text-[10px] text-muted-foreground">Auto-scale</span>
+            <span class="font-mono text-2xs text-muted-foreground">Auto-scale</span>
           </div>
 
           <!-- Connection Settings Dropdown / Panel -->
-          <div v-if="showSettings" class="p-3 bg-card border border-border rounded-xl space-y-2 animate-in fade-in duration-200">
+          <div v-if="showSettings" class="p-3 bg-card border border-border rounded-lg space-y-2 animate-in fade-in duration-200">
             <div class="flex items-center justify-between text-xs font-semibold text-foreground border-b border-border pb-2">
               <span class="flex items-center gap-1.5">
                 <Sliders class="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
                 VNC WebSocket Connection Parameters
               </span>
-              <span class="text-[10px] text-muted-foreground">
+              <span class="text-2xs text-muted-foreground">
                 {{ linkedEndpoint ? `Linked to ${controller.name}: ${describeVncEndpoint(linkedEndpoint, pageHostname())}` : `No endpoint linked to ${controller.name}` }}
               </span>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-1">
               <div>
-                <label class="block text-[10px] text-muted-foreground font-mono mb-1">Host / IP</label>
+                <label class="block text-2xs text-muted-foreground font-mono mb-1">Host / IP</label>
                 <input
                   v-model="vncHost"
                   type="text"
@@ -830,7 +828,7 @@ onUnmounted(() => {
                 />
               </div>
               <div>
-                <label class="block text-[10px] text-muted-foreground font-mono mb-1">Port</label>
+                <label class="block text-2xs text-muted-foreground font-mono mb-1">Port</label>
                 <input
                   v-model.number="vncPort"
                   type="number"
@@ -839,7 +837,7 @@ onUnmounted(() => {
                 />
               </div>
               <div>
-                <label class="block text-[10px] text-muted-foreground font-mono mb-1">WebSocket Path</label>
+                <label class="block text-2xs text-muted-foreground font-mono mb-1">WebSocket Path</label>
                 <input
                   v-model="vncPath"
                   type="text"
@@ -851,7 +849,7 @@ onUnmounted(() => {
                 <button
                   type="button"
                   @click="connectRfb(); showSettings = false"
-                  class="w-full py-1 px-3 bg-indigo-600 hover:bg-indigo-500 text-white rounded text-xs font-semibold flex items-center justify-center gap-1 transition-all cursor-pointer"
+                  class="w-full py-1 px-3 bg-indigo-600 hover:bg-indigo-500 text-white rounded text-xs font-semibold flex items-center justify-center gap-1 transition-colors cursor-pointer"
                 >
                   <RefreshCw class="w-3 h-3" />
                   <span>Apply & Connect</span>
@@ -859,11 +857,11 @@ onUnmounted(() => {
               </div>
             </div>
             <div class="flex items-center justify-between gap-3 flex-wrap pt-1">
-              <p class="text-[10px] text-muted-foreground">
+              <p class="text-2xs text-muted-foreground">
                 The endpoint is stored on the controller. Leave the host empty when the VNC gateway is published on the host serving this page.
               </p>
               <div class="flex items-center gap-2">
-                <label class="flex items-center gap-1.5 text-[10px] text-muted-foreground font-mono cursor-pointer">
+                <label class="flex items-center gap-1.5 text-2xs text-muted-foreground font-mono cursor-pointer">
                   <input v-model="vncSecure" type="checkbox" class="accent-indigo-600" />
                   <span>wss://</span>
                 </label>
@@ -872,7 +870,7 @@ onUnmounted(() => {
                     type="button"
                     :disabled="!canManageEndpoints || !formEndpoint || !hasUnsavedEndpoint || isSavingLink"
                     @click="handleSaveLink"
-                    class="py-1 px-3 bg-muted hover:bg-muted/80 text-foreground border border-border rounded text-xs font-medium disabled:opacity-40 disabled:pointer-events-none transition-all cursor-pointer"
+                    class="py-1 px-3 bg-muted hover:bg-muted/80 text-foreground border border-border rounded text-xs font-medium disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
                   >
                     {{ isSavingLink ? 'Saving...' : 'Save link to controller' }}
                   </button>
@@ -882,13 +880,13 @@ onUnmounted(() => {
                   type="button"
                   :disabled="isSavingLink"
                   @click="handleUnlink"
-                  class="py-1 px-3 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 border border-rose-500/30 rounded text-xs font-medium disabled:opacity-40 transition-all cursor-pointer"
+                  class="py-1 px-3 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 border border-rose-500/30 rounded text-xs font-medium disabled:opacity-40 transition-colors cursor-pointer"
                 >
                   Unlink
                 </button>
               </div>
             </div>
-            <p v-if="linkError" class="text-[11px] text-rose-600 dark:text-rose-400">{{ linkError }}</p>
+            <p v-if="linkError" class="text-2xs text-rose-600 dark:text-rose-400">{{ linkError }}</p>
           </div>
 
           <!-- Main Viewport Canvas Container -->
@@ -897,7 +895,7 @@ onUnmounted(() => {
             :class="[
               isFullscreen
                 ? 'fixed inset-0 z-50 w-screen h-screen bg-black rounded-none border-none flex items-center justify-center p-0 m-0'
-                : 'relative rounded-xl overflow-hidden border border-border bg-black aspect-video flex items-center justify-center'
+                : 'relative rounded-lg overflow-hidden border border-border bg-black aspect-video flex items-center justify-center'
             ]"
           >
             <!-- Fullscreen Exit Floating Button -->
@@ -905,7 +903,7 @@ onUnmounted(() => {
               v-if="isFullscreen"
               type="button"
               @click="toggleFullscreen"
-              class="absolute top-4 right-4 z-50 px-3 py-1.5 rounded-lg bg-card/90 hover:bg-card text-foreground border border-border backdrop-blur-xs transition-all cursor-pointer shadow-xl text-xs flex items-center gap-1.5"
+              class="absolute top-4 right-4 z-50 px-3 py-1.5 rounded-lg bg-card/90 hover:bg-card text-foreground border border-border backdrop-blur-xs transition-colors cursor-pointer shadow-xl text-xs flex items-center gap-1.5"
               title="Exit Fullscreen (Esc)"
             >
               <Minimize2 class="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
@@ -931,17 +929,15 @@ onUnmounted(() => {
             <!-- Error Overlay with Action Buttons -->
             <div
               v-if="vncMode === 'live' && connectionState === 'error'"
-              class="absolute inset-0 bg-background/90 backdrop-blur-xs flex flex-col items-center justify-center p-6 text-center space-y-4 animate-in fade-in"
+              class="absolute inset-0 bg-background/90 flex flex-col items-center justify-center p-6 text-center space-y-4 animate-in fade-in"
             >
-              <div class="p-3 rounded-full bg-rose-500/15 border border-rose-500/30 text-rose-600 dark:text-rose-400">
-                <AlertCircle class="w-8 h-8" />
-              </div>
+              <AlertCircle class="w-8 h-8 shrink-0 text-rose-600 dark:text-rose-400" />
               <div class="space-y-1 max-w-md">
                 <h4 class="text-sm font-semibold text-foreground">Unable to Connect to Live VNC Stream</h4>
                 <p class="text-xs text-muted-foreground">
                   {{ errorMessage || `Could not establish a WebSocket connection to ${endpointLabel}` }}
                 </p>
-                <p class="text-[11px] text-muted-foreground mt-2">
+                <p class="text-2xs text-muted-foreground mt-2">
                   Check that the remote desktop gateway linked to {{ controller.name }} is running and reachable from this browser.
                 </p>
               </div>
@@ -949,7 +945,7 @@ onUnmounted(() => {
                 <button
                   type="button"
                   @click="connectRfb"
-                  class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold rounded-lg flex items-center gap-1.5 transition-all shadow-md cursor-pointer"
+                  class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <RefreshCw class="w-3.5 h-3.5" />
                   <span>Retry Connection</span>
@@ -957,7 +953,7 @@ onUnmounted(() => {
                 <button
                   type="button"
                   @click="handleSwitchToSimulation"
-                  class="px-4 py-2 bg-muted hover:bg-muted/80 text-foreground text-xs font-medium rounded-lg border border-border flex items-center gap-1.5 transition-all cursor-pointer"
+                  class="px-4 py-2 bg-muted hover:bg-muted/80 text-foreground text-xs font-medium rounded-lg border border-border flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <Play class="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
                   <span>Switch to Simulated Viewport</span>
@@ -968,11 +964,9 @@ onUnmounted(() => {
             <!-- No endpoint linked / link could not be resolved -->
             <div
               v-if="vncMode === 'live' && connectionState !== 'error' && connectionState !== 'connecting' && connectionState !== 'connected' && (linkState === 'unlinked' || linkState === 'error') && !formEndpoint"
-              class="absolute inset-0 bg-background/90 backdrop-blur-xs flex flex-col items-center justify-center p-6 text-center space-y-4 animate-in fade-in"
+              class="absolute inset-0 bg-background/90 flex flex-col items-center justify-center p-6 text-center space-y-4 animate-in fade-in"
             >
-              <div class="p-3 rounded-full bg-muted border border-border text-muted-foreground">
-                <Monitor class="w-8 h-8" />
-              </div>
+              <Monitor class="w-8 h-8 shrink-0 text-muted-foreground" />
               <div class="space-y-1 max-w-md">
                 <h4 class="text-sm font-semibold text-foreground">
                   {{ linkState === 'error' ? 'Remote access link unavailable' : `No remote desktop linked to ${controller.name}` }}
@@ -988,7 +982,7 @@ onUnmounted(() => {
                   v-if="linkState === 'error'"
                   type="button"
                   @click="startVncSession"
-                  class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold rounded-lg flex items-center gap-1.5 transition-all shadow-md cursor-pointer"
+                  class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <RefreshCw class="w-3.5 h-3.5" />
                   <span>Retry</span>
@@ -997,7 +991,7 @@ onUnmounted(() => {
                   v-else
                   type="button"
                   @click="showSettings = true"
-                  class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold rounded-lg flex items-center gap-1.5 transition-all shadow-md cursor-pointer"
+                  class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <Settings2 class="w-3.5 h-3.5" />
                   <span>{{ canManageEndpoints ? 'Link endpoint' : 'Enter endpoint for this session' }}</span>
@@ -1005,7 +999,7 @@ onUnmounted(() => {
                 <button
                   type="button"
                   @click="handleSwitchToSimulation"
-                  class="px-4 py-2 bg-muted hover:bg-muted/80 text-foreground text-xs font-medium rounded-lg border border-border flex items-center gap-1.5 transition-all cursor-pointer"
+                  class="px-4 py-2 bg-muted hover:bg-muted/80 text-foreground text-xs font-medium rounded-lg border border-border flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <Play class="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
                   <span>Simulated Viewport</span>
@@ -1026,15 +1020,13 @@ onUnmounted(() => {
 
         <!-- PROVIDER 2: DAMEWARE MRC DEEP-LINK -->
         <template v-else-if="activeProvider === 'dameware'">
-          <div class="p-6 rounded-xl bg-card border border-border space-y-5">
+          <div class="p-6 rounded-lg bg-card border border-border space-y-5">
             <div class="flex items-start gap-4">
-              <div class="p-3 rounded-xl bg-teal-500/10 border border-teal-500/20 text-teal-600 dark:text-teal-400 shrink-0">
-                <Radio class="w-6 h-6" />
-              </div>
+              <Radio class="w-6 h-6 shrink-0 text-muted-foreground" />
               <div class="space-y-1">
                 <h4 class="text-sm font-semibold text-foreground">DameWare Mini Remote Control (MRC) Integration</h4>
                 <p class="text-xs text-muted-foreground leading-relaxed">
-                  Launch an optimized, native DameWare MRC session using registered deep-link handler URI scheme (<code class="font-mono text-teal-600 dark:text-teal-300 text-[11px]">dwmrc://</code>).
+                  Launch an optimized, native DameWare MRC session using registered deep-link handler URI scheme (<code class="font-mono text-teal-600 dark:text-teal-300 text-2xs">dwmrc://</code>).
                   Seamlessly bypasses browser sandbox limitations with zero-install native client bridging.
                 </p>
               </div>
@@ -1044,7 +1036,7 @@ onUnmounted(() => {
             <div class="p-4 rounded-lg bg-muted/40 border border-border space-y-3 font-mono text-xs">
               <div class="flex items-center justify-between text-muted-foreground">
                 <span>DameWare URI Scheme:</span>
-                <span class="text-emerald-600 dark:text-emerald-400 font-sans text-[11px] flex items-center gap-1">
+                <span class="text-emerald-600 dark:text-emerald-400 font-sans text-2xs flex items-center gap-1">
                   <span class="size-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400"></span> DWRCS Service Listening (Port {{ damewarePort }})
                 </span>
               </div>
@@ -1053,7 +1045,7 @@ onUnmounted(() => {
                 <button
                   type="button"
                   @click="handleCopyDamewareUri"
-                  class="shrink-0 p-1.5 rounded bg-muted hover:bg-muted/80 text-foreground transition-colors flex items-center gap-1 text-[11px] cursor-pointer"
+                  class="shrink-0 p-1.5 rounded bg-muted hover:bg-muted/80 text-foreground transition-colors flex items-center gap-1 text-2xs cursor-pointer"
                 >
                   <Check v-if="isCopied" class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                   <Copy v-else class="w-3.5 h-3.5" />
@@ -1068,7 +1060,7 @@ onUnmounted(() => {
                 :has-permission="canExecuteRemote"
                 capability="canExecuteRemote"
                 @click="handleLaunchDameware"
-                class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold px-4 py-2 rounded-lg flex items-center gap-2 transition-all shadow-sm cursor-pointer"
+                class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold px-4 py-2 rounded-lg flex items-center gap-2 transition-colors cursor-pointer"
               >
                 <ExternalLink class="w-3.5 h-3.5" />
                 <span>Launch DameWare Client</span>
@@ -1077,7 +1069,7 @@ onUnmounted(() => {
               <button
                 type="button"
                 @click="handleCopyDamewareUri"
-                class="bg-muted hover:bg-muted/80 text-foreground text-xs font-medium px-3.5 py-2 rounded-lg border border-border flex items-center gap-1.5 transition-all cursor-pointer"
+                class="bg-muted hover:bg-muted/80 text-foreground text-xs font-medium px-3.5 py-2 rounded-lg border border-border flex items-center gap-1.5 transition-colors cursor-pointer"
               >
                 <Copy class="w-3.5 h-3.5" />
                 <span>Copy Launch Link</span>
@@ -1088,15 +1080,13 @@ onUnmounted(() => {
 
         <!-- PROVIDER 3: RDP CONNECTION -->
         <template v-else-if="activeProvider === 'rdp'">
-          <div class="p-6 rounded-xl bg-card border border-border space-y-5">
+          <div class="p-6 rounded-lg bg-card border border-border space-y-5">
             <div class="flex items-start gap-4">
-              <div class="p-3 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-600 dark:text-indigo-400 shrink-0">
-                <Terminal class="w-6 h-6" />
-              </div>
+              <Terminal class="w-6 h-6 shrink-0 text-muted-foreground" />
               <div class="space-y-1">
                 <h4 class="text-sm font-semibold text-foreground">Microsoft Remote Desktop Protocol (RDP)</h4>
                 <p class="text-xs text-muted-foreground leading-relaxed">
-                  Download a pre-configured <code class="font-mono text-indigo-600 dark:text-indigo-300 text-[11px]">.rdp</code> configuration file for high-performance Windows Terminal Services session with multi-monitor support.
+                  Download a pre-configured <code class="font-mono text-indigo-600 dark:text-indigo-300 text-2xs">.rdp</code> configuration file for high-performance Windows Terminal Services session with multi-monitor support.
                 </p>
               </div>
             </div>
@@ -1117,7 +1107,7 @@ onUnmounted(() => {
                 :has-permission="canExecuteRemote"
                 capability="canExecuteRemote"
                 @click="handleDownloadRdp"
-                class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold px-4 py-2 rounded-lg flex items-center gap-2 transition-all shadow-md cursor-pointer"
+                class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold px-4 py-2 rounded-lg flex items-center gap-2 transition-colors cursor-pointer"
               >
                 <ExternalLink class="w-3.5 h-3.5" />
                 <span>Download .RDP Profile</span>

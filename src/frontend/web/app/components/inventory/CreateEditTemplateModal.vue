@@ -292,9 +292,7 @@ const handleSave = async () => {
     <div class="p-5 pb-3 border-b border-border bg-muted/20 relative">
       <div class="flex items-center justify-between gap-3">
         <div class="flex items-center gap-3">
-          <div class="p-2 rounded-xl bg-primary/10 border border-primary/20 text-primary">
-            <FolderTree class="size-5" />
-          </div>
+          <FolderTree class="size-5 shrink-0 text-muted-foreground" />
           <div>
             <h3 class="text-base font-bold text-foreground">
               {{ mode === "edit" ? `Edit Template: ${template?.name}` : "Create Asset Template" }}
@@ -318,24 +316,24 @@ const handleSave = async () => {
         <button
           type="button"
           @click="activeTab = 'basic'"
-          class="px-3 py-1 rounded-md font-semibold transition-all cursor-pointer"
-          :class="activeTab === 'basic' ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'"
+          class="px-3 py-1 rounded-md font-semibold transition-colors cursor-pointer"
+          :class="activeTab === 'basic' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'"
         >
           1. Identity & Scheme
         </button>
         <button
           type="button"
           @click="activeTab = 'fixed'"
-          class="px-3 py-1 rounded-md font-semibold transition-all cursor-pointer"
-          :class="activeTab === 'fixed' ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'"
+          class="px-3 py-1 rounded-md font-semibold transition-colors cursor-pointer"
+          :class="activeTab === 'fixed' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'"
         >
           2. OEM & Fixed Specs
         </button>
         <button
           type="button"
           @click="activeTab = 'schema'"
-          class="px-3 py-1 rounded-md font-semibold transition-all cursor-pointer"
-          :class="activeTab === 'schema' ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'"
+          class="px-3 py-1 rounded-md font-semibold transition-colors cursor-pointer"
+          :class="activeTab === 'schema' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'"
         >
           3. Instance Schema ({{ schemaFields.length }})
         </button>
@@ -396,7 +394,7 @@ const handleSave = async () => {
           <!-- Inheritance Selector -->
           <div class="space-y-1.5 p-3 rounded-lg bg-muted/20 border border-border">
             <div class="flex items-center gap-1.5 text-xs font-semibold text-foreground">
-              <GitBranch class="size-3.5 text-purple-500" />
+              <GitBranch class="size-3.5 text-muted-foreground" />
               <span>OOP Inheritance (Extends Parent Template)</span>
             </div>
             <SearchableSelect
@@ -409,7 +407,7 @@ const handleSave = async () => {
               empty-value=""
               size="sm"
             />
-            <p class="text-[11px] text-muted-foreground">
+            <p class="text-2xs text-muted-foreground">
               Child templates inherit root attributes, default configurations, and can extend instance fields.
             </p>
           </div>
@@ -423,7 +421,7 @@ const handleSave = async () => {
                 placeholder="e.g. IPC-{number}, CAM-{number}"
                 class="text-xs font-mono"
               />
-              <p class="text-[11px] text-muted-foreground">
+              <p class="text-2xs text-muted-foreground">
                 Replaces <code class="font-mono">{number}</code> with sequential counter
               </p>
             </div>
@@ -507,7 +505,7 @@ const handleSave = async () => {
             <div class="text-xs font-semibold text-foreground">Default Asset Ownership</div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <Label class="text-[11px] text-muted-foreground">Owner Entity Type</Label>
+                <Label class="text-2xs text-muted-foreground">Owner Entity Type</Label>
                 <SegmentedControl
                   v-model="formDefaultOwnerType"
                   aria-label="Owner Entity Type"
@@ -516,7 +514,7 @@ const handleSave = async () => {
                 />
               </div>
               <div>
-                <Label class="text-[11px] text-muted-foreground">Owner Entity Name</Label>
+                <Label class="text-2xs text-muted-foreground">Owner Entity Name</Label>
                 <Input
                   v-model="formDefaultOwnerName"
                   placeholder="Heimdall Manufacturing Org"
@@ -584,7 +582,7 @@ const handleSave = async () => {
               <div class="text-xs font-semibold text-foreground">
                 Instance-Specific Field Schema
               </div>
-              <p class="text-[11px] text-muted-foreground">
+              <p class="text-2xs text-muted-foreground">
                 Fields collected whenever an individual serialized unit is logged into stock
               </p>
             </div>
@@ -604,7 +602,7 @@ const handleSave = async () => {
             <div
               v-for="(field, idx) in schemaFields"
               :key="idx"
-              class="p-3.5 rounded-lg border border-border bg-card space-y-2.5 shadow-xs"
+              class="p-3.5 rounded-lg border border-border bg-card space-y-2.5"
             >
               <div class="flex items-center justify-between gap-2">
                 <span class="text-xs font-bold text-primary font-mono">Field #{{ idx + 1 }}</span>
@@ -622,7 +620,7 @@ const handleSave = async () => {
 
               <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <div>
-                  <Label class="text-[11px] text-muted-foreground">Field Key (JSON property)</Label>
+                  <Label class="text-2xs text-muted-foreground">Field Key (JSON property)</Label>
                   <Input
                     v-model="field.key"
                     placeholder="e.g. firmwareVersion"
@@ -630,7 +628,7 @@ const handleSave = async () => {
                   />
                 </div>
                 <div>
-                  <Label class="text-[11px] text-muted-foreground">Display Label</Label>
+                  <Label class="text-2xs text-muted-foreground">Display Label</Label>
                   <Input
                     v-model="field.label"
                     placeholder="e.g. Firmware Build"
@@ -638,7 +636,7 @@ const handleSave = async () => {
                   />
                 </div>
                 <div>
-                  <Label class="text-[11px] text-muted-foreground">Data Type</Label>
+                  <Label class="text-2xs text-muted-foreground">Data Type</Label>
                   <NativeSelect
                     v-model="field.type"
                     aria-label="Field type"
@@ -656,7 +654,7 @@ const handleSave = async () => {
 
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
                 <div>
-                  <Label class="text-[11px] text-muted-foreground">Default Value (Optional)</Label>
+                  <Label class="text-2xs text-muted-foreground">Default Value (Optional)</Label>
                   <Input
                     v-model="field.defaultValue"
                     placeholder="e.g. Cabinet-1 / v1.0.0"
@@ -664,7 +662,7 @@ const handleSave = async () => {
                   />
                 </div>
                 <div v-if="field.type === 'select'">
-                  <Label class="text-[11px] text-muted-foreground">Options (Comma-separated)</Label>
+                  <Label class="text-2xs text-muted-foreground">Options (Comma-separated)</Label>
                   <Input
                     v-model="field.options"
                     placeholder="Option A, Option B, Option C"
@@ -695,7 +693,7 @@ const handleSave = async () => {
 
     <!-- Drawer Footer Actions -->
     <div class="p-4 border-t border-border bg-muted/20 flex items-center justify-between">
-      <div class="text-[11px] text-muted-foreground flex items-center gap-1.5">
+      <div class="text-2xs text-muted-foreground flex items-center gap-1.5">
         <Info class="size-3.5 text-primary" />
         <span>Templates are synchronized across all connected plant terminals</span>
       </div>

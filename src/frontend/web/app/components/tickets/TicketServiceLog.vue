@@ -47,7 +47,7 @@ defineExpose({ reload: load })
 </script>
 
 <template>
-  <Card class="border-border bg-card shadow-xs" data-testid="ticket-service-log">
+  <Card class="border-border bg-card" data-testid="ticket-service-log">
     <CardHeader class="pb-3">
       <CardTitle class="text-sm font-bold flex items-center gap-2">
         <Wrench class="size-4 text-muted-foreground" />
@@ -62,15 +62,15 @@ defineExpose({ reload: load })
       <div v-for="entry in entries" v-else :key="entry.id" class="p-3 rounded-lg border border-border space-y-1">
         <div class="flex items-center justify-between gap-2 text-xs">
           <div class="flex items-center gap-2 min-w-0">
-            <Badge variant="outline" class="text-[10px] font-mono shrink-0">{{ entry.entryType }}</Badge>
+            <Badge variant="outline" class="text-2xs font-mono shrink-0">{{ entry.entryType }}</Badge>
             <span class="font-medium text-foreground truncate">{{ entry.summary }}</span>
           </div>
-          <span class="text-[11px] font-mono text-muted-foreground shrink-0">
+          <span class="text-2xs font-mono text-muted-foreground shrink-0">
             {{ new Date(entry.timestamp).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) }}
           </span>
         </div>
         <p v-if="entry.details" class="text-xs text-muted-foreground whitespace-pre-wrap">{{ entry.details }}</p>
-        <p class="text-[11px] text-muted-foreground">{{ entry.author }}</p>
+        <p class="text-2xs text-muted-foreground">{{ entry.author }}</p>
       </div>
     </CardContent>
   </Card>
