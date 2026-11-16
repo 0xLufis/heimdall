@@ -128,7 +128,7 @@ export async function requireTerminalAuth(event: H3Event, bodyToken?: string): P
     if (!match) continue
     // `<token>@<clientPcId>` entries: the stations the backend binds to that ClientPc.
     if (match.method === 'workstation-token' && match.allowedStations?.length === 0 && match.clientPcId) {
-      return { ...match, allowedStations: await resolveBoundStationsByClientPc(match.clientPcId) }
+      return { ...match, allowedStations: await resolveBoundStationsByClientPc(match.clientPcId, event) }
     }
     return match
   }

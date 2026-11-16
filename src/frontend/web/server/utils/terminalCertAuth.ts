@@ -4,6 +4,7 @@ import { X509Certificate } from 'node:crypto'
 import { isIP } from 'node:net'
 import { bffServiceKeyHeaders } from './backendProxy'
 import { backendBaseUrl } from './backendBaseUrl'
+import { forwardedForHeaders } from './forwardedFor'
 
 /**
  * Kiosk terminal production path: a TLS-terminating reverse proxy verifies the workstation's client
@@ -97,14 +98,19 @@ export function parseForwardedCertificate(raw: string | undefined | null): { pem
   }
 }
 
-async function resolveIdentity(pem: string, fingerprint: string): Promise<WorkstationIdentityResponse> {
+/**
+ * `event` is the kiosk request that needs the identity: its socket address goes along as
+ * `X-Forwarded-For`. A cached identity asks nobody, so a kiosk costs at most one backend call per
+ * cache lifetime.
+ */
+async function resolveIdentity(event: H3Event | null | undefined, pem: string, fingerprint: string): Promise<WorkstationIdentityResponse> {
   const cached = identityCache.get(fingerprint)
   if (cached && Date.now() - cached.at < CACHE_TTL_MS) return cached.value
 
   const fetcher = (globalThis as any).$fetch
   const value: WorkstationIdentityResponse = await fetcher(`${backendBaseUrl()}/api/v1/pki/workstation-identity`, {
     method: 'POST',
-    headers: bffServiceKeyHeaders(),
+    headers: { ...forwardedForHeaders(event), ...bffServiceKeyHeaders() },
     body: { certificatePem: pem },
     timeout: 8000
   })
@@ -116,9 +122,10 @@ async function resolveIdentity(pem: string, fingerprint: string): Promise<Workst
 /**
  * The stations bound to a token kiosk's ClientPc (`POST /api/v1/pki/workstation-identity
  * { clientPcId }`, BFF service key), lower case; cached like certificate identities. Throws 401 when
- * the backend does not know the ClientPc, 503 when it cannot be asked.
+ * the backend does not know the ClientPc, 503 when it cannot be asked. `event` is the kiosk's
+ * request (its socket address goes along as `X-Forwarded-For`).
  */
-export async function resolveBoundStationsByClientPc(clientPcId: string): Promise<string[]> {
+export async function resolveBoundStationsByClientPc(clientPcId: string, event?: H3Event | null): Promise<string[]> {
   const cacheKey = `clientpc:${clientPcId.toLowerCase()}`
   let identity: WorkstationIdentityResponse
   const cached = identityCache.get(cacheKey)
@@ -129,7 +136,7 @@ export async function resolveBoundStationsByClientPc(clientPcId: string): Promis
       const fetcher = (globalThis as any).$fetch
       identity = await fetcher(`${backendBaseUrl()}/api/v1/pki/workstation-identity`, {
         method: 'POST',
-        headers: bffServiceKeyHeaders(),
+        headers: { ...forwardedForHeaders(event), ...bffServiceKeyHeaders() },
         body: { clientPcId },
         timeout: 8000
       })
@@ -177,7 +184,7 @@ export async function resolveWorkstationCertificate(event: H3Event): Promise<Wor
 
   let identity: WorkstationIdentityResponse
   try {
-    identity = await resolveIdentity(parsed.pem, parsed.x509.fingerprint256)
+    identity = await resolveIdentity(event, parsed.pem, parsed.x509.fingerprint256)
   } catch {
     throw createError({ statusCode: 503, statusMessage: 'Workstation certificate could not be verified (backend PKI unavailable).' })
   }

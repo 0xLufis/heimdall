@@ -1,4 +1,6 @@
+import type { H3Event } from 'h3'
 import { createError } from 'h3'
+import { forwardedForHeaders } from './forwardedFor'
 import { bffServiceKeyHeaders } from './backendProxy'
 import { backendBaseUrl } from './backendBaseUrl'
 import type { TerminalAuthResult } from './terminalAuth'
@@ -41,11 +43,14 @@ export const WORKSTATION_CERTIFICATE_HEADER = 'X-Heimdall-Workstation-Certificat
  * answers only for stations bound to that workstation, so token and certificate kiosks reach
  * machines and tickets the BFF cache does not hold.
  *
+ * `event` is the kiosk's request: the address of its socket goes along as `X-Forwarded-For`
+ * (./forwardedFor.ts), so the backend can tell kiosks apart where it counts by address.
+ *
  * Returns null when the backend cannot be reached (the caller may fall back to its cache); a
  * backend refusal (401 / 403 / 404) keeps its status.
  */
-export async function fetchTerminalStation(auth: Pick<TerminalAuthResult, 'clientPcId' | 'certificatePem'>, key: string): Promise<TerminalStation | null> {
-  const headers: Record<string, string> = { ...bffServiceKeyHeaders() }
+export async function fetchTerminalStation(event: H3Event | null | undefined, auth: Pick<TerminalAuthResult, 'clientPcId' | 'certificatePem'>, key: string): Promise<TerminalStation | null> {
+  const headers: Record<string, string> = { ...forwardedForHeaders(event), ...bffServiceKeyHeaders() }
   const query: Record<string, string> = {}
   if (auth.certificatePem) headers[WORKSTATION_CERTIFICATE_HEADER] = encodeURIComponent(auth.certificatePem)
   else if (auth.clientPcId) query.clientPcId = auth.clientPcId

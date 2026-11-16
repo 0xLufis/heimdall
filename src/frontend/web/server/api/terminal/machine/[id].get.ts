@@ -6,6 +6,7 @@ import { loadTicketsForCaller, ticketCallerFor } from '../../../utils/ticketAcce
 import { TERMINAL_TICKET_LIMIT, terminalTicketsForStation } from '../../../utils/terminalTickets'
 import { fetchTerminalStation, terminalTicketsFromStation, type TerminalStation } from '../../../utils/terminalBackend'
 import { backendAuthHeaders } from '../../../utils/backendProxy'
+import { forwardedForHeaders } from '../../../utils/forwardedFor'
 import { backendBaseUrl } from '../../../utils/backendBaseUrl'
 
 /** A backend-only station (not in the BFF fleet cache) in the shape the kiosk view reads. */
@@ -34,7 +35,7 @@ export default defineEventHandler(async (event) => {
   // Workstation kiosks (certificate / token) read the station through the backend's kiosk view
   // (BFF service key + workstation identity): it answers only for stations bound to the
   // workstation and includes backend-only machines and their newest tickets. Null: unreachable.
-  const station = STATION_BOUND_METHODS.has(terminalAuth.method) ? await fetchTerminalStation(terminalAuth, id) : null
+  const station = STATION_BOUND_METHODS.has(terminalAuth.method) ? await fetchTerminalStation(event, terminalAuth, id) : null
 
   // Retrieve machine from store (or backend fallback)
   let machine = machinesStore.getMachineById(id) ?? (station ? machineFromStation(station) : undefined)
@@ -48,7 +49,7 @@ export default defineEventHandler(async (event) => {
     try {
       // Never the raw client headers (cookie jar, a client-chosen X-Organization-Id, a workstation
       // token): an operator session forwards its bearer and the session's organisation only.
-      const headers = devMethod ? {} : await backendAuthHeaders(event)
+      const headers = devMethod ? forwardedForHeaders(event) : await backendAuthHeaders(event)
       const backendMachine: NonNullable<typeof machine> | null = await $fetch<NonNullable<typeof machine>>(`${backendBaseUrl()}/api/v1/machine/${encodeURIComponent(id)}`, {
         headers
       })
@@ -99,7 +100,7 @@ export default defineEventHandler(async (event) => {
   const stationTickets = terminalAuth.method === 'session'
     ? (await loadTicketsForCaller(await ticketCallerFor(event))).tickets
     : devMethod
-      ? (await loadTicketsForCaller({ scope: stationScope, headers: {} })).tickets
+      ? (await loadTicketsForCaller({ scope: stationScope, headers: forwardedForHeaders(event) })).tickets
       : listCachedTickets(stationScope)
   const cachedTickets = terminalTicketsForStation(stationTickets, machine)
   const recentTickets = station ? terminalTicketsFromStation(station, cachedTickets, TERMINAL_TICKET_LIMIT) : cachedTickets

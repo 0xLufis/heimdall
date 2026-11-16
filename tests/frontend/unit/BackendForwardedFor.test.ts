@@ -13,6 +13,33 @@ vi.mock('~~/server/utils/auth', () => ({ auth: { api: { getSession: vi.fn(async 
 import { clientForwardedFor, forwardedChain, forwardedForHeaders, normalizePeerAddress } from '~~/server/utils/forwardedFor'
 import { backendAuthHeaders, proxyToBackend, proxyToBackendAnonymous } from '~~/server/utils/backendProxy'
 import { backendFetch } from '~~/server/utils/backendFetch'
+import { fetchTerminalStation } from '~~/server/utils/terminalBackend'
+import { requireTerminalAuth } from '~~/server/utils/terminalAuth'
+import { clearWorkstationIdentityCache } from '~~/server/utils/terminalCertAuth'
+import { raiseMachineTicket } from '~~/server/utils/machineRaisedTickets'
+
+// Self-signed fixture (validity 2026-2126), the same as in TerminalAuthHardening.test.ts; the backend validates it there.
+const WORKSTATION_PEM = `-----BEGIN CERTIFICATE-----
+MIIDdjCCAl6gAwIBAgIUCKO+Ske7BESvCVTnBfzXIzrlbRAwDQYJKoZIhvcNAQEL
+BQAwIDEeMBwGA1UEAwwVSVBDLUwwMy1DT05WRVlPUi1NQUlOMCAXDTI2MTExMjAy
+MjYyMloYDzIxMjYxMDE5MDIyNjIyWjAgMR4wHAYDVQQDDBVJUEMtTDAzLUNPTlZF
+WU9SLU1BSU4wggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQCX95eU6oad
+0DLE3I2jT0T8864sBpVjt5raqH4IkjaS5Kk4ehaPkA5y/fZlc2VZc0pCdjYkWqFQ
+8Oa53GXCSkrduTQLXwzaXnupJaz1dKM1wRDsOGlMJXNKLpKmqgTHkeWJH5fntevR
+jAETqfCwMuBVSL3geAEZVoEjKhzXjHXynyLs+iAoJqaiIGVxMUk0b+ZzMkNI/LHd
+fKG/K6T91qAiCHk9Efout5ulbBdrbNKVUH1R3E4m7xpVEkHNY4l6Cz7tQzn7Ykxk
+GTrcNDJHHk7FFB0+bCRBoGuUMCKHvmUdj88X9oX5C5c/ZRIE13ThaP8IVoLoSaLC
+sBcMaRtOWh3ZAgMBAAGjgaUwgaIwHQYDVR0OBBYEFIXdI4jfcZyw5/xg7YOJEN17
+bXz6MB8GA1UdIwQYMBaAFIXdI4jfcZyw5/xg7YOJEN17bXz6MA8GA1UdEwEB/wQF
+MAMBAf8wTwYDVR0RBEgwRoIVSVBDLUwwMy1DT05WRVlPUi1NQUlOhi11cm46aGVp
+bWRhbGw6bWFjaGluZTpIVy1JUEMtTDAzLUNPTlZFWU9SLU1BSU4wDQYJKoZIhvcN
+AQELBQADggEBABmHzw66ce3/NZRKHF7CU3Pe3vwF5BqxncTTPMp4TZ76c7LS+tV5
+ofXHae3omphEmWE86T14p8mDbGa/JpezBR2mS4pcnsk0K8LjFmz06+9vIfiSEiny
+I4Mj4P6i1K8niVleA0IvIOmqpFsN7HnU/C3UD67LiGxPYtBlxCeNu+oWlOZCX1Jc
+LI7J18jNB+DhqficBrACguWaKdXC/u0dfgOChOLlE2x0nA2mslQmfGt7LigTBqNu
+mplY6+d2l+xM6wynbR0OhfVs2QHZwzmBzycBzfZhfB1UleDRysoDPnFnzfwlnuPO
+/DRl9e1CHE+q8VgVAM+syn2/O4Thc9Asl0E=
+-----END CERTIFICATE-----`
 import { fetchErrorMessage, retryAfterSeconds, tooManyRequestsMessage } from '~/utils/fetchError'
 
 function request(options: { peer?: string | null; headers?: Record<string, string>; method?: string; url?: string } = {}) {
@@ -106,6 +133,90 @@ describe('backend calls carry it', () => {
     await proxyToBackend(request({ peer: '203.0.113.9', method: 'GET' }), 'v1', 'alerts')
     expect(proxied.calls[1]!.headers.get('x-forwarded-for')).toBe('203.0.113.9')
     expect(proxied.calls[1]!.headers.get('authorization')).toBeNull()
+  })
+})
+
+describe('kiosk and service-key calls carry it too', () => {
+  const KEY = 'svc-key-0123456789abcdef0123456789abcdef'
+  /** What the backend would receive from the `$fetch` calls these helpers make. */
+  let sent: Array<{ url: string; headers: Record<string, string>; query?: unknown; body?: unknown }>
+  let answer: (url: string) => unknown
+  const ENV = ['HEIMDALL_BFF_SERVICE_KEY', 'HEIMDALL_TERMINAL_TOKENS', 'HEIMDALL_TRUST_CLIENT_CERT_HEADER', 'HEIMDALL_TRUSTED_PROXIES', 'HEIMDALL_ENABLE_DEV', 'HEIMDALL_TERMINAL_DEV_BYPASS'] as const
+  const saved: Record<string, string | undefined> = {}
+
+  beforeEach(() => {
+    for (const name of ENV) { saved[name] = process.env[name]; delete process.env[name] }
+    process.env.HEIMDALL_BFF_SERVICE_KEY = KEY
+    process.env.HEIMDALL_TERMINAL_DEV_BYPASS = 'false'
+    clearWorkstationIdentityCache()
+    sent = []
+    answer = () => ({ valid: true, status: 'Valid', clientPcId: 'pc-9', stationKeys: ['LINE9-OP70'] })
+    vi.stubGlobal('$fetch', vi.fn(async (url: string, opts: any = {}) => {
+      sent.push({ url, headers: { ...(opts.headers ?? {}) }, query: opts.query, body: opts.body })
+      return answer(url)
+    }))
+  })
+  afterEach(() => {
+    for (const name of ENV) { if (saved[name] === undefined) delete process.env[name]; else process.env[name] = saved[name] }
+  })
+
+  it('the kiosk station lookup: the kiosk\'s socket address, whatever header the kiosk sent', async () => {
+    answer = () => ({ id: 'station-1', name: 'OP70', workstationId: 'pc-9', recentTickets: [] })
+    await fetchTerminalStation(request({ peer: '10.20.0.31', method: 'GET' }), { clientPcId: 'pc-9' }, 'LINE9-OP70')
+    expect(sent[0]).toMatchObject({
+      url: 'http://backend:5099/api/v1/terminal/stations/LINE9-OP70',
+      headers: { 'X-Forwarded-For': '10.20.0.31', 'X-Heimdall-Service-Key': KEY },
+      query: { clientPcId: 'pc-9' }
+    })
+
+    // A kiosk (or whoever sits at it) inventing the header only adds entries to the left of its own address.
+    await fetchTerminalStation(request({ peer: '10.20.0.31', method: 'GET', headers: { 'x-forwarded-for': '127.0.0.1, 10.9.9.9' } }), { clientPcId: 'pc-9' }, 'LINE9-OP70')
+    expect(sent[1]!.headers['X-Forwarded-For']).toBe('127.0.0.1, 10.9.9.9, 10.20.0.31')
+    expect(sent[1]!.headers['X-Forwarded-For']!.split(', ').at(-1)).toBe('10.20.0.31')
+
+    // No request at hand (or one without a socket): nothing is claimed, and never the client's own header.
+    await fetchTerminalStation(null, { clientPcId: 'pc-9' }, 'LINE9-OP70')
+    await fetchTerminalStation(request({ peer: null, headers: { 'x-forwarded-for': '198.51.100.1' } }), { clientPcId: 'pc-9' }, 'LINE9-OP70')
+    expect(sent[2]!.headers).toEqual({ 'X-Heimdall-Service-Key': KEY })
+    expect(sent[3]!.headers).toEqual({ 'X-Heimdall-Service-Key': KEY })
+  })
+
+  it('a token kiosk\'s workstation-identity call (bound stations)', async () => {
+    process.env.HEIMDALL_TERMINAL_TOKENS = 'ws-op70-0123456789abcdef@pc-9'
+    const auth = await requireTerminalAuth(request({ peer: '10.20.0.31', method: 'GET', headers: { 'x-terminal-token': 'ws-op70-0123456789abcdef', 'x-forwarded-for': '10.0.0.1' } }))
+    expect(auth).toMatchObject({ method: 'workstation-token', clientPcId: 'pc-9', allowedStations: ['line9-op70'] })
+    expect(sent).toHaveLength(1)
+    expect(sent[0]).toMatchObject({
+      url: 'http://backend:5099/api/v1/pki/workstation-identity',
+      headers: { 'X-Forwarded-For': '10.0.0.1, 10.20.0.31', 'X-Heimdall-Service-Key': KEY },
+      body: { clientPcId: 'pc-9' }
+    })
+  })
+
+  it('a certificate kiosk\'s workstation-identity call: the chain the TLS proxy received, then the proxy', async () => {
+    process.env.HEIMDALL_TRUST_CLIENT_CERT_HEADER = 'true'
+    process.env.HEIMDALL_TRUSTED_PROXIES = '10.0.5.0/24'
+    // The proxy (10.0.5.2, the socket peer) appended the kiosk it terminated TLS for; the backend, which
+    // lists the proxy and the BFF as trusted, counts 10.20.0.44.
+    const auth = await requireTerminalAuth(request({
+      peer: '10.0.5.2', method: 'GET',
+      headers: { 'x-client-cert': encodeURIComponent(WORKSTATION_PEM), 'x-forwarded-for': 'not-an-address, 10.20.0.44' }
+    }))
+    expect(auth).toMatchObject({ method: 'client-certificate', clientPcId: 'pc-9' })
+    expect(sent).toHaveLength(1)
+    expect(sent[0]!.url).toBe('http://backend:5099/api/v1/pki/workstation-identity')
+    expect(sent[0]!.headers).toEqual({ 'X-Forwarded-For': '10.20.0.44, 10.0.5.2', 'X-Heimdall-Service-Key': KEY })
+    expect(sent[0]!.body).toMatchObject({ certificatePem: expect.stringContaining('BEGIN CERTIFICATE') })
+  })
+
+  it('a machine ticket raised for a request (alert evaluation)', async () => {
+    answer = () => ({ ticketId: '7b1f0c7e-0000-4000-8000-000000000001', ticketNumber: 'TKT-000051' })
+    const ticket = { machineId: 'm-1', alarmCode: 'A', title: 't', priority: 'High' as const, isLineStop: false }
+    await raiseMachineTicket(ticket, request({ peer: '203.0.113.9', headers: { 'x-forwarded-for': '10.0.0.1' } }))
+    expect(sent[0]).toMatchObject({ url: 'http://backend:5099/api/v1/tickets/machine-raised', headers: { 'X-Forwarded-For': '10.0.0.1, 203.0.113.9', 'X-Heimdall-Service-Key': KEY } })
+    // Raised outside a request: the service key alone.
+    await raiseMachineTicket(ticket)
+    expect(sent[1]!.headers).toEqual({ 'X-Heimdall-Service-Key': KEY })
   })
 })
 

@@ -126,7 +126,8 @@ describe('workstation tokens bound to a ClientPc only (stations from the backend
     const result = await requireTerminalAuth(kioskEvent({ 'x-terminal-token': 'ws-op20-0123456789abcdef' }))
     expect(result).toMatchObject({ method: 'workstation-token', clientPcId: 'pc-op20', allowedStations: ['line1-op20', '20202020-0000-4000-8000-000000000020'] })
     expect(fetchMock).toHaveBeenCalledWith('http://backend.test/api/v1/pki/workstation-identity', expect.objectContaining({
-      method: 'POST', body: { clientPcId: 'pc-op20' }, headers: { 'X-Heimdall-Service-Key': 'svc-key-0123456789abcdef0123456789abcdef' }
+      // With the kiosk's socket address, so the backend can count it and not the BFF.
+      method: 'POST', body: { clientPcId: 'pc-op20' }, headers: { 'X-Forwarded-For': '10.0.5.20', 'X-Heimdall-Service-Key': 'svc-key-0123456789abcdef0123456789abcdef' }
     }))
     expect(() => assertTerminalStationAccess(result, 'LINE1-OP20')).not.toThrow()
     expect(() => assertTerminalStationAccess(result, 'LINE1-OP30')).toThrow()
@@ -285,7 +286,7 @@ describe('terminal production path: workstation certificate from the trusted rev
     const fetchMock = backendAnswers({ valid: true, status: 'Valid', clientPcId: 'pc-1', stationKeys: [] })
     await requireTerminalAuth(kioskEvent(certHeader()))
     expect(fetchMock).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
-      headers: { 'X-Heimdall-Service-Key': 'svc-key-0123456789abcdef0123456789abcdef' }
+      headers: { 'X-Forwarded-For': '10.0.5.20', 'X-Heimdall-Service-Key': 'svc-key-0123456789abcdef0123456789abcdef' }
     }))
   })
 

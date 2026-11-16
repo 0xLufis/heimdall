@@ -1,5 +1,7 @@
+import type { H3Event } from 'h3'
 import { createError } from 'h3'
 import { bffServiceKeyHeaders } from './backendProxy'
+import { forwardedForHeaders } from './forwardedFor'
 import { backendBaseUrl } from './backendBaseUrl'
 import { machinesStore } from './machinesStore'
 import { isGuid } from './ticketsStore'
@@ -44,14 +46,15 @@ export interface MachineRaisedTicketReceipt {
  * agent key or the BFF service key (`X-Heimdall-Service-Key`, `HEIMDALL_BFF_SERVICE_KEY`), so every
  * BFF caller goes through here. Callers check first that the session may see the machine; the
  * backend files the ticket in the machine's organisation. Backend 4xx keeps its status, anything
- * else is 502: never a silent local ticket.
+ * else is 502: never a silent local ticket. `event` is the request the ticket is raised for: its
+ * socket address goes along as `X-Forwarded-For`.
  */
-export async function raiseMachineTicket(request: MachineRaisedTicketRequest): Promise<MachineRaisedTicketReceipt> {
+export async function raiseMachineTicket(request: MachineRaisedTicketRequest, event?: H3Event | null): Promise<MachineRaisedTicketReceipt> {
   let res: any
   try {
     res = await $fetch<any>(`${backendBaseUrl()}/api/v1/tickets/machine-raised`, {
       method: 'POST',
-      headers: bffServiceKeyHeaders(),
+      headers: { ...forwardedForHeaders(event), ...bffServiceKeyHeaders() },
       body: request,
       timeout: 10000
     })

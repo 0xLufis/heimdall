@@ -82,10 +82,10 @@ describe('kiosk station view from the backend', () => {
 
   it('sends a certificate kiosk\'s verified PEM URL-encoded in the workstation certificate header', async () => {
     const pem = '-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n'
-    await fetchTerminalStation({ certificatePem: pem, clientPcId: 'pc-9' }, 'LINE9-OP70')
+    await fetchTerminalStation(null, { certificatePem: pem, clientPcId: 'pc-9' }, 'LINE9-OP70')
     expect(calls[0].opts.headers[WORKSTATION_CERTIFICATE_HEADER]).toBe(encodeURIComponent(pem))
     expect(calls[0].opts.query).toEqual({})
-    await expect(fetchTerminalStation({}, 'LINE9-OP70')).rejects.toMatchObject({ statusCode: 401 })
+    await expect(fetchTerminalStation(null, {}, 'LINE9-OP70')).rejects.toMatchObject({ statusCode: 401 })
   })
 
   it('fills the summary from a cached view of the same ticket and caps the list', () => {
