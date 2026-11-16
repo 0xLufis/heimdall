@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm'
 import { useDb } from '../utils/db'
 import * as hbSchema from '../database/drizzle/schema'
 import { requireUser } from '../utils/authz'
-import { splitPermissions } from '../../app/utils/roles'
+import { splitPermissions } from '../../shared/roles'
 import { asFetchError } from '../../app/utils/fetchError'
 
 /**

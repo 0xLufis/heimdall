@@ -132,10 +132,13 @@ public class LuaScheduleTests
         public TaskCompletionSource? Gate { get; set; }
         public List<Dictionary<string, object?>?> Contexts { get; } = new();
 
-        public async Task<LuaOwnerRunResult?> RunInOwnerScopeAsync(Guid scriptId, Dictionary<string, object?>? context, TimeSpan maxExecutionTime, CancellationToken cancellationToken = default)
+        public List<App.Backend.Api.Services.LuaAccess.LuaRunOptions?> Runs { get; } = new();
+
+        public async Task<LuaOwnerRunResult?> RunInOwnerScopeAsync(Guid scriptId, Dictionary<string, object?>? context, TimeSpan maxExecutionTime,
+            CancellationToken cancellationToken = default, App.Backend.Api.Services.LuaAccess.LuaRunOptions? run = null)
         {
             Interlocked.Increment(ref _calls);
-            lock (Contexts) Contexts.Add(context);
+            lock (Contexts) { Contexts.Add(context); Runs.Add(run); }
             if (Gate != null) await Gate.Task;
             return new LuaOwnerRunResult(new LuaScriptRecord { Id = scriptId, Name = "fake" },
                 new LuaExecutionResult { Success = true, Output = "ok" }, 2, false);
@@ -458,15 +461,15 @@ public class LuaScheduleTests
         await using var db = host.Db();
         var controller = Controller(host, db, null);
 
-        var ok = Assert.IsType<OkObjectResult>(controller.Preview(new LuaSchedulePreviewRequestDto { CronExpression = "0 3 * * *", TimeZone = "Europe/Budapest" }));
+        var ok = Assert.IsType<OkObjectResult>(await controller.Preview(new LuaSchedulePreviewRequestDto { CronExpression = "0 3 * * *", TimeZone = "Europe/Budapest" }));
         var preview = Assert.IsType<LuaSchedulePreviewDto>(ok.Value);
         Assert.Equal(5, preview.NextRuns.Count);
         Assert.Equal(new DateTimeOffset(2026, 11, 15, 2, 0, 0, TimeSpan.Zero), preview.NextRuns[0]);
 
-        var bad = Assert.IsType<BadRequestObjectResult>(controller.Preview(new LuaSchedulePreviewRequestDto { CronExpression = "every day" }));
+        var bad = Assert.IsType<BadRequestObjectResult>(await controller.Preview(new LuaSchedulePreviewRequestDto { CronExpression = "every day" }));
         Assert.Contains("5 fields", ((App.Contracts.Errors.ApiError)bad.Value!).Message);
-        Assert.IsType<BadRequestObjectResult>(controller.Preview(new LuaSchedulePreviewRequestDto { Kind = LuaScheduleKind.Interval, IntervalSeconds = 5 }));
-        Assert.IsType<BadRequestObjectResult>(controller.Preview(new LuaSchedulePreviewRequestDto { CronExpression = "* * * * *", Count = 50 }));
+        Assert.IsType<BadRequestObjectResult>(await controller.Preview(new LuaSchedulePreviewRequestDto { Kind = LuaScheduleKind.Interval, IntervalSeconds = 5 }));
+        Assert.IsType<BadRequestObjectResult>(await controller.Preview(new LuaSchedulePreviewRequestDto { CronExpression = "* * * * *", Count = 50 }));
     }
 
     [Fact]
@@ -503,6 +506,77 @@ public class LuaScheduleTests
 
         Assert.IsType<NoContentResult>(await controller.DeleteSchedule(script.Id, default));
         Assert.False(Assert.IsType<LuaScheduleDto>(Assert.IsType<OkObjectResult>(await controller.GetSchedule(script.Id, default)).Value).Configured);
+    }
+
+    [Fact]
+    public async Task ScheduleWithoutAZone_UsesTheOrganisationsTimeZone_AnExplicitZoneWins()
+    {
+        await using var host = NewHost();
+        var script = await host.AddScriptAsync();
+        var global = await host.AddScriptAsync(org: null, name: "global job");
+        await using (var seed = host.Db())
+        {
+            seed.OrganizationSettings.Add(new OrganizationSettings { OrganizationId = "org-a", TimeZone = "Europe/Budapest" });
+            await seed.SaveChangesAsync();
+        }
+        await using var db = host.Db("org-a");
+        var controller = Controller(host, db, "org-a");
+
+        // Not configured yet: the organisation's zone is what a save without a zone will use.
+        var empty = Assert.IsType<LuaScheduleDto>(Assert.IsType<OkObjectResult>(await controller.GetSchedule(script.Id, default)).Value);
+        Assert.Equal("Europe/Budapest", empty.TimeZone);
+        Assert.Equal("Europe/Budapest", empty.DefaultTimeZone);
+
+        // 03:00 in Budapest (UTC+1 in November) is 02:00 UTC; T0 is 10:02 UTC on the 14th.
+        var saved = Assert.IsType<LuaScheduleDto>(Assert.IsType<OkObjectResult>(await controller.PutSchedule(script.Id,
+            new UpsertLuaScheduleRequestDto { CronExpression = "0 3 * * *" }, default)).Value);
+        Assert.Equal("Europe/Budapest", saved.TimeZone);
+        Assert.Equal(new DateTimeOffset(2026, 11, 15, 2, 0, 0, TimeSpan.Zero), saved.NextRunAt);
+        Assert.Equal("Europe/Budapest", (await host.ScheduleAsync(script.Id)).TimeZoneId);
+
+        var preview = Assert.IsType<LuaSchedulePreviewDto>(Assert.IsType<OkObjectResult>(await controller.Preview(new LuaSchedulePreviewRequestDto { CronExpression = "0 3 * * *" })).Value);
+        Assert.Equal("Europe/Budapest", preview.TimeZone);
+        Assert.Equal(new DateTimeOffset(2026, 11, 15, 2, 0, 0, TimeSpan.Zero), preview.NextRuns[0]);
+
+        var explicitZone = Assert.IsType<LuaScheduleDto>(Assert.IsType<OkObjectResult>(await controller.PutSchedule(script.Id,
+            new UpsertLuaScheduleRequestDto { CronExpression = "0 3 * * *", TimeZone = "UTC" }, default)).Value);
+        Assert.Equal("UTC", explicitZone.TimeZone);
+        Assert.Equal(new DateTimeOffset(2026, 11, 15, 3, 0, 0, TimeSpan.Zero), explicitZone.NextRunAt);
+
+        // A script without an organisation keeps the configured default (UTC).
+        await using var platformDb = host.Db();
+        var platform = Controller(host, platformDb, null, HeimdallRoles.SystemAdmin);
+        var globalSaved = Assert.IsType<LuaScheduleDto>(Assert.IsType<OkObjectResult>(await platform.PutSchedule(global.Id,
+            new UpsertLuaScheduleRequestDto { CronExpression = "0 3 * * *" }, default)).Value);
+        Assert.Equal("UTC", globalSaved.TimeZone);
+    }
+
+    [Fact]
+    public async Task ScheduledRuns_ExecuteAsTheSchedulesLastEditor_ConfinedToItsTargets()
+    {
+        await using var host = NewHost();
+        var script = await host.AddScriptAsync();
+        await using (var seed = host.Db())
+        {
+            seed.AuthUsers.Add(new AuthUser { Id = "u-planner", Name = "Pia Planner", Email = "pia@factory.test", Role = HeimdallRoles.EngineeringAdmin });
+            await seed.SaveChangesAsync();
+        }
+        await using var db = host.Db("org-a");
+        var service = host.Service(db);
+
+        // An editor without an account (the development fallback principal) does not become the run-as user.
+        var anonymous = await service.UpsertAsync(script.Id, new UpsertLuaScheduleRequestDto { CronExpression = "*/5 * * * *" }, "dev", default, "no-such-user");
+        Assert.Null(anonymous!.RunAsUserId);
+        var saved = await service.UpsertAsync(script.Id, new UpsertLuaScheduleRequestDto { CronExpression = "*/5 * * * *", TargetStationIds = new() { "st-1" }, TargetMachineGroupIds = new() { "grp-1" } }, "Pia", default, "u-planner");
+        Assert.Equal(("u-planner", "Pia Planner"), (saved!.RunAsUserId, saved.RunAsUserName));
+
+        host.Clock.Advance(TimeSpan.FromMinutes(3)); // 10:05, the next occurrence
+        Assert.Equal(1, await host.Runner().TickAsync(waitForRuns: true));
+        var fake = (FakeOwnerRunner)host.Lua;
+        var run = Assert.Single(fake.Runs);
+        Assert.Equal("u-planner", run!.RunAsUserId);
+        Assert.Equal(new[] { "st-1" }, run.TargetStationIds);
+        Assert.Equal(new[] { "grp-1" }, run.TargetMachineGroupIds);
     }
 
     [Fact]

@@ -114,11 +114,55 @@ Enforcement points:
    `HEIMDALL_ENCRYPTION_KEY`, `HEIMDALL_LOCAL_API_KEY`, `HEIMDALL_EXTENSION_KEY`, `HEIMDALL_TERMINAL_TOKEN`);
    the extension key is handed over only with `localapi`.
 
-Limits (stated plainly): the agent does not confine a *process* plugin at the OS level. `network` and
-`fs.*` are declared, reviewed (the manifest is signed by the installing user and countersigned by the server)
-and policy-gated, but a native process could still open a socket or a file it did not declare. OS-level
-confinement (dedicated low-privilege account, AppContainer / Job objects on Windows, systemd sandboxing on
-Linux) is listed in `docs/TODO/agent.TODO.md`.
+### OS-level confinement of process plugins
+
+The confinement depends on the plugin, so the plugin declares it in its signed manifest:
+
+```json
+"Confinement": { "Level": "strict" }
+```
+
+| Level | Meaning |
+|---|---|
+| `standard` (also when the field is missing) | No new privileges, private temporary directory, the operating system directories and home directories read-only, kernel interfaces protected; the network follows the capabilities. |
+| `strict` | Additionally the whole file system is read-only except the plugin's sandbox and data directory and its `fs.write:<path>` scopes, home directories are hidden except declared paths, devices are closed, no capabilities, restricted namespaces and system calls, and without `process` no further process (Windows). |
+| `none` | No OS confinement. The manifest is supplied by the plugin, so this only takes effect on agents whose own configuration sets `AllowUnconfinedPlugins`. |
+
+What the capabilities imply: `network` leaves the network open; `network.loopback` or `localapi` allow the local host
+only; neither closes it. `fs.write:<path>` makes that path writable under `strict`, `fs.read:<path>` below a home
+directory makes it visible; an unscoped `fs.write` means "anywhere the account may write" (the system directories stay
+read-only). Scopes of a confined plugin must be absolute paths without `..` (`PluginManifestRules.Validate`).
+
+**Linux** (`PluginConfinementPlanner`): the process is started as a transient systemd service,
+`systemd-run --quiet --collect --wait --pipe --service-type=exec --unit=heimdall-plugin-<id>-<n> -p ...`, with
+`NoNewPrivileges`, `PrivateTmp`, `ProtectSystem=full|strict`, `ProtectHome=read-only|tmpfs`, `ReadWritePaths` /
+`BindPaths` / `BindReadOnlyPaths` from the plugin's directories and `fs.*` scopes, `IPAddressDeny=any` (with
+`IPAddressAllow=localhost` for loopback) unless `network` is declared, and for `strict` `PrivateDevices`,
+`CapabilityBoundingSet=`, `RestrictNamespaces`, `SystemCallFilter=@system-service`, `PrivateNetwork` without any
+network capability. The environment is passed by name (`--setenv=NAME`), so the extension key never appears on a
+command line; stopping the plugin also stops the unit. The agent has to run as root on a systemd host.
+
+**Windows**: the process is placed in a Job object (kill on close, die on unhandled exception; `strict`: one process
+unless `process` is declared, UI restrictions unless `display`). A Job object cannot restrict the network or the file
+system. So on Windows `standard` is applied only for plugins that declare `network`, and `strict` never: enforcing
+those needs the plugin to run under a dedicated low-privilege account (ACLs on its directories, a firewall rule for
+the account) or in an AppContainer (no `internetClient` capability, explicit ACL grants for its SID), which the agent
+does not set up yet (`docs/TODO/agent.TODO.md`).
+
+**Fail closed.** A plugin whose declared confinement this host cannot apply (Linux agent not running as root, no
+systemd, the Windows cases above, another OS) is not installed and not started; the reason is in the install result
+and the plugin's status. `AllowUnconfinedPlugins: true` in the agent's `agent.json` (a remote configuration update
+cannot turn it on) runs such plugins, and `none` plugins, with whatever can be applied; the status then says
+`unconfinedByPolicy` and lists what is not enforced. The applied confinement is part of a process plugin's status
+(`confinement: { level, mechanism, applied, unconfinedByPolicy, properties | job, notEnforced, refusal }`).
+
+**Review.** `POST /api/v1/plugin/inspect` (`PluginManagement`) reads a package without registering it and returns the
+manifest, its problems, the effective capabilities and the confinement summary (level, network, paths, what that
+implies); `POST /api/v1/plugin/signed` validates the manifest before countersigning and repeats the summary.
+
+Not verified on a real host: the confined start itself. The development machine has no root, so the systemd unit was
+never started, and the Job object code was not executed (Linux). The level and capability mapping and the
+`systemd-run` command line are unit-tested (`PluginConfinementTests`).
 
 ## 4. Lifecycle, versioning, rollback
 

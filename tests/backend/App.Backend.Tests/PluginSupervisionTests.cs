@@ -178,7 +178,7 @@ public class PluginSupervisionTests : IDisposable
     private (PluginHost Host, PluginManager Manager, InMemoryConfigService Config) Host(params IBuiltInPlugin[] builtIns)
     {
         var config = new InMemoryConfigService(new AgentConfig { Environment = "Development", SandboxesDirectory = Path.Combine(_root, "sb") });
-        var sandbox = new PluginSandboxService(config, NullLogger<PluginSandboxService>.Instance);
+        var sandbox = TestPlugins.UnconfinedSandbox(config);
         var manager = new PluginManager(config, sandbox, new ExtensionRegistry(config, NullLogger<ExtensionRegistry>.Instance),
             NullLogger<PluginManager>.Instance, builtInPlugins: builtIns, agentVersion: "2.0.0");
         var host = new PluginHost(manager, config, sandbox, NullLogger<PluginHost>.Instance, NullLoggerFactory.Instance,
@@ -280,7 +280,7 @@ public class PluginSupervisionTests : IDisposable
     {
         var (_, manager, config) = Host();
         var launcher = new FakeProcessLauncher();
-        var sandbox = new PluginSandboxService(config, NullLogger<PluginSandboxService>.Instance);
+        var sandbox = TestPlugins.UnconfinedSandbox(config);
         var host = new PluginHost(manager, config, sandbox, NullLogger<PluginHost>.Instance, NullLoggerFactory.Instance,
             launcher, dataRoot: Path.Combine(_root, "data"), tuneOptions: o => FastOptions(o.RestartPolicy));
 

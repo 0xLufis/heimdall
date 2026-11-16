@@ -33,7 +33,7 @@ public class MachineGroupWriteScopeTests
         services.AddLogging();
         services.AddAuthorization(o =>
         {
-            o.AddPolicy(AuthorizationPolicies.SystemAdministration, p => p.RequireRole(HeimdallRoles.SystemAdmin, HeimdallRoles.HeimdallAdmin, HeimdallRoles.Admin, HeimdallRoles.PlantDirector));
+            o.AddPlantScopePolicies();
             o.AddPolicy(AuthorizationPolicies.EngineeringAdministration, p => p.RequireRole(HeimdallRoles.SystemAdmin, HeimdallRoles.EngineeringAdmin, HeimdallRoles.PlantEngineeringManager, HeimdallRoles.SeniorEngineeringManager));
         });
         return services.BuildServiceProvider().GetRequiredService<IAuthorizationService>();

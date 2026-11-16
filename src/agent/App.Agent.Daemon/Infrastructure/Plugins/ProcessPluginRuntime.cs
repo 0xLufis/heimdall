@@ -28,6 +28,7 @@ public sealed class ProcessPluginRuntime : IPluginRuntime
     private readonly string? _agentUrl;
     private readonly string? _extensionKey;
     private IPluginProcess? _process;
+    private PluginConfinementPlan? _confinement;
 
     public ProcessPluginRuntime(PluginPackageBundle bundle, IPluginSandboxService sandbox, PluginContext context,
         IPluginProcessLauncher launcher, string? agentUrl = null, string? extensionKey = null)
@@ -59,7 +60,13 @@ public sealed class ProcessPluginRuntime : IPluginRuntime
             if (!string.IsNullOrEmpty(_extensionKey)) startInfo.Environment["HEIMDALL_EXTENSION_KEY"] = _extensionKey;
         }
 
-        using var process = _launcher.Start(startInfo, _context.Logger);
+        // The OS confinement the signed manifest declares; a plugin this host cannot confine is not started.
+        var confinement = _sandbox.Confine(_bundle.Manifest, startInfo, staged.SandboxDirectory, _context.DataDirectory);
+        _confinement = confinement.Plan;
+        if (confinement.Plan.Refusal is { } refusal) throw new InvalidOperationException("Confinement: " + refusal);
+
+        using var process = _launcher.Start(confinement.StartInfo, _context.Logger);
+        using var confined = confinement.Attach(process.Id);
         _process = process;
         try
         {
@@ -87,8 +94,14 @@ public sealed class ProcessPluginRuntime : IPluginRuntime
             : PluginHealth.Healthy);
     }
 
-    public System.Text.Json.Nodes.JsonObject? DescribeStatus() =>
-        _process is { } p ? new System.Text.Json.Nodes.JsonObject { ["processId"] = SafeId(p) } : null;
+    /// <summary>The process id while running and the confinement applied to (or refused for) the last start.</summary>
+    public System.Text.Json.Nodes.JsonObject? DescribeStatus()
+    {
+        var plan = _confinement ?? _sandbox.PlanConfinement(_bundle.Manifest, _context.DataDirectory);
+        var status = new System.Text.Json.Nodes.JsonObject { ["confinement"] = plan.ToJson() };
+        if (_process is { } p) status["processId"] = SafeId(p);
+        return status;
+    }
 
     private static int? SafeId(IPluginProcess process)
     {

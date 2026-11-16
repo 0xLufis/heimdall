@@ -1,5 +1,5 @@
 import { APIError, createAuthMiddleware, getSessionFromCtx } from 'better-auth/api'
-import { canAdministerUser, canGrantRole, canManageOrganizations, isKnownRole, normalizeRole, roleSatisfies, splitRoles } from '../../app/utils/roles'
+import { canAdministerUser, canGrantRole, canManageOrganizations, isKnownRole, normalizeRole, roleSatisfies, splitRoles } from '../../shared/roles'
 import { mayAdministerUsers, userAdministrationNeedsDelegation, type AdminRoleDelegation } from '../../app/utils/adminRoleDelegation'
 import { fetchAdminRoleDelegation } from './adminRoleDelegation'
 

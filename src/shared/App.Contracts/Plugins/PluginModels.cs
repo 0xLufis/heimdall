@@ -78,6 +78,13 @@ public record PluginManifest
 
     /// <summary>Supervision settings of a <see cref="PluginKinds.Service"/> plugin.</summary>
     public PluginServiceOptions? Service { get; init; }
+
+    /// <summary>
+    /// The OS-level confinement the plugin's process needs (<see cref="PluginConfinementLevels"/>). Part of the
+    /// signed manifest. Absent = <see cref="PluginConfinementLevels.Default"/> (confined): an older manifest is not
+    /// run unconfined, and <see cref="PluginConfinementLevels.None"/> needs the agent's own opt-in.
+    /// </summary>
+    public PluginConfinementOptions? Confinement { get; init; }
 }
 
 /// <summary>

@@ -4,7 +4,7 @@ import { useDb } from '../../../utils/db'
 import * as hbSchema from '../../../database/drizzle/schema'
 import { requireUser } from '../../../utils/authz'
 import { evictBackendSessionCacheForUser } from '../../../utils/sessionSync'
-import { GRANTABLE_PERMISSIONS, roleSatisfies, splitPermissions } from '../../../../app/utils/roles'
+import { GRANTABLE_PERMISSIONS, roleSatisfies, splitPermissions } from '../../../../shared/roles'
 
 /**
  * Grants or revokes explicit per-user permissions (today only `organizations.manage`).

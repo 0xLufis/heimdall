@@ -94,6 +94,9 @@ export function bffServiceKeyHeaders(): Record<string, string> {
   return key ? { 'X-Heimdall-Service-Key': key } : {}
 }
 
+/** Client headers a user-session proxy call never passes on (the session bearer replaces `authorization`). */
+export const USER_PROXY_DROPPED_HEADERS = ['cookie', 'x-organization-id', 'x-heimdall-service-key', 'x-heimdall-agent-key', 'x-heimdall-machine-identifier', 'x-api-key', 'x-extension-key'] as const
+
 /**
  * Proxies the current request to `${BACKEND_API_URL}/api/${prefix}/${subPath}` preserving the
  * original query string (including repeated keys).
@@ -109,9 +112,12 @@ export async function proxyToBackend(event: H3Event, prefix: string, subPath: st
   const target = `${backendBaseUrl()}/api/${prefix}${safePath ? `/${safePath}` : ''}${search}`
   const headers = await backendAuthHeaders(event)
 
-  // Never forward a client-chosen tenant header or the raw cookie jar upstream.
+  // Never forward a client-chosen tenant header, the raw cookie jar or machine credentials upstream: the
+  // call runs as the session (bearer and organisation above) and nothing else. A browser that sent
+  // `X-Heimdall-Agent-Key` / `X-Heimdall-Service-Key` could otherwise reach the backend's machine
+  // endpoints (which sit behind the BFF) through `/api/proxy`.
   const opts = { headers, fetchOptions: { redirect: 'manual' as const } }
-  delete event.node.req.headers['x-organization-id']
+  for (const header of USER_PROXY_DROPPED_HEADERS) delete event.node.req.headers[header]
 
   try {
     return await proxyRequest(event, target, opts)

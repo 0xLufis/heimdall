@@ -1,7 +1,7 @@
 import type { H3Event } from 'h3'
 import { createError } from 'h3'
 import { getAuthenticatedUser } from './authHelper'
-import { DEFAULT_ROLE, IT_ADMIN_DELEGABLE_ROLES, normalizeRole, roleSatisfies, splitPermissions, splitRoles, type PolicyName } from '../../app/utils/roles'
+import { DEFAULT_ROLE, IT_ADMIN_DELEGABLE_ROLES, normalizeRole, roleSatisfies, splitPermissions, splitRoles, type PolicyName } from '../../shared/roles'
 import { actsAsItAdmin } from '../../app/utils/adminRoleDelegation'
 import { fetchAdminRoleDelegation } from './adminRoleDelegation'
 import { backendAuthHeaders } from './backendProxy'

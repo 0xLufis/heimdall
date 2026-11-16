@@ -31,19 +31,9 @@ public static class LuaScheduleCalculator
     /// <summary>Longest allowed interval.</summary>
     public const int MaxIntervalSeconds = 366 * 24 * 3600;
 
-    /// <summary>Resolves an IANA (or Windows) time zone id.</summary>
-    public static bool TryResolveTimeZone(string? id, out TimeZoneInfo zone)
-    {
-        zone = TimeZoneInfo.Utc;
-        if (string.IsNullOrWhiteSpace(id)) return false;
-        if (string.Equals(id.Trim(), "UTC", StringComparison.OrdinalIgnoreCase)) return true;
-        if (TimeZoneInfo.TryFindSystemTimeZoneById(id.Trim(), out var found))
-        {
-            zone = found;
-            return true;
-        }
-        return false;
-    }
+    /// <summary>Resolves an IANA time zone id (<see cref="App.Shared.Time.OrganizationTimeZones.TryResolve"/>).</summary>
+    public static bool TryResolveTimeZone(string? id, out TimeZoneInfo zone) =>
+        App.Shared.Time.OrganizationTimeZones.TryResolve(id, out zone);
 
     /// <summary>Parses a 5-field cron expression; throws <see cref="LuaScheduleValidationException"/> with a readable message.</summary>
     public static CronExpression ParseCron(string? expression)

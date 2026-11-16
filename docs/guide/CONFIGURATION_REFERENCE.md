@@ -71,7 +71,7 @@ release images, which ignore `HEIMDALL_ENABLE_DEBUG`.
 | `Analytics:Freshness:*`, `Analytics:TelemetryStaleSeconds` | 3 missed samples, 3 s .. 5 min | Station staleness rule (`StationFreshness.cs`). |
 | `Lua:Scheduling:Enabled` | `true` | This instance runs scheduled Lua scripts (`LuaScheduleRunner`). Several instances may all run it: a due occurrence is claimed by exactly one (optimistic lease on `lua_script_schedules.version`). Run now and the endpoints work either way. |
 | `Lua:Scheduling:TickSeconds` | `15` | Scheduling round interval. |
-| `Lua:Scheduling:DefaultTimeZone` | `UTC` | IANA zone of schedules saved without one (the plant's zone). |
+| `Lua:Scheduling:DefaultTimeZone` | `UTC` | IANA zone of schedules saved without one when the script has no organisation or its organisation chose no time zone (the organisation's zone, set on the organisation, comes first). |
 | `Lua:Scheduling:MinIntervalSeconds` | `60` | Shortest fixed interval. |
 | `Lua:Scheduling:DefaultTimeoutSeconds`, `MaxTimeoutSeconds` | `30`, `300` | Time budget of one scheduled run (the sandbox's `MaxExecutionTime` for that run) and its upper bound. |
 | `Lua:Scheduling:MaxConcurrentRuns` | `4` | Scheduled runs one instance executes at the same time; further due schedules wait for the next round. |
@@ -136,6 +136,9 @@ Plugin settings in `agent.json` (details: `docs/architecture/AGENT_PLUGINS.md`):
 `AllowedPluginCapabilities` (default `network, network.loopback, fs.read, fs.write, plc.read, localapi, display,
 process, secret:terminal-token`; a remote update cannot widen it), `PluginRestartBackoffSeconds` (2),
 `PluginRestartBackoffMaxSeconds` (300), `PluginMaxConsecutiveFailures` (0 = never give up).
+
+`AllowUnconfinedPlugins` (default `false`; `agent.json` only, a remote update cannot turn it on): run process plugins whose declared OS confinement this host cannot apply (Linux agent not running as root, Windows plugins that need more than a Job object) and plugins that declare `Confinement.Level: none`. Without it such plugins are not installed or started. A development agent that runs as an ordinary user needs it to run process plugins.
+
 | `HEIMDALL_CUSTOM_DRIVER_GROUPS` | — | Extra hardware driver grouping patterns for inventory. |
 | `HEIMDALL_PRESERVE_USER_HOME_PATHS` | `false` | Keep user profile paths in scrubbed process data. |
 | `DOTNET_ENVIRONMENT` | `Production` | Agent environment (`Development` relaxes OPC UA security checks and, in dev builds, enables dev features). |

@@ -10,7 +10,10 @@
 - [x] Status reporting: inventory component `plugin:<id>` per plugin, `/api/plugins`, short list in `/api/status`.
 - [x] Signed `PLUGIN_CONTROL` command (start / stop / restart / rollback / configure / action) and backend endpoint `POST api/v1/AgentCommand/{id}/plugin-control`.
 - [x] Built-in plugin abstraction (`IBuiltInPlugin`); first built-in: kiosk browser.
-- [ ] OS-level confinement of process plugins: dedicated low-privilege account, Job object / AppContainer on Windows, systemd-run with `ProtectSystem` / `IPAddressDeny` on Linux, derived from the declared capabilities (today `network` / `fs.*` are declared, signed and policy-gated, but not enforced by the OS).
+- [x] (owner decision 2026-11-16: declared per plugin in the signed manifest, `Confinement.Level` `standard` / `strict` / `none`; systemd-run on Linux, Job object on Windows, fail closed, `AllowUnconfinedPlugins` as the host's opt-in) OS-level confinement of process plugins, derived from the declared level and capabilities.
+- [ ] Confinement, not verified on a real host: start a `standard` and a `strict` plugin on a Linux agent running as root (unit properties, loopback-only network, stop behaviour of the transient unit) and on a Windows agent (Job object assignment, process limit, UI restrictions).
+- [ ] Confinement on Windows beyond the Job object: run process plugins under a dedicated low-privilege account (ACLs, firewall rule per account) or in an AppContainer, so `strict` and network limits can be applied there; until then such plugins need `AllowUnconfinedPlugins`.
+- [ ] The Job object is assigned after the process started (no suspended start through `Process.Start`): a plugin could start a child before the assignment. Use `CreateProcess` with `CREATE_SUSPENDED` (as `WindowsServiceAccountProcess` does for LocalService) to close the gap.
 - [ ] PLC access API for plugins (`plc.read` / `plc.write` are declared and policy-checked; there is no plugin-facing PLC read / write endpoint yet).
 - [ ] Automatic rollback when an upgraded service plugin crash-loops right after the upgrade.
 - [ ] Persist operator stops across agent restarts (today a stopped service plugin starts again after an agent restart if it is enabled).

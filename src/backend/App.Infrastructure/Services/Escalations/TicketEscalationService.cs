@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using App.Contracts.Enums;
 using App.Contracts.Security;
 using App.Shared.Data;
+using App.Shared.Time;
 using App.Shared.Entities;
 using App.Shared.Escalations;
 using Microsoft.EntityFrameworkCore;
@@ -128,7 +129,9 @@ public sealed class TicketEscalationService
         var known = await _db.PersonnelGroups.IgnoreQueryFilters().AsNoTracking()
             .Where(g => groupIds.Contains(g.Id) && (g.OrganizationId == null || organizationKey == PlatformKey || g.OrganizationId == organizationKey))
             .Select(g => g.Id).ToListAsync(cancellationToken);
-        var userIds = cells.Where(x => x.Cell.Target?.Kind == EscalationTargetKinds.User).Select(x => x.Cell.Target.Value!.Trim()).Distinct().ToList();
+        // A user cell without a value is a structural error (reported above), not something to look up.
+        var userIds = cells.Where(x => x.Cell.Target?.Kind == EscalationTargetKinds.User && !string.IsNullOrWhiteSpace(x.Cell.Target.Value))
+            .Select(x => x.Cell.Target.Value!.Trim()).Distinct().ToList();
         var knownUsers = userIds.Count == 0 ? new List<string>() : await _db.AuthUsers.AsNoTracking()
             .Where(u => userIds.Contains(u.Id)).Select(u => u.Id).ToListAsync(cancellationToken);
 
@@ -450,9 +453,16 @@ public sealed class TicketEscalationService
 
     /// <summary>
     /// One matrix step for a tracked ticket (the runner): closes the escalation of a resolved ticket, or raises an open
-    /// one to the highest due level above its current one. Returns what happened (null = nothing); the caller saves.
+    /// one to the highest due level above its current one that the matrix has not announced for it yet. Returns what
+    /// happened (null = nothing); the caller saves.
     /// </summary>
-    public async Task<string?> ApplyMatrixAsync(MaintenanceTicket ticket, EscalationMatrixDefinition matrix, int matrixVersion, CancellationToken cancellationToken = default)
+    /// <param name="announcedLevels">
+    /// Levels the matrix already raised this ticket to (<see cref="MatrixAnnouncedLevelsAsync"/>); null = read them here.
+    /// A ticket can sit below such a level after a manual escalation to a lower one: the matrix does not announce a
+    /// level twice (unique index <c>ux_ticket_escalation_events_matrix_level</c>), it moves on to the next due level.
+    /// </param>
+    public async Task<string?> ApplyMatrixAsync(MaintenanceTicket ticket, EscalationMatrixDefinition matrix, int matrixVersion,
+        CancellationToken cancellationToken = default, IReadOnlySet<int>? announcedLevels = null)
     {
         if (TicketEscalationState.IsResolvedStatus(ticket.Status))
         {
@@ -464,13 +474,38 @@ public sealed class TicketEscalationService
 
         var ladder = EscalationMatrixEvaluator.Evaluate(matrix, ticket.Priority, ticket.IsLineStop, ticket.CreatedAt, _clock.GetUtcNow());
         if (ladder.DueLevel <= ticket.EscalationLevel) return null;
-        var step = ladder.Steps[ladder.DueLevel - 1];
-        var skipped = ladder.Steps.Where(s => s.Enabled && s.Level > ticket.EscalationLevel && s.Level < step.Level).Select(s => $"L{s.Level}").ToList();
+        announcedLevels ??= (await MatrixAnnouncedLevelsAsync(new[] { ticket.Id }, cancellationToken)).GetValueOrDefault(ticket.Id) ?? EmptyLevels;
+        var step = NextMatrixStep(ladder, ticket.EscalationLevel, announcedLevels);
+        if (step == null) return null;
+        var skipped = ladder.Steps.Where(s => s.Enabled && s.Level > ticket.EscalationLevel && s.Level < step.Level && !announcedLevels.Contains(s.Level)).Select(s => $"L{s.Level}").ToList();
         var reason = $"Matrix: {EscalationRowKeys.Label(ladder.RowKey)} L{step.Level} after {FormatMinutes(step.ThresholdMinutes)}"
                      + (skipped.Count > 0 ? $" (passed {string.Join(", ", skipped)} unattended)" : string.Empty);
         await ApplyLevelAsync(ticket, matrix, matrixVersion, step.Level, TicketEscalationSources.Matrix, TicketEscalationSources.MatrixActor, reason,
             thresholdMinutes: step.ThresholdMinutes, cancellationToken: cancellationToken);
         return TicketEscalationActions.Escalated;
+    }
+
+    private static readonly IReadOnlySet<int> EmptyLevels = new HashSet<int>();
+
+    /// <summary>The highest due level above <paramref name="currentLevel"/> the matrix has not announced yet; null when there is none.</summary>
+    public static EscalationLadderStep? NextMatrixStep(EscalationLadder ladder, int currentLevel, IReadOnlySet<int> announcedLevels) =>
+        ladder.Steps.Where(s => s.Due && s.Level > currentLevel && !announcedLevels.Contains(s.Level)).OrderByDescending(s => s.Level).FirstOrDefault();
+
+    /// <summary>Per ticket, the levels the matrix runner already raised it to (events with source Matrix, action Escalated).</summary>
+    public async Task<Dictionary<Guid, HashSet<int>>> MatrixAnnouncedLevelsAsync(IReadOnlyCollection<Guid> ticketIds, CancellationToken cancellationToken = default)
+    {
+        var result = new Dictionary<Guid, HashSet<int>>();
+        if (ticketIds.Count == 0) return result;
+        var rows = await _db.TicketEscalationEvents.IgnoreQueryFilters().AsNoTracking()
+            .Where(e => ticketIds.Contains(e.TicketId) && e.Source == TicketEscalationSources.Matrix && e.Action == TicketEscalationActions.Escalated)
+            .Select(e => new { e.TicketId, e.Level })
+            .ToListAsync(cancellationToken);
+        foreach (var row in rows)
+        {
+            if (!result.TryGetValue(row.TicketId, out var levels)) result[row.TicketId] = levels = new HashSet<int>();
+            levels.Add(row.Level);
+        }
+        return result;
     }
 
     public static string FormatMinutes(int minutes) =>
@@ -578,15 +613,30 @@ public sealed class TicketEscalationService
         days = Math.Clamp(days, 1, 31);
         var now = _clock.GetUtcNow();
         var document = await GetMatrixAsync(organizationKey, cancellationToken);
-        var overview = new EscalationOverview { GeneratedAt = now, Days = days, RunnerLastRunAt = document.RunnerLastRunAt, MatrixVersion = document.Version };
+        // Day buckets are calendar days of the organisation's time zone (UTC for the platform view and by default).
+        var zoneId = await _db.GetOrganizationTimeZoneIdAsync(organizationKey == PlatformKey ? null : organizationKey, cancellationToken);
+        var zone = OrganizationTimeZones.ResolveOrUtc(zoneId);
+        var overview = new EscalationOverview { GeneratedAt = now, Days = days, TimeZone = zoneId, RunnerLastRunAt = document.RunnerLastRunAt, MatrixVersion = document.Version };
 
-        var active = await _db.MaintenanceTickets.AsNoTracking().Include(t => t.Machine)
+        // An unscoped caller (platform administrator, plant director) who names an organisation gets that
+        // organisation's tickets and events, like its matrix; without one, everything. A tenant's context filter
+        // already limits both to its organisation.
+        var onlyOrganization = _db.CurrentOrganizationId == null && organizationKey != PlatformKey ? organizationKey : null;
+        var tickets = _db.MaintenanceTickets.AsNoTracking();
+        var events = _db.TicketEscalationEvents.AsNoTracking();
+        if (onlyOrganization != null)
+        {
+            tickets = tickets.Where(t => t.OrganizationId == onlyOrganization);
+            events = events.Where(e => e.OrganizationId == onlyOrganization);
+        }
+
+        var active = await tickets.Include(t => t.Machine)
             .Where(t => t.IsEscalated && t.Status != "Resolved" && t.Status != "Closed")
             .OrderByDescending(t => t.EscalationLevel).ThenBy(t => t.EscalationLevelReachedAt)
             .Take(500)
             .ToListAsync(cancellationToken);
         var activeIds = active.Select(t => t.Id).ToList();
-        var activeEvents = await _db.TicketEscalationEvents.AsNoTracking().Where(e => activeIds.Contains(e.TicketId)).ToListAsync(cancellationToken);
+        var activeEvents = await events.Where(e => activeIds.Contains(e.TicketId)).ToListAsync(cancellationToken);
         var matrices = new Dictionary<string, (EscalationMatrixDefinition, int)>();
         foreach (var ticket in active)
         {
@@ -608,15 +658,26 @@ public sealed class TicketEscalationService
             });
         }
 
-        var since = new DateTimeOffset(now.UtcDateTime.Date, TimeSpan.Zero).AddDays(-(days - 1));
-        var windowEvents = await _db.TicketEscalationEvents.AsNoTracking().Where(e => e.OccurredAt >= since).OrderBy(e => e.OccurredAt).Take(20000).ToListAsync(cancellationToken);
-        for (var d = 0; d < days; d++)
+        var dayWindows = OrganizationTimeZones.LastDays(now, zone, days);
+        var since = dayWindows[0].Start;
+        // Only the columns the counts need, newest first: if a window ever holds more than the cap, the oldest
+        // days lose events (and the overview says so), never the newest.
+        var windowEvents = await events.Where(e => e.OccurredAt >= since)
+            .OrderByDescending(e => e.OccurredAt)
+            .Select(e => new OverviewEvent(e.TicketId, e.Action, e.Source, e.Level, e.OccurredAt))
+            .Take(MaxOverviewEvents + 1)
+            .ToListAsync(cancellationToken);
+        overview.Truncated = windowEvents.Count > MaxOverviewEvents;
+        if (overview.Truncated) windowEvents.RemoveAt(windowEvents.Count - 1);
+        windowEvents.Reverse();
+        foreach (var day in dayWindows)
         {
-            var dayStart = since.AddDays(d);
-            var dayEvents = windowEvents.Where(e => e.Action == TicketEscalationActions.Escalated && e.OccurredAt >= dayStart && e.OccurredAt < dayStart.AddDays(1)).ToList();
+            var dayEvents = windowEvents.Where(e => e.Action == TicketEscalationActions.Escalated && day.Contains(e.OccurredAt)).ToList();
             overview.Timeline.Add(new EscalationOverviewDay
             {
-                Date = dayStart.ToString("yyyy-MM-dd"),
+                Date = day.Key,
+                Start = day.Start,
+                End = day.End,
                 PerLevel = Enumerable.Range(1, levelCount).Select(l => dayEvents.Count(e => e.Level == l)).ToList(),
                 Automatic = dayEvents.Count(e => e.Source != TicketEscalationSources.Manual),
                 Manual = dayEvents.Count(e => e.Source == TicketEscalationSources.Manual)
@@ -626,8 +687,15 @@ public sealed class TicketEscalationService
         // Escalation episodes closed in the window: from the first Escalated event after the previous close.
         var closes = windowEvents.Where(e => e.Action is TicketEscalationActions.Closed or TicketEscalationActions.Deescalated).ToList();
         var closedTicketIds = closes.Select(e => e.TicketId).Distinct().ToList();
-        var closedHistory = closedTicketIds.Count == 0 ? new List<TicketEscalationEvent>() : await _db.TicketEscalationEvents.AsNoTracking()
-            .Where(e => closedTicketIds.Contains(e.TicketId) && e.OccurredAt >= since.AddDays(-31)).OrderBy(e => e.OccurredAt).ToListAsync(cancellationToken);
+        var closedHistory = new List<OverviewEvent>();
+        foreach (var chunk in closedTicketIds.Chunk(1000))
+        {
+            closedHistory.AddRange(await events
+                .Where(e => chunk.Contains(e.TicketId) && e.OccurredAt >= since.AddDays(-31))
+                .Select(e => new OverviewEvent(e.TicketId, e.Action, e.Source, e.Level, e.OccurredAt))
+                .ToListAsync(cancellationToken));
+        }
+        closedHistory = closedHistory.OrderBy(e => e.OccurredAt).ToList();
         var durations = new List<double>();
         foreach (var group in closedHistory.GroupBy(e => e.TicketId))
         {
@@ -655,6 +723,12 @@ public sealed class TicketEscalationService
         };
         return overview;
     }
+
+    /// <summary>Most escalation events an overview window is computed from.</summary>
+    public const int MaxOverviewEvents = 200_000;
+
+    /// <summary>The columns of an escalation event the overview counts with.</summary>
+    private sealed record OverviewEvent(Guid TicketId, string Action, string Source, int Level, DateTimeOffset OccurredAt);
 
     /// <summary>Groups, users and roles for the editor's target pickers (the caller's organization and shared rows).</summary>
     public async Task<EscalationDirectory> GetDirectoryAsync(string organizationKey, CancellationToken cancellationToken = default)

@@ -10,7 +10,10 @@ public class LuaScheduleDefinitionDto
     public string? CronExpression { get; set; }
     /// <summary>Interval in seconds (kind Interval), at least <c>Lua:Scheduling:MinIntervalSeconds</c>.</summary>
     public int? IntervalSeconds { get; set; }
-    /// <summary>IANA time zone; empty = the plant default (<c>Lua:Scheduling:DefaultTimeZone</c>, UTC by default).</summary>
+    /// <summary>
+    /// IANA time zone; empty = the zone of the script's organisation (<c>organization_settings.time_zone</c>),
+    /// else <c>Lua:Scheduling:DefaultTimeZone</c>, UTC by default.
+    /// </summary>
     public string? TimeZone { get; set; }
     public DateTimeOffset? StartsAt { get; set; }
     public DateTimeOffset? EndsAt { get; set; }
@@ -30,6 +33,8 @@ public sealed class UpsertLuaScheduleRequestDto : LuaScheduleDefinitionDto
 /// <summary>POST /api/v1/lua/schedules/preview.</summary>
 public sealed class LuaSchedulePreviewRequestDto : LuaScheduleDefinitionDto
 {
+    /// <summary>Organisation whose zone applies when <c>timeZone</c> is empty (the script's); default: the caller's active one.</summary>
+    public string? OrganizationId { get; set; }
     /// <summary>How many upcoming runs to return (1-20, default 5).</summary>
     public int? Count { get; set; }
 }
@@ -55,6 +60,11 @@ public sealed class LuaScheduleDto
     public string? CronExpression { get; set; }
     public int? IntervalSeconds { get; set; }
     public string TimeZone { get; set; } = "UTC";
+    /// <summary>The user scheduled runs execute as: the schedule's last editor, else the script's run-as user; null = none (restricted run).</summary>
+    public string? RunAsUserId { get; set; }
+    public string? RunAsUserName { get; set; }
+    /// <summary>The zone a schedule of this script gets when saved without one (its organisation's zone).</summary>
+    public string DefaultTimeZone { get; set; } = "UTC";
     public DateTimeOffset? StartsAt { get; set; }
     public DateTimeOffset? EndsAt { get; set; }
     public bool Enabled { get; set; }
@@ -89,6 +99,8 @@ public sealed class LuaScriptRunDto
     public string? Error { get; set; }
     public int WritesApplied { get; set; }
     public string? TriggeredBy { get; set; }
+    /// <summary>Name of the user the run executed (or was refused) as; null for a script without a run-as user.</summary>
+    public string? RunAs { get; set; }
 
     public static LuaScriptRunDto From(LuaScriptRun run, string? scriptName = null) => new()
     {
@@ -105,7 +117,8 @@ public sealed class LuaScriptRunDto
         Output = run.Output,
         Error = run.Error,
         WritesApplied = run.WritesApplied,
-        TriggeredBy = run.TriggeredBy
+        TriggeredBy = run.TriggeredBy,
+        RunAs = run.RunAs
     };
 }
 

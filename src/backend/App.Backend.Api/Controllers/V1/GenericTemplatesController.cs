@@ -41,7 +41,7 @@ public class GenericTemplatesController : ControllerBase
     private string? CallerOrganizationId => User.FindFirstValue(OrgClaimType);
 
     private async Task<bool> IsPlatformAdminAsync() =>
-        (await _authorizationService.AuthorizeAsync(User, AuthorizationPolicies.SystemAdministration)).Succeeded;
+        (await _authorizationService.AuthorizeAsync(User, AuthorizationPolicies.PlantWideAccess)).Succeeded;
 
     /// <summary>
     /// Restricts every template query issued during this request to the caller's organization and
@@ -223,7 +223,7 @@ public class GenericTemplatesController : ControllerBase
     }
 
     [HttpPost("seed")]
-    [Authorize(Policy = AuthorizationPolicies.SystemAdministration)]
+    [Authorize(Policy = AuthorizationPolicies.PlantWideAccess)]
     public async Task<ActionResult> TriggerSeed()
     {
         await ApplyTenantScopeAsync();

@@ -57,15 +57,44 @@ public sealed class LuaTaskBoardBridge : ILuaTaskBoard
             // A task for a ticket belongs to the ticket's organization (so it can be linked); otherwise to the script's scope.
             var organization = ticket != null ? ticket.OrganizationId
                 : _db.CurrentOrganizationId == TenantWriteScope.NoOrganizationScope ? null : _db.CurrentOrganizationId;
-            var task = await _board.CreateAsync(draft, organization, Actor, ticket: ticket, cancellationToken: cancellationToken);
-            if (ticket != null)
+            if (ticket == null)
             {
+                var standalone = await _board.CreateAsync(draft, organization, Actor, cancellationToken: cancellationToken);
+                return await GetTaskAsync(standalone.Id.ToString(), cancellationToken);
+            }
+
+            // A task created for a ticket and its link are one write: when the link is refused (the ticket's
+            // tracker settings, a concurrent change, the write scope) no task may stay behind without its ticket.
+            // In a transaction where the provider has them and none is open; otherwise the created task is removed.
+            var transaction = _db.Database.IsRelational() && _db.Database.CurrentTransaction == null
+                ? await _db.Database.BeginTransactionAsync(cancellationToken)
+                : null;
+            TaskBoardTask? task = null;
+            try
+            {
+                task = await _board.CreateAsync(draft, organization, Actor, ticket: ticket, cancellationToken: cancellationToken);
                 await _links.AddLinkAsync(ticket.Id, new AddTicketTaskLinkRequest
                 {
                     Provider = TaskTrackerProviders.Heimdall,
                     KeyOrUrl = task.Id.ToString(),
                     BlocksClosure = draft.BlocksClosure
                 }, Actor, cancellationToken);
+                if (transaction != null) await transaction.CommitAsync(cancellationToken);
+            }
+            catch
+            {
+                if (transaction != null) await transaction.RollbackAsync(cancellationToken);
+                DiscardPendingTaskChanges();
+                if (task != null)
+                {
+                    if (transaction == null) await RemoveCreatedTaskAsync(task, cancellationToken);
+                    else _db.Entry(task).State = EntityState.Detached; // rolled back: the tracked copy describes no row
+                }
+                throw;
+            }
+            finally
+            {
+                if (transaction != null) await transaction.DisposeAsync();
             }
             return await GetTaskAsync(task.Id.ToString(), cancellationToken);
         });
@@ -139,6 +168,21 @@ public sealed class LuaTaskBoardBridge : ILuaTaskBoard
             _logger.LogInformation("Lua tasks.{Operation} on {Target} refused: {Reason}", operation, target, ex.Message);
             DiscardPendingTaskChanges();
             return null;
+        }
+    }
+
+    /// <summary>Deletes a task this bridge just created whose ticket link was refused (no transaction to roll back).</summary>
+    private async Task RemoveCreatedTaskAsync(TaskBoardTask task, CancellationToken cancellationToken)
+    {
+        try
+        {
+            _db.TaskBoardTasks.Remove(task);
+            await _db.SaveChangesAsync(cancellationToken);
+        }
+        catch (Exception ex) when (ex is DbUpdateException or WriteScopeViolationException or TenantWriteDeniedException)
+        {
+            _db.Entry(task).State = EntityState.Detached;
+            _logger.LogWarning(ex, "Lua tasks.create: task {TaskKey} was created but its ticket link was refused, and it could not be removed", task.TaskKey);
         }
     }
 

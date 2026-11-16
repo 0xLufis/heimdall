@@ -13,3 +13,19 @@ internal sealed class AutomationApiKeyConfiguration : IEntityTypeConfiguration<A
         builder.HasIndex(e => e.OrganizationId);
     }
 }
+
+internal sealed class LuaAccessRequestConfiguration : IEntityTypeConfiguration<LuaAccessRequest>
+{
+    public void Configure(EntityTypeBuilder<LuaAccessRequest> builder)
+    {
+        builder.ToTable("lua_access_requests");
+        builder.HasIndex(e => new { e.ScriptId, e.Status });
+        builder.HasIndex(e => new { e.OrganizationId, e.Status });
+        builder.HasIndex(e => e.RequestedByUserId);
+        // One open request / grant per script and right: a second filing while one is pending or in force is a conflict.
+        builder.HasIndex(e => new { e.ScriptId, e.Right })
+            .IsUnique()
+            .HasFilter("status IN ('Pending', 'Approved')")
+            .HasDatabaseName("ux_lua_access_requests_open");
+    }
+}

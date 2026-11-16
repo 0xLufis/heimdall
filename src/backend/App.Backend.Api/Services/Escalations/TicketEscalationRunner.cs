@@ -21,8 +21,11 @@ public sealed class TicketEscalationRunnerOptions
     /// <summary>Seconds between rounds.</summary>
     public int TickSeconds { get; set; } = 30;
 
-    /// <summary>Most tickets looked at per round (oldest first).</summary>
-    public int BatchSize { get; set; } = 5000;
+    /// <summary>
+    /// Tickets read per page. A round pages through every candidate (oldest first), so this bounds memory, not
+    /// how many tickets a round covers.
+    /// </summary>
+    public int BatchSize { get; set; } = 1000;
 
     /// <summary>Lease owner name; default machine:pid:random.</summary>
     public string? InstanceId { get; set; }
@@ -39,12 +42,15 @@ public sealed record EscalationRoundResult(bool Leader, int Evaluated, int Escal
 /// <summary>
 /// Applies the escalation matrix to open tickets. Every <see cref="TicketEscalationRunnerOptions.TickSeconds"/> one
 /// instance (the holder of the <c>escalation_runner_leases</c> row, claimed and renewed with an optimistic-concurrency
-/// update, taken over once it lapses) looks at every unresolved ticket and every still-escalated resolved one:
+/// update, taken over once it lapses) pages through every unresolved ticket and every still-escalated resolved one,
+/// renewing its lease while a long round runs (and stopping the round when it lost it):
 /// <list type="bullet">
 ///   <item>a resolved or closed ticket that is still escalated gets its escalation closed (history: Closed);</item>
-///   <item>an open ticket whose highest due level (time since creation against its matrix row; nothing while Pending
-///   when the matrix suspends) is above its <see cref="MaintenanceTicket.EscalationLevel"/> is raised to that level,
-///   with the cell's target resolved to people and handover, and a history event (source Matrix).</item>
+///   <item>an open ticket with a due level (time since creation against its matrix row; nothing while Pending when
+///   the matrix suspends) above its <see cref="MaintenanceTicket.EscalationLevel"/> that the matrix has not announced
+///   for it yet is raised to the highest such level, with the cell's target resolved to people and handover, and a
+///   history event (source Matrix). A ticket that a person escalated to a level below one the matrix already
+///   announced stays there until the next level is due.</item>
 /// </list>
 /// The level only goes up and each ticket/level pair has at most one matrix event (unique index), so a round is
 /// idempotent and two instances can never raise the same level twice. Changed tickets are announced over SignalR.
@@ -109,56 +115,104 @@ public sealed class TicketEscalationRunner : BackgroundService
         var now = _clock.GetUtcNow();
         if (!await TryClaimLeaseAsync(now, cancellationToken)) return new EscalationRoundResult(false, 0, 0, 0);
 
-        // Read without tracking; only tickets that change are loaded again and written, one at a time.
-        List<MaintenanceTicket> candidates;
-        await using (var scope = _scopeFactory.CreateAsyncScope())
-        {
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            db.CurrentOrganizationId = null;
-            candidates = await db.MaintenanceTickets.IgnoreQueryFilters().AsNoTracking()
-                .Where(t => (t.Status != "Resolved" && t.Status != "Closed") || t.IsEscalated)
-                .OrderBy(t => t.CreatedAt)
-                .Take(Math.Max(1, _options.BatchSize))
-                .ToListAsync(cancellationToken);
-        }
-
+        // Read without tracking, a page at a time (keyset on creation time and id, so tickets created or changed
+        // meanwhile neither repeat nor hide others); only tickets that change are loaded again and written.
         var matrices = new Dictionary<string, (EscalationMatrixDefinition Matrix, int Version)>(StringComparer.Ordinal);
+        var evaluated = 0;
         var escalated = 0;
         var closed = 0;
         var changed = new List<MaintenanceTicket>();
-        foreach (var candidate in candidates)
+        var pageSize = Math.Max(1, _options.BatchSize);
+        var leaseRenewedAt = now;
+        var stillLeader = true;
+        DateTimeOffset? afterCreatedAt = null;
+        var afterId = Guid.Empty;
+        while (stillLeader)
         {
-            var key = TicketEscalationService.KeyOf(candidate.OrganizationId);
-            if (!matrices.TryGetValue(key, out var matrix))
+            List<MaintenanceTicket> candidates;
+            Dictionary<Guid, HashSet<int>> announced;
+            await using (var scope = _scopeFactory.CreateAsyncScope())
             {
-                await using var scope = _scopeFactory.CreateAsyncScope();
                 var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-                matrices[key] = matrix = await new TicketEscalationService(db, _clock).MatrixForAsync(candidate.OrganizationId, cancellationToken);
-            }
-            if (!NeedsChange(candidate, matrix.Matrix, now)) continue;
+                db.CurrentOrganizationId = null;
+                var query = db.MaintenanceTickets.IgnoreQueryFilters().AsNoTracking()
+                    .Where(t => (t.Status != "Resolved" && t.Status != "Closed") || t.IsEscalated);
+                if (afterCreatedAt is { } createdAt)
+                {
+                    var lastId = afterId;
+                    query = query.Where(t => t.CreatedAt > createdAt || (t.CreatedAt == createdAt && t.Id.CompareTo(lastId) > 0));
+                }
+                candidates = await query.OrderBy(t => t.CreatedAt).ThenBy(t => t.Id).Take(pageSize).ToListAsync(cancellationToken);
+                if (candidates.Count == 0) break;
 
-            var result = await ApplyAsync(candidate.Id, matrix.Matrix, matrix.Version, cancellationToken);
-            if (result.Ticket == null) continue;
-            if (result.Action == TicketEscalationActions.Closed) closed++;
-            else escalated++;
-            changed.Add(result.Ticket);
+                foreach (var key in candidates.Select(c => c.OrganizationId).Distinct())
+                {
+                    var matrixKey = TicketEscalationService.KeyOf(key);
+                    if (!matrices.ContainsKey(matrixKey)) matrices[matrixKey] = await new TicketEscalationService(db, _clock).MatrixForAsync(key, cancellationToken);
+                }
+                // Levels the matrix already announced, for the open tickets that are due above their level.
+                var due = candidates
+                    .Where(c => !TicketEscalationState.IsResolvedStatus(c.Status) && NeedsChange(c, matrices[TicketEscalationService.KeyOf(c.OrganizationId)].Matrix, now))
+                    .Select(c => c.Id).ToList();
+                announced = await new TicketEscalationService(db, _clock).MatrixAnnouncedLevelsAsync(due, cancellationToken);
+            }
+            afterCreatedAt = candidates[^1].CreatedAt;
+            afterId = candidates[^1].Id;
+            evaluated += candidates.Count;
+
+            foreach (var candidate in candidates)
+            {
+                var matrix = matrices[TicketEscalationService.KeyOf(candidate.OrganizationId)];
+                var levels = announced.GetValueOrDefault(candidate.Id) ?? NoLevels;
+                if (!NeedsChange(candidate, matrix.Matrix, now, levels)) continue;
+
+                // A long round outlives its lease: renew it, and stop when another instance took over.
+                if (_clock.GetUtcNow() - leaseRenewedAt >= _options.LeaseDuration / 3)
+                {
+                    leaseRenewedAt = _clock.GetUtcNow();
+                    if (!await TryClaimLeaseAsync(leaseRenewedAt, cancellationToken))
+                    {
+                        stillLeader = false;
+                        _logger.LogWarning("Escalation round stopped after {Evaluated} tickets: the lease was taken over", evaluated);
+                        break;
+                    }
+                }
+
+                var result = await ApplyAsync(candidate.Id, matrix.Matrix, matrix.Version, cancellationToken);
+                if (result.Ticket == null) continue;
+                if (result.Action == TicketEscalationActions.Closed) closed++;
+                else escalated++;
+                changed.Add(result.Ticket);
+            }
+            if (candidates.Count < pageSize) break;
+
+            if (stillLeader && _clock.GetUtcNow() - leaseRenewedAt >= _options.LeaseDuration / 3)
+            {
+                leaseRenewedAt = _clock.GetUtcNow();
+                stillLeader = await TryClaimLeaseAsync(leaseRenewedAt, cancellationToken);
+            }
         }
 
-        await RecordRoundAsync(now, escalated, closed, cancellationToken);
+        if (stillLeader) await RecordRoundAsync(now, escalated, closed, cancellationToken);
         if (changed.Count > 0) await AnnounceAsync(changed);
         if (escalated + closed > 0)
         {
-            _logger.LogInformation("Escalation round: {Escalated} raised, {Closed} closed of {Evaluated} tickets", escalated, closed, candidates.Count);
+            _logger.LogInformation("Escalation round: {Escalated} raised, {Closed} closed of {Evaluated} tickets", escalated, closed, evaluated);
         }
-        return new EscalationRoundResult(true, candidates.Count, escalated, closed);
+        return new EscalationRoundResult(stillLeader, evaluated, escalated, closed);
     }
 
+    private static readonly IReadOnlySet<int> NoLevels = new HashSet<int>();
+
     /// <summary>The cheap, read-only check whether <see cref="TicketEscalationService.ApplyMatrixAsync"/> would change the ticket.</summary>
-    public static bool NeedsChange(MaintenanceTicket ticket, EscalationMatrixDefinition matrix, DateTimeOffset now)
+    /// <param name="announcedLevels">Levels the matrix already raised the ticket to; null = not known yet (assume none).</param>
+    public static bool NeedsChange(MaintenanceTicket ticket, EscalationMatrixDefinition matrix, DateTimeOffset now, IReadOnlySet<int>? announcedLevels = null)
     {
         if (TicketEscalationState.IsResolvedStatus(ticket.Status)) return ticket.IsEscalated;
         if (matrix.SuspendWhilePending && TicketEscalationState.IsPendingStatus(ticket.Status)) return false;
-        return EscalationMatrixEvaluator.Evaluate(matrix, ticket.Priority, ticket.IsLineStop, ticket.CreatedAt, now).DueLevel > ticket.EscalationLevel;
+        var ladder = EscalationMatrixEvaluator.Evaluate(matrix, ticket.Priority, ticket.IsLineStop, ticket.CreatedAt, now);
+        if (ladder.DueLevel <= ticket.EscalationLevel) return false;
+        return announcedLevels == null || TicketEscalationService.NextMatrixStep(ladder, ticket.EscalationLevel, announcedLevels) != null;
     }
 
     private async Task<(MaintenanceTicket? Ticket, string? Action)> ApplyAsync(Guid ticketId, EscalationMatrixDefinition matrix, int version, CancellationToken cancellationToken)
@@ -178,8 +232,9 @@ public sealed class TicketEscalationRunner : BackgroundService
         }
         catch (DbUpdateException ex)
         {
-            // Another writer got there first (unique ticket/level matrix event, or the ticket changed): next round decides again.
-            _logger.LogDebug(ex, "Escalation of ticket {TicketId} not saved", ticketId);
+            // Another writer got there first (unique ticket/level matrix event, or the ticket changed): next round
+            // decides again. A level the matrix announced before is skipped up front, so this is a real race.
+            _logger.LogInformation(ex, "Escalation of ticket {TicketId} not saved (written concurrently); retried next round", ticketId);
             return (null, null);
         }
     }

@@ -7,6 +7,8 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using App.Backend.Api.Security;
+using App.Backend.Api.Services.LuaAccess;
+using App.Infrastructure.Services.LuaAccess;
 using App.Shared.Data;
 using App.Shared.Entities;
 using App.Shared.Lua.Bridge;
@@ -160,6 +162,7 @@ public class LuaAutomationService : ILuaAutomationService, ILuaScriptOwnerRunner
         await using (var scope = CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await SetRunAsToCallerAsync(db, entity, cancellationToken);
             db.LuaScripts.Add(entity);
             await db.SaveChangesAsync(cancellationToken);
         }
@@ -180,6 +183,7 @@ public class LuaAutomationService : ILuaAutomationService, ILuaScriptOwnerRunner
             EnsureWritable(existing);
 
             // The owner never changes through an update.
+            var sourceChanged = !string.Equals(existing.Code, script.Code, StringComparison.Ordinal);
             existing.Name = string.IsNullOrWhiteSpace(script.Name) ? existing.Name : script.Name;
             existing.Description = script.Description ?? string.Empty;
             existing.TriggerType = script.TriggerType;
@@ -187,6 +191,9 @@ public class LuaAutomationService : ILuaAutomationService, ILuaScriptOwnerRunner
             existing.IsActive = script.IsActive;
             existing.Metadata = script.Metadata;
             existing.UpdatedAt = DateTimeOffset.UtcNow;
+            // The script now runs as the user who saved it; what was approved for the old source no longer applies.
+            await SetRunAsToCallerAsync(db, existing, cancellationToken);
+            if (sourceChanged) await LuaAccessRequestService.InvalidateForSourceChangeAsync(db, existing, CallerId, CallerName, cancellationToken);
             await db.SaveChangesAsync(cancellationToken);
         }
         InvalidateActiveScriptIds();
@@ -208,6 +215,139 @@ public class LuaAutomationService : ILuaAutomationService, ILuaScriptOwnerRunner
         InvalidateActiveScriptIds();
         RemoveUiRegistrations(id);
         return true;
+    }
+
+    private string? CallerId => _httpContextAccessor?.HttpContext?.User?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+    private string? CallerName => _httpContextAccessor?.HttpContext?.User?.Identity?.Name;
+
+    /// <summary>
+    /// A saved script runs as its last editor. Only a real account becomes the run-as user: a save by a caller
+    /// without one (the development fallback principal, a host without a request) leaves the script as it was, and a
+    /// script that never had a run-as user keeps the restricted behaviour.
+    /// </summary>
+    private async Task SetRunAsToCallerAsync(AppDbContext db, LuaScriptRecord script, CancellationToken cancellationToken)
+    {
+        var callerId = CallerId;
+        if (string.IsNullOrWhiteSpace(callerId)) return;
+        var user = await db.AuthUsers.AsNoTracking().Where(u => u.Id == callerId).Select(u => new { u.Id, u.Name, u.Email }).FirstOrDefaultAsync(cancellationToken);
+        if (user == null) return;
+        script.RunAsUserId = user.Id;
+        script.RunAsUserName = string.IsNullOrWhiteSpace(user.Name) ? user.Email : user.Name;
+    }
+
+    /// <summary>Prefix of the error of a run that was not started because of its run-as user.</summary>
+    public const string RunRefusedPrefix = "Run refused: ";
+
+    /// <summary>
+    /// Resolves the run-as user and configures the scope's <see cref="LuaRunAccess"/> (identity, grants, targets) before
+    /// a real run. Returns the refusal (the run must not start) and the name the run executes as. A host without the
+    /// resolver (unit tests of the sandbox) and a script without a run-as user run as before identities existed.
+    /// </summary>
+    private async Task<(string? Refusal, string? RunAs)> AdmitRunAsync(IServiceProvider services, AppDbContext db, LuaScriptRecord script, LuaRunOptions? run,
+        CancellationToken cancellationToken, bool trigger = false)
+    {
+        var access = services.GetService<LuaRunAccess>();
+        if (access == null) return (null, null);
+        await ConfineToTargetsAsync(db, access, run, cancellationToken);
+
+        var resolver = services.GetService<ILuaRunAccessResolver>();
+        if (resolver == null) return (null, null);
+        var admission = await ResolveAdmissionAsync(resolver, db, script, run?.RunAsUserId, trigger, cancellationToken);
+        if (admission.Legacy) return (null, null);
+        if (admission.Refusal != null)
+        {
+            return ($"{RunRefusedPrefix}{admission.Refusal}. The script runs as its last editor: save it again as a user who holds the rights.", admission.RunAsName);
+        }
+        access.Enforce(admission.Identity!, script.OrganizationId, admission.GrantedRights);
+        return (null, admission.RunAsName);
+    }
+
+    /// <summary>
+    /// How long the admission of a trigger run is reused. Telemetry triggers fire many times a second: resolving the
+    /// user, the memberships and the grants for each would multiply the ingestion's queries. Manual and scheduled
+    /// runs always resolve afresh; a suspension, a lost right or a revoked grant reaches trigger runs within this time
+    /// (grant decisions and script saves clear the cache at once).
+    /// </summary>
+    public static readonly TimeSpan TriggerAdmissionTtl = TimeSpan.FromSeconds(15);
+
+    private readonly ConcurrentDictionary<(Guid ScriptId, string UserId, string SourceHash), (LuaRunAdmission Admission, long LoadedAtMs)> _admissions = new();
+
+    /// <summary>Drops cached trigger admissions (a grant was decided or revoked, a script was saved).</summary>
+    public void InvalidateRunAdmissions() => _admissions.Clear();
+
+    private async Task<LuaRunAdmission> ResolveAdmissionAsync(ILuaRunAccessResolver resolver, AppDbContext db, LuaScriptRecord script, string? runAsUserId,
+        bool trigger, CancellationToken cancellationToken)
+    {
+        var userId = string.IsNullOrWhiteSpace(runAsUserId) ? script.RunAsUserId : runAsUserId;
+        if (!trigger || string.IsNullOrWhiteSpace(userId)) return await resolver.AdmitAsync(db, script, runAsUserId, cancellationToken);
+
+        var key = (script.Id, userId, LuaAccessRights.SourceHash(script.Code));
+        if (_admissions.TryGetValue(key, out var cached) && Environment.TickCount64 - cached.LoadedAtMs < (long)TriggerAdmissionTtl.TotalMilliseconds)
+        {
+            return cached.Admission;
+        }
+        var admission = await resolver.AdmitAsync(db, script, runAsUserId, cancellationToken);
+        if (_admissions.Count > 10_000) _admissions.Clear();
+        _admissions[key] = (admission, Environment.TickCount64);
+        return admission;
+    }
+
+    /// <summary>Confines a run with declared targets to those stations and the members of those machine groups.</summary>
+    private static async Task ConfineToTargetsAsync(AppDbContext db, LuaRunAccess access, LuaRunOptions? run, CancellationToken cancellationToken)
+    {
+        var stations = run?.TargetStationIds ?? Array.Empty<string>();
+        var groups = run?.TargetMachineGroupIds ?? Array.Empty<string>();
+        if (stations.Count == 0 && groups.Count == 0) return;
+
+        var machineIds = new HashSet<Guid>();
+        var names = new List<string>();
+        foreach (var station in stations)
+        {
+            if (Guid.TryParse(station, out var id)) machineIds.Add(id);
+            else names.Add(station);
+        }
+        if (names.Count > 0)
+        {
+            machineIds.UnionWith(await db.Machines.AsNoTracking()
+                .Where(m => names.Contains(m.CustomIdentifier!) || names.Contains(m.Name)).Select(m => m.Id).ToListAsync(cancellationToken));
+        }
+        var groupIds = groups.Select(g => Guid.TryParse(g, out var id) ? id : (Guid?)null).Where(g => g != null).Select(g => g!.Value).ToList();
+        var groupNames = groups.Where(g => !Guid.TryParse(g, out _)).ToList();
+        if (groupNames.Count > 0)
+        {
+            groupIds.AddRange(await db.MachineGroups.AsNoTracking().Where(g => groupNames.Contains(g.Name)).Select(g => g.Id).ToListAsync(cancellationToken));
+        }
+        if (groupIds.Count > 0)
+        {
+            machineIds.UnionWith(await db.Machines.AsNoTracking()
+                .Where(m => (m.LineGroupId != null && groupIds.Contains(m.LineGroupId.Value)) || (m.SubLineGroupId != null && groupIds.Contains(m.SubLineGroupId.Value))
+                            || (m.ProjectGroupId != null && groupIds.Contains(m.ProjectGroupId.Value)) || (m.BusinessUnitGroupId != null && groupIds.Contains(m.BusinessUnitGroupId.Value)))
+                .Select(m => m.Id).ToListAsync(cancellationToken));
+            machineIds.UnionWith(await db.MachineGroupMemberships.AsNoTracking()
+                .Where(x => groupIds.Contains(x.GroupId)).Select(x => x.MachineId).ToListAsync(cancellationToken));
+        }
+        access.Confine(machineIds, groupIds);
+    }
+
+    /// <summary>A run that was not started: recorded on the script like a failed execution.</summary>
+    private static LuaExecutionResult RefusedRun(LuaScriptRecord script, string refusal)
+    {
+        script.LastExecutedAt = DateTimeOffset.UtcNow;
+        script.LastExecutionSuccess = false;
+        script.LastExecutionError = refusal;
+        return new LuaExecutionResult { Success = false, Error = refusal };
+    }
+
+    /// <summary>Adds what the run's access refused to its logs and output, so the run history shows why a write did nothing.</summary>
+    private static LuaExecutionResult WithAccessNotes(LuaExecutionResult result, IServiceProvider services)
+    {
+        var refusals = services.GetService<LuaRunAccess>()?.Refusals;
+        if (refusals == null || refusals.Count == 0) return result;
+        var notes = refusals.Distinct().Take(20).Select(r => $"[access] {r}").ToList();
+        var logs = new List<string>(result.Logs);
+        logs.AddRange(notes);
+        var output = string.IsNullOrEmpty(result.Output) ? string.Join("\n", notes) : result.Output + "\n" + string.Join("\n", notes);
+        return result with { Logs = logs, Output = output };
     }
 
     /// <summary>Global scripts are read-only for tenant users (the query filter already hid other organisations' scripts).</summary>
@@ -233,9 +373,19 @@ public class LuaAutomationService : ILuaAutomationService, ILuaScriptOwnerRunner
     public async Task<LuaExecutionResult> TestExecuteAsync(string code, Dictionary<string, object?>? context = null, bool dryRun = true, CancellationToken cancellationToken = default)
     {
         await using var scope = CreateScope();
-        return dryRun
-            ? await DryRunAsync(scope.ServiceProvider, code, context, cancellationToken)
-            : await CreateEngine(scope.ServiceProvider).ExecuteAsync(code, context, cancellationToken);
+        if (dryRun) return await DryRunAsync(scope.ServiceProvider, code, context, cancellationToken);
+
+        // Ad-hoc code applied for real runs with the caller's own rights (there is no script, so no grants).
+        var caller = _httpContextAccessor?.HttpContext?.User;
+        if (caller?.Identity?.IsAuthenticated == true
+            && scope.ServiceProvider.GetService<ILuaRunAccessResolver>() is { } resolver
+            && scope.ServiceProvider.GetService<LuaRunAccess>() is { } access)
+        {
+            var tenant = RequestTenant;
+            access.Enforce(await resolver.ResolveCallerAsync(caller, cancellationToken),
+                tenant == null || tenant == TenantScopeMiddleware.NoOrganizationSentinel ? null : tenant, Array.Empty<string>());
+        }
+        return WithAccessNotes(await CreateEngine(scope.ServiceProvider).ExecuteAsync(code, context, cancellationToken), scope.ServiceProvider);
     }
 
     public async Task<IReadOnlyCollection<LuaUiExtension>> GetUiExtensionsAsync(LuaUiTargetZone? zone = null, CancellationToken cancellationToken = default)
@@ -268,7 +418,13 @@ public class LuaAutomationService : ILuaAutomationService, ILuaScriptOwnerRunner
             return null;
         }
 
-        return await CreateEngine(scope.ServiceProvider).InvokeUiActionAsync(script, extensionId, context, cancellationToken);
+        var (refusal, _) = await AdmitRunAsync(scope.ServiceProvider, db, script, null, cancellationToken);
+        if (refusal != null)
+        {
+            _logger.LogWarning("Lua UI action '{ExtensionId}' of script '{Name}' ({Id}) not run: {Reason}", extensionId, script.Name, script.Id, refusal);
+            return new LuaExecutionResult { Success = false, Error = refusal };
+        }
+        return WithAccessNotes(await CreateEngine(scope.ServiceProvider).InvokeUiActionAsync(script, extensionId, context, cancellationToken), scope.ServiceProvider);
     }
 
     public async Task<IReadOnlyList<LuaExecutionResult>> EvaluateTelemetryChangeAsync(string machineId, string metric, double value, CancellationToken cancellationToken = default)
@@ -344,7 +500,7 @@ public class LuaAutomationService : ILuaAutomationService, ILuaScriptOwnerRunner
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var script = await db.LuaScripts.IgnoreQueryFilters().FirstOrDefaultAsync(s => s.Id == active.Id, cancellationToken);
             if (script == null || script.OrganizationId != active.OrganizationId) continue;
-            results.Add(await ExecuteAndRecordAsync(scope.ServiceProvider, db, script, context, cancellationToken));
+            results.Add(await ExecuteAndRecordAsync(scope.ServiceProvider, db, script, context, cancellationToken, trigger: true));
         }
         return results;
     }
@@ -398,12 +554,14 @@ public class LuaAutomationService : ILuaAutomationService, ILuaScriptOwnerRunner
     {
         Interlocked.Increment(ref _scriptsVersion);
         _activeScriptIds.Clear();
+        _admissions.Clear();
     }
 
     /// <summary>Error prefix of a run that exceeded its time budget (sandbox guard and abandon watchdog alike).</summary>
     public const string TimeoutErrorPrefix = "Script execution timed out";
 
-    public async Task<LuaOwnerRunResult?> RunInOwnerScopeAsync(Guid scriptId, Dictionary<string, object?>? context, TimeSpan maxExecutionTime, CancellationToken cancellationToken = default)
+    public async Task<LuaOwnerRunResult?> RunInOwnerScopeAsync(Guid scriptId, Dictionary<string, object?>? context, TimeSpan maxExecutionTime,
+        CancellationToken cancellationToken = default, LuaRunOptions? run = null)
     {
         string? owner;
         await using (var lookup = _scopeFactory.CreateAsyncScope())
@@ -419,17 +577,26 @@ public class LuaAutomationService : ILuaAutomationService, ILuaScriptOwnerRunner
         var script = await db.LuaScripts.IgnoreQueryFilters().FirstOrDefaultAsync(s => s.Id == scriptId, cancellationToken);
         if (script == null) return null;
 
+        var (refusal, runAs) = await AdmitRunAsync(scope.ServiceProvider, db, script, run, cancellationToken);
+        if (refusal != null)
+        {
+            _logger.LogWarning("Lua script '{Name}' ({Id}) not run: {Reason}", script.Name, script.Id, refusal);
+            var refused = RefusedRun(script, refusal);
+            await PersistExecutionStatusAsync(db, script);
+            return new LuaOwnerRunResult(script, refused, 0, false, runAs);
+        }
+
         var counter = new CountingLuaPlantDataProvider(scope.ServiceProvider.GetRequiredService<ILuaPlantDataProvider>());
         var budget = maxExecutionTime <= TimeSpan.Zero ? _options.MaxExecutionTime : maxExecutionTime;
         var engine = new LuaScriptEngine(counter, _options with { MaxExecutionTime = budget }, scope.ServiceProvider.GetService<ILogger<LuaScriptEngine>>());
-        var result = await engine.ExecuteScriptRecordAsync(script, context, cancellationToken);
+        var result = WithAccessNotes(await engine.ExecuteScriptRecordAsync(script, context, cancellationToken), scope.ServiceProvider);
         if (!result.Success)
         {
             _logger.LogWarning("Lua script '{Name}' ({Id}) failed: {Error}", script.Name, script.Id, result.Error);
         }
         await PersistExecutionStatusAsync(db, script);
         var timedOut = !result.Success && result.Error != null && result.Error.StartsWith(TimeoutErrorPrefix, StringComparison.Ordinal);
-        return new LuaOwnerRunResult(script, result, counter.WritesApplied, timedOut);
+        return new LuaOwnerRunResult(script, result, counter.WritesApplied, timedOut, runAs);
     }
 
     private async Task<LuaExecutionResult> ExecuteAndRecordAsync(
@@ -437,9 +604,20 @@ public class LuaAutomationService : ILuaAutomationService, ILuaScriptOwnerRunner
         AppDbContext db,
         LuaScriptRecord script,
         Dictionary<string, object?>? context,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool trigger = false)
     {
-        var result = await CreateEngine(services).ExecuteScriptRecordAsync(script, context, cancellationToken);
+        // Every real run executes as the script's run-as user, with that user's rights as they are now.
+        var (refusal, _) = await AdmitRunAsync(services, db, script, null, cancellationToken, trigger);
+        if (refusal != null)
+        {
+            _logger.LogWarning("Lua script '{Name}' ({Id}) not run: {Reason}", script.Name, script.Id, refusal);
+            var refused = RefusedRun(script, refusal);
+            await PersistExecutionStatusAsync(db, script);
+            return refused;
+        }
+
+        var result = WithAccessNotes(await CreateEngine(services).ExecuteScriptRecordAsync(script, context, cancellationToken), services);
         if (!result.Success)
         {
             _logger.LogWarning("Lua script '{Name}' ({Id}) failed: {Error}", script.Name, script.Id, result.Error);

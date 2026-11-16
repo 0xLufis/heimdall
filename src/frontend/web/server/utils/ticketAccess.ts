@@ -3,7 +3,7 @@ import { createError } from 'h3'
 import { getAuthenticatedUser } from './authHelper'
 import { backendAuthHeaders, sessionOrganizationId } from './backendProxy'
 import { backendBaseUrl } from './backendBaseUrl'
-import { isPlatformAdminRole } from '../../app/utils/roles'
+import { hasPlantWideAccess } from '../../shared/roles'
 import {
   UNASSIGNED_ORGANIZATION,
   findCachedTicket,
@@ -29,12 +29,12 @@ export interface TicketCaller {
   headers: Record<string, string>
 }
 
-/** The caller's scope: the session's active organisation; platform administrators are unscoped (as in the backend). */
+/** The caller's scope: the session's active organisation; platform administrators and the plant director are unscoped (the backend's PlantWideAccess policy). */
 export async function ticketScopeFor(event: H3Event): Promise<TicketScope> {
   const user = await getAuthenticatedUser(event)
   return {
     organizationId: await sessionOrganizationId(event),
-    unscoped: isPlatformAdminRole(user?.role)
+    unscoped: hasPlantWideAccess(user?.role)
   }
 }
 

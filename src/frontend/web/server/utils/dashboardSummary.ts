@@ -1,5 +1,6 @@
 import type { MaintenanceTicket } from '../../app/types/maintenance'
 import type { DashboardController, DashboardControllerSummary, DashboardStationRow, DashboardTicketRow, DashboardTicketSummary, DashboardTrendDay } from '../../app/types/dashboard'
+import { DEFAULT_TIME_ZONE, dayKeyIn, lastDayKeys } from '../../shared/timeZones'
 
 export type { DashboardController, DashboardControllerSummary, DashboardStationRow, DashboardTicketRow, DashboardTicketSummary, DashboardTrendDay }
 
@@ -69,8 +70,6 @@ export function compareUrgency(a: DashboardTicketRow, b: DashboardTicketRow): nu
   return (time(a.createdAt) ?? 0) - (time(b.createdAt) ?? 0)
 }
 
-const dayKey = (ms: number) => new Date(ms).toISOString().slice(0, 10)
-
 /** Whether `t` is assigned to the caller: by user id, or by name (backend tickets carry the technician's name). */
 export function isAssignedTo(t: MaintenanceTicket, me: { id?: string | null; name?: string | null }): boolean {
   if (isUnassigned(t)) return false
@@ -79,7 +78,15 @@ export function isAssignedTo(t: MaintenanceTicket, me: { id?: string | null; nam
   return who.some(v => mine.includes(v))
 }
 
-export function summarizeTickets(tickets: MaintenanceTicket[], me: { id?: string | null; name?: string | null }, now = Date.now()): DashboardTicketSummary {
+/** The ticket summary plus the IANA time zone its trend days are calendar days of. */
+export type ZonedDashboardTicketSummary = DashboardTicketSummary & { timeZone: string }
+
+export function summarizeTickets(
+  tickets: MaintenanceTicket[],
+  me: { id?: string | null; name?: string | null },
+  now = Date.now(),
+  timeZone: string = DEFAULT_TIME_ZONE
+): ZonedDashboardTicketSummary {
   const open = tickets.filter(t => !DONE.has(t.status))
   const rows = open.map(t => toRow(t, now)).sort(compareUrgency)
   const mine = open.filter(t => isAssignedTo(t, me)).map(t => toRow(t, now)).sort(compareUrgency)
@@ -108,23 +115,23 @@ export function summarizeTickets(tickets: MaintenanceTicket[], me: { id?: string
     ((PRIORITY_RANK[a.worstPriority] ?? 9) - (PRIORITY_RANK[b.worstPriority] ?? 9)) ||
     a.stationName.localeCompare(b.stationName))
 
-  // Opened / resolved per UTC day over the last TREND_DAYS days (today included).
-  const today = new Date(dayKey(now) + 'T00:00:00Z').getTime()
-  const windowStart = today - (TREND_DAYS - 1) * 86_400_000
-  const trend: DashboardTrendDay[] = Array.from({ length: TREND_DAYS }, (_, i) => ({ date: dayKey(windowStart + i * 86_400_000), opened: 0, resolved: 0 }))
+  // Opened / resolved per calendar day of `timeZone` (the caller's organisation; UTC by default) over
+  // the last TREND_DAYS days, today included. Days come from the calendar, not from multiples of 24 hours.
+  const trend: DashboardTrendDay[] = lastDayKeys(now, TREND_DAYS, timeZone).map(date => ({ date, opened: 0, resolved: 0 }))
   const byDay = new Map(trend.map(d => [d.date, d]))
   const resolveMinutes: number[] = []
   const reactionMinutes: number[] = []
   for (const t of tickets) {
     const created = time(t.createdAt)
-    if (created !== null && created >= windowStart) {
-      const d = byDay.get(dayKey(created))
+    if (created !== null) {
+      const d = byDay.get(dayKeyIn(created, timeZone))
       if (d) d.opened += 1
     }
     const resolved = time(t.resolvedAt)
-    if (resolved !== null && resolved >= windowStart && resolved <= now + 60_000) {
-      const d = byDay.get(dayKey(resolved))
-      if (d) d.resolved += 1
+    if (resolved !== null && resolved <= now + 60_000) {
+      const d = byDay.get(dayKeyIn(resolved, timeZone))
+      if (!d) continue
+      d.resolved += 1
       if (created !== null && resolved >= created) resolveMinutes.push((resolved - created) / 60_000)
       if (typeof t.reactionTimeMinutes === 'number' && t.reactionTimeMinutes >= 0) reactionMinutes.push(t.reactionTimeMinutes)
     }
@@ -146,6 +153,7 @@ export function summarizeTickets(tickets: MaintenanceTicket[], me: { id?: string
     mine: mine.slice(0, LIST_LIMIT),
     stations: stationRows.slice(0, LIST_LIMIT),
     trend,
+    timeZone,
     meanTimeToResolveMinutes: mean(resolveMinutes),
     meanReactionMinutes: mean(reactionMinutes)
   }

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
-import { POLICY_ROLES, roleSatisfies } from '~/utils/roles'
+import { POLICY_ROLES, roleSatisfies } from '~~/shared/roles'
 import { MASTER_SYSTEM_USER_PROFILES } from '~~/server/utils/authProfiles'
 
 // ---------------------------------------------------------------------------------------------

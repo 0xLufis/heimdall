@@ -45,12 +45,13 @@ public class LuaScheduleController : ControllerBase
     /// <summary>The next runs of a schedule definition (cron or interval, time zone, window); 400 with the reason when invalid.</summary>
     [HttpPost("schedules/preview")]
     [Authorize(Policy = AuthorizationPolicies.RemoteExecution)]
-    public IActionResult Preview([FromBody] LuaSchedulePreviewRequestDto? request)
+    public async Task<IActionResult> Preview([FromBody] LuaSchedulePreviewRequestDto? request, CancellationToken cancellationToken = default)
     {
         if (request == null) return Invalid("A schedule definition is required.");
         try
         {
-            return Ok(_schedules.Preview(request));
+            // Without a zone: the zone of the named organisation (the script's), else of the caller's active one.
+            return Ok(await _schedules.PreviewAsync(request, request.OrganizationId, cancellationToken));
         }
         catch (LuaScheduleValidationException ex)
         {
@@ -75,7 +76,8 @@ public class LuaScheduleController : ControllerBase
         if (request == null) return Invalid("A schedule is required.");
         try
         {
-            var schedule = await _schedules.UpsertAsync(id, request, User?.Identity?.Name, cancellationToken);
+            var schedule = await _schedules.UpsertAsync(id, request, User?.Identity?.Name, cancellationToken,
+                User?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value);
             return schedule == null ? ScriptNotFound(id) : Ok(schedule);
         }
         catch (LuaScheduleValidationException ex)

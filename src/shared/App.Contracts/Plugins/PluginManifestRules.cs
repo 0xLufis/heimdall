@@ -93,7 +93,8 @@ public static class PluginManifestRules
     {
         ManifestSchemaVersion = EffectiveSchemaVersion(manifest),
         Kind = PluginKinds.Normalize(manifest.Kind),
-        Capabilities = EffectiveCapabilities(manifest).ToList()
+        Capabilities = EffectiveCapabilities(manifest).ToList(),
+        Confinement = new PluginConfinementOptions { Level = PluginConfinementLevels.Effective(manifest) }
     };
 
     /// <summary>Structural problems of a manifest (empty = valid). Does not check compatibility with a particular agent.</summary>
@@ -117,6 +118,20 @@ public static class PluginManifestRules
                 problems.Add($"Capability '{capability}' is unknown.");
             else if (name == PluginCapabilityNames.Secret && string.IsNullOrWhiteSpace(scope))
                 problems.Add("Capability 'secret' needs a secret name (secret:<name>).");
+        }
+
+        if (manifest.Confinement != null && PluginConfinementLevels.Normalize(manifest.Confinement.Level) == null)
+            problems.Add($"Confinement.Level '{manifest.Confinement.Level}' is unknown ({string.Join(", ", PluginConfinementLevels.All)}).");
+        if (PluginConfinementLevels.Effective(manifest) != PluginConfinementLevels.None)
+        {
+            // A confined process gets its paths from the scopes: they have to be absolute and free of '..'.
+            foreach (var capability in EffectiveCapabilities(manifest))
+            {
+                var (name, scope) = PluginCapabilityNames.Parse(capability);
+                if (name is not (PluginCapabilityNames.FileSystemRead or PluginCapabilityNames.FileSystemWrite) || string.IsNullOrWhiteSpace(scope)) continue;
+                if (!IsAbsoluteScope(scope) || scope.Replace('\\', '/').Split('/').Any(segment => segment == ".."))
+                    problems.Add($"Capability '{capability}' needs an absolute path without '..' to be confined to.");
+            }
         }
 
         if (manifest.MinAgentVersion != null && !PluginVersion.TryParse(manifest.MinAgentVersion, out _))
@@ -150,6 +165,11 @@ public static class PluginManifestRules
         }
         return problems;
     }
+
+    /// <summary>A Unix absolute path (<c>/data</c>), a Windows drive path (<c>C:\\Recipes</c>) or a UNC path.</summary>
+    private static bool IsAbsoluteScope(string path) =>
+        path.StartsWith('/') || path.StartsWith("\\\\", StringComparison.Ordinal)
+        || (path.Length >= 3 && char.IsLetter(path[0]) && path[1] == ':' && (path[2] == '\\' || path[2] == '/'));
 
     /// <summary>Why the manifest cannot run on an agent of <paramref name="agentVersion"/> / <paramref name="os"/> (null = compatible).</summary>
     public static string? CheckCompatibility(PluginManifest manifest, PluginVersion agentVersion, string os)

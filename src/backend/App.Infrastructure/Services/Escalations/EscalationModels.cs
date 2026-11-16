@@ -85,6 +85,8 @@ public sealed class EscalationOverview
 {
     public DateTimeOffset GeneratedAt { get; set; }
     public int Days { get; set; }
+    /// <summary>IANA time zone the days of <see cref="Timeline"/> are calendar days of (the organisation's; UTC by default).</summary>
+    public string TimeZone { get; set; } = "UTC";
     public List<EscalationOverviewLevel> Levels { get; set; } = new();
     public List<TicketEscalationState> Active { get; set; } = new();
     public EscalationOverviewKpis Kpis { get; set; } = new();
@@ -92,6 +94,8 @@ public sealed class EscalationOverview
     public List<EscalationOverviewDay> Timeline { get; set; } = new();
     public DateTimeOffset? RunnerLastRunAt { get; set; }
     public int MatrixVersion { get; set; }
+    /// <summary>True when the window held more events than the overview reads; the oldest days are then incomplete.</summary>
+    public bool Truncated { get; set; }
 }
 
 public sealed class EscalationOverviewLevel
@@ -118,8 +122,12 @@ public sealed class EscalationOverviewKpis
 
 public sealed class EscalationOverviewDay
 {
-    /// <summary>UTC day (yyyy-MM-dd).</summary>
+    /// <summary>Calendar day (yyyy-MM-dd) in <see cref="EscalationOverview.TimeZone"/>.</summary>
     public string Date { get; set; } = string.Empty;
+    /// <summary>The instant the day begins; a day is 23 or 25 hours long across a daylight-saving change.</summary>
+    public DateTimeOffset Start { get; set; }
+    /// <summary>The instant the day ends (exclusive).</summary>
+    public DateTimeOffset End { get; set; }
     /// <summary>Count per level, index 0 = L1.</summary>
     public List<int> PerLevel { get; set; } = new();
     public int Automatic { get; set; }

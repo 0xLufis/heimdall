@@ -49,6 +49,24 @@ public sealed class EscalationMatrixDefinition
     /// </summary>
     public EscalationMatrixDefinition Normalize()
     {
+        // A request body may carry JSON nulls (levels: null, a null row or cell, a null key): treat them as absent,
+        // so validation reports the gap instead of a null reference failing the request.
+        Levels = (Levels ?? new()).Where(l => l != null).ToList();
+        foreach (var level in Levels) level.Id ??= string.Empty;
+        Rows = (Rows ?? new()).Where(r => r != null).ToList();
+        foreach (var row in Rows)
+        {
+            row.Key ??= string.Empty;
+            row.Cells = (row.Cells ?? new()).Where(c => c != null).ToList();
+            foreach (var cell in row.Cells)
+            {
+                cell.LevelId ??= string.Empty;
+                cell.Target ??= new EscalationTargetDefinition();
+                cell.Target.Kind ??= string.Empty;
+                cell.Handover ??= string.Empty;
+            }
+        }
+
         var rows = new List<EscalationRowDefinition>();
         foreach (var key in EscalationRowKeys.All)
         {

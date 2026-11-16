@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm'
 import { useDb } from './db'
 import * as hbSchema from '../database/drizzle/schema'
 import { getPlantUsers } from './datasetLoader'
-import { DEFAULT_ROLE } from '../../app/utils/roles'
+import { DEFAULT_ROLE } from '../../shared/roles'
 
 export interface AuthUserProfile {
   id: string

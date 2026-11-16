@@ -130,7 +130,7 @@ public class AlertRuleController : ControllerBase
     }
 
     private async Task<bool> IsPlatformAdminAsync() =>
-        (await _authorization.AuthorizeAsync(User, AuthorizationPolicies.SystemAdministration)).Succeeded;
+        (await _authorization.AuthorizeAsync(User, AuthorizationPolicies.PlantWideAccess)).Succeeded;
 
     /// <summary>Global rules (no organization) are platform-managed; tenant rules are visible only to their tenant anyway.</summary>
     private async Task<bool> CanWriteAsync(AlertRule rule) => rule.OrganizationId != null || await IsPlatformAdminAsync();

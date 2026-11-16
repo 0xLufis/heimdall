@@ -106,8 +106,18 @@ public sealed class TaskTrackerConnectionController : ControllerBase
         {
             return BadRequest(new ApiError(ErrorCode.InvalidInput, "The provider of a connection cannot be changed; create a new connection.", null));
         }
+        // The stored token is sent to wherever the connection points: repointing it must not carry the token along.
+        var hadToken = !string.IsNullOrEmpty(connection.ApiToken);
+        var destinationBefore = CredentialDestination(connection);
         var error = Apply(connection, request, creating: false);
         if (error != null) return BadRequest(new ApiError(ErrorCode.InvalidInput, error, null));
+        if (hadToken && request.ApiToken == null
+            && !string.Equals(destinationBefore, CredentialDestination(connection), StringComparison.OrdinalIgnoreCase))
+        {
+            // Nothing is saved: the changes above stay on the tracked entity of this request only.
+            return BadRequest(new ApiError(ErrorCode.InvalidInput,
+                "The connection would send its stored API token to another host: enter the API token again (apiToken), or send an empty one to remove it.", null));
+        }
         // New settings or credentials: poll again soon and forget the old failure streak.
         connection.NextPollAt = null;
         connection.ConsecutiveFailures = 0;
@@ -176,6 +186,32 @@ public sealed class TaskTrackerConnectionController : ControllerBase
         _db.TaskTrackerConnections.Remove(connection);
         await _db.SaveChangesAsync(cancellationToken);
         return NoContent();
+    }
+
+    /// <summary>
+    /// Where the connection's API token is sent: scheme, host and port of the base URL (Jira) or of the status URL
+    /// (generic trackers, whose template may be absolute). Null when the connection has no usable URL.
+    /// </summary>
+    public static string? CredentialDestination(TaskTrackerConnection connection)
+    {
+        string? url = connection.BaseUrl;
+        if (connection.Provider == TaskTrackerProviders.Generic)
+        {
+            try
+            {
+                var template = GenericTrackerSettings.Parse(connection.SettingsJson).StatusUrlTemplate;
+                if (!string.IsNullOrWhiteSpace(template))
+                {
+                    url = template.Replace("{baseUrl}", connection.BaseUrl ?? string.Empty, StringComparison.Ordinal)
+                        .Replace("{key}", "1", StringComparison.Ordinal);
+                }
+            }
+            catch (TaskTrackerException)
+            {
+                // Unreadable settings: fall back to the base URL.
+            }
+        }
+        return Uri.TryCreate(url?.Trim(), UriKind.Absolute, out var uri) ? uri.GetLeftPart(UriPartial.Authority) : null;
     }
 
     /// <summary>Copies the request onto the connection; returns an error message or null.</summary>

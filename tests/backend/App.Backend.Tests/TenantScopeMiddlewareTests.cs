@@ -25,8 +25,7 @@ public class TenantScopeMiddlewareTests
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddAuthorization(o => o.AddPolicy(AuthorizationPolicies.SystemAdministration,
-            p => p.RequireRole(HeimdallRoles.SystemAdmin, HeimdallRoles.HeimdallAdmin, HeimdallRoles.Admin, HeimdallRoles.PlantDirector)));
+        services.AddAuthorization(o => o.AddPlantScopePolicies());
         return services.BuildServiceProvider().GetRequiredService<IAuthorizationService>();
     }
 

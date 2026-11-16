@@ -26,8 +26,7 @@ public class MachineCreateMassAssignmentTests
             .UseInMemoryDatabase($"MachineCreate_{Guid.NewGuid():N}").Options);
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddAuthorization(o => o.AddPolicy(AuthorizationPolicies.SystemAdministration,
-            p => p.RequireRole(HeimdallRoles.SystemAdmin)));
+        services.AddAuthorization(o => o.AddPlantScopePolicies());
         var authz = services.BuildServiceProvider().GetRequiredService<IAuthorizationService>();
 
         var claims = new List<Claim> { new(ClaimTypes.NameIdentifier, "u1"), new("OrgId", orgId) };

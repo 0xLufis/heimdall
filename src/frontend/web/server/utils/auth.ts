@@ -9,9 +9,10 @@ import { getPlantUsers } from "./datasetLoader";
 import { syncUserSecurityGroupsToOrganizations } from "./securityGroupOrgSync";
 import { adminEscalationGuard } from "./adminGuard";
 import { isSsoSimulationEnabled } from "./devMode";
+import { productionAuthSecretProblem } from "./authSecret";
 import { ssoSimulation } from "../dev/ssoSimulationPlugin";
 import { evictBackendSessionCache, evictBackendSessionCacheForUser, resolveDefaultOrganizationId } from "./sessionSync";
-import { DEFAULT_ROLE, USER_ADMIN_ROLES, canManageOrganizations } from "../../app/utils/roles";
+import { DEFAULT_ROLE, USER_ADMIN_ROLES, canManageOrganizations } from "../../shared/roles";
 import { adminPluginRoles } from "../../app/utils/adminPluginRoles";
 
 export function getAzureSsoConfig() {
@@ -65,8 +66,9 @@ const isProduction = process.env.NODE_ENV === 'production';
 const rawAuthSecret = process.env.BETTER_AUTH_SECRET;
 
 if (isProduction) {
-   if (!rawAuthSecret || rawAuthSecret.trim() === '' || rawAuthSecret === "heimdall-default-dev-secret-key-32-chars-min-security" || rawAuthSecret === "heimdall-dev-secret-key-32-chars-min-security") {
-      throw new Error("CRITICAL SECURITY CONFIGURATION ERROR: BETTER_AUTH_SECRET must be configured via environment variables in production and cannot match default development keys.");
+   const problem = productionAuthSecretProblem(rawAuthSecret);
+   if (problem) {
+      throw new Error(`CRITICAL SECURITY CONFIGURATION ERROR: ${problem}. BETTER_AUTH_SECRET must be configured via environment variables in production and cannot match a default development or example key.`);
    }
 }
 

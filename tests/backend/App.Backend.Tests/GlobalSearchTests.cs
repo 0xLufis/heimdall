@@ -403,7 +403,7 @@ public class GlobalSearchTests
         services.AddLogging();
         services.AddAuthorization(o =>
         {
-            o.AddPolicy(AuthorizationPolicies.SystemAdministration, p => p.RequireRole(HeimdallRoles.SystemAdmin, HeimdallRoles.HeimdallAdmin, HeimdallRoles.Admin, HeimdallRoles.PlantDirector));
+            o.AddPlantScopePolicies();
             o.AddPolicy(AuthorizationPolicies.ItAdministration, p => p.RequireRole(HeimdallRoles.SystemAdmin, HeimdallRoles.ItAdmin, HeimdallRoles.ItSiteAdmin));
             o.AddPolicy(AuthorizationPolicies.EngineeringAdministration, p => p.RequireRole(HeimdallRoles.SystemAdmin, HeimdallRoles.EngineeringAdmin, HeimdallRoles.PlantEngineeringManager, HeimdallRoles.SeniorEngineeringManager));
         });
@@ -650,7 +650,7 @@ public class GlobalSearchPostgresTests
             // The Better-Auth tables are not part of the EF schema.
             await db.Database.ExecuteSqlRawAsync(
                 "CREATE TABLE IF NOT EXISTS auth.organization (id text PRIMARY KEY, name text NOT NULL);" +
-                "CREATE TABLE IF NOT EXISTS auth.\"user\" (id text PRIMARY KEY, name text NOT NULL, email text NOT NULL, role text, permissions text);" +
+                "CREATE TABLE IF NOT EXISTS auth.\"user\" (id text PRIMARY KEY, name text NOT NULL, email text NOT NULL, role text, permissions text, banned boolean);" +
                 "CREATE TABLE IF NOT EXISTS auth.member (id text PRIMARY KEY, organization_id text NOT NULL, user_id text NOT NULL, role text NOT NULL);");
             GlobalSearchTests.Seed(db);
 

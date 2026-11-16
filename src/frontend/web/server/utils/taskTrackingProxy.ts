@@ -2,7 +2,7 @@ import type { H3Event } from 'h3'
 import { createError, getMethod } from 'h3'
 import { proxyToBackend } from './backendProxy'
 import { requirePolicy } from './authz'
-import type { PolicyName } from '../../app/utils/roles'
+import type { PolicyName } from '../../shared/roles'
 
 /**
  * Pass-through of the task tracking API (ticket task links, the native task board, tracker

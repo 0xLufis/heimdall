@@ -98,7 +98,7 @@ public sealed class EscalationController : ControllerBase
 
     private string ReadKey(string? organizationId) => WritableKey(organizationId) ?? TicketEscalationService.PlatformKey;
 
-    private bool IsPlatformAdmin() => HeimdallRoles.PlatformAdministration.Any(User.IsInRole);
+    private bool IsPlatformAdmin() => HeimdallRoles.PlantWideAccess.Any(User.IsInRole);
 
     private async Task<bool> CanEditAsync()
     {

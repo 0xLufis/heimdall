@@ -48,7 +48,8 @@ public interface ILuaAutomationService
 /// <param name="Script">The script as it was run (its last-execution fields updated).</param>
 /// <param name="WritesApplied">Writes the run applied successfully.</param>
 /// <param name="TimedOut">The run exceeded its time budget.</param>
-public sealed record LuaOwnerRunResult(LuaScriptRecord Script, LuaExecutionResult Result, int WritesApplied, bool TimedOut);
+/// <param name="RunAs">Name of the user the run executed (or was refused) as; null for a script without a run-as user.</param>
+public sealed record LuaOwnerRunResult(LuaScriptRecord Script, LuaExecutionResult Result, int WritesApplied, bool TimedOut, string? RunAs = null);
 
 /// <summary>
 /// Unattended runs of a stored script (the scheduler and "run now"): the script runs in its owner's scope like
@@ -59,5 +60,10 @@ public sealed record LuaOwnerRunResult(LuaScriptRecord Script, LuaExecutionResul
 public interface ILuaScriptOwnerRunner
 {
     /// <summary>Runs script <paramref name="scriptId"/> for real; null when it does not exist.</summary>
-    Task<LuaOwnerRunResult?> RunInOwnerScopeAsync(Guid scriptId, Dictionary<string, object?>? context, TimeSpan maxExecutionTime, CancellationToken cancellationToken = default);
+    /// <param name="run">
+    /// Who the run executes as when not the script's own run-as user (a schedule's last editor), and the stations
+    /// and machine groups it is confined to (a schedule's declared targets).
+    /// </param>
+    Task<LuaOwnerRunResult?> RunInOwnerScopeAsync(Guid scriptId, Dictionary<string, object?>? context, TimeSpan maxExecutionTime,
+        CancellationToken cancellationToken = default, App.Backend.Api.Services.LuaAccess.LuaRunOptions? run = null);
 }

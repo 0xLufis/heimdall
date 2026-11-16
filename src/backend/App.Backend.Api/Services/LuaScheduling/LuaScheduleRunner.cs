@@ -4,6 +4,7 @@ using System.Diagnostics;
 using App.Backend.Api.Dtos;
 using App.Backend.Api.Hubs;
 using App.Shared.Data;
+using App.Shared.Time;
 using App.Shared.Entities;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
@@ -192,7 +193,8 @@ public sealed class LuaScheduleRunner : BackgroundService
         int TimeoutSeconds,
         string TimeZoneId,
         IReadOnlyList<string> TargetStationIds,
-        IReadOnlyList<string> TargetMachineGroupIds);
+        IReadOnlyList<string> TargetMachineGroupIds,
+        string? RunAsUserId = null);
 
     /// <summary>
     /// Claims the due occurrence of <paramref name="scriptId"/>: advances <see cref="LuaScriptSchedule.NextRunAt"/> and
@@ -236,7 +238,7 @@ public sealed class LuaScheduleRunner : BackgroundService
         return new Claim(scriptId, script.Name, script.OrganizationId, scheduledFor,
             late ? LuaScriptRunTrigger.CatchUp : LuaScriptRunTrigger.Schedule, skip, missed,
             ClampTimeout(schedule.TimeoutSeconds), schedule.TimeZoneId,
-            schedule.TargetStationIds, schedule.TargetMachineGroupIds);
+            schedule.TargetStationIds, schedule.TargetMachineGroupIds, schedule.RunAsUserId);
     }
 
     private static async Task<bool> TrySaveAsync(AppDbContext db, CancellationToken cancellationToken)
@@ -276,7 +278,8 @@ public sealed class LuaScheduleRunner : BackgroundService
         }
 
         await ExecuteRunAsync(claim.ScriptId, claim.ScriptName, claim.OrganizationId, claim.Trigger, claim.ScheduledFor,
-            claim.TimeoutSeconds, claim.TimeZoneId, claim.TargetStationIds, claim.TargetMachineGroupIds, triggeredBy: null, releaseLease: true);
+            claim.TimeoutSeconds, claim.TimeZoneId, claim.TargetStationIds, claim.TargetMachineGroupIds, triggeredBy: null, releaseLease: true,
+            runAsUserId: claim.RunAsUserId);
     }
 
     /// <summary>
@@ -289,6 +292,7 @@ public sealed class LuaScheduleRunner : BackgroundService
         var now = _clock.GetUtcNow();
         string name;
         string? organizationId;
+        string? organizationTimeZone;
         LuaScriptSchedule? schedule;
         await using (var scope = _scopeFactory.CreateAsyncScope())
         {
@@ -298,6 +302,7 @@ public sealed class LuaScheduleRunner : BackgroundService
             if (script == null) return null;
             name = script.Name;
             organizationId = script.OrganizationId;
+            organizationTimeZone = await db.FindOrganizationTimeZoneIdAsync(organizationId, cancellationToken);
             schedule = await db.LuaScriptSchedules.IgnoreQueryFilters().FirstOrDefaultAsync(s => s.ScriptId == scriptId, cancellationToken);
             if (schedule != null)
             {
@@ -317,9 +322,9 @@ public sealed class LuaScheduleRunner : BackgroundService
 
         return await ExecuteRunAsync(scriptId, name, organizationId, LuaScriptRunTrigger.RunNow, scheduledFor: null,
             ClampTimeout(schedule?.TimeoutSeconds ?? _options.DefaultTimeoutSeconds),
-            schedule?.TimeZoneId ?? _options.DefaultTimeZone,
+            schedule?.TimeZoneId ?? organizationTimeZone ?? _options.DefaultTimeZone,
             schedule?.TargetStationIds ?? new List<string>(), schedule?.TargetMachineGroupIds ?? new List<string>(),
-            triggeredBy, releaseLease: schedule != null);
+            triggeredBy, releaseLease: schedule != null, runAsUserId: schedule?.RunAsUserId);
     }
 
     private async Task<LuaScriptRunDto> ExecuteRunAsync(
@@ -333,7 +338,8 @@ public sealed class LuaScheduleRunner : BackgroundService
         IReadOnlyList<string> targetStationIds,
         IReadOnlyList<string> targetMachineGroupIds,
         string? triggeredBy,
-        bool releaseLease)
+        bool releaseLease,
+        string? runAsUserId = null)
     {
         var run = new LuaScriptRun
         {
@@ -372,7 +378,10 @@ public sealed class LuaScheduleRunner : BackgroundService
         var stopwatch = Stopwatch.StartNew();
         try
         {
-            var outcome = await _lua.RunInOwnerScopeAsync(scriptId, context, TimeSpan.FromSeconds(timeoutSeconds), CancellationToken.None);
+            // The run executes as the schedule's last editor (else the script's run-as user), with that user's rights
+            // as they are now, and is confined to the schedule's targets.
+            var outcome = await _lua.RunInOwnerScopeAsync(scriptId, context, TimeSpan.FromSeconds(timeoutSeconds), CancellationToken.None,
+                new App.Backend.Api.Services.LuaAccess.LuaRunOptions(runAsUserId, targetStationIds, targetMachineGroupIds));
             if (outcome == null)
             {
                 run.Status = LuaScriptRunStatus.Failed;
@@ -387,6 +396,7 @@ public sealed class LuaScheduleRunner : BackgroundService
                 run.Output = LuaScriptRun.Truncate(result.Output, LuaScriptRun.MaxOutputLength);
                 run.Error = LuaScriptRun.Truncate(result.Error, LuaScriptRun.MaxErrorLength);
                 run.WritesApplied = outcome.WritesApplied;
+                run.RunAs = LuaScriptRun.Truncate(outcome.RunAs, 255);
                 scriptName = outcome.Script.Name;
             }
         }

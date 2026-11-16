@@ -260,7 +260,7 @@ public class AutomationApiKeyTests : IClassFixture<CustomWebApplicationFactory>
             // The BFF's Better-Auth DDL (Drizzle): role NOT NULL without a default, created_at defaulting to now().
             await db.Database.ExecuteSqlRawAsync("""
                 DROP TABLE IF EXISTS auth.member, auth.session, auth."user", auth.organization CASCADE;
-                CREATE TABLE auth."user" (id text PRIMARY KEY, name text NOT NULL, email text NOT NULL UNIQUE, role text, permissions text,
+                CREATE TABLE auth."user" (id text PRIMARY KEY, name text NOT NULL, email text NOT NULL UNIQUE, role text, permissions text, banned boolean,
                     created_at timestamp NOT NULL DEFAULT now());
                 CREATE TABLE auth.organization (id text PRIMARY KEY, name text NOT NULL, slug text UNIQUE, created_at timestamp NOT NULL DEFAULT now());
                 CREATE TABLE auth.member (id text PRIMARY KEY, organization_id text NOT NULL REFERENCES auth.organization(id) ON DELETE CASCADE,

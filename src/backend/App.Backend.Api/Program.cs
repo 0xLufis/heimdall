@@ -39,28 +39,19 @@ if (string.IsNullOrEmpty(connectionString))
 
 NpgsqlDataSource? dataSource = null;
 
-// Configure Kestrel protocols and interface bindings
+// Kestrel bindings (App.Backend.Api.Configuration.KestrelBindings): Development listens on 5099 and 5001;
+// elsewhere the configured URLs decide (ASPNETCORE_URLS, e.g. http://+:5001 in docker-compose.prod.yml), and
+// only without any the built-in 5099 (plus HTTPS 7158 with a configured certificate) applies.
+var kestrelEndpoints = App.Backend.Api.Configuration.KestrelBindings.Resolve(builder.Configuration, builder.Environment.IsDevelopment());
 builder.WebHost.ConfigureKestrel(serverOptions =>
 {
-    // HTTP/1.1 and HTTP/2 on primary API port
-    serverOptions.ListenAnyIP(5099, listenOptions =>
+    serverOptions.ConfigureEndpointDefaults(listenOptions =>
+        listenOptions.Protocols = Microsoft.AspNetCore.Server.Kestrel.Core.HttpProtocols.Http1AndHttp2);
+    foreach (var endpoint in kestrelEndpoints)
     {
-        listenOptions.Protocols = Microsoft.AspNetCore.Server.Kestrel.Core.HttpProtocols.Http1AndHttp2;
-    });
-
-    if (builder.Environment.IsDevelopment())
-    {
-        // Dedicated port for local dev cleartext HTTP API (accessible inside container network)
-        serverOptions.ListenAnyIP(5001, listenOptions =>
+        serverOptions.ListenAnyIP(endpoint.Port, listenOptions =>
         {
-            listenOptions.Protocols = Microsoft.AspNetCore.Server.Kestrel.Core.HttpProtocols.Http1AndHttp2;
-        });
-    }
-    else
-    {
-        serverOptions.ListenAnyIP(7158, listenOptions =>
-        {
-            listenOptions.UseHttps();
+            if (endpoint.Https) listenOptions.UseHttps();
             listenOptions.Protocols = Microsoft.AspNetCore.Server.Kestrel.Core.HttpProtocols.Http1AndHttp2;
         });
     }
@@ -186,6 +177,18 @@ builder.Services.AddSingleton<App.Backend.Api.Services.Plugins.IPluginService>(s
         sp.GetRequiredService<ILogger<App.Backend.Api.Services.Plugins.PluginService>>(),
         sp.GetRequiredService<App.Infrastructure.Security.ICommandSigner>(),
         httpContextAccessor: sp.GetRequiredService<IHttpContextAccessor>()));
+// Lua runs execute as the script's last editor: the scope's LuaRunAccess carries that user's rights, the script's
+// grants and a schedule's targets into the sandbox's data provider.
+builder.Services.AddScoped<App.Infrastructure.Services.LuaAccess.LuaRunAccess>();
+builder.Services.AddScoped<App.Backend.Api.Services.LuaAccess.ILuaRunAccessResolver>(sp =>
+    new App.Backend.Api.Services.LuaAccess.LuaRunAccessResolver(sp.GetRequiredService<Microsoft.AspNetCore.Authorization.IAuthorizationService>()));
+builder.Services.AddScoped<App.Backend.Api.Services.LuaAccess.LuaAccessRequestService>(sp =>
+    new App.Backend.Api.Services.LuaAccess.LuaAccessRequestService(
+        sp.GetRequiredService<App.Shared.Data.AppDbContext>(),
+        sp.GetRequiredService<App.Backend.Api.Services.LuaAccess.ILuaRunAccessResolver>(),
+        sp.GetRequiredService<ILogger<App.Backend.Api.Services.LuaAccess.LuaAccessRequestService>>(),
+        sp.GetService<Microsoft.AspNetCore.SignalR.IHubContext<App.Backend.Api.Hubs.MaintenanceHub, App.Backend.Api.Hubs.IMaintenanceClient>>(),
+        automation: sp.GetService<ILuaAutomationService>() as LuaAutomationService));
 builder.Services.AddScoped<App.Shared.Lua.Bridge.ILuaPlantDataProvider, App.Infrastructure.Services.DbPlantDataProvider>();
 builder.Services.AddSingleton<App.Backend.Api.Services.ILuaAutomationService>(sp =>
     new App.Backend.Api.Services.LuaAutomationService(
@@ -227,25 +230,36 @@ builder.Services.AddAuthorization(options =>
         .RequireAuthenticatedUser()
         .Build();
 
-    // God user (system_admin) and Heimdall platform administrators (heimdall_admin, legacy admin, plant_director)
+    // System administration: the god user (system_admin) and Heimdall platform administrators (heimdall_admin,
+    // legacy admin). Users / roles / sessions, auth and delegation settings, PKI and trust store, system
+    // settings, automation API keys, security group mappings, logging and ingestion administration.
     options.AddPolicy(AuthorizationPolicies.SystemAdministration, policy =>
+        policy.RequireRole(HeimdallRoles.SystemAdmin, HeimdallRoles.HeimdallAdmin, HeimdallRoles.Admin));
+
+    // Plant data of every organisation (not tenant-scoped): platform administrators and the plant director.
+    // The plant director reads and writes plant data everywhere but holds no system administration.
+    options.AddPolicy(AuthorizationPolicies.PlantWideAccess, policy =>
         policy.RequireRole(HeimdallRoles.SystemAdmin, HeimdallRoles.HeimdallAdmin, HeimdallRoles.Admin, HeimdallRoles.PlantDirector));
 
     // IT Infrastructure operations (AD, Entra, PKI, OU approvals)
     options.AddPolicy(AuthorizationPolicies.ItAdministration, policy =>
         policy.RequireRole(HeimdallRoles.SystemAdmin, HeimdallRoles.ItAdmin, HeimdallRoles.ItSiteAdmin));
 
-    // Engineering administration (Functional settings & User management)
+    // Engineering administration (platform-managed machine groups, Lua scripts and schedules)
     options.AddPolicy(AuthorizationPolicies.EngineeringAdministration, policy =>
-        policy.RequireRole(HeimdallRoles.SystemAdmin, HeimdallRoles.EngineeringAdmin, HeimdallRoles.PlantEngineeringManager, HeimdallRoles.SeniorEngineeringManager));
+        policy.RequireRole(HeimdallRoles.SystemAdmin, HeimdallRoles.PlantDirector, HeimdallRoles.EngineeringAdmin, HeimdallRoles.PlantEngineeringManager, HeimdallRoles.SeniorEngineeringManager));
 
     // Functional endpoint configurations
     options.AddPolicy(AuthorizationPolicies.EndpointConfigManagement, policy =>
+        policy.RequireRole(HeimdallRoles.SystemAdmin, HeimdallRoles.HeimdallAdmin, HeimdallRoles.Admin, HeimdallRoles.PlantDirector, HeimdallRoles.EngineeringAdmin, HeimdallRoles.PlantEngineeringManager, HeimdallRoles.SeniorEngineeringManager, HeimdallRoles.GroupLeader, HeimdallRoles.LeadEngineer, HeimdallRoles.Engineer, HeimdallRoles.ControlsEngineer));
+
+    // Agent plugins (register / countersign, push, delete): EndpointConfigManagement without the plant director.
+    options.AddPolicy(AuthorizationPolicies.PluginManagement, policy =>
         policy.RequireRole(HeimdallRoles.SystemAdmin, HeimdallRoles.HeimdallAdmin, HeimdallRoles.Admin, HeimdallRoles.EngineeringAdmin, HeimdallRoles.PlantEngineeringManager, HeimdallRoles.SeniorEngineeringManager, HeimdallRoles.GroupLeader, HeimdallRoles.LeadEngineer, HeimdallRoles.Engineer, HeimdallRoles.ControlsEngineer));
 
     // Remote execution & OT commands
     options.AddPolicy(AuthorizationPolicies.RemoteExecution, policy =>
-        policy.RequireRole(HeimdallRoles.SystemAdmin, HeimdallRoles.HeimdallAdmin, HeimdallRoles.Admin, HeimdallRoles.EngineeringAdmin, HeimdallRoles.PlantEngineeringManager, HeimdallRoles.SeniorEngineeringManager, HeimdallRoles.GroupLeader, HeimdallRoles.LeadEngineer, HeimdallRoles.Engineer));
+        policy.RequireRole(HeimdallRoles.SystemAdmin, HeimdallRoles.HeimdallAdmin, HeimdallRoles.Admin, HeimdallRoles.PlantDirector, HeimdallRoles.EngineeringAdmin, HeimdallRoles.PlantEngineeringManager, HeimdallRoles.SeniorEngineeringManager, HeimdallRoles.GroupLeader, HeimdallRoles.LeadEngineer, HeimdallRoles.Engineer));
 
     // Maintenance operations
     options.AddPolicy(AuthorizationPolicies.MaintenanceOperations, policy =>
@@ -274,19 +288,19 @@ builder.Services.AddAuthorization(options =>
 
     // Functional settings management
     options.AddPolicy(AuthorizationPolicies.FunctionalSettingsManagement, policy =>
-        policy.RequireRole(HeimdallRoles.SystemAdmin, HeimdallRoles.HeimdallAdmin, HeimdallRoles.Admin, HeimdallRoles.EngineeringAdmin, HeimdallRoles.PlantEngineeringManager));
+        policy.RequireRole(HeimdallRoles.SystemAdmin, HeimdallRoles.HeimdallAdmin, HeimdallRoles.Admin, HeimdallRoles.PlantDirector, HeimdallRoles.EngineeringAdmin, HeimdallRoles.PlantEngineeringManager));
 
     // Delegation management
     options.AddPolicy(AuthorizationPolicies.DelegationManagement, policy =>
-        policy.RequireRole(HeimdallRoles.SystemAdmin, HeimdallRoles.HeimdallAdmin, HeimdallRoles.Admin, HeimdallRoles.EngineeringAdmin, HeimdallRoles.PlantEngineeringManager, HeimdallRoles.GroupLeader, HeimdallRoles.LeadEngineer));
+        policy.RequireRole(HeimdallRoles.SystemAdmin, HeimdallRoles.HeimdallAdmin, HeimdallRoles.Admin, HeimdallRoles.PlantDirector, HeimdallRoles.EngineeringAdmin, HeimdallRoles.PlantEngineeringManager, HeimdallRoles.GroupLeader, HeimdallRoles.LeadEngineer));
 
     // Skills qualification management
     options.AddPolicy(AuthorizationPolicies.SkillsManagement, policy =>
-        policy.RequireRole(HeimdallRoles.SystemAdmin, HeimdallRoles.HeimdallAdmin, HeimdallRoles.Admin, HeimdallRoles.EngineeringAdmin, HeimdallRoles.PlantEngineeringManager, HeimdallRoles.GroupLeader));
+        policy.RequireRole(HeimdallRoles.SystemAdmin, HeimdallRoles.HeimdallAdmin, HeimdallRoles.Admin, HeimdallRoles.PlantDirector, HeimdallRoles.EngineeringAdmin, HeimdallRoles.PlantEngineeringManager, HeimdallRoles.GroupLeader));
 
     // Machine component lifecycle & part assignment
     options.AddPolicy(AuthorizationPolicies.ComponentManagement, policy =>
-        policy.RequireRole(HeimdallRoles.SystemAdmin, HeimdallRoles.HeimdallAdmin, HeimdallRoles.Admin, HeimdallRoles.EngineeringAdmin, HeimdallRoles.PlantEngineeringManager, HeimdallRoles.LeadEngineer, HeimdallRoles.ControlsEngineer, HeimdallRoles.Engineer, HeimdallRoles.Technician));
+        policy.RequireRole(HeimdallRoles.SystemAdmin, HeimdallRoles.HeimdallAdmin, HeimdallRoles.Admin, HeimdallRoles.PlantDirector, HeimdallRoles.EngineeringAdmin, HeimdallRoles.PlantEngineeringManager, HeimdallRoles.LeadEngineer, HeimdallRoles.ControlsEngineer, HeimdallRoles.Engineer, HeimdallRoles.Technician));
 
     // Ticket escalation matrix: maintenance / engineering management and administrators edit it.
     options.AddPolicy(AuthorizationPolicies.EscalationMatrixManagement, policy =>

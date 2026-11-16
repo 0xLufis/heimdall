@@ -89,6 +89,22 @@ internal sealed class ScratchPostgresDatabase : IAsyncDisposable
     public static AppDbContext Context(string connectionString) =>
         new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(connectionString).UseSnakeCaseNamingConvention().Options);
 
+    /// <summary>
+    /// Better-Auth's tables as the BFF's Drizzle migrations create them (the EF model excludes them from its own
+    /// schema), for tests whose code reads users, organisations or memberships.
+    /// </summary>
+    public async Task CreateAuthTablesAsync()
+    {
+        await using var db = Context(ConnectionString);
+        await db.Database.ExecuteSqlRawAsync("""
+            CREATE TABLE IF NOT EXISTS auth."user" (id text PRIMARY KEY, name text NOT NULL, email text NOT NULL UNIQUE, role text, permissions text,
+                banned boolean, created_at timestamp NOT NULL DEFAULT now());
+            CREATE TABLE IF NOT EXISTS auth.organization (id text PRIMARY KEY, name text NOT NULL, slug text UNIQUE, created_at timestamp NOT NULL DEFAULT now());
+            CREATE TABLE IF NOT EXISTS auth.member (id text PRIMARY KEY, organization_id text NOT NULL REFERENCES auth.organization(id) ON DELETE CASCADE,
+                user_id text NOT NULL REFERENCES auth."user"(id) ON DELETE CASCADE, role text NOT NULL, created_at timestamp NOT NULL DEFAULT now());
+            """);
+    }
+
     public static async Task<ScratchPostgresDatabase> CreateAsync(string prefix)
     {
         var admin = Environment.GetEnvironmentVariable(PostgresFactAttribute.EnvironmentVariable)!;

@@ -1,4 +1,4 @@
-import { canManageOrganizations, isOrganizationAdminRole } from '../../app/utils/roles'
+import { canManageOrganizations, isOrganizationAdminRole } from '../../shared/roles'
 
 /**
  * Who may do what to an organization - the "OrganizationManagement" policy (app/utils/roles.ts,

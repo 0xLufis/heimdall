@@ -16,13 +16,14 @@ import {
   DEFAULT_ROLE,
   isKnownRole,
   isPlatformAdminRole,
+  hasPlantWideAccess,
   isUserAdminRole,
   roleSatisfies,
   roleRank,
   splitRoles,
   roleLabel,
   roleDescription
-} from '~/utils/roles'
+} from '~~/shared/roles'
 
 const repoRoot = path.resolve(__dirname, '../../..')
 const read = (relative: string) => fs.readFileSync(path.join(repoRoot, relative), 'utf-8')
@@ -42,7 +43,8 @@ function parseBackendRoleArray(roles: Record<string, string>, owner: string, nam
   const body = source.slice(source.indexOf(`class ${owner}`))
   const m = body.match(new RegExp(`string\\[\\]\\s+${name}\\s*=\\s*\\{([^}]*)\\}`))
   if (!m) throw new Error(`SecurityConstants.cs has no ${owner}.${name}`)
-  return [...m[1]!.matchAll(/HeimdallRoles\.(\w+)/g)].map(r => roles[r[1]!] ?? `unknown:${r[1]}`)
+  // Inside `class HeimdallRoles` the members are named bare (`SystemAdmin`), elsewhere qualified.
+  return m[1]!.split(',').map(t => t.trim().replace(/^HeimdallRoles\./, '')).filter(Boolean).map(n => roles[n] ?? `unknown:${n}`)
 }
 
 /**
@@ -68,7 +70,7 @@ function parseBackendPolicies(roles: Record<string, string>): Record<string, str
   return policies
 }
 
-describe('role catalog (app/utils/roles.ts) matches the backend', () => {
+describe('role catalog (shared/roles.ts) matches the backend', () => {
   const backendRoles = parseBackendRoles()
   const backendPolicies = parseBackendPolicies(backendRoles)
 
@@ -122,9 +124,27 @@ describe('role catalog (app/utils/roles.ts) matches the backend', () => {
 describe('role helpers', () => {
   it('defines platform administrators exactly as the SystemAdministration policy', () => {
     const platformAdmins = HEIMDALL_ROLES.filter(isPlatformAdminRole)
-    expect(platformAdmins).toEqual(['system_admin', 'heimdall_admin', 'admin', 'plant_director'])
+    expect(platformAdmins).toEqual(['system_admin', 'heimdall_admin', 'admin'])
+    expect(platformAdmins).toEqual(parseBackendRoleArray(parseBackendRoles(), 'HeimdallRoles', 'PlatformAdministration'))
     // A role is not a platform administrator just because its name contains "admin".
     for (const role of ['it_admin', 'it_site_admin', 'engineering_admin']) expect(isPlatformAdminRole(role)).toBe(false)
+  })
+
+  it('gives the plant director plant-wide data access without system administration', () => {
+    expect(HEIMDALL_ROLES.filter(hasPlantWideAccess)).toEqual(['system_admin', 'heimdall_admin', 'admin', 'plant_director'])
+    expect(HEIMDALL_ROLES.filter(hasPlantWideAccess)).toEqual(parseBackendRoleArray(parseBackendRoles(), 'HeimdallRoles', 'PlantWideAccess'))
+    expect(isPlatformAdminRole('plant_director')).toBe(false)
+    expect(isOrganizationAdminRole('plant_director')).toBe(true)
+    expect(isUserAdminRole('plant_director')).toBe(false)
+    // Plant data policies: held. System administration areas: refused.
+    for (const policy of ['PlantWideAccess', 'MaintenanceOperations', 'EndpointConfigManagement', 'EngineeringAdministration', 'RemoteExecution',
+      'FunctionalSettingsManagement', 'DelegationManagement', 'SkillsManagement', 'ComponentManagement', 'EscalationMatrixManagement',
+      'OrganizationManagement', 'LineStopRequest'] as const) {
+      expect(roleSatisfies('plant_director', policy), policy).toBe(true)
+    }
+    for (const policy of ['SystemAdministration', 'ItAdministration', 'PluginManagement'] as const) {
+      expect(roleSatisfies('plant_director', policy), policy).toBe(false)
+    }
   })
 
   it('treats missing, unknown and mixed-case roles safely', () => {
@@ -159,7 +179,7 @@ describe('role helpers', () => {
       expect(canManageOrganizations(role, 'organizations.manage'), String(role)).toBe(true)
       expect(canManageOrganizations(role, ['other.permission']), String(role)).toBe(false)
     }
-    expect(HEIMDALL_ROLES.filter(isOrganizationAdminRole)).toEqual(['system_admin', 'heimdall_admin', 'admin'])
+    expect(HEIMDALL_ROLES.filter(isOrganizationAdminRole)).toEqual(['system_admin', 'heimdall_admin', 'admin', 'plant_director'])
     expect(splitPermissions(' Organizations.Manage, ,organizations.manage,x ')).toEqual(['organizations.manage', 'x'])
     expect(splitPermissions(null)).toEqual([])
     expect(splitPermissions(['a,b', 'b'])).toEqual(['a', 'b'])

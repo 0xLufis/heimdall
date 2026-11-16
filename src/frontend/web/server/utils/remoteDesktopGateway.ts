@@ -1,7 +1,7 @@
 import { isIP } from 'node:net'
 import { auth } from './auth'
 import { backendBaseUrl } from './backendBaseUrl'
-import { roleSatisfies } from '../../app/utils/roles'
+import { roleSatisfies } from '../../shared/roles'
 import { asFetchError } from '../../app/utils/fetchError'
 
 /**

@@ -56,6 +56,13 @@ public class TestMaintenanceClient : IMaintenanceClient
         lock (LuaRuns) LuaRuns.Add(run);
         return Task.CompletedTask;
     }
+    public List<App.Backend.Api.Services.LuaAccess.LuaAccessRequestDto> LuaAccessRequests { get; } = new();
+
+    public Task LuaAccessRequestChanged(App.Backend.Api.Services.LuaAccess.LuaAccessRequestDto request)
+    {
+        lock (LuaAccessRequests) LuaAccessRequests.Add(request);
+        return Task.CompletedTask;
+    }
     public List<(string Source, IReadOnlyList<Guid>? ItemIds)> InventoryUpdates { get; } = new();
 
     public Task InventoryUpdated(string source, string hostname, string macAddress, IReadOnlyList<Guid>? itemIds = null)

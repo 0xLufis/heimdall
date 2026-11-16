@@ -5,7 +5,7 @@ import { memoryAdapter } from 'better-auth/adapters/memory'
 import { admin, organization } from 'better-auth/plugins'
 import { adminAc, userAc } from 'better-auth/plugins/admin/access'
 import { adminEscalationGuard } from '~~/server/utils/adminGuard'
-import { DEFAULT_ROLE, HEIMDALL_ROLES, USER_ADMIN_ROLES, isPlatformAdminRole } from '~/utils/roles'
+import { DEFAULT_ROLE, HEIMDALL_ROLES, USER_ADMIN_ROLES, isPlatformAdminRole } from '~~/shared/roles'
 
 /**
  * Runs the real Better-Auth admin + organization plugins (in-memory database) with the same role

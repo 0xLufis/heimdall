@@ -274,6 +274,122 @@ public class EscalationMatrixTests
     }
 
     [Fact]
+    public async Task Runner_AfterAManualEscalationBelowAnAnnouncedLevel_SkipsThatLevel_AndMovesOnToTheNextDueOne()
+    {
+        await using var host = NewHost();
+        var ticket = await host.AddTicketAsync("Critical", age: TimeSpan.FromMinutes(35)); // L1 15, L2 30, L3 60, L4 120
+        var runner = host.Runner();
+        Assert.Equal(1, (await runner.TickAsync()).Escalated);
+        Assert.Equal(2, (await host.TicketAsync(ticket.Id)).EscalationLevel);
+
+        // A person hands the ticket back to the L1 target.
+        await using (var db = host.Db()) await host.Service(db).EscalateAsync(ticket.Id, 1, "back to the cell lead", "lead-1");
+        Assert.Equal(1, (await host.TicketAsync(ticket.Id)).EscalationLevel);
+
+        // L2 is due above L1 but was announced already: nothing happens, round after round.
+        for (var i = 0; i < 3; i++)
+        {
+            var round = await runner.TickAsync();
+            Assert.Equal((0, 0), (round.Escalated, round.Closed));
+        }
+        Assert.Equal(1, (await host.TicketAsync(ticket.Id)).EscalationLevel);
+        Assert.Equal(2, (await host.EventsAsync(ticket.Id)).Count);
+
+        host.Clock.Advance(TimeSpan.FromMinutes(30)); // 65 min: L3 is due and new
+        Assert.Equal(1, (await runner.TickAsync()).Escalated);
+        var raised = await host.TicketAsync(ticket.Id);
+        Assert.Equal(3, raised.EscalationLevel);
+        Assert.DoesNotContain("passed L2", raised.EscalationReason); // L2 was not passed unattended, it was announced
+        Assert.Equal(new[] { 2, 3 }, (await host.EventsAsync(ticket.Id)).Where(e => e.Source == TicketEscalationSources.Matrix).Select(e => e.Level));
+    }
+
+    [Fact]
+    public async Task Runner_PagesThroughEveryCandidate_NewTicketsDoNotStarve()
+    {
+        await using var host = NewHost();
+        var tickets = new List<MaintenanceTicket>();
+        // Seven tickets old enough for L1, two of them created at the same instant, and a page size of three.
+        for (var i = 0; i < 7; i++) tickets.Add(await host.AddTicketAsync("Critical", age: TimeSpan.FromMinutes(i is 3 or 4 ? 20 : 16 + i)));
+        var runner = new TicketEscalationRunner(host.Provider.GetRequiredService<IServiceScopeFactory>(),
+            Options.Create(new TicketEscalationRunnerOptions { InstanceId = "inst-a", TickSeconds = 30, BatchSize = 3 }),
+            NullLogger<TicketEscalationRunner>.Instance, host.Hub, host.Clock);
+
+        var round = await runner.TickAsync();
+        Assert.Equal((true, 7, 7), (round.Leader, round.Evaluated, round.Escalated));
+        foreach (var t in tickets) Assert.Equal(1, (await host.TicketAsync(t.Id)).EscalationLevel);
+        Assert.Equal(0, (await runner.TickAsync()).Escalated);
+    }
+
+    /// <summary>A clock that moves on by a fixed step every time it is read: a round that takes "long".</summary>
+    private sealed class SteppingClock : TimeProvider
+    {
+        private readonly TimeSpan _step;
+        private DateTimeOffset _now;
+        public SteppingClock(DateTimeOffset start, TimeSpan step) { _now = start; _step = step; }
+        private int _reads;
+        public bool Frozen { get; set; }
+        /// <summary>Called with the number of the read (1-based) before it returns.</summary>
+        public Action<int>? OnRead { get; set; }
+        public override DateTimeOffset GetUtcNow()
+        {
+            var value = _now;
+            if (!Frozen) _now += _step;
+            OnRead?.Invoke(++_reads);
+            return value;
+        }
+        public DateTimeOffset Peek => _now;
+    }
+
+    [Fact]
+    public async Task Runner_RenewsItsLeaseDuringALongRound_AndStopsWhenAnotherInstanceTookOver()
+    {
+        await using var host = NewHost();
+        for (var i = 0; i < 6; i++) await host.AddTicketAsync("Critical", age: TimeSpan.FromMinutes(20 + i));
+        var scopes = host.Provider.GetRequiredService<IServiceScopeFactory>();
+        var options = new TicketEscalationRunnerOptions { InstanceId = "inst-a", TickSeconds = 30, BatchSize = 2 };
+
+        // Every look at the clock costs 20 s; the lease lasts 90 s, so the round outlives several leases.
+        var clock = new SteppingClock(T0, TimeSpan.FromSeconds(20));
+        var runner = new TicketEscalationRunner(scopes, Options.Create(options), NullLogger<TicketEscalationRunner>.Instance, host.Hub, clock);
+        var round = await runner.TickAsync();
+        Assert.Equal((true, 6, 6), (round.Leader, round.Evaluated, round.Escalated));
+        clock.Frozen = true;
+        await using (var db = host.Db())
+        {
+            var lease = await db.EscalationRunnerLeases.AsNoTracking().SingleAsync();
+            Assert.Equal("inst-a", lease.LeaseOwner);
+            Assert.True(lease.LeaseExpiresAt > T0 + options.LeaseDuration, "the lease was renewed after the first claim");
+            Assert.True(lease.LeaseExpiresAt > clock.Peek - TimeSpan.FromSeconds(60), "and is still held when the round ends");
+        }
+
+        // Another instance takes the lease over while this one is in the middle of a round: it stops.
+        await using var second = NewHost();
+        for (var i = 0; i < 6; i++) await second.AddTicketAsync("Critical", age: TimeSpan.FromMinutes(20 + i));
+        var slow = new SteppingClock(T0, TimeSpan.FromSeconds(20));
+        var victim = new TicketEscalationRunner(second.Provider.GetRequiredService<IServiceScopeFactory>(), Options.Create(options),
+            NullLogger<TicketEscalationRunner>.Instance, null, slow);
+        slow.OnRead = reads =>
+        {
+            if (reads != 4) return; // after the round's own claim, before its first renewal
+            using var db = second.Db();
+            var lease = db.EscalationRunnerLeases.Single();
+            lease.LeaseOwner = "inst-b";
+            lease.LeaseExpiresAt = T0.AddHours(6);
+            lease.Version = Guid.NewGuid();
+            db.SaveChanges();
+        };
+        var stolen = await victim.TickAsync();
+        Assert.False(stolen.Leader);
+        Assert.True(stolen.Escalated < 6, $"the round stopped before the last ticket ({stolen.Escalated} raised)");
+        await using (var db = second.Db())
+        {
+            var lease = await db.EscalationRunnerLeases.AsNoTracking().SingleAsync();
+            Assert.Equal("inst-b", lease.LeaseOwner);   // not taken back, and no heartbeat written over it
+            Assert.Null(lease.LastRunAt);
+        }
+    }
+
+    [Fact]
     public async Task Runner_SuspendsPendingTickets_WhenTheMatrixSaysSo()
     {
         await using var host = NewHost();
@@ -406,6 +522,35 @@ public class EscalationMatrixTests
         Assert.Contains(errors, e => e.Path == "rows.High.cells.l2.target.value" && e.Message.Contains("user"));
     }
 
+    [Fact]
+    public async Task Validate_ReportsIncompleteBodies_InsteadOfFailingOnNulls()
+    {
+        // POST escalations/matrix/validate (any signed-in user) and PUT matrix answered 500 for these bodies.
+        await using var host = NewHost();
+        await using var db = host.Db();
+
+        // An enabled user cell without a value.
+        var matrix = EscalationMatrixDefaults.Create();
+        matrix.Row(EscalationRowKeys.High)!.Cells[0].Target = new EscalationTargetDefinition { Kind = EscalationTargetKinds.User, Value = null };
+        var missingUser = await host.Service(db).ValidateAsync(matrix, "org-a");
+        Assert.Contains(missingUser.Errors, e => e.Path == "rows.High.cells.l1.target.value");
+        await Assert.ThrowsAsync<EscalationMatrixValidationException>(() => host.Service(db).SaveAsync("org-a", matrix, 0, "x", "m"));
+
+        // JSON nulls where lists, cells, targets and keys belong.
+        foreach (var json in new[]
+                 {
+                     "{\"levels\":null,\"rows\":null}",
+                     "{\"levels\":[null,{\"id\":null,\"name\":null}],\"rows\":[null,{\"key\":null,\"cells\":null},{\"key\":\"High\",\"cells\":[null,{\"levelId\":null,\"target\":null,\"handover\":null}]}]}",
+                     "{\"levels\":[{\"id\":\"l1\",\"name\":\"One\"}],\"rows\":[{\"key\":\"High\",\"enabled\":true,\"cells\":[{\"levelId\":\"l1\",\"enabled\":true,\"target\":{\"kind\":null}}]}]}"
+                 })
+        {
+            var definition = EscalationMatrixJson.Deserialize(json);
+            Assert.NotNull(definition);
+            Assert.False((await host.Service(db).ValidateAsync(definition, "org-a")).IsValid);
+            Assert.False(EscalationMatrixValidator.Validate(definition!.Clone().Normalize()).IsValid);
+        }
+    }
+
     // ---------------------------------------------------------------- manual and rule escalation
 
     [Fact]
@@ -438,6 +583,84 @@ public class EscalationMatrixTests
         Assert.Equal("Robotics crew", overridden.EscalationTarget);
         var recipients = TicketEscalationState.ParseRecipients((await host.EventsAsync(ticket.Id)).Last().RecipientsJson);
         Assert.Equal(new[] { "Bence" }, recipients.Select(r => r.Name).ToArray());
+    }
+
+    [Fact]
+    public async Task LegacyEscalateEndpoints_RecordTheCaller_NotANameFromTheBody()
+    {
+        // POST tickets/{id}/escalate, /deescalate and POST tickets took the actor from the body: any ticket user
+        // could write the escalation history in a colleague's name, or as "System:..." (recorded as a rule).
+        await using var host = NewHost();
+        await using var db = host.Db();
+        var repository = new MaintenanceTicketRepository(db);
+        MaintenanceTicketController As(System.Security.Claims.ClaimsPrincipal user) =>
+            new MaintenanceTicketController(repository, host.Hub, new NoCache(), escalations: host.Service(db)).As(user);
+        var technician = TestSupport.Caller(null, "tech-1", HeimdallRoles.Technician);
+        var ticket = await host.AddTicketAsync("Low", org: null);
+
+        Assert.IsType<OkObjectResult>(await As(technician).EscalateTicket(ticket.Id, new EscalateTicketRequest("urgent", "System:EscalationMatrix")));
+        Assert.IsType<OkObjectResult>(await As(technician).EscalateTicket(ticket.Id, new EscalateTicketRequest("urgent", "Marta Manager", Level: 3)));
+        Assert.IsType<OkObjectResult>(await As(technician).DeescalateTicket(ticket.Id, new DeescalateTicketRequest("Marta Manager", "fine")));
+        var events = await host.EventsAsync(ticket.Id);
+        Assert.Equal(3, events.Count);
+        Assert.All(events, e => Assert.Equal("tech-1", e.Actor));
+        Assert.Equal("tech-1", (await host.TicketAsync(ticket.Id)).EscalationClosedBy);
+
+        // A ticket that arrives escalated: the caller escalated it, whatever the body says (no "Rule" source).
+        var created = Assert.IsType<MaintenanceTicket>(Assert.IsType<CreatedAtActionResult>((await As(technician).CreateTicket(
+            new MaintenanceTicket { Title = "Leak", Priority = "Low", IsEscalated = true, EscalatedBy = "System:AutoCollisionRule" })).Result).Value);
+        var arrival = Assert.Single(await host.EventsAsync(created.Id));
+        Assert.Equal((TicketEscalationSources.Manual, "tech-1"), (arrival.Source, arrival.Actor));
+
+        // Platform administrators (integrations acting for someone) may still name the actor.
+        Assert.IsType<OkObjectResult>(await As(TestSupport.PlatformAdmin("root")).EscalateTicket(ticket.Id, new EscalateTicketRequest("import", "Shift lead A", Level: 2)));
+        Assert.Single(await host.EventsAsync(ticket.Id), e => e.Actor == "Shift lead A");
+    }
+
+    [Fact]
+    public async Task EntityPut_DoesNotChangeTheEscalationState()
+    {
+        // The BFF edits a ticket by PUTting the copy it read before (toBackendTicketPayload). The repository used to
+        // take the escalation fields from that body: an edit racing the runner de-escalated the ticket without a
+        // history event, and every edit after an escalation reset its target, actor and time.
+        await using var host = NewHost();
+        var ticket = await host.AddTicketAsync("Critical", age: TimeSpan.FromMinutes(35), org: null);
+        var stale = await host.TicketAsync(ticket.Id); // read before the runner's round
+        Assert.Equal(1, (await host.Runner().TickAsync()).Escalated);
+        var raised = await host.TicketAsync(ticket.Id);
+        Assert.True(raised.IsEscalated);
+
+        await using (var db = host.Db())
+        {
+            var controller = new MaintenanceTicketController(new MaintenanceTicketRepository(db), host.Hub, new NoCache())
+                .As(TestSupport.Caller(null, "tech-1", HeimdallRoles.Technician));
+            stale.Title = "Renamed";
+            stale.EscalatedBy = "Somebody else";
+            stale.EscalationTarget = "DedicatedEngineer";
+            Assert.IsType<NoContentResult>(await controller.UpdateTicket(ticket.Id, stale));
+        }
+
+        var stored = await host.TicketAsync(ticket.Id);
+        Assert.Equal("Renamed", stored.Title);
+        Assert.Equal(
+            (raised.IsEscalated, raised.EscalationLevel, raised.EscalatedAt, raised.EscalatedBy, raised.EscalationTarget, raised.EscalationReason, raised.EscalationHandoverState),
+            (stored.IsEscalated, stored.EscalationLevel, stored.EscalatedAt, stored.EscalatedBy, stored.EscalationTarget, stored.EscalationReason, stored.EscalationHandoverState));
+        Assert.Single(await host.EventsAsync(ticket.Id));
+
+        // The other direction: a body that claims an escalation opens none.
+        var plain = await host.AddTicketAsync("Low", org: null);
+        await using (var db = host.Db())
+        {
+            var body = await host.TicketAsync(plain.Id);
+            body.IsEscalated = true;
+            body.EscalatedBy = "System:EscalationMatrix";
+            body.EscalatedAt = DateTimeOffset.UtcNow;
+            await new MaintenanceTicketRepository(db).UpdateAsync(body);
+        }
+        var untouched = await host.TicketAsync(plain.Id);
+        Assert.False(untouched.IsEscalated);
+        Assert.Null(untouched.EscalatedBy);
+        Assert.Empty(await host.EventsAsync(plain.Id));
     }
 
     [Fact]
@@ -660,7 +883,144 @@ public class EscalationMatrixTests
         Assert.Equal(("Cell lead", 1, false), (matrix.Definition.Levels[0].Name, matrix.Version, matrix.Inherited));
     }
 
+    [Fact]
+    public async Task CreateTicket_UsesServerTime_OnlyPlatformAdministratorsBackdate_AndNobodyDatesTheFuture()
+    {
+        // The SLA and the matrix clocks start at createdAt: a body value let any ticket user start them in the past.
+        await using var host = NewHost();
+        await using var db = host.Db();
+        var repository = new MaintenanceTicketRepository(db);
+        MaintenanceTicketController As(System.Security.Claims.ClaimsPrincipal user) =>
+            new MaintenanceTicketController(repository, host.Hub, new NoCache(), escalations: host.Service(db)).As(user);
+        async Task<MaintenanceTicket> CreateAsync(System.Security.Claims.ClaimsPrincipal user, DateTimeOffset createdAt) =>
+            Assert.IsType<MaintenanceTicket>(Assert.IsType<CreatedAtActionResult>((await As(user).CreateTicket(
+                new MaintenanceTicket { Title = "Leak", Priority = "Critical", CreatedAt = createdAt })).Result).Value);
+        var lastWeek = DateTimeOffset.UtcNow.AddDays(-7);
+        var nextWeek = DateTimeOffset.UtcNow.AddDays(7);
+        var before = DateTimeOffset.UtcNow.AddSeconds(-1);
+
+        foreach (var role in new[] { HeimdallRoles.Technician, HeimdallRoles.Manager, HeimdallRoles.EngineeringAdmin, HeimdallRoles.PlantDirector })
+        {
+            var caller = TestSupport.Caller(null, "u-1", role);
+            foreach (var requested in new[] { lastWeek, nextWeek })
+            {
+                var created = await CreateAsync(caller, requested);
+                Assert.InRange(created.CreatedAt, before, DateTimeOffset.UtcNow.AddSeconds(1));
+                Assert.True(created.SlaDueAt > DateTimeOffset.UtcNow, $"{role}: the SLA counts from now");
+            }
+        }
+
+        // Imports and migrations run as a platform administrator and keep the original time; the future is refused for them too.
+        var imported = await CreateAsync(TestSupport.PlatformAdmin("root"), lastWeek);
+        Assert.Equal(lastWeek, imported.CreatedAt);
+        Assert.True(imported.SlaDueAt < DateTimeOffset.UtcNow);
+        Assert.InRange((await CreateAsync(TestSupport.PlatformAdmin("root"), nextWeek)).CreatedAt, before, DateTimeOffset.UtcNow.AddSeconds(1));
+        Assert.InRange((await CreateAsync(TestSupport.PlatformAdmin("root"), default)).CreatedAt, before, DateTimeOffset.UtcNow.AddSeconds(1));
+    }
+
+    [Fact]
+    public async Task Overview_ForANamedOrganisation_CountsOnlyItsTicketsAndEvents_WhenTheCallerIsUnscoped()
+    {
+        await using var host = NewHost();
+        var a = await host.AddTicketAsync("Critical", org: "org-a", age: TimeSpan.FromMinutes(20));
+        var b1 = await host.AddTicketAsync("Critical", org: "org-b", age: TimeSpan.FromMinutes(20));
+        var b2 = await host.AddTicketAsync("Critical", org: "org-b", age: TimeSpan.FromMinutes(40));
+        await host.Runner().TickAsync();
+
+        await using var db = host.Db(); // unscoped: a platform administrator or the plant director
+        var service = host.Service(db);
+        var everything = await service.GetOverviewAsync(TicketEscalationService.PlatformKey, 7);
+        Assert.Equal(3, everything.Kpis.ActiveTotal);
+        Assert.Equal(3, everything.Kpis.ReachedInWindow);
+
+        var onlyA = await service.GetOverviewAsync("org-a", 7);
+        Assert.Equal(a.Id, Assert.Single(onlyA.Active).TicketId);
+        Assert.Equal(1, onlyA.Kpis.ReachedInWindow);
+        Assert.Equal(1, onlyA.Timeline.Sum(d => d.Automatic));
+
+        var onlyB = await service.GetOverviewAsync("org-b", 7);
+        Assert.Equal(new[] { b1.Id, b2.Id }.OrderBy(x => x), onlyB.Active.Select(t => t.TicketId).OrderBy(x => x));
+        Assert.Equal(2, onlyB.Kpis.ReachedInWindow);
+        Assert.False(onlyB.Truncated);
+    }
+
     // ---------------------------------------------------------------- PostgreSQL
+
+    private static (ServiceProvider Provider, TicketEscalationRunner Runner, ManualClock Clock) PostgresRunner(string connectionString, int batchSize = 1000)
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddDbContext<AppDbContext>(o => o.UseNpgsql(connectionString).UseSnakeCaseNamingConvention());
+        var provider = services.BuildServiceProvider();
+        var clock = new ManualClock(T0);
+        var runner = new TicketEscalationRunner(provider.GetRequiredService<IServiceScopeFactory>(),
+            Options.Create(new TicketEscalationRunnerOptions { InstanceId = "inst-pg", TickSeconds = 30, BatchSize = batchSize }),
+            NullLogger<TicketEscalationRunner>.Instance, null, clock);
+        return (provider, runner, clock);
+    }
+
+    /// <summary>
+    /// The in-memory provider has no unique index, so only PostgreSQL shows the failure this guards against: after a
+    /// manual escalation below a level the matrix already announced, every round tried to announce that level again
+    /// and was refused by <c>ux_ticket_escalation_events_matrix_level</c>.
+    /// </summary>
+    [PostgresFact]
+    public async Task Postgres_Runner_DoesNotAnnounceALevelTwice_AfterAManualEscalationToALowerLevel()
+    {
+        await using var scratch = await ScratchPostgresDatabase.CreateAsync("escalation_runner");
+        await scratch.CreateAuthTablesAsync(); // matrix targets resolve roles and users
+        var (provider, runner, clock) = PostgresRunner(scratch.ConnectionString);
+        await using var _ = provider;
+        var ticket = new MaintenanceTicket { Title = "Jam", Priority = "Critical", Status = "Open", CreatedAt = T0.AddMinutes(-35) };
+        await using (var db = ScratchPostgresDatabase.Context(scratch.ConnectionString))
+        {
+            db.MaintenanceTickets.Add(ticket);
+            await db.SaveChangesAsync();
+        }
+
+        Assert.Equal(1, (await runner.TickAsync()).Escalated);                       // L2
+        await using (var db = ScratchPostgresDatabase.Context(scratch.ConnectionString))
+        {
+            await new TicketEscalationService(db, clock).EscalateAsync(ticket.Id, 1, "back to the cell lead", "lead-1");
+        }
+        for (var i = 0; i < 3; i++)
+        {
+            var round = await runner.TickAsync();
+            Assert.True(round.Leader);
+            Assert.Equal(0, round.Escalated);
+        }
+        clock.Advance(TimeSpan.FromMinutes(30));                                     // L3 becomes due
+        Assert.Equal(1, (await runner.TickAsync()).Escalated);
+
+        await using (var db = ScratchPostgresDatabase.Context(scratch.ConnectionString))
+        {
+            Assert.Equal(3, (await db.MaintenanceTickets.AsNoTracking().SingleAsync(t => t.Id == ticket.Id)).EscalationLevel);
+            var events = await db.TicketEscalationEvents.AsNoTracking().Where(e => e.TicketId == ticket.Id).OrderBy(e => e.OccurredAt).ToListAsync();
+            Assert.Equal(new[] { (TicketEscalationSources.Matrix, 2), (TicketEscalationSources.Manual, 1), (TicketEscalationSources.Matrix, 3) },
+                events.Select(e => (e.Source, e.Level)));
+        }
+    }
+
+    [PostgresFact]
+    public async Task Postgres_Runner_PagesByCreationTimeAndId()
+    {
+        await using var scratch = await ScratchPostgresDatabase.CreateAsync("escalation_paging");
+        await scratch.CreateAuthTablesAsync(); // matrix targets resolve roles and users
+        var (provider, runner, _) = PostgresRunner(scratch.ConnectionString, batchSize: 2);
+        await using var __ = provider;
+        await using (var db = ScratchPostgresDatabase.Context(scratch.ConnectionString))
+        {
+            // Five tickets, three of them created at the same instant (the keyset needs the id as a tiebreak).
+            for (var i = 0; i < 5; i++)
+            {
+                db.MaintenanceTickets.Add(new MaintenanceTicket { Title = $"t{i}", Priority = "Critical", Status = "Open", CreatedAt = T0.AddMinutes(i < 3 ? -20 : -17 - i) });
+            }
+            await db.SaveChangesAsync();
+        }
+        var round = await runner.TickAsync();
+        Assert.Equal((5, 5), (round.Evaluated, round.Escalated));
+        Assert.Equal(0, (await runner.TickAsync()).Escalated);
+    }
 
     [PostgresFact]
     public async Task Postgres_TheMatrixEventIndexRefusesASecondEventForTheSameLevel()

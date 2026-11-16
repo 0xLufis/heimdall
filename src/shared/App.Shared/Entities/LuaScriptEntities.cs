@@ -92,4 +92,17 @@ public class LuaScriptRecord
     /// <summary>Storage column backing <see cref="Metadata"/>.</summary>
     [JsonIgnore]
     public string? MetadataJson { get; set; }
+
+    /// <summary>
+    /// The user the script runs as: its last editor (<c>auth.user.id</c>). Every real run (trigger, schedule,
+    /// manual) executes with that user's current rights and organisation scope, checked again at run time
+    /// (<c>LuaRunAccess</c>). Null for scripts saved before run-as identities existed: they keep the restricted
+    /// behaviour (machine-group writes on platform-managed groups only) until saved again. Server-owned.
+    /// </summary>
+    [MaxLength(128)]
+    public string? RunAsUserId { get; set; }
+
+    /// <summary>Display name of <see cref="RunAsUserId"/> when the script was saved (the run resolves the user itself).</summary>
+    [MaxLength(255)]
+    public string? RunAsUserName { get; set; }
 }

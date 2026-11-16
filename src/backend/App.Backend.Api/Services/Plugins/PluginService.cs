@@ -213,6 +213,9 @@ public class PluginService : IPluginService
         try { package = PluginSignatures.ParsePackage(packageBytes); }
         catch (Exception ex) when (ex is JsonException or FormatException) { throw new ArgumentException($"Invalid plugin package: {ex.Message}"); }
         if (package.Files == null || package.Files.Count == 0) throw new ArgumentException("The plugin package has no files.");
+        // Nothing is countersigned that an agent would refuse as malformed (unknown capability, confinement level ...).
+        var problems = PluginManifestRules.Validate(package.Manifest);
+        if (problems.Count > 0) throw new ArgumentException("Invalid plugin manifest: " + string.Join(" ", problems));
 
         var manifest = await RegisterAndSignPluginAsync(package.Manifest, package.Files, sign: true);
 

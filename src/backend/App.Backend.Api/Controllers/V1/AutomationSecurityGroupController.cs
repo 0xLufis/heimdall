@@ -117,7 +117,7 @@ public class AutomationSecurityGroupController : ControllerBase
         }
         else
         {
-            if (HeimdallRoles.PlatformAdministration.Contains(existing.MappedRole))
+            if (HeimdallRoles.PlantWideAccess.Contains(existing.MappedRole))
             {
                 return StatusCode(StatusCodes.Status403Forbidden, new ApiError(ErrorCode.AccessDenied,
                     "Mappings that grant platform administration cannot be changed by automation."));
@@ -147,7 +147,7 @@ public class AutomationSecurityGroupController : ControllerBase
         await using var db = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
         var mapping = await Visible(db).FirstOrDefaultAsync(m => m.Id == id, cancellationToken);
         if (mapping == null) return NotFound();
-        if (HeimdallRoles.PlatformAdministration.Contains(mapping.MappedRole))
+        if (HeimdallRoles.PlantWideAccess.Contains(mapping.MappedRole))
         {
             return StatusCode(StatusCodes.Status403Forbidden, new ApiError(ErrorCode.AccessDenied,
                 "Mappings that grant platform administration cannot be changed by automation."));
@@ -179,7 +179,7 @@ public class AutomationSecurityGroupController : ControllerBase
         await using var db = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
         var mapping = await Visible(db).FirstOrDefaultAsync(m => m.Id == id, cancellationToken);
         if (mapping == null) return NotFound();
-        if (HeimdallRoles.PlatformAdministration.Contains(mapping.MappedRole))
+        if (HeimdallRoles.PlantWideAccess.Contains(mapping.MappedRole))
         {
             return StatusCode(StatusCodes.Status403Forbidden, new ApiError(ErrorCode.AccessDenied,
                 "Mappings that grant platform administration cannot be deleted by automation."));
@@ -227,7 +227,7 @@ public class AutomationSecurityGroupController : ControllerBase
         var targets = new List<string>();
         foreach (var group in evaluation.MatchedMappings.Where(m => !string.IsNullOrEmpty(m.OrganizationId)).GroupBy(m => m.OrganizationId!))
         {
-            if (group.Any(m => HeimdallRoles.PlatformAdministration.Contains(m.MappedRole))) skipped.Add($"{group.Key}: platform administration mapping");
+            if (group.Any(m => HeimdallRoles.PlantWideAccess.Contains(m.MappedRole))) skipped.Add($"{group.Key}: platform administration mapping");
             else targets.Add(group.Key);
         }
 

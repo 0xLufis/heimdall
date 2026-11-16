@@ -589,6 +589,10 @@ namespace App.Shared.Migrations
                         .HasColumnType("text")
                         .HasColumnName("id");
 
+                    b.Property<bool?>("Banned")
+                        .HasColumnType("boolean")
+                        .HasColumnName("banned");
+
                     b.Property<string>("Email")
                         .IsRequired()
                         .HasColumnType("text")
@@ -2386,6 +2390,129 @@ namespace App.Shared.Migrations
                     b.ToTable("license_assets", "backend");
                 });
 
+            modelBuilder.Entity("App.Shared.Entities.LuaAccessRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("ClosedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("closed_at");
+
+                    b.Property<string>("ClosedByName")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("closed_by_name");
+
+                    b.Property<string>("ClosedByUserId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("closed_by_user_id");
+
+                    b.Property<string>("ClosedNote")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("closed_note");
+
+                    b.Property<DateTimeOffset?>("DecidedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("decided_at");
+
+                    b.Property<string>("DecidedByName")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("decided_by_name");
+
+                    b.Property<string>("DecidedByUserId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("decided_by_user_id");
+
+                    b.Property<string>("DecisionNote")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("decision_note");
+
+                    b.Property<DateTimeOffset?>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<string>("OrganizationId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("organization_id");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("reason");
+
+                    b.Property<DateTimeOffset>("RequestedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("requested_at");
+
+                    b.Property<string>("RequestedByName")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("requested_by_name");
+
+                    b.Property<string>("RequestedByUserId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("requested_by_user_id");
+
+                    b.Property<string>("Right")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("right");
+
+                    b.Property<Guid>("ScriptId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("script_id");
+
+                    b.Property<string>("ScriptName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("script_name");
+
+                    b.Property<string>("SourceHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("source_hash");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id")
+                        .HasName("pk_lua_access_requests");
+
+                    b.HasIndex("RequestedByUserId")
+                        .HasDatabaseName("ix_lua_access_requests_requested_by_user_id");
+
+                    b.HasIndex("OrganizationId", "Status")
+                        .HasDatabaseName("ix_lua_access_requests_organization_id_status");
+
+                    b.HasIndex("ScriptId", "Right")
+                        .IsUnique()
+                        .HasDatabaseName("ux_lua_access_requests_open")
+                        .HasFilter("status IN ('Pending', 'Approved')");
+
+                    b.HasIndex("ScriptId", "Status")
+                        .HasDatabaseName("ix_lua_access_requests_script_id_status");
+
+                    b.ToTable("lua_access_requests", "backend");
+                });
+
             modelBuilder.Entity("App.Shared.Entities.LuaScriptRecord", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2445,6 +2572,16 @@ namespace App.Shared.Migrations
                         .HasColumnType("character varying(128)")
                         .HasColumnName("organization_id");
 
+                    b.Property<string>("RunAsUserId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("run_as_user_id");
+
+                    b.Property<string>("RunAsUserName")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("run_as_user_name");
+
                     b.Property<int>("TriggerType")
                         .HasColumnType("integer")
                         .HasColumnName("trigger_type");
@@ -2499,6 +2636,11 @@ namespace App.Shared.Migrations
                         .HasMaxLength(8000)
                         .HasColumnType("character varying(8000)")
                         .HasColumnName("output");
+
+                    b.Property<string>("RunAs")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("run_as");
 
                     b.Property<DateTimeOffset?>("ScheduledFor")
                         .HasColumnType("timestamp with time zone")
@@ -2604,6 +2746,16 @@ namespace App.Shared.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)")
                         .HasColumnName("organization_id");
+
+                    b.Property<string>("RunAsUserId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("run_as_user_id");
+
+                    b.Property<string>("RunAsUserName")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("run_as_user_name");
 
                     b.Property<DateTimeOffset?>("StartsAt")
                         .HasColumnType("timestamp with time zone")
@@ -3411,6 +3563,36 @@ namespace App.Shared.Migrations
                         .HasDatabaseName("ix_manufacturers_name");
 
                     b.ToTable("manufacturers", "backend");
+                });
+
+            modelBuilder.Entity("App.Shared.Entities.OrganizationSettings", b =>
+                {
+                    b.Property<string>("OrganizationId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("organization_id");
+
+                    b.Property<string>("TimeZone")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasDefaultValue("UTC")
+                        .HasColumnName("time_zone");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("OrganizationId")
+                        .HasName("pk_organization_settings");
+
+                    b.ToTable("organization_settings", "backend");
                 });
 
             modelBuilder.Entity("App.Shared.Entities.OuCertificateRule", b =>
@@ -5925,6 +6107,16 @@ namespace App.Shared.Migrations
                         .HasConstraintName("fk_license_assets_stations_machine_id");
 
                     b.Navigation("Machine");
+                });
+
+            modelBuilder.Entity("App.Shared.Entities.LuaAccessRequest", b =>
+                {
+                    b.HasOne("App.Shared.Entities.LuaScriptRecord", null)
+                        .WithMany()
+                        .HasForeignKey("ScriptId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_lua_access_requests_lua_scripts_script_id");
                 });
 
             modelBuilder.Entity("App.Shared.Entities.LuaScriptRun", b =>

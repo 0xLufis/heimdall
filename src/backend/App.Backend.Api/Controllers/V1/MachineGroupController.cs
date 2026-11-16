@@ -22,7 +22,7 @@ using Microsoft.AspNetCore.Mvc;
 /// membership, delete) additionally to <see cref="AuthorizationPolicies.EndpointConfigManagement"/>
 /// are scoped by the group's <see cref="MachineGroup.OrganizationId"/>:
 /// <list type="bullet">
-///   <item>platform administrators (<see cref="AuthorizationPolicies.SystemAdministration"/>): any group;</item>
+///   <item>platform administrators and the plant director (<see cref="AuthorizationPolicies.PlantWideAccess"/>): any group;</item>
 ///   <item>an organization's groups: members of that organization;</item>
 ///   <item>groups without an organization (platform-managed fleets that span organizations):
 ///   platform administrators and <see cref="AuthorizationPolicies.EngineeringAdministration"/>, whose
@@ -70,7 +70,7 @@ public class MachineGroupController : ControllerBase
         var group = dto.ToEntity();
         if (string.IsNullOrWhiteSpace(group.Name)) return BadRequest(new { message = "name is required." });
 
-        var isPlatformAdmin = await SatisfiesAsync(AuthorizationPolicies.SystemAdministration);
+        var isPlatformAdmin = await SatisfiesAsync(AuthorizationPolicies.PlantWideAccess);
         string? organizationId;
         if (isPlatformAdmin && dto.OrganizationId != null)
         {
@@ -120,7 +120,7 @@ public class MachineGroupController : ControllerBase
 
         var updates = dto.ToEntity();
         if (string.IsNullOrWhiteSpace(updates.Name)) return BadRequest(new { message = "name is required." });
-        if (await SatisfiesAsync(AuthorizationPolicies.SystemAdministration))
+        if (await SatisfiesAsync(AuthorizationPolicies.PlantWideAccess))
         {
             // PUT replaces every field: the posted organization (null / empty = platform-managed) applies.
             var target = string.IsNullOrWhiteSpace(dto.OrganizationId) ? null : dto.OrganizationId.Trim();
@@ -229,7 +229,7 @@ public class MachineGroupController : ControllerBase
     /// <summary>The write rule described on the class. Fails closed without an authorization service.</summary>
     private async Task<bool> CanWriteAsync(string? organizationId, CancellationToken cancellationToken)
     {
-        if (await SatisfiesAsync(AuthorizationPolicies.SystemAdministration)) return true;
+        if (await SatisfiesAsync(AuthorizationPolicies.PlantWideAccess)) return true;
         if (organizationId == null) return await SatisfiesAsync(AuthorizationPolicies.EngineeringAdministration);
 
         var userId = User?.FindFirstValue(ClaimTypes.NameIdentifier);
