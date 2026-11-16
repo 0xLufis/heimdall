@@ -19,7 +19,13 @@ public class LuaAccessRequestController : ControllerBase
 {
     private readonly LuaAccessRequestService _requests;
 
-    public LuaAccessRequestController(LuaAccessRequestService requests) => _requests = requests;
+    private readonly IAuthorizationService _authorization;
+
+    public LuaAccessRequestController(LuaAccessRequestService requests, IAuthorizationService authorization)
+    {
+        _requests = requests;
+        _authorization = authorization;
+    }
 
     private async Task<IActionResult> RunAsync<T>(Func<Task<T>> action, bool created = false)
     {
@@ -42,12 +48,21 @@ public class LuaAccessRequestController : ControllerBase
     }
 
     /// <summary>The rights a script can be granted, with the policy the REST API asks for the same write.</summary>
+    /// <remarks>
+    /// With <c>scriptId</c>, each right carries <c>alreadyHeld</c>: true when that script's run-as user holds the right
+    /// in the script's scope or a grant is in force, i.e. when filing a request for it answers 409 for that reason.
+    /// The script must be readable by the caller (RemoteExecution, else 403; outside the caller's organisations, 404),
+    /// as <c>GET scripts/{id}</c>. Without <c>scriptId</c> the flag is false.
+    /// </remarks>
     [HttpGet("access-rights")]
-    public IActionResult Rights() => Ok(LuaAccessRights.All.Select(right => new
+    public async Task<IActionResult> Rights([FromQuery] Guid? scriptId, CancellationToken cancellationToken)
     {
-        right,
-        requiredPolicy = App.Infrastructure.Services.LuaAccess.LuaAccessRules.RequiredPolicy(right)
-    }));
+        if (scriptId != null && !(await _authorization.AuthorizeAsync(User, AuthorizationPolicies.RemoteExecution)).Succeeded)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new ApiError(ErrorCode.AccessDenied, "Reading a script needs the RemoteExecution right."));
+        }
+        return await RunAsync(() => _requests.RightsAsync(scriptId, cancellationToken));
+    }
 
     /// <summary>Files a request for a right the script's run-as user lacks: <c>{ right, reason }</c>.</summary>
     [HttpPost("scripts/{id:guid}/access-requests")]

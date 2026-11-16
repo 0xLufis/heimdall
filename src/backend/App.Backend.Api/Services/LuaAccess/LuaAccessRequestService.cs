@@ -32,6 +32,9 @@ public sealed class DecideLuaAccessRequest
     public DateTimeOffset? ExpiresAt { get; set; }
 }
 
+/// <summary>A requestable right: <c>{ right, requiredPolicy, alreadyHeld }</c> (<c>GET api/v1/lua/access-rights</c>).</summary>
+public sealed record LuaAccessRightDto(string Right, string RequiredPolicy, bool AlreadyHeld);
+
 /// <summary>A request / grant as the API returns it (also the payload of the <c>LuaAccessRequestChanged</c> SignalR event).</summary>
 public sealed class LuaAccessRequestDto
 {
@@ -124,6 +127,59 @@ public sealed class LuaAccessRequestService
         return LuaAccessRequestDto.From(request, script != null && request.IsInForce(LuaAccessRights.SourceHash(script.Code), _clock.GetUtcNow()));
     }
 
+    // ------------------------------------------------------------------ rights already held
+
+    /// <summary>
+    /// What a script holds without a new request: its run-as user's own rights in the script's scope and the script's
+    /// grants in force. The one check behind the 409 of <see cref="FileAsync"/> and <c>alreadyHeld</c> of
+    /// <see cref="RightsAsync"/>, so the dialog and the refusal cannot disagree.
+    /// </summary>
+    private sealed record HeldRights(LuaRunIdentity? RunAs, string? OrganizationId, IReadOnlySet<string> Granted)
+    {
+        /// <summary>Why <paramref name="right"/> needs no request, or null when it is not held.</summary>
+        public string? Refusal(string right)
+        {
+            if (RunAs != null && LuaAccessRules.Holds(RunAs, right, OrganizationId))
+            {
+                return $"The script's run-as user '{RunAs.UserName}' already holds {right} in the script's scope: no grant is needed.";
+            }
+            return Granted.Contains(right) ? $"The script already has {right}." : null;
+        }
+    }
+
+    private async Task<HeldRights> HeldRightsAsync(LuaScriptRecord script, string sourceHash, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        LuaRunIdentity? runAs = null;
+        if (!string.IsNullOrWhiteSpace(script.RunAsUserId))
+        {
+            (runAs, _) = await _resolver.ResolveUserAsync(_db, script.RunAsUserId, cancellationToken);
+        }
+        var approved = await _db.LuaAccessRequests.IgnoreQueryFilters().AsNoTracking()
+            .Where(r => r.ScriptId == script.Id && r.Status == LuaAccessRequestStatus.Approved)
+            .ToListAsync(cancellationToken);
+        var granted = approved.Where(r => r.IsInForce(sourceHash, now)).Select(r => r.Right).ToHashSet(StringComparer.Ordinal);
+        return new HeldRights(runAs, script.OrganizationId, granted);
+    }
+
+    /// <summary>
+    /// The requestable rights. With <paramref name="scriptId"/> (a script the caller can see: the organisation filter
+    /// of a script read), <c>alreadyHeld</c> says whether filing a request for that right would be refused because the
+    /// script's run-as user holds it or a grant is in force; without it <c>alreadyHeld</c> is false.
+    /// </summary>
+    public async Task<IReadOnlyList<LuaAccessRightDto>> RightsAsync(Guid? scriptId, CancellationToken cancellationToken = default)
+    {
+        HeldRights? held = null;
+        if (scriptId is { } id)
+        {
+            var script = await _db.LuaScripts.AsNoTracking().FirstOrDefaultAsync(s => s.Id == id, cancellationToken)
+                         ?? throw Refuse(StatusCodes.Status404NotFound, "The script was not found.");
+            held = await HeldRightsAsync(script, LuaAccessRights.SourceHash(script.Code), _clock.GetUtcNow(), cancellationToken);
+        }
+        return LuaAccessRights.All
+            .Select(right => new LuaAccessRightDto(right, LuaAccessRules.RequiredPolicy(right), held?.Refusal(right) != null))
+            .ToList();
+    }
+
     // ------------------------------------------------------------------ filing
 
     public async Task<LuaAccessRequestDto> FileAsync(Guid scriptId, FileLuaAccessRequest body, ClaimsPrincipal caller, CancellationToken cancellationToken = default)
@@ -154,14 +210,14 @@ public sealed class LuaAccessRequestService
         {
             throw Refuse(StatusCodes.Status409Conflict, "The script has no run-as user yet: save it first, then request access for it.");
         }
-        var (runAs, _) = await _resolver.ResolveUserAsync(_db, script.RunAsUserId, cancellationToken);
-        if (runAs != null && LuaAccessRules.Holds(runAs, right, script.OrganizationId))
-        {
-            throw Refuse(StatusCodes.Status409Conflict, $"The script's run-as user '{runAs.UserName}' already holds {right} in the script's scope: no grant is needed.");
-        }
-
         var hash = LuaAccessRights.SourceHash(script.Code);
         var now = _clock.GetUtcNow();
+        // The same check GET access-rights?scriptId= reports as alreadyHeld.
+        if ((await HeldRightsAsync(script, hash, now, cancellationToken)).Refusal(right) is { } held)
+        {
+            throw Refuse(StatusCodes.Status409Conflict, held);
+        }
+
         var open = await _db.LuaAccessRequests.IgnoreQueryFilters()
             .Where(r => r.ScriptId == scriptId && r.Right == right
                         && (r.Status == LuaAccessRequestStatus.Pending || r.Status == LuaAccessRequestStatus.Approved))
@@ -171,10 +227,6 @@ public sealed class LuaAccessRequestService
             if (existing.Status == LuaAccessRequestStatus.Pending && existing.SourceHash == hash)
             {
                 throw Refuse(StatusCodes.Status409Conflict, $"A request for {right} is already waiting for a decision.");
-            }
-            if (existing.IsInForce(hash, now))
-            {
-                throw Refuse(StatusCodes.Status409Conflict, $"The script already has {right}.");
             }
             // Stale (expired, or for an older source): closed so the new request can take its place.
             Close(existing, existing.ExpiresAt != null && existing.ExpiresAt <= now ? LuaAccessRequestStatus.Revoked : LuaAccessRequestStatus.Invalidated,

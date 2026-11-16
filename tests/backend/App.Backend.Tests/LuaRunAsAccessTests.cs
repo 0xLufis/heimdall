@@ -395,6 +395,89 @@ public class LuaRunAsAccessTests : IClassFixture<CustomWebApplicationFactory>
         Assert.Equal(LuaAccessRequestStatus.Pending, (await requests.FileAsync(script.Id, Ask(), engineer)).Status);
     }
 
+    [Fact]
+    public async Task AccessRights_ForAScript_FlagWhatFilingWouldRefuseAsAlreadyHeld()
+    {
+        await using var w = await CreateAsync();
+        var script = await w.AddScriptAsync(AddToTeam);
+        var legacy = await w.AddScriptAsync(AddToTeam, runAs: null);
+        await using var db = w.Db();
+        var requests = w.Requests(db);
+        var engineer = User("u-eng", HeimdallRoles.Engineer, "org-a");
+        var leader = User("u-lead-a", HeimdallRoles.GroupLeader, "org-a");
+
+        // Without a script nothing is held; the rights and their policies are listed as before.
+        var plain = await requests.RightsAsync(null);
+        Assert.Equal(LuaAccessRights.All, plain.Select(r => r.Right));
+        Assert.All(plain, r => Assert.False(r.AlreadyHeld));
+        Assert.All(plain, r => Assert.Equal(LuaAccessRules.RequiredPolicy(r.Right), r.RequiredPolicy));
+
+        // The engineer the script runs as holds some rights by role and lacks others.
+        var forScript = await requests.RightsAsync(script.Id);
+        Assert.True(forScript.Single(r => r.Right == LuaAccessRights.MachineGroupsWrite).AlreadyHeld);
+        Assert.False(forScript.Single(r => r.Right == LuaAccessRights.PersonnelGroupsWrite).AlreadyHeld);
+
+        // The flag and the 409 of filing agree for every right.
+        foreach (var right in forScript)
+        {
+            if (right.AlreadyHeld)
+            {
+                Assert.Equal(409, (await Assert.ThrowsAsync<LuaAccessRequestException>(() => requests.FileAsync(script.Id, Ask(right.Right), engineer))).StatusCode);
+            }
+            else
+            {
+                await requests.CancelAsync((await requests.FileAsync(script.Id, Ask(right.Right), engineer)).Id, engineer);
+            }
+        }
+
+        // A pending request is not held; an approved grant is, until the source changes.
+        var filed = await requests.FileAsync(script.Id, Ask(), engineer);
+        Assert.False((await requests.RightsAsync(script.Id)).Single(r => r.Right == LuaAccessRights.PersonnelGroupsWrite).AlreadyHeld);
+        await requests.ApproveAsync(filed.Id, null, leader);
+        Assert.True((await requests.RightsAsync(script.Id)).Single(r => r.Right == LuaAccessRights.PersonnelGroupsWrite).AlreadyHeld);
+        var refused = await Assert.ThrowsAsync<LuaAccessRequestException>(() => requests.FileAsync(script.Id, Ask(), engineer));
+        Assert.Equal((409, $"The script already has {LuaAccessRights.PersonnelGroupsWrite}."), (refused.StatusCode, refused.Message));
+        await using (var edit = w.Db())
+        {
+            (await edit.LuaScripts.SingleAsync(s => s.Id == script.Id)).Code = AddToTeam + " -- edited";
+            await edit.SaveChangesAsync();
+        }
+        Assert.False((await requests.RightsAsync(script.Id)).Single(r => r.Right == LuaAccessRights.PersonnelGroupsWrite).AlreadyHeld);
+
+        // A script without a run-as user holds nothing.
+        Assert.All(await requests.RightsAsync(legacy.Id), r => Assert.False(r.AlreadyHeld));
+    }
+
+    [Fact]
+    public async Task AccessRights_ForAScript_FollowTheScriptReadRule()
+    {
+        await using var w = await CreateAsync();
+        var script = await w.AddScriptAsync(AddToTeam);
+
+        async Task<Microsoft.AspNetCore.Mvc.IActionResult> AskAsync(ClaimsPrincipal caller, string? tenant, Guid? scriptId)
+        {
+            await using var db = w.Db(tenant);
+            return await new App.Backend.Api.Controllers.V1.LuaAccessRequestController(w.Requests(db), _authorization).As(caller).Rights(scriptId, default);
+        }
+        static int StatusOf(Microsoft.AspNetCore.Mvc.IActionResult result) => Assert.IsAssignableFrom<Microsoft.AspNetCore.Mvc.ObjectResult>(result).StatusCode ?? 200;
+
+        var ok = Assert.IsType<Microsoft.AspNetCore.Mvc.OkObjectResult>(await AskAsync(User("u-eng", HeimdallRoles.Engineer, "org-a"), "org-a", script.Id));
+        var rights = Assert.IsAssignableFrom<IReadOnlyList<LuaAccessRightDto>>(ok.Value);
+        Assert.Contains(rights, r => r.AlreadyHeld);
+        // The wire names the UI reads.
+        var json = System.Text.Json.JsonSerializer.Serialize(rights, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+        Assert.Contains("\"right\":\"machine_groups.write\"", json);
+        Assert.Contains("\"requiredPolicy\":", json);
+        Assert.Contains("\"alreadyHeld\":true", json);
+
+        // Another organisation does not see the script (404, as GET scripts/{id}); a role that cannot read scripts gets 403.
+        Assert.Equal(404, StatusOf(await AskAsync(User("u-lead-b", HeimdallRoles.GroupLeader, "org-b"), "org-b", script.Id)));
+        Assert.Equal(404, StatusOf(await AskAsync(User("u-eng", HeimdallRoles.Engineer, "org-a"), "org-a", Guid.NewGuid())));
+        Assert.Equal(403, StatusOf(await AskAsync(User("u-op", HeimdallRoles.Operator, "org-a"), "org-a", script.Id)));
+        // Without a script the list stays open to every signed-in caller.
+        Assert.Equal(200, StatusOf(await AskAsync(User("u-op", HeimdallRoles.Operator, "org-a"), "org-a", null)));
+    }
+
     [PostgresFact]
     public async Task Postgres_OneOpenRequestPerScriptAndRight_AndAStaleGrantMakesRoomForANewRequest()
     {
