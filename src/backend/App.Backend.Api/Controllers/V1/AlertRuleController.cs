@@ -101,13 +101,18 @@ public class AlertRuleController : ControllerBase
         return NoContent();
     }
 
-    /// <summary>Raised alerts, newest first; optionally one station, since a time, or unacknowledged only.</summary>
+    /// <summary>
+    /// Raised alerts, newest first; optionally one station, one rule (<c>ruleId</c>), since a time, or
+    /// unacknowledged only. Every filter applies before <c>limit</c>, so a rule's page is that rule's
+    /// newest alerts rather than its share of the newest alerts of all rules.
+    /// </summary>
     [HttpGet("api/v1/alerts")]
     public async Task<ActionResult<List<AlertEvent>>> ListAlerts(
         [FromQuery] Guid? machineId, [FromQuery] DateTimeOffset? since, [FromQuery] bool unacknowledged = false,
-        [FromQuery] int limit = 100, CancellationToken cancellationToken = default)
+        [FromQuery] int limit = 100, [FromQuery] Guid? ruleId = null, CancellationToken cancellationToken = default)
     {
         var query = _db.AlertEvents.AsNoTracking();
+        if (ruleId.HasValue) query = query.Where(a => a.RuleId == ruleId.Value);
         if (machineId.HasValue) query = query.Where(a => a.MachineId == machineId.Value);
         if (since.HasValue) query = query.Where(a => a.TriggeredAt >= since.Value);
         if (unacknowledged) query = query.Where(a => a.AcknowledgedAt == null);

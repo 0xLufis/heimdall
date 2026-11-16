@@ -168,4 +168,43 @@ public class AlertRuleTests
         var visibleToA = Assert.IsType<List<AlertRule>>(Assert.IsType<OkObjectResult>((await Controller("org-a", HeimdallRoles.Engineer).List(default)).Result).Value);
         Assert.Equal(new[] { "Fleet", "OEE low" }, visibleToA.Select(r => r.Name).OrderBy(n => n));
     }
+
+    [Fact]
+    public async Task ListAlerts_FiltersByRuleBeforeTheLimit()
+    {
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase($"alert-list-{Guid.NewGuid():N}").Options;
+        var factory = new TestDbContextFactory(options);
+        var cache = Build(factory).Rules;
+        var quiet = Guid.NewGuid();
+        var noisy = Guid.NewGuid();
+        var start = DateTimeOffset.UtcNow.AddHours(-1);
+        await using (var seed = new AppDbContext(options))
+        {
+            // The quiet rule's two alerts are older than every alert of the noisy rule.
+            for (var i = 0; i < 2; i++)
+            {
+                seed.AlertEvents.Add(new AlertEvent { RuleId = quiet, RuleName = "quiet", MachineId = Guid.NewGuid(), Message = "q", TriggeredAt = start.AddSeconds(i) });
+            }
+            for (var i = 0; i < 5; i++)
+            {
+                seed.AlertEvents.Add(new AlertEvent { RuleId = noisy, RuleName = "noisy", MachineId = Guid.NewGuid(), Message = "n", TriggeredAt = start.AddMinutes(10 + i) });
+            }
+            await seed.SaveChangesAsync();
+        }
+        var controller = new AlertRuleController(new AppDbContext(options), cache, MachineGroupWriteScopeTests.BuildAuthorization())
+            .As(TestSupport.Caller(null, "u-admin", HeimdallRoles.SystemAdmin));
+        async Task<List<AlertEvent>> ListAsync(Guid? ruleId, int limit) =>
+            Assert.IsType<List<AlertEvent>>(Assert.IsType<OkObjectResult>((await controller.ListAlerts(null, null, limit: limit, ruleId: ruleId)).Result).Value);
+
+        // Unfiltered, the newest three all belong to the noisy rule: the quiet rule's alerts fall off the page.
+        Assert.All(await ListAsync(null, 3), a => Assert.Equal(noisy, a.RuleId));
+
+        var ofQuiet = await ListAsync(quiet, 3);
+        Assert.Equal(2, ofQuiet.Count);
+        Assert.All(ofQuiet, a => Assert.Equal(quiet, a.RuleId));
+        Assert.True(ofQuiet[0].TriggeredAt > ofQuiet[1].TriggeredAt);
+
+        Assert.Equal(3, (await ListAsync(noisy, 3)).Count);
+        Assert.Empty(await ListAsync(Guid.NewGuid(), 3));
+    }
 }
