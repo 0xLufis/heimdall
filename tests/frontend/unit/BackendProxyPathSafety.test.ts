@@ -1,7 +1,8 @@
 import { describe, it, expect, vi } from 'vitest'
 
 // backendProxy imports the Better-Auth instance; the sanitizer under test is pure.
-vi.mock('~~/server/utils/auth', () => ({ auth: { api: { getSession: vi.fn() } } }))
+const getSession = vi.hoisted(() => vi.fn())
+vi.mock('~~/server/utils/auth', () => ({ auth: { api: { getSession } } }))
 
 import { sanitizeProxyPath } from '~~/server/utils/backendProxy'
 
@@ -63,6 +64,51 @@ describe('proxyToBackendAnonymous', () => {
       expect(seen.body).toBe('{"issue":{"key":"MAINT-7"}}')
     } finally {
       vi.unstubAllGlobals()
+    }
+  })
+})
+
+describe('proxyToBackend (user session)', () => {
+  it('runs as the session only: no cookie jar, client tenant or machine credentials reach the backend', async () => {
+    const { createApp, defineEventHandler, toWebHandler } = await import('~~/node_modules/h3')
+    const { proxyToBackend } = await import('~~/server/utils/backendProxy')
+    getSession.mockResolvedValue({ session: { token: 'tok-1', activeOrganizationId: 'org-1' }, user: { id: 'u-1' } })
+    let seen: Headers | undefined
+    let target = ''
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
+      target = String(url)
+      seen = new Headers(init.headers as HeadersInit)
+      return new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } })
+    }))
+    try {
+      const app = createApp()
+      app.use('/api/proxy', defineEventHandler(e => proxyToBackend(e, 'v1', 'tickets/machine-raised', 'Test')))
+      const response = await toWebHandler(app)(new Request('http://bff.local/api/proxy/v1/tickets/machine-raised', {
+        method: 'POST',
+        headers: {
+          cookie: 'better-auth.session_token=tok-1.sig; other=x',
+          authorization: 'Bearer something-else',
+          'x-organization-id': 'org-evil',
+          'x-heimdall-agent-key': 'agent-key',
+          'x-heimdall-machine-identifier': 'IPC-7',
+          'x-heimdall-service-key': 'service-key',
+          'x-api-key': 'hmd_auto_abc',
+          'x-extension-key': 'hmd_auto_abc',
+          'content-type': 'application/json'
+        },
+        body: '{"stationId":"S-1"}'
+      }))
+      expect(response.status).toBe(200)
+      expect(target).toMatch(/\/api\/v1\/tickets\/machine-raised$/)
+      expect(seen!.get('authorization')).toBe('Bearer tok-1')
+      expect(seen!.get('x-organization-id')).toBe('org-1')
+      for (const header of ['cookie', 'x-heimdall-agent-key', 'x-heimdall-machine-identifier', 'x-heimdall-service-key', 'x-api-key', 'x-extension-key']) {
+        expect(seen!.get(header), header).toBeNull()
+      }
+      expect(seen!.get('content-type')).toBe('application/json')
+    } finally {
+      vi.unstubAllGlobals()
+      getSession.mockReset()
     }
   })
 })
