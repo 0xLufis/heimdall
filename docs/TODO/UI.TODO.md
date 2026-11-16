@@ -3,7 +3,7 @@
 ## Navigation
 - [x] Sidebar grouped by task (Overview, Maintenance, Assets, Monitoring, Automation & Configuration, People & Access, Administration), collapsible sections with the state kept per browser.
 - [x] Group views in the sidebar: Personnel Groups and Dedications (Maintenance, next to Delegations); the machine-group overview and detail pages live under Machine Groups (Assets).
-- [ ] "Integrations" entry (external task boards, Jira) under Automation & Configuration once the page exists.
+- [x] "Integrations" entry (external task boards, Jira) under Automation & Configuration (`/dashboard/integrations`).
 
 ## Loading states
 - [x] Shared skeleton components and a route-level skeleton in the dashboard layout while a navigation loads.
