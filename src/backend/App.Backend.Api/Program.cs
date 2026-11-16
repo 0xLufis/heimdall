@@ -419,6 +419,11 @@ builder.Services.AddSingleton<IStationTelemetrySink>(sp => sp.GetRequiredService
 builder.Services.AddSingleton<App.Backend.Api.Services.TelemetryHistory.IPendingTelemetryHistory>(sp => sp.GetRequiredService<App.Backend.Api.Services.TelemetryHistory.TelemetryHistoryRecorder>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<App.Backend.Api.Services.TelemetryHistory.TelemetryHistoryRecorder>());
 builder.Services.AddScoped<App.Backend.Api.Services.TelemetryHistory.ITelemetryHistoryReader, App.Backend.Api.Services.TelemetryHistory.TelemetryHistoryReader>();
+// Client PC resource history: per-minute CPU / memory / free disk from agent system info (ClientPc:MetricHistoryRetentionDays).
+builder.Services.AddSingleton<App.Backend.Api.Services.ClientPcMetrics.ClientPcMetricsRecorder>();
+builder.Services.AddSingleton<App.Backend.Api.Services.ClientPcMetrics.IClientPcMetricsSink>(sp => sp.GetRequiredService<App.Backend.Api.Services.ClientPcMetrics.ClientPcMetricsRecorder>());
+builder.Services.AddSingleton<App.Backend.Api.Services.ClientPcMetrics.IPendingClientPcMetrics>(sp => sp.GetRequiredService<App.Backend.Api.Services.ClientPcMetrics.ClientPcMetricsRecorder>());
+builder.Services.AddHostedService(sp => sp.GetRequiredService<App.Backend.Api.Services.ClientPcMetrics.ClientPcMetricsRecorder>());
 builder.Services.AddSingleton<MqttIngestionHostedService>();
 builder.Services.AddSingleton<IMqttIngestionService>(sp => sp.GetRequiredService<MqttIngestionHostedService>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<MqttIngestionHostedService>());

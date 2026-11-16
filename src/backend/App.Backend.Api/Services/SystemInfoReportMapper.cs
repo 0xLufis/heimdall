@@ -193,43 +193,73 @@ internal static class SystemInfoReportMapper
             }
         }
 
-        var telemetryComp = request.Components.FirstOrDefault(c => c.Name == ComponentNames.LiveTelemetry || c.Name == ComponentNames.RealTimeMetrics);
+        var telemetryComp = LiveTelemetryComponent(request);
         if (telemetryComp != null && !string.IsNullOrEmpty(telemetryComp.DataJson))
         {
-            clientPc.ResourceAverages = new ResourceAverages();
-            try
-            {
-                using var doc = JsonDocument.Parse(telemetryComp.DataJson);
-                var root = doc.RootElement;
-                if (root.TryGetProperty("CpuLoad", out var cpuProp))
-                {
-                    var str = cpuProp.GetString()?.Replace("%", "").Trim();
-                    if (double.TryParse(str, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var cpu))
-                        clientPc.ResourceAverages.CpuUsageAverage = cpu;
-                }
-                else if (root.TryGetProperty("CpuUsagePercent", out var cpuPct) && cpuPct.TryGetDouble(out var cpuVal))
-                {
-                    clientPc.ResourceAverages.CpuUsageAverage = cpuVal;
-                }
-
-                if (root.TryGetProperty("RamUsage", out var ramProp))
-                {
-                    var str = ramProp.GetString()?.Replace("%", "").Trim();
-                    if (double.TryParse(str, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var ram))
-                        clientPc.ResourceAverages.RamUsageAverage = ram;
-                }
-                else if (root.TryGetProperty("RamUsagePercent", out var ramPct) && ramPct.TryGetDouble(out var ramVal))
-                {
-                    clientPc.ResourceAverages.RamUsageAverage = ramVal;
-                }
-            }
-            catch (Exception ex) when (ex is JsonException or InvalidOperationException)
-            {
-                // Agent-supplied payload: keep the empty averages initialised above.
-                logger.LogDebug(ex, "Live telemetry component of {Hostname} is unreadable", request.Hostname);
-            }
+            // Unreported or unreadable values stay 0 here (the live view's long-standing shape).
+            var (cpu, ram) = ReadLiveUsage(telemetryComp.DataJson, logger, request.Hostname);
+            clientPc.ResourceAverages = new ResourceAverages { CpuUsageAverage = cpu ?? 0, RamUsageAverage = ram ?? 0 };
         }
 
         return clientPc;
+    }
+
+    private static InventoryComponent? LiveTelemetryComponent(SystemInfoRequest request) =>
+        request.Components.FirstOrDefault(c => c.Name == ComponentNames.LiveTelemetry || c.Name == ComponentNames.RealTimeMetrics);
+
+    /// <summary>
+    /// CPU and memory usage (percent) of a live-telemetry component: <c>CpuLoad</c> / <c>RamUsage</c>
+    /// ("21.8%") or, without them, <c>CpuUsagePercent</c> / <c>RamUsagePercent</c>. Null for a value that is
+    /// missing or unreadable.
+    /// </summary>
+    private static (double? Cpu, double? Ram) ReadLiveUsage(string dataJson, ILogger logger, string hostname)
+    {
+        double? cpu = null, ram = null;
+        try
+        {
+            using var doc = JsonDocument.Parse(dataJson);
+            var root = doc.RootElement;
+            cpu = ReadPercent(root, "CpuLoad", "CpuUsagePercent");
+            ram = ReadPercent(root, "RamUsage", "RamUsagePercent");
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException)
+        {
+            // Agent-supplied payload: whatever was read before the failure is kept.
+            logger.LogDebug(ex, "Live telemetry component of {Hostname} is unreadable", hostname);
+        }
+        return (cpu, ram);
+    }
+
+    private static double? ReadPercent(JsonElement root, string textProperty, string numberProperty)
+    {
+        if (root.TryGetProperty(textProperty, out var text))
+        {
+            var str = text.GetString()?.Replace("%", "").Trim();
+            return double.TryParse(str, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var parsed) ? parsed : null;
+        }
+        return root.TryGetProperty(numberProperty, out var number) && number.TryGetDouble(out var value) ? value : null;
+    }
+
+    private const double BytesPerGb = 1024d * 1024d * 1024d;
+
+    /// <summary>
+    /// The report's resource values for the per-minute history: CPU and memory percent (0-100) from the
+    /// live-telemetry component and the total free disk space in bytes (the agent reports GiB as "GB").
+    /// A value that is missing, not finite or out of range is null.
+    /// </summary>
+    public static ClientPcMetrics.ClientPcResourceSample ToResourceSample(SystemInfoRequest request, ILogger logger)
+    {
+        double? cpu = null, ram = null;
+        var telemetryComp = LiveTelemetryComponent(request);
+        if (telemetryComp != null && !string.IsNullOrEmpty(telemetryComp.DataJson))
+        {
+            (cpu, ram) = ReadLiveUsage(telemetryComp.DataJson, logger, request.Hostname);
+        }
+        double? diskFreeBytes = request.DiskInfo != null && double.IsFinite(request.DiskInfo.TotalFreeGb) && request.DiskInfo.TotalFreeGb >= 0
+            ? Math.Round(request.DiskInfo.TotalFreeGb * BytesPerGb)
+            : null;
+        return new ClientPcMetrics.ClientPcResourceSample(Percent(cpu), Percent(ram), diskFreeBytes);
+
+        static double? Percent(double? value) => value is { } v && double.IsFinite(v) && v is >= 0 and <= 100 ? v : null;
     }
 }

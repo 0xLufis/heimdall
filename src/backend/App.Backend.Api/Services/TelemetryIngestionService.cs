@@ -40,6 +40,7 @@ public class TelemetryIngestionService : ITelemetryIngestionService
     private readonly IStationFreshnessTracker _freshness;
     private readonly IReadOnlyList<IStationTelemetrySink> _stationSinks;
     private readonly UnassignedClientPcGate _autoRegistration;
+    private readonly ClientPcMetrics.IClientPcMetricsSink? _clientPcMetrics;
 
     public TelemetryIngestionService(
         ILogger<TelemetryIngestionService> logger,
@@ -52,8 +53,10 @@ public class TelemetryIngestionService : ITelemetryIngestionService
         ILuaAutomationService? luaAutomation = null,
         IStationFreshnessTracker? freshness = null,
         IEnumerable<IStationTelemetrySink>? stationSinks = null,
-        UnassignedClientPcGate? autoRegistration = null)
+        UnassignedClientPcGate? autoRegistration = null,
+        ClientPcMetrics.IClientPcMetricsSink? clientPcMetrics = null)
     {
+        _clientPcMetrics = clientPcMetrics;
         _logger = logger;
         _repository = repository;
         _dbContextFactory = dbContextFactory;
@@ -111,6 +114,11 @@ public class TelemetryIngestionService : ITelemetryIngestionService
                 };
             }
             var dbClientPc = upsert.ClientPc;
+
+            // Per-minute resource history (in memory here, written in batches); the minute is the backend's
+            // receive time, so an agent with a wrong clock cannot write into the past or the future.
+            _clientPcMetrics?.Record(dbClientPc.Id, dbClientPc.OrganizationId, DateTimeOffset.UtcNow,
+                ClientPcMetrics.ClientPcResourceSample.FromReport(request, _logger));
 
             // Invalidate the inventory namespace only when something the cached lists show beyond the
             // live values changed: invalidating on every report (every few seconds per agent) made the
@@ -251,10 +259,12 @@ public class TelemetryIngestionService : ITelemetryIngestionService
             cmd.IsProcessed = true;
             if (cmd.ExpiresAt is { } expiresAt && expiresAt <= now)
             {
+                cmd.Result = QueuedAgentCommand.ExpiredResult;
                 _logger.LogWarning("Dropping expired {Type} command {CommandId} for {Hostname} (expired {ExpiresAt:O})",
                     cmd.Type, cmd.Id, hostname, expiresAt);
                 continue;
             }
+            cmd.DeliveredAt = now;
             response.Commands.Add(ToServerCommand(cmd));
             attached++;
         }
