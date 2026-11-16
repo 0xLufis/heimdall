@@ -6,7 +6,6 @@ import {
   Cpu,
   HardDrive,
   Gauge,
-  Radio,
   Zap,
   RefreshCw,
   SlidersHorizontal,
@@ -27,6 +26,7 @@ import type { IndustrialController } from '~/types/domain'
 import SkeletonStatTiles from '~/components/skeletons/SkeletonStatTiles.vue'
 import SkeletonPanes from '~/components/skeletons/SkeletonPanes.vue'
 import { useInitialLoad } from '~/composables/useInitialLoad'
+import { meanOf } from '~/utils/chartScale'
 
 definePageMeta({
   layout: 'shadcn-dashboard'
@@ -107,18 +107,23 @@ const stationSignals = computed(() => {
   return rows
 })
 
+/** Finite percentage a node reported, else null (an absent reading is never 0 %). */
+const reported = (value: number | null | undefined): number | null =>
+  typeof value === 'number' && Number.isFinite(value) ? value : null
+
 const fleetStats = computed(() => {
   const total = controllers.value.length
-  const online = controllers.value.filter(c => c.telemetry?.isOnline).length
-  const avgCpu = total > 0
-    ? Math.round(controllers.value.reduce((acc, c) => acc + (c.telemetry?.cpuUsagePercent ?? 0), 0) / total)
-    : 0
-  const avgRam = total > 0
-    ? Math.round(controllers.value.reduce((acc, c) => acc + (c.telemetry?.ramUsagePercent ?? 0), 0) / total)
-    : 0
-
-  return { total, online, offline: total - online, avgCpu, avgRam }
+  const onlineNodes = controllers.value.filter(c => c.telemetry?.isOnline)
+  // Load figures are the mean of what online nodes report now; a silent node's last value is not "load".
+  const cpu = meanOf(onlineNodes.map(c => reported(c.telemetry?.cpuUsagePercent)))
+  const ram = meanOf(onlineNodes.map(c => reported(c.telemetry?.ramUsagePercent)))
+  return { total, online: onlineNodes.length, offline: total - onlineNodes.length, cpu, ram }
 })
+
+const pctText = (value: number | null) => (value === null ? '—' : `${Math.round(value)}%`)
+const activeCpu = computed(() => reported(activeController.value?.telemetry?.cpuUsagePercent))
+const activeRam = computed(() => reported(activeController.value?.telemetry?.ramUsagePercent))
+const meterWidth = (value: number | null) => `${Math.max(0, Math.min(100, value ?? 0))}%`
 
 // KPI strip and gauge panes show skeletons in the server render and until the first controller load
 // settles (none when the fleet is cached); Refresh keeps the view with a spinning icon.
@@ -163,12 +168,12 @@ onMounted(async () => {
               class="text-xs gap-1 py-0.5"
               :class="isLiveStreamSubscribed ? 'border-emerald-500/30 text-emerald-600 dark:text-emerald-400 bg-emerald-500/10' : 'border-border text-muted-foreground bg-muted/40'"
             >
-              <span class="size-1.5 rounded-full" :class="isLiveStreamSubscribed ? 'bg-emerald-600 dark:bg-emerald-400 animate-pulse' : 'bg-muted-foreground/50'"></span>
+              <span class="size-1.5 rounded-full" :class="isLiveStreamSubscribed ? 'bg-emerald-600 dark:bg-emerald-400' : 'bg-muted-foreground/50'"></span>
               {{ isLiveStreamSubscribed ? 'Live updates on' : 'Live updates off' }}
             </Badge>
           </div>
           <p class="text-sm text-muted-foreground mt-0.5 transition-colors">
-            Real-time IPC telemetry, Beckhoff ADS cycle diagnostics, and sensor gauges
+            Controller load and the latest process values of the stations each controller runs
           </p>
         </div>
       </div>
@@ -226,45 +231,33 @@ onMounted(async () => {
         </CardContent>
       </Card>
 
-      <Card class="bg-card border-border">
-        <CardContent class="p-4 flex items-center justify-between">
-          <div>
-            <div class="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Fleet Avg CPU</div>
-            <div class="text-2xl font-bold text-foreground mt-1">
-              {{ fleetStats.avgCpu }}%
-            </div>
-          </div>
-          <div class="p-3 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-600 dark:text-indigo-400">
-            <Cpu class="size-5" />
+      <Card class="bg-card border-border" data-testid="fleet-cpu">
+        <CardContent class="p-4">
+          <div class="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Mean CPU load</div>
+          <div v-if="fleetStats.cpu.value !== null" class="text-2xl font-bold text-foreground mt-1">{{ pctText(fleetStats.cpu.value) }}</div>
+          <div v-else class="text-base font-medium text-muted-foreground mt-1 leading-8">No data</div>
+          <div class="text-[11px] text-muted-foreground">
+            {{ fleetStats.cpu.n > 0 ? `of ${fleetStats.cpu.n} online node${fleetStats.cpu.n === 1 ? '' : 's'} reporting it` : 'no online node reports CPU load' }}
           </div>
         </CardContent>
       </Card>
 
-      <Card class="bg-card border-border">
-        <CardContent class="p-4 flex items-center justify-between">
-          <div>
-            <div class="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Fleet Avg RAM</div>
-            <div class="text-2xl font-bold text-foreground mt-1">
-              {{ fleetStats.avgRam }}%
-            </div>
-          </div>
-          <div class="p-3 rounded-xl bg-purple-500/10 border border-purple-500/20 text-purple-600 dark:text-purple-400">
-            <Gauge class="size-5" />
+      <Card class="bg-card border-border" data-testid="fleet-ram">
+        <CardContent class="p-4">
+          <div class="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Mean memory use</div>
+          <div v-if="fleetStats.ram.value !== null" class="text-2xl font-bold text-foreground mt-1">{{ pctText(fleetStats.ram.value) }}</div>
+          <div v-else class="text-base font-medium text-muted-foreground mt-1 leading-8">No data</div>
+          <div class="text-[11px] text-muted-foreground">
+            {{ fleetStats.ram.n > 0 ? `of ${fleetStats.ram.n} online node${fleetStats.ram.n === 1 ? '' : 's'} reporting it` : 'no online node reports memory use' }}
           </div>
         </CardContent>
       </Card>
 
-      <Card class="bg-card border-border">
-        <CardContent class="p-4 flex items-center justify-between">
-          <div>
-            <div class="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Streaming Heartbeat</div>
-            <div class="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">
-              1.2s
-            </div>
-          </div>
-          <div class="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400">
-            <Radio class="size-5" />
-          </div>
+      <Card class="bg-card border-border" data-testid="fleet-offline">
+        <CardContent class="p-4">
+          <div class="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Offline nodes</div>
+          <div class="text-2xl font-bold text-foreground mt-1">{{ fleetStats.offline }}</div>
+          <div class="text-[11px] text-muted-foreground">of {{ fleetStats.total }} registered</div>
         </CardContent>
       </Card>
     </div>
@@ -316,7 +309,7 @@ onMounted(async () => {
             </div>
             <div class="text-right shrink-0">
               <span class="font-mono font-medium text-[11px] text-foreground">
-                {{ c.telemetry?.cpuUsagePercent ?? 0 }}% CPU
+                {{ reported(c.telemetry?.cpuUsagePercent) === null ? 'CPU —' : `${pctText(reported(c.telemetry?.cpuUsagePercent))} CPU` }}
               </span>
             </div>
           </button>
@@ -340,7 +333,7 @@ onMounted(async () => {
               </Badge>
             </div>
             <CardDescription class="text-xs text-muted-foreground mt-0.5 font-mono">
-              MAC: {{ activeController.macAddress || 'N/A' }} • IP: {{ activeController.ipAddress || '192.168.10.x' }}
+              MAC: {{ activeController.macAddress || 'N/A' }} • IP: {{ activeController.ipAddress || 'N/A' }}
             </CardDescription>
           </div>
 
@@ -362,75 +355,49 @@ onMounted(async () => {
           <!-- Diagnostic snapshots: a debug feature (dev builds only) -->
           <DiagnosticSnapshotPanel v-if="DiagnosticSnapshotPanel && enableDebugFeatures" :controller="activeController" />
 
-          <!-- Radial Dials Grid -->
+          <!-- Node load and resources -->
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
-            <!-- CPU Gauge -->
-            <div class="p-4 rounded-xl bg-muted/30 border border-border text-center space-y-2">
-              <div class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground flex items-center justify-center gap-1">
-                <Cpu class="size-3.5 text-indigo-600 dark:text-indigo-400" /> CPU Load
+            <!-- CPU load: one ratio against its limit, so a meter (not a dial) -->
+            <div class="p-4 rounded-xl bg-muted/30 border border-border space-y-2" data-testid="node-cpu">
+              <div class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
+                <Cpu class="size-3.5" /> CPU load
               </div>
-              <div class="relative size-20 mx-auto flex items-center justify-center">
-                <svg class="size-full -rotate-90" viewBox="0 0 36 36">
-                  <path
-                    class="text-muted/60"
-                    stroke-width="3.5"
-                    stroke="currentColor"
-                    fill="none"
-                    d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
-                  />
-                  <path
-                    class="text-indigo-500 transition-all duration-500"
-                    :stroke-dasharray="`${activeController.telemetry?.cpuUsagePercent ?? 0}, 100`"
-                    stroke-width="3.5"
-                    stroke-linecap="round"
-                    stroke="currentColor"
-                    fill="none"
-                    d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
-                  />
-                </svg>
-                <div class="absolute font-mono font-bold text-sm text-foreground">
-                  {{ activeController.telemetry?.cpuUsagePercent ?? 0 }}%
-                </div>
+              <div v-if="activeCpu !== null" class="text-xl font-bold text-foreground">{{ pctText(activeCpu) }}</div>
+              <div v-else class="text-sm text-muted-foreground leading-7">Not reported</div>
+              <div
+                class="h-2 rounded-full overflow-hidden"
+                :style="{ background: activeCpu !== null ? 'var(--viz-track)' : 'var(--muted)' }"
+                role="meter" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="activeCpu ?? undefined" aria-label="CPU load"
+              >
+                <div v-if="activeCpu !== null" class="h-full rounded-full" :style="{ width: meterWidth(activeCpu), background: 'var(--viz-series-1)' }" />
               </div>
+              <div class="text-[10px] text-muted-foreground">of 100 %</div>
             </div>
 
-            <!-- RAM Gauge -->
-            <div class="p-4 rounded-xl bg-muted/30 border border-border text-center space-y-2">
-              <div class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground flex items-center justify-center gap-1">
-                <Gauge class="size-3.5 text-purple-600 dark:text-purple-400" /> Memory
+            <!-- Memory use: one ratio against its limit, so a meter (not a dial) -->
+            <div class="p-4 rounded-xl bg-muted/30 border border-border space-y-2" data-testid="node-ram">
+              <div class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
+                <Gauge class="size-3.5" /> Memory use
               </div>
-              <div class="relative size-20 mx-auto flex items-center justify-center">
-                <svg class="size-full -rotate-90" viewBox="0 0 36 36">
-                  <path
-                    class="text-muted/60"
-                    stroke-width="3.5"
-                    stroke="currentColor"
-                    fill="none"
-                    d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
-                  />
-                  <path
-                    class="text-purple-500 transition-all duration-500"
-                    :stroke-dasharray="`${activeController.telemetry?.ramUsagePercent ?? 0}, 100`"
-                    stroke-width="3.5"
-                    stroke-linecap="round"
-                    stroke="currentColor"
-                    fill="none"
-                    d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
-                  />
-                </svg>
-                <div class="absolute font-mono font-bold text-sm text-foreground">
-                  {{ activeController.telemetry?.ramUsagePercent ?? 0 }}%
-                </div>
+              <div v-if="activeRam !== null" class="text-xl font-bold text-foreground">{{ pctText(activeRam) }}</div>
+              <div v-else class="text-sm text-muted-foreground leading-7">Not reported</div>
+              <div
+                class="h-2 rounded-full overflow-hidden"
+                :style="{ background: activeRam !== null ? 'var(--viz-track)' : 'var(--muted)' }"
+                role="meter" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="activeRam ?? undefined" aria-label="Memory use"
+              >
+                <div v-if="activeRam !== null" class="h-full rounded-full" :style="{ width: meterWidth(activeRam), background: 'var(--viz-series-1)' }" />
               </div>
+              <div class="text-[10px] text-muted-foreground">of 100 %</div>
             </div>
 
-            <!-- Beckhoff ADS Cycle Time -->
-            <div class="p-4 rounded-xl bg-muted/30 border border-border text-center space-y-2">
-              <div class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground flex items-center justify-center gap-1">
-                <Zap class="size-3.5 text-amber-600 dark:text-amber-400" /> Stations
+            <!-- Stations bound to this node -->
+            <div class="p-4 rounded-xl bg-muted/30 border border-border space-y-2">
+              <div class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
+                <Zap class="size-3.5" /> Stations
               </div>
-              <div class="pt-3">
-                <div class="text-xl font-bold font-mono text-amber-600 dark:text-amber-300">
+              <div>
+                <div class="text-xl font-bold text-foreground">
                   {{ activeController.controlledMachines?.length ?? 0 }}
                 </div>
                 <div class="text-[10px] text-muted-foreground mt-1">controlled by this node</div>
@@ -438,12 +405,12 @@ onMounted(async () => {
             </div>
 
             <!-- Free Storage Headroom -->
-            <div class="p-4 rounded-xl bg-muted/30 border border-border text-center space-y-2">
-              <div class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground flex items-center justify-center gap-1">
-                <HardDrive class="size-3.5 text-cyan-600 dark:text-cyan-400" /> Disk Free
+            <div class="p-4 rounded-xl bg-muted/30 border border-border space-y-2">
+              <div class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
+                <HardDrive class="size-3.5" /> Disk Free
               </div>
-              <div class="pt-3">
-                <div class="text-xl font-bold font-mono text-cyan-600 dark:text-cyan-300">
+              <div>
+                <div class="text-xl font-bold text-foreground">
                   {{ activeController.freeDiskSpace?.totalFreeGB ? Math.round(activeController.freeDiskSpace.totalFreeGB) + ' GB' : '—' }}
                 </div>
                 <div class="text-[10px] text-muted-foreground mt-1">
@@ -494,7 +461,7 @@ onMounted(async () => {
                   >
                     <td class="px-4 py-2.5 text-foreground">{{ row.station }}</td>
                     <td class="px-4 py-2.5 text-muted-foreground">{{ row.name }}</td>
-                    <td class="px-4 py-2.5 font-bold text-indigo-600 dark:text-indigo-300">{{ row.value }}</td>
+                    <td class="px-4 py-2.5 font-bold text-foreground tabular-nums">{{ row.value }}</td>
                     <td class="px-4 py-2.5 text-right text-muted-foreground">{{ row.unit }}</td>
                   </tr>
                 </tbody>
