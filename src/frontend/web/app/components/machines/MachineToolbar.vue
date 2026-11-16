@@ -73,13 +73,16 @@ const filterOptions: ChoiceOption<string>[] = [
 
       <!-- View Switcher & Action Controls -->
       <div class="flex items-center gap-2 min-w-0 max-sm:flex-wrap">
-        <SegmentedControl
-          :model-value="activeView"
-          :options="viewOptions"
-          aria-label="View"
-          class="overflow-x-auto"
-          @update:model-value="emit('update:activeView', $event)"
-        />
+        <!-- Scrolls sideways inside its own box when the five views do not fit (phones). -->
+        <div class="overflow-x-auto max-w-full max-sm:basis-full">
+          <SegmentedControl
+            :model-value="activeView"
+            :options="viewOptions"
+            aria-label="View"
+            class="w-max"
+            @update:model-value="emit('update:activeView', $event)"
+          />
+        </div>
 
         <Button
           variant="outline"

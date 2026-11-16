@@ -46,8 +46,10 @@ withDefaults(defineProps<{
     <div class="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
       <div class="min-w-0">
         <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-          <component :is="icon" v-if="icon" class="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <h1 class="text-xl sm:text-2xl font-semibold tracking-tight text-foreground min-w-0 break-words" :data-testid="testId">{{ title }}</h1>
+          <div class="flex items-start gap-2.5 min-w-0">
+            <component :is="icon" v-if="icon" class="size-5 shrink-0 text-muted-foreground mt-1 sm:mt-1.5" aria-hidden="true" />
+            <h1 class="text-xl sm:text-2xl font-semibold tracking-tight text-foreground min-w-0 break-words" :data-testid="testId">{{ title }}</h1>
+          </div>
           <slot name="status" />
         </div>
         <div v-if="$slots.meta || subtitle" class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">

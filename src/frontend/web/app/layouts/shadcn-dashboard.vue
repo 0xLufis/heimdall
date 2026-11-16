@@ -14,10 +14,11 @@ const routeSkeleton = useRouteSkeleton()
 <template>
   <SidebarProvider>
     <LayoutAppSidebar />
-    <SidebarInset>
+    <SidebarInset class="min-w-0">
       <LayoutHeader />
-      <div class="flex flex-col flex-1">
-        <div class="@container/main p-4 lg:p-6 grow">
+      <!-- min-w-0: a wide table scrolls inside its own container instead of widening the page. -->
+      <div class="flex flex-col flex-1 min-w-0">
+        <div class="@container/main p-4 lg:p-6 grow min-w-0">
           <SkeletonPage v-if="routeSkeleton.active.value" :key="routeSkeleton.targetPath.value ?? undefined" :variant="routeSkeleton.variant.value" />
           <div v-show="!routeSkeleton.active.value" class="contents">
             <slot />

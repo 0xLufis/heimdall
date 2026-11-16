@@ -221,7 +221,7 @@ describe('task board page', () => {
     const { createRouter, createMemoryHistory } = await import('vue-router')
     const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:p(.*)*', component: { template: '<div />' } }] })
     await router.push('/dashboard/tasks')
-    const { default: TasksPage } = await import('~/pages/dashboard/tasks.vue')
+    const { default: TasksPage } = await import('~/pages/dashboard/tasks/index.vue')
     const wrapper = mount(TasksPage, { global: { plugins: [router], stubs: { NuxtLink: { template: '<a><slot /></a>' } } } })
     await flushPromises()
 

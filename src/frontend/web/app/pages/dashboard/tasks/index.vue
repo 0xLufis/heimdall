@@ -446,7 +446,7 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
                 @click="select(task)"
               >
                 <div class="flex items-center justify-between gap-2">
-                  <span class="font-mono text-2xs font-semibold text-primary">{{ task.taskKey }}</span>
+                  <NuxtLink :to="`/dashboard/tasks/${encodeURIComponent(task.taskKey || task.id)}`" class="font-mono text-xs font-semibold text-primary hover:underline" title="Open the task's page" @click.stop>{{ task.taskKey }}</NuxtLink>
                   <NativeSelect
                     :model-value="task.status"
                     size="xs"
@@ -540,7 +540,7 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
                 :data-testid="`task-row-${task.taskKey}`"
                 @click="select(task)"
               >
-                <td class="px-2 py-1.5 font-mono font-semibold text-primary whitespace-nowrap">{{ task.taskKey }}</td>
+                <td class="px-2 py-1.5 font-mono font-semibold whitespace-nowrap"><NuxtLink :to="`/dashboard/tasks/${encodeURIComponent(task.taskKey || task.id)}`" class="text-primary hover:underline" title="Open the task's page" @click.stop>{{ task.taskKey }}</NuxtLink></td>
                 <td class="px-2 py-1.5 font-medium text-foreground min-w-48">{{ task.title }}</td>
                 <td class="px-2 py-1.5" @click.stop>
                   <NativeSelect
@@ -614,7 +614,14 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
             <span class="font-mono text-xs font-semibold text-primary">
               {{ selected.taskKey }} <span class="text-muted-foreground font-sans font-normal">· {{ statusLabel(selected.status) }}</span>
             </span>
-            <Button variant="ghost" size="sm" class="h-6 w-6 p-0" aria-label="Close" @click="closeDetail"><X class="size-3.5" /></Button>
+            <span class="flex items-center gap-1">
+              <NuxtLink
+                :to="`/dashboard/tasks/${encodeURIComponent(selected.taskKey || selected.id)}`"
+                class="inline-flex items-center h-7 px-2 rounded-md border border-border text-xs font-medium hover:bg-muted"
+                data-testid="task-open-page"
+              >Open page</NuxtLink>
+              <Button variant="ghost" size="sm" class="h-6 w-6 p-0" aria-label="Close" @click="closeDetail"><X class="size-3.5" /></Button>
+            </span>
           </div>
           <Input v-model="edit.title" class="h-8 text-sm font-medium" aria-label="Title" />
           <textarea

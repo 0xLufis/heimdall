@@ -128,7 +128,7 @@ describe('task board page: list view, sorting and quick edit', () => {
   // The first import of the page (icons, UI components) takes several seconds.
   beforeAll(async () => {
     vi.stubGlobal('definePageMeta', vi.fn())
-    TasksPage = (await import('~/pages/dashboard/tasks.vue')).default
+    TasksPage = (await import('~/pages/dashboard/tasks/index.vue')).default
   }, 60_000)
   const rows = () => [
     task('TASK-000001', { id: 'a', priority: 'Low', status: 'Done' }),

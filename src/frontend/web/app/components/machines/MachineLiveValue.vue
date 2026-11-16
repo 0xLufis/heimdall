@@ -32,8 +32,8 @@ const state = computed(() => operationalState(kpi.value?.operationalStatus))
 
 <template>
   <StatusBadge v-if="field === 'state'" plain :tone="state.tone" :label="state.label" />
-  <span v-else-if="field === 'oee'" class="tabular-nums">{{ formatReading(kpi?.oee) }}<span v-if="kpi?.oee != null" class="text-muted-foreground"> %</span></span>
-  <span v-else-if="field === 'partsPerHour'" class="tabular-nums">
+  <span v-else-if="field === 'oee'" class="tabular-nums whitespace-nowrap">{{ formatReading(kpi?.oee) }}<span v-if="kpi?.oee != null" class="text-muted-foreground">&nbsp;%</span></span>
+  <span v-else-if="field === 'partsPerHour'" class="tabular-nums whitespace-nowrap">
     {{ formatReading(kpi?.partsPerHour, 0) }}<span v-if="kpi?.targetPartsPerHour != null" class="text-muted-foreground"> / {{ formatReading(kpi.targetPartsPerHour, 0) }}</span>
   </span>
   <span v-else-if="field === 'tickets'" class="tabular-nums" :class="kpi?.criticalTicketCount ? 'text-rose-700 dark:text-rose-300 font-medium' : kpi?.activeTicketCount ? 'text-foreground' : 'text-muted-foreground'">

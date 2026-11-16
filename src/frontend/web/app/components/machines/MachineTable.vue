@@ -46,7 +46,7 @@ const words = (value: unknown) => String(value ?? '').replace(/([a-z])([A-Z])/g,
 
 const columns: DataTableColumn[] = [
   { key: 'name', label: 'Station', sortable: true, sortValue: m => m.name || m.customIdentifier || m.displayName, class: 'min-w-56' },
-  { key: 'machineType', label: 'Type', sortable: true, hideBelow: 'lg' },
+  { key: 'machineType', label: 'Type', sortable: true, hideBelow: 'lg', class: 'whitespace-nowrap' },
   { key: 'status', label: 'Status', sortable: true },
   { key: 'state', label: 'Live state', sortable: true, sortValue: m => STATE_ORDER[snapshot(m)?.operationalStatus] ?? null },
   { key: 'oee', label: 'OEE', sortable: true, sortValue: m => snapshot(m)?.oee, align: 'right' },
@@ -91,10 +91,10 @@ const groupOf = (m: any) => props.groupBy === 'type' ? words(m.machineType) : (m
       <template #cell-tickets="{ row }"><MachineLiveValue :machine="row" field="tickets" /></template>
       <template #cell-controllers="{ row }">
         <span v-if="!row.controllers?.length" class="text-muted-foreground">—</span>
-        <template v-for="(c, i) in row.controllers || []" :key="c.id">
-          <span v-if="i">, </span>
-          <NuxtLink :to="controllerPath(c.id)" class="font-mono text-xs hover:underline">{{ c.hostname || c.name }}</NuxtLink>
-        </template>
+        <span class="whitespace-nowrap">
+          <NuxtLink v-if="row.controllers?.[0]" :to="controllerPath(row.controllers[0].id)" class="font-mono text-xs hover:underline">{{ row.controllers[0].hostname || row.controllers[0].name }}</NuxtLink>
+          <span v-if="row.controllers?.length > 1" class="text-xs text-muted-foreground" :title="row.controllers.slice(1).map((c: any) => c.hostname || c.name).join(', ')"> +{{ row.controllers.length - 1 }}</span>
+        </span>
       </template>
       <template #cell-lastSample="{ row }"><MachineLiveValue :machine="row" field="lastSample" :now="now" /></template>
       <template #cell-actions="{ row }">

@@ -307,7 +307,7 @@ defineExpose({ reload: load, links, gate })
           <div class="flex items-center gap-1.5 flex-wrap">
             <a
               v-if="link.url"
-              :href="link.url"
+              :href="link.provider === 'heimdall' && link.externalKey ? `/dashboard/tasks/${encodeURIComponent(link.externalKey)}` : link.url"
               :target="link.provider === 'heimdall' ? undefined : '_blank'"
               rel="noopener noreferrer"
               class="font-mono text-xs font-semibold text-primary hover:underline inline-flex items-center gap-0.5"
