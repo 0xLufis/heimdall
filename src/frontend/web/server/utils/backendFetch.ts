@@ -1,5 +1,5 @@
 import type { H3Event } from 'h3'
-import { createError } from 'h3'
+import { createError, setResponseHeader } from 'h3'
 import { backendAuthHeaders, sanitizeProxyPath } from './backendProxy'
 import { backendBaseUrl } from './backendBaseUrl'
 import { asFetchError, backendErrorMessage } from '../../app/utils/fetchError'
@@ -58,6 +58,9 @@ export async function backendFetch<T = unknown>(
     const err = asFetchError(caught)
     const statusCode = err?.response?.status || err?.statusCode
     if (statusCode && statusCode < 500) {
+      // Rate limited by the backend: the client learns when to try again, as from the backend itself.
+      const retryAfter = statusCode === 429 ? err?.response?.headers?.get?.('retry-after') : null
+      if (retryAfter && event?.node?.res) setResponseHeader(event, 'Retry-After', retryAfter)
       throw createError({
         statusCode,
         statusMessage: backendErrorMessage(err?.data, err?.statusMessage || 'Backend request rejected.'),

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ThrottledReportersPanel from '~/components/admin/ThrottledReportersPanel.vue'
 import { NativeSelect } from '~/components/ui/native-select'
 import { SegmentedControl } from '~/components/ui/segmented-control'
 import { ref, computed } from 'vue'
@@ -850,6 +851,8 @@ const { denied: accessDenied } = usePageAccess(mayOpenPage, () => { trackInitial
     <!-- TAB 4: Agent Fleet Master Template                                -->
     <!-- ═══════════════════════════════════════════════════════════════════ -->
     <div v-if="activeTab === 'agent-master'" class="space-y-6">
+      <!-- Who the backend's rate limits are turning away (a flooding agent shows here). -->
+      <ThrottledReportersPanel />
       <Card class="bg-card border-border">
         <CardHeader>
           <div class="flex items-center justify-between">

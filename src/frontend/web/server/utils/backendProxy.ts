@@ -3,6 +3,7 @@ import { getHeader, getMethod, getRequestURL, proxyRequest, setResponseStatus } 
 import { auth } from './auth'
 import { readSessionCookie } from './sessionCookie'
 import { backendBaseUrl } from './backendBaseUrl'
+import { forwardedForHeaders } from './forwardedFor'
 
 /**
  * Shared BFF → .NET backend reverse proxy.
@@ -16,6 +17,8 @@ import { backendBaseUrl } from './backendBaseUrl'
  * - Only idempotent methods (GET/HEAD/OPTIONS) are retried; request bodies are single-use
  *   streams and replaying a POST could duplicate side effects.
  * - The 502 response does not disclose the internal backend address.
+ * - `X-Forwarded-For` sent to the backend ends with the address the request's socket came from
+ *   (./forwardedFor.ts), so the backend's per-caller rate limits count the client, not the BFF.
  */
 
 const RETRYABLE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
@@ -80,6 +83,8 @@ export async function backendAuthHeaders(event: H3Event): Promise<Record<string,
   const headers: Record<string, string> = {}
   if (token) headers.Authorization = `Bearer ${token}`
   if (orgId) headers['X-Organization-Id'] = orgId
+  // Only with a session: without one the result stays empty and the backend rejects the call.
+  if (token) Object.assign(headers, forwardedForHeaders(event))
   return headers
 }
 
@@ -110,7 +115,9 @@ export async function proxyToBackend(event: H3Event, prefix: string, subPath: st
 
   const search = getRequestURL(event).search
   const target = `${backendBaseUrl()}/api/${prefix}${safePath ? `/${safePath}` : ''}${search}`
-  const headers = await backendAuthHeaders(event)
+  // The client address goes along with or without a session (a rejected call is rate-limited too);
+  // it replaces whatever `X-Forwarded-For` the client sent.
+  const headers = { ...forwardedForHeaders(event), ...await backendAuthHeaders(event) }
 
   // Never forward a client-chosen tenant header, the raw cookie jar or machine credentials upstream: the
   // call runs as the session (bearer and organisation above) and nothing else. A browser that sent
@@ -161,7 +168,10 @@ export async function proxyToBackendAnonymous(event: H3Event, prefix: string, su
   for (const header of CREDENTIAL_HEADERS) delete event.node.req.headers[header]
   const target = `${backendBaseUrl()}/api/${prefix}${safePath ? `/${safePath}` : ''}${getRequestURL(event).search}`
   try {
-    return await proxyRequest(event, target, { fetchOptions: { redirect: 'manual' as const } })
+    // No credentials, but the caller's address: the backend limits these endpoints per client.
+    const headers = forwardedForHeaders(event)
+    if (!headers['X-Forwarded-For']) delete event.node.req.headers['x-forwarded-for']
+    return await proxyRequest(event, target, { headers, fetchOptions: { redirect: 'manual' as const } })
   } catch (err: unknown) {
     console.warn(`[${label}] backend unreachable for /api/${prefix}/${safePath}:`, (err as Error)?.message || err)
     setResponseStatus(event, 502)

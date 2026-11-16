@@ -1,3 +1,4 @@
+import { forwardedForHeaders } from '../../utils/forwardedFor'
 import { defineEventHandler, readBody, createError } from 'h3'
 import { requireTerminalAuth, assertTerminalStationAccess, STATION_BOUND_METHODS } from '../../utils/terminalAuth'
 import {
@@ -75,7 +76,7 @@ export default defineEventHandler(async (event) => {
     try {
       created = await $fetch<any>(`${backendBaseUrl()}/api/v1/terminal/tickets`, {
         method: 'POST',
-        headers: bffServiceKeyHeaders(),
+        headers: { ...forwardedForHeaders(event), ...bffServiceKeyHeaders() },
         body: workstationTicketRequest(terminalAuth, fields),
         timeout: 10000
       })

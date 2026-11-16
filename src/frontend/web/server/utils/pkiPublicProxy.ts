@@ -1,3 +1,4 @@
+import { forwardedForHeaders } from './forwardedFor'
 import type { H3Event } from 'h3'
 import { createError, getMethod, getRequestURL, proxyRequest } from 'h3'
 import { sanitizeProxyPath } from './backendProxy'
@@ -49,6 +50,9 @@ export async function forwardPkiPublic(event: H3Event, subPath: 'crl' | 'ocsp' |
   const headers: Record<string, string> = {}
   const contentType = event.node.req.headers['content-type']
   if (typeof contentType === 'string') headers['content-type'] = contentType
+  // The relying party's address, for the backend's per-caller limit on OCSP / CRL (read before the
+  // request headers are cleared below).
+  Object.assign(headers, forwardedForHeaders(event))
   for (const name of Object.keys(event.node.req.headers)) {
     if (!['host', 'content-type', 'content-length'].includes(name.toLowerCase())) delete event.node.req.headers[name]
   }

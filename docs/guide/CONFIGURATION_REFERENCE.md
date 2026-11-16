@@ -89,7 +89,7 @@ release images, which ignore `HEIMDALL_ENABLE_DEBUG`.
 | `RateLimiting:Reporters:KioskTicket:*` | `30`, `60` | Tickets one kiosk workstation raises. |
 | `RateLimiting:Reporters:MachineTicket:*` | `60`, `60` | Machine-raised tickets for one station. |
 | `RateLimiting:LogIntervalSeconds` | `60` | A throttled caller or reporter is logged once (warning), then summarised at most this often. |
-| `RateLimiting:TrustedProxies` (`RateLimiting__TrustedProxies__0`, ...) | empty | Addresses or CIDR ranges of reverse proxies (the BFF host, a load balancer) whose `X-Forwarded-For` gives the client address (right-most entry that is not itself a trusted proxy). Empty: the socket address is the client, so everything a proxy forwards without credentials shares the proxy's bucket. |
+| `RateLimiting:TrustedProxies` (`RateLimiting__TrustedProxies__0`, ...) | empty | Addresses or CIDR ranges of reverse proxies (the BFF host, a load balancer) whose `X-Forwarded-For` gives the client address (right-most entry that is not itself a trusted proxy). Empty: the socket address is the client, so everything a proxy forwards without credentials shares the proxy's bucket. The BFF appends the address of the socket each request arrived on to `X-Forwarded-For` (keeping a received chain to its left), so **list the BFF host here**, and a reverse proxy in front of the BFF as well; a client-invented header then never becomes the right-most untrusted entry. |
 | `Logging:LogLevel:*`, `Logging:File:*` | — | Console / file log levels and rotation; runtime overrides through `GET/POST /api/v1/admin/logging`. |
 | `HEIMDALL_AUTOMATION_API_KEYS` | — | **Removed.** Start-up warns if still set; use database-backed automation keys (`/api/v1/automation-api-keys`). |
 

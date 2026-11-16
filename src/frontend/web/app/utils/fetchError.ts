@@ -12,7 +12,7 @@ export interface FetchErrorLike {
   status?: number
   statusMessage?: string
   statusText?: string
-  response?: { status?: number; _data?: FetchErrorData }
+  response?: { status?: number; _data?: FetchErrorData; headers?: { get?: (name: string) => string | null } }
   /** Set by fetch on a timeout / network failure (`TimeoutError`, `AbortError`). */
   cause?: { name?: string; message?: string }
   /** Response body of a failed request (an h3 error's `data`, a backend problem document). */
@@ -47,9 +47,27 @@ export function fetchErrorStatus(caught: unknown): number | undefined {
   return e.statusCode ?? e.status ?? e.response?.status
 }
 
-/** The most specific message a failed BFF / backend request carries, or `fallback`. */
+/** Seconds a 429 asks the caller to wait (`Retry-After`), when the response says. */
+export function retryAfterSeconds(caught: unknown): number | null {
+  const raw = asFetchError(caught).response?.headers?.get?.('retry-after')
+  const seconds = raw == null || raw === '' ? NaN : Number(raw)
+  return Number.isFinite(seconds) && seconds >= 0 ? Math.ceil(seconds) : null
+}
+
+/** "Too many requests. Try again in 12 s." for a 429, from `Retry-After` when present. */
+export function tooManyRequestsMessage(caught: unknown): string {
+  const seconds = retryAfterSeconds(caught)
+  return seconds === null ? 'Too many requests. Try again in a moment.' : `Too many requests. Try again in ${seconds} s.`
+}
+
+/**
+ * The most specific message a failed BFF / backend request carries, or `fallback`. A rate-limited
+ * request (429) always reads as one, with the wait when the response names it, instead of the
+ * caller's "could not be loaded" fallback.
+ */
 export function fetchErrorMessage(caught: unknown, fallback: string): string {
   const e = asFetchError(caught)
+  if (fetchErrorStatus(caught) === 429) return tooManyRequestsMessage(caught)
   return e.data?.statusMessage || e.data?.message || e.statusMessage || e.message || fallback
 }
 
