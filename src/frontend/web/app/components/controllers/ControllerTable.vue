@@ -48,7 +48,7 @@ const columns: DataTableColumn<IndustrialController>[] = [
   { key: 'state', label: 'State', sortable: true, sortValue: c => (c.lastOnline ? Date.parse(c.lastOnline) : null) },
   { key: 'lastOnline', label: 'Last seen', sortable: true, sortValue: c => (c.lastOnline ? Date.parse(c.lastOnline) : null), class: 'whitespace-nowrap' },
   { key: 'ipAddress', label: 'IP address', sortable: true, class: 'font-mono text-xs' },
-  { key: 'macAddress', label: 'MAC', sortable: true, class: 'font-mono text-xs', hideBelow: 'xl' },
+  { key: 'macAddress', label: 'MAC', sortable: true, class: 'font-mono text-xs', hideBelow: '2xl' },
   { key: 'stations', label: 'Stations', sortable: true, sortValue: c => c.controlledMachines?.length ?? 0 },
   { key: 'cpu', label: 'CPU', sortable: true, sortValue: c => c.telemetry?.cpuUsagePercent, align: 'right' },
   { key: 'ram', label: 'Memory', sortable: true, sortValue: c => c.telemetry?.ramUsagePercent, align: 'right' },

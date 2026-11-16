@@ -118,7 +118,7 @@ Consolidated after the plant-simulation / hardening work on branch `feature/simu
 ## Machines
 
 # [x] Standalone machine view page
-- Full standalone page implemented at `src/frontend/web/app/pages/dashboard/machines/[id].vue` with tickets, controllers, live remote view, and decommissioning.
+- Standalone page at `src/frontend/web/app/pages/dashboard/machines/[id].vue` (also reachable by custom identifier, name or floor-plan handle): live telemetry, tickets, controllers with remote view, hardware, 3D twin and schematic, coverage, lifecycle and the service journal. The old `?id=` / `?tree=` / `?decommission=` links redirect to it.
 
 # [x] Add some machine pictogram SVGs
 - Component `src/frontend/web/app/components/machines/MachinePictogram.vue` provides vector pictograms for Assembly, CNC, Welding, Quality, Packaging, and Conveyor stations.

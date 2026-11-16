@@ -11,7 +11,7 @@
  *  - columns   `{ key, label, sortable?, sortValue?, align?, class?, headClass?, hideBelow?, primary? }[]`
  *              sortValue(row) gives the value to sort by (default `row[key]`); numbers sort numerically,
  *              text with a numeric-aware locale compare; empty values always sort last.
- *              hideBelow 'sm' | 'md' | 'lg' | 'xl' hides a secondary column on narrower screens.
+ *              hideBelow 'sm' | 'md' | 'lg' | 'xl' | '2xl' hides a secondary column on narrower screens.
  *              primary marks the column that names the row (default: the first): it carries the row
  *              link and, in the stacked layout, becomes the row's heading.
  *  - rows      the records
@@ -43,7 +43,7 @@ export interface DataTableColumn<R = any> {
   align?: 'left' | 'right' | 'center'
   class?: string
   headClass?: string
-  hideBelow?: 'sm' | 'md' | 'lg' | 'xl'
+  hideBelow?: 'sm' | 'md' | 'lg' | 'xl' | '2xl'
   primary?: boolean
 }
 
@@ -73,11 +73,11 @@ const emit = defineEmits<{
 const router = useRouter()
 
 const HIDE: Record<string, string> = {
-  sm: 'max-sm:hidden', md: 'max-md:hidden', lg: 'max-lg:hidden', xl: 'max-xl:hidden'
+  sm: 'max-sm:hidden', md: 'max-md:hidden', lg: 'max-lg:hidden', xl: 'max-xl:hidden', '2xl': 'max-2xl:hidden'
 }
 // Stacked rows show every cell below 640 px; secondary columns hide only between 640 px and their breakpoint.
 const HIDE_STACKED: Record<string, string> = {
-  sm: '', md: 'sm:max-md:hidden', lg: 'sm:max-lg:hidden', xl: 'sm:max-xl:hidden'
+  sm: '', md: 'sm:max-md:hidden', lg: 'sm:max-lg:hidden', xl: 'sm:max-xl:hidden', '2xl': 'sm:max-2xl:hidden'
 }
 const hideClass = (column: { hideBelow?: string }) =>
   column.hideBelow ? ((props.narrow === 'stack' ? HIDE_STACKED : HIDE)[column.hideBelow] ?? '') : ''

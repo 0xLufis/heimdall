@@ -655,7 +655,7 @@ async function pushToAllHosts() {
             ]"
           >
             <!-- Left Info -->
-            <div class="flex items-start gap-3">
+            <div class="flex items-start gap-3 min-w-0">
               <!-- Drag Grip Handle -->
               <div
                 class="cursor-grab active:cursor-grabbing p-1 text-muted-foreground hover:text-foreground rounded-md hover:bg-muted transition-colors flex items-center justify-center mt-0.5 shrink-0"
@@ -691,11 +691,11 @@ async function pushToAllHosts() {
                 </div>
               </div>
 
-              <!-- Rule Details -->
-              <div class="space-y-1.5">
-                <div class="flex items-center gap-2.5">
+              <!-- Rule Details (may shrink: names, patterns and tags wrap instead of widening the page) -->
+              <div class="space-y-1.5 min-w-0 flex-1">
+                <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1">
                   <span class="text-sm font-semibold text-foreground">{{ rule.name }}</span>
-                  <Badge class="bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30 text-xs font-medium px-2 py-0.5 rounded-md">
+                  <Badge class="bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30 text-xs font-medium px-2 py-0.5 rounded-md max-w-full whitespace-normal break-words">
                     → {{ templateNamesById[rule.targetTemplateId] || rule.targetTemplateId }}
                   </Badge>
                   <span v-if="!rule.enabled" class="text-xs text-amber-600 dark:text-amber-500 font-medium">
@@ -710,9 +710,9 @@ async function pushToAllHosts() {
                 <!-- Criteria Chips -->
                 <div class="flex flex-wrap items-center gap-2 pt-1">
                   <!-- OU Pattern -->
-                  <div v-if="rule.ouPatterns && rule.ouPatterns.length > 0" class="flex items-center gap-1.5 text-xs">
+                  <div v-if="rule.ouPatterns && rule.ouPatterns.length > 0" class="flex flex-wrap items-center gap-1.5 text-xs min-w-0">
                     <span class="text-xs text-muted-foreground font-medium">OU ({{ rule.ouMatchMode }}):</span>
-                    <Badge v-for="ou in rule.ouPatterns" :key="ou" variant="outline" class="bg-muted border-border text-foreground text-xs font-mono px-2 py-0.5 rounded-md">
+                    <Badge v-for="ou in rule.ouPatterns" :key="ou" variant="outline" class="bg-muted border-border text-foreground text-xs font-mono px-2 py-0.5 rounded-md max-w-full whitespace-normal break-all">
                       {{ ou }}
                     </Badge>
                   </div>
@@ -721,7 +721,7 @@ async function pushToAllHosts() {
                   </div>
 
                   <!-- Tag Criteria -->
-                  <div v-if="rule.tags && rule.tags.length > 0" class="flex items-center gap-1.5 text-xs">
+                  <div v-if="rule.tags && rule.tags.length > 0" class="flex flex-wrap items-center gap-1.5 text-xs min-w-0">
                     <span class="text-xs text-muted-foreground font-medium">Tags ({{ rule.tagMatchMode }}):</span>
                     <Badge v-for="tag in rule.tags" :key="tag" class="bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20 text-xs font-medium px-2 py-0.5 rounded-md">
                       {{ tag }}

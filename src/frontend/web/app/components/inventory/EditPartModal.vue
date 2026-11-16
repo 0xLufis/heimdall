@@ -101,7 +101,10 @@ watch(
 
       await fetchIndexedFields()
     }
-  }
+  },
+  // The detail page mounts the dialog already open (v-if), so the form is filled on mount too:
+  // without this it opened empty there.
+  { immediate: true }
 )
 
 const effectiveMinPreview = computed(() => {

@@ -91,7 +91,7 @@ const TABS: Array<{ value: WorkbenchTab; label: string; icon: any }> = [
             <StatusBadge :tone="status.tone" :label="status.label" />
           </div>
           <p class="text-xs text-muted-foreground mt-1">
-            <span v-if="machine?.machineType">{{ machine.machineType }}</span>
+            <span v-if="machine?.machineType">{{ String(machine.machineType).replace(/([a-z])([A-Z])/g, '$1 $2') }}</span>
             <span v-if="machine?.machineType && (machine?.lineGroupName || machine?.groupId)"> · </span>
             <span v-if="machine?.lineGroupName || machine?.groupId">{{ machine.lineGroupName || machine.groupId }}</span>
           </p>
@@ -154,7 +154,7 @@ const TABS: Array<{ value: WorkbenchTab; label: string; icon: any }> = [
 
       <StationLifecyclePanel v-else-if="activeTab === 'lifecycle'" :machine="machine" @refresh="emit('refresh')" />
 
-      <!-- Kept mounted once visited so switching tabs back and forth does not reload it. -->
+      <!-- Always mounted (hidden): it loads when first shown and switching tabs does not reload it. -->
       <StationDedicationsPanel
         v-show="activeTab === 'dedications'"
         :machine="machine"

@@ -45,15 +45,15 @@ const STATE_ORDER: Record<string, number> = { FAULTED: 0, WARNING: 1, MAINTENANC
 const words = (value: unknown) => String(value ?? '').replace(/([a-z])([A-Z])/g, '$1 $2')
 
 const columns: DataTableColumn[] = [
-  { key: 'name', label: 'Station', sortable: true, sortValue: m => m.name || m.customIdentifier || m.displayName, class: 'min-w-56' },
+  { key: 'name', label: 'Station', sortable: true, sortValue: m => m.name || m.customIdentifier || m.displayName, class: 'min-w-48' },
   { key: 'machineType', label: 'Type', sortable: true, hideBelow: 'lg', class: 'whitespace-nowrap' },
   { key: 'status', label: 'Status', sortable: true },
   { key: 'state', label: 'Live state', sortable: true, sortValue: m => STATE_ORDER[snapshot(m)?.operationalStatus] ?? null },
   { key: 'oee', label: 'OEE', sortable: true, sortValue: m => snapshot(m)?.oee, align: 'right' },
   { key: 'partsPerHour', label: 'Parts / h', sortable: true, sortValue: m => snapshot(m)?.partsPerHour, align: 'right', hideBelow: 'md' },
   { key: 'tickets', label: 'Open tickets', sortable: true, sortValue: m => snapshot(m)?.activeTicketCount, align: 'right' },
-  { key: 'controllers', label: 'Controllers', hideBelow: 'xl' },
-  { key: 'lastSample', label: 'Last sample', hideBelow: 'xl' },
+  { key: 'controllers', label: 'Controllers', hideBelow: '2xl' },
+  { key: 'lastSample', label: 'Last sample', hideBelow: '2xl' },
   { key: 'actions', label: '', align: 'right', class: 'w-10 max-sm:hidden' }
 ]
 

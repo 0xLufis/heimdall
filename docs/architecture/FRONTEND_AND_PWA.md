@@ -456,9 +456,26 @@ The platform provides a unified right-click context menu mounted at the root (`a
 To eliminate ambiguous file tabs in development environments, all dashboard pages use clean, descriptive CS names while preserving 100% URL route parity via Nuxt 4 routing and aliases:
 - `/dashboard` ➔ `pages/dashboard/overview.vue` (with `alias: ['/dashboard']`)
 - `/dashboard/analytics` ➔ `pages/dashboard/analytics.vue`
-- `/dashboard/clients` ➔ `pages/dashboard/clients.vue`
+- `/dashboard/clients` ➔ `pages/dashboard/clients/index.vue`
 - `/dashboard/telemetry` ➔ `pages/dashboard/telemetry/stream.vue` (with `alias: ['/dashboard/telemetry']`)
 - `/dashboard/admin` ➔ `pages/dashboard/admin/system-settings.vue` (with `alias: ['/dashboard/admin']`)
+
+### 10.1.1 Entity pages (every entity has a URL of its own)
+A list page shows many entities; one entity is always opened on its own route, never only in a drawer or an expanded card. A slide-out may stay as a quick view for triage, but it links to the page ("Open page").
+
+| Entity | Route | Accepts | Tabs (`?tab=`) |
+| --- | --- | --- | --- |
+| Station / machine | `/dashboard/machines/<ref>` (`machines/[id].vue`) | id, custom identifier, name, floor-plan handle | overview, tickets, hardware, twin, coverage, lifecycle |
+| Client PC / controller | `/dashboard/clients/<ref>` (`clients/[id].vue`) | id, hostname | overview, agent, software, commands |
+| Organisation | `/dashboard/organizations/<ref>` | id, slug | – |
+| Task | `/dashboard/tasks/<ref>` | id, task key | – |
+| Lua script | `/dashboard/scripts/<id>` | id | – |
+| Ticket, inventory item, user, machine group, personnel group | `/dashboard/<list>/<id>` | id | – |
+
+- Links are built in one place, `app/utils/entityLinks.ts` (`buildEntityLink`, `machinePath`, `controllerPath`), used by the context menu, the launcher, `EntityLink.vue` and the cross-links of the pages.
+- The query links that used to open a station or controller inside its list (`/dashboard/machines?id=|tree=|decommission=`, `/dashboard/clients?selected=|hostname=`) are redirected by the list pages (`machinesRedirect`, `clientsRedirect` in `app/utils/deepLinkQueries.ts`).
+- Each detail page registers its entity's name with `usePageBreadcrumb`, which names the last level of the layout's breadcrumb (the only breadcrumb of a page) and sets the document title. The sidebar keeps the list's entry active on its detail routes (`activeNavLink`).
+- Shared layout pieces live in `app/components/common/`: `PageHeader`, `PageTabs` (with `useTabQuery`), `DetailLayout` (main column plus facts rail), `PageSection`, `PropertyList`, `DataTable` (sortable, grouped, stacks into rows below 640 px), `StatusBadge`, `EntityLink`, `EmptyState`, `PageState` (not found / no access / error) and `Timeline`. Their props are documented at the top of each file.
 
 ### 10.2 Interactive Hero Metrics Filtering (`TicketMetricsOverview.vue`)
 - Incident metric cards (Total Open, Critical, Pending Parts, Overdue SLA, Resolved, SLA Health) serve as accessible toggle buttons (`role="button"`, `tabindex="0"`, Enter/Space keybindings).

@@ -4,9 +4,9 @@ import { defineComponent, h } from 'vue'
 import { createRouter, createMemoryHistory } from 'vue-router'
 
 /**
- * The organisation page (/dashboard/organizations/<id | slug>) and the task page
- * (/dashboard/tasks/<id | key>): render with data, not found, their lists and cross-links point at
- * them, and the writes they make.
+ * The organisation page (/dashboard/organizations/<id | slug>), the task page
+ * (/dashboard/tasks/<id | key>) and the Lua script page (/dashboard/scripts/<id>): render with data,
+ * not found, their lists and cross-links point at them, and the writes they make.
  */
 vi.mock('vue-sonner', () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() }) }))
 vi.mock('~/components/common/ConfirmActionDialog.vue', () => ({
@@ -17,6 +17,15 @@ vi.mock('~/components/common/ConfirmActionDialog.vue', () => ({
     setup: (p, { emit }) => () => p.open ? h('div', { 'data-confirm': p.title }, [h('button', { 'data-confirm-yes': '', onClick: () => emit('confirm') }, 'yes')]) : null
   })
 }))
+vi.mock('~/components/lua/LuaRunHistory.vue', () => ({
+  default: defineComponent({ name: 'LuaRunHistory', props: ['scriptId'], setup: (p, { expose }) => { expose({ reload: () => {} }); return () => h('div', { 'data-run-history': p.scriptId }) } })
+}))
+vi.mock('~/composables/useAuthSession', async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>()
+  const { ref: vueRef } = await import('vue')
+  return { ...actual, useAuthSession: () => ({ userRole: vueRef('system_admin'), user: vueRef({ id: 'u', name: 'Admin' }) }) }
+})
+vi.mock('~/services/maintenance', () => ({ getMaintenanceService: () => ({ subscribeToEvents: () => () => {} }) }))
 vi.mock('~/components/common/RbacButton.vue', () => ({
   default: defineComponent({
     name: 'RbacButton',
@@ -47,6 +56,18 @@ const tasks = [
   { id: '7b0f3b0e-0000-4000-8000-000000000002', taskKey: 'TASK-000002', title: 'Order spare belt', description: null, status: 'Done', priority: 'Low', severity: 'Minor', assignee: null, dueAt: null, sortOrder: 2, organizationId: null, createdBy: null, createdAt: '2026-11-10T08:00:00Z', updatedAt: '2026-11-11T08:00:00Z', completedAt: '2026-11-12T08:00:00Z', linkedTickets: [] }
 ]
 
+const scripts = [
+  {
+    id: 'scr-1', name: 'Nightly torque audit', description: 'Checks torque drift', triggerType: 'Scheduled', code: 'local x = 1\nreturn x', isActive: true,
+    createdBy: 'anna', createdAt: '2026-11-01T08:00:00Z', updatedAt: '2026-11-10T08:00:00Z', lastExecutedAt: '2026-11-15T02:00:00Z', lastExecutionSuccess: false, lastExecutionError: 'attempt to index a nil value', organizationId: 'org-line-01'
+  },
+  { id: 'scr-2', name: 'Ticket enrichment', description: '', triggerType: 'SlaPreventiveCheck', code: 'return true', isActive: false, createdAt: '2026-11-01T08:00:00Z', updatedAt: '2026-11-10T08:00:00Z', organizationId: null }
+]
+const schedule = {
+  scriptId: 'scr-1', scriptName: 'Nightly torque audit', scriptScheduled: true, scriptActive: true, configured: true, enabled: true, kind: 'Interval', intervalSeconds: 3600,
+  timeZone: 'Europe/Budapest', timeoutSeconds: 30, maxTimeoutSeconds: 300, targetStationIds: ['m-1', 'm-2'], targetMachineGroupIds: [], nextRunAt: '2026-11-16T03:00:00Z', lastRunAt: '2026-11-15T02:00:00Z', lastRunStatus: 'Failed', running: false
+}
+
 let fetchMock: ReturnType<typeof vi.fn>
 let membersAnswer: () => Promise<any>
 
@@ -54,6 +75,7 @@ const mountPage = async (load: () => Promise<any>, start: string) => {
   const router = createRouter({ history: createMemoryHistory(), routes: [
     { path: '/dashboard/organizations/:id', component: { render: () => null } },
     { path: '/dashboard/tasks/:id', component: { render: () => null } },
+    { path: '/dashboard/scripts/:id', component: { render: () => null } },
     { path: '/:pathMatch(.*)*', component: { render: () => null } }
   ] })
   await router.push(start)
@@ -64,6 +86,7 @@ const mountPage = async (load: () => Promise<any>, start: string) => {
 }
 const orgPage = (start: string) => mountPage(() => import('~/pages/dashboard/organizations/[id].vue'), start)
 const orgList = () => mountPage(() => import('~/pages/dashboard/organizations/index.vue'), '/dashboard/organizations')
+const scriptPage = (start: string) => mountPage(() => import('~/pages/dashboard/scripts/[id].vue'), start)
 const taskPage = (start: string) => mountPage(() => import('~/pages/dashboard/tasks/[id].vue'), start)
 
 beforeEach(() => {
@@ -74,6 +97,10 @@ beforeEach(() => {
     const method = options?.method ?? 'GET'
     if (url === '/api/organizations' && method === 'GET') return Promise.resolve({ success: true, canCreate: true, organizations: orgs })
     if (/^\/api\/organizations\/[^/]+\/members$/.test(url) && method === 'GET') return membersAnswer()
+    if (url === '/api/v1/lua/scripts') return Promise.resolve(scripts)
+    if (/\/scripts\/scr-1\/schedule$/.test(url)) return Promise.resolve(schedule)
+    if (/\/schedule$/.test(url)) return Promise.resolve({ scriptId: 'scr-2', configured: false, scriptScheduled: false, scriptActive: false, enabled: false, targetStationIds: [], targetMachineGroupIds: [] })
+    if (/\/schedule\/run-now$/.test(url)) return Promise.resolve({ id: 'run-1', scriptId: 'scr-1', status: 'Succeeded' })
     if (url === '/api/tasks' && method === 'GET') return Promise.resolve(tasks.map(t => ({ ...t })))
     if (/^\/api\/tasks\/[^/]+$/.test(url) && method === 'PUT') return Promise.resolve({ ...tasks[0], ...options.body, dueAt: null })
     if (/^\/api\/tasks\/[^/]+\/move$/.test(url)) return Promise.resolve({ ...tasks[0], status: options.body.status })
@@ -194,5 +221,46 @@ describe('task page /dashboard/tasks/<id | key>', () => {
     const { wrapper } = await taskPage('/dashboard/tasks/TASK-999999')
     expect(wrapper.find('[data-page-state="not-found"]').text()).toContain('TASK-999999')
     expect(wrapper.find('[data-testid="page-state-back"]').attributes('href')).toBe('/dashboard/tasks')
+  })
+})
+
+describe('Lua script page /dashboard/scripts/<id>', () => {
+  it('renders the script: state, last error, schedule, run history and read-only source', { timeout: 30000 }, async () => {
+    const { wrapper, hrefs } = await scriptPage('/dashboard/scripts/scr-1')
+    expect(wrapper.find('[data-testid="script-title"]').text()).toBe('Nightly torque audit')
+    expect(wrapper.find('[data-testid="script-state"]').text()).toBe('Enabled')
+    expect(wrapper.find('[data-testid="script-last-error"]').text()).toContain('attempt to index a nil value')
+    const sched = wrapper.find('[data-testid="script-schedule"]').text()
+    expect(sched).toContain('Active')
+    expect(sched).toContain('Europe/Budapest')
+    expect(sched).toContain('30 s')
+    expect(wrapper.find('[data-run-history]').attributes('data-run-history')).toBe('scr-1')
+    expect(wrapper.find('[data-testid="script-source"]').text()).toBe('local x = 1\nreturn x')
+    expect(wrapper.find('[data-testid="script-facts"]').text()).toContain('Scheduled')
+    // Editing stays in the workbench, addressed by ?script=
+    expect(wrapper.find('[data-testid="script-edit"]').attributes('href')).toBe('/dashboard/scripts?script=scr-1')
+    expect(hrefs()).toContain('/dashboard/scripts')
+  })
+
+  it('"Run now" runs the scheduled script and re-reads its schedule', async () => {
+    const { wrapper } = await scriptPage('/dashboard/scripts/scr-1')
+    await wrapper.find('[data-testid="script-run"]').trigger('click')
+    await flushPromises()
+    expect(fetchMock.mock.calls.some(([url, o]) => /scr-1\/schedule\/run-now$/.test(url) && o?.method === 'POST')).toBe(true)
+    expect(fetchMock.mock.calls.filter(([url]) => /scr-1\/schedule$/.test(url)).length).toBeGreaterThan(1)
+  })
+
+  it('a script without a schedule says how it runs and offers no "Run now"', async () => {
+    const { wrapper } = await scriptPage('/dashboard/scripts/scr-2')
+    expect(wrapper.find('[data-testid="script-state"]').text()).toBe('Disabled')
+    expect(wrapper.find('[data-testid="script-schedule"]').text()).toContain('runs on its trigger')
+    expect(wrapper.find('[data-testid="script-run"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="script-facts"]').text()).toContain('Global (platform-owned)')
+  })
+
+  it('an unknown script is a not-found page linking back to the workbench', async () => {
+    const { wrapper } = await scriptPage('/dashboard/scripts/nope')
+    expect(wrapper.find('[data-page-state="not-found"]').text()).toContain('nope')
+    expect(wrapper.find('[data-testid="page-state-back"]').attributes('href')).toBe('/dashboard/scripts')
   })
 })
