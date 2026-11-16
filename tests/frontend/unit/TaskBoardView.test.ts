@@ -186,7 +186,8 @@ describe('task board page: list view, sorting and quick edit', () => {
 
   it('filters by priority and quick-edits priority in the list', async () => {
     const { wrapper } = await mountPage('/dashboard/tasks?view=list')
-    await wrapper.find('[data-testid="task-filter-priority"]').setValue('Critical')
+    const criticalChip = wrapper.find('[data-testid="task-filter-priority"]').findAll('[role="radio"]').find(c => c.text() === 'Critical')!
+    await criticalChip.trigger('click')
     expect(rowKeys(wrapper)).toEqual(['TASK-000002'])
     expect(wrapper.find('[data-testid="task-board-summary"]').text()).toContain('1 of 3 tasks')
 

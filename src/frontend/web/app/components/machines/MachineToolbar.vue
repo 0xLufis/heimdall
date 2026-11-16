@@ -2,7 +2,8 @@
 import { ref, onMounted } from 'vue'
 import { Search, RotateCcw, Factory, Layers, Cpu, Activity, Sliders, X, Check } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
-import { Badge } from '~/components/ui/badge'
+import { SegmentedControl, type ChoiceOption } from '~/components/ui/segmented-control'
+import { ChipGroup } from '~/components/ui/chip'
 import { Input } from '~/components/ui/input'
 import { useOrganizationMachineTypes } from '~/composables/useOrganizationMachineTypes'
 
@@ -33,7 +34,16 @@ onMounted(() => {
   fetchOrganizationTypes()
 })
 
-const filterOptions = [
+type MachineView = 'machines' | 'lines' | 'technologies' | 'schematic'
+
+const viewOptions: ChoiceOption<MachineView>[] = [
+  { value: 'machines', label: 'Stations', icon: Factory },
+  { value: 'lines', label: 'Lines', icon: Layers },
+  { value: 'technologies', label: 'Technologies', icon: Cpu },
+  { value: 'schematic', label: 'Schematic', icon: Activity },
+]
+
+const filterOptions: ChoiceOption<string>[] = [
   { value: 'active_floor', label: 'Active Floor' },
   { value: 'all', label: 'All Stations' },
   { value: 'maintenance', label: 'In Maintenance' },
@@ -58,44 +68,13 @@ const filterOptions = [
 
       <!-- View Switcher & Action Controls -->
       <div class="flex items-center gap-2">
-        <div class="flex items-center p-0.5 bg-muted/40 border border-border rounded-lg">
-          <button
-            type="button"
-            @click="emit('update:activeView', 'machines')"
-            class="px-3 py-1 text-xs font-medium rounded-md transition-colors flex items-center gap-1.5 cursor-pointer"
-            :class="activeView === 'machines' ? 'bg-background text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'"
-          >
-            <Factory class="w-3.5 h-3.5" />
-            <span>Stations</span>
-          </button>
-          <button
-            type="button"
-            @click="emit('update:activeView', 'lines')"
-            class="px-3 py-1 text-xs font-medium rounded-md transition-colors flex items-center gap-1.5 cursor-pointer"
-            :class="activeView === 'lines' ? 'bg-background text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'"
-          >
-            <Layers class="w-3.5 h-3.5" />
-            <span>Lines</span>
-          </button>
-          <button
-            type="button"
-            @click="emit('update:activeView', 'technologies')"
-            class="px-3 py-1 text-xs font-medium rounded-md transition-colors flex items-center gap-1.5 cursor-pointer"
-            :class="activeView === 'technologies' ? 'bg-background text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'"
-          >
-            <Cpu class="w-3.5 h-3.5" />
-            <span>Technologies</span>
-          </button>
-          <button
-            type="button"
-            @click="emit('update:activeView', 'schematic')"
-            class="px-3 py-1 text-xs font-medium rounded-md transition-colors flex items-center gap-1.5 cursor-pointer"
-            :class="activeView === 'schematic' ? 'bg-background text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'"
-          >
-            <Activity class="w-3.5 h-3.5" />
-            <span>Schematic</span>
-          </button>
-        </div>
+        <SegmentedControl
+          :model-value="activeView"
+          :options="viewOptions"
+          aria-label="View"
+          class="overflow-x-auto"
+          @update:model-value="emit('update:activeView', $event)"
+        />
 
         <Button
           variant="outline"
@@ -122,24 +101,14 @@ const filterOptions = [
 
     <!-- Status Filter Pills -->
     <div class="flex items-center justify-between gap-2">
-      <div class="flex flex-wrap items-center gap-1.5">
-        <button
-          v-for="opt in filterOptions"
-          :key="opt.value"
-          type="button"
-          @click="emit('update:statusFilter', opt.value)"
-          class="px-2.5 py-1 text-xs font-medium rounded-lg border transition-colors cursor-pointer"
-          :class="statusFilter === opt.value
-            ? 'bg-primary text-primary-foreground border-primary shadow-xs'
-            : 'bg-card text-muted-foreground border-border hover:bg-muted/50 hover:text-foreground'"
-        >
-          {{ opt.label }}
-        </button>
-      </div>
+      <ChipGroup
+        :model-value="statusFilter"
+        :options="filterOptions"
+        aria-label="Lifecycle filter"
+        @update:model-value="emit('update:statusFilter', $event)"
+      />
 
-      <Badge variant="outline" class="text-[10px] font-mono">
-        {{ totalCount }} Results
-      </Badge>
+      <span class="text-xs text-muted-foreground tabular-nums shrink-0">{{ totalCount }} results</span>
     </div>
 
     <!-- Modal: Configure In-Use Machine Types & Technologies -->

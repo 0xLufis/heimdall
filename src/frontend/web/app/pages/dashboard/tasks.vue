@@ -8,6 +8,11 @@ import {
 } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
+import { SegmentedControl } from '~/components/ui/segmented-control'
+import { Chip, ChipGroup } from '~/components/ui/chip'
+import { NativeSelect } from '~/components/ui/native-select'
+import { SearchableSelect } from '~/components/ui/searchable-select'
+import { priorityOptions, severityOptions } from '~/utils/levelOptions'
 import SkeletonPageHeader from '~/components/skeletons/SkeletonPageHeader.vue'
 import SkeletonCardGrid from '~/components/skeletons/SkeletonCardGrid.vue'
 import { useInitialLoad } from '~/composables/useInitialLoad'
@@ -70,7 +75,17 @@ const columns = computed(() => TASK_BOARD_COLUMNS.map(c => {
 const selected = computed(() => tasks.value.find(t => t.id === selectedId.value) ?? null)
 const sortLabel = computed(() => TASK_SORT_OPTIONS.find(o => o.id === prefs.value.sort)?.label ?? 'Manual order')
 
-const VIEW_OPTIONS = [{ id: 'board', label: 'Board', icon: LayoutGrid }, { id: 'list', label: 'List', icon: List }] as const
+const VIEW_OPTIONS = [
+  { value: 'board' as const, label: 'Board', icon: LayoutGrid, testId: 'task-view-board' },
+  { value: 'list' as const, label: 'List', icon: List, testId: 'task-view-list' }
+]
+const PRIORITY_OPTIONS = priorityOptions<TaskPriority>()
+const SEVERITY_OPTIONS = severityOptions<TaskSeverity>()
+const LINK_FILTER_OPTIONS = [{ value: 'linked', label: 'Linked to a ticket' }, { value: 'unlinked', label: 'Not linked' }]
+const assigneeOptions = computed(() => [
+  { id: UNASSIGNED, label: 'Unassigned' },
+  ...assignees.value.map(a => ({ id: a, label: a }))
+])
 const LIST_SORT_COLUMNS = [
   { id: 'key', label: 'Key' }, { id: 'title', label: 'Title' }, { id: 'status', label: 'State' },
   { id: 'priority', label: 'Priority' }, { id: 'severity', label: 'Severity' }
@@ -265,7 +280,6 @@ async function removeTask(task: TaskBoardTask) {
   }
 }
 
-const selectClass = 'h-8 rounded-md border border-border bg-background px-2 text-xs text-foreground'
 const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.id === status)?.label ?? status
 </script>
 
@@ -309,25 +323,17 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
 
       <!-- View, sort and filters -->
       <div class="flex flex-wrap items-center gap-2" data-testid="task-board-toolbar">
-        <div class="inline-flex rounded-md border border-border p-0.5" role="group" aria-label="View">
-          <button
-            v-for="v in VIEW_OPTIONS"
-            :key="v.id"
-            type="button"
-            class="h-7 px-2 rounded text-xs inline-flex items-center gap-1"
-            :class="prefs.view === v.id ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'"
-            :aria-pressed="prefs.view === v.id"
-            :data-testid="`task-view-${v.id}`"
-            @click="setPrefs({ view: v.id })"
-          >
-            <component :is="v.icon" class="size-3.5" /> {{ v.label }}
-          </button>
-        </div>
+        <SegmentedControl
+          :model-value="prefs.view"
+          :options="VIEW_OPTIONS"
+          aria-label="View"
+          @update:model-value="setPrefs({ view: $event })"
+        />
         <label class="flex items-center gap-1 text-xs text-muted-foreground">
           Sort
-          <select :value="prefs.sort" :class="selectClass" aria-label="Sort tasks by" data-testid="task-sort" @change="setSort(($event.target as HTMLSelectElement).value as TaskSortKey)">
+          <NativeSelect :model-value="prefs.sort" size="sm" aria-label="Sort tasks by" data-testid="task-sort" @update:model-value="setSort($event as TaskSortKey)">
             <option v-for="o in TASK_SORT_OPTIONS" :key="o.id" :value="o.id">{{ o.label }}</option>
-          </select>
+          </NativeSelect>
         </label>
         <Button
           variant="outline" size="sm" class="h-8 gap-1 text-xs"
@@ -339,35 +345,38 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
           <ArrowDownWideNarrow v-else class="size-3.5" />
           {{ prefs.dir === 'asc' ? 'Asc' : 'Desc' }}
         </Button>
-        <span class="mx-1 h-5 w-px bg-border" aria-hidden="true" />
-        <select v-model="filters.assignee" :class="selectClass" aria-label="Filter by assignee" data-testid="task-filter-assignee">
-          <option value="">Any assignee</option>
-          <option :value="UNASSIGNED">Unassigned</option>
-          <option v-for="a in assignees" :key="a" :value="a">{{ a }}</option>
-        </select>
-        <select v-model="filters.priority" :class="selectClass" aria-label="Filter by priority" data-testid="task-filter-priority">
-          <option value="">Any priority</option>
-          <option v-for="p in TASK_PRIORITIES" :key="p" :value="p">{{ p }}</option>
-        </select>
-        <select v-model="filters.severity" :class="selectClass" aria-label="Filter by severity" data-testid="task-filter-severity">
-          <option value="">Any severity</option>
-          <option v-for="s in TASK_SEVERITIES" :key="s" :value="s">{{ s }}</option>
-        </select>
-        <select v-model="filters.linked" :class="selectClass" aria-label="Filter by ticket link" data-testid="task-filter-linked">
-          <option value="">With or without ticket</option>
-          <option value="linked">Linked to a ticket</option>
-          <option value="unlinked">Not linked</option>
-        </select>
-        <label class="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <input v-model="filters.overdueOnly" type="checkbox" class="size-3.5" data-testid="task-filter-overdue">
-          Overdue only
-        </label>
+        <span class="ml-auto text-xs text-muted-foreground" data-testid="task-board-summary">
+          {{ visible.length }} of {{ tasks.length }} tasks · {{ sortLabel }}
+        </span>
+      </div>
+
+      <!-- Filters -->
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-2" data-testid="task-board-filters">
+        <div class="w-44">
+          <SearchableSelect
+            v-model="filters.assignee"
+            :options="assigneeOptions"
+            size="sm"
+            clearable
+            empty-value=""
+            placeholder="Any assignee"
+            aria-label="Filter by assignee"
+            data-testid="task-filter-assignee"
+          />
+        </div>
+        <div class="flex items-center gap-1.5">
+          <span class="text-xs text-muted-foreground">Priority</span>
+          <ChipGroup v-model="filters.priority" :options="PRIORITY_OPTIONS" deselectable empty-value="" size="sm" aria-label="Filter by priority" data-testid="task-filter-priority" />
+        </div>
+        <div class="flex items-center gap-1.5">
+          <span class="text-xs text-muted-foreground">Severity</span>
+          <ChipGroup v-model="filters.severity" :options="SEVERITY_OPTIONS" deselectable empty-value="" size="sm" aria-label="Filter by severity" data-testid="task-filter-severity" />
+        </div>
+        <ChipGroup v-model="filters.linked" :options="LINK_FILTER_OPTIONS" deselectable empty-value="" size="sm" aria-label="Filter by ticket link" data-testid="task-filter-linked" />
+        <Chip v-model="filters.overdueOnly" size="sm" data-testid="task-filter-overdue">Overdue only</Chip>
         <Button v-if="filterCount" variant="ghost" size="sm" class="h-8 gap-1 text-xs" data-testid="task-filter-clear" @click="filters = emptyFilters()">
           <FilterX class="size-3.5" /> Clear {{ filterCount }} filter{{ filterCount === 1 ? '' : 's' }}
         </Button>
-        <span class="ml-auto text-[11px] text-muted-foreground" data-testid="task-board-summary">
-          {{ visible.length }} of {{ tasks.length }} tasks · {{ sortLabel }}
-        </span>
       </div>
 
       <p v-if="loadError" class="text-sm text-rose-600 dark:text-rose-400">{{ loadError }}</p>
@@ -375,14 +384,16 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
       <div v-if="showCreate" class="rounded-xl border border-border bg-card p-4 space-y-3 max-w-3xl" data-testid="task-board-create">
         <div class="grid grid-cols-1 md:grid-cols-4 gap-2">
           <Input v-model="draft.title" placeholder="Title" aria-label="Title" class="h-8 text-xs md:col-span-4" @keydown.enter="createTask" />
-          <Input v-model="draft.assignee" placeholder="Assignee" aria-label="Assignee" class="h-8 text-xs" />
-          <Input v-model="draft.dueAt" type="date" class="h-8 text-xs" aria-label="Due date" />
-          <select v-model="draft.priority" :class="selectClass" aria-label="Priority" data-testid="task-create-priority">
-            <option v-for="p in TASK_PRIORITIES" :key="p" :value="p">Priority: {{ p }}</option>
-          </select>
-          <select v-model="draft.severity" :class="selectClass" aria-label="Severity" :title="SEVERITY_HINTS[draft.severity]" data-testid="task-create-severity">
-            <option v-for="s in TASK_SEVERITIES" :key="s" :value="s">Severity: {{ s }}</option>
-          </select>
+          <Input v-model="draft.assignee" placeholder="Assignee" aria-label="Assignee" class="h-8 text-xs md:col-span-2" />
+          <Input v-model="draft.dueAt" type="date" class="h-8 text-xs md:col-span-2" aria-label="Due date" />
+          <div class="md:col-span-2 flex items-center gap-2">
+            <span class="text-xs text-muted-foreground w-14 shrink-0">Priority</span>
+            <SegmentedControl v-model="draft.priority" :options="PRIORITY_OPTIONS" block aria-label="Priority" data-testid="task-create-priority" />
+          </div>
+          <div class="md:col-span-2 flex items-center gap-2">
+            <span class="text-xs text-muted-foreground w-14 shrink-0">Severity</span>
+            <SegmentedControl v-model="draft.severity" :options="SEVERITY_OPTIONS" block aria-label="Severity" data-testid="task-create-severity" />
+          </div>
         </div>
         <textarea
           v-model="draft.description"
@@ -438,15 +449,15 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
               >
                 <div class="flex items-center justify-between gap-2">
                   <span class="font-mono text-[11px] font-semibold text-primary">{{ task.taskKey }}</span>
-                  <select
-                    :value="task.status"
-                    class="h-6 rounded-md border border-border bg-background px-1 text-[10px]"
+                  <NativeSelect
+                    :model-value="task.status"
+                    size="xs"
                     aria-label="Move task"
                     @click.stop
-                    @change="move(task, ($event.target as HTMLSelectElement).value as TaskBoardStatus)"
+                    @update:model-value="move(task, $event as TaskBoardStatus)"
                   >
                     <option v-for="c in TASK_BOARD_COLUMNS" :key="c.id" :value="c.id">{{ c.label }}</option>
-                  </select>
+                  </NativeSelect>
                 </div>
                 <p class="text-sm font-medium text-foreground leading-snug">{{ task.title }}</p>
                 <div class="flex items-center gap-1 flex-wrap">
@@ -534,40 +545,40 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
                 <td class="px-2 py-1.5 font-mono font-semibold text-primary whitespace-nowrap">{{ task.taskKey }}</td>
                 <td class="px-2 py-1.5 font-medium text-foreground min-w-48">{{ task.title }}</td>
                 <td class="px-2 py-1.5" @click.stop>
-                  <select
-                    :value="task.status"
-                    class="h-7 rounded-md border border-border bg-background px-1 text-[11px]"
+                  <NativeSelect
+                    :model-value="task.status"
+                    size="xs"
                     :aria-label="`State of ${task.taskKey}`"
                     data-testid="task-row-status"
-                    @change="move(task, ($event.target as HTMLSelectElement).value as TaskBoardStatus)"
+                    @update:model-value="move(task, $event as TaskBoardStatus)"
                   >
                     <option v-for="c in TASK_BOARD_COLUMNS" :key="c.id" :value="c.id">{{ c.label }}</option>
-                  </select>
+                  </NativeSelect>
                 </td>
                 <td class="px-2 py-1.5" @click.stop>
-                  <select
-                    :value="task.priority"
-                    class="h-7 rounded-md px-1 text-[11px]"
+                  <NativeSelect
+                    :model-value="task.priority"
+                    size="xs"
                     :class="priorityBadge(task.priority).className"
                     :aria-label="`Priority of ${task.taskKey}`"
                     data-testid="task-row-priority"
-                    @change="patch(task, { priority: ($event.target as HTMLSelectElement).value as TaskPriority })"
+                    @update:model-value="patch(task, { priority: $event as TaskPriority })"
                   >
                     <option v-for="p in TASK_PRIORITIES" :key="p" :value="p">{{ p }}</option>
-                  </select>
+                  </NativeSelect>
                 </td>
                 <td class="px-2 py-1.5" @click.stop>
-                  <select
-                    :value="task.severity"
-                    class="h-7 rounded-md px-1 text-[11px]"
+                  <NativeSelect
+                    :model-value="task.severity"
+                    size="xs"
                     :class="severityBadge(task.severity).className"
                     :aria-label="`Severity of ${task.taskKey}`"
                     :title="severityBadge(task.severity).title"
                     data-testid="task-row-severity"
-                    @change="patch(task, { severity: ($event.target as HTMLSelectElement).value as TaskSeverity })"
+                    @update:model-value="patch(task, { severity: $event as TaskSeverity })"
                   >
                     <option v-for="s in TASK_SEVERITIES" :key="s" :value="s">{{ s }}</option>
-                  </select>
+                  </NativeSelect>
                 </td>
                 <td class="px-2 py-1.5" @click.stop>
                   <input
@@ -616,18 +627,14 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
             class="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs"
           />
           <div class="grid grid-cols-2 gap-2">
-            <label class="space-y-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-              Priority
-              <select v-model="edit.priority" :class="selectClass" class="w-full normal-case font-normal tracking-normal" data-testid="task-detail-priority">
-                <option v-for="p in TASK_PRIORITIES" :key="p" :value="p">{{ p }}</option>
-              </select>
-            </label>
-            <label class="space-y-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-              Severity
-              <select v-model="edit.severity" :class="selectClass" class="w-full normal-case font-normal tracking-normal" data-testid="task-detail-severity">
-                <option v-for="s in TASK_SEVERITIES" :key="s" :value="s">{{ s }}</option>
-              </select>
-            </label>
+            <div class="col-span-2 space-y-1">
+              <span class="text-xs text-muted-foreground">Priority</span>
+              <SegmentedControl v-model="edit.priority" :options="PRIORITY_OPTIONS" block aria-label="Priority" data-testid="task-detail-priority" />
+            </div>
+            <div class="col-span-2 space-y-1">
+              <span class="text-xs text-muted-foreground">Severity</span>
+              <SegmentedControl v-model="edit.severity" :options="SEVERITY_OPTIONS" block aria-label="Severity" data-testid="task-detail-severity" />
+            </div>
             <Input v-model="edit.assignee" placeholder="Assignee" aria-label="Assignee" class="h-8 text-xs" />
             <Input v-model="edit.dueAt" type="date" class="h-8 text-xs" aria-label="Due date" />
           </div>

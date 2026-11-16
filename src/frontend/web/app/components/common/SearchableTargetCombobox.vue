@@ -1,4 +1,13 @@
 <script setup lang="ts">
+/**
+ * Free-text field with suggestions: the value is the typed or picked *label* (not an id), the list can be
+ * loaded on demand through `queryFn`, and with `allowCustom` any typed text is accepted. Used for ticket
+ * targets and delegation parties. `select` carries the picked item (or `{ isCustom: true }`).
+ *
+ * For choosing one id out of a known list, use `ui/searchable-select` instead.
+ *
+ * Keyboard: ArrowDown / Enter opens; arrows move; Enter picks the highlighted row (or the typed text); Escape reverts.
+ */
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { Search, X, Check, ChevronsUpDown, User, Cpu, GitBranch, Layers, Lock, PlusCircle } from 'lucide-vue-next'
 
@@ -46,6 +55,7 @@ const emit = defineEmits<{
 const isOpen = ref(false)
 const highlightedIndex = ref(-1)
 const rootRef = ref<HTMLElement | null>(null)
+const listId = `target-combobox-${Math.random().toString(36).slice(2, 9)}`
 const internalOptions = ref<TargetItem[]>([])
 const isLoading = ref(false)
 
@@ -218,6 +228,11 @@ function onKeyDown(e: KeyboardEvent) {
   }
 }
 
+function isCurrent(item: TargetItem) {
+  const current = (props.modelValue || '').toLowerCase()
+  return !!current && (item.label.toLowerCase() === current || item.id.toLowerCase() === current)
+}
+
 function clear() {
   searchQuery.value = ''
   isEditing.value = false
@@ -229,154 +244,143 @@ function clear() {
 
 <template>
   <div ref="rootRef" class="relative w-full">
-    <!-- Input Bar -->
     <div class="relative flex items-center">
-      <!-- Left Icon -->
-      <div class="absolute left-3 flex items-center pointer-events-none text-muted-foreground">
-        <Lock v-if="disabled" class="h-3.5 w-3.5 text-amber-500" />
-        <User v-else-if="iconType === 'user'" class="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
-        <Cpu v-else-if="iconType === 'machine'" class="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
-        <GitBranch v-else-if="iconType === 'group'" class="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
-        <Layers v-else-if="iconType === 'technology'" class="h-3.5 w-3.5 text-violet-600 dark:text-violet-400" />
-        <Search v-else class="h-3.5 w-3.5 text-muted-foreground" />
+      <div class="absolute left-2.5 flex items-center pointer-events-none text-muted-foreground">
+        <Lock v-if="disabled" class="size-3.5 text-amber-600 dark:text-amber-400" />
+        <User v-else-if="iconType === 'user'" class="size-3.5" />
+        <Cpu v-else-if="iconType === 'machine'" class="size-3.5" />
+        <GitBranch v-else-if="iconType === 'group'" class="size-3.5" />
+        <Layers v-else-if="iconType === 'technology'" class="size-3.5" />
+        <Search v-else class="size-3.5" />
       </div>
 
-      <!-- Free-text Editable Input -->
       <input
         :value="isEditing ? searchQuery : (modelValue || '')"
         type="text"
+        role="combobox"
+        autocomplete="off"
+        aria-autocomplete="list"
+        :aria-expanded="isOpen && !disabled"
+        :aria-controls="listId"
+        :aria-activedescendant="isOpen && highlightedIndex >= 0 ? `${listId}-${highlightedIndex}` : undefined"
         :placeholder="placeholder"
         :disabled="disabled"
         @input="handleInput"
         @focus="handleInputFocus"
         @keydown="onKeyDown"
-        class="w-full bg-background border rounded-xl pl-9 pr-14 py-2 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none transition-colors"
+        class="h-9 w-full rounded-md border bg-background pl-8 pr-14 text-sm text-foreground placeholder:text-muted-foreground outline-none transition-colors dark:bg-input/30"
         :class="[
           disabled
-            ? 'border-amber-500/30 bg-amber-500/10 text-muted-foreground cursor-not-allowed opacity-90'
-            : 'border-input focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500'
+            ? 'border-amber-500/40 bg-amber-500/10 text-muted-foreground cursor-not-allowed'
+            : 'border-input focus:border-ring focus:ring-2 focus:ring-ring/50'
         ]"
       />
 
-      <!-- Right Controls -->
-      <div class="absolute right-2 flex items-center gap-1">
-        <!-- Clear Button -->
+      <div class="absolute right-1.5 flex items-center gap-0.5">
         <button
           v-if="modelValue && !disabled"
           type="button"
           @click="clear"
-          class="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted/60 transition-colors cursor-pointer"
+          class="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
           tabindex="-1"
           title="Clear"
+          aria-label="Clear"
         >
-          <X class="h-3 w-3" />
+          <X class="size-3.5" />
         </button>
 
-        <!-- Dropdown Toggle -->
         <button
           v-if="!disabled"
           type="button"
           @click="isOpen = !isOpen; if (isOpen) handleInputFocus()"
-          class="p-1 rounded-md text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+          class="p-1 rounded text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
           tabindex="-1"
           title="Toggle Suggestions"
+          aria-label="Toggle suggestions"
         >
-          <ChevronsUpDown class="h-3.5 w-3.5" />
+          <ChevronsUpDown class="size-3.5" />
         </button>
       </div>
     </div>
 
     <!-- Disabled Helper / Policy Notification -->
-    <div v-if="disabled && disabledReason" class="mt-1 flex items-center gap-1.5 text-[10px] text-amber-600 dark:text-amber-400">
-      <Lock class="w-3 h-3 shrink-0" />
+    <div v-if="disabled && disabledReason" class="mt-1 flex items-center gap-1.5 text-xs text-amber-700 dark:text-amber-400">
+      <Lock class="size-3 shrink-0" />
       <span>{{ disabledReason }}</span>
     </div>
 
     <!-- Floating Suggestions Dropdown -->
     <div
       v-if="isOpen && !disabled"
-      class="absolute z-50 left-0 right-0 mt-1.5 bg-card border border-border rounded-2xl shadow-2xl overflow-hidden max-h-64 overflow-y-auto animate-in fade-in zoom-in-95 duration-150"
+      class="absolute z-50 left-0 right-0 mt-1 bg-popover text-popover-foreground border border-border rounded-md shadow-md overflow-hidden max-h-64 overflow-y-auto"
     >
-      <!-- Dropdown Header -->
-      <div class="p-2 border-b border-border flex items-center justify-between text-[10px] font-black uppercase tracking-wider text-muted-foreground bg-muted/30">
+      <div class="px-2.5 py-1.5 border-b border-border flex items-center justify-between text-xs text-muted-foreground">
         <span class="flex items-center gap-1.5">
           <span>{{ categoryLabel }}</span>
-          <span v-if="isLoading" class="text-[9px] text-indigo-600 dark:text-indigo-400 animate-pulse">(Loading...)</span>
+          <span v-if="isLoading">(Loading...)</span>
         </span>
-        <span v-if="filteredOptions.length > 0" class="text-indigo-600 dark:text-indigo-400 font-mono">
+        <span v-if="filteredOptions.length > 0" class="font-mono tabular-nums">
           {{ filteredOptions.length }} suggested
         </span>
       </div>
 
-      <!-- No options & free text prompt -->
       <div v-if="filteredOptions.length === 0 && !showCustomOption" class="p-4 text-center text-xs text-muted-foreground">
         No suggestions available. Type free-text directly.
       </div>
 
-      <!-- Options List -->
-      <ul v-if="filteredOptions.length > 0" class="p-1 space-y-0.5">
+      <ul v-if="filteredOptions.length > 0" :id="listId" role="listbox" class="p-1">
         <li
           v-for="(item, idx) in filteredOptions"
+          :id="`${listId}-${idx}`"
           :key="item.id"
+          role="option"
+          :aria-selected="isCurrent(item)"
           @click="selectItem(item)"
           @mouseenter="highlightedIndex = idx"
-          class="px-3 py-2 rounded-xl text-xs flex items-center justify-between cursor-pointer transition-colors"
-          :class="[
-            highlightedIndex === idx ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-200' : 'hover:bg-muted/60 text-foreground',
-            (modelValue && (item.label.toLowerCase() === modelValue.toLowerCase() || item.id.toLowerCase() === modelValue.toLowerCase()))
-              ? 'border border-indigo-500/30 bg-indigo-500/10 font-semibold'
-              : ''
-          ]"
+          class="px-2 py-1.5 rounded text-sm flex items-center justify-between gap-2 cursor-pointer"
+          :class="highlightedIndex === idx ? 'bg-accent text-accent-foreground' : 'text-foreground'"
         >
-          <!-- Item Left: Icon & Label/Sublabel -->
-          <div class="flex items-center gap-2.5 min-w-0 flex-1 pr-2">
-            <div class="p-1.5 rounded-lg bg-muted text-indigo-600 dark:text-indigo-400 shrink-0">
-              <User v-if="item.role || iconType === 'user'" class="h-3.5 w-3.5" />
-              <Cpu v-else-if="iconType === 'machine'" class="h-3.5 w-3.5" />
-              <GitBranch v-else-if="iconType === 'group'" class="h-3.5 w-3.5" />
-              <Layers v-else class="h-3.5 w-3.5" />
-            </div>
+          <div class="flex items-center gap-2 min-w-0 flex-1">
+            <span class="text-muted-foreground shrink-0">
+              <User v-if="item.role || iconType === 'user'" class="size-3.5" />
+              <Cpu v-else-if="iconType === 'machine'" class="size-3.5" />
+              <GitBranch v-else-if="iconType === 'group'" class="size-3.5" />
+              <Layers v-else class="size-3.5" />
+            </span>
 
             <div class="min-w-0 flex-1">
               <div class="flex items-center gap-1.5 flex-wrap">
-                <span class="font-bold text-foreground truncate">
+                <span class="truncate" :class="isCurrent(item) ? 'font-semibold' : 'font-medium'">
                   {{ item.label }}
                 </span>
 
-                <!-- Badge / Role -->
                 <span
                   v-if="item.badge || item.role"
-                  class="px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider rounded border"
-                  :class="item.badgeColor || 'border-indigo-500/30 bg-indigo-500/10 text-indigo-600 dark:text-indigo-300'"
+                  class="px-1.5 py-0.5 text-[11px] leading-none rounded border"
+                  :class="item.badgeColor || 'border-border bg-muted text-muted-foreground'"
                 >
                   {{ item.badge || item.role }}
                 </span>
 
-                <!-- Out of Office Badge -->
                 <span
                   v-if="item.isOutOfOffice"
-                  class="px-1.5 py-0.5 text-[8px] font-black uppercase tracking-wider rounded border border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300"
+                  class="px-1.5 py-0.5 text-[11px] leading-none rounded border border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300"
                 >
                   Out of Office
                 </span>
               </div>
 
-              <!-- Sublabel / Department / Tech detail -->
-              <p v-if="item.sublabel" class="text-[10px] text-muted-foreground truncate mt-0.5">
+              <p v-if="item.sublabel" class="text-xs text-muted-foreground truncate">
                 {{ item.sublabel }}
               </p>
             </div>
           </div>
 
-          <!-- Item Right: ID & Checkmark -->
-          <div class="flex items-center gap-1.5 shrink-0 text-[10px] font-mono text-muted-foreground">
-            <span v-if="item.id && item.id !== item.label" class="text-muted-foreground bg-muted/40 px-1.5 py-0.5 rounded border border-border">
+          <div class="flex items-center gap-1.5 shrink-0 text-[11px] font-mono text-muted-foreground">
+            <span v-if="item.id && item.id !== item.label" class="max-w-28 truncate">
               {{ item.id }}
             </span>
-            <Check
-              v-if="modelValue && (item.label.toLowerCase() === modelValue.toLowerCase() || item.id.toLowerCase() === modelValue.toLowerCase())"
-              class="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400"
-            />
+            <Check v-if="isCurrent(item)" class="size-3.5 text-foreground" />
           </div>
         </li>
       </ul>
@@ -384,20 +388,22 @@ function clear() {
       <!-- Custom Free-Text Option -->
       <div
         v-if="showCustomOption"
+        :id="`${listId}-${filteredOptions.length}`"
+        role="option"
+        aria-selected="false"
         @click="selectCustomText"
         @mouseenter="highlightedIndex = filteredOptions.length"
-        class="border-t border-slate-800 border-border p-2.5 bg-muted/30 cursor-pointer flex items-center justify-between transition-colors"
-        :class="[
-          highlightedIndex === filteredOptions.length ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-200' : 'text-muted-foreground hover:text-foreground'
-        ]"
+        data-testid="combobox-custom-option"
+        class="border-t border-border px-2.5 py-2 cursor-pointer flex items-center justify-between gap-2 text-sm"
+        :class="highlightedIndex === filteredOptions.length ? 'bg-accent text-accent-foreground' : 'text-foreground'"
       >
         <div class="flex items-center gap-2 min-w-0">
-          <PlusCircle class="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400 shrink-0" />
-          <span class="text-xs truncate">
-            Use custom: <strong class="text-cyan-600 dark:text-cyan-300 font-bold">"{{ searchQuery }}"</strong>
+          <PlusCircle class="size-3.5 text-muted-foreground shrink-0" />
+          <span class="truncate">
+            Use custom: <strong class="font-semibold">"{{ searchQuery }}"</strong>
           </span>
         </div>
-        <span class="text-[9px] uppercase tracking-wider font-bold text-muted-foreground border border-border bg-muted px-2 py-0.5 rounded-md shrink-0">
+        <span class="text-[11px] text-muted-foreground shrink-0">
           {{ customNotice }}
         </span>
       </div>

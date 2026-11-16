@@ -329,7 +329,7 @@ describe('Action QR Composable & Role Dedication Governance Suite', () => {
       await input.trigger('focus')
 
       // Look for the custom free-text selection element
-      const customOption = wrapper.find('div.border-t.border-slate-800')
+      const customOption = wrapper.find('[data-testid="combobox-custom-option"]')
       expect(customOption.exists()).toBe(true)
       expect(customOption.text()).toContain('Use custom: "Undefined Experimental Station X"')
 

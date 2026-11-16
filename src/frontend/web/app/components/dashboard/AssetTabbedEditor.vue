@@ -588,6 +588,8 @@ const templateCategories = [
                 <span class="text-[9px] text-muted-foreground">Cached source</span>
               </div>
               <SearchableSelect
+                allow-custom
+                clearable
                 v-model="form.technology"
                 :options="technologyOptions"
                 placeholder="Select or Type Technology Stack"
@@ -631,6 +633,8 @@ const templateCategories = [
                 <span class="text-[9px] text-muted-foreground">Cached catalog</span>
               </div>
               <SearchableSelect
+                allow-custom
+                clearable
                 v-model="form.modelNumber"
                 :options="modelNumberOptions"
                 placeholder="Select or Type Model / Part Number"
@@ -650,6 +654,8 @@ const templateCategories = [
                 <Label class="text-[10px] font-black text-muted-foreground uppercase tracking-widest">Reporting Host IPC / PC</Label>
               </div>
               <SearchableSelect
+                allow-custom
+                clearable
                 v-model="form.clientPcId"
                 :options="pcOptions"
                 placeholder="Select or Search Reporting Host PC"
@@ -664,6 +670,8 @@ const templateCategories = [
                 <Label class="text-[10px] font-black text-muted-foreground uppercase tracking-widest">Production Station / Cell</Label>
               </div>
               <SearchableSelect
+                allow-custom
+                clearable
                 v-model="form.machineId"
                 :options="machineOptions"
                 placeholder="Select or Type Production Station"
@@ -678,6 +686,8 @@ const templateCategories = [
                 <Label class="text-[10px] font-black text-muted-foreground uppercase tracking-widest">Parent Assembly / Enclosure</Label>
               </div>
               <SearchableSelect
+                allow-custom
+                clearable
                 v-model="form.parentId"
                 :options="componentOptions"
                 placeholder="Select Parent Assembly (Optional)"
@@ -692,6 +702,8 @@ const templateCategories = [
                 <Label class="text-[10px] font-black text-muted-foreground uppercase tracking-widest">Lateral Link / Dependency</Label>
               </div>
               <SearchableSelect
+                allow-custom
+                clearable
                 v-model="form.lateralLinkId"
                 :options="componentOptions"
                 placeholder="Select Dependent Fieldbus Peer"
@@ -737,6 +749,8 @@ const templateCategories = [
                 <span class="text-[9px] text-muted-foreground">Cached OEMs</span>
               </div>
               <SearchableSelect
+                allow-custom
+                clearable
                 v-model="form.manufacturerId"
                 :options="manufacturerOptions"
                 placeholder="Select or Type OEM Manufacturer"
@@ -750,6 +764,8 @@ const templateCategories = [
                 <span class="text-[9px] text-muted-foreground">Cached Vendors</span>
               </div>
               <SearchableSelect
+                allow-custom
+                clearable
                 v-model="form.supplierId"
                 :options="supplierOptions"
                 placeholder="Select or Type Importer / Vendor"
