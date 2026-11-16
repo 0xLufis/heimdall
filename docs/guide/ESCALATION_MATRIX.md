@@ -43,9 +43,9 @@ The built-in default (version 0, until someone saves a matrix):
 ## Automatic escalation (the runner)
 
 `TicketEscalationRunner` (backend hosted service, `Escalations:Runner:*`: `Enabled` true, `TickSeconds` 30,
-`BatchSize` 5000) runs every round on **one** backend instance: the holder of the `escalation_runner_leases` row
+`BatchSize` 1000 tickets per page) runs every round on **one** backend instance: the holder of the `escalation_runner_leases` row
 (claimed and renewed with an optimistic-concurrency update, lease = 3 rounds, at least 60 s; released on shutdown,
-taken over when it lapses). Each round it looks at every unresolved ticket and every still-escalated resolved one,
+taken over when it lapses). Each round it pages through every unresolved ticket and every still-escalated resolved one (renewing its lease while a long round runs),
 using the matrix of the ticket's organization (own versions, else the platform default, else the built-in):
 
 1. A **Resolved / Closed** ticket that is still escalated gets its escalation closed (history: *Closed*, actor
@@ -59,7 +59,9 @@ using the matrix of the ticket's organization (own versions, else the platform d
 Idempotency: `escalation_level` is the highest level ever reached and only goes up, and the history has a unique
 index on (ticket, level) for matrix escalations, so a level is reached at most once per ticket whatever the instances
 do. Consequences: after a manual **de-escalation** of an open ticket the matrix escalates it again only when the
-**next** level becomes due; a **reopened** ticket keeps its level. Changed tickets are announced over SignalR
+**next** level becomes due; a **reopened** ticket keeps its level; after a manual escalation to a level
+**below** one the matrix already announced, the ticket stays there and the matrix skips the announced levels, raising
+it again only when a level it has not announced yet becomes due. Changed tickets are announced over SignalR
 (`TicketUpdated`) and invalidate the ticket caches.
 
 ## Manual escalation and other sources

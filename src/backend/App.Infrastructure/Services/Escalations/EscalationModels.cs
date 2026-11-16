@@ -94,6 +94,8 @@ public sealed class EscalationOverview
     public List<EscalationOverviewDay> Timeline { get; set; } = new();
     public DateTimeOffset? RunnerLastRunAt { get; set; }
     public int MatrixVersion { get; set; }
+    /// <summary>True when the window held more events than the overview reads; the oldest days are then incomplete.</summary>
+    public bool Truncated { get; set; }
 }
 
 public sealed class EscalationOverviewLevel

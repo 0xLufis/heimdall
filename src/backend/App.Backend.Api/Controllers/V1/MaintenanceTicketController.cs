@@ -175,6 +175,11 @@ public class MaintenanceTicketController : ControllerBase
 
         // The reporter is the caller, never the body.
         ticket.CreatedBy = CallerName();
+        // The creation time is the server's: the SLA due date and the escalation matrix count from it, so a body
+        // value would let any ticket user start those clocks in the past (instant escalation, breached SLA) or
+        // in the future (never escalated). Only platform administrators (imports and migrations acting for
+        // someone else) may back-date a ticket, and nobody may date one in the future.
+        ticket.CreatedAt = CreatedAtOr(ticket.CreatedAt);
         // Likewise who escalated a ticket that arrives escalated (a "System:..." name would be recorded as a rule).
         if (ticket.IsEscalated) ticket.EscalatedBy = ActorOr(ticket.EscalatedBy);
 
@@ -549,6 +554,16 @@ public class MaintenanceTicketController : ControllerBase
     /// imports acting for someone else) may name another actor in the body; for everyone else a body value is
     /// ignored, so the escalation history cannot be written in another person's (or the system's) name.
     /// </summary>
+    /// <summary>
+    /// When a new ticket was created: the server's time (default, which the repository fills in). A platform
+    /// administrator's earlier time is kept, like the actor of <see cref="ActorOr"/>; a later one is not.
+    /// </summary>
+    private DateTimeOffset CreatedAtOr(DateTimeOffset requested)
+    {
+        var mayBackdate = User != null && HeimdallRoles.PlatformAdministration.Any(User.IsInRole);
+        return mayBackdate && requested != default && requested <= DateTimeOffset.UtcNow ? requested : default;
+    }
+
     private string ActorOr(string? requested)
     {
         var caller = CallerName();
