@@ -92,8 +92,7 @@ const limitOf = (scope: string) => {
     >
       <template #cell-reporter="{ row }"><span class="font-mono text-xs [overflow-wrap:anywhere]">{{ row.reporter }}</span></template>
       <template #cell-scope="{ row }">
-        {{ scopeLabel(row.scope) }}
-        <span v-if="limitOf(row.scope)" class="block text-xs text-muted-foreground tabular-nums">{{ limitOf(row.scope) }}</span>
+        <span>{{ scopeLabel(row.scope) }}<span v-if="limitOf(row.scope)" class="text-muted-foreground tabular-nums"> · {{ limitOf(row.scope) }}</span></span>
       </template>
       <template #cell-rejected="{ row }"><span class="tabular-nums">{{ row.rejected }}</span></template>
       <template #cell-firstRejectedAt="{ row }"><span class="text-muted-foreground tabular-nums">{{ formatDateTime(row.firstRejectedAt, true) }}</span></template>
