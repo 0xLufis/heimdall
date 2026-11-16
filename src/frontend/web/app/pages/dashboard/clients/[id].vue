@@ -49,6 +49,12 @@ import { mergeTimelines } from '~/utils/agentLifecycle'
 import { controllerState } from '~/utils/stationStatus'
 import { formatDateTime, relativeTimeLabel } from '~/utils/dateFormat'
 import { asFetchError } from '~/utils/fetchError'
+import { SegmentedControl } from '~/components/ui/segmented-control'
+import {
+  COMMAND_FILTERS, HISTORY_WINDOWS, commandActor, commandState, commandTypeLabel, historyPointNoun, historySamples, seriesOf, sortCommands,
+  windowMs, windowWasCut, withLiveReports,
+  type AgentCommandItem, type ClientPcMetricsResponse, type CommandFilter, type HistoryWindow, type ResourceSample
+} from '~/utils/clientPcHistory'
 import type { ControllerPageTab } from '~/utils/entityLinks'
 import type { TableSort } from '~/utils/dataTable'
 import type { IndustrialController } from '~/types/domain'
@@ -91,9 +97,12 @@ const lifecycleHistory = useAgentLifecycleHistory(controllerId)
 const lifecycleTimeline = computed(() => mergeTimelines(lifecycleHistory.entries.value, controller.value?.agentLifecycleTimeline))
 const agentVersion = computed(() => lifecycleTimeline.value.find(e => e.agentVersion)?.agentVersion ?? '')
 
-// ── Resources: the reported averages, with the samples seen while this page is open ─
-interface Sample { t: number; cpu: number | null; ram: number | null }
-const samples = ref<Sample[]>([])
+// ── Resources: the stored history of the chosen window, followed by the live reports ─
+// History: GET /api/clients/{id}/metrics (per-minute points, or buckets for longer windows; minutes
+// without a report are absent and show as gaps). Live: the reports received while this page is open,
+// appended after the last history point. A backend without the route (404) leaves the live reports
+// alone, as the page worked before the history existed.
+const samples = ref<ResourceSample[]>([])
 const MAX_SAMPLES = 360
 watch(
   () => [controller.value?.id, controller.value?.lastOnline, controller.value?.telemetry?.cpuUsagePercent, controller.value?.telemetry?.ramUsagePercent] as const,
@@ -108,7 +117,54 @@ watch(
   },
   { immediate: true }
 )
-const series = (key: 'cpu' | 'ram') => samples.value.filter(s => s[key] !== null).map(s => ({ t: s.t, value: s[key] as number }))
+
+const historyWindow = ref<HistoryWindow>('1h')
+const history = ref<ClientPcMetricsResponse | null>(null)
+/** `available`: the route answered; `missing`: 404 (no history on this backend); `failed`: another error. */
+const historyState = ref<'loading' | 'available' | 'missing' | 'failed'>('loading')
+const historyRequested = ref<{ from: number; to: number } | null>(null)
+let historySeq = 0
+async function loadHistory() {
+  const id = controllerId.value
+  if (!id) return
+  const seq = ++historySeq
+  const to = Date.now()
+  const from = to - windowMs(historyWindow.value)
+  try {
+    const response = await $fetch<ClientPcMetricsResponse>(`/api/clients/${encodeURIComponent(id)}/metrics`, {
+      query: { from: new Date(from).toISOString(), to: new Date(to).toISOString(), resolution: 'auto' }
+    })
+    if (seq !== historySeq) return
+    history.value = response && Array.isArray(response.points) ? response : null
+    historyRequested.value = { from, to }
+    historyState.value = history.value ? 'available' : 'failed'
+  } catch (caught) {
+    if (seq !== historySeq) return
+    history.value = null
+    historyRequested.value = null
+    historyState.value = asFetchError(caught)?.statusCode === 404 ? 'missing' : 'failed'
+  }
+}
+const hasHistory = computed(() => historyState.value === 'available' && !!history.value)
+const resourceSamples = computed(() => hasHistory.value
+  ? withLiveReports(historySamples(history.value!.points), samples.value, historyRequested.value?.from ?? null)
+  : samples.value)
+const series = (key: 'cpu' | 'ram') => seriesOf(resourceSamples.value, key)
+/** The chart covers the chosen window up to now (history), or just the reports seen (live only). */
+const chartWindow = computed(() => hasHistory.value && historyRequested.value
+  ? { from: Math.max(historyRequested.value.from, Date.parse(history.value!.from) || 0), to: Math.max(now.value, historyRequested.value.to), resolutionMs: (history.value!.resolutionSeconds || 60) * 1000 }
+  : { from: null, to: null, resolutionMs: null })
+const resourcesNote = computed(() => {
+  if (hasHistory.value) {
+    const noun = historyPointNoun(history.value!.resolutionSeconds)
+    const cut = historyRequested.value && windowWasCut(historyRequested.value.from, history.value!)
+      ? ` The history starts ${formatDateTime(history.value!.from)}: older reports are not kept.` : ''
+    return `Stored ${noun} of the agent's reports, then the reports received while this page is open. Minutes without a report are gaps.${cut}`
+  }
+  if (historyState.value === 'failed') return 'The stored history could not be loaded; the trends cover the reports received while this page is open.'
+  return 'Averages from the agent\'s reports; the trends cover the reports received while this page is open.'
+})
+const emptyChartText = computed(() => hasHistory.value ? 'No report was stored in this window.' : 'The trend starts with the next agent report.')
 
 const disk = computed(() => {
   const d = controller.value?.freeDiskSpace as any
@@ -253,6 +309,37 @@ const eventEntries = computed<TimelineEntry[]>(() => events.value.map(e => ({
   tone: /error|critical|fatal/i.test(e.level || '') ? 'bad' : /warn/i.test(e.level || '') ? 'warn' : 'neutral'
 })))
 
+// ── Commands queued for the agent (GET /api/clients/{id}/commands) ──────────
+// `available`: listed; `forbidden`: the role lacks endpoint configuration (403); `missing`: 404, a
+// backend without the route: the section is left out and the tab shows the events as before.
+const commands = ref<AgentCommandItem[]>([])
+const commandFilter = ref<CommandFilter>('all')
+const commandsState = ref<'loading' | 'available' | 'forbidden' | 'missing' | 'failed'>('loading')
+let commandsSeq = 0
+async function loadCommands() {
+  const id = controllerId.value
+  if (!id) return
+  const seq = ++commandsSeq
+  try {
+    const response = await $fetch<{ items: AgentCommandItem[] }>(`/api/clients/${encodeURIComponent(id)}/commands`, { query: { status: commandFilter.value, limit: 50 } })
+    if (seq !== commandsSeq) return
+    commands.value = Array.isArray(response?.items) ? response.items : []
+    commandsState.value = 'available'
+  } catch (caught) {
+    if (seq !== commandsSeq) return
+    const status = asFetchError(caught)?.statusCode
+    commands.value = []
+    commandsState.value = status === 403 || status === 401 ? 'forbidden' : status === 404 ? 'missing' : 'failed'
+  }
+}
+const commandRows = computed(() => sortCommands(commands.value))
+const commandColumns: DataTableColumn<AgentCommandItem>[] = [
+  { key: 'summary', label: 'Command', class: 'min-w-56' },
+  { key: 'status', label: 'State' },
+  { key: 'createdAt', label: 'Queued', class: 'whitespace-nowrap' },
+  { key: 'deliveredAt', label: 'Delivered', class: 'whitespace-nowrap', hideBelow: 'md' }
+]
+
 // ── Actions ─────────────────────────────────────────────────────────────────
 const commandOpen = ref(false)
 const remoteOpen = ref(false)
@@ -262,7 +349,7 @@ const refreshing = ref(false)
 async function refresh() {
   refreshing.value = true
   try {
-    await Promise.all([fetchControllers(true), fetchStations(), loadEvents(), lifecycleHistory.load()])
+    await Promise.all([fetchControllers(true), fetchStations(), loadEvents(), loadCommands(), loadHistory(), lifecycleHistory.load()])
   } finally {
     refreshing.value = false
   }
@@ -321,11 +408,18 @@ watch(controllerId, (id, previous) => {
   if (!id || id === previous) return
   events.value = []
   eventsLoaded.value = false
-  if (tab.value === 'commands') void loadEvents()
+  commands.value = []
+  commandsState.value = 'loading'
+  history.value = null
+  historyState.value = 'loading'
+  if (tab.value === 'commands') { void loadEvents(); void loadCommands() }
 })
 watch([tab, controllerId], ([current, id]) => {
   if (current === 'commands' && id && !eventsLoaded.value) void loadEvents()
+  if (current === 'commands' && id && commandsState.value === 'loading') void loadCommands()
 }, { immediate: true })
+watch(commandFilter, () => { void loadCommands() })
+watch([controllerId, historyWindow], ([id]) => { if (id) void loadHistory() }, { immediate: true })
 
 onMounted(() => {
   clock = setInterval(() => { now.value = Date.now() }, 15_000)
@@ -394,7 +488,10 @@ onUnmounted(() => { if (clock) clearInterval(clock) })
       <DetailLayout>
         <!-- Overview -->
         <div v-if="tab === 'overview'" id="controller-panel-overview" role="tabpanel" aria-labelledby="controller-tab-overview" class="space-y-6">
-          <PageSection title="Resources" description="Averages from the agent's reports; the trends cover the reports received while this page is open." data-testid="controller-resources">
+          <PageSection title="Resources" :description="resourcesNote" data-testid="controller-resources">
+            <template v-if="hasHistory" #actions>
+              <SegmentedControl v-model="historyWindow" :options="HISTORY_WINDOWS" aria-label="Time window" size="sm" data-testid="controller-history-window" />
+            </template>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-5">
               <div class="min-w-0">
                 <div class="flex items-baseline justify-between">
@@ -402,8 +499,13 @@ onUnmounted(() => { if (clock) clearInterval(clock) })
                   <span class="text-lg font-semibold tabular-nums" :class="loadTone(controller.telemetry?.cpuUsagePercent, 65, 85)">{{ percent(controller.telemetry?.cpuUsagePercent) }} <span class="text-xs font-normal text-muted-foreground">%</span></span>
                 </div>
                 <ClientOnly>
-                  <TimeSeriesChart v-if="series('cpu').length > 1" :points="series('cpu')" label="CPU load" unit="%" :height="120" />
-                  <p v-else class="h-[120px] flex items-center justify-center text-xs text-muted-foreground">The trend starts with the next agent report.</p>
+                  <TimeSeriesChart
+                    v-if="series('cpu').length > 1"
+                    :points="series('cpu')" label="CPU load" unit="%" :height="120"
+                    :from="chartWindow.from" :to="chartWindow.to" :resolution-ms="chartWindow.resolutionMs"
+                    data-chart="cpu"
+                  />
+                  <p v-else class="h-[120px] flex items-center justify-center text-xs text-muted-foreground" data-testid="controller-chart-empty">{{ emptyChartText }}</p>
                 </ClientOnly>
               </div>
               <div class="min-w-0">
@@ -412,8 +514,13 @@ onUnmounted(() => { if (clock) clearInterval(clock) })
                   <span class="text-lg font-semibold tabular-nums" :class="loadTone(controller.telemetry?.ramUsagePercent, 75, 90)">{{ percent(controller.telemetry?.ramUsagePercent) }} <span class="text-xs font-normal text-muted-foreground">%</span></span>
                 </div>
                 <ClientOnly>
-                  <TimeSeriesChart v-if="series('ram').length > 1" :points="series('ram')" label="Memory in use" unit="%" :height="120" />
-                  <p v-else class="h-[120px] flex items-center justify-center text-xs text-muted-foreground">The trend starts with the next agent report.</p>
+                  <TimeSeriesChart
+                    v-if="series('ram').length > 1"
+                    :points="series('ram')" label="Memory in use" unit="%" :height="120"
+                    :from="chartWindow.from" :to="chartWindow.to" :resolution-ms="chartWindow.resolutionMs"
+                    data-chart="ram"
+                  />
+                  <p v-else class="h-[120px] flex items-center justify-center text-xs text-muted-foreground" data-testid="controller-chart-empty">{{ emptyChartText }}</p>
                 </ClientOnly>
               </div>
             </div>
@@ -524,6 +631,45 @@ onUnmounted(() => { if (clock) clearInterval(clock) })
             <RbacTooltip :disabled="!canManageEndpoints" :tooltip="RBAC_TOOLTIPS.ENDPOINT_MANAGEMENT">
               <Button size="sm" class="h-8 gap-1.5 cursor-pointer" :disabled="!canManageEndpoints" @click="commandOpen = true"><Send class="size-3.5" />Send command</Button>
             </RbacTooltip>
+          </PageSection>
+          <PageSection
+            v-if="commandsState !== 'missing'"
+            title="Commands"
+            :count="commandsState === 'available' ? commandRows.length : null"
+            description="Signed commands queued for this agent, queued ones first (latest 50). The agent picks a command up with its next contact; it does not confirm that it ran it."
+            flush
+            data-testid="controller-commands"
+          >
+            <template v-if="commandsState === 'available' || commandsState === 'failed'" #actions>
+              <SegmentedControl v-model="commandFilter" :options="COMMAND_FILTERS" aria-label="Command state" size="sm" data-testid="controller-command-filter" />
+            </template>
+            <p v-if="commandsState === 'loading'" class="px-4 py-6 text-sm text-muted-foreground" role="status">Loading commands…</p>
+            <p v-else-if="commandsState === 'forbidden'" class="px-4 py-6 text-sm text-muted-foreground" data-testid="controller-commands-forbidden">
+              Your role cannot see this agent's commands. The list needs endpoint configuration: engineering roles and platform administrators.
+            </p>
+            <p v-else-if="commandsState === 'failed'" class="px-4 py-6 text-sm text-muted-foreground" data-testid="controller-commands-failed">The commands could not be loaded.</p>
+            <DataTable
+              v-else
+              :columns="commandColumns"
+              :rows="commandRows"
+              caption="Commands queued for this agent"
+              :empty="commandFilter === 'all' ? 'No command has been queued for this agent.' : `No ${commandFilter} command.`"
+            >
+              <template #cell-summary="{ row }">
+                <span class="font-medium text-foreground [overflow-wrap:anywhere]">{{ row.summary || commandTypeLabel(row.type) }}</span>
+                <span class="block font-mono text-xs text-muted-foreground">{{ row.type }}</span>
+              </template>
+              <template #cell-status="{ row }"><StatusBadge plain :tone="commandState(row).tone" :label="commandState(row).label" /></template>
+              <template #cell-createdAt="{ row }">
+                <span class="tabular-nums">{{ formatDateTime(row.createdAt) }}</span>
+                <span class="block text-xs text-muted-foreground">by {{ commandActor(row) }}</span>
+              </template>
+              <template #cell-deliveredAt="{ row }">
+                <span v-if="row.deliveredAt" class="tabular-nums">{{ formatDateTime(row.deliveredAt) }}</span>
+                <span v-else-if="row.status === 'delivered'" class="text-muted-foreground" title="Delivered before delivery times were recorded">time not recorded</span>
+                <span v-else class="text-muted-foreground">—</span>
+              </template>
+            </DataTable>
           </PageSection>
           <PageSection title="Agent events" :count="eventsLoaded ? eventEntries.length : null" description="What the agent reported and the backend stored (latest 100)." flush>
             <p v-if="!eventsLoaded" class="px-4 py-6 text-sm text-muted-foreground" role="status">Loading events…</p>
