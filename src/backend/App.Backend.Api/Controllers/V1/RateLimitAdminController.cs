@@ -9,7 +9,7 @@ namespace App.Backend.Api.Controllers.V1;
 /// <summary>
 /// The rate limits in force and who is being throttled: callers of the limited HTTP endpoints (scope = policy:
 /// <c>anonymous</c>, <c>auth</c>, <c>reports</c>) and reporters on the ingestion paths (scope = <c>mqtt</c>,
-/// <c>crash-report</c>, <c>recipe-change</c>, <c>kiosk-ticket</c>, <c>machine-ticket</c>). A reporter stays listed
+/// <c>crash-report</c>, <c>recipe-change</c>, <c>kiosk-ticket</c>, <c>machine-ticket</c>, <c>kiosk-station-miss</c>). A reporter stays listed
 /// for 15 minutes after its last rejection.
 /// </summary>
 [ApiController]
@@ -43,7 +43,8 @@ public class RateLimitAdminController : ControllerBase
                 [ReporterCategories.CrashReport] = Limit(_options.Reporters.CrashReport),
                 [ReporterCategories.RecipeChange] = Limit(_options.Reporters.RecipeChange),
                 [ReporterCategories.KioskTicket] = Limit(_options.Reporters.KioskTicket),
-                [ReporterCategories.MachineTicket] = Limit(_options.Reporters.MachineTicket)
+                [ReporterCategories.MachineTicket] = Limit(_options.Reporters.MachineTicket),
+                [ReporterCategories.KioskStationMiss] = Limit(_options.Reporters.KioskStationMiss)
             },
             throttled = throttled.Select(r => new
             {

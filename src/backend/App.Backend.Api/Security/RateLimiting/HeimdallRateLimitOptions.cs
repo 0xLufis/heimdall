@@ -31,6 +31,12 @@ public sealed class ReporterRateLimits
     public RateLimitWindow KioskTicket { get; set; } = new(30, 60);
     /// <summary>Machine-raised tickets for one station.</summary>
     public RateLimitWindow MachineTicket { get; set; } = new(60, 60);
+    /// <summary>
+    /// Refused kiosk station lookups (unknown workstation, invalid certificate, station not bound) of one client
+    /// address: past it the address reads 429 instead of the refusal, so changing the claimed workstation or the
+    /// station key does not give one address more attempts.
+    /// </summary>
+    public RateLimitWindow KioskStationMiss { get; set; } = new(60, 60);
 
     public RateLimitWindow For(string category) => category switch
     {
@@ -39,6 +45,7 @@ public sealed class ReporterRateLimits
         ReporterCategories.RecipeChange => RecipeChange,
         ReporterCategories.KioskTicket => KioskTicket,
         ReporterCategories.MachineTicket => MachineTicket,
+        ReporterCategories.KioskStationMiss => KioskStationMiss,
         _ => throw new ArgumentOutOfRangeException(nameof(category), category, "Unknown reporter category.")
     };
 }
@@ -51,6 +58,7 @@ public static class ReporterCategories
     public const string RecipeChange = "recipe-change";
     public const string KioskTicket = "kiosk-ticket";
     public const string MachineTicket = "machine-ticket";
+    public const string KioskStationMiss = "kiosk-station-miss";
 }
 
 /// <summary>
@@ -82,7 +90,10 @@ public sealed class HeimdallRateLimitOptions
 
     /// <summary>
     /// Addresses or CIDR ranges of reverse proxies (the BFF host, a load balancer) whose <c>X-Forwarded-For</c> is
-    /// believed when deriving the client address. Empty: the socket address is the client.
+    /// believed when deriving the client address. Empty: the socket address is the client. The BFF must be listed:
+    /// only then are the kiosk calls it relays without naming a kiosk counted per client address (otherwise they are
+    /// not limited at the HTTP level). Never a default in code: a range that is not only proxies lets clients choose
+    /// their own bucket.
     /// </summary>
     public List<string> TrustedProxies { get; set; } = new();
 }

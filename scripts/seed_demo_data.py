@@ -21,6 +21,9 @@ What it does
   the live catalog (schema-drift detection).
 * Optional ``--push-runtime`` registers the demo Lua scripts and replays the
   telemetry history into the backend's in-memory telemetry buffer via the API.
+  Repeating it changes nothing: a script is found again by its dataset id or
+  by the ``demoSeedKey`` metadata marker and updated only when it differs, and
+  a telemetry series that is already the newest history is not sent again.
 
 Safety
 ------
@@ -1134,6 +1137,125 @@ class Api:
             raise DemoError(f"{method} {path} -> backend unreachable ({exc.reason})") from exc
 
 
+# Key of the metadata entry that marks a Lua script as created by this push (value: the dataset '_key').
+# POST /api/v1/lua/scripts assigns the id and takes created_by from the caller, so neither can identify a
+# pushed script on the next run; the metadata is stored as sent.
+LUA_SEED_MARKER = "demoSeedKey"
+
+_LUA_TRIGGER_TYPES = {"manual": 0, "telemetrychange": 1, "machinestatechange": 2, "slapreventivecheck": 3, "uiextension": 4, "scheduled": 5}
+
+
+def _field(record: dict, name: str) -> Any:
+    """A field of an API record, camelCase or PascalCase."""
+    return record.get(name, record.get(name[:1].upper() + name[1:]))
+
+
+def _trigger_type(value: Any) -> int | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str):
+        return int(value) if value.strip().isdigit() else _LUA_TRIGGER_TYPES.get(value.strip().lower())
+    return None
+
+
+def _metadata(record: dict) -> dict:
+    value = _field(record, "metadata")
+    return value if isinstance(value, dict) else {}
+
+
+def _lua_content(record: dict) -> tuple:
+    """What a script is, apart from its metadata: equal for the dataset's script and an unedited copy of it."""
+    return (_field(record, "name"), _field(record, "description") or "", _trigger_type(_field(record, "triggerType")),
+            _field(record, "code"), bool(_field(record, "isActive")))
+
+
+def plan_lua_script_push(wanted: list[dict], existing: list[dict]) -> list[dict]:
+    """
+    Decides, per demo script, whether the backend already has it, so a repeated push changes nothing.
+
+    ``wanted``: ``{key, id, name, description, triggerType, code, isActive, metadata}`` (id: the dataset's
+    deterministic id, which only rows loaded by the SQL path carry). ``existing``: ``GET /api/v1/lua/scripts``.
+    The existing script of a demo script is, in this order:
+
+    1. the row with the dataset id (loaded by ``just demo-seed``); it is not given the marker, so its
+       metadata stays what the SQL path writes and neither path undoes the other;
+    2. a script carrying the marker ``metadata[demoSeedKey] == key`` (an earlier push), the oldest one;
+    3. a script without the marker that is the shipped script unchanged (same name, description, trigger
+       type, source and active flag): a push from before the marker existed. It is adopted (marked).
+
+    Otherwise the script is created. Nothing is ever deleted: further marked or identical copies are reported
+    as ``duplicates`` and scripts that only share the name as ``sameName`` (a person may have written them).
+    Returns one ``{key, action: create|update|unchanged, id, body, duplicates, sameName}`` per wanted script.
+    """
+    def sid(record: dict) -> str:
+        return str(_field(record, "id") or "").lower()
+
+    def oldest_first(records: list[dict]) -> list[dict]:
+        return sorted(records, key=lambda r: (str(_field(r, "createdAt") or ""), sid(r)))
+
+    plan = []
+    for w in wanted:
+        plain = {str(k): str(v) for k, v in (w.get("metadata") or {}).items()}
+        content = _lua_content(w)
+        by_id = [e for e in existing if sid(e) == str(w["id"]).lower()]
+        marked = oldest_first([e for e in existing if _metadata(e).get(LUA_SEED_MARKER) == w["key"] and e not in by_id])
+        identical = oldest_first([e for e in existing if e not in by_id and e not in marked
+                                  and _field(e, "name") == w["name"] and _lua_content(e) == content])
+        candidates = by_id + marked + identical
+        target = candidates[0] if candidates else None
+        metadata = plain if target is not None and target in by_id else {**plain, LUA_SEED_MARKER: w["key"]}
+        body = {"name": w["name"], "description": w["description"], "triggerType": w["triggerType"], "code": w["code"],
+                "isActive": w["isActive"], "metadata": metadata}
+        if target is None:
+            action = "create"
+        elif _lua_content(target) == content and _metadata(target) == metadata:
+            action = "unchanged"
+        else:
+            action = "update"
+        plan.append({
+            "key": w["key"], "action": action, "id": sid(target) if target is not None else None, "body": body,
+            "duplicates": [sid(e) for e in candidates[1:]],
+            "sameName": [sid(e) for e in existing if e not in candidates and _field(e, "name") == w["name"]],
+        })
+    return plan
+
+
+def push_lua_scripts(ds: Dataset, api: Api) -> dict[str, str]:
+    """Creates or updates the demo Lua scripts through the API; returns the backend id per dataset '_key'."""
+    wanted = [{"key": s["_key"], "id": ds.keys[s["_key"]], "name": s["name"], "description": s["description"],
+               "triggerType": int(s["triggerType"]), "code": (LUA_DIR / s["file"]).read_text(encoding="utf-8"),
+               "isActive": bool(s["isActive"]), "metadata": s.get("metadata", {})} for s in ds.lua.get("scripts", [])]
+    listed = api.call("GET", "/api/v1/lua/scripts")
+    if not isinstance(listed, list):
+        raise DemoError(f"GET /api/v1/lua/scripts did not answer a list: {json.dumps(listed)[:200]}")
+
+    ids: dict[str, str] = {}
+    for step in plan_lua_script_push(wanted, listed):
+        name = step["body"]["name"]
+        if step["action"] == "create":
+            # The API assigns the id (and created_by: the caller): the script is found again by its marker.
+            created = api.call("POST", "/api/v1/lua/scripts", step["body"])
+            step["id"] = str(_field(created, "id") or "").lower() if isinstance(created, dict) else ""
+            if not step["id"]:
+                raise DemoError(f"POST /api/v1/lua/scripts answered no id for {name}: {json.dumps(created)[:200]}")
+            info(f"created Lua script {name} ({step['id']})")
+        elif step["action"] == "update":
+            api.call("PUT", f"/api/v1/lua/scripts/{step['id']}", step["body"])
+            info(f"updated Lua script {name} ({step['id']})")
+        else:
+            info(f"Lua script {name} ({step['id']}) is up to date")
+        if step["duplicates"]:
+            warn(f"{name}: {len(step['duplicates'])} further copies from earlier pushes were left as they are "
+                 f"(delete them in the web app if unused): {', '.join(step['duplicates'])}")
+        if step["sameName"]:
+            warn(f"{name}: {len(step['sameName'])} scripts with the same name are not this seeder's and were not touched: "
+                 f"{', '.join(step['sameName'])}")
+        ids[step["key"]] = step["id"]
+    return ids
+
+
 def push_runtime(ds: Dataset, api: Api, dry_run: bool) -> None:
     scripts = ds.lua.get("scripts", [])
     station_ids = {row["custom_identifier"]: row["id"] for row in ds.payload["stations"]}
@@ -1147,30 +1269,31 @@ def push_runtime(ds: Dataset, api: Api, dry_run: bool) -> None:
             series.append({"machine_id": mid, "metric": metric, "values": [v for _, v in spec["points"]]})
 
     if dry_run:
-        info(f"[dry-run] would register {len(scripts)} Lua scripts and replay {sum(len(s['values']) for s in series)} telemetry samples")
+        info(f"[dry-run] would create or update {len(scripts)} Lua scripts (matched by id, else by the {LUA_SEED_MARKER} metadata marker) "
+             f"and replay {sum(len(s['values']) for s in series)} telemetry samples")
         return
 
-    for s in scripts:
-        code = (LUA_DIR / s["file"]).read_text(encoding="utf-8")
-        body = {"id": ds.keys[s["_key"]], "name": s["name"], "description": s["description"], "triggerType": s["triggerType"],
-                "code": code, "isActive": s["isActive"], "createdBy": "demo-seed", "metadata": s.get("metadata", {})}
-        api.call("POST", "/api/v1/lua/scripts", body)  # same id -> overwrite (idempotent)
-        info(f"registered Lua script {s['name']} ({body['id']})")
+    script_ids = push_lua_scripts(ds, api)
 
     replay = (LUA_DIR / ds.lua.get("replay", {}).get("file", "replay_telemetry.lua")).read_text(encoding="utf-8")
-    total = 0
+    emitted = present = 0
     for s in series:  # one call per series keeps each run well inside the sandbox time budget
-        res = api.call("POST", "/api/v1/lua/execute", {"code": replay, "context": {"demo_series": [s]}})
-        ok = isinstance(res, dict) and (res.get("success") or res.get("Success"))
+        # dryRun defaults to true on this endpoint: a dry run records telemetry.emit instead of applying it.
+        res = api.call("POST", "/api/v1/lua/execute", {"code": replay, "context": {"demo_series": [s]}, "dryRun": False})
+        ok = isinstance(res, dict) and _field(res, "success") and not _field(res, "dryRun")
         if not ok:
             raise DemoError(f"telemetry replay failed for {s['metric']}: {json.dumps(res)[:300]}")
-        total += len(s["values"])
-    info(f"replayed {total} telemetry samples into the backend Lua telemetry buffer ({len(series)} series)")
+        count = _field(res, "returnValue")
+        count = int(count) if isinstance(count, (int, float)) and not isinstance(count, bool) else len(s["values"])
+        emitted += count
+        present += len(s["values"]) - count
+    info(f"replayed {emitted} telemetry samples into the backend Lua telemetry buffer ({len(series)} series"
+         + (f"; {present} samples were already there and not sent again)" if present else ")"))
 
     watchdog = next((s for s in scripts if s["_key"] == "lua:telemetry-threshold-watchdog"), None)
     if watchdog:
         hero = station_ids.get("NV-L2-OP060")
-        res = api.call("POST", f"/api/v1/lua/scripts/{ds.keys[watchdog['_key']]}/run", {"context_machine_id": hero})
+        res = api.call("POST", f"/api/v1/lua/scripts/{script_ids[watchdog['_key']]}/run", {"context_machine_id": hero})
         out = res.get("output") if isinstance(res, dict) else None
         if isinstance(out, list):
             out = "\n".join(out)

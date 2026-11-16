@@ -211,6 +211,16 @@ Either way the kiosk reaches only the stations bound to that workstation, and th
 with `HEIMDALL_BFF_SERVICE_KEY`. On the Windows HMI, `Start-HeimdallTerminal.ps1` opens the terminal as
 a chromeless always-on-top window; the tray icon has a menu entry for it (WINDOWS_AGENT_TESTING §7).
 
+**Rate limits for kiosks.** The backend counts kiosk calls per workstation when the call names one, and
+otherwise per client address, which it only knows from the `X-Forwarded-For` the BFF adds. For that the
+backend's `RateLimiting:TrustedProxies` must name the BFF host (and the reverse proxy in front of it, by the
+address the BFF sees). The production and staging compose files do this for the frontend container
+(`HEIMDALL_BFF_ADDRESS`; add the reverse proxy with `HEIMDALL_REVERSE_PROXY_ADDRESS`); on any other
+deployment set `RateLimiting__TrustedProxies__0` yourself. Without it the kiosk calls that carry the
+workstation in the body (workstation identity, tickets) are not limited per address, and refused station
+lookups are not counted (`RateLimiting:Reporters:KioskStationMiss`). Do not list a whole network: every
+host in a trusted range can choose the address it is counted under. `docs/guide/CONFIGURATION_REFERENCE.md`.
+
 ## 7. Edge agents and controllers (`/dashboard/clients`)
 
 - **Health**: the client panel shows the agent's lifecycle timeline (starts with how the previous run
@@ -232,6 +242,7 @@ a chromeless always-on-top window; the tray icon has a menu entry for it (WINDOW
 |---|---|
 | MQTT ingestion backlog (queue delay, coalesced / dropped PLC blocks) | `GET /api/v1/admin/mqtt-ingestion`; a warning is logged while the delay exceeds 5 s |
 | Log levels at runtime | `GET/POST /api/v1/admin/logging` |
+| Rate limits in force and throttled callers | `GET /api/v1/admin/rate-limits` (SystemAdministration); a bucket `ip:<BFF address>` there means the BFF is missing from `RateLimiting:TrustedProxies` |
 | System audit log | `GET /api/analytics/audit-logs` (SystemAdministration); per-part history in the inventory record's audit drawer |
 | Alerts | *Analytics → Alert rules*: rules are evaluated by the backend on ingestion and every 30 s; alerts can be acknowledged |
 | Security posture at start-up | backend log lines from `StartupSecurityPosture` naming missing secrets |
