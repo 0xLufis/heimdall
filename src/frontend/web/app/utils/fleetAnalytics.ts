@@ -224,7 +224,9 @@ export const LIVE_STATE_META: Record<LiveState, LiveStateMeta> = {
   FAULTED: { label: 'Faulted', dot: 'bg-rose-600 dark:bg-rose-500', description: 'PLC reports a fault; telemetry is fresh.' },
   MAINTENANCE: { label: 'Maintenance', dot: 'bg-violet-600 dark:bg-violet-500', description: 'PLC reports maintenance / setup; telemetry is fresh.' },
   UNKNOWN: { label: 'Reporting', dot: 'bg-slate-400 dark:bg-slate-300', description: 'Telemetry is fresh but the PLC sends no machine state.' },
-  STALE: { label: 'Stale', dot: 'bg-zinc-600 dark:bg-zinc-500', description: 'The station reported before, but it missed several samples in a row (its stale threshold).' },
+  // Hollow, not grey: the theme maps sky to slate, so a filled grey Stale mark was the same colour as Idle.
+  // Filled marks are stations reporting now; hollow marks (Stale, No data) are not.
+  STALE: { label: 'Stale', dot: 'bg-transparent ring-2 ring-inset ring-zinc-500 dark:ring-zinc-400', description: 'The station reported before, but it missed several samples in a row (its stale threshold).' },
   OFFLINE: { label: 'Offline', dot: 'bg-zinc-900 dark:bg-zinc-200', description: 'The agent of the station\'s controller disconnected (MQTT last will or shutdown) and no data arrived since.' },
   NO_DATA: { label: 'No data', dot: 'bg-transparent ring-1 ring-inset ring-muted-foreground/50', description: 'The station never reported telemetry.' }
 }

@@ -209,29 +209,31 @@ const openMachine = (m: TopFaultingMachine) => {
           <span class="text-xs font-mono text-muted-foreground">{{ totalBacklog }} open</span>
         </div>
 
+        <!-- One-hue ordinal ramp: older stands out more (darker on the light card, lighter on the dark one);
+             every step is validated at >= 2:1 against the card in both modes. -->
         <div
           v-if="totalBacklog > 0"
           class="flex h-2 w-full gap-0.5"
           role="img"
           :aria-label="`Open tickets: ${summary.maintenanceBacklog.under24Hours} under 24 hours, ${summary.maintenanceBacklog.oneToThreeDays} one to three days, ${summary.maintenanceBacklog.overThreeDays} over three days`"
         >
-          <span v-if="summary.maintenanceBacklog.under24Hours > 0" class="h-full rounded-full bg-sky-400 dark:bg-sky-300" :style="{ width: backlogShare(summary.maintenanceBacklog.under24Hours) }" />
-          <span v-if="summary.maintenanceBacklog.oneToThreeDays > 0" class="h-full rounded-full bg-sky-600 dark:bg-sky-500" :style="{ width: backlogShare(summary.maintenanceBacklog.oneToThreeDays) }" />
-          <span v-if="summary.maintenanceBacklog.overThreeDays > 0" class="h-full rounded-full bg-sky-800 dark:bg-sky-700" :style="{ width: backlogShare(summary.maintenanceBacklog.overThreeDays) }" />
+          <span v-if="summary.maintenanceBacklog.under24Hours > 0" class="h-full rounded-full bg-sky-400 dark:bg-sky-500" :style="{ width: backlogShare(summary.maintenanceBacklog.under24Hours) }" />
+          <span v-if="summary.maintenanceBacklog.oneToThreeDays > 0" class="h-full rounded-full bg-sky-600 dark:bg-sky-400" :style="{ width: backlogShare(summary.maintenanceBacklog.oneToThreeDays) }" />
+          <span v-if="summary.maintenanceBacklog.overThreeDays > 0" class="h-full rounded-full bg-sky-800 dark:bg-sky-200" :style="{ width: backlogShare(summary.maintenanceBacklog.overThreeDays) }" />
         </div>
         <p v-else class="text-xs text-muted-foreground">No open tickets.</p>
 
         <div class="space-y-2 text-xs">
           <NuxtLink to="/dashboard/tickets" class="flex items-center justify-between p-2 rounded-lg border border-border hover:bg-muted transition-colors">
-            <span class="flex items-center gap-2 text-foreground"><span class="size-2.5 rounded-full bg-sky-400 dark:bg-sky-300" />Under 24 hours</span>
+            <span class="flex items-center gap-2 text-foreground"><span class="size-2.5 rounded-full bg-sky-400 dark:bg-sky-500" />Under 24 hours</span>
             <span class="font-mono font-semibold text-foreground">{{ summary.maintenanceBacklog.under24Hours }}</span>
           </NuxtLink>
           <NuxtLink to="/dashboard/tickets" class="flex items-center justify-between p-2 rounded-lg border border-border hover:bg-muted transition-colors">
-            <span class="flex items-center gap-2 text-foreground"><span class="size-2.5 rounded-full bg-sky-600 dark:bg-sky-500" />1 – 3 days</span>
+            <span class="flex items-center gap-2 text-foreground"><span class="size-2.5 rounded-full bg-sky-600 dark:bg-sky-400" />1 – 3 days</span>
             <span class="font-mono font-semibold text-foreground">{{ summary.maintenanceBacklog.oneToThreeDays }}</span>
           </NuxtLink>
           <NuxtLink to="/dashboard/tickets" class="flex items-center justify-between p-2 rounded-lg border border-border hover:bg-muted transition-colors">
-            <span class="flex items-center gap-2 text-foreground"><span class="size-2.5 rounded-full bg-sky-800 dark:bg-sky-700" />Over 3 days</span>
+            <span class="flex items-center gap-2 text-foreground"><span class="size-2.5 rounded-full bg-sky-800 dark:bg-sky-200" />Over 3 days</span>
             <span class="font-mono font-semibold text-foreground">{{ summary.maintenanceBacklog.overThreeDays }}</span>
           </NuxtLink>
           <NuxtLink to="/dashboard/tickets" class="flex items-center justify-between p-2 rounded-lg border border-border hover:bg-muted transition-colors">
