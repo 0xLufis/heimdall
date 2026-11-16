@@ -502,6 +502,52 @@ public class EscalationMatrixTests
     }
 
     [Fact]
+    public async Task EntityPut_DoesNotChangeTheEscalationState()
+    {
+        // The BFF edits a ticket by PUTting the copy it read before (toBackendTicketPayload). The repository used to
+        // take the escalation fields from that body: an edit racing the runner de-escalated the ticket without a
+        // history event, and every edit after an escalation reset its target, actor and time.
+        await using var host = NewHost();
+        var ticket = await host.AddTicketAsync("Critical", age: TimeSpan.FromMinutes(35), org: null);
+        var stale = await host.TicketAsync(ticket.Id); // read before the runner's round
+        Assert.Equal(1, (await host.Runner().TickAsync()).Escalated);
+        var raised = await host.TicketAsync(ticket.Id);
+        Assert.True(raised.IsEscalated);
+
+        await using (var db = host.Db())
+        {
+            var controller = new MaintenanceTicketController(new MaintenanceTicketRepository(db), host.Hub, new NoCache())
+                .As(TestSupport.Caller(null, "tech-1", HeimdallRoles.Technician));
+            stale.Title = "Renamed";
+            stale.EscalatedBy = "Somebody else";
+            stale.EscalationTarget = "DedicatedEngineer";
+            Assert.IsType<NoContentResult>(await controller.UpdateTicket(ticket.Id, stale));
+        }
+
+        var stored = await host.TicketAsync(ticket.Id);
+        Assert.Equal("Renamed", stored.Title);
+        Assert.Equal(
+            (raised.IsEscalated, raised.EscalationLevel, raised.EscalatedAt, raised.EscalatedBy, raised.EscalationTarget, raised.EscalationReason, raised.EscalationHandoverState),
+            (stored.IsEscalated, stored.EscalationLevel, stored.EscalatedAt, stored.EscalatedBy, stored.EscalationTarget, stored.EscalationReason, stored.EscalationHandoverState));
+        Assert.Single(await host.EventsAsync(ticket.Id));
+
+        // The other direction: a body that claims an escalation opens none.
+        var plain = await host.AddTicketAsync("Low", org: null);
+        await using (var db = host.Db())
+        {
+            var body = await host.TicketAsync(plain.Id);
+            body.IsEscalated = true;
+            body.EscalatedBy = "System:EscalationMatrix";
+            body.EscalatedAt = DateTimeOffset.UtcNow;
+            await new MaintenanceTicketRepository(db).UpdateAsync(body);
+        }
+        var untouched = await host.TicketAsync(plain.Id);
+        Assert.False(untouched.IsEscalated);
+        Assert.Null(untouched.EscalatedBy);
+        Assert.Empty(await host.EventsAsync(plain.Id));
+    }
+
+    [Fact]
     public async Task LegacyEscalateEndpoint_AndTheCollisionRule_MapOntoLevels()
     {
         await using var host = NewHost();

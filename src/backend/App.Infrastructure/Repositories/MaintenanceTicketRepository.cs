@@ -184,14 +184,10 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
         existing.Status = ticket.Status;
         existing.PendingReason = ticket.PendingReason;
         existing.PendingDetails = ticket.PendingDetails;
-        existing.IsEscalated = ticket.IsEscalated;
-        existing.EscalationReason = ticket.EscalationReason;
-        existing.EscalatedAt = ticket.EscalatedAt;
-        existing.EscalatedBy = ticket.EscalatedBy;
-        existing.EscalationTarget = ticket.EscalationTarget;
-        existing.EscalationHandoverState = ticket.EscalationHandoverState;
-        existing.EscalationClosedAt = ticket.EscalationClosedAt;
-        existing.EscalationClosedBy = ticket.EscalationClosedBy;
+        // Server-owned: the escalation state (flag, level, target, handover, who and when). It changes through
+        // EscalateAsync / DeescalateAsync and the matrix runner only, each with a history event. A body carries the
+        // copy its sender read earlier: writing it back would silently undo an escalation raised in between (or
+        // open one) without an event, and overwrite the resolved target and the recorded actor.
         if (!string.Equals(existing.Priority, ticket.Priority, StringComparison.OrdinalIgnoreCase) || existing.SlaDueAt == null)
         {
             existing.SlaDueAt = (await App.Infrastructure.Services.TicketSlaPolicy.LoadAsync(_context)).DueAt(ticket.Priority, existing.CreatedAt);
