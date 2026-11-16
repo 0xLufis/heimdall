@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { SearchableSelect } from '~/components/ui/searchable-select'
+import { SegmentedControl } from '~/components/ui/segmented-control'
 import { computed, onMounted, ref, watch } from 'vue'
 import { Search, UserCheck, UsersRound, Info } from 'lucide-vue-next'
 import { Input } from '~/components/ui/input'
@@ -83,18 +85,26 @@ watch([machineId, discipline, scheduleType], lookup)
     <h2 id="coverage-heading" class="text-sm font-semibold flex items-center gap-2"><Search class="size-4" />Who covers a station?</h2>
     <div class="grid grid-cols-1 md:grid-cols-4 gap-2">
       <Input v-model="search" placeholder="Filter stations" aria-label="Filter stations" />
-      <NativeSelect v-model="machineId" class="w-full md:col-span-1" aria-label="Station" data-testid="coverage-station">
-        <NativeSelectOption value="">Choose a station…</NativeSelectOption>
-        <NativeSelectOption v-for="s in options" :key="s.id" :value="s.id">{{ label(s) }}</NativeSelectOption>
-      </NativeSelect>
-      <NativeSelect v-model="discipline" class="w-full" aria-label="Discipline">
+      <SearchableSelect
+        v-model="machineId"
+        :options="options.map(s => ({ id: s.id, label: label(s) }))"
+        placeholder="Choose a station…"
+        clearable
+        empty-value=""
+        class="md:col-span-1"
+        aria-label="Station"
+        data-testid="coverage-station"
+      />
+      <NativeSelect v-model="discipline" block aria-label="Discipline">
         <NativeSelectOption v-for="d in DISCIPLINE_OPTIONS" :key="d.value" :value="d.value">{{ d.label }}</NativeSelectOption>
       </NativeSelect>
-      <NativeSelect v-model="scheduleType" class="w-full" aria-label="Schedule">
-        <NativeSelectOption :value="1">During a shift</NativeSelectOption>
-        <NativeSelectOption :value="2">Office hours</NativeSelectOption>
-        <NativeSelectOption :value="4">On call (off hours)</NativeSelectOption>
-      </NativeSelect>
+      <SegmentedControl
+        v-model="scheduleType"
+        :options="[{ value: 1, label: 'Shift' }, { value: 2, label: 'Office hours' }, { value: 4, label: 'On call' }]"
+        size="lg"
+        block
+        aria-label="Schedule"
+      />
     </div>
 
     <p v-if="loading" class="text-xs text-muted-foreground">Resolving…</p>

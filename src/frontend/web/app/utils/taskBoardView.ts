@@ -164,7 +164,7 @@ export function priorityBadge(priority: string | null | undefined): LevelBadge {
 export function severityBadge(severity: string | null | undefined): LevelBadge {
   const value = (TASK_SEVERITIES as readonly string[]).includes(severity ?? '') ? severity as TaskSeverity : 'Moderate'
   const className = {
-    Critical: 'bg-fuchsia-500/15 text-fuchsia-800 dark:text-fuchsia-300 border border-fuchsia-500/40 font-black',
+    Critical: 'bg-fuchsia-500/15 text-fuchsia-800 dark:text-fuchsia-300 border border-fuchsia-500/40 font-semibold',
     Major: 'bg-orange-500/15 text-orange-800 dark:text-orange-300 border border-orange-500/30 font-bold',
     Moderate: 'bg-sky-500/10 text-sky-800 dark:text-sky-300 border border-sky-500/30 font-medium',
     Minor: 'bg-muted text-muted-foreground border border-border font-medium'

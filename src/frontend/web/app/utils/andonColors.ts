@@ -66,7 +66,7 @@ export const ANDON_STYLES: Record<AndonColorType, AndonStyleConfig> = {
     dotClass: 'bg-cyan-400 ring-2 ring-cyan-400/40',
     badgeClass: 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border border-cyan-500/30',
     borderClass: 'border-cyan-500/50 hover:border-cyan-500',
-    stripeClass: 'bg-gradient-to-r from-cyan-600 via-cyan-500 to-cyan-400',
+    stripeClass: 'bg-cyan-500',
     cardBgClass: 'bg-card hover:bg-cyan-500/[0.03] dark:hover:bg-cyan-950/20',
     tableBorderClass: 'border-l-4 border-l-cyan-500',
     textClass: 'text-cyan-600 dark:text-cyan-400'
@@ -77,7 +77,7 @@ export const ANDON_STYLES: Record<AndonColorType, AndonStyleConfig> = {
     dotClass: 'bg-emerald-500 ring-2 ring-emerald-500/40',
     badgeClass: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30',
     borderClass: 'border-emerald-500/50 hover:border-emerald-500',
-    stripeClass: 'bg-gradient-to-r from-emerald-600 via-emerald-500 to-emerald-400',
+    stripeClass: 'bg-emerald-500',
     cardBgClass: 'bg-card hover:bg-emerald-500/[0.03] dark:hover:bg-emerald-950/20',
     tableBorderClass: 'border-l-4 border-l-emerald-500',
     textClass: 'text-emerald-600 dark:text-emerald-400'
@@ -88,7 +88,7 @@ export const ANDON_STYLES: Record<AndonColorType, AndonStyleConfig> = {
     dotClass: 'bg-slate-400 ring-2 ring-slate-400/40',
     badgeClass: 'bg-muted text-muted-foreground border border-border',
     borderClass: 'border-border hover:border-slate-500/50',
-    stripeClass: 'bg-gradient-to-r from-slate-600 via-slate-500 to-slate-400',
+    stripeClass: 'bg-slate-500',
     cardBgClass: 'bg-card hover:bg-muted/40',
     tableBorderClass: 'border-l-4 border-l-slate-400 dark:border-l-slate-600',
     textClass: 'text-muted-foreground'

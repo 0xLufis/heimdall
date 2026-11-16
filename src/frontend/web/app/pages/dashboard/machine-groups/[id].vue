@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { SearchableSelect } from '~/components/ui/searchable-select'
+import { SegmentedControl } from '~/components/ui/segmented-control'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import {
@@ -6,7 +8,6 @@ import {
 } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { Badge } from '~/components/ui/badge'
-import { NativeSelect, NativeSelectOption } from '~/components/ui/native-select'
 import SkeletonPanes from '~/components/skeletons/SkeletonPanes.vue'
 import SkeletonStatTiles from '~/components/skeletons/SkeletonStatTiles.vue'
 import GroupingViewNav from '~/components/groups/GroupingViewNav.vue'
@@ -201,11 +202,12 @@ const machineLabel = (m: DetailMachine) => m.customIdentifier && m.name && m.cus
           <section class="rounded-lg border border-border bg-card" aria-labelledby="stations-heading">
             <header class="flex items-center justify-between gap-2 px-4 py-3 border-b border-border">
               <h2 id="stations-heading" class="text-sm font-semibold flex items-center gap-2"><Cpu class="size-4" />Stations</h2>
-              <NativeSelect v-model="stationFilter" class="h-8 text-xs" aria-label="Station filter">
-                <NativeSelectOption value="all">All in subtree</NativeSelectOption>
-                <NativeSelectOption value="direct">Direct members</NativeSelectOption>
-                <NativeSelectOption value="tickets">With open tickets</NativeSelectOption>
-              </NativeSelect>
+              <SegmentedControl
+                v-model="stationFilter"
+                :options="[{ value: 'all', label: 'Subtree' }, { value: 'direct', label: 'Direct' }, { value: 'tickets', label: 'Open tickets' }]"
+                size="sm"
+                aria-label="Station filter"
+              />
             </header>
             <ul v-if="machines.length" class="divide-y divide-border max-h-[32rem] overflow-auto">
               <li
@@ -243,10 +245,17 @@ const machineLabel = (m: DetailMachine) => m.customIdentifier && m.name && m.cus
             <p v-if="!detail.dedications" class="p-4 text-sm text-muted-foreground">Dedications are unavailable.</p>
             <template v-else>
               <div v-if="canManage" class="flex gap-2 p-3 border-b border-border bg-muted/20">
-                <NativeSelect v-model="newTeamId" class="flex-1 w-full" aria-label="Team to dedicate" data-testid="team-picker">
-                  <NativeSelectOption value="">Dedicate a team…</NativeSelectOption>
-                  <NativeSelectOption v-for="t in teamOptions" :key="t.id" :value="t.id">{{ t.name }} ({{ disciplineName(t.discipline) }})</NativeSelectOption>
-                </NativeSelect>
+                <SearchableSelect
+                  v-model="newTeamId"
+                  :options="teamOptions.map(t => ({ id: t.id, label: t.name, sublabel: disciplineName(t.discipline) }))"
+                  placeholder="Dedicate a team…"
+                  clearable
+                  empty-value=""
+                  size="sm"
+                  class="flex-1"
+                  aria-label="Team to dedicate"
+                  data-testid="team-picker"
+                />
                 <Button size="sm" :disabled="!newTeamId || views.busy.value" @click="addTeam"><Plus class="size-3.5 mr-1" />Add</Button>
               </div>
               <ul v-if="teams.length || people.length" class="divide-y divide-border">

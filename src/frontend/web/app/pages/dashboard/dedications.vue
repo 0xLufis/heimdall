@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Chip } from '~/components/ui/chip'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { Grid3x3, RefreshCw, Search, UsersRound, User } from 'lucide-vue-next'
@@ -115,10 +116,7 @@ async function confirmRemoval() {
         <NativeSelectOption value="all">All disciplines</NativeSelectOption>
         <NativeSelectOption v-for="d in DISCIPLINE_OPTIONS" :key="d.value" :value="String(d.value)">{{ d.label }}</NativeSelectOption>
       </NativeSelect>
-      <label class="inline-flex items-center gap-2 text-xs text-muted-foreground px-2">
-        <input v-model="uncoveredOnly" type="checkbox" class="accent-current" />
-        Only uncovered groups
-      </label>
+      <Chip v-model="uncoveredOnly">Only uncovered groups</Chip>
     </div>
 
     <div v-if="views.loadError.value" class="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive">{{ views.loadError.value }}</div>

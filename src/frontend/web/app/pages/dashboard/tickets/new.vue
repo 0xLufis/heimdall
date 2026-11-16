@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ChipGroup } from '~/components/ui/chip'
+import { priorityOptions } from '~/utils/levelOptions'
 import { SearchableSelect } from '~/components/ui/searchable-select'
 import { SegmentedControl } from '~/components/ui/segmented-control'
 import { uploadTicketAttachment } from '~/utils/ticketAttachmentUpload'
@@ -474,7 +476,7 @@ function addTagFromInput(e: KeyboardEvent) {
             </h1>
           </div>
           <p class="text-xs text-muted-foreground mt-1">
-            Dispatch plant floor failure records, link Beckhoff PLC telemetry, and auto-route to on-duty specialists.
+            Report a fault on a station; it is routed to the people on duty.
           </p>
         </div>
       </div>
@@ -784,26 +786,13 @@ function addTagFromInput(e: KeyboardEvent) {
             <CardTitle class="text-sm font-bold">Priority Level</CardTitle>
           </CardHeader>
           <CardContent class="space-y-2">
-            <div class="grid grid-cols-2 gap-2">
-              <button
-                v-for="pr in [
-                  { id: 'Low', label: 'Low', color: 'border-slate-500/20 bg-slate-500/10 text-slate-700 dark:text-slate-300' },
-                  { id: 'Medium', label: 'Medium', color: 'border-blue-500/20 bg-blue-500/10 text-blue-700 dark:text-blue-400' },
-                  { id: 'High', label: 'High', color: 'border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-400' },
-                  { id: 'Critical', label: 'Critical', color: 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-400 font-bold' }
-                ]"
-                :key="pr.id"
-                type="button"
-                @click="form.priority = pr.id as TicketPriority"
-                :class="[
-                  'p-2.5 rounded-lg border text-xs font-semibold text-center transition-colors cursor-pointer',
-                  form.priority === pr.id ? 'ring-2 ring-primary scale-102 font-bold' : 'opacity-70 hover:opacity-100',
-                  pr.color
-                ]"
-              >
-                {{ pr.label }}
-              </button>
-            </div>
+            <SegmentedControl
+              v-model="form.priority"
+              :options="priorityOptions()"
+              block
+              aria-label="Priority"
+              data-testid="ticket-priority"
+            />
           </CardContent>
         </Card>
 
@@ -813,22 +802,13 @@ function addTagFromInput(e: KeyboardEvent) {
             <CardTitle class="text-sm font-bold">Category</CardTitle>
           </CardHeader>
           <CardContent>
-            <div class="grid grid-cols-2 gap-2">
-              <button
-                v-for="cat in CATEGORIES"
-                :key="cat"
-                type="button"
-                @click="form.category = cat"
-                :class="[
-                  'py-2 px-3 rounded-lg border text-xs font-semibold text-center transition-colors cursor-pointer',
-                  form.category === cat
-                    ? 'bg-primary text-primary-foreground border-primary font-bold'
-                    : 'bg-muted/40 text-muted-foreground border-border hover:text-foreground'
-                ]"
-              >
-                {{ cat }}
-              </button>
-            </div>
+            <SegmentedControl
+              v-model="form.category"
+              :options="CATEGORIES.map(c => ({ value: c, label: c }))"
+              block
+              aria-label="Category"
+              data-testid="ticket-category"
+            />
           </CardContent>
         </Card>
 
@@ -894,11 +874,10 @@ function addTagFromInput(e: KeyboardEvent) {
               <label class="block text-2xs font-semibold text-muted-foreground mb-1">
                 Issue Type
               </label>
-              <SegmentedControl
+              <ChipGroup
                 v-model="form.issueType"
                 aria-label="Issue Type"
                 :options="[{ value: 'Maintenance', label: 'Maintenance' }, { value: 'Transient', label: 'Transient' }, { value: 'Improvement', label: 'Improvement' }, { value: 'Other', label: 'Other' }]"
-                block
               />
             </div>
 
@@ -906,11 +885,10 @@ function addTagFromInput(e: KeyboardEvent) {
               <label class="block text-2xs font-semibold text-muted-foreground mb-1">
                 Originator Type
               </label>
-              <SegmentedControl
+              <ChipGroup
                 v-model="form.originatorType"
                 aria-label="Originator Type"
                 :options="[{ value: 'ManualUser', label: 'Manual user' }, { value: 'MachineAutomatic', label: 'Machine automatic' }, { value: 'ScheduledMaintenance', label: 'Scheduled PM' }]"
-                block
               />
             </div>
 

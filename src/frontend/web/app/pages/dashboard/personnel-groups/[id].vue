@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { SearchableSelect } from '~/components/ui/searchable-select'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
@@ -216,7 +217,7 @@ const roleLabel = (role: string) => role === 'primary' ? 'Primary team' : role =
         </label>
         <label class="space-y-1 text-xs font-medium">
           <span>Discipline</span>
-          <NativeSelect v-model="form.discipline" class="w-full">
+          <NativeSelect v-model="form.discipline" block>
             <NativeSelectOption v-for="d in DISCIPLINE_OPTIONS" :key="d.value" :value="d.value">{{ d.label }}</NativeSelectOption>
           </NativeSelect>
         </label>
@@ -246,12 +247,17 @@ const roleLabel = (role: string) => role === 'primary' ? 'Primary team' : role =
           </header>
           <div v-if="canManage" class="flex flex-col sm:flex-row gap-2 p-3 border-b border-border bg-muted/20">
             <Input v-model="memberSearch" placeholder="Filter people" class="sm:w-48" aria-label="Filter people" />
-            <NativeSelect v-model="newMemberId" class="flex-1 w-full" aria-label="Person to add" data-testid="member-picker">
-              <NativeSelectOption value="">Choose a person…</NativeSelectOption>
-              <NativeSelectOption v-for="c in availableCandidates" :key="c.id" :value="c.id">
-                {{ c.name }}{{ c.role ? ` · ${c.role}` : '' }}{{ c.isOutOfOffice ? ' · out of office' : '' }}
-              </NativeSelectOption>
-            </NativeSelect>
+            <SearchableSelect
+              v-model="newMemberId"
+              :options="availableCandidates.map(c => ({ id: c.id, label: c.name, sublabel: [c.role, c.isOutOfOffice ? 'out of office' : ''].filter(Boolean).join(' · ') || undefined }))"
+              placeholder="Choose a person…"
+              clearable
+              empty-value=""
+              size="sm"
+              class="flex-1"
+              aria-label="Person to add"
+              data-testid="member-picker"
+            />
             <Button size="sm" :disabled="!newMemberId || views.busy.value" data-testid="add-member" @click="addMember">
               <UserPlus class="size-3.5 mr-1.5" />Add
             </Button>
@@ -280,12 +286,17 @@ const roleLabel = (role: string) => role === 'primary' ? 'Primary team' : role =
               <span v-if="matrix" class="text-xs text-muted-foreground">{{ directCount }} direct · {{ coverage.length - directCount }} inherited</span>
             </header>
             <div v-if="canManage && matrix" class="flex gap-2 p-3 border-b border-border bg-muted/20">
-              <NativeSelect v-model="newDedicationGroupId" class="flex-1 w-full" aria-label="Machine group to dedicate" data-testid="dedication-picker">
-                <NativeSelectOption value="">Dedicate to machine group…</NativeSelectOption>
-                <NativeSelectOption v-for="r in dedicationOptions" :key="r.group.id" :value="r.group.id">
-                  {{ '\u00a0\u00a0'.repeat(r.depth) }}{{ r.group.name }} ({{ r.group.groupType }})
-                </NativeSelectOption>
-              </NativeSelect>
+              <SearchableSelect
+                v-model="newDedicationGroupId"
+                :options="dedicationOptions.map(r => ({ id: r.group.id, label: `${'\u00a0\u00a0'.repeat(r.depth)}${r.group.name}`, sublabel: `${'\u00a0\u00a0'.repeat(r.depth)}${r.group.groupType}` }))"
+                placeholder="Dedicate to machine group…"
+                clearable
+                empty-value=""
+                size="sm"
+                class="flex-1"
+                aria-label="Machine group to dedicate"
+                data-testid="dedication-picker"
+              />
               <Button size="sm" :disabled="!newDedicationGroupId || views.busy.value" @click="addDedication"><Plus class="size-3.5 mr-1" />Add</Button>
             </div>
             <p v-if="!matrix" class="p-4 text-sm text-muted-foreground">The dedications board is unavailable.</p>

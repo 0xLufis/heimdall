@@ -368,7 +368,7 @@ async function onResumeTicket(ticketId: string) {
             </Badge>
           </div>
           <p class="text-sm text-muted-foreground mt-0.5 group-hover:text-foreground transition-colors">
-            Plant floor incident lifecycle, 4-tier templates, technician delegation, and machine groups
+            Maintenance tickets from report to closure.
           </p>
         </div>
       </div>

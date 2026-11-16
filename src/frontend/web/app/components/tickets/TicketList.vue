@@ -435,7 +435,7 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
         </button>
       </div>
 
-      <div class="flex items-center gap-2.5">
+      <div class="flex flex-wrap items-center gap-2.5">
         <div class="relative w-full md:w-56">
           <Search class="absolute left-3 top-2.5 size-4 text-muted-foreground" />
           <Input 
@@ -449,6 +449,7 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
           v-model="activePriorityFilter"
           aria-label="Priority"
           :options="[{ value: 'all', label: 'All' }, ...priorityOptions(['Critical', 'High', 'Medium', 'Low'])]"
+          class="flex-nowrap shrink-0"
         />
 
         <!-- Machine Group & Line Filter -->

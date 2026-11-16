@@ -214,7 +214,7 @@ function groupContext(g: PersonnelGroup) {
           <div class="grid grid-cols-2 gap-3">
             <label class="block space-y-1 text-xs font-medium">
               <span>Discipline</span>
-              <NativeSelect v-model="form.discipline" class="w-full">
+              <NativeSelect v-model="form.discipline" block>
                 <NativeSelectOption v-for="d in DISCIPLINE_OPTIONS" :key="d.value" :value="d.value">{{ d.label }}</NativeSelectOption>
               </NativeSelect>
             </label>

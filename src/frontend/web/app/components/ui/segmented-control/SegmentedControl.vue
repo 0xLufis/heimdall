@@ -105,7 +105,7 @@ const sizeClass = computed(() => ({
         'focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background',
         'disabled:cursor-not-allowed disabled:opacity-50',
         sizeClass,
-        block && 'flex-1',
+        block && 'flex-1 px-1.5',
         option.value === modelValue
           ? (option.activeClass ?? choiceToneClass[option.tone ?? 'neutral'])
           : 'text-muted-foreground hover:text-foreground hover:bg-background/60 dark:hover:bg-slate-800',

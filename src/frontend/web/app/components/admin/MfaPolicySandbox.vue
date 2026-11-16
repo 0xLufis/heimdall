@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
-import { PlayIcon, SparklesIcon } from 'lucide-vue-next'
+import { CheckIcon, PlayIcon } from 'lucide-vue-next'
 
 /** Live MFA policy evaluation sandbox (System Settings, MFA tab): evaluates a role / groups / last-MFA preset against the saved policy. */
 // MFA Sandbox Simulator

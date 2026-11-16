@@ -196,9 +196,13 @@ describe('personnel groups pages', () => {
     ])
 
     // The picker offers only people who are not members yet.
-    const options = wrapper.find('[data-testid="member-picker"]').findAll('option').map(o => o.attributes('value'))
-    expect(options).toEqual(['', 'u-3'])
-    await wrapper.find('[data-testid="member-picker"]').setValue('u-3')
+    await wrapper.find('[data-testid="member-picker"]').trigger('click')
+    await flushPromises()
+    const listId = wrapper.find('[data-testid="member-picker"]').attributes('aria-controls')
+    const options = Array.from(document.querySelectorAll(`[id="${listId}"] [role="option"]`)).map(o => o.textContent?.trim())
+    expect(options).toEqual(['Csaba Tóthtechnician'])
+    ;(document.querySelector(`[id="${listId}"] [role="option"]`) as HTMLElement).click()
+    await flushPromises()
     await wrapper.find('[data-testid="add-member"]').trigger('click')
     await flushPromises()
     expect(fetchMock).toHaveBeenCalledWith('/api/personnel/groups/pg-1/members', { method: 'POST', body: { userId: 'u-3', userName: 'Csaba Tóth' } })

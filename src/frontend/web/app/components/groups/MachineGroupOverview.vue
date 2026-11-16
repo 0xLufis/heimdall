@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Chip } from '~/components/ui/chip'
 import { computed, onMounted, ref } from 'vue'
 import { Search, RefreshCw, ChevronsDownUp, ChevronsUpDown } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
@@ -156,8 +157,8 @@ defineExpose({ reload: load })
         <NativeSelectOption value="all">All types</NativeSelectOption>
         <NativeSelectOption v-for="t in MACHINE_GROUP_TYPES" :key="t" :value="t">{{ t }}</NativeSelectOption>
       </NativeSelect>
-      <label class="inline-flex items-center gap-2 text-xs text-muted-foreground px-1"><input v-model="onlyWithTickets" type="checkbox" class="accent-primary" />With open tickets</label>
-      <label class="inline-flex items-center gap-2 text-xs text-muted-foreground px-1"><input v-model="onlyUndedicated" type="checkbox" class="accent-primary" />No dedicated team</label>
+      <Chip v-model="onlyWithTickets">With open tickets</Chip>
+      <Chip v-model="onlyUndedicated">No dedicated team</Chip>
       <div class="flex gap-1">
         <Button variant="ghost" size="icon" class="size-8" aria-label="Expand all" title="Expand all" @click="expandAll"><ChevronsUpDown class="size-4" /></Button>
         <Button variant="ghost" size="icon" class="size-8" aria-label="Collapse all" title="Collapse all" @click="collapseAll"><ChevronsDownUp class="size-4" /></Button>

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ChipGroup } from '~/components/ui/chip'
+import { priorityOptions } from '~/utils/levelOptions'
 import { SearchableSelect } from '~/components/ui/searchable-select'
 import { SegmentedControl } from '~/components/ui/segmented-control'
 import { uploadTicketAttachment } from '~/utils/ticketAttachmentUpload'
@@ -485,26 +487,13 @@ function handleClose() {
           <label class="block text-xs font-medium text-muted-foreground mb-1.5">
             Priority Level
           </label>
-          <div class="grid grid-cols-4 gap-2">
-            <button
-              v-for="pr in [
-                { id: 'Low', label: 'Low', class: 'border-border bg-muted text-muted-foreground' },
-                { id: 'Medium', label: 'Medium', class: 'border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-400' },
-                { id: 'High', label: 'High', class: 'border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-400' },
-                { id: 'Critical', label: 'Critical', class: 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-400' }
-              ]"
-              :key="pr.id"
-              type="button"
-              @click="form.priority = pr.id as any"
-              :class="[
-                'p-2.5 rounded-lg border text-xs font-bold text-center transition-colors',
-                form.priority === pr.id ? 'ring-2 ring-indigo-500 scale-105' : 'opacity-70 hover:opacity-100',
-                pr.class
-              ]"
-            >
-              {{ pr.label }}
-            </button>
-          </div>
+          <SegmentedControl
+            v-model="form.priority"
+            :options="priorityOptions()"
+            size="lg"
+            block
+            aria-label="Priority"
+          />
         </div>
 
         <!-- Line Stoppage & Attribution -->
@@ -550,11 +539,10 @@ function handleClose() {
               <label class="block text-xs font-medium text-muted-foreground mb-1">
                 Issue Type
               </label>
-              <SegmentedControl
+              <ChipGroup
                 v-model="form.issueType"
                 aria-label="Issue Type"
                 :options="[{ value: 'Transient', label: 'Transient' }, { value: 'Maintenance', label: 'Maintenance' }, { value: 'Improvement', label: 'Improvement' }, { value: 'Other', label: 'Other' }]"
-                block
               />
             </div>
 
@@ -562,11 +550,10 @@ function handleClose() {
               <label class="block text-xs font-medium text-muted-foreground mb-1">
                 Originator
               </label>
-              <SegmentedControl
+              <ChipGroup
                 v-model="form.originatorType"
                 aria-label="Originator"
                 :options="[{ value: 'ManualUser', label: 'Manual user' }, { value: 'MachineAutomatic', label: 'Machine automatic' }, { value: 'ScheduledMaintenance', label: 'Scheduled PM' }]"
-                block
               />
             </div>
           </div>
