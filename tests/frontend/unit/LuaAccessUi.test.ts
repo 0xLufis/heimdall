@@ -311,6 +311,7 @@ describe('LuaAccessRequestDialog: rights the run-as user already holds', () => {
     await flushPromises()
     expect(wrapper.get('[data-testid="access-request-error"]').text()).toBe('The run-as user already holds machine_groups.write.')
     expect(wrapper.get('[data-right="machine_groups.write"]').attributes('data-held')).toBeDefined()
+    expect(wrapper.emitted('conflict')).toHaveLength(1)
     // The selection moved to a right that can still be requested; nothing was filed.
     expect((wrapper.get('[data-right="machines.write"] input').element as HTMLInputElement).checked).toBe(true)
     expect(wrapper.emitted('filed')).toBeUndefined()

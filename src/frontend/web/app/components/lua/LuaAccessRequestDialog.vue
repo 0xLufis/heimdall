@@ -11,7 +11,8 @@
  *
  * Props: open (v-model:open), script (`{ id, name, organizationId, runAsUserId, runAsUserName }`),
  *        existing (the script's requests: rights already granted or pending are not offered).
- * Emits `filed` with the new request.
+ * Emits `filed` with the new request, `conflict` when the backend answered 409 (the owner then
+ * re-reads the script's requests, which is where a request filed elsewhere shows).
  */
 import { computed, ref, watch } from 'vue'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '~/components/ui/dialog'
@@ -28,7 +29,7 @@ const props = withDefaults(defineProps<{
   existing?: readonly LuaAccessRequest[]
 }>(), { existing: () => [] })
 
-const emit = defineEmits<{ 'update:open': [value: boolean]; filed: [request: LuaAccessRequest] }>()
+const emit = defineEmits<{ 'update:open': [value: boolean]; filed: [request: LuaAccessRequest]; conflict: [] }>()
 
 const api = useLuaAccess()
 const rights = ref<LuaAccessRight[]>([])
@@ -78,6 +79,12 @@ watch(() => props.open, (isOpen) => {
   void loadRights()
 }, { immediate: true })
 
+// The script's requests can change while the dialog is open (hub event, a 409): never keep a right
+// selected that can no longer be requested.
+watch(() => props.existing, () => {
+  if (right.value && unavailable(right.value)) right.value = rights.value.find(r => !unavailable(r.right))?.right ?? ''
+})
+
 const reasonProblem = computed(() => reasonError(reason.value))
 const canSend = computed(() => !!props.script?.runAsUserId && !!right.value && !unavailable(right.value) && !reasonProblem.value && !sending.value)
 
@@ -95,6 +102,8 @@ async function send() {
     if (status === 409) {
       // Held or requested since the dialog loaded: say what the backend said and show the new state.
       sendError.value = fetchErrorMessage(caught, 'This right is already held or already requested.')
+      // The owner re-reads the script's requests (`existing`): a request filed elsewhere is not "held".
+      emit('conflict')
       await loadRights()
     } else {
       sendError.value = fetchErrorMessage(caught, 'The request could not be filed.')

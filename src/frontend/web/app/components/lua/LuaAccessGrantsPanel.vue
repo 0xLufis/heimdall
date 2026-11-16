@@ -175,7 +175,7 @@ defineExpose({ requests, reload: load })
 
     <p v-if="loaded && !loadError && inForceCount" class="sr-only" data-testid="lua-access-in-force-count">{{ inForceCount }} in force</p>
 
-    <LuaAccessRequestDialog v-model:open="requesting" :script="script" :existing="requests" @filed="applied" />
+    <LuaAccessRequestDialog v-model:open="requesting" :script="script" :existing="requests" @filed="applied" @conflict="load" />
     <LuaAccessDecisionDialog
       :open="!!deciding"
       :request="deciding?.request ?? null"
