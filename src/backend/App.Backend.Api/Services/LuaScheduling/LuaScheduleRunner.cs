@@ -4,6 +4,7 @@ using System.Diagnostics;
 using App.Backend.Api.Dtos;
 using App.Backend.Api.Hubs;
 using App.Shared.Data;
+using App.Shared.Time;
 using App.Shared.Entities;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
@@ -289,6 +290,7 @@ public sealed class LuaScheduleRunner : BackgroundService
         var now = _clock.GetUtcNow();
         string name;
         string? organizationId;
+        string? organizationTimeZone;
         LuaScriptSchedule? schedule;
         await using (var scope = _scopeFactory.CreateAsyncScope())
         {
@@ -298,6 +300,7 @@ public sealed class LuaScheduleRunner : BackgroundService
             if (script == null) return null;
             name = script.Name;
             organizationId = script.OrganizationId;
+            organizationTimeZone = await db.FindOrganizationTimeZoneIdAsync(organizationId, cancellationToken);
             schedule = await db.LuaScriptSchedules.IgnoreQueryFilters().FirstOrDefaultAsync(s => s.ScriptId == scriptId, cancellationToken);
             if (schedule != null)
             {
@@ -317,7 +320,7 @@ public sealed class LuaScheduleRunner : BackgroundService
 
         return await ExecuteRunAsync(scriptId, name, organizationId, LuaScriptRunTrigger.RunNow, scheduledFor: null,
             ClampTimeout(schedule?.TimeoutSeconds ?? _options.DefaultTimeoutSeconds),
-            schedule?.TimeZoneId ?? _options.DefaultTimeZone,
+            schedule?.TimeZoneId ?? organizationTimeZone ?? _options.DefaultTimeZone,
             schedule?.TargetStationIds ?? new List<string>(), schedule?.TargetMachineGroupIds ?? new List<string>(),
             triggeredBy, releaseLease: schedule != null);
     }

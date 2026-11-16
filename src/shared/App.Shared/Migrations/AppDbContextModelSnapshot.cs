@@ -3413,6 +3413,36 @@ namespace App.Shared.Migrations
                     b.ToTable("manufacturers", "backend");
                 });
 
+            modelBuilder.Entity("App.Shared.Entities.OrganizationSettings", b =>
+                {
+                    b.Property<string>("OrganizationId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("organization_id");
+
+                    b.Property<string>("TimeZone")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasDefaultValue("UTC")
+                        .HasColumnName("time_zone");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("OrganizationId")
+                        .HasName("pk_organization_settings");
+
+                    b.ToTable("organization_settings", "backend");
+                });
+
             modelBuilder.Entity("App.Shared.Entities.OuCertificateRule", b =>
                 {
                     b.Property<Guid>("Id")

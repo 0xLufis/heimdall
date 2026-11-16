@@ -4,10 +4,12 @@ import { backendFetch } from '../../utils/backendFetch'
 import { loadTicketsForCaller, ticketCallerFor } from '../../utils/ticketAccess'
 import { loadRegistryPage, parseRegistryQuery } from '../../utils/inventoryRegistryBackend'
 import type { DashboardSummaryResponse } from '../../../app/types/dashboard'
+import { activeTimeZone } from '../../utils/organizationTimeZone'
 import { summarizeControllers, summarizeTickets, LIST_LIMIT } from '../../utils/dashboardSummary'
 
 /**
  * The operations dashboard: `GET /api/dashboard/summary` -> `{ tickets, controllers, spares, generatedAt }`.
+ * `tickets.trend` counts per calendar day of `tickets.timeZone` (the caller's organisation, `UTC` by default).
  * Every source is read as the caller (tenant filters apply) and independently: a section whose source
  * fails is `null` (the page says so) instead of failing the whole dashboard.
  */
@@ -17,8 +19,12 @@ export default defineEventHandler(async (event): Promise<DashboardSummaryRespons
 
   const [tickets, controllers, spares] = await Promise.all([
     (async () => {
-      const { tickets: list, backendAvailable } = await loadTicketsForCaller(await ticketCallerFor(event))
-      return { ...summarizeTickets(list, { id: user.id, name: user.name }, now), backendAvailable }
+      // Trend days are calendar days of the caller's organisation (UTC by default); the summary names the zone.
+      const [{ tickets: list, backendAvailable }, timeZone] = await Promise.all([
+        loadTicketsForCaller(await ticketCallerFor(event)),
+        activeTimeZone(event)
+      ])
+      return { ...summarizeTickets(list, { id: user.id, name: user.name }, now, timeZone), backendAvailable }
     })().catch(() => null),
     backendFetch<Array<Record<string, unknown>>>(event, 'ClientPc')
       .then(list => summarizeControllers(Array.isArray(list) ? list : [], now))

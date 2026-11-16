@@ -10,7 +10,10 @@ public class LuaScheduleDefinitionDto
     public string? CronExpression { get; set; }
     /// <summary>Interval in seconds (kind Interval), at least <c>Lua:Scheduling:MinIntervalSeconds</c>.</summary>
     public int? IntervalSeconds { get; set; }
-    /// <summary>IANA time zone; empty = the plant default (<c>Lua:Scheduling:DefaultTimeZone</c>, UTC by default).</summary>
+    /// <summary>
+    /// IANA time zone; empty = the zone of the script's organisation (<c>organization_settings.time_zone</c>),
+    /// else <c>Lua:Scheduling:DefaultTimeZone</c>, UTC by default.
+    /// </summary>
     public string? TimeZone { get; set; }
     public DateTimeOffset? StartsAt { get; set; }
     public DateTimeOffset? EndsAt { get; set; }
@@ -30,6 +33,8 @@ public sealed class UpsertLuaScheduleRequestDto : LuaScheduleDefinitionDto
 /// <summary>POST /api/v1/lua/schedules/preview.</summary>
 public sealed class LuaSchedulePreviewRequestDto : LuaScheduleDefinitionDto
 {
+    /// <summary>Organisation whose zone applies when <c>timeZone</c> is empty (the script's); default: the caller's active one.</summary>
+    public string? OrganizationId { get; set; }
     /// <summary>How many upcoming runs to return (1-20, default 5).</summary>
     public int? Count { get; set; }
 }
@@ -55,6 +60,8 @@ public sealed class LuaScheduleDto
     public string? CronExpression { get; set; }
     public int? IntervalSeconds { get; set; }
     public string TimeZone { get; set; } = "UTC";
+    /// <summary>The zone a schedule of this script gets when saved without one (its organisation's zone).</summary>
+    public string DefaultTimeZone { get; set; } = "UTC";
     public DateTimeOffset? StartsAt { get; set; }
     public DateTimeOffset? EndsAt { get; set; }
     public bool Enabled { get; set; }

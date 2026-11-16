@@ -7,10 +7,14 @@ import { requireUser } from '../utils/authz'
 import { canManageOrganizations, hasPlantWideAccess, isOrganizationAdminRole } from '../../shared/roles'
 import { evaluateOrganizationAction } from '../utils/organizationRules'
 import { asFetchError } from '../../app/utils/fetchError'
+import { organizationTimeZones } from '../utils/organizationTimeZone'
+import { DEFAULT_TIME_ZONE } from '../../shared/timeZones'
 
 
 export interface EnrichedOrganization {
   id: string
+  /** IANA time zone of the plant; `UTC` by default. */
+  timeZone?: string
   name: string
   slug: string
   description?: string
@@ -32,7 +36,7 @@ export interface OrganizationsResponse {
 /**
  * Organization directory with real member counts, read from Better-Auth's `auth.organization`.
  *
- * Requires a signed-in caller. Platform administrators (the backend's SystemAdministration policy)
+ * Requires a signed-in caller. Holders of the backend's PlantWideAccess policy (platform administrators and the plant director)
  * see every organization; everyone else only the organizations they are a member of. Each entry
  * says whether the caller may manage / delete it (OrganizationManagement policy). It used to be
  * anonymous, and when the backend was unreachable it answered with the demo plant dataset and an
@@ -83,12 +87,14 @@ export default defineEventHandler(async (event): Promise<OrganizationsResponse> 
         createdAt: hbSchema.organization.createdAt
       })
       .from(hbSchema.organization)
-    const [orgs, memberCounts] = await Promise.all([
+    const [orgs, memberCounts, timeZones] = await Promise.all([
       visibleIds ? orgQuery.where(inArray(hbSchema.organization.id, visibleIds)) : orgQuery,
       db
         .select({ organizationId: hbSchema.member.organizationId, members: count() })
         .from(hbSchema.member)
-        .groupBy(hbSchema.member.organizationId)
+        .groupBy(hbSchema.member.organizationId),
+      // Stored by the backend (organization_settings); UTC for an organisation without a setting.
+      organizationTimeZones(event)
     ])
 
     const countByOrg = new Map(memberCounts.map(m => [m.organizationId, Number(m.members)]))
@@ -102,6 +108,7 @@ export default defineEventHandler(async (event): Promise<OrganizationsResponse> 
           slug,
           createdAt: o.createdAt ? new Date(o.createdAt).toISOString() : undefined,
           memberCount: countByOrg.get(o.id) ?? 0,
+          timeZone: timeZones.get(o.id) ?? DEFAULT_TIME_ZONE,
           // What the caller may do here (same rules as the /api/organizations/* mutation routes).
           canManage: evaluateOrganizationAction(user, 'update', { actorMemberRole: myRole.get(o.id) }) === null,
           canDelete: evaluateOrganizationAction(user, 'delete', { actorMemberRole: myRole.get(o.id) }) === null,

@@ -458,15 +458,15 @@ public class LuaScheduleTests
         await using var db = host.Db();
         var controller = Controller(host, db, null);
 
-        var ok = Assert.IsType<OkObjectResult>(controller.Preview(new LuaSchedulePreviewRequestDto { CronExpression = "0 3 * * *", TimeZone = "Europe/Budapest" }));
+        var ok = Assert.IsType<OkObjectResult>(await controller.Preview(new LuaSchedulePreviewRequestDto { CronExpression = "0 3 * * *", TimeZone = "Europe/Budapest" }));
         var preview = Assert.IsType<LuaSchedulePreviewDto>(ok.Value);
         Assert.Equal(5, preview.NextRuns.Count);
         Assert.Equal(new DateTimeOffset(2026, 11, 15, 2, 0, 0, TimeSpan.Zero), preview.NextRuns[0]);
 
-        var bad = Assert.IsType<BadRequestObjectResult>(controller.Preview(new LuaSchedulePreviewRequestDto { CronExpression = "every day" }));
+        var bad = Assert.IsType<BadRequestObjectResult>(await controller.Preview(new LuaSchedulePreviewRequestDto { CronExpression = "every day" }));
         Assert.Contains("5 fields", ((App.Contracts.Errors.ApiError)bad.Value!).Message);
-        Assert.IsType<BadRequestObjectResult>(controller.Preview(new LuaSchedulePreviewRequestDto { Kind = LuaScheduleKind.Interval, IntervalSeconds = 5 }));
-        Assert.IsType<BadRequestObjectResult>(controller.Preview(new LuaSchedulePreviewRequestDto { CronExpression = "* * * * *", Count = 50 }));
+        Assert.IsType<BadRequestObjectResult>(await controller.Preview(new LuaSchedulePreviewRequestDto { Kind = LuaScheduleKind.Interval, IntervalSeconds = 5 }));
+        Assert.IsType<BadRequestObjectResult>(await controller.Preview(new LuaSchedulePreviewRequestDto { CronExpression = "* * * * *", Count = 50 }));
     }
 
     [Fact]
@@ -503,6 +503,49 @@ public class LuaScheduleTests
 
         Assert.IsType<NoContentResult>(await controller.DeleteSchedule(script.Id, default));
         Assert.False(Assert.IsType<LuaScheduleDto>(Assert.IsType<OkObjectResult>(await controller.GetSchedule(script.Id, default)).Value).Configured);
+    }
+
+    [Fact]
+    public async Task ScheduleWithoutAZone_UsesTheOrganisationsTimeZone_AnExplicitZoneWins()
+    {
+        await using var host = NewHost();
+        var script = await host.AddScriptAsync();
+        var global = await host.AddScriptAsync(org: null, name: "global job");
+        await using (var seed = host.Db())
+        {
+            seed.OrganizationSettings.Add(new OrganizationSettings { OrganizationId = "org-a", TimeZone = "Europe/Budapest" });
+            await seed.SaveChangesAsync();
+        }
+        await using var db = host.Db("org-a");
+        var controller = Controller(host, db, "org-a");
+
+        // Not configured yet: the organisation's zone is what a save without a zone will use.
+        var empty = Assert.IsType<LuaScheduleDto>(Assert.IsType<OkObjectResult>(await controller.GetSchedule(script.Id, default)).Value);
+        Assert.Equal("Europe/Budapest", empty.TimeZone);
+        Assert.Equal("Europe/Budapest", empty.DefaultTimeZone);
+
+        // 03:00 in Budapest (UTC+1 in November) is 02:00 UTC; T0 is 10:02 UTC on the 14th.
+        var saved = Assert.IsType<LuaScheduleDto>(Assert.IsType<OkObjectResult>(await controller.PutSchedule(script.Id,
+            new UpsertLuaScheduleRequestDto { CronExpression = "0 3 * * *" }, default)).Value);
+        Assert.Equal("Europe/Budapest", saved.TimeZone);
+        Assert.Equal(new DateTimeOffset(2026, 11, 15, 2, 0, 0, TimeSpan.Zero), saved.NextRunAt);
+        Assert.Equal("Europe/Budapest", (await host.ScheduleAsync(script.Id)).TimeZoneId);
+
+        var preview = Assert.IsType<LuaSchedulePreviewDto>(Assert.IsType<OkObjectResult>(await controller.Preview(new LuaSchedulePreviewRequestDto { CronExpression = "0 3 * * *" })).Value);
+        Assert.Equal("Europe/Budapest", preview.TimeZone);
+        Assert.Equal(new DateTimeOffset(2026, 11, 15, 2, 0, 0, TimeSpan.Zero), preview.NextRuns[0]);
+
+        var explicitZone = Assert.IsType<LuaScheduleDto>(Assert.IsType<OkObjectResult>(await controller.PutSchedule(script.Id,
+            new UpsertLuaScheduleRequestDto { CronExpression = "0 3 * * *", TimeZone = "UTC" }, default)).Value);
+        Assert.Equal("UTC", explicitZone.TimeZone);
+        Assert.Equal(new DateTimeOffset(2026, 11, 15, 3, 0, 0, TimeSpan.Zero), explicitZone.NextRunAt);
+
+        // A script without an organisation keeps the configured default (UTC).
+        await using var platformDb = host.Db();
+        var platform = Controller(host, platformDb, null, HeimdallRoles.SystemAdmin);
+        var globalSaved = Assert.IsType<LuaScheduleDto>(Assert.IsType<OkObjectResult>(await platform.PutSchedule(global.Id,
+            new UpsertLuaScheduleRequestDto { CronExpression = "0 3 * * *" }, default)).Value);
+        Assert.Equal("UTC", globalSaved.TimeZone);
     }
 
     [Fact]

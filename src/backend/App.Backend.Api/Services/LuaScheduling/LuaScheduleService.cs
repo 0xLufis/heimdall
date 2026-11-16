@@ -2,6 +2,7 @@ namespace App.Backend.Api.Services.LuaScheduling;
 
 using App.Backend.Api.Dtos;
 using App.Shared.Data;
+using App.Shared.Time;
 using App.Shared.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -30,7 +31,15 @@ public sealed class LuaScheduleService
         _clock = clock ?? TimeProvider.System;
     }
 
-    private string DefaultTimeZone => string.IsNullOrWhiteSpace(_options.DefaultTimeZone) ? "UTC" : _options.DefaultTimeZone;
+    /// <summary>The zone of scripts without an organisation, and of organisations that chose none.</summary>
+    private string DefaultTimeZone => string.IsNullOrWhiteSpace(_options.DefaultTimeZone) ? OrganizationTimeZones.DefaultId : _options.DefaultTimeZone;
+
+    /// <summary>
+    /// The zone a schedule gets when none is given: the zone of the script's organisation
+    /// (<c>organization_settings.time_zone</c>), else <c>Lua:Scheduling:DefaultTimeZone</c>, else UTC.
+    /// </summary>
+    private async Task<string> DefaultTimeZoneForAsync(string? organizationId, CancellationToken cancellationToken) =>
+        await _db.FindOrganizationTimeZoneIdAsync(organizationId, cancellationToken) ?? DefaultTimeZone;
 
     private Task<LuaScriptRecord?> VisibleScriptAsync(Guid scriptId, CancellationToken cancellationToken) =>
         _db.LuaScripts.AsNoTracking().FirstOrDefaultAsync(s => s.Id == scriptId, cancellationToken);
@@ -41,7 +50,7 @@ public sealed class LuaScheduleService
         var script = await VisibleScriptAsync(scriptId, cancellationToken);
         if (script == null) return null;
         var schedule = await _db.LuaScriptSchedules.AsNoTracking().FirstOrDefaultAsync(s => s.ScriptId == scriptId, cancellationToken);
-        return ToDto(script, schedule);
+        return ToDto(script, schedule, await DefaultTimeZoneForAsync(script.OrganizationId, cancellationToken));
     }
 
     /// <summary>Every visible script whose trigger is Scheduled or that has a schedule, soonest next run first.</summary>
@@ -53,8 +62,14 @@ public sealed class LuaScheduleService
             .Where(s => s.TriggerType == LuaScriptTriggerType.Scheduled || scheduledIds.Contains(s.Id))
             .ToListAsync(cancellationToken);
         var byScript = schedules.ToDictionary(s => s.ScriptId);
+        var organizationIds = scripts.Select(s => s.OrganizationId).Where(o => !string.IsNullOrWhiteSpace(o)).Distinct().ToList();
+        var zones = await _db.OrganizationSettings.AsNoTracking()
+            .Where(o => organizationIds.Contains(o.OrganizationId))
+            .ToDictionaryAsync(o => o.OrganizationId, o => o.TimeZone, cancellationToken);
+        string DefaultFor(string? organizationId) =>
+            (organizationId != null ? OrganizationTimeZones.Normalize(zones.GetValueOrDefault(organizationId)) : null) ?? DefaultTimeZone;
         return scripts
-            .Select(s => ToDto(s, byScript.GetValueOrDefault(s.Id)))
+            .Select(s => ToDto(s, byScript.GetValueOrDefault(s.Id), DefaultFor(s.OrganizationId)))
             .OrderBy(d => d.NextRunAt == null || !d.Enabled || !d.ScriptActive || !d.ScriptScheduled)
             .ThenBy(d => d.NextRunAt)
             .ThenBy(d => d.ScriptName, StringComparer.OrdinalIgnoreCase)
@@ -69,7 +84,8 @@ public sealed class LuaScheduleService
         TenantWriteScope.EnsureMayChange(_db, script.OrganizationId);
 
         var now = _clock.GetUtcNow();
-        var definition = ToDefinition(request);
+        var defaultZone = await DefaultTimeZoneForAsync(script.OrganizationId, cancellationToken);
+        var definition = ToDefinition(request, defaultZone);
         var zone = LuaScheduleCalculator.Validate(definition, _options, now);
         var timeout = request.TimeoutSeconds ?? _options.DefaultTimeoutSeconds;
         if (timeout < 1 || timeout > _options.MaxTimeoutSeconds)
@@ -103,7 +119,7 @@ public sealed class LuaScheduleService
         schedule.UpdatedBy = user;
         schedule.Version = Guid.NewGuid();
         await SaveAsync(cancellationToken);
-        return ToDto(script, schedule);
+        return ToDto(script, schedule, await DefaultTimeZoneForAsync(script.OrganizationId, cancellationToken));
     }
 
     /// <summary>Pauses or resumes; resuming continues from now (occurrences during the pause are not caught up).</summary>
@@ -127,7 +143,7 @@ public sealed class LuaScheduleService
         schedule.UpdatedBy = user;
         schedule.Version = Guid.NewGuid();
         await SaveAsync(cancellationToken);
-        return ToDto(script, schedule);
+        return ToDto(script, schedule, await DefaultTimeZoneForAsync(script.OrganizationId, cancellationToken));
     }
 
     /// <summary>Removes the schedule (the run history stays); null when the script is not visible, false when it had none.</summary>
@@ -144,7 +160,11 @@ public sealed class LuaScheduleService
     }
 
     /// <summary>The next runs of a definition (validation errors as <see cref="LuaScheduleValidationException"/>).</summary>
-    public LuaSchedulePreviewDto Preview(LuaSchedulePreviewRequestDto request)
+    /// <remarks>
+    /// Without a zone the preview uses the zone of <paramref name="organizationId"/> (the script's organisation,
+    /// or the caller's active one), like saving would.
+    /// </remarks>
+    public async Task<LuaSchedulePreviewDto> PreviewAsync(LuaSchedulePreviewRequestDto request, string? organizationId = null, CancellationToken cancellationToken = default)
     {
         var count = request.Count ?? 5;
         if (count < 1 || count > MaxPreviewCount)
@@ -152,7 +172,7 @@ public sealed class LuaScheduleService
             throw new LuaScheduleValidationException($"Count must be between 1 and {MaxPreviewCount}.");
         }
         var now = _clock.GetUtcNow();
-        var definition = ToDefinition(request);
+        var definition = ToDefinition(request, await DefaultTimeZoneForAsync(organizationId ?? _db.CurrentOrganizationId, cancellationToken));
         var zone = LuaScheduleCalculator.Validate(definition, _options, now, requireUpcoming: false);
         return new LuaSchedulePreviewDto
         {
@@ -203,11 +223,11 @@ public sealed class LuaScheduleService
         }
     }
 
-    private LuaScheduleDefinition ToDefinition(LuaScheduleDefinitionDto dto) => new(
+    private static LuaScheduleDefinition ToDefinition(LuaScheduleDefinitionDto dto, string defaultTimeZone) => new(
         dto.Kind,
         dto.CronExpression,
         dto.IntervalSeconds,
-        string.IsNullOrWhiteSpace(dto.TimeZone) ? DefaultTimeZone : dto.TimeZone.Trim(),
+        string.IsNullOrWhiteSpace(dto.TimeZone) ? defaultTimeZone : dto.TimeZone.Trim(),
         dto.StartsAt,
         dto.EndsAt);
 
@@ -223,7 +243,7 @@ public sealed class LuaScheduleService
         return clean;
     }
 
-    private LuaScheduleDto ToDto(LuaScriptRecord script, LuaScriptSchedule? schedule)
+    private LuaScheduleDto ToDto(LuaScriptRecord script, LuaScriptSchedule? schedule, string defaultTimeZone)
     {
         var now = _clock.GetUtcNow();
         return new LuaScheduleDto
@@ -237,7 +257,8 @@ public sealed class LuaScheduleService
             Kind = schedule?.Kind ?? LuaScheduleKind.Cron,
             CronExpression = schedule == null ? "0 * * * *" : schedule.CronExpression,
             IntervalSeconds = schedule?.IntervalSeconds,
-            TimeZone = schedule?.TimeZoneId ?? DefaultTimeZone,
+            TimeZone = schedule?.TimeZoneId ?? defaultTimeZone,
+            DefaultTimeZone = defaultTimeZone,
             StartsAt = schedule?.StartsAt,
             EndsAt = schedule?.EndsAt,
             Enabled = schedule?.Enabled ?? true,

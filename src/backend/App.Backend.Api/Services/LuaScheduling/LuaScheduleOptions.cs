@@ -11,7 +11,10 @@ public sealed class LuaScheduleOptions
     /// <summary>Seconds between two scheduling rounds.</summary>
     public int TickSeconds { get; set; } = 15;
 
-    /// <summary>IANA zone of schedules saved without one (the plant's zone).</summary>
+    /// <summary>
+    /// IANA zone of schedules saved without one when the script has no organisation or its organisation
+    /// chose no zone (<c>organization_settings.time_zone</c> comes first).
+    /// </summary>
     public string DefaultTimeZone { get; set; } = "UTC";
 
     /// <summary>Shortest allowed interval (cron expressions fire at most once a minute anyway).</summary>

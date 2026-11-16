@@ -71,7 +71,7 @@ release images, which ignore `HEIMDALL_ENABLE_DEBUG`.
 | `Analytics:Freshness:*`, `Analytics:TelemetryStaleSeconds` | 3 missed samples, 3 s .. 5 min | Station staleness rule (`StationFreshness.cs`). |
 | `Lua:Scheduling:Enabled` | `true` | This instance runs scheduled Lua scripts (`LuaScheduleRunner`). Several instances may all run it: a due occurrence is claimed by exactly one (optimistic lease on `lua_script_schedules.version`). Run now and the endpoints work either way. |
 | `Lua:Scheduling:TickSeconds` | `15` | Scheduling round interval. |
-| `Lua:Scheduling:DefaultTimeZone` | `UTC` | IANA zone of schedules saved without one (the plant's zone). |
+| `Lua:Scheduling:DefaultTimeZone` | `UTC` | IANA zone of schedules saved without one when the script has no organisation or its organisation chose no time zone (the organisation's zone, set on the organisation, comes first). |
 | `Lua:Scheduling:MinIntervalSeconds` | `60` | Shortest fixed interval. |
 | `Lua:Scheduling:DefaultTimeoutSeconds`, `MaxTimeoutSeconds` | `30`, `300` | Time budget of one scheduled run (the sandbox's `MaxExecutionTime` for that run) and its upper bound. |
 | `Lua:Scheduling:MaxConcurrentRuns` | `4` | Scheduled runs one instance executes at the same time; further due schedules wait for the next round. |

@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using App.Contracts.Enums;
 using App.Contracts.Security;
 using App.Shared.Data;
+using App.Shared.Time;
 using App.Shared.Entities;
 using App.Shared.Escalations;
 using Microsoft.EntityFrameworkCore;
@@ -580,7 +581,10 @@ public sealed class TicketEscalationService
         days = Math.Clamp(days, 1, 31);
         var now = _clock.GetUtcNow();
         var document = await GetMatrixAsync(organizationKey, cancellationToken);
-        var overview = new EscalationOverview { GeneratedAt = now, Days = days, RunnerLastRunAt = document.RunnerLastRunAt, MatrixVersion = document.Version };
+        // Day buckets are calendar days of the organisation's time zone (UTC for the platform view and by default).
+        var zoneId = await _db.GetOrganizationTimeZoneIdAsync(organizationKey == PlatformKey ? null : organizationKey, cancellationToken);
+        var zone = OrganizationTimeZones.ResolveOrUtc(zoneId);
+        var overview = new EscalationOverview { GeneratedAt = now, Days = days, TimeZone = zoneId, RunnerLastRunAt = document.RunnerLastRunAt, MatrixVersion = document.Version };
 
         var active = await _db.MaintenanceTickets.AsNoTracking().Include(t => t.Machine)
             .Where(t => t.IsEscalated && t.Status != "Resolved" && t.Status != "Closed")
@@ -610,15 +614,17 @@ public sealed class TicketEscalationService
             });
         }
 
-        var since = new DateTimeOffset(now.UtcDateTime.Date, TimeSpan.Zero).AddDays(-(days - 1));
+        var dayWindows = OrganizationTimeZones.LastDays(now, zone, days);
+        var since = dayWindows[0].Start;
         var windowEvents = await _db.TicketEscalationEvents.AsNoTracking().Where(e => e.OccurredAt >= since).OrderBy(e => e.OccurredAt).Take(20000).ToListAsync(cancellationToken);
-        for (var d = 0; d < days; d++)
+        foreach (var day in dayWindows)
         {
-            var dayStart = since.AddDays(d);
-            var dayEvents = windowEvents.Where(e => e.Action == TicketEscalationActions.Escalated && e.OccurredAt >= dayStart && e.OccurredAt < dayStart.AddDays(1)).ToList();
+            var dayEvents = windowEvents.Where(e => e.Action == TicketEscalationActions.Escalated && day.Contains(e.OccurredAt)).ToList();
             overview.Timeline.Add(new EscalationOverviewDay
             {
-                Date = dayStart.ToString("yyyy-MM-dd"),
+                Date = day.Key,
+                Start = day.Start,
+                End = day.End,
                 PerLevel = Enumerable.Range(1, levelCount).Select(l => dayEvents.Count(e => e.Level == l)).ToList(),
                 Automatic = dayEvents.Count(e => e.Source != TicketEscalationSources.Manual),
                 Manual = dayEvents.Count(e => e.Source == TicketEscalationSources.Manual)

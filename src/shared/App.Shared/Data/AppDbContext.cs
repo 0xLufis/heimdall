@@ -164,6 +164,9 @@ public class AppDbContext : DbContext
     public DbSet<TicketEscalationEvent> TicketEscalationEvents { get; set; }
     public DbSet<EscalationRunnerLease> EscalationRunnerLeases { get; set; }
     
+    // Backend-owned organisation settings (time zone)
+    public DbSet<OrganizationSettings> OrganizationSettings { get; set; }
+
     // Auth Sets (Managed by Better-Auth, excluded from migrations)
     public DbSet<AuthUser> AuthUsers { get; set; }
     public DbSet<AuthSession> AuthSessions { get; set; }
