@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted } from 'vue'
-import { rangeForSource, trendCoverageText, trendRanges, trendSourceDescription, trendUnitNoun, type TrendRange } from '~/utils/trendSeries'
+import { describeFit, rangeForSource, timeFit, toChartPoints, trendCoverageText, trendRanges, trendSourceDescription, trendUnitNoun, type TrendRange } from '~/utils/trendSeries'
+import { formatValue } from '~/utils/chartScale'
+import TimeSeriesChart, { type TimeSeriesPoint } from '~/components/charts/TimeSeriesChart.vue'
 import { Badge } from '~/components/ui/badge'
 import { TrendingUp, RefreshCw, ShieldAlert } from 'lucide-vue-next'
 import { asFetchError } from '~/utils/fetchError'
@@ -99,7 +101,9 @@ const RANGES = computed(() => trendRanges(trendData.value))
 const hasLoaded = ref(false)
 const loadError = ref<string | null>(null)
 
-const hoveredPoint = ref<TelemetryPoint | null>(null)
+// When and for which range the drawn series was fetched (the chart's time window).
+const loadedAt = ref<number | null>(null)
+const loadedRange = ref<TrendRange>('8h')
 
 // Real machines from the tenant-scoped machine registry (no hardcoded demo ids).
 const machinesList = ref<{ id: string; name: string }[]>([])
@@ -129,6 +133,8 @@ const fetchTrends = async () => {
     })
     if (!data || !Array.isArray(data.points)) throw new Error('Unexpected trend response')
     trendData.value = { ...emptySeries(), ...data }
+    loadedAt.value = Date.now()
+    loadedRange.value = activeRange.value
     loadError.value = null
     // A range the source does not offer (e.g. 8h on the buffer) moves to that source's default.
     const fitted = rangeForSource(activeRange.value, data)
@@ -163,99 +169,35 @@ onMounted(() => trackInitialLoad((async () => {
 
 const metricTabs = computed<TrendMetricOption[]>(() => trendData.value.availableMetrics ?? [])
 const hasPoints = computed(() => trendData.value.points.length > 0)
-const limits = computed(() =>
-  [trendData.value.nominalValue, trendData.value.upperTolerance, trendData.value.lowerTolerance]
-    .filter((v): v is number => typeof v === 'number' && Number.isFinite(v))
-)
 const coverageText = computed(() => trendCoverageText(trendData.value))
 const sourceDescription = computed(() => trendSourceDescription(trendData.value))
 const unitNoun = computed(() => trendUnitNoun(trendData.value))
 
-// SVG Coordinates calculation
-const svgWidth = 800
-const svgHeight = 260
-const padding = { top: 25, right: 30, bottom: 35, left: 55 }
-
-const chartWidth = computed(() => svgWidth - padding.left - padding.right)
-const chartHeight = computed(() => svgHeight - padding.top - padding.bottom)
-
-const yBounds = computed(() => {
-  if (!trendData.value.points.length) {
-    return { min: 0, max: 1 }
-  }
-  const vals = trendData.value.points.map(p => p.value)
-  const dataMin = Math.min(...vals, ...limits.value)
-  const dataMax = Math.max(...vals, ...limits.value)
-  const margin = (dataMax - dataMin) * 0.15 || 5
-  return {
-    min: Math.floor(dataMin - margin),
-    max: Math.ceil(dataMax + margin)
-  }
-})
-
-const getX = (index: number, total: number) => {
-  if (total <= 1) return padding.left
-  return padding.left + (index / (total - 1)) * chartWidth.value
+// ── chart inputs ───────────────────────────────────────────────────────────
+const RANGE_MS: Record<string, number> = {
+  '5m': 5 * 60_000, '15m': 15 * 60_000, '1h': 3_600_000, '8h': 8 * 3_600_000, '24h': 24 * 3_600_000, '7d': 7 * 24 * 3_600_000
 }
 
-const getY = (val: number) => {
-  const { min, max } = yBounds.value
-  if (max === min) return padding.top + chartHeight.value / 2
-  const ratio = (val - min) / (max - min)
-  return padding.top + (1 - ratio) * chartHeight.value
-}
+const chartPoints = computed<TimeSeriesPoint[]>(() => toChartPoints(trendData.value.points))
 
-// Line and Area SVG paths
-const svgPath = computed(() => {
-  const pts = trendData.value.points
-  if (!pts.length) return ''
-  return pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${getX(i, pts.length)} ${getY(p.value)}`).join(' ')
+/** The selected window ending when the series was fetched, so missing or old data shows as empty time. */
+const chartWindow = computed(() => {
+  const span = RANGE_MS[loadedRange.value]
+  if (!span || !loadedAt.value) return { from: null, to: null }
+  return { from: loadedAt.value - span, to: loadedAt.value }
 })
 
-const svgAreaPath = computed(() => {
-  const pts = trendData.value.points
-  if (!pts.length) return ''
-  const line = svgPath.value
-  const firstX = getX(0, pts.length)
-  const lastX = getX(pts.length - 1, pts.length)
-  const bottomY = padding.top + chartHeight.value
-  return `${line} L ${lastX} ${bottomY} L ${firstX} ${bottomY} Z`
-})
+const stats = computed(() => trendData.value.statisticalTrends ?? null)
+const aligned = (list: number[] | undefined | null) =>
+  list && list.length === chartPoints.value.length && list.length > 0 ? list : null
+const movingAverages = computed(() => aligned(stats.value?.movingAverages))
+const corridorUpper = computed(() => aligned(stats.value?.upperStdDevCorridor))
+const corridorLower = computed(() => aligned(stats.value?.lowerStdDevCorridor))
+const movingAverageLabel = computed(() => `Moving average (${stats.value?.movingAverageWindow || 5} pt)`)
 
-// Statistical Moving Average Path
-const movingAveragePath = computed(() => {
-  const mas = trendData.value.statisticalTrends?.movingAverages
-  if (!mas || !mas.length) return ''
-  return mas.map((val, i) => `${i === 0 ? 'M' : 'L'} ${getX(i, mas.length)} ${getY(val)}`).join(' ')
-})
-
-// Standard Deviation Corridor Area Path
-const corridorAreaPath = computed(() => {
-  const upper = trendData.value.statisticalTrends?.upperStdDevCorridor
-  const lower = trendData.value.statisticalTrends?.lowerStdDevCorridor
-  if (!upper || !lower || !upper.length || !lower.length) return ''
-  const upperPath = upper.map((v, i) => `${i === 0 ? 'M' : 'L'} ${getX(i, upper.length)} ${getY(v)}`).join(' ')
-  const lowerPathReversed = lower.slice().reverse().map((v, i) => {
-    const origIdx = lower.length - 1 - i
-    return `L ${getX(origIdx, lower.length)} ${getY(v)}`
-  }).join(' ')
-  return `${upperPath} ${lowerPathReversed} Z`
-})
-
-// Linear Regression Trend Line
-const regressionCoords = computed(() => {
-  const reg = trendData.value.statisticalTrends
-  const pts = trendData.value.points
-  if (!reg || !pts.length) return null
-  const yStart = reg.linearRegressionIntercept
-  const yEnd = reg.linearRegressionIntercept + reg.linearRegressionSlope * (pts.length - 1)
-  return {
-    x1: getX(0, pts.length),
-    y1: getY(yStart),
-    x2: getX(pts.length - 1, pts.length),
-    y2: getY(yEnd)
-  }
-})
+// Fitted against time (not the sample index), so a hole in the data does not bend the line.
+const fit = computed(() => timeFit(chartPoints.value))
+const fitText = computed(() => fit.value ? describeFit(fit.value, trendData.value.unit) : null)
 
 // Summary statistics
 // Null without samples: the summary then says "No data" instead of repeating a target.
@@ -263,13 +205,22 @@ const currentVal = computed<number | null>(() => {
   const pts = trendData.value.points
   return pts.length ? pts[pts.length - 1]!.value : null
 })
+const latestAt = computed(() => {
+  const last = chartPoints.value[chartPoints.value.length - 1]
+  return last ? new Date(last.t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : null
+})
 
 const meanVal = computed<number | null>(() => {
   const pts = trendData.value.points
   if (!pts.length) return null
-  const sum = pts.reduce((acc, p) => acc + p.value, 0)
-  return Math.round((sum / pts.length) * 100) / 100
+  return pts.reduce((acc, p) => acc + p.value, 0) / pts.length
 })
+const shownOutliers = computed(() =>
+  [...trendData.value.detectedAnomalies].sort((a, b) => Math.abs(b.zScore) - Math.abs(a.zScore)).slice(0, 3)
+)
+const outlierTime = (iso: string) =>
+  new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+const withUnit = (value: number | null | undefined) => `${formatValue(value)}${trendData.value.unit ? ` ${trendData.value.unit}` : ''}`
 </script>
 
 <template>
@@ -294,16 +245,17 @@ const meanVal = computed<number | null>(() => {
           </Badge>
         </div>
         <p class="text-xs text-muted-foreground">
-          Recent samples of one station metric with linear regression, moving average and a ±1.5σ corridor.
+          One station metric over time, with a moving average, a ±1.5σ band and a linear fit.
           {{ sourceDescription }}
         </p>
       </div>
 
       <!-- Machine Selector & Time Window Tabs -->
-      <div class="flex flex-wrap items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2 min-w-0">
         <select
           v-model="activeMachineId"
-          class="px-3 py-1.5 bg-background border border-border rounded-lg text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+          class="px-3 py-1.5 max-w-full min-w-0 truncate bg-background border border-border rounded-lg text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+          aria-label="Station"
         >
           <option v-for="m in machinesList" :key="m.id" :value="m.id">{{ m.name }}</option>
         </select>
@@ -349,150 +301,59 @@ const meanVal = computed<number | null>(() => {
       </span>
     </div>
 
-    <!-- Statistical Overlays Toggle Bar -->
-    <div class="flex flex-wrap items-center justify-between gap-3 text-xs">
-      <div class="flex items-center gap-3">
-        <label class="flex items-center gap-1.5 cursor-pointer select-none text-muted-foreground hover:text-foreground">
-          <input type="checkbox" v-model="showLinearTrend" class="rounded border-border text-primary focus:ring-ring" />
-          <span>Linear Regression</span>
+    <!-- Legend: the series and its overlays; the overlays can be switched off -->
+    <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-xs">
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-muted-foreground" data-testid="trend-legend">
+        <span class="flex items-center gap-1.5 text-foreground">
+          <span class="w-4 h-0.5 rounded-full" style="background: var(--viz-series-1)" />
+          <span>{{ trendData.metricName || 'Metric' }}<template v-if="hasPoints"> ({{ trendUnitNoun(trendData) }})</template></span>
+        </span>
+        <label class="flex items-center gap-1.5 cursor-pointer select-none hover:text-foreground">
+          <input type="checkbox" v-model="showMovingAverage" class="rounded border-border" />
+          <span class="w-4 h-0.5 rounded-full" style="background: var(--viz-series-2)" />
+          <span>{{ movingAverageLabel }}</span>
         </label>
-        <label class="flex items-center gap-1.5 cursor-pointer select-none text-muted-foreground hover:text-foreground">
-          <input type="checkbox" v-model="showMovingAverage" class="rounded border-border text-primary focus:ring-ring" />
-          <span>Moving Average (5 pt)</span>
+        <label class="flex items-center gap-1.5 cursor-pointer select-none hover:text-foreground">
+          <input type="checkbox" v-model="showCorridor" class="rounded border-border" />
+          <span class="w-4 h-2.5 rounded-xs" style="background: var(--viz-band)" />
+          <span>±1.5σ around the moving average</span>
         </label>
-        <label class="flex items-center gap-1.5 cursor-pointer select-none text-muted-foreground hover:text-foreground">
-          <input type="checkbox" v-model="showCorridor" class="rounded border-border text-primary focus:ring-ring" />
-          <span>Std Dev Corridor (±1.5σ)</span>
+        <label class="flex items-center gap-1.5 cursor-pointer select-none hover:text-foreground">
+          <input type="checkbox" v-model="showLinearTrend" class="rounded border-border" />
+          <span class="w-4 border-t-2 border-dashed border-foreground" />
+          <span>Linear fit</span>
         </label>
+        <span class="flex items-center gap-1.5">
+          <span class="size-2 rounded-full" style="background: var(--viz-critical)" />
+          <span>Outlier (|z| &gt; 2.5)</span>
+        </span>
       </div>
 
-      <div class="text-[11px] font-mono text-muted-foreground flex items-center gap-3 flex-wrap">
+      <div class="text-[11px] text-muted-foreground flex items-center gap-3 flex-wrap">
         <span v-if="coverageText" data-testid="trend-coverage">{{ coverageText }}</span>
-        <template v-if="trendData.statisticalTrends">
-          <span>Slope: {{ trendData.statisticalTrends.linearRegressionSlope > 0 ? '+' : '' }}{{ trendData.statisticalTrends.linearRegressionSlope }}/sample</span>
-          <span>R²: {{ trendData.statisticalTrends.r2Score }}</span>
-        </template>
+        <span v-if="fitText" data-testid="trend-fit">{{ fitText }}</span>
       </div>
     </div>
 
-    <!-- Interactive SVG Chart Canvas -->
-    <div class="relative bg-muted/20 rounded-xl p-3 border border-border overflow-hidden">
-      <svg
-        viewBox="0 0 800 260"
-        class="w-full h-64 overflow-visible select-none"
-      >
-        <defs>
-          <linearGradient id="trendGradient" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#57715b" stop-opacity="0.3" />
-            <stop offset="100%" stop-color="#57715b" stop-opacity="0.0" />
-          </linearGradient>
-          <linearGradient id="corridorGradient" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#6366f1" stop-opacity="0.15" />
-            <stop offset="100%" stop-color="#6366f1" stop-opacity="0.05" />
-          </linearGradient>
-        </defs>
-
-        <!-- Grid Lines -->
-        <g stroke="currentColor" class="text-border" stroke-width="1">
-          <line :x1="padding.left" :y1="padding.top" :x2="svgWidth - padding.right" :y2="padding.top" />
-          <line :x1="padding.left" :y1="padding.top + chartHeight * 0.25" :x2="svgWidth - padding.right" :y2="padding.top + chartHeight * 0.25" />
-          <line :x1="padding.left" :y1="padding.top + chartHeight * 0.5" :x2="svgWidth - padding.right" :y2="padding.top + chartHeight * 0.5" />
-          <line :x1="padding.left" :y1="padding.top + chartHeight * 0.75" :x2="svgWidth - padding.right" :y2="padding.top + chartHeight * 0.75" />
-          <line :x1="padding.left" :y1="padding.top + chartHeight" :x2="svgWidth - padding.right" :y2="padding.top + chartHeight" />
-        </g>
-
-        <!-- Standard Deviation Corridor (±1.5σ) -->
-        <path
-          v-if="showCorridor && corridorAreaPath"
-          :d="corridorAreaPath"
-          fill="url(#corridorGradient)"
-          stroke="#818cf8"
-          stroke-width="0.8"
-          stroke-dasharray="2,2"
-          opacity="0.8"
-        />
-
-        <!-- Target reported by the station itself (drawn only when it reports one) -->
-        <g v-if="hasPoints && trendData.nominalValue != null">
-          <line :x1="padding.left" :y1="getY(trendData.nominalValue)" :x2="svgWidth - padding.right" :y2="getY(trendData.nominalValue)" stroke="#f59e0b" stroke-width="1" opacity="0.7" />
-          <text :x="svgWidth - padding.right - 4" :y="getY(trendData.nominalValue) - 4" fill="#f59e0b" font-size="9" font-family="monospace" text-anchor="end">
-            STATION TARGET {{ trendData.nominalValue }}
-          </text>
-        </g>
-
-        <!-- Y-Axis Ticks -->
-        <g v-if="hasPoints" fill="currentColor" class="text-muted-foreground" font-size="9" font-family="monospace" text-anchor="end">
-          <text :x="padding.left - 8" :y="padding.top + 4">{{ yBounds.max }}</text>
-          <text :x="padding.left - 8" :y="padding.top + chartHeight / 2 + 3">{{ Math.round((yBounds.max + yBounds.min) / 2) }}</text>
-          <text :x="padding.left - 8" :y="padding.top + chartHeight">{{ yBounds.min }}</text>
-        </g>
-
-        <!-- Shaded Raw Telemetry Trend Area -->
-        <path :d="svgAreaPath" fill="url(#trendGradient)" />
-
-        <!-- Raw Telemetry Line Path -->
-        <path :d="svgPath" fill="none" stroke="#768f79" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-
-        <!-- Rolling Moving Average Line (5 pt) -->
-        <path
-          v-if="showMovingAverage && movingAveragePath"
-          :d="movingAveragePath"
-          fill="none"
-          stroke="#06b6d4"
-          stroke-width="1.8"
-          stroke-linecap="round"
-        />
-
-        <!-- Linear Regression Trend Line -->
-        <line
-          v-if="showLinearTrend && regressionCoords"
-          :x1="regressionCoords.x1"
-          :y1="regressionCoords.y1"
-          :x2="regressionCoords.x2"
-          :y2="regressionCoords.y2"
-          stroke="#ec4899"
-          stroke-width="2"
-          stroke-dasharray="5,5"
-        />
-
-        <!-- Telemetry Points & Outlier Markers -->
-        <g v-for="(p, i) in trendData.points" :key="i">
-          <!-- Normal small point -->
-          <circle
-            v-if="!p.isAnomaly"
-            :cx="getX(i, trendData.points.length)"
-            :cy="getY(p.value)"
-            r="2.5"
-            fill="#768f79"
-            class="hover:r-4 transition-all cursor-pointer"
-            @mouseenter="hoveredPoint = p"
-            @mouseleave="hoveredPoint = null"
-          />
-
-          <!-- Anomaly Outlier Pulsing Marker -->
-          <g v-else>
-            <circle
-              :cx="getX(i, trendData.points.length)"
-              :cy="getY(p.value)"
-              r="6"
-              fill="#f43f5e"
-              opacity="0.3"
-              class="animate-ping"
-            />
-            <circle
-              :cx="getX(i, trendData.points.length)"
-              :cy="getY(p.value)"
-              r="4"
-              fill="#f43f5e"
-              stroke="#ffffff"
-              stroke-width="1.5"
-              class="cursor-pointer"
-              @mouseenter="hoveredPoint = p"
-              @mouseleave="hoveredPoint = null"
-            />
-          </g>
-        </g>
-      </svg>
+    <!-- Chart -->
+    <div class="relative" :class="{ 'opacity-60': isLoading && hasPoints }">
+      <TimeSeriesChart
+        :points="chartPoints"
+        :label="trendData.metricName || 'Value'"
+        :unit="trendData.unit"
+        :from="chartWindow.from"
+        :to="chartWindow.to"
+        :resolution-ms="trendData.resolutionSeconds ? trendData.resolutionSeconds * 1000 : null"
+        :moving-average="showMovingAverage ? movingAverages : null"
+        :moving-average-label="movingAverageLabel"
+        :band-upper="showCorridor ? corridorUpper : null"
+        :band-lower="showCorridor ? corridorLower : null"
+        band-label="±1.5σ"
+        :fit="showLinearTrend ? fit : null"
+        :reference="trendData.nominalValue"
+        reference-label="Station target"
+        :height="300"
+      />
 
       <div v-if="chartFirstLoad" class="absolute inset-0 p-2" role="status" aria-busy="true" data-testid="trend-chart-skeleton">
         <span class="sr-only">Loading trend data...</span>
@@ -508,43 +369,26 @@ const meanVal = computed<number | null>(() => {
           ? `No ${trendUnitNoun(trendData, false)} of this metric falls inside the selected window.`
           : `No ${unitNoun} exist for this station and metric.` }}
       </div>
-
-      <!-- Hover Tooltip -->
-      <div
-        v-if="hoveredPoint"
-        class="absolute top-4 right-4 p-3 rounded-lg bg-popover/95 border border-border text-popover-foreground text-xs shadow-xl space-y-1 backdrop-blur-md"
-      >
-        <div class="flex items-center justify-between gap-3 text-muted-foreground font-mono text-[10px]">
-          <span>{{ new Date(hoveredPoint.timestamp).toLocaleTimeString() }}</span>
-          <Badge
-            v-if="hoveredPoint.isAnomaly"
-            variant="destructive"
-            class="text-[9px] px-1 py-0 h-4"
-          >
-            Anomaly ({{ hoveredPoint.zScore }}σ)
-          </Badge>
-        </div>
-        <div class="font-mono text-base font-bold text-foreground">
-          {{ hoveredPoint.value }} <span class="text-xs font-normal text-muted-foreground">{{ trendData.unit }}</span>
-        </div>
-      </div>
     </div>
 
     <!-- Summary Metrics Bar & Detected Anomalies -->
-    <div class="grid grid-cols-2 md:grid-cols-4 gap-3 pt-2 text-xs font-mono">
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-3 pt-2 text-xs">
       <div class="p-3 rounded-lg bg-muted/30 border border-border space-y-0.5">
-        <span class="text-muted-foreground block text-[11px]">Latest sample</span>
-        <span v-if="currentVal !== null" class="text-foreground font-bold text-sm">{{ currentVal }} {{ trendData.unit }}</span>
+        <span class="text-muted-foreground block text-[11px]">Latest {{ trendUnitNoun(trendData, false) }}</span>
+        <template v-if="currentVal !== null">
+          <span class="text-foreground font-bold text-sm">{{ withUnit(currentVal) }}</span>
+          <span v-if="latestAt" class="block text-[11px] text-muted-foreground">{{ latestAt }}</span>
+        </template>
         <span v-else class="text-muted-foreground text-sm">No data</span>
       </div>
       <div class="p-3 rounded-lg bg-muted/30 border border-border space-y-0.5">
         <span class="text-muted-foreground block text-[11px]">Mean of shown {{ unitNoun }} (μ)</span>
-        <span v-if="meanVal !== null" class="text-foreground font-bold text-sm">{{ meanVal }} {{ trendData.unit }}</span>
+        <span v-if="meanVal !== null" class="text-foreground font-bold text-sm">{{ withUnit(meanVal) }}</span>
         <span v-else class="text-muted-foreground text-sm">No data</span>
       </div>
       <div class="p-3 rounded-lg bg-muted/30 border border-border space-y-0.5">
         <span class="text-muted-foreground block text-[11px]">Station target</span>
-        <span v-if="trendData.nominalValue != null" class="text-foreground font-bold text-sm">{{ trendData.nominalValue }} {{ trendData.unit }}</span>
+        <span v-if="trendData.nominalValue != null" class="text-foreground font-bold text-sm">{{ withUnit(trendData.nominalValue) }}</span>
         <span v-else class="text-muted-foreground text-sm">Not reported</span>
       </div>
       <div class="p-3 rounded-lg bg-muted/30 border border-border space-y-0.5">
@@ -554,21 +398,22 @@ const meanVal = computed<number | null>(() => {
       </div>
     </div>
 
-    <!-- Active Degradation Alerts List (if any detected) -->
+    <!-- The most extreme outliers of the window, as text -->
     <div
       v-if="trendData.detectedAnomalies.length > 0"
-      class="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-2 text-xs"
+      class="p-4 rounded-xl border border-border space-y-2 text-xs"
+      data-testid="trend-outliers"
     >
-      <div class="flex items-center gap-2 text-amber-800 dark:text-amber-300 font-semibold">
-        <ShieldAlert class="w-4 h-4 text-amber-600 dark:text-amber-400" />
-        <span>Samples far from the mean of the shown window</span>
+      <div class="flex items-center gap-2 text-foreground font-semibold">
+        <ShieldAlert class="w-4 h-4 text-muted-foreground" />
+        <span>{{ unitNoun.charAt(0).toUpperCase() + unitNoun.slice(1) }} far from the mean of the shown window</span>
+        <span v-if="trendData.detectedAnomalies.length > shownOutliers.length" class="font-normal text-muted-foreground">
+          {{ shownOutliers.length }} most extreme of {{ trendData.detectedAnomalies.length }}
+        </span>
       </div>
-      <p
-        v-for="(a, idx) in trendData.detectedAnomalies.slice(0, 2)"
-        :key="idx"
-        class="text-amber-800/90 dark:text-amber-200/90 font-mono text-[11px]"
-      >
-        • {{ a.description }} (Value: {{ a.value }} {{ trendData.unit }} vs Expected: {{ a.expectedValue }} {{ trendData.unit }})
+      <p v-for="a in shownOutliers" :key="a.timestamp" class="text-muted-foreground text-[11px]">
+        <span class="text-foreground">{{ outlierTime(a.timestamp) }}</span>
+        · {{ withUnit(a.value) }}, {{ a.zScore > 0 ? '+' : '' }}{{ a.zScore }}σ from the window mean of {{ withUnit(a.expectedValue) }}
       </p>
     </div>
   </div>
