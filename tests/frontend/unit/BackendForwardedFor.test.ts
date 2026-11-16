@@ -209,6 +209,24 @@ describe('kiosk and service-key calls carry it too', () => {
     expect(sent[0]!.body).toMatchObject({ certificatePem: expect.stringContaining('BEGIN CERTIFICATE') })
   })
 
+  it('a rate-limited kiosk lookup reaches the kiosk as 429 with Retry-After, not as "station not found" or 503', async () => {
+    const limited = () => { throw Object.assign(new Error('429'), { response: { status: 429, headers: new Headers({ 'retry-after': '37' }) }, data: { message: 'Too many refused station lookups from this address.' } }) }
+    answer = limited
+    const station = request({ peer: '10.20.0.31', method: 'GET' })
+    await expect(fetchTerminalStation(station, { clientPcId: 'pc-9' }, 'LINE9-OP70')).rejects.toMatchObject({ statusCode: 429, statusMessage: 'Too many refused station lookups from this address.' })
+    expect(station.responseHeaders['retry-after']).toBe('37')
+
+    process.env.HEIMDALL_TERMINAL_TOKENS = 'ws-op70-0123456789abcdef@pc-9'
+    const identity = request({ peer: '10.20.0.31', method: 'GET', headers: { 'x-terminal-token': 'ws-op70-0123456789abcdef' } })
+    await expect(requireTerminalAuth(identity)).rejects.toMatchObject({ statusCode: 429 })
+    expect(identity.responseHeaders['retry-after']).toBe('37')
+
+    // Any other failure is unchanged: unreachable is null (cache fallback) / 503.
+    answer = () => { throw new Error('ECONNREFUSED') }
+    expect(await fetchTerminalStation(request({ peer: '10.20.0.31' }), { clientPcId: 'pc-9' }, 'LINE9-OP70')).toBeNull()
+    await expect(requireTerminalAuth(request({ peer: '10.20.0.31', headers: { 'x-terminal-token': 'ws-op70-0123456789abcdef' } }))).rejects.toMatchObject({ statusCode: 503 })
+  })
+
   it('a machine ticket raised for a request (alert evaluation)', async () => {
     answer = () => ({ ticketId: '7b1f0c7e-0000-4000-8000-000000000001', ticketNumber: 'TKT-000051' })
     const ticket = { machineId: 'm-1', alarmCode: 'A', title: 't', priority: 'High' as const, isLineStop: false }

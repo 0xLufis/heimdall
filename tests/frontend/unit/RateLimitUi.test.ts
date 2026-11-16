@@ -32,6 +32,19 @@ describe('ThrottledReportersPanel', () => {
     expect(wrapper.text()).toContain('Rate limiting on')
   })
 
+  it('names the refused kiosk station lookups instead of showing the raw scope', async () => {
+    fetchMock.mockResolvedValue({
+      enabled: true,
+      limits: { 'kiosk-station-miss': { permitLimit: 60, windowSeconds: 60 } },
+      throttled: [{ scope: 'kiosk-station-miss', reporter: '10.20.0.31', rejected: 12, firstRejectedAt: '2026-11-16T18:05:00Z', lastRejectedAt: '2026-11-16T18:05:40Z' }]
+    })
+    const wrapper = mount(ThrottledReportersPanel)
+    await flushPromises()
+    const row = wrapper.get('tr[data-row-key]').text()
+    expect(row).toMatch(/10\.20\.0\.31.*Refused kiosk station lookups.*60 per 60 s.*12/s)
+    expect(row).not.toContain('kiosk-station-miss')
+  })
+
   it('says when nobody is throttled, when limiting is off, and when the status cannot be read', async () => {
     fetchMock.mockResolvedValue({ ...status, throttled: [] })
     const quiet = mount(ThrottledReportersPanel)

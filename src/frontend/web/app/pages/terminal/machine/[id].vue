@@ -29,7 +29,7 @@ import TerminalTicketDetail from '~/components/terminal/TerminalTicketDetail.vue
 import type { TerminalTicket } from '~/utils/terminalTicketView'
 import { toast } from 'vue-sonner'
 import { resolveTerminalLayout } from '~/utils/terminalLayout'
-import { describeTerminalLoadError, isDevBypass, needsTerminalPairing } from '~/utils/terminalAccess'
+import { describeTerminalLoadError, isDevBypass, needsTerminalPairing, terminalRetryDelayMs } from '~/utils/terminalAccess'
 
 definePageMeta({
   layout: false
@@ -291,8 +291,15 @@ function selectPreset(preset: FaultPreset) {
   isLineStopOverride.value = preset.isLineStop
 }
 
-async function fetchTerminalData() {
+/** The poll stays quiet until then: after a 429 (the server's Retry-After) or refused credentials. */
+let quietUntil = 0
+/** True while that wait comes from a 429: a pairing attempt does not cut it short either. */
+let rateLimited = false
+
+/** `byUser`: a pairing attempt, which asks at once unless the server said to wait (429). */
+async function fetchTerminalData(byUser = false) {
   if (!machineId.value) return
+  if (Date.now() < quietUntil && (rateLimited || !byUser)) return
 
   try {
     const effectiveToken = authToken.value || queryToken.value
@@ -306,6 +313,8 @@ async function fetchTerminalData() {
       recentTickets.value = res.recentTickets || []
       isAuthenticated.value = true
       needsPairing.value = false
+      quietUntil = 0
+      rateLimited = false
       authError.value = ''
       notAssigned.value = false
       devBypass.value = isDevBypass(res)
@@ -315,6 +324,8 @@ async function fetchTerminalData() {
     authError.value = failure.message
     notAssigned.value = failure.notAssigned
     const status = fetchErrorStatus(err)
+    quietUntil = Date.now() + terminalRetryDelayMs(err)
+    rateLimited = status === 429
     if (needsTerminalPairing(status)) {
       isAuthenticated.value = false
       needsPairing.value = true
@@ -331,7 +342,7 @@ function handlePairTerminal() {
   if (typeof window !== 'undefined') {
     localStorage.setItem(`terminal_token_${machineId.value}`, authToken.value)
   }
-  fetchTerminalData()
+  fetchTerminalData(true)
 }
 
 // Click 2: Submit ticket
@@ -415,7 +426,7 @@ onMounted(() => {
   }
 
   fetchTerminalData()
-  pollTimer = setInterval(fetchTerminalData, 4000)
+  pollTimer = setInterval(() => { void fetchTerminalData() }, 4000)
 })
 
 onUnmounted(() => {

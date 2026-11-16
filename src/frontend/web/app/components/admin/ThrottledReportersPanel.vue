@@ -28,7 +28,7 @@ interface RateLimitStatus {
 
 const SCOPE_LABELS: Record<string, string> = {
   anonymous: 'Anonymous endpoints', auth: 'Sign-in and credential endpoints', reports: 'Report endpoints',
-  mqtt: 'MQTT messages', 'crash-report': 'Crash reports', 'recipe-change': 'Recipe changes', 'kiosk-ticket': 'Kiosk tickets', 'machine-ticket': 'Machine-raised tickets'
+  mqtt: 'MQTT messages', 'crash-report': 'Crash reports', 'recipe-change': 'Recipe changes', 'kiosk-ticket': 'Kiosk tickets', 'kiosk-station-miss': 'Refused kiosk station lookups', 'machine-ticket': 'Machine-raised tickets'
 }
 const scopeLabel = (scope: string) => SCOPE_LABELS[scope] ?? SCOPE_LABELS[scope.toLowerCase()] ?? scope
 

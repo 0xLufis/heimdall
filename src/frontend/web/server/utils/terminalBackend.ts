@@ -1,6 +1,7 @@
 import type { H3Event } from 'h3'
 import { createError } from 'h3'
 import { forwardedForHeaders } from './forwardedFor'
+import { rethrowRateLimited } from './backendRateLimit'
 import { bffServiceKeyHeaders } from './backendProxy'
 import { backendBaseUrl } from './backendBaseUrl'
 import type { TerminalAuthResult } from './terminalAuth'
@@ -47,7 +48,7 @@ export const WORKSTATION_CERTIFICATE_HEADER = 'X-Heimdall-Workstation-Certificat
  * (./forwardedFor.ts), so the backend can tell kiosks apart where it counts by address.
  *
  * Returns null when the backend cannot be reached (the caller may fall back to its cache); a
- * backend refusal (401 / 403 / 404) keeps its status.
+ * backend refusal (401 / 403 / 404, and 429 with its `Retry-After`) keeps its status.
  */
 export async function fetchTerminalStation(event: H3Event | null | undefined, auth: Pick<TerminalAuthResult, 'clientPcId' | 'certificatePem'>, key: string): Promise<TerminalStation | null> {
   const headers: Record<string, string> = { ...forwardedForHeaders(event), ...bffServiceKeyHeaders() }
@@ -60,6 +61,9 @@ export async function fetchTerminalStation(event: H3Event | null | undefined, au
   try {
     raw = await $fetch<any>(`${backendBaseUrl()}/api/v1/terminal/stations/${encodeURIComponent(key)}`, { headers, query, timeout: 8000 })
   } catch (caught) {
+    // Rate limited (the backend counts refused station lookups per address): the kiosk waits, it does
+    // not fall back to the cache and ask again four seconds later.
+    rethrowRateLimited(event, caught)
     const err = asFetchError(caught)
     const status = Number(err?.response?.status || err?.statusCode || err?.status) || 0
     if (status === 401 || status === 403 || status === 404) {

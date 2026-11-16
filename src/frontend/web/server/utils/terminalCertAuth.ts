@@ -5,6 +5,7 @@ import { isIP } from 'node:net'
 import { bffServiceKeyHeaders } from './backendProxy'
 import { backendBaseUrl } from './backendBaseUrl'
 import { forwardedForHeaders } from './forwardedFor'
+import { rethrowRateLimited } from './backendRateLimit'
 
 /**
  * Kiosk terminal production path: a TLS-terminating reverse proxy verifies the workstation's client
@@ -140,7 +141,8 @@ export async function resolveBoundStationsByClientPc(clientPcId: string, event?:
         body: { clientPcId },
         timeout: 8000
       })
-    } catch {
+    } catch (caught) {
+      rethrowRateLimited(event, caught)
       throw createError({ statusCode: 503, statusMessage: 'Workstation stations could not be resolved (backend unavailable).' })
     }
     if (identityCache.size >= CACHE_MAX) identityCache.delete(identityCache.keys().next().value!)
@@ -185,7 +187,8 @@ export async function resolveWorkstationCertificate(event: H3Event): Promise<Wor
   let identity: WorkstationIdentityResponse
   try {
     identity = await resolveIdentity(event, parsed.pem, parsed.x509.fingerprint256)
-  } catch {
+  } catch (caught) {
+    rethrowRateLimited(event, caught)
     throw createError({ statusCode: 503, statusMessage: 'Workstation certificate could not be verified (backend PKI unavailable).' })
   }
   if (!identity?.valid || !identity.clientPcId) {
