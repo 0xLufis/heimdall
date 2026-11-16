@@ -158,6 +158,8 @@ public class AppDbContext : DbContext
     public DbSet<LuaScriptRecord> LuaScripts { get; set; }
     public DbSet<LuaScriptSchedule> LuaScriptSchedules { get; set; }
     public DbSet<LuaScriptRun> LuaScriptRuns { get; set; }
+    /// <summary>Requests for a right a script's run-as user lacks, and the grants they became.</summary>
+    public DbSet<LuaAccessRequest> LuaAccessRequests { get; set; }
 
     // Ticket escalation matrix (versions), escalation history and the runner's lease
     public DbSet<EscalationMatrixVersion> EscalationMatrixVersions { get; set; }
@@ -395,6 +397,12 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<LuaScriptRun>()
             .HasOne<LuaScriptRecord>().WithMany().HasForeignKey(e => e.ScriptId).OnDelete(DeleteBehavior.Cascade);
         modelBuilder.Entity<LuaScriptRun>()
+            .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
+
+        // Access requests of a script follow its owner and are deleted with it.
+        modelBuilder.Entity<LuaAccessRequest>()
+            .HasOne<LuaScriptRecord>().WithMany().HasForeignKey(e => e.ScriptId).OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<LuaAccessRequest>()
             .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
 
         // Escalation history follows its ticket's visibility. Matrix versions are keyed by OrganizationKey and

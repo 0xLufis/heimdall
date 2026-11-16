@@ -132,10 +132,13 @@ public class LuaScheduleTests
         public TaskCompletionSource? Gate { get; set; }
         public List<Dictionary<string, object?>?> Contexts { get; } = new();
 
-        public async Task<LuaOwnerRunResult?> RunInOwnerScopeAsync(Guid scriptId, Dictionary<string, object?>? context, TimeSpan maxExecutionTime, CancellationToken cancellationToken = default)
+        public List<App.Backend.Api.Services.LuaAccess.LuaRunOptions?> Runs { get; } = new();
+
+        public async Task<LuaOwnerRunResult?> RunInOwnerScopeAsync(Guid scriptId, Dictionary<string, object?>? context, TimeSpan maxExecutionTime,
+            CancellationToken cancellationToken = default, App.Backend.Api.Services.LuaAccess.LuaRunOptions? run = null)
         {
             Interlocked.Increment(ref _calls);
-            lock (Contexts) Contexts.Add(context);
+            lock (Contexts) { Contexts.Add(context); Runs.Add(run); }
             if (Gate != null) await Gate.Task;
             return new LuaOwnerRunResult(new LuaScriptRecord { Id = scriptId, Name = "fake" },
                 new LuaExecutionResult { Success = true, Output = "ok" }, 2, false);
@@ -546,6 +549,34 @@ public class LuaScheduleTests
         var globalSaved = Assert.IsType<LuaScheduleDto>(Assert.IsType<OkObjectResult>(await platform.PutSchedule(global.Id,
             new UpsertLuaScheduleRequestDto { CronExpression = "0 3 * * *" }, default)).Value);
         Assert.Equal("UTC", globalSaved.TimeZone);
+    }
+
+    [Fact]
+    public async Task ScheduledRuns_ExecuteAsTheSchedulesLastEditor_ConfinedToItsTargets()
+    {
+        await using var host = NewHost();
+        var script = await host.AddScriptAsync();
+        await using (var seed = host.Db())
+        {
+            seed.AuthUsers.Add(new AuthUser { Id = "u-planner", Name = "Pia Planner", Email = "pia@factory.test", Role = HeimdallRoles.EngineeringAdmin });
+            await seed.SaveChangesAsync();
+        }
+        await using var db = host.Db("org-a");
+        var service = host.Service(db);
+
+        // An editor without an account (the development fallback principal) does not become the run-as user.
+        var anonymous = await service.UpsertAsync(script.Id, new UpsertLuaScheduleRequestDto { CronExpression = "*/5 * * * *" }, "dev", default, "no-such-user");
+        Assert.Null(anonymous!.RunAsUserId);
+        var saved = await service.UpsertAsync(script.Id, new UpsertLuaScheduleRequestDto { CronExpression = "*/5 * * * *", TargetStationIds = new() { "st-1" }, TargetMachineGroupIds = new() { "grp-1" } }, "Pia", default, "u-planner");
+        Assert.Equal(("u-planner", "Pia Planner"), (saved!.RunAsUserId, saved.RunAsUserName));
+
+        host.Clock.Advance(TimeSpan.FromMinutes(3)); // 10:05, the next occurrence
+        Assert.Equal(1, await host.Runner().TickAsync(waitForRuns: true));
+        var fake = (FakeOwnerRunner)host.Lua;
+        var run = Assert.Single(fake.Runs);
+        Assert.Equal("u-planner", run!.RunAsUserId);
+        Assert.Equal(new[] { "st-1" }, run.TargetStationIds);
+        Assert.Equal(new[] { "grp-1" }, run.TargetMachineGroupIds);
     }
 
     [Fact]

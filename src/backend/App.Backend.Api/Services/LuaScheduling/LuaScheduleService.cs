@@ -77,7 +77,11 @@ public sealed class LuaScheduleService
     }
 
     /// <summary>Saves the schedule; null when the script is not visible. Throws <see cref="LuaScheduleValidationException"/> or <see cref="TenantWriteDeniedException"/>.</summary>
-    public async Task<LuaScheduleDto?> UpsertAsync(Guid scriptId, UpsertLuaScheduleRequestDto request, string? user, CancellationToken cancellationToken = default)
+    /// <param name="userId">
+    /// The caller's account id: scheduled runs execute as the last editor of the schedule (when that is a real
+    /// account; otherwise the schedule keeps its run-as user, or the script's).
+    /// </param>
+    public async Task<LuaScheduleDto?> UpsertAsync(Guid scriptId, UpsertLuaScheduleRequestDto request, string? user, CancellationToken cancellationToken = default, string? userId = null)
     {
         var script = await VisibleScriptAsync(scriptId, cancellationToken);
         if (script == null) return null;
@@ -102,6 +106,15 @@ public sealed class LuaScheduleService
             _db.LuaScriptSchedules.Add(schedule);
         }
         schedule.OrganizationId = script.OrganizationId;
+        if (!string.IsNullOrWhiteSpace(userId))
+        {
+            var editor = await _db.AuthUsers.AsNoTracking().Where(u => u.Id == userId).Select(u => new { u.Id, u.Name, u.Email }).FirstOrDefaultAsync(cancellationToken);
+            if (editor != null)
+            {
+                schedule.RunAsUserId = editor.Id;
+                schedule.RunAsUserName = string.IsNullOrWhiteSpace(editor.Name) ? editor.Email : editor.Name;
+            }
+        }
         schedule.Kind = definition.Kind;
         schedule.CronExpression = definition.Kind == LuaScheduleKind.Cron ? definition.CronExpression!.Trim() : null;
         schedule.IntervalSeconds = definition.Kind == LuaScheduleKind.Interval ? definition.IntervalSeconds : null;
@@ -257,6 +270,8 @@ public sealed class LuaScheduleService
             Kind = schedule?.Kind ?? LuaScheduleKind.Cron,
             CronExpression = schedule == null ? "0 * * * *" : schedule.CronExpression,
             IntervalSeconds = schedule?.IntervalSeconds,
+            RunAsUserId = schedule?.RunAsUserId ?? script.RunAsUserId,
+            RunAsUserName = schedule?.RunAsUserId != null ? schedule.RunAsUserName : script.RunAsUserName,
             TimeZone = schedule?.TimeZoneId ?? defaultTimeZone,
             DefaultTimeZone = defaultTimeZone,
             StartsAt = schedule?.StartsAt,

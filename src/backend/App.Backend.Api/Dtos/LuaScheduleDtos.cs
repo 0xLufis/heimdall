@@ -60,6 +60,9 @@ public sealed class LuaScheduleDto
     public string? CronExpression { get; set; }
     public int? IntervalSeconds { get; set; }
     public string TimeZone { get; set; } = "UTC";
+    /// <summary>The user scheduled runs execute as: the schedule's last editor, else the script's run-as user; null = none (restricted run).</summary>
+    public string? RunAsUserId { get; set; }
+    public string? RunAsUserName { get; set; }
     /// <summary>The zone a schedule of this script gets when saved without one (its organisation's zone).</summary>
     public string DefaultTimeZone { get; set; } = "UTC";
     public DateTimeOffset? StartsAt { get; set; }
@@ -96,6 +99,8 @@ public sealed class LuaScriptRunDto
     public string? Error { get; set; }
     public int WritesApplied { get; set; }
     public string? TriggeredBy { get; set; }
+    /// <summary>Name of the user the run executed (or was refused) as; null for a script without a run-as user.</summary>
+    public string? RunAs { get; set; }
 
     public static LuaScriptRunDto From(LuaScriptRun run, string? scriptName = null) => new()
     {
@@ -112,7 +117,8 @@ public sealed class LuaScriptRunDto
         Output = run.Output,
         Error = run.Error,
         WritesApplied = run.WritesApplied,
-        TriggeredBy = run.TriggeredBy
+        TriggeredBy = run.TriggeredBy,
+        RunAs = run.RunAs
     };
 }
 

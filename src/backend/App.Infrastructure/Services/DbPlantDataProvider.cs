@@ -9,6 +9,7 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using App.Infrastructure.Repositories;
+using App.Infrastructure.Services.LuaAccess;
 using App.Shared.Data;
 using App.Shared.Entities;
 using App.Shared.Lua.Bridge;
@@ -44,6 +45,8 @@ public class DbPlantDataProvider : ILuaPlantDataProvider
     private readonly IMaintenanceTicketRepository _ticketRepository;
     private readonly ILogger<DbPlantDataProvider> _logger;
     private readonly ILuaTaskBoard? _taskBoard;
+    /// <summary>The access of the run in this scope (run-as user, grants, schedule targets); null or not enforced = the behaviour before run-as identities.</summary>
+    private readonly LuaRunAccess? _access;
 
     // Recent telemetry points per machine/metric. Process-local and bounded in every dimension.
     private static readonly ConcurrentDictionary<string, ConcurrentDictionary<string, List<(double Value, DateTimeOffset Timestamp)>>> _telemetryBuffer
@@ -54,8 +57,10 @@ public class DbPlantDataProvider : ILuaPlantDataProvider
         IMachineGroupRepository machineGroupRepository,
         IMaintenanceTicketRepository ticketRepository,
         ILogger<DbPlantDataProvider> logger,
-        ILuaTaskBoard? taskBoard = null)
+        ILuaTaskBoard? taskBoard = null,
+        LuaRunAccess? access = null)
     {
+        _access = access;
         _context = context;
         _machineGroupRepository = machineGroupRepository;
         _ticketRepository = ticketRepository;
@@ -63,8 +68,39 @@ public class DbPlantDataProvider : ILuaPlantDataProvider
         _taskBoard = taskBoard;
     }
 
+    // --- ACCESS (run-as user, grants, schedule targets) ---
+
+    private bool AccessEnforced => _access is { Enforced: true };
+
+    /// <summary>True (and logged) when the run may not perform a write needing <paramref name="right"/> on a row of <paramref name="organizationId"/>.</summary>
+    private bool Denied(string right, string? organizationId, string action)
+    {
+        if (_access == null || _access.Allows(right, organizationId)) return false;
+        _logger.LogWarning("Lua {Action} refused: {Reason}", action, _access.Refusals[^1]);
+        return true;
+    }
+
+    /// <summary>True (and recorded) when a confined run touches a station outside its schedule's targets.</summary>
+    private bool OutsideTargets(Guid? machineId, string action)
+    {
+        if (_access is not { Confined: true }) return false;
+        if (machineId is { } id && _access.MachineInTargets(id)) return false;
+        _access.RefuseOutsideTargets(action);
+        return true;
+    }
+
+    /// <summary>The organisation rows written in this scope get (null: the platform scope or a user without organisation).</summary>
+    private string? ScopeOrganization => _context.CurrentOrganizationId == NoOrganizationScope ? null : _context.CurrentOrganizationId;
+
     // --- MACHINES ---
     public async Task<Machine?> GetMachineAsync(string machineId, CancellationToken cancellationToken = default)
+    {
+        var machine = await FindMachineAsync(machineId, cancellationToken);
+        // A confined run does not see stations outside its targets.
+        return machine != null && OutsideTargets(machine.Id, $"machine '{machineId}'") ? null : machine;
+    }
+
+    private async Task<Machine?> FindMachineAsync(string machineId, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(machineId)) return null;
 
@@ -81,6 +117,11 @@ public class DbPlantDataProvider : ILuaPlantDataProvider
     public async Task<IReadOnlyList<Machine>> ListMachinesAsync(string? status = null, string? machineType = null, string? lineGroupId = null, CancellationToken cancellationToken = default)
     {
         var query = _context.Machines.AsNoTracking().AsQueryable();
+        if (_access is { Confined: true })
+        {
+            var targets = _access.TargetMachineIds!.ToList();
+            query = query.Where(m => targets.Contains(m.Id));
+        }
 
         if (!string.IsNullOrEmpty(status))
         {
@@ -111,6 +152,7 @@ public class DbPlantDataProvider : ILuaPlantDataProvider
     {
         var machine = await GetMachineAsync(machineId, cancellationToken);
         if (machine == null) return false;
+        if (Denied(LuaAccessRights.MachinesWrite, machine.OrganizationId, "machines.set_status")) return false;
 
         machine.Status = status;
         machine.OperationalState = status;
@@ -129,6 +171,7 @@ public class DbPlantDataProvider : ILuaPlantDataProvider
 
         var machine = await GetMachineAsync(machineId, cancellationToken);
         if (machine == null) return false;
+        if (Denied(LuaAccessRights.MachinesWrite, machine.OrganizationId, "machines.set_field")) return false;
 
         var valueNode = JsonSerializer.SerializeToNode(value);
         if (valueNode != null && valueNode.ToJsonString().Length > MaxCustomFieldValueBytes) return false;
@@ -251,6 +294,14 @@ public class DbPlantDataProvider : ILuaPlantDataProvider
 
     private bool RefuseOrganizationGroupWrite(MachineGroup group, string action)
     {
+        // A confined run only changes its target groups.
+        if (_access is { Confined: true } && !_access.MachineGroupInTargets(group.Id))
+        {
+            _access.RefuseOutsideTargets($"groups.{action} on machine group '{group.Name}'");
+            return true;
+        }
+        // A run with an identity: the rule of MachineGroupController for its run-as user, plus the script's grants.
+        if (AccessEnforced) return Denied(LuaAccessRights.MachineGroupsWrite, group.OrganizationId, $"groups.{action}");
         if (ScriptMayChangeMachineGroupMembers(group)) return false;
         _logger.LogWarning("Lua {Action} on machine group {Group} refused: the group belongs to organization {Organization} and scripts run without an organization",
             action, group.Id, group.OrganizationId);
@@ -275,6 +326,7 @@ public class DbPlantDataProvider : ILuaPlantDataProvider
             if (memberId.Length > 128) return false;
             var group = await ResolvePersonnelGroupAsync(groupId, cancellationToken);
             if (group == null) return false;
+            if (Denied(LuaAccessRights.PersonnelGroupsWrite, group.OrganizationId, "groups.add_member")) return false;
 
             bool exists = await _context.PersonnelGroupMembers
                 .AnyAsync(m => m.PersonnelGroupId == group.Id && m.UserId == memberId, cancellationToken);
@@ -306,6 +358,7 @@ public class DbPlantDataProvider : ILuaPlantDataProvider
         {
             var group = await ResolvePersonnelGroupAsync(groupId, cancellationToken);
             if (group == null) return false;
+            if (Denied(LuaAccessRights.PersonnelGroupsWrite, group.OrganizationId, "groups.remove_member")) return false;
             var rows = await _context.PersonnelGroupMembers
                 .Where(m => m.PersonnelGroupId == group.Id && m.UserId == memberId)
                 .ToListAsync(cancellationToken);
@@ -365,7 +418,7 @@ public class DbPlantDataProvider : ILuaPlantDataProvider
     /// of machines that scope can see (an unscoped run sees all).
     /// </summary>
     private async Task<bool> TelemetryVisibleAsync(string machineId, CancellationToken cancellationToken) =>
-        _context.CurrentOrganizationId == null || await GetMachineAsync(machineId, cancellationToken) != null;
+        (_context.CurrentOrganizationId == null && _access is not { Confined: true }) || await GetMachineAsync(machineId, cancellationToken) != null;
 
     public async Task<double?> GetLatestTelemetryValueAsync(string machineId, string metric, CancellationToken cancellationToken = default)
     {
@@ -441,12 +494,19 @@ public class DbPlantDataProvider : ILuaPlantDataProvider
     // --- TICKETS ---
     public async Task<MaintenanceTicket?> GetTicketAsync(Guid ticketId, CancellationToken cancellationToken = default)
     {
-        return await _context.MaintenanceTickets.AsNoTracking().FirstOrDefaultAsync(t => t.Id == ticketId, cancellationToken);
+        var ticket = await _context.MaintenanceTickets.AsNoTracking().FirstOrDefaultAsync(t => t.Id == ticketId, cancellationToken);
+        // A confined run sees the tickets of its target stations only.
+        return ticket != null && OutsideTargets(ticket.MachineId, $"ticket {ticket.TicketNumber ?? ticketId.ToString()}") ? null : ticket;
     }
 
     public async Task<IReadOnlyList<MaintenanceTicket>> ListTicketsAsync(string? status = null, string? machineId = null, string? priority = null, bool? isEscalated = null, CancellationToken cancellationToken = default)
     {
         var query = _context.MaintenanceTickets.AsNoTracking().AsQueryable();
+        if (_access is { Confined: true })
+        {
+            var targets = _access.TargetMachineIds!.ToList();
+            query = query.Where(t => t.MachineId != null && targets.Contains(t.MachineId.Value));
+        }
 
         if (!string.IsNullOrEmpty(status))
             query = query.Where(t => t.Status == status);
@@ -473,6 +533,14 @@ public class DbPlantDataProvider : ILuaPlantDataProvider
         // A tenant user without an organisation (sentinel scope) files tickets without one.
         var scope = _context.CurrentOrganizationId;
         if (scope != null) ticket.OrganizationId = scope == NoOrganizationScope ? null : scope;
+        if (OutsideTargets(ticket.MachineId, "tickets.create"))
+        {
+            throw new LuaAccessDeniedException("tickets.create refused: the schedule is confined to its target stations and the ticket names none of them.");
+        }
+        if (Denied(LuaAccessRights.TicketsWrite, ticket.OrganizationId, "tickets.create"))
+        {
+            throw new LuaAccessDeniedException(_access!.Refusals[^1]);
+        }
         return await _ticketRepository.CreateAsync(ticket);
     }
 
@@ -480,6 +548,8 @@ public class DbPlantDataProvider : ILuaPlantDataProvider
     {
         var ticket = await _ticketRepository.GetByIdAsync(ticketId);
         if (ticket == null) return false;
+        if (OutsideTargets(ticket.MachineId, "tickets.set_status")) return false;
+        if (Denied(LuaAccessRights.TicketsWrite, ticket.OrganizationId, "tickets.set_status")) return false;
 
         ticket.Status = status;
         if (!string.IsNullOrEmpty(notes))
@@ -511,6 +581,14 @@ public class DbPlantDataProvider : ILuaPlantDataProvider
 
     public async Task<bool> EscalateTicketAsync(Guid ticketId, string reason, string escalatedBy, string? target = null, CancellationToken cancellationToken = default)
     {
+        if (AccessEnforced)
+        {
+            var visible = await _context.MaintenanceTickets.AsNoTracking()
+                .Where(t => t.Id == ticketId).Select(t => new { t.MachineId, t.OrganizationId }).FirstOrDefaultAsync(cancellationToken);
+            if (visible == null) return false;
+            if (OutsideTargets(visible.MachineId, "tickets.escalate")) return false;
+            if (Denied(LuaAccessRights.TicketsWrite, visible.OrganizationId, "tickets.escalate")) return false;
+        }
         // One matrix level up (or the level of a legacy keyword target); a free-text target becomes an external
         // escalation target. The history records the script as the source.
         var escalated = await new App.Infrastructure.Services.Escalations.TicketEscalationService(_context)
@@ -525,20 +603,25 @@ public class DbPlantDataProvider : ILuaPlantDataProvider
     public Task<LuaTask?> GetTaskAsync(string idOrKey, CancellationToken cancellationToken = default) =>
         _taskBoard?.GetTaskAsync(idOrKey, cancellationToken) ?? Task.FromResult<LuaTask?>(null);
 
+    // Task writes land in the run's scope (the write scope refuses others), so that is the organisation checked.
     public Task<LuaTask?> CreateTaskAsync(TaskBoardDraft draft, CancellationToken cancellationToken = default) =>
-        _taskBoard?.CreateTaskAsync(draft, cancellationToken) ?? Task.FromResult<LuaTask?>(null);
+        _taskBoard == null || Denied(LuaAccessRights.TasksWrite, ScopeOrganization, "tasks.create")
+            ? Task.FromResult<LuaTask?>(null) : _taskBoard.CreateTaskAsync(draft, cancellationToken);
 
     public Task<LuaTask?> UpdateTaskAsync(string idOrKey, TaskBoardChanges changes, CancellationToken cancellationToken = default) =>
-        _taskBoard?.UpdateTaskAsync(idOrKey, changes, cancellationToken) ?? Task.FromResult<LuaTask?>(null);
+        _taskBoard == null || Denied(LuaAccessRights.TasksWrite, ScopeOrganization, "tasks.update")
+            ? Task.FromResult<LuaTask?>(null) : _taskBoard.UpdateTaskAsync(idOrKey, changes, cancellationToken);
 
     public Task<LuaTask?> MoveTaskAsync(string idOrKey, string status, CancellationToken cancellationToken = default) =>
-        _taskBoard?.MoveTaskAsync(idOrKey, status, cancellationToken) ?? Task.FromResult<LuaTask?>(null);
+        _taskBoard == null || Denied(LuaAccessRights.TasksWrite, ScopeOrganization, "tasks.move")
+            ? Task.FromResult<LuaTask?>(null) : _taskBoard.MoveTaskAsync(idOrKey, status, cancellationToken);
 
     public Task<IReadOnlyList<TicketTaskLink>?> ListTaskLinksAsync(string ticketIdOrNumber, CancellationToken cancellationToken = default) =>
         _taskBoard?.ListTaskLinksAsync(ticketIdOrNumber, cancellationToken) ?? Task.FromResult<IReadOnlyList<TicketTaskLink>?>(null);
 
     public Task<TicketTaskLink?> LinkTaskAsync(string ticketIdOrNumber, string taskIdOrKey, bool blocksClosure, CancellationToken cancellationToken = default) =>
-        _taskBoard?.LinkTaskAsync(ticketIdOrNumber, taskIdOrKey, blocksClosure, cancellationToken) ?? Task.FromResult<TicketTaskLink?>(null);
+        _taskBoard == null || Denied(LuaAccessRights.TasksWrite, ScopeOrganization, "tasks.link")
+            ? Task.FromResult<TicketTaskLink?>(null) : _taskBoard.LinkTaskAsync(ticketIdOrNumber, taskIdOrKey, blocksClosure, cancellationToken);
 
     // --- ESCALATIONS (read-only) ---
     public async Task<App.Shared.Escalations.TicketEscalationState?> GetTicketEscalationAsync(Guid ticketId, CancellationToken cancellationToken = default) =>

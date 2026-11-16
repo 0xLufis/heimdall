@@ -177,6 +177,18 @@ builder.Services.AddSingleton<App.Backend.Api.Services.Plugins.IPluginService>(s
         sp.GetRequiredService<ILogger<App.Backend.Api.Services.Plugins.PluginService>>(),
         sp.GetRequiredService<App.Infrastructure.Security.ICommandSigner>(),
         httpContextAccessor: sp.GetRequiredService<IHttpContextAccessor>()));
+// Lua runs execute as the script's last editor: the scope's LuaRunAccess carries that user's rights, the script's
+// grants and a schedule's targets into the sandbox's data provider.
+builder.Services.AddScoped<App.Infrastructure.Services.LuaAccess.LuaRunAccess>();
+builder.Services.AddScoped<App.Backend.Api.Services.LuaAccess.ILuaRunAccessResolver>(sp =>
+    new App.Backend.Api.Services.LuaAccess.LuaRunAccessResolver(sp.GetRequiredService<Microsoft.AspNetCore.Authorization.IAuthorizationService>()));
+builder.Services.AddScoped<App.Backend.Api.Services.LuaAccess.LuaAccessRequestService>(sp =>
+    new App.Backend.Api.Services.LuaAccess.LuaAccessRequestService(
+        sp.GetRequiredService<App.Shared.Data.AppDbContext>(),
+        sp.GetRequiredService<App.Backend.Api.Services.LuaAccess.ILuaRunAccessResolver>(),
+        sp.GetRequiredService<ILogger<App.Backend.Api.Services.LuaAccess.LuaAccessRequestService>>(),
+        sp.GetService<Microsoft.AspNetCore.SignalR.IHubContext<App.Backend.Api.Hubs.MaintenanceHub, App.Backend.Api.Hubs.IMaintenanceClient>>(),
+        automation: sp.GetService<ILuaAutomationService>() as LuaAutomationService));
 builder.Services.AddScoped<App.Shared.Lua.Bridge.ILuaPlantDataProvider, App.Infrastructure.Services.DbPlantDataProvider>();
 builder.Services.AddSingleton<App.Backend.Api.Services.ILuaAutomationService>(sp =>
     new App.Backend.Api.Services.LuaAutomationService(

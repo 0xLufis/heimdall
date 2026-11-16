@@ -76,7 +76,8 @@ public class LuaScheduleController : ControllerBase
         if (request == null) return Invalid("A schedule is required.");
         try
         {
-            var schedule = await _schedules.UpsertAsync(id, request, User?.Identity?.Name, cancellationToken);
+            var schedule = await _schedules.UpsertAsync(id, request, User?.Identity?.Name, cancellationToken,
+                User?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value);
             return schedule == null ? ScriptNotFound(id) : Ok(schedule);
         }
         catch (LuaScheduleValidationException ex)

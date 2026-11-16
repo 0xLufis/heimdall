@@ -60,6 +60,14 @@ organisation, use a tenant-scoped role (for example `manager`).
   machine dedications (technician rules of a machine), which took their machine's organisation; a platform
   administrator can recreate an entry for an organisation (body `organizationId`) if it should be that
   organisation's own.
+- **Lua scripts run as their last editor**, with that user's rights as they are when the run starts: suspend
+  or delete the user, take the role's `RemoteExecution` away or remove them from the organisation and the script's
+  runs fail (`Run refused: ...` in the run history) until someone with the rights saves it again. A write the
+  run-as user may not make through the API is refused in the script too. When a script needs more, its owner files
+  an **access request** (right and reason); a manager of the script's organisation or a platform administrator
+  approves it, optionally with an expiry. Nobody approves their own request or one for a script that runs as them,
+  and nobody grants a right they do not hold. The grant belongs to the script as it was approved: editing the
+  source invalidates it. Scheduled scripts with targets are confined to those stations and machine groups.
 - **Lua scripts** belong to the organisation of the user who created them; scripts that existed before
   2026-11-13 and scripts created by platform administrators without an organisation are global: every
   tenant sees and runs them, only platform administrators change them. Automatic triggers run a script

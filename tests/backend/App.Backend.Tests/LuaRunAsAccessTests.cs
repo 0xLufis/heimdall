@@ -1,0 +1,496 @@
+using System.Security.Claims;
+using App.Backend.Api.Services;
+using App.Backend.Api.Services.LuaAccess;
+using App.Contracts.Enums;
+using App.Contracts.Security;
+using App.Infrastructure.Repositories;
+using App.Infrastructure.Services;
+using App.Infrastructure.Services.LuaAccess;
+using App.Shared.Data;
+using App.Shared.Entities;
+using App.Shared.Lua.Bridge;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Xunit;
+
+namespace App.Backend.Tests;
+
+/// <summary>
+/// Owner decision 2026-11-16: Lua runs under a user identity (the script's last editor, with that user's rights as
+/// they are when the run starts), and a script can be granted a right its run-as user lacks through an access request
+/// that a manager of the organisation or a platform administrator approves. Evaluated against the policies Program.cs
+/// registers.
+/// </summary>
+public class LuaRunAsAccessTests : IClassFixture<CustomWebApplicationFactory>
+{
+    private readonly IAuthorizationService _authorization;
+
+    public LuaRunAsAccessTests(CustomWebApplicationFactory factory) =>
+        _authorization = factory.Services.GetRequiredService<IAuthorizationService>();
+
+    private static readonly Guid LineA = Guid.NewGuid();
+    private static readonly Guid LineB = Guid.NewGuid();
+    private static readonly Guid Fleet = Guid.NewGuid();
+    private static readonly Guid PressA = Guid.NewGuid();
+    private static readonly Guid PressA2 = Guid.NewGuid();
+    private static readonly Guid TeamA = Guid.NewGuid();
+
+    private sealed class World : IAsyncDisposable
+    {
+        public required ServiceProvider Provider { get; init; }
+        public required string DbName { get; init; }
+        public required LuaAutomationService Lua { get; init; }
+        public required ILuaRunAccessResolver Resolver { get; init; }
+        public TestHubContext Hub { get; } = new();
+
+        public AppDbContext Db(string? tenant = null) =>
+            new(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(DbName).Options) { CurrentOrganizationId = tenant };
+
+        public LuaAccessRequestService Requests(AppDbContext db) => new(db, Resolver, NullLogger<LuaAccessRequestService>.Instance, Hub, automation: Lua);
+
+        public async Task<LuaScriptRecord> AddScriptAsync(string code, string? runAs = "u-eng", string? org = "org-a")
+        {
+            var script = new LuaScriptRecord { Name = "job", Code = code, OrganizationId = org, RunAsUserId = runAs, RunAsUserName = runAs == null ? null : "Run As" };
+            await using var db = Db();
+            db.LuaScripts.Add(script);
+            await db.SaveChangesAsync();
+            return script;
+        }
+
+        public async Task<LuaOwnerRunResult> RunAsync(Guid scriptId, LuaRunOptions? options = null) =>
+            (await Lua.RunInOwnerScopeAsync(scriptId, null, TimeSpan.FromSeconds(20), default, options))!;
+
+        public async Task<bool> IsMemberAsync(Guid group, Guid machine)
+        {
+            await using var db = Db();
+            return await db.MachineGroupMemberships.AnyAsync(m => m.GroupId == group && m.MachineId == machine);
+        }
+
+        public async Task<bool> InTeamAsync(string userId)
+        {
+            await using var db = Db();
+            return await db.PersonnelGroupMembers.AnyAsync(m => m.PersonnelGroupId == TeamA && m.UserId == userId);
+        }
+
+        public async Task ChangeUserAsync(string id, Action<AuthUser> change)
+        {
+            await using var db = Db();
+            change(await db.AuthUsers.SingleAsync(u => u.Id == id));
+            await db.SaveChangesAsync();
+        }
+
+        public ValueTask DisposeAsync() => Provider.DisposeAsync();
+    }
+
+    private static ClaimsPrincipal User(string id, string role, string? org = null) => TestSupport.Caller(org, id, role);
+
+    private async Task<World> CreateAsync()
+    {
+        var dbName = $"lua-run-as-{Guid.NewGuid():N}";
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddDbContext<AppDbContext>(o => o.UseInMemoryDatabase(dbName));
+        services.AddScoped<IMachineGroupRepository>(sp => new MachineGroupRepository(sp.GetRequiredService<AppDbContext>()));
+        services.AddScoped<IMaintenanceTicketRepository>(sp => new MaintenanceTicketRepository(sp.GetRequiredService<AppDbContext>()));
+        services.AddScoped<LuaRunAccess>();
+        services.AddScoped<ILuaPlantDataProvider, DbPlantDataProvider>();
+        var resolver = new LuaRunAccessResolver(_authorization);
+        services.AddSingleton<ILuaRunAccessResolver>(resolver);
+        var provider = services.BuildServiceProvider();
+        var world = new World
+        {
+            Provider = provider,
+            DbName = dbName,
+            Resolver = resolver,
+            Lua = new LuaAutomationService(provider.GetRequiredService<IServiceScopeFactory>(), NullLogger<LuaAutomationService>.Instance)
+        };
+
+        await using var db = world.Db();
+        db.AuthOrganizations.AddRange(new AuthOrganization { Id = "org-a", Name = "Line A" }, new AuthOrganization { Id = "org-b", Name = "Line B" });
+        db.AuthUsers.AddRange(
+            new AuthUser { Id = "u-eng", Name = "Erin Engineer", Email = "erin@factory.test", Role = HeimdallRoles.Engineer },
+            new AuthUser { Id = "u-lead-a", Name = "Greta Group Leader", Email = "greta@factory.test", Role = HeimdallRoles.GroupLeader },
+            new AuthUser { Id = "u-lead-b", Name = "Bo Group Leader", Email = "bo@factory.test", Role = HeimdallRoles.GroupLeader },
+            new AuthUser { Id = "u-mgr-a", Name = "Mona Manager", Email = "mona@factory.test", Role = HeimdallRoles.Manager },
+            new AuthUser { Id = "u-root", Name = "Root", Email = "root@factory.test", Role = HeimdallRoles.SystemAdmin });
+        db.AuthMembers.AddRange(
+            new AuthMember { Id = "m1", OrganizationId = "org-a", UserId = "u-eng" },
+            new AuthMember { Id = "m2", OrganizationId = "org-a", UserId = "u-lead-a" },
+            new AuthMember { Id = "m3", OrganizationId = "org-b", UserId = "u-lead-b" },
+            new AuthMember { Id = "m4", OrganizationId = "org-a", UserId = "u-mgr-a" });
+        db.MachineGroups.AddRange(
+            new MachineGroup { Id = LineA, Name = "Line A", GroupType = MachineGroupType.Line, OrganizationId = "org-a", MachineIdsJson = "[]" },
+            new MachineGroup { Id = LineB, Name = "Line B", GroupType = MachineGroupType.Line, OrganizationId = "org-b", MachineIdsJson = "[]" },
+            new MachineGroup { Id = Fleet, Name = "Fleet", GroupType = MachineGroupType.Technological, OrganizationId = null, MachineIdsJson = "[]" });
+        db.Machines.AddRange(
+            new Machine { Id = PressA, Name = "Press A", OrganizationId = "org-a", Status = "running" },
+            new Machine { Id = PressA2, Name = "Press A2", OrganizationId = "org-a", Status = "running" });
+        db.PersonnelGroups.Add(new PersonnelGroup { Id = TeamA, Name = "Team A", OrganizationId = "org-a" });
+        await db.SaveChangesAsync();
+        return world;
+    }
+
+    private static string AddToLine => $"return tostring(groupings.add_member('{LineA}', '{PressA}', 'machine'))";
+    private static string AddToTeam => $"return tostring(groupings.add_member('{TeamA}', 'u-new', 'user'))";
+
+    // ------------------------------------------------------------------ own rights
+
+    [Fact]
+    public async Task ARun_UsesTheRunAsUsersOwnRights_InItsOrganisation()
+    {
+        await using var w = await CreateAsync();
+        // An engineer of org-a may change org-a's machine groups through the API, so the script may too.
+        var script = await w.AddScriptAsync(AddToLine);
+        var run = await w.RunAsync(script.Id);
+        Assert.True(run.Result.Success, run.Result.Error);
+        Assert.Equal("true", run.Result.ReturnValue);
+        Assert.Equal("Erin Engineer", run.RunAs);
+        Assert.True(await w.IsMemberAsync(LineA, PressA));
+    }
+
+    [Fact]
+    public async Task AScriptWithoutARunAsUser_KeepsTheRestrictedBehaviour()
+    {
+        await using var w = await CreateAsync();
+        var script = await w.AddScriptAsync(AddToLine, runAs: null);
+        var run = await w.RunAsync(script.Id);
+        Assert.True(run.Result.Success, run.Result.Error);
+        Assert.Equal("false", run.Result.ReturnValue);            // organisation-owned groups stay refused
+        Assert.Null(run.RunAs);
+        Assert.False(await w.IsMemberAsync(LineA, PressA));
+    }
+
+    [Fact]
+    public async Task AMissingRight_RefusesTheWrite_AndTheRunSaysWhy()
+    {
+        await using var w = await CreateAsync();
+        // Personnel groups need DelegationManagement, which an engineer does not hold.
+        var script = await w.AddScriptAsync(AddToTeam);
+        var run = await w.RunAsync(script.Id);
+        Assert.True(run.Result.Success, run.Result.Error);
+        Assert.Equal("false", run.Result.ReturnValue);
+        Assert.False(await w.InTeamAsync("u-new"));
+        Assert.Contains("[access] personnel_groups.write refused for organisation 'org-a'", run.Result.Output);
+        Assert.Contains("File an access request", run.Result.Output);
+    }
+
+    // ------------------------------------------------------------------ fail closed
+
+    [Fact]
+    public async Task ASuspendedDeletedOrDemotedRunAsUser_FailsTheRunClosed()
+    {
+        await using var w = await CreateAsync();
+        var script = await w.AddScriptAsync(AddToLine);
+
+        await w.ChangeUserAsync("u-eng", u => u.Banned = true);
+        var suspended = await w.RunAsync(script.Id);
+        Assert.False(suspended.Result.Success);
+        Assert.StartsWith(LuaAutomationService.RunRefusedPrefix, suspended.Result.Error);
+        Assert.Contains("'Erin Engineer' is suspended", suspended.Result.Error);
+        Assert.False(await w.IsMemberAsync(LineA, PressA));
+        await using (var db = w.Db())
+        {
+            var stored = await db.LuaScripts.AsNoTracking().SingleAsync(s => s.Id == script.Id);
+            Assert.False(stored.LastExecutionSuccess);
+            Assert.Contains("suspended", stored.LastExecutionError);
+        }
+
+        // Rights are read when the run starts: a role that lost RemoteExecution no longer runs scripts.
+        await w.ChangeUserAsync("u-eng", u => { u.Banned = false; u.Role = HeimdallRoles.Operator; });
+        Assert.Contains("no longer holds the RemoteExecution right", (await w.RunAsync(script.Id)).Result.Error);
+
+        // Left the organisation.
+        await w.ChangeUserAsync("u-eng", u => u.Role = HeimdallRoles.Engineer);
+        await using (var db = w.Db())
+        {
+            db.AuthMembers.RemoveRange(db.AuthMembers.Where(m => m.UserId == "u-eng"));
+            await db.SaveChangesAsync();
+        }
+        Assert.Contains("is not a member of the script's organisation 'org-a'", (await w.RunAsync(script.Id)).Result.Error);
+
+        // Deleted.
+        await using (var db = w.Db())
+        {
+            db.AuthUsers.Remove(await db.AuthUsers.SingleAsync(u => u.Id == "u-eng"));
+            await db.SaveChangesAsync();
+        }
+        var deleted = await w.RunAsync(script.Id);
+        Assert.Contains("no longer exists", deleted.Result.Error);
+        Assert.False(await w.IsMemberAsync(LineA, PressA));
+    }
+
+    [Fact]
+    public async Task AGlobalScript_NeedsAPlantWideRunAsUser()
+    {
+        await using var w = await CreateAsync();
+        var asEngineer = await w.AddScriptAsync($"return tostring(groupings.add_member('{Fleet}', '{PressA}', 'machine'))", runAs: "u-eng", org: null);
+        Assert.Contains("has no plant-wide access", (await w.RunAsync(asEngineer.Id)).Result.Error);
+        var asRoot = await w.AddScriptAsync($"return tostring(groupings.add_member('{Fleet}', '{PressA}', 'machine'))", runAs: "u-root", org: null);
+        Assert.True((await w.RunAsync(asRoot.Id)).Result.Success);
+    }
+
+    // ------------------------------------------------------------------ access requests
+
+    private static FileLuaAccessRequest Ask(string right = LuaAccessRights.PersonnelGroupsWrite) =>
+        new() { Right = right, Reason = "The rota script adds stand-ins to Team A." };
+
+    [Fact]
+    public async Task AGrant_IsUsedAtRunTime_UntilItExpires_IsRevoked_OrTheSourceChanges()
+    {
+        await using var w = await CreateAsync();
+        var script = await w.AddScriptAsync(AddToTeam);
+        await using var db = w.Db();
+        var requests = w.Requests(db);
+
+        var filed = await requests.FileAsync(script.Id, Ask(), User("u-eng", HeimdallRoles.Engineer, "org-a"));
+        Assert.Equal(LuaAccessRequestStatus.Pending, filed.Status);
+        Assert.False(filed.InForce);
+        Assert.Equal("false", (await w.RunAsync(script.Id)).Result.ReturnValue);         // pending is not granted
+
+        var approved = await requests.ApproveAsync(filed.Id, new DecideLuaAccessRequest { Note = "ok for the rota" }, User("u-lead-a", HeimdallRoles.GroupLeader, "org-a"));
+        Assert.Equal((LuaAccessRequestStatus.Approved, "u-lead-a", true), (approved.Status, approved.DecidedByUserId, approved.InForce));
+        Assert.NotNull(approved.DecidedAt);
+        var granted = await w.RunAsync(script.Id);
+        Assert.Equal("true", granted.Result.ReturnValue);
+        Assert.True(await w.InTeamAsync("u-new"));
+        Assert.DoesNotContain("[access]", granted.Result.Output);
+
+        // Revoked.
+        await using (var clean = w.Db()) { clean.PersonnelGroupMembers.RemoveRange(clean.PersonnelGroupMembers); await clean.SaveChangesAsync(); }
+        var revoked = await requests.RevokeAsync(filed.Id, new DecideLuaAccessRequest { Note = "rota changed" }, User("u-root", HeimdallRoles.SystemAdmin));
+        Assert.Equal((LuaAccessRequestStatus.Revoked, false), (revoked.Status, revoked.InForce));
+        Assert.Equal("false", (await w.RunAsync(script.Id)).Result.ReturnValue);
+        Assert.False(await w.InTeamAsync("u-new"));
+
+        // Granted again with an expiry in the past of the next run.
+        var second = await requests.FileAsync(script.Id, Ask(), User("u-eng", HeimdallRoles.Engineer, "org-a"));
+        await requests.ApproveAsync(second.Id, new DecideLuaAccessRequest { ExpiresAt = DateTimeOffset.UtcNow.AddHours(1) }, User("u-lead-a", HeimdallRoles.GroupLeader, "org-a"));
+        Assert.Equal("true", (await w.RunAsync(script.Id)).Result.ReturnValue);
+        await using (var edit = w.Db())
+        {
+            (await edit.LuaAccessRequests.SingleAsync(r => r.Id == second.Id)).ExpiresAt = DateTimeOffset.UtcNow.AddSeconds(-1);
+            edit.PersonnelGroupMembers.RemoveRange(edit.PersonnelGroupMembers);
+            await edit.SaveChangesAsync();
+        }
+        Assert.Equal("false", (await w.RunAsync(script.Id)).Result.ReturnValue);         // expired
+        db.ChangeTracker.Clear(); // the expiry was edited behind this context's back
+        await Assert.ThrowsAsync<LuaAccessRequestException>(() => requests.ApproveAsync(second.Id, new DecideLuaAccessRequest { ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(-5) }, User("u-lead-a", HeimdallRoles.GroupLeader, "org-a")));
+
+        // A third grant, then the script is edited into something else: the grant does not follow the new source.
+        var third = await requests.FileAsync(script.Id, Ask(), User("u-eng", HeimdallRoles.Engineer, "org-a"));
+        await requests.ApproveAsync(third.Id, null, User("u-lead-a", HeimdallRoles.GroupLeader, "org-a"));
+        Assert.Equal("true", (await w.RunAsync(script.Id)).Result.ReturnValue);
+        await using (var edit = w.Db())
+        {
+            (await edit.LuaScripts.SingleAsync(s => s.Id == script.Id)).Code = $"return tostring(groupings.add_member('{TeamA}', 'u-someone-else', 'user'))";
+            await edit.SaveChangesAsync();
+        }
+        Assert.Equal("false", (await w.RunAsync(script.Id)).Result.ReturnValue);
+        Assert.False(await w.InTeamAsync("u-someone-else"));
+
+        // Every step is in the audit log.
+        var actions = await db.AuditLogs.AsNoTracking().Where(a => a.EntityType == nameof(LuaAccessRequest)).Select(a => a.Action).ToListAsync();
+        Assert.Equal(3, actions.Count(a => a == "LuaAccessRequestFiled"));
+        Assert.Equal(3, actions.Count(a => a == "LuaAccessRequestApproved"));
+        Assert.Contains("LuaAccessGrantRevoked", actions);
+        Assert.Contains(w.Hub.TestClients.TestClient.LuaAccessRequests, r => r.Status == LuaAccessRequestStatus.Approved);
+    }
+
+    [Fact]
+    public async Task SavingANewSource_InvalidatesPendingRequestsAndGrants()
+    {
+        await using var w = await CreateAsync();
+        var script = await w.AddScriptAsync(AddToTeam);
+        await using var db = w.Db();
+        var requests = w.Requests(db);
+        var grant = await requests.FileAsync(script.Id, Ask(), User("u-eng", HeimdallRoles.Engineer, "org-a"));
+        await requests.ApproveAsync(grant.Id, null, User("u-lead-a", HeimdallRoles.GroupLeader, "org-a"));
+        var pending = await requests.FileAsync(script.Id, Ask(LuaAccessRights.MachinesWrite + ""), User("u-eng", HeimdallRoles.Engineer, "org-a")).ContinueWith(t => t.IsFaulted ? null : t.Result);
+        // machines.write is already held by the engineer in org-a: no request is needed (409), so only the grant exists.
+        Assert.Null(pending);
+
+        var edited = await w.Lua.UpdateScriptAsync(script.Id, new LuaScriptRecord { Name = "job", Code = "return 'something else'" });
+        Assert.NotNull(edited);
+        await using var check = w.Db();
+        var stored = await check.LuaAccessRequests.AsNoTracking().SingleAsync(r => r.Id == grant.Id);
+        Assert.Equal(LuaAccessRequestStatus.Invalidated, stored.Status);
+        Assert.Contains(await check.AuditLogs.AsNoTracking().Select(a => a.Action).ToListAsync(), a => a == "LuaAccessRequestInvalidated");
+
+        // A request filed for the old source cannot be approved after the edit either.
+        var stale = new LuaAccessRequest
+        {
+            ScriptId = script.Id, ScriptName = "job", OrganizationId = "org-a", Right = LuaAccessRights.PersonnelGroupsWrite, Reason = "old source",
+            SourceHash = LuaAccessRights.SourceHash(AddToTeam), RequestedByUserId = "u-eng"
+        };
+        check.LuaAccessRequests.Add(stale);
+        await check.SaveChangesAsync();
+        var refused = await Assert.ThrowsAsync<LuaAccessRequestException>(() => w.Requests(check).ApproveAsync(stale.Id, null, User("u-lead-a", HeimdallRoles.GroupLeader, "org-a")));
+        Assert.Equal(409, refused.StatusCode);
+        Assert.Equal(LuaAccessRequestStatus.Invalidated, (await check.LuaAccessRequests.AsNoTracking().SingleAsync(r => r.Id == stale.Id)).Status);
+    }
+
+    [Fact]
+    public async Task Approval_NeverByTheRequesterOrTheRunAsUser_OnlyByAManagerOfTheOrganisationOrAPlatformAdministrator_AndNeverBeyondTheApproversOwnRights()
+    {
+        await using var w = await CreateAsync();
+        var script = await w.AddScriptAsync(AddToTeam);
+        await using var db = w.Db();
+        var requests = w.Requests(db);
+        // Filed by the group leader for a script that runs as the engineer.
+        var filed = await requests.FileAsync(script.Id, Ask(), User("u-lead-a", HeimdallRoles.GroupLeader, "org-a"));
+
+        async Task<LuaAccessRequestException> RefusedAsync(string id, string role, string? org) =>
+            await Assert.ThrowsAsync<LuaAccessRequestException>(() => requests.ApproveAsync(filed.Id, null, User(id, role, org)));
+
+        var self = await RefusedAsync("u-lead-a", HeimdallRoles.GroupLeader, "org-a");
+        Assert.Equal((403, true), (self.StatusCode, self.Message.Contains("your own request")));
+        var runAs = await RefusedAsync("u-eng", HeimdallRoles.Engineer, "org-a");
+        Assert.Contains("runs as you", runAs.Message);
+        // A group leader of another organisation: out of scope.
+        var outOfScope = await RefusedAsync("u-lead-b", HeimdallRoles.GroupLeader, "org-b");
+        Assert.Contains("Only a manager of organisation 'org-a' or a platform administrator", outOfScope.Message);
+        // A manager of org-a manages the organisation but holds no DelegationManagement: cannot grant what they lack.
+        var beyond = await RefusedAsync("u-mgr-a", HeimdallRoles.Manager, "org-a");
+        Assert.Contains("you do not hold it there yourself", beyond.Message);
+        Assert.Equal(LuaAccessRequestStatus.Pending, (await db.LuaAccessRequests.AsNoTracking().SingleAsync()).Status);
+
+        // What each of them sees: "awaiting my approval" lists it for the platform administrator only.
+        Assert.Empty(await requests.ListAsync("approvals", null, null, User("u-mgr-a", HeimdallRoles.Manager, "org-a")));
+        Assert.Empty(await requests.ListAsync("approvals", null, null, User("u-lead-a", HeimdallRoles.GroupLeader, "org-a")));
+        var mine = Assert.Single(await requests.ListAsync("mine", null, null, User("u-lead-a", HeimdallRoles.GroupLeader, "org-a")));
+        Assert.Equal((false, true), (mine.CanDecide, mine.CannotDecideReason!.Contains("your own request")));
+        Assert.Single(await requests.ListAsync("approvals", null, null, User("u-root", HeimdallRoles.SystemAdmin)));
+        Assert.Single(await requests.ListAsync("script", script.Id, "pending", User("u-eng", HeimdallRoles.Engineer, "org-a")));
+
+        // Rejection needs the same authority; the requester cancels instead.
+        Assert.Equal(403, (await Assert.ThrowsAsync<LuaAccessRequestException>(() => requests.RejectAsync(filed.Id, null, User("u-lead-b", HeimdallRoles.GroupLeader, "org-b")))).StatusCode);
+        Assert.Equal(403, (await Assert.ThrowsAsync<LuaAccessRequestException>(() => requests.CancelAsync(filed.Id, User("u-eng", HeimdallRoles.Engineer, "org-a")))).StatusCode);
+        Assert.Equal(LuaAccessRequestStatus.Approved, (await requests.ApproveAsync(filed.Id, null, User("u-root", HeimdallRoles.SystemAdmin))).Status);
+        Assert.Equal(409, (await Assert.ThrowsAsync<LuaAccessRequestException>(() => requests.ApproveAsync(filed.Id, null, User("u-root", HeimdallRoles.SystemAdmin)))).StatusCode);
+    }
+
+    [Fact]
+    public async Task Filing_ValidatesTheRight_TheReason_AndDuplicates()
+    {
+        await using var w = await CreateAsync();
+        var script = await w.AddScriptAsync(AddToTeam);
+        var legacy = await w.AddScriptAsync(AddToTeam, runAs: null);
+        await using var db = w.Db();
+        var requests = w.Requests(db);
+        var engineer = User("u-eng", HeimdallRoles.Engineer, "org-a");
+
+        async Task<int> StatusAsync(Guid id, FileLuaAccessRequest body) =>
+            (await Assert.ThrowsAsync<LuaAccessRequestException>(() => requests.FileAsync(id, body, engineer))).StatusCode;
+        Assert.Equal(400, await StatusAsync(script.Id, new FileLuaAccessRequest { Right = "everything", Reason = "because I need it all" }));
+        Assert.Equal(400, await StatusAsync(script.Id, new FileLuaAccessRequest { Right = LuaAccessRights.PersonnelGroupsWrite, Reason = "short" }));
+        Assert.Equal(404, await StatusAsync(Guid.NewGuid(), Ask()));
+        Assert.Equal(409, await StatusAsync(legacy.Id, Ask()));                                        // no run-as user yet
+        Assert.Equal(409, await StatusAsync(script.Id, Ask(LuaAccessRights.MachineGroupsWrite)));      // already held
+
+        var filed = await requests.FileAsync(script.Id, Ask(), engineer);
+        Assert.Equal(409, await StatusAsync(script.Id, Ask()));                                        // already pending
+        Assert.Equal(LuaAccessRequestStatus.Cancelled, (await requests.CancelAsync(filed.Id, engineer)).Status);
+        Assert.Equal(LuaAccessRequestStatus.Pending, (await requests.FileAsync(script.Id, Ask(), engineer)).Status);
+    }
+
+    [PostgresFact]
+    public async Task Postgres_OneOpenRequestPerScriptAndRight_AndAStaleGrantMakesRoomForANewRequest()
+    {
+        await using var scratch = await ScratchPostgresDatabase.CreateAsync("lua_access");
+        await scratch.CreateAuthTablesAsync();
+        await using var db = ScratchPostgresDatabase.Context(scratch.ConnectionString);
+        db.AuthUsers.AddRange(
+            new AuthUser { Id = "u-eng", Name = "Erin Engineer", Email = "erin@factory.test", Role = HeimdallRoles.Engineer },
+            new AuthUser { Id = "u-root", Name = "Root", Email = "root@factory.test", Role = HeimdallRoles.SystemAdmin });
+        db.AuthOrganizations.Add(new AuthOrganization { Id = "org-a", Name = "Line A" });
+        await db.SaveChangesAsync();
+        db.AuthMembers.Add(new AuthMember { Id = "m1", OrganizationId = "org-a", UserId = "u-eng", Role = "member" });
+        var script = new LuaScriptRecord { Name = "job", Code = "return 1", OrganizationId = "org-a", RunAsUserId = "u-eng" };
+        db.LuaScripts.Add(script);
+        await db.SaveChangesAsync();
+        var requests = new LuaAccessRequestService(db, new LuaRunAccessResolver(_authorization), NullLogger<LuaAccessRequestService>.Instance);
+        var engineer = User("u-eng", HeimdallRoles.Engineer, "org-a");
+
+        var first = await requests.FileAsync(script.Id, Ask(), engineer);
+        // The index refuses a second open row whatever the service checked (two filings at the same time).
+        db.LuaAccessRequests.Add(new LuaAccessRequest { ScriptId = script.Id, Right = first.Right, Reason = "duplicate", SourceHash = "x", RequestedByUserId = "u-eng" });
+        await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
+        db.ChangeTracker.Clear();
+
+        await requests.ApproveAsync(first.Id, null, User("u-root", HeimdallRoles.SystemAdmin));
+        // The source changes behind the grant: the stale grant is closed and the new request stored in one save.
+        (await db.LuaScripts.SingleAsync(s => s.Id == script.Id)).Code = "return 2";
+        await db.SaveChangesAsync();
+        var second = await requests.FileAsync(script.Id, Ask(), engineer);
+        Assert.Equal(LuaAccessRequestStatus.Pending, second.Status);
+        Assert.Equal(LuaAccessRequestStatus.Invalidated, (await db.LuaAccessRequests.AsNoTracking().SingleAsync(r => r.Id == first.Id)).Status);
+    }
+
+    // ------------------------------------------------------------------ targets
+
+    [Fact]
+    public async Task AScheduledRun_IsConfinedToItsDeclaredTargets()
+    {
+        await using var w = await CreateAsync();
+        var script = await w.AddScriptAsync($$"""
+            local seen = #machines.list()
+            local other = machines.get('{{PressA2}}')
+            local a = machines.update_status('{{PressA}}', 'maintenance', '')
+            local b = machines.update_status('{{PressA2}}', 'maintenance', '')
+            local g = groupings.add_member('{{LineA}}', '{{PressA}}', 'machine')
+            return table.concat({ tostring(seen), tostring(other), tostring(a), tostring(b), tostring(g) }, '|')
+            """);
+
+        // Confined to Press A: the other station is neither listed, readable nor writable, and no group is a target.
+        var confined = await w.RunAsync(script.Id, new LuaRunOptions(null, new[] { PressA.ToString() }, Array.Empty<string>()));
+        Assert.True(confined.Result.Success, confined.Result.Error);
+        Assert.Equal("1|nil|true|false|false", confined.Result.ReturnValue);
+        Assert.Contains("outside the schedule's targets", confined.Result.Output);
+        await using (var db = w.Db())
+        {
+            Assert.Equal("maintenance", (await db.Machines.AsNoTracking().SingleAsync(m => m.Id == PressA)).Status);
+            Assert.Equal("running", (await db.Machines.AsNoTracking().SingleAsync(m => m.Id == PressA2)).Status);
+        }
+
+        // Without targets the run is not confined.
+        var free = await w.RunAsync(script.Id);
+        Assert.Equal("2|" , ((string)free.Result.ReturnValue!)[..2]);
+        Assert.EndsWith("|true|true|true", (string)free.Result.ReturnValue!);
+    }
+
+    // ------------------------------------------------------------------ rules
+
+    [Fact]
+    public void Rules_MirrorTheRestApi()
+    {
+        LuaRunIdentity Identity(IEnumerable<string> policies, params string[] organizations) => new()
+        {
+            UserId = "u", UserName = "U", Role = "x", Policies = new HashSet<string>(policies), OrganizationIds = new HashSet<string>(organizations)
+        };
+        var engineer = Identity(new[] { AuthorizationPolicies.RemoteExecution, AuthorizationPolicies.EndpointConfigManagement, AuthorizationPolicies.MaintenanceOperations }, "org-a");
+        Assert.True(LuaAccessRules.Holds(engineer, LuaAccessRights.MachineGroupsWrite, "org-a"));
+        Assert.False(LuaAccessRules.Holds(engineer, LuaAccessRights.MachineGroupsWrite, "org-b"));
+        Assert.False(LuaAccessRules.Holds(engineer, LuaAccessRights.MachineGroupsWrite, null));          // platform-managed groups
+        Assert.False(LuaAccessRules.Holds(engineer, LuaAccessRights.PersonnelGroupsWrite, "org-a"));
+        Assert.False(LuaAccessRules.Holds(engineer, "anything.else", "org-a"));
+
+        var engineeringAdmin = Identity(new[] { AuthorizationPolicies.EndpointConfigManagement, AuthorizationPolicies.EngineeringAdministration }, "org-a");
+        Assert.True(LuaAccessRules.Holds(engineeringAdmin, LuaAccessRights.MachineGroupsWrite, null));
+        Assert.False(LuaAccessRules.Holds(engineeringAdmin, LuaAccessRights.MachinesWrite, null));       // global rows are read-only for tenants
+
+        var director = Identity(new[] { AuthorizationPolicies.PlantWideAccess, AuthorizationPolicies.EndpointConfigManagement, AuthorizationPolicies.RemoteExecution });
+        Assert.True(LuaAccessRules.Holds(director, LuaAccessRights.MachineGroupsWrite, "org-b"));
+        Assert.Null(LuaAccessRules.RunRefusal(director, null));
+        Assert.NotNull(LuaAccessRules.RunRefusal(engineer, "org-b"));
+
+        var access = new LuaRunAccess();
+        Assert.True(access.Allows(LuaAccessRights.PersonnelGroupsWrite, "org-b"));                         // not enforced
+        access.Enforce(engineer, "org-a", new[] { LuaAccessRights.PersonnelGroupsWrite });
+        Assert.True(access.Allows(LuaAccessRights.PersonnelGroupsWrite, "org-a"));                         // the grant, in the script's scope
+        Assert.False(access.Allows(LuaAccessRights.PersonnelGroupsWrite, "org-b"));                        // not beyond it
+        Assert.False(access.Allows(LuaAccessRights.PersonnelGroupsWrite, null));
+        Assert.Equal(2, access.Refusals.Count);
+    }
+}

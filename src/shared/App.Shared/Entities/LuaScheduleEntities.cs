@@ -118,6 +118,16 @@ public class LuaScriptSchedule
     [JsonIgnore]
     public string? TargetMachineGroupIdsJson { get; set; }
 
+    /// <summary>
+    /// The user scheduled runs execute as: the last editor of the schedule (<c>auth.user.id</c>); null = the
+    /// script's own run-as user.
+    /// </summary>
+    [MaxLength(128)]
+    public string? RunAsUserId { get; set; }
+
+    [MaxLength(255)]
+    public string? RunAsUserName { get; set; }
+
     /// <summary>Next occurrence to run; null when the window has ended (or the expression never fires again).</summary>
     public DateTimeOffset? NextRunAt { get; set; }
 
@@ -211,6 +221,10 @@ public class LuaScriptRun
     /// <summary>User that asked for a run now (null for scheduled runs).</summary>
     [MaxLength(255)]
     public string? TriggeredBy { get; set; }
+
+    /// <summary>Name of the user the run executed as (null: a script without a run-as user).</summary>
+    [MaxLength(255)]
+    public string? RunAs { get; set; }
 
     public static string? Truncate(string? value, int max) =>
         value == null || value.Length <= max ? value : value[..(max - 1)] + "…";

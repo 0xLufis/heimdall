@@ -38,6 +38,8 @@ public class AuthUser
     /// the BFF (Drizzle migration 0007 adds the column); the backend turns them into permission claims.
     /// </summary>
     public string? Permissions { get; set; }
+    /// <summary>Suspended by a user administrator (Better-Auth admin plugin, <c>auth.user.banned</c>).</summary>
+    public bool? Banned { get; set; }
     /// <summary>List of organizations this user is a member of.</summary>
     public List<AuthMember> Members { get; set; } = new();
 }
