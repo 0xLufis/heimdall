@@ -92,6 +92,10 @@ const myTicketsLink = computed(() => ({ path: '/dashboard/tickets', query: user.
 // Pinned telemetry widgets (pinned from the telemetry hub; kept per browser).
 const { getPinnedWidgets, unpinFromOverview } = useTelemetryMetrics()
 const pinnedTelemetry = ref<PinnedTelemetryWidget[]>([])
+const pinnedWhen = (iso: string) => {
+  const at = new Date(iso)
+  return Number.isNaN(at.getTime()) ? 'time unknown' : at.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+}
 const loadPinned = () => { pinnedTelemetry.value = getPinnedWidgets() }
 onMounted(() => {
   loadPinned()
@@ -171,7 +175,9 @@ onUnmounted(() => window.removeEventListener('heimdall:pinned-telemetry-changed'
           <div v-for="p in pinnedTelemetry" :key="p.id" class="group relative rounded-xl border border-border bg-card px-4 py-3">
             <div class="text-[10px] font-mono text-muted-foreground truncate pr-5">{{ p.machineName }}</div>
             <div class="text-xs font-semibold text-foreground truncate">{{ p.metricName }}</div>
-            <div class="font-mono text-xl font-bold text-foreground mt-1">{{ p.currentValue }} <span class="text-[11px] font-normal text-muted-foreground">{{ p.unit }}</span></div>
+            <div class="text-xl font-bold text-foreground mt-1">{{ p.currentValue }} <span class="text-[11px] font-normal text-muted-foreground">{{ p.unit }}</span></div>
+            <!-- The value is the one stored when the widget was pinned; it is not refreshed. -->
+            <div class="text-[10px] text-muted-foreground" data-testid="pinned-as-of">value when pinned, {{ pinnedWhen(p.pinnedAt) }}</div>
             <button type="button" class="absolute top-2 right-2 opacity-0 group-hover:opacity-100 focus:opacity-100 p-1 text-muted-foreground hover:text-rose-500 rounded cursor-pointer" title="Unpin" @click="unpinFromOverview(p.id)">
               <X class="w-3 h-3" />
             </button>
