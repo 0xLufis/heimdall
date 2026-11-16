@@ -299,6 +299,10 @@ public class PluginManager : IPluginManager
 
     private sealed record InstallProblem(string Message, ErrorCode Code);
 
+    /// <summary>Why this host and policy cannot run the manifest's declared confinement (null = it can).</summary>
+    private string? ConfinementRefusal(PluginManifest manifest) =>
+        _sandboxService.PlanConfinement(manifest).Refusal is { } refusal ? "Confinement: " + refusal : null;
+
     /// <summary>Manifest validity, agent compatibility, dependencies and the capability policy.</summary>
     private InstallProblem? CheckInstallable(PluginManifest manifest)
     {
@@ -310,6 +314,7 @@ public class PluginManager : IPluginManager
         var denied = DeniedCapabilities(manifest);
         if (denied.Count > 0)
             return new InstallProblem($"Capabilities not allowed on this agent (AllowedPluginCapabilities): {string.Join(", ", denied)}.", ErrorCode.PluginExecutionDenied);
+        if (ConfinementRefusal(manifest) is { } unconfinable) return new InstallProblem(unconfinable, ErrorCode.PluginExecutionDenied);
         return null;
     }
 
@@ -493,6 +498,7 @@ public class PluginManager : IPluginManager
         if (PluginManifestRules.CheckCompatibility(descriptor.Manifest, _agentVersion, CurrentOs) is { } incompatible) return "Incompatible: " + incompatible;
         var denied = DeniedCapabilities(descriptor.Manifest);
         if (denied.Count > 0) return $"Capabilities no longer allowed (AllowedPluginCapabilities): {string.Join(", ", denied)}.";
+        if (descriptor.BuiltIn == null && ConfinementRefusal(descriptor.Manifest) is { } unconfinable) return unconfinable;
         if (MissingDependency(descriptor.Manifest) is { } missing) return missing;
         var problems = new List<string>();
         ResolveConfiguration(descriptor, problems);

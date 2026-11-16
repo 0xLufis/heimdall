@@ -262,7 +262,7 @@ public class KioskBrowserPluginTests : IDisposable
         var plugin = new KioskBrowserPlugin(locator, session, () => cdp, _ => null);
         var logs = new CapturingLoggerProvider();
         var loggerFactory = LoggerFactory.Create(b => b.AddProvider(logs).SetMinimumLevel(LogLevel.Trace));
-        var sandbox = new PluginSandboxService(config, NullLogger<PluginSandboxService>.Instance);
+        var sandbox = TestPlugins.UnconfinedSandbox(config);
         var manager = new PluginManager(config, sandbox, new ExtensionRegistry(config, NullLogger<ExtensionRegistry>.Instance),
             loggerFactory.CreateLogger<PluginManager>(), builtInPlugins: new IBuiltInPlugin[] { plugin }, agentVersion: "2.0.0");
         var secrets = new EnvironmentPluginSecretProvider(name => name == "HEIMDALL_TERMINAL_TOKEN" ? environmentToken : null);

@@ -18,11 +18,20 @@ public class PluginSandboxService : IPluginSandboxService
     private readonly IConfigurationService _configService;
     private readonly ILogger<PluginSandboxService> _logger;
 
-    public PluginSandboxService(IConfigurationService configService, ILogger<PluginSandboxService> logger)
+    private readonly PluginConfiner _confiner;
+
+    public PluginSandboxService(IConfigurationService configService, ILogger<PluginSandboxService> logger, PluginConfinementHost? confinementHost = null)
     {
         _configService = configService;
         _logger = logger;
+        _confiner = new PluginConfiner(() => _configService.Config.AllowUnconfinedPlugins, confinementHost);
     }
+
+    public PluginConfinement Confine(PluginManifest manifest, ProcessStartInfo startInfo, string sandboxDir, string? dataDirectory) =>
+        _confiner.Confine(manifest, startInfo, sandboxDir, dataDirectory);
+
+    public PluginConfinementPlan PlanConfinement(PluginManifest manifest, string? dataDirectory = null) =>
+        _confiner.Plan(manifest, GetSandboxDirectory(manifest.PluginId), dataDirectory);
 
     public string GetSandboxDirectory(string pluginId)
     {
@@ -185,7 +194,24 @@ public class PluginSandboxService : IPluginSandboxService
 
         var staged = await StageAsync(bundle);
         if (staged.Error != null) return staged.Error;
-        var startInfo = CreateStartInfo(manifest, staged.SandboxDirectory, staged.EntrypointPath, arguments);
+        var confinement = Confine(manifest, CreateStartInfo(manifest, staged.SandboxDirectory, staged.EntrypointPath, arguments), staged.SandboxDirectory, null);
+        if (confinement.Plan.Refusal is { } refusal)
+        {
+            _logger.LogWarning("Plugin '{PluginId}' not started: {Reason}", safePluginId, refusal);
+            return new PluginExecutionResult(
+                Success: false,
+                PluginId: safePluginId,
+                ExitCode: -1,
+                StandardOutput: string.Empty,
+                StandardError: "Confinement: " + refusal,
+                IsSandboxed: false,
+                ErrorCode: ErrorCode.PluginExecutionDenied);
+        }
+        if (confinement.Plan.UnconfinedByPolicy)
+        {
+            _logger.LogWarning("Plugin '{PluginId}' runs without its declared confinement '{Level}' (AllowUnconfinedPlugins)", safePluginId, confinement.Plan.Level);
+        }
+        var startInfo = confinement.StartInfo;
 
         int timeoutMs = _configService.Config.PluginExecutionTimeoutSeconds * 1000;
         using var cts = new CancellationTokenSource(timeoutMs);
@@ -194,6 +220,7 @@ public class PluginSandboxService : IPluginSandboxService
         {
             using var process = new Process { StartInfo = startInfo };
             process.Start();
+            using var confined = confinement.Attach(process.Id);
             // A timed-out plugin is stopped, not left running with the agent's privileges.
             using var killOnTimeout = cts.Token.Register(() =>
             {

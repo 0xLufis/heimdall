@@ -70,7 +70,7 @@ public class PluginDoubleSigningTests : IDisposable
     {
         var config = new AgentConfig { Environment = environment, AllowUnsignedPlugins = false, TrustedCaCertificatesPem = trustedPem, SandboxesDirectory = _sandbox };
         var configService = new ConfigurationService(NullLogger<ConfigurationService>.Instance, config);
-        return new PluginManager(configService, new PluginSandboxService(configService, NullLogger<PluginSandboxService>.Instance),
+        return new PluginManager(configService, TestPlugins.UnconfinedSandbox(configService),
             new ExtensionRegistry(configService, NullLogger<ExtensionRegistry>.Instance), NullLogger<PluginManager>.Instance, store);
     }
 

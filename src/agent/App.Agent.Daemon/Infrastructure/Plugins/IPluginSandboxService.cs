@@ -31,4 +31,13 @@ public interface IPluginSandboxService
 
     /// <summary>The start info for a staged plugin (interpreter, sanitized arguments, scrubbed environment).</summary>
     System.Diagnostics.ProcessStartInfo CreateStartInfo(PluginManifest manifest, string sandboxDir, string entrypointPath, string[]? arguments);
+
+    /// <summary>
+    /// The OS confinement the manifest declares, for this host and the agent's policy: the start info to launch
+    /// (wrapped where the mechanism wraps the command) and the plan. A plan with a refusal must not be launched.
+    /// </summary>
+    PluginConfinement Confine(PluginManifest manifest, System.Diagnostics.ProcessStartInfo startInfo, string sandboxDir, string? dataDirectory);
+
+    /// <summary>The confinement plan of a manifest without starting anything (install checks, status).</summary>
+    PluginConfinementPlan PlanConfinement(PluginManifest manifest, string? dataDirectory = null);
 }

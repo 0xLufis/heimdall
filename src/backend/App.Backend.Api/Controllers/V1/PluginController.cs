@@ -2,6 +2,7 @@ namespace App.Backend.Api.Controllers.V1;
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Security.Claims;
 using App.Backend.Api.Services.Plugins;
@@ -69,6 +70,41 @@ public partial class PluginController : ControllerBase
         return Ok(new { PublicKeyPem = pem });
     }
 
+    /// <summary>A package to look at before it is registered: the package file (Base64).</summary>
+    public record InspectPluginDto(string PackageBase64);
+
+    /// <summary>
+    /// Reads a package without registering or countersigning it: the manifest, its problems, the effective
+    /// capabilities and the OS confinement it declares (level, network, paths, what that implies). A reviewer
+    /// checks this before uploading the package for the server's countersignature (<c>POST signed</c>); the
+    /// registration response repeats it.
+    /// </summary>
+    [HttpPost("inspect")]
+    [RequestSizeLimit(20 * 1024 * 1024)]
+    public IActionResult InspectPlugin([FromBody] InspectPluginDto dto)
+    {
+        if (dto == null || string.IsNullOrWhiteSpace(dto.PackageBase64))
+            return BadRequest(new ApiError(ErrorCode.InvalidInput, "PackageBase64 is required."));
+        PluginPackageFile package;
+        try
+        {
+            package = PluginSignatures.ParsePackage(Convert.FromBase64String(dto.PackageBase64));
+        }
+        catch (Exception ex) when (ex is FormatException or System.Text.Json.JsonException)
+        {
+            return BadRequest(new ApiError(ErrorCode.InvalidInput, "PackageBase64 is not a plugin package: " + ex.Message));
+        }
+        var manifest = package.Manifest ?? new PluginManifest();
+        return Ok(new
+        {
+            Manifest = PluginManifestRules.Normalize(manifest),
+            Problems = PluginManifestRules.Validate(manifest),
+            Capabilities = PluginManifestRules.EffectiveCapabilities(manifest),
+            Confinement = PluginConfinementSummary.Of(manifest),
+            Files = package.Files?.Keys.OrderBy(k => k, StringComparer.OrdinalIgnoreCase).ToList() ?? new List<string>()
+        });
+    }
+
     /// <summary>Signed upload: the package file (Base64) and the installing user's detached signature envelope.</summary>
     public record RegisterSignedPluginDto(string PackageBase64, PluginSignatureEnvelope Signature);
 
@@ -96,6 +132,8 @@ public partial class PluginController : ControllerBase
             return CreatedAtAction(nameof(GetPlugin), new { id = bundle.Manifest.PluginId }, new
             {
                 bundle.Manifest,
+                // What the manifest's confinement level and capabilities mean on an agent (see POST inspect).
+                Confinement = PluginConfinementSummary.Of(bundle.Manifest),
                 UserSigner = bundle.UserSignature?.CertificateChainPem.Length > 0 ? "verified" : null,
                 bundle.ServerSignature
             });

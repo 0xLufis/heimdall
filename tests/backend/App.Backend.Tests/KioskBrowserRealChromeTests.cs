@@ -62,7 +62,7 @@ public class KioskBrowserRealChromeTests : IDisposable
         };
         var session = new FakeSessionProbe();
         var plugin = new KioskBrowserPlugin(new BrowserLocator(), session);
-        var sandbox = new PluginSandboxService(config, NullLogger<PluginSandboxService>.Instance);
+        var sandbox = TestPlugins.UnconfinedSandbox(config);
         var manager = new PluginManager(config, sandbox, new ExtensionRegistry(config, NullLogger<ExtensionRegistry>.Instance),
             NullLogger<PluginManager>.Instance, builtInPlugins: new IBuiltInPlugin[] { plugin }, agentVersion: "2.0.0");
         var host = new PluginHost(manager, config, sandbox, NullLogger<PluginHost>.Instance, NullLoggerFactory.Instance,

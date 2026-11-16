@@ -29,7 +29,7 @@ public class PluginLifecycleModelTests : IDisposable
     private PluginManager Manager(InMemoryConfigService? config = null, IPluginStore? store = null, IEnumerable<IBuiltInPlugin>? builtIns = null, string agentVersion = "2.0.0")
     {
         config ??= new InMemoryConfigService(new AgentConfig { Environment = "Development", SandboxesDirectory = Path.Combine(_root, "sandboxes") });
-        return new PluginManager(config, new PluginSandboxService(config, NullLogger<PluginSandboxService>.Instance),
+        return new PluginManager(config, TestPlugins.UnconfinedSandbox(config),
             new ExtensionRegistry(config, NullLogger<ExtensionRegistry>.Instance), NullLogger<PluginManager>.Instance,
             store, builtIns, agentVersion);
     }

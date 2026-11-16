@@ -196,6 +196,15 @@ public class AgentConfig
     };
 
     /// <summary>
+    /// Process plugins are started inside the OS confinement their signed manifest declares
+    /// (<c>Confinement.Level</c>: <c>standard</c> by default, <c>strict</c>, or <c>none</c>): a transient systemd
+    /// service on Linux (the agent has to run as root), a Job object on Windows. A plugin whose confinement this
+    /// host cannot apply is not started, and neither is one that declares <c>none</c> - unless this switch is on.
+    /// It is the host's decision, not the plugin's: set it in agent.json; a remote configuration update cannot turn it on.
+    /// </summary>
+    public bool AllowUnconfinedPlugins { get; set; } = false;
+
+    /// <summary>
     /// Per-plugin settings by plugin id (installed and built-in plugins, e.g. <c>heimdall.kiosk-browser</c>):
     /// whether the plugin is enabled and its configuration values (validated against the plugin's schema).
     /// </summary>
@@ -604,6 +613,7 @@ public class ConfigurationService : IConfigurationService
         if (candidate.AllowUnsignedCommands && !current.AllowUnsignedCommands) return nameof(AgentConfig.AllowUnsignedCommands);
         if (candidate.AllowLegacyCommandSignatures && !current.AllowLegacyCommandSignatures) return nameof(AgentConfig.AllowLegacyCommandSignatures);
         if (candidate.AllowUnsignedPlugins && !current.AllowUnsignedPlugins) return nameof(AgentConfig.AllowUnsignedPlugins);
+        if (candidate.AllowUnconfinedPlugins && !current.AllowUnconfinedPlugins) return nameof(AgentConfig.AllowUnconfinedPlugins);
         if ((candidate.AllowedPluginCapabilities ?? new()).Any(c => !(current.AllowedPluginCapabilities ?? new()).Contains(c, StringComparer.OrdinalIgnoreCase)))
             return nameof(AgentConfig.AllowedPluginCapabilities);
         if (string.IsNullOrWhiteSpace(candidate.ServerPublicKey) && !string.IsNullOrWhiteSpace(current.ServerPublicKey)) return nameof(AgentConfig.ServerPublicKey);

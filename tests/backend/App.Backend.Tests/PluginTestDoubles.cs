@@ -43,6 +43,20 @@ internal static class PluginTestDoubles
 }
 
 /// <summary>In-memory configuration service (no agent.json on disk).</summary>
+internal static class TestPlugins
+{
+    /// <summary>
+    /// A sandbox service for tests that really start plugin processes on the build machine, which cannot apply OS
+    /// confinement (no root, no systemd service manager access): the agent policy that allows unconfined plugins is
+    /// switched on, as an operator would on such a host. Confinement itself is tested in PluginConfinementTests.
+    /// </summary>
+    public static PluginSandboxService UnconfinedSandbox(IConfigurationService config)
+    {
+        config.Config.AllowUnconfinedPlugins = true;
+        return new PluginSandboxService(config, Microsoft.Extensions.Logging.Abstractions.NullLogger<PluginSandboxService>.Instance);
+    }
+}
+
 internal sealed class InMemoryConfigService : IConfigurationService
 {
     public InMemoryConfigService(AgentConfig? config = null) => Config = config ?? new AgentConfig { Environment = "Development" };

@@ -122,7 +122,7 @@ public class PluginSigningAndSandboxTests : IDisposable
             SandboxesDirectory = _testTempDir
         };
         var configService = new ConfigurationService(NullLogger<ConfigurationService>.Instance, config);
-        var sandboxService = new PluginSandboxService(configService, NullLogger<PluginSandboxService>.Instance);
+        var sandboxService = TestPlugins.UnconfinedSandbox(configService);
         var extRegistry = new ExtensionRegistry(configService, NullLogger<ExtensionRegistry>.Instance);
         var pluginManager = new PluginManager(configService, sandboxService, extRegistry, NullLogger<PluginManager>.Instance);
 
@@ -180,7 +180,7 @@ public class PluginSigningAndSandboxTests : IDisposable
             SandboxesDirectory = _testTempDir
         };
         var configService = new ConfigurationService(NullLogger<ConfigurationService>.Instance, config);
-        var sandboxService = new PluginSandboxService(configService, NullLogger<PluginSandboxService>.Instance);
+        var sandboxService = TestPlugins.UnconfinedSandbox(configService);
         var extRegistry = new ExtensionRegistry(configService, NullLogger<ExtensionRegistry>.Instance);
         var pluginManager = new PluginManager(configService, sandboxService, extRegistry, NullLogger<PluginManager>.Instance);
 
@@ -226,7 +226,7 @@ public class PluginSigningAndSandboxTests : IDisposable
             SandboxesDirectory = _testTempDir
         };
         var configService = new ConfigurationService(NullLogger<ConfigurationService>.Instance, config);
-        var sandboxService = new PluginSandboxService(configService, NullLogger<PluginSandboxService>.Instance);
+        var sandboxService = TestPlugins.UnconfinedSandbox(configService);
         var extRegistry = new ExtensionRegistry(configService, NullLogger<ExtensionRegistry>.Instance);
         var pluginManager = new PluginManager(configService, sandboxService, extRegistry, NullLogger<PluginManager>.Instance);
 
@@ -275,7 +275,7 @@ public class PluginSigningAndSandboxTests : IDisposable
             SandboxesDirectory = _testTempDir
         };
         var configService = new ConfigurationService(NullLogger<ConfigurationService>.Instance, config);
-        var sandboxService = new PluginSandboxService(configService, NullLogger<PluginSandboxService>.Instance);
+        var sandboxService = TestPlugins.UnconfinedSandbox(configService);
 
         var execResult = await sandboxService.ExecuteSandboxedAsync(bundle);
 
@@ -291,7 +291,7 @@ public class PluginSigningAndSandboxTests : IDisposable
     {
         var config = new AgentConfig { Environment = "Development", SandboxesDirectory = _testTempDir };
         var configService = new ConfigurationService(NullLogger<ConfigurationService>.Instance, config);
-        var sandboxService = new PluginSandboxService(configService, NullLogger<PluginSandboxService>.Instance);
+        var sandboxService = TestPlugins.UnconfinedSandbox(configService);
         var bundle = new PluginPackageBundle
         {
             Manifest = new PluginManifest { PluginId = "escape", Name = "Escape", Version = "1.0.0", Entrypoint = entrypoint, IsSigned = false },
