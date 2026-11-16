@@ -133,11 +133,12 @@ Most agent settings live in `agent.json` (`%ProgramData%\Heimdall\agent.json` on
 
 Plugin settings in `agent.json` (details: `docs/architecture/AGENT_PLUGINS.md`): `Plugins.<id>.Enabled` /
 `.Configuration` (per-plugin, schema-validated; built-ins such as `heimdall.kiosk-browser` are off by default),
-`AllowUnconfinedPlugins` (default `false`; `agent.json` only, a remote update cannot turn it on): run process plugins whose declared OS confinement this host cannot apply (Linux agent not running as root, Windows plugins that need more than a Job object) and plugins that declare `Confinement.Level: none`. Without it such plugins are not installed or started. A development agent that runs as an ordinary user needs it to run process plugins.
-
 `AllowedPluginCapabilities` (default `network, network.loopback, fs.read, fs.write, plc.read, localapi, display,
 process, secret:terminal-token`; a remote update cannot widen it), `PluginRestartBackoffSeconds` (2),
 `PluginRestartBackoffMaxSeconds` (300), `PluginMaxConsecutiveFailures` (0 = never give up).
+
+`AllowUnconfinedPlugins` (default `false`; `agent.json` only, a remote update cannot turn it on): run process plugins whose declared OS confinement this host cannot apply (Linux agent not running as root, Windows plugins that need more than a Job object) and plugins that declare `Confinement.Level: none`. Without it such plugins are not installed or started. A development agent that runs as an ordinary user needs it to run process plugins.
+
 | `HEIMDALL_CUSTOM_DRIVER_GROUPS` | — | Extra hardware driver grouping patterns for inventory. |
 | `HEIMDALL_PRESERVE_USER_HOME_PATHS` | `false` | Keep user profile paths in scrubbed process data. |
 | `DOTNET_ENVIRONMENT` | `Production` | Agent environment (`Development` relaxes OPC UA security checks and, in dev builds, enables dev features). |
