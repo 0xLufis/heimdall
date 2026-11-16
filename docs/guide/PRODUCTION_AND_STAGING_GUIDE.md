@@ -190,7 +190,7 @@ Every environment requires specific variables defined in `.env` (or `/etc/heimda
 ### 4.2 Cryptographic & Security Keys
 
 > [!CAUTION]
-> In Staging and Production the BFF (`NODE_ENV=production`) refuses to start without a non-default `BETTER_AUTH_SECRET`, and the backend (`ASPNETCORE_ENVIRONMENT` other than Development / Test) refuses to encrypt or decrypt without `HEIMDALL_ENCRYPTION_KEY`. The other keys are not checked against the defaults that the compose files ship. You MUST supply cryptographically secure random keys.
+> In Staging and Production the BFF (`NODE_ENV=production`) refuses to start without a `BETTER_AUTH_SECRET` or with one published in this repository (dev / example values and the former `docker-compose.prod.yml` default; `docker-compose.prod.yml` has no default for it), and the backend (`ASPNETCORE_ENVIRONMENT` other than Development / Test) refuses to encrypt or decrypt without `HEIMDALL_ENCRYPTION_KEY`. The other keys are not checked against the defaults that the compose files ship. You MUST supply cryptographically secure random keys.
 
 | Variable | Minimum Length | Purpose & Generation |
 | :--- | :--- | :--- |
