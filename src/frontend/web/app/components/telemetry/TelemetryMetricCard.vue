@@ -2,7 +2,9 @@
 import { computed, ref, watch } from 'vue'
 import type { Component } from 'vue'
 import { Card, CardContent } from '~/components/ui/card'
-import CanvasSparkline from './CanvasSparkline.vue'
+import Sparkline from '~/components/charts/Sparkline.vue'
+import { AlertTriangle } from 'lucide-vue-next'
+import { formatTimeSpan } from '~/utils/chartScale'
 import type { CircularBuffer } from '~/utils/CircularBuffer'
 
 /**
@@ -16,8 +18,11 @@ const props = withDefaults(
     value: number | null
     buffer: CircularBuffer
     icon?: Component
-    color?: string
     digits?: number
+    /** Changes with every received sample: the ring buffer is mutated in place and is not reactive. */
+    revision?: number
+    /** The stream stopped delivering samples: the trend is dimmed. */
+    stale?: boolean
     /** Values at/above these are flagged; leave unset when no limit is known for the station. */
     warnAt?: number | null
     critAt?: number | null
@@ -26,8 +31,9 @@ const props = withDefaults(
     targetLabel?: string
   }>(),
   {
-    color: '#06b6d4',
     digits: 1,
+    revision: 0,
+    stale: false,
     warnAt: null,
     critAt: null,
     target: null,
@@ -45,15 +51,15 @@ const level = computed<'ok' | 'warn' | 'crit' | 'none'>(() => {
   return 'ok'
 })
 
-// The ring buffer is mutated in place; re-read its statistics whenever the current value changes.
-const stats = ref<{ min: number; avg: number; max: number; count: number } | null>(null)
+// The ring buffer is mutated in place; re-read its statistics with every sample.
+const stats = ref<{ min: number; avg: number; max: number; count: number; spanMs: number } | null>(null)
 watch(
-  () => [props.value, props.buffer, props.buffer.version] as const,
+  () => [props.value, props.buffer, props.revision] as const,
   () => {
     const count = props.buffer.length
-    stats.value = count > 0
-      ? { min: props.buffer.min(), avg: props.buffer.avg(), max: props.buffer.max(), count }
-      : null
+    if (count === 0) { stats.value = null; return }
+    const times = props.buffer.timesArray()
+    stats.value = { min: props.buffer.min(), avg: props.buffer.avg(), max: props.buffer.max(), count, spanMs: times[count - 1]! - times[0]! }
   },
   { immediate: true }
 )
@@ -76,36 +82,46 @@ const deltaToTarget = computed(() => {
     <CardContent class="p-4 space-y-2">
       <div class="flex items-center justify-between">
         <span class="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{{ label }}</span>
-        <component :is="icon" v-if="icon" class="w-4 h-4" :style="{ color }" />
+        <component :is="icon" v-if="icon" class="w-4 h-4 text-muted-foreground" aria-hidden="true" />
       </div>
 
       <div class="flex items-baseline justify-between gap-2">
         <span
-          class="text-2xl font-black font-mono tracking-tight tabular-nums"
+          class="text-2xl font-bold tracking-tight"
           :class="{
-            'text-rose-500': level === 'crit',
-            'text-amber-500': level === 'warn',
+            'text-rose-600 dark:text-rose-400': level === 'crit',
+            'text-amber-600 dark:text-amber-400': level === 'warn',
             'text-foreground': level === 'ok',
             'text-muted-foreground/60': level === 'none'
           }"
         >
           {{ fmt(value) }}
         </span>
-        <span class="text-xs font-mono text-muted-foreground">{{ unit }}</span>
+        <span class="text-xs text-muted-foreground">{{ unit }}</span>
       </div>
 
-      <CanvasSparkline :buffer="buffer" :color="color" :height="40" :reference="target" />
+      <Sparkline :buffer="buffer" :revision="revision" :height="40" :reference="target" :stale="stale" :label="label" />
+
+      <!-- A limit is a state, so it is said in words next to the colour. -->
+      <div
+        v-if="level === 'warn' || level === 'crit'"
+        class="flex items-center gap-1 text-[10px] font-medium"
+        :class="level === 'crit' ? 'text-rose-600 dark:text-rose-400' : 'text-amber-600 dark:text-amber-400'"
+        data-testid="metric-limit"
+      >
+        <AlertTriangle class="w-3 h-3" aria-hidden="true" />
+        <span>{{ level === 'crit' ? 'Critical' : 'Warning' }}: at or above {{ fmt(level === 'crit' ? critAt : warnAt) }} {{ unit }}</span>
+      </div>
 
       <div v-if="value === null" class="text-[10px] text-muted-foreground">Not reported by this station</div>
-      <div v-else class="flex items-center justify-between text-[10px] font-mono text-muted-foreground">
+      <div v-else class="flex items-center justify-between gap-2 text-[10px] text-muted-foreground tabular-nums">
         <span v-if="stats && stats.count > 1">
-          min {{ fmt(stats.min) }} · avg {{ fmt(stats.avg) }} · max {{ fmt(stats.max) }}
+          min {{ fmt(stats.min) }} · avg {{ fmt(stats.avg) }} · max {{ fmt(stats.max) }}<template v-if="stats.spanMs > 0"> · last {{ formatTimeSpan(stats.spanMs) }}</template>
         </span>
         <span v-else>Collecting trend…</span>
         <span
           v-if="deltaToTarget !== null"
           :title="`${targetLabel}: ${fmt(target)} ${unit}`"
-          :class="Math.abs(deltaToTarget) > 10 ? 'text-amber-500' : 'text-emerald-500'"
         >
           {{ deltaToTarget > 0 ? '+' : '' }}{{ deltaToTarget.toFixed(0) }}% vs {{ targetLabel.toLowerCase() }}
         </span>

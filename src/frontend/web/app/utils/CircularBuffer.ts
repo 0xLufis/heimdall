@@ -1,9 +1,11 @@
 /**
- * Zero-allocation high-frequency Circular Buffer backed by Float32Array.
- * Optimized for 60+ Hz industrial telemetry signal streaming and Canvas 2D / WebGL rendering.
+ * Ring buffer of the latest samples of one signal: values in a Float32Array and, in parallel, the
+ * time each sample was pushed (epoch ms), so a trend can place samples where they happened instead
+ * of spacing them evenly. Pushing allocates nothing.
  */
 export class CircularBuffer {
   private buffer: Float32Array
+  private stamps: Float64Array
   private head: number = 0
   private count: number = 0
   private writes: number = 0
@@ -15,13 +17,16 @@ export class CircularBuffer {
     }
     this.capacity = capacity
     this.buffer = new Float32Array(capacity)
+    this.stamps = new Float64Array(capacity)
   }
 
   /**
-   * Push a new sample into the buffer. O(1), zero allocation.
+   * Push a new sample into the buffer. O(1), zero allocation. `time` is when the sample was
+   * taken or received (epoch ms); it defaults to now.
    */
-  push(value: number): void {
+  push(value: number, time: number = Date.now()): void {
     this.buffer[this.head] = value
+    this.stamps[this.head] = time
     this.head = (this.head + 1) % this.capacity
     this.writes++
     if (this.count < this.capacity) {
@@ -60,6 +65,18 @@ export class CircularBuffer {
     const start = (this.head - this.count + this.capacity) % this.capacity
     for (let i = 0; i < this.count; i++) {
       out[i] = this.buffer[(start + i) % this.capacity]!
+    }
+    return out
+  }
+
+  /**
+   * Push times (epoch ms) of the elements of {@link toArray}, in the same order.
+   */
+  timesArray(): Float64Array {
+    const out = new Float64Array(this.count)
+    const start = (this.head - this.count + this.capacity) % this.capacity
+    for (let i = 0; i < this.count; i++) {
+      out[i] = this.stamps[(start + i) % this.capacity]!
     }
     return out
   }
@@ -110,5 +127,6 @@ export class CircularBuffer {
     this.count = 0
     this.writes++
     this.buffer.fill(0)
+    this.stamps.fill(0)
   }
 }

@@ -65,7 +65,7 @@ const values = computed(() => props.stream.latestValues.value)
     <div class="flex items-center justify-between gap-3 flex-wrap px-1">
       <div class="flex items-center gap-3 min-w-0">
         <div class="flex items-center gap-2 min-w-0">
-          <Radio class="w-4 h-4 shrink-0" :class="signalBadge.pulse ? 'text-emerald-500 animate-pulse' : 'text-muted-foreground'" />
+          <Radio class="w-4 h-4 shrink-0" :class="signalBadge.pulse ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground'" />
           <span class="text-xs font-bold uppercase tracking-wider text-foreground truncate">
             {{ stationName || 'No station selected' }}
           </span>
@@ -91,8 +91,9 @@ const values = computed(() => props.stream.latestValues.value)
         :digits="0"
         :value="values.cycleTimeMs"
         :buffer="stream.cycleTimeBuffer.value"
+        :revision="stream.sampleCount.value"
+        :stale="stream.signalState.value === 'stale'"
         :icon="Timer"
-        color="#06b6d4"
         :target="targetCycleTimeMs"
       />
       <TelemetryMetricCard
@@ -101,8 +102,9 @@ const values = computed(() => props.stream.latestValues.value)
         :digits="2"
         :value="values.vibrationMmS"
         :buffer="stream.vibrationBuffer.value"
+        :revision="stream.sampleCount.value"
+        :stale="stream.signalState.value === 'stale'"
         :icon="Waves"
-        color="#f59e0b"
         :warn-at="VIBRATION_WARN_MM_S"
         :crit-at="VIBRATION_CRIT_MM_S"
       />
@@ -112,8 +114,9 @@ const values = computed(() => props.stream.latestValues.value)
         :digits="1"
         :value="values.spindleTempC"
         :buffer="stream.temperatureBuffer.value"
+        :revision="stream.sampleCount.value"
+        :stale="stream.signalState.value === 'stale'"
         :icon="Flame"
-        color="#f43f5e"
       />
       <TelemetryMetricCard
         label="Spindle Speed"
@@ -121,8 +124,9 @@ const values = computed(() => props.stream.latestValues.value)
         :digits="0"
         :value="values.spindleRpm"
         :buffer="stream.spindleRpmBuffer.value"
+        :revision="stream.sampleCount.value"
+        :stale="stream.signalState.value === 'stale'"
         :icon="Gauge"
-        color="#10b981"
       />
       <TelemetryMetricCard
         label="Active Power"
@@ -130,8 +134,9 @@ const values = computed(() => props.stream.latestValues.value)
         :digits="2"
         :value="values.powerKw"
         :buffer="stream.powerBuffer.value"
+        :revision="stream.sampleCount.value"
+        :stale="stream.signalState.value === 'stale'"
         :icon="Zap"
-        color="#8b5cf6"
       />
       <TelemetryMetricCard
         label="Line Frequency"
@@ -139,8 +144,9 @@ const values = computed(() => props.stream.latestValues.value)
         :digits="2"
         :value="values.frequencyHz"
         :buffer="stream.frequencyBuffer.value"
+        :revision="stream.sampleCount.value"
+        :stale="stream.signalState.value === 'stale'"
         :icon="Activity"
-        color="#0ea5e9"
       />
     </div>
   </div>

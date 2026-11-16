@@ -143,7 +143,7 @@ describe('CircularBuffer.version', () => {
 describe('LiveTelemetryGrid', () => {
   const stubs = { Badge: { template: '<span><slot /></span>' } }
 
-  it('renders the sparkline canvases (template ref is bound) and labels unreported metrics', async () => {
+  it('renders one sparkline per metric and labels unreported metrics', async () => {
     const stream = useTelemetryStream({ target: 'station-1' })
     stream.handleEvent(oscillation('station-1', { vibrationMmS: 3.1, cycleTimeMs: 26400, operationalStatus: 'WARNING' }))
 
@@ -153,7 +153,9 @@ describe('LiveTelemetryGrid', () => {
     })
     await nextTick()
 
-    expect(wrapper.findAll('canvas')).toHaveLength(6)
+    expect(wrapper.findAll('[data-testid="sparkline"]')).toHaveLength(6)
+    // 3.1 mm/s is above the 2.8 mm/s warning limit: the state is said in words, not by colour alone.
+    expect(wrapper.find('[data-testid="metric-limit"]').text()).toContain('Warning: at or above 2.80 mm/s')
     const text = wrapper.text()
     expect(text).toContain('Rotor Laser Welding Cell')
     expect(text).toContain('WARNING')
