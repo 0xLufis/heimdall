@@ -189,6 +189,8 @@ builder.Services.AddScoped<App.Backend.Api.Services.LuaAccess.LuaAccessRequestSe
         sp.GetRequiredService<ILogger<App.Backend.Api.Services.LuaAccess.LuaAccessRequestService>>(),
         sp.GetService<Microsoft.AspNetCore.SignalR.IHubContext<App.Backend.Api.Hubs.MaintenanceHub, App.Backend.Api.Hubs.IMaintenanceClient>>(),
         automation: sp.GetService<ILuaAutomationService>() as LuaAutomationService));
+// Premade (seeded) scripts without a run-as user run as the built-in system user: assigned once per start.
+builder.Services.AddHostedService<App.Backend.Api.Services.LuaAccess.LuaPremadeScriptBackfill>();
 builder.Services.AddScoped<App.Shared.Lua.Bridge.ILuaPlantDataProvider, App.Infrastructure.Services.DbPlantDataProvider>();
 builder.Services.AddSingleton<App.Backend.Api.Services.ILuaAutomationService>(sp =>
     new App.Backend.Api.Services.LuaAutomationService(

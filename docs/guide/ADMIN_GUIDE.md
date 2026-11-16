@@ -68,6 +68,9 @@ organisation, use a tenant-scoped role (for example `manager`).
   approves it, optionally with an expiry. Nobody approves their own request or one for a script that runs as them,
   and nobody grants a right they do not hold. The grant belongs to the script as it was approved: editing the
   source invalidates it. Scheduled scripts with targets are confined to those stations and machine groups.
+  Premade (seeded) scripts run as the built-in **System** user until somebody saves them: it is not an account
+  (nobody can sign in as it or pick it), it may create and change tickets and tasks in every organisation and
+  nothing else, and saving such a script makes it run as whoever saved it.
 - **Lua scripts** belong to the organisation of the user who created them; scripts that existed before
   2026-11-13 and scripts created by platform administrators without an organisation are global: every
   tenant sees and runs them, only platform administrators change them. Automatic triggers run a script

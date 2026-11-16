@@ -63,6 +63,8 @@ public sealed class LuaScheduleDto
     /// <summary>The user scheduled runs execute as: the schedule's last editor, else the script's run-as user; null = none (restricted run).</summary>
     public string? RunAsUserId { get; set; }
     public string? RunAsUserName { get; set; }
+    /// <summary>Scheduled runs execute as the built-in system user (a premade script nobody saved or scheduled yet).</summary>
+    public bool RunAsIsSystem => App.Shared.Entities.LuaSystemUser.Is(RunAsUserId);
     /// <summary>The zone a schedule of this script gets when saved without one (its organisation's zone).</summary>
     public string DefaultTimeZone { get; set; } = "UTC";
     public DateTimeOffset? StartsAt { get; set; }

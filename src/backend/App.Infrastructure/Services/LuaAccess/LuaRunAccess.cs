@@ -26,6 +26,28 @@ public sealed class LuaRunIdentity
 /// <summary>Who may do what from a script: the rules the REST API applies to the same writes.</summary>
 public static class LuaAccessRules
 {
+    /// <summary>
+    /// What the system user (<see cref="LuaSystemUser"/>) holds, and nothing else: running scripts
+    /// (RemoteExecution), every organisation's rows (PlantWideAccess: premade scripts are global and a global
+    /// script needs it), and MaintenanceOperations, i.e. <c>tickets.write</c> and <c>tasks.write</c>, the only writes
+    /// the shipped scripts perform (threshold tickets, preventive maintenance, overdue-task escalation). Not machine,
+    /// machine-group or personnel-group writes and no administration: a premade script that needs more gets it
+    /// through an access request, approved for its source by a platform administrator.
+    /// </summary>
+    public static readonly IReadOnlySet<string> SystemPolicies = new HashSet<string>(StringComparer.Ordinal)
+    {
+        AuthorizationPolicies.RemoteExecution, AuthorizationPolicies.PlantWideAccess, AuthorizationPolicies.MaintenanceOperations
+    };
+
+    /// <summary>The identity of the system user: fixed, never read from the user directory.</summary>
+    public static LuaRunIdentity SystemIdentity { get; } = new()
+    {
+        UserId = LuaSystemUser.Id,
+        UserName = LuaSystemUser.DisplayName,
+        Role = "system",
+        Policies = SystemPolicies
+    };
+
     /// <summary>The policy the REST API requires for the write a right stands for.</summary>
     public static string RequiredPolicy(string right) => right switch
     {
