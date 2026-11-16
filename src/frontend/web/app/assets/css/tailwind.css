@@ -115,6 +115,16 @@
   --chart-3: #a37238;
   --chart-4: #78716c;
   --chart-5: #992828;
+
+  /* Data-viz roles (dataviz reference palette, validated on --card with validate_palette.js).
+     Series colours are for marks only; chart text uses the foreground / muted-foreground tokens. */
+  --viz-series-1: #2a78d6;
+  --viz-series-2: #eb6834;
+  --viz-track: #cde2fb;
+  --viz-critical: #d03b3b;
+  --viz-grid: #e5e7eb;
+  --viz-axis: #c4c9d1;
+  --viz-band: rgb(30 35 42 / 0.08);
 }
 
 .dark {
@@ -150,6 +160,14 @@
   --chart-3: #a37238;
   --chart-4: #78716c;
   --chart-5: #992828;
+
+  --viz-series-1: #3987e5;
+  --viz-series-2: #d95926;
+  --viz-track: #173a66;
+  --viz-critical: #e66767;
+  --viz-grid: #232730;
+  --viz-axis: #3a404c;
+  --viz-band: rgb(244 245 246 / 0.09);
 }
 
 @theme inline {
