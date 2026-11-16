@@ -4,7 +4,7 @@ import path from 'node:path'
 import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h, ref } from 'vue'
 import {
-  agentConfirmation, assessPushTarget, commandOfPush, deliveryOf, hostFamily, type AgentCommandRow, type PushTarget
+  agentConfirmation, assessPushTarget, commandOfPush, deliveryOf, hostFamily, pushedCommandId, type AgentCommandRow, type PushTarget
 } from '~/utils/pluginPush'
 import type { PluginManifest, ReportedPlugin } from '~/utils/agentPlugins'
 
@@ -98,6 +98,19 @@ describe('the result of a push, in words that are true', () => {
     expect(commandOfPush(undefined, pushedAt)).toBeNull()
   })
 
+  it('follows the command id the push answered, and matches by time only without one', () => {
+    // Another plugin's install queued a moment earlier on the same client PC: the time match would take it.
+    const neighbour = command({ id: '0b0b0b0b-0000-4000-8000-000000000001', createdAt: '2026-11-16T12:00:00.500Z' })
+    const mine = command({ id: '0a0a0a0a-0000-4000-8000-000000000002', createdAt: '2026-11-16T12:00:01Z' })
+    expect(commandOfPush([neighbour, mine], pushedAt)?.id).toBe(neighbour.id)
+    expect(commandOfPush([neighbour, mine], pushedAt, mine.id)?.id).toBe(mine.id)
+    expect(commandOfPush([neighbour, mine], pushedAt, mine.id.toUpperCase())?.id).toBe(mine.id)
+    // With an id there is no falling back to "some install command": not listed means not found.
+    expect(commandOfPush([neighbour], pushedAt, mine.id)).toBeNull()
+    expect(pushedCommandId({ message: 'queued', commandId: ` ${mine.id} ` })).toBe(mine.id)
+    for (const answer of [{ message: 'queued' }, { commandId: '' }, { commandId: null }, { commandId: 7 }, null, undefined, 'queued']) expect(pushedCommandId(answer)).toBeNull()
+  })
+
   it('maps the command list to queued, delivered or expired, never to installed', () => {
     expect(deliveryOf(null)).toBe('queued')
     expect(deliveryOf(command())).toBe('queued')
@@ -120,14 +133,25 @@ describe('PluginPushDialog', () => {
   const linuxPc = target()
   const unregistered = target({ id: 'pc-new', name: 'NEW-IPC', machineIdentifier: '' })
 
+  const MINE = '7f3c9a10-0000-4000-8000-00000000000a'
+  /** What the backend answers to a push; one without `commandId` is a backend older than the field. */
+  let pushAnswer: Record<string, unknown>
+  /** Newest first, like the backend: this push's command, and another plugin's install queued just before it. */
+  let commandList: () => AgentCommandRow[]
+
   beforeEach(() => {
+    pushAnswer = { message: 'queued', commandId: MINE }
+    commandList = () => [
+      { id: MINE, type: 'INSTALL_PLUGIN', status: 'delivered', createdAt: new Date().toISOString(), createdBy: 'Sally Vance', deliveredAt: new Date().toISOString(), summary: 'Install plugin acme.gauge 1.2.0' },
+      { id: 'c-neighbour', type: 'INSTALL_PLUGIN', status: 'queued', createdAt: new Date(Date.now() - 2_000).toISOString(), createdBy: 'Omar Haddad', summary: 'Install plugin other.plugin 3.0.0' }
+    ]
     fleet.controllers = ref([linuxPc, windowsPc, unregistered])
     fleet.fetchControllers = vi.fn(async () => {})
     fetchMock.mockReset()
     fetchMock.mockImplementation(async (url: string, opts?: any) => {
       if (opts?.method === 'POST' && url.includes('/push/agent/pc-win')) throw Object.assign(new Error('503'), { statusCode: 503, data: { message: 'The server has no signing key.' } })
-      if (opts?.method === 'POST') return { message: 'queued' }
-      if (url.includes('/commands')) return { items: [{ id: 'c-1', type: 'INSTALL_PLUGIN', status: 'delivered', createdAt: new Date().toISOString(), deliveredAt: new Date().toISOString() }] }
+      if (opts?.method === 'POST') return pushAnswer
+      if (url.includes('/commands')) return { items: commandList() }
       throw new Error(`unexpected ${url}`)
     })
     vi.stubGlobal('$fetch', fetchMock)
@@ -178,6 +202,11 @@ describe('PluginPushDialog', () => {
     expect(ok.text()).toMatch(/does not say it is installed/)
     expect(ok.text()).toMatch(/has not reported this plugin/)
     expect(ok.get('a').attributes('href')).toBe('/dashboard/clients/pc-1?tab=software')
+    // The row follows the command the push answered (not the neighbour's, queued earlier) and names who queued it.
+    const followed = wrapper.get('[data-testid="plugin-push-command-pc-1"]')
+    expect(followed.text()).toBe('Command 7f3c9a10, queued by Sally Vance')
+    expect(followed.get('a').attributes('href')).toBe('/dashboard/clients/pc-1?tab=commands')
+    expect(wrapper.find('[data-testid="plugin-push-command-pc-win"]').exists()).toBe(false)
     const refused = wrapper.get('[data-testid="plugin-push-result-pc-win"]')
     expect(refused.attributes('data-delivery')).toBe('not-queued')
     expect(refused.text()).toContain('The server has no signing key.')
@@ -190,6 +219,41 @@ describe('PluginPushDialog', () => {
     await wrapper.get('[data-testid="plugin-push-refresh"]').trigger('click')
     await flushPromises()
     expect(wrapper.get('[data-testid="plugin-push-result-pc-1"]').text()).toMatch(/Agent reports 1\.2\.0 installed/)
+  })
+})
+
+describe('PluginPushDialog against a backend that answers no command id', () => {
+  const fetchMock = vi.fn()
+  afterEach(() => { vi.unstubAllGlobals() })
+
+  it('matches the first install command since the push by time, and says so', async () => {
+    fleet.controllers = ref([target()])
+    fleet.fetchControllers = vi.fn(async () => {})
+    let listed: AgentCommandRow[] = [{ id: 'c-old-backend', type: 'INSTALL_PLUGIN', status: 'queued', createdAt: new Date().toISOString(), createdBy: null }]
+    fetchMock.mockImplementation(async (url: string, opts?: any) => {
+      if (opts?.method === 'POST') return { message: 'queued' }
+      if (url.includes('/commands')) return { items: listed }
+      throw new Error(`unexpected ${url}`)
+    })
+    vi.stubGlobal('$fetch', fetchMock)
+    const wrapper = mount(PluginPushDialog, { props: { open: false, plugin: plugin() }, global: { stubs: { NuxtLink: { props: ['to'], template: '<a :href="to"><slot /></a>' } } } })
+    await wrapper.setProps({ open: true })
+    await flushPromises()
+    await wrapper.get('[data-testid="plugin-push-select-shown"]').trigger('click')
+    await wrapper.get('[data-testid="plugin-push-next"]').trigger('click')
+    await wrapper.get('[data-testid="plugin-push-confirm-button"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="plugin-push-result-pc-1"]').attributes('data-delivery')).toBe('queued')
+    const followed = wrapper.get('[data-testid="plugin-push-command-pc-1"]').text()
+    expect(followed).toMatch(/^Command c-old-ba/)
+    expect(followed).toMatch(/matched by time/)
+    expect(followed).not.toMatch(/queued by/)
+
+    listed = [{ ...listed[0]!, status: 'delivered', deliveredAt: new Date().toISOString() }]
+    await wrapper.get('[data-testid="plugin-push-refresh"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="plugin-push-result-pc-1"]').attributes('data-delivery')).toBe('delivered')
   })
 })
 

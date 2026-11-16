@@ -7,7 +7,9 @@
  *  3. Result per target, in the words that are true: "queued" (the server stored a signed
  *     INSTALL_PLUGIN command), "delivered" (the agent fetched it). Agents do not acknowledge
  *     commands, so "installed" appears only when the agent's own report (`plugin:<id>`) shows the
- *     pushed version. Each target links to its client PC page, Software tab (Plugins).
+ *     pushed version. Each target links to its client PC page, Software tab (Plugins). The push
+ *     answers the id of the command it queued; the row follows that command (and shows who queued
+ *     it). Only a backend without the id is matched by time instead, and the row says so.
  *
  * Data: `POST /api/v1/plugin/{id}/push/agent/{clientPcId}` through the BFF proxy (PluginManagement),
  * `GET /api/clients/{id}/commands` for the delivery state, the client PC list for what agents report.
@@ -26,8 +28,8 @@ import { fetchErrorMessage } from '~/utils/fetchError'
 import { formatDateTime } from '~/utils/dateFormat'
 import { confinementLevelInfo, effectiveConfinementLevel, pluginRunState, reportedPlugins, type PluginManifest, type ReportedPlugin } from '~/utils/agentPlugins'
 import {
-  CONFINEMENT_OUTLOOK_INFO, PUSH_DELIVERY_INFO, agentConfirmation, assessPushTarget, commandOfPush, deliveryOf, pushTargetName,
-  type AgentCommandRow, type PushDelivery, type PushTarget, type PushTargetAssessment
+  CONFINEMENT_OUTLOOK_INFO, PUSH_DELIVERY_INFO, agentConfirmation, assessPushTarget, commandOfPush, deliveryOf, pushTargetName, pushedCommandId,
+  type AgentCommandRow, type PluginPushResponse, type PushDelivery, type PushTarget, type PushTargetAssessment
 } from '~/utils/pluginPush'
 
 const props = defineProps<{ open: boolean; plugin: PluginManifest | null }>()
@@ -98,6 +100,8 @@ interface PushResult {
   /** Why the server did not queue it. */
   error: string
   pushedAt: number
+  /** Id of the command this push queued, from the push answer; null from a backend that sends none. */
+  commandId: string | null
   command: AgentCommandRow | null
   /** What the agent reported for this plugin before the push. */
   reportedBefore: ReportedPlugin | null
@@ -130,12 +134,13 @@ async function push() {
   if (!plugin || !selectedRows.value.length) return
   pushing.value = true
   step.value = 'result'
-  results.value = selectedRows.value.map(r => ({ id: r.target.id, name: r.name, delivery: 'sending' as PushDelivery, error: '', pushedAt: Date.now(), command: null, reportedBefore: r.assessment.reported }))
+  results.value = selectedRows.value.map(r => ({ id: r.target.id, name: r.name, delivery: 'sending' as PushDelivery, error: '', pushedAt: Date.now(), commandId: null, command: null, reportedBefore: r.assessment.reported }))
   // One request per target, one after the other: each answer is that target's own.
   for (const result of results.value) {
     result.pushedAt = Date.now()
     try {
-      await $fetch(`/api/proxy/v1/Plugin/${encodeURIComponent(plugin.pluginId)}/push/agent/${encodeURIComponent(result.id)}`, { method: 'POST' })
+      const answer = await $fetch<PluginPushResponse>(`/api/proxy/v1/Plugin/${encodeURIComponent(plugin.pluginId)}/push/agent/${encodeURIComponent(result.id)}`, { method: 'POST' })
+      result.commandId = pushedCommandId(answer)
       result.delivery = 'queued'
     } catch (caught) {
       result.delivery = 'not-queued'
@@ -155,8 +160,11 @@ async function refreshResults() {
       ...results.value.filter(r => r.delivery !== 'not-queued' && r.delivery !== 'sending').map(async (result) => {
         try {
           const res = await $fetch<{ items: AgentCommandRow[] }>(`/api/clients/${encodeURIComponent(result.id)}/commands`, { query: { status: 'all', limit: 50 } })
-          result.command = commandOfPush(res?.items, result.pushedAt)
-          result.delivery = deliveryOf(result.command)
+          const command = commandOfPush(res?.items, result.pushedAt, result.commandId)
+          // A command followed by id that the list (latest 50) no longer holds keeps its last known state.
+          if (!command && result.commandId && result.command) return
+          result.command = command
+          result.delivery = deliveryOf(command)
         } catch {
           // The list is a second look; the push answer already said "queued".
         }
@@ -180,6 +188,14 @@ watch(() => [props.open, props.plugin?.pluginId] as const, async ([open]) => {
 })
 
 const softwareTab = (id: string) => controllerPath(id, 'software')
+const commandsTab = (id: string) => controllerPath(id, 'commands')
+/** "Command 1a2b3c4d, queued by Sally Vance": which command this row follows and who queued it. */
+function commandLine(r: PushResult): string {
+  const id = r.commandId || r.command?.id
+  if (!id) return ''
+  const by = r.command?.createdBy ? `, queued by ${r.command.createdBy}` : ''
+  return `Command ${String(id).slice(0, 8)}${by}`
+}
 </script>
 
 <template>
@@ -310,6 +326,10 @@ const softwareTab = (id: string) => controllerPath(id, 'software')
                   <template v-if="confirmationOf(r)">{{ ` ${confirmationOf(r)!.detail}` }}</template>
                   <template v-else-if="r.delivery !== 'sending'">{{ ' The agent has not reported this plugin.' }}</template>
                 </template>
+              </p>
+              <p v-if="r.delivery !== 'not-queued' && r.delivery !== 'sending' && commandLine(r)" class="mt-0.5 text-xs text-muted-foreground" :data-testid="`plugin-push-command-${r.id}`">
+                <NuxtLink :to="commandsTab(r.id)" class="text-link underline decoration-link/40 underline-offset-2 hover:decoration-link" :title="`Command ${r.commandId || r.command?.id} in this client PC's command list`">{{ commandLine(r) }}</NuxtLink>
+                <template v-if="!r.commandId">{{ ' · matched by time: the server did not answer a command id, so this is the first install command queued since the push.' }}</template>
               </p>
             </li>
           </ul>

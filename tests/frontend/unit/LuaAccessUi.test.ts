@@ -317,6 +317,32 @@ describe('LuaAccessRequestDialog: rights the run-as user already holds', () => {
     expect(wrapper.emitted('filed')).toBeUndefined()
   })
 
+  it('shows the server\'s reason for a duplicate pending request word for word, not wording of its own', async () => {
+    // The backend's ApiError body as the proxy relays it: the reason is `message` (and repeated in `details`).
+    const reason = 'A request for machines.write on this script is already waiting for a decision: filed by Bendegúz Filus on 2026-11-16 19:02 UTC. It can be decided or cancelled, not filed again.'
+    fetchMock.mockImplementation((url: string, options?: any) => options?.method === 'POST'
+      ? Promise.reject({ statusCode: 409, statusMessage: 'Conflict', message: '[POST] "/api/v1/lua/scripts/scr-1/access-requests": 409 Conflict', data: { code: 2005, codeName: 'DuplicateEntity', message: reason, details: reason } })
+      : Promise.resolve(rights))
+    const wrapper = mount(LuaAccessRequestDialog, { props: { open: true, script, existing: [] }, global: { stubs } })
+    await flushPromises()
+    await wrapper.get('textarea').setValue('A reason that is long enough.')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="access-request-error"]').text()).toBe(reason)
+    expect(wrapper.emitted('conflict')).toHaveLength(1)
+    expect(wrapper.emitted('filed')).toBeUndefined()
+  })
+
+  it('uses its own sentence for a 409 only when the server gave no reason at all', async () => {
+    fetchMock.mockImplementation((url: string, options?: any) => options?.method === 'POST' ? Promise.reject({ statusCode: 409 }) : Promise.resolve(rights))
+    const wrapper = mount(LuaAccessRequestDialog, { props: { open: true, script, existing: [] }, global: { stubs } })
+    await flushPromises()
+    await wrapper.get('textarea').setValue('A reason that is long enough.')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="access-request-error"]').text()).toBe('This right is already held or already requested.')
+  })
+
   it('falls back to the plain list when the per-script answer is refused', async () => {
     fetchMock.mockImplementation((url: string, options?: any) => options?.query?.scriptId ? Promise.reject({ statusCode: 403 }) : Promise.resolve(rights))
     const wrapper = mount(LuaAccessRequestDialog, { props: { open: true, script, existing: [] }, global: { stubs } })

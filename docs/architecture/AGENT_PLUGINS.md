@@ -248,9 +248,11 @@ has reported that it could not confine another plugin; *Runs unconfined* when su
 sets `AllowUnconfinedPlugins`. For every other target the server cannot know (a Linux agent that does not run as
 root refuses, and says so in its next report), and the dialog says that instead of promising. Each result links
 to the client PC's page, *Software* tab, where the reported plugins and their applied confinement are.
-Limits of the present backend, visible in the UI's wording: the push answer carries no command id, so the dialog
-takes the first `INSTALL_PLUGIN` command created since the push from the client PC's command list; that list
-names no plugin for install commands and records no author for them.
+Each result row follows the command the push answered (`commandId`), names its short id and who queued it
+(`createdBy`), and links to the client PC's *Commands & events* tab, where the command is listed as
+`Install plugin <id> <version>`. Only against a backend that answers no `commandId` does the dialog take the
+first `INSTALL_PLUGIN` command created since the push instead, and the row then says it was matched by time
+(two overlapping pushes to one client PC cannot be told apart that way).
 
 **Status reporting**: every installed plugin and every enabled built-in is reported in the regular agent report
 as an inventory component `plugin:<id>` (technology `HeimdallPlugin`, type `Plugin`, data =

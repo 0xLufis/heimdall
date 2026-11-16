@@ -103,19 +103,43 @@ export interface AgentCommandRow {
   type: string
   status: 'queued' | 'delivered' | 'completed' | 'failed' | string
   createdAt: string
+  /** Who queued it (the pushing user's name); null on commands of a backend that did not record it. */
+  createdBy?: string | null
   deliveredAt?: string | null
   result?: string | null
+  /** What the command does, e.g. "Install plugin spindle-vibration-monitor 1.2.0". */
   summary?: string
+}
+
+/** The answer of `POST /api/v1/plugin/{id}/push/agent/{clientPcId}`. */
+export interface PluginPushResponse {
+  message?: string
+  /** Id of the queued INSTALL_PLUGIN command; absent from a backend older than the field. */
+  commandId?: string | null
+}
+
+/** The command id of a push answer, or null when the backend sent none. */
+export function pushedCommandId(response: unknown): string | null {
+  const id = (response as PluginPushResponse | null | undefined)?.commandId
+  return typeof id === 'string' && id.trim() ? id.trim() : null
 }
 
 /** Clock difference tolerated between the browser and the server when matching a command to a push. */
 const PUSH_MATCH_SKEW_MS = 30_000
 
 /**
- * The install command this push queued: the oldest INSTALL_PLUGIN command created since the push
- * began (the push response carries no command id, and the list carries no plugin id for installs).
+ * The install command this push queued.
+ *
+ * With the `commandId` the push answered: that command and no other; null while the list does not
+ * (or no longer) hold it. Without one (a backend older than the field): the oldest INSTALL_PLUGIN
+ * command created since the push began, which can be another plugin's when two pushes to the same
+ * client PC overlap; the dialog says when it had to match this way.
  */
-export function commandOfPush(commands: readonly AgentCommandRow[] | null | undefined, pushedAtMs: number): AgentCommandRow | null {
+export function commandOfPush(commands: readonly AgentCommandRow[] | null | undefined, pushedAtMs: number, commandId?: string | null): AgentCommandRow | null {
+  if (commandId) {
+    const wanted = commandId.toLowerCase()
+    return (commands ?? []).find(c => String(c.id).toLowerCase() === wanted) ?? null
+  }
   const candidates = (commands ?? [])
     .filter(c => c.type === 'INSTALL_PLUGIN' && Date.parse(c.createdAt) >= pushedAtMs - PUSH_MATCH_SKEW_MS)
     .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
