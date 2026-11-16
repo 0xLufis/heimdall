@@ -2,15 +2,20 @@
 import { computed, ref, useId } from 'vue'
 import { useElementWidth } from '~/composables/useElementWidth'
 import {
-  decimateMinMax, formatTick, formatValue, lineScale, medianInterval, nearestIndex, scaleLinear,
-  splitAtGaps, timeTickLabels, timeTicks, utcOffsetLabel
+  decimateMinMax, formatTick, formatTimeSpan, formatValue, limitTicks, lineScale, medianInterval, nearestIndex, scaleLinear,
+  splitAtGaps, tickCountForHeight, timeTickLabels, timeTicks, utcOffsetLabel
 } from '~/utils/chartScale'
 
 /**
  * One measured series over real time, with optional statistical overlays.
  *
  * - x is time: points sit where they were measured, and a hole in the data is a hole in the line.
- * - y is one axis with round ticks and the unit; overlays share it.
+ * - y is one axis with round ticks and the unit; overlays share it. The number of ticks follows
+ *   the plot height (2 to 3 on an 80 px chart), so labels never overprint.
+ * - Points that carry `min` / `max` (a minute or a bucket of minutes) can show that range as a band
+ *   behind the mean line (`rangeBand`).
+ * - `gaps` are stretches the source says have no measurement: the line breaks there, and the stretch
+ *   is marked: a stopped station as a solid tint, missing data as hatching.
  * - Hover / arrow keys move a crosshair that snaps to the nearest point; one tooltip lists every
  *   value at that time.
  * - Colours are the `--viz-*` roles (series marks only); all text uses the text tokens.
@@ -23,6 +28,19 @@ export interface TimeSeriesPoint {
   flagged?: boolean
   /** Extra tooltip line for a flagged point, e.g. "z = −3.8". */
   note?: string
+  /** Lowest / highest value inside the point's minute or bucket (drawn as a band with `rangeBand`). */
+  min?: number
+  max?: number
+  /** Measurements inside the point's bucket (tooltip). */
+  count?: number
+}
+
+export interface TimeSeriesGap {
+  /** Epoch milliseconds: first instant without a measurement, and the first with one again. */
+  from: number
+  to: number
+  /** `stopped`: the station was not producing (no measurement to take); `noData`: nothing was stored. */
+  reason: 'stopped' | 'noData'
 }
 
 export interface TimeSeriesFit {
@@ -52,6 +70,11 @@ const props = withDefaults(defineProps<{
   fit?: TimeSeriesFit | null
   reference?: number | null
   referenceLabel?: string
+  /** Draw each point's `min` – `max` as a band behind the line (bucketed series). */
+  rangeBand?: boolean
+  rangeLabel?: string
+  /** Stretches without a measurement: the line breaks and the stretch is marked by its reason. */
+  gaps?: TimeSeriesGap[] | null
   height?: number
 }>(), {
   unit: '',
@@ -66,6 +89,9 @@ const props = withDefaults(defineProps<{
   fit: null,
   reference: null,
   referenceLabel: 'Target',
+  rangeBand: false,
+  rangeLabel: 'Lowest – highest',
+  gaps: null,
   height: 280
 })
 
@@ -85,6 +111,9 @@ const plotWidth = computed(() => plot.value.right - plot.value.left)
 const times = computed(() => props.points.map(p => p.t))
 const values = computed(() => props.points.map(p => p.value))
 const hasPoints = computed(() => props.points.length > 0)
+/** The min – max band is drawn only when every point carries its range. */
+const showRange = computed(() => props.rangeBand && props.points.length > 0
+  && props.points.every(p => typeof p.min === 'number' && typeof p.max === 'number' && Number.isFinite(p.min) && Number.isFinite(p.max)))
 
 const xDomain = computed<[number, number]>(() => {
   const first = times.value[0]
@@ -100,6 +129,7 @@ const xDomain = computed<[number, number]>(() => {
 const yScale = computed(() => {
   const all = [...values.value]
   if (typeof props.reference === 'number' && Number.isFinite(props.reference)) all.push(props.reference)
+  if (showRange.value) for (const p of props.points) { all.push(p.min!, p.max!) }
   const neverNegative = all.every(v => v >= 0)
   // The band is part of the picture, so the axis makes room for it; but a band computed around a
   // quantity that cannot be negative does not drag the axis below zero.
@@ -114,7 +144,9 @@ const yScale = computed(() => {
   // A percentage cannot leave 0 – 100 unless the data itself does.
   const bounded = props.unit === '%' && values.value.every(v => v >= 0 && v <= 100)
   if (bounded) for (let i = 0; i < all.length; i++) all[i] = Math.min(100, Math.max(0, all[i]!))
-  return lineScale(all, { floor: bounded ? 0 : undefined, ceiling: bounded ? 100 : undefined, target: 5 })
+  // As many ticks as the plot height can carry without their labels touching.
+  const target = tickCountForHeight(props.height - PAD.top - PAD.bottom)
+  return limitTicks(lineScale(all, { floor: bounded ? 0 : undefined, ceiling: bounded ? 100 : undefined, target: Math.max(1, target - 1) }), target)
 })
 
 const x = computed(() => scaleLinear(xDomain.value[0], xDomain.value[1], plot.value.left, plot.value.right))
@@ -127,7 +159,46 @@ const zone = computed(() => utcOffsetLabel())
 
 // Runs of points without a hole; each is drawn as its own line.
 const maxGap = computed(() => 2.5 * (props.resolutionMs ?? medianInterval(times.value) ?? Infinity))
-const runs = computed(() => splitAtGaps(times.value, maxGap.value))
+/**
+ * Runs of points drawn as one line each: split where the spacing says a point is missing, and where
+ * the source names a gap (stopped / no data) that spans at least one point spacing between two points.
+ */
+const runs = computed(() => {
+  const bySpacing = splitAtGaps(times.value, maxGap.value)
+  const gaps = props.gaps ?? []
+  if (!gaps.length) return bySpacing
+  const spacing = props.resolutionMs ?? medianInterval(times.value) ?? 0
+  const breaking = gaps.filter(g => g.to - g.from >= spacing)
+  if (!breaking.length) return bySpacing
+  const out: Array<[number, number]> = []
+  for (const [start, end] of bySpacing) {
+    let from = start
+    for (let i = start; i < end; i++) {
+      const a = times.value[i]!
+      const b = times.value[i + 1]!
+      if (breaking.some(g => g.from < b && g.to > a)) { out.push([from, i]); from = i + 1 }
+    }
+    out.push([from, end])
+  }
+  return out
+})
+
+/** The named gaps as rectangles over the plot height, clipped to the time window. */
+const gapMarks = computed(() => (props.gaps ?? []).flatMap((g) => {
+  const from = Math.max(g.from, xDomain.value[0])
+  const to = Math.min(g.to, xDomain.value[1])
+  if (!(to > from)) return []
+  const left = x.value(from)
+  const width = Math.max(1, x.value(to) - left)
+  const at = (t: number) => new Date(t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+  return [{
+    key: `${g.reason}-${g.from}`,
+    reason: g.reason,
+    x: left,
+    width,
+    title: `${g.reason === 'stopped' ? 'Stopped (no measurement)' : 'No data stored'}: ${at(g.from)} – ${at(g.to)} · ${formatTimeSpan(g.to - g.from)}`
+  }]
+}))
 
 const round = (n: number) => Math.round(n * 10) / 10
 const pathOf = (indices: number[], valueAt: (i: number) => number | null | undefined): string => {
@@ -171,6 +242,21 @@ const bandPath = computed(() => {
     if (indices.length < 2) return ''
     const top = pathOf(indices, i => upper[i])
     const bottom = pathOf([...bottoms[run]!].reverse(), i => lower[i]).replace(/^M/, 'L')
+    return top && bottom ? `${top}${bottom}Z` : ''
+  }).join('')
+})
+
+/** Each run's min – max envelope (bucketed series), thinned like the line. */
+const rangePath = computed(() => {
+  if (!showRange.value) return ''
+  const highs = props.points.map(p => p.max!)
+  const lows = props.points.map(p => p.min!)
+  const tops = thinned(highs)
+  const bottoms = thinned(lows)
+  return tops.map((indices, run) => {
+    if (indices.length < 2) return ''
+    const top = pathOf(indices, i => highs[i])
+    const bottom = pathOf([...bottoms[run]!].reverse(), i => lows[i]).replace(/^M/, 'L')
     return top && bottom ? `${top}${bottom}Z` : ''
   }).join('')
 })
@@ -225,7 +311,8 @@ const tooltip = computed(() => {
     upper: props.bandUpper?.length === props.points.length ? props.bandUpper[i] : null,
     lower: props.bandLower?.length === props.points.length ? props.bandLower[i] : null,
     flagged: !!point.flagged,
-    note: point.note
+    note: point.note,
+    range: showRange.value ? { min: point.min!, max: point.max!, count: point.count } : null
   }
 })
 
@@ -258,6 +345,9 @@ const summary = computed(() => {
       @blur="active = null"
     >
       <defs>
+        <pattern :id="`${uid}-hatch`" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <line x1="0" y1="0" x2="0" y2="6" class="stroke-muted-foreground/40" stroke-width="1.5" />
+        </pattern>
         <clipPath :id="`${uid}-plot`">
           <rect :x="plot.left" :y="plot.top" :width="plotWidth" :height="plot.bottom - plot.top" />
         </clipPath>
@@ -284,7 +374,19 @@ const summary = computed(() => {
       </g>
 
       <g v-if="hasPoints" :clip-path="`url(#${uid}-plot)`">
+        <!-- Stretches without a measurement: stopped = solid tint, no data = hatching. -->
+        <g v-if="gapMarks.length" data-testid="chart-gaps">
+          <rect
+            v-for="g in gapMarks" :key="g.key"
+            :x="g.x" :y="plot.top" :width="g.width" :height="plot.bottom - plot.top"
+            :fill="g.reason === 'stopped' ? 'currentColor' : `url(#${uid}-hatch)`"
+            :class="g.reason === 'stopped' ? 'text-muted-foreground/20' : ''"
+            data-testid="chart-gap" :data-reason="g.reason"
+          ><title>{{ g.title }}</title></rect>
+        </g>
+
         <path v-if="bandPath" :d="bandPath" fill="var(--viz-band)" data-testid="chart-band" />
+        <path v-if="rangePath" :d="rangePath" fill="var(--viz-series-1)" fill-opacity="0.18" data-testid="chart-range" />
 
         <g v-if="referenceY !== null">
           <line :x1="plot.left" :x2="plot.right" :y1="referenceY" :y2="referenceY" class="stroke-muted-foreground" stroke-width="1" />
@@ -322,7 +424,7 @@ const summary = computed(() => {
 
     <div
       v-if="tooltip"
-      class="absolute top-6 pointer-events-none rounded-md border border-border bg-popover text-popover-foreground shadow-md px-2.5 py-2 text-[11px] min-w-[170px] space-y-1"
+      class="absolute top-6 pointer-events-none rounded-md border border-border bg-popover text-popover-foreground shadow-md px-2.5 py-2 text-xs min-w-[170px] space-y-1"
       :style="tooltip.style"
       role="status"
       data-testid="chart-tooltip"
@@ -331,6 +433,10 @@ const summary = computed(() => {
       <div class="flex items-center justify-between gap-4">
         <span class="flex items-center gap-1.5 text-muted-foreground"><span class="w-3 h-0.5 rounded-full" style="background: var(--viz-series-1)" />{{ label }}</span>
         <span class="font-semibold text-foreground tabular-nums">{{ tooltip.value }}<span v-if="unit" class="font-normal text-muted-foreground ml-1">{{ unit }}</span></span>
+      </div>
+      <div v-if="tooltip.range" class="flex items-center justify-between gap-4" data-testid="chart-tooltip-range">
+        <span class="flex items-center gap-1.5 text-muted-foreground"><span class="w-3 h-2 rounded-xs" style="background: var(--viz-series-1); opacity: 0.3" />{{ rangeLabel }}<template v-if="tooltip.range.count"> ({{ tooltip.range.count }} min)</template></span>
+        <span class="font-semibold text-foreground tabular-nums">{{ formatValue(tooltip.range.min) }} – {{ formatValue(tooltip.range.max) }}</span>
       </div>
       <div v-if="typeof tooltip.average === 'number'" class="flex items-center justify-between gap-4">
         <span class="flex items-center gap-1.5 text-muted-foreground"><span class="w-3 h-0.5 rounded-full" style="background: var(--viz-series-2)" />{{ movingAverageLabel }}</span>

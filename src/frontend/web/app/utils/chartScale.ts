@@ -92,6 +92,29 @@ export function lineScale(values: readonly number[], options: LineDomainOptions 
   return scale
 }
 
+/**
+ * How many y ticks a plot of this height can carry without their labels touching: one per
+ * `minGap` pixels (default 28: an 11 px label plus air), at least 2, at most `max` (default 6).
+ * An 80 px chart gets 2 to 3 ticks, a 300 px chart 6.
+ */
+export function tickCountForHeight(plotHeight: number, minGap = 28, max = 6): number {
+  if (!Number.isFinite(plotHeight) || plotHeight <= 0) return 2
+  return Math.max(2, Math.min(max, Math.floor(plotHeight / minGap)))
+}
+
+/**
+ * The scale with at most `maxTicks` ticks: when rounding outwards produced more, every n-th tick is
+ * kept, counted from the lowest, so the kept ticks stay evenly spaced round values. `step` follows
+ * (labels keep the decimals the kept ticks need); `min` / `max` are unchanged.
+ */
+export function limitTicks(scale: AxisScale, maxTicks: number): AxisScale {
+  const limit = Math.max(2, Math.floor(maxTicks))
+  if (scale.ticks.length <= limit) return scale
+  const every = Math.ceil((scale.ticks.length - 1) / (limit - 1))
+  const ticks = scale.ticks.filter((_, i) => i % every === 0)
+  return { ...scale, ticks, step: snap(scale.step * every, scale.step) }
+}
+
 /** Y axis of a bar chart of counts: starts at zero, whole-number ticks, never a repeated label. */
 export function countScale(max: number, target = 3): AxisScale {
   const top = Math.max(1, Math.ceil(Number.isFinite(max) ? max : 0))

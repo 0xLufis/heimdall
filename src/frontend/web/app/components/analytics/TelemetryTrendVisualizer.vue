@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import { SearchableSelect } from '~/components/ui/searchable-select'
 import { ref, computed, watch, onMounted } from 'vue'
-import { describeFit, rangeForSource, timeFit, toChartPoints, trendCoverageText, trendRanges, trendSourceDescription, trendUnitNoun, type TrendRange } from '~/utils/trendSeries'
+import {
+  describeFit, describeGaps, describeOutlierMethod, isBucketed, outlierLegend, rangeForSource, serverFit, toChartGaps, toChartPoints,
+  trendCoverageText, trendRanges, trendSourceDescription, trendUnitNoun,
+  type OutlierDetection, type TrendGapInput, type TrendRange, type TrendRegression
+} from '~/utils/trendSeries'
+import { SegmentedControl } from '~/components/ui/segmented-control'
 import { formatValue } from '~/utils/chartScale'
 import TimeSeriesChart, { type TimeSeriesPoint } from '~/components/charts/TimeSeriesChart.vue'
 import { Badge } from '~/components/ui/badge'
@@ -12,9 +17,16 @@ import { Skeleton } from '~/components/ui/skeleton'
 
 export interface TelemetryPoint {
   timestamp: string
+  /** The minute average, the bucket mean or the raw sample. */
   value: number
   isAnomaly: boolean
+  /** Robust score: distance from the rolling median in robust standard deviations. */
   zScore: number
+  /** Lowest / highest value inside the minute or bucket; null for raw samples. */
+  min?: number | null
+  max?: number | null
+  /** Minutes inside a bucket. */
+  count?: number | null
 }
 
 export interface AnomalyDetail {
@@ -27,8 +39,11 @@ export interface AnomalyDetail {
   description: string
 }
 
-/** Mirrors the backend `RollingTrendsDto` (flat regression fields). */
-export interface TrendStatistics {
+/**
+ * Mirrors the backend `RollingTrendsDto`. The regression is the server's, fitted against time
+ * (`slopePerHour`, `interceptAt`, `changeOverWindow`, see `TrendRegression`); the client fits nothing.
+ */
+export interface TrendStatistics extends TrendRegression {
   linearRegressionSlope: number
   linearRegressionIntercept: number
   r2Score: number
@@ -44,6 +59,8 @@ export interface TrendMetricOption {
   name: string
   unit: string
   sampleCount: number
+  /** True when the value 0 of this metric means "no measurement" (cycle time of a stopped station). */
+  zeroMeansNoMeasurement?: boolean
 }
 
 /** Mirrors the backend `MachineTrendSeriesDto` (GET /api/analytics/trends). */
@@ -68,8 +85,21 @@ export interface TrendSeriesData {
   availableMetrics?: TrendMetricOption[]
   /** `history`: per-minute aggregates (counts are minutes); `buffer`: in-memory samples. */
   source?: 'history' | 'buffer'
-  /** Spacing of the points in seconds (60 for history); null for raw samples. */
+  /** Spacing of the points in seconds: 60 for minute history, the bucket size when a long window was bucketed; null for raw samples. */
   resolutionSeconds?: number | null
+  /** What one point is: `minute`, `bucket` (mean / min / max of `resolutionSeconds`) or `raw`. */
+  aggregation?: 'minute' | 'bucket' | 'raw' | string
+  /** Minutes the statistics were computed over (before bucketing). */
+  measurementCount?: number
+  zeroMeansNoMeasurement?: boolean
+  /** Stored minutes left out because their value 0 means no measurement. */
+  excludedPointCount?: number
+  /** Stretches without a measurement: `stopped` or `noData` (at most 200 listed; `gapCount` is the total). */
+  gaps?: TrendGapInput[]
+  gapCount?: number
+  /** Outliers found (`detectedAnomalies` lists the 200 most extreme). */
+  detectedAnomalyCount?: number
+  outlierDetection?: OutlierDetection | null
 }
 
 const props = defineProps<{
@@ -77,7 +107,8 @@ const props = defineProps<{
 }>()
 
 const activeMachineId = ref<string>(props.initialMachineId || '')
-const activeMetric = ref<string>('cycle_time_ms')
+// One cycle-time metric: `cycle_time_s` (the server reads it from seconds or milliseconds history).
+const activeMetric = ref<string>('cycle_time_s')
 // The windows depend on the source: stored minute history (hours / days) or the in-memory buffer.
 const activeRange = ref<TrendRange>('8h')
 const showLinearTrend = ref(true)
@@ -141,9 +172,10 @@ const fetchTrends = async () => {
     const fitted = rangeForSource(activeRange.value, data)
     if (fitted !== activeRange.value) activeRange.value = fitted
     // The station may not report the selected metric: move to one it does report.
+    // An alias answers under its real key: follow it so the tab is marked.
     const available = data.availableMetrics ?? []
     if (available.length > 0 && !available.some(m => m.key === activeMetric.value)) {
-      activeMetric.value = available[0]!.key
+      activeMetric.value = (data.metricKey && available.some(m => m.key === data.metricKey)) ? data.metricKey : available[0]!.key
     }
   } catch (caught) {
     const err = asFetchError(caught)
@@ -196,8 +228,8 @@ const corridorUpper = computed(() => aligned(stats.value?.upperStdDevCorridor))
 const corridorLower = computed(() => aligned(stats.value?.lowerStdDevCorridor))
 const movingAverageLabel = computed(() => `Moving average (${stats.value?.movingAverageWindow || 5} pt)`)
 
-// Fitted against time (not the sample index), so a hole in the data does not bend the line.
-const fit = computed(() => timeFit(chartPoints.value))
+// The server's regression against time (slopePerHour, interceptAt, changeOverWindow): drawn as sent.
+const fit = computed(() => serverFit(stats.value))
 const fitText = computed(() => fit.value ? describeFit(fit.value, trendData.value.unit) : null)
 
 // Summary statistics
@@ -210,6 +242,17 @@ const latestAt = computed(() => {
   const last = chartPoints.value[chartPoints.value.length - 1]
   return last ? new Date(last.t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : null
 })
+
+// Bucketed windows carry each bucket's lowest and highest minute: drawn as a band behind the mean line.
+const bucketed = computed(() => isBucketed(trendData.value))
+const chartGaps = computed(() => toChartGaps(trendData.value.gaps))
+const gapsText = computed(() => describeGaps(chartGaps.value, trendData.value.gapCount))
+const hasStops = computed(() => chartGaps.value.some(g => g.reason === 'stopped'))
+const hasMissing = computed(() => chartGaps.value.some(g => g.reason === 'noData'))
+const outlierCount = computed(() => trendData.value.detectedAnomalyCount ?? trendData.value.detectedAnomalies.length)
+const outlierMethodText = computed(() => describeOutlierMethod(trendData.value.outlierDetection))
+const outlierLegendText = computed(() => outlierLegend(trendData.value.outlierDetection))
+const RANGE_OPTIONS = computed(() => RANGES.value.map(r => ({ value: r.key, label: r.label })))
 
 const meanVal = computed<number | null>(() => {
   const pts = trendData.value.points
@@ -240,13 +283,13 @@ const withUnit = (value: number | null | undefined) => `${formatValue(value)}${t
               'border-amber-500/30 text-amber-600 dark:text-amber-400 bg-amber-500/10': trendData.statisticalTrends.trendDirection === 'DriftingUp' || trendData.statisticalTrends.trendDirection === 'DriftingDown',
               'border-rose-500/30 text-rose-600 dark:text-rose-400 bg-rose-500/10': trendData.statisticalTrends.trendDirection === 'Volatile'
             }"
-            class="text-2xs font-mono px-2 py-0.5"
+            class="text-xs px-2 py-0.5"
           >
             {{ trendData.statisticalTrends.trendDirection }}
           </Badge>
         </div>
         <p class="text-xs text-muted-foreground">
-          One station metric over time, with a moving average, a ±1.5σ band and a linear fit.
+          One station metric over time, with a moving average, a ±1.5σ band and the linear fit against time.
           {{ sourceDescription }}
         </p>
       </div>
@@ -261,18 +304,7 @@ const withUnit = (value: number | null | undefined) => `${formatValue(value)}${t
           class="max-w-full min-w-0"
         />
 
-        <div class="flex items-center bg-muted/40 p-1 rounded-lg border border-border text-xs font-medium">
-          <button
-            v-for="range in RANGES"
-            :key="range.key"
-            type="button"
-            @click="activeRange = range.key"
-            :class="activeRange === range.key ? 'bg-primary text-primary-foreground font-semibold' : 'text-muted-foreground hover:text-foreground'"
-            class="px-2.5 py-1 rounded transition-colors cursor-pointer"
-          >
-            {{ range.label }}
-          </button>
-        </div>
+        <SegmentedControl v-model="activeRange" :options="RANGE_OPTIONS" aria-label="Time window" size="sm" data-testid="trend-range" />
 
         <button
           type="button"
@@ -324,14 +356,27 @@ const withUnit = (value: number | null | undefined) => `${formatValue(value)}${t
           <span class="w-4 border-t-2 border-dashed border-foreground" />
           <span>Linear fit</span>
         </label>
-        <span class="flex items-center gap-1.5">
+        <span v-if="bucketed" class="flex items-center gap-1.5" data-testid="trend-legend-range">
+          <span class="w-4 h-2.5 rounded-xs" style="background: var(--viz-series-1); opacity: 0.3" />
+          <span>Lowest – highest minute of each bucket</span>
+        </span>
+        <span class="flex items-center gap-1.5" data-testid="trend-legend-outlier">
           <span class="size-2 rounded-full" style="background: var(--viz-critical)" />
-          <span>Outlier (|z| &gt; 2.5)</span>
+          <span>{{ outlierLegendText }}</span>
+        </span>
+        <span v-if="hasStops" class="flex items-center gap-1.5" data-testid="trend-legend-stopped">
+          <span class="w-4 h-2.5 rounded-xs bg-muted-foreground/20" />
+          <span>Stopped (no measurement)</span>
+        </span>
+        <span v-if="hasMissing" class="flex items-center gap-1.5" data-testid="trend-legend-nodata">
+          <svg width="16" height="10" viewBox="0 0 16 10" aria-hidden="true" class="rounded-xs"><path d="M-2 10L8 0M3 10L13 0M8 10L18 0" class="stroke-muted-foreground/60" stroke-width="1.5" fill="none" /></svg>
+          <span>No data stored</span>
         </span>
       </div>
 
-      <div class="text-2xs text-muted-foreground flex items-center gap-3 flex-wrap">
+      <div class="text-xs text-muted-foreground flex items-center gap-3 flex-wrap">
         <span v-if="coverageText" data-testid="trend-coverage">{{ coverageText }}</span>
+        <span v-if="gapsText" data-testid="trend-gaps">{{ gapsText }}</span>
         <span v-if="fitText" data-testid="trend-fit">{{ fitText }}</span>
       </div>
     </div>
@@ -351,6 +396,9 @@ const withUnit = (value: number | null | undefined) => `${formatValue(value)}${t
         :band-lower="showCorridor ? corridorLower : null"
         band-label="±1.5σ"
         :fit="showLinearTrend ? fit : null"
+        :range-band="bucketed"
+        range-label="Lowest – highest minute"
+        :gaps="chartGaps"
         :reference="trendData.nominalValue"
         reference-label="Station target"
         :height="300"
@@ -375,46 +423,50 @@ const withUnit = (value: number | null | undefined) => `${formatValue(value)}${t
     <!-- Summary Metrics Bar & Detected Anomalies -->
     <div class="grid grid-cols-2 md:grid-cols-4 gap-3 pt-2 text-xs">
       <div class="p-3 rounded-lg bg-muted/30 border border-border space-y-0.5">
-        <span class="text-muted-foreground block text-2xs">Latest {{ trendUnitNoun(trendData, false) }}</span>
+        <span class="text-muted-foreground block text-xs">Latest {{ trendUnitNoun(trendData, false) }}</span>
         <template v-if="currentVal !== null">
-          <span class="text-foreground font-bold text-sm">{{ withUnit(currentVal) }}</span>
-          <span v-if="latestAt" class="block text-2xs text-muted-foreground">{{ latestAt }}</span>
+          <span class="text-foreground font-medium text-sm">{{ withUnit(currentVal) }}</span>
+          <span v-if="latestAt" class="block text-xs text-muted-foreground">{{ latestAt }}</span>
         </template>
         <span v-else class="text-muted-foreground text-sm">No data</span>
       </div>
       <div class="p-3 rounded-lg bg-muted/30 border border-border space-y-0.5">
-        <span class="text-muted-foreground block text-2xs">Mean of shown {{ unitNoun }} (μ)</span>
-        <span v-if="meanVal !== null" class="text-foreground font-bold text-sm">{{ withUnit(meanVal) }}</span>
+        <span class="text-muted-foreground block text-xs">Mean of shown {{ unitNoun }} (μ)</span>
+        <span v-if="meanVal !== null" class="text-foreground font-medium text-sm">{{ withUnit(meanVal) }}</span>
         <span v-else class="text-muted-foreground text-sm">No data</span>
       </div>
       <div class="p-3 rounded-lg bg-muted/30 border border-border space-y-0.5">
-        <span class="text-muted-foreground block text-2xs">Station target</span>
-        <span v-if="trendData.nominalValue != null" class="text-foreground font-bold text-sm">{{ withUnit(trendData.nominalValue) }}</span>
+        <span class="text-muted-foreground block text-xs">Station target</span>
+        <span v-if="trendData.nominalValue != null" class="text-foreground font-medium text-sm">{{ withUnit(trendData.nominalValue) }}</span>
         <span v-else class="text-muted-foreground text-sm">Not reported</span>
       </div>
       <div class="p-3 rounded-lg bg-muted/30 border border-border space-y-0.5">
-        <span class="text-muted-foreground block text-2xs">Outliers (|z| &gt; 2.5)</span>
-        <span v-if="hasPoints" class="text-foreground font-bold text-sm">{{ trendData.detectedAnomalies.length }} in {{ trendData.points.length }} {{ unitNoun }}</span>
+        <span class="text-muted-foreground block text-xs">Outliers (rolling median)</span>
+        <span v-if="hasPoints" class="text-foreground font-medium text-sm" data-testid="trend-outlier-count">{{ outlierCount }} in {{ (trendData.measurementCount ?? trendData.points.length).toLocaleString('en-US') }} {{ trendData.measurementCount != null && trendData.source === 'history' ? 'measured minutes' : unitNoun }}</span>
         <span v-else class="text-muted-foreground text-sm">No data</span>
       </div>
     </div>
 
-    <!-- The most extreme outliers of the window, as text -->
+    <!-- How outliers are found, and the most extreme ones of the window, as text -->
     <div
-      v-if="trendData.detectedAnomalies.length > 0"
+      v-if="hasPoints"
       class="p-4 rounded-lg border border-border space-y-2 text-xs"
       data-testid="trend-outliers"
     >
-      <div class="flex items-center gap-2 text-foreground font-semibold">
+      <div class="flex flex-wrap items-center gap-2 text-foreground font-medium text-[13px]">
         <ShieldAlert class="w-4 h-4 text-muted-foreground" />
-        <span>{{ unitNoun.charAt(0).toUpperCase() + unitNoun.slice(1) }} far from the mean of the shown window</span>
-        <span v-if="trendData.detectedAnomalies.length > shownOutliers.length" class="font-normal text-muted-foreground">
-          {{ shownOutliers.length }} most extreme of {{ trendData.detectedAnomalies.length }}
+        <span>{{ outlierCount === 0 ? 'No outliers in this window' : `${outlierCount} ${outlierCount === 1 ? 'outlier' : 'outliers'} in this window` }}</span>
+        <span v-if="outlierCount > shownOutliers.length && shownOutliers.length" class="font-normal text-muted-foreground">
+          the {{ shownOutliers.length }} most extreme below
         </span>
       </div>
-      <p v-for="a in shownOutliers" :key="a.timestamp" class="text-muted-foreground text-2xs">
+      <p class="text-muted-foreground max-w-prose" data-testid="trend-outlier-method">{{ outlierMethodText }}</p>
+      <p v-if="trendData.zeroMeansNoMeasurement && trendData.excludedPointCount" class="text-muted-foreground" data-testid="trend-excluded">
+        {{ trendData.excludedPointCount.toLocaleString('en-US') }} stored {{ trendData.excludedPointCount === 1 ? 'minute reports' : 'minutes report' }} 0 for this metric, which means the station was not producing: they are left out of the line, the statistics and the outliers, and marked as stopped.
+      </p>
+      <p v-for="a in shownOutliers" :key="a.timestamp" class="text-muted-foreground">
         <span class="text-foreground">{{ outlierTime(a.timestamp) }}</span>
-        · {{ withUnit(a.value) }}, {{ a.zScore > 0 ? '+' : '' }}{{ a.zScore }}σ from the window mean of {{ withUnit(a.expectedValue) }}
+        · {{ withUnit(a.value) }}, {{ formatValue(Math.abs(a.zScore)) }} robust σ {{ a.zScore < 0 ? 'below' : 'above' }} the rolling median of {{ withUnit(a.expectedValue) }}
       </p>
     </div>
   </div>

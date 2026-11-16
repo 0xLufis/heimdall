@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  countScale, decimateMinMax, formatTick, formatTimeSpan, formatValue, lineScale, linearFit, meanOf, medianInterval,
+  countScale, decimateMinMax, limitTicks, tickCountForHeight, formatTick, formatTimeSpan, formatValue, lineScale, linearFit, meanOf, medianInterval,
   nearestIndex, niceScale, niceStep, scaleLinear, sparklineDomain, splitAtGaps, timeTickLabels, timeTicks, utcOffsetLabel
 } from '~/utils/chartScale'
 
@@ -158,5 +158,43 @@ describe('series shape', () => {
     expect(fit.r2).toBeCloseTo(1)
     expect(linearFit([1, 1, 1], [1, 2, 3])).toBeNull()
     expect(linearFit([1], [1])).toBeNull()
+  })
+})
+
+describe('ticks that fit the height', () => {
+  it('gives a short plot two or three ticks and a tall one up to six', () => {
+    expect(tickCountForHeight(18)).toBe(2)
+    expect(tickCountForHeight(58)).toBe(2)
+    expect(tickCountForHeight(80)).toBe(2)
+    expect(tickCountForHeight(90)).toBe(3)
+    expect(tickCountForHeight(238)).toBe(6)
+    expect(tickCountForHeight(1000)).toBe(6)
+    expect(tickCountForHeight(0)).toBe(2)
+    expect(tickCountForHeight(Number.NaN)).toBe(2)
+    expect(tickCountForHeight(200, 40)).toBe(5)
+  })
+
+  it('a 0.6-point range on a short axis rounds to whole or half steps', () => {
+    // The fixed target of 5 put a tick every 0.1 or 0.2 points on a 58 px plot.
+    expect(lineScale([12.1, 12.7], { target: 5 }).ticks.length).toBeGreaterThanOrEqual(5)
+    const target = tickCountForHeight(58)
+    const short = limitTicks(lineScale([12.1, 12.7], { target: target - 1 }), target)
+    expect(short.ticks).toEqual([12, 13])
+    expect(short.ticks.map(t => formatTick(t, short))).toEqual(['12', '13'])
+    const three = limitTicks(lineScale([12.1, 12.7], { target: 2 }), 3)
+    expect(three.ticks).toEqual([12, 12.5, 13])
+    expect(three.ticks.map(t => formatTick(t, three))).toEqual(['12.0', '12.5', '13.0'])
+  })
+
+  it('limitTicks keeps every n-th tick from the lowest, evenly spaced, and leaves short axes alone', () => {
+    const scale = { min: 0, max: 0.7, step: 0.1, ticks: [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7] }
+    const limited = limitTicks(scale, 3)
+    expect(limited.ticks).toEqual([0, 0.4])
+    expect(limited.step).toBeCloseTo(0.4)
+    expect(limited.min).toBe(0)
+    expect(limited.max).toBe(0.7)
+    expect(limitTicks(scale, 4).ticks).toEqual([0, 0.3, 0.6])
+    expect(limitTicks(scale, 8)).toBe(scale)
+    expect(limitTicks(scale, 1).ticks.length).toBe(2)
   })
 })
