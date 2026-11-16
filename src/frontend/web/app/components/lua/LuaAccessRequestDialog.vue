@@ -4,6 +4,11 @@
  * the grant would apply to (the script's own organisation), and say why. The request goes to a
  * manager of the script's organisation or a platform administrator.
  *
+ * The rights are asked for this script (`GET access-rights?scriptId=`): a right its run-as user
+ * already holds, by role or by a grant in force, is shown as held and cannot be requested, and one
+ * with a request waiting cannot either. That state can change between loading and sending, so a
+ * 409 from the backend is shown with its reason and the rights are read again.
+ *
  * Props: open (v-model:open), script (`{ id, name, organizationId, runAsUserId, runAsUserName }`),
  *        existing (the script's requests: rights already granted or pending are not offered).
  * Emits `filed` with the new request.
@@ -12,8 +17,9 @@ import { computed, ref, watch } from 'vue'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '~/components/ui/dialog'
 import { Button } from '~/components/ui/button'
 import { useLuaAccess } from '~/composables/useLuaAccess'
-import { fetchErrorMessage } from '~/utils/fetchError'
-import { REASON_MAX, policyWords, reasonError, rightAllows, rightLabel, scopeLabel } from '~/utils/lua/access'
+import StatusBadge from '~/components/common/StatusBadge.vue'
+import { asFetchError, fetchErrorMessage } from '~/utils/fetchError'
+import { REASON_MAX, policyWords, reasonError, requestBlocker, rightAllows, rightIsHeld, rightLabel, scopeLabel } from '~/utils/lua/access'
 import type { LuaAccessRequest, LuaAccessRight, LuaScriptRecord } from '~/types/lua'
 
 const props = withDefaults(defineProps<{
@@ -34,19 +40,28 @@ const touched = ref(false)
 const sending = ref(false)
 const sendError = ref('')
 
-/** Why a right cannot be requested now: it is already granted or a request for it waits. */
+/** Why a right cannot be requested now: the run-as user holds it already, or a request for it waits. */
 function unavailable(key: string): string {
-  const open = props.existing.find(r => r.right === key && (r.status === 'Pending' || (r.status === 'Approved' && r.inForce)))
-  if (!open) return ''
-  return open.status === 'Pending' ? 'A request is waiting for a decision.' : 'Already granted.'
+  const entry = rights.value.find(r => r.right === key)
+  return requestBlocker(entry ?? { right: key }, props.existing)
 }
+const held = (key: string) => rightIsHeld(rights.value.find(r => r.right === key) ?? { right: key }, props.existing)
+const nothingToRequest = computed(() => rights.value.length > 0 && rights.value.every(r => !!unavailable(r.right)))
 
 async function loadRights() {
   loadingRights.value = true
   rightsError.value = ''
   try {
-    rights.value = (await api.listRights()) || []
-    if (!right.value) right.value = rights.value.find(r => !unavailable(r.right))?.right ?? ''
+    const scriptId = props.script?.id
+    try {
+      rights.value = (await api.listRights(scriptId)) || []
+    } catch (caught) {
+      // The per-script answer needs the script to be readable; without it the plain list still lets
+      // the request be written, and the backend decides when it is sent.
+      if (!scriptId) throw caught
+      rights.value = (await api.listRights()) || []
+    }
+    if (!right.value || unavailable(right.value)) right.value = rights.value.find(r => !unavailable(r.right))?.right ?? ''
   } catch (caught) {
     rightsError.value = fetchErrorMessage(caught, 'The rights could not be loaded.')
   } finally {
@@ -76,7 +91,14 @@ async function send() {
     emit('filed', filed)
     emit('update:open', false)
   } catch (caught) {
-    sendError.value = fetchErrorMessage(caught, 'The request could not be filed.')
+    const status = asFetchError(caught)?.statusCode ?? asFetchError(caught)?.response?.status
+    if (status === 409) {
+      // Held or requested since the dialog loaded: say what the backend said and show the new state.
+      sendError.value = fetchErrorMessage(caught, 'This right is already held or already requested.')
+      await loadRights()
+    } else {
+      sendError.value = fetchErrorMessage(caught, 'The request could not be filed.')
+    }
   } finally {
     sending.value = false
   }
@@ -109,15 +131,22 @@ async function send() {
               class="flex items-start gap-2.5 px-3 py-2 text-xs"
               :class="unavailable(r.right) ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer hover:bg-muted/40'"
               :data-right="r.right"
+              :data-held="held(r.right) ? '' : undefined"
             >
               <input v-model="right" type="radio" name="lua-access-right" :value="r.right" :disabled="!!unavailable(r.right)" class="mt-0.5 accent-foreground">
               <span class="min-w-0">
                 <span class="block text-[13px] text-foreground">{{ rightLabel(r.right) }} <span class="font-mono text-xs text-muted-foreground">{{ r.right }}</span></span>
                 <span class="block text-muted-foreground">{{ rightAllows(r.right) }} Needs {{ policyWords(r.requiredPolicy) }} in the application.</span>
-                <span v-if="unavailable(r.right)" class="block text-foreground">{{ unavailable(r.right) }}</span>
+                <span v-if="unavailable(r.right)" class="mt-0.5 flex flex-wrap items-center gap-x-2 text-foreground">
+                  <StatusBadge v-if="held(r.right)" plain tone="ok" label="Held" />
+                  <span>{{ held(r.right) ? unavailable(r.right).replace(/^Held: /, '') : unavailable(r.right) }}</span>
+                </span>
               </span>
             </label>
           </div>
+          <p v-if="nothingToRequest" class="text-xs text-muted-foreground" data-testid="access-request-nothing">
+            There is nothing to request: every right is held by the run-as user or already waits for a decision.
+          </p>
         </fieldset>
 
         <div class="space-y-1">

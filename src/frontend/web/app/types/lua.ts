@@ -29,6 +29,12 @@ export interface LuaScriptRecord {
    */
   runAsUserId?: string | null
   runAsUserName?: string | null
+  /**
+   * The script runs as the built-in system identity (`runAsUserId` `system:lua`, name "System"): it
+   * shipped with the product and nobody has saved it since. Not an account; its rights are fixed
+   * (tickets and tasks in every organisation). Saving the script makes it run as whoever saved it.
+   */
+  runAsIsSystem?: boolean
 }
 
 export type LuaUiTargetZone =
@@ -131,6 +137,8 @@ export interface LuaSchedule extends LuaScheduleUpsert {
   /** The user scheduled runs execute as: the schedule's last editor, else the script's run-as user; null = none (restricted run). */
   runAsUserId?: string | null
   runAsUserName?: string | null
+  /** Scheduled runs execute as the system identity (the schedule falls back to a premade script's run-as user). */
+  runAsIsSystem?: boolean
   /** A run holds the schedule's lease right now. */
   running: boolean
   updatedAt?: string | null
@@ -175,6 +183,12 @@ export interface LuaScriptRunPage {
 export interface LuaAccessRight {
   right: string
   requiredPolicy: string
+  /**
+   * Only meaningful when the rights were asked for a script (`?scriptId=`): the script's run-as user
+   * already holds the right in the script's scope, by role or by a grant in force, so a request for
+   * it would be refused (409). False / absent without a script. A pending request is not "held".
+   */
+  alreadyHeld?: boolean
 }
 
 export type LuaAccessRequestStatus = 'Pending' | 'Approved' | 'Rejected' | 'Revoked' | 'Cancelled' | 'Invalidated'

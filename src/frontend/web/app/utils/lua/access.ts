@@ -6,7 +6,20 @@
  * the approved request is a grant for the script as it is (its source).
  */
 import type { StatusTone } from '~/components/common/StatusBadge.vue'
-import type { LuaAccessRequest, LuaAccessRequestStatus } from '~/types/lua'
+import type { LuaAccessRequest, LuaAccessRequestStatus, LuaAccessRight } from '~/types/lua'
+
+/** How the built-in identity of premade scripts is named when the backend sends no name. */
+export const SYSTEM_RUN_AS_NAME = 'System'
+
+/**
+ * Who a script (or schedule) runs as, for lists and property rows: the system identity, a user (with
+ * the id to link to), or nobody. The system identity is not an account, so it never gets a user link.
+ */
+export function runAsSummary(source: { runAsUserId?: string | null; runAsUserName?: string | null; runAsIsSystem?: boolean } | null | undefined): { kind: 'system' | 'user' | 'none'; label: string; userId: string | null } {
+  if (source?.runAsIsSystem) return { kind: 'system', label: `${source.runAsUserName || SYSTEM_RUN_AS_NAME} (built-in identity)`, userId: null }
+  if (source?.runAsUserId) return { kind: 'user', label: source.runAsUserName || source.runAsUserId, userId: source.runAsUserId }
+  return { kind: 'none', label: 'No run-as user (restricted)', userId: null }
+}
 
 /** Prefix of a run the backend refused before it started (result error and run history). */
 export const RUN_REFUSED_PREFIX = 'Run refused:'
@@ -93,6 +106,23 @@ export function requestState(request: LuaAccessRequest, now: number = Date.now()
 export function sortRequests(requests: readonly LuaAccessRequest[]): LuaAccessRequest[] {
   const rank = (r: LuaAccessRequest) => (r.status === 'Approved' && r.inForce ? 0 : r.status === 'Pending' ? 1 : 2)
   return [...requests].sort((a, b) => rank(a) - rank(b) || Date.parse(b.requestedAt) - Date.parse(a.requestedAt))
+}
+
+/**
+ * Why a right cannot be requested for a script now, or '' when it can: the run-as user already holds
+ * it (by a grant in force, or by role: `alreadyHeld` from `GET access-rights?scriptId=`), or a request
+ * for it waits for a decision. The backend refuses these with 409; the dialog does not offer them.
+ */
+export function requestBlocker(right: Pick<LuaAccessRight, 'right' | 'alreadyHeld'>, existing: readonly LuaAccessRequest[] = []): string {
+  if (existing.some(r => r.right === right.right && r.status === 'Approved' && r.inForce)) return 'Held: granted to this script.'
+  if (right.alreadyHeld) return 'Held: the run-as user already has this right.'
+  if (existing.some(r => r.right === right.right && r.status === 'Pending')) return 'A request is waiting for a decision.'
+  return ''
+}
+
+/** True when the right is held already (as opposed to merely waiting for a decision). */
+export function rightIsHeld(right: Pick<LuaAccessRight, 'right' | 'alreadyHeld'>, existing: readonly LuaAccessRequest[] = []): boolean {
+  return !!right.alreadyHeld || existing.some(r => r.right === right.right && r.status === 'Approved' && r.inForce)
 }
 
 /** Requests that an edit of the script's source would invalidate: grants in force and pending requests. */

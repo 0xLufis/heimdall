@@ -6,7 +6,7 @@ import { defineComponent, h } from 'vue'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import {
   expiryText, invalidatedByEdit, isRunRefused, outputLines, reasonError, refusedWrites, requestActions, requestState,
-  runRefusalReason, scopeLabel, sortRequests, upsertRequest
+  requestBlocker, rightIsHeld, runAsSummary, runRefusalReason, scopeLabel, sortRequests, upsertRequest
 } from '~/utils/lua/access'
 import type { LuaAccessRequest, LuaScriptRun } from '~/types/lua'
 import LuaRunAsNote from '~/components/lua/LuaRunAsNote.vue'
@@ -223,7 +223,9 @@ describe('LuaAccessRequestDialog', () => {
     // tickets.write is pending and machines.write granted: neither can be asked for again.
     expect(wrapper.get('[data-right="tickets.write"] input').attributes('disabled')).toBeDefined()
     expect(wrapper.get('[data-right="tickets.write"]').text()).toContain('A request is waiting for a decision.')
-    expect(wrapper.get('[data-right="machines.write"]').text()).toContain('Already granted.')
+    expect(wrapper.get('[data-right="machines.write"]').text()).toMatch(/Held\s*granted to this script\./)
+    // The rights are asked for this script, so the backend can say which ones its run-as user holds.
+    expect(fetchMock).toHaveBeenCalledWith('/api/v1/lua/access-rights', { query: { scriptId: 'scr-1' } })
     expect(wrapper.get('[data-testid="access-request-scope"]').text()).toMatch(/^Organisation org-line-01\./)
     expect(wrapper.get('[data-testid="access-request-scope"]').text()).toMatch(/editing its source invalidates the grant/)
 
@@ -257,6 +259,103 @@ describe('LuaAccessRequestDialog', () => {
     await flushPromises()
     expect(none.get('[data-testid="access-request-no-run-as"]').text()).toMatch(/no run-as user/)
     expect(none.find('form').exists()).toBe(false)
+  })
+})
+
+describe('LuaAccessRequestDialog: rights the run-as user already holds', () => {
+  const withHeld = (held: string[]) => rights.map(r => ({ ...r, alreadyHeld: held.includes(r.right) }))
+
+  it('words the reasons: held by a grant, held by role, waiting for a decision', () => {
+    expect(requestBlocker({ right: 'machines.write' }, [grant()])).toMatch(/^Held: granted/)
+    expect(requestBlocker({ right: 'tasks.write', alreadyHeld: true }, [])).toMatch(/^Held: the run-as user already has/)
+    expect(requestBlocker({ right: 'tickets.write' }, [request()])).toBe('A request is waiting for a decision.')
+    expect(requestBlocker({ right: 'tasks.write', alreadyHeld: false }, [request(), grant()])).toBe('')
+    // An expired or invalidated grant holds nothing.
+    expect(requestBlocker({ right: 'machines.write' }, [grant({ inForce: false })])).toBe('')
+    expect(rightIsHeld({ right: 'tasks.write', alreadyHeld: true })).toBe(true)
+    expect(rightIsHeld({ right: 'tickets.write' }, [request()])).toBe(false)
+  })
+
+  it('shows a held right as held, does not offer it, and preselects the first right that can be requested', async () => {
+    fetchMock.mockImplementation((url: string) => url === '/api/v1/lua/access-rights' ? Promise.resolve(withHeld(['machine_groups.write', 'tasks.write'])) : Promise.reject(new Error(url)))
+    const wrapper = mount(LuaAccessRequestDialog, { props: { open: true, script, existing: [] }, global: { stubs } })
+    await flushPromises()
+    const held = wrapper.get('[data-right="tasks.write"]')
+    expect(held.attributes('data-held')).toBeDefined()
+    expect(held.get('input').attributes('disabled')).toBeDefined()
+    expect(held.text()).toMatch(/Held\s*the run-as user already has this right\./)
+    expect(wrapper.get('[data-right="machines.write"]').attributes('data-held')).toBeUndefined()
+    expect((wrapper.get('[data-right="machines.write"] input').element as HTMLInputElement).checked).toBe(true)
+    expect(wrapper.find('[data-testid="access-request-nothing"]').exists()).toBe(false)
+  })
+
+  it('says so when every right is held or requested', async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(withHeld(rights.map(r => r.right))))
+    const wrapper = mount(LuaAccessRequestDialog, { props: { open: true, script, existing: [] }, global: { stubs } })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="access-request-nothing"]').text()).toMatch(/nothing to request/)
+    await wrapper.get('textarea').setValue('A reason that is long enough.')
+    expect(wrapper.get('[data-testid="access-request-send"]').attributes('disabled')).toBeDefined()
+  })
+
+  it('a 409 after the dialog loaded shows the reason, re-reads the rights and marks the right as held', async () => {
+    let heldNow: string[] = []
+    fetchMock.mockImplementation((url: string, options?: any) => {
+      if (options?.method === 'POST') { heldNow = ['machine_groups.write']; return Promise.reject({ statusCode: 409, data: { message: 'The run-as user already holds machine_groups.write.' } }) }
+      return Promise.resolve(withHeld(heldNow))
+    })
+    const wrapper = mount(LuaAccessRequestDialog, { props: { open: true, script, existing: [] }, global: { stubs } })
+    await flushPromises()
+    await wrapper.get('textarea').setValue('A reason that is long enough.')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="access-request-error"]').text()).toBe('The run-as user already holds machine_groups.write.')
+    expect(wrapper.get('[data-right="machine_groups.write"]').attributes('data-held')).toBeDefined()
+    // The selection moved to a right that can still be requested; nothing was filed.
+    expect((wrapper.get('[data-right="machines.write"] input').element as HTMLInputElement).checked).toBe(true)
+    expect(wrapper.emitted('filed')).toBeUndefined()
+  })
+
+  it('falls back to the plain list when the per-script answer is refused', async () => {
+    fetchMock.mockImplementation((url: string, options?: any) => options?.query?.scriptId ? Promise.reject({ statusCode: 403 }) : Promise.resolve(rights))
+    const wrapper = mount(LuaAccessRequestDialog, { props: { open: true, script, existing: [] }, global: { stubs } })
+    await flushPromises()
+    expect(wrapper.findAll('[data-right]')).toHaveLength(rights.length)
+  })
+})
+
+describe('the system identity of premade scripts', () => {
+  it('is named without a user link, with what it may do and what saving changes', () => {
+    const wrapper = mount(LuaRunAsNote, { props: { runAsUserId: 'system:lua', runAsUserName: 'System', runAsIsSystem: true }, global: { stubs } })
+    expect(wrapper.attributes('data-run-as')).toBe('system')
+    expect(wrapper.find('a').exists()).toBe(false)
+    expect(wrapper.text()).toMatch(/Runs as\s+System\s*, the built-in system identity, because this script shipped with Heimdall and nobody has saved it since\./)
+    expect(wrapper.text()).toMatch(/tickets and tasks in every organisation and nothing else/)
+    expect(wrapper.text()).toMatch(/with or without a change, makes it run as whoever saved it from then on/)
+    const compact = mount(LuaRunAsNote, { props: { runAsUserId: 'system:lua', runAsIsSystem: true, compact: true }, global: { stubs } })
+    expect(compact.text()).toMatch(/Saving it makes it run as you from then on\./)
+    const schedule = mount(LuaRunAsNote, { props: { runAsUserId: 'system:lua', runAsUserName: 'System', runAsIsSystem: true, subject: 'schedule' }, global: { stubs } })
+    expect(schedule.text()).toMatch(/Scheduled runs execute as\s+System/)
+  })
+
+  it('is summarised for property rows and lists: never a user to link to', () => {
+    expect(runAsSummary({ runAsUserId: 'system:lua', runAsUserName: 'System', runAsIsSystem: true })).toEqual({ kind: 'system', label: 'System (built-in identity)', userId: null })
+    expect(runAsSummary({ runAsUserId: 'usr-anna', runAsUserName: 'Anna Author' })).toEqual({ kind: 'user', label: 'Anna Author', userId: 'usr-anna' })
+    expect(runAsSummary({})).toEqual({ kind: 'none', label: 'No run-as user (restricted)', userId: null })
+    expect(runAsSummary(null).kind).toBe('none')
+  })
+
+  it('is shown on the script page, in the list and the schedule editor, and a save of such a script asks first', () => {
+    const source = (file: string) => fs.readFileSync(path.resolve(__dirname, '../../../src/frontend/web/app', file), 'utf-8')
+    const scriptPage = source('pages/dashboard/scripts/[id].vue')
+    expect(scriptPage).toMatch(/data-testid="script-runs-as-system"/)
+    expect(scriptPage).toMatch(/:run-as-is-system="script\.runAsIsSystem"/)
+    expect(scriptPage).not.toMatch(/buildEntityLink\('user', s\.runAsUserId\)/)
+    expect(source('components/lua/LuaScriptList.vue')).toMatch(/v-if="s\.runAsIsSystem"/)
+    expect(source('components/lua/LuaScheduleEditor.vue')).toMatch(/:run-as-is-system="loaded\?\.runAsIsSystem"/)
+    const workbench = source('pages/dashboard/scripts/index.vue')
+    expect(workbench).toMatch(/leavesSystem\.value \|\| \(sourceChanged\.value && atRisk\.value\.length\)/)
+    expect(workbench).toMatch(/Saving it, with or without a change, makes it run as you from now on/)
   })
 })
 
@@ -480,7 +579,7 @@ describe('where the access screens are linked and counted', () => {
     expect(scriptPage).toMatch(/to="\/dashboard\/scripts\/access-requests"/)
     const workbench = source('pages/dashboard/scripts/index.vue')
     expect(workbench).toMatch(/sourceChanged\.value && atRisk\.value\.length/)
-    expect(workbench).toMatch(/title="Save and invalidate access grants\?"/)
+    expect(workbench).toMatch(/title: 'Save and invalidate access grants\?'/)
     expect(workbench).toMatch(/data-testid="access-requests-link"/)
     expect(source('components/lua/LuaScheduleEditor.vue')).toMatch(/<LuaRunAsNote[\s\S]*subject="schedule"/)
     expect(source('services/maintenance/HeimdallSignalRMaintenanceProvider.ts')).toMatch(/hubConnection\.on\('LuaAccessRequestChanged'/)

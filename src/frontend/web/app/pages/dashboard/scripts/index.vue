@@ -198,6 +198,19 @@ const atRiskSummary = computed(() => {
   ].filter(Boolean)
   return `The source changed. Saving invalidates ${parts.join(' and ')}: the script loses these rights until they are requested and approved again. It will also run as you from now on.`
 })
+// A premade script runs as the system identity only as it was shipped: any save by a person makes it
+// run as that person (the last-editor rule), so that save asks first too.
+const leavesSystem = computed(() => !!selectedScript.value?.runAsIsSystem)
+const saveConfirmation = computed(() => {
+  const grantsAtRisk = sourceChanged.value && atRisk.value.length > 0
+  if (!leavesSystem.value) return { title: 'Save and invalidate access grants?', description: atRiskSummary.value, confirmLabel: 'Save anyway' }
+  const system = 'This script shipped with Heimdall and runs as the System identity, which may create and change tickets and tasks in every organisation. Saving it, with or without a change, makes it run as you from now on: each run then uses your rights and your organisations, and is refused if your account loses them.'
+  return {
+    title: 'Save and run as you?',
+    description: grantsAtRisk ? `${system} ${atRiskSummary.value.replace(' It will also run as you from now on.', '')}` : system,
+    confirmLabel: 'Save and run as me'
+  }
+})
 let unsubscribeAccess: (() => void) | null = null
 onMounted(() => {
   approvals.ensureLoaded()
@@ -212,7 +225,7 @@ async function handleSave(options: { asCopy?: boolean; confirmed?: boolean } = {
       ? 'The script has no code yet.'
       : ''
   if (validationMessage.value) return
-  if (!options.asCopy && !options.confirmed && sourceChanged.value && atRisk.value.length) {
+  if (!options.asCopy && !options.confirmed && (leavesSystem.value || (sourceChanged.value && atRisk.value.length))) {
     confirmSave.value = true
     return
   }
@@ -348,9 +361,9 @@ function handleRan(run: LuaScriptRun) {
 
     <ConfirmActionDialog
       :open="confirmSave"
-      title="Save and invalidate access grants?"
-      :description="atRiskSummary"
-      confirm-label="Save anyway"
+      :title="saveConfirmation.title"
+      :description="saveConfirmation.description"
+      :confirm-label="saveConfirmation.confirmLabel"
       @update:open="confirmSave = $event"
       @confirm="handleSave({ confirmed: true })"
     />
@@ -454,6 +467,7 @@ function handleRan(run: LuaScriptRun) {
                   <LuaRunAsNote
                     :run-as-user-id="selectedScript?.runAsUserId"
                     :run-as-user-name="selectedScript?.runAsUserName"
+                    :run-as-is-system="selectedScript?.runAsIsSystem"
                     :unsaved="!selectedScript"
                     compact
                   />

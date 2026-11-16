@@ -292,6 +292,7 @@ defineExpose({ reload: load })
       <LuaRunAsNote
         :run-as-user-id="loaded?.runAsUserId"
         :run-as-user-name="loaded?.runAsUserName"
+        :run-as-is-system="loaded?.runAsIsSystem"
         subject="schedule"
         compact
         data-testid="schedule-run-as"

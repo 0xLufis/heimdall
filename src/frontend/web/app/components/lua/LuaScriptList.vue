@@ -56,6 +56,9 @@ const filtered = computed(() => (filter.value === 'all' ? props.scripts : props.
           <Badge v-if="isGlobalRow(s)" variant="outline" class="h-4 shrink-0 px-1.5 py-0 text-2xs text-muted-foreground" title="Global script (platform-owned)">
             Global
           </Badge>
+          <Badge v-if="s.runAsIsSystem" variant="outline" class="h-4 shrink-0 px-1.5 py-0 text-2xs text-muted-foreground" title="Runs as the built-in system identity: it shipped with Heimdall and nobody has saved it since" data-testid="script-list-system">
+            System
+          </Badge>
           <Badge :variant="s.isActive ? 'default' : 'secondary'" class="h-4 shrink-0 px-1.5 py-0 text-2xs">
             {{ s.triggerType }}
           </Badge>

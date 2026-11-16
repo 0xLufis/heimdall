@@ -88,7 +88,10 @@ organisation, use a tenant-scoped role (for example `manager`).
   source invalidates it. Scheduled scripts with targets are confined to those stations and machine groups.
   Premade (seeded) scripts run as the built-in **System** user until somebody saves them: it is not an account
   (nobody can sign in as it or pick it), it may create and change tickets and tasks in every organisation and
-  nothing else, and saving such a script makes it run as whoever saved it.
+  nothing else, and saving such a script makes it run as whoever saved it. The scripts page marks these
+  scripts *System*, and the workbench asks before such a save ("Save and run as you?"), because even a save
+  without a change moves the script to the editor's identity and rights. In *Request access* a right the
+  run-as user already holds is shown as *Held* and cannot be requested again.
 - **Lua scripts** belong to the organisation of the user who created them; scripts that existed before
   2026-11-13 and scripts created by platform administrators without an organisation are global: every
   tenant sees and runs them, only platform administrators change them. Automatic triggers run a script

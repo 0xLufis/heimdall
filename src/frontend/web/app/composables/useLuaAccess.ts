@@ -10,8 +10,13 @@ const requestPath = (id: string) => `${BASE}/access-requests/${encodeURIComponen
  * `/api/v1/lua` proxy). Calls throw on failure; read the backend's reason with `fetchErrorMessage`.
  */
 export function useLuaAccess() {
-  /** The rights a script can be granted, with the policy each stands for. */
-  const listRights = () => $fetch<LuaAccessRight[]>(`${BASE}/access-rights`)
+  /**
+   * The rights a script can be granted, with the policy each stands for. With `scriptId` each right
+   * also says whether that script's run-as user already holds it (`alreadyHeld`); the backend then
+   * answers 403 / 404 as it would for reading the script.
+   */
+  const listRights = (scriptId?: string | null) =>
+    $fetch<LuaAccessRight[]>(`${BASE}/access-rights`, scriptId ? { query: { scriptId } } : undefined)
 
   /** The requests and grants of one script. */
   const listForScript = (scriptId: string, status?: LuaAccessRequestStatus) =>
