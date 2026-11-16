@@ -2,8 +2,10 @@ import { computed, ref, onMounted, getCurrentInstance, effectScope } from 'vue'
 import { authClient } from '~/utils/auth-client'
 import { useFeatureFlags } from '~/composables/useFeatureFlags'
 import {
+  canManageOrganizations as roleCanManageOrganizations,
   DEFAULT_ROLE,
   dedicationTierOf,
+  hasPlantWideAccess,
   isOrganizationAdminRole,
   roleInTier,
   roleSatisfies,
@@ -61,7 +63,7 @@ export const DEMO_PERSONAS: DemoPersona[] = [
     role: 'plant_director',
     title: 'Plant Director',
     department: 'Plant Management',
-    description: 'Executive: Final Approval, Line Stop Authorization & Plant-Wide Read Access'
+    description: 'Executive: Plant Data in Every Organization (Read & Write), Final Approval, Line Stop Authorization. No System Administration'
   },
   {
     id: 'usr-plant-eng-1',
@@ -287,8 +289,12 @@ export const useAuthSession = () => {
   // Exact role names, never substrings: a role such as `not_an_admin` must not read as an admin.
   const hasRole = (...roles: readonly string[]) => splitRoles(userRole.value).some(r => roles.includes(r))
 
-  // Administrator flags use the role sets of the backend policies (app/utils/roles.ts mirrors
+  // Administrator flags use the role sets of the backend policies (shared/roles.ts mirrors
   // Program.cs), so the UI offers exactly what the backend will accept.
+  // The plant director reads and writes plant data in every organisation (`canAccessEveryOrganization`,
+  // `canManageOrganizations` and every plant-data policy) but holds no system administration:
+  // `canAdministerSystem`, `canManageUsers`, `canManageActiveDirectory` and `canManagePlugins` are
+  // false for it, so administration entries and controls are locked instead of answering 403.
   const isSystemAdmin = computed(() => hasRole('system_admin'))
   const isHeimdallAdmin = computed(() => isOrganizationAdminRole(userRole.value))
   const isItAdmin = computed(() => actsAsItAdmin(userRole.value, adminRoleDelegation.value))
@@ -319,6 +325,12 @@ export const useAuthSession = () => {
   const canManageEndpoints = computed(() => roleSatisfies(userRole.value, 'EndpointConfigManagement'))
   const canExecuteRemote = computed(() => roleSatisfies(userRole.value, 'RemoteExecution'))
   const canAdministerSystem = computed(() => roleSatisfies(userRole.value, 'SystemAdministration'))
+  /** Not tenant-scoped: plant data of every organisation (platform administrators and the plant director). */
+  const canAccessEveryOrganization = computed(() => hasPlantWideAccess(userRole.value))
+  /** The OrganizationManagement policy: by role, or by the explicit `organizations.manage` grant. */
+  const canManageOrganizations = computed(() => roleCanManageOrganizations(userRole.value, (user.value as { permissions?: unknown } | null)?.permissions))
+  /** Agent plugins (inspect, register / countersign, push, delete): endpoint configuration without the plant director. */
+  const canManagePlugins = computed(() => roleSatisfies(userRole.value, 'PluginManagement'))
   const canApproveLineStops = computed(() => roleSatisfies(userRole.value, 'LineStopRequest'))
 
   const setSimulatedPersona = (persona: DemoPersona | null) => {
@@ -447,6 +459,9 @@ export const useAuthSession = () => {
     canManageEndpoints,
     canExecuteRemote,
     canAdministerSystem,
+    canAccessEveryOrganization,
+    canManageOrganizations,
+    canManagePlugins,
     canApproveLineStops,
     isSwitchingOrg,
     switchOrganization,

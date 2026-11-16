@@ -2,7 +2,9 @@
  * Organisation-owned rows (`organizationId`; null = a global, platform-owned row). Tenants see global
  * rows read-only: the backend answers 403 when a tenant changes or deletes one (Lua scripts,
  * delegation and component recipes, technician rules, absences, personnel groups, OU certificate
- * rules, AD approvals). Platform administrators (`isPlatformAdminRole`) change them.
+ * rules, AD approvals). Holders of plant-wide access (`hasPlantWideAccess`: platform
+ * administrators and the plant director) change the plant-data ones; the PKI and directory rows
+ * (OU certificate rules, AD approvals) stay with platform administrators (`isPlatformAdminRole`).
  */
 export interface OrganizationOwnedRow {
   organizationId?: string | null

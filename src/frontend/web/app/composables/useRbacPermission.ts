@@ -2,13 +2,14 @@ import { useAuthSession } from '~/composables/useAuthSession'
 
 export const RBAC_TOOLTIPS = {
   SYSTEM_ADMIN: 'Requires Root System Administrator privilege.',
-  SYSTEM_GOVERNANCE: 'Requires System Administrator, Platform Administrator, or Plant Director privilege.',
+  SYSTEM_GOVERNANCE: 'Requires System Administrator or Platform Administrator privilege. The Plant Director has plant data access without system administration.',
   IT_ADMIN: 'Requires IT Infrastructure Administrator or System Administrator privilege.',
   USER_MANAGEMENT: 'Requires Engineering Administrator or System Administrator privilege.',
   ENDPOINT_MANAGEMENT: 'Requires Engineering Administrator, Controls Engineer, or System Administrator privilege.',
   REMOTE_EXECUTION: 'Requires Engineering Administrator, Controls Engineer, or System Administrator to dispatch edge commands.',
   LINE_STOP: 'Requires Operative Planner, Plant Director, or Plant Engineering Manager privilege to initiate line stops.',
-  ORGANIZATION_MANAGEMENT: 'Requires System Administrator or Platform Administrator privilege to manage organizations.',
+  ORGANIZATION_MANAGEMENT: 'Requires a platform administrator, the Plant Director, a manager role or the "Manage organizations" permission.',
+  PLUGIN_MANAGEMENT: 'Requires an engineering role or a platform administrator. The Plant Director does not sign or push agent plugins.',
   DEDICATION_TIER_SELF: 'Technicians can only manage self-dedication rules.',
   DEDICATION_TIER_SHIFT: 'Shift Leaders can only assign shift-level technician dedications.',
   DEDICATION_TIER_GROUP: 'Group Leaders can assign group and shift technician dedications.',
@@ -46,7 +47,10 @@ export function useRbacPermission() {
       case 'isOperativePlanner':
         return RBAC_TOOLTIPS.LINE_STOP
       case 'isAdmin':
+      case 'canManageOrganizations':
         return RBAC_TOOLTIPS.ORGANIZATION_MANAGEMENT
+      case 'canManagePlugins':
+        return RBAC_TOOLTIPS.PLUGIN_MANAGEMENT
       default:
         return 'You do not have the required permissions for this action.'
     }

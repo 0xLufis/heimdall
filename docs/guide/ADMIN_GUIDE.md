@@ -8,7 +8,7 @@ the [User Guide](USER_GUIDE.md); every variable named here is listed in the
 
 ## 1. Who can do what
 
-Roles come from the catalogue in `shared/roles.ts` (BFF and Better-Auth; the UI still reads the older copy `app/utils/roles.ts`), which mirrors the backend (`SecurityConstants.cs`).
+Roles come from the catalogue in `shared/roles.ts` (BFF and Better-Auth; `app/utils/roles.ts` re-exports it for the UI), which mirrors the backend (`SecurityConstants.cs`).
 The administration policies:
 
 | Policy | Roles | Covers |

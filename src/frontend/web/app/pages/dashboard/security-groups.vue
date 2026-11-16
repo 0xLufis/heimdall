@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { NativeSelect } from '~/components/ui/native-select'
 import { SearchableSelect } from '~/components/ui/searchable-select'
-import { ref, computed, onMounted, defineAsyncComponent } from 'vue'
+import { ref, computed, defineAsyncComponent } from 'vue'
+import PageState from '~/components/common/PageState.vue'
+import { usePageAccess } from '~/composables/usePageAccess'
 import { Button } from '@/components/ui/button'
 import RbacButton from '@/components/common/RbacButton.vue'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
@@ -316,7 +318,9 @@ const standardOrganizations = [
 const { showSkeleton: mappingsFirstLoad, track: trackMappingsLoad } = useInitialLoad(() => mappings.value.length > 0)
 const { showSkeleton: ousFirstLoad, track: trackOusLoad } = useInitialLoad(() => ousList.value.length > 0)
 
-onMounted(() => {
+// Directory group mappings and OU approvals are IT administration. Other roles get a notice instead
+// of a page whose requests answer 403; the first load waits for that decision.
+const { denied: accessDenied } = usePageAccess(canApproveOus, () => {
   trackMappingsLoad(fetchMappings())
   trackOusLoad(fetchOus())
   fetchSsoStatus()
@@ -324,7 +328,16 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="space-y-6">
+  <PageState
+    v-if="accessDenied"
+    kind="forbidden"
+    entity="page"
+    message="Security groups and directory approvals are for IT administrators."
+    back-to="/dashboard"
+    back-label="Back to the dashboard"
+    data-testid="security-groups-forbidden"
+  />
+  <div v-else class="space-y-6">
     <!-- Header -->
     <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
       <div>

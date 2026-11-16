@@ -50,7 +50,7 @@ describe('sidebar menu structure', () => {
     const items = navMenu.flatMap(g => g.items) as any[]
     const expected: Record<string, string> = {
       '/dashboard/users': 'canManageUsers',
-      '/dashboard/organizations': 'canAdministerSystem',
+      '/dashboard/organizations': 'canManageOrganizations',
       '/dashboard/security-groups': 'canManageActiveDirectory',
       '/dashboard/admin/pki': 'canManageActiveDirectory',
       '/dashboard/admin/system-settings': 'canAdministerSystem',

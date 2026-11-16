@@ -33,7 +33,7 @@ import { toast } from 'vue-sonner'
 import { listItemContext } from '~/utils/contextMenuActions'
 import { useFleetMachineTypes } from '~/composables/useFleetMachineTypes'
 import { asFetchError, fetchErrorMessage } from '~/utils/fetchError'
-import { isPlatformAdminRole } from '~/utils/roles'
+import { hasPlantWideAccess } from '~/utils/roles'
 import { isGlobalRowReadOnly, type OrganizationOwnedRow } from '~/utils/tenantRows'
 import { useInitialLoad } from '~/composables/useInitialLoad'
 import SkeletonStatTiles from '~/components/skeletons/SkeletonStatTiles.vue'
@@ -66,7 +66,7 @@ const PersonaSimulatorBar = __HEIMDALL_DEV__
 
 // Rules and absences are organisation-owned; global rows (no organisation) are read-only for tenants
 // (the backend answers 403), so their delete / return actions are hidden.
-const platformAdmin = computed(() => isPlatformAdminRole(userRole.value))
+const platformAdmin = computed(() => hasPlantWideAccess(userRole.value))
 const readOnlyRow = (row: OrganizationOwnedRow | null | undefined) => isGlobalRowReadOnly(row, platformAdmin.value)
 
 // ─── Tab state ───────────────────────────────────────────────────────────────

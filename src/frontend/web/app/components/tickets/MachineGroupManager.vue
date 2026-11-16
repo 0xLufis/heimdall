@@ -13,7 +13,7 @@ import type { MachineGroup, MachineGroupType } from '~/types/maintenance'
 import MachineGroupTreeNode from '~/components/tickets/MachineGroupTreeNode.vue'
 import ConfirmActionDialog from '~/components/common/ConfirmActionDialog.vue'
 import { useAuthSession } from '~/composables/useAuthSession'
-import { isPlatformAdminRole } from '~/utils/roles'
+import { hasPlantWideAccess } from '~/utils/roles'
 import {
   MACHINE_GROUP_TYPES,
   groupChildrenByParent,
@@ -64,7 +64,7 @@ const memberSearch = ref('')
 const { userRole } = useAuthSession()
 // Only platform administrators may move a group to another organisation; the backend ignores the
 // field for everyone else (MachineGroupController keeps the caller's active organisation).
-const canChooseOrganization = computed(() => isPlatformAdminRole(userRole.value))
+const canChooseOrganization = computed(() => hasPlantWideAccess(userRole.value))
 
 interface GroupForm {
   name: string

@@ -3,9 +3,8 @@
  *
  * This is the TypeScript definition used by the Nitro BFF (route guards) and the Better-Auth
  * configuration; it lives in `shared/` so the server and the app can both import it.
- * `app/utils/roles.ts` is the older copy the UI still reads (role pickers, capability flags) and is
- * to become a re-export of this file; until then the two differ for `plant_director` (see
- * PlantWideAccess below), which only affects which controls the UI offers, never what is enforced.
+ * `app/utils/roles.ts` re-exports this file for the UI (role pickers, capability flags), so the
+ * controls the UI offers follow the same sets the BFF and the backend enforce.
  * It mirrors:
  *   - `HeimdallRoles`      in src/shared/App.Contracts/Security/SecurityConstants.cs
  *   - `options.AddPolicy`  in src/backend/App.Backend.Api/Program.cs

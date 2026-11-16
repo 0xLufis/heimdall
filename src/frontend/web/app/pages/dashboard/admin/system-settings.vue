@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { NativeSelect } from '~/components/ui/native-select'
 import { SegmentedControl } from '~/components/ui/segmented-control'
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed } from 'vue'
+import PageState from '~/components/common/PageState.vue'
+import { usePageAccess } from '~/composables/usePageAccess'
 import { Button } from '@/components/ui/button'
 import RbacButton from '@/components/common/RbacButton.vue'
 import RbacTooltip from '@/components/common/RbacTooltip.vue'
@@ -50,7 +52,7 @@ const saving = ref(false)
 const policyPushAllOrganizations = ref(false)
 const message = ref('')
 const error = ref('')
-const { isSystemAdmin, setAdminRoleDelegation } = useRbacPermission()
+const { isSystemAdmin, setAdminRoleDelegation, canAdministerSystem, canManageActiveDirectory } = useRbacPermission()
 
 // Master Fleet Policy
 const masterPolicy = ref({
@@ -343,13 +345,24 @@ function removeMfaRule(id: string) {
 // before that. Refresh keeps the forms on screen.
 const { showSkeleton, track: trackInitialLoad } = useInitialLoad()
 
-onMounted(() => {
-  trackInitialLoad(loadAllData())
-})
+// System settings belong to system administration (and the directory tab to IT administration).
+// Everyone else - the plant director included - gets a notice instead of forms whose every request
+// answers 403; the first load waits for that decision.
+const mayOpenPage = computed(() => canAdministerSystem.value || canManageActiveDirectory.value)
+const { denied: accessDenied } = usePageAccess(mayOpenPage, () => { trackInitialLoad(loadAllData()) })
 </script>
 
 <template>
-  <div class="space-y-6">
+  <PageState
+    v-if="accessDenied"
+    kind="forbidden"
+    entity="page"
+    message="System settings are for system and platform administrators. Your role reads and writes plant data, but does not change platform settings."
+    back-to="/dashboard"
+    back-label="Back to the dashboard"
+    data-testid="system-settings-forbidden"
+  />
+  <div v-else class="space-y-6">
     <!-- Header -->
     <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
       <div>

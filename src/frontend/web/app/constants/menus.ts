@@ -181,7 +181,7 @@ export const navMenu: NavMenu[] = [
         title: 'Organizations',
         icon: 'i-lucide-building-2',
         link: '/dashboard/organizations',
-        requiredCapability: 'canAdministerSystem',
+        requiredCapability: 'canManageOrganizations',
         requiredTooltip: RBAC_TOOLTIPS.ORGANIZATION_MANAGEMENT,
       },
       {

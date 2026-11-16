@@ -24,7 +24,7 @@ import LuaScheduleOverview from '~/components/lua/LuaScheduleOverview.vue'
 import { LUA_API_REFERENCE } from '~/utils/lua/luaApiReference'
 import { NEW_SCRIPT_CODE, SCRIPT_TEMPLATES } from '~/utils/lua/scriptTemplates'
 import { useAuthSession } from '~/composables/useAuthSession'
-import { isPlatformAdminRole, roleSatisfies } from '~/utils/roles'
+import { hasPlantWideAccess, roleSatisfies } from '~/utils/roles'
 import { isGlobalRowReadOnly } from '~/utils/tenantRows'
 import {
   CodeIcon,
@@ -109,7 +109,7 @@ const canRunForReal = computed(() => roleSatisfies(userRole.value, 'EngineeringA
 // Scripts belong to an organisation; a global one (no organisation) is read-only for tenants (the
 // backend answers 403 on update / delete). A tenant can save it as its own copy instead.
 const selectedScript = computed(() => scripts.value.find(s => s.id === selectedScriptId.value) ?? null)
-const selectedReadOnly = computed(() => isGlobalRowReadOnly(selectedScript.value, isPlatformAdminRole(userRole.value)))
+const selectedReadOnly = computed(() => isGlobalRowReadOnly(selectedScript.value, hasPlantWideAccess(userRole.value)))
 // The schedule panel follows the saved script: a changed trigger takes effect once saved.
 const showSchedule = computed(() => editorTriggerType.value === 'Scheduled')
 

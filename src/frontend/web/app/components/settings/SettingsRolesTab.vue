@@ -20,7 +20,8 @@ const {
   canManageActiveDirectory,
   canManageFunctionalSettings,
   canExecuteRemote,
-  canAdministerSystem
+  canAdministerSystem,
+  canAccessEveryOrganization
 } = useAuthSession()
 
 // One description per backend role (app/utils/roles.ts). The previous switch knew ten of the
@@ -110,12 +111,25 @@ const roleDescription = computed(() => describeRole(userRole.value))
               <div class="flex items-center gap-2.5">
                 <BuildingIcon class="h-4 w-4 text-muted-foreground" />
                 <div>
-                  <div class="text-xs font-semibold">Master Platform Governance &amp; Studio</div>
-                  <div class="text-2xs text-muted-foreground">Access Better Auth Studio &amp; global settings</div>
+                  <div class="text-xs font-semibold">System administration</div>
+                  <div class="text-2xs text-muted-foreground">System settings, audit log, PKI and trust store</div>
                 </div>
               </div>
               <Badge :variant="canAdministerSystem ? 'default' : 'outline'" class="text-2xs">
                 {{ canAdministerSystem ? 'Enabled' : 'Restricted' }}
+              </Badge>
+            </div>
+
+            <div class="flex items-center justify-between p-3 rounded-lg border border-border/50 bg-background/50" data-testid="capability-plant-wide">
+              <div class="flex items-center gap-2.5">
+                <BuildingIcon class="h-4 w-4 text-muted-foreground" />
+                <div>
+                  <div class="text-xs font-semibold">Plant data in every organisation</div>
+                  <div class="text-2xs text-muted-foreground">Machines, tickets, inventory, escalations and scripts, read and write</div>
+                </div>
+              </div>
+              <Badge :variant="canAccessEveryOrganization ? 'default' : 'outline'" class="text-2xs">
+                {{ canAccessEveryOrganization ? 'Every organisation' : 'Own organisation' }}
               </Badge>
             </div>
 
