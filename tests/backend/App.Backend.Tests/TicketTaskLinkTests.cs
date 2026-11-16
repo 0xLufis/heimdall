@@ -739,6 +739,55 @@ public class TicketTaskLinkTests
     }
 
     [Fact]
+    public async Task Update_RefusesToRepointAConnection_WhileKeepingItsStoredToken()
+    {
+        // The stored API token goes to wherever the connection points. An edit that changes the host without
+        // naming the token again would hand the token to the new host (POST {id}/test, the poller).
+        var w = Create();
+        var jira = JiraConnection();
+        var generic = new TaskTrackerConnection
+        {
+            Name = "Tracker", Provider = TaskTrackerProviders.Generic, ApiToken = "tok-456", WebhookSecret = "s",
+            SettingsJson = "{\"statusUrlTemplate\":\"https://tracker.acme.test/api/issues/{key}\"}"
+        };
+        w.Db.TaskTrackerConnections.AddRange(jira, generic);
+        await w.Db.SaveChangesAsync();
+        TaskTrackerConnectionController Controller() => new TaskTrackerConnectionController(w.Db, w.Links).As(User());
+        async Task<TaskTrackerConnection> StoredAsync(Guid id)
+        {
+            w.Db.ChangeTracker.Clear();
+            return await w.Db.TaskTrackerConnections.AsNoTracking().SingleAsync(c => c.Id == id);
+        }
+
+        // Another host, token not re-entered: refused, nothing stored.
+        var refused = await Controller().Update(jira.Id, new UpsertTaskTrackerConnectionRequest { BaseUrl = "https://evil.example" }, default);
+        Assert.Contains("API token", Assert.IsType<ApiError>(Assert.IsType<BadRequestObjectResult>(refused.Result).Value).Message);
+        Assert.Equal("https://acme.atlassian.net", (await StoredAsync(jira.Id)).BaseUrl);
+
+        // A generic tracker's absolute status URL is the destination.
+        var genericRefused = await Controller().Update(generic.Id, new UpsertTaskTrackerConnectionRequest
+        {
+            SettingsJson = "{\"statusUrlTemplate\":\"https://evil.example/collect/{key}\"}"
+        }, default);
+        Assert.IsType<BadRequestObjectResult>(genericRefused.Result);
+        Assert.Contains("tracker.acme.test", (await StoredAsync(generic.Id)).SettingsJson);
+
+        // Same host (another path, other fields): allowed with the stored token.
+        Assert.IsType<OkObjectResult>((await Controller().Update(jira.Id, new UpsertTaskTrackerConnectionRequest { BaseUrl = "https://acme.atlassian.net/jira", Name = "Renamed" }, default)).Result);
+        Assert.Equal("tok-123", (await StoredAsync(jira.Id)).ApiToken);
+
+        // Another host with the token entered again, or with the token removed: allowed.
+        Assert.IsType<OkObjectResult>((await Controller().Update(jira.Id, new UpsertTaskTrackerConnectionRequest { BaseUrl = "https://acme2.atlassian.net", ApiToken = "tok-new" }, default)).Result);
+        var moved = await StoredAsync(jira.Id);
+        Assert.Equal(("https://acme2.atlassian.net", "tok-new"), (moved.BaseUrl, moved.ApiToken));
+        Assert.IsType<OkObjectResult>((await Controller().Update(generic.Id, new UpsertTaskTrackerConnectionRequest
+        {
+            ApiToken = string.Empty, SettingsJson = "{\"statusUrlTemplate\":\"https://other.example/issues/{key}\"}"
+        }, default)).Result);
+        Assert.Null((await StoredAsync(generic.Id)).ApiToken);
+    }
+
+    [Fact]
     public async Task PlatformAdmin_CreatesConnectionsOwnedByAnOrganization_NeverUnownedOnes()
     {
         // Found on the live dev stack: a platform administrator (unscoped) created a connection with no organization,
