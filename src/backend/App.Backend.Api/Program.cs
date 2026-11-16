@@ -39,28 +39,19 @@ if (string.IsNullOrEmpty(connectionString))
 
 NpgsqlDataSource? dataSource = null;
 
-// Configure Kestrel protocols and interface bindings
+// Kestrel bindings (App.Backend.Api.Configuration.KestrelBindings): Development listens on 5099 and 5001;
+// elsewhere the configured URLs decide (ASPNETCORE_URLS, e.g. http://+:5001 in docker-compose.prod.yml), and
+// only without any the built-in 5099 (plus HTTPS 7158 with a configured certificate) applies.
+var kestrelEndpoints = App.Backend.Api.Configuration.KestrelBindings.Resolve(builder.Configuration, builder.Environment.IsDevelopment());
 builder.WebHost.ConfigureKestrel(serverOptions =>
 {
-    // HTTP/1.1 and HTTP/2 on primary API port
-    serverOptions.ListenAnyIP(5099, listenOptions =>
+    serverOptions.ConfigureEndpointDefaults(listenOptions =>
+        listenOptions.Protocols = Microsoft.AspNetCore.Server.Kestrel.Core.HttpProtocols.Http1AndHttp2);
+    foreach (var endpoint in kestrelEndpoints)
     {
-        listenOptions.Protocols = Microsoft.AspNetCore.Server.Kestrel.Core.HttpProtocols.Http1AndHttp2;
-    });
-
-    if (builder.Environment.IsDevelopment())
-    {
-        // Dedicated port for local dev cleartext HTTP API (accessible inside container network)
-        serverOptions.ListenAnyIP(5001, listenOptions =>
+        serverOptions.ListenAnyIP(endpoint.Port, listenOptions =>
         {
-            listenOptions.Protocols = Microsoft.AspNetCore.Server.Kestrel.Core.HttpProtocols.Http1AndHttp2;
-        });
-    }
-    else
-    {
-        serverOptions.ListenAnyIP(7158, listenOptions =>
-        {
-            listenOptions.UseHttps();
+            if (endpoint.Https) listenOptions.UseHttps();
             listenOptions.Protocols = Microsoft.AspNetCore.Server.Kestrel.Core.HttpProtocols.Http1AndHttp2;
         });
     }
