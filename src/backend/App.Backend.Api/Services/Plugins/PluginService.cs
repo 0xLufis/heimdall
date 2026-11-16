@@ -295,21 +295,21 @@ public class PluginService : IPluginService
         }
     }
 
-    public async Task<bool> PushPluginToAgentAsync(string pluginId, Guid clientPcId)
+    public async Task<Guid?> PushPluginToAgentAsync(string pluginId, Guid clientPcId, string? createdBy = null)
     {
         var bundle = await GetPluginBundleAsync(pluginId);
-        if (bundle == null) return false;
+        if (bundle == null) return null;
 
         var (db, scope) = GetDbContext();
         try
         {
             var clientPc = await db.ClientPcs.FindAsync(clientPcId);
-            if (clientPc == null) return false;
+            if (clientPc == null) return null;
 
             if (string.IsNullOrWhiteSpace(clientPc.MachineIdentifier))
             {
                 _logger.LogWarning("Not queuing INSTALL_PLUGIN for client PC {ClientPcId}: it has not reported a machine identifier yet.", clientPcId);
-                return false;
+                return null;
             }
 
             string payloadJson = JsonSerializer.Serialize(bundle);
@@ -321,6 +321,7 @@ public class PluginService : IPluginService
                 Type = "INSTALL_PLUGIN",
                 Payload = payloadJson,
                 IsProcessed = false,
+                CreatedBy = createdBy,
                 CreatedAt = DateTimeOffset.UtcNow
             }, clientPc.MachineIdentifier);
 
@@ -330,7 +331,7 @@ public class PluginService : IPluginService
             _logger.LogInformation("Queued INSTALL_PLUGIN command for {PluginId} targeting client PC {ClientPcId} ({Hostname})",
                 pluginId, clientPcId, clientPc.Hostname);
 
-            return true;
+            return command.Id;
         }
         finally
         {
@@ -338,7 +339,7 @@ public class PluginService : IPluginService
         }
     }
 
-    public async Task<bool> PushPluginToMachineAsync(string pluginId, Guid machineId)
+    public async Task<IReadOnlyList<Guid>> PushPluginToMachineAsync(string pluginId, Guid machineId, string? createdBy = null)
     {
         var (db, scope) = GetDbContext();
         try
@@ -347,16 +348,15 @@ public class PluginService : IPluginService
                 .Include(m => m.Controllers)
                 .FirstOrDefaultAsync(m => m.Id == machineId);
 
-            if (machine == null || !machine.Controllers.Any()) return false;
+            var commandIds = new List<Guid>();
+            if (machine == null) return commandIds;
 
-            bool pushedAny = false;
             foreach (var ctrl in machine.Controllers)
             {
-                bool success = await PushPluginToAgentAsync(pluginId, ctrl.Id);
-                if (success) pushedAny = true;
+                if (await PushPluginToAgentAsync(pluginId, ctrl.Id, createdBy) is { } commandId) commandIds.Add(commandId);
             }
 
-            return pushedAny;
+            return commandIds;
         }
         finally
         {

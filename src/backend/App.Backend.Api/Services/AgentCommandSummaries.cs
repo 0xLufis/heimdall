@@ -10,7 +10,7 @@ using App.Shared.Entities;
 /// The list view of a <see cref="QueuedAgentCommand"/>: its status word and a short description. Payloads
 /// and signatures never leave the backend through it (a payload can hold secrets, e.g. the kiosk token of a
 /// <c>PLUGIN_CONTROL</c> configure); the description uses the command type and, per type, named non-secret
-/// payload fields only (plugin id, operation, action name, the checked file path, the number of settings).
+/// payload fields only (plugin id and version, operation, action name, the checked file path, the number of settings).
 /// </summary>
 public static class AgentCommandSummaries
 {
@@ -118,8 +118,10 @@ public static class AgentCommandSummaries
         try
         {
             using var doc = JsonDocument.Parse(payload);
-            var plugin = Text(doc.RootElement, "pluginId") ?? Text(doc.RootElement, "id");
-            var version = Text(doc.RootElement, "version");
+            // INSTALL_PLUGIN carries a whole PluginPackageBundle: the id and version sit in its manifest.
+            var source = Object(doc.RootElement, "manifest") ?? doc.RootElement;
+            var plugin = Text(source, "pluginId") ?? Text(source, "id");
+            var version = Text(source, "version");
             if (plugin == null) return verb.Replace("plugin", "a plugin", StringComparison.Ordinal);
             return version == null ? $"{verb} {plugin}" : $"{verb} {plugin} {version}";
         }
@@ -138,6 +140,17 @@ public static class AgentCommandSummaries
             if (!string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase) || property.Value.ValueKind != JsonValueKind.String) continue;
             var value = property.Value.GetString()?.Trim();
             return string.IsNullOrEmpty(value) || value.Length > 100 ? null : value;
+        }
+        return null;
+    }
+
+    /// <summary>A top-level object property (name matched without case); null when absent or not an object.</summary>
+    private static JsonElement? Object(JsonElement root, string name)
+    {
+        if (root.ValueKind != JsonValueKind.Object) return null;
+        foreach (var property in root.EnumerateObject())
+        {
+            if (string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase) && property.Value.ValueKind == JsonValueKind.Object) return property.Value;
         }
         return null;
     }

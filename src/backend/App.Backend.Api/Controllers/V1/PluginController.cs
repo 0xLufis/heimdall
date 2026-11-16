@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Security.Claims;
+using App.Backend.Api.Services;
 using App.Backend.Api.Services.Plugins;
 using App.Contracts.Security;
 using App.Infrastructure.Security;
@@ -151,39 +152,41 @@ public partial class PluginController : ControllerBase
     [HttpPost("{id}/push/agent/{clientPcId:guid}")]
     public async Task<IActionResult> PushToAgent(string id, Guid clientPcId)
     {
-        bool success;
+        Guid? commandId;
         try
         {
-            success = await _pluginService.PushPluginToAgentAsync(id, clientPcId);
+            commandId = await _pluginService.PushPluginToAgentAsync(id, clientPcId, AgentCommandSummaries.Actor(User));
         }
         catch (SigningKeyUnavailableException ex)
         {
             return StatusCode(StatusCodes.Status503ServiceUnavailable, new ApiError(ErrorCode.SignatureVerificationFailed, ex.Message));
         }
-        if (!success)
+        if (commandId == null)
         {
             return NotFound(new ApiError(ErrorCode.ClientPcNotFound, $"Failed to push plugin '{id}': Plugin or target Agent not found."));
         }
-        return Ok(new { Message = $"Plugin '{id}' queued for deployment to agent {clientPcId}." });
+        // CommandId: the queued INSTALL_PLUGIN command, as listed by GET api/v1/AgentCommand/{clientPcId}.
+        return Ok(new { Message = $"Plugin '{id}' queued for deployment to agent {clientPcId}.", CommandId = commandId.Value });
     }
 
     [HttpPost("{id}/push/machine/{machineId:guid}")]
     public async Task<IActionResult> PushToMachine(string id, Guid machineId)
     {
-        bool success;
+        IReadOnlyList<Guid> commandIds;
         try
         {
-            success = await _pluginService.PushPluginToMachineAsync(id, machineId);
+            commandIds = await _pluginService.PushPluginToMachineAsync(id, machineId, AgentCommandSummaries.Actor(User));
         }
         catch (SigningKeyUnavailableException ex)
         {
             return StatusCode(StatusCodes.Status503ServiceUnavailable, new ApiError(ErrorCode.SignatureVerificationFailed, ex.Message));
         }
-        if (!success)
+        if (commandIds.Count == 0)
         {
             return NotFound(new ApiError(ErrorCode.MachineNotFound, $"Failed to push plugin '{id}': Plugin or target Machine not found."));
         }
-        return Ok(new { Message = $"Plugin '{id}' queued for deployment to machine {machineId}." });
+        // CommandIds: one queued INSTALL_PLUGIN command per client PC of the machine that could be targeted.
+        return Ok(new { Message = $"Plugin '{id}' queued for deployment to machine {machineId}.", CommandIds = commandIds });
     }
 
     [HttpDelete("{id}")]

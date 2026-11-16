@@ -63,6 +63,6 @@ public class PluginPersistenceTests
         await db.SaveChangesAsync();
 
         Assert.Null(await service.GetPluginBundleAsync("p"));
-        Assert.False(await service.PushPluginToAgentAsync("p", Guid.NewGuid()));
+        Assert.Null(await service.PushPluginToAgentAsync("p", Guid.NewGuid()));
     }
 }
