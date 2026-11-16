@@ -4,8 +4,9 @@ import { useDb } from '../utils/db'
 import * as hbSchema from '../database/drizzle/schema'
 import { getPlantActiveDirectoryOUs } from '../utils/datasetLoader'
 import { requireUser } from '../utils/authz'
-import { canManageOrganizations, hasPlantWideAccess, isOrganizationAdminRole } from '../../shared/roles'
+import { DEFAULT_ROLE, canManageOrganizations, hasPlantWideAccess, isOrganizationAdminRole } from '../../shared/roles'
 import { evaluateOrganizationAction } from '../utils/organizationRules'
+import { evaluateInvitationAction } from '../utils/invitationRules'
 import { asFetchError } from '../../app/utils/fetchError'
 import { organizationTimeZones } from '../utils/organizationTimeZone'
 import { DEFAULT_TIME_ZONE } from '../../shared/timeZones'
@@ -112,6 +113,8 @@ export default defineEventHandler(async (event): Promise<OrganizationsResponse> 
           // What the caller may do here (same rules as the /api/organizations/* mutation routes).
           canManage: evaluateOrganizationAction(user, 'update', { actorMemberRole: myRole.get(o.id) }) === null,
           canDelete: evaluateOrganizationAction(user, 'delete', { actorMemberRole: myRole.get(o.id) }) === null,
+          // Inviting creates accounts: organisation managers and platform administrators, not the plant director.
+          canInvite: evaluateInvitationAction(user, { actorMemberRole: myRole.get(o.id), memberRole: 'member', userRole: DEFAULT_ROLE }) === null,
           ouPath: matched?.ouPath,
           vlanId: matched?.vlanId,
           vlanName: matched?.vlanName

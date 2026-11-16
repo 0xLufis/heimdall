@@ -28,7 +28,7 @@ import deleteOrganization from '~~/server/api/organizations/[id]/index.delete'
 import addMember from '~~/server/api/organizations/[id]/members.post'
 import changeMemberRole from '~~/server/api/organizations/[id]/members/[memberId].patch'
 import removeMember from '~~/server/api/organizations/[id]/members/[memberId].delete'
-import inviteMember from '~~/server/api/organizations/[id]/invitations.post'
+import inviteMember from '~~/server/api/organizations/[id]/invitations/index.post'
 import setPermissions from '~~/server/api/users/[id]/permissions.put'
 
 const ORIGINAL_ENV = { ...process.env }
@@ -121,6 +121,9 @@ describe('Better-Auth organization plugin endpoints', () => {
       expect(evaluateOrganizationPluginCall(path, 'technician', 'organizations.manage'), path).toBeNull()
       expect(evaluateOrganizationPluginCall(path, 'group_leader', null), path).toBeNull()
     }
+    // Inviting is account management: not for the plant director, whatever organization rights it holds.
+    expect(evaluateOrganizationPluginCall('/organization/invite-member', 'plant_director', null)).toMatch(/plant director/)
+    expect(evaluateOrganizationPluginCall('/organization/add-member', 'plant_director', null)).toBeNull()
     for (const path of ['/organization/accept-invitation', '/organization/set-active', '/organization/leave', '/organization/list']) {
       expect(evaluateOrganizationPluginCall(path, 'technician', null), path).toBeNull()
     }
@@ -183,8 +186,11 @@ describe('organization management BFF routes', () => {
     state.dbRows = [{ id: 'org-a', name: 'Line A', slug: 'line-a', role: undefined, userId: 'u-target' }]
     for (const role of ['system_admin', 'heimdall_admin', 'admin', 'plant_director']) {
       expect((await renameOrganization(request({ role, method: 'PATCH', body: { name: 'Renamed' } }))).success, role).toBe(true)
-      expect((await inviteMember(request({ role, body: { email: 'new.hire@factory.test', role: 'admin' } }))).invitation, role)
-        .toMatchObject({ organizationId: 'org-a', email: 'new.hire@factory.test', role: 'admin', status: 'pending', inviterId: 'u-caller' })
+      // Inviting (creating accounts) is covered against a real database in InvitationSignup.test.ts;
+      // here only that the plant director, who manages every organization, is not let through.
+      if (role === 'plant_director') {
+        await expect(call(inviteMember, request({ role, body: { email: 'new.hire@factory.test', role: 'admin' } })), role).rejects.toMatchObject({ statusCode: 403 })
+      }
       expect((await deleteOrganization(request({ role, method: 'DELETE' }))).success, role).toBe(true)
     }
   })

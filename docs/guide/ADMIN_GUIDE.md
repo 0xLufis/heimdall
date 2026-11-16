@@ -52,6 +52,24 @@ organisation, use a tenant-scoped role (for example `manager`).
 
 - **Manage organisations** at `/dashboard/organizations` (Heimdall admins; middle managers and up for the
   organisations they belong to; anyone granted `organizations.manage`).
+- **Accounts are created by invitation only.** There is no open registration: `/auth/signup` without an
+  invitation link only explains this, and the server refuses a sign-up without a valid link. To invite, open
+  the organisation's page (or *Invite User* on the Users page), enter the address, choose the member role in
+  the organisation and, if you are a user administrator, the account's role (everyone else invites a `user`;
+  a user administrator assigns the role afterwards). Heimdall sends no e-mail: you get a **one-time link**
+  to hand over yourself. It is shown once, creates one account for that address only and expires after
+  7 days. The organisation page lists the invitations with their status (waiting, expired, accepted,
+  withdrawn); *New link* replaces a link (the old one stops working), the bin withdraws the invitation.
+  The new account gets the role and organisation of its invitation and nothing else, and starts signed in
+  to that organisation. Who may invite: managers of an organisation (`OrganizationManagement`) for the
+  organisations they belong to, and platform administrators for all. The plant director cannot invite
+  (it manages no accounts) but can still add people who already have an account. An address that already
+  has an account is added as a member directly, not invited.
+  **Single sign-on:** with Microsoft Entra ID bound to your tenant (`AZURE_AD_TENANT_ID` set to the tenant,
+  not `common` / `organizations` / `consumers`) a directory account is created on its first sign-in without
+  an invitation: your directory is the gate. GitHub, Google and a multi-tenant Microsoft app create an
+  account only for an address with a waiting invitation. User administrators can also create accounts
+  directly (Identity Studio, `/api/auth/admin/create-user`).
 - **Global rows are read-only for tenants**: OU certificate rules, AD OU approvals, generic templates,
   delegation recipes, component recipes, technician rules, absences and personnel groups without an
   organisation can only be changed by platform administrators (tenants get 403); a tenant's own row of the

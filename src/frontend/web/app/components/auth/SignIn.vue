@@ -280,9 +280,9 @@ async function handleSocialSignIn(provider: 'github' | 'google') {
     </button>
   </form>
   <div class="mt-4 text-center text-sm text-muted-foreground">
-    No account yet?
+    No account yet? Accounts are created
     <NuxtLink to="/auth/signup" class="underline underline-offset-4 font-bold text-foreground">
-      Create account
+      by invitation
     </NuxtLink>
   </div>
 </template>

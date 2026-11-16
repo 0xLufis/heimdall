@@ -24,7 +24,6 @@
         </p>
         <div class="mt-8 flex flex-wrap gap-3">
           <NuxtLink to="/dashboard" class="inline-flex items-center h-10 px-4 rounded-md bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90">Open the dashboard</NuxtLink>
-          <NuxtLink to="/auth/signup" class="inline-flex items-center h-10 px-4 rounded-md border border-border text-sm font-medium hover:bg-muted">Create account</NuxtLink>
         </div>
       </section>
 

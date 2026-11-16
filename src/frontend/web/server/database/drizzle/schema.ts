@@ -141,6 +141,13 @@ export const invitation = hbSchema.table("invitation", {
   inviterId: text("inviter_id")
     .notNull()
     .references(() => user.id, { onDelete: "cascade" }),
+  // Sign-up by invitation (server/utils/invitationRules.ts). SHA-256 of the one-time link token:
+  // the token itself is shown to the inviter once and never stored. Null on invitations made by the
+  // organization plugin itself, which therefore cannot create an account.
+  tokenHash: text("token_hash").unique(),
+  // Heimdall role (`auth.user.role`) the account is created with; `role` above is the member role
+  // inside the organization.
+  userRole: text("user_role"),
 });
 
 export const userRelations = relations(user, ({ many }) => ({

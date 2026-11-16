@@ -2,19 +2,27 @@
 /**
  * One organisation on its own page: /dashboard/organizations/<id | slug>.
  * Shows what the organisation is (name, slug, directory OU, VLAN) and its member roster with the
- * role of each member; owners and administrators change roles, add or invite members, rename and
- * delete it here.
+ * role of each member; owners and administrators change roles, add members, rename and delete it
+ * here. Accounts are created by invitation only: those who may invite (`canInvite`: organisation
+ * managers and platform administrators, not the plant director) issue one-time sign-up links here,
+ * and see, re-issue and withdraw the invitations of this organisation.
  *
- * Data: `/api/organizations` (the organisations the caller may see, with `canManage` / `canDelete`)
- * and `/api/organizations/<id>/members`.
+ * Data: `/api/organizations` (the organisations the caller may see, with `canManage` / `canDelete`
+ * / `canInvite`), `/api/organizations/<id>/members` and `/api/organizations/<id>/invitations`.
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
-import { Building2, Pencil, RefreshCw, Trash2, UserPlus } from 'lucide-vue-next'
+import { Building2, Link2, Pencil, RefreshCw, Trash2, UserPlus } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
 import { SegmentedControl } from '~/components/ui/segmented-control'
+import { SearchableSelect } from '~/components/ui/searchable-select'
+import StatusBadge from '~/components/common/StatusBadge.vue'
+import InvitationLinkNotice from '~/components/organizations/InvitationLinkNotice.vue'
+import { useAuthSession } from '~/composables/useAuthSession'
+import { DEFAULT_ROLE, grantableRoles, roleLabel } from '~/utils/roles'
+import { INVITATION_STATE_INFO, invitationIsOpen, invitationState, type IssuedInvitation, type OrganisationInvitation } from '~/utils/invitations'
 import PageHeader from '~/components/common/PageHeader.vue'
 import PageSection from '~/components/common/PageSection.vue'
 import PageState from '~/components/common/PageState.vue'
@@ -29,7 +37,7 @@ import ConfirmActionDialog from '~/components/common/ConfirmActionDialog.vue'
 import SkeletonPage from '~/components/skeletons/SkeletonPage.vue'
 import { useInitialLoad } from '~/composables/useInitialLoad'
 import { usePageBreadcrumb } from '~/composables/usePageBreadcrumb'
-import { formatDate } from '~/utils/dateFormat'
+import { formatDate, formatDateTime } from '~/utils/dateFormat'
 import { asFetchError } from '~/utils/fetchError'
 import type { TableSort } from '~/utils/dataTable'
 
@@ -48,6 +56,8 @@ interface Organisation {
   timeZone?: string
   canManage?: boolean
   canDelete?: boolean
+  /** May issue sign-up invitations into this organisation. */
+  canInvite?: boolean
 }
 interface Member { id: string; role: string; createdAt?: string; user: { id: string; name: string; email: string; username?: string | null } }
 type Role = 'member' | 'admin' | 'owner'
@@ -145,29 +155,108 @@ async function removeMember() {
   }
 }
 
+// ── Add a member / invite ───────────────────────────────────────────────────
+// An address that has an account is added directly. One without gets an invitation: a one-time
+// sign-up link the inviter hands over (the app sends no e-mail).
+const { userRole, canManageUsers } = useAuthSession()
 const inviteEmail = ref('')
 const inviteRole = ref<Role>('member')
+const inviteAccountRole = ref<string>(DEFAULT_ROLE)
 const inviting = ref(false)
+const issued = ref<IssuedInvitation | null>(null)
+// Only user administrators assign a role at invitation; everyone else invites a `user`.
+const accountRoleOptions = computed(() => {
+  const roles = canManageUsers.value ? grantableRoles(userRole.value) : []
+  return [...new Set([DEFAULT_ROLE, ...roles])].map(role => ({ id: role, label: roleLabel(role) }))
+})
+
 async function invite() {
   if (!org.value || !inviteEmail.value) return
+  const email = inviteEmail.value.trim()
   inviting.value = true
   try {
-    // A Heimdall user is added directly; an unknown address gets an invitation.
     try {
-      await $fetch(`/api/organizations/${org.value.id}/members`, { method: 'POST', body: { email: inviteEmail.value, role: inviteRole.value } })
-      toast.success(`${inviteEmail.value} added to ${org.value.name}`)
+      await $fetch(`/api/organizations/${org.value.id}/members`, { method: 'POST', body: { email, role: inviteRole.value } })
+      toast.success(`${email} added to ${org.value.name}`)
     } catch (caught) {
       const e = asFetchError(caught)
       if (e?.statusCode !== 404 && e?.response?.status !== 404) throw caught
-      await $fetch(`/api/organizations/${org.value.id}/invitations`, { method: 'POST', body: { email: inviteEmail.value, role: inviteRole.value } })
-      toast.success(`Invitation sent to ${inviteEmail.value}`)
+      if (!org.value.canInvite) {
+        toast.error(`${email} has no account. Invitations are issued by organisation managers and platform administrators.`)
+        return
+      }
+      issued.value = await $fetch<IssuedInvitation>(`/api/organizations/${org.value.id}/invitations`, { method: 'POST', body: { email, role: inviteRole.value, userRole: inviteAccountRole.value } })
+      toast.success(`Invitation link created for ${email}. Copy it below: no e-mail is sent.`)
     }
     inviteEmail.value = ''
-    await Promise.all([loadMembers(), loadOrgs()])
+    await Promise.all([loadMembers(), loadOrgs(), loadInvitations()])
   } catch (e) {
     toast.error(errorText(e, 'Invite failed'))
   } finally {
     inviting.value = false
+  }
+}
+
+// ── Invitations ─────────────────────────────────────────────────────────────
+const invitations = ref<OrganisationInvitation[]>([])
+const invitationsLoaded = ref(false)
+const invitationsError = ref('')
+const invitationSort = ref<TableSort | null>({ key: 'createdAt', dir: 'desc' })
+const MEMBER_ROLE_LABEL: Record<string, string> = { owner: 'Owner', admin: 'Admin', member: 'Member' }
+const stateOf = (i: OrganisationInvitation) => INVITATION_STATE_INFO[invitationState(i)]
+
+async function loadInvitations() {
+  const o = org.value
+  if (!o?.canInvite) { invitations.value = []; return }
+  try {
+    const res = await $fetch<{ invitations: OrganisationInvitation[] }>(`/api/organizations/${encodeURIComponent(o.id)}/invitations`)
+    if (org.value?.id === o.id) invitations.value = res?.invitations || []
+    invitationsError.value = ''
+  } catch (caught) {
+    invitations.value = []
+    invitationsError.value = errorText(caught, 'The invitations could not be loaded.')
+  } finally {
+    invitationsLoaded.value = true
+  }
+}
+
+const invitationColumns: DataTableColumn<OrganisationInvitation>[] = [
+  // Who invited and when sit under the address: the main column is narrow beside the rail.
+  { key: 'createdAt', label: 'Invited', sortable: true, sortValue: i => (i.createdAt ? Date.parse(i.createdAt) : null), class: 'min-w-48' },
+  { key: 'userRole', label: 'Roles', sortable: true, sortValue: i => roleLabel(i.userRole) },
+  { key: 'expiresAt', label: 'Link expires', sortable: true, sortValue: i => Date.parse(i.expiresAt), class: 'whitespace-nowrap' },
+  { key: 'status', label: 'Status', sortable: true, sortValue: i => invitationState(i) },
+  { key: 'actions', label: '', align: 'right' }
+]
+
+const reissuing = ref('')
+async function reissue(invitation: OrganisationInvitation) {
+  if (!org.value) return
+  reissuing.value = invitation.id
+  try {
+    issued.value = await $fetch<IssuedInvitation>(`/api/organizations/${org.value.id}/invitations/${invitation.id}/reissue`, { method: 'POST' })
+    toast.success(`New link for ${invitation.email}. The previous link no longer works.`)
+  } catch (e) {
+    toast.error(errorText(e, 'The link could not be renewed'))
+  } finally {
+    reissuing.value = ''
+    await loadInvitations()
+  }
+}
+
+const withdrawing = ref<OrganisationInvitation | null>(null)
+async function withdraw() {
+  const invitation = withdrawing.value
+  withdrawing.value = null
+  if (!org.value || !invitation) return
+  try {
+    await $fetch(`/api/organizations/${org.value.id}/invitations/${invitation.id}`, { method: 'DELETE' })
+    toast.success(`Invitation for ${invitation.email} withdrawn`)
+    if (issued.value?.invitation.id === invitation.id) issued.value = null
+  } catch (e) {
+    toast.error(errorText(e, 'The invitation could not be withdrawn'))
+  } finally {
+    await loadInvitations()
   }
 }
 
@@ -232,14 +321,18 @@ const facts = computed<PropertyItem[]>(() => {
 const refreshing = ref(false)
 async function refresh() {
   refreshing.value = true
-  try { await loadOrgs(); await loadMembers() } finally { refreshing.value = false }
+  try { await loadOrgs(); await Promise.all([loadMembers(), loadInvitations()]) } finally { refreshing.value = false }
 }
 
 watch(() => org.value?.id, (id, previous) => {
   if (!id || id === previous) return
   members.value = []
   membersLoaded.value = false
+  invitations.value = []
+  invitationsLoaded.value = false
+  issued.value = null
   void loadMembers()
+  void loadInvitations()
 })
 
 onMounted(() => { void track(loadOrgs()) })
@@ -334,13 +427,68 @@ onMounted(() => { void track(loadOrgs()) })
           <template v-if="org.canManage" #footer>
             <form class="flex flex-wrap items-end gap-2" data-testid="organization-invite" @submit.prevent="invite">
               <div class="space-y-1.5 flex-1 min-w-56">
-                <label for="invite-email" class="text-xs text-muted-foreground">Add or invite by e-mail</label>
+                <label for="invite-email" class="text-xs text-muted-foreground">{{ org.canInvite ? 'Add or invite by e-mail' : 'Add an existing user by e-mail' }}</label>
                 <Input id="invite-email" v-model="inviteEmail" type="email" placeholder="colleague@plant.org" class="h-9 text-sm bg-background" />
               </div>
               <SegmentedControl v-model="inviteRole" :options="ROLE_OPTIONS" aria-label="Role of the new member" />
+              <div v-if="org.canInvite && accountRoleOptions.length > 1" class="space-y-1.5 w-full sm:w-56">
+                <label for="invite-account-role" class="text-xs text-muted-foreground">Account role, if invited</label>
+                <SearchableSelect id="invite-account-role" v-model="inviteAccountRole" :options="accountRoleOptions" data-testid="organization-invite-account-role" />
+              </div>
               <Button type="submit" size="sm" class="h-9 gap-1.5" :disabled="inviting || !inviteEmail"><UserPlus class="size-3.5" />{{ inviting ? 'Adding…' : 'Add' }}</Button>
             </form>
+            <p class="mt-2 text-xs text-muted-foreground" data-testid="organization-invite-hint">
+              <template v-if="org.canInvite">
+                An address with an account is added at once. Any other address gets an invitation: you receive a one-time sign-up link to hand over, because Heimdall does not send e-mail.
+                <template v-if="accountRoleOptions.length <= 1"> The new account starts as {{ roleLabel(DEFAULT_ROLE) }}; a user administrator assigns another role afterwards.</template>
+              </template>
+              <template v-else>Only people who already have an account can be added here. Accounts are created by invitation, which organisation managers and platform administrators issue.</template>
+            </p>
           </template>
+        </PageSection>
+
+        <PageSection v-if="org.canInvite" title="Invitations" :count="invitationsLoaded && !invitationsError ? invitations.length : null" description="Sign-up links issued for this organisation. An invitation creates one account, for its address only." flush data-testid="organization-invitations-section">
+          <div v-if="issued" class="px-4 pt-4">
+            <InvitationLinkNotice :email="issued.invitation.email" :token="issued.token" :expires-at="issued.invitation.expiresAt" dismissible @dismiss="issued = null" />
+          </div>
+          <p v-if="!invitationsLoaded" class="px-4 py-6 text-sm text-muted-foreground" role="status">Loading the invitations…</p>
+          <p v-else-if="invitationsError" class="px-4 py-6 text-sm text-muted-foreground" data-testid="organization-invitations-error">{{ invitationsError }}</p>
+          <DataTable
+            v-else
+            v-model:sort="invitationSort"
+            :columns="invitationColumns"
+            :rows="invitations"
+            caption="Invitations into this organisation"
+            empty="Nobody has been invited yet. Enter an address without an account above."
+            data-testid="organization-invitations"
+          >
+            <template #head-actions><span class="sr-only">Actions</span></template>
+            <template #cell-createdAt="{ row }">
+              <span class="font-medium [overflow-wrap:anywhere]">{{ row.email }}</span>
+              <span class="block text-xs text-muted-foreground">
+                <template v-if="row.createdAt">{{ formatDate(row.createdAt) }}</template><template v-if="row.inviterName"> by {{ row.inviterName }}</template>
+              </span>
+            </template>
+            <template #cell-userRole="{ row }">
+              <span>{{ roleLabel(row.userRole) }}<span class="text-muted-foreground"> · {{ (MEMBER_ROLE_LABEL[row.role ?? 'member'] ?? row.role ?? '').toLowerCase() }} of the organisation</span></span>
+            </template>
+            <template #cell-expiresAt="{ row }"><span class="text-muted-foreground tabular-nums">{{ invitationIsOpen(row) ? formatDateTime(row.expiresAt) : '—' }}</span></template>
+            <template #cell-status="{ row }"><StatusBadge plain :tone="stateOf(row).tone" :label="stateOf(row).label" /></template>
+            <template #cell-actions="{ row }">
+              <div v-if="invitationIsOpen(row)" class="flex justify-end gap-1">
+                <Button variant="ghost" size="sm" class="h-8 gap-1.5 text-xs" :disabled="reissuing === row.id" title="Make a new link (send again). The previous link stops working." :data-testid="`invitation-reissue-${row.id}`" @click="reissue(row)">
+                  <Link2 class="size-3.5" /><span class="max-sm:sr-only">New link</span>
+                </Button>
+                <button
+                  type="button"
+                  class="p-1.5 rounded-md text-muted-foreground hover:text-rose-700 dark:hover:text-rose-300 hover:bg-muted cursor-pointer focus-visible:outline-2 focus-visible:outline-ring"
+                  :aria-label="`Withdraw the invitation for ${row.email}`"
+                  title="Withdraw: the link stops working"
+                  @click="withdrawing = row"
+                ><Trash2 class="size-4" /></button>
+              </div>
+            </template>
+          </DataTable>
         </PageSection>
 
         <template #rail>
@@ -349,7 +497,7 @@ onMounted(() => { void track(loadOrgs()) })
           </PageSection>
           <PageSection title="Access" plain :level="3">
             <p class="text-sm text-muted-foreground">
-              Members see this organisation's stations, tickets and inventory. Owners and admins manage the roster; only an owner deletes the organisation.
+              Members see this organisation's stations, tickets and inventory. Owners and admins manage the roster; only an owner deletes the organisation. New accounts are created by invitation only.
             </p>
             <NuxtLink to="/dashboard/security-groups" class="mt-2 inline-block text-xs text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground">Directory group mappings</NuxtLink>
           </PageSection>
@@ -363,6 +511,14 @@ onMounted(() => { void track(loadOrgs()) })
         confirm-label="Remove"
         @update:open="!$event && (removing = null)"
         @confirm="removeMember"
+      />
+      <ConfirmActionDialog
+        :open="!!withdrawing"
+        title="Withdraw invitation"
+        :description="withdrawing ? `The sign-up link for ${withdrawing.email} stops working. You can invite the address again later.` : ''"
+        confirm-label="Withdraw"
+        @update:open="!$event && (withdrawing = null)"
+        @confirm="withdraw"
       />
       <ConfirmActionDialog
         :open="confirmDelete"

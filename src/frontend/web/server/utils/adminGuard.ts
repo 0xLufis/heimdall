@@ -2,6 +2,7 @@ import { APIError, createAuthMiddleware, getSessionFromCtx } from 'better-auth/a
 import { canAdministerUser, canGrantRole, canManageOrganizations, isKnownRole, normalizeRole, roleSatisfies, splitRoles } from '../../shared/roles'
 import { mayAdministerUsers, userAdministrationNeedsDelegation, type AdminRoleDelegation } from '../../app/utils/adminRoleDelegation'
 import { fetchAdminRoleDelegation } from './adminRoleDelegation'
+import { mayInviteUsers } from './invitationRules'
 
 /**
  * Privilege-escalation guard for Better-Auth's admin endpoints (`/api/auth/admin/*`).
@@ -98,9 +99,12 @@ export const ORGANIZATION_MUTATION_PATHS = [
 /** Returns the reason a plugin organization mutation must be refused, or `null`. */
 export function evaluateOrganizationPluginCall(path: string, actorRole: unknown, actorPermissions: unknown): string | null {
   if (!ORGANIZATION_MUTATION_PATHS.includes(path)) return null
-  return canManageOrganizations(actorRole, actorPermissions)
-    ? null
-    : 'Managing organizations requires the OrganizationManagement right.'
+  if (!canManageOrganizations(actorRole, actorPermissions)) return 'Managing organizations requires the OrganizationManagement right.'
+  // Inviting is account management, which the plant director does not hold (invitationRules.ts).
+  if (path === '/organization/invite-member' && !mayInviteUsers(actorRole, actorPermissions)) {
+    return 'The plant director does not manage accounts: invitations are issued by organisation managers and platform administrators.'
+  }
+  return null
 }
 
 /**

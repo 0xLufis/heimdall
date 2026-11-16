@@ -9,6 +9,7 @@ import { getAuthenticatedUser } from '~~/server/utils/authHelper'
  */
 export const PUBLIC_API_ROUTES: ReadonlyArray<{ prefix: string; exact?: boolean; reason: string }> = [
   { prefix: '/api/auth', reason: 'Better-Auth sign-in / sign-up / session endpoints and SSO status; the SSO simulation gates itself (dev only).' },
+  { prefix: '/api/invitations', reason: 'Sign-up by invitation: GET /api/invitations/<token> tells the sign-up page whom an invitation link is for before an account exists; the 256-bit one-time token is the credential (server/api/invitations/[token].get.ts).' },
   { prefix: '/api/health', exact: true, reason: 'Liveness probe for the container orchestrator.' },
   { prefix: '/api/ready', exact: true, reason: 'Readiness probe for the container orchestrator.' },
   { prefix: '/api/terminal', reason: 'Station kiosk: authenticates the workstation itself (session, certificate or token; server/utils/terminalAuth.ts).' },

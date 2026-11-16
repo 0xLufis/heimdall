@@ -66,7 +66,7 @@ Consolidated after the plant-simulation / hardening work on branch `feature/simu
 - [x] `server/api/terminal/machine/[id].get.ts` forwards the raw client headers (including `X-Organization-Id`) to the backend.
 - [x] OU approval in the UI writes to the BFF dataset store, while the AD import checks the backend's `ad_ou_governances`.
 
-- [ ] **Self-registration is open** (review 2026-11-16): `emailAndPassword.enabled` without `disableSignUp` (`server/utils/auth.ts`), `/api/auth` is public and `/auth/signup` exists. Anyone who reaches the web UI gets an account with role `user`, which satisfies `MaintenanceOperations` (tickets and tasks without an organisation, the global user directory). Decide: disable sign-up outside dev, restrict it to invited e-mail addresses, or give new accounts a role without rights.
+- [x] **Self-registration is open** (review 2026-11-16; closed the same day: accounts by invitation only, see `CHANGELOG.md` Security and `docs/guide/ADMIN_GUIDE.md` section 2): `emailAndPassword.enabled` without `disableSignUp` (`server/utils/auth.ts`), `/api/auth` is public and `/auth/signup` exists. Anyone who reaches the web UI gets an account with role `user`, which satisfies `MaintenanceOperations` (tickets and tasks without an organisation, the global user directory). Decide: disable sign-up outside dev, restrict it to invited e-mail addresses, or give new accounts a role without rights.
 - [x] (the runner skips levels the matrix already announced for the ticket and raises it again when the next unannounced level is due; `Postgres_Runner_DoesNotAnnounceALevelTwice_...`) Manual escalation to a level below one the matrix already raised (`TicketEscalationService.EscalateAsync`): the runner then tried to raise that level again every round and failed on `ux_ticket_escalation_events_matrix_level`.
 - [x] (`POST /api/v1/tickets` uses server time; only platform administrators may back-date, nobody may date the future; machine-raised and kiosk tickets always used server time, so the fleet simulator is unaffected) A ticket's `createdAt` was taken from the create body, and the escalation matrix and SLA clocks start there.
 - [ ] The backend's rate limiter policies (`ApiLimiter`, `StrictLimiter`, `Program.cs`) are attached to no endpoint, so `UseRateLimiter` limits nothing; they are also single global buckets. Decide per-caller limits for the anonymous endpoints (webhooks, OCSP / CRL, machine-raised tickets, crash telemetry).
@@ -119,7 +119,7 @@ Consolidated after the plant-simulation / hardening work on branch `feature/simu
 
 ## Owner decisions still open (2026-11-16)
 
-- [ ] Self-registration (see Security and identity): disable outside dev, invite-only, or a role without rights.
+- [x] Self-registration (see Security and identity): invite-only (done 2026-11-16). Follow-up choices left to the owner: organisation managers invite accounts with role `user` only (role assignment stays with user administrators); a single-tenant Entra directory account still needs no invitation; link lifetime 7 days.
 - [ ] Rate limits on anonymous endpoints and auth routes (limits that do not throttle agents and the simulator).
 - [ ] `plant_director` holds `RemoteExecution` (needed to run Lua scripts; also covers remote file checks and remote desktop): keep, or split script running from the other two.
 - [ ] Scripts without a run-as user keep the restricted behaviour indefinitely: refuse them in production after a migration period?

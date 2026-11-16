@@ -8,6 +8,7 @@ import { createDrizzleEventsProvider } from "./studioEventsProvider";
 import { getPlantUsers } from "./datasetLoader";
 import { syncUserSecurityGroupsToOrganizations } from "./securityGroupOrgSync";
 import { adminEscalationGuard } from "./adminGuard";
+import { createdByInvitation, gateAccountCreation, redeemInvitationFor } from "./invitationStore";
 import { isSsoSimulationEnabled } from "./devMode";
 import { productionAuthSecretProblem } from "./authSecret";
 import { ssoSimulation } from "../dev/ssoSimulationPlugin";
@@ -101,7 +102,12 @@ export const auth = betterAuth({
             // activeOrganizationId empty until the client calls organization.setActive (which the
             // UI never does), so the backend issued no OrgId claim and non-administrators saw no
             // tenant-owned data after a normal sign-in.
-            before: async (session) => {
+            before: async (session, ctx) => {
+               // A sign-up by invitation: the membership it names must exist before the session
+               // picks its organization (the user row's own `after` hook runs later than this).
+               await redeemInvitationFor(session.userId, ctx as any).catch((e) => {
+                  console.error("[Auth Event Hook] Redeeming the invitation failed:", e);
+               });
                if ((session as any).activeOrganizationId) return;
                const activeOrganizationId = await resolveDefaultOrganizationId(session.userId);
                if (!activeOrganizationId) return;
@@ -149,10 +155,18 @@ export const auth = betterAuth({
             }
          },
          create: {
-            after: async (user) => {
+            // Accounts exist by invitation only: sign-up needs the link token of a pending invitation
+            // for that address, single sign-on needs the organisation's own directory tenant or an
+            // invitation, and nothing else creates one (server/utils/invitationRules.ts).
+            before: async (user, ctx) => gateAccountCreation(user as any, ctx as any) as any,
+            after: async (user, ctx) => {
                try {
                   const db = useDb();
-                  const plantUsers = getPlantUsers();
+                  const invited = createdByInvitation(ctx as any);
+                  await redeemInvitationFor(user.id, ctx as any);
+                  // An invited account gets the role and organization of its invitation and nothing
+                  // from the directory match below.
+                  const plantUsers = invited ? [] : getPlantUsers();
                   const matchedDirUser = plantUsers.find(u => u.email.toLowerCase() === (user.email || '').toLowerCase());
                   const assignedRole = (user as any).role || matchedDirUser?.primaryRole || DEFAULT_ROLE;
 
@@ -190,8 +204,9 @@ export const auth = betterAuth({
    },
    user: {
       additionalFields: {
-         // Assigned by administrators (admin plugin set-role, guarded by adminGuard.ts) or the directory
-         // match in the create hook below; never an input of sign-up / update-user (the admin plugin's own
+         // Assigned by administrators (admin plugin set-role, guarded by adminGuard.ts), the invitation
+         // an account is created from, or the directory match in the create hook; never an input of
+         // sign-up / update-user (the admin plugin's own
          // `role` field is `input: false` too - this keeps the declared type in line with it).
          role: { type: "string", required: false, input: false },
          // Explicit per-user grants (comma-separated, e.g. "organizations.manage"). Never an input of
@@ -224,6 +239,8 @@ export const auth = betterAuth({
       ...(__HEIMDALL_DEV__ && isSsoSimulationEnabled() ? [ssoSimulation()] : [])
    ],
    emailAndPassword: {
+      // Password sign-in. Sign-up stays enabled as the endpoint invited people register through; the
+      // `user.create.before` hook above refuses every sign-up without a valid invitation token.
       enabled: true,
    },
    ...(Object.keys(socialProvidersConfig).length > 0 ? { socialProviders: socialProvidersConfig } : {})

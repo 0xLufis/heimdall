@@ -15,6 +15,7 @@ import { parseUsersQuery } from '~/utils/deepLinkQueries'
 import { asFetchError } from '~/utils/fetchError'
 import { useInitialLoad } from '~/composables/useInitialLoad'
 import SkeletonTable from '~/components/skeletons/SkeletonTable.vue'
+import InviteUserDialog from '~/components/organizations/InviteUserDialog.vue'
 
 definePageMeta({
   layout: 'shadcn-dashboard'
@@ -39,6 +40,7 @@ watch(searchQuery, (text) => {
   const { q: _q, query: _query, search: _search, ...rest } = route.query
   router.replace({ query: text ? { ...rest, q: text } : rest }).catch(() => {})
 })
+const inviting = ref(false)
 const roleFilter = ref('all')
 const statusFilter = ref('all')
 
@@ -168,7 +170,7 @@ onMounted(() => {
             <span>Identity Studio</span>
           </Button>
         </NuxtLink>
-        <RbacButton capability="canManageUsers" size="sm" class="bg-primary hover:bg-primary/90 text-primary-foreground gap-1.5 rounded-lg h-8 px-3.5 text-xs font-medium transition-colors">
+        <RbacButton capability="canManageUsers" size="sm" class="bg-primary hover:bg-primary/90 text-primary-foreground gap-1.5 rounded-lg h-8 px-3.5 text-xs font-medium transition-colors" data-testid="users-invite" @click="inviting = true">
           <UserPlusIcon class="size-3.5" />
           <span>Invite User</span>
         </RbacButton>
@@ -224,5 +226,8 @@ onMounted(() => {
       @ban-user="handleBanUser"
       @unban-user="handleUnbanUser"
     />
+
+    <!-- Accounts are created by invitation: a one-time link for one address, into one organisation. -->
+    <InviteUserDialog v-model:open="inviting" />
   </div>
 </template>
