@@ -126,6 +126,7 @@ only together with a valid key. Metric: counter `heimdall.rate_limit.rejections`
 | `HEIMDALL_REMOTE_DESKTOP_GATEWAY` | off | Enable the authenticated noVNC relay (`/api/remote-desktop/{controllerId}`). |
 | `HEIMDALL_REMOTE_DESKTOP_ALLOWED_TARGETS`, `HEIMDALL_REMOTE_DESKTOP_DEFAULT_HOST` | —, `127.0.0.1` | Optional allow-list of relay targets; host used when a controller's VNC endpoint has none. |
 | `AZURE_AD_CLIENT_ID`, `AZURE_AD_CLIENT_SECRET`, `AZURE_AD_TENANT_ID` (aliases `MICROSOFT_ENTRA_ID_*`, `AZURE_*`) | — | Entra ID single sign-on. |
+| `HEIMDALL_DIRECTORY_MAPPING_API_KEY` | — | Automation API key (`hmd_auto_…`, scope `security_groups:evaluate`) the frontend uses to map the directory groups of a new single-tenant Entra ID account to its role and organisations at its first sign-in (`docs/guide/ADMIN_GUIDE.md` section 4). Unset: such accounts start as `user`. |
 | `GITHUB_CLIENT_ID/SECRET`, `GOOGLE_CLIENT_ID/SECRET` | — | Optional social sign-in providers. |
 | `STUDIO_BASE_PATH`, `STUDIO_ALLOWED_IPS` | `/admin/studio`, — | Better-Auth Studio path and IP allow-list (writes also pass `studioWriteGuard.ts`). |
 | `HEIMDALL_NUXT_DEVTOOLS` | off | Nuxt DevTools in development (opt-in: they grow the dev server's memory). |

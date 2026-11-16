@@ -6,6 +6,7 @@ import * as hbSchema from '../database/drizzle/schema'
 import { isExplicitDevMode } from './devMode'
 import { evictBackendSessionCacheForUser } from './sessionSync'
 import { DEFAULT_ROLE } from '../../shared/roles'
+import { rememberDirectoryProvisioning, resolveDirectoryProvisioning, verifiedDirectoryGroups } from './directoryRoleMapping'
 import {
   INVITATION_TTL_MS, INVITATION_USE_MESSAGES, classifyAccountCreation, evaluateInvitationUse, generateInvitationToken,
   hashInvitationToken, invitationUserRole, isInvitationTokenShaped, isSingleTenantDirectory, normalizeInvitationEmail,
@@ -168,7 +169,8 @@ function directoryProviders(): string[] {
 
 /**
  * `databaseHooks.user.create.before`: refuses every account that no invitation, directory tenant or
- * user administrator stands behind, and gives an invited account the role its invitation names.
+ * user administrator stands behind, gives an invited account the role its invitation names and a
+ * directory account the role its directory groups map to (./directoryRoleMapping.ts).
  */
 export async function gateAccountCreation(user: { email?: string | null; emailVerified?: boolean | null }, ctx: EndpointContext): Promise<{ data: Record<string, unknown> } | void> {
   const route = classifyAccountCreation({
@@ -178,7 +180,15 @@ export async function gateAccountCreation(user: { email?: string | null; emailVe
     providerId: providerOf(ctx),
     directoryProviders: directoryProviders()
   })
-  if (route === 'administrator' || route === 'directory' || route === 'development') return
+  if (route === 'administrator' || route === 'development') return
+  if (route === 'directory') {
+    // The directory tenant is the gate; the groups its token names decide the role (and nothing the
+    // request carries does). Any other route ignores them: an invitation names its own role.
+    const provisioning = await resolveDirectoryProvisioning(verifiedDirectoryGroups(ctx))
+    if (!provisioning) return
+    rememberDirectoryProvisioning(ctx, provisioning)
+    return provisioning.role ? { data: { ...user, role: provisioning.role } } : undefined
+  }
   if (route === 'refused') refuse(INVITATION_USE_MESSAGES.missing)
 
   let invitation: InvitationRow | null

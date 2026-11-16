@@ -122,6 +122,7 @@ Consolidated after the plant-simulation / hardening work on branch `feature/simu
 ## Owner decisions still open (2026-11-16)
 
 - [x] Self-registration (see Security and identity): invite-only (done 2026-11-16). Follow-up choices left to the owner: organisation managers invite accounts with role `user` only (role assignment stays with user administrators); a single-tenant Entra directory account still needs no invitation; link lifetime 7 days.
+- [ ] Directory group mappings at single sign-on (2026-11-16): applied once, when a single-tenant Entra ID account is created (`server/utils/directoryRoleMapping.ts`). Open: re-evaluate on every sign-in (would demote / promote existing accounts and undo administrators' role changes; not done); a directory account with a waiting invitation still gets the directory mapping, not the invitation; tokens over Entra's 200-group limit carry no `groups` claim (no Graph lookup); the BFF needs an automation key (`HEIMDALL_DIRECTORY_MAPPING_API_KEY`) because the backend has no evaluation endpoint for the BFF service key.
 - [ ] `plant_director` holds `RemoteExecution` (needed to run Lua scripts; also covers remote file checks and remote desktop): keep, or split script running from the other two.
 - [ ] User-authored scripts without a run-as user keep the restricted behaviour indefinitely (premade ones now run as the system user): refuse them in production after a migration period?
 - [ ] Default plugin confinement for manifests without the field is `standard`; `strict` would break plugins with unscoped `fs.write`.

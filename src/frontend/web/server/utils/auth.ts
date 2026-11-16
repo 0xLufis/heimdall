@@ -1,7 +1,6 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { admin, username, organization, multiSession } from "better-auth/plugins";
-import { eq } from "drizzle-orm";
 import { useDb } from "./db"; // your drizzle instance
 import * as hbSchema from "../database/drizzle/schema";
 import { createDrizzleEventsProvider } from "./studioEventsProvider";
@@ -9,7 +8,10 @@ import { getPlantUsers } from "./datasetLoader";
 import { syncUserSecurityGroupsToOrganizations } from "./securityGroupOrgSync";
 import { adminEscalationGuard } from "./adminGuard";
 import { createdByInvitation, gateAccountCreation, redeemInvitationFor } from "./invitationStore";
-import { isSsoSimulationEnabled } from "./devMode";
+import { isExplicitDevMode, isSsoSimulationEnabled } from "./devMode";
+import { getCurrentAuthContext } from "@better-auth/core/context";
+import { applyDirectoryMemberships, directoryGroupsFromProfile, directoryProvisioningOf, rememberDirectoryGroups } from "./directoryRoleMapping";
+import { isSingleTenantDirectory } from "./invitationRules";
 import { productionAuthSecretProblem } from "./authSecret";
 import { ssoSimulation } from "../dev/ssoSimulationPlugin";
 import { evictBackendSessionCache, evictBackendSessionCacheForUser, resolveDefaultOrganizationId } from "./sessionSync";
@@ -59,7 +61,16 @@ if (azureConfig.isConfigured) {
       clientId: azureConfig.clientId!,
       clientSecret: azureConfig.clientSecret!,
       tenantId: azureConfig.tenantId,
-      scope: ["openid", "profile", "email", "User.Read", "offline_access"]
+      scope: ["openid", "profile", "email", "User.Read", "offline_access"],
+      // The profile is the ID token Entra ID issued for this sign-in. Its `groups` claim is kept for
+      // the account-creation gate (invitationStore.ts), which maps it to a role when the directory
+      // tenant is what admits the account. Nothing is returned: no profile field becomes a user field.
+      mapProfileToUser: async (profile: unknown) => {
+         if (!isSingleTenantDirectory(azureConfig.tenantId)) return {};
+         const groups = directoryGroupsFromProfile(profile, azureConfig.tenantId);
+         if (groups.length) rememberDirectoryGroups(await getCurrentAuthContext().catch(() => null), groups);
+         return {};
+      }
    };
 }
 
@@ -107,6 +118,10 @@ export const auth = betterAuth({
                // picks its organization (the user row's own `after` hook runs later than this).
                await redeemInvitationFor(session.userId, ctx as any).catch((e) => {
                   console.error("[Auth Event Hook] Redeeming the invitation failed:", e);
+               });
+               // A directory account: the organisations its groups map to, likewise.
+               await applyDirectoryMemberships(session.userId, ctx as any).catch((e) => {
+                  console.error("[Auth Event Hook] Adding the mapped organisations failed:", e);
                });
                if ((session as any).activeOrganizationId) return;
                const activeOrganizationId = await resolveDefaultOrganizationId(session.userId);
@@ -161,24 +176,22 @@ export const auth = betterAuth({
             before: async (user, ctx) => gateAccountCreation(user as any, ctx as any) as any,
             after: async (user, ctx) => {
                try {
-                  const db = useDb();
                   const invited = createdByInvitation(ctx as any);
                   await redeemInvitationFor(user.id, ctx as any);
-                  // An invited account gets the role and organization of its invitation and nothing
-                  // from the directory match below.
-                  const plantUsers = invited ? [] : getPlantUsers();
-                  const matchedDirUser = plantUsers.find(u => u.email.toLowerCase() === (user.email || '').toLowerCase());
-                  const assignedRole = (user as any).role || matchedDirUser?.primaryRole || DEFAULT_ROLE;
+                  await applyDirectoryMemberships(user.id, ctx as any);
+                  // The role was decided before the row was written (gateAccountCreation): the
+                  // invitation's, the one the directory groups of the sign-in map to, or `user`.
+                  const assignedRole = (user as any).role || DEFAULT_ROLE;
+                  const directory = directoryProvisioningOf(ctx as any);
 
-                  if (!(user as any).role) {
-                     await db.update(hbSchema.user)
-                        .set({ role: assignedRole })
-                        .where(eq(hbSchema.user.id, user.id))
-                        .catch(() => {});
-                  }
-
-                  if (matchedDirUser?.securityGroupIds?.length) {
-                     await syncUserSecurityGroupsToOrganizations(user.id, matchedDirUser.securityGroupIds).catch(() => {});
+                  // Development builds with dev features on: an account whose address is in the
+                  // simulated plant directory (fixtures) joins that user's mapped organisations. An
+                  // invited account gets nothing from it; production never reads the fixture.
+                  if (!invited && isExplicitDevMode()) {
+                     const matchedDirUser = getPlantUsers().find(u => u.email.toLowerCase() === (user.email || '').toLowerCase());
+                     if (matchedDirUser?.securityGroupIds?.length) {
+                        await syncUserSecurityGroupsToOrganizations(user.id, matchedDirUser.securityGroupIds).catch(() => {});
+                     }
                   }
 
                   const provider = createDrizzleEventsProvider();
@@ -188,7 +201,10 @@ export const auth = betterAuth({
                      timestamp: new Date(),
                      status: "success",
                      userId: user.id,
-                     metadata: { email: user.email, name: user.name, role: assignedRole, ssoProvider: "microsoft-entra-id" },
+                     metadata: {
+                        email: user.email, name: user.name, role: assignedRole, ssoProvider: "microsoft-entra-id",
+                        ...(directory ? { directoryGroups: directory.matchedGroups, directoryOrganizations: directory.organizationIds } : {})
+                     },
                      source: "app",
                      display: {
                         message: `Identity enrolled: ${user.email} (${assignedRole})`,
@@ -205,7 +221,8 @@ export const auth = betterAuth({
    user: {
       additionalFields: {
          // Assigned by administrators (admin plugin set-role, guarded by adminGuard.ts), the invitation
-         // an account is created from, or the directory match in the create hook; never an input of
+         // an account is created from, or the directory group mapping at a directory account's first
+         // sign-in (directoryRoleMapping.ts); never an input of
          // sign-up / update-user (the admin plugin's own
          // `role` field is `input: false` too - this keeps the declared type in line with it).
          role: { type: "string", required: false, input: false },
