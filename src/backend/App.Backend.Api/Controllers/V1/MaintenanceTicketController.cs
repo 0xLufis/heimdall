@@ -175,6 +175,8 @@ public class MaintenanceTicketController : ControllerBase
 
         // The reporter is the caller, never the body.
         ticket.CreatedBy = CallerName();
+        // Likewise who escalated a ticket that arrives escalated (a "System:..." name would be recorded as a rule).
+        if (ticket.IsEscalated) ticket.EscalatedBy = ActorOr(ticket.EscalatedBy);
 
         // The assignee must be an existing user: an unknown name is refused, never created as an account
         // (users are created through user administration only).
@@ -297,10 +299,10 @@ public class MaintenanceTicketController : ControllerBase
         // With a level (escalation matrix): that level, its target unless a free-text target overrides it. Without:
         // one level up, as before (the repository maps the legacy target keywords onto levels).
         var updated = request.Level is { } level && _escalations != null
-            ? await _escalations.EscalateAsync(id, level, request.Reason, request.EscalatedBy,
+            ? await _escalations.EscalateAsync(id, level, request.Reason, ActorOr(request.EscalatedBy),
                 request.HandoverState == EscalationHandoverState.None ? null : request.HandoverState,
                 App.Infrastructure.Services.Escalations.TicketEscalationService.LegacyTargetOverride(request.Target), request.Target)
-            : await _repository.EscalateAsync(id, request.Reason, request.EscalatedBy, request.HandoverState, request.Target);
+            : await _repository.EscalateAsync(id, request.Reason, ActorOr(request.EscalatedBy), request.HandoverState, request.Target);
         if (updated == null) return NotFound(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.TicketNotFound));
 
         await InvalidateTicketCachesAsync();
@@ -389,7 +391,7 @@ public class MaintenanceTicketController : ControllerBase
     [Authorize(Policy = AuthorizationPolicies.MaintenanceOperations)]
     public async Task<IActionResult> DeescalateTicket(Guid id, [FromBody] DeescalateTicketRequest request)
     {
-        var updated = await _repository.DeescalateAsync(id, request.ResolvedBy, request.ResolutionNotes);
+        var updated = await _repository.DeescalateAsync(id, ActorOr(request.ResolvedBy), request.ResolutionNotes);
         if (updated == null) return NotFound(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.TicketNotFound));
 
         await InvalidateTicketCachesAsync();
@@ -540,6 +542,22 @@ public class MaintenanceTicketController : ControllerBase
         var logs = await _repository.GetServiceLogsAsync(id);
         if (logs == null) return NotFound(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.TicketNotFound));
         return Ok(logs.Select(App.Backend.Api.Dtos.MachineServiceLogDto.From).ToList());
+    }
+
+    /// <summary>
+    /// Who an escalation is recorded for: the authenticated caller. Only platform administrators (integrations and
+    /// imports acting for someone else) may name another actor in the body; for everyone else a body value is
+    /// ignored, so the escalation history cannot be written in another person's (or the system's) name.
+    /// </summary>
+    private string ActorOr(string? requested)
+    {
+        var caller = CallerName();
+        var mayNameAnother = User != null && HeimdallRoles.PlatformAdministration.Any(User.IsInRole);
+        if (string.IsNullOrWhiteSpace(caller) || (mayNameAnother && !string.IsNullOrWhiteSpace(requested)))
+        {
+            return string.IsNullOrWhiteSpace(requested) ? caller ?? "unknown" : requested;
+        }
+        return caller;
     }
 
     /// <summary>The authenticated caller's display name (or id), recorded in ticket history.</summary>

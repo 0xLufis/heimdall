@@ -470,6 +470,38 @@ public class EscalationMatrixTests
     }
 
     [Fact]
+    public async Task LegacyEscalateEndpoints_RecordTheCaller_NotANameFromTheBody()
+    {
+        // POST tickets/{id}/escalate, /deescalate and POST tickets took the actor from the body: any ticket user
+        // could write the escalation history in a colleague's name, or as "System:..." (recorded as a rule).
+        await using var host = NewHost();
+        await using var db = host.Db();
+        var repository = new MaintenanceTicketRepository(db);
+        MaintenanceTicketController As(System.Security.Claims.ClaimsPrincipal user) =>
+            new MaintenanceTicketController(repository, host.Hub, new NoCache(), escalations: host.Service(db)).As(user);
+        var technician = TestSupport.Caller(null, "tech-1", HeimdallRoles.Technician);
+        var ticket = await host.AddTicketAsync("Low", org: null);
+
+        Assert.IsType<OkObjectResult>(await As(technician).EscalateTicket(ticket.Id, new EscalateTicketRequest("urgent", "System:EscalationMatrix")));
+        Assert.IsType<OkObjectResult>(await As(technician).EscalateTicket(ticket.Id, new EscalateTicketRequest("urgent", "Marta Manager", Level: 3)));
+        Assert.IsType<OkObjectResult>(await As(technician).DeescalateTicket(ticket.Id, new DeescalateTicketRequest("Marta Manager", "fine")));
+        var events = await host.EventsAsync(ticket.Id);
+        Assert.Equal(3, events.Count);
+        Assert.All(events, e => Assert.Equal("tech-1", e.Actor));
+        Assert.Equal("tech-1", (await host.TicketAsync(ticket.Id)).EscalationClosedBy);
+
+        // A ticket that arrives escalated: the caller escalated it, whatever the body says (no "Rule" source).
+        var created = Assert.IsType<MaintenanceTicket>(Assert.IsType<CreatedAtActionResult>((await As(technician).CreateTicket(
+            new MaintenanceTicket { Title = "Leak", Priority = "Low", IsEscalated = true, EscalatedBy = "System:AutoCollisionRule" })).Result).Value);
+        var arrival = Assert.Single(await host.EventsAsync(created.Id));
+        Assert.Equal((TicketEscalationSources.Manual, "tech-1"), (arrival.Source, arrival.Actor));
+
+        // Platform administrators (integrations acting for someone) may still name the actor.
+        Assert.IsType<OkObjectResult>(await As(TestSupport.PlatformAdmin("root")).EscalateTicket(ticket.Id, new EscalateTicketRequest("import", "Shift lead A", Level: 2)));
+        Assert.Single(await host.EventsAsync(ticket.Id), e => e.Actor == "Shift lead A");
+    }
+
+    [Fact]
     public async Task LegacyEscalateEndpoint_AndTheCollisionRule_MapOntoLevels()
     {
         await using var host = NewHost();
