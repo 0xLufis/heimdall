@@ -92,6 +92,9 @@
   --popover-foreground: #1e232a;
   --primary: #3b4453;
   --primary-foreground: #ffffff;
+  /* Text in the brand colour (links, accented labels, icons): `text-primary` and `text-link`.
+     The fill colour itself is too dark for text on the dark surfaces, so text has its own token. */
+  --link: var(--primary);
   --secondary: #e9ecef;
   --secondary-foreground: #2d3748;
   --muted: #e9ecef;
@@ -140,6 +143,7 @@
   --popover-foreground: #f4f5f6;
   --primary: #495464;
   --primary-foreground: #ffffff;
+  --link: #b9c3d2;
   --secondary: #1c2027;
   --secondary-foreground: #e2e8f0;
   --muted: #161920;
@@ -182,6 +186,9 @@
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
+  --color-link: var(--link);
+  /* `text-primary` is text, not fill: it follows the readable link token (bg-primary keeps --primary). */
+  --text-color-primary: var(--link);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);

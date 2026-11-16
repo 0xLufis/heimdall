@@ -109,7 +109,7 @@ async function handleRevoke(c: IssuedCertificateRecord) {
 
 <template>
   <Card class="bg-card border-border">
-    <CardHeader class="flex flex-row items-start justify-between gap-4">
+    <CardHeader class="flex flex-row flex-wrap items-start justify-between gap-4">
       <div>
         <CardTitle class="text-base">Issued certificates</CardTitle>
         <CardDescription class="text-xs">
@@ -118,7 +118,7 @@ async function handleRevoke(c: IssuedCertificateRecord) {
           is set carry both addresses).
         </CardDescription>
       </div>
-      <div class="flex flex-wrap items-center gap-2 shrink-0">
+      <div class="flex flex-wrap items-center gap-2">
         <Button as="a" :href="crlDownloadPath('der')" download="heimdall-ca.crl" size="sm" variant="outline" class="text-xs" data-testid="pki-crl-download" title="Certificate revocation list of the active Heimdall CA (DER)">
           <Download class="w-3.5 h-3.5 mr-1" /> CRL
         </Button>

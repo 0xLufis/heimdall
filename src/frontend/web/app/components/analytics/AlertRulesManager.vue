@@ -282,10 +282,10 @@ function ruleContext(rule: AlertRule) {
         <div class="flex items-baseline gap-3 my-3">
           <span class="text-3xl font-bold font-mono text-foreground">{{ activeAlertsCount }}</span>
           <Badge v-if="criticalAlertsCount > 0" variant="outline"
-            class="text-2xs bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-500/30">
+            class="text-xs bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-500/30">
             {{ criticalAlertsCount }} Critical
           </Badge>
-          <Badge v-else variant="outline" class="text-2xs bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30">
+          <Badge v-else variant="outline" class="text-xs bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30">
             Nominal
           </Badge>
         </div>
@@ -321,7 +321,7 @@ function ruleContext(rule: AlertRule) {
           <span class="text-3xl font-bold font-mono text-foreground">{{ alerts.length }}</span>
           <span class="text-xs text-muted-foreground">latest loaded</span>
         </div>
-        <div class="text-2xs text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer flex items-center gap-1"
+        <div class="text-xs text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer flex items-center gap-1"
           @click="navigateToTickets()">
           <span>Open tickets board</span>
           <ChevronRight class="w-3 h-3" />
@@ -351,13 +351,13 @@ function ruleContext(rule: AlertRule) {
 
     <!-- Inner Sub-Tabs Navigation Bar -->
     <div class="flex items-center justify-between flex-wrap gap-3 pb-1 border-b border-border">
-      <div class="flex items-center bg-muted/40 p-1 rounded-lg border border-border text-xs font-medium">
+      <div class="flex items-center max-w-full overflow-x-auto bg-muted/40 p-1 rounded-lg border border-border text-xs font-medium">
         <button type="button" @click="activeSubTab = 'alerts'"
           :class="activeSubTab === 'alerts' ? 'bg-indigo-600 text-white' : 'text-muted-foreground hover:text-foreground'"
           class="px-4 py-2 rounded-lg transition-colors flex items-center gap-2 cursor-pointer">
           <Bell class="w-4 h-4" />
           <span>Active Alerts</span>
-          <Badge v-if="activeAlertsCount > 0" class="text-2xs px-1.5 py-0 bg-rose-500 text-white">
+          <Badge v-if="activeAlertsCount > 0" class="text-xs px-1.5 py-0 bg-rose-500 text-white">
             {{ activeAlertsCount }}
           </Badge>
         </button>
@@ -374,7 +374,7 @@ function ruleContext(rule: AlertRule) {
           class="px-4 py-2 rounded-lg transition-colors flex items-center gap-2 cursor-pointer">
           <Activity class="w-4 h-4" />
           <span>Telemetry Metrics ({{ telemetryMetrics.length }})</span>
-          <Badge v-if="userDefinedMetrics.length > 0" class="text-2xs px-1.5 py-0 bg-indigo-500 text-white">
+          <Badge v-if="userDefinedMetrics.length > 0" class="text-xs px-1.5 py-0 bg-indigo-500 text-white">
             {{ userDefinedMetrics.length }} Custom
           </Badge>
         </button>
@@ -545,7 +545,7 @@ function ruleContext(rule: AlertRule) {
               </div>
               <div class="flex items-center justify-between">
                 <span class="text-muted-foreground">Condition:</span>
-                <span class="font-sans text-2xs text-foreground">{{ conditionTypeLabel(rule.conditionType) }}{{ rule.organizationId === null ? ' · every organisation' : '' }}</span>
+                <span class="font-sans text-xs text-foreground">{{ conditionTypeLabel(rule.conditionType) }}{{ rule.organizationId === null ? ' · every organisation' : '' }}</span>
               </div>
               <div class="flex items-center justify-between text-2xs text-muted-foreground">
                 <span>Cooldown & Triggers:</span>
@@ -635,7 +635,7 @@ function ruleContext(rule: AlertRule) {
               {{ m.description || 'Custom industrial telemetry metric' }}
             </p>
 
-            <div class="p-2.5 rounded-lg bg-muted/30 border border-border space-y-1.5 font-mono text-2xs">
+            <div class="p-2.5 rounded-lg bg-muted/30 border border-border space-y-1.5 font-mono text-xs">
               <div class="flex items-center justify-between text-muted-foreground">
                 <span>Protocol Source:</span>
                 <span class="text-foreground">{{ m.sourceType }}</span>
@@ -648,7 +648,7 @@ function ruleContext(rule: AlertRule) {
                 <span>Nominal Value:</span>
                 <span class="text-emerald-600 dark:text-emerald-400 font-bold">{{ m.nominalValue }} {{ m.unit }}</span>
               </div>
-              <div class="flex items-center justify-between text-muted-foreground/70 text-2xs">
+              <div class="flex items-center justify-between text-muted-foreground/70 text-xs">
                 <span>Tolerances:</span>
                 <span>MIN {{ m.lowerTolerance }} {{ m.unit }} • MAX {{ m.upperTolerance }} {{ m.unit }}</span>
               </div>
@@ -657,7 +657,7 @@ function ruleContext(rule: AlertRule) {
 
           <div class="flex items-center justify-between pt-2 border-t border-border text-xs">
             <button type="button" @click="openCreateRuleForMetric(m)"
-              class="px-2.5 py-1 rounded bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 border border-indigo-500/30 text-2xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer">
+              class="px-2.5 py-1 rounded bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 border border-indigo-500/30 text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer">
               <Sliders class="w-3 h-3" />
               <span>Create Rule</span>
             </button>
@@ -667,7 +667,7 @@ function ruleContext(rule: AlertRule) {
               title="Delete custom metric">
               <Trash2 class="w-3.5 h-3.5" />
             </button>
-            <span v-else class="text-2xs text-muted-foreground/70 font-mono">Standard Catalog</span>
+            <span v-else class="text-xs text-muted-foreground/70 font-mono">Standard Catalog</span>
           </div>
         </div>
       </div>

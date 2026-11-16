@@ -75,7 +75,7 @@ function getStatusBadge(status: string) {
             <h2 class="text-sm font-semibold text-foreground">
               My Dedicated Incidents &amp; Work Queue
             </h2>
-            <Badge class="bg-indigo-600 text-white text-2xs font-semibold px-2 py-0.5 rounded-full">
+            <Badge class="bg-indigo-600 text-white text-xs font-semibold px-2 py-0.5 rounded-full">
               {{ dedicatedTickets.length }} Assigned
             </Badge>
           </div>
@@ -120,21 +120,21 @@ function getStatusBadge(status: string) {
       >
         <div class="space-y-1.5">
           <div class="flex items-center justify-between gap-1.5">
-            <span class="font-mono text-2xs font-bold text-indigo-600 dark:text-indigo-400">
+            <span class="font-mono text-xs font-bold text-indigo-600 dark:text-indigo-400">
               {{ tkt.ticketNumber }}
             </span>
             <div class="flex items-center gap-1">
               <!-- Line Stop Badge -->
               <span
                 v-if="tkt.isLineStop"
-                class="px-1.5 py-0.5 rounded text-2xs font-semibold bg-rose-600 text-white flex items-center gap-0.5"
+                class="px-1.5 py-0.5 rounded text-xs font-semibold bg-rose-600 text-white flex items-center gap-0.5"
               >
                 <Flame class="size-2.5" />
                 Line Stop
               </span>
               <!-- Status Badge -->
               <span
-                class="px-2 py-0.5 rounded text-2xs font-semibold border flex items-center gap-1"
+                class="px-2 py-0.5 rounded text-xs font-semibold border flex items-center gap-1"
                 :class="getStatusBadge(tkt.status).badgeClass"
               >
                 <span class="size-1.5 rounded-full shrink-0" :class="getStatusBadge(tkt.status).dotClass" />
@@ -149,7 +149,7 @@ function getStatusBadge(status: string) {
 
           <div class="flex items-center justify-between text-2xs text-muted-foreground">
             <span class="truncate">{{ tkt.stationName || tkt.stationId || 'Station' }}</span>
-            <span v-if="tkt.responsibleDepartment" class="font-semibold text-indigo-500 dark:text-indigo-400 text-2xs">
+            <span v-if="tkt.responsibleDepartment" class="font-semibold text-indigo-500 dark:text-indigo-400 text-xs">
               [{{ tkt.responsibleDepartment }}]
             </span>
           </div>
@@ -166,7 +166,7 @@ function getStatusBadge(status: string) {
             <Button
               v-if="tkt.status === 'Open'"
               size="sm"
-              class="h-6 px-2 text-2xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white rounded-md"
+              class="h-6 px-2 text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white rounded-md"
               @click="emit('pickupTicket', tkt.id)"
             >
               <Play class="size-2.5 mr-1" />
@@ -175,7 +175,7 @@ function getStatusBadge(status: string) {
             <Button
               v-else-if="tkt.status === 'Pending'"
               size="sm"
-              class="h-6 px-2 text-2xs font-bold bg-amber-600 hover:bg-amber-700 text-white rounded-md"
+              class="h-6 px-2 text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white rounded-md"
               @click="emit('resumeTicket', tkt.id)"
             >
               <Play class="size-2.5 mr-1" />

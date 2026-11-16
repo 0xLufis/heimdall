@@ -697,7 +697,7 @@ async function handleAddComment() {
                     v-for="tg in localTicket.tags"
                     :key="tg"
                     variant="outline"
-                    class="text-2xs font-mono py-0 px-2 bg-muted/40"
+                    class="text-xs font-mono py-0 px-2 bg-muted/40"
                   >
                     {{ tg }}
                   </Badge>
@@ -738,7 +738,7 @@ async function handleAddComment() {
                     :alt="att.fileName"
                     class="w-full h-28 object-cover transition-transform duration-200"
                   />
-                  <div class="p-2 bg-card border-t border-border text-2xs truncate font-medium">
+                  <div class="p-2 bg-card border-t border-border text-xs truncate font-medium">
                     {{ att.fileName }}
                   </div>
                   <div class="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white">
@@ -793,11 +793,11 @@ async function handleAddComment() {
                 >
                   <div class="flex items-center justify-between text-xs">
                     <div class="flex items-center gap-2">
-                      <div class="size-6 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-bold text-2xs">
+                      <div class="size-6 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-bold text-xs">
                         {{ cmt.authorName ? cmt.authorName.charAt(0).toUpperCase() : 'U' }}
                       </div>
                       <span class="font-bold text-foreground">{{ cmt.authorName }}</span>
-                      <Badge v-if="cmt.transition" variant="outline" class="text-2xs font-mono">
+                      <Badge v-if="cmt.transition" variant="outline" class="text-xs font-mono">
                         {{ cmt.transition.fromStatus }} -> {{ cmt.transition.toStatus }}
                       </Badge>
                     </div>
@@ -973,7 +973,7 @@ async function handleAddComment() {
                   <dd class="text-foreground">{{ localTicket.targetComponentBmk }}</dd>
                 </template>
               </dl>
-              <table v-if="localTicket.telemetryProbes?.length" class="w-full text-2xs">
+              <table v-if="localTicket.telemetryProbes?.length" class="w-full text-xs">
                 <caption class="sr-only">Telemetry probes captured when the alarm was raised</caption>
                 <thead>
                   <tr class="text-muted-foreground text-left border-b border-border">

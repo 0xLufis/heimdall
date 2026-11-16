@@ -399,7 +399,7 @@ defineExpose({ reload: load })
             <button v-if="timeZone !== myZone && editable" type="button" class="shrink-0 text-xs text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground" @click="timeZone = myZone">Use mine</button>
           </div>
           <p class="text-xs text-muted-foreground" data-testid="schedule-default-zone">
-            <template v-if="timeZone === defaultZone">This is the organisation's time zone ({{ timeZoneLabel(defaultZone) }}).</template>
+            <template v-if="timeZone === defaultZone">This is the organisation's time zone, {{ timeZoneLabel(defaultZone) }}.</template>
             <template v-else>
               The organisation's time zone is {{ timeZoneLabel(defaultZone) }}.
               <button v-if="editable" type="button" class="text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground" @click="timeZone = defaultZone">Use it</button>

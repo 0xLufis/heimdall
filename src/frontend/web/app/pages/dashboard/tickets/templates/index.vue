@@ -571,7 +571,7 @@ onMounted(async () => {
 
         <CardContent class="pt-0 space-y-3">
           <!-- PLC Function Block & Error Code -->
-          <div v-if="tmpl.sampleFbState" class="p-2 rounded-lg bg-muted/60 border border-border/80 space-y-1 font-mono text-2xs">
+          <div v-if="tmpl.sampleFbState" class="p-2 rounded-lg bg-muted/60 border border-border/80 space-y-1 font-mono text-xs">
             <div class="flex items-center justify-between text-muted-foreground">
               <span>PLC Block:</span>
               <span class="font-semibold text-foreground">{{ tmpl.sampleFbState.blockName }}</span>
@@ -583,7 +583,7 @@ onMounted(async () => {
           </div>
 
           <!-- Technologies & Machine Types -->
-          <div class="flex flex-wrap gap-1 text-2xs">
+          <div class="flex flex-wrap gap-1 text-xs">
             <span
               v-for="tech in (tmpl.assignedTechnologies || [])"
               :key="tech"
@@ -658,18 +658,16 @@ onMounted(async () => {
             Changing the name, the number or any other field records a new version; PLCs built against an older catalog revision keep resolving to the version they knew.
           </p>
 
-          <div class="grid grid-cols-2 gap-4">
-            <div>
-              <label class="text-2xs font-bold text-muted-foreground">Category *</label>
-              <SegmentedControl
-                v-model="form.category"
-                aria-label="Category"
-                :options="CATEGORIES.map(cat => ({ value: cat, label: cat }))"
-                block
-                class="mt-1"
-              />
-            </div>
-            <div />
+          <!-- Full width: in half a column the four categories wrapped onto a second row. -->
+          <div>
+            <label class="text-2xs font-bold text-muted-foreground">Category *</label>
+            <SegmentedControl
+              v-model="form.category"
+              aria-label="Category"
+              :options="CATEGORIES.map(cat => ({ value: cat, label: cat }))"
+              block
+              class="mt-1"
+            />
           </div>
 
           <div>
@@ -694,7 +692,7 @@ onMounted(async () => {
             </div>
             <div>
               <label class="text-2xs font-bold text-muted-foreground">Initial State (Enforced)</label>
-              <Input :value="'Open'" disabled class="mt-1 h-8 text-xs bg-muted font-bold" />
+              <Input model-value="Open" disabled aria-label="Initial state" class="mt-1 h-8 text-xs bg-muted" />
             </div>
           </div>
 
@@ -783,10 +781,10 @@ onMounted(async () => {
         <ol v-else class="space-y-2">
           <li v-for="v in historyVersions" :key="v.version" class="rounded-lg border border-border p-2.5 space-y-1">
             <div class="flex flex-wrap items-center gap-2">
-              <Badge variant="outline" class="text-2xs font-mono">v{{ v.version }}</Badge>
+              <Badge variant="outline" class="text-xs font-mono">v{{ v.version }}</Badge>
               <span class="font-mono font-semibold text-foreground">{{ v.errorCode }}</span>
               <span v-if="v.numericCode != null" class="font-mono text-muted-foreground">#{{ v.numericCode }}</span>
-              <Badge v-for="k in changeKindLabels(v.changeKind)" :key="k" variant="outline" class="text-2xs">{{ k }}</Badge>
+              <Badge v-for="k in changeKindLabels(v.changeKind)" :key="k" variant="outline" class="text-xs">{{ k }}</Badge>
             </div>
             <p class="text-foreground">{{ v.shortDescription }}</p>
             <p class="text-2xs text-muted-foreground">

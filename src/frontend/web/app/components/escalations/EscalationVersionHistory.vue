@@ -85,7 +85,7 @@ const when = (iso: string) => new Date(iso).toLocaleString([], { dateStyle: 'med
               @click="select(v.version)"
             >
               <span class="flex items-center justify-between gap-2 text-sm">
-                <span class="font-semibold">Version {{ v.version }}<span v-if="v.current" class="ml-1.5 rounded bg-muted px-1.5 py-0.5 text-2xs font-semibold">in force</span></span>
+                <span class="font-semibold">Version {{ v.version }}<span v-if="v.current" class="ml-1.5 rounded bg-muted px-1.5 py-0.5 text-xs font-semibold">in force</span></span>
                 <span class="text-xs text-muted-foreground tabular-nums">{{ when(v.createdAt) }}</span>
               </span>
               <span class="block text-xs text-muted-foreground">{{ v.createdBy || 'unknown' }}<template v-if="v.restoredFromVersion !== null && v.restoredFromVersion !== undefined"> · restored v{{ v.restoredFromVersion }}</template></span>

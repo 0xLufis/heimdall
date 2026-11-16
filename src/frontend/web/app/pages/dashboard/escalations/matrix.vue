@@ -295,7 +295,7 @@ const runnerLabel = computed(() => doc.value?.runnerLastRunAt ? new Date(doc.val
           <EscalationLadder :steps="previewSteps" :created-at="previewCreatedAt" :now="previewNow" label="Preview ladder" />
           <ul class="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
             <li v-for="s in preview.ladder.filter(x => x.enabled)" :key="s.levelId" class="rounded-lg border border-border p-2 text-xs" :class="s.current ? 'outline-2 outline-foreground' : ''">
-              <span class="flex items-center gap-1.5 font-semibold"><span class="rounded-full border px-1.5 text-2xs" :class="levelTone(s.level)">L{{ s.level }}</span>{{ s.name }}</span>
+              <span class="flex items-center gap-1.5 font-semibold"><span class="rounded-full border px-1.5 text-xs" :class="levelTone(s.level)">L{{ s.level }}</span>{{ s.name }}</span>
               <span class="block text-muted-foreground">after {{ formatMinutes(s.thresholdMinutes) }} · {{ s.handover }}</span>
               <span class="block truncate">{{ s.targetLabel }}</span>
               <span v-if="s.recipients.length" class="block truncate text-muted-foreground">{{ s.recipients.map(r => r.name).join(', ') }}</span>

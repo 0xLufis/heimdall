@@ -20,6 +20,12 @@ const links = computed(() => buildBreadcrumbTrail(route.path, labels.value, sect
 // (entity name and section, `usePageBreadcrumb`), which wins because it is registered later.
 useHead({ title: computed(() => `${links.value.at(-1)?.title ?? 'Dashboard'} · Heimdall`) })
 import LanguageSwitcher from '~/components/common/LanguageSwitcher.vue'
+import { Search } from 'lucide-vue-next'
+import { useLauncher } from '~/composables/useLauncher'
+
+// On a phone the sidebar (and with it the launcher's search field) is off-canvas: the header
+// carries a search button there, so the launcher can be opened without a keyboard.
+const { open: openLauncher } = useLauncher()
 </script>
 
 <template>
@@ -31,6 +37,14 @@ import LanguageSwitcher from '~/components/common/LanguageSwitcher.vue'
     </div>
     <div class="ml-auto flex items-center gap-2">
       <slot />
+      <button
+        type="button"
+        class="md:hidden inline-flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+        aria-haspopup="dialog"
+        aria-label="Open the launcher (search and commands)"
+        data-testid="launcher-trigger-compact"
+        @click="openLauncher()"
+      ><Search class="size-4" aria-hidden="true" /></button>
       <LanguageSwitcher />
     </div>
   </header>

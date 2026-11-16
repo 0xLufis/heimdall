@@ -116,7 +116,7 @@ defineExpose({ applyPreset })
       <CardContent class="space-y-4">
         <!-- Preset Selector -->
         <div class="flex flex-wrap items-center gap-2 p-3 bg-muted/40 rounded-lg border border-border/60">
-          <span class="text-xs font-semibold text-muted-foreground uppercase mr-2">Quick Test Presets:</span>
+          <span class="text-xs font-medium text-muted-foreground mr-2">Quick Test Presets:</span>
           <Button 
             v-for="p in simulatedUserPresets" 
             :key="p.name"
@@ -147,7 +147,7 @@ defineExpose({ applyPreset })
           </div>
 
           <div class="bg-muted/30 rounded-lg p-4 border border-border">
-            <div class="text-xs font-semibold text-muted-foreground uppercase mb-2">Evaluation Outcome</div>
+            <div class="text-xs font-medium text-muted-foreground mb-2">Evaluation Outcome</div>
             <div v-if="testResult" class="space-y-3 font-mono text-xs">
               <div class="flex justify-between items-center py-1 border-b border-border/50">
                 <span class="text-muted-foreground">Input Groups:</span>

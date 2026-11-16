@@ -48,7 +48,6 @@ const rule = computed<AlertRule | null>(() => rules.value.find(r => r.id === rul
 const { showSkeleton, track } = useInitialLoad(() => !!rule.value)
 
 usePageBreadcrumb(() => rule.value?.name ?? '', { title: () => (rule.value ? `${rule.value.name} · Alert rules` : 'Alert rules') })
-usePageBreadcrumb('Alert rules', { path: '/dashboard/analytics/alert-rules' })
 
 const SEVERITY_TONE: Record<string, StatusTone> = { Critical: 'bad', Warning: 'warn', Info: 'info' }
 const words = (value: unknown) => String(value ?? '').replace(/([a-z])([A-Z])/g, '$1 $2')

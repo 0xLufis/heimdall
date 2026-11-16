@@ -146,7 +146,7 @@ const formatDate = (iso: string) => {
             <div>
               <div class="flex items-center gap-1.5">
                 <span
-                  class="px-2 py-0.5 rounded text-2xs font-semibold"
+                  class="px-2 py-0.5 rounded text-xs font-semibold"
                   :class="{
                     'bg-amber-500/15 text-amber-600': record.action === 'use_part',
                     'bg-teal-500/15 text-teal-600': record.action === 'log_part' || record.action === 'bulk_log',
@@ -166,7 +166,7 @@ const formatDate = (iso: string) => {
                 <Clock class="size-3" />
                 <span>{{ formatDate(record.timestamp) }}</span>
               </div>
-              <div class="text-2xs font-medium text-foreground mt-0.5">
+              <div class="text-xs font-medium text-foreground mt-0.5">
                 {{ record.actorName }}
               </div>
             </div>
@@ -174,11 +174,11 @@ const formatDate = (iso: string) => {
 
           <!-- Mandatory Cost Center Tagging (if use_part) -->
           <div v-if="record.costCenter" class="p-2.5 rounded-lg bg-amber-500/5 border border-amber-500/20 space-y-1">
-            <div class="text-2xs font-bold text-amber-600 flex items-center gap-1">
+            <div class="text-xs font-bold text-amber-600 flex items-center gap-1">
               <Layers class="size-3" />
               <span>Mandatory Cost Center Attribution:</span>
             </div>
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-1.5 text-2xs font-mono">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-1.5 text-xs font-mono">
               <div class="text-foreground">
                 <span class="text-muted-foreground font-sans">Line:</span> {{ record.costCenter.prodLine }}
               </div>

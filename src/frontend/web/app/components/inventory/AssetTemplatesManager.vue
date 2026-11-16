@@ -219,7 +219,7 @@ const getValidSpecs = (specs?: Record<string, any>) => {
 
                 <!-- Top-Level Category Badge -->
                 <span
-                  class="px-2 py-0.5 rounded text-2xs font-semibold"
+                  class="px-2 py-0.5 rounded text-xs font-semibold"
                   :class="tmpl.topLevelCategory === 'Hardware' ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20' : 'bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/20'"
                 >
                   {{ tmpl.topLevelCategory }}
@@ -244,7 +244,7 @@ const getValidSpecs = (specs?: Record<string, any>) => {
                   <span
                     v-for="tag in tmpl.tags"
                     :key="tag"
-                    class="font-mono text-2xs px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20"
+                    class="font-mono text-xs px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20"
                   >
                     #{{ tag }}
                   </span>
@@ -260,19 +260,19 @@ const getValidSpecs = (specs?: Record<string, any>) => {
           <!-- Fixed Fields & Instances Count -->
           <div class="flex flex-wrap items-center gap-4 text-xs md:text-right shrink-0">
             <div>
-              <div class="text-2xs text-muted-foreground uppercase tracking-wide font-semibold">OEM / Supplier</div>
+              <div class="text-xs text-muted-foreground font-medium">OEM / Supplier</div>
               <div class="font-medium text-foreground">{{ tmpl.fixedFields.manufacturer }}</div>
             </div>
 
             <div>
-              <div class="text-2xs text-muted-foreground uppercase tracking-wide font-semibold">Base Price</div>
+              <div class="text-xs text-muted-foreground font-medium">Base Price</div>
               <div class="font-mono font-bold text-emerald-600 dark:text-emerald-400">
                 €{{ formatCurrency(tmpl.fixedFields.basePriceEur, 'EUR') }}
               </div>
             </div>
 
             <div>
-              <div class="text-2xs text-muted-foreground uppercase tracking-wide font-semibold">Serialized Units</div>
+              <div class="text-xs text-muted-foreground font-medium">Serialized Units</div>
               <div class="font-mono font-bold text-foreground">
                 {{ tmpl.instances?.length || 0 }} instantiated
               </div>
@@ -281,12 +281,12 @@ const getValidSpecs = (specs?: Record<string, any>) => {
             <!-- Template Blueprint Actions -->
             <div class="flex items-center gap-1.5 ml-1">
               <div v-if="confirmingDeleteId === tmpl.id" class="flex items-center gap-1 bg-destructive/10 border border-destructive/30 rounded-lg p-1" @click.stop>
-                <span class="text-2xs text-destructive font-bold px-1">Delete?</span>
+                <span class="text-xs text-destructive font-bold px-1">Delete?</span>
                 <Button
                   size="sm"
                   variant="destructive"
                   @click.stop="confirmDeleteTemplate(tmpl)"
-                  class="h-6 px-2 text-2xs font-bold cursor-pointer"
+                  class="h-6 px-2 text-xs font-bold cursor-pointer"
                 >
                   Confirm
                 </Button>
@@ -381,7 +381,7 @@ const getValidSpecs = (specs?: Record<string, any>) => {
                     </td>
                     <td class="p-2.5">
                       <span
-                        class="px-2 py-0.5 rounded text-2xs font-semibold"
+                        class="px-2 py-0.5 rounded text-xs font-semibold"
                         :class="{
                           'bg-emerald-500/15 text-emerald-600': inst.condition === 'new',
                           'bg-blue-500/15 text-blue-600': inst.condition === 'used',
@@ -395,7 +395,7 @@ const getValidSpecs = (specs?: Record<string, any>) => {
                     </td>
                     <td class="p-2.5">
                       <span
-                        class="px-2 py-0.5 rounded text-2xs font-medium"
+                        class="px-2 py-0.5 rounded text-xs font-medium"
                         :class="{
                           'bg-emerald-500/15 text-emerald-600': inst.operationalState === 'working',
                           'bg-muted text-muted-foreground': inst.operationalState === 'in_service',
@@ -407,7 +407,7 @@ const getValidSpecs = (specs?: Record<string, any>) => {
                       </span>
                     </td>
                     <td class="p-2.5">
-                      <div class="flex items-center gap-1 text-2xs text-foreground">
+                      <div class="flex items-center gap-1 text-xs text-foreground">
                         <Building v-if="inst.owner.type === 'organization'" class="size-3 text-muted-foreground" />
                         <User v-else class="size-3 text-primary" />
                         <span class="truncate max-w-[120px]">{{ inst.owner.name }}</span>
@@ -423,7 +423,7 @@ const getValidSpecs = (specs?: Record<string, any>) => {
                           (-{{ inst.wearDepreciationPercentage }}% wear)
                         </span>
                       </div>
-                      <div v-if="inst.resellPriceOverrideEur !== undefined" class="text-2xs font-mono text-amber-600">
+                      <div v-if="inst.resellPriceOverrideEur !== undefined" class="text-xs font-mono text-amber-600">
                         Manual Override
                       </div>
                     </td>

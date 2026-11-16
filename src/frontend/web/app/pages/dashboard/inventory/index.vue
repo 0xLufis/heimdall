@@ -350,7 +350,7 @@ onInventoryUpdate((change) => {
         :class="activeRollup === 'all' ? 'bg-background text-foreground font-bold border border-border' : 'text-muted-foreground hover:text-foreground'"
       >
         <span>All Units</span>
-        <Badge variant="outline" class="text-2xs px-1 py-0 font-mono">{{ rollupCounts.all }}</Badge>
+        <Badge variant="outline" class="text-xs px-1 py-0 font-mono">{{ rollupCounts.all }}</Badge>
       </button>
 
       <button
@@ -361,7 +361,7 @@ onInventoryUpdate((change) => {
       >
         <CheckCircle2 class="w-3.5 h-3.5 text-emerald-400" />
         <span>Optimal Stock</span>
-        <Badge variant="outline" class="text-2xs px-1 py-0 font-mono border-emerald-500/30 text-emerald-400">{{ rollupCounts.optimal }}</Badge>
+        <Badge variant="outline" class="text-xs px-1 py-0 font-mono border-emerald-500/30 text-emerald-400">{{ rollupCounts.optimal }}</Badge>
       </button>
 
       <button
@@ -372,7 +372,7 @@ onInventoryUpdate((change) => {
       >
         <AlertTriangle class="w-3.5 h-3.5 text-amber-400" />
         <span>Low Stock Alert</span>
-        <Badge variant="outline" class="text-2xs px-1 py-0 font-mono border-amber-500/30 text-amber-400">{{ rollupCounts.low }}</Badge>
+        <Badge variant="outline" class="text-xs px-1 py-0 font-mono border-amber-500/30 text-amber-400">{{ rollupCounts.low }}</Badge>
       </button>
 
       <button
@@ -383,7 +383,7 @@ onInventoryUpdate((change) => {
       >
         <ShieldAlert class="w-3.5 h-3.5 text-rose-400" />
         <span>Critical Depleted</span>
-        <Badge variant="outline" class="text-2xs px-1 py-0 font-mono border-rose-500/30 text-rose-400">{{ rollupCounts.depleted }}</Badge>
+        <Badge variant="outline" class="text-xs px-1 py-0 font-mono border-rose-500/30 text-rose-400">{{ rollupCounts.depleted }}</Badge>
       </button>
 
       <div class="h-4 w-px bg-border mx-1" />
@@ -396,7 +396,7 @@ onInventoryUpdate((change) => {
       >
         <Cpu class="w-3.5 h-3.5 text-primary" />
         <span>Serialized Equipment</span>
-        <Badge variant="outline" class="text-2xs px-1 py-0 font-mono">{{ rollupCounts.serialized }}</Badge>
+        <Badge variant="outline" class="text-xs px-1 py-0 font-mono">{{ rollupCounts.serialized }}</Badge>
       </button>
 
       <button
@@ -407,7 +407,7 @@ onInventoryUpdate((change) => {
       >
         <Layers class="w-3.5 h-3.5 text-cyan-400" />
         <span>Bulk Consumables</span>
-        <Badge variant="outline" class="text-2xs px-1 py-0 font-mono">{{ rollupCounts.bulk }}</Badge>
+        <Badge variant="outline" class="text-xs px-1 py-0 font-mono">{{ rollupCounts.bulk }}</Badge>
       </button>
     </div>
 
@@ -421,7 +421,7 @@ onInventoryUpdate((change) => {
       >
         <Boxes class="w-3.5 h-3.5" />
         <span>Parts & Asset Registry</span>
-        <Badge variant="outline" class="text-2xs px-1 py-0 font-mono" data-testid="registry-total">{{ registry.total.value }}</Badge>
+        <Badge variant="outline" class="text-xs px-1 py-0 font-mono" data-testid="registry-total">{{ registry.total.value }}</Badge>
       </button>
 
       <button
@@ -432,7 +432,7 @@ onInventoryUpdate((change) => {
       >
         <Layers class="w-3.5 h-3.5" />
         <span>Blueprint Templates</span>
-        <Badge variant="outline" class="text-2xs px-1 py-0 font-mono">{{ templates?.length || 0 }}</Badge>
+        <Badge variant="outline" class="text-xs px-1 py-0 font-mono">{{ templates?.length || 0 }}</Badge>
       </button>
 
       <button

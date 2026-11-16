@@ -181,7 +181,7 @@ defineExpose({ session, focusInput })
             class="mb-1"
           >
             <div class="flex items-center justify-between px-3 pb-1 pt-2">
-              <span :id="`${listboxId}-g${g}`" class="text-2xs font-semibold uppercase tracking-wide text-muted-foreground">{{ group.label }}</span>
+              <span :id="`${listboxId}-g${g}`" class="text-xs font-medium text-muted-foreground">{{ group.label }}</span>
               <NuxtLink
                 v-if="group.showAllRoute"
                 :to="group.showAllRoute"
@@ -213,7 +213,7 @@ defineExpose({ session, focusInput })
           class="absolute bottom-2 right-2 z-10 w-72 max-w-[calc(100%-1rem)] rounded-lg border border-border bg-popover p-1 shadow-lg"
           data-testid="launcher-actions"
         >
-          <div class="truncate px-2 py-1 text-2xs font-semibold uppercase tracking-wide text-muted-foreground">{{ active.title }}</div>
+          <div class="truncate px-2 py-1 text-xs font-medium text-muted-foreground">{{ active.title }}</div>
           <div
             v-for="(action, a) in panelActions"
             :id="actionId(a)"

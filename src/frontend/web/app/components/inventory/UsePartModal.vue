@@ -220,7 +220,7 @@ const handleSubmit = async () => {
           <span class="text-foreground font-medium truncate max-w-[200px]">{{ part.name }}</span>
         </div>
         <div class="flex items-center gap-2">
-          <span class="px-2 py-0.5 rounded text-2xs font-semibold"
+          <span class="px-2 py-0.5 rounded text-xs font-semibold"
             :class="part.trackingType === 'serialized' ? 'bg-teal-500/15 text-teal-600 dark:text-teal-400' : 'bg-muted text-muted-foreground'">
             {{ part.trackingType }}
           </span>
@@ -267,7 +267,7 @@ const handleSubmit = async () => {
               <Cpu class="size-3.5" />
               <span>Machine Linkage & Allocation</span>
             </span>
-            <span v-if="isSerializeOnUse" class="text-2xs text-destructive font-bold">Mandatory Machine OR Reason</span>
+            <span v-if="isSerializeOnUse" class="text-xs text-destructive font-bold">Mandatory Machine OR Reason</span>
           </div>
 
           <div class="space-y-1.5">

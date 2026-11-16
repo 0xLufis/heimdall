@@ -80,7 +80,7 @@ const summary = computed(() => props.steps.length === 0
           data-testid="ladder-now"
         >
           <span class="h-6 w-0.5 rounded bg-foreground" />
-          <span class="mt-0.5 text-2xs font-semibold text-foreground">now</span>
+          <span class="mt-0.5 text-xs font-semibold text-foreground">now</span>
         </div>
         <!-- level markers -->
         <div
@@ -101,7 +101,7 @@ const summary = computed(() => props.steps.length === 0
             ]"
           >L{{ step.level }}</span>
           <span
-            class="absolute whitespace-nowrap text-2xs font-medium tabular-nums text-foreground/80"
+            class="absolute whitespace-nowrap text-xs font-medium tabular-nums text-foreground/80"
             :class="step.below ? (compact ? 'top-6' : 'top-8') : (compact ? '-top-4' : '-top-5')"
           >{{ formatMinutes(step.minutes) }}</span>
         </div>

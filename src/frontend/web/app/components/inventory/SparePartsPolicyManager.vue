@@ -74,29 +74,29 @@ const savePolicy = async () => {
     <!-- Reporting KPI Overview -->
     <div v-if="reporting" class="grid grid-cols-2 sm:grid-cols-4 gap-3">
       <div class="p-3.5 rounded-lg bg-card border border-border space-y-1">
-        <div class="text-2xs text-muted-foreground uppercase font-bold tracking-wide">Total Spare Policies</div>
+        <div class="text-xs text-muted-foreground font-medium">Total Spare Policies</div>
         <div class="text-xl font-bold font-mono text-foreground">{{ reporting.totalDefinedSpareParts }}</div>
         <div class="text-2xs text-muted-foreground">Cross-referenced with warehouse</div>
       </div>
 
       <div class="p-3.5 rounded-lg bg-card border border-border space-y-1">
-        <div class="text-2xs text-muted-foreground uppercase font-bold tracking-wide">Coverage Rate</div>
+        <div class="text-xs text-muted-foreground font-medium">Coverage Rate</div>
         <div class="text-xl font-bold font-mono text-emerald-600 dark:text-emerald-400">
           {{ Math.round((reporting.totalCovered / (reporting.totalDefinedSpareParts || 1)) * 100) }}%
         </div>
-        <div class="text-2xs text-emerald-600/80">{{ reporting.totalCovered }} of {{ reporting.totalDefinedSpareParts }} covered</div>
+        <div class="text-xs text-emerald-600/80">{{ reporting.totalCovered }} of {{ reporting.totalDefinedSpareParts }} covered</div>
       </div>
 
       <div class="p-3.5 rounded-lg bg-card border border-border space-y-1">
-        <div class="text-2xs text-muted-foreground uppercase font-bold tracking-wide">Shortages</div>
+        <div class="text-xs text-muted-foreground font-medium">Shortages</div>
         <div class="text-xl font-bold font-mono" :class="reporting.totalShortages > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-foreground'">
           {{ reporting.totalShortages }}
         </div>
-        <div class="text-2xs text-destructive font-medium">{{ reporting.criticalShortages }} critical empty</div>
+        <div class="text-xs text-destructive font-medium">{{ reporting.criticalShortages }} critical empty</div>
       </div>
 
       <div class="p-3.5 rounded-lg bg-card border border-border space-y-1">
-        <div class="text-2xs text-muted-foreground uppercase font-bold tracking-wide">Holding Valuation</div>
+        <div class="text-xs text-muted-foreground font-medium">Holding Valuation</div>
         <div class="text-xl font-bold font-mono text-foreground">
           €{{ formatCurrency(reporting.totalHoldingValuationEur, 'EUR') }}
         </div>
@@ -157,7 +157,7 @@ const savePolicy = async () => {
               </td>
 
               <td class="p-3 text-center">
-                <div v-if="sp.upperBoundQuantity || sp.upperBoundCostEur" class="text-2xs font-mono text-amber-600 dark:text-amber-400 font-medium">
+                <div v-if="sp.upperBoundQuantity || sp.upperBoundCostEur" class="text-xs font-mono text-amber-600 dark:text-amber-400 font-medium">
                   <span v-if="sp.upperBoundQuantity">Max {{ sp.upperBoundQuantity }} qty</span>
                   <span v-if="sp.upperBoundCostEur"> · €{{ sp.upperBoundCostEur }}</span>
                 </div>
@@ -175,7 +175,7 @@ const savePolicy = async () => {
               </td>
 
               <td class="p-3 text-center">
-                <span v-if="sp.alternativeSparesAvailable > 0" class="px-2 py-0.5 rounded text-2xs font-mono font-semibold bg-teal-500/10 text-teal-600 dark:text-teal-400">
+                <span v-if="sp.alternativeSparesAvailable > 0" class="px-2 py-0.5 rounded text-xs font-mono font-semibold bg-teal-500/10 text-teal-600 dark:text-teal-400">
                   +{{ sp.alternativeSparesAvailable }} avail
                 </span>
                 <span v-else class="text-2xs text-muted-foreground">None</span>
@@ -183,7 +183,7 @@ const savePolicy = async () => {
 
               <td class="p-3 text-center">
                 <span
-                  class="px-2.5 py-1 rounded-full text-2xs font-semibold inline-flex items-center gap-1"
+                  class="px-2.5 py-1 rounded-full text-xs font-semibold inline-flex items-center gap-1"
                   :class="{
                     'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20': sp.coverageStatus === 'covered',
                     'bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/20': sp.coverageStatus === 'surplus',

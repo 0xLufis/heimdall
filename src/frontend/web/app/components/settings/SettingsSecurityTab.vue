@@ -522,19 +522,19 @@ onMounted(() => {
       <CardContent class="space-y-4">
         <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
           <div class="p-3 rounded-lg bg-background/80 border border-border">
-            <div class="text-2xs uppercase font-bold text-muted-foreground tracking-wide mb-1">Identity Provider</div>
+            <div class="text-xs font-medium text-muted-foreground mb-1">Identity Provider</div>
             <div class="font-semibold text-foreground">Microsoft Entra ID (Azure AD)</div>
             <div class="text-2xs text-muted-foreground mt-0.5">OAuth 2.0 / OpenID Connect</div>
           </div>
           <div class="p-3 rounded-lg bg-background/80 border border-border">
-            <div class="text-2xs uppercase font-bold text-muted-foreground tracking-wide mb-1">Configured Tenant ID</div>
+            <div class="text-xs font-medium text-muted-foreground mb-1">Configured Tenant ID</div>
             <div class="font-mono text-2xs text-foreground font-semibold truncate">
               {{ ssoStatus?.tenantId || '00000000-de70-4e1d-8000-00000000c0de' }}
             </div>
             <div class="text-2xs text-muted-foreground mt-0.5">Multi-tenant Plant Partition</div>
           </div>
           <div class="p-3 rounded-lg bg-background/80 border border-border">
-            <div class="text-2xs uppercase font-bold text-muted-foreground tracking-wide mb-1">Claims Transformation</div>
+            <div class="text-xs font-medium text-muted-foreground mb-1">Claims Transformation</div>
             <div class="font-semibold text-emerald-500">Auto-Role &amp; Org Provisioning</div>
             <div class="text-2xs text-muted-foreground mt-0.5">Claims: groups, roles, wids</div>
           </div>
@@ -759,7 +759,7 @@ onMounted(() => {
         <div v-else class="space-y-4">
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div class="p-3.5 rounded-lg border border-border/60 bg-muted/20">
-              <div class="text-2xs font-semibold text-muted-foreground uppercase">MFA Method</div>
+              <div class="text-xs font-medium text-muted-foreground">MFA Method</div>
               <div class="text-xs font-bold mt-1 text-foreground flex items-center gap-1.5">
                 <SmartphoneIcon class="size-3.5 text-indigo-400" />
                 <span>Authenticator App (TOTP)</span>
@@ -767,14 +767,14 @@ onMounted(() => {
             </div>
 
             <div class="p-3.5 rounded-lg border border-border/60 bg-muted/20">
-              <div class="text-2xs font-semibold text-muted-foreground uppercase">Enrolled Since</div>
+              <div class="text-xs font-medium text-muted-foreground">Enrolled Since</div>
               <div class="text-xs font-bold mt-1 text-foreground">
                 {{ mfaState.enrolledAt ? new Date(mfaState.enrolledAt).toLocaleDateString() : 'Active' }}
               </div>
             </div>
 
             <div class="p-3.5 rounded-lg border border-border/60 bg-muted/20">
-              <div class="text-2xs font-semibold text-muted-foreground uppercase">Backup Recovery Codes</div>
+              <div class="text-xs font-medium text-muted-foreground">Backup Recovery Codes</div>
               <div class="text-xs font-bold mt-1 text-foreground flex items-center gap-1.5">
                 <KeyRoundIcon class="size-3.5 text-cyan-400" />
                 <span>{{ mfaState.backupCodesCount }} codes remaining</span>

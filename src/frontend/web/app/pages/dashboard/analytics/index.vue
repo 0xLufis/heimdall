@@ -95,7 +95,7 @@ const rootClass = computed(() =>
         >
           <component :is="tab.icon" class="w-4 h-4" />
           <span>{{ tab.label }}</span>
-          <Badge v-if="tab.key === 'rules-alerts' && activeAlertsCount > 0" class="text-2xs px-1.5 py-0">
+          <Badge v-if="tab.key === 'rules-alerts' && activeAlertsCount > 0" class="text-xs px-1.5 py-0">
             {{ activeAlertsCount }}
           </Badge>
         </button>

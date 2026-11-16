@@ -30,7 +30,7 @@ export function formatAgo(iso: string | null | undefined, now = Date.now()): str
 }
 
 /** Minutes as `45m` / `1h 5m` / `2d 3h`; an em dash without a value. */
-export function formatMinutes(minutes: number | null | undefined): string {
+export function formatMinuteSpan(minutes: number | null | undefined): string {
   if (minutes === null || minutes === undefined || !Number.isFinite(minutes)) return '—'
   return minutes < 1 ? '<1m' : formatSpan(minutes * 60_000)
 }

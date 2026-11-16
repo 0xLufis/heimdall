@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { compareUrgency, isAssignedTo, summarizeControllers, summarizeTickets } from '~~/server/utils/dashboardSummary'
-import { formatAgo, formatMinutes, formatSpan, slaState } from '~/utils/dashboardFormat'
+import { formatAgo, formatMinuteSpan, formatSpan, slaState } from '~/utils/dashboardFormat'
 import type { MaintenanceTicket } from '~/types/maintenance'
 
 const NOW = Date.parse('2026-11-15T12:00:00Z')
@@ -90,7 +90,7 @@ describe('operations dashboard formatting', () => {
     expect(slaState(5 * 3600_000)).toEqual({ label: '5h left', tone: 'ok' })
     expect(formatAgo(iso(-125), NOW)).toBe('2h 5m ago')
     expect(formatAgo(null, NOW)).toBe('never')
-    expect(formatMinutes(65.8)).toBe('1h 5m')
-    expect(formatMinutes(null)).toBe('—')
+    expect(formatMinuteSpan(65.8)).toBe('1h 5m')
+    expect(formatMinuteSpan(null)).toBe('—')
   })
 })

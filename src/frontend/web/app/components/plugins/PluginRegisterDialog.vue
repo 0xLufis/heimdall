@@ -129,7 +129,8 @@ const STEPS: Array<{ key: Step; label: string }> = [
 
 <template>
   <Dialog :open="open" @update:open="emit('update:open', $event)">
-    <DialogScrollContent class="sm:max-w-2xl" data-testid="plugin-register-dialog" :data-step="step">
+    <DialogScrollContent class="sm:max-w-2xl">
+      <div class="contents" data-testid="plugin-register-dialog" :data-step="step">
       <DialogHeader>
         <DialogTitle>Register a plugin</DialogTitle>
         <DialogDescription>
@@ -219,6 +220,7 @@ const STEPS: Array<{ key: Step; label: string }> = [
         </template>
         <Button v-else type="button" size="sm" @click="emit('update:open', false)">Close</Button>
       </DialogFooter>
+      </div>
     </DialogScrollContent>
   </Dialog>
 </template>

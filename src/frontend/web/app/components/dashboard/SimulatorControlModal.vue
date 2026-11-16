@@ -297,7 +297,7 @@ function close() {
 
         <!-- Live Fleet Telemetry Stats -->
         <div>
-          <div class="text-2xs font-semibold uppercase tracking-wide text-muted-foreground mb-2.5 flex items-center justify-between">
+          <div class="text-xs font-medium text-muted-foreground mb-2.5 flex items-center justify-between">
             <span>
               Fleet Simulator Status
               <span v-if="status?.dataset" class="font-mono normal-case tracking-normal">· {{ status.dataset }} dataset</span>
@@ -318,25 +318,25 @@ function close() {
 
           <div class="grid grid-cols-4 gap-3 text-center">
             <div class="p-3 bg-muted/30 rounded-lg border border-border">
-              <span class="text-2xs uppercase font-bold text-muted-foreground block">IPC Nodes</span>
+              <span class="text-xs font-medium text-muted-foreground block">IPC Nodes</span>
               <span class="text-lg font-semibold text-foreground font-mono mt-0.5 block">
                 {{ simOffline ? '–' : status?.active_fleet }}
               </span>
             </div>
             <div class="p-3 bg-muted/30 rounded-lg border border-border">
-              <span class="text-2xs uppercase font-bold text-muted-foreground block">Stations</span>
+              <span class="text-xs font-medium text-muted-foreground block">Stations</span>
               <span class="text-lg font-semibold text-foreground font-mono mt-0.5 block">
                 {{ simOffline ? '–' : stations.length }}
               </span>
             </div>
             <div class="p-3 bg-muted/30 rounded-lg border border-border">
-              <span class="text-2xs uppercase font-bold text-muted-foreground block">Dispatched</span>
+              <span class="text-xs font-medium text-muted-foreground block">Dispatched</span>
               <span class="text-lg font-semibold text-indigo-600 dark:text-indigo-400 font-mono mt-0.5 block">
                 {{ simOffline ? '–' : status?.total_dispatched }}
               </span>
             </div>
             <div class="p-3 bg-muted/30 rounded-lg border border-border">
-              <span class="text-2xs uppercase font-bold text-muted-foreground block">Send Errors</span>
+              <span class="text-xs font-medium text-muted-foreground block">Send Errors</span>
               <span class="text-lg font-semibold text-amber-600 dark:text-amber-400 font-mono mt-0.5 block">
                 {{ simOffline ? '–' : status?.total_errors }}
               </span>
@@ -533,7 +533,7 @@ function close() {
 
           <!-- Stations that are not simply running -->
           <div v-if="activeScenarioStations.length" class="pt-3 border-t border-border space-y-1.5">
-            <div class="text-2xs font-semibold uppercase tracking-wide text-muted-foreground">Active scenarios & alarms</div>
+            <div class="text-xs font-medium text-muted-foreground">Active scenarios & alarms</div>
             <div
               v-for="st in activeScenarioStations"
               :key="st.id"

@@ -2,7 +2,6 @@ import { describe, it, expect, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import TicketMetricsOverview from '~/components/tickets/TicketMetricsOverview.vue'
 import TicketList from '~/components/tickets/TicketList.vue'
-import TicketCreateModal from '~/components/tickets/TicketCreateModal.vue'
 import TicketDetailDrawer from '~/components/tickets/TicketDetailDrawer.vue'
 import type { MaintenanceTicket } from '~/server/utils/ticketsStore'
 
@@ -126,25 +125,6 @@ describe('Maintenance Ticketing UI Components', () => {
 
     expect(wrapper.emitted('selectTicket')).toBeTruthy()
     expect(wrapper.emitted('selectTicket')![0][0]).toEqual(mockTickets[0])
-  })
-
-  it('renders TicketCreateModal and handles priority selection', async () => {
-    const wrapper = mount(TicketCreateModal, {
-      props: { open: true },
-      global: {
-        stubs: {
-          QrScanner: { template: '<div class="stub-qr-scanner"></div>' }
-        }
-      }
-    })
-
-    expect(wrapper.text()).toContain('Report Maintenance Ticket')
-    expect(wrapper.text()).toContain('Priority Level')
-
-    // Find Critical priority button
-    const buttons = wrapper.findAll('button')
-    const criticalBtn = buttons.find(b => b.text().includes('Critical'))
-    expect(criticalBtn).toBeDefined()
   })
 
   it('renders TicketDetailDrawer with incident details and status workflow actions', () => {

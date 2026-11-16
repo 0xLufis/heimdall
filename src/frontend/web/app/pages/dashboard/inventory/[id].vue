@@ -205,7 +205,7 @@ onMounted(fetchData)
                     <span class="font-mono text-xs text-cyan-400 font-bold">
                       {{ component.customIdentifier || component.id }}
                     </span>
-                    <Badge variant="outline" class="text-2xs px-2 py-0.5 font-mono">
+                    <Badge variant="outline" class="text-xs px-2 py-0.5 font-mono">
                       {{ component.category || component.itemType || 'Hardware' }}
                     </Badge>
                   </div>

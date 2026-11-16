@@ -62,7 +62,7 @@ defineExpose({ reload: load })
       <div v-for="entry in entries" v-else :key="entry.id" class="p-3 rounded-lg border border-border space-y-1">
         <div class="flex items-center justify-between gap-2 text-xs">
           <div class="flex items-center gap-2 min-w-0">
-            <Badge variant="outline" class="text-2xs font-mono shrink-0">{{ entry.entryType }}</Badge>
+            <Badge variant="outline" class="text-xs font-mono shrink-0">{{ entry.entryType }}</Badge>
             <span class="font-medium text-foreground truncate">{{ entry.summary }}</span>
           </div>
           <span class="text-2xs font-mono text-muted-foreground shrink-0">

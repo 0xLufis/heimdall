@@ -909,7 +909,7 @@ function addTagFromInput(e: KeyboardEvent) {
                   <div class="text-2xs text-muted-foreground">
                     Suggested via {{ suggestedTech.sourceLabel }}
                   </div>
-                  <div v-if="suggestedTech.isAbsent" class="text-2xs text-amber-600 dark:text-amber-400 font-medium">
+                  <div v-if="suggestedTech.isAbsent" class="text-xs text-amber-600 dark:text-amber-400 font-medium">
                     Primary tech away. Rerouted to backup.
                   </div>
                 </div>

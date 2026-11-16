@@ -733,7 +733,7 @@ const scopeColor: Record<string, string> = {
       <div class="p-3.5 rounded-lg bg-card border border-border flex items-center gap-3">
         <Users class="h-5 w-5 shrink-0 text-muted-foreground" />
         <div>
-          <div class="text-2xs font-semibold uppercase tracking-wide text-muted-foreground">Total Technicians</div>
+          <div class="text-xs font-medium text-muted-foreground">Total Technicians</div>
           <div class="text-lg font-semibold text-foreground">{{ allTechnicians.length }}</div>
         </div>
       </div>
@@ -741,7 +741,7 @@ const scopeColor: Record<string, string> = {
       <div class="p-3.5 rounded-lg bg-card border border-border flex items-center gap-3">
         <CheckCircle2 class="h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
         <div>
-          <div class="text-2xs font-semibold uppercase tracking-wide text-muted-foreground">Available On Duty</div>
+          <div class="text-xs font-medium text-muted-foreground">Available On Duty</div>
           <div class="text-lg font-semibold text-emerald-600 dark:text-emerald-400">{{ availableCount }}</div>
         </div>
       </div>
@@ -749,7 +749,7 @@ const scopeColor: Record<string, string> = {
       <div class="p-3.5 rounded-lg bg-card border border-border flex items-center gap-3">
         <Clock class="h-5 w-5 shrink-0 text-rose-600 dark:text-rose-400" />
         <div>
-          <div class="text-2xs font-semibold uppercase tracking-wide text-muted-foreground">Absences Marked</div>
+          <div class="text-xs font-medium text-muted-foreground">Absences Marked</div>
           <div class="text-lg font-semibold text-rose-600 dark:text-rose-400">{{ absentCount }}</div>
         </div>
       </div>
@@ -757,7 +757,7 @@ const scopeColor: Record<string, string> = {
       <div class="p-3.5 rounded-lg bg-card border border-border flex items-center gap-3">
         <UserCheck class="h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
         <div>
-          <div class="text-2xs font-semibold uppercase tracking-wide text-muted-foreground">Teams OOO Status</div>
+          <div class="text-xs font-medium text-muted-foreground">Teams OOO Status</div>
           <div class="text-lg font-semibold text-amber-600 dark:text-amber-400">{{ oooCount }}</div>
         </div>
       </div>
@@ -773,7 +773,7 @@ const scopeColor: Record<string, string> = {
             <div>
               <h3 class="text-lg font-semibold tracking-tight text-foreground flex items-center gap-2">
                 <span>Preferred Technicians & Governance</span>
-                <Badge variant="outline" class="text-2xs font-bold border-indigo-500/40 text-indigo-700 dark:text-indigo-300 bg-indigo-500/10">
+                <Badge variant="outline" class="text-xs font-bold border-indigo-500/40 text-indigo-700 dark:text-indigo-300 bg-indigo-500/10">
                   Multi-Tier Role Access
                 </Badge>
               </h3>
@@ -796,12 +796,7 @@ const scopeColor: Record<string, string> = {
             v-for="tab in tabs"
             :key="tab.id"
             @click="activeTab = tab.id"
-            :class="[
-              'flex items-center gap-2 px-4 py-2 rounded-lg text-2xs font-semibold transition-colors',
-              activeTab === tab.id
-                ? 'bg-card text-foreground border border-border'
-                : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
-            ]"
+            :class="[ 'flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-colors', activeTab === tab.id ? 'bg-card text-foreground border border-border' : 'text-muted-foreground hover:text-foreground hover:bg-muted/60' ]"
           >
             <component :is="tab.icon" class="h-3.5 w-3.5" />
             <span>{{ tab.label }}</span>
@@ -866,7 +861,7 @@ const scopeColor: Record<string, string> = {
                   <CalendarIcon class="w-4 h-4 text-muted-foreground" />
                   <span>Shift Attendance Calendar</span>
                 </span>
-                <Badge variant="outline" class="text-2xs font-mono border-border text-foreground bg-muted">
+                <Badge variant="outline" class="text-xs font-mono border-border text-foreground bg-muted">
                   {{ selectedDateString }}
                 </Badge>
               </div>
@@ -885,7 +880,7 @@ const scopeColor: Record<string, string> = {
                     </h4>
                     <p class="text-xs text-muted-foreground">Status and coverage on the selected date</p>
                   </div>
-                  <Badge variant="outline" class="text-2xs font-bold border-border">
+                  <Badge variant="outline" class="text-xs font-bold border-border">
                     {{ techniciansOnSelectedDate.filter(t => t.status === 'Available').length }} Available
                   </Badge>
                 </div>
@@ -897,14 +892,14 @@ const scopeColor: Record<string, string> = {
                     class="py-2.5 flex items-center justify-between gap-3 text-xs"
                   >
                     <div class="flex items-center gap-2">
-                      <div class="w-6 h-6 rounded-full bg-muted border border-border flex items-center justify-center font-bold text-2xs">
+                      <div class="w-6 h-6 rounded-full bg-muted border border-border flex items-center justify-center font-bold text-xs">
                         {{ tech.name.split(' ').map(n => n[0]).join('').slice(0, 2) }}
                       </div>
                       <span class="font-bold text-foreground">{{ tech.name }}</span>
                     </div>
 
                     <div class="flex items-center gap-2">
-                      <Badge variant="outline" class="text-2xs font-bold" :class="statusColor[tech.status]">
+                      <Badge variant="outline" class="text-xs font-bold" :class="statusColor[tech.status]">
                         {{ tech.status }}
                       </Badge>
 
@@ -921,7 +916,7 @@ const scopeColor: Record<string, string> = {
                         v-else-if="tech.absence && !readOnlyRow(tech.absence)"
                         size="sm"
                         variant="ghost"
-                        class="h-6 text-2xs px-2 text-emerald-600 dark:text-emerald-400 hover:text-emerald-500 font-bold"
+                        class="h-6 text-xs px-2 text-emerald-600 dark:text-emerald-400 hover:text-emerald-500 font-bold"
                         @click="resolveAbsence(tech.absence)"
                       >
                         Return
@@ -954,13 +949,13 @@ const scopeColor: Record<string, string> = {
               <tbody class="divide-y divide-border/60">
                 <tr v-for="tech in filteredTechnicians" :key="tech" v-ctx="technicianContext(tech)" class="hover:bg-muted/30 transition-colors">
                   <td class="py-3 px-4 font-bold text-foreground flex items-center gap-2">
-                    <div class="w-7 h-7 rounded-full bg-muted border border-border flex items-center justify-center text-foreground font-bold text-2xs">
+                    <div class="w-7 h-7 rounded-full bg-muted border border-border flex items-center justify-center text-foreground font-bold text-xs">
                       {{ tech.split(' ').map(n => n[0]).join('').slice(0, 2) }}
                     </div>
                     <span>{{ tech }}</span>
                   </td>
                   <td class="py-3 px-4">
-                    <Badge variant="outline" class="text-2xs font-bold" :class="statusColor[technicianStatus(tech)]">
+                    <Badge variant="outline" class="text-xs font-bold" :class="statusColor[technicianStatus(tech)]">
                       {{ technicianStatus(tech) }}
                     </Badge>
                   </td>
@@ -979,7 +974,7 @@ const scopeColor: Record<string, string> = {
                   <td class="py-3 px-4 text-center">
                     <button
                       type="button"
-                      class="px-2 py-0.5 rounded text-2xs font-bold border transition-colors"
+                      class="px-2 py-0.5 rounded text-xs font-bold border transition-colors"
                       :class="oooToggles[tech] ? 'bg-amber-500/20 text-amber-800 dark:text-amber-300 border-amber-500/40' : 'bg-background text-muted-foreground border-border hover:text-foreground'"
                       @click="toggleTeamsOoo(tech)"
                     >
@@ -1182,7 +1177,7 @@ const scopeColor: Record<string, string> = {
                 </tr>
                 <tr v-for="rule in filteredRules" :key="rule.id" v-ctx="ruleContext(rule)" class="hover:bg-muted/30 transition-colors">
                   <td class="py-3 px-4">
-                    <Badge variant="outline" class="text-2xs font-bold" :class="scopeColor[rule.scopeType]">
+                    <Badge variant="outline" class="text-xs font-bold" :class="scopeColor[rule.scopeType]">
                       {{ rule.scopeType }}
                     </Badge>
                   </td>
@@ -1196,7 +1191,7 @@ const scopeColor: Record<string, string> = {
                     {{ rule.backupTechnician || rule.backupTechnicianName || '—' }}
                   </td>
                   <td class="py-3 px-4">
-                    <Badge variant="outline" class="text-2xs font-semibold border-border text-foreground bg-muted">
+                    <Badge variant="outline" class="text-xs font-semibold border-border text-foreground bg-muted">
                       {{ (rule.assignedByRole || rule.role || 'System').replace('_', ' ') }}
                     </Badge>
                   </td>

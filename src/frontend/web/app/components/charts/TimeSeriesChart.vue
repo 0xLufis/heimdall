@@ -189,7 +189,11 @@ const gapMarks = computed(() => (props.gaps ?? []).flatMap((g) => {
   const to = Math.min(g.to, xDomain.value[1])
   if (!(to > from)) return []
   const left = x.value(from)
-  const width = Math.max(1, x.value(to) - left)
+  const span = x.value(to) - left
+  // A stretch narrower than half a pixel cannot be shown: hundreds of short stops would otherwise
+  // paint the whole plot grey. The caller's summary ("144 stops (5 h 40 min)") still counts them.
+  if (span < 0.5) return []
+  const width = Math.max(1, span)
   const at = (t: number) => new Date(t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
   return [{
     key: `${g.reason}-${g.from}`,

@@ -112,7 +112,7 @@ function selectPresetDays(daysToAdd: number) {
 
       <PopoverContent class="w-auto p-0 bg-popover text-popover-foreground border-border shadow-xl rounded-lg overflow-hidden" align="start">
         <div class="p-3 border-b border-border/70 bg-muted/20 flex flex-wrap items-center gap-1.5">
-          <span class="text-2xs font-semibold uppercase tracking-wide text-muted-foreground mr-1">Quick:</span>
+          <span class="text-xs font-medium text-muted-foreground mr-1">Quick:</span>
           <button
             type="button"
             @click="selectPresetDays(0)"

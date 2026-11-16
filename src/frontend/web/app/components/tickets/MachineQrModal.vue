@@ -213,7 +213,7 @@ function handleStationSelect(item: TargetItem | { id: string; label: string; isC
           >
             <Globe class="size-3.5" />
             <span>Web Universal</span>
-            <Badge variant="outline" class="text-2xs border-cyan-500/30 text-cyan-700 dark:text-cyan-400 py-0">Phone Camera</Badge>
+            <Badge variant="outline" class="text-xs border-cyan-500/30 text-cyan-700 dark:text-cyan-400 py-0">Phone Camera</Badge>
           </button>
 
           <button
@@ -228,14 +228,14 @@ function handleStationSelect(item: TargetItem | { id: string; label: string; isC
           >
             <Smartphone class="size-3.5" />
             <span>Heimdall App</span>
-            <Badge variant="outline" class="text-2xs border-indigo-500/30 text-indigo-700 dark:text-indigo-400 py-0">heimdall://</Badge>
+            <Badge variant="outline" class="text-xs border-indigo-500/30 text-indigo-700 dark:text-indigo-400 py-0">heimdall://</Badge>
           </button>
         </div>
       </div>
 
       <!-- Phone Camera Access Host Override -->
       <div v-if="qr.protocol.value === 'web'" class="space-y-1.5 p-3 rounded-lg bg-muted/20 border border-border">
-        <div class="flex items-center justify-between text-2xs font-bold uppercase tracking-wide text-muted-foreground">
+        <div class="flex items-center justify-between text-xs font-medium text-muted-foreground">
           <span class="flex items-center gap-1.5">
             <Wifi class="size-3 text-indigo-500" />
             <span>Mobile Device Network Access</span>
@@ -246,7 +246,7 @@ function handleStationSelect(item: TargetItem | { id: string; label: string; isC
           <button
             type="button"
             @click="hostMode = 'origin'"
-            class="flex-1 py-1 px-2 rounded-lg border text-2xs font-medium transition-colors cursor-pointer"
+            class="flex-1 py-1 px-2 rounded-lg border text-xs font-medium transition-colors cursor-pointer"
             :class="hostMode === 'origin' ? 'border-primary bg-primary/10 text-primary font-bold' : 'border-border text-muted-foreground'"
           >
             Current Host
@@ -254,7 +254,7 @@ function handleStationSelect(item: TargetItem | { id: string; label: string; isC
           <button
             type="button"
             @click="hostMode = 'custom'"
-            class="flex-1 py-1 px-2 rounded-lg border text-2xs font-medium transition-colors cursor-pointer"
+            class="flex-1 py-1 px-2 rounded-lg border text-xs font-medium transition-colors cursor-pointer"
             :class="hostMode === 'custom' ? 'border-primary bg-primary/10 text-primary font-bold' : 'border-border text-muted-foreground'"
           >
             Custom LAN IP / Domain
@@ -284,13 +284,13 @@ function handleStationSelect(item: TargetItem | { id: string; label: string; isC
             />
           </div>
           <div class="flex items-center gap-2 flex-wrap justify-center">
-            <Badge variant="outline" class="text-2xs font-semibold border-indigo-500/30 text-indigo-700 dark:text-indigo-300 bg-indigo-500/10">
+            <Badge variant="outline" class="text-xs font-semibold border-indigo-500/30 text-indigo-700 dark:text-indigo-300 bg-indigo-500/10">
               {{ qr.action.value }}
             </Badge>
             <Badge v-if="qr.machineType.value" variant="outline" class="text-2xs font-semibold border-border text-muted-foreground bg-muted">
               {{ qr.machineType.value }}
             </Badge>
-            <span class="text-2xs text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1">
+            <span class="text-xs text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1">
               <span>Camera-Ready ISO/IEC 18004</span>
             </span>
           </div>
@@ -309,13 +309,13 @@ function handleStationSelect(item: TargetItem | { id: string; label: string; isC
       <div class="space-y-1.5">
         <div class="flex items-center justify-between">
           <label class="text-xs font-medium text-muted-foreground">Resolved Action URI</label>
-          <span class="text-2xs font-mono text-indigo-600 dark:text-indigo-400">{{ qr.protocol.value === 'heimdall' ? 'App Scheme' : 'Web URL' }}</span>
+          <span class="text-xs font-mono text-indigo-600 dark:text-indigo-400">{{ qr.protocol.value === 'heimdall' ? 'App Scheme' : 'Web URL' }}</span>
         </div>
         <div class="flex gap-2">
           <Input
             :value="qr.activeUri.value"
             readonly
-            class="flex-1 font-mono text-2xs bg-background border-border text-foreground focus:border-indigo-500"
+            class="flex-1 font-mono text-xs bg-background border-border text-foreground focus:border-indigo-500"
           />
           <Button
             variant="outline"

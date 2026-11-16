@@ -68,7 +68,7 @@ function cellState(rowKey: string, levelId: string) {
       <div class="grid" :style="gridStyle" role="table" aria-label="Escalation matrix">
         <!-- header -->
         <div role="row" class="contents">
-          <div role="columnheader" class="sticky left-0 z-10 bg-card border-b border-border p-3 text-2xs font-semibold uppercase tracking-wide text-muted-foreground flex items-end">
+          <div role="columnheader" class="sticky left-0 z-10 bg-card border-b border-border p-3 text-xs font-medium text-muted-foreground flex items-end">
             Ticket class · level
           </div>
           <div
@@ -79,7 +79,7 @@ function cellState(rowKey: string, levelId: string) {
             :data-level-header="level.id"
           >
             <div class="flex items-center gap-1.5">
-              <span class="shrink-0 rounded-full border px-1.5 text-2xs font-bold tabular-nums" :class="levelTone(i + 1)">L{{ i + 1 }}</span>
+              <span class="shrink-0 rounded-full border px-1.5 text-xs font-bold tabular-nums" :class="levelTone(i + 1)">L{{ i + 1 }}</span>
               <input
                 :value="level.name"
                 :readonly="readonly"
@@ -92,7 +92,7 @@ function cellState(rowKey: string, levelId: string) {
                 @change="set(renameLevel(matrix, level.id, ($event.target as HTMLInputElement).value))"
               >
             </div>
-            <p v-if="levelIssue(i)" class="text-2xs text-destructive">{{ levelIssue(i)!.message }}</p>
+            <p v-if="levelIssue(i)" class="text-xs text-destructive">{{ levelIssue(i)!.message }}</p>
             <div v-if="!readonly" class="flex items-center gap-0.5 text-muted-foreground">
               <button type="button" class="p-1 rounded hover:bg-muted hover:text-foreground disabled:opacity-30 cursor-pointer" :disabled="i === 0" :aria-label="`Move ${level.name} left`" @click="set(moveLevel(matrix, level.id, -1))">
                 <ArrowLeft class="size-3.5" />
@@ -119,7 +119,7 @@ function cellState(rowKey: string, levelId: string) {
                 </label>
               </div>
               <p class="text-2xs text-muted-foreground leading-snug">{{ ROW_HINTS[row!.key as RowKey] }}</p>
-              <p v-if="rowWarning(row!.key)" class="text-2xs text-amber-700 dark:text-amber-400 flex gap-1"><AlertTriangle class="size-3 shrink-0 mt-0.5" />{{ rowWarning(row!.key)!.message }}</p>
+              <p v-if="rowWarning(row!.key)" class="text-xs text-amber-700 dark:text-amber-400 flex gap-1"><AlertTriangle class="size-3 shrink-0 mt-0.5" />{{ rowWarning(row!.key)!.message }}</p>
             </div>
             <div
               v-for="(level, i) in matrix.levels"
@@ -187,7 +187,7 @@ function cellState(rowKey: string, levelId: string) {
       <div class="rounded-lg border border-border bg-card p-3 space-y-2">
         <p class="text-2xs font-semibold text-muted-foreground">Levels</p>
         <div v-for="(level, i) in matrix.levels" :key="level.id" class="flex items-center gap-2">
-          <span class="shrink-0 rounded-full border px-1.5 text-2xs font-bold" :class="levelTone(i + 1)">L{{ i + 1 }}</span>
+          <span class="shrink-0 rounded-full border px-1.5 text-xs font-bold" :class="levelTone(i + 1)">L{{ i + 1 }}</span>
           <input :value="level.name" :readonly="readonly" maxlength="64" class="min-w-0 flex-1 h-8 rounded-md border border-input bg-background px-2 text-sm" :aria-label="`Name of level ${i + 1}`" @change="set(renameLevel(matrix, level.id, ($event.target as HTMLInputElement).value))">
           <template v-if="!readonly">
             <button type="button" class="p-1.5 rounded hover:bg-muted disabled:opacity-30" :disabled="i === 0" :aria-label="`Move ${level.name} up`" @click="set(moveLevel(matrix, level.id, -1))"><ArrowLeft class="size-4 rotate-90" /></button>
@@ -216,7 +216,7 @@ function cellState(rowKey: string, levelId: string) {
             <Popover>
               <PopoverTrigger as-child>
                 <button type="button" class="w-full flex items-center gap-3 px-3 py-2 text-left" :class="[cellState(row!.key, level.id).errors.length ? 'bg-destructive/5' : '', cellState(row!.key, level.id).cell?.enabled ? '' : 'opacity-55']">
-                  <span class="shrink-0 rounded-full border px-1.5 text-2xs font-bold" :class="levelTone(i + 1)">L{{ i + 1 }}</span>
+                  <span class="shrink-0 rounded-full border px-1.5 text-xs font-bold" :class="levelTone(i + 1)">L{{ i + 1 }}</span>
                   <span class="min-w-0 flex-1">
                     <span class="block text-xs font-medium truncate">{{ level.name }}</span>
                     <span class="block text-2xs text-muted-foreground truncate">

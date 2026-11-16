@@ -362,7 +362,7 @@ const handleSubmit = () => {
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div v-for="field in selectedTemplate.instanceSpecificFieldsSchema" :key="field.key" class="space-y-1">
-              <Label class="text-2xs font-semibold text-foreground flex items-center gap-1">
+              <Label class="text-xs font-semibold text-foreground flex items-center gap-1">
                 <span>{{ field.label }}</span>
                 <span v-if="field.unit" class="text-muted-foreground font-normal">({{ field.unit }})</span>
                 <span v-if="field.required" class="text-destructive">*</span>

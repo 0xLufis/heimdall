@@ -45,13 +45,13 @@ const roleDescription = computed(() => describeRole(userRole.value))
       </CardHeader>
       <CardContent class="space-y-6">
         <div class="p-4 rounded-lg bg-muted/30 border border-border/50">
-          <div class="text-xs font-semibold text-muted-foreground uppercase mb-1">Active Assignment</div>
+          <div class="text-xs font-medium text-muted-foreground mb-1">Active Assignment</div>
           <div class="text-sm font-bold text-foreground">{{ userRole }}</div>
           <p class="text-xs text-muted-foreground mt-1">{{ roleDescription }}</p>
         </div>
 
         <div>
-          <div class="text-xs font-bold text-muted-foreground uppercase tracking-wide mb-3">
+          <div class="text-xs font-medium text-muted-foreground mb-3">
             Granular System Capabilities
           </div>
           <div class="grid grid-cols-1 md:grid-cols-2 gap-3">

@@ -4,7 +4,6 @@ import { ref } from 'vue'
 import InteractiveMap from '~/components/dashboard/InteractiveMap.vue'
 import InventoryTreeTable from '~/components/dashboard/InventoryTreeTable.vue'
 import UserTable from '~/components/dashboard/UserTable.vue'
-import OrgCard from '~/components/dashboard/OrgCard.vue'
 
 describe('All Pages, Components, and Table Selectors Test Suite', () => {
   const nuxtStates = new Map<string, any>()
@@ -137,19 +136,6 @@ describe('All Pages, Components, and Table Selectors Test Suite', () => {
     expect(wrapper.findAll('[data-role-trigger]')).toHaveLength(39)
     expect(wrapper.findAll('button[role="combobox"]:not([data-role-trigger])')).toHaveLength(1)
     wrapper.unmount()
-  })
-
-  it('renders OrgCard with organization details and management actions', async () => {
-    const mockOrg = {
-      id: 'org-1',
-      name: 'Heimdall Engineering',
-      slug: 'engineering',
-      createdAt: new Date().toISOString()
-    }
-    const wrapper = mount(OrgCard, {
-      props: { org: mockOrg }
-    })
-    expect(wrapper.text()).toContain('Heimdall Engineering')
   })
 
   it('renders ControllerGrid with DXF Tag link buttons and emits pinning events', async () => {

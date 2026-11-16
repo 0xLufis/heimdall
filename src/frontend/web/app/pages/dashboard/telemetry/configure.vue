@@ -1049,7 +1049,7 @@ async function pushToAllHosts() {
                 <!-- Network -->
                 <TableCell class="px-4 py-3 text-xs font-mono text-muted-foreground">
                   <div>{{ c.ipAddress || '10.10.x.x' }}</div>
-                  <div class="text-2xs text-muted-foreground/80">{{ c.macAddress }}</div>
+                  <div class="text-xs text-muted-foreground/80">{{ c.macAddress }}</div>
                 </TableCell>
 
                 <!-- Heartbeat -->
@@ -1077,11 +1077,11 @@ async function pushToAllHosts() {
                     />
 
                     <!-- Origin Indicator Badge -->
-                    <div class="flex items-center justify-between gap-1 text-2xs">
+                    <div class="flex items-center justify-between gap-1 text-xs">
                       <!-- Rule Mode -->
                       <Badge
                         v-if="fleetEvaluations[c.id]?.assignmentMode === 'rule'"
-                        class="bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 border border-indigo-500/30 text-2xs px-1.5 py-0 flex items-center gap-1 font-medium rounded"
+                        class="bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 border border-indigo-500/30 text-xs px-1.5 py-0 flex items-center gap-1 font-medium rounded"
                         :title="`Matched Rule #${fleetEvaluations[c.id]?.matchedRule?.priority}: ${fleetEvaluations[c.id]?.matchedRule?.name}`"
                       >
                         Rule: {{ fleetEvaluations[c.id]?.matchedRule?.name }}
@@ -1089,7 +1089,7 @@ async function pushToAllHosts() {
 
                       <!-- Manual Override Mode -->
                       <div v-else-if="fleetEvaluations[c.id]?.assignmentMode === 'manual'" class="flex items-center gap-1.5">
-                        <Badge class="bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/30 text-2xs px-1.5 py-0 font-medium rounded">
+                        <Badge class="bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/30 text-xs px-1.5 py-0 font-medium rounded">
                           Manual Override
                         </Badge>
                         <button
@@ -1248,7 +1248,7 @@ async function pushToAllHosts() {
             <span class="text-muted-foreground">→ {{ log.template }}</span>
           </div>
           <div class="flex items-center gap-3">
-            <span class="text-2xs text-indigo-600 dark:text-indigo-400 font-medium">{{ log.status }}</span>
+            <span class="text-xs text-indigo-600 dark:text-indigo-400 font-medium">{{ log.status }}</span>
             <span class="text-2xs text-muted-foreground">{{ log.time }}</span>
           </div>
         </div>

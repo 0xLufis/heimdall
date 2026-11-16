@@ -189,12 +189,12 @@ watch(() => props.part, (newP) => {
       <div class="flex items-start justify-between gap-3">
         <div class="space-y-1 min-w-0">
           <div class="flex items-center gap-2">
-            <Badge variant="outline" class="font-mono text-2xs px-1.5 py-0 border-primary/30 text-primary bg-primary/5">
+            <Badge variant="outline" class="font-mono text-xs px-1.5 py-0 border-primary/30 text-primary bg-primary/5">
               {{ part.customIdentifier || part.id }}
             </Badge>
             <Badge
               variant="outline"
-              class="text-2xs capitalize px-1.5 py-0"
+              class="text-xs capitalize px-1.5 py-0"
               :class="[
                 part.condition === 'new' ? 'border-emerald-500/40 text-emerald-400 bg-emerald-500/10' :
                 part.condition === 'used' ? 'border-blue-500/40 text-blue-400 bg-blue-500/10' :
@@ -404,7 +404,7 @@ watch(() => props.part, (newP) => {
         <ShieldCheck class="w-4 h-4 shrink-0 mt-0.5 text-emerald-400" />
         <div>
           <strong class="font-bold">Direct Shopfloor Dispatch</strong>
-          <p class="text-2xs text-emerald-300/80 mt-0.5">
+          <p class="text-xs text-emerald-300/80 mt-0.5">
             Deduct quantity immediately from warehouse crib and assign to designated cell or work order.
           </p>
         </div>
@@ -586,7 +586,7 @@ watch(() => props.part, (newP) => {
           class="p-2.5 rounded-lg bg-muted/30 border border-border text-xs space-y-1"
         >
           <div class="flex items-center justify-between">
-            <Badge variant="outline" class="text-2xs font-mono px-1.5 py-0 border-primary/40 text-primary">
+            <Badge variant="outline" class="text-xs font-mono px-1.5 py-0 border-primary/40 text-primary">
               {{ log.action }}
             </Badge>
             <span class="text-2xs font-mono text-muted-foreground">

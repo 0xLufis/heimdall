@@ -164,7 +164,7 @@ const handleSimulatedScan = (code: string) => {
         <NuxtLink
           to="/dashboard/inventory/new"
           @click="emit('close')"
-          class="text-2xs font-semibold text-primary hover:underline flex items-center gap-1 px-2.5 py-1 rounded-lg bg-primary/10 border border-primary/20 transition-colors"
+          class="text-xs font-semibold text-primary hover:underline flex items-center gap-1 px-2.5 py-1 rounded-lg bg-primary/10 border border-primary/20 transition-colors"
           title="Open dedicated full page intake workbench"
         >
           <span>Full Page</span>
@@ -368,7 +368,7 @@ const handleSimulatedScan = (code: string) => {
           <Layers class="w-4 h-4 shrink-0 mt-0.5 text-cyan-400" />
           <div>
             <strong class="font-bold">Automated Batch Ingestion</strong>
-            <p class="text-2xs text-cyan-300/80 mt-0.5">
+            <p class="text-xs text-cyan-300/80 mt-0.5">
               Paste BOM component list or OEM JSON documentation. Multiple assets are created and linked in one atomic operation.
             </p>
           </div>
@@ -379,7 +379,7 @@ const handleSimulatedScan = (code: string) => {
             <label class="font-bold text-2xs text-muted-foreground">
               JSON Specification Array
             </label>
-            <span class="font-mono text-2xs" :class="batchItemsCount > 0 ? 'text-emerald-400 font-bold' : 'text-muted-foreground'">
+            <span class="font-mono text-xs" :class="batchItemsCount > 0 ? 'text-emerald-400 font-bold' : 'text-muted-foreground'">
               Detected: {{ batchItemsCount }} item(s)
             </span>
           </div>

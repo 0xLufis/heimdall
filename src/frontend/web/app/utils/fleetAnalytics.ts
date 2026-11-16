@@ -807,7 +807,7 @@ export function filterStations(rows: readonly FleetStation[], filters: FleetFilt
   })
 }
 
-export const activeFilterCount = (filters: FleetFilters): number =>
+export const activeFleetFilterCount = (filters: FleetFilters): number =>
   (filters.search.trim() ? 1 : 0) + (filters.lines.length ? 1 : 0) + (filters.organizations.length ? 1 : 0) +
   (filters.machineTypes.length ? 1 : 0) + (filters.states.length ? 1 : 0) + (filters.attentionOnly ? 1 : 0)
 
@@ -1003,7 +1003,7 @@ export interface VirtualSection {
   padBottom: number
 }
 
-export interface VirtualWindow {
+export interface SectionedVirtualWindow {
   totalHeight: number
   sections: VirtualSection[]
 }
@@ -1023,7 +1023,7 @@ export interface VirtualWindowOptions {
  * height through padding, so sticky group headers and the scroll bar behave as if every row
  * were rendered.
  */
-export function computeVirtualWindow(sections: readonly VirtualSectionInput[], options: VirtualWindowOptions): VirtualWindow {
+export function computeSectionedVirtualWindow(sections: readonly VirtualSectionInput[], options: VirtualWindowOptions): SectionedVirtualWindow {
   const rowHeight = Math.max(1, options.rowHeight)
   const headerHeight = Math.max(0, options.headerHeight)
   const overscan = Math.max(0, options.overscan ?? 6)

@@ -144,8 +144,8 @@ const thumbnailCount = computed(() => props.modelValue.length)
   <div class="space-y-3">
     <div v-if="label" class="flex items-center gap-2">
       <Paperclip class="w-4 h-4 text-muted-foreground" />
-      <span class="text-xs font-bold uppercase tracking-wide text-muted-foreground">{{ label }}</span>
-      <span class="text-2xs font-mono text-muted-foreground/60">({{ thumbnailCount }}/{{ maxFiles }})</span>
+      <span class="text-xs font-medium text-muted-foreground">{{ label }}</span>
+      <span class="text-xs font-mono text-muted-foreground/60">({{ thumbnailCount }}/{{ maxFiles }})</span>
     </div>
 
     <!-- Drop Zone -->
@@ -217,7 +217,7 @@ const thumbnailCount = computed(() => props.modelValue.length)
 
         <!-- File name tooltip at bottom -->
         <div class="absolute bottom-0 inset-x-0 px-1.5 py-1 bg-background/80 opacity-0 group-hover:opacity-100 transition-opacity">
-          <p class="text-2xs font-mono text-foreground truncate">{{ att.fileName }}</p>
+          <p class="text-xs font-mono text-foreground truncate">{{ att.fileName }}</p>
         </div>
       </div>
     </div>

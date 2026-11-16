@@ -66,13 +66,13 @@ export interface GroupRollup {
 const CLOSED = new Set(['Resolved', 'Closed', 'Cancelled'])
 const RETIRED = new Set(['decommissioned', 'dismantled'])
 
-export const isOpenTicket = (t: RollupTicket) => !CLOSED.has(t.status || '')
+export const isOpenRollupTicket = (t: RollupTicket) => !CLOSED.has(t.status || '')
 
 /** Decommissioned and dismantled stations are left out of every roll-up. */
 export const isRetiredMachine = (m: RollupMachine) => RETIRED.has((m.status || 'active').toLowerCase())
 
 export function isOverdueTicket(t: RollupTicket, now: Date = new Date()): boolean {
-  return isOpenTicket(t) && !!t.slaDueAt && new Date(t.slaDueAt).getTime() < now.getTime()
+  return isOpenRollupTicket(t) && !!t.slaDueAt && new Date(t.slaDueAt).getTime() < now.getTime()
 }
 
 const sameText = (a?: string | null, b?: string | null) => !!a && !!b && a.toLowerCase() === b.toLowerCase()
@@ -138,7 +138,7 @@ export function buildGroupRollups(
   const direct = new Map<string, string[]>()
   for (const g of groups) direct.set(g.id, liveMachines.filter(m => machineInGroup(g, m)).map(m => m.id))
 
-  const openTickets = tickets.filter(isOpenTicket)
+  const openTickets = tickets.filter(isOpenRollupTicket)
   const ticketsByMachine = new Map<string, RollupTicket[]>()
   for (const t of openTickets) {
     if (!t.stationId) continue

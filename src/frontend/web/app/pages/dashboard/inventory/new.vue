@@ -100,6 +100,9 @@ const singleForm = ref({
 })
 
 const isSingleSubmitting = ref(false)
+// The empty name is not reported on a form nobody has typed into yet: only once the field was
+// edited or left (the Save button stays disabled either way).
+const nameTouched = ref(false)
 
 // Instant Validation Feedback
 const singleErrors = computed(() => {
@@ -523,7 +526,7 @@ onMounted(async () => {
         >
           <FileSpreadsheet class="w-4 h-4" />
           <span>Batch CSV / JSON Import</span>
-          <Badge v-if="parsedBatchResult.items.length > 0" variant="outline" class="text-2xs px-1 py-0 font-mono">
+          <Badge v-if="parsedBatchResult.items.length > 0" variant="outline" class="text-xs px-1 py-0 font-mono">
             {{ parsedBatchResult.items.length }}
           </Badge>
         </button>
@@ -567,7 +570,7 @@ onMounted(async () => {
           </div>
 
           <div v-if="selectedTemplate" class="flex items-center gap-2 text-xs text-muted-foreground">
-            <Badge variant="outline" class="font-mono text-2xs text-primary border-primary/30">
+            <Badge variant="outline" class="font-mono text-xs text-primary border-primary/30">
               Pattern: {{ selectedTemplate.identifierPattern }}
             </Badge>
             <span class="truncate">OEM: {{ selectedTemplate.fixedFields?.manufacturer || 'Generic' }}</span>
@@ -594,7 +597,7 @@ onMounted(async () => {
                   <button
                     type="button"
                     @click="generateSku"
-                    class="text-2xs text-primary hover:underline font-mono cursor-pointer"
+                    class="text-xs text-primary hover:underline font-mono cursor-pointer"
                   >
                     Generate SKU
                   </button>
@@ -605,7 +608,7 @@ onMounted(async () => {
                   class="font-mono text-xs"
                   :class="singleErrors.sku ? 'border-rose-500' : ''"
                 />
-                <p v-if="singleErrors.sku" class="text-2xs text-rose-500 font-medium">
+                <p v-if="singleErrors.sku" class="text-xs text-rose-500 font-medium">
                   {{ singleErrors.sku }}
                 </p>
               </div>
@@ -649,9 +652,11 @@ onMounted(async () => {
                 v-model="singleForm.name"
                 placeholder="e.g. Siemens SIMATIC S7 Controller / KUKA In-line Servo Drive Alpha"
                 class="text-xs"
-                :class="singleErrors.name ? 'border-rose-500' : ''"
+                :class="singleErrors.name && nameTouched ? 'border-rose-500' : ''"
+                @update:model-value="nameTouched = true"
+                @blur="nameTouched = true"
               />
-              <p v-if="singleErrors.name" class="text-2xs text-rose-500 font-medium">
+              <p v-if="singleErrors.name && nameTouched" class="text-xs text-rose-500 font-medium">
                 {{ singleErrors.name }}
               </p>
             </div>
@@ -696,7 +701,7 @@ onMounted(async () => {
                     v-if="singleForm.trackingType === 'serialized'"
                     type="button"
                     @click="generateSerialNumber"
-                    class="text-2xs text-primary hover:underline font-mono cursor-pointer"
+                    class="text-xs text-primary hover:underline font-mono cursor-pointer"
                   >
                     Auto-Generate
                   </button>
@@ -708,7 +713,7 @@ onMounted(async () => {
                   :disabled="singleForm.trackingType === 'bulk'"
                   :class="singleErrors.serialNumber ? 'border-rose-500' : ''"
                 />
-                <p v-if="singleErrors.serialNumber" class="text-2xs text-rose-500 font-medium">
+                <p v-if="singleErrors.serialNumber" class="text-xs text-rose-500 font-medium">
                   {{ singleErrors.serialNumber }}
                 </p>
               </div>
@@ -915,7 +920,7 @@ onMounted(async () => {
             <div class="space-y-2 pt-2 border-t border-border">
               <div class="flex items-center justify-between">
                 <Label class="text-xs font-bold text-foreground">Unit Purchase Price</Label>
-                <div class="flex items-center p-0.5 bg-muted/50 rounded-md border border-border text-2xs">
+                <div class="flex items-center p-0.5 bg-muted/50 rounded-md border border-border text-xs">
                   <button
                     v-for="curr in currencies"
                     :key="curr"
@@ -1109,7 +1114,7 @@ onMounted(async () => {
                 <AlertTriangle class="w-3.5 h-3.5" />
                 <span>Parse Failure:</span>
               </p>
-              <p class="font-mono text-2xs mt-1 break-all">{{ parsedBatchResult.error }}</p>
+              <p class="font-mono text-xs mt-1 break-all">{{ parsedBatchResult.error }}</p>
             </div>
 
             <!-- Ready Summary -->
@@ -1118,7 +1123,7 @@ onMounted(async () => {
                 <span>Payload Validated</span>
                 <span class="font-mono">{{ parsedBatchResult.items.length }} Records Detected</span>
               </div>
-              <p class="text-2xs text-emerald-300/80">
+              <p class="text-xs text-emerald-300/80">
                 Ready to commit directly to master parts inventory and provision ledger.
               </p>
             </div>
@@ -1154,10 +1159,10 @@ onMounted(async () => {
                 class="p-2.5 rounded-lg bg-muted/20 border border-border text-xs space-y-1"
               >
                 <div class="flex items-center justify-between">
-                  <Badge variant="outline" class="font-mono text-2xs text-primary">
+                  <Badge variant="outline" class="font-mono text-xs text-primary">
                     {{ item.sku || item.customIdentifier || `REC-${idx + 1}` }}
                   </Badge>
-                  <span class="font-mono text-2xs font-bold text-foreground">
+                  <span class="font-mono text-xs font-bold text-foreground">
                     Qty: {{ item.quantity || 1 }}
                   </span>
                 </div>

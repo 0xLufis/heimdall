@@ -11,7 +11,7 @@ import { useOpsDashboard } from '~/composables/useOpsDashboard'
 import { useTelemetryMetrics } from '~/composables/useTelemetryMetrics'
 import type { PinnedTelemetryWidget } from '~/types/telemetryMetrics'
 import type { DashboardTicketRow } from '~/types/dashboard'
-import { formatAgo, formatMinutes, slaState, type SlaTone } from '~/utils/dashboardFormat'
+import { formatAgo, formatMinuteSpan, slaState, type SlaTone } from '~/utils/dashboardFormat'
 import { Badge } from '~/components/ui/badge'
 import { Card, CardHeader, CardTitle, CardContent } from '~/components/ui/card'
 import TicketTrendChart from '~/components/dashboard/TicketTrendChart.vue'
@@ -154,7 +154,7 @@ onUnmounted(() => window.removeEventListener('heimdall:pinned-telemetry-changed'
           :class="TONE_CLASS[k.tone].tile"
         >
           <div class="flex items-center justify-between gap-2">
-            <span class="text-2xs font-semibold uppercase tracking-wide text-muted-foreground leading-tight line-clamp-2">{{ k.label }}</span>
+            <span class="text-xs font-medium text-muted-foreground leading-tight line-clamp-2">{{ k.label }}</span>
             <component :is="k.icon" class="w-4 h-4 shrink-0" :class="TONE_CLASS[k.tone].icon" aria-hidden="true" />
           </div>
           <span class="text-3xl font-bold tabular-nums leading-tight" :class="TONE_CLASS[k.tone].value">{{ k.value }}</span>
@@ -336,15 +336,15 @@ onUnmounted(() => window.removeEventListener('heimdall:pinned-telemetry-changed'
           </div>
           <dl class="grid grid-cols-3 lg:grid-cols-1 gap-4 content-start">
             <div>
-              <dt class="text-2xs font-semibold uppercase tracking-wide text-muted-foreground">Mean time to resolve</dt>
-              <dd class="text-2xl font-bold tabular-nums">{{ formatMinutes(tickets.meanTimeToResolveMinutes) }}</dd>
+              <dt class="text-xs font-medium text-muted-foreground">Mean time to resolve</dt>
+              <dd class="text-2xl font-bold tabular-nums">{{ formatMinuteSpan(tickets.meanTimeToResolveMinutes) }}</dd>
             </div>
             <div>
-              <dt class="text-2xs font-semibold uppercase tracking-wide text-muted-foreground">Mean reaction</dt>
-              <dd class="text-2xl font-bold tabular-nums">{{ formatMinutes(tickets.meanReactionMinutes) }}</dd>
+              <dt class="text-xs font-medium text-muted-foreground">Mean reaction</dt>
+              <dd class="text-2xl font-bold tabular-nums">{{ formatMinuteSpan(tickets.meanReactionMinutes) }}</dd>
             </div>
             <div>
-              <dt class="text-2xs font-semibold uppercase tracking-wide text-muted-foreground">Resolved</dt>
+              <dt class="text-xs font-medium text-muted-foreground">Resolved</dt>
               <dd class="text-2xl font-bold tabular-nums">{{ tickets.trend.reduce((n, d) => n + d.resolved, 0) }}</dd>
             </div>
           </dl>

@@ -208,7 +208,7 @@ const triggerUseScanned = () => {
               <h2 class="text-sm font-bold text-foreground">
                 Code Scan Interface
               </h2>
-              <span class="px-1.5 py-0.5 rounded text-2xs font-mono bg-primary/10 text-primary border border-primary/20">
+              <span class="px-1.5 py-0.5 rounded text-xs font-mono bg-primary/10 text-primary border border-primary/20">
                 QR · Barcode · RFID
               </span>
             </div>
@@ -284,7 +284,7 @@ const triggerUseScanned = () => {
 
           <!-- Camera Status Indicator -->
           <div class="absolute bottom-2.5 inset-x-0 flex items-center justify-center pointer-events-none">
-            <span class="px-2.5 py-1 rounded-full text-2xs font-mono bg-black/70 text-white/90 flex items-center gap-1.5">
+            <span class="px-2.5 py-1 rounded-full text-xs font-mono bg-black/70 text-white/90 flex items-center gap-1.5">
               <span class="size-1.5 rounded-full" :class="isCameraActive ? 'bg-emerald-400' : 'bg-amber-400'" />
               <span>{{ isCameraActive ? 'Camera Active · Scan Target' : 'Hardware / Virtual Scanner Active' }}</span>
             </span>
@@ -317,7 +317,7 @@ const triggerUseScanned = () => {
 
         <!-- Quick Test Buttons -->
         <div class="space-y-1.5">
-          <span class="text-2xs uppercase font-bold text-muted-foreground tracking-wide">
+          <span class="text-xs font-medium text-muted-foreground">
             Quick Scan Simulation Presets:
           </span>
           <div class="flex flex-wrap gap-1.5">
@@ -349,7 +349,7 @@ const triggerUseScanned = () => {
             </div>
             <div class="flex flex-col items-end gap-1">
               <span
-                class="px-2 py-0.5 rounded text-2xs font-semibold"
+                class="px-2 py-0.5 rounded text-xs font-semibold"
                 :class="scannedPart.trackingType === 'serialized' ? 'bg-teal-500/15 text-teal-600' : 'bg-muted text-muted-foreground'"
               >
                 {{ scannedPart.trackingType }}

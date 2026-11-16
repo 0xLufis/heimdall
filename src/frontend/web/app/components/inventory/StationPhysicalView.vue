@@ -243,7 +243,7 @@ const STATUS_STYLE: Record<PhysicalNode['status'], { bg: string; text: string; d
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border">
       <div class="min-w-0">
         <div class="flex items-center gap-2 flex-wrap">
-          <Badge variant="outline" class="text-2xs font-mono px-2 py-0.5 border-primary/40 text-primary bg-primary/5">
+          <Badge variant="outline" class="text-xs font-mono px-2 py-0.5 border-primary/40 text-primary bg-primary/5">
             Station Hardware Schematic
           </Badge>
           <span v-if="tree?.customIdentifier || effectiveStationId" class="text-xs font-mono text-muted-foreground truncate">
@@ -333,16 +333,16 @@ const STATUS_STYLE: Record<PhysicalNode['status'], { bg: string; text: string; d
             </div>
             <div class="min-w-[96px] max-w-[140px]">
               <div class="flex items-center justify-between gap-1">
-                <span class="font-mono text-2xs font-bold text-slate-400 truncate">{{ node.code }}</span>
+                <span class="font-mono text-xs font-bold text-slate-400 truncate">{{ node.code }}</span>
               </div>
-              <div class="text-2xs font-bold text-slate-100 truncate" :title="node.name">{{ node.name }}</div>
-              <div class="text-2xs font-mono" :class="STATUS_STYLE[node.status].text">{{ node.subsystem }}</div>
+              <div class="text-xs font-bold text-slate-100 truncate" :title="node.name">{{ node.name }}</div>
+              <div class="text-xs font-mono" :class="STATUS_STYLE[node.status].text">{{ node.subsystem }}</div>
             </div>
           </div>
         </button>
       </template>
 
-      <div class="relative z-10 flex items-center justify-between gap-4 text-2xs font-mono text-slate-400 bg-slate-900/80 px-4 py-2 rounded-lg border border-slate-800/80 flex-wrap">
+      <div class="relative z-10 flex items-center justify-between gap-4 text-xs font-mono text-slate-400 bg-slate-900/80 px-4 py-2 rounded-lg border border-slate-800/80 flex-wrap">
         <div class="flex items-center gap-4 flex-wrap">
           <span v-for="(style, key) in STATUS_STYLE" :key="key" class="flex items-center gap-1.5">
             <span class="w-2 h-2 rounded-full" :class="style.dot" /> {{ style.label }}
@@ -361,7 +361,7 @@ const STATUS_STYLE: Record<PhysicalNode['status'], { bg: string; text: string; d
         <div class="space-y-1 min-w-0">
           <div class="flex items-center gap-2 flex-wrap">
             <span class="text-xs font-mono font-bold text-primary">{{ selectedNode.code }}</span>
-            <Badge variant="outline" class="text-2xs font-mono px-1.5 py-0">{{ selectedNode.subsystem }}</Badge>
+            <Badge variant="outline" class="text-xs font-mono px-1.5 py-0">{{ selectedNode.subsystem }}</Badge>
             <span class="text-xs font-mono" :class="STATUS_STYLE[selectedNode.status].text">
               {{ selectedNode.equipmentStatus || STATUS_STYLE[selectedNode.status].label }}
             </span>

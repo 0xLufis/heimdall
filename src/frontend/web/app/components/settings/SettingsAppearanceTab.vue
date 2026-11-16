@@ -20,7 +20,7 @@ const colorMode = useColorMode()
       </CardHeader>
       <CardContent class="space-y-6">
         <div>
-          <div class="text-xs font-semibold text-muted-foreground uppercase mb-3">Color Scheme</div>
+          <div class="text-xs font-medium text-muted-foreground mb-3">Color Scheme</div>
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <button
               type="button"
@@ -57,7 +57,7 @@ const colorMode = useColorMode()
         <div class="border-t border-border/60 pt-6">
           <div class="flex items-center justify-between mb-3">
             <div>
-              <div class="text-xs font-semibold text-muted-foreground uppercase">Language &amp; Localization</div>
+              <div class="text-xs font-medium text-muted-foreground">Language &amp; Localization</div>
               <p class="text-xs text-muted-foreground mt-0.5">Select preferred display language for UI labels, date, and currency standards.</p>
             </div>
             <LanguageSwitcher variant="inline" />

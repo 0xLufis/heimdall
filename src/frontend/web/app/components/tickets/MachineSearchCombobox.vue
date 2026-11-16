@@ -278,7 +278,7 @@ function clear() {
       v-if="isOpen"
       class="absolute z-50 left-0 right-0 mt-1.5 bg-card border border-border rounded-lg shadow-2xl overflow-hidden max-h-64 overflow-y-auto animate-in fade-in zoom-in-95 duration-150"
     >
-      <div class="p-2 border-b border-border flex items-center justify-between text-2xs font-semibold uppercase tracking-wide text-muted-foreground bg-muted/30">
+      <div class="p-2 border-b border-border flex items-center justify-between text-xs font-medium text-muted-foreground bg-muted/30">
         <span>Found Machines & Stations</span>
         <span v-if="filteredMachines.length > 0" class="text-indigo-600 dark:text-indigo-400 font-mono">
           {{ filteredMachines.length }} matches

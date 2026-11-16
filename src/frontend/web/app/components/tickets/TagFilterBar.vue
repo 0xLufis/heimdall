@@ -54,7 +54,7 @@ function isSelected(tag: string): boolean {
 
       <button
         v-if="selectedTags.length > 0"
-        class="flex items-center gap-1 px-2 py-1 text-2xs font-semibold text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 hover:bg-rose-500/10 rounded-lg transition-colors"
+        class="flex items-center gap-1 px-2 py-1 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 hover:bg-rose-500/10 rounded-lg transition-colors"
         @click="clearAll"
       >
         <X class="w-3 h-3" />
@@ -71,7 +71,7 @@ function isSelected(tag: string): boolean {
       <button
         v-for="tag in filteredTags"
         :key="tag"
-        class="flex items-center gap-1 px-2.5 py-1 rounded-full border text-2xs font-bold transition-colors whitespace-nowrap shrink-0 select-none"
+        class="flex items-center gap-1 px-2.5 py-1 rounded-full border text-xs font-bold transition-colors whitespace-nowrap shrink-0 select-none"
         :class="isSelected(tag)
           ? 'bg-indigo-500/15 border-indigo-500/60 text-indigo-700 dark:text-indigo-300'
           : 'bg-card border-border text-muted-foreground hover:border-primary/40 hover:text-foreground'"

@@ -126,7 +126,7 @@ const timelineMax = computed(() => Math.max(1, ...(overview.value?.timeline ?? [
       <div class="grid grid-cols-2 xl:grid-cols-4 gap-3" data-testid="escalation-kpis">
         <div v-for="k in kpis" :key="k.key" class="rounded-lg border bg-card p-4 flex flex-col gap-1" :class="TONE[k.tone]" :data-kpi="k.key">
           <div class="flex items-center justify-between gap-2">
-            <span class="text-2xs font-semibold uppercase tracking-wide text-muted-foreground leading-tight">{{ k.label }}</span>
+            <span class="text-xs font-medium text-muted-foreground leading-tight">{{ k.label }}</span>
             <component :is="k.icon" class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
           </div>
           <span class="text-3xl font-bold tabular-nums leading-tight">{{ k.value }}</span>
@@ -153,8 +153,8 @@ const timelineMax = computed(() => Math.max(1, ...(overview.value?.timeline ?? [
                       <span class="block text-2xs font-mono text-muted-foreground">{{ t.ticketNumber || t.ticketId.slice(0, 8) }}</span>
                       <span class="block text-sm font-semibold leading-snug line-clamp-2">{{ t.title }}</span>
                     </span>
-                    <span v-if="t.isLineStop" class="shrink-0 rounded bg-destructive/10 px-1.5 py-0.5 text-2xs font-bold text-destructive">Line stop</span>
-                    <span v-else class="shrink-0 rounded bg-muted px-1.5 py-0.5 text-2xs font-semibold">{{ t.priority }}</span>
+                    <span v-if="t.isLineStop" class="shrink-0 rounded bg-destructive/10 px-1.5 py-0.5 text-xs font-bold text-destructive">Line stop</span>
+                    <span v-else class="shrink-0 rounded bg-muted px-1.5 py-0.5 text-xs font-semibold">{{ t.priority }}</span>
                   </div>
                   <p v-if="t.stationName" class="text-xs text-muted-foreground truncate">{{ t.stationName }}</p>
                   <p class="text-xs"><span class="text-muted-foreground">To</span> {{ t.target || '—' }} · {{ HANDOVER_LABELS[t.handover as HandoverMode] ?? t.handover }}</p>
@@ -191,7 +191,7 @@ const timelineMax = computed(() => Math.max(1, ...(overview.value?.timeline ?? [
             </thead>
             <tbody>
               <tr v-for="day in overview.timeline" :key="day.date">
-                <th scope="row" class="py-0.5 pr-3 text-left font-normal text-muted-foreground whitespace-nowrap">{{ dayLabel(day.date) }}<span v-if="irregularDayHours(day)" class="ml-1 text-2xs" title="Daylight-saving change: this day is not 24 hours long"> · {{ irregularDayHours(day) }} h</span></th>
+                <th scope="row" class="py-0.5 pr-3 text-left font-normal text-muted-foreground whitespace-nowrap">{{ dayLabel(day.date) }}<span v-if="irregularDayHours(day)" class="ml-1 text-xs" title="Daylight-saving change: this day is not 24 hours long"> · {{ irregularDayHours(day) }} h</span></th>
                 <td v-for="(count, i) in day.perLevel" :key="i" class="p-0.5">
                   <span class="flex h-7 items-center justify-center rounded-md border border-border/60" :class="count ? 'font-semibold text-foreground' : 'text-muted-foreground/60'" :style="heatStyle(count)" :title="`${dayLabel(day.date)}: ${count} × L${i + 1}`">{{ count }}</span>
                 </td>

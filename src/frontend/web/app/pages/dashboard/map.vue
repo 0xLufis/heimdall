@@ -400,7 +400,7 @@ onMounted(() => {
             </Button>
           </PopoverTrigger>
           <PopoverContent align="end" class="w-80 p-1.5 bg-card border-border shadow-2xl text-foreground max-h-96 overflow-y-auto rounded-lg">
-            <div class="px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground border-b border-border mb-1">
+            <div class="px-3 py-1.5 text-xs font-medium text-muted-foreground border-b border-border mb-1">
               Select Plant CAD Drawing
             </div>
             <div
@@ -609,15 +609,15 @@ onMounted(() => {
             <!-- At-A-Glance Stats Grid -->
             <div class="grid grid-cols-3 gap-1.5 p-2 bg-card rounded-lg border border-border text-center">
               <div>
-                <span class="text-2xs text-muted-foreground uppercase font-semibold">OEE</span>
+                <span class="text-xs text-muted-foreground font-medium">OEE</span>
                 <p class="text-xs font-bold font-mono text-emerald-600 dark:text-emerald-400">{{ activeStationKpi.oee ?? '—' }}%</p>
               </div>
               <div class="border-l border-border">
-                <span class="text-2xs text-muted-foreground uppercase font-semibold">Yield</span>
+                <span class="text-xs text-muted-foreground font-medium">Yield</span>
                 <p class="text-xs font-bold font-mono text-cyan-600 dark:text-cyan-400">{{ activeStationKpi.yield ?? '—' }}%</p>
               </div>
               <div class="border-l border-border">
-                <span class="text-2xs text-muted-foreground uppercase font-semibold">Rate</span>
+                <span class="text-xs text-muted-foreground font-medium">Rate</span>
                 <p class="text-xs font-bold font-mono text-indigo-600 dark:text-indigo-400">{{ activeStationKpi.partsPerHour ?? '—' }}/h</p>
               </div>
             </div>

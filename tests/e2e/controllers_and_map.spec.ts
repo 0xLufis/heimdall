@@ -28,7 +28,7 @@ test.describe('Controllers, Telemetry & Plant Map E2E', () => {
     await page.goto('/dashboard/map')
     await page.waitForLoadState('domcontentloaded')
 
-    await expect(page.getByRole('heading', { name: /plant layout/i })).toBeVisible({ timeout: 10000 })
+    await expect(page.getByRole('heading', { name: /plant map/i })).toBeVisible({ timeout: 10000 })
     await expect(page.locator('button[title="Zoom In"]')).toBeVisible({ timeout: 10000 })
     await expect(page.locator('button[title="Zoom Out"]')).toBeVisible()
     await expect(page.locator('button[title="Reset Bounds"]')).toBeVisible()

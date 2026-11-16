@@ -189,7 +189,7 @@ describe('Lua schedule editor: the organisation default zone', () => {
   it('a script without a schedule starts from its organisation\'s zone and says so', async () => {
     const wrapper = await editor({ configured: false, timeZone: 'UTC', defaultTimeZone: 'Europe/Budapest' })
     expect(wrapper.get('[data-testid="schedule-timezone"]').text()).toBe('Europe/Budapest')
-    expect(wrapper.get('[data-testid="schedule-default-zone"]').text()).toMatch(/This is the organisation's time zone \(Europe\/Budapest/)
+    expect(wrapper.get('[data-testid="schedule-default-zone"]').text()).toMatch(/This is the organisation's time zone, Europe\/Budapest/)
   })
 
   it('a schedule with its own zone keeps it and names the default beside it', async () => {

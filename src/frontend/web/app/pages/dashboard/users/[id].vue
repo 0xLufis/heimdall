@@ -394,7 +394,7 @@ onMounted(() => {
               Organizations
             </h4>
             <div v-if="user.organizations?.length" class="mt-2 flex flex-wrap gap-1.5">
-              <Badge v-for="o in user.organizations" :key="o.id" variant="outline" class="text-2xs font-medium border-border">
+              <Badge v-for="o in user.organizations" :key="o.id" variant="outline" class="text-xs font-medium border-border">
                 {{ o.name }}<span class="ml-1 text-muted-foreground">· {{ o.role }}</span>
               </Badge>
             </div>
@@ -436,7 +436,7 @@ onMounted(() => {
                 Machine Dedications & Coverage
               </h4>
             </div>
-            <Badge variant="outline" class="text-2xs font-mono text-indigo-600 dark:text-indigo-400 border-indigo-500/30 bg-indigo-500/10">
+            <Badge variant="outline" class="text-xs font-mono text-indigo-600 dark:text-indigo-400 border-indigo-500/30 bg-indigo-500/10">
               {{ (userDedications?.directlyDedicatedMachines?.length || 0) + (userDedications?.dedicatedMachineGroups?.length || 0) }} Dedicated Targets
             </Badge>
           </div>
@@ -458,12 +458,12 @@ onMounted(() => {
                 <div class="space-y-1">
                   <div class="flex items-center gap-2 flex-wrap">
                     <span class="text-xs font-semibold text-foreground">{{ mach.machineName }}</span>
-                    <Badge variant="outline" class="text-2xs font-mono border-border">
+                    <Badge variant="outline" class="text-xs font-mono border-border">
                       {{ mach.customIdentifier || mach.machineType || 'Machine' }}
                     </Badge>
                     <Badge
                       variant="outline"
-                      class="text-2xs font-mono px-1.5 py-0"
+                      class="text-xs font-mono px-1.5 py-0"
                       :class="mach.technology === 'Vision' ? 'border-border text-muted-foreground bg-muted' :
                               mach.technology === 'Controls' ? 'border-sky-500/40 text-sky-500 bg-sky-500/10' :
                               mach.technology === 'Mechanical' ? 'border-amber-500/40 text-amber-500 bg-amber-500/10' :
@@ -473,7 +473,7 @@ onMounted(() => {
                     </Badge>
                     <Badge
                       v-if="mach.supersedesTechnologicalGroup"
-                      class="text-2xs bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/30 px-1.5 py-0"
+                      class="text-xs bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/30 px-1.5 py-0"
                     >
                       ⚡ Supersedes {{ mach.supersededGroupName }}
                     </Badge>
@@ -502,7 +502,7 @@ onMounted(() => {
 
           <!-- Vice-Versa Selector: Dedicate User to Additional Machine -->
           <div class="p-3.5 rounded-lg bg-muted/20 border border-border space-y-2.5">
-            <span class="text-2xs font-semibold text-foreground flex items-center gap-1.5">
+            <span class="text-xs font-semibold text-foreground flex items-center gap-1.5">
               <Plus class="size-3.5 text-indigo-500" />
               Dedicate User to a Machine
             </span>
@@ -558,7 +558,7 @@ onMounted(() => {
               >
                 <div>
                   <span class="font-semibold text-foreground">{{ grp.groupName }}</span>
-                  <Badge variant="outline" class="ml-2 text-2xs font-mono">
+                  <Badge variant="outline" class="ml-2 text-xs font-mono">
                     {{ grp.groupType }}
                   </Badge>
                 </div>
@@ -585,7 +585,7 @@ onMounted(() => {
             >
               <div class="flex items-center justify-between">
                 <span class="font-bold text-foreground">{{ cov.groupName }}</span>
-                <Badge class="text-2xs font-mono bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/30">
+                <Badge class="text-xs font-mono bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/30">
                   {{ cov.technology }}
                 </Badge>
               </div>
@@ -595,16 +595,16 @@ onMounted(() => {
                   v-for="cm in cov.coveredMachines"
                   :key="cm.machineId"
                   v-ctx="{ entityType: 'machine', entityId: cm.machineId, entityName: cm.machineName }"
-                  class="p-2 rounded-md bg-card border border-border flex items-center justify-between text-2xs"
+                  class="p-2 rounded-md bg-card border border-border flex items-center justify-between text-xs"
                 >
                   <span class="font-medium text-foreground truncate mr-2">{{ cm.machineName }}</span>
                   <Badge
                     v-if="cm.supersedesTechnologicalGroup"
-                    class="text-2xs bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30 shrink-0"
+                    class="text-xs bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30 shrink-0"
                   >
                     ⚡ Superseded by You
                   </Badge>
-                  <span v-else class="text-2xs text-emerald-600 dark:text-emerald-400 shrink-0">
+                  <span v-else class="text-xs text-emerald-600 dark:text-emerald-400 shrink-0">
                     Auto-Covered
                   </span>
                 </div>

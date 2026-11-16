@@ -18,7 +18,7 @@ const groups = computed(() => {
 
 <template>
   <div class="space-y-2 text-xs" data-testid="lua-api-reference">
-    <div class="flex items-center gap-2 font-semibold uppercase tracking-wide text-muted-foreground">
+    <div class="flex items-center gap-2 font-medium text-muted-foreground">
       <BookOpenIcon class="h-3.5 w-3.5" />
       Script API
     </div>

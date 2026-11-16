@@ -362,7 +362,7 @@ const handleSubmit = async () => {
           <!-- Machine selection if in_machine -->
           <div v-if="selectedLifecycleAction === 'in_machine'" class="space-y-2 pt-2 border-t border-primary/20">
             <div class="space-y-1">
-              <Label class="text-2xs font-semibold text-foreground">Target Machine (or enter justification)</Label>
+              <Label class="text-xs font-semibold text-foreground">Target Machine (or enter justification)</Label>
               <SearchableSelect
                 v-model="targetMachineId"
                 aria-label="Target Machine (or enter justification)"
@@ -375,7 +375,7 @@ const handleSubmit = async () => {
             </div>
 
             <div class="space-y-1">
-              <Label class="text-2xs font-semibold text-foreground">Installation Justification / Location</Label>
+              <Label class="text-xs font-semibold text-foreground">Installation Justification / Location</Label>
               <Input
                 v-model="lifecycleJustification"
                 placeholder="Required if machine is not indexed (e.g. Line 3 Dispenser Head)"

@@ -85,7 +85,7 @@ const facts = computed(() => {
 
     <dl class="mt-3 grid grid-cols-2 gap-x-3 gap-y-2">
       <div v-for="f in facts" :key="f.label" class="min-w-0">
-        <dt class="text-2xs font-bold uppercase tracking-wide text-slate-500">{{ f.label }}</dt>
+        <dt class="text-xs font-medium text-slate-500">{{ f.label }}</dt>
         <dd class="text-xs text-slate-200 font-mono truncate">{{ f.value }}</dd>
       </div>
     </dl>

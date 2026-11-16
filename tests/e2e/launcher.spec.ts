@@ -139,9 +139,10 @@ test.describe('Launcher on a phone', () => {
 
   test('opens as a full-screen sheet', async ({ page }) => {
     await page.goto('/dashboard/overview', { waitUntil: 'domcontentloaded' })
-    await expect(page.getByTestId('launcher-trigger').first()).toBeVisible({ timeout: 30_000 })
+    // On a phone the sidebar's search field is off-canvas; the header carries the launcher button.
+    await expect(page.getByTestId('launcher-trigger-compact')).toBeVisible({ timeout: 30_000 })
     await expect(async () => {
-      await page.getByTestId('launcher-trigger').first().click()
+      await page.getByTestId('launcher-trigger-compact').click()
       await expect(dialog(page)).toBeVisible({ timeout: 1500 })
     }).toPass({ timeout: 30_000 })
     // Measured once the open animation (zoom-in) has finished.

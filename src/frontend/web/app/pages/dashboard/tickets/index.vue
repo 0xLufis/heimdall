@@ -442,7 +442,7 @@ async function onResumeTicket(ticketId: string) {
               <DropdownMenuSubTrigger class="text-xs flex items-center gap-2 cursor-pointer">
                 <Palette class="size-3.5 text-indigo-500" />
                 <span>Card Fill Mode</span>
-                <Badge variant="outline" class="ml-auto text-2xs py-0 px-1 capitalize">
+                <Badge variant="outline" class="ml-auto text-xs py-0 px-1 capitalize">
                   {{ fillMode }}
                 </Badge>
               </DropdownMenuSubTrigger>

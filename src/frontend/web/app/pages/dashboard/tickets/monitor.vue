@@ -295,7 +295,7 @@ onUnmounted(() => {
               <div class="flex items-center justify-between gap-2 pb-2">
                 <span class="font-mono text-xs font-bold text-slate-400">{{ tkt.ticketNumber }}</span>
                 <Badge
-                  class="text-2xs font-bold"
+                  class="text-xs font-bold"
                   :class="tkt.priority === 'Critical' ? 'bg-rose-600 text-white' : tkt.priority === 'High' ? 'bg-amber-600 text-white' : 'bg-slate-700 text-slate-300'"
                 >
                   {{ tkt.priority }}
@@ -337,7 +337,7 @@ onUnmounted(() => {
                 </div>
                 <div class="font-mono text-right">
                   <div class="text-base font-semibold text-rose-400">{{ mach.minutes }} min</div>
-                  <div class="text-2xs text-slate-500">Stoppage</div>
+                  <div class="text-xs text-slate-500">Stoppage</div>
                 </div>
               </div>
             </div>
@@ -361,7 +361,7 @@ onUnmounted(() => {
                 </div>
                 <div class="font-mono text-right">
                   <div class="text-base font-semibold text-indigo-400">{{ dept.minutes }} min</div>
-                  <div class="text-2xs text-slate-500">Total downtime</div>
+                  <div class="text-xs text-slate-500">Total downtime</div>
                 </div>
               </div>
             </div>

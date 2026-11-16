@@ -640,7 +640,7 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
           </div>
           <p class="text-2xs text-muted-foreground">Severity {{ edit.severity }}: {{ SEVERITY_HINTS[edit.severity] }}.</p>
           <div v-if="selected.linkedTickets.length" class="space-y-1">
-            <span class="text-2xs font-bold uppercase tracking-wide text-muted-foreground">Linked tickets</span>
+            <span class="text-xs font-medium text-muted-foreground">Linked tickets</span>
             <NuxtLink
               v-for="ticket in selected.linkedTickets"
               :key="ticket.ticketId"

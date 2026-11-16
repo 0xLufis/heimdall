@@ -25,7 +25,7 @@ import { useFleetAnalytics } from '~/composables/useFleetAnalytics'
 import {
   AGGREGATION_PREFIX, AUTO_REFRESH_OPTIONS, CATEGORY_LABELS, COLUMN_PRESETS, FLEET_COLUMNS, GROUP_DIMENSIONS,
   LIVE_STATE_META, NO_DATA_MARK, WINDOW_OPTIONS,
-  activeFilterCount, computeVirtualWindow, dimensionOptions, filterStations, formatAge, formatColumnValue, freshnessText, staleRuleExplanation, staleRuleText,
+  activeFleetFilterCount, computeSectionedVirtualWindow, dimensionOptions, filterStations, formatAge, formatColumnValue, freshnessText, staleRuleExplanation, staleRuleText,
   formatDurationMinutes, getColumn, groupStations, loadViewState, orderGroups, rollUp, rollupCellText,
   rollupExplanation, sanitizeViewState, saveViewState, sortStations, stateOptions, stationCellText,
   stationContextData, stationMachineLink, stationTelemetryLink, stationTicketsLink,
@@ -81,7 +81,7 @@ const groups = computed(() =>
   orderGroups(groupStations(sorted.value, view.value.groupBy, context.value), view.value.groupOrder, view.value.sort)
 )
 const fleet = computed<FleetRollup>(() => rollUp(filtered.value, context.value))
-const filterCount = computed(() => activeFilterCount(view.value.filters))
+const filterCount = computed(() => activeFleetFilterCount(view.value.filters))
 
 const windowLabel = computed(() => WINDOW_OPTIONS.find(o => o.days === view.value.windowDays)?.label ?? `${view.value.windowDays} d`)
 const generatedAtText = computed(() => {
@@ -284,7 +284,7 @@ const gridTemplateColumns = computed(() =>
 const totalWidth = computed(() => NAME_COLUMN_WIDTH + visibleColumns.value.reduce((sum, c) => sum + c.width, 0))
 
 const virtual = computed(() =>
-  computeVirtualWindow(
+  computeSectionedVirtualWindow(
     groups.value.map(g => ({ rowCount: g.rows.length, collapsed: isCollapsed(g.key) })),
     {
       // The sticky column header covers the first pixels of the viewport.
@@ -391,7 +391,7 @@ const stateTitle = (row: FleetStation) => {
           <PopoverTrigger as-child>
             <Button variant="outline" size="sm" class="h-8 text-xs gap-1.5" :data-testid="`fleet-filter-${filter.key}`">
               <span>{{ filter.label }}</span>
-              <Badge v-if="filter.selected.length" class="px-1.5 py-0 text-2xs">{{ filter.selected.length }}</Badge>
+              <Badge v-if="filter.selected.length" class="px-1.5 py-0 text-xs">{{ filter.selected.length }}</Badge>
               <ChevronDown class="size-3 text-muted-foreground" />
             </Button>
           </PopoverTrigger>
@@ -451,7 +451,7 @@ const stateTitle = (row: FleetStation) => {
                   v-for="preset in COLUMN_PRESETS"
                   :key="preset.key"
                   type="button"
-                  class="rounded-md border border-border px-2 py-1 text-2xs text-foreground hover:bg-muted cursor-pointer"
+                  class="rounded-md border border-border px-2 py-1 text-xs text-foreground hover:bg-muted cursor-pointer"
                   @click="applyPreset(preset.columns)"
                 >
                   {{ preset.label }}
@@ -550,7 +550,7 @@ const stateTitle = (row: FleetStation) => {
       </div>
 
       <!-- State legend; each entry also filters by that state -->
-      <div class="flex flex-wrap items-center gap-1.5 text-2xs">
+      <div class="flex flex-wrap items-center gap-1.5 text-xs">
         <span class="text-muted-foreground">Live state</span>
         <button
           v-for="chip in stateChips"

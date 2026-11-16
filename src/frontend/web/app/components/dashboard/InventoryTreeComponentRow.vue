@@ -78,8 +78,8 @@ const getNestedValue = (item: any, key: string) => {
         <div class="flex items-center gap-2" :style="{ paddingLeft: `${depth * 1.5}rem` }">
           <div class="w-1.5 h-1.5 rounded-full" :class="isVisible ? 'bg-indigo-500' : 'bg-muted-foreground/40'"></div>
           <div class="flex flex-col">
-            <span class="text-2xs font-bold" :class="isVisible ? 'text-foreground' : 'text-muted-foreground'">{{ component.name }}</span>
-            <span v-if="component.itemType" class="text-2xs text-muted-foreground font-semibold uppercase">{{ component.itemType }}</span>
+            <span class="text-xs font-bold" :class="isVisible ? 'text-foreground' : 'text-muted-foreground'">{{ component.name }}</span>
+            <span v-if="component.itemType" class="text-xs text-muted-foreground font-medium">{{ component.itemType }}</span>
           </div>
           <Badge v-for="team in component.responsibleTeams" :key="team.id" variant="outline" class="text-[7.5px] font-semibold border-border text-muted-foreground bg-muted/40 px-3 py-1 rounded-full">
             {{ team.name }}

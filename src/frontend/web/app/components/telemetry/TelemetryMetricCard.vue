@@ -81,7 +81,7 @@ const deltaToTarget = computed(() => {
   >
     <CardContent class="p-4 space-y-2">
       <div class="flex items-center justify-between">
-        <span class="text-2xs font-bold uppercase tracking-wide text-muted-foreground">{{ label }}</span>
+        <span class="text-xs font-medium text-muted-foreground">{{ label }}</span>
         <component :is="icon" v-if="icon" class="w-4 h-4 text-muted-foreground" aria-hidden="true" />
       </div>
 
@@ -105,7 +105,7 @@ const deltaToTarget = computed(() => {
       <!-- A limit is a state, so it is said in words next to the colour. -->
       <div
         v-if="level === 'warn' || level === 'crit'"
-        class="flex items-center gap-1 text-2xs font-medium"
+        class="flex items-center gap-1 text-xs font-medium"
         :class="level === 'crit' ? 'text-rose-600 dark:text-rose-400' : 'text-amber-600 dark:text-amber-400'"
         data-testid="metric-limit"
       >

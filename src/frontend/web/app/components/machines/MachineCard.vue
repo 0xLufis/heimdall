@@ -133,7 +133,7 @@ const onCardKey = (m: any, e: KeyboardEvent) => {
       <!-- Live telemetry summary (only what the station's PLC reported) -->
       <div class="grid grid-cols-3 gap-2 p-2.5 rounded-lg bg-muted/30 border border-border/60 text-center">
         <div>
-          <div class="text-2xs uppercase font-semibold text-muted-foreground">State</div>
+          <div class="text-xs font-medium text-muted-foreground">State</div>
           <div class="text-2xs font-semibold text-foreground mt-0.5 flex items-center justify-center gap-1">
             <template v-if="liveState(kpiFor(m))">
               <span class="size-2 rounded-full" :class="liveState(kpiFor(m))!.dot" />
@@ -143,13 +143,13 @@ const onCardKey = (m: any, e: KeyboardEvent) => {
           </div>
         </div>
         <div class="border-x border-border/60">
-          <div class="text-2xs uppercase font-semibold text-muted-foreground">OEE</div>
+          <div class="text-xs font-medium text-muted-foreground">OEE</div>
           <div class="text-2xs font-mono font-semibold text-foreground mt-0.5">
             {{ kpiFor(m)?.oee != null ? `${kpiFor(m)!.oee!.toFixed(0)} %` : '—' }}
           </div>
         </div>
         <div>
-          <div class="text-2xs uppercase font-semibold text-muted-foreground">Last sample</div>
+          <div class="text-xs font-medium text-muted-foreground">Last sample</div>
           <div class="text-2xs font-mono font-semibold text-foreground mt-0.5">{{ lastSample(kpiFor(m)) || '—' }}</div>
         </div>
       </div>

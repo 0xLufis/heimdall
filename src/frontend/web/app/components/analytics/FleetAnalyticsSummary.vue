@@ -188,7 +188,7 @@ const openMachine = (m: TopFaultingMachine) => {
                   {{ formatDurationMinutes(m.totalDowntimeMinutes) }}
                 </td>
                 <td class="py-2.5 px-3">
-                  <span v-if="m.primaryAlarmCode" class="px-1.5 py-0.5 rounded bg-muted border border-border text-2xs font-mono text-foreground">{{ m.primaryAlarmCode }}</span>
+                  <span v-if="m.primaryAlarmCode" class="px-1.5 py-0.5 rounded bg-muted border border-border text-xs font-mono text-foreground">{{ m.primaryAlarmCode }}</span>
                   <span v-else class="text-muted-foreground">—</span>
                 </td>
               </tr>
@@ -271,7 +271,7 @@ const openMachine = (m: TopFaultingMachine) => {
         <div v-for="stock in summary.stockDepletion" :key="stock.partNumber" class="p-3 rounded-lg border border-border space-y-1.5">
           <div class="flex items-start justify-between gap-2">
             <span class="font-mono font-semibold text-xs text-foreground truncate" :title="stock.partNumber">{{ stock.partNumber }}</span>
-            <Badge variant="outline" class="text-2xs shrink-0">{{ stock.criticality === 'Critical' ? 'Out of stock' : 'Low' }}</Badge>
+            <Badge variant="outline" class="text-xs shrink-0">{{ stock.criticality === 'Critical' ? 'Out of stock' : 'Low' }}</Badge>
           </div>
           <p class="text-xs text-muted-foreground line-clamp-1">{{ stock.description }}</p>
           <div class="flex items-baseline justify-between pt-1 border-t border-border font-mono text-xs">

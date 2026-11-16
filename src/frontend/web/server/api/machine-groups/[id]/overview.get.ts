@@ -1,6 +1,6 @@
 import { defineEventHandler, getRouterParam, createError } from 'h3'
 import { loadMachineGroupOverview, overviewRollups } from '../../../utils/machineGroupOverview'
-import { ancestorGroupIds, isOpenTicket, subtreeGroupIds } from '../../../../app/utils/groupRollup'
+import { ancestorGroupIds, isOpenRollupTicket, subtreeGroupIds } from '../../../../app/utils/groupRollup'
 
 /**
  * One machine group for its detail page: the group, its path and sub-groups (with roll-ups), the
@@ -19,7 +19,7 @@ export default defineEventHandler(async (event) => {
   const memberIds = new Set(rollup.machineIds)
   const directIds = new Set(rollup.directMachineIds)
   const subtree = new Set(subtreeGroupIds(data.groups, id))
-  const openTickets = data.tickets.filter(t => isOpenTicket(t) && ((t.stationId && memberIds.has(t.stationId)) || (t.groupId && subtree.has(t.groupId))))
+  const openTickets = data.tickets.filter(t => isOpenRollupTicket(t) && ((t.stationId && memberIds.has(t.stationId)) || (t.groupId && subtree.has(t.groupId))))
   const byId = new Map(data.groups.map(g => [g.id, g]))
 
   return {

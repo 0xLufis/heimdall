@@ -422,7 +422,7 @@ const templateCategories = [
             <div>
               <DialogTitle class="text-xl sm:text-2xl font-semibold tracking-tight text-foreground flex items-center gap-3">
                 <span>{{ mode === 'create' ? 'Provision Asset Node' : 'Edit Asset Record' }}</span>
-                <Badge variant="outline" class="text-2xs font-mono font-semibold bg-primary/10 text-primary border-primary/30 px-3.5 py-1.5 rounded-full inline-flex items-center justify-center shrink-0 whitespace-nowrap leading-none">
+                <Badge variant="outline" class="text-xs font-mono font-semibold bg-primary/10 text-primary border-primary/30 px-3.5 py-1.5 rounded-full inline-flex items-center justify-center shrink-0 whitespace-nowrap leading-none">
                   {{ form.itemType }}
                 </Badge>
               </DialogTitle>
@@ -448,7 +448,7 @@ const templateCategories = [
             <CheckCircle2 class="size-4 shrink-0" />
             <span>Template parameters and metadata successfully mapped to asset!</span>
           </div>
-          <Button variant="ghost" size="sm" @click="activeTab = 'identity'" class="h-7 text-2xs font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20">
+          <Button variant="ghost" size="sm" @click="activeTab = 'identity'" class="h-7 text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20">
             View Details
           </Button>
         </div>
@@ -562,7 +562,7 @@ const templateCategories = [
             <div class="space-y-2">
               <div class="flex items-center justify-between">
                 <Label class="text-xs font-medium text-muted-foreground">Internal Identifier / Handle</Label>
-                <span class="text-2xs text-primary font-mono">Unique Tag</span>
+                <span class="text-xs text-primary font-mono">Unique Tag</span>
               </div>
               <Input
                 v-model="form.name"
@@ -614,7 +614,7 @@ const templateCategories = [
                 <button
                   type="button"
                   @click="generateSerial"
-                  class="text-2xs font-mono text-primary hover:underline flex items-center gap-1 cursor-pointer"
+                  class="text-xs font-mono text-primary hover:underline flex items-center gap-1 cursor-pointer"
                 >
                   <RefreshCw class="size-3" /> Auto-Gen SN
                 </button>
@@ -726,7 +726,7 @@ const templateCategories = [
                 :class="form.responsibleTeamIds.includes(team.id) ? 'border-primary bg-primary/10 text-primary dark:text-primary-foreground' : 'border-border bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground'"
                 class="p-3 rounded-lg border cursor-pointer transition-colors flex items-center justify-between gap-2"
               >
-                <span class="text-2xs font-bold truncate">{{ team.name }}</span>
+                <span class="text-xs font-bold truncate">{{ team.name }}</span>
                 <div
                   class="size-4 rounded border flex items-center justify-center shrink-0"
                   :class="form.responsibleTeamIds.includes(team.id) ? 'bg-primary border-primary text-primary-foreground' : 'border-border bg-background'"
@@ -831,7 +831,7 @@ const templateCategories = [
             <div v-if="Object.keys(customData).length === 0" class="p-8 text-center bg-muted/20 rounded-lg border border-dashed border-border">
               <Sliders class="size-6 text-muted-foreground mx-auto mb-2" />
               <p class="text-xs font-bold text-muted-foreground">No custom parameters configured</p>
-              <p class="text-2xs text-muted-foreground/70 mt-1">Use the quick chips above or add custom key/value parameters below.</p>
+              <p class="text-xs text-muted-foreground/70 mt-1">Use the quick chips above or add custom key/value parameters below.</p>
             </div>
 
             <div v-else class="space-y-2.5">
@@ -841,7 +841,7 @@ const templateCategories = [
                 class="p-2.5 bg-muted/40 rounded-lg border border-border hover:border-border/80 transition-colors space-y-2"
               >
                 <div class="flex items-center gap-3">
-                  <span class="h-9 px-3.5 bg-card border border-border text-primary font-mono text-2xs font-semibold shrink-0 max-w-[180px] inline-flex items-center justify-center rounded-full whitespace-nowrap leading-none">
+                  <span class="h-9 px-3.5 bg-card border border-border text-primary font-mono text-xs font-semibold shrink-0 max-w-[180px] inline-flex items-center justify-center rounded-full whitespace-nowrap leading-none">
                     <span class="truncate">{{ key }}</span>
                   </span>
                   <Input
@@ -930,10 +930,10 @@ const templateCategories = [
             >
               <div>
                 <div class="flex items-center justify-between gap-2 mb-1.5">
-                  <span class="text-2xs font-semibold px-2.5 py-1 rounded-full border border-primary/30 text-primary bg-primary/10 inline-flex items-center justify-center whitespace-nowrap leading-none">
+                  <span class="text-xs font-semibold px-2.5 py-1 rounded-full border border-primary/30 text-primary bg-primary/10 inline-flex items-center justify-center whitespace-nowrap leading-none">
                     {{ tpl.category }}
                   </span>
-                  <span v-if="tpl.isCustom" class="text-2xs font-mono font-semibold px-2.5 py-1 rounded-full border border-amber-500/30 text-amber-600 dark:text-amber-400 bg-amber-500/10 inline-flex items-center justify-center whitespace-nowrap leading-none">Custom</span>
+                  <span v-if="tpl.isCustom" class="text-xs font-mono font-semibold px-2.5 py-1 rounded-full border border-amber-500/30 text-amber-600 dark:text-amber-400 bg-amber-500/10 inline-flex items-center justify-center whitespace-nowrap leading-none">Custom</span>
                 </div>
                 <h4 class="text-xs font-semibold text-foreground group-hover:text-primary transition-colors uppercase leading-snug">
                   {{ tpl.name }}
@@ -1044,7 +1044,7 @@ const templateCategories = [
             <!-- Live Evaluated JSON Preview Accordion / Code Box -->
             <div class="space-y-2 pt-2 border-t border-border">
               <div class="flex items-center justify-between">
-                <div class="flex items-center gap-2 text-2xs font-semibold uppercase text-muted-foreground">
+                <div class="flex items-center gap-2 text-xs font-medium text-muted-foreground">
                   <Code class="size-3 text-primary" />
                   <span>Live Evaluated JSON Result</span>
                 </div>
@@ -1057,7 +1057,7 @@ const templateCategories = [
                 </div>
               </div>
 
-              <pre class="p-4 rounded-lg bg-background border border-border text-2xs font-mono text-foreground max-h-48 overflow-y-auto custom-scrollbar whitespace-pre-wrap leading-relaxed">{{ evaluatedJsonString }}</pre>
+              <pre class="p-4 rounded-lg bg-background border border-border text-xs font-mono text-foreground max-h-48 overflow-y-auto custom-scrollbar whitespace-pre-wrap leading-relaxed">{{ evaluatedJsonString }}</pre>
             </div>
           </div>
 

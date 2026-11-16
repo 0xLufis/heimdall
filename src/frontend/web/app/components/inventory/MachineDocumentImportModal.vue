@@ -256,7 +256,7 @@ const actionClass = (action: MachineImportAction | string) =>
             <h2 class="text-base font-semibold text-foreground">
               Machine Document Import (AI / ChatGPT)
             </h2>
-            <span class="px-2 py-0.5 rounded text-2xs font-mono bg-emerald-500/10 text-emerald-600 border border-emerald-500/20">
+            <span class="px-2 py-0.5 rounded text-xs font-mono bg-emerald-500/10 text-emerald-600 border border-emerald-500/20">
               ChatGPT JSON & BOM
             </span>
           </div>
@@ -284,7 +284,7 @@ const actionClass = (action: MachineImportAction | string) =>
             <Layers class="size-3.5 text-primary" />
             <span>Target Machine</span>
           </Label>
-          <div class="inline-flex rounded-md border border-border p-0.5 text-2xs" role="radiogroup" aria-label="Target machine">
+          <div class="inline-flex rounded-md border border-border p-0.5 text-xs" role="radiogroup" aria-label="Target machine">
             <button
               v-for="mode in (['existing', 'new'] as const)"
               :key="mode"
@@ -309,7 +309,7 @@ const actionClass = (action: MachineImportAction | string) =>
                 {{ selectedMachine.externalId ? `external id ${selectedMachine.externalId}` : 'no external id yet: it takes the one below' }}
               </div>
             </div>
-            <Button type="button" variant="ghost" size="sm" class="h-6 text-2xs cursor-pointer" @click="selectedMachineId = null">Change</Button>
+            <Button type="button" variant="ghost" size="sm" class="h-6 text-xs cursor-pointer" @click="selectedMachineId = null">Change</Button>
           </div>
           <template v-else>
             <div class="relative">
@@ -376,7 +376,7 @@ const actionClass = (action: MachineImportAction | string) =>
             variant="ghost"
             size="sm"
             @click="loadSample"
-            class="h-6 text-2xs text-primary hover:text-primary/80 cursor-pointer"
+            class="h-6 text-xs text-primary hover:text-primary/80 cursor-pointer"
           >
             Load Sample IPC & BOM
           </Button>
@@ -415,7 +415,7 @@ const actionClass = (action: MachineImportAction | string) =>
               v-if="childrenOf(item).length > 0"
               class="ml-4 pl-2 border-l-2 border-primary/40 space-y-1 pt-1"
             >
-              <div class="text-2xs font-semibold text-primary">
+              <div class="text-xs font-semibold text-primary">
                 ↳ Split Modular Child Components ({{ childrenOf(item).length }}):
               </div>
               <div
@@ -424,7 +424,7 @@ const actionClass = (action: MachineImportAction | string) =>
                 class="flex items-center justify-between text-2xs text-muted-foreground"
               >
                 <span>• {{ child.name }}</span>
-                <span class="font-mono text-2xs">{{ child.category || 'Hardware' }}</span>
+                <span class="font-mono text-xs">{{ child.category || 'Hardware' }}</span>
               </div>
             </div>
           </div>
@@ -449,7 +449,7 @@ const actionClass = (action: MachineImportAction | string) =>
             <div class="text-2xs font-mono text-muted-foreground truncate">{{ previewMachine.externalId }}</div>
             <div class="text-2xs text-muted-foreground" data-testid="machine-import-target-summary">{{ targetSummary }}</div>
           </div>
-          <span class="text-2xs font-bold px-1.5 py-0.5 rounded border" :class="actionClass(previewMachine.action)" data-testid="machine-import-machine-action">
+          <span class="text-xs font-bold px-1.5 py-0.5 rounded border" :class="actionClass(previewMachine.action)" data-testid="machine-import-machine-action">
             {{ previewMachine.action }}
           </span>
         </div>
@@ -458,7 +458,7 @@ const actionClass = (action: MachineImportAction | string) =>
           <li
             v-for="part in previewMachine.parts"
             :key="part.externalId"
-            class="flex items-center justify-between gap-2 p-1.5 rounded-md bg-card border border-border/60 text-2xs"
+            class="flex items-center justify-between gap-2 p-1.5 rounded-md bg-card border border-border/60 text-xs"
             :class="part.parentExternalId ? 'ml-5' : ''"
             data-testid="machine-import-part"
           >
@@ -469,7 +469,7 @@ const actionClass = (action: MachineImportAction | string) =>
               </div>
               <div class="text-2xs font-mono text-muted-foreground truncate" :title="part.externalId">{{ part.externalId }}</div>
             </div>
-            <span class="text-2xs font-bold px-1.5 py-0.5 rounded border shrink-0" :class="actionClass(part.action)">
+            <span class="text-xs font-bold px-1.5 py-0.5 rounded border shrink-0" :class="actionClass(part.action)">
               {{ part.action }}
             </span>
           </li>

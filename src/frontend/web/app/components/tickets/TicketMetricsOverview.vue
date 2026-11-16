@@ -258,14 +258,14 @@ function formatMinutes(mins: number | null | undefined): string {
           <h3 class="text-xs font-semibold text-foreground">
             Plant Floor Monitor &amp; Line Stoppage Analytics
           </h3>
-          <Badge variant="outline" class="border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300 text-2xs font-bold">
+          <Badge variant="outline" class="border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300 text-xs font-bold">
             7-Day Window
           </Badge>
         </div>
 
         <!-- Configuration Toggle: Remote Start Allowed vs QR Only Start -->
         <div class="flex items-center gap-2 bg-muted/40 p-1 rounded-lg border border-border">
-          <span class="text-2xs font-bold text-muted-foreground uppercase px-1">Start Mode:</span>
+          <span class="text-xs font-medium text-muted-foreground px-1">Start Mode:</span>
           <button
             type="button"
             @click="toggleRemoteStart"
@@ -340,7 +340,7 @@ function formatMinutes(mins: number | null | undefined): string {
             <div
               v-for="d in localStoppageStats.departmentBreakdown.slice(0, 4)"
               :key="d.department"
-              class="px-2 py-0.5 bg-background border border-border rounded-md text-2xs font-mono flex items-center gap-1"
+              class="px-2 py-0.5 bg-background border border-border rounded-md text-xs font-mono flex items-center gap-1"
             >
               <span class="font-bold text-indigo-600 dark:text-indigo-400">{{ d.department }}:</span>
               <span class="text-foreground">{{ formatMinutes(d.stoppageMinutes) }}</span>

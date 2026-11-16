@@ -54,8 +54,6 @@ const { denied, accessKnown } = usePageAccess(isItAdmin, () => { void track(pki.
 const stopDenied = watch(denied, (isDenied) => { if (isDenied) { markSettled(); queueMicrotask(() => stopDenied()) } }, { immediate: true })
 
 usePageBreadcrumb(() => certificate.value?.commonName ?? '', { title: () => (certificate.value ? `${certificate.value.commonName} · Certificates` : 'Certificates') })
-usePageBreadcrumb('Certificates & Trust', { path: '/dashboard/admin/pki' })
-usePageBreadcrumb('Issued certificates', { path: '/dashboard/admin/pki/certificates' })
 
 const state = computed(() => (certificate.value ? certificateState(certificate.value) : { label: '', tone: 'neutral' as const }))
 const chain = computed(() => (certificate.value ? certificateChain(certificate.value, ca.value, trustStore.value) : []))

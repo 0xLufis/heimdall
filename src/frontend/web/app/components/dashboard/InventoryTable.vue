@@ -136,7 +136,7 @@ const HEAD = 'h-12 px-4 py-3 text-left align-middle font-semibold text-muted-for
                   </div>
                   <div>
                     <div class="flex items-center gap-1.5">
-                      <span class="font-mono text-2xs text-cyan-400 font-bold">
+                      <span class="font-mono text-xs text-cyan-400 font-bold">
                         {{ item.customIdentifier || item.id?.substring(0, 8) }}
                       </span>
                       <span :class="BADGE" class="text-2xs px-1 py-0 font-bold text-muted-foreground">

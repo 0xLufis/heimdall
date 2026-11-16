@@ -125,7 +125,7 @@ const visibleRows = computed(() => cardRows.value.slice(range.value.start, range
             <div class="flex items-start justify-between gap-2">
               <div>
                 <div class="flex items-center gap-1.5 flex-wrap">
-                  <span class="text-2xs font-mono text-cyan-400 font-bold">
+                  <span class="text-xs font-mono text-cyan-400 font-bold">
                     {{ item.customIdentifier || item.id?.substring(0, 8) }}
                   </span>
                   <span class="text-2xs text-muted-foreground">•</span>
@@ -152,16 +152,16 @@ const visibleRows = computed(() => cardRows.value.slice(range.value.start, range
             <!-- Metadata details -->
             <div class="space-y-1.5 text-xs text-muted-foreground bg-muted/20 p-2.5 rounded-lg border border-border/50 font-mono">
               <div class="flex items-center justify-between">
-                <span class="flex items-center gap-1 text-2xs truncate max-w-[140px]">
+                <span class="flex items-center gap-1 text-xs truncate max-w-[140px]">
                   <Building class="w-3 h-3 text-muted-foreground shrink-0" />
                   <span class="truncate">{{ item.manufacturer?.name || item.manufacturer || 'OEM Standard' }}</span>
                 </span>
-                <span class="text-foreground font-bold text-2xs">
+                <span class="text-foreground font-bold text-xs">
                   {{ formatPrice(item.priceEur ?? item.unitPrice ?? 0) }}
                 </span>
               </div>
 
-              <div class="flex items-center justify-between text-2xs">
+              <div class="flex items-center justify-between text-xs">
                 <span class="flex items-center gap-1 truncate max-w-[140px]">
                   <MapPin class="w-3 h-3 text-muted-foreground shrink-0" />
                   <span class="truncate">{{ item.location || item.storageLocation || 'Warehouse Central' }}</span>

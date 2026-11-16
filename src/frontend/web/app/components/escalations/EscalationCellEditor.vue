@@ -106,7 +106,7 @@ const inputClass = 'h-8 w-full rounded-md border border-input bg-background px-2
             v-for="p in PRESETS"
             :key="p"
             type="button"
-            class="rounded border border-border px-1.5 py-0.5 text-2xs tabular-nums hover:bg-muted cursor-pointer"
+            class="rounded border border-border px-1.5 py-0.5 text-xs tabular-nums hover:bg-muted cursor-pointer"
             :class="cell.thresholdMinutes === p ? 'bg-muted font-semibold' : ''"
             @click="thresholdText = String(p); commitThreshold()"
           >{{ formatMinutes(p) }}</button>
@@ -182,7 +182,7 @@ const inputClass = 'h-8 w-full rounded-md border border-input bg-background px-2
             role="radio"
             :aria-checked="cell.handover === mode"
             :title="HANDOVER_HINTS[mode]"
-            class="flex flex-col items-center gap-0.5 rounded-md border px-1 py-1.5 text-2xs cursor-pointer hover:bg-muted"
+            class="flex flex-col items-center gap-0.5 rounded-md border px-1 py-1.5 text-xs cursor-pointer hover:bg-muted"
             :class="cell.handover === mode ? 'border-foreground bg-muted font-semibold' : 'border-border text-muted-foreground'"
             :data-handover="mode"
             @click="emit('update', { handover: mode as HandoverMode })"

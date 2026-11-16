@@ -129,7 +129,7 @@ watch([machineId, discipline, scheduleType], lookup)
         <p class="text-xs text-muted-foreground flex gap-1.5"><Info class="size-3.5 shrink-0 mt-0.5" />{{ result.resolved.resolutionReason }}</p>
       </div>
       <div v-if="result.dedications" class="rounded-lg border border-border p-3 space-y-2 text-sm">
-        <div class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Station dedications</div>
+        <div class="text-xs font-medium text-muted-foreground">Station dedications</div>
         <div>
           <span class="text-xs text-muted-foreground">Direct:</span>
           <span v-if="!(result.dedications.directDedications ?? []).length" class="text-xs italic text-muted-foreground"> none</span>

@@ -470,8 +470,13 @@ A list page shows many entities; one entity is always opened on its own route, n
 | Organisation | `/dashboard/organizations/<ref>` | id, slug | – |
 | Task | `/dashboard/tasks/<ref>` | id, task key | – |
 | Lua script | `/dashboard/scripts/<id>` | id | – |
+| Ticket template (error definition) | `/dashboard/tickets/templates/<ref>` | id, error code | – (definition, scope, PLC state, version history) |
+| Alert rule | `/dashboard/analytics/alert-rules/<id>` | id | – (definition and the alerts it raised among the latest 200) |
+| Issued certificate | `/dashboard/admin/pki/certificates/<ref>` | id, thumbprint | – (subject, validity, chain, revocation, binding) |
 | Ticket, inventory item, user, machine group, personnel group | `/dashboard/<list>/<id>` | id | – |
 
+- Screens without an entity list of their own: Lua access requests (`/dashboard/scripts/access-requests`, tabs `mine` / `approvals`; the sidebar entry counts what awaits the viewer) and agent plugins (`/dashboard/plugins`: registered packages with their declared confinement, and the inspect-then-register flow). `/dashboard/analytics/alert-rules` and `/dashboard/admin/pki/certificates` only redirect to the list that holds them, so the breadcrumb of a detail page leads somewhere.
+- Administration pages decide access in the browser (`usePageAccess`): a role without the right sees a notice, not a page whose requests answer 403. The role catalogue is `shared/roles.ts`; `app/utils/roles.ts` re-exports it.
 - Links are built in one place, `app/utils/entityLinks.ts` (`buildEntityLink`, `machinePath`, `controllerPath`), used by the context menu, the launcher, `EntityLink.vue` and the cross-links of the pages.
 - The query links that used to open a station or controller inside its list (`/dashboard/machines?id=|tree=|decommission=`, `/dashboard/clients?selected=|hostname=`) are redirected by the list pages (`machinesRedirect`, `clientsRedirect` in `app/utils/deepLinkQueries.ts`).
 - Each detail page registers its entity's name with `usePageBreadcrumb`, which names the last level of the layout's breadcrumb (the only breadcrumb of a page) and sets the document title. The sidebar keeps the list's entry active on its detail routes (`activeNavLink`).

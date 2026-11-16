@@ -290,7 +290,7 @@ defineExpose({ startCreate, startEdit, requestDelete })
       <div class="p-3.5 rounded-lg bg-card border border-border flex items-center gap-3">
         <FolderTree class="h-5 w-5 shrink-0 text-muted-foreground" />
         <div>
-          <div class="text-2xs font-semibold uppercase tracking-wide text-muted-foreground">Total Groups</div>
+          <div class="text-xs font-medium text-muted-foreground">Total Groups</div>
           <div class="text-lg font-semibold text-foreground">{{ groups.length }}</div>
         </div>
       </div>
@@ -298,7 +298,7 @@ defineExpose({ startCreate, startEdit, requestDelete })
       <div class="p-3.5 rounded-lg bg-card border border-border flex items-center gap-3">
         <Building2 class="h-5 w-5 shrink-0 text-muted-foreground" />
         <div>
-          <div class="text-2xs font-semibold uppercase tracking-wide text-muted-foreground">Root Plants</div>
+          <div class="text-xs font-medium text-muted-foreground">Root Plants</div>
           <div class="text-lg font-semibold text-foreground">{{ rootGroups.length }}</div>
         </div>
       </div>
@@ -306,14 +306,14 @@ defineExpose({ startCreate, startEdit, requestDelete })
       <div class="p-3.5 rounded-lg bg-card border border-border flex items-center gap-3">
         <Layers class="h-5 w-5 shrink-0 text-muted-foreground" />
         <div>
-          <div class="text-2xs font-semibold uppercase tracking-wide text-muted-foreground">Sub-Lines & Cells</div>
+          <div class="text-xs font-medium text-muted-foreground">Sub-Lines & Cells</div>
           <div class="text-lg font-semibold text-foreground">{{ Math.max(0, groups.length - rootGroups.length) }}</div>
         </div>
       </div>
 
       <div class="p-3.5 rounded-lg bg-card border border-border flex items-center gap-3">
         <div>
-          <div class="text-2xs font-semibold uppercase tracking-wide text-muted-foreground">Cluster Tags</div>
+          <div class="text-xs font-medium text-muted-foreground">Cluster Tags</div>
           <div class="text-lg font-semibold text-foreground">{{ totalClustersCount }}</div>
         </div>
       </div>
@@ -380,7 +380,7 @@ defineExpose({ startCreate, startEdit, requestDelete })
               <span>{{ isCreating ? 'Create New Envelope Group' : isEditing ? 'Edit Envelope Group' : 'Group Configuration' }}</span>
             </h4>
             <div class="flex items-center gap-1.5">
-              <Badge v-if="isCreating || isEditing" variant="outline" class="text-2xs font-bold border-primary/40 text-primary bg-primary/10">
+              <Badge v-if="isCreating || isEditing" variant="outline" class="text-xs font-bold border-primary/40 text-primary bg-primary/10">
                 {{ isCreating ? 'New' : 'Editing' }}
               </Badge>
               <button
@@ -481,7 +481,7 @@ defineExpose({ startCreate, startEdit, requestDelete })
             <fieldset class="space-y-1.5">
               <legend class="text-2xs font-bold text-muted-foreground uppercase flex items-center justify-between w-full">
                 <span>Member Machines</span>
-                <span class="text-2xs text-primary font-mono">{{ form.machineIds.length }} selected</span>
+                <span class="text-xs text-primary font-mono">{{ form.machineIds.length }} selected</span>
               </legend>
               <Input
                 v-model="memberSearch"
@@ -494,7 +494,7 @@ defineExpose({ startCreate, startEdit, requestDelete })
                 <label
                   v-for="m in filteredMachines"
                   :key="m.id"
-                  class="flex items-center gap-2 p-1 rounded-lg text-2xs cursor-pointer hover:bg-muted/80"
+                  class="flex items-center gap-2 p-1 rounded-lg text-xs cursor-pointer hover:bg-muted/80"
                 >
                   <input
                     type="checkbox"
@@ -512,7 +512,7 @@ defineExpose({ startCreate, startEdit, requestDelete })
             <fieldset class="space-y-1.5">
               <legend class="text-2xs font-bold text-muted-foreground uppercase flex items-center justify-between w-full">
                 <span>Dedicated Machine Types</span>
-                <span class="text-2xs text-primary font-mono">{{ form.machineTypes.length }} selected</span>
+                <span class="text-xs text-primary font-mono">{{ form.machineTypes.length }} selected</span>
               </legend>
               <p v-if="availableMachineTypes.length === 0" class="text-2xs text-muted-foreground">No machine types in the fleet yet.</p>
               <div v-else class="grid grid-cols-2 gap-1.5 p-2 rounded-lg bg-muted/30 border border-border max-h-48 overflow-y-auto">
@@ -521,7 +521,7 @@ defineExpose({ startCreate, startEdit, requestDelete })
                   :key="mt"
                   type="button"
                   :aria-pressed="form.machineTypes.includes(mt)"
-                  class="flex items-center gap-2 p-1.5 rounded-lg text-left transition-colors text-2xs cursor-pointer"
+                  class="flex items-center gap-2 p-1.5 rounded-lg text-left transition-colors text-xs cursor-pointer"
                   :class="form.machineTypes.includes(mt) ? 'bg-primary/10 text-primary border border-primary/30 font-bold' : 'text-muted-foreground hover:bg-muted/80'"
                   @click="toggleIn(form.machineTypes, mt)"
                 >

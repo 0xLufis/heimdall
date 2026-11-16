@@ -61,13 +61,13 @@ const dotClass = computed(() => LEVEL_DOT[props.depth % LEVEL_DOT.length])
       <div class="flex items-center gap-2 min-w-0">
         <span class="w-2.5 h-2.5 rounded-full shrink-0" :class="dotClass" aria-hidden="true"></span>
         <span class="text-xs text-foreground truncate" :class="depth === 0 ? 'font-bold text-sm' : 'font-semibold'">{{ group.name }}</span>
-        <Badge v-if="group.groupType" variant="outline" class="text-2xs font-bold py-0 px-1.5 shrink-0">
+        <Badge v-if="group.groupType" variant="outline" class="text-xs font-bold py-0 px-1.5 shrink-0">
           {{ group.groupType }}
         </Badge>
-        <Badge v-if="group.machineIds?.length" variant="outline" class="text-2xs font-mono py-0 px-1.5 shrink-0" :title="`${group.machineIds.length} member machines`">
+        <Badge v-if="group.machineIds?.length" variant="outline" class="text-xs font-mono py-0 px-1.5 shrink-0" :title="`${group.machineIds.length} member machines`">
           {{ group.machineIds.length }} m
         </Badge>
-        <Badge v-if="group.leadEngineerName" variant="outline" class="text-2xs border-primary/30 text-primary py-0 px-1.5 bg-primary/10 shrink-0 hidden sm:inline-flex">
+        <Badge v-if="group.leadEngineerName" variant="outline" class="text-xs border-primary/30 text-primary py-0 px-1.5 bg-primary/10 shrink-0 hidden sm:inline-flex">
           Lead: {{ group.leadEngineerName }}
         </Badge>
       </div>

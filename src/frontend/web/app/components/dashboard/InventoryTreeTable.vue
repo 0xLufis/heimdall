@@ -223,7 +223,7 @@ const toggleGroup = (group: string) => {
       <div class="flex items-center gap-2 shrink-0">
         <Popover>
           <PopoverTrigger as-child>
-            <Button variant="outline" class="border-border bg-card text-foreground hover:bg-muted rounded-lg text-2xs font-semibold">
+            <Button variant="outline" class="border-border bg-card text-foreground hover:bg-muted rounded-lg text-xs font-semibold">
               <Settings2 class="h-4 w-4 mr-2" />
               Columns
             </Button>
@@ -234,7 +234,7 @@ const toggleGroup = (group: string) => {
             </div>
             
             <div class="p-2 max-h-[500px] overflow-y-auto custom-scrollbar">
-               <div class="px-3 py-2 text-2xs font-semibold text-muted-foreground uppercase tracking-wide flex items-center gap-2">
+               <div class="px-3 py-2 text-xs font-medium text-muted-foreground flex items-center gap-2">
                  <Layout class="size-3 text-muted-foreground" />
                  Base Fields
                </div>
@@ -250,7 +250,7 @@ const toggleGroup = (group: string) => {
                </div>
 
                <Separator class="my-2 bg-border" />
-               <div class="px-3 py-1 text-2xs font-semibold text-muted-foreground uppercase tracking-wide flex items-center gap-2">
+               <div class="px-3 py-1 text-xs font-medium text-muted-foreground flex items-center gap-2">
                  <FolderTree class="size-3 text-muted-foreground" />
                  Metadata Fields
                </div>
@@ -264,7 +264,7 @@ const toggleGroup = (group: string) => {
                       class="size-3 text-muted-foreground transition-transform" 
                       :class="{'rotate-90': expandedGroups[group.group]}" 
                     />
-                    <span class="text-2xs font-semibold text-muted-foreground uppercase tracking-tight group-hover/group:text-foreground">{{ group.group }}</span>
+                    <span class="text-xs font-medium text-muted-foreground group-hover/group:text-foreground">{{ group.group }}</span>
                     <Badge variant="outline" class="ml-auto text-2xs border-border text-muted-foreground">{{ group.keys.length }}</Badge>
                   </div>
 
@@ -348,7 +348,7 @@ const toggleGroup = (group: string) => {
                       <span class="text-sm font-semibold text-foreground tracking-tight">
                         {{ item.name || item.hostname || item.customIdentifier }}
                       </span>
-                      <span v-if="item.displayName" class="text-2xs text-muted-foreground font-bold uppercase tracking-wide">{{ item.displayName }}</span>
+                      <span v-if="item.displayName" class="text-xs text-muted-foreground font-medium">{{ item.displayName }}</span>
                     </div>
                   </div>
                 </TableCell>
@@ -357,7 +357,7 @@ const toggleGroup = (group: string) => {
                 <TableCell v-if="primaryKey === 'client' && defaultColumns.lastOnline">
                    <div class="flex items-center gap-2">
                       <span class="w-2 h-2 rounded-full" :class="isOnline(item.lastOnline) ? 'bg-emerald-500' : 'bg-muted-foreground/30'"></span>
-                      <span class="text-2xs font-mono font-medium" :class="isOnline(item.lastOnline) ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground'">
+                      <span class="text-xs font-mono font-medium" :class="isOnline(item.lastOnline) ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground'">
                          {{ isOnline(item.lastOnline) ? 'ONLINE' : 'OFFLINE' }}
                       </span>
                    </div>
@@ -374,12 +374,12 @@ const toggleGroup = (group: string) => {
                 <TableCell v-if="defaultColumns.linkedAsset">
                    <div class="flex flex-wrap gap-1.5">
                       <template v-if="primaryKey === 'client'">
-                         <Badge v-for="m in item.controlledMachines" :key="m.id" variant="secondary" class="bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 border-indigo-500/20 text-2xs font-semibold px-3 py-1 rounded-full">
+                         <Badge v-for="m in item.controlledMachines" :key="m.id" variant="secondary" class="bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 border-indigo-500/20 text-xs font-semibold px-3 py-1 rounded-full">
                             {{ m.customIdentifier || m.name }}
                          </Badge>
                       </template>
                       <template v-else>
-                         <Badge v-for="c in item.controllers" :key="c.id" variant="secondary" class="bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 border-indigo-500/20 text-2xs font-semibold px-3 py-1 rounded-full">
+                         <Badge v-for="c in item.controllers" :key="c.id" variant="secondary" class="bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 border-indigo-500/20 text-xs font-semibold px-3 py-1 rounded-full">
                             {{ c.hostname || c.name }}
                          </Badge>
                       </template>
@@ -423,7 +423,7 @@ const toggleGroup = (group: string) => {
 
     <!-- Pagination Controls Bar -->
     <div v-if="filteredItems.length > 0" class="flex flex-col sm:flex-row items-center justify-between gap-4 p-4 rounded-lg bg-card border border-border text-xs text-foreground">
-      <div class="flex items-center gap-3 text-muted-foreground font-bold uppercase tracking-wide text-2xs">
+      <div class="flex items-center gap-3 text-muted-foreground font-medium text-xs">
         <span>
           Showing 
           <span class="font-mono text-foreground">{{ Math.min((currentPage - 1) * effectivePageSize + 1, filteredItems.length) }}</span> 
@@ -438,7 +438,7 @@ const toggleGroup = (group: string) => {
       <div class="flex flex-wrap items-center gap-4">
         <!-- Page Size Selector -->
         <div class="flex items-center gap-2">
-          <span class="text-2xs font-semibold uppercase text-muted-foreground tracking-wide">Per Page:</span>
+          <span class="text-xs font-medium text-muted-foreground">Per Page:</span>
           <div class="flex p-0.5 bg-muted/40 rounded-lg border border-border gap-1">
             <Button 
               v-for="size in [5, 10, 50, 100, 1000]" 

@@ -35,7 +35,9 @@ import type { LuaAccessRequest } from '~/types/lua'
 import type { TableSort } from '~/utils/dataTable'
 
 definePageMeta({ layout: 'shadcn-dashboard' })
-usePageBreadcrumb(() => 'Access requests', { title: () => 'Access requests · Lua Automation' })
+// The trail takes this fixed segment's name from the URL ("Access Requests"), the same on the server
+// and in the browser; only the document title is set here.
+usePageBreadcrumb('', { title: 'Access requests · Lua Automation' })
 
 const api = useLuaAccess()
 const approvals = useLuaApprovalCount()

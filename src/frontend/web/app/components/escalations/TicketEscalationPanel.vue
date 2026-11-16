@@ -101,7 +101,7 @@ const ACTION_LABEL: Record<string, string> = { Escalated: 'Escalated', Deescalat
       </h2>
       <template v-if="state">
         <span v-if="state.isEscalated" class="inline-flex items-center gap-1.5 text-sm" data-testid="escalation-current">
-          <span class="rounded-full border px-1.5 text-2xs font-bold" :class="levelTone(state.level)">L{{ state.level }}</span>
+          <span class="rounded-full border px-1.5 text-xs font-bold" :class="levelTone(state.level)">L{{ state.level }}</span>
           <strong>{{ state.levelName }}</strong>
           <span class="text-muted-foreground">for {{ durationSince(state.levelReachedAt, now) }} · {{ state.target }} · {{ HANDOVER_LABELS[state.handover as HandoverMode] ?? state.handover }}</span>
           <span class="inline-flex items-center gap-1 text-xs text-muted-foreground">
@@ -146,10 +146,10 @@ const ACTION_LABEL: Record<string, string> = { Escalated: 'Escalated', Deescalat
           :data-step="s.level"
         >
           <span class="flex items-center gap-1.5 font-semibold text-sm">
-            <span class="rounded-full border px-1.5 text-2xs font-bold" :class="levelTone(s.level)">L{{ s.level }}</span>
+            <span class="rounded-full border px-1.5 text-xs font-bold" :class="levelTone(s.level)">L{{ s.level }}</span>
             {{ s.name }}
-            <span v-if="s.current" class="ml-auto text-2xs text-orange-700 dark:text-orange-300">current</span>
-            <span v-else-if="s.reached" class="ml-auto text-2xs uppercase text-muted-foreground">reached</span>
+            <span v-if="s.current" class="ml-auto text-xs text-orange-700 dark:text-orange-300">current</span>
+            <span v-else-if="s.reached" class="ml-auto text-xs text-muted-foreground">reached</span>
           </span>
           <span class="block text-muted-foreground">
             <template v-if="s.reachedAt">reached {{ when(s.reachedAt) }}</template>

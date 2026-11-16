@@ -150,7 +150,7 @@ function sortIcon(key: SortKey) {
     <div class="flex items-center gap-3">
       <CheckCircle2 class="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
       <h2 class="text-sm font-semibold text-foreground">Resolved &amp; Closed Incidents</h2>
-      <Badge class="text-2xs font-mono bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 border">
+      <Badge class="text-xs font-mono bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 border">
         {{ resolvedTickets.length }}
       </Badge>
     </div>
@@ -209,7 +209,7 @@ function sortIcon(key: SortKey) {
             class="border-b border-border hover:bg-muted/50 cursor-pointer transition-colors group"
             @click="openDrawer(ticket)"
           >
-            <td class="px-4 py-3 font-mono text-2xs text-indigo-600 dark:text-indigo-400 font-bold whitespace-nowrap">
+            <td class="px-4 py-3 font-mono text-xs text-indigo-600 dark:text-indigo-400 font-bold whitespace-nowrap">
               {{ ticket.ticketNumber }}
             </td>
             <td class="px-4 py-3 whitespace-nowrap">
@@ -219,7 +219,7 @@ function sortIcon(key: SortKey) {
               {{ ticket.machineType || '—' }}
             </td>
             <td class="px-4 py-3 whitespace-nowrap">
-              <span v-if="ticket.errorCode" class="font-mono text-2xs bg-muted text-amber-800 dark:text-amber-400 px-1.5 py-0.5 rounded border border-border">
+              <span v-if="ticket.errorCode" class="font-mono text-xs bg-muted text-amber-800 dark:text-amber-400 px-1.5 py-0.5 rounded border border-border">
                 {{ ticket.errorCode }}
               </span>
               <span v-else class="text-muted-foreground/60">—</span>
@@ -228,7 +228,7 @@ function sortIcon(key: SortKey) {
               {{ ticket.sfc || '—' }}
             </td>
             <td class="px-4 py-3 whitespace-nowrap">
-              <Badge class="text-2xs font-mono px-1.5 py-0.5 border" :class="priorityClass(ticket.priority)">
+              <Badge class="text-xs font-mono px-1.5 py-0.5 border" :class="priorityClass(ticket.priority)">
                 {{ ticket.priority }}
               </Badge>
             </td>
@@ -237,7 +237,7 @@ function sortIcon(key: SortKey) {
             </td>
             <td class="px-4 py-3 whitespace-nowrap">
               <span
-                class="text-2xs font-mono font-bold"
+                class="text-xs font-mono font-bold"
                 :class="getMttrMinutes(ticket) > 240 ? 'text-rose-600 dark:text-rose-400' : getMttrMinutes(ticket) > 60 ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400'"
               >
                 {{ formatMttr(getMttrMinutes(ticket)) }}
@@ -266,10 +266,10 @@ function sortIcon(key: SortKey) {
             <div>
               <div class="flex items-center gap-2 mb-1">
                 <span class="text-2xs font-mono text-muted-foreground">{{ selectedTicket.ticketNumber }}</span>
-                <Badge class="text-2xs border" :class="statusClass(selectedTicket.status)">
+                <Badge class="text-xs border" :class="statusClass(selectedTicket.status)">
                   {{ selectedTicket.status }}
                 </Badge>
-                <Badge class="text-2xs border" :class="priorityClass(selectedTicket.priority)">
+                <Badge class="text-xs border" :class="priorityClass(selectedTicket.priority)">
                   {{ selectedTicket.priority }}
                 </Badge>
               </div>
@@ -314,11 +314,11 @@ function sortIcon(key: SortKey) {
               >
                 <div class="absolute -left-[29px] top-1 w-2 h-2 rounded-full border border-border bg-card" />
                 <div v-if="comment.transition" class="flex items-center gap-1 mb-1 flex-wrap">
-                  <Badge class="text-2xs border px-1.5 py-0 font-mono" :class="transitionClass(comment.transition.fromStatus)">
+                  <Badge class="text-xs border px-1.5 py-0 font-mono" :class="transitionClass(comment.transition.fromStatus)">
                     {{ comment.transition.fromStatus }}
                   </Badge>
                   <ArrowRight class="w-3 h-3 text-muted-foreground/60 shrink-0" />
-                  <Badge class="text-2xs border px-1.5 py-0 font-mono" :class="transitionClass(comment.transition.toStatus)">
+                  <Badge class="text-xs border px-1.5 py-0 font-mono" :class="transitionClass(comment.transition.toStatus)">
                     {{ comment.transition.toStatus }}
                   </Badge>
                 </div>
@@ -326,7 +326,7 @@ function sortIcon(key: SortKey) {
                   <div class="flex items-center justify-between mb-1.5">
                     <div class="flex items-center gap-1.5">
                       <User class="w-3 h-3 text-muted-foreground" />
-                      <span class="text-2xs font-bold text-foreground">{{ comment.authorName }}</span>
+                      <span class="text-xs font-bold text-foreground">{{ comment.authorName }}</span>
                     </div>
                     <span class="text-2xs font-mono text-muted-foreground">{{ formatDate(comment.createdAt) }}</span>
                   </div>

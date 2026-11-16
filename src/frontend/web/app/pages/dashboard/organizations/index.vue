@@ -101,7 +101,7 @@ const columns: DataTableColumn[] = [
   { key: 'timeZone', label: 'Time zone', sortable: true, sortValue: o => o.timeZone || DEFAULT_TIME_ZONE, hideBelow: 'md', class: 'whitespace-nowrap' },
   { key: 'ouPath', label: 'Directory OU', sortable: true, hideBelow: 'lg' },
   { key: 'vlan', label: 'VLAN', sortable: true, sortValue: o => (o.vlanId != null ? Number(o.vlanId) : null), hideBelow: 'lg' },
-  { key: 'createdAt', label: 'Created', sortable: true, sortValue: o => (o.createdAt ? Date.parse(o.createdAt) : null), hideBelow: 'md' },
+  { key: 'createdAt', label: 'Created', sortable: true, sortValue: o => (o.createdAt ? Date.parse(o.createdAt) : null), hideBelow: 'md', class: 'whitespace-nowrap' },
   { key: 'actions', label: '', align: 'right', class: 'whitespace-nowrap' }
 ]
 

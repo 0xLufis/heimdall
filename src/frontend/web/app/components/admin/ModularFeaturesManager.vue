@@ -134,7 +134,7 @@ function handleReset() {
       <CardContent>
         <div class="space-y-4">
           <div>
-            <div class="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">Quick Deployment Presets</div>
+            <div class="text-xs font-medium text-muted-foreground mb-2">Quick Deployment Presets</div>
             <div class="flex flex-wrap gap-2">
               <Button
                 variant="outline"
@@ -211,7 +211,7 @@ function handleReset() {
           </CardDescription>
         </CardHeader>
         <CardContent class="text-xs space-y-2.5 pt-0">
-          <div class="text-2xs font-semibold text-muted-foreground uppercase">Key Capabilities:</div>
+          <div class="text-xs font-medium text-muted-foreground">Key Capabilities:</div>
           <ul class="space-y-1 text-muted-foreground list-disc list-inside">
             <li>Machine registry, station controllers &amp; plant maps</li>
             <li>Authentication, user roles, organizations &amp; Active Directory</li>
@@ -260,11 +260,11 @@ function handleReset() {
         </CardHeader>
         <CardContent class="text-xs space-y-2.5 pt-0">
           <div class="flex items-center justify-between">
-            <span class="text-2xs font-semibold text-muted-foreground uppercase">Dependencies:</span>
+            <span class="text-xs font-medium text-muted-foreground">Dependencies:</span>
             <span class="font-mono text-xs">Core Platform</span>
           </div>
           <div class="flex items-center justify-between">
-            <span class="text-2xs font-semibold text-muted-foreground uppercase">Managed Routes:</span>
+            <span class="text-xs font-medium text-muted-foreground">Managed Routes:</span>
             <span class="font-mono text-xs text-muted-foreground">/dashboard/tickets, /dashboard/delegations</span>
           </div>
         </CardContent>
@@ -310,11 +310,11 @@ function handleReset() {
         </CardHeader>
         <CardContent class="text-xs space-y-2.5 pt-0">
           <div class="flex items-center justify-between">
-            <span class="text-2xs font-semibold text-muted-foreground uppercase">Dependencies:</span>
+            <span class="text-xs font-medium text-muted-foreground">Dependencies:</span>
             <span class="font-mono text-xs">Core Platform</span>
           </div>
           <div class="flex items-center justify-between">
-            <span class="text-2xs font-semibold text-muted-foreground uppercase">Managed Routes:</span>
+            <span class="text-xs font-medium text-muted-foreground">Managed Routes:</span>
             <span class="font-mono text-xs text-muted-foreground">/dashboard/inventory</span>
           </div>
         </CardContent>
@@ -360,11 +360,11 @@ function handleReset() {
         </CardHeader>
         <CardContent class="text-xs space-y-2.5 pt-0">
           <div class="flex items-center justify-between">
-            <span class="text-2xs font-semibold text-muted-foreground uppercase">Dependencies:</span>
+            <span class="text-xs font-medium text-muted-foreground">Dependencies:</span>
             <span class="font-mono text-xs">Core Platform</span>
           </div>
           <div class="flex items-center justify-between">
-            <span class="text-2xs font-semibold text-muted-foreground uppercase">Managed Routes:</span>
+            <span class="text-xs font-medium text-muted-foreground">Managed Routes:</span>
             <span class="font-mono text-xs text-muted-foreground">/dashboard/telemetry, /dashboard/analytics</span>
           </div>
         </CardContent>

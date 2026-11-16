@@ -4,7 +4,7 @@ import { pickChoice } from './helpers/choiceControls'
 import FleetStationsExplorer from '../../../src/frontend/web/app/components/analytics/FleetStationsExplorer.vue'
 import {
   DEFAULT_VIEW, FLEET_COLUMNS, NO_DATA_MARK, UNASSIGNED_KEY, VIEW_STORAGE_KEY,
-  activeFilterCount, computeVirtualWindow, dimensionOptions, filterStations, formatAge, formatDurationMinutes,
+  activeFleetFilterCount, computeSectionedVirtualWindow, dimensionOptions, filterStations, formatAge, formatDurationMinutes,
   getColumn, groupStations, loadViewState, needsAttention, normalizeFleetStation, normalizeFleetStations,
   orderGroups, rollUp, rollupCellText, sanitizeViewState, saveViewState, sortStations, stateOptions,
   stationCellText, stationContextData, stationMachineLink, stationTicketsLink,
@@ -210,7 +210,7 @@ describe('fleet analytics: grouping, sorting, filtering', () => {
 
     expect(dimensionOptions(rows, 'line').map(o => [o.key, o.count])).toEqual([['name:line 01', 2], ['id:g-2', 1], [UNASSIGNED_KEY, 1]])
     expect(stateOptions(rows).map(o => o.key)).toEqual(['FAULTED', 'STALE', 'RUNNING', 'NO_DATA'])
-    expect(activeFilterCount({ search: ' x ', lines: ['a'], organizations: [], machineTypes: [], states: [], attentionOnly: true })).toBe(3)
+    expect(activeFleetFilterCount({ search: ' x ', lines: ['a'], organizations: [], machineTypes: [], states: [], attentionOnly: true })).toBe(3)
   })
 
   it('builds deep links and the context-menu binding from the machine id', () => {
@@ -264,28 +264,28 @@ describe('fleet analytics: virtual window', () => {
 
   it('renders only the rows that intersect the viewport and keeps every section at full height', () => {
     const sections = [{ rowCount: 100, collapsed: false }, { rowCount: 50, collapsed: false }]
-    const top = computeVirtualWindow(sections, { ...options, scrollTop: 0, viewportHeight: 400 })
+    const top = computeSectionedVirtualWindow(sections, { ...options, scrollTop: 0, viewportHeight: 400 })
     expect(top.totalHeight).toBe(44 + 100 * 40 + 44 + 50 * 40)
     expect(top.sections[0]).toMatchObject({ top: 0, height: 4044, start: 0, end: 11, padTop: 0, padBottom: 89 * 40 })
     expect(top.sections[1]).toMatchObject({ top: 4044, start: 0, end: 0, padBottom: 50 * 40 })
 
-    const middle = computeVirtualWindow(sections, { ...options, scrollTop: 2000, viewportHeight: 400 })
+    const middle = computeSectionedVirtualWindow(sections, { ...options, scrollTop: 2000, viewportHeight: 400 })
     expect(middle.sections[0]).toMatchObject({ start: 46, end: 61 })
     expect(middle.sections[0]!.padTop + (61 - 46) * 40 + middle.sections[0]!.padBottom).toBe(100 * 40)
 
-    const second = computeVirtualWindow(sections, { ...options, scrollTop: 4100, viewportHeight: 400 })
+    const second = computeSectionedVirtualWindow(sections, { ...options, scrollTop: 4100, viewportHeight: 400 })
     expect(second.sections[0]).toMatchObject({ start: 99, end: 100 })     // overscan above the viewport
     expect(second.sections[1]!.start).toBe(0)
     expect(second.sections[1]!.end).toBeGreaterThan(8)
   })
 
   it('gives collapsed sections only their header and tolerates an unmeasured viewport', () => {
-    const w = computeVirtualWindow([{ rowCount: 500, collapsed: true }, { rowCount: 3, collapsed: false }], { ...options, scrollTop: 0, viewportHeight: 0 })
+    const w = computeSectionedVirtualWindow([{ rowCount: 500, collapsed: true }, { rowCount: 3, collapsed: false }], { ...options, scrollTop: 0, viewportHeight: 0 })
     expect(w.sections[0]).toMatchObject({ height: 44, start: 0, end: 0, padTop: 0, padBottom: 0 })
     expect(w.sections[1]).toMatchObject({ top: 44, start: 0, end: 3 })
     expect(w.totalHeight).toBe(44 + 44 + 3 * 40)
     // 5 000 rows never render more than the window plus overscan.
-    const big = computeVirtualWindow([{ rowCount: 5000, collapsed: false }], { ...options, scrollTop: 100_000, viewportHeight: 600 })
+    const big = computeSectionedVirtualWindow([{ rowCount: 5000, collapsed: false }], { ...options, scrollTop: 100_000, viewportHeight: 600 })
     expect(big.sections[0]!.end - big.sections[0]!.start).toBeLessThanOrEqual(22)
   })
 })

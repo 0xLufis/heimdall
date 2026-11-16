@@ -208,7 +208,7 @@ onMounted(() => {
     <div v-if="error" class="bg-rose-500/10 border border-rose-500/50 p-4 rounded-lg flex items-start gap-3">
       <ShieldAlertIcon class="h-5 w-5 text-rose-500 mt-0.5" />
       <div>
-        <p class="text-2xs font-semibold text-rose-500 leading-none">Authorization Error</p>
+        <p class="text-xs font-semibold text-rose-500 leading-none">Authorization Error</p>
         <p class="text-xs text-rose-200 mt-1 font-medium opacity-80">{{ error }}</p>
       </div>
     </div>

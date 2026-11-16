@@ -213,9 +213,9 @@ onMounted(async () => {
       >
         <CardContent class="p-4 flex items-center justify-between">
           <div>
-            <div class="text-2xs font-semibold text-muted-foreground uppercase tracking-wide flex items-center gap-1.5">
+            <div class="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
               <span>Active Nodes</span>
-              <Badge v-if="filterOnlineOnly" variant="outline" class="text-2xs py-0 px-1 border-emerald-500/40 text-emerald-600 dark:text-emerald-400 bg-emerald-500/10">
+              <Badge v-if="filterOnlineOnly" variant="outline" class="text-xs py-0 px-1 border-emerald-500/40 text-emerald-600 dark:text-emerald-400 bg-emerald-500/10">
                 Online Only
               </Badge>
             </div>
@@ -229,7 +229,7 @@ onMounted(async () => {
 
       <Card class="bg-card border-border" data-testid="fleet-cpu">
         <CardContent class="p-4">
-          <div class="text-2xs font-semibold text-muted-foreground uppercase tracking-wide">Mean CPU load</div>
+          <div class="text-xs font-medium text-muted-foreground">Mean CPU load</div>
           <div v-if="fleetStats.cpu.value !== null" class="text-2xl font-bold text-foreground mt-1">{{ pctText(fleetStats.cpu.value) }}</div>
           <div v-else class="text-base font-medium text-muted-foreground mt-1 leading-8">No data</div>
           <div class="text-2xs text-muted-foreground">
@@ -240,7 +240,7 @@ onMounted(async () => {
 
       <Card class="bg-card border-border" data-testid="fleet-ram">
         <CardContent class="p-4">
-          <div class="text-2xs font-semibold text-muted-foreground uppercase tracking-wide">Mean memory use</div>
+          <div class="text-xs font-medium text-muted-foreground">Mean memory use</div>
           <div v-if="fleetStats.ram.value !== null" class="text-2xl font-bold text-foreground mt-1">{{ pctText(fleetStats.ram.value) }}</div>
           <div v-else class="text-base font-medium text-muted-foreground mt-1 leading-8">No data</div>
           <div class="text-2xs text-muted-foreground">
@@ -251,7 +251,7 @@ onMounted(async () => {
 
       <Card class="bg-card border-border" data-testid="fleet-offline">
         <CardContent class="p-4">
-          <div class="text-2xs font-semibold text-muted-foreground uppercase tracking-wide">Offline nodes</div>
+          <div class="text-xs font-medium text-muted-foreground">Offline nodes</div>
           <div class="text-2xl font-bold text-foreground mt-1">{{ fleetStats.offline }}</div>
           <div class="text-2xs text-muted-foreground">of {{ fleetStats.total }} registered</div>
         </CardContent>
@@ -266,7 +266,7 @@ onMounted(async () => {
         <CardHeader class="p-4 border-b border-border">
           <CardTitle class="text-sm text-foreground flex items-center justify-between">
             <span>Select Controller Node</span>
-            <Badge variant="outline" class="text-2xs font-mono text-indigo-600 dark:text-indigo-400 border-indigo-500/30">
+            <Badge variant="outline" class="text-xs font-mono text-indigo-600 dark:text-indigo-400 border-indigo-500/30">
               {{ filteredControllers.length }} Hosts
             </Badge>
           </CardTitle>
@@ -304,7 +304,7 @@ onMounted(async () => {
               <div class="text-2xs font-mono text-muted-foreground mt-0.5 truncate">{{ c.macAddress || 'No MAC' }}</div>
             </div>
             <div class="text-right shrink-0">
-              <span class="font-mono font-medium text-2xs text-foreground">
+              <span class="font-mono font-medium text-xs text-foreground">
                 {{ reported(c.telemetry?.cpuUsagePercent) === null ? 'CPU —' : `${pctText(reported(c.telemetry?.cpuUsagePercent))} CPU` }}
               </span>
             </div>
@@ -355,7 +355,7 @@ onMounted(async () => {
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
             <!-- CPU load: one ratio against its limit, so a meter (not a dial) -->
             <div class="p-4 rounded-lg bg-muted/30 border border-border space-y-2" data-testid="node-cpu">
-              <div class="text-2xs font-semibold uppercase tracking-wide text-muted-foreground flex items-center gap-1">
+              <div class="text-xs font-medium text-muted-foreground flex items-center gap-1">
                 <Cpu class="size-3.5" /> CPU load
               </div>
               <div v-if="activeCpu !== null" class="text-xl font-bold text-foreground">{{ pctText(activeCpu) }}</div>
@@ -372,7 +372,7 @@ onMounted(async () => {
 
             <!-- Memory use: one ratio against its limit, so a meter (not a dial) -->
             <div class="p-4 rounded-lg bg-muted/30 border border-border space-y-2" data-testid="node-ram">
-              <div class="text-2xs font-semibold uppercase tracking-wide text-muted-foreground flex items-center gap-1">
+              <div class="text-xs font-medium text-muted-foreground flex items-center gap-1">
                 <Gauge class="size-3.5" /> Memory use
               </div>
               <div v-if="activeRam !== null" class="text-xl font-bold text-foreground">{{ pctText(activeRam) }}</div>
@@ -389,7 +389,7 @@ onMounted(async () => {
 
             <!-- Stations bound to this node -->
             <div class="p-4 rounded-lg bg-muted/30 border border-border space-y-2">
-              <div class="text-2xs font-semibold uppercase tracking-wide text-muted-foreground flex items-center gap-1">
+              <div class="text-xs font-medium text-muted-foreground flex items-center gap-1">
                 <Zap class="size-3.5" /> Stations
               </div>
               <div>
@@ -402,7 +402,7 @@ onMounted(async () => {
 
             <!-- Free Storage Headroom -->
             <div class="p-4 rounded-lg bg-muted/30 border border-border space-y-2">
-              <div class="text-2xs font-semibold uppercase tracking-wide text-muted-foreground flex items-center gap-1">
+              <div class="text-xs font-medium text-muted-foreground flex items-center gap-1">
                 <HardDrive class="size-3.5" /> Disk Free
               </div>
               <div>
@@ -424,7 +424,7 @@ onMounted(async () => {
               </h4>
               <NuxtLink
                 :to="{ path: '/dashboard/telemetry', query: { controllerId: activeController.id } }"
-                class="text-2xs font-medium text-primary hover:underline"
+                class="text-xs font-medium text-primary hover:underline"
               >
                 Open station view
               </NuxtLink>
