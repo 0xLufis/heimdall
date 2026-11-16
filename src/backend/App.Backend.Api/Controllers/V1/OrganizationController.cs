@@ -23,7 +23,7 @@ public class OrganizationController : ControllerBase
     /// <summary>Same definition of "platform administrator" as <see cref="App.Backend.Api.Security.TenantScopeMiddleware"/>.</summary>
     private async Task<bool> IsPlatformAdminAsync() =>
         _authorizationService != null && User != null &&
-        (await _authorizationService.AuthorizeAsync(User, App.Contracts.Security.AuthorizationPolicies.SystemAdministration)).Succeeded;
+        (await _authorizationService.AuthorizeAsync(User, App.Contracts.Security.AuthorizationPolicies.PlantWideAccess)).Succeeded;
 
     /// <summary>
     /// Organization directory with member counts. Platform administrators see every organization;
@@ -94,7 +94,7 @@ public class OrganizationController : ControllerBase
     }
 
     [HttpGet("all")]
-    [Authorize(Policy = "SystemAdministration")]
+    [Authorize(Policy = App.Contracts.Security.AuthorizationPolicies.PlantWideAccess)]
     public async Task<ActionResult<IEnumerable<AuthOrganization>>> GetAllOrganizations()
     {
         return await _context.AuthOrganizations.ToListAsync();

@@ -2,7 +2,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 // The real cookie format of the installed better-auth-studio (not re-implemented here).
 import { createStudioSession, encryptSession } from '~~/node_modules/better-auth-studio/dist/utils/session.js'
-import { canAdministerUser, canGrantRole, grantableRoles, HEIMDALL_ROLES } from '~/utils/roles'
+import { canAdministerUser, canGrantRole, grantableRoles, HEIMDALL_ROLES } from '~~/shared/roles'
 import { authorizeStudioRequest, classifyStudioRequest, decryptStudioSession, evaluateStudioWrite } from '~~/server/utils/studioWriteGuard'
 import { useDb } from '~~/server/utils/db'
 import * as hbSchema from '~~/server/database/drizzle/schema'

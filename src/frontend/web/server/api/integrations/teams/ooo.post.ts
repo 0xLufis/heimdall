@@ -1,7 +1,7 @@
 import { defineEventHandler, readBody, createError } from 'h3'
 import { toggleSimulatedOoo, getTeamsOooStatuses } from '../../../utils/technicianRulesStore'
 import { requireUser } from '../../../utils/authz'
-import { roleSatisfies } from '../../../../app/utils/roles'
+import { roleSatisfies } from '../../../../shared/roles'
 
 /** Sets a technician's (simulated) Teams out-of-office flag: your own, or anyone's with DelegationManagement. */
 export default defineEventHandler(async (event) => {

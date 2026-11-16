@@ -1,6 +1,6 @@
 import { createError, defineEventHandler } from 'h3'
 import { pkiBackend, pkiBody, requirePkiAdmin } from '../../../utils/pkiBackend'
-import { isPlatformAdminRole } from '../../../../app/utils/roles'
+import { isPlatformAdminRole } from '../../../../shared/roles'
 import { describeTrustBundlePush, trustBundlePushRequest, type TrustBundlePushResult } from '../../../../app/utils/agentTrustBundle'
 
 /**

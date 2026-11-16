@@ -19,7 +19,7 @@ using Microsoft.AspNetCore.Mvc;
 /// </summary>
 [ApiController]
 [Route("api/v1/[controller]")]
-[Authorize(Policy = AuthorizationPolicies.EndpointConfigManagement)]
+[Authorize(Policy = AuthorizationPolicies.PluginManagement)]
 public partial class PluginController : ControllerBase
 {
     private readonly IPluginService _pluginService;

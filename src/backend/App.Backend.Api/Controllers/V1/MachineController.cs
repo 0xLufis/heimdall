@@ -59,7 +59,7 @@ public class MachineController : ControllerBase
             return (callerOrg ?? "default", true);
 
         var isPlatformAdmin = _authorizationService != null && User != null &&
-            (await _authorizationService.AuthorizeAsync(User, AuthorizationPolicies.SystemAdministration)).Succeeded;
+            (await _authorizationService.AuthorizeAsync(User, AuthorizationPolicies.PlantWideAccess)).Succeeded;
         return (requestedOrgId, isPlatformAdmin);
     }
 

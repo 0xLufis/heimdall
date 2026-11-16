@@ -106,7 +106,7 @@ The security and permission model reflects real-world plant organizational struc
 * **`it_admin` / `it_site_admin`**: IT infrastructure administrator. Authoritative for Active Directory and Microsoft Entra ID OU read/write approval, PKI certificates, and IT security policies.
 * **`heimdall_admin`**: OT platform administrator managing overall Heimdall operational settings, telemetry pipelines, and security group mappings. May inherit pseudo-IT admin capabilities when enabled by system admin.
 * **`engineering_admin`**: Engineering technical administrator managing users, functional engineering configurations, recipes, and machine profiles from the application UI (strictly segregated from production management).
-* **`plant_director`**: Executive engineering director with plant-wide read access and final sign-off authority for line stops and capital investments.
+* **`plant_director`**: Executive engineering director with read and write access to plant data in every organisation (no system administration) and final sign-off authority for line stops and capital investments.
 * **`plant_engineering_manager` & `senior_engineering_manager`**: Senior engineering leaders managing maintenance strategy, technology disciplines, and equipment life-cycles.
 * **`group_leader`**: First-line engineering supervisors organized either by industrial technology domain (`Assembly`, `Welding`, `SMT`, `Test`, `Robotics`) or by production line envelope.
 * **`engineer`**: Automation, controls, vision, and process engineers with execution permissions for PLC logic, calibration, and diagnostics.

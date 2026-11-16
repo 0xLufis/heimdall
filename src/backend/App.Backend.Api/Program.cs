@@ -227,25 +227,36 @@ builder.Services.AddAuthorization(options =>
         .RequireAuthenticatedUser()
         .Build();
 
-    // God user (system_admin) and Heimdall platform administrators (heimdall_admin, legacy admin, plant_director)
+    // System administration: the god user (system_admin) and Heimdall platform administrators (heimdall_admin,
+    // legacy admin). Users / roles / sessions, auth and delegation settings, PKI and trust store, system
+    // settings, automation API keys, security group mappings, logging and ingestion administration.
     options.AddPolicy(AuthorizationPolicies.SystemAdministration, policy =>
+        policy.RequireRole(HeimdallRoles.SystemAdmin, HeimdallRoles.HeimdallAdmin, HeimdallRoles.Admin));
+
+    // Plant data of every organisation (not tenant-scoped): platform administrators and the plant director.
+    // The plant director reads and writes plant data everywhere but holds no system administration.
+    options.AddPolicy(AuthorizationPolicies.PlantWideAccess, policy =>
         policy.RequireRole(HeimdallRoles.SystemAdmin, HeimdallRoles.HeimdallAdmin, HeimdallRoles.Admin, HeimdallRoles.PlantDirector));
 
     // IT Infrastructure operations (AD, Entra, PKI, OU approvals)
     options.AddPolicy(AuthorizationPolicies.ItAdministration, policy =>
         policy.RequireRole(HeimdallRoles.SystemAdmin, HeimdallRoles.ItAdmin, HeimdallRoles.ItSiteAdmin));
 
-    // Engineering administration (Functional settings & User management)
+    // Engineering administration (platform-managed machine groups, Lua scripts and schedules)
     options.AddPolicy(AuthorizationPolicies.EngineeringAdministration, policy =>
-        policy.RequireRole(HeimdallRoles.SystemAdmin, HeimdallRoles.EngineeringAdmin, HeimdallRoles.PlantEngineeringManager, HeimdallRoles.SeniorEngineeringManager));
+        policy.RequireRole(HeimdallRoles.SystemAdmin, HeimdallRoles.PlantDirector, HeimdallRoles.EngineeringAdmin, HeimdallRoles.PlantEngineeringManager, HeimdallRoles.SeniorEngineeringManager));
 
     // Functional endpoint configurations
     options.AddPolicy(AuthorizationPolicies.EndpointConfigManagement, policy =>
+        policy.RequireRole(HeimdallRoles.SystemAdmin, HeimdallRoles.HeimdallAdmin, HeimdallRoles.Admin, HeimdallRoles.PlantDirector, HeimdallRoles.EngineeringAdmin, HeimdallRoles.PlantEngineeringManager, HeimdallRoles.SeniorEngineeringManager, HeimdallRoles.GroupLeader, HeimdallRoles.LeadEngineer, HeimdallRoles.Engineer, HeimdallRoles.ControlsEngineer));
+
+    // Agent plugins (register / countersign, push, delete): EndpointConfigManagement without the plant director.
+    options.AddPolicy(AuthorizationPolicies.PluginManagement, policy =>
         policy.RequireRole(HeimdallRoles.SystemAdmin, HeimdallRoles.HeimdallAdmin, HeimdallRoles.Admin, HeimdallRoles.EngineeringAdmin, HeimdallRoles.PlantEngineeringManager, HeimdallRoles.SeniorEngineeringManager, HeimdallRoles.GroupLeader, HeimdallRoles.LeadEngineer, HeimdallRoles.Engineer, HeimdallRoles.ControlsEngineer));
 
     // Remote execution & OT commands
     options.AddPolicy(AuthorizationPolicies.RemoteExecution, policy =>
-        policy.RequireRole(HeimdallRoles.SystemAdmin, HeimdallRoles.HeimdallAdmin, HeimdallRoles.Admin, HeimdallRoles.EngineeringAdmin, HeimdallRoles.PlantEngineeringManager, HeimdallRoles.SeniorEngineeringManager, HeimdallRoles.GroupLeader, HeimdallRoles.LeadEngineer, HeimdallRoles.Engineer));
+        policy.RequireRole(HeimdallRoles.SystemAdmin, HeimdallRoles.HeimdallAdmin, HeimdallRoles.Admin, HeimdallRoles.PlantDirector, HeimdallRoles.EngineeringAdmin, HeimdallRoles.PlantEngineeringManager, HeimdallRoles.SeniorEngineeringManager, HeimdallRoles.GroupLeader, HeimdallRoles.LeadEngineer, HeimdallRoles.Engineer));
 
     // Maintenance operations
     options.AddPolicy(AuthorizationPolicies.MaintenanceOperations, policy =>
@@ -274,19 +285,19 @@ builder.Services.AddAuthorization(options =>
 
     // Functional settings management
     options.AddPolicy(AuthorizationPolicies.FunctionalSettingsManagement, policy =>
-        policy.RequireRole(HeimdallRoles.SystemAdmin, HeimdallRoles.HeimdallAdmin, HeimdallRoles.Admin, HeimdallRoles.EngineeringAdmin, HeimdallRoles.PlantEngineeringManager));
+        policy.RequireRole(HeimdallRoles.SystemAdmin, HeimdallRoles.HeimdallAdmin, HeimdallRoles.Admin, HeimdallRoles.PlantDirector, HeimdallRoles.EngineeringAdmin, HeimdallRoles.PlantEngineeringManager));
 
     // Delegation management
     options.AddPolicy(AuthorizationPolicies.DelegationManagement, policy =>
-        policy.RequireRole(HeimdallRoles.SystemAdmin, HeimdallRoles.HeimdallAdmin, HeimdallRoles.Admin, HeimdallRoles.EngineeringAdmin, HeimdallRoles.PlantEngineeringManager, HeimdallRoles.GroupLeader, HeimdallRoles.LeadEngineer));
+        policy.RequireRole(HeimdallRoles.SystemAdmin, HeimdallRoles.HeimdallAdmin, HeimdallRoles.Admin, HeimdallRoles.PlantDirector, HeimdallRoles.EngineeringAdmin, HeimdallRoles.PlantEngineeringManager, HeimdallRoles.GroupLeader, HeimdallRoles.LeadEngineer));
 
     // Skills qualification management
     options.AddPolicy(AuthorizationPolicies.SkillsManagement, policy =>
-        policy.RequireRole(HeimdallRoles.SystemAdmin, HeimdallRoles.HeimdallAdmin, HeimdallRoles.Admin, HeimdallRoles.EngineeringAdmin, HeimdallRoles.PlantEngineeringManager, HeimdallRoles.GroupLeader));
+        policy.RequireRole(HeimdallRoles.SystemAdmin, HeimdallRoles.HeimdallAdmin, HeimdallRoles.Admin, HeimdallRoles.PlantDirector, HeimdallRoles.EngineeringAdmin, HeimdallRoles.PlantEngineeringManager, HeimdallRoles.GroupLeader));
 
     // Machine component lifecycle & part assignment
     options.AddPolicy(AuthorizationPolicies.ComponentManagement, policy =>
-        policy.RequireRole(HeimdallRoles.SystemAdmin, HeimdallRoles.HeimdallAdmin, HeimdallRoles.Admin, HeimdallRoles.EngineeringAdmin, HeimdallRoles.PlantEngineeringManager, HeimdallRoles.LeadEngineer, HeimdallRoles.ControlsEngineer, HeimdallRoles.Engineer, HeimdallRoles.Technician));
+        policy.RequireRole(HeimdallRoles.SystemAdmin, HeimdallRoles.HeimdallAdmin, HeimdallRoles.Admin, HeimdallRoles.PlantDirector, HeimdallRoles.EngineeringAdmin, HeimdallRoles.PlantEngineeringManager, HeimdallRoles.LeadEngineer, HeimdallRoles.ControlsEngineer, HeimdallRoles.Engineer, HeimdallRoles.Technician));
 
     // Ticket escalation matrix: maintenance / engineering management and administrators edit it.
     options.AddPolicy(AuthorizationPolicies.EscalationMatrixManagement, policy =>

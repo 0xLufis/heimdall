@@ -35,10 +35,21 @@ public static class HeimdallRoles
     };
 
     /// <summary>
-    /// Roles that satisfy <see cref="AuthorizationPolicies.SystemAdministration"/>. Outside IT automation
-    /// cannot map a directory group to one of them.
+    /// Roles that satisfy <see cref="AuthorizationPolicies.SystemAdministration"/>: system administration
+    /// (users, roles and sessions, authentication and delegation settings, PKI and trust store, system
+    /// settings, automation API keys, security group mappings, plugin signing, development tools).
+    /// The plant director is not one of them.
     /// </summary>
-    public static readonly string[] PlatformAdministration = { SystemAdmin, HeimdallAdmin, Admin, PlantDirector };
+    public static readonly string[] PlatformAdministration = { SystemAdmin, HeimdallAdmin, Admin };
+
+    /// <summary>
+    /// Roles that satisfy <see cref="AuthorizationPolicies.PlantWideAccess"/>: they read and write plant data
+    /// (machines, machine groups, tickets, tasks, inventory, escalation matrix, delegations, organisations,
+    /// scripts, alert rules, templates, telemetry configuration) in every organisation and are not
+    /// tenant-scoped. The platform administrators plus the plant director. Outside IT automation cannot map
+    /// a directory group to one of them, and only a platform administrator can.
+    /// </summary>
+    public static readonly string[] PlantWideAccess = { SystemAdmin, HeimdallAdmin, Admin, PlantDirector };
 }
 
 /// <summary>
@@ -46,7 +57,15 @@ public static class HeimdallRoles
 /// </summary>
 public static class AuthorizationPolicies
 {
+    /// <summary>System administration; see <see cref="HeimdallRoles.PlatformAdministration"/>.</summary>
     public const string SystemAdministration = "SystemAdministration";
+    /// <summary>Plant data of every organisation, read and write; see <see cref="HeimdallRoles.PlantWideAccess"/>.</summary>
+    public const string PlantWideAccess = "PlantWideAccess";
+    /// <summary>
+    /// Agent plugins: register (countersign), push and delete. The roles of
+    /// <see cref="EndpointConfigManagement"/> without the plant director (plugin signing is system administration).
+    /// </summary>
+    public const string PluginManagement = "PluginManagement";
     public const string ItAdministration = "ItAdministration";
     public const string EngineeringAdministration = "EngineeringAdministration";
     public const string EndpointConfigManagement = "EndpointConfigManagement";
@@ -111,10 +130,13 @@ public static class AutomationApiScopes
 /// </summary>
 public static class OrganizationManagementRules
 {
-    /// <summary>Heimdall administrators: manage every organization, member or not.</summary>
+    /// <summary>
+    /// Heimdall administrators and the plant director: manage every organization, member or not
+    /// (the same roles as <see cref="HeimdallRoles.PlantWideAccess"/>).
+    /// </summary>
     public static readonly string[] HeimdallAdminRoles =
     {
-        HeimdallRoles.SystemAdmin, HeimdallRoles.HeimdallAdmin, HeimdallRoles.Admin
+        HeimdallRoles.SystemAdmin, HeimdallRoles.HeimdallAdmin, HeimdallRoles.Admin, HeimdallRoles.PlantDirector
     };
 
     /// <summary>

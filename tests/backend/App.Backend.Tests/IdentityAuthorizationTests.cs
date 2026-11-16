@@ -408,8 +408,7 @@ public class IdentityAuthorizationTests
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddAuthorization(o => o.AddPolicy(AuthorizationPolicies.SystemAdministration,
-            p => p.RequireRole(HeimdallRoles.SystemAdmin, HeimdallRoles.HeimdallAdmin, HeimdallRoles.Admin, HeimdallRoles.PlantDirector)));
+        services.AddAuthorization(o => o.AddPlantScopePolicies());
         return services.BuildServiceProvider().GetRequiredService<IAuthorizationService>();
     }
 
@@ -500,7 +499,7 @@ public class IdentityAuthorizationTests
         services.AddLogging();
         services.AddAuthorization(o =>
         {
-            o.AddPolicy(AuthorizationPolicies.SystemAdministration, p => p.RequireRole(HeimdallRoles.SystemAdmin, HeimdallRoles.HeimdallAdmin, HeimdallRoles.Admin, HeimdallRoles.PlantDirector));
+            o.AddPlantScopePolicies();
             o.AddPolicy(AuthorizationPolicies.ItAdministration, p => p.RequireRole(HeimdallRoles.SystemAdmin, HeimdallRoles.ItAdmin, HeimdallRoles.ItSiteAdmin));
             o.AddPolicy(AuthorizationPolicies.EngineeringAdministration, p => p.RequireRole(HeimdallRoles.SystemAdmin, HeimdallRoles.EngineeringAdmin, HeimdallRoles.PlantEngineeringManager, HeimdallRoles.SeniorEngineeringManager));
         });

@@ -450,7 +450,7 @@ public class MaintenanceTicketController : ControllerBase
     /// is recorded (with the open tasks) in the change history and a comment. Everyone else gets the 409 of the gate.
     /// </summary>
     [HttpPost("{id}/force-close")]
-    [Authorize(Policy = AuthorizationPolicies.SystemAdministration)]
+    [Authorize(Policy = AuthorizationPolicies.PlantWideAccess)]
     public async Task<IActionResult> ForceCloseTicket(Guid id, [FromBody] App.Backend.Api.Dtos.ForceCloseTicketRequest request)
     {
         var reason = request.Reason?.Trim() ?? string.Empty;

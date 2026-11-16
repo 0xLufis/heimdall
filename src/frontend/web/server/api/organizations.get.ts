@@ -4,7 +4,7 @@ import { useDb } from '../utils/db'
 import * as hbSchema from '../database/drizzle/schema'
 import { getPlantActiveDirectoryOUs } from '../utils/datasetLoader'
 import { requireUser } from '../utils/authz'
-import { canManageOrganizations, isOrganizationAdminRole, isPlatformAdminRole } from '../../app/utils/roles'
+import { canManageOrganizations, hasPlantWideAccess, isOrganizationAdminRole } from '../../shared/roles'
 import { evaluateOrganizationAction } from '../utils/organizationRules'
 import { asFetchError } from '../../app/utils/fetchError'
 
@@ -70,7 +70,7 @@ export default defineEventHandler(async (event): Promise<OrganizationsResponse> 
     const myRole = new Map(memberships.map(m => [m.organizationId, m.role]))
 
     let visibleIds: string[] | null = null
-    if (!isPlatformAdminRole(user.role) && !isOrganizationAdminRole(user.role)) {
+    if (!hasPlantWideAccess(user.role) && !isOrganizationAdminRole(user.role)) {
       visibleIds = [...myRole.keys()]
       if (visibleIds.length === 0) return { success: true, canCreate, organizations: [] }
     }

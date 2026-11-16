@@ -27,7 +27,7 @@ public static class SecurityGroupMappingRules
         {
             return $"Unknown role '{mapping.MappedRole}'.";
         }
-        if (!mayGrantPlatformAdministration && HeimdallRoles.PlatformAdministration.Contains(mapping.MappedRole))
+        if (!mayGrantPlatformAdministration && HeimdallRoles.PlantWideAccess.Contains(mapping.MappedRole))
         {
             return $"Only platform administrators can map a group to '{mapping.MappedRole}'.";
         }

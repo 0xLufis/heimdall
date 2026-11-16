@@ -8,16 +8,26 @@ the [User Guide](USER_GUIDE.md); every variable named here is listed in the
 
 ## 1. Who can do what
 
-Roles come from the catalogue in `app/utils/roles.ts`, which mirrors the backend (`SecurityConstants.cs`).
+Roles come from the catalogue in `shared/roles.ts` (BFF and Better-Auth; the UI still reads the older copy `app/utils/roles.ts`), which mirrors the backend (`SecurityConstants.cs`).
 The administration policies:
 
 | Policy | Roles | Covers |
 |---|---|---|
-| SystemAdministration | `system_admin`, `heimdall_admin`, `admin`, `plant_director` (the platform administrators: unscoped, see section 2) | system settings, audit log, MFA policy, global trust store and Heimdall CA, master policy push to every organisation; every organisation's data |
+| SystemAdministration | `system_admin`, `heimdall_admin`, `admin` (the platform administrators) | system settings, audit log, MFA policy, admin role delegation, global trust store and Heimdall CA, master policy push to every organisation, logging and ingestion administration |
+| PlantWideAccess | the platform administrators and `plant_director` (unscoped, see section 2) | plant data of every organisation, read and write: machines, machine groups, tickets (including force close), tasks, inventory, escalation matrix, delegations, organisations, scripts, alert rules, templates |
 | ItAdministration | `system_admin`, `it_admin`, `it_site_admin` (+ Heimdall admins when *Admin Role Delegation* is on) | AD / Entra integration, OU approvals, security-group mappings, automation API keys, certificate issuance and revocation |
-| EngineeringAdministration | `system_admin`, `engineering_admin`, `plant_engineering_manager`, `senior_engineering_manager` | functional settings, machine groups, Lua "run for real" |
-| EndpointConfigManagement | platform administrators and the engineering roles (`engineering_admin` … `controls_engineer`, `group_leader`) | agent configuration and commands, PLC driver health, crash reports, station 3D models |
+| EngineeringAdministration | `system_admin`, `plant_director`, `engineering_admin`, `plant_engineering_manager`, `senior_engineering_manager` | functional settings, machine groups, Lua "run for real" |
+| EndpointConfigManagement | platform administrators, `plant_director` and the engineering roles (`engineering_admin` … `controls_engineer`, `group_leader`) | agent configuration and commands, PLC driver health, crash reports, station 3D models |
+| PluginManagement | as EndpointConfigManagement, without `plant_director` | agent plugins: register (countersign), push, delete |
 | RemoteExecution | as EndpointConfigManagement, without `controls_engineer` | remote desktop, diagnostic snapshots |
+
+**Plant director.** `plant_director` has master read/write access to plant data in every organisation
+(PlantWideAccess plus every plant-data policy: endpoint configuration, remote execution, functional
+settings, delegations, skills, components, escalation matrix, organisations) and no system
+administration: no user, role or session management, no authentication or delegation settings, no PKI
+or trust store, no system settings, no automation API keys or security-group mappings, no plugin
+signing, no Identity Studio. It grants no role and administers no user; only `system_admin` and
+`heimdall_admin` can grant the role or change its holder.
 
 **Rank rule.** Nobody changes their own role. A role can only be granted strictly below the granter's
 rank, and only users ranked below the administrator can be changed or suspended (`system_admin` and
@@ -32,12 +42,13 @@ The effective value for the signed-in user is `GET /api/v1/systemsettings/admin-
 ## 2. Organisations and tenancy
 
 Every machine, controller, ticket, inventory item and certificate belongs to an organisation; users see
-their active organisation's data plus global rows (rows without an organisation). **Platform
-administrators** are the holders of the SystemAdministration policy: `system_admin`, `heimdall_admin`,
-`admin` and `plant_director`. Their requests are not scoped to an organisation (`TenantScopeMiddleware`),
-whatever organisation is active: they see and change every organisation's data and the global rows.
+their active organisation's data plus global rows (rows without an organisation). Holders of the
+**PlantWideAccess** policy (`system_admin`, `heimdall_admin`, `admin` and `plant_director`) are not scoped
+to an organisation (`TenantScopeMiddleware`), whatever organisation is active: they see and change
+every organisation's data and the global rows. The first three are the **platform administrators**
+(SystemAdministration); the plant director has the data access without the administration.
 Grant `admin` and `plant_director` with that in mind; for a plant manager who should see only one
-organisation, use a role below SystemAdministration (for example `manager`).
+organisation, use a tenant-scoped role (for example `manager`).
 
 - **Manage organisations** at `/dashboard/organizations` (Heimdall admins; middle managers and up for the
   organisations they belong to; anyone granted `organizations.manage`).

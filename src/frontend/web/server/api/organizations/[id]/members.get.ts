@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm'
 import { useDb } from '../../../utils/db'
 import { member, user } from '../../../database/drizzle/schema'
 import { requireUser } from '../../../utils/authz'
-import { isPlatformAdminRole } from '../../../../app/utils/roles'
+import { hasPlantWideAccess } from '../../../../shared/roles'
 import { asFetchError } from '../../../../app/utils/fetchError'
 
 /**
@@ -51,7 +51,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 503, statusMessage: 'The organization roster is currently unavailable.' })
   }
 
-  if (!isPlatformAdminRole(caller.role) && !membersList.some(m => m.userId === caller.id)) {
+  if (!hasPlantWideAccess(caller.role) && !membersList.some(m => m.userId === caller.id)) {
     throw createError({ statusCode: 403, statusMessage: 'Forbidden: you are not a member of this organization.' })
   }
 

@@ -69,7 +69,7 @@ public class OrganizationManagementPolicyTests : IClassFixture<CustomWebApplicat
     [Fact]
     public void HeimdallAdministrators_AreASubsetOfThePolicyRoles()
     {
-        Assert.Equal(new[] { HeimdallRoles.SystemAdmin, HeimdallRoles.HeimdallAdmin, HeimdallRoles.Admin }, OrganizationManagementRules.HeimdallAdminRoles);
+        Assert.Equal(new[] { HeimdallRoles.SystemAdmin, HeimdallRoles.HeimdallAdmin, HeimdallRoles.Admin, HeimdallRoles.PlantDirector }, OrganizationManagementRules.HeimdallAdminRoles);
         Assert.All(OrganizationManagementRules.HeimdallAdminRoles, r => Assert.Contains(r, OrganizationManagementRules.Roles));
     }
 

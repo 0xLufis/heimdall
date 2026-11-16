@@ -246,7 +246,7 @@ public class DelegationController : ControllerBase
         string? organizationId = User.FindFirst(TenantScopeMiddleware.OrgClaimType)?.Value;
         if (string.IsNullOrWhiteSpace(organizationId))
         {
-            bool isPlatformAdmin = (await authorization.AuthorizeAsync(User, AuthorizationPolicies.SystemAdministration)).Succeeded;
+            bool isPlatformAdmin = (await authorization.AuthorizeAsync(User, AuthorizationPolicies.PlantWideAccess)).Succeeded;
             if (!isPlatformAdmin)
             {
                 return StatusCode(StatusCodes.Status403Forbidden, new ApiError(ErrorCode.AccessDenied,

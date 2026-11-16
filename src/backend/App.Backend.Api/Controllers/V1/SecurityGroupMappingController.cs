@@ -52,7 +52,7 @@ public class SecurityGroupMappingController : ControllerBase
     private async Task<string?> CallerScopeAsync()
     {
         if (_authorization != null) return await TenantScopeMiddleware.ResolveScopeAsync(User, _authorization);
-        if (HeimdallRoles.PlatformAdministration.Any(User.IsInRole)) return null;
+        if (HeimdallRoles.PlantWideAccess.Any(User.IsInRole)) return null;
         var organizationId = User.FindFirstValue(TenantScopeMiddleware.OrgClaimType);
         return string.IsNullOrWhiteSpace(organizationId) ? TenantScopeMiddleware.NoOrganizationSentinel : organizationId;
     }
@@ -120,7 +120,7 @@ public class SecurityGroupMappingController : ControllerBase
 
         var before = SecurityGroupMappingRules.Snapshot(existing);
         var mayGrantPlatformAdministration = await IsPlatformAdminAsync();
-        if (!mayGrantPlatformAdministration && HeimdallRoles.PlatformAdministration.Contains(existing.MappedRole))
+        if (!mayGrantPlatformAdministration && HeimdallRoles.PlantWideAccess.Contains(existing.MappedRole))
         {
             return StatusCode(StatusCodes.Status403Forbidden, new ApiError(ErrorCode.AccessDenied,
                 "Only platform administrators can change a mapping that grants platform administration."));
@@ -146,7 +146,7 @@ public class SecurityGroupMappingController : ControllerBase
         await using var db = await _dbContextFactory.CreateDbContextAsync();
         var existing = await Visible(db, await CallerScopeAsync()).FirstOrDefaultAsync(m => m.Id == id);
         if (existing == null) return NotFound();
-        if (HeimdallRoles.PlatformAdministration.Contains(existing.MappedRole) && !await IsPlatformAdminAsync())
+        if (HeimdallRoles.PlantWideAccess.Contains(existing.MappedRole) && !await IsPlatformAdminAsync())
         {
             return StatusCode(StatusCodes.Status403Forbidden, new ApiError(ErrorCode.AccessDenied,
                 "Only platform administrators can delete a mapping that grants platform administration."));

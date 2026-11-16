@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm'
 import { useDb } from './db'
 import * as hbSchema from '../database/drizzle/schema'
 import { evaluateAdminAction } from './adminGuard'
-import { DEFAULT_ROLE, isOrganizationAdminRole, isUserAdminRole, normalizeRole, splitRoles } from '../../app/utils/roles'
+import { DEFAULT_ROLE, isPlatformAdminRole, isUserAdminRole, normalizeRole, splitRoles } from '../../shared/roles'
 import { userAdministrationNeedsDelegation } from '../../app/utils/adminRoleDelegation'
 
 /**
@@ -120,7 +120,7 @@ export function evaluateStudioWrite(request: StudioWriteKind, caller: StudioCall
     case 'system':
       return isSystemAdmin ? null : 'Only system administrators may use this Identity Studio function.'
     case 'organization':
-      return isOrganizationAdminRole(caller.role) ? null : 'Only Heimdall administrators may change organizations in Identity Studio.'
+      return isPlatformAdminRole(caller.role) ? null : 'Only Heimdall administrators may change organizations in Identity Studio.'
     case 'user':
     case 'session': {
       if (!isUserAdminRole(caller.role)) return 'Your role may not administer users.'

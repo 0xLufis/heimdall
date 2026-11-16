@@ -72,7 +72,7 @@ describe('evaluateOrganizationAction: the OrganizationManagement policy', () => 
   const actor = (role: string, permissions?: string) => ({ id: 'u', role, permissions })
 
   it('lets Heimdall administrators do everything to every organization', () => {
-    for (const role of ['system_admin', 'heimdall_admin', 'admin']) {
+    for (const role of ['system_admin', 'heimdall_admin', 'admin', 'plant_director']) {
       for (const action of ['create', 'update', 'delete', 'manageMembers'] as const) {
         expect(evaluateOrganizationAction(actor(role), action, { actorMemberRole: null }), `${role} ${action}`).toBeNull()
       }
@@ -81,7 +81,7 @@ describe('evaluateOrganizationAction: the OrganizationManagement policy', () => 
   })
 
   it('lets managers and granted users create, and manage only the organizations they belong to', () => {
-    for (const a of [actor('group_leader'), actor('manager'), actor('plant_director'), actor('engineering_admin'), actor('shift_leader', 'organizations.manage')]) {
+    for (const a of [actor('group_leader'), actor('manager'), actor('engineering_admin'), actor('shift_leader', 'organizations.manage')]) {
       expect(evaluateOrganizationAction(a, 'create'), a.role).toBeNull()
       expect(evaluateOrganizationAction(a, 'update', { actorMemberRole: null }), a.role).toMatch(/member of/)
       expect(evaluateOrganizationAction(a, 'manageMembers', { actorMemberRole: null, grantedRole: 'member' }), a.role).toMatch(/member of/)
@@ -181,7 +181,7 @@ describe('organization management BFF routes', () => {
 
   it('lets Heimdall administrators manage organizations they are not a member of', async () => {
     state.dbRows = [{ id: 'org-a', name: 'Line A', slug: 'line-a', role: undefined, userId: 'u-target' }]
-    for (const role of ['system_admin', 'heimdall_admin', 'admin']) {
+    for (const role of ['system_admin', 'heimdall_admin', 'admin', 'plant_director']) {
       expect((await renameOrganization(request({ role, method: 'PATCH', body: { name: 'Renamed' } }))).success, role).toBe(true)
       expect((await inviteMember(request({ role, body: { email: 'new.hire@factory.test', role: 'admin' } }))).invitation, role)
         .toMatchObject({ organizationId: 'org-a', email: 'new.hire@factory.test', role: 'admin', status: 'pending', inviterId: 'u-caller' })

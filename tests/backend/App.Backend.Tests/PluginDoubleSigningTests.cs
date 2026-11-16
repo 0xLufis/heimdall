@@ -183,7 +183,7 @@ public class PluginDoubleSigningTests : IDisposable
     public void PluginController_RequiresThePolicyOnEveryEndpoint()
     {
         var attribute = typeof(PluginController).GetCustomAttributes(typeof(AuthorizeAttribute), true).Cast<AuthorizeAttribute>().Single();
-        Assert.Equal(AuthorizationPolicies.EndpointConfigManagement, attribute.Policy);
+        Assert.Equal(AuthorizationPolicies.PluginManagement, attribute.Policy);
         Assert.DoesNotContain(typeof(PluginController).GetMethods(), m => m.GetCustomAttributes(typeof(AllowAnonymousAttribute), true).Any());
     }
 

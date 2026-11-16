@@ -14,7 +14,7 @@ namespace App.Backend.Api.Security;
 ///
 /// Rules:
 /// <list type="bullet">
-///   <item>Platform administrators (<see cref="AuthorizationPolicies.SystemAdministration"/>) stay unscoped.</item>
+///   <item>Platform administrators and the plant director (<see cref="AuthorizationPolicies.PlantWideAccess"/>) stay unscoped.</item>
 ///   <item>Other authenticated callers are scoped to their <c>OrgId</c> claim.</item>
 ///   <item>Authenticated non-admins with no <c>OrgId</c> fail closed: they only see global
 ///   (organization-less) rows, via a sentinel that never matches a real organization.</item>
@@ -63,7 +63,7 @@ public sealed class TenantScopeMiddleware
         System.Security.Claims.ClaimsPrincipal user, IAuthorizationService authorization)
     {
         var isPlatformAdmin =
-            (await authorization.AuthorizeAsync(user, AuthorizationPolicies.SystemAdministration)).Succeeded;
+            (await authorization.AuthorizeAsync(user, AuthorizationPolicies.PlantWideAccess)).Succeeded;
         if (isPlatformAdmin) return null;
 
         var orgId = user.FindFirst(OrgClaimType)?.Value;

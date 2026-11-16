@@ -12,7 +12,7 @@ import { isSsoSimulationEnabled } from "./devMode";
 import { productionAuthSecretProblem } from "./authSecret";
 import { ssoSimulation } from "../dev/ssoSimulationPlugin";
 import { evictBackendSessionCache, evictBackendSessionCacheForUser, resolveDefaultOrganizationId } from "./sessionSync";
-import { DEFAULT_ROLE, USER_ADMIN_ROLES, canManageOrganizations } from "../../app/utils/roles";
+import { DEFAULT_ROLE, USER_ADMIN_ROLES, canManageOrganizations } from "../../shared/roles";
 import { adminPluginRoles } from "../../app/utils/adminPluginRoles";
 
 export function getAzureSsoConfig() {
