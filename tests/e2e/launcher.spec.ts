@@ -111,7 +111,7 @@ test.describe('Launcher', () => {
     await expect(dialog(page)).toBeVisible()
 
     await page.keyboard.press('Enter')
-    await page.waitForURL(/\/dashboard\/machines\?.*tree=/)
+    await page.waitForURL(/\/dashboard\/machines\/[^/?]+$/)
     await expect(dialog(page)).toBeHidden()
 
     // Recently picked: the empty launcher lists it under Recent.

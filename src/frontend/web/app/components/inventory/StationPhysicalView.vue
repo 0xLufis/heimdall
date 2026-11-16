@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { controllerPath, machinePath } from '~/utils/entityLinks'
 import { SearchableSelect } from '~/components/ui/searchable-select'
 import { ref, computed, watch } from 'vue'
 import {
@@ -387,7 +388,7 @@ const STATUS_STYLE: Record<PhysicalNode['status'], { bg: string; text: string; d
         </NuxtLink>
         <NuxtLink
           v-else-if="selectedNode.controllerId"
-          :to="{ path: '/dashboard/clients', query: { selected: selectedNode.controllerId, hostname: selectedNode.code } }"
+          :to="controllerPath(selectedNode.controllerId)"
           class="inline-flex items-center h-8 px-3 rounded-md bg-primary text-primary-foreground text-xs font-bold hover:bg-primary/90 gap-1.5"
         >
           <Server class="w-3.5 h-3.5" />

@@ -205,7 +205,7 @@ describe('entity results', () => {
       controllerId: '22222222-2222-2222-2222-222222222222', controllerHostname: 'IPC-L01-01', score: 0.9
     }, env)!
     expect(r.frecencyKey).toBe('station:11111111-1111-1111-1111-111111111111')
-    expect(r.actions[0]).toMatchObject({ id: 'open', route: '/dashboard/machines?search=L01-OP030&tree=11111111-1111-1111-1111-111111111111' })
+    expect(r.actions[0]).toMatchObject({ id: 'open', route: '/dashboard/machines/11111111-1111-1111-1111-111111111111' })
     // Shift+Enter: live telemetry of the station.
     expect(r.actions[1]).toMatchObject({ id: 'telemetry', route: '/dashboard/telemetry?station=11111111-1111-1111-1111-111111111111' })
     const ids = r.actions.map(a => a.id)
@@ -243,7 +243,7 @@ describe('entity results', () => {
     const now = Date.parse('2026-11-13T10:00:00Z')
     const c = controllerResult({ id: 'c1', hostname: 'IPC-1', ipAddress: '10.0.0.5', lastOnline: '2026-11-13T09:58:00Z' }, env, now)!
     expect(c.badge).toBe('Online')
-    expect(c.actions[0]!.route).toBe('/dashboard/clients?selected=c1&hostname=IPC-1')
+    expect(c.actions[0]!.route).toBe('/dashboard/clients/c1')
     expect(c.exactKeys).toContain('10.0.0.5')
     const u = userResult({ id: 'u1', name: 'Anna', email: 'anna@x', role: 'technician' }, env)!
     expect(u.actions[0]!.route).toBe('/dashboard/users/u1')
@@ -336,6 +336,13 @@ describe('local providers', () => {
     const station = pageContextResults({ ...ctx({ currentRoute: '/dashboard/machines?search=L01-OP030&tree=m1' }) })
     expect(station.map(r => r.title)).toEqual(['Open telemetry for L01-OP030', 'Create ticket for L01-OP030', 'Tickets of L01-OP030'])
     expect(station[0]!.actions[0]!.route).toBe('/dashboard/telemetry?station=m1')
+    // The station's own page offers the same, plus a link to copy.
+    const page = pageContextResults({ ...ctx({ currentRoute: '/dashboard/machines/m1?tab=hardware' }) })
+    expect(page.map(r => r.title)).toEqual(['Copy link to this page', 'Open telemetry for this station', 'Create ticket for this station', 'Tickets of this station'])
+    expect(page[0]!.actions[0]!.copy).toBe('https://heimdall.plant/dashboard/machines/m1')
+    expect(page[1]!.actions[0]!.route).toBe('/dashboard/telemetry?station=m1')
+    const controller = pageContextResults({ ...ctx({ currentRoute: '/dashboard/clients/c1' }) })
+    expect(controller.map(r => r.title)).toEqual(['Copy link to this page', 'Open telemetry for this controller'])
     const ticket = pageContextResults({ ...ctx({ currentRoute: '/dashboard/tickets/t9' }) })
     expect(ticket.map(r => r.title)).toEqual(['Copy link to this ticket', 'Assign this ticket to me'])
     expect(ticket[0]!.actions[0]!.copy).toBe('https://heimdall.plant/dashboard/tickets/t9')

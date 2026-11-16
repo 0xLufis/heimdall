@@ -55,26 +55,26 @@ describe('context menu action rules', () => {
       ])
     })
 
-    it('"Go to Machine" focuses the station by id in the directory', () => {
+    it('"Go to Machine" opens the station\'s own page', () => {
       const go = byKey(actions, 'machine')!
       expect(go.label).toBe('Go to Machine')
-      expect(path(go.route)).toBe('/dashboard/machines')
-      expect(query(go.route)).toEqual({ id: MACHINE_ID })
+      expect(path(go.route)).toBe(`/dashboard/machines/${MACHINE_ID}`)
+      expect(query(go.route)).toEqual({})
     })
 
-    it('"Inspect Component Tree" and "Open in New Tab" use the link a search result opens', () => {
+    it('"Open in New Tab" uses the link a search result opens, "Inspect Component Tree" its hardware tab', () => {
       const searchLink = buildEntityLink('machine', MACHINE_ID, 'L01-OP100')
-      expect(byKey(actions, 'component-tree')!.route).toBe(searchLink)
+      expect(searchLink).toBe(`/dashboard/machines/${MACHINE_ID}`)
       expect(byKey(actions, 'new-tab')!.route).toBe(searchLink)
       expect(byKey(actions, 'new-tab')!.newTab).toBe(true)
-      expect(query(searchLink)).toEqual({ search: 'L01-OP100', tree: MACHINE_ID })
+      expect(byKey(actions, 'component-tree')!.route).toBe(`${searchLink}?tab=hardware`)
     })
 
-    it('sends the controller to the clients page by id and hostname', () => {
+    it('sends the controller to its own page', () => {
       const node = byKey(actions, 'controller')!
       expect(node.label).toBe('Go to Node / Controller')
-      expect(path(node.route)).toBe('/dashboard/clients')
-      expect(query(node.route)).toEqual({ selected: CONTROLLER_ID, hostname: 'IPC-L01-OP100' })
+      expect(path(node.route)).toBe(`/dashboard/clients/${CONTROLLER_ID}`)
+      expect(query(node.route)).toEqual({})
     })
 
     it('filters tickets by machine id and floor-plan handle and shows the ticket count', () => {
@@ -100,10 +100,11 @@ describe('context menu action rules', () => {
       expect(keys(onMap)).not.toContain('map')
     })
 
-    it('decommissions by machine id', () => {
+    it('decommissions on the lifecycle tab of the station\'s page', () => {
       const d = byKey(actions, 'decommission')!
       expect(d.group).toBe('danger')
-      expect(query(d.route)).toEqual({ decommission: MACHINE_ID })
+      expect(path(d.route)).toBe(`/dashboard/machines/${MACHINE_ID}`)
+      expect(query(d.route)).toEqual({ tab: 'lifecycle' })
     })
 
     it('team and person lead to their tickets', () => {
@@ -155,7 +156,7 @@ describe('context menu action rules', () => {
     it('gains the station entries when it is bound to a station, but no decommission', () => {
       const actions = buildContextMenuActions({ ...controller, machineId: MACHINE_ID, machineName: 'L01-OP100', handle: 'IPC-L01' })
       expect(keys(actions)).toEqual(['machine', 'controller', 'new-tab', 'map', 'tickets', 'create-ticket', 'telemetry', 'component-tree'])
-      expect(query(byKey(actions, 'machine')!.route)).toEqual({ id: MACHINE_ID })
+      expect(byKey(actions, 'machine')!.route).toBe(`/dashboard/machines/${MACHINE_ID}`)
       expect(query(byKey(actions, 'tickets')!.route)).toEqual({ stationId: MACHINE_ID, handle: 'IPC-L01' })
       // The controller's own telemetry link stays controller-scoped
       expect(query(byKey(actions, 'telemetry')!.route)).toEqual({ controllerId: CONTROLLER_ID })
@@ -163,7 +164,7 @@ describe('context menu action rules', () => {
 
     it('uses entityId when controllerId is not passed separately', () => {
       const actions = buildContextMenuActions({ entityType: 'controller', entityId: 'ctrl-9', entityName: 'IPC-9' })
-      expect(query(byKey(actions, 'controller')!.route)).toEqual({ selected: 'ctrl-9', hostname: 'IPC-9' })
+      expect(byKey(actions, 'controller')!.route).toBe('/dashboard/clients/ctrl-9')
     })
   })
 
@@ -206,10 +207,10 @@ describe('context menu action rules', () => {
         'tickets', 'create-ticket', 'telemetry', 'component-tree'
       ])
       expect(byKey(actions, 'owner-person')!.label).toBe('Assignee: Synthia Hal-Zero')
-      expect(query(byKey(actions, 'machine')!.route)).toEqual({ id: MACHINE_ID })
+      expect(byKey(actions, 'machine')!.route).toBe(`/dashboard/machines/${MACHINE_ID}`)
       expect(query(byKey(actions, 'tickets')!.route)).toEqual({ stationId: MACHINE_ID })
       expect(query(byKey(actions, 'telemetry')!.route)).toEqual({ station: MACHINE_ID })
-      expect(query(byKey(actions, 'component-tree')!.route)).toEqual({ search: 'L03-OP050', tree: MACHINE_ID })
+      expect(byKey(actions, 'component-tree')!.route).toBe(`/dashboard/machines/${MACHINE_ID}?tab=hardware`)
       expect(keys(actions)).not.toContain('decommission')
     })
 
@@ -229,7 +230,7 @@ describe('context menu action rules', () => {
     it('an installed part links to its machine and component tree only', () => {
       const actions = buildContextMenuActions({ entityType: 'inventory', entityId: 'part-1', entityName: 'Optic Head', machineId: MACHINE_ID, machineName: 'L01-OP100' })
       expect(keys(actions)).toEqual(['open', 'machine', 'new-tab', 'component-tree'])
-      expect(query(byKey(actions, 'component-tree')!.route)).toEqual({ search: 'L01-OP100', tree: MACHINE_ID })
+      expect(byKey(actions, 'component-tree')!.route).toBe(`/dashboard/machines/${MACHINE_ID}?tab=hardware`)
     })
 
     it('a user opens the profile and their assigned tickets', () => {

@@ -6,17 +6,21 @@ import { SegmentedControl, type ChoiceOption } from '~/components/ui/segmented-c
 import { ChipGroup } from '~/components/ui/chip'
 import { Input } from '~/components/ui/input'
 import { useOrganizationMachineTypes } from '~/composables/useOrganizationMachineTypes'
+import { Rows3 } from 'lucide-vue-next'
+
+/** `table` (default): sortable rows grouped by line; `machines`: the card grid. */
+export type MachineView = 'table' | 'machines' | 'lines' | 'technologies' | 'schematic'
 
 defineProps<{
   searchQuery: string
-  activeView: 'machines' | 'lines' | 'technologies' | 'schematic'
+  activeView: MachineView
   statusFilter: string
   totalCount: number
 }>()
 
 const emit = defineEmits<{
   'update:searchQuery': [value: string]
-  'update:activeView': [value: 'machines' | 'lines' | 'technologies' | 'schematic']
+  'update:activeView': [value: MachineView]
   'update:statusFilter': [value: string]
   'reset': []
 }>()
@@ -34,10 +38,10 @@ onMounted(() => {
   fetchOrganizationTypes()
 })
 
-type MachineView = 'machines' | 'lines' | 'technologies' | 'schematic'
 
 const viewOptions: ChoiceOption<MachineView>[] = [
-  { value: 'machines', label: 'Stations', icon: Factory },
+  { value: 'table', label: 'Table', icon: Rows3 },
+  { value: 'machines', label: 'Cards', icon: Factory },
   { value: 'lines', label: 'Lines', icon: Layers },
   { value: 'technologies', label: 'Technologies', icon: Cpu },
   { value: 'schematic', label: 'Schematic', icon: Activity },
@@ -61,13 +65,14 @@ const filterOptions: ChoiceOption<string>[] = [
         <Input
           :model-value="searchQuery"
           @update:model-value="emit('update:searchQuery', $event as string)"
-          placeholder="Search station identifier, name, or controller..."
-          class="pl-9 text-xs h-9 bg-card border-border"
+          placeholder="Filter by station, identifier, line or controller"
+          aria-label="Filter machines"
+          class="pl-9 text-sm h-9 bg-card border-border"
         />
       </div>
 
       <!-- View Switcher & Action Controls -->
-      <div class="flex items-center gap-2">
+      <div class="flex items-center gap-2 min-w-0 max-sm:flex-wrap">
         <SegmentedControl
           :model-value="activeView"
           :options="viewOptions"
@@ -100,7 +105,7 @@ const filterOptions: ChoiceOption<string>[] = [
     </div>
 
     <!-- Status Filter Pills -->
-    <div class="flex items-center justify-between gap-2">
+    <div class="flex flex-wrap items-center justify-between gap-2">
       <ChipGroup
         :model-value="statusFilter"
         :options="filterOptions"
@@ -108,7 +113,7 @@ const filterOptions: ChoiceOption<string>[] = [
         @update:model-value="emit('update:statusFilter', $event)"
       />
 
-      <span class="text-xs text-muted-foreground tabular-nums shrink-0">{{ totalCount }} results</span>
+      <span class="text-xs text-muted-foreground tabular-nums shrink-0">{{ totalCount }} {{ totalCount === 1 ? 'station' : 'stations' }}</span>
     </div>
 
     <!-- Modal: Configure In-Use Machine Types & Technologies -->

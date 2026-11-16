@@ -6,6 +6,9 @@ import { useSidebar } from '~/components/ui/sidebar'
 import { useRbacPermission } from '~/composables/useRbacPermission'
 import RbacTooltip from '~/components/common/RbacTooltip.vue'
 import { Lock } from 'lucide-vue-next'
+import { useRoute } from 'vue-router'
+import { navMenu, navMenuBottom } from '~/constants/menus'
+import { activeNavLink, collectNavLinks } from '~/composables/useSidebarSections'
 
 const props = withDefaults(defineProps<{
   item: NavLink
@@ -21,6 +24,11 @@ const isPermitted = computed(() => {
   if (!props.item.requiredCapability) return true
   return checkCapability(props.item.requiredCapability)
 })
+
+// Detail routes (/dashboard/machines/<id>) keep their list's entry highlighted.
+const route = useRoute()
+const NAV_LINKS = collectNavLinks(navMenu, navMenuBottom)
+const isActive = computed(() => !!props.item.link && activeNavLink(NAV_LINKS, route?.path) === props.item.link)
 
 const isHidden = computed(() => {
   return props.item.hideWhenUnauthorized && !isPermitted.value
@@ -47,9 +55,10 @@ const isHidden = computed(() => {
       </RbacTooltip>
 
       <!-- When permitted: render standard interactive link -->
-      <SidebarMenuButton v-else as-child :tooltip="item.title" :size="size" :data-active="item.link === $route.path">
-        <NuxtLink 
-          :to="item.link" 
+      <SidebarMenuButton v-else as-child :tooltip="item.title" :size="size" :data-active="isActive">
+        <NuxtLink
+          :to="item.link"
+          :aria-current="isActive ? 'page' : undefined" 
           :external="item.external || Boolean(item.link?.startsWith('/admin/studio'))"
           :target="item.target || (item.link && item.link.startsWith('/admin/studio') ? '_blank' : undefined)"
           @click="setOpenMobile(false)"

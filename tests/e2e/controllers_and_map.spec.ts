@@ -11,9 +11,17 @@ test.describe('Controllers, Telemetry & Plant Map E2E', () => {
     await page.goto('/dashboard/clients')
     await page.waitForLoadState('domcontentloaded')
 
-    await expect(page.getByRole('heading', { name: /industrial controllers/i })).toBeVisible({ timeout: 10000 })
-    await expect(page.getByRole('button', { name: /grid view/i })).toBeVisible()
-    await expect(page.getByRole('button', { name: /plant.*map/i })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: /client pcs/i })).toBeVisible({ timeout: 10000 })
+    // Default view: a table whose rows link to the controller pages; cards and map are optional views.
+    await expect(page.getByTestId('controller-table')).toBeVisible({ timeout: 10000 })
+    await expect(page.getByTestId('clients-view-grid')).toBeVisible()
+    await expect(page.getByTestId('clients-view-map')).toBeVisible()
+    const row = page.getByTestId('controller-table').locator('a[href^="/dashboard/clients/"]').first()
+    if (await row.isVisible()) {
+      await row.click()
+      await page.waitForURL(/\/dashboard\/clients\/[^/?]+$/)
+      await expect(page.getByTestId('controller-title')).toBeVisible({ timeout: 10000 })
+    }
   })
 
   test('switches to Plant Map view and verifies DXF SVG canvas controls', async ({ page }) => {

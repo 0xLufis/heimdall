@@ -7,58 +7,66 @@ test.describe('Machines Directory & CAD Plant Topology E2E', () => {
     ])
   })
 
-  test('loads machines directory with stations and switches view modes', async ({ page }) => {
+  test('loads the machine directory as a table and switches view modes', async ({ page }) => {
     await page.goto('/dashboard/machines', { waitUntil: 'domcontentloaded' })
     await page.waitForTimeout(600)
 
-    // Verify Page Heading
-    await expect(page.getByRole('heading', { name: /machine directory & plant hierarchy/i })).toBeVisible({ timeout: 10000 })
+    await expect(page.getByRole('heading', { level: 1, name: /^machines$/i })).toBeVisible({ timeout: 10000 })
 
-    // Verify machine cards rendered
-    const stationCards = page.getByText(/L01-OP|CNC|Fastener|Cell|Station|Operational/i).first()
-    await expect(stationCards).toBeVisible({ timeout: 10000 })
+    // Default view: a table grouped by line, every station a row that links to its page.
+    const table = page.getByTestId('machine-table')
+    await expect(table).toBeVisible({ timeout: 10000 })
+    await expect(table.getByRole('columnheader', { name: /station/i })).toBeVisible()
+    await expect(table.locator('a[href^="/dashboard/machines/"]').first()).toBeVisible()
 
-    // Switch to Line Hierarchy view
-    const lineViewBtn = page.getByRole('button', { name: /lines/i })
-    if (await lineViewBtn.isVisible()) {
-      await lineViewBtn.click()
-      await page.waitForTimeout(500)
-      // Line groups are named by the data ("Line 06 - ...") or "Unassigned Line".
-      await expect(page.getByText(/Line \d+|Unassigned Line/i).first()).toBeVisible()
-    }
+    // Cards remain as an optional view.
+    await page.getByRole('radio', { name: /cards/i }).click()
+    await expect(page).toHaveURL(/view=machines/)
+    await expect(page.getByRole('button', { name: /^Open station /i }).first()).toBeVisible({ timeout: 10000 })
 
-    // Switch to Physical Schematic view
-    const schematicBtn = page.getByRole('button', { name: /schematic/i })
-    if (await schematicBtn.isVisible()) {
-      await schematicBtn.click()
-      await page.waitForTimeout(500)
-      await expect(page.getByText(/Interactive Kinematic/i)).toBeVisible()
-    }
+    await page.getByRole('radio', { name: /lines/i }).click()
+    // Line groups are named by the data ("Line 06 - ...") or "Unassigned Line".
+    await expect(page.getByText(/Line \d+|Unassigned Line/i).first()).toBeVisible()
   })
 
-  test('opens non-blocking Station Detail Workbench drawer with tabs', async ({ page }) => {
+  test('a station row opens the station page; tabs are linkable', async ({ page }) => {
     await page.goto('/dashboard/machines', { waitUntil: 'domcontentloaded' })
-    await page.waitForTimeout(800)
+    const link = page.getByTestId('machine-table').locator('a[href^="/dashboard/machines/"]').first()
+    await expect(link).toBeVisible({ timeout: 10000 })
+    await link.click()
+    await page.waitForURL(/\/dashboard\/machines\/[^/?]+$/)
+    await expect(page.getByTestId('machine-title')).toBeVisible({ timeout: 10000 })
+    await expect(page.getByTestId('station-live')).toBeVisible()
 
-    // A station card (role=button "Open station ...") opens the Station Detail Workbench drawer.
-    const stationCard = page.getByRole('button', { name: /^Open station /i }).first()
-    await expect(stationCard).toBeVisible({ timeout: 10000 })
-    {
-      await stationCard.click()
+    await page.getByRole('tab', { name: /hardware/i }).click()
+    await expect(page).toHaveURL(/tab=hardware/)
+    await expect(page.getByTestId('station-hardware')).toBeVisible()
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    await expect(page.getByTestId('station-hardware')).toBeVisible({ timeout: 10000 })
+  })
 
-      // Verify Station Detail Workbench drawer (role=dialog) opened with its tabs
-      const workbench = page.getByRole('dialog').filter({ hasText: /Controller Diagnostics|Hardware Topology/i })
-      await expect(workbench).toBeVisible({ timeout: 8000 })
+  test('the quick view is a non-blocking drawer that links to the station page', async ({ page }) => {
+    await page.goto('/dashboard/machines', { waitUntil: 'domcontentloaded' })
+    const quickView = page.getByTestId('machine-quick-view').first()
+    await expect(quickView).toBeVisible({ timeout: 10000 })
+    await quickView.click()
 
-      // Verify no dark blocking overlay backdrop exists
-      const darkBackdrops = page.locator('.fixed.inset-0.bg-black\\/80')
-      await expect(darkBackdrops).toHaveCount(0)
+    const workbench = page.getByRole('dialog').filter({ hasText: /Controller Diagnostics|Hardware Topology/i })
+    await expect(workbench).toBeVisible({ timeout: 8000 })
+    await expect(workbench.getByTestId('workbench-open-page')).toHaveAttribute('href', /\/dashboard\/machines\/.+/)
+    // No dark blocking overlay backdrop
+    await expect(page.locator('.fixed.inset-0.bg-black\\/80')).toHaveCount(0)
+    await workbench.getByRole('button', { name: 'Close workbench' }).click()
+    await expect(workbench).toBeHidden()
+  })
 
-      // Close workbench
-      const closeBtn = page.locator('button:has-text("Close"), button[aria-label="Close"]').first()
-      if (await closeBtn.isVisible()) {
-        await closeBtn.click()
-      }
-    }
+  test('old deep links redirect to the station page', async ({ page }) => {
+    await page.goto('/dashboard/machines', { waitUntil: 'domcontentloaded' })
+    const href = await page.getByTestId('machine-table').locator('a[href^="/dashboard/machines/"]').first().getAttribute('href')
+    const id = href!.split('/').pop()!
+    await page.goto(`/dashboard/machines?search=x&tree=${id}`, { waitUntil: 'domcontentloaded' })
+    await page.waitForURL(new RegExp(`/dashboard/machines/${id}$`))
+    await page.goto(`/dashboard/machines?decommission=${id}`, { waitUntil: 'domcontentloaded' })
+    await page.waitForURL(new RegExp(`/dashboard/machines/${id}\\?tab=lifecycle$`))
   })
 })

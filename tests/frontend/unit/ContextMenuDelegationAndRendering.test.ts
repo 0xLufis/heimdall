@@ -488,8 +488,8 @@ describe('GlobalContextMenu rendering', () => {
       await nextTick()
       item('decommission')!.click()
       await flushPromises()
-      expect(router.currentRoute.value.path).toBe('/dashboard/machines')
-      expect(router.currentRoute.value.query).toEqual({ decommission: 'm-1' })
+      expect(router.currentRoute.value.path).toBe('/dashboard/machines/m-1')
+      expect(router.currentRoute.value.query).toEqual({ tab: 'lifecycle' })
     })
 
     it('opens the primary link in a new tab without navigating', async () => {

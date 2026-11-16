@@ -6,6 +6,7 @@
  * aggregates those rows; a value the backend did not report stays `null` and is rendered as an
  * explicit "no data" mark. Nothing in this module produces a figure of its own.
  */
+import { machinePath } from './entityLinks'
 
 // ───────────────────────────────────────────────────────────────── wire model
 
@@ -1060,10 +1061,8 @@ export const stationContextData = (s: FleetStation) => ({
   handle: s.pinnedObjectHandle ?? undefined
 })
 
-export const stationMachineLink = (s: FleetStation) => ({
-  path: '/dashboard/machines',
-  query: { search: s.customIdentifier ?? s.machineName, tree: s.stationId }
-})
+/** The station's own page. */
+export const stationMachineLink = (s: FleetStation) => machinePath(s.stationId)
 
 export const stationTelemetryLink = (s: FleetStation) => ({ path: '/dashboard/telemetry', query: { station: s.stationId } })
 

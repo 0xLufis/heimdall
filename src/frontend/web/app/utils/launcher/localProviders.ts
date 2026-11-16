@@ -356,9 +356,12 @@ export function pageContextResults(context: LauncherMatchContext): LauncherResul
   const telemetry = context.isModuleEnabled('telemetry')
 
   if (path.startsWith('/dashboard/machines')) {
-    const machineId = q('tree') || q('id')
+    // The station's own page (/dashboard/machines/<id>); the pre-page links (?tree= / ?id=) still count.
+    const onPage = /^\/dashboard\/machines\/([^/]+)$/.exec(path)
+    const machineId = onPage ? decodeURIComponent(onPage[1]!) : (q('tree') || q('id'))
     const name = q('search') || 'this station'
     if (machineId) {
+      if (onPage) add('page-link', 'Copy link to this page', 'i-lucide-link', { copy: `${context.origin}${path}` })
       if (telemetry) add('station-telemetry', `Open telemetry for ${name}`, 'i-lucide-activity', { route: telemetryLink({ type: 'machine', machineId, handle: '', controllerId: '' })! })
       if (ticketing) {
         add('station-ticket', `Create ticket for ${name}`, 'i-lucide-circle-plus', { route: createTicketLink({ machineId, machineName: q('search'), handle: '', controllerHostname: '' }) })
@@ -367,9 +370,12 @@ export function pageContextResults(context: LauncherMatchContext): LauncherResul
     }
   } else if (path.startsWith('/dashboard/telemetry') && q('station') && ticketing) {
     add('telemetry-ticket', `Create ticket for station ${q('station')}`, 'i-lucide-circle-plus', { route: createTicketLink({ machineId: q('station'), machineName: '', handle: '', controllerHostname: '' }) })
-  } else if (path.startsWith('/dashboard/clients') && (q('selected') || q('hostname'))) {
+  } else if (/^\/dashboard\/clients\/[^/]+$/.test(path) || (path.startsWith('/dashboard/clients') && (q('selected') || q('hostname')))) {
+    const onPage = /^\/dashboard\/clients\/([^/]+)$/.exec(path)
+    const controllerId = onPage ? decodeURIComponent(onPage[1]!) : q('selected')
     const name = q('hostname') || 'this controller'
-    if (telemetry && q('selected')) add('controller-telemetry', `Open telemetry for ${name}`, 'i-lucide-activity', { route: telemetryLink({ type: 'controller', machineId: '', handle: '', controllerId: q('selected') })! })
+    if (onPage) add('page-link', 'Copy link to this page', 'i-lucide-link', { copy: `${context.origin}${path}` })
+    if (telemetry && controllerId) add('controller-telemetry', `Open telemetry for ${name}`, 'i-lucide-activity', { route: telemetryLink({ type: 'controller', machineId: '', handle: '', controllerId })! })
   } else {
     const ticket = /^\/dashboard\/tickets\/([^/]+)$/.exec(path)
     if (ticket && !['new', 'templates', 'monitor'].includes(ticket[1]!)) {

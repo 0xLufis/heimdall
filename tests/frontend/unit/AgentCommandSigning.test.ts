@@ -32,6 +32,6 @@ describe('agent command signing', () => {
     const card = web('app/components/controllers/ControllerTelemetryCard.vue')
     expect(card).toContain('<AgentCrashReportsPanel')
     expect(card).toContain("emit('queue-command', controller)")
-    expect(web('app/pages/dashboard/clients.vue')).toMatch(/<ControllerTelemetryCard[\s\S]*?@queue-command="handleQueueCommand"/)
+    expect(web('app/pages/dashboard/clients/index.vue')).toMatch(/<ControllerTelemetryCard[\s\S]*?@queue-command="handleQueueCommand"/)
   })
 })

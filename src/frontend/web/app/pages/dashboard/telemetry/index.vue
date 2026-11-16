@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { controllerPath, machinePath } from '~/utils/entityLinks'
 import { relativeTimeLabel } from '~/utils/dateFormat'
 import { ref, computed, watch, onMounted, onBeforeUnmount, defineAsyncComponent } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -528,7 +529,7 @@ const filteredCatalog = computed(() => {
 
               <div class="flex items-center gap-2 flex-wrap">
                 <NuxtLink
-                  :to="{ path: '/dashboard/machines', query: { search: selectedStation.name, tree: selectedStation.stationId } }"
+                  :to="machinePath(selectedStation.stationId)"
                   class="inline-flex items-center h-8 px-3 rounded-md border border-border text-xs font-medium text-foreground hover:bg-muted gap-1.5"
                 >
                   <Factory class="w-3.5 h-3.5" />
@@ -682,7 +683,7 @@ const filteredCatalog = computed(() => {
                     v-for="c in stationControllers"
                     :key="c.id"
                     v-ctx:controller="c"
-                    :to="{ path: '/dashboard/clients', query: { selected: c.id, hostname: c.hostname } }"
+                    :to="controllerPath(c.id)"
                     class="p-3 rounded-lg border border-border bg-muted/20 hover:border-primary/50 hover:bg-muted/40 transition-colors flex items-center gap-3 group"
                   >
                     <span class="size-2.5 rounded-full shrink-0" :class="c.telemetry?.isOnline ? 'bg-emerald-500' : 'bg-muted-foreground/40'" />

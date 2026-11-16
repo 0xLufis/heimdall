@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { controllerPath, machinePath } from '~/utils/entityLinks'
 import { agentStatusLabel, agentLifecycleSummary } from '~/utils/agentLifecycle'
 import type { IndustrialController } from '~/types/domain'
 import { Monitor, Activity, HardDrive, Cpu, Terminal, ChevronRight, MapPin, Lock, Eye } from 'lucide-vue-next'
@@ -144,7 +145,7 @@ const emit = defineEmits<{
           <NuxtLink
             v-for="st in pc.controlledMachines"
             :key="st.id"
-            :to="{ path: '/dashboard/machines', query: { search: st.customIdentifier || st.name, tree: st.id } }"
+            :to="machinePath(st.id)"
             class="px-2 py-0.5 bg-muted text-foreground border border-border rounded-md text-xs font-mono font-medium hover:border-primary/50 hover:text-primary transition-colors"
             :title="`Open station ${st.customIdentifier || st.name}`"
             @click.stop

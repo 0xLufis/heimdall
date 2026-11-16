@@ -15,3 +15,23 @@ export function relativeTimeLabel(iso: string | null | undefined, now: number = 
   if (ms < DAY_MS) return `${Math.floor(ms / HOUR_MS)} h ago`
   return `${Math.floor(ms / DAY_MS)} d ago`
 }
+
+const pad = (n: number) => String(n).padStart(2, '0')
+
+/**
+ * `2026-11-14 20:30` in the viewer's time zone (sortable, no locale ambiguity); an em dash without
+ * a value or when it does not parse. `seconds` adds `:ss`.
+ */
+export function formatDateTime(value: string | number | Date | null | undefined, seconds = false): string {
+  if (value === null || value === undefined || value === '') return '—'
+  const d = value instanceof Date ? value : new Date(value)
+  if (!Number.isFinite(d.getTime())) return '—'
+  const base = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+  return seconds ? `${base}:${pad(d.getSeconds())}` : base
+}
+
+/** `2026-11-14`; an em dash without a value. */
+export function formatDate(value: string | number | Date | null | undefined): string {
+  const text = formatDateTime(value)
+  return text === '—' ? text : text.slice(0, 10)
+}

@@ -18,7 +18,9 @@ import {
   describeStationFilter,
   normalizeTicketsDeepLink,
   resolveMapFocus,
-  resolveControllerSelection
+  resolveControllerSelection,
+  machinesRedirect,
+  clientsRedirect
 } from '../../../src/frontend/web/app/utils/deepLinkQueries'
 import { buildContextMenuActions } from '../../../src/frontend/web/app/utils/contextMenuActions'
 import { buildEntityLink } from '../../../src/frontend/web/app/utils/entityLinks'
@@ -96,12 +98,27 @@ describe('/dashboard/machines deep links', () => {
     expect(findMachineByRef(clash, 'y')!.name).toBe('z')
   })
 
-  it('"Go to Machine" (?id=) narrows the directory to exactly that station', () => {
+  it('"Go to Machine" opens the station\'s page; the page resolves the reference in its path', () => {
     const go = buildContextMenuActions({ entityType: 'machine', entityId: OP100, entityName: 'L01-OP100' }).find(a => a.key === 'machine')!
-    const link = parseMachinesQuery(queryOf(go.route))
-    const focus = findMachineByRef(machines, link.id)
-    const shown = filterMachineDirectory(machines, { statusFilter: 'active_floor', search: '', focusId: focus?.id })
-    expect(shown.map(m => m.id)).toEqual([OP100])
+    expect(go.route).toBe(`/dashboard/machines/${OP100}`)
+    expect(findMachineByRef(machines, go.route.split('/').pop())!.id).toBe(OP100)
+  })
+
+  it('redirects the links that opened a station inside the list to the station\'s page', () => {
+    expect(machinesRedirect({ id: OP100 })).toBe(`/dashboard/machines/${OP100}`)
+    expect(machinesRedirect({ search: 'L01-OP100', tree: OP100 })).toBe(`/dashboard/machines/${OP100}`)
+    // ?tree= wins over ?id=; an identifier is passed on as it is (the page resolves it).
+    expect(machinesRedirect({ id: 'x', tree: 'LINE-01-OP010' })).toBe('/dashboard/machines/LINE-01-OP010')
+    expect(machinesRedirect({ decommission: 'LINE 01/OP010' })).toBe('/dashboard/machines/LINE%2001%2FOP010?tab=lifecycle')
+    expect(machinesRedirect({ tree: [OP010, OP100] })).toBe(`/dashboard/machines/${OP010}`)
+  })
+
+  it('leaves a plain search (or nothing) on the directory', () => {
+    expect(machinesRedirect({ search: 'OP10' })).toBeNull()
+    expect(machinesRedirect({ query: 'OP10', view: 'machines' })).toBeNull()
+    expect(machinesRedirect({ id: '  ' })).toBeNull()
+    expect(machinesRedirect({})).toBeNull()
+    expect(machinesRedirect(null)).toBeNull()
   })
 
   it('the focused station is shown whatever the status, type and text filters say', () => {
@@ -147,11 +164,11 @@ describe('/dashboard/machines deep links', () => {
     expect(filterMachineDirectory(null)).toEqual([])
   })
 
-  it('the search result link of a machine filters by name and names the station to open', () => {
-    const link = parseMachinesQuery(queryOf(buildEntityLink('machine', OP100, 'L01-OP100')))
-    expect(link).toEqual({ search: 'L01-OP100', id: '', tree: OP100, decommission: '' })
+  it('the search result link of a machine is the station\'s page; without an id it searches the directory by name', () => {
+    expect(buildEntityLink('machine', OP100, 'L01-OP100')).toBe(`/dashboard/machines/${OP100}`)
+    const link = parseMachinesQuery(queryOf(buildEntityLink('machine', '', 'L01-OP100')))
+    expect(link).toEqual({ search: 'L01-OP100', id: '', tree: '', decommission: '' })
     expect(filterMachineDirectory(machines, { statusFilter: 'active_floor', search: link.search }).map(m => m.id)).toEqual([OP100])
-    expect(findMachineByRef(machines, link.tree)!.id).toBe(OP100)
   })
 
   it('?decommission= resolves by uuid or custom identifier once the list is there', () => {
@@ -373,12 +390,35 @@ describe('/dashboard/clients deep link', () => {
     expect(resolveControllerSelection(null, null, null)).toEqual({ controller: null, filterText: '' })
   })
 
-  it('the search and menu links resolve to the controller', () => {
-    const fromSearch = queryOf(buildEntityLink('controller', 'c-2', 'IPC-L01-02'))
-    expect(resolveControllerSelection(fleet, fromSearch.selected, fromSearch.hostname).controller).toBe(fleet[1])
+  it('the search and menu links are the controller\'s page, which resolves an id or a hostname', () => {
+    const fromSearch = buildEntityLink('controller', 'c-2', 'IPC-L01-02')
+    expect(fromSearch).toBe('/dashboard/clients/c-2')
+    const ref = (route: string) => decodeURIComponent(route.split('/').pop()!)
+    expect(resolveControllerSelection(fleet, ref(fromSearch), ref(fromSearch)).controller).toBe(fleet[1])
     const action = buildContextMenuActions({ entityType: 'controller', entityId: 'c-1', entityName: 'IPC-L01-01' }).find(a => a.key === 'controller')!
-    const fromMenu = queryOf(action.route)
-    expect(resolveControllerSelection(fleet, fromMenu.selected, fromMenu.hostname).controller).toBe(fleet[0])
+    expect(resolveControllerSelection(fleet, ref(action.route), ref(action.route)).controller).toBe(fleet[0])
+    const byHost = buildEntityLink('controller', '', 'ipc-l01-02')
+    expect(resolveControllerSelection(fleet, ref(byHost), ref(byHost)).controller).toBe(fleet[1])
+  })
+
+  it('redirects ?selected= / ?hostname= to the controller\'s page', () => {
+    const guid = '0b9d7c1e-5a55-4c6e-9d0a-3f0f6f2a1b11'
+    // A record id goes at once, before the fleet is loaded.
+    expect(clientsRedirect({ selected: guid, hostname: 'IPC-X' })).toEqual({ path: `/dashboard/clients/${guid}`, filterText: '', pending: false })
+    // Anything else waits for the fleet ...
+    expect(clientsRedirect({ selected: 'c-1' })).toEqual({ path: null, filterText: '', pending: true })
+    expect(clientsRedirect({ hostname: 'IPC-L01-02' })).toEqual({ path: null, filterText: '', pending: true })
+    // ... and then goes to the controller it names, by id, hostname, or a hostname sent as the id.
+    expect(clientsRedirect({ selected: 'c-1' }, fleet).path).toBe('/dashboard/clients/c-1')
+    expect(clientsRedirect({ hostname: 'ipc-l01-02' }, fleet).path).toBe('/dashboard/clients/c-2')
+    expect(clientsRedirect({ selected: 'IPC-L01-02' }, fleet).path).toBe('/dashboard/clients/c-2')
+  })
+
+  it('keeps a hostname fragment that names no controller as the list filter', () => {
+    expect(clientsRedirect({ hostname: 'IPC-L0' }, fleet)).toEqual({ path: null, filterText: 'IPC-L0', pending: false })
+    expect(clientsRedirect({ selected: 'gone' }, fleet)).toEqual({ path: null, filterText: 'gone', pending: false })
+    expect(clientsRedirect({}, fleet)).toEqual({ path: null, filterText: '', pending: false })
+    expect(clientsRedirect(null)).toEqual({ path: null, filterText: '', pending: false })
   })
 })
 

@@ -1,17 +1,24 @@
 /**
  * What the dashboard list pages do with the query parameters they are sent (Vue-free, unit-tested).
  *
- *   /dashboard/machines  ?search=<text>  ?id=<uuid>  ?tree=<uuid>  ?decommission=<uuid|identifier>
+ * Stations and controllers have their own pages (`/dashboard/machines/<id>`, `/dashboard/clients/<id>`).
+ * The query links that used to open them inside the list (`?id=`, `?tree=`, `?decommission=`,
+ * `?selected=`, `?hostname=`) are still accepted: the list pages redirect them (`machinesRedirect`,
+ * `clientsRedirect`), so bookmarks, old notifications and QR codes keep working.
+ *
+ *   /dashboard/machines  ?search=<text>  (redirected: ?id=<uuid>  ?tree=<uuid>  ?decommission=<uuid|identifier>)
  *   /dashboard/tickets   ?query=<text> (alias ?search=)  ?stationId=<machine uuid>  ?handle=<CAD handle>
  *                        ?team=  ?technician=  ?ticketId=  ?create=true
  *   /dashboard/map       ?stationId=<handle>
- *   /dashboard/clients   ?selected=<id>  ?hostname=<h>
+ *   /dashboard/clients   ?q=<text>  (redirected: ?selected=<id>  ?hostname=<h>)
  *   /dashboard/users     ?q=<text> (aliases ?query=, ?search=)
  *
  * Stations are known by several identifiers (machine uuid, custom identifier, name, floor-plan
  * handle) and tickets store whichever one their creator had, so station matching always goes
  * through the full identifier set of the station.
  */
+
+import { controllerPath, machinePath } from './entityLinks'
 
 const lower = (value: unknown): string => (typeof value === 'string' ? value.trim().toLowerCase() : '')
 const same = (a: unknown, b: unknown): boolean => {
@@ -66,6 +73,19 @@ export function parseMachinesQuery(query: QueryRecord): MachinesDeepLink {
     tree: queryText(query?.tree),
     decommission: queryText(query?.decommission)
   }
+}
+
+/**
+ * Where an old machines deep link goes now: the station's page (`?tree=` / `?id=`), its lifecycle
+ * tab (`?decommission=`); `null` when the query names no station (a plain `?search=` stays a filter
+ * of the directory). The page accepts the same references the old links carried (uuid, custom
+ * identifier, name, floor-plan handle).
+ */
+export function machinesRedirect(query: QueryRecord): string | null {
+  const link = parseMachinesQuery(query)
+  if (link.decommission) return machinePath(link.decommission, 'lifecycle')
+  const ref = link.tree || link.id
+  return ref ? machinePath(ref) : null
 }
 
 /** A station by any of its identifiers: the uuid first, then identifier, name and handle. */
@@ -374,6 +394,36 @@ export function resolveControllerSelection<T extends ControllerRecordLike>(
     (id ? list.find(c => same(c.hostname, id)) : undefined) ??
     null
   return { controller, filterText: controller ? '' : host }
+}
+
+const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+export interface ClientsRedirect {
+  /** The controller's page to go to, when the old link names one. */
+  path: string | null
+  /** Text for the list's filter when the link named no controller (a hostname fragment). */
+  filterText: string
+  /** True while the fleet has to be loaded before the link can be resolved. */
+  pending: boolean
+}
+
+/**
+ * Where an old clients deep link (`?selected=<id>&hostname=<h>`) goes now. An id goes straight to
+ * the controller's page; a hostname is looked up in the fleet first (`controllers` undefined = not
+ * loaded yet), because a fragment that names no controller was, and stays, a filter of the list.
+ */
+export function clientsRedirect<T extends ControllerRecordLike>(
+  query: QueryRecord,
+  controllers?: readonly T[] | null
+): ClientsRedirect {
+  const selected = queryText(query?.selected)
+  const hostname = queryText(query?.hostname)
+  if (!selected && !hostname) return { path: null, filterText: '', pending: false }
+  if (GUID.test(selected)) return { path: controllerPath(selected), filterText: '', pending: false }
+  if (!controllers) return { path: null, filterText: '', pending: true }
+  const { controller, filterText } = resolveControllerSelection(controllers, selected, hostname)
+  if (controller?.id) return { path: controllerPath(controller.id), filterText: '', pending: false }
+  return { path: null, filterText: filterText || selected, pending: false }
 }
 
 export interface UsersDeepLink {

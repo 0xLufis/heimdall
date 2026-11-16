@@ -215,7 +215,7 @@ describe('fleet analytics: grouping, sorting, filtering', () => {
 
   it('builds deep links and the context-menu binding from the machine id', () => {
     const s = station('m-1', { name: 'L01 Press', machineName: 'OP10', customIdentifier: 'L01-OP010', pinnedObjectHandle: '9C1D' })
-    expect(stationMachineLink(s)).toEqual({ path: '/dashboard/machines', query: { search: 'L01-OP010', tree: 'm-1' } })
+    expect(stationMachineLink(s)).toBe('/dashboard/machines/m-1')
     expect(stationTicketsLink(s)).toEqual({ path: '/dashboard/tickets', query: { stationId: 'm-1' } })
     expect(stationContextData(s)).toEqual({ entityType: 'machine', entityId: 'm-1', entityName: 'L01 Press', machineId: 'm-1', machineName: 'OP10', handle: '9C1D' })
     expect(stationContextData(station('m-2')).handle).toBeUndefined()

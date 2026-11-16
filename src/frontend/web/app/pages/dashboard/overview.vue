@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { controllerPath, machinePath } from '~/utils/entityLinks'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import {
   AlertOctagon, AlarmClock, UserX, CheckCheck, Ticket, MonitorOff, Pin, ExternalLink, X,
@@ -283,7 +284,7 @@ onUnmounted(() => window.removeEventListener('heimdall:pinned-telemetry-changed'
             <p v-else-if="controllers.offlineCount === 0" class="px-4 py-6 text-sm text-muted-foreground">All {{ controllers.total }} controllers reported in the last 5 minutes.</p>
             <ul v-else class="divide-y divide-border">
               <li v-for="c in controllers.offline" :key="c.id">
-                <NuxtLink :to="{ path: '/dashboard/clients', query: { selected: c.id } }" class="flex items-center gap-3 px-4 py-2.5 hover:bg-muted/40 transition-colors">
+                <NuxtLink :to="controllerPath(c.id)" class="flex items-center gap-3 px-4 py-2.5 hover:bg-muted/40 transition-colors">
                   <span class="w-2 h-2 rounded-full bg-muted-foreground/40 shrink-0" aria-hidden="true" />
                   <span class="text-sm text-foreground truncate flex-1 font-mono">{{ c.name }}</span>
                   <span class="text-xs text-muted-foreground shrink-0">last seen {{ formatAgo(c.lastSeen) }}</span>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { machinePath } from '~/utils/entityLinks'
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
@@ -83,10 +84,7 @@ function navigateToTicket() {
 function navigateToMachine() {
   if (countdownTimer) clearInterval(countdownTimer)
   if (stationId.value) {
-    router.push({
-      path: '/dashboard/machines',
-      query: { stationId: stationId.value }
-    })
+    router.push(machinePath(stationId.value))
   } else {
     router.push('/dashboard/machines')
   }

@@ -200,7 +200,7 @@ describe('Machine and User Dedications UI & Composable', () => {
     expect(text).toContain('Direct Specialist')
     expect(text).toContain('Group Member Override')
     expect(text).toContain('Technological Groups (Auto Coverage)')
-    expect(text).toContain('⚡ Superseded')
+    expect(text).toContain('Superseded')
     expect(text).toContain('Inherited Dedications (Hierarchy)')
     expect(text).toContain('Lead Engineer Frank')
   })

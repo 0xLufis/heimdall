@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { controllerPath, machinePath } from '~/utils/entityLinks'
 import { SearchableSelect } from '~/components/ui/searchable-select'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -337,7 +338,7 @@ const roleLabel = (role: string) => role === 'primary' ? 'Primary team' : role =
             <header class="px-4 py-3 border-b border-border text-sm font-semibold flex items-center gap-2"><Cpu class="size-4" />Directly dedicated stations</header>
             <ul class="divide-y divide-border">
               <li v-for="d in detail.machineDedications" :key="d.ruleId" class="px-4 py-2 flex items-center gap-2 text-sm">
-                <NuxtLink :to="{ path: '/dashboard/machines', query: { id: d.machineId } }" class="hover:underline flex-1 truncate">{{ d.customIdentifier || d.machineName }}</NuxtLink>
+                <NuxtLink :to="machinePath(d.machineId)" class="hover:underline flex-1 truncate">{{ d.customIdentifier || d.machineName }}</NuxtLink>
                 <Badge variant="outline" class="text-2xs">{{ d.technology }}</Badge>
               </li>
             </ul>

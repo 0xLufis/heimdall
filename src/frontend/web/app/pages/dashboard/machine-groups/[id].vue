@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { controllerPath, machinePath } from '~/utils/entityLinks'
 import { SearchableSelect } from '~/components/ui/searchable-select'
 import { SegmentedControl } from '~/components/ui/segmented-control'
 import { computed, onMounted, ref, watch } from 'vue'
@@ -218,7 +219,7 @@ const machineLabel = (m: DetailMachine) => m.customIdentifier && m.name && m.cus
                 data-testid="station-row"
               >
                 <div class="min-w-0 flex-1">
-                  <NuxtLink :to="{ path: '/dashboard/machines', query: { id: m.id } }" class="text-sm font-medium hover:underline truncate block">{{ machineLabel(m) }}</NuxtLink>
+                  <NuxtLink :to="machinePath(m.id)" class="text-sm font-medium hover:underline truncate block">{{ machineLabel(m) }}</NuxtLink>
                   <div class="text-xs text-muted-foreground">
                     <span :class="statusTone(m.status)">{{ m.status || 'active' }}</span>
                     <span v-if="m.machineType"> · {{ m.machineType }}</span>

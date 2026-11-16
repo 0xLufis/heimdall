@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { controllerPath, machinePath } from '~/utils/entityLinks'
 /**
  * Maintenance summary of the fleet (backend `FleetSummaryDto`, GET /api/analytics/fleet-summary).
  * Every figure comes from stored tickets, stock items and client PCs for the selected look-back
@@ -116,7 +117,7 @@ const tiles = computed<Tile[]>(() => {
 })
 
 const openMachine = (m: TopFaultingMachine) => {
-  router.push({ path: '/dashboard/machines', query: { search: m.identifier || m.name, tree: m.machineId } })
+  router.push(machinePath(m.machineId))
 }
 </script>
 

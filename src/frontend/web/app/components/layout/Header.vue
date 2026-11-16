@@ -1,49 +1,20 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+import { breadcrumbLabels, buildBreadcrumbTrail } from '~/composables/usePageBreadcrumb'
+import { navMenu } from '~/constants/menus'
+
 const route = useRoute()
 
-/**
- * Dynamically generates breadcrumb links based on the current route.
- * Converts URL segments into human-readable titles and constructs their corresponding HREFs.
- * @returns {Array<object>} An array of link objects, each with a `title` and `href`.
- */
-function setLinks() {
-  // The path only: the query (?sort=status&view=list) and hash are page state, not a breadcrumb level.
-  if (route.path === '/') {
-    return [{ title: 'Home', href: '/' }]
+// The one breadcrumb of a page: built from the path, with the names detail pages register for
+// their id segment (`usePageBreadcrumb`) and the screens' own names for renamed sections.
+const labels = breadcrumbLabels()
+const sectionTitles: Record<string, string> = {}
+for (const section of navMenu) {
+  for (const item of section.items) {
+    if ('link' in item && item.link) sectionTitles[item.link] = item.title
   }
-
-  const segments = route.path.split('/').filter(item => item !== '')
-
-  const breadcrumbs = segments.map((item, index) => {
-    const str = item.replace(/-/g, ' ')
-    const title = str
-      .split(' ')
-      .map(word => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
-      .join(' ')
-
-    return {
-      title,
-      href: `/${segments.slice(0, index + 1).join('/')}`,
-    }
-  })
-
-  return [{ title: 'Home', href: '/' }, ...breadcrumbs]
 }
-
-/**
- * Reactive reference to the breadcrumb links, updated whenever the route changes.
- * @type {Ref<Array<{ title: string; href: string }>>}
- */
-const links = ref<{
-  title: string
-  href: string
-}[]>(setLinks())
-
-watch(() => route.path, (val) => {
-  if (val) {
-    links.value = setLinks()
-  }
-})
+const links = computed(() => buildBreadcrumbTrail(route.path, labels.value, sectionTitles))
 import LanguageSwitcher from '~/components/common/LanguageSwitcher.vue'
 </script>
 

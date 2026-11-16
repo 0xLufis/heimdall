@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { controllerPath, machinePath } from '~/utils/entityLinks'
 import { ref, computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { toast } from 'vue-sonner'
@@ -336,7 +337,7 @@ onMounted(fetchData)
               <span class="text-2xs font-mono text-muted-foreground">Assigned Machine</span>
               <NuxtLink
                 v-if="component.machineId || component.linkedMachineId"
-                :to="{ path: '/dashboard/machines', query: { tree: component.machineId || component.linkedMachineId } }"
+                :to="machinePath(component.machineId || component.linkedMachineId, 'hardware')"
                 class="flex items-center gap-2 p-2.5 rounded-lg bg-muted/40 border border-border hover:border-primary/50 text-xs font-mono text-foreground"
                 title="Open the station this part is installed on"
               >
@@ -351,7 +352,7 @@ onMounted(fetchData)
               <span class="text-2xs font-mono text-muted-foreground">Host Controller</span>
               <div class="flex items-center gap-2">
                 <NuxtLink
-                  :to="{ path: '/dashboard/clients', query: { selected: hostController.id, hostname: hostController.hostname || undefined } }"
+                  :to="controllerPath(hostController.id)"
                   class="flex-1 min-w-0 flex items-center gap-2 p-2.5 rounded-lg bg-muted/40 border border-border hover:border-primary/50 text-xs font-mono text-foreground"
                 >
                   <Monitor class="w-4 h-4 text-primary shrink-0" />

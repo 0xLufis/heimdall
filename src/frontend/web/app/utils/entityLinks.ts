@@ -1,13 +1,14 @@
 /**
- * Deep links of Heimdall entities (Vue-free, unit-tested), shared by the right-click menu
- * (`contextMenuActions.ts`) and the launcher's entity results.
- *
- * Every entity kind maps to the most specific deep link its page honours:
- *   machine    -> /dashboard/machines?search=<name>&tree=<id>   (opens the station workbench)
- *   controller -> /dashboard/clients?selected=<id>&hostname=<h> (selects the controller)
+ * Links to Heimdall entities (Vue-free, unit-tested), shared by the right-click menu
+ * (`contextMenuActions.ts`), the launcher's entity results, `EntityLink.vue` and every list or
+ * cross-link that points at an entity. Each entity kind has its own page:
+ *   machine    -> /dashboard/machines/<id>          (id, custom identifier, name or floor-plan handle)
+ *   controller -> /dashboard/clients/<id>           (id or hostname)
  *   ticket     -> /dashboard/tickets/<id>
  *   user       -> /dashboard/users/<id>
  *   inventory  -> /dashboard/inventory/<id>
+ * The query-parameter forms these replaced (`/dashboard/machines?tree=<id>`,
+ * `/dashboard/clients?selected=<id>`) are redirected by the list pages (`deepLinkQueries.ts`).
  */
 
 export type EntityLinkKind = 'machine' | 'controller' | 'ticket' | 'inventory' | 'user' | 'telemetry'
@@ -43,27 +44,36 @@ export function resolveEntityKind(item: { itemType?: string | null; sourceTable?
   return KIND_BY_TYPE[String(item.sourceTable || '').toLowerCase()] || 'inventory'
 }
 
-/** Deep link for one entity. `name` is the label the target page filters / selects by. */
+/** Tab of a detail page as its query (`?tab=`); the default tab is the bare path. */
+const withTab = (path: string, tab?: string | null) => (tab ? `${path}?tab=${encodeURIComponent(tab)}` : path)
+
+export type MachinePageTab = 'overview' | 'tickets' | 'hardware' | 'twin' | 'coverage' | 'lifecycle'
+export type ControllerPageTab = 'overview' | 'agent' | 'software' | 'commands'
+
+/** The station's own page; `ref` is the machine id (or its custom identifier / name / handle). */
+export function machinePath(ref: string, tab?: MachinePageTab | null): string {
+  return withTab(`/dashboard/machines/${encodeURIComponent(ref)}`, tab && tab !== 'overview' ? tab : null)
+}
+
+/** The controller's own page; `ref` is the client PC id (or its hostname). */
+export function controllerPath(ref: string, tab?: ControllerPageTab | null): string {
+  return withTab(`/dashboard/clients/${encodeURIComponent(ref)}`, tab && tab !== 'overview' ? tab : null)
+}
+
+/** Link to one entity's page. `name` is used when the id is missing (hostname, station name). */
 export function buildEntityLink(kind: EntityLinkKind, id: string | undefined | null, name?: string | null): string {
   const safeId = id == null ? '' : String(id)
   const hasId = !isPlaceholderId(safeId)
   const label = name ? String(name) : ''
 
   switch (kind) {
-    case 'machine': {
-      const params = new URLSearchParams()
-      if (label) params.set('search', label)
-      if (hasId) params.set('tree', safeId)
-      const qs = params.toString()
-      return qs ? `/dashboard/machines?${qs}` : '/dashboard/machines'
-    }
-    case 'controller': {
-      const params = new URLSearchParams()
-      if (hasId) params.set('selected', safeId)
-      if (label) params.set('hostname', label)
-      const qs = params.toString()
-      return qs ? `/dashboard/clients?${qs}` : '/dashboard/clients'
-    }
+    case 'machine':
+      // Without an id the name is only good for a search of the directory.
+      if (hasId) return machinePath(safeId)
+      return label ? `/dashboard/machines?search=${encodeURIComponent(label).replace(/%20/g, '+')}` : '/dashboard/machines'
+    case 'controller':
+      // The controller page resolves a hostname as well as an id.
+      return hasId ? controllerPath(safeId) : label ? controllerPath(label) : '/dashboard/clients'
     case 'ticket':
       return hasId ? `/dashboard/tickets/${encodeURIComponent(safeId)}` : '/dashboard/tickets'
     case 'user':

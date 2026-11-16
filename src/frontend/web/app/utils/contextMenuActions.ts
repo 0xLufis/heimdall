@@ -1,4 +1,4 @@
-import { buildEntityLink, resolveEntityKind } from './entityLinks'
+import { buildEntityLink, machinePath, resolveEntityKind } from './entityLinks'
 import type {
   ContextEntityType,
   ContextIdentity,
@@ -18,9 +18,8 @@ import type {
  * row never offers "Decommission Machine" and a controller id is never sent as a station id.
  *
  * Deep links follow what the destination pages read:
- *   machines   ?id=<uuid> (focus in directory) | ?search=<name>&tree=<uuid> (station workbench)
- *              ?decommission=<uuid>
- *   clients    ?selected=<id>&hostname=<h>
+ *   machines   /dashboard/machines/<uuid> (the station's page; ?tab=hardware | lifecycle) | ?search=<name>
+ *   clients    /dashboard/clients/<id | hostname> (the controller's page)
  *   tickets    ?stationId=<machine uuid>&handle=<CAD handle> | ?team= | ?technician=
  *   tickets/new ?stationId=&stationName=&controllerId=<hostname>
  *   telemetry  ?station=<machine uuid | handle> | ?controllerId=<id>
@@ -62,10 +61,10 @@ export function resolveContextIdentity(data: ContextMenuContextData | null | und
   }
 }
 
-/** Machine directory narrowed to one station (`?id=`), or filtered by name when no id is known. */
+/** The station's own page, or the machine directory filtered by name when no id is known. */
 export function machineDirectoryLink(machineId?: string | null, machineName?: string | null): string {
   const id = usableId(machineId)
-  if (id) return withQuery('/dashboard/machines', { id })
+  if (id) return machinePath(id)
   return withQuery('/dashboard/machines', { search: text(machineName) })
 }
 
@@ -224,7 +223,7 @@ export function buildContextMenuActions(
       key: 'component-tree',
       label: 'Inspect Component Tree',
       group: 'work',
-      route: buildEntityLink('machine', id.machineId, id.machineName)
+      route: machinePath(id.machineId, 'hardware')
     })
   }
 
@@ -234,7 +233,7 @@ export function buildContextMenuActions(
       key: 'decommission',
       label: 'Decommission Machine',
       group: 'danger',
-      route: withQuery('/dashboard/machines', { decommission: id.machineId })
+      route: machinePath(id.machineId, 'lifecycle')
     })
   }
 

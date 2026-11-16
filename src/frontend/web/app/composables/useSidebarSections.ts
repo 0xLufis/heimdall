@@ -98,3 +98,34 @@ export function useSidebarSections(options: {
 
   return { collapsed, isSectionOpen, setSectionOpen }
 }
+
+/**
+ * The sidebar entry a route belongs to: the entry with that exact path, else the longest entry the
+ * path lies below (`/dashboard/machines/<id>` -> Machines, `/dashboard/tickets/templates` -> its
+ * own entry, not Tickets). `/dashboard` owns only itself and its `/dashboard/overview` alias.
+ */
+export function activeNavLink(links: readonly (string | undefined)[], path: string | undefined): string | null {
+  if (!path) return null
+  const normalized = (path.length > 1 ? path.replace(/\/+$/, '') : path).split(/[?#]/)[0] || '/'
+  let best: string | null = null
+  for (const link of links) {
+    if (!link || !link.startsWith('/')) continue
+    const matches = link === '/dashboard'
+      ? normalized === '/dashboard' || normalized === '/dashboard/overview'
+      : normalized === link || normalized.startsWith(`${link}/`)
+    if (matches && (!best || link.length > best.length)) best = link
+  }
+  return best
+}
+
+/** Every link of a menu (sections, their entries and child entries), for `activeNavLink`. */
+export function collectNavLinks(...menus: ReadonlyArray<ReadonlyArray<{ items?: NavMenuItems } | NavMenuItems[number]>>): string[] {
+  const links: string[] = []
+  const visit = (item: any) => {
+    if (!item) return
+    if (typeof item.link === 'string') links.push(item.link)
+    for (const child of item.children ?? item.items ?? []) visit(child)
+  }
+  for (const menu of menus) for (const entry of menu) visit(entry)
+  return links
+}

@@ -4,10 +4,19 @@ import { defineComponent, h, ref } from 'vue'
 import { createRouter, createMemoryHistory } from 'vue-router'
 
 // The page is tested for what it does with the URL; its children are replaced by probes.
+vi.mock('../../../src/frontend/web/app/components/machines/MachineTable.vue', () => ({
+  default: defineComponent({
+    name: 'MachineTable',
+    props: ['machines'],
+    emits: ['quick-view', 'context-menu'],
+    setup: (props) => () => h('ul', { 'data-table': '' }, (props.machines || []).map((m: any) => h('li', { 'data-machine': m.id }, m.name)))
+  })
+}))
 vi.mock('../../../src/frontend/web/app/components/machines/MachineCardGrid.vue', () => ({
   default: defineComponent({
     name: 'MachineCardGrid',
     props: ['machines', 'loading'],
+    emits: ['open', 'open3d', 'openTree', 'openQuickView', 'openDecommission', 'contextMenu'],
     setup: (props) => () => h('ul', { 'data-grid': '' }, (props.machines || []).map((m: any) => h('li', { 'data-machine': m.id }, m.name)))
   })
 }))
@@ -51,7 +60,7 @@ const mountPage = async (start: string, { deferred = false } = {}) => {
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:pathMatch(.*)*', component: { render: () => null } }] })
   await router.push(start)
   await router.isReady()
-  const Page = (await import('../../../src/frontend/web/app/pages/dashboard/machines.vue')).default
+  const Page = (await import('../../../src/frontend/web/app/pages/dashboard/machines/index.vue')).default
   const wrapper = mount(Page, { global: { plugins: [router], stubs: { Button: { template: '<button><slot /></button>' } } } })
   await flushPromises()
   const shown = () => wrapper.findAll('[data-machine]').map(li => li.attributes('data-machine'))
@@ -59,45 +68,23 @@ const mountPage = async (start: string, { deferred = false } = {}) => {
   return { wrapper, router, shown, workbench }
 }
 
-describe('/dashboard/machines deep links (page)', () => {
+describe('/dashboard/machines (page): directory, views and old deep links', () => {
   beforeEach(() => {
     vi.stubGlobal('definePageMeta', vi.fn())
     vi.stubGlobal('useState', (_key: string, init?: () => any) => ref(init ? init() : undefined))
     vi.stubGlobal('useRuntimeConfig', () => ({ public: {} }))
   })
 
-  it('?id=<uuid> narrows the directory to that station and can be released', { timeout: 30000 }, async () => {
-    const { wrapper, router, shown } = await mountPage(`/dashboard/machines?id=${ACTIVE}`)
-    expect(shown()).toEqual([ACTIVE])
-    // The uuid is not dumped into the search box
-    expect(wrapper.find('[data-toolbar]').attributes('data-search')).toBe('')
-    expect(wrapper.find('[data-testid="machine-focus-chip"]').text()).toContain('Cover Fastener')
-
-    await wrapper.find('[data-testid="machine-focus-chip"] button').trigger('click')
-    await flushPromises()
-    expect(router.currentRoute.value.query.id).toBeUndefined()
+  it('shows the active floor as a table by default; ?view=machines switches to the cards', { timeout: 30000 }, async () => {
+    const { wrapper, shown, router } = await mountPage('/dashboard/machines')
+    expect(wrapper.find('[data-table]').exists()).toBe(true)
+    expect(wrapper.find('[data-grid]').exists()).toBe(false)
     expect(shown()).toEqual([ACTIVE, 'm-2'])
-    expect(wrapper.find('[data-testid="machine-focus-chip"]').exists()).toBe(false)
-  })
 
-  it('?id= shows a decommissioned station although the status tab hides those', async () => {
-    const { shown, wrapper } = await mountPage(`/dashboard/machines?id=${RETIRED}`)
-    expect(wrapper.find('[data-toolbar]').attributes('data-status')).toBe('active_floor')
-    expect(shown()).toEqual([RETIRED])
-  })
-
-  it('typing in the search box takes over from the id focus', async () => {
-    const { wrapper, router, shown } = await mountPage(`/dashboard/machines?id=${RETIRED}`)
-    wrapper.findComponent({ name: 'MachineToolbar' }).vm.$emit('update:searchQuery', 'loader')
+    await router.push('/dashboard/machines?view=machines')
     await flushPromises()
-    expect(router.currentRoute.value.query.id).toBeUndefined()
-    expect(shown()).toEqual(['m-2'])
-  })
-
-  it('an id that names no station becomes a text search instead of listing everything', async () => {
-    const { wrapper, shown } = await mountPage('/dashboard/machines?id=does-not-exist')
-    expect(shown()).toEqual([])
-    expect(wrapper.find('[data-toolbar]').attributes('data-search')).toBe('does-not-exist')
+    expect(wrapper.find('[data-grid]').exists()).toBe(true)
+    expect(wrapper.find('[data-table]').exists()).toBe(false)
   })
 
   it('?search= filters the directory', async () => {
@@ -106,43 +93,41 @@ describe('/dashboard/machines deep links (page)', () => {
     expect(shown()).toEqual(['m-2'])
   })
 
-  it('?decommission=<identifier> opens the lifecycle dialog once the machines are loaded', async () => {
-    const { workbench } = await mountPage('/dashboard/machines?decommission=LINE-01-OP100', { deferred: true })
-    // The list is still loading: nothing to decommission yet
-    expect(workbench()['data-workbench']).toBe('false')
-
-    resolveMachines!(machines)
-    await flushPromises()
-    expect(workbench()).toMatchObject({ 'data-workbench': 'true', 'data-tab': 'lifecycle', 'data-station': ACTIVE })
+  it('?id=<uuid> redirects to the station\'s page', async () => {
+    const { router } = await mountPage(`/dashboard/machines?id=${ACTIVE}`)
+    expect(router.currentRoute.value.fullPath).toBe(`/dashboard/machines/${ACTIVE}`)
   })
 
-  it('?decommission=<uuid> works when the link arrives on the open page', async () => {
-    const { router, workbench } = await mountPage('/dashboard/machines')
-    expect(workbench()['data-workbench']).toBe('false')
+  it('?search=&tree= redirects to the station\'s page before the list is loaded', async () => {
+    const { router } = await mountPage(`/dashboard/machines?search=L01-OP100&tree=${ACTIVE}`, { deferred: true })
+    expect(router.currentRoute.value.fullPath).toBe(`/dashboard/machines/${ACTIVE}`)
+  })
+
+  it('?decommission=<identifier> redirects to the lifecycle tab of the station\'s page', async () => {
+    const { router } = await mountPage('/dashboard/machines?decommission=LINE-01-OP100')
+    expect(router.currentRoute.value.path).toBe('/dashboard/machines/LINE-01-OP100')
+    expect(router.currentRoute.value.query).toEqual({ tab: 'lifecycle' })
+  })
+
+  it('an old link that arrives on the open page is redirected too', async () => {
+    const { router } = await mountPage('/dashboard/machines')
     await router.push(`/dashboard/machines?decommission=${RETIRED}`)
     await flushPromises()
-    expect(workbench()).toMatchObject({ 'data-workbench': 'true', 'data-tab': 'lifecycle', 'data-station': RETIRED })
+    expect(router.currentRoute.value.fullPath).toBe(`/dashboard/machines/${RETIRED}?tab=lifecycle`)
   })
 
-  it('?search=&tree= opens the station workbench with the loaded record; closing it frees the link', async () => {
-    const link = `/dashboard/machines?search=L01-OP100&tree=${ACTIVE}`
-    const { wrapper, router, shown, workbench } = await mountPage(link, { deferred: true })
-    // Opens straight away by id, before the list is there
-    expect(workbench()).toMatchObject({ 'data-workbench': 'true', 'data-tab': 'tree', 'data-station': ACTIVE })
-
-    resolveMachines!(machines)
-    await flushPromises()
-    expect(workbench()['data-station-name']).toBe('L01-OP100')
-    expect(shown()).toEqual([ACTIVE])
-
-    wrapper.findComponent({ name: 'StationDetailWorkbench' }).vm.$emit('update:open', false)
-    await flushPromises()
+  it('a card opens the station\'s page; the quick view opens from a row and never from the URL', async () => {
+    const { wrapper, router, workbench } = await mountPage('/dashboard/machines?view=machines')
     expect(workbench()['data-workbench']).toBe('false')
-    expect(router.currentRoute.value.query).toEqual({ search: 'L01-OP100' })
-
-    // Following the same link again is a real navigation now, so the workbench reopens
-    await router.push(link)
+    wrapper.findComponent({ name: 'MachineCardGrid' }).vm.$emit('open', machines[0])
     await flushPromises()
-    expect(workbench()).toMatchObject({ 'data-workbench': 'true', 'data-station': ACTIVE })
+    expect(router.currentRoute.value.path).toBe(`/dashboard/machines/${ACTIVE}`)
+
+    await router.push('/dashboard/machines')
+    await flushPromises()
+    wrapper.findComponent({ name: 'MachineTable' }).vm.$emit('quick-view', machines[1])
+    await flushPromises()
+    expect(workbench()).toMatchObject({ 'data-workbench': 'true', 'data-station': 'm-2' })
+    expect(router.currentRoute.value.fullPath).toBe('/dashboard/machines')
   })
 })

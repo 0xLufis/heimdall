@@ -114,6 +114,7 @@ const PAGE_ALLOW_LIST: Record<string, string> = {
 /** Components rendered by dashboard pages that load on mount without a skeleton of their own, on purpose. */
 const COMPONENT_ALLOW_LIST: Record<string, string> = {
   'components/analytics/AlertRulesManager.vue': 'Loads only the metric catalogue for the pickers of its metrics sub-tab; alerts and rules come from the page',
+  'components/lua/DynamicUiExtensions.vue': 'Optional Lua UI extensions of a zone; rendered behind the station page\'s detail skeleton and empty until its scripts load',
   'components/map/TelemetryBubblePresetPicker.vue': 'Popover picker; loads the user\'s saved bubble presets, shown when it opens',
   'components/machines/MachineToolbar.vue': 'Loads only the organisation types of a filter dropdown',
   'components/tickets/MachineSearchCombobox.vue': 'Loads the options of a search dropdown, shown when it opens',

@@ -9,10 +9,10 @@ import {
   Grid,
   X,
   Layers,
+  Rows3,
   ChevronDown,
   MapPin,
   CheckCircle2,
-  Sparkles,
   Monitor,
 } from 'lucide-vue-next'
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
@@ -20,13 +20,22 @@ import { useControllers } from '~/composables/useControllers'
 import { useInitialLoad } from '~/composables/useInitialLoad'
 import { useStations } from '~/composables/useStations'
 import ControllerGrid from '~/components/controllers/ControllerGrid.vue'
+import ControllerTable from '~/components/controllers/ControllerTable.vue'
+import PageHeader from '~/components/common/PageHeader.vue'
+import SkeletonTable from '~/components/skeletons/SkeletonTable.vue'
+import { SegmentedControl } from '~/components/ui/segmented-control'
+import { ChipGroup } from '~/components/ui/chip'
+import { useRbacPermission } from '~/composables/useRbacPermission'
+import { useGlobalContextMenu } from '~/composables/useGlobalContextMenu'
+import { controllerPath } from '~/utils/entityLinks'
+import { controllerOnline } from '~/utils/stationStatus'
 import ControllerTelemetryCard from '~/components/controllers/ControllerTelemetryCard.vue'
 import ControllerCommandModal from '~/components/controllers/ControllerCommandModal.vue'
 import RemoteQuickViewModal from '~/components/controllers/RemoteQuickViewModal.vue'
 import InteractiveMapCanvas from '~/components/map/InteractiveMapCanvas.vue'
 import MapPinningDialog from '~/components/dashboard/MapPinningDialog.vue'
 import type { IndustrialController } from '~/types/domain'
-import { queryText, resolveControllerSelection } from '~/utils/deepLinkQueries'
+import { queryText, clientsRedirect } from '~/utils/deepLinkQueries'
 
 definePageMeta({
   layout: 'shadcn-dashboard'
@@ -39,7 +48,24 @@ const { stations, fetchStations, updateStationPin } = useStations()
 const router = useRouter()
 const route = useRoute()
 
-const activeViewMode = ref<'grid' | 'map'>('grid')
+const { canManageEndpoints, canExecuteRemote } = useRbacPermission()
+const { openContextMenu } = useGlobalContextMenu()
+
+// View (`?view=`): table (default), cards, map.
+type FleetView = 'table' | 'grid' | 'map'
+const activeViewMode = computed<FleetView>({
+  get() {
+    const view = queryText(route.query.view)
+    return view === 'grid' || view === 'map' ? view : 'table'
+  },
+  set(view) {
+    const query = { ...route.query }
+    if (view === 'table') delete query.view
+    else query.view = view
+    router.replace({ query })
+  }
+})
+const stateFilter = ref<'all' | 'online' | 'offline'>('all')
 const selectedController = ref<IndustrialController | null>(null)
 const commandTargetController = ref<IndustrialController | null>(null)
 const isCommandModalOpen = ref(false)
@@ -47,14 +73,6 @@ const quickViewTargetController = ref<IndustrialController | null>(null)
 const isQuickViewModalOpen = ref(false)
 const searchQuery = ref('')
 
-const resetClientsView = () => {
-  searchQuery.value = ''
-  selectedController.value = null
-  activeMapPin.value = null
-  activeViewMode.value = 'grid'
-  router.push('/dashboard/clients')
-  handleManualSync()
-}
 
 const handleQuickView = (pc: IndustrialController) => {
   quickViewTargetController.value = pc
@@ -76,16 +94,42 @@ const pinningInitialAssociations = ref<string[]>([])
 const activeMapPin = ref<string | null>(null)
 
 
+const matchesState = (c: IndustrialController) =>
+  stateFilter.value === 'all' || controllerOnline(c.lastOnline) === (stateFilter.value === 'online')
+
 const filteredControllers = computed(() => {
-  if (!searchQuery.value) return controllers.value
-  const q = searchQuery.value.toLowerCase()
-  return controllers.value.filter(c =>
+  const q = searchQuery.value.trim().toLowerCase()
+  return controllers.value.filter(c => matchesState(c) && (!q ||
     c.hostname.toLowerCase().includes(q) ||
     c.macAddress.toLowerCase().includes(q) ||
     (c.ipAddress && c.ipAddress.toLowerCase().includes(q)) ||
-    (c.pinnedObjectHandle && c.pinnedObjectHandle.toLowerCase().includes(q))
-  )
+    (c.pinnedObjectHandle && c.pinnedObjectHandle.toLowerCase().includes(q)) ||
+    (c.controlledMachines || []).some(m => (m.name || '').toLowerCase().includes(q) || (m.customIdentifier || '').toLowerCase().includes(q))
+  ))
 })
+
+const stateOptions = computed(() => {
+  const online = controllers.value.filter(c => controllerOnline(c.lastOnline)).length
+  return [
+    { value: 'all', label: 'All', count: controllers.value.length },
+    { value: 'online', label: 'Online', count: online },
+    { value: 'offline', label: 'Offline', count: controllers.value.length - online }
+  ]
+})
+
+const handleRowContextMenu = (pc: IndustrialController, e: MouseEvent) => {
+  openContextMenu(e, {
+    entityType: 'controller',
+    entityId: pc.id,
+    entityName: pc.hostname || pc.name,
+    handle: pc.pinnedObjectHandle || undefined,
+    controllerId: pc.id,
+    controllerHostname: pc.hostname,
+    machineId: pc.controlledMachines?.[0]?.id,
+    machineName: pc.controlledMachines?.[0]?.name,
+    ownerTeam: pc.responsibleTeams?.[0] ? { name: pc.responsibleTeams[0].name } : undefined
+  })
+}
 
 const searchedHandles = computed(() => {
   const list: string[] = []
@@ -111,18 +155,14 @@ const searchedHandles = computed(() => {
   return list
 })
 
+/** A controller opens on its own page. */
 const handleSelectController = (pc: IndustrialController) => {
-  selectedController.value = pc
-  router.replace({
-    query: { ...route.query, selected: pc.id, hostname: pc.hostname }
-  })
+  router.push(controllerPath(pc.id))
 }
 
+/** Closes the map's peek at the selected pin. */
 const handleCloseTelemetry = () => {
   selectedController.value = null
-  router.replace({
-    query: { ...route.query, selected: undefined, hostname: undefined }
-  })
 }
 
 // Open Pinning Dialog directly for a Controller PC
@@ -229,140 +269,105 @@ const handleManualSync = async () => {
 }
 
 /**
- * `?selected=<id>&hostname=<h>` (search results, context menu, station views): selects that
- * controller, or filters the fleet by the hostname when it names none.
+ * Old deep links (`?selected=<id>&hostname=<h>`: bookmarks, notifications) go to the controller's own
+ * page; a hostname fragment that names no controller stays what it was, a filter of the list.
  */
-const applyControllerDeepLink = () => {
-  const selected = queryText(route.query.selected)
-  const hostname = queryText(route.query.hostname)
-  if (!selected && !hostname) return
-  const { controller, filterText } = resolveControllerSelection(controllers.value, selected, hostname)
-  if (controller) {
-    if (selectedController.value?.id !== controller.id) selectedController.value = controller
-  } else if (filterText) {
-    searchQuery.value = filterText
+const applyControllerDeepLink = (loaded: boolean) => {
+  const target = clientsRedirect(route.query, loaded ? controllers.value : undefined)
+  if (target.path) {
+    router.replace(target.path)
+    return
   }
+  if (target.pending || !target.filterText) return
+  searchQuery.value = target.filterText
+  const query = { ...route.query }
+  delete query.selected
+  delete query.hostname
+  router.replace({ query })
 }
+
+const fleetLoaded = ref(false)
+applyControllerDeepLink(false)
 
 onMounted(async () => {
   await trackInitialLoad(Promise.all([fetchControllers(false), fetchStations()]))
-  applyControllerDeepLink()
+  fleetLoaded.value = true
+  applyControllerDeepLink(true)
 })
 
-// Keep selected controller telemetry updated without auto-reopening if dismissed
+// The map's peek follows the live record of the selected controller.
 watch(() => controllers.value, (list) => {
-  if (selectedController.value) {
-    const updated = list.find(c => c.id === selectedController.value?.id)
-    if (updated) selectedController.value = updated
-  } else if (route.query.selected && !selectedController.value) {
-    const match = list.find(c => c.id === route.query.selected || c.hostname === route.query.hostname)
-    if (match) selectedController.value = match
-  }
+  if (!selectedController.value) return
+  const updated = list.find(c => c.id === selectedController.value?.id)
+  if (updated) selectedController.value = updated
 })
 
-// Deep links that arrive while this page is already open (global search, context menu, station views).
-watch(() => [queryText(route.query.selected), queryText(route.query.hostname)].join('\n'), applyControllerDeepLink)
+// Deep links that arrive while this page is already open.
+watch(() => [queryText(route.query.selected), queryText(route.query.hostname)].join('\n'), () => applyControllerDeepLink(fleetLoaded.value))
 
 </script>
 
 <template>
   <div class="space-y-6 pb-12">
-    <!-- Page Header -->
-    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
-      <div
-        role="button"
-        tabindex="0"
-        @click="resetClientsView"
-        @keydown.enter="resetClientsView"
-        class="flex items-center gap-3 cursor-pointer select-none group p-1 -m-1 rounded-lg transition-colors hover:bg-muted/50"
-        title="Click to reset filters and refresh controller fleet"
-      >
-        <Monitor class="h-6 w-6 shrink-0 text-muted-foreground" />
-        <div>
-          <h1 class="text-2xl font-bold tracking-tight text-foreground group-hover:text-primary transition-colors">Controllers</h1>
-          <p class="text-sm text-muted-foreground mt-0.5 group-hover:text-foreground transition-colors">
-            Edge IPCs with their telemetry, diagnostics and signed commands.
-          </p>
-        </div>
-      </div>
-
-      <div class="flex items-center gap-3">
-        <!-- View Mode Switcher -->
-        <div class="bg-card p-1 rounded-lg border border-border flex gap-1">
-          <Button
-            variant="ghost"
-            size="sm"
-            @click="activeViewMode = 'grid'"
-            :class="activeViewMode === 'grid' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground hover:bg-accent'"
-            class="h-8 px-3 rounded-md text-xs font-medium transition-colors cursor-pointer"
-          >
-            <Grid class="w-3.5 h-3.5 mr-1.5" />
-            Grid View
-          </Button>
-
-          <Button
-            variant="ghost"
-            size="sm"
-            @click="activeViewMode = 'map'"
-            :class="activeViewMode === 'map' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground hover:bg-accent'"
-            class="h-8 px-3 rounded-md text-xs font-medium transition-colors cursor-pointer"
-          >
-            <Map class="w-3.5 h-3.5 mr-1.5" />
-            Plant CAD Map
-          </Button>
-        </div>
-
+    <PageHeader title="Client PCs" subtitle="Edge controllers with their agent, telemetry and signed commands." :icon="Monitor">
+      <template #actions>
         <Button
           variant="outline"
           size="sm"
           @click="handleManualSync"
           :disabled="isLoading"
-          class="h-8 bg-card border-border hover:border-border text-foreground rounded-lg px-3.5 hover:bg-accent text-xs font-medium transition-colors cursor-pointer"
+          class="h-8 text-xs gap-1.5 cursor-pointer"
         >
-          <RefreshCw :class="{ 'animate-spin': isLoading }" class="w-3.5 h-3.5 mr-2 text-muted-foreground" />
-          <span>{{ isLoading ? 'Syncing Fleet...' : 'Sync Telemetry' }}</span>
+          <RefreshCw :class="{ 'animate-spin': isLoading }" class="w-3.5 h-3.5" />
+          <span>Refresh</span>
         </Button>
+      </template>
+    </PageHeader>
+
+    <!-- Toolbar: filter, state chips, view switch (the global launcher, Ctrl/Cmd+K, searches everything) -->
+    <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+      <div class="flex flex-wrap items-center gap-3 min-w-0">
+        <div class="relative w-full sm:w-80">
+          <Icon name="i-lucide-filter" class="absolute left-3 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" aria-hidden="true" />
+          <input
+            v-model="searchQuery"
+            type="search"
+            aria-label="Filter controllers"
+            placeholder="Filter by hostname, MAC, IP, station or pin"
+            class="w-full h-9 rounded-md border border-border bg-background pl-9 pr-3 text-sm outline-none focus:ring-2 focus:ring-ring/40"
+            data-testid="controllers-filter"
+          />
+        </div>
+        <ChipGroup v-model="stateFilter" :options="stateOptions" size="sm" aria-label="Connection state" />
+      </div>
+      <div class="flex items-center gap-3">
+        <span class="text-xs text-muted-foreground tabular-nums">{{ filteredControllers.length }} of {{ controllers.length }}</span>
+        <SegmentedControl
+          v-model="activeViewMode"
+          aria-label="View"
+          :options="[{ value: 'table', label: 'Table', icon: Rows3, testId: 'clients-view-table' }, { value: 'grid', label: 'Cards', icon: Grid, testId: 'clients-view-grid' }, { value: 'map', label: 'Map', icon: Map, testId: 'clients-view-map' }]"
+        />
       </div>
     </div>
 
-    <!-- Page filter (the global launcher, Ctrl/Cmd+K, searches everything) -->
-    <div class="max-w-4xl mx-auto w-full relative">
-      <Icon name="i-lucide-filter" class="absolute left-3 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" aria-hidden="true" />
-      <input
-        v-model="searchQuery"
-        type="search"
-        aria-label="Filter controllers"
-        placeholder="Filter controllers by hostname, MAC, IP or CAD handle..."
-        class="w-full h-10 rounded-lg border border-border bg-background pl-9 pr-3 text-sm outline-none focus:ring-2 focus:ring-ring/40"
-        data-testid="controllers-filter"
-      />
-    </div>
-
-    <!-- Selected Controller Telemetry Highlight Drawer/Card -->
-    <div v-if="selectedController" class="relative animate-in fade-in slide-in-from-top-3 duration-300">
-      <ControllerTelemetryCard 
-        :controller="selectedController"
-        @link-dxf="handleOpenPinDialogForPc"
-        @locate-map="handleLocatePin"
-        @unpin-dxf="handleUnpinPc"
+    <!-- Main view: table (default) -->
+    <template v-if="activeViewMode === 'table'">
+      <SkeletonTable v-if="(isLoading || showSkeleton) && controllers.length === 0" />
+      <ControllerTable
+        v-else
+        :controllers="filteredControllers"
+        :can-manage-endpoints="canManageEndpoints"
+        :can-execute-remote="canExecuteRemote"
         @quick-view="handleQuickView"
         @queue-command="handleQueueCommand"
+        @context-menu="handleRowContextMenu"
       />
-      <button
-        type="button"
-        @click="handleCloseTelemetry"
-        class="absolute top-4 right-4 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-card/90 border border-border hover:border-primary/40 text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-accent transition-colors cursor-pointer"
-      >
-        <X class="w-3.5 h-3.5" />
-        <span>Close Telemetry</span>
-      </button>
-    </div>
+    </template>
 
-    <!-- Main View Mode: Grid View -->
-    <template v-if="activeViewMode === 'grid'">
+    <!-- Cards -->
+    <template v-else-if="activeViewMode === 'grid'">
       <ControllerGrid
         :controllers="filteredControllers"
-        :selected-id="selectedController?.id"
         :loading="isLoading || showSkeleton"
         @select="handleSelectController"
         @queue-command="handleQueueCommand"
@@ -372,10 +377,28 @@ watch(() => [queryText(route.query.selected), queryText(route.query.hostname)].j
       />
     </template>
 
-    <!-- Main View Mode: Interactive CAD Plant Map View -->
+    <!-- Map: pins of the fleet; a selected pin shows a peek that links to the controller's page -->
     <template v-else>
-      <div class="space-y-4 animate-in fade-in duration-200">
-        
+      <div class="space-y-4">
+        <div v-if="selectedController" class="space-y-2" data-testid="controller-peek">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <NuxtLink :to="controllerPath(selectedController.id)" class="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline" data-testid="controller-peek-open">
+              Open {{ selectedController.hostname }}'s page
+            </NuxtLink>
+            <button type="button" class="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground cursor-pointer" @click="handleCloseTelemetry">
+              <X class="w-3.5 h-3.5" /><span>Close</span>
+            </button>
+          </div>
+          <ControllerTelemetryCard
+            :controller="selectedController"
+            @link-dxf="handleOpenPinDialogForPc"
+            @locate-map="handleLocatePin"
+            @unpin-dxf="handleUnpinPc"
+            @quick-view="handleQuickView"
+            @queue-command="handleQueueCommand"
+          />
+        </div>
+
         <!-- Floor Plan CAD Switcher Toolbar -->
         <div class="p-3.5 bg-card border border-border rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div class="flex items-center gap-3">
@@ -440,7 +463,7 @@ watch(() => [queryText(route.query.selected), queryText(route.query.hostname)].j
 
           <!-- Map Usage Helper Overlay Pill -->
           <div class="absolute bottom-4 left-4 pointer-events-none bg-card/90 border border-border px-3 py-1.5 rounded-lg flex items-center gap-2 text-xs text-foreground">
-            <span>Click any DXF tag block to open telemetry, or double-click to link a controller.</span>
+            <span>Click a pinned controller to peek at it; double-click a block to pin a controller there.</span>
           </div>
         </div>
       </div>
