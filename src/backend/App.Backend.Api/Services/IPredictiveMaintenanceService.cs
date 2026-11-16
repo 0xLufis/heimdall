@@ -22,7 +22,8 @@ public interface IPredictiveMaintenanceService
     /// decides when a station is stale (per-station thresholds by default).
     /// </summary>
     Task<FleetStationsDto> GetFleetStationsAsync(TimeSpan? window = null, bool includeDecommissioned = false, StationFreshnessOptions? freshness = null, CancellationToken cancellationToken = default);
-    Task<MachineTrendSeriesDto> GetMachineTrendsAsync(string machineId, string metricName, TimeSpan timeRange, string? recipeId = null, CancellationToken cancellationToken = default);
+    Task<MachineTrendSeriesDto> GetMachineTrendsAsync(string machineId, string metricName, TimeSpan timeRange, string? recipeId = null,
+        CancellationToken cancellationToken = default, string? resolution = null);
     Task<List<LineKpiDto>> GetLineKpisAsync(CancellationToken cancellationToken = default);
     Task<List<StationKpiDto>> GetStationTelemetryKpisAsync(string? lineId = null, string? stationId = null, CancellationToken cancellationToken = default);
 }

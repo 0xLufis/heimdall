@@ -534,12 +534,12 @@ public class FleetAnalyticsTests
         var service = new PredictiveMaintenanceService(new FakeAssetRepository { Machines = { machine } }, new FakeControllerRepository(),
             new FakeMaintenanceTicketRepository(), cache, NullLogger<PredictiveMaintenanceService>.Instance, telemetryHistory: history);
 
-        // "cycle_time" is the BFF catalog key of the buffered "cycle_time_ms" series.
+        // "cycle_time" is the one cycle-time metric, in seconds, read here from the buffered "cycle_time_ms" series.
         var cycle = await service.GetMachineTrendsAsync(machine.Id.ToString(), "cycle_time", TimeSpan.FromHours(1));
-        Assert.Equal("cycle_time_ms", cycle.MetricKey);
-        Assert.Equal("ms", cycle.Unit);
-        Assert.Equal(new[] { 16480.0, 16510.0, 16495.0 }, cycle.Points.Select(p => p.Value));
-        Assert.Equal(16000.0, cycle.NominalValue);                    // the station's reported target, not a constant
+        Assert.Equal("cycle_time_s", cycle.MetricKey);
+        Assert.Equal("s", cycle.Unit);
+        Assert.Equal(new[] { 16.48, 16.51, 16.495 }, cycle.Points.Select(p => p.Value));
+        Assert.Equal(16.0, cycle.NominalValue);                       // the station's reported target, not a constant
         Assert.Null(cycle.UpperTolerance);
         Assert.Null(cycle.LowerTolerance);
         Assert.Equal(PredictiveMaintenanceService.TrendBufferCapacity, cycle.BufferCapacity);
@@ -548,7 +548,13 @@ public class FleetAnalyticsTests
         Assert.True(cycle.BufferedTo >= cycle.BufferedFrom);
         Assert.NotNull(cycle.StatisticalTrends);
         Assert.Equal("Stable", cycle.StatisticalTrends!.TrendDirection);  // a few ms on 16.5 s is no drift
-        Assert.Equal(new[] { "cycle_time_ms", "temperature_c" }, cycle.AvailableMetrics.Select(m => m.Key));
+        Assert.Equal(new[] { "cycle_time_s", "temperature_c" }, cycle.AvailableMetrics.Select(m => m.Key));
+
+        // Older clients that ask for milliseconds by key still get them.
+        var legacy = await service.GetMachineTrendsAsync(machine.Id.ToString(), "cycle_time_ms", TimeSpan.FromHours(1));
+        Assert.Equal("ms", legacy.Unit);
+        Assert.Equal(new[] { 16480.0, 16510.0, 16495.0 }, legacy.Points.Select(p => p.Value));
+        Assert.Equal(16000.0, legacy.NominalValue);
         Assert.Equal(new[] { 3, 2 }, cycle.AvailableMetrics.Select(m => m.SampleCount));
 
         // Catalog key for the temperature series; the station reports no temperature target.

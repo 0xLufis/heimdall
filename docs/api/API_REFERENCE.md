@@ -712,17 +712,24 @@ Line KPIs grouped by each machine's line group (lines without machines are omitt
 ```
 
 #### `GET /api/v1/analytics/trends`
-Telemetry points for one station metric from the ingested history, with Z-score anomalies, linear regression, moving
-averages and standard-deviation corridors. `points` is empty when nothing was ingested (or the machine is not visible to the caller).
+Telemetry points for one station metric from the ingested history, with robust outliers, a linear regression against time,
+moving averages and standard-deviation corridors. `points` is empty when nothing was ingested (or the machine is not visible to the caller).
 * **Query Parameters**:
   * `machineId` (`string`): Machine id, custom identifier or name.
-  * `metric` (`string`, default: `cycle_time`): `temperature`, `vibration`, `cycle_time`, or a station metric key
-    (`vibration_mms`, `spindle_rpm`, `power_kw`, `temperature_c`, `cycle_time_ms`, `parts_per_hour`, `oee_pct`, ...).
+  * `metric` (`string`, default: `cycle_time`): a key from `availableMetrics` (`oee_pct`, `availability_pct`, `performance_pct`, `quality_pct`,
+    `parts_per_hour`, `cycle_time_s`, `vibration_mms`, `temperature_c`, `power_kw`, `spindle_rpm`, `frequency_hz`) or an alias
+    (`cycle_time`, `temperature`, `vibration`, `oee`, ...).
   * `range` (`string`, default: `8h`): `5m`, `15m`, `30m`, `1h`, `8h`, `24h`, `7d`, `all`.
+  * `resolution` (`string`, default: `auto`): `auto` returns at most 500 points (per minute up to 8 h, 5-minute buckets for 24 h, hourly
+    buckets for 7 days); `minute`, `5m`, `15m`, `1h`, `6h`, `1d` force a size (`minute` on 7 days is 10 080 points).
   * `recipeId` (`string`, optional): Accepted for compatibility. Recipe forecasting has no data source, so
     `recipeForecast` is `null` and `availableRecipes` is `[]`.
 * `nominalValue` / `upperTolerance` / `lowerTolerance` are the catalog limits of the metric (configuration, not measurements).
-* Source: the persisted per-minute history (`station_telemetry_minutes`, `source: "history"`, `resolutionSeconds: 60`): one point per minute (its average), up to 7 days (10 080 points) and the retention period; `availableMetrics[].sampleCount` and `bufferedSampleCount` count minutes. Without the history store (tests) the in-process Lua buffer is used (`source: "buffer"`).
+* Source: the persisted per-minute history (`station_telemetry_minutes`, `source: "history"`), up to 7 days and the retention period. `aggregation` says what a point is: `minute` (the minute average, with `min` / `max`), `bucket` (mean, `min`, `max` and `count` of minutes of `resolutionSeconds` seconds, aligned to UTC) or `raw`. `measurementCount` counts the minutes the statistics were computed over; `availableMetrics[].sampleCount` and `bufferedSampleCount` count stored minutes. Without the history store (tests) the in-process Lua buffer is used (`source: "buffer"`, `aggregation: "raw"`).
+* **Metrics offered**: measurements only. Cycle time is one metric, `cycle_time_s` in seconds, read from `cycle_time_s` or `cycle_time_ms` history; `cycle_time_ms` is still answered when asked for by key. Targets (`target_cycle_time_s`, `target_parts_per_hour`) are the `nominalValue` of their measurement and cumulative counters (`machine_hours`, `parts_produced`, `scrap_parts`) are ramps: both are answered by key but not listed in `availableMetrics`.
+* **Zero as "no measurement"** (`zeroMeansNoMeasurement`, also per entry of `availableMetrics`): true for the cycle time, which a stopped station reports as 0. Those minutes (and a minute that touched 0 while stopping or starting) are left out of `points`, the statistics and the outliers; `excludedPointCount` counts them. Zero is a measured value for the OEE factors, throughput, power, speed, frequency, vibration and temperature. `gaps[]` (`from`, `to`, `minutes`, `reason`) lists the stretches without a measurement: `stopped`, or `noData` when nothing was stored for at least three resolutions; `gapCount` is the total (200 listed).
+* **Regression** (`statisticalTrends`): least squares against time over the measurements. `slopePerHour` (unit `slopeUnit`, e.g. `s/h`), `linearRegressionIntercept` = the fitted value at `interceptAt` (the first point), `r2Score`, `windowHours`, `changeOverWindow`. `linearRegressionSlope` is the slope per point spacing, kept for clients that draw `intercept + slope * index`; it is exact only where no point is missing. `trendDirection`: `DriftingUp` / `DriftingDown` when the line changes by at least 5 % of the series' mean over the window and `r2Score` >= 0.1, else `Volatile` when `robustSigma` exceeds 12 % of the mean, else `Stable`. `movingAverages` and the corridors are aligned with `points`.
+* **Outliers** (`outlierDetection.method: "hampel"`): each measurement is compared with the median of its 30 neighbours on each side (not further than an hour away at minute resolution) and flagged when it is more than 3.5 robust standard deviations (1.4826 x MAD, at least 0.5 % of the median) away: `Warning`, above 6 `Critical`. A level change moves the median with it and flags nothing. `zScore` on a point and in `detectedAnomalies[]` is that robust score, `expectedValue` the local median; a bucket is flagged when a minute inside it is. `detectedAnomalyCount` is the total (the 200 most extreme are listed).
 * `GET /api/v1/analytics/fleet-stations` rows additionally carry `totalMachineHours` (the PLC's operating hours counter, metric `machine_hours`), `runtimeHoursInWindow` (how far it advanced in the window) and `runtimeMtbfHours` (that runtime per incident in the window).
 
 #### `GET /api/v1/analytics/fleet-summary`

@@ -69,13 +69,16 @@ public class AnalyticsController : ControllerBase
     /// <summary>
     /// Telemetry trend series of one station metric from the buffered history, with regression and
     /// moving-average statistics. <paramref name="range"/>: 5m, 15m, 30m, 1h, 8h (default), 24h, 7d or all.
+    /// <paramref name="resolution"/>: auto (default: long windows are returned as buckets with mean, min and max,
+    /// at most 500 points), minute, 5m, 15m, 1h, 6h or 1d.
     /// </summary>
     [HttpGet("trends")]
     public async Task<ActionResult<MachineTrendSeriesDto>> GetMachineTrends(
         [FromQuery] string machineId = "",
         [FromQuery] string metric = "cycle_time",
         [FromQuery] string range = "8h",
-        [FromQuery] string? recipeId = null)
+        [FromQuery] string? recipeId = null,
+        [FromQuery] string? resolution = null)
     {
         TimeSpan timeRange = (range ?? string.Empty).ToLowerInvariant() switch
         {
@@ -89,7 +92,7 @@ public class AnalyticsController : ControllerBase
             _ => TimeSpan.FromHours(8)
         };
 
-        var trends = await _predictiveService.GetMachineTrendsAsync(machineId, metric, timeRange, recipeId, HttpContext?.RequestAborted ?? default);
+        var trends = await _predictiveService.GetMachineTrendsAsync(machineId, metric, timeRange, recipeId, HttpContext?.RequestAborted ?? default, resolution);
         return Ok(trends);
     }
 

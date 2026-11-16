@@ -108,7 +108,9 @@ public class TelemetryHistoryTests
         Assert.Equal(60, trend.ResolutionSeconds);
         Assert.Equal(30, trend.Points.Count);
         Assert.Equal(1.0, trend.Points[0].Value);
-        Assert.Contains(trend.AvailableMetrics, m => m.Key == "machine_hours");
+        // The operating hours counter has history but is a ramp, not a trend: it is not offered.
+        Assert.DoesNotContain(trend.AvailableMetrics, m => m.Key == "machine_hours");
+        Assert.Equal(new[] { "vibration_mms" }, trend.AvailableMetrics.Select(m => m.Key));
         Assert.NotNull(trend.StatisticalTrends);
 
         var station = Assert.Single((await service.GetFleetStationsAsync(TimeSpan.FromDays(7))).Stations);

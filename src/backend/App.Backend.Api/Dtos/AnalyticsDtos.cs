@@ -141,8 +141,63 @@ public class MachineTrendSeriesDto
     /// sample buffer (only without the history store).
     /// </summary>
     public string Source { get; set; } = "buffer";
-    /// <summary>Spacing of the points in seconds (60 for history); null for raw buffered samples.</summary>
+    /// <summary>
+    /// Spacing of the points in seconds: 60 for per-minute history, the bucket size (300, 900, 3600, ...) when a
+    /// long window was bucketed (<see cref="Aggregation"/> is <c>bucket</c>); null for raw buffered samples.
+    /// </summary>
     public int? ResolutionSeconds { get; set; }
+    /// <summary>
+    /// What one point is: <c>minute</c> (a minute average with its min / max), <c>bucket</c> (the mean, lowest and
+    /// highest value of <see cref="ResolutionSeconds"/> seconds, aligned to UTC) or <c>raw</c> (a buffered sample).
+    /// </summary>
+    public string Aggregation { get; set; } = "raw";
+    /// <summary>The <c>resolution</c> the request asked for: <c>auto</c> (bucket long windows), <c>minute</c>, <c>5m</c>, <c>15m</c>, <c>1h</c>, <c>6h</c>, <c>1d</c>.</summary>
+    public string RequestedResolution { get; set; } = "auto";
+    /// <summary>Measurements in the window before bucketing (minutes for history); the statistics are computed over these.</summary>
+    public int MeasurementCount { get; set; }
+    /// <summary>
+    /// True for metrics whose value 0 means "no measurement" (cycle time while the station is stopped): those
+    /// minutes are left out of <see cref="Points"/>, of the statistics and of the outliers, and listed in <see cref="Gaps"/>.
+    /// </summary>
+    public bool ZeroMeansNoMeasurement { get; set; }
+    /// <summary>Stored minutes (or samples) left out because their value 0 means no measurement.</summary>
+    public int ExcludedPointCount { get; set; }
+    /// <summary>
+    /// Stretches without a measurement inside the series, oldest first: <c>stopped</c> (value 0 where 0 means no
+    /// measurement) and <c>noData</c> (nothing stored for at least three times the resolution). At most 200 are listed.
+    /// </summary>
+    public List<TrendGapDto> Gaps { get; set; } = new();
+    /// <summary>Number of gaps found (<see cref="Gaps"/> may list fewer).</summary>
+    public int GapCount { get; set; }
+    /// <summary>Outliers found (<see cref="DetectedAnomalies"/> lists the 200 most extreme).</summary>
+    public int DetectedAnomalyCount { get; set; }
+    /// <summary>How outliers were found; null without points.</summary>
+    public OutlierDetectionDto? OutlierDetection { get; set; }
+}
+
+/// <summary>A stretch of a trend series without a measurement.</summary>
+public class TrendGapDto
+{
+    /// <summary>First instant without a measurement.</summary>
+    public DateTime From { get; set; }
+    /// <summary>First instant with a measurement again (exclusive end).</summary>
+    public DateTime To { get; set; }
+    public double Minutes { get; set; }
+    /// <summary><c>stopped</c> or <c>noData</c>.</summary>
+    public string Reason { get; set; } = "noData";
+}
+
+/// <summary>The outlier method of a trend series, so a client can explain a flagged point.</summary>
+public class OutlierDetectionDto
+{
+    /// <summary><c>hampel</c>: distance from the rolling median in robust standard deviations (1.4826 x MAD).</summary>
+    public string Method { get; set; } = "hampel";
+    /// <summary>Measurements on each side that form a point's reference.</summary>
+    public int HalfWindowPoints { get; set; }
+    /// <summary>Neighbours further away than this many minutes are not part of the reference.</summary>
+    public double MaxNeighbourMinutes { get; set; }
+    public double WarningThreshold { get; set; }
+    public double CriticalThreshold { get; set; }
 }
 
 public class TrendMetricOptionDto
@@ -151,17 +206,42 @@ public class TrendMetricOptionDto
     public string Name { get; set; } = string.Empty;
     public string Unit { get; set; } = string.Empty;
     public int SampleCount { get; set; }
+    /// <summary>True when the value 0 of this metric means "no measurement" (see <see cref="MachineTrendSeriesDto.ZeroMeansNoMeasurement"/>).</summary>
+    public bool ZeroMeansNoMeasurement { get; set; }
 }
 
 public class RollingTrendsDto
 {
+    /// <summary>
+    /// Change per point spacing (<see cref="SlopePerHour"/> x the resolution), kept for clients that draw
+    /// <c>intercept + slope * index</c>. It is exact only where no point is missing: prefer <see cref="SlopePerHour"/>.
+    /// </summary>
     public double LinearRegressionSlope { get; set; }
+    /// <summary>The fitted value at <see cref="InterceptAt"/> (the first point).</summary>
     public double LinearRegressionIntercept { get; set; }
+    /// <summary>Share of the variance the line explains, of the fit against time.</summary>
     public double R2Score { get; set; }
+    /// <summary>Slope of the least-squares line fitted against time: change of the value per hour.</summary>
+    public double SlopePerHour { get; set; }
+    /// <summary>Unit of <see cref="SlopePerHour"/>, e.g. <c>s/h</c>.</summary>
+    public string SlopeUnit { get; set; } = "/h";
+    /// <summary>The instant <see cref="LinearRegressionIntercept"/> is the fitted value of.</summary>
+    public DateTime? InterceptAt { get; set; }
+    /// <summary>Hours from the first to the last measurement.</summary>
+    public double WindowHours { get; set; }
+    /// <summary>Change of the fitted line from the first to the last measurement (<see cref="SlopePerHour"/> x <see cref="WindowHours"/>).</summary>
+    public double ChangeOverWindow { get; set; }
+    /// <summary>Robust standard deviation of the measurements (1.4826 x the median absolute deviation).</summary>
+    public double RobustSigma { get; set; }
     public int MovingAverageWindow { get; set; } = 5;
     public List<double> MovingAverages { get; set; } = new();
     public List<double> UpperStdDevCorridor { get; set; } = new();
     public List<double> LowerStdDevCorridor { get; set; } = new();
+    /// <summary>
+    /// <c>DriftingUp</c> / <c>DriftingDown</c>: the fitted line changes by at least 5 % of the series' level over
+    /// the window and explains at least 10 % of the variance; otherwise <c>Volatile</c> when the robust sigma
+    /// exceeds 12 % of the level, else <c>Stable</c>.
+    /// </summary>
     public string TrendDirection { get; set; } = "Stable"; // "Stable" | "DriftingUp" | "DriftingDown" | "Volatile"
 }
 
@@ -188,9 +268,18 @@ public class RecipeItemDto
 public class TelemetryPointDto
 {
     public DateTime Timestamp { get; set; }
+    /// <summary>The minute average, the bucket mean or the raw sample.</summary>
     public double Value { get; set; }
+    /// <summary>True when the point (or a measurement inside its bucket) is an outlier.</summary>
     public bool IsAnomaly { get; set; }
+    /// <summary>Robust score of the point's most extreme measurement: distance from the rolling median in robust standard deviations; 0 when not judged.</summary>
     public double ZScore { get; set; }
+    /// <summary>Lowest value inside the minute / bucket; null for raw samples.</summary>
+    public double? Min { get; set; }
+    /// <summary>Highest value inside the minute / bucket; null for raw samples.</summary>
+    public double? Max { get; set; }
+    /// <summary>Measurements (minutes) inside a bucket; null for minute averages and raw samples.</summary>
+    public int? Count { get; set; }
 }
 
 public class AnomalyDetailDto
