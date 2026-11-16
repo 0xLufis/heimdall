@@ -317,6 +317,63 @@ public class TaskBoardPriorityAndLuaTests
     private static DbPlantDataProvider DbProvider(World w) => new(w.Db, null!, w.Repository, NullLogger<DbPlantDataProvider>.Instance,
         new LuaTaskBoardBridge(w.Db, w.Board, w.Links));
 
+    /// <summary>Refuses the save that would insert a ticket link (what a concurrent change or the write scope does).</summary>
+    private static void RefuseLinkInserts(AppDbContext db) =>
+        db.SavingChanges += (_, _) =>
+        {
+            if (db.ChangeTracker.Entries<TicketTaskLink>().Any(e => e.State == EntityState.Added))
+            {
+                throw new DbUpdateException("link refused");
+            }
+        };
+
+    [Fact]
+    public async Task Lua_Db_CreateForATicket_LeavesNoTaskBehind_WhenTheLinkIsRefused()
+    {
+        var w = Create();
+        var ticket = new MaintenanceTicket { Title = "Gripper timeout", Status = "Open", Priority = "Low" };
+        w.Db.MaintenanceTickets.Add(ticket);
+        await w.Db.SaveChangesAsync();
+        RefuseLinkInserts(w.Db);
+        var bridge = new LuaTaskBoardBridge(w.Db, w.Board, w.Links);
+
+        Assert.Null(await bridge.CreateTaskAsync(new TaskBoardDraft { Title = "Order gripper", TicketId = ticket.Id.ToString() }));
+
+        Assert.Empty(await w.Db.TaskBoardTasks.AsNoTracking().ToListAsync());
+        Assert.Empty(await w.Db.TicketTaskLinks.AsNoTracking().ToListAsync());
+        Assert.DoesNotContain(w.Db.ChangeTracker.Entries(), e => e.Entity is TaskBoardTask or TicketTaskLink);
+        // A task without a ticket is not affected.
+        Assert.NotNull(await bridge.CreateTaskAsync(new TaskBoardDraft { Title = "Standalone" }));
+        Assert.Single(await w.Db.TaskBoardTasks.AsNoTracking().ToListAsync());
+    }
+
+    [PostgresFact]
+    public async Task Postgres_Lua_CreateForATicket_RollsTheTaskBack_WhenTheLinkIsRefused()
+    {
+        await using var scratch = await ScratchPostgresDatabase.CreateAsync("lua_task_atomic");
+        await using var db = ScratchPostgresDatabase.Context(scratch.ConnectionString);
+        var repository = new MaintenanceTicketRepository(db);
+        var cache = new CacheService(new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions())), new MemoryCache(new MemoryCacheOptions()), NullLogger<CacheService>.Instance);
+        var links = new TicketTaskLinkService(db, repository, new ITaskTrackerProvider[] { new HeimdallTaskBoardProvider(db) }, new TestHubContext(), cache);
+        var bridge = new LuaTaskBoardBridge(db, new TaskBoardService(db, links), links);
+        var ticket = new MaintenanceTicket { Title = "Gripper timeout", Status = "Open", Priority = "Low" };
+        db.MaintenanceTickets.Add(ticket);
+        await db.SaveChangesAsync();
+
+        // Accepted: both rows.
+        var created = await bridge.CreateTaskAsync(new TaskBoardDraft { Title = "Order gripper", TicketId = ticket.Id.ToString() });
+        Assert.NotNull(created);
+        Assert.Equal(1, await db.TaskBoardTasks.AsNoTracking().CountAsync());
+        Assert.Equal(1, await db.TicketTaskLinks.AsNoTracking().CountAsync());
+
+        // Refused: the transaction takes the task with it.
+        RefuseLinkInserts(db);
+        Assert.Null(await bridge.CreateTaskAsync(new TaskBoardDraft { Title = "Second", TicketId = ticket.Id.ToString() }));
+        Assert.Equal(1, await db.TaskBoardTasks.AsNoTracking().CountAsync());
+        Assert.Equal(1, await db.TicketTaskLinks.AsNoTracking().CountAsync());
+        Assert.Null(db.Database.CurrentTransaction);
+    }
+
     [Fact]
     public async Task Lua_Db_MoveToDone_ClosesTheResolvedTicket_ThroughTheBoardPath()
     {
