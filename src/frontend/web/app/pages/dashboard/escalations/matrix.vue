@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { SegmentedControl } from '~/components/ui/segmented-control'
+import { priorityOptions } from '~/utils/levelOptions'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute } from 'vue-router'
 import { AlertCircle, AlertTriangle, ArrowLeft, Eye, History, Lock, Plus, RotateCcw, Save, ShieldCheck } from 'lucide-vue-next'
@@ -264,12 +266,15 @@ const runnerLabel = computed(() => doc.value?.runnerLastRunAt ? new Date(doc.val
       <section class="rounded-xl border border-border bg-card p-4 space-y-3" aria-labelledby="preview-heading" data-testid="matrix-preview">
         <div class="flex flex-wrap items-end gap-3">
           <h2 id="preview-heading" class="mr-auto text-sm font-semibold flex items-center gap-1.5"><Eye class="size-4" /> What happens to a ticket{{ dirty ? ' (with your changes)' : '' }}</h2>
-          <label class="text-xs space-y-1">
+          <div class="text-xs space-y-1">
             <span class="block text-muted-foreground">Priority</span>
-            <select v-model="previewPriority" class="h-8 rounded-md border border-input bg-background px-2 text-sm" data-testid="preview-priority">
-              <option v-for="p in ['Critical', 'High', 'Medium', 'Low']" :key="p" :value="p">{{ p }}</option>
-            </select>
-          </label>
+            <SegmentedControl
+              v-model="previewPriority"
+              data-testid="preview-priority"
+              aria-label="Priority"
+              :options="priorityOptions(['Critical', 'High', 'Medium', 'Low'])"
+            />
+          </div>
           <label class="text-xs inline-flex items-center gap-1.5 h-8">
             <input v-model="previewLineStop" type="checkbox" class="size-4 accent-orange-600"> Line stop
           </label>

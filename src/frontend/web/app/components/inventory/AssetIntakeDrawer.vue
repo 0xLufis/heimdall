@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { SearchableSelect } from '~/components/ui/searchable-select'
+import { SegmentedControl } from '~/components/ui/segmented-control'
 import { ref, computed } from 'vue'
 import {
   X,
@@ -226,16 +228,17 @@ const handleSimulatedScan = (code: string) => {
           <label class="font-bold text-[10px] uppercase text-muted-foreground block">
             Inherit from Blueprint Template (Optional)
           </label>
-          <select
-            :value="singleForm.templateId"
-            @change="handleTemplateSelect(($event.target as HTMLSelectElement).value)"
-            class="w-full bg-background border border-border rounded-lg px-3 py-2 text-xs font-mono text-foreground focus:outline-none focus:border-primary cursor-pointer"
-          >
-            <option value="">-- Custom Unique Component --</option>
-            <option v-for="t in templates" :key="t.id" :value="t.id">
-              {{ t.name }} ({{ t.topLevelCategory }})
-            </option>
-          </select>
+          <SearchableSelect
+            :model-value="singleForm.templateId"
+            @update:model-value="handleTemplateSelect($event)"
+            aria-label="Inherit from Blueprint Template (Optional)"
+            :options="templates.map(t => ({ id: t.id, label: `${t.name} (${t.topLevelCategory})` }))"
+            placeholder="Custom Unique Component"
+            clearable
+            empty-value=""
+            size="sm"
+            class="font-mono"
+          />
         </div>
 
         <div class="grid grid-cols-2 gap-3">
@@ -278,13 +281,13 @@ const handleSimulatedScan = (code: string) => {
             <label class="font-bold text-[10px] uppercase text-muted-foreground block mb-1">
               Tracking Paradigm
             </label>
-            <select
+            <SegmentedControl
               v-model="singleForm.trackingType"
-              class="w-full bg-background border border-border rounded-lg px-2.5 py-2 font-mono text-xs text-foreground focus:outline-none focus:border-primary cursor-pointer"
-            >
-              <option value="serialized">Serialized (UID)</option>
-              <option value="bulk">Bulk Crib Stock</option>
-            </select>
+              aria-label="Tracking Paradigm"
+              :options="[{ value: 'serialized', label: 'Serialized' }, { value: 'bulk', label: 'Bulk stock' }]"
+              block
+              class="font-mono"
+            />
           </div>
 
           <div>

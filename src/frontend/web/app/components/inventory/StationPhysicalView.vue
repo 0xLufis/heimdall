@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { SearchableSelect } from '~/components/ui/searchable-select'
 import { ref, computed, watch } from 'vue'
 import {
   Wrench,
@@ -254,15 +255,16 @@ const STATUS_STYLE: Record<PhysicalNode['status'], { bg: string; text: string; d
       </div>
 
       <div class="flex items-center gap-3 flex-wrap">
-        <select
+        <SearchableSelect
           v-if="needsPicker"
           v-model="pickedStationId"
           aria-label="Station"
-          class="h-8 px-2.5 text-xs bg-background border border-border rounded-lg text-foreground font-mono focus:outline-none focus:border-primary max-w-[260px]"
-        >
-          <option v-if="stationOptions.length === 0" value="">No stations available</option>
-          <option v-for="s in stationOptions" :key="s.id" :value="s.id">{{ s.label }}</option>
-        </select>
+          data-testid="physical-view-station"
+          :options="stationOptions.map(s => ({ id: s.id, label: s.label }))"
+          placeholder="No stations available"
+          size="sm"
+          class="w-64"
+        />
 
         <div class="flex items-center gap-1.5 text-xs font-mono">
           <span class="text-muted-foreground">Components:</span>

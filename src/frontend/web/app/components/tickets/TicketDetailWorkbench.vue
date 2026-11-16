@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ChipGroup } from '~/components/ui/chip'
 import { ref, computed } from 'vue'
 import {
   X,
@@ -394,15 +395,12 @@ async function onSubmitComment() {
         <!-- Pending Form Accordion -->
         <div v-if="showPendingInput" class="pt-2 border-t border-border space-y-2">
           <div class="grid grid-cols-2 gap-2">
-            <select
+            <ChipGroup
               v-model="pendingReason"
-              class="h-7 bg-background border border-border rounded-lg px-2 text-xs text-foreground focus:outline-hidden"
-            >
-              <option value="Parts">Parts Required</option>
-              <option value="ExternalOk">External Vendor</option>
-              <option value="Action">Process Action</option>
-              <option value="SignOff">Quality SignOff</option>
-            </select>
+              aria-label="Pending reason"
+              :options="[{ value: 'Parts', label: 'Parts Required' }, { value: 'ExternalOk', label: 'External Vendor' }, { value: 'Action', label: 'Process Action' }, { value: 'SignOff', label: 'Quality SignOff' }]"
+              size="sm"
+            />
             <Input
               v-model="pendingNote"
               placeholder="Note / Part #..."

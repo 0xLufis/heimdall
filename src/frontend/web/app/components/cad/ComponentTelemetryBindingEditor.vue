@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { NativeSelect } from '~/components/ui/native-select'
 /**
  * Binds station metrics to the station's components (`GET/PUT /api/machines/{id}/component-telemetry/bindings`),
  * so the 3D twin shows them on the component's node. Saving replaces every binding of the station.
@@ -92,11 +93,16 @@ watch(() => props.stationId, load)
     <div v-if="loading" class="text-[11px] text-muted-foreground">Loading…</div>
     <div v-else-if="rows.length === 0" class="text-[11px] text-muted-foreground italic">No metrics bound to components.</div>
     <div v-for="(row, i) in rows" :key="i" class="flex flex-wrap items-center gap-1.5" data-testid="component-telemetry-row">
-      <select v-model="row.componentId" class="h-8 max-w-48 text-xs rounded-md border border-input bg-background px-2" aria-label="Component">
+      <NativeSelect
+        v-model="row.componentId"
+        aria-label="Component"
+        size="sm"
+        wrapper-class="max-w-48"
+      >
         <option value="" disabled>Component…</option>
         <option v-for="c in components" :key="c.id" :value="c.id">{{ c.label }}</option>
         <option v-if="row.componentId && !components.some(c => c.id === row.componentId)" :value="row.componentId">{{ row.componentId }}</option>
-      </select>
+      </NativeSelect>
       <Input v-model="row.metric" placeholder="metric (temperature_c)" class="h-8 text-xs font-mono w-40" aria-label="Metric" />
       <Input v-model="row.label" placeholder="label" class="h-8 text-xs w-28" aria-label="Label" />
       <Input v-model="row.unit" placeholder="unit" class="h-8 text-xs w-16" aria-label="Unit" />

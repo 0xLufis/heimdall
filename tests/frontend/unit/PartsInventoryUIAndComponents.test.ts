@@ -8,6 +8,7 @@ import MachineDocumentImportModal from '../../../src/frontend/web/app/components
 import SparePartsPolicyManager from '../../../src/frontend/web/app/components/inventory/SparePartsPolicyManager.vue'
 import InventoryCodeScannerModal from '../../../src/frontend/web/app/components/inventory/InventoryCodeScannerModal.vue'
 import type { InventoryPart, AssetTemplateDefinition, MachineSparePartItem, SparePartsReportingSummary } from '../../../src/frontend/web/app/types/inventory'
+import { pickSearchable } from './helpers/choiceControls'
 
 const mockPart: InventoryPart = {
   id: 'prt-test-1',
@@ -226,7 +227,7 @@ describe('Parts Inventory UI & Component Integration Tests', () => {
         props: { open: true, templates: [datedTemplate] }
       })
 
-      await wrapper.find('select').setValue('tmpl-dated')
+      await pickSearchable(wrapper, '[data-testid="log-part-template"]', '')
 
       const dateInput = wrapper.find('input[placeholder="Enter Calibrated On..."]')
       expect(dateInput.exists()).toBe(true)

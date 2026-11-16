@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { NativeSelect } from '~/components/ui/native-select'
+import { SearchableSelect } from '~/components/ui/searchable-select'
+import { SegmentedControl } from '~/components/ui/segmented-control'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -297,12 +300,13 @@ defineExpose({ reload: load })
           </div>
 
           <template v-if="kind === 'Cron'">
-            <select
-              :value="preset.kind"
-              class="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
+            <NativeSelect
+              :model-value="preset.kind"
               aria-label="Preset"
               data-testid="cron-preset"
               @change="setPresetKind(($event.target as HTMLSelectElement).value as CronPresetKind)"
+              size="sm"
+              block
             >
               <option value="minutes">Every N minutes</option>
               <option value="hourly">Hourly</option>
@@ -310,7 +314,7 @@ defineExpose({ reload: load })
               <option value="weekly">Weekly on…</option>
               <option value="monthly">Monthly on day…</option>
               <option value="custom">Custom expression</option>
-            </select>
+            </NativeSelect>
 
             <div v-if="preset.kind === 'minutes'" class="flex items-center gap-2 text-xs">
               Every
@@ -358,11 +362,11 @@ defineExpose({ reload: load })
           <div v-else class="flex items-center gap-2 text-xs">
             Every
             <Input v-model.number="intervalValue" type="number" min="1" class="h-8 w-24 text-xs" aria-label="Interval" />
-            <select v-model="intervalUnit" class="h-8 rounded-md border border-input bg-background px-2 text-xs" aria-label="Interval unit">
-              <option value="minutes">minutes</option>
-              <option value="hours">hours</option>
-              <option value="days">days</option>
-            </select>
+            <SegmentedControl
+              v-model="intervalUnit"
+              aria-label="Interval unit"
+              :options="[{ value: 'minutes', label: 'minutes' }, { value: 'hours', label: 'hours' }, { value: 'days', label: 'days' }]"
+            />
           </div>
 
           <p class="text-xs" :class="localError ? 'text-red-500' : 'text-foreground'" data-testid="schedule-description">
@@ -371,9 +375,14 @@ defineExpose({ reload: load })
 
           <div class="flex items-center gap-2 text-xs">
             <label class="shrink-0 text-muted-foreground" for="lua-schedule-tz">Time zone</label>
-            <select id="lua-schedule-tz" v-model="timeZone" class="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-xs" data-testid="schedule-timezone">
-              <option v-for="z in zones" :key="z" :value="z">{{ z }}</option>
-            </select>
+            <SearchableSelect
+              id="lua-schedule-tz"
+              v-model="timeZone"
+              data-testid="schedule-timezone"
+              :options="zones.map(z => ({ id: z, label: z }))"
+              size="sm"
+              class="min-w-0 flex-1"
+            />
             <button v-if="timeZone !== myZone && editable" type="button" class="shrink-0 text-[11px] text-primary hover:underline" @click="timeZone = myZone">Use mine</button>
           </div>
 
@@ -391,13 +400,16 @@ defineExpose({ reload: load })
 
         <!-- How -->
         <div class="space-y-3 text-xs">
-          <label class="flex items-center justify-between gap-2">
+          <div class="flex items-center justify-between gap-2">
             <span class="text-muted-foreground">Missed runs (backend down, script disabled)</span>
-            <select v-model="missedRunPolicy" class="h-8 rounded-md border border-input bg-background px-2 text-xs" data-testid="schedule-missed-policy">
-              <option value="Skip">Skip them</option>
-              <option value="RunOnce">Run once on catch-up</option>
-            </select>
-          </label>
+            <SegmentedControl
+              v-model="missedRunPolicy"
+              data-testid="schedule-missed-policy"
+              aria-label="Missed runs"
+              :options="[{ value: 'Skip', label: 'Skip them' }, { value: 'RunOnce', label: 'Run once on catch-up' }]"
+              block
+            />
+          </div>
           <label class="flex items-center justify-between gap-2">
             <span class="text-muted-foreground">Time limit per run (seconds)</span>
             <Input v-model.number="timeoutSeconds" type="number" min="1" :max="loaded?.maxTimeoutSeconds ?? 300" class="h-8 w-24 text-xs" />

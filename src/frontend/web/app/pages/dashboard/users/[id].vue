@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { NativeSelect } from '~/components/ui/native-select'
+import { SearchableSelect } from '~/components/ui/searchable-select'
 import { ref, computed, onMounted } from 'vue'
 import { toast } from 'vue-sonner'
 import { authClient } from '~/utils/auth-client'
@@ -519,18 +521,19 @@ onMounted(() => {
               Dedicate User to a Machine
             </span>
             <div class="flex flex-wrap items-center gap-2">
-              <select
+              <SearchableSelect
                 v-model="selectedMachineToDedicate"
-                class="flex-1 min-w-[180px] h-8 px-2.5 text-xs rounded-md bg-background border border-border text-foreground focus:outline-hidden focus:ring-1 focus:ring-primary cursor-pointer"
-              >
-                <option value="" disabled>Select machine to dedicate this user to...</option>
-                <option v-for="m in availableMachines" :key="m.id" :value="m.id">
-                  {{ m.name }} ({{ m.customIdentifier || m.machineType || 'Station' }})
-                </option>
-              </select>
-              <select
+                aria-label="Machine"
+                :options="availableMachines.map(m => ({ id: m.id, label: `${m.name} (${m.customIdentifier || m.machineType || 'Station'})` }))"
+                placeholder="Select machine to dedicate this user to..."
+                size="sm"
+                class="flex-1 min-w-[180px]"
+              />
+              <NativeSelect
                 v-model="selectedDedicationTechnology"
-                class="w-36 h-8 px-2.5 text-xs rounded-md bg-background border border-border text-foreground focus:outline-hidden focus:ring-1 focus:ring-primary cursor-pointer"
+                aria-label="Technology"
+                size="sm"
+                wrapper-class="w-36"
               >
                 <option value="General">General Support</option>
                 <option value="Controls">Controls</option>
@@ -539,7 +542,7 @@ onMounted(() => {
                 <option value="Robotics">Robotics</option>
                 <option value="Laser">Laser</option>
                 <option value="Welding">Welding</option>
-              </select>
+              </NativeSelect>
               <Button
                 size="sm"
                 @click="handleDedicateToMachine"

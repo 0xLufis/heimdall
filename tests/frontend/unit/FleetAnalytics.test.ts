@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
+import { pickChoice } from './helpers/choiceControls'
 import FleetStationsExplorer from '../../../src/frontend/web/app/components/analytics/FleetStationsExplorer.vue'
 import {
   DEFAULT_VIEW, FLEET_COLUMNS, NO_DATA_MARK, UNASSIGNED_KEY, VIEW_STORAGE_KEY,
@@ -369,7 +370,7 @@ describe('FleetStationsExplorer', () => {
     expect(wrapper.findAll('[data-testid="fleet-row"]')).toHaveLength(1)
 
     await wrapper.find('[data-testid="fleet-col-oee"]').trigger('click')
-    await wrapper.find('[data-testid="fleet-window"]').setValue('7')
+    await pickChoice(wrapper, '[data-testid="fleet-window"]', '7 d')
     await flushPromises()
     expect(fetchMock).toHaveBeenLastCalledWith('/api/analytics/fleet-stations', { query: { windowDays: 7 } })
 

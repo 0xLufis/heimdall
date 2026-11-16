@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { SegmentedControl } from '~/components/ui/segmented-control'
 import { ref, watch, onMounted } from 'vue'
 import {
   Dialog,
@@ -185,13 +186,13 @@ async function saveRule() {
 
           <div>
             <label class="text-xs font-medium text-muted-foreground">Cryptographic Algorithm</label>
-            <select v-model="keyAlgorithm"
-              class="mt-1 flex h-9 w-full rounded-md border border-border bg-background px-3 py-1 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring">
-              <option value="RSA-2048">RSA-2048 (Standard)</option>
-              <option value="RSA-4096">RSA-4096 (High-Security)</option>
-              <option value="ECDSA-P256">ECDSA-P256 (NIST Curve)</option>
-              <option value="ECDSA-P384">ECDSA-P384 (Suite B)</option>
-            </select>
+            <SegmentedControl
+              v-model="keyAlgorithm"
+              aria-label="Cryptographic Algorithm"
+              :options="[{ value: 'RSA-2048', label: 'RSA-2048' }, { value: 'RSA-4096', label: 'RSA-4096' }, { value: 'ECDSA-P256', label: 'ECDSA-P256' }, { value: 'ECDSA-P384', label: 'ECDSA-P384' }]"
+              block
+              class="mt-1"
+            />
           </div>
         </div>
 

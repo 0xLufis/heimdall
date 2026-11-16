@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { NativeSelect } from '~/components/ui/native-select'
+import { SearchableSelect } from '~/components/ui/searchable-select'
 import { ref, computed, onMounted, defineAsyncComponent } from 'vue'
 import { Button } from '@/components/ui/button'
 import RbacButton from '@/components/common/RbacButton.vue'
@@ -420,11 +422,17 @@ onMounted(() => {
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div>
             <label class="text-xs font-semibold text-muted-foreground uppercase">Identity Provider</label>
-            <select v-model="newIdp" class="mt-1 flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm">
+            <NativeSelect
+              v-model="newIdp"
+              aria-label="Identity Provider"
+              size="md"
+              block
+              wrapper-class="mt-1"
+            >
               <option value="EntraID">Microsoft Entra ID (Azure AD)</option>
               <option value="ActiveDirectory">On-Prem Active Directory / LDAP</option>
               <option value="OIDC">Generic OpenID Connect</option>
-            </select>
+            </NativeSelect>
           </div>
 
           <div class="md:col-span-2">
@@ -441,9 +449,12 @@ onMounted(() => {
 
           <div>
             <label class="text-xs font-semibold text-muted-foreground uppercase">Mapped Heimdall Role</label>
-            <select v-model="newMappedRole" class="mt-1 flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm">
-              <option v-for="r in rolesList" :key="r" :value="r">{{ r }}</option>
-            </select>
+            <SearchableSelect
+              v-model="newMappedRole"
+              aria-label="Mapped Heimdall Role"
+              :options="rolesList.map(r => ({ id: r, label: r }))"
+              class="mt-1"
+            />
           </div>
 
           <div>

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { NativeSelect } from '~/components/ui/native-select'
+import { SegmentedControl } from '~/components/ui/segmented-control'
 import { ref, onMounted } from 'vue'
 import {
   FileCode2,
@@ -431,11 +433,12 @@ function handleImportJson(event: Event) {
             </div>
             <div class="space-y-1.5">
               <Label class="text-xs font-medium text-muted-foreground">Target OS Platform</Label>
-              <select v-model="editorForm.targetSelector.osPlatform" class="w-full h-9 px-3 rounded-lg bg-background border border-border text-foreground text-xs font-medium">
-                <option value="All">All Platforms (Cross-Platform)</option>
-                <option value="Windows">Windows (TwinCAT & WMI)</option>
-                <option value="Linux">Linux (Embedded IPC / ARM64)</option>
-              </select>
+              <SegmentedControl
+                v-model="editorForm.targetSelector.osPlatform"
+                aria-label="Target OS Platform"
+                :options="[{ value: 'All', label: 'All platforms' }, { value: 'Windows', label: 'Windows' }, { value: 'Linux', label: 'Linux' }]"
+                block
+              />
             </div>
           </div>
 
@@ -478,22 +481,40 @@ function handleImportJson(event: Event) {
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pt-2.5 border-t border-border/80 text-xs">
                   <div>
                     <label class="text-xs font-medium text-muted-foreground">Driver / Source</label>
-                    <select v-model="dp.sourceType" class="mt-1 w-full h-8 px-2 rounded-md bg-background border border-border text-foreground text-xs">
+                    <NativeSelect
+                      v-model="dp.sourceType"
+                      aria-label="Driver / Source"
+                      size="xs"
+                      block
+                      wrapper-class="mt-1"
+                    >
                       <option v-for="opt in availableSourceTypes" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
-                    </select>
+                    </NativeSelect>
                   </div>
                   <div>
                     <label class="text-xs font-medium text-muted-foreground">Data Category</label>
-                    <select v-model="dp.dataCategory" class="mt-1 w-full h-8 px-2 rounded-md bg-background border border-border text-foreground text-xs">
+                    <NativeSelect
+                      v-model="dp.dataCategory"
+                      aria-label="Data Category"
+                      size="xs"
+                      block
+                      wrapper-class="mt-1"
+                    >
                       <option v-for="opt in availableCategories" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
-                    </select>
+                    </NativeSelect>
                   </div>
                   <div>
                     <label class="text-xs font-medium text-muted-foreground">Deadband Filtering</label>
                     <div class="flex items-center gap-1.5 mt-1">
-                      <select v-model="dp.deadband.deadbandType" class="h-8 px-2 rounded-md bg-background border border-border text-foreground text-xs flex-1">
+                      <NativeSelect
+                        v-model="dp.deadband.deadbandType"
+                        aria-label="Deadband Filtering"
+                        size="xs"
+                        block
+                        wrapper-class="flex-1"
+                      >
                         <option v-for="opt in availableDeadbands" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
-                      </select>
+                      </NativeSelect>
                       <Input 
                         v-if="dp.deadband.deadbandType === 'Percentage' || dp.deadband.deadbandType === 'Absolute'"
                         v-model.number="dp.deadband.deadbandValue" 
@@ -505,9 +526,15 @@ function handleImportJson(event: Event) {
                   </div>
                   <div>
                     <label class="text-xs font-medium text-muted-foreground">Egress Priority</label>
-                    <select v-model="dp.egressPriority" class="mt-1 w-full h-8 px-2 rounded-md bg-background border border-border text-foreground text-xs">
+                    <NativeSelect
+                      v-model="dp.egressPriority"
+                      aria-label="Egress Priority"
+                      size="xs"
+                      block
+                      wrapper-class="mt-1"
+                    >
                       <option v-for="opt in availablePriorities" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
-                    </select>
+                    </NativeSelect>
                   </div>
                 </div>
               </div>

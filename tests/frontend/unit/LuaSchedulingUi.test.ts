@@ -25,6 +25,7 @@ import {
 import LuaScheduleEditor from '@/components/lua/LuaScheduleEditor.vue'
 import LuaRunHistory from '@/components/lua/LuaRunHistory.vue'
 import LuaScheduleOverview from '@/components/lua/LuaScheduleOverview.vue'
+import { pickChoice } from './helpers/choiceControls'
 
 describe('cron presets and descriptions', () => {
   it('builds 5-field expressions from presets and reads them back', () => {
@@ -154,7 +155,7 @@ describe('LuaScheduleEditor', () => {
     await settle()
     expect(wrapper.get('[data-testid="schedule-description"]').text()).toBe('At 06:30 every day')
     expect(wrapper.get('[data-testid="cron-expression-preview"]').text()).toBe('30 6 * * *')
-    expect((wrapper.get('[data-testid="schedule-timezone"]').element as HTMLSelectElement).value).toBe('Europe/Berlin')
+    expect(wrapper.get('[data-testid="schedule-timezone"]').text()).toBe('Europe/Berlin')
     const preview = fetchMock.mock.calls.find(c => String(c[0]).endsWith('/schedules/preview'))!
     expect(preview[1].body).toMatchObject({ kind: 'Cron', cronExpression: '30 6 * * *', timeZone: 'Europe/Berlin', count: 5 })
     expect(wrapper.get('[data-testid="schedule-next-runs"]').findAll('li')).toHaveLength(2)
@@ -181,7 +182,7 @@ describe('LuaScheduleEditor', () => {
     const wrapper = mount(LuaScheduleEditor, { props: { scriptId: 's1', canEdit: true } })
     await settle()
     await wrapper.get('[data-testid="cron-preset"]').setValue('minutes')
-    await wrapper.get('[data-testid="schedule-missed-policy"]').setValue('RunOnce')
+    await pickChoice(wrapper, '[data-testid="schedule-missed-policy"]', 'Run once on catch-up')
     await wrapper.get('[data-testid="schedule-save"]').trigger('click')
     await flushPromises()
     const put = fetchMock.mock.calls.find(c => c[1]?.method === 'PUT')!

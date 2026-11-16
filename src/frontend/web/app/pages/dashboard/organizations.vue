@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { SegmentedControl } from '~/components/ui/segmented-control'
 import { ref, watch, onMounted } from 'vue'
 import { toast } from 'vue-sonner'
 import { Plus, Users, Trash2, Building2, X } from 'lucide-vue-next'
@@ -376,17 +377,16 @@ onMounted(() => {
               </div>
               <div>
                 <p class="text-xs font-semibold text-foreground">{{ mem.user.name }}</p>
-                <select
+                <SegmentedControl
                   v-if="selectedOrg?.canManage"
-                  :value="mem.role"
-                  class="mt-0.5 bg-background border border-input rounded px-1.5 h-6 text-[11px] text-muted-foreground font-medium focus:outline-none focus:ring-1 focus:ring-ring"
+                  :model-value="mem.role"
                   title="Member role in this organization"
-                  @change="handleChangeMemberRole(mem, ($event.target as HTMLSelectElement).value)"
-                >
-                  <option value="member">member</option>
-                  <option value="admin">admin</option>
-                  <option value="owner">owner</option>
-                </select>
+                  @update:model-value="handleChangeMemberRole(mem, $event)"
+                  aria-label="Member role"
+                  :options="[{ value: 'member', label: 'member' }, { value: 'admin', label: 'admin' }, { value: 'owner', label: 'owner' }]"
+                  size="sm"
+                  class="mt-0.5"
+                />
                 <p v-else class="text-[11px] text-muted-foreground font-medium capitalize">{{ mem.role }}</p>
               </div>
             </div>
@@ -415,14 +415,12 @@ onMounted(() => {
               placeholder="colleague@plant.org"
               class="flex-1 rounded-lg h-8 border-input bg-background text-foreground text-xs"
             />
-            <select
+            <SegmentedControl
               v-model="inviteRole"
-              class="bg-background border border-input rounded-lg px-2.5 text-xs text-foreground h-8 focus:outline-none focus:ring-1 focus:ring-ring font-medium"
-            >
-              <option value="member">Member</option>
-              <option value="admin">Admin</option>
-              <option value="owner">Owner</option>
-            </select>
+              aria-label="Role"
+              :options="[{ value: 'member', label: 'Member' }, { value: 'admin', label: 'Admin' }, { value: 'owner', label: 'Owner' }]"
+              block
+            />
             <Button
               size="sm"
               @click="handleInviteMember"

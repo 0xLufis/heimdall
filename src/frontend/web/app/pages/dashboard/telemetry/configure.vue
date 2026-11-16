@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { NativeSelect } from '~/components/ui/native-select'
+import { SearchableSelect } from '~/components/ui/searchable-select'
+import { SegmentedControl } from '~/components/ui/segmented-control'
 import { describeAgentCommandError } from '~/utils/agentCommandErrors'
 import { ref, computed, onMounted, watch } from 'vue'
 import {
@@ -777,31 +780,42 @@ async function pushToAllHosts() {
           <!-- Delta Evaluation -->
           <div class="space-y-1.5">
             <Label class="text-xs font-medium text-muted-foreground">Delta Evaluation Algorithm</Label>
-            <select v-model="fleetPolicy.deltaEvaluationAlgorithm" class="w-full h-9 px-3 rounded-lg bg-background border border-border text-foreground text-xs font-medium focus:ring-1 focus:ring-indigo-500">
+            <NativeSelect
+              v-model="fleetPolicy.deltaEvaluationAlgorithm"
+              aria-label="Delta Evaluation Algorithm"
+              size="md"
+              block
+            >
               <option value="xxHash64">xxHash64 (Sub-millisecond Industrial)</option>
               <option value="SHA256">SHA-256 (Cryptographic Integrity)</option>
               <option v-if="rawStreamOption && enableDebugFeatures" :value="rawStreamOption.value">{{ rawStreamOption.label }}</option>
-            </select>
+            </NativeSelect>
           </div>
 
           <!-- Encryption Mode -->
           <div class="space-y-1.5">
             <Label class="text-xs font-medium text-muted-foreground">Spool Disk Encryption</Label>
-            <select v-model="fleetPolicy.spoolEncryptionMode" class="w-full h-9 px-3 rounded-lg bg-background border border-border text-foreground text-xs font-medium focus:ring-1 focus:ring-indigo-500">
+            <NativeSelect
+              v-model="fleetPolicy.spoolEncryptionMode"
+              aria-label="Spool Disk Encryption"
+              size="md"
+              block
+            >
               <option value="AES_256_GCM">AES-256-GCM (Hardware Bound)</option>
               <option value="DPAPI">Windows DPAPI</option>
               <option value="Plaintext">Plaintext (Development only)</option>
-            </select>
+            </NativeSelect>
           </div>
 
           <!-- PII Scrubber -->
           <div class="space-y-1.5">
             <Label class="text-xs font-medium text-muted-foreground">PII & IP Scrubber Level</Label>
-            <select v-model="fleetPolicy.piiScrubberStrictLevel" class="w-full h-9 px-3 rounded-lg bg-background border border-border text-foreground text-xs font-medium focus:ring-1 focus:ring-indigo-500">
-              <option value="Strict">Strict (Mask Hostnames & Subnets)</option>
-              <option value="Standard">Standard (Mask Credentials)</option>
-              <option value="Disabled">Disabled</option>
-            </select>
+            <SegmentedControl
+              v-model="fleetPolicy.piiScrubberStrictLevel"
+              aria-label="PII & IP Scrubber Level"
+              :options="[{ value: 'Strict', label: 'Strict' }, { value: 'Standard', label: 'Standard' }, { value: 'Disabled', label: 'Disabled' }]"
+              block
+            />
           </div>
 
           <!-- Max Spool Size -->
@@ -813,11 +827,11 @@ async function pushToAllHosts() {
           <!-- Default Template -->
           <div class="space-y-1.5">
             <Label class="text-xs font-medium text-muted-foreground">Default Fleet Recipe (Fallback)</Label>
-            <select v-model="fleetPolicy.assignedTemplateId" class="w-full h-9 px-3 rounded-lg bg-background border border-border text-foreground text-xs font-medium focus:ring-1 focus:ring-indigo-500">
-              <option v-for="t in allTemplates" :key="t.recipeId" :value="t.recipeId">
-                {{ t.name }}
-              </option>
-            </select>
+            <SearchableSelect
+              v-model="fleetPolicy.assignedTemplateId"
+              aria-label="Default Fleet Recipe (Fallback)"
+              :options="allTemplates.map(t => ({ id: t.recipeId, label: t.name }))"
+            />
           </div>
         </div>
 
@@ -1060,15 +1074,13 @@ async function pushToAllHosts() {
                 <!-- Assigned Recipe with Rule / Manual Badges -->
                 <TableCell class="px-4 py-3">
                   <div class="space-y-1.5">
-                    <select
-                      :value="fleetEvaluations[c.id]?.recipeId"
-                      @change="(e: any) => handleHostRecipeChange(c.id, e.target.value)"
-                      class="w-full h-8 px-2 rounded-lg bg-background border border-border text-foreground text-xs font-medium focus:ring-1 focus:ring-indigo-500"
-                    >
-                      <option v-for="tpl in allTemplates" :key="tpl.recipeId" :value="tpl.recipeId">
-                        {{ tpl.name }}
-                      </option>
-                    </select>
+                    <SearchableSelect
+                      :model-value="fleetEvaluations[c.id]?.recipeId"
+                      @update:model-value="handleHostRecipeChange(c.id, $event)"
+                      aria-label="Recipe"
+                      :options="allTemplates.map(tpl => ({ id: tpl.recipeId, label: tpl.name }))"
+                      size="sm"
+                    />
 
                     <!-- Origin Indicator Badge -->
                     <div class="flex items-center justify-between gap-1 text-[11px]">
@@ -1291,11 +1303,11 @@ async function pushToAllHosts() {
           <!-- Target Recipe Selector -->
           <div class="space-y-1.5">
             <Label class="text-xs font-medium text-muted-foreground">Target Telemetry Recipe</Label>
-            <select v-model="newRuleForm.targetTemplateId" class="w-full h-9 px-3 rounded-lg bg-background border border-border text-foreground text-xs font-medium focus:ring-1 focus:ring-indigo-500">
-              <option v-for="t in allTemplates" :key="t.recipeId" :value="t.recipeId">
-                {{ t.name }}
-              </option>
-            </select>
+            <SearchableSelect
+              v-model="newRuleForm.targetTemplateId"
+              aria-label="Target Telemetry Recipe"
+              :options="allTemplates.map(t => ({ id: t.recipeId, label: t.name }))"
+            />
           </div>
 
           <!-- Priority -->
@@ -1310,10 +1322,12 @@ async function pushToAllHosts() {
               <Label class="text-xs font-medium text-muted-foreground">Active Directory OU Wildcards</Label>
               <div class="flex items-center gap-2 text-xs">
                 <span class="text-muted-foreground text-xs">Match:</span>
-                <select v-model="newRuleForm.ouMatchMode" class="bg-background border border-border rounded px-2 py-0.5 text-xs text-foreground font-medium">
-                  <option value="ANY">ANY Pattern</option>
-                  <option value="ALL">ALL Patterns</option>
-                </select>
+                <SegmentedControl
+                  v-model="newRuleForm.ouMatchMode"
+                  aria-label="Active Directory OU Wildcards"
+                  :options="[{ value: 'ANY', label: 'Any pattern' }, { value: 'ALL', label: 'All patterns' }]"
+                  block
+                />
               </div>
             </div>
 
@@ -1353,10 +1367,12 @@ async function pushToAllHosts() {
               <Label class="text-xs font-medium text-muted-foreground">Required Asset Tags / Criteria</Label>
               <div class="flex items-center gap-2 text-xs">
                 <span class="text-muted-foreground text-xs">Mode:</span>
-                <select v-model="newRuleForm.tagMatchMode" class="bg-background border border-border rounded px-2 py-0.5 text-xs text-foreground font-medium">
-                  <option value="ALL">Match ALL Tags (AND)</option>
-                  <option value="ANY">Match ANY Tag (OR)</option>
-                </select>
+                <SegmentedControl
+                  v-model="newRuleForm.tagMatchMode"
+                  aria-label="Required Asset Tags / Criteria"
+                  :options="[{ value: 'ALL', label: 'All tags (AND)' }, { value: 'ANY', label: 'Any tag (OR)' }]"
+                  block
+                />
               </div>
             </div>
 

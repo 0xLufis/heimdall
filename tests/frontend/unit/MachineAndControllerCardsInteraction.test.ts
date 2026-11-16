@@ -193,7 +193,7 @@ describe('Station hardware schematic', () => {
     await flushPromises()
     await flushPromises()
     expect(fetchMock).toHaveBeenCalledWith('/api/machines')
-    expect(wrapper.find('select').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="physical-view-station"]').exists()).toBe(true)
     expect(wrapper.text()).toContain('Optic Head')
   })
 })

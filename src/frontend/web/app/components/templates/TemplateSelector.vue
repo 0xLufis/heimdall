@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { NativeSelect } from '~/components/ui/native-select'
 import { ref, computed } from 'vue'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -102,16 +103,18 @@ const selectItem = (t: GenericTemplate) => {
       </div>
 
       <!-- Category Filter -->
-      <select
+      <NativeSelect
         v-if="availableCategories.length > 0"
         v-model="selectedCategory"
-        class="h-8 px-2.5 text-xs rounded-md border border-input bg-background"
+        aria-label="Category"
+        size="sm"
+        block
       >
         <option value="all">All Categories</option>
         <option v-for="cat in availableCategories" :key="cat" :value="cat">
           {{ cat }}
         </option>
-      </select>
+      </NativeSelect>
     </div>
 
     <!-- Template Cards Grid -->

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { NativeSelect } from '~/components/ui/native-select'
 import { ref, onMounted } from 'vue'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
@@ -92,16 +93,19 @@ onMounted(() => {
           <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
               <label class="text-xs font-medium text-muted-foreground">Simulated User Role</label>
-              <select
+              <NativeSelect
                 v-model="sandboxRole"
                 @change="runSandboxEvaluation"
-                class="mt-1 flex h-9 w-full rounded-md border border-border bg-background px-3 py-1 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                aria-label="Simulated User Role"
+                size="md"
+                block
+                wrapper-class="mt-1"
               >
                 <option value="SystemAdministrator">SystemAdministrator (Configured: Always)</option>
                 <option value="Engineer">Engineer (Configured: Weekly / 7d)</option>
                 <option value="Technician">Technician (Configured: Monthly / 30d)</option>
                 <option value="Viewer">Viewer (Default policy)</option>
-              </select>
+              </NativeSelect>
             </div>
 
             <div>

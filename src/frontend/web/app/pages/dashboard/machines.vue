@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { SearchableSelect } from '~/components/ui/searchable-select'
 import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Factory, RefreshCw } from 'lucide-vue-next'
@@ -334,14 +335,13 @@ onMounted(() => {
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-2xl bg-card border border-border shadow-xs">
         <div class="flex items-center gap-2.5">
           <span class="text-xs font-bold uppercase tracking-wider text-muted-foreground">Select Cell / Station:</span>
-          <select
+          <SearchableSelect
             v-model="selectedSchematicStationId"
-            class="h-8 px-2.5 text-xs bg-background border border-border rounded-lg text-foreground font-mono font-semibold focus:outline-none focus:border-primary"
-          >
-            <option v-for="m in filteredMachines" :key="m.id" :value="m.id">
-              {{ m.displayName || m.name }} ({{ m.lineGroupName || m.groupId || 'Unassigned' }})
-            </option>
-          </select>
+            aria-label="Station"
+            :options="filteredMachines.map(m => ({ id: m.id, label: `${m.displayName || m.name} (${m.lineGroupName || m.groupId || 'Unassigned'})` }))"
+            size="sm"
+            class="font-mono"
+          />
         </div>
 
         <div class="flex items-center gap-2 text-[11px] text-muted-foreground font-mono">

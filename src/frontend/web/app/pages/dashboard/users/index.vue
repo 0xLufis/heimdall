@@ -5,7 +5,8 @@ import { Button } from '@/components/ui/button'
 import RbacButton from '@/components/common/RbacButton.vue'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { SearchableSelect } from '@/components/ui/searchable-select'
+import { ChipGroup } from '@/components/ui/chip'
 import { RefreshCcwIcon, UserPlusIcon, SearchIcon, ShieldAlertIcon, FingerprintIcon, Users } from 'lucide-vue-next'
 import { useRbacPermission } from '~/composables/useRbacPermission'
 import { useAuthSession } from '~/composables/useAuthSession'
@@ -188,28 +189,19 @@ onMounted(() => {
               />
           </div>
           <div class="flex items-center gap-2 w-full md:w-auto">
-              <Select v-model="roleFilter">
-                <SelectTrigger class="w-full md:w-40 h-8 bg-background border-border rounded-lg font-medium text-xs text-foreground">
-                  <SelectValue placeholder="All Roles" />
-                </SelectTrigger>
-                <SelectContent class="bg-popover border-border text-popover-foreground">
-                  <SelectItem value="all" class="text-xs">All Roles</SelectItem>
-                  <SelectItem v-for="role in availableRoles" :key="role" :value="role" class="text-xs">
-                    {{ role }}
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-
-              <Select v-model="statusFilter">
-                <SelectTrigger class="w-full md:w-40 h-8 bg-background border-border rounded-lg font-medium text-xs text-foreground">
-                  <SelectValue placeholder="All Statuses" />
-                </SelectTrigger>
-                <SelectContent class="bg-popover border-border text-popover-foreground">
-                  <SelectItem value="all" class="text-xs">All Statuses</SelectItem>
-                  <SelectItem value="active" class="text-xs">Active</SelectItem>
-                  <SelectItem value="banned" class="text-xs">Banned</SelectItem>
-                </SelectContent>
-              </Select>
+              <SearchableSelect
+                v-model="roleFilter"
+                :options="[{ id: 'all', label: 'All Roles' }, ...availableRoles.map(role => ({ id: role, label: role }))]"
+                size="sm"
+                class="w-full md:w-44"
+                aria-label="Role"
+              />
+              <ChipGroup
+                v-model="statusFilter"
+                :options="[{ value: 'all', label: 'All' }, { value: 'active', label: 'Active' }, { value: 'banned', label: 'Banned' }]"
+                nowrap
+                aria-label="Status"
+              />
           </div>
        </CardContent>
     </Card>

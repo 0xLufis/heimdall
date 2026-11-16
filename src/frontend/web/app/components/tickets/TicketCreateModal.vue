@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { SearchableSelect } from '~/components/ui/searchable-select'
+import { SegmentedControl } from '~/components/ui/segmented-control'
 import { uploadTicketAttachment } from '~/utils/ticketAttachmentUpload'
 import { ref, watch, computed, defineAsyncComponent, onMounted } from 'vue'
 import {
@@ -374,34 +376,32 @@ function handleClose() {
         <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
           <div>
             <label class="block text-[9px] font-bold text-muted-foreground uppercase mb-1">1. Category</label>
-            <select
+            <SegmentedControl
               v-model="selectedCategory"
-              class="w-full h-8 rounded-lg bg-background border border-border text-xs text-foreground px-2"
-            >
-              <option v-for="c in CATEGORIES" :key="c" :value="c">{{ c }}</option>
-            </select>
+              aria-label="1. Category"
+              :options="CATEGORIES.map(c => ({ value: c, label: c }))"
+              block
+            />
           </div>
 
           <div>
             <label class="block text-[9px] font-bold text-muted-foreground uppercase mb-1">2. Error Group</label>
-            <select
+            <SearchableSelect
               v-model="selectedGroup"
-              class="w-full h-8 rounded-lg bg-background border border-border text-xs text-foreground px-2"
-            >
-              <option v-for="g in availableGroups" :key="g" :value="g">{{ g }}</option>
-            </select>
+              aria-label="2. Error Group"
+              :options="availableGroups.map(g => ({ id: g, label: g }))"
+              size="sm"
+            />
           </div>
 
           <div>
             <label class="block text-[9px] font-bold text-muted-foreground uppercase mb-1">3. Error Code</label>
-            <select
+            <SearchableSelect
               v-model="selectedTemplateId"
-              class="w-full h-8 rounded-lg bg-background border border-border text-xs text-foreground px-2"
-            >
-              <option v-for="t in availableTemplates" :key="t.id" :value="t.id">
-                [{{ t.errorCode }}] {{ t.shortDescription }}
-              </option>
-            </select>
+              aria-label="3. Error Code"
+              :options="availableTemplates.map(t => ({ id: t.id, label: `[${t.errorCode}] ${t.shortDescription}` }))"
+              size="sm"
+            />
           </div>
         </div>
 
@@ -539,51 +539,39 @@ function handleClose() {
               <label class="block text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1">
                 Responsible Dept
               </label>
-              <select
+              <SearchableSelect
                 v-model="form.responsibleDepartment"
-                class="w-full px-2 py-1.5 bg-background border border-border rounded-xl text-xs text-foreground focus:outline-hidden"
-              >
-                <option value="">(Unassigned)</option>
-                <option value="Assy">Assy</option>
-                <option value="SMT">SMT</option>
-                <option value="Test">Test</option>
-                <option value="IT">IT</option>
-                <option value="MES">MES</option>
-                <option value="SAP">SAP</option>
-                <option value="ProcessEngineering">ProcessEngineering</option>
-                <option value="ProductOwner">ProductOwner</option>
-                <option value="Robotics">Robotics</option>
-                <option value="Vision">Vision</option>
-              </select>
+                aria-label="Responsible Dept"
+                :options="[{ id: 'Assy', label: 'Assy' }, { id: 'SMT', label: 'SMT' }, { id: 'Test', label: 'Test' }, { id: 'IT', label: 'IT' }, { id: 'MES', label: 'MES' }, { id: 'SAP', label: 'SAP' }, { id: 'ProcessEngineering', label: 'ProcessEngineering' }, { id: 'ProductOwner', label: 'ProductOwner' }, { id: 'Robotics', label: 'Robotics' }, { id: 'Vision', label: 'Vision' }]"
+                placeholder="Unassigned"
+                clearable
+                empty-value=""
+                size="sm"
+              />
             </div>
 
             <div>
               <label class="block text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1">
                 Issue Type
               </label>
-              <select
+              <SegmentedControl
                 v-model="form.issueType"
-                class="w-full px-2 py-1.5 bg-background border border-border rounded-xl text-xs text-foreground focus:outline-hidden"
-              >
-                <option value="Transient">Transient</option>
-                <option value="Maintenance">Maintenance</option>
-                <option value="Improvement">Improvement</option>
-                <option value="Other">Other</option>
-              </select>
+                aria-label="Issue Type"
+                :options="[{ value: 'Transient', label: 'Transient' }, { value: 'Maintenance', label: 'Maintenance' }, { value: 'Improvement', label: 'Improvement' }, { value: 'Other', label: 'Other' }]"
+                block
+              />
             </div>
 
             <div>
               <label class="block text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1">
                 Originator
               </label>
-              <select
+              <SegmentedControl
                 v-model="form.originatorType"
-                class="w-full px-2 py-1.5 bg-background border border-border rounded-xl text-xs text-foreground focus:outline-hidden"
-              >
-                <option value="ManualUser">Manual User</option>
-                <option value="MachineAutomatic">Machine Automatic</option>
-                <option value="ScheduledMaintenance">Scheduled PM</option>
-              </select>
+                aria-label="Originator"
+                :options="[{ value: 'ManualUser', label: 'Manual user' }, { value: 'MachineAutomatic', label: 'Machine automatic' }, { value: 'ScheduledMaintenance', label: 'Scheduled PM' }]"
+                block
+              />
             </div>
           </div>
 

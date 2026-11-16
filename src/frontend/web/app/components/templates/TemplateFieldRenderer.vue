@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { NativeSelect } from '~/components/ui/native-select'
 import { computed, ref } from 'vue'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
@@ -208,12 +209,12 @@ const codePlaceholder = computed(() => {
 
     <!-- 4. SELECT -->
     <div v-else-if="field.fieldType === 'select'">
-      <select
+      <NativeSelect
         :id="field.key"
         v-model="currentValue"
         :disabled="disabled"
-        class="w-full h-8 px-2.5 text-xs rounded-md border border-input bg-background text-foreground ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-        :class="{ 'border-rose-500 focus:ring-rose-500': error }"
+        size="sm"
+        block
       >
         <option value="" disabled>{{ field.placeholder || 'Select an option...' }}</option>
         <option
@@ -223,7 +224,7 @@ const codePlaceholder = computed(() => {
         >
           {{ opt.label }} ({{ opt.value }})
         </option>
-      </select>
+      </NativeSelect>
     </div>
 
     <!-- 5. MULTISELECT -->

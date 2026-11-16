@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { NativeSelect } from '~/components/ui/native-select'
+import { SearchableSelect } from '~/components/ui/searchable-select'
 import { computed, ref, watch } from 'vue'
 import { BellRing, Hand, Users } from 'lucide-vue-next'
 import {
@@ -113,47 +115,51 @@ const inputClass = 'h-8 w-full rounded-md border border-input bg-background px-2
 
       <div class="space-y-1">
         <label class="text-xs font-medium" for="cell-target-kind">Escalate to</label>
-        <select id="cell-target-kind" :class="inputClass" :value="kind" data-testid="cell-target-kind" @change="setKind(($event.target as HTMLSelectElement).value)">
+        <NativeSelect
+          id="cell-target-kind"
+          :model-value="kind"
+          data-testid="cell-target-kind"
+          @change="setKind(($event.target as HTMLSelectElement).value)"
+          size="sm"
+          block
+        >
           <option v-for="k in TARGET_KINDS" :key="k" :value="k">{{ TARGET_KIND_LABELS[k] }}</option>
-        </select>
+        </NativeSelect>
         <p v-if="kind === 'DedicatedEngineer'" class="text-[11px] text-muted-foreground">
           The station's responsible engineer from Dedications, resolved when the ticket escalates.
         </p>
-        <select
+        <SearchableSelect
           v-else-if="kind === 'PersonnelGroup'"
-          :class="inputClass"
-          :value="cell.target.value ?? ''"
+          :model-value="cell.target.value ?? ''"
           aria-label="Personnel group"
           data-testid="cell-target-group"
-          @change="pick(directory?.groups, ($event.target as HTMLSelectElement).value)"
-        >
-          <option value="">Choose a group…</option>
-          <option v-if="cell.target.value && !directory?.groups.some(g => g.id === cell.target.value)" :value="cell.target.value">{{ cell.target.label ?? cell.target.value }}</option>
-          <option v-for="g in directory?.groups ?? []" :key="g.id" :value="g.id">{{ g.name }}{{ g.detail ? ` · ${g.detail}` : '' }}</option>
-        </select>
-        <select
+          @update:model-value="pick(directory?.groups, $event)"
+          :options="[...(cell.target.value && !directory?.groups.some(g => g.id === cell.target.value) ? [{ id: cell.target.value, label: cell.target.label ?? cell.target.value }] : []), ...(directory?.groups ?? []).map(g => ({ id: g.id, label: g.name, sublabel: g.detail ?? undefined }))]"
+          placeholder="Choose a group…"
+          size="sm"
+        />
+        <SearchableSelect
           v-else-if="kind === 'User'"
-          :class="inputClass"
-          :value="cell.target.value ?? ''"
+          :model-value="cell.target.value ?? ''"
           aria-label="User"
           data-testid="cell-target-user"
-          @change="pick(directory?.users, ($event.target as HTMLSelectElement).value)"
-        >
-          <option value="">Choose a user…</option>
-          <option v-if="cell.target.value && !directory?.users.some(u => u.id === cell.target.value)" :value="cell.target.value">{{ cell.target.label ?? cell.target.value }}</option>
-          <option v-for="u in directory?.users ?? []" :key="u.id" :value="u.id">{{ u.name }}{{ u.detail ? ` (${u.detail})` : '' }}</option>
-        </select>
-        <select
+          @update:model-value="pick(directory?.users, $event)"
+          :options="[...(cell.target.value && !directory?.users.some(u => u.id === cell.target.value) ? [{ id: cell.target.value, label: cell.target.label ?? cell.target.value }] : []), ...(directory?.users ?? []).map(u => ({ id: u.id, label: u.name, sublabel: u.detail ?? undefined }))]"
+          placeholder="Choose a user…"
+          size="sm"
+        />
+        <SearchableSelect
           v-else-if="kind === 'Role'"
-          :class="inputClass"
-          :value="cell.target.value ?? ''"
+          :model-value="cell.target.value ?? ''"
           aria-label="Role"
           data-testid="cell-target-role"
-          @change="setRole(($event.target as HTMLSelectElement).value)"
-        >
-          <option value="">Choose a role…</option>
-          <option v-for="r in roles" :key="r" :value="r">{{ roleName(r) }}</option>
-        </select>
+          @update:model-value="setRole($event)"
+          :options="roles.map(r => ({ id: r, label: roleName(r) }))"
+          placeholder="Choose a role…"
+          clearable
+          empty-value=""
+          size="sm"
+        />
         <input
           v-else
           :class="inputClass"

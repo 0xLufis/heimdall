@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { SearchableSelect } from '~/components/ui/searchable-select'
+import { SegmentedControl } from '~/components/ui/segmented-control'
 import { ref, watch, computed, useId } from 'vue'
 import { useDialogFocusTrap } from '~/composables/useDialogFocusTrap'
 import { useIntervalFn } from '@vueuse/core'
@@ -962,14 +964,12 @@ const handleLifecycleSubmit = async () => {
           <!-- Parts Handling Option -->
           <div class="space-y-1.5">
             <Label class="text-[10px] uppercase font-bold text-muted-foreground">Installed Spares Disposition</Label>
-            <select
+            <SegmentedControl
               v-model="partsHandling"
-              class="w-full h-8 px-2.5 text-xs bg-background border border-border rounded-lg text-foreground font-medium"
-            >
-              <option value="salvage_donor">Salvage Components to Donor Stock</option>
-              <option value="scrap">Scrap All Attached Hardware</option>
-              <option value="retain">Retain As-Is for Cold Standby</option>
-            </select>
+              aria-label="Installed Spares Disposition"
+              :options="[{ value: 'salvage_donor', label: 'Salvage to donor stock' }, { value: 'scrap', label: 'Scrap all' }, { value: 'retain', label: 'Retain as-is' }]"
+              block
+            />
           </div>
 
           <!-- Reason & Date -->
@@ -1208,42 +1208,36 @@ const handleLifecycleSubmit = async () => {
             <!-- Technology Scope Selection -->
             <div class="space-y-1.5">
               <Label class="text-[10px] uppercase font-bold text-muted-foreground">Technology Scope</Label>
-              <select
+              <SearchableSelect
                 v-model="selectedTechnology"
-                class="w-full h-8 px-2.5 text-xs rounded-md bg-background border border-border text-foreground focus:outline-hidden focus:ring-1 focus:ring-primary cursor-pointer"
-              >
-                <option v-for="tech in availableTechnologies" :key="tech" :value="tech">
-                  {{ tech === 'General' ? 'General (Complete Machine)' : `${tech} Support` }}
-                </option>
-              </select>
+                aria-label="Technology Scope"
+                :options="availableTechnologies.map(tech => ({ id: tech, label: tech === 'General' ? 'General (Complete Machine)' : `${tech} Support` }))"
+                size="sm"
+              />
             </div>
 
             <!-- Person Selector -->
             <div v-if="targetType === 'person'" class="space-y-2">
               <Label class="text-[10px] uppercase font-bold text-muted-foreground">Select Specialist / Engineer</Label>
-              <select
+              <SearchableSelect
                 v-model="selectedUserId"
-                class="w-full h-8 px-2.5 text-xs rounded-md bg-background border border-border text-foreground focus:outline-hidden focus:ring-1 focus:ring-primary cursor-pointer"
-              >
-                <option value="" disabled>Choose a technician or engineer...</option>
-                <option v-for="u in availableUsers" :key="u.id" :value="u.id">
-                  {{ u.name || u.email }} ({{ u.role || 'Member' }})
-                </option>
-              </select>
+                aria-label="Select Specialist / Engineer"
+                :options="availableUsers.map(u => ({ id: u.id, label: `${u.name || u.email} (${u.role || 'Member'})` }))"
+                placeholder="Choose a technician or engineer..."
+                size="sm"
+              />
             </div>
 
             <!-- Group Selector -->
             <div v-else class="space-y-2">
               <Label class="text-[10px] uppercase font-bold text-muted-foreground">Select Maintenance Group</Label>
-              <select
+              <SearchableSelect
                 v-model="selectedGroupId"
-                class="w-full h-8 px-2.5 text-xs rounded-md bg-background border border-border text-foreground focus:outline-hidden focus:ring-1 focus:ring-primary cursor-pointer"
-              >
-                <option value="" disabled>Choose a maintenance team...</option>
-                <option v-for="g in availableGroups" :key="g.id" :value="g.id">
-                  {{ g.name }} ({{ g.discipline || 'General' }})
-                </option>
-              </select>
+                aria-label="Select Maintenance Group"
+                :options="availableGroups.map(g => ({ id: g.id, label: `${g.name} (${g.discipline || 'General'})` }))"
+                placeholder="Choose a maintenance team..."
+                size="sm"
+              />
             </div>
 
             <Button

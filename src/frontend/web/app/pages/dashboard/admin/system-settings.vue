@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { NativeSelect } from '~/components/ui/native-select'
+import { SegmentedControl } from '~/components/ui/segmented-control'
 import { ref, computed, onMounted } from 'vue'
 import { Button } from '@/components/ui/button'
 import RbacButton from '@/components/common/RbacButton.vue'
@@ -541,9 +543,12 @@ onMounted(() => {
           <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
               <label class="text-xs font-semibold text-muted-foreground uppercase">Default Timeout Threshold</label>
-              <select
+              <NativeSelect
                 v-model="mfaPolicy.defaultThreshold"
-                class="mt-1.5 flex h-9 w-full rounded-md border border-border bg-background px-3 py-1 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                aria-label="Default Timeout Threshold"
+                size="md"
+                block
+                wrapper-class="mt-1.5"
               >
                 <option value="always">Always (Every sign-in)</option>
                 <option value="12h">12 Hours</option>
@@ -553,7 +558,7 @@ onMounted(() => {
                 <option value="30d">Once a Month (30 Days)</option>
                 <option value="90d">Quarterly (90 Days)</option>
                 <option value="never">Never (Session TTL only)</option>
-              </select>
+              </NativeSelect>
             </div>
             <div>
               <label class="text-xs font-semibold text-muted-foreground uppercase">Session Inactivity TTL (Minutes)</label>
@@ -652,13 +657,13 @@ onMounted(() => {
             <div class="grid grid-cols-1 md:grid-cols-5 gap-3">
               <div>
                 <label class="text-[11px] font-medium text-muted-foreground">Target Type</label>
-                <select
+                <SegmentedControl
                   v-model="newRuleTargetType"
-                  class="mt-1 flex h-8 w-full rounded-md border border-border bg-background px-2.5 py-1 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                >
-                  <option value="group">Security Group</option>
-                  <option value="role">System Role</option>
-                </select>
+                  aria-label="Target Type"
+                  :options="[{ value: 'group', label: 'Security Group' }, { value: 'role', label: 'System Role' }]"
+                  block
+                  class="mt-1"
+                />
               </div>
 
               <div class="md:col-span-2">
@@ -684,9 +689,12 @@ onMounted(() => {
 
               <div>
                 <label class="text-[11px] font-medium text-muted-foreground">MFA Threshold</label>
-                <select
+                <NativeSelect
                   v-model="newRuleThreshold"
-                  class="mt-1 flex h-8 w-full rounded-md border border-border bg-background px-2.5 py-1 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                  aria-label="MFA Threshold"
+                  size="sm"
+                  block
+                  wrapper-class="mt-1"
                 >
                   <option value="always">Always (Every sign-in)</option>
                   <option value="12h">12 Hours</option>
@@ -696,7 +704,7 @@ onMounted(() => {
                   <option value="30d">Once a Month (30 days)</option>
                   <option value="90d">Quarterly (90 days)</option>
                   <option value="custom">Custom Days</option>
-                </select>
+                </NativeSelect>
                 <div v-if="newRuleThreshold === 'custom'" class="mt-1">
                   <Input
                     type="number"
@@ -871,20 +879,28 @@ onMounted(() => {
 
             <div>
               <label class="text-xs font-semibold text-muted-foreground uppercase">Offline Spool Encryption Mode</label>
-              <select v-model="masterPolicy.spoolEncryptionMode" class="mt-1.5 flex h-9 w-full rounded-md border border-border bg-background px-3 py-1 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring">
+              <NativeSelect
+                v-model="masterPolicy.spoolEncryptionMode"
+                aria-label="Offline Spool Encryption Mode"
+                size="md"
+                block
+                wrapper-class="mt-1.5"
+              >
                 <option value="AES_256_GCM">AES-256-GCM Authenticated Envelope (Recommended)</option>
                 <option value="DPAPI">Windows DPAPI Machine Scope</option>
                 <option value="Plaintext">Plaintext (Development Only)</option>
-              </select>
+              </NativeSelect>
             </div>
 
             <div>
               <label class="text-xs font-semibold text-muted-foreground uppercase">PII & IP Scrubber Level</label>
-              <select v-model="masterPolicy.piiScrubberStrictLevel" class="mt-1.5 flex h-9 w-full rounded-md border border-border bg-background px-3 py-1 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring">
-                <option value="Strict">Strict (Mask Hostnames, MACs, Subnet IPs)</option>
-                <option value="Standard">Standard (Mask Credentials & Passwords)</option>
-                <option value="Disabled">Disabled</option>
-              </select>
+              <SegmentedControl
+                v-model="masterPolicy.piiScrubberStrictLevel"
+                aria-label="PII & IP Scrubber Level"
+                :options="[{ value: 'Strict', label: 'Strict' }, { value: 'Standard', label: 'Standard' }, { value: 'Disabled', label: 'Disabled' }]"
+                block
+                class="mt-1.5"
+              />
             </div>
 
             <div>
@@ -939,11 +955,17 @@ onMounted(() => {
 
             <div>
               <label class="text-xs font-semibold text-muted-foreground uppercase">OPC UA Security Policy</label>
-              <select v-model="integrations.opcUaSecurityPolicy" class="mt-1.5 flex h-9 w-full rounded-md border border-border bg-background px-3 py-1 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring">
+              <NativeSelect
+                v-model="integrations.opcUaSecurityPolicy"
+                aria-label="OPC UA Security Policy"
+                size="md"
+                block
+                wrapper-class="mt-1.5"
+              >
                 <option value="Basic256Sha256">Basic256Sha256 (Sign & Encrypt)</option>
                 <option value="Aes128_Sha256_RsaOaep">Aes128_Sha256_RsaOaep</option>
                 <option value="None">None (Unsecured Ingestion)</option>
-              </select>
+              </NativeSelect>
             </div>
 
             <div class="md:col-span-2">

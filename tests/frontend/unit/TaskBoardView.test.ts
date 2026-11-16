@@ -219,8 +219,8 @@ describe('TicketLinkedTasksPanel: create a board task', () => {
     const wrapper = mount(Panel, { props: { ticketId: TICKET, ticketStatus: 'Open', ticketPriority: 'high' } })
     await flushPromises()
     await wrapper.find('[data-testid="linked-tasks-create"]').trigger('click')
-    expect(wrapper.find('[data-testid="linked-tasks-priority"] option').text()).toBe('Priority: High (from ticket)')
-    await wrapper.find('[data-testid="linked-tasks-severity"]').setValue('Major')
+    expect(wrapper.find('[data-testid="linked-tasks-priority"] [role="radio"]').text()).toBe('High (ticket)')
+    await wrapper.find('[data-testid="linked-tasks-severity"]').findAll('[role="radio"]').find(r => r.text() === 'Major')!.trigger('click')
     await wrapper.find('[data-testid="linked-tasks-submit"]').trigger('click')
     await flushPromises()
     expect(fetchMock).toHaveBeenCalledWith(`/api/tickets/${TICKET}/task-links/create`, {

@@ -3,6 +3,7 @@ import { mount } from '@vue/test-utils'
 import { ref } from 'vue'
 import InventoryNewPage from '../../../src/frontend/web/app/pages/dashboard/inventory/new.vue'
 import type { AssetTemplateDefinition } from '../../../src/frontend/web/app/types/inventory'
+import { pickSearchable } from './helpers/choiceControls'
 
 const mockPush = vi.fn()
 
@@ -134,11 +135,10 @@ describe('Inventory New Intake Page (/dashboard/inventory/new)', () => {
   it('inherits specs and identifier pattern when selecting a blueprint template', async () => {
     const wrapper = createWrapper()
 
-    const select = wrapper.find('select')
-    expect(select.exists()).toBe(true)
+    expect(wrapper.find('[data-testid="intake-template"]').exists()).toBe(true)
 
     // Select Siemens IPC Controller template
-    await select.setValue('tmpl-ipc-1')
+    await pickSearchable(wrapper, '[data-testid="intake-template"]', 'Siemens IPC Controller')
     await wrapper.vm.$nextTick()
 
     const text = wrapper.text()

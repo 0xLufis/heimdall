@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { SearchableSelect } from '~/components/ui/searchable-select'
 import { ref, computed, watch } from 'vue'
 import {
   X,
@@ -270,15 +271,14 @@ const handleSubmit = async () => {
 
           <div class="space-y-1.5">
             <Label class="text-xs text-foreground">Target Machine (from active registry)</Label>
-            <select
+            <SearchableSelect
               v-model="selectedMachineId"
-              class="w-full h-9 px-3 rounded-md bg-background border border-border text-xs text-foreground focus:outline-hidden focus:ring-1 focus:ring-primary"
-            >
-              <option value="">Select target machine (optional if justification given)...</option>
-              <option v-for="m in indexedFields.machines" :key="m.id" :value="m.id">
-                {{ m.name }} ({{ m.id }})
-              </option>
-            </select>
+              aria-label="Target Machine (from active registry)"
+              :options="indexedFields.machines.map(m => ({ id: m.id, label: `${m.name} (${m.id})` }))"
+              placeholder="Select target machine (optional if justification given)..."
+              clearable
+              empty-value=""
+            />
           </div>
 
           <div class="space-y-1.5">
@@ -319,15 +319,14 @@ const handleSubmit = async () => {
             </span>
             <span class="text-[10px] text-muted-foreground font-normal">OR relation</span>
           </Label>
-          <select
+          <SearchableSelect
             v-model="form.prodLine"
-            class="w-full h-9 px-3 rounded-md bg-background border border-border text-xs text-foreground focus:outline-hidden focus:ring-1 focus:ring-primary"
-          >
-            <option value="">Select target production line (optional)...</option>
-            <option v-for="line in PROD_LINES" :key="line" :value="line">
-              {{ line }}
-            </option>
-          </select>
+            aria-label="Production Line OR relation"
+            :options="PROD_LINES.map(line => ({ id: line, label: line }))"
+            placeholder="Select target production line (optional)..."
+            clearable
+            empty-value=""
+          />
         </div>
 
         <!-- Project ID -->
@@ -355,15 +354,14 @@ const handleSubmit = async () => {
             </span>
             <span class="text-[10px] text-muted-foreground font-normal">OR relation</span>
           </Label>
-          <select
+          <SearchableSelect
             v-model="form.department"
-            class="w-full h-9 px-3 rounded-md bg-background border border-border text-xs text-foreground focus:outline-hidden focus:ring-1 focus:ring-primary"
-          >
-            <option value="">Select department (optional)...</option>
-            <option v-for="dept in DEPARTMENTS" :key="dept" :value="dept">
-              {{ dept }}
-            </option>
-          </select>
+            aria-label="Department OR relation"
+            :options="DEPARTMENTS.map(dept => ({ id: dept, label: dept }))"
+            placeholder="Select department (optional)..."
+            clearable
+            empty-value=""
+          />
         </div>
 
         <!-- WBS Element (Work Breakdown Structure for Financial Auditing) -->

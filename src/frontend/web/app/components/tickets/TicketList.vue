@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { ChipGroup } from '~/components/ui/chip'
+import { SearchableSelect } from '~/components/ui/searchable-select'
+import { priorityOptions } from '~/utils/levelOptions'
 import { levelBadge } from '~/utils/escalationMatrix'
 import { ref, computed, watch, onBeforeUnmount } from 'vue'
 import { useIncrementalList } from '~/composables/useIncrementalList'
@@ -442,27 +445,21 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
           />
         </div>
 
-        <select
+        <ChipGroup
           v-model="activePriorityFilter"
-          class="h-9 px-3 text-xs bg-muted/30 border border-border rounded-xl text-foreground focus:outline-hidden"
-        >
-          <option value="all">All Priorities</option>
-          <option value="Critical">Critical</option>
-          <option value="High">High</option>
-          <option value="Medium">Medium</option>
-          <option value="Low">Low</option>
-        </select>
+          aria-label="Priority"
+          :options="[{ value: 'all', label: 'All' }, ...priorityOptions(['Critical', 'High', 'Medium', 'Low'])]"
+        />
 
         <!-- Machine Group & Line Filter -->
-        <select
+        <SearchableSelect
           v-if="availableGroups.length > 0"
           v-model="activeGroupFilter"
-          class="h-9 px-3 text-xs bg-muted/30 border border-border rounded-xl text-foreground focus:outline-hidden"
           title="Filter by machine group or technology cluster"
-        >
-          <option value="all">All Groups</option>
-          <option v-for="grp in availableGroups" :key="grp" :value="grp">{{ grp }}</option>
-        </select>
+          aria-label="Machine group"
+          class="w-48"
+          :options="[{ id: 'all', label: 'All Groups' }, ...availableGroups.map(grp => ({ id: grp, label: grp }))]"
+        />
 
         <!-- Dual Sorting Mode Toggle -->
         <Button

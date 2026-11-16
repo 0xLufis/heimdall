@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import SimulatorControlModal from '~/components/dashboard/SimulatorControlModal.vue'
 import simulatorHandler from '~~/server/dev/handlers/simulator'
+import { pickSearchable } from './helpers/choiceControls'
 
 const onlineStatus = () => ({
   active_fleet: 6,
@@ -71,12 +72,15 @@ describe('Simulator control modal', () => {
     expect(wrapper.text()).toContain('RUNNING 1')
     expect(wrapper.text()).toContain('drift:laser_drift')
     expect(wrapper.text()).toContain('5.81 kW')
-    expect(wrapper.find('select[aria-label="Station"]').findAll('option')).toHaveLength(3)
+    await wrapper.find('[aria-label="Station"]').trigger('click')
+    await flushPromises()
+    const stationList = wrapper.find('[aria-label="Station"]').attributes('aria-controls')
+    expect(document.querySelectorAll(`[id="${stationList}"] [role="option"]`)).toHaveLength(2)
   })
 
   it('every station scenario button sends its command for the selected station', async () => {
     const wrapper = await mountModal()
-    await wrapper.find('select[aria-label="Station"]').setValue('NV-L2-OP060')
+    await pickSearchable(wrapper, '[aria-label="Station"]', 'NV-L2-OP060')
 
     await wrapper.find('[data-testid="sim-station-fault"]').trigger('click')
     await flushPromises()
@@ -100,7 +104,7 @@ describe('Simulator control modal', () => {
 
   it('line, preset, speed and IPC controls send their commands', async () => {
     const wrapper = await mountModal()
-    await wrapper.find('select[aria-label="Line"]').setValue('L02')
+    await pickSearchable(wrapper, '[aria-label="Line"]', 'L02')
     await wrapper.find('[data-testid="sim-line-stop"]').trigger('click')
     await flushPromises()
     await wrapper.find('[data-testid="sim-line-recover"]').trigger('click')

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { SearchableSelect } from '~/components/ui/searchable-select'
+import { SegmentedControl } from '~/components/ui/segmented-control'
 import { uploadTicketAttachment } from '~/utils/ticketAttachmentUpload'
 import { ref, watch, computed } from 'vue'
 import { useRouter } from 'vue-router'
@@ -870,26 +872,23 @@ async function addComment() {
               <label class="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block mb-1">
                 Escalation Target
               </label>
-              <select
+              <SegmentedControl
                 v-model="selectedEscalationTarget"
-                class="w-full px-2 py-1.5 bg-background border border-border rounded-lg text-xs text-foreground focus:outline-hidden"
-              >
-                <option value="DedicatedEngineer">Dedicated Shift Engineer</option>
-                <option value="Management">Plant / Area Management</option>
-              </select>
+                aria-label="Escalation Target"
+                :options="[{ value: 'DedicatedEngineer', label: 'Dedicated Shift Engineer' }, { value: 'Management', label: 'Plant / Area Management' }]"
+                block
+              />
             </div>
             <div>
               <label class="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block mb-1">
                 Handover State
               </label>
-              <select
+              <SegmentedControl
                 v-model="selectedHandoverState"
-                class="w-full px-2 py-1.5 bg-background border border-border rounded-lg text-xs text-foreground focus:outline-hidden"
-              >
-                <option value="Notification">Notification (Informational)</option>
-                <option value="HandOff">HandOff (Transfer Work)</option>
-                <option value="ParallelWork">ParallelWork (Joint Work)</option>
-              </select>
+                aria-label="Handover State"
+                :options="[{ value: 'Notification', label: 'Notification' }, { value: 'HandOff', label: 'HandOff' }, { value: 'ParallelWork', label: 'ParallelWork' }]"
+                block
+              />
             </div>
           </div>
 
@@ -971,22 +970,15 @@ async function addComment() {
           <div class="grid grid-cols-2 gap-2 text-xs">
             <div>
               <label class="text-[10px] font-bold uppercase text-muted-foreground">Responsible Department</label>
-              <select
+              <SearchableSelect
                 v-model="editDepartment"
-                class="w-full px-2 py-1.5 bg-background border border-border rounded-lg text-xs"
-              >
-                <option value="">(None)</option>
-                <option value="Assy">Assy</option>
-                <option value="SMT">SMT</option>
-                <option value="Test">Test</option>
-                <option value="IT">IT</option>
-                <option value="MES">MES</option>
-                <option value="SAP">SAP</option>
-                <option value="ProcessEngineering">ProcessEngineering</option>
-                <option value="ProductOwner">ProductOwner</option>
-                <option value="Robotics">Robotics</option>
-                <option value="Vision">Vision</option>
-              </select>
+                aria-label="Responsible Department"
+                :options="[{ id: 'Assy', label: 'Assy' }, { id: 'SMT', label: 'SMT' }, { id: 'Test', label: 'Test' }, { id: 'IT', label: 'IT' }, { id: 'MES', label: 'MES' }, { id: 'SAP', label: 'SAP' }, { id: 'ProcessEngineering', label: 'ProcessEngineering' }, { id: 'ProductOwner', label: 'ProductOwner' }, { id: 'Robotics', label: 'Robotics' }, { id: 'Vision', label: 'Vision' }]"
+                placeholder="None"
+                clearable
+                empty-value=""
+                size="sm"
+              />
             </div>
             <div class="flex items-center gap-3 pt-4">
               <label class="flex items-center gap-1.5 cursor-pointer text-xs font-semibold">

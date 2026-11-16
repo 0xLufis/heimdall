@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { SegmentedControl } from '~/components/ui/segmented-control'
 import { ref, computed, watch } from 'vue'
 import { Button } from '~/components/ui/button'
 import { Badge } from '~/components/ui/badge'
@@ -108,15 +109,14 @@ const rootClass = computed(() =>
 
     <template v-else-if="activeTab === 'maintenance'">
       <div class="flex flex-wrap items-center gap-2">
-        <label class="flex items-center gap-1.5 text-xs text-muted-foreground">
+        <div class="flex items-center gap-1.5 text-xs text-muted-foreground">
           <span>Tickets of the last</span>
-          <select
-            v-model.number="summaryWindowDays"
-            class="h-8 rounded-md border border-border bg-background px-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
-          >
-            <option v-for="option in WINDOW_OPTIONS" :key="option.days" :value="option.days">{{ option.label }}</option>
-          </select>
-        </label>
+          <SegmentedControl
+            v-model="summaryWindowDays"
+            aria-label="Time window"
+            :options="WINDOW_OPTIONS.map(option => ({ value: option.days, label: option.label }))"
+          />
+        </div>
         <Button variant="outline" size="sm" class="h-8 text-xs gap-1.5" @click="fetchFleetSummary">
           <RefreshCw class="w-3.5 h-3.5" :class="{ 'animate-spin': summaryLoading }" />
           <span>Refresh</span>

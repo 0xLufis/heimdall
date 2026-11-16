@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { NativeSelect } from '~/components/ui/native-select'
+import { SearchableSelect } from '~/components/ui/searchable-select'
+import { SegmentedControl } from '~/components/ui/segmented-control'
 import { ref, computed, watch } from 'vue'
 import { toast } from 'vue-sonner'
 import {
@@ -428,30 +431,35 @@ watch(() => props.part, (newP) => {
           <label class="font-bold text-muted-foreground uppercase text-[10px] block mb-1">
             Target Cost Center / Accounting Unit
           </label>
-          <select
+          <NativeSelect
             v-model="dispatchCostCenter"
-            class="w-full bg-background border border-border rounded-lg px-3 py-2 font-mono text-foreground focus:outline-none focus:border-primary cursor-pointer"
+            aria-label="Target Cost Center / Accounting Unit"
+            size="sm"
+            block
+            wrapper-class="font-mono"
+            class="font-mono"
           >
             <option value="CC-PROD-LINE-01">Line 1 - Pre-Assembly Cell (CC-PROD-01)</option>
             <option value="CC-PROD-LINE-02">Line 2 - Screwing & Fastening (CC-PROD-02)</option>
             <option value="CC-MAINT-EMERGENCY">Emergency Line-Stop Maintenance (CC-MAINT-99)</option>
             <option value="CC-TOOLING-RND">Engineering & Tooling Calibration (CC-TOOL-04)</option>
-          </select>
+          </NativeSelect>
         </div>
 
         <div>
           <label class="font-bold text-muted-foreground uppercase text-[10px] block mb-1">
             Target Machine Station (Optional)
           </label>
-          <select
+          <SearchableSelect
             v-model="dispatchMachineId"
-            class="w-full bg-background border border-border rounded-lg px-3 py-2 font-mono text-foreground focus:outline-none focus:border-primary cursor-pointer"
-          >
-            <option value="">-- Generic Floor Spares Pool --</option>
-            <option v-for="m in machines" :key="m.id" :value="m.id">
-              {{ m.name }} ({{ m.id }})
-            </option>
-          </select>
+            aria-label="Target Machine Station (Optional)"
+            :options="(machines ?? []).map(m => ({ id: m.id, label: `${m.name} (${m.id})` }))"
+            placeholder="Generic Floor Spares Pool"
+            clearable
+            empty-value=""
+            size="sm"
+            class="font-mono"
+          />
         </div>
 
         <div>
@@ -523,30 +531,26 @@ watch(() => props.part, (newP) => {
             <label class="font-bold text-muted-foreground uppercase text-[10px] block mb-1">
               Operational State
             </label>
-            <select
+            <SegmentedControl
               v-model="editForm.operationalState"
-              class="w-full bg-background border border-border rounded-lg px-3 py-2 font-mono text-foreground focus:outline-none focus:border-primary cursor-pointer"
-            >
-              <option value="working">Working</option>
-              <option value="degraded">Degraded</option>
-              <option value="failed">Failed / Jammed</option>
-            </select>
+              aria-label="Operational State"
+              :options="[{ value: 'working', label: 'Working' }, { value: 'degraded', label: 'Degraded' }, { value: 'failed', label: 'Failed' }]"
+              block
+              class="font-mono"
+            />
           </div>
 
           <div>
             <label class="font-bold text-muted-foreground uppercase text-[10px] block mb-1">
               Condition Grade
             </label>
-            <select
+            <SegmentedControl
               v-model="editForm.condition"
-              class="w-full bg-background border border-border rounded-lg px-3 py-2 font-mono text-foreground focus:outline-none focus:border-primary cursor-pointer"
-            >
-              <option value="new">New (Factory OEM)</option>
-              <option value="used">Used (Refurbished)</option>
-              <option value="donor">Donor (Harvested)</option>
-              <option value="obsolete">Obsolete</option>
-              <option value="scrap">Scrap</option>
-            </select>
+              aria-label="Condition Grade"
+              :options="[{ value: 'new', label: 'New' }, { value: 'used', label: 'Used' }, { value: 'donor', label: 'Donor' }, { value: 'obsolete', label: 'Obsolete' }, { value: 'scrap', label: 'Scrap' }]"
+              block
+              class="font-mono"
+            />
           </div>
         </div>
       </div>

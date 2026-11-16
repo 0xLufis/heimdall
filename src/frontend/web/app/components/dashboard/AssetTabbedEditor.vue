@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { NativeSelect } from '~/components/ui/native-select'
 import { ref, watch, computed, onMounted } from 'vue'
 import {
   Tag,
@@ -995,13 +996,15 @@ const templateCategories = [
 
                 <!-- Select option if variable has options -->
                 <div v-if="v.type === 'select' && v.options" class="space-y-2">
-                  <select
-                    :value="variableValues[v.name]"
+                  <NativeSelect
+                    :model-value="variableValues[v.name]"
                     @change="setVariable(v.name, ($event.target as HTMLSelectElement).value)"
-                    class="w-full rounded-xl h-10 px-3 bg-background border border-border text-foreground text-xs font-bold focus:border-primary focus:outline-hidden"
+                    aria-label="Variable value"
+                    size="md"
+                    block
                   >
                     <option v-for="opt in v.options" :key="opt" :value="opt">{{ opt }}</option>
-                  </select>
+                  </NativeSelect>
                   <!-- Option Pills Suggestion List -->
                   <div class="flex flex-wrap gap-1.5 pt-0.5">
                     <button
@@ -1096,7 +1099,12 @@ const templateCategories = [
               </div>
               <div class="space-y-1">
                 <Label class="text-[10px] font-black text-muted-foreground uppercase">Category</Label>
-                <select v-model="newTemplateCategory" class="w-full h-9 rounded-xl px-3 bg-background border border-border text-xs text-foreground font-bold">
+                <NativeSelect
+                  v-model="newTemplateCategory"
+                  aria-label="Category"
+                  size="md"
+                  block
+                >
                   <option value="Controller">Controller</option>
                   <option value="Vision">Vision</option>
                   <option value="Motion">Motion</option>
@@ -1105,7 +1113,7 @@ const templateCategories = [
                   <option value="Network">Network</option>
                   <option value="Dispensing">Dispensing</option>
                   <option value="General">General</option>
-                </select>
+                </NativeSelect>
               </div>
               <div class="space-y-1 col-span-2">
                 <Label class="text-[10px] font-black text-muted-foreground uppercase">Description</Label>

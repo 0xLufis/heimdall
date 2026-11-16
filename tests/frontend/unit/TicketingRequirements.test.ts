@@ -284,7 +284,7 @@ describe('Ticketing Flow & UI Requirements Specification Suite', () => {
       expect(wrapper.text()).toContain('Escalation Target')
       expect(wrapper.text()).toContain('Handover State')
 
-      const selects = wrapper.findAll('select')
+      const selects = wrapper.findAll('[role="radiogroup"]')
       const handoverSelect = selects.find(s => s.html().includes('Notification'))
       expect(handoverSelect).toBeDefined()
       expect(handoverSelect?.html()).toContain('HandOff')

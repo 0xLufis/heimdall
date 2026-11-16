@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ChipGroup } from '~/components/ui/chip'
 import { uploadTicketAttachment } from '~/utils/ticketAttachmentUpload'
 import { ref, computed, watch, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
@@ -618,16 +619,11 @@ async function handleAddComment() {
               <label class="block text-[10px] font-bold text-muted-foreground uppercase mb-1">
                 Pending Reason
               </label>
-              <select
+              <ChipGroup
                 v-model="pendingReason"
-                class="w-full h-8 bg-background border border-border rounded-lg px-2 text-xs text-foreground focus:outline-hidden"
-              >
-                <option value="Parts">Parts (Waiting on spare components/stock)</option>
-                <option value="ExternalOk">External Ok (Waiting on vendor or OEM sign-off)</option>
-                <option value="Action">Action (Awaiting process engineering instruction)</option>
-                <option value="SignOff">SignOff (Quality / QA inspection validation)</option>
-                <option value="Custom">Custom / Shift Handover</option>
-              </select>
+                aria-label="Pending Reason"
+                :options="[{ value: 'Parts', label: 'Parts' }, { value: 'ExternalOk', label: 'External OK' }, { value: 'Action', label: 'Action' }, { value: 'SignOff', label: 'Sign-off' }, { value: 'Custom', label: 'Custom / shift handover' }]"
+              />
             </div>
             <div>
               <label class="block text-[10px] font-bold text-muted-foreground uppercase mb-1">

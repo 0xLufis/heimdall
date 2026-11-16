@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { NativeSelect } from '~/components/ui/native-select'
+import { SearchableSelect } from '~/components/ui/searchable-select'
 import { ref, computed, onMounted, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -377,11 +379,12 @@ function handleRan(run: LuaScriptRun) {
 
                   <!-- Controls -->
                   <div class="flex flex-wrap items-center gap-2 shrink-0">
-                    <select
+                    <NativeSelect
                       v-model="editorTriggerType"
-                      class="h-8 text-xs rounded-md border border-input bg-background px-2"
                       aria-label="Trigger"
                       data-testid="trigger-select"
+                      size="sm"
+                      block
                     >
                       <option value="Manual">Manual</option>
                       <option value="TelemetryChange">Telemetry Change</option>
@@ -389,17 +392,19 @@ function handleRan(run: LuaScriptRun) {
                       <option value="SlaPreventiveCheck">SLA Preventive Check</option>
                       <option value="UiExtension">UI Extension</option>
                       <option value="Scheduled">Scheduled</option>
-                    </select>
+                    </NativeSelect>
 
-                    <select
+                    <SearchableSelect
                       v-model="testStationId"
-                      class="h-8 max-w-40 text-xs rounded-md border border-input bg-background px-2"
                       aria-label="Station for the test run"
                       title="The test run passes this station as context_machine_id"
-                    >
-                      <option value="">No station</option>
-                      <option v-for="st in stations" :key="st.id" :value="st.id">{{ st.label }}</option>
-                    </select>
+                      :options="stations.map(st => ({ id: st.id, label: st.label }))"
+                      placeholder="No station"
+                      clearable
+                      empty-value=""
+                      size="sm"
+                      class="max-w-40"
+                    />
 
                     <Button
                       size="sm"

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { NativeSelect } from '~/components/ui/native-select'
+import { SegmentedControl } from '~/components/ui/segmented-control'
 import { computed, onMounted, ref } from 'vue'
 import { toast } from 'vue-sonner'
 import { Plug, Plus, RefreshCw, Trash2, KeyRound, FlaskConical, Copy, Pencil, X, CheckCircle2, AlertTriangle } from 'lucide-vue-next'
@@ -239,13 +241,16 @@ function when(value: string | null) {
           <Button variant="ghost" size="sm" class="h-6 w-6 p-0" aria-label="Cancel" @click="form = null"><X class="size-3.5" /></Button>
         </div>
         <div class="grid grid-cols-1 md:grid-cols-3 gap-2 text-xs">
-          <label class="space-y-1">
+          <div class="space-y-1">
             <span class="text-muted-foreground">Provider</span>
-            <select v-model="form.provider" :disabled="!!form.id" class="h-8 w-full rounded-lg border border-border bg-background px-2">
-              <option value="jira">Jira</option>
-              <option value="generic">Generic REST tracker</option>
-            </select>
-          </label>
+            <SegmentedControl
+              v-model="form.provider"
+              :disabled="!!form.id"
+              aria-label="Provider"
+              :options="[{ value: 'jira', label: 'Jira' }, { value: 'generic', label: 'Generic REST tracker' }]"
+              block
+            />
+          </div>
           <label class="space-y-1">
             <span class="text-muted-foreground">Name</span>
             <Input v-model="form.name" class="h-8 text-xs" placeholder="Plant Jira" />
@@ -255,13 +260,15 @@ function when(value: string | null) {
             <Input v-model="form.baseUrl" class="h-8 text-xs" :placeholder="form.provider === 'jira' ? 'https://your-site.atlassian.net' : 'https://api.example.com'" />
           </label>
           <template v-if="form.provider === 'jira'">
-            <label class="space-y-1">
+            <div class="space-y-1">
               <span class="text-muted-foreground">Deployment</span>
-              <select v-model="form.deployment" class="h-8 w-full rounded-lg border border-border bg-background px-2">
-                <option value="cloud">Jira Cloud (API token)</option>
-                <option value="datacenter">Data Center / Server (PAT)</option>
-              </select>
-            </label>
+              <SegmentedControl
+                v-model="form.deployment"
+                aria-label="Deployment"
+                :options="[{ value: 'cloud', label: 'Jira Cloud (API token)' }, { value: 'datacenter', label: 'Data Center / Server (PAT)' }]"
+                block
+              />
+            </div>
             <label class="space-y-1">
               <span class="text-muted-foreground">{{ form.deployment === 'cloud' ? 'Account e-mail' : 'User name (optional, with password)' }}</span>
               <Input v-model="form.username" class="h-8 text-xs" />
@@ -293,10 +300,15 @@ function when(value: string | null) {
         <div v-if="form.provider === 'generic'" class="space-y-1 text-xs">
           <div class="flex items-center gap-2">
             <span class="text-muted-foreground">Settings (JSON)</span>
-            <select class="h-7 rounded-lg border border-border bg-background px-2" aria-label="Preset" @change="applyPreset(($event.target as HTMLSelectElement).value)">
+            <NativeSelect
+              aria-label="Preset"
+              @change="applyPreset(($event.target as HTMLSelectElement).value)"
+              size="sm"
+              block
+            >
               <option value="">Preset…</option>
               <option v-for="p in GENERIC_TRACKER_PRESETS" :key="p.id" :value="p.id">{{ p.label }}</option>
-            </select>
+            </NativeSelect>
           </div>
           <textarea
             v-model="form.settingsJson"

@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { ChipGroup } from '~/components/ui/chip'
+import { SearchableSelect } from '~/components/ui/searchable-select'
+import { SegmentedControl } from '~/components/ui/segmented-control'
 import { ref, computed, watch } from 'vue'
 import {
   X,
@@ -254,15 +257,15 @@ const handleSubmit = () => {
             <Tag class="size-3.5 text-primary" />
             <span>Instantiate from Asset Template (Optional)</span>
           </Label>
-          <select
+          <SearchableSelect
             v-model="selectedTemplateId"
-            class="w-full h-9 px-3 rounded-md bg-background border border-border text-xs text-foreground focus:outline-hidden focus:ring-1 focus:ring-primary"
-          >
-            <option value="">-- Custom Part (No template) --</option>
-            <option v-for="t in templates" :key="t.id" :value="t.id">
-              [{{ t.topLevelCategory }}] {{ t.name }} ({{ t.fixedFields.manufacturer }})
-            </option>
-          </select>
+            aria-label="Instantiate from Asset Template (Optional)"
+            data-testid="log-part-template"
+            :options="templates.map(t => ({ id: t.id, label: `[${t.topLevelCategory}] ${t.name} (${t.fixedFields.manufacturer})` }))"
+            placeholder="Custom Part (No template)"
+            clearable
+            empty-value=""
+          />
           <p class="text-[11px] text-muted-foreground">
             Instantiating from a template pre-fills specs, dynamic attributes, and sequential identifier pattern.
           </p>
@@ -304,13 +307,12 @@ const handleSubmit = () => {
 
           <div class="space-y-1.5">
             <Label class="text-xs font-semibold text-foreground">Top-Level Category</Label>
-            <select
+            <SegmentedControl
               v-model="category"
-              class="w-full h-9 px-3 rounded-md bg-background border border-border text-xs text-foreground focus:outline-hidden focus:ring-1 focus:ring-primary"
-            >
-              <option value="Hardware">Hardware (Mechanical / Electrical)</option>
-              <option value="Software">Software (License / Firmware)</option>
-            </select>
+              aria-label="Top-Level Category"
+              :options="[{ value: 'Hardware', label: 'Hardware' }, { value: 'Software', label: 'Software' }]"
+              block
+            />
           </div>
 
           <div class="space-y-1.5">
@@ -415,26 +417,21 @@ const handleSubmit = () => {
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-border">
           <div class="space-y-1.5">
             <Label class="text-xs font-semibold text-foreground">Lifecycle Condition</Label>
-            <select
+            <SegmentedControl
               v-model="condition"
-              class="w-full h-9 px-3 rounded-md bg-background border border-border text-xs text-foreground focus:outline-hidden focus:ring-1 focus:ring-primary"
-            >
-              <option v-for="c in LIFECYCLE_CONDITIONS" :key="c.value" :value="c.value">
-                {{ c.label }} ({{ c.desc }})
-              </option>
-            </select>
+              aria-label="Lifecycle Condition"
+              :options="LIFECYCLE_CONDITIONS.map(c => ({ value: c.value, label: c.label, title: c.desc }))"
+              block
+            />
           </div>
 
           <div v-if="trackingType === 'serialized'" class="space-y-1.5">
             <Label class="text-xs font-semibold text-foreground">Operational State</Label>
-            <select
+            <ChipGroup
               v-model="operationalState"
-              class="w-full h-9 px-3 rounded-md bg-background border border-border text-xs text-foreground focus:outline-hidden focus:ring-1 focus:ring-primary"
-            >
-              <option v-for="s in OPERATIONAL_STATES" :key="s.value" :value="s.value">
-                {{ s.label }}
-              </option>
-            </select>
+              aria-label="Operational State"
+              :options="OPERATIONAL_STATES.map(s => ({ value: s.value, label: s.label }))"
+            />
           </div>
 
           <div class="space-y-1.5 sm:col-span-2">

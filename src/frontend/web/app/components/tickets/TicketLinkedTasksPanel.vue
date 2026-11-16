@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import { NativeSelect } from '~/components/ui/native-select'
+import { SegmentedControl } from '~/components/ui/segmented-control'
+import { priorityOptions } from '~/utils/levelOptions'
+import { severityOptions } from '~/utils/levelOptions'
 import { computed, onMounted, ref, watch } from 'vue'
 import { toast } from 'vue-sonner'
 import { Link2, Plus, RefreshCw, Trash2, ExternalLink, Lock, LockOpen, ListChecks } from 'lucide-vue-next'
@@ -213,16 +217,17 @@ defineExpose({ reload: load, links, gate })
     <!-- Add / create form -->
     <div v-if="mode !== 'none'" class="space-y-2 rounded-lg border border-border bg-background p-2" data-testid="linked-tasks-form">
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-        <select
+        <NativeSelect
           v-model="target"
-          class="h-7 bg-background border border-border rounded-lg px-2 text-xs text-foreground"
           aria-label="Task tracker"
+          size="sm"
+          block
         >
           <option value="">Heimdall task board</option>
           <option v-for="c in enabledConnections" :key="c.id" :value="c.id" :disabled="mode === 'create' && c.provider !== 'jira'">
             {{ c.name }} ({{ providerLabel(c.provider) }})
           </option>
-        </select>
+        </NativeSelect>
         <Input
           v-if="mode === 'link'"
           v-model="keyOrUrl"
@@ -240,26 +245,30 @@ defineExpose({ reload: load, links, gate })
           @keydown.enter="submitCreate"
         />
       </div>
-      <div v-if="mode === 'create' && !target" class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-        <select
-          v-model="newPriority"
-          class="h-7 bg-background border border-border rounded-lg px-2 text-xs text-foreground"
-          aria-label="Task priority"
-          data-testid="linked-tasks-priority"
-        >
-          <option value="">Priority: {{ inheritedPriority }} (from ticket)</option>
-          <option v-for="p in TASK_PRIORITIES" :key="p" :value="p">Priority: {{ p }}</option>
-        </select>
-        <select
-          v-model="newSeverity"
-          class="h-7 bg-background border border-border rounded-lg px-2 text-xs text-foreground"
-          aria-label="Task severity"
-          :title="newSeverity ? SEVERITY_HINTS[newSeverity] : 'Critical for a line stop, otherwise Moderate'"
-          data-testid="linked-tasks-severity"
-        >
-          <option value="">Severity: default</option>
-          <option v-for="s in TASK_SEVERITIES" :key="s" :value="s">Severity: {{ s }}</option>
-        </select>
+      <div v-if="mode === 'create' && !target" class="space-y-1.5">
+        <div class="flex items-center gap-2">
+          <span class="w-14 shrink-0 text-xs text-muted-foreground">Priority</span>
+          <SegmentedControl
+            v-model="newPriority"
+            aria-label="Task priority"
+            data-testid="linked-tasks-priority"
+            :options="[{ value: '', label: `${inheritedPriority} (ticket)` }, ...priorityOptions()]"
+            size="sm"
+            block
+          />
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="w-14 shrink-0 text-xs text-muted-foreground">Severity</span>
+          <SegmentedControl
+            v-model="newSeverity"
+            aria-label="Task severity"
+            :title="newSeverity ? SEVERITY_HINTS[newSeverity] : 'Critical for a line stop, otherwise Moderate'"
+            data-testid="linked-tasks-severity"
+            :options="[{ value: '', label: 'Default' }, ...severityOptions()]"
+            size="sm"
+            block
+          />
+        </div>
       </div>
       <div class="flex items-center justify-between gap-2">
         <label class="flex items-center gap-1.5 text-[11px] text-muted-foreground">

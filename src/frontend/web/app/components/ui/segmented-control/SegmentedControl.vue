@@ -14,7 +14,8 @@ import { type ChoiceOption, type ChoiceValue, choiceToneClass, nextEnabledIndex 
 
 const props = withDefaults(defineProps<{
   modelValue?: T
-  options: ChoiceOption<T>[]
+  /** Values are compared with `===`; the value type follows `v-model`. */
+  options: readonly ChoiceOption[]
   /** sm 28px, md 32px (default), lg 40px (touch / kiosk). */
   size?: 'sm' | 'md' | 'lg'
   /** Stretch to the container; segments share the width equally. */
@@ -45,10 +46,10 @@ const tabIndex = computed(() => {
   return props.options.findIndex(o => !o.disabled)
 })
 
-function select(option: ChoiceOption<T>) {
+function select(option: ChoiceOption) {
   if (props.disabled || option.disabled || option.value === props.modelValue) return
-  emit('update:modelValue', option.value)
-  emit('change', option.value)
+  emit('update:modelValue', option.value as T)
+  emit('change', option.value as T)
 }
 
 function onKeydown(event: KeyboardEvent, index: number) {

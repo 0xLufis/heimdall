@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { NativeSelect } from '~/components/ui/native-select'
 import { computed, ref } from 'vue'
 import { toast } from 'vue-sonner'
 import { Download, KeyRound, Plus } from 'lucide-vue-next'
@@ -201,15 +202,17 @@ async function handleRevoke(c: IssuedCertificateRecord) {
                 <Button v-if="c.rawPem" size="sm" variant="ghost" class="text-xs h-7" title="Download PEM" @click="downloadText(c.rawPem!, `${safeFileName(c.commonName)}.crt`, 'application/x-x509-user-cert')">
                   <Download class="w-3.5 h-3.5" />
                 </Button>
-                <select
+                <NativeSelect
                   v-if="confirmRevokeId === c.id"
                   v-model="revokeReason"
-                  class="h-7 mr-1 text-xs rounded-md border border-input bg-background px-1"
                   aria-label="Revocation reason"
                   data-testid="pki-revoke-reason"
+                  size="sm"
+                  block
+                  wrapper-class="mr-1"
                 >
                   <option v-for="r in REVOCATION_REASONS" :key="r.value" :value="r.value">{{ r.label }}</option>
-                </select>
+                </NativeSelect>
                 <RbacButton
                   v-if="c.status !== 'Revoked'"
                   size="sm" variant="outline" capability="canManageActiveDirectory"

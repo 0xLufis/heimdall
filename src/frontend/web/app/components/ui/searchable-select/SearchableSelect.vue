@@ -14,19 +14,14 @@
 import { computed, nextTick, ref, watch, type HTMLAttributes } from 'vue'
 import { Check, ChevronsUpDown, Plus, Search, X } from 'lucide-vue-next'
 import { cn } from '@/lib/utils'
+import type { SearchableSelectOption } from '@/lib/choice'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 
-export interface SearchableSelectOption<V extends string | number = string | number> {
-  id: V
-  label: string
-  /** Second line: line, department, code. Also searched. */
-  sublabel?: string
-  disabled?: boolean
-}
+defineOptions({ inheritAttrs: false })
 
 const props = withDefaults(defineProps<{
   modelValue?: V | '' | null
-  options: SearchableSelectOption<V>[]
+  options: readonly SearchableSelectOption[]
   placeholder?: string
   searchPlaceholder?: string
   emptyMessage?: string
@@ -40,8 +35,9 @@ const props = withDefaults(defineProps<{
   size?: 'sm' | 'md'
   id?: string
   ariaLabel?: string
-  /** Classes for the trigger button. */
+  /** Classes for the wrapper (width, grid placement). Other attributes (`data-testid`, `aria-*`) go to the trigger button. */
   class?: HTMLAttributes['class']
+  triggerClass?: HTMLAttributes['class']
   /** Most rows rendered at once; type to narrow a longer list. */
   maxVisible?: number
 }>(), {
@@ -118,7 +114,7 @@ function commit(value: unknown) {
   open.value = false
 }
 
-function selectOption(option: SearchableSelectOption<V>) {
+function selectOption(option: SearchableSelectOption) {
   if (option.disabled) return
   commit(option.id)
 }
@@ -159,9 +155,10 @@ function onInputKeydown(event: KeyboardEvent) {
 
 <template>
   <Popover v-model:open="open">
-    <div data-slot="searchable-select" class="relative w-full min-w-0">
+    <div data-slot="searchable-select" :class="cn('relative w-full min-w-0', props.class)">
       <PopoverTrigger as-child>
         <button
+          v-bind="$attrs"
           :id="id"
           type="button"
           role="combobox"
@@ -176,7 +173,7 @@ function onInputKeydown(event: KeyboardEvent) {
             'disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/30',
             size === 'sm' ? 'h-8 px-2.5 text-xs' : 'h-9 px-3 text-sm',
             clearable && hasValue ? 'pr-14' : 'pr-8',
-            props.class,
+            triggerClass,
           )"
         >
           <span :class="cn('truncate', !hasValue && 'text-muted-foreground')">{{ selectedLabel || placeholder }}</span>

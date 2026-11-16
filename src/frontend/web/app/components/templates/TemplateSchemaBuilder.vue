@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { NativeSelect } from '~/components/ui/native-select'
 import { ref, computed } from 'vue'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -326,9 +327,11 @@ const slugifyKey = (field: TemplateFieldDefinition) => {
             <!-- Field Type -->
             <div class="space-y-1">
               <Label class="text-[11px] font-medium">Data Type</Label>
-              <select
+              <NativeSelect
                 v-model="field.fieldType"
-                class="w-full h-7 px-2 text-xs rounded-md border border-input bg-background"
+                aria-label="Data Type"
+                size="sm"
+                block
               >
                 <option
                   v-for="opt in fieldTypeOptions"
@@ -337,7 +340,7 @@ const slugifyKey = (field: TemplateFieldDefinition) => {
                 >
                   {{ opt.label }}
                 </option>
-              </select>
+              </NativeSelect>
             </div>
 
             <!-- Section -->

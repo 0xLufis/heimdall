@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { NativeSelect } from '~/components/ui/native-select'
+import { SearchableSelect } from '~/components/ui/searchable-select'
 import { computed, ref, watch } from 'vue'
 import { toast } from 'vue-sonner'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '~/components/ui/dialog'
@@ -149,21 +151,45 @@ const inputClass = 'h-9 w-full rounded-md border border-input bg-background px-2
             Escalate to someone else than {{ chosen?.targetLabel ?? 'the level’s target' }}
           </label>
           <div v-if="override" class="grid gap-2 sm:grid-cols-2">
-            <select v-model="overrideKind" :class="inputClass" aria-label="Target kind" @change="overrideValue = ''">
+            <NativeSelect
+              v-model="overrideKind"
+              aria-label="Target kind"
+              @change="overrideValue = ''"
+              size="sm"
+              block
+            >
               <option v-for="k in TARGET_KINDS" :key="k" :value="k">{{ TARGET_KIND_LABELS[k] }}</option>
-            </select>
-            <select v-if="overrideKind === 'PersonnelGroup'" v-model="overrideValue" :class="inputClass" aria-label="Personnel group">
-              <option value="">Choose a group…</option>
-              <option v-for="g in directory?.groups ?? []" :key="g.id" :value="g.id">{{ g.name }}</option>
-            </select>
-            <select v-else-if="overrideKind === 'User'" v-model="overrideValue" :class="inputClass" aria-label="User">
-              <option value="">Choose a user…</option>
-              <option v-for="u in directory?.users ?? []" :key="u.id" :value="u.id">{{ u.name }}</option>
-            </select>
-            <select v-else-if="overrideKind === 'Role'" v-model="overrideValue" :class="inputClass" aria-label="Role">
-              <option value="">Choose a role…</option>
-              <option v-for="r in KNOWN_ROLES" :key="r" :value="r">{{ roleName(r) }}</option>
-            </select>
+            </NativeSelect>
+            <SearchableSelect
+              v-if="overrideKind === 'PersonnelGroup'"
+              v-model="overrideValue"
+              aria-label="Personnel group"
+              :options="(directory?.groups ?? []).map(g => ({ id: g.id, label: g.name }))"
+              placeholder="Choose a group…"
+              clearable
+              empty-value=""
+              size="sm"
+            />
+            <SearchableSelect
+              v-else-if="overrideKind === 'User'"
+              v-model="overrideValue"
+              aria-label="User"
+              :options="(directory?.users ?? []).map(u => ({ id: u.id, label: u.name }))"
+              placeholder="Choose a user…"
+              clearable
+              empty-value=""
+              size="sm"
+            />
+            <SearchableSelect
+              v-else-if="overrideKind === 'Role'"
+              v-model="overrideValue"
+              aria-label="Role"
+              :options="KNOWN_ROLES.map(r => ({ id: r, label: roleName(r) }))"
+              placeholder="Choose a role…"
+              clearable
+              empty-value=""
+              size="sm"
+            />
             <input v-else-if="overrideKind === 'External'" v-model="overrideValue" :class="inputClass" maxlength="255" placeholder="e.g. OEM hotline" aria-label="External contact" data-testid="override-external">
             <p v-else class="text-xs text-muted-foreground self-center">The station's responsible engineer.</p>
           </div>
@@ -171,10 +197,15 @@ const inputClass = 'h-9 w-full rounded-md border border-input bg-background px-2
 
         <div class="space-y-1">
           <label class="text-xs font-medium" for="escalate-handover">Handover</label>
-          <select id="escalate-handover" v-model="handover" :class="inputClass">
+          <NativeSelect
+            id="escalate-handover"
+            v-model="handover"
+            size="sm"
+            block
+          >
             <option value="">As the level says ({{ HANDOVER_LABELS[chosen?.handover as HandoverMode] ?? 'Notify' }})</option>
             <option v-for="m in HANDOVER_MODES" :key="m" :value="m">{{ HANDOVER_LABELS[m] }} – {{ HANDOVER_HINTS[m] }}</option>
-          </select>
+          </NativeSelect>
         </div>
 
         <div class="space-y-1">

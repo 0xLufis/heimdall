@@ -14,6 +14,7 @@ import { templateInstances } from '../../../src/frontend/web/server/utils/partsC
 import serializeHandler from '../../../src/frontend/web/server/api/inventory/parts/[id]/serialize-on-use.post'
 import LogPartModal from '../../../src/frontend/web/app/components/inventory/LogPartModal.vue'
 import type { AssetTemplateDefinition } from '../../../src/frontend/web/app/types/inventory'
+import { pickSearchable } from './helpers/choiceControls'
 
 const ID = 'c1b15015-cff1-5825-8ed4-6dfe1627ab63'
 const NEW_UNIT = '30303030-3030-4030-8030-303030303030'
@@ -108,7 +109,7 @@ describe('intake forms do not guess the next number', () => {
 
   it('LogPartModal leaves the identifier empty and shows the pattern', async () => {
     const wrapper = mount(LogPartModal, { props: { open: true, templates: [template] } })
-    await wrapper.find('select').setValue('tmpl-ipc-controller')
+    await pickSearchable(wrapper, '[data-testid="log-part-template"]', '')
     const input = wrapper.findAll('input').find(i => (i.attributes('placeholder') || '').startsWith('Auto: IPC-####'))
     expect(input, 'identifier input with the pattern placeholder').toBeDefined()
     expect((input!.element as HTMLInputElement).value).toBe('')

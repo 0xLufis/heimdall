@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { SearchableSelect } from '~/components/ui/searchable-select'
 import { ref, computed, watch } from 'vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -93,15 +94,14 @@ function submit() {
           <label :for="`kpi-param-${p.key}`" class="text-xs font-medium text-foreground">
             {{ p.label }}<span v-if="p.optional" class="font-normal text-muted-foreground"> (optional)</span>
           </label>
-          <select
+          <SearchableSelect
             v-if="p.type === 'station'"
             :id="`kpi-param-${p.key}`"
             v-model="params[p.key]"
-            class="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
-          >
-            <option value="" disabled>Choose a station…</option>
-            <option v-for="s in stations" :key="s.id" :value="s.id">{{ s.label }}</option>
-          </select>
+            :options="stations.map(s => ({ id: s.id, label: s.label }))"
+            placeholder="Choose a station…"
+            size="sm"
+          />
           <Input
             v-else
             :id="`kpi-param-${p.key}`"

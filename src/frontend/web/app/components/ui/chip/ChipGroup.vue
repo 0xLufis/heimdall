@@ -16,7 +16,8 @@ import { type ChoiceOption, type ChoiceValue, choiceToneClass, nextEnabledIndex 
 
 const props = withDefaults(defineProps<{
   modelValue?: T | T[] | null
-  options: ChoiceOption<T>[]
+  /** Values are compared with `===`; the value type follows `v-model`. */
+  options: readonly ChoiceOption[]
   multiple?: boolean
   /** Single mode only: clicking the selected chip emits `emptyValue`. */
   deselectable?: boolean
@@ -43,8 +44,8 @@ const emit = defineEmits<{
 
 const itemRefs = ref<HTMLButtonElement[]>([])
 
-function isSelected(option: ChoiceOption<T>) {
-  if (props.multiple) return Array.isArray(props.modelValue) && props.modelValue.includes(option.value)
+function isSelected(option: ChoiceOption) {
+  if (props.multiple) return Array.isArray(props.modelValue) && (props.modelValue as ChoiceValue[]).includes(option.value)
   return props.modelValue === option.value
 }
 
@@ -58,10 +59,10 @@ function update(value: unknown) {
   emit('change', value)
 }
 
-function toggle(option: ChoiceOption<T>) {
+function toggle(option: ChoiceOption) {
   if (props.disabled || option.disabled) return
   if (props.multiple) {
-    const current = Array.isArray(props.modelValue) ? props.modelValue : []
+    const current: ChoiceValue[] = Array.isArray(props.modelValue) ? props.modelValue : []
     update(current.includes(option.value) ? current.filter(v => v !== option.value) : [...current, option.value])
     return
   }

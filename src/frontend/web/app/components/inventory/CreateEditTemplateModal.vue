@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { NativeSelect } from '~/components/ui/native-select'
+import { SearchableSelect } from '~/components/ui/searchable-select'
+import { SegmentedControl } from '~/components/ui/segmented-control'
 import { ref, computed, watch } from 'vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -396,20 +399,16 @@ const handleSave = async () => {
               <GitBranch class="size-3.5 text-purple-500" />
               <span>OOP Inheritance (Extends Parent Template)</span>
             </div>
-            <select
+            <SearchableSelect
               v-model="formExtendsTemplateId"
               @change="onInheritChange"
-              class="w-full h-8 px-2.5 bg-background border border-border rounded-md text-xs text-foreground focus:outline-hidden focus:border-primary"
-            >
-              <option value="">None (Root Template - Standalone)</option>
-              <option
-                v-for="parent in availableParents"
-                :key="parent.id"
-                :value="parent.id"
-              >
-                {{ parent.name }} ({{ parent.identifierPattern }})
-              </option>
-            </select>
+              aria-label="Inherits from"
+              :options="availableParents.map(parent => ({ id: parent.id, label: `${parent.name} (${parent.identifierPattern})` }))"
+              placeholder="None (Root Template - Standalone)"
+              clearable
+              empty-value=""
+              size="sm"
+            />
             <p class="text-[11px] text-muted-foreground">
               Child templates inherit root attributes, default configurations, and can extend instance fields.
             </p>
@@ -509,13 +508,12 @@ const handleSave = async () => {
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <Label class="text-[11px] text-muted-foreground">Owner Entity Type</Label>
-                <select
+                <SegmentedControl
                   v-model="formDefaultOwnerType"
-                  class="w-full h-8 px-2.5 bg-background border border-border rounded-md text-xs text-foreground focus:outline-hidden focus:border-primary"
-                >
-                  <option value="organization">Plant Organization</option>
-                  <option value="user">Individual Custodian</option>
-                </select>
+                  aria-label="Owner Entity Type"
+                  :options="[{ value: 'organization', label: 'Plant Organization' }, { value: 'user', label: 'Individual Custodian' }]"
+                  block
+                />
               </div>
               <div>
                 <Label class="text-[11px] text-muted-foreground">Owner Entity Name</Label>
@@ -641,16 +639,18 @@ const handleSave = async () => {
                 </div>
                 <div>
                   <Label class="text-[11px] text-muted-foreground">Data Type</Label>
-                  <select
+                  <NativeSelect
                     v-model="field.type"
-                    class="w-full h-8 px-2 bg-background border border-border rounded-md text-xs text-foreground focus:outline-hidden focus:border-primary"
+                    aria-label="Field type"
+                    size="sm"
+                    block
                   >
                     <option value="string">String / Text</option>
                     <option value="number">Number</option>
                     <option value="boolean">Boolean (Yes/No)</option>
                     <option value="date">Date</option>
                     <option value="select">Dropdown Select</option>
-                  </select>
+                  </NativeSelect>
                 </div>
               </div>
 

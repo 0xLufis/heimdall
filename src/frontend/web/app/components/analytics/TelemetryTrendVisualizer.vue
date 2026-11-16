@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { SearchableSelect } from '~/components/ui/searchable-select'
 import { ref, computed, watch, onMounted } from 'vue'
 import { describeFit, rangeForSource, timeFit, toChartPoints, trendCoverageText, trendRanges, trendSourceDescription, trendUnitNoun, type TrendRange } from '~/utils/trendSeries'
 import { formatValue } from '~/utils/chartScale'
@@ -252,13 +253,13 @@ const withUnit = (value: number | null | undefined) => `${formatValue(value)}${t
 
       <!-- Machine Selector & Time Window Tabs -->
       <div class="flex flex-wrap items-center gap-2 min-w-0">
-        <select
+        <SearchableSelect
           v-model="activeMachineId"
-          class="px-3 py-1.5 max-w-full min-w-0 truncate bg-background border border-border rounded-lg text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
           aria-label="Station"
-        >
-          <option v-for="m in machinesList" :key="m.id" :value="m.id">{{ m.name }}</option>
-        </select>
+          :options="machinesList.map(m => ({ id: m.id, label: m.name }))"
+          size="sm"
+          class="max-w-full min-w-0"
+        />
 
         <div class="flex items-center bg-muted/40 p-1 rounded-lg border border-border text-xs font-medium">
           <button

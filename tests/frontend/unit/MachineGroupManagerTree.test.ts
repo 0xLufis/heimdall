@@ -8,6 +8,7 @@ vi.mock('~/composables/useAuthSession', () => ({
 }))
 
 import MachineGroupManager from '~/components/tickets/MachineGroupManager.vue'
+import { pickSearchable } from './helpers/choiceControls'
 
 // Five levels: the old manager rendered three, so sub-lines and cells below them were invisible.
 const groups: MachineGroup[] = [
@@ -83,7 +84,7 @@ describe('MachineGroupManager', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('OP20 - Gap filler')
     await wrapper.find('#mg-group-type').setValue('Line')
-    await wrapper.find('#mg-owner').setValue('org-1')
+    await pickSearchable(wrapper, '#mg-owner', 'Org')
     const boxes = wrapper.findAll('input[type="checkbox"]')
     await boxes[0]!.setValue(true) // OP10 is a member already; OP20 sorts after it
     const gapFiller = wrapper.findAll('label').find(l => l.text().includes('OP20'))!

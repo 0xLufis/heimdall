@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import { NativeSelect } from '~/components/ui/native-select'
+import { SearchableSelect } from '~/components/ui/searchable-select'
+import { SegmentedControl } from '~/components/ui/segmented-control'
+import { priorityOptions } from '~/utils/levelOptions'
 import { ref, computed, onMounted, defineAsyncComponent } from 'vue'
 import { useRouter } from 'vue-router'
 import { Card } from '~/components/ui/card'
@@ -152,8 +156,7 @@ const newMetricForm = ref<CreateTelemetryMetricInput>({
   lowerTolerance: 20.0
 })
 
-const handleMetricSelect = (e: Event) => {
-  const targetKey = (e.target as HTMLSelectElement).value
+const handleMetricSelect = (targetKey: string) => {
   const found = metricOptions.value.find(m => m.key === targetKey)
   if (found) {
     newRuleForm.value.metricKey = found.key
@@ -700,12 +703,13 @@ function ruleContext(rule: AlertRule) {
           <div class="grid grid-cols-2 gap-3">
             <div>
               <label class="block text-foreground font-medium mb-1">Condition Type</label>
-              <select v-model="newRuleForm.conditionType" data-testid="rule-condition-type"
-                class="w-full bg-background border border-input rounded-lg px-2.5 py-1.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring cursor-pointer">
-                <option value="MetricThreshold">Metric threshold</option>
-                <option value="TelemetryStale">Telemetry stale</option>
-                <option value="OpenTickets">Open tickets</option>
-              </select>
+              <SegmentedControl
+                v-model="newRuleForm.conditionType"
+                data-testid="rule-condition-type"
+                aria-label="Condition Type"
+                :options="[{ value: 'MetricThreshold', label: 'Metric threshold' }, { value: 'TelemetryStale', label: 'Telemetry stale' }, { value: 'OpenTickets', label: 'Open tickets' }]"
+                block
+              />
             </div>
             <div>
               <label class="block text-foreground font-medium mb-1">Station (optional)</label>
@@ -727,49 +731,48 @@ function ruleContext(rule: AlertRule) {
             </div>
             <div>
               <label class="block text-foreground font-medium mb-1">Priority (optional)</label>
-              <select v-model="newRuleForm.ticketPriority"
-                class="w-full bg-background border border-input rounded-lg px-2.5 py-1.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring cursor-pointer">
-                <option value="">Any</option>
-                <option value="Critical">Critical</option>
-                <option value="High">High</option>
-                <option value="Medium">Medium</option>
-                <option value="Low">Low</option>
-              </select>
+              <SegmentedControl
+                v-model="newRuleForm.ticketPriority"
+                aria-label="Priority (optional)"
+                :options="[{ value: '', label: 'Any' }, ...priorityOptions(['Critical', 'High', 'Medium', 'Low'])]"
+                block
+              />
             </div>
           </div>
 
           <div class="grid grid-cols-2 gap-3">
             <div v-if="newRuleForm.conditionType === 'MetricThreshold'">
               <label class="block text-foreground font-medium mb-1">Telemetry Metric</label>
-              <select :value="newRuleForm.metricKey" @change="handleMetricSelect"
-                class="w-full bg-background border border-input rounded-lg px-2.5 py-1.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring cursor-pointer">
-                <option v-for="m in metricOptions" :key="m.key" :value="m.key">
-                  {{ m.label }} ({{ m.unit }})
-                </option>
-              </select>
+              <SearchableSelect
+                :model-value="newRuleForm.metricKey"
+                @update:model-value="handleMetricSelect($event)"
+                aria-label="Telemetry Metric"
+                :options="metricOptions.map(m => ({ id: m.key, label: `${m.label} (${m.unit})` }))"
+                size="sm"
+              />
             </div>
 
             <div>
               <label class="block text-foreground font-medium mb-1">Severity Level</label>
-              <select v-model="newRuleForm.severity"
-                class="w-full bg-background border border-input rounded-lg px-2.5 py-1.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring cursor-pointer">
-                <option value="Critical">Critical</option>
-                <option value="Warning">Warning</option>
-                <option value="Info">Info</option>
-              </select>
+              <SegmentedControl
+                v-model="newRuleForm.severity"
+                aria-label="Severity Level"
+                :options="[{ value: 'Critical', label: 'Critical', tone: 'danger' }, { value: 'Warning', label: 'Warning', tone: 'warning' }, { value: 'Info', label: 'Info', tone: 'info' }]"
+                block
+              />
             </div>
           </div>
 
           <div v-if="newRuleForm.conditionType === 'MetricThreshold'" class="grid grid-cols-3 gap-3">
             <div>
               <label class="block text-foreground font-medium mb-1">Condition</label>
-              <select v-model="newRuleForm.condition"
-                class="w-full bg-background border border-input rounded-lg px-2.5 py-1.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring font-mono cursor-pointer">
-                <option value=">">&gt; (Greater than)</option>
-                <option value=">=">&gt;= (Greater or eq)</option>
-                <option value="<">&lt; (Less than)</option>
-                <option value="<=">&lt;= (Less or eq)</option>
-              </select>
+              <SegmentedControl
+                v-model="newRuleForm.condition"
+                aria-label="Condition"
+                :options="[{ value: '>', label: '>' }, { value: '>=', label: '≥' }, { value: '<', label: '<' }, { value: '<=', label: '≤' }]"
+                block
+                class="font-mono"
+              />
             </div>
 
             <div>
@@ -843,8 +846,12 @@ function ruleContext(rule: AlertRule) {
           <div class="grid grid-cols-3 gap-3">
             <div>
               <label class="block text-foreground font-medium mb-1">Category</label>
-              <select v-model="newMetricForm.category"
-                class="w-full bg-background border border-input rounded-lg px-2.5 py-1.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring cursor-pointer">
+              <NativeSelect
+                v-model="newMetricForm.category"
+                aria-label="Category"
+                size="sm"
+                block
+              >
                 <option value="thermal">Thermal</option>
                 <option value="vibration">Vibration</option>
                 <option value="jitter">Jitter</option>
@@ -853,7 +860,7 @@ function ruleContext(rule: AlertRule) {
                 <option value="resources">Resources</option>
                 <option value="cycle">Cycle</option>
                 <option value="custom">Custom</option>
-              </select>
+              </NativeSelect>
             </div>
 
             <div>
@@ -864,15 +871,19 @@ function ruleContext(rule: AlertRule) {
 
             <div>
               <label class="block text-foreground font-medium mb-1">Source Protocol</label>
-              <select v-model="newMetricForm.sourceType"
-                class="w-full bg-background border border-input rounded-lg px-2.5 py-1.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring cursor-pointer">
+              <NativeSelect
+                v-model="newMetricForm.sourceType"
+                aria-label="Source Protocol"
+                size="sm"
+                block
+              >
                 <option value="BeckhoffAds">Beckhoff ADS</option>
                 <option value="BeckhoffEtherCat">Beckhoff EtherCAT</option>
                 <option value="OpcUaSubscription">OPC-UA Sub</option>
                 <option value="SystemCim">CIM / WMI Host</option>
                 <option value="ModbusTcp">Modbus TCP</option>
                 <option value="TcpSocket">Raw TCP Socket</option>
-              </select>
+              </NativeSelect>
             </div>
           </div>
 

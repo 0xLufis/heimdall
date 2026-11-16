@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { NativeSelect } from '~/components/ui/native-select'
+import { SegmentedControl } from '~/components/ui/segmented-control'
 /**
  * Fleet overview: KPI tiles, one filter row and the grouped station list in its own scrolling
  * viewport (sticky column and group headers, only the rows in view are rendered).
@@ -350,26 +352,27 @@ const stateTitle = (row: FleetStation) => {
     <!-- One filter row for everything below it -->
     <div class="rounded-xl border border-border bg-card px-3 py-2.5 space-y-2 shrink-0">
       <div class="flex flex-wrap items-center gap-2">
-        <label class="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+        <div class="flex items-center gap-1.5 text-[11px] text-muted-foreground">
           <span>Tickets of the last</span>
-          <select
-            v-model.number="view.windowDays"
-            class="h-8 rounded-md border border-border bg-background px-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+          <SegmentedControl
+            v-model="view.windowDays"
             data-testid="fleet-window"
-          >
-            <option v-for="option in WINDOW_OPTIONS" :key="option.days" :value="option.days">{{ option.label }}</option>
-          </select>
-        </label>
+            aria-label="Ticket window"
+            :options="WINDOW_OPTIONS.map(option => ({ value: option.days, label: option.label }))"
+          />
+        </div>
 
         <label class="flex items-center gap-1.5 text-[11px] text-muted-foreground">
           <span>Group by</span>
-          <select
+          <NativeSelect
             v-model="view.groupBy"
-            class="h-8 rounded-md border border-border bg-background px-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
             data-testid="fleet-group-by"
+            aria-label="Group by"
+            size="sm"
+            block
           >
             <option v-for="dimension in GROUP_DIMENSIONS" :key="dimension.key" :value="dimension.key">{{ dimension.label }}</option>
-          </select>
+          </NativeSelect>
         </label>
 
         <div class="relative">
@@ -480,14 +483,16 @@ const stateTitle = (row: FleetStation) => {
 
           <label class="flex items-center gap-1.5 text-[11px] text-muted-foreground">
             <span>Sort</span>
-            <select
-              :value="view.sort.key"
-              class="h-8 max-w-36 rounded-md border border-border bg-background px-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+            <NativeSelect
+              :model-value="view.sort.key"
               data-testid="fleet-sort"
               @change="toggleSort(($event.target as HTMLSelectElement).value)"
+              aria-label="Sort by"
+              size="sm"
+              wrapper-class="max-w-36"
             >
               <option v-for="option in sortableColumns" :key="option.key" :value="option.key">{{ option.label }}</option>
-            </select>
+            </NativeSelect>
             <button
               type="button"
               class="h-8 w-8 inline-flex items-center justify-center rounded-md border border-border text-foreground hover:bg-muted cursor-pointer"
@@ -499,17 +504,15 @@ const stateTitle = (row: FleetStation) => {
             </button>
           </label>
 
-          <label v-if="view.groupBy !== 'none'" class="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+          <div v-if="view.groupBy !== 'none'" class="flex items-center gap-1.5 text-[11px] text-muted-foreground">
             <span>Groups</span>
-            <select
+            <SegmentedControl
               v-model="view.groupOrder"
-              class="h-8 rounded-md border border-border bg-background px-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
               title="Order of the groups: by name, or by the roll-up of the sorted column"
-            >
-              <option value="label">A–Z</option>
-              <option value="metric">by sorted column</option>
-            </select>
-          </label>
+              aria-label="Group order"
+              :options="[{ value: 'label', label: 'A–Z' }, { value: 'metric', label: 'by sorted column' }]"
+            />
+          </div>
 
           <button
             type="button"
@@ -522,15 +525,14 @@ const stateTitle = (row: FleetStation) => {
             <Rows2 v-else class="size-3.5" />
           </button>
 
-          <label class="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+          <div class="flex items-center gap-1.5 text-[11px] text-muted-foreground">
             <span>Refresh</span>
-            <select
-              v-model.number="view.autoRefreshSeconds"
-              class="h-8 rounded-md border border-border bg-background px-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
-            >
-              <option v-for="option in AUTO_REFRESH_OPTIONS" :key="option.seconds" :value="option.seconds">{{ option.label }}</option>
-            </select>
-          </label>
+            <SegmentedControl
+              v-model="view.autoRefreshSeconds"
+              aria-label="Auto refresh"
+              :options="AUTO_REFRESH_OPTIONS.map(option => ({ value: option.seconds, label: option.label }))"
+            />
+          </div>
           <Button variant="outline" size="sm" class="h-8 text-xs gap-1.5" data-testid="fleet-refresh" @click="reload">
             <RefreshCw class="size-3.5" :class="{ 'animate-spin': isLoading }" />
             <span>Refresh</span>

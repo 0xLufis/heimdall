@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { SearchableSelect } from '~/components/ui/searchable-select'
+import { SegmentedControl } from '~/components/ui/segmented-control'
 import { uploadTicketAttachment } from '~/utils/ticketAttachmentUpload'
 import { ref, computed, watch, onMounted, defineAsyncComponent } from 'vue'
 import { normalizeTicketTag } from '~/utils/ticketTags'
@@ -539,34 +541,32 @@ function addTagFromInput(e: KeyboardEvent) {
         <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
           <div>
             <label class="block text-[10px] font-bold text-muted-foreground uppercase mb-1">1. Category</label>
-            <select
+            <SegmentedControl
               v-model="selectedCategory"
-              class="w-full h-8 rounded-lg bg-background border border-border text-xs text-foreground px-2 focus:outline-hidden"
-            >
-              <option v-for="c in CATEGORIES" :key="c" :value="c">{{ c }}</option>
-            </select>
+              aria-label="1. Category"
+              :options="CATEGORIES.map(c => ({ value: c, label: c }))"
+              block
+            />
           </div>
 
           <div>
             <label class="block text-[10px] font-bold text-muted-foreground uppercase mb-1">2. Error Group</label>
-            <select
+            <SearchableSelect
               v-model="selectedGroup"
-              class="w-full h-8 rounded-lg bg-background border border-border text-xs text-foreground px-2 focus:outline-hidden"
-            >
-              <option v-for="g in availableGroups" :key="g" :value="g">{{ g }}</option>
-            </select>
+              aria-label="2. Error Group"
+              :options="availableGroups.map(g => ({ id: g, label: g }))"
+              size="sm"
+            />
           </div>
 
           <div>
             <label class="block text-[10px] font-bold text-muted-foreground uppercase mb-1">3. Error Code & Template</label>
-            <select
+            <SearchableSelect
               v-model="selectedTemplateId"
-              class="w-full h-8 rounded-lg bg-background border border-border text-xs text-foreground px-2 focus:outline-hidden"
-            >
-              <option v-for="t in availableTemplates" :key="t.id" :value="t.id">
-                [{{ t.errorCode }}] {{ t.shortDescription }}
-              </option>
-            </select>
+              aria-label="3. Error Code & Template"
+              :options="availableTemplates.map(t => ({ id: t.id, label: `[${t.errorCode}] ${t.shortDescription}` }))"
+              size="sm"
+            />
           </div>
         </div>
 
@@ -883,51 +883,39 @@ function addTagFromInput(e: KeyboardEvent) {
               <label class="block text-[10px] font-semibold text-muted-foreground uppercase mb-1">
                 Responsible Department
               </label>
-              <select
+              <SearchableSelect
                 v-model="form.responsibleDepartment"
-                class="w-full px-2.5 py-1.5 bg-background border border-border rounded-xl text-xs text-foreground focus:outline-hidden"
-              >
-                <option value="">(Unassigned / General)</option>
-                <option value="Assy">Assy (Assembly)</option>
-                <option value="SMT">SMT (Surface Mount)</option>
-                <option value="Test">Test (End of Line)</option>
-                <option value="IT">IT Infrastructure</option>
-                <option value="MES">MES Operations</option>
-                <option value="SAP">SAP / ERP</option>
-                <option value="ProcessEngineering">Process Engineering</option>
-                <option value="ProductOwner">Product Owner</option>
-                <option value="Robotics">Robotics & Automation</option>
-                <option value="Vision">Machine Vision</option>
-              </select>
+                aria-label="Responsible Department"
+                :options="[{ id: 'Assy', label: 'Assy (Assembly)' }, { id: 'SMT', label: 'SMT (Surface Mount)' }, { id: 'Test', label: 'Test (End of Line)' }, { id: 'IT', label: 'IT Infrastructure' }, { id: 'MES', label: 'MES Operations' }, { id: 'SAP', label: 'SAP / ERP' }, { id: 'ProcessEngineering', label: 'Process Engineering' }, { id: 'ProductOwner', label: 'Product Owner' }, { id: 'Robotics', label: 'Robotics & Automation' }, { id: 'Vision', label: 'Machine Vision' }]"
+                placeholder="Unassigned"
+                clearable
+                empty-value=""
+                size="sm"
+              />
             </div>
 
             <div>
               <label class="block text-[10px] font-semibold text-muted-foreground uppercase mb-1">
                 Issue Type
               </label>
-              <select
+              <SegmentedControl
                 v-model="form.issueType"
-                class="w-full px-2.5 py-1.5 bg-background border border-border rounded-xl text-xs text-foreground focus:outline-hidden"
-              >
-                <option value="Maintenance">Maintenance</option>
-                <option value="Transient">Transient</option>
-                <option value="Improvement">Improvement</option>
-                <option value="Other">Other</option>
-              </select>
+                aria-label="Issue Type"
+                :options="[{ value: 'Maintenance', label: 'Maintenance' }, { value: 'Transient', label: 'Transient' }, { value: 'Improvement', label: 'Improvement' }, { value: 'Other', label: 'Other' }]"
+                block
+              />
             </div>
 
             <div>
               <label class="block text-[10px] font-semibold text-muted-foreground uppercase mb-1">
                 Originator Type
               </label>
-              <select
+              <SegmentedControl
                 v-model="form.originatorType"
-                class="w-full px-2.5 py-1.5 bg-background border border-border rounded-xl text-xs text-foreground focus:outline-hidden"
-              >
-                <option value="ManualUser">Manual User (Floor Operator)</option>
-                <option value="MachineAutomatic">Machine Automatic (PLC/SCADA)</option>
-                <option value="ScheduledMaintenance">Scheduled PM Routine</option>
-              </select>
+                aria-label="Originator Type"
+                :options="[{ value: 'ManualUser', label: 'Manual user' }, { value: 'MachineAutomatic', label: 'Machine automatic' }, { value: 'ScheduledMaintenance', label: 'Scheduled PM' }]"
+                block
+              />
             </div>
 
             <!-- Optional External Operator -->

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { NativeSelect } from '~/components/ui/native-select'
+import { SearchableSelect } from '~/components/ui/searchable-select'
 import { ref, computed, onMounted } from 'vue'
 import {
   FolderTree, Plus, X, Layers, Cpu, Sparkles, Building2, Check
@@ -429,15 +431,13 @@ defineExpose({ startCreate, startEdit, requestDelete })
 
             <div class="space-y-1.5">
               <label class="text-[11px] font-bold text-muted-foreground uppercase">Parent Envelope Group</label>
-              <select
+              <SearchableSelect
                 v-model="form.parentId"
-                class="w-full h-9 rounded-xl bg-background border border-border text-foreground text-xs px-3 focus:outline-hidden focus:border-primary"
-              >
-                <option :value="null">None (Root Level Plant)</option>
-                <option v-for="g in parentOptions" :key="g.id" :value="g.id">
-                  {{ g.name }}
-                </option>
-              </select>
+                aria-label="Parent Envelope Group"
+                :options="parentOptions.map(g => ({ id: g.id, label: g.name }))"
+                placeholder="None (Root Level Plant)"
+                clearable
+              />
             </div>
 
             <div class="space-y-1.5">
@@ -461,27 +461,27 @@ defineExpose({ startCreate, startEdit, requestDelete })
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div class="space-y-1.5">
                 <label for="mg-group-type" class="text-[11px] font-bold text-muted-foreground uppercase">Group Type</label>
-                <select
+                <NativeSelect
                   id="mg-group-type"
                   v-model="form.groupType"
-                  class="w-full h-9 rounded-xl bg-background border border-border text-foreground text-xs px-3 focus:outline-hidden focus:border-primary"
+                  size="md"
+                  block
                 >
                   <option value="">Not set</option>
                   <option v-for="t in MACHINE_GROUP_TYPES" :key="t" :value="t">{{ t }}</option>
-                </select>
+                </NativeSelect>
               </div>
 
               <div class="space-y-1.5">
                 <label for="mg-owner" class="text-[11px] font-bold text-muted-foreground uppercase">Owning Organisation</label>
-                <select
+                <SearchableSelect
                   v-if="canChooseOrganization"
                   id="mg-owner"
                   v-model="form.organizationId"
-                  class="w-full h-9 rounded-xl bg-background border border-border text-foreground text-xs px-3 focus:outline-hidden focus:border-primary"
-                >
-                  <option :value="null">Platform-managed (no organisation)</option>
-                  <option v-for="o in organizations" :key="o.id" :value="o.id">{{ o.name }}</option>
-                </select>
+                  :options="organizations.map(o => ({ id: o.id, label: o.name }))"
+                  placeholder="Platform-managed (no organisation)"
+                  clearable
+                />
                 <p v-else id="mg-owner" class="h-9 flex items-center text-xs text-foreground px-3 rounded-xl border border-border bg-muted/40" :title="isCreating ? 'New groups belong to your active organisation' : undefined">
                   {{ isCreating ? 'Your active organisation' : organizationName(form.organizationId) }}
                 </p>

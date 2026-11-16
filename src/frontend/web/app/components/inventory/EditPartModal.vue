@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import { ChipGroup } from '~/components/ui/chip'
+import { NativeSelect } from '~/components/ui/native-select'
+import { SearchableSelect } from '~/components/ui/searchable-select'
+import { SegmentedControl } from '~/components/ui/segmented-control'
 import { ref, computed, watch } from 'vue'
 import {
   X,
@@ -250,26 +254,21 @@ const handleSubmit = async () => {
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-border">
           <div class="space-y-1.5">
             <Label class="text-xs font-semibold text-foreground">Lifecycle Condition</Label>
-            <select
+            <SegmentedControl
               v-model="condition"
-              class="w-full h-9 px-3 rounded-md bg-background border border-border text-xs text-foreground focus:outline-hidden focus:ring-1 focus:ring-primary"
-            >
-              <option v-for="c in LIFECYCLE_CONDITIONS" :key="c.value" :value="c.value">
-                {{ c.label }} ({{ c.desc }})
-              </option>
-            </select>
+              aria-label="Lifecycle Condition"
+              :options="LIFECYCLE_CONDITIONS.map(c => ({ value: c.value, label: c.label, title: c.desc }))"
+              block
+            />
           </div>
 
           <div class="space-y-1.5">
             <Label class="text-xs font-semibold text-foreground">Operational State</Label>
-            <select
+            <ChipGroup
               v-model="operationalState"
-              class="w-full h-9 px-3 rounded-md bg-background border border-border text-xs text-foreground focus:outline-hidden focus:ring-1 focus:ring-primary"
-            >
-              <option v-for="s in OPERATIONAL_STATES" :key="s.value" :value="s.value">
-                {{ s.label }}
-              </option>
-            </select>
+              aria-label="Operational State"
+              :options="OPERATIONAL_STATES.map(s => ({ value: s.value, label: s.label }))"
+            />
           </div>
         </div>
 
@@ -344,9 +343,11 @@ const handleSubmit = async () => {
           </div>
 
           <div class="space-y-1.5">
-            <select
+            <NativeSelect
               v-model="selectedLifecycleAction"
-              class="w-full h-9 px-3 rounded-md bg-background border border-border text-xs text-foreground focus:outline-hidden focus:ring-1 focus:ring-primary"
+              aria-label="Lifecycle transition"
+              size="md"
+              block
             >
               <option value="none">No lifecycle transition (metadata edits only)</option>
               <option value="in_machine">Install to Machine (In-Machine)</option>
@@ -354,22 +355,22 @@ const handleSubmit = async () => {
               <option value="decommissioned">Decommission (Buffer Area)</option>
               <option value="donor">Convert to Donor Asset (Harvest Cabinet)</option>
               <option value="scrap">Mark as Scrap / Recycle</option>
-            </select>
+            </NativeSelect>
           </div>
 
           <!-- Machine selection if in_machine -->
           <div v-if="selectedLifecycleAction === 'in_machine'" class="space-y-2 pt-2 border-t border-primary/20">
             <div class="space-y-1">
               <Label class="text-[11px] font-semibold text-foreground">Target Machine (or enter justification)</Label>
-              <select
+              <SearchableSelect
                 v-model="targetMachineId"
-                class="w-full h-8 px-2.5 rounded-md bg-background border border-border text-xs text-foreground"
-              >
-                <option value="">Select indexed machine...</option>
-                <option v-for="m in indexedFields.machines" :key="m.id" :value="m.id">
-                  {{ m.name }} ({{ m.id }})
-                </option>
-              </select>
+                aria-label="Target Machine (or enter justification)"
+                :options="indexedFields.machines.map(m => ({ id: m.id, label: `${m.name} (${m.id})` }))"
+                placeholder="Select indexed machine..."
+                clearable
+                empty-value=""
+                size="sm"
+              />
             </div>
 
             <div class="space-y-1">

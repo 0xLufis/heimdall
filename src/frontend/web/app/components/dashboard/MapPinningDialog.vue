@@ -11,7 +11,7 @@ import {
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
 import { Label } from '~/components/ui/label'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select'
+import { SearchableSelect } from '~/components/ui/searchable-select'
 import { MonitorIcon, CpuIcon, ZapIcon, CheckIcon, MapPin, Trash2, X } from 'lucide-vue-next'
 
 const props = defineProps<{
@@ -237,23 +237,14 @@ const pinnedObjects = computed(() => {
             <Label class="text-[10px] font-black text-muted-foreground uppercase tracking-widest ml-1">
               Select {{ targetType === 'client' ? 'Controller PC' : 'Production Station' }} to Map
             </Label>
-            <Select v-model="targetId">
-              <SelectTrigger class="w-full h-12 bg-background border-border rounded-2xl font-bold text-xs text-foreground focus:ring-indigo-500">
-                <SelectValue placeholder="Select target node..." />
-              </SelectTrigger>
-              <SelectContent class="bg-card border-border text-foreground max-h-60">
-                <template v-if="targetType === 'client'">
-                  <SelectItem v-for="c in clients" :key="c.id" :value="c.id" class="text-xs font-bold focus:bg-indigo-600 focus:text-white">
-                    {{ c.hostname || c.name }} {{ c.ipAddress ? `(${c.ipAddress})` : '' }} {{ c.pinnedObjectHandle ? `[Pinned: ${c.pinnedObjectHandle}]` : '' }}
-                  </SelectItem>
-                </template>
-                <template v-else>
-                  <SelectItem v-for="m in machines" :key="m.id" :value="m.id" class="text-xs font-bold focus:bg-indigo-600 focus:text-white">
-                    {{ m.customIdentifier || m.name }} {{ m.pinnedObjectHandle ? `[Pinned: ${m.pinnedObjectHandle}]` : '' }}
-                  </SelectItem>
-                </template>
-              </SelectContent>
-            </Select>
+            <SearchableSelect
+              v-model="targetId"
+              :options="targetType === 'client'
+                ? clients.map(c => ({ id: c.id, label: c.hostname || c.name, sublabel: [c.ipAddress, c.pinnedObjectHandle ? `Pinned: ${c.pinnedObjectHandle}` : ''].filter(Boolean).join(' · ') || undefined }))
+                : machines.map(m => ({ id: m.id, label: m.customIdentifier || m.name, sublabel: m.pinnedObjectHandle ? `Pinned: ${m.pinnedObjectHandle}` : undefined }))"
+              placeholder="Select target node..."
+              :aria-label="targetType === 'client' ? 'Controller PC' : 'Production station'"
+            />
           </div>
 
           <!-- Multiple Associations -->
@@ -323,16 +314,12 @@ const pinnedObjects = computed(() => {
           
           <div class="space-y-2">
             <Label class="text-[10px] font-black text-muted-foreground uppercase tracking-widest ml-1">Peer Link Target</Label>
-            <Select v-model="targetId">
-              <SelectTrigger class="w-full h-12 bg-background border-border rounded-2xl font-bold text-xs text-foreground focus:ring-indigo-500">
-                <SelectValue placeholder="Select peer object..." />
-              </SelectTrigger>
-              <SelectContent class="bg-card border-border text-foreground">
-                <SelectItem v-for="obj in pinnedObjects.filter(o => o.handle !== currentHandle)" :key="obj.id" :value="obj.id" class="text-xs font-bold focus:bg-indigo-600 focus:text-white">
-                  {{ obj.name }} ({{ obj.type }} • {{ obj.handle }})
-                </SelectItem>
-              </SelectContent>
-            </Select>
+            <SearchableSelect
+              v-model="targetId"
+              :options="pinnedObjects.filter(o => o.handle !== currentHandle).map(obj => ({ id: obj.id, label: obj.name, sublabel: `${obj.type} · ${obj.handle}` }))"
+              placeholder="Select peer object..."
+              aria-label="Peer link target"
+            />
           </div>
         </div>
       </div>

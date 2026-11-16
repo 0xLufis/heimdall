@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { ChipGroup } from '~/components/ui/chip'
+import { SearchableSelect } from '~/components/ui/searchable-select'
+import { SegmentedControl } from '~/components/ui/segmented-control'
 import { ref, computed, onMounted } from 'vue'
 import { toast } from 'vue-sonner'
 import {
@@ -569,16 +572,16 @@ onMounted(async () => {
 
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div class="sm:col-span-2">
-            <select
+            <SearchableSelect
               v-model="selectedTemplateId"
               @change="handleTemplateChange(selectedTemplateId)"
-              class="w-full h-9 bg-background border border-border rounded-lg px-3 text-xs text-foreground focus:outline-hidden focus:border-primary cursor-pointer font-medium"
-            >
-              <option value="">-- Manual Standalone Component (No Template) --</option>
-              <option v-for="tmpl in templates" :key="tmpl.id" :value="tmpl.id">
-                {{ tmpl.name }} ({{ tmpl.topLevelCategory }} - {{ tmpl.identifierPattern }})
-              </option>
-            </select>
+              aria-label="Template"
+              data-testid="intake-template"
+              :options="templates.map(tmpl => ({ id: tmpl.id, label: `${tmpl.name} (${tmpl.topLevelCategory} - ${tmpl.identifierPattern})` }))"
+              placeholder="Manual Standalone Component (No Template)"
+              clearable
+              empty-value=""
+            />
           </div>
 
           <div v-if="selectedTemplate" class="flex items-center gap-2 text-xs text-muted-foreground">
@@ -693,13 +696,12 @@ onMounted(async () => {
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div class="space-y-1.5">
                 <Label class="text-xs font-bold text-foreground">Tracking Type</Label>
-                <select
+                <SegmentedControl
                   v-model="singleForm.trackingType"
-                  class="w-full h-9 bg-background border border-border rounded-lg px-3 text-xs text-foreground focus:outline-hidden focus:border-primary cursor-pointer font-medium"
-                >
-                  <option value="serialized">Serialized (Unique 1-to-1 Unit Tracking)</option>
-                  <option value="bulk">Bulk Consumable (Quantity Pool / Bin Count)</option>
-                </select>
+                  aria-label="Tracking Type"
+                  :options="[{ value: 'serialized', label: 'Serialized' }, { value: 'bulk', label: 'Bulk consumable' }]"
+                  block
+                />
               </div>
 
               <!-- Serial Number -->
@@ -734,29 +736,21 @@ onMounted(async () => {
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div class="space-y-1.5">
                 <Label class="text-xs font-bold text-foreground">Lifecycle Condition</Label>
-                <select
+                <SegmentedControl
                   v-model="singleForm.condition"
-                  class="w-full h-9 bg-background border border-border rounded-lg px-3 text-xs text-foreground focus:outline-hidden focus:border-primary cursor-pointer font-medium"
-                >
-                  <option value="new">New (Factory OEM Fresh)</option>
-                  <option value="used">Used (Functional / Refurbished)</option>
-                  <option value="donor">Donor (Kept for Harvesting Spares)</option>
-                  <option value="obsolete">Obsolete (Discontinued Support)</option>
-                  <option value="scrap">Scrap (Decommission / Disposal)</option>
-                </select>
+                  aria-label="Lifecycle Condition"
+                  :options="[{ value: 'new', label: 'New' }, { value: 'used', label: 'Used' }, { value: 'donor', label: 'Donor' }, { value: 'obsolete', label: 'Obsolete' }, { value: 'scrap', label: 'Scrap' }]"
+                  block
+                />
               </div>
 
               <div class="space-y-1.5">
                 <Label class="text-xs font-bold text-foreground">Operational Status</Label>
-                <select
+                <ChipGroup
                   v-model="singleForm.operationalState"
-                  class="w-full h-9 bg-background border border-border rounded-lg px-3 text-xs text-foreground focus:outline-hidden focus:border-primary cursor-pointer font-medium"
-                >
-                  <option value="working">Working / Certified Active</option>
-                  <option value="in_service">In-Service (Workshop Testing)</option>
-                  <option value="evaluation">Pending Diagnostic Evaluation</option>
-                  <option value="broken">Broken / Faulty Component</option>
-                </select>
+                  aria-label="Operational Status"
+                  :options="[{ value: 'working', label: 'Working' }, { value: 'in_service', label: 'In service' }, { value: 'evaluation', label: 'Pending evaluation' }, { value: 'broken', label: 'Broken' }]"
+                />
               </div>
             </div>
           </div>

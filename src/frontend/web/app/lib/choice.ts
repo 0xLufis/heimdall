@@ -44,3 +44,12 @@ export function nextEnabledIndex(options: readonly { disabled?: boolean }[], fro
   }
   return from
 }
+
+/** One entry of a `SearchableSelect`. */
+export interface SearchableSelectOption<V extends string | number = string | number> {
+  id: V
+  label: string
+  /** Second line: line, department, code. Also searched. */
+  sublabel?: string
+  disabled?: boolean
+}

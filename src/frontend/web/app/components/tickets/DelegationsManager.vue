@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { ChipGroup } from '~/components/ui/chip'
+import { SearchableSelect } from '~/components/ui/searchable-select'
+import { SegmentedControl } from '~/components/ui/segmented-control'
 import { ref, shallowRef, reactive, onMounted, computed, watch, defineAsyncComponent } from 'vue'
 import {
   Clock,
@@ -1039,13 +1042,13 @@ const scopeColor: Record<string, string> = {
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label class="text-[10px] font-black uppercase text-muted-foreground block mb-1">Reason</label>
-                <select
+                <ChipGroup
                   v-model="absenceForm.reason"
-                  class="w-full h-8 rounded-lg bg-background border border-border text-foreground text-xs px-2"
-                >
-                  <option value="" disabled>Select reason</option>
-                  <option v-for="r in ABSENCE_REASONS" :key="r" :value="r">{{ r }}</option>
-                </select>
+                  aria-label="Reason"
+                  :options="ABSENCE_REASONS.map(r => ({ value: r, label: r }))"
+                  deselectable
+                  empty-value=""
+                />
               </div>
 
               <div>
@@ -1121,14 +1124,12 @@ const scopeColor: Record<string, string> = {
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <div>
                 <label class="text-[10px] font-black uppercase text-muted-foreground block mb-1">Scope</label>
-                <select
+                <SegmentedControl
                   v-model="ruleForm.scopeType"
-                  class="w-full h-9 rounded-xl bg-background border border-border text-foreground text-xs px-3"
-                >
-                  <option value="Technology">Technology Cluster</option>
-                  <option value="Line/Group">Line / Envelope Group</option>
-                  <option value="Machine">Specific Machine</option>
-                </select>
+                  aria-label="Scope"
+                  :options="[{ value: 'Technology', label: 'Technology' }, { value: 'Line/Group', label: 'Line / group' }, { value: 'Machine', label: 'Machine' }]"
+                  block
+                />
               </div>
 
               <div>
@@ -1254,10 +1255,14 @@ const scopeColor: Record<string, string> = {
               </div>
               <div>
                 <label class="text-[10px] font-black uppercase text-muted-foreground block mb-1">Parent</label>
-                <select v-model="createForm.parentGroupId" class="w-full h-9 rounded-xl bg-background border border-border text-foreground text-xs px-3">
-                  <option value="">None (Top-Level Plant)</option>
-                  <option v-for="g in groups" :key="g.id" :value="g.id">{{ g.name }}</option>
-                </select>
+                <SearchableSelect
+                  v-model="createForm.parentGroupId"
+                  aria-label="Parent"
+                  :options="groups.map(g => ({ id: g.id, label: g.name }))"
+                  placeholder="None (Top-Level Plant)"
+                  clearable
+                  empty-value=""
+                />
               </div>
             </div>
 
@@ -1361,19 +1366,15 @@ const scopeColor: Record<string, string> = {
                   </div>
                   <div>
                     <label class="text-[10px] font-black uppercase text-muted-foreground block mb-1">Parent Cluster</label>
-                    <select
+                    <SearchableSelect
                       v-model="editForm.parentGroupId"
-                      class="w-full h-8 rounded-xl bg-background border border-border text-foreground text-xs px-2.5"
-                    >
-                      <option value="">None (Top-Level Plant)</option>
-                      <option
-                        v-for="g in groups.filter(item => item.id !== group.id)"
-                        :key="g.id"
-                        :value="g.id"
-                      >
-                        {{ g.name }}
-                      </option>
-                    </select>
+                      aria-label="Parent Cluster"
+                      :options="(groups.filter(item => item.id !== group.id)).map(g => ({ id: g.id, label: g.name }))"
+                      placeholder="None (Top-Level Plant)"
+                      clearable
+                      empty-value=""
+                      size="sm"
+                    />
                   </div>
                 </div>
 

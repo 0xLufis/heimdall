@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { NativeSelect } from '~/components/ui/native-select'
 import { ref, computed } from 'vue'
 import {
   X,
@@ -233,19 +234,29 @@ const handleJsonSubmit = () => {
                     <Input v-model="row.name" placeholder="Component name" class="h-8 text-xs" />
                   </td>
                   <td class="p-2">
-                    <select v-model="row.trackingType" class="w-full h-8 px-2 rounded-md bg-background border border-border text-xs">
+                    <NativeSelect
+                      v-model="row.trackingType"
+                      aria-label="Tracking"
+                      size="xs"
+                      block
+                    >
                       <option value="serialized">Serialized</option>
                       <option value="bulk">Bulk</option>
-                    </select>
+                    </NativeSelect>
                   </td>
                   <td class="p-2">
-                    <select v-model="row.condition" class="w-full h-8 px-2 rounded-md bg-background border border-border text-xs">
+                    <NativeSelect
+                      v-model="row.condition"
+                      aria-label="Condition"
+                      size="xs"
+                      block
+                    >
                       <option value="new">New</option>
                       <option value="used">Used</option>
                       <option value="donor">Donor</option>
                       <option value="obsolete">Obsolete</option>
                       <option value="scrap">Scrap</option>
-                    </select>
+                    </NativeSelect>
                   </td>
                   <td class="p-2">
                     <Input v-model="row.manufacturer" class="h-8 text-xs" />

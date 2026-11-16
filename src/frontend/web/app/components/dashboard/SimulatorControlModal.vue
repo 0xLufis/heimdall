@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { NativeSelect } from '~/components/ui/native-select'
+import { SearchableSelect } from '~/components/ui/searchable-select'
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import {
   Activity,
@@ -374,17 +376,16 @@ function close() {
 
           <!-- Station target + actions -->
           <div class="space-y-2">
-            <select
+            <SearchableSelect
               v-model="selectedStation"
               aria-label="Station"
               :disabled="simOffline || !stations.length"
-              class="w-full bg-background border border-border text-xs rounded-xl px-3 py-2 text-foreground focus:outline-none focus:border-indigo-500 disabled:opacity-50"
-            >
-              <option value="">Select station…</option>
-              <option v-for="st in stations" :key="st.id" :value="st.id">
-                {{ st.id }} – {{ st.machineType || 'Station' }} ({{ st.state }})
-              </option>
-            </select>
+              :options="stations.map(st => ({ id: st.id, label: `${st.id} – ${st.machineType || 'Station'} (${st.state})` }))"
+              placeholder="Select station…"
+              clearable
+              empty-value=""
+              size="sm"
+            />
 
             <div class="flex flex-wrap gap-2">
               <Button
@@ -419,14 +420,15 @@ function close() {
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
-              <select
+              <NativeSelect
                 v-model="driftProfile"
                 aria-label="Drift profile"
                 :disabled="simOffline"
-                class="flex-1 min-w-40 bg-background border border-border text-xs rounded-xl px-3 py-2 text-foreground focus:outline-none focus:border-indigo-500 disabled:opacity-50"
+                size="sm"
+                wrapper-class="min-w-40 flex-1"
               >
                 <option v-for="p in driftProfiles" :key="p" :value="p">{{ DRIFT_LABELS[p] || p }}</option>
-              </select>
+              </NativeSelect>
               <label class="flex items-center gap-1.5 text-[10px] text-muted-foreground">
                 over
                 <input
@@ -454,15 +456,17 @@ function close() {
 
           <!-- Line stop -->
           <div class="flex flex-wrap items-center gap-2 pt-3 border-t border-border">
-            <select
+            <SearchableSelect
               v-model="selectedLine"
               aria-label="Line"
               :disabled="simOffline || !lines.length"
-              class="flex-1 min-w-32 bg-background border border-border text-xs rounded-xl px-3 py-2 text-foreground focus:outline-none focus:border-indigo-500 disabled:opacity-50"
-            >
-              <option value="">Select line…</option>
-              <option v-for="line in lines" :key="line" :value="line">{{ line }}</option>
-            </select>
+              :options="lines.map(line => ({ id: line, label: line }))"
+              placeholder="Select line…"
+              clearable
+              empty-value=""
+              size="sm"
+              class="flex-1 min-w-32"
+            />
             <Button
               size="sm"
               variant="outline"
@@ -579,17 +583,17 @@ function close() {
           </div>
 
           <div class="flex gap-2">
-            <select
+            <SearchableSelect
               v-model="selectedNode"
               aria-label="IPC node"
               :disabled="simOffline"
-              class="flex-1 bg-background border border-border text-xs rounded-xl px-3 py-2 text-foreground focus:outline-none focus:border-indigo-500 disabled:opacity-50"
-            >
-              <option value="">Random Machine / Node</option>
-              <option v-for="node in (status?.nodes || [])" :key="node.hostname" :value="node.hostname">
-                {{ node.hostname }} ({{ node.profile }})
-              </option>
-            </select>
+              :options="((status?.nodes || [])).map(node => ({ id: node.hostname, label: `${node.hostname} (${node.profile})` }))"
+              placeholder="Random Machine / Node"
+              clearable
+              empty-value=""
+              size="sm"
+              class="flex-1"
+            />
 
             <Button
               size="sm"

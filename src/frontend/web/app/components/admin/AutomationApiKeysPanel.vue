@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { NativeSelect } from '~/components/ui/native-select'
+import { SearchableSelect } from '~/components/ui/searchable-select'
+import { SegmentedControl } from '~/components/ui/segmented-control'
 import { ref, onMounted } from 'vue'
 import { Button } from '@/components/ui/button'
 import RbacButton from '@/components/common/RbacButton.vue'
@@ -315,13 +318,19 @@ onMounted(() => {
             </div>
             <div>
               <label class="text-xs font-semibold text-muted-foreground uppercase">Target IT System</label>
-              <select v-model="newKeySystem" class="mt-1 flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm">
+              <NativeSelect
+                v-model="newKeySystem"
+                aria-label="Target IT System"
+                size="md"
+                block
+                wrapper-class="mt-1"
+              >
                 <option value="ServiceNow">ServiceNow (ITSM / REST Message)</option>
                 <option value="Jira">Jira Service Management (Webhooks)</option>
                 <option value="Ansible">Ansible / DevOps Pipeline</option>
                 <option value="PowerAutomate">Microsoft Power Automate</option>
                 <option value="Custom">Custom IT Script / Python / PowerShell</option>
-              </select>
+              </NativeSelect>
             </div>
           </div>
 
@@ -350,12 +359,13 @@ onMounted(() => {
 
             <div>
               <label class="text-xs font-semibold text-muted-foreground uppercase">Key Expiration Period</label>
-              <select v-model="newKeyExpiresDays" class="mt-1.5 flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm">
-                <option :value="30">30 Days (Recommended for contractor/temp flows)</option>
-                <option :value="90">90 Days (Enterprise Standard Rotation)</option>
-                <option :value="365">1 Year</option>
-                <option :value="null">Never Expire (Continuous production daemon)</option>
-              </select>
+              <SegmentedControl
+                v-model="newKeyExpiresDays"
+                aria-label="Key Expiration Period"
+                :options="[{ value: 30, label: '30 days' }, { value: 90, label: '90 days' }, { value: 365, label: '1 year' }, { value: null, label: 'Never' }]"
+                block
+                class="mt-1.5"
+              />
 
               <label class="text-xs font-semibold text-muted-foreground uppercase mt-3 block">Description / Change Note (Optional)</label>
               <Input 
@@ -607,10 +617,13 @@ $response | ConvertTo-Json -Depth 4</template></code></pre>
                 <div class="grid grid-cols-2 gap-2">
                   <div>
                     <label class="text-[11px] font-semibold text-muted-foreground uppercase">Target Action</label>
-                    <select v-model="testAction" class="mt-1 flex h-8 w-full rounded-md border border-input bg-background px-2 text-xs">
-                      <option value="create_mapping">Fulfill Ticket & Provision Mapping</option>
-                      <option value="evaluate">Pre-flight Evaluate User Claims</option>
-                    </select>
+                    <SegmentedControl
+                      v-model="testAction"
+                      aria-label="Target Action"
+                      :options="[{ value: 'create_mapping', label: 'Fulfill Ticket & Provision Mapping' }, { value: 'evaluate', label: 'Pre-flight Evaluate User Claims' }]"
+                      block
+                      class="mt-1"
+                    />
                   </div>
                   <div>
                     <label class="text-[11px] font-semibold text-muted-foreground uppercase">External Ticket ID</label>
@@ -632,9 +645,13 @@ $response | ConvertTo-Json -Depth 4</template></code></pre>
                 <div class="grid grid-cols-2 gap-2">
                   <div>
                     <label class="text-[11px] font-semibold text-muted-foreground uppercase">Target Role</label>
-                    <select v-model="testMappedRole" class="mt-1 flex h-8 w-full rounded-md border border-input bg-background px-2 text-xs">
-                      <option v-for="r in rolesList" :key="r" :value="r">{{ r }}</option>
-                    </select>
+                    <SearchableSelect
+                      v-model="testMappedRole"
+                      aria-label="Target Role"
+                      :options="rolesList.map(r => ({ id: r, label: r }))"
+                      size="sm"
+                      class="mt-1"
+                    />
                   </div>
                   <div>
                     <label class="text-[11px] font-semibold text-muted-foreground uppercase">Target Plant Floor / Org</label>

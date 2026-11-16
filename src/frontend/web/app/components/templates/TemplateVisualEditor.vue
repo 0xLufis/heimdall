@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { NativeSelect } from '~/components/ui/native-select'
+import { SearchableSelect } from '~/components/ui/searchable-select'
 import { ref, watch, onMounted } from 'vue'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -698,19 +700,14 @@ onMounted(() => trackInitialLoad((async () => {
                 </div>
                 <div class="space-y-1 sm:col-span-2">
                   <Label class="text-xs font-medium">Parent Template (Single Base Lineage)</Label>
-                  <select
+                  <SearchableSelect
                     v-model="localTemplate.extendsTemplateId"
-                    class="w-full h-8 px-2.5 text-xs rounded-md border border-input bg-background"
-                  >
-                    <option :value="null">None (Standalone Root Blueprint)</option>
-                    <option
-                      v-for="p in templates.filter(t => t.id !== localTemplate?.id && t.templateType === localTemplate?.templateType)"
-                      :key="p.id"
-                      :value="p.id"
-                    >
-                      {{ p.name }} ({{ p.code }})
-                    </option>
-                  </select>
+                    aria-label="Parent Template (Single Base Lineage)"
+                    :options="(templates.filter(t => t.id !== localTemplate?.id && t.templateType === localTemplate?.templateType)).map(p => ({ id: p.id, label: `${p.name} (${p.code})` }))"
+                    placeholder="None (Standalone Root Blueprint)"
+                    clearable
+                    size="sm"
+                  />
                   <p class="text-[10px] text-muted-foreground mt-0.5">
                     Child blueprints inherit all schema specifications and default values from their parent lineage.
                   </p>
@@ -882,9 +879,11 @@ onMounted(() => trackInitialLoad((async () => {
         <div class="space-y-3">
           <div class="space-y-1">
             <Label class="text-xs font-medium">Domain / Type</Label>
-            <select
+            <NativeSelect
               v-model="newTemplateForm.templateType"
-              class="w-full h-8 px-2.5 text-xs rounded border border-input bg-background"
+              aria-label="Domain / Type"
+              size="sm"
+              block
             >
               <option value="machine">Machine & Production Station</option>
               <option value="component">Machine Component Recipe</option>
@@ -893,7 +892,7 @@ onMounted(() => trackInitialLoad((async () => {
               <option value="ticket">Error & Maintenance Ticket</option>
               <option value="asset">Inventory Asset & Spare Part</option>
               <option value="custom">Custom Universal Blueprint</option>
-            </select>
+            </NativeSelect>
           </div>
 
           <div class="space-y-1">

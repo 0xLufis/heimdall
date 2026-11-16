@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { SegmentedControl } from '~/components/ui/segmented-control'
 import { computed, ref } from 'vue'
 import { toast } from 'vue-sonner'
 import { Download, Plus } from 'lucide-vue-next'
@@ -110,10 +111,12 @@ async function toggle(row: TrustedCa) {
         <p v-if="pemError" class="text-xs text-destructive">{{ pemError }}</p>
         <p v-else-if="pemCount" class="text-xs text-muted-foreground">{{ pemCount }} certificate(s) found.</p>
         <div class="flex flex-col md:flex-row gap-2">
-          <select v-model="source" class="h-9 rounded-md border border-border bg-background px-2 text-xs">
-            <option value="ad">Active Directory CA</option>
-            <option value="imported">Other imported CA</option>
-          </select>
+          <SegmentedControl
+            v-model="source"
+            aria-label="Source"
+            :options="[{ value: 'ad', label: 'Active Directory CA' }, { value: 'imported', label: 'Other imported CA' }]"
+            block
+          />
           <Input v-model="notes" placeholder="Notes (optional)" class="text-xs" maxlength="1000" />
           <RbacButton size="sm" capability="canManageActiveDirectory" class="text-xs shrink-0" :disabled="importing || !pem || !!pemError" data-testid="pki-trust-import-submit" @click="handleImport">
             Trust

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { SearchableSelect } from '~/components/ui/searchable-select'
+import { SegmentedControl } from '~/components/ui/segmented-control'
 import { ref, watch, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import {
@@ -486,22 +488,22 @@ onMounted(() => {
         </div>
 
         <!-- Machine Type Filter -->
-        <select
+        <SearchableSelect
           v-model="selectedMachineType"
-          class="h-8 rounded-lg border border-border bg-background px-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-        >
-          <option value="All">All Machine Types</option>
-          <option v-for="m in MACHINE_TYPES" :key="m" :value="m">{{ m }}</option>
-        </select>
+          aria-label="Machine type"
+          class="w-52"
+          :options="[{ id: 'All', label: 'All Machine Types' }, ...MACHINE_TYPES.map(m => ({ id: m, label: m }))]"
+          size="sm"
+        />
 
         <!-- Technology Filter -->
-        <select
+        <SearchableSelect
           v-model="selectedTechnology"
-          class="h-8 rounded-lg border border-border bg-background px-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-        >
-          <option value="All">All Technologies</option>
-          <option v-for="t in TECHNOLOGIES" :key="t" :value="t">{{ t }}</option>
-        </select>
+          aria-label="Technology"
+          class="w-44"
+          :options="[{ id: 'All', label: 'All Technologies' }, ...TECHNOLOGIES.map(t => ({ id: t, label: t }))]"
+          size="sm"
+        />
       </div>
     </div>
 
@@ -651,9 +653,13 @@ onMounted(() => {
           <div class="grid grid-cols-2 gap-4">
             <div>
               <label class="text-[11px] font-bold text-muted-foreground uppercase">Category *</label>
-              <select v-model="form.category" class="mt-1 w-full h-8 rounded-md border border-border bg-background px-2 text-xs">
-                <option v-for="cat in CATEGORIES" :key="cat" :value="cat">{{ cat }}</option>
-              </select>
+              <SegmentedControl
+                v-model="form.category"
+                aria-label="Category"
+                :options="CATEGORIES.map(cat => ({ value: cat, label: cat }))"
+                block
+                class="mt-1"
+              />
             </div>
             <div />
           </div>

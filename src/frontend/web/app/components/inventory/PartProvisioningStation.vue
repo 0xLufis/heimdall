@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { SearchableSelect } from '~/components/ui/searchable-select'
 import { ref, computed, watch } from 'vue'
 import {
   Wrench,
@@ -583,15 +584,15 @@ const resetWorkstation = () => {
               <div class="text-xs font-semibold text-primary">Machine Allocation (Mandatory Machine OR Reason)</div>
               <div class="space-y-1">
                 <Label class="text-[11px] text-foreground">Target Production Machine</Label>
-                <select
+                <SearchableSelect
                   v-model="targetMachineId"
-                  class="w-full h-8 px-2.5 rounded-md bg-background border border-border text-xs text-foreground"
-                >
-                  <option value="">Select indexed machine...</option>
-                  <option v-for="m in indexedFields.machines" :key="m.id" :value="m.id">
-                    {{ m.name }} ({{ m.id }})
-                  </option>
-                </select>
+                  aria-label="Target Production Machine"
+                  :options="indexedFields.machines.map(m => ({ id: m.id, label: `${m.name} (${m.id})` }))"
+                  placeholder="Select indexed machine..."
+                  clearable
+                  empty-value=""
+                  size="sm"
+                />
               </div>
               <div class="space-y-1">
                 <Label class="text-[11px] text-foreground">Allocation Reason / Justification</Label>
