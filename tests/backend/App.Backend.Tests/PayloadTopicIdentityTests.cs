@@ -88,6 +88,50 @@ public class PayloadTopicIdentityTests
         Assert.All(quarantined, r => Assert.Equal("HW-A", r.SourceIdentifier));
     }
 
+    private static App.Shared.Protos.Telemetry.AdsPlcMemoryBlock PlcBlock(string symbol, double rpm) => new()
+    {
+        AmsNetId = "5.80.201.44.1.1", AmsPort = 851, IndexGroup = 0x4020, SymbolName = symbol, PlcTypeName = "ST_Station",
+        Timestamp = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow),
+        StructuredValue = new App.Shared.Protos.Telemetry.TelemetryValue
+        {
+            StructValue = new App.Shared.Protos.Telemetry.StructValue { Fields = { ["fSpindleRpm"] = new App.Shared.Protos.Telemetry.TelemetryValue { DoubleValue = rpm } } }
+        }
+    };
+
+    [Fact]
+    public async Task PlcMemoryBatch_IsIngestedBlockByBlock_NotAsOneBogusBlock()
+    {
+        var (service, provider, factory) = Host("plc-batch");
+        await using var scope = provider;
+        var batch = new App.Shared.Protos.Telemetry.AdsPlcMemoryBatch
+        {
+            MachineIdentifier = "HW-PLC", Hostname = "gateway-1", Timestamp = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow),
+            Blocks = { PlcBlock("MAIN.Press.Telemetry", 1450), PlcBlock("MAIN.Feeder.Telemetry", 900) }
+        };
+        // protobuf reads either message as the other without an error: the kind is told by content.
+        Assert.True(MqttIngestionHostedService.TryReadPlcMemoryBatch(batch.ToByteArray(), out var read));
+        Assert.Equal(2, read.Blocks.Count);
+        Assert.False(MqttIngestionHostedService.TryReadPlcMemoryBatch(PlcBlock("MAIN.Press.Telemetry", 1).ToByteArray(), out var none));
+        Assert.Null(none);
+        Assert.Null(MqttIngestionHostedService.PlcCoalesceKey("HW-PLC", batch.ToByteArray()));
+        Assert.NotNull(MqttIngestionHostedService.PlcCoalesceKey("HW-PLC", PlcBlock("MAIN.Press.Telemetry", 1).ToByteArray()));
+
+        await service.ProcessItemAsync(Item("HW-PLC", MqttTopics.PlcMemoryChannel, batch), CancellationToken.None);
+
+        await using var check = factory.CreateDbContext();
+        var pc = await check.ClientPcs.AsNoTracking().SingleAsync();
+        var descriptor = pc.SystemMetadata!.RootElement.GetProperty("AdsPlcMemory");
+        Assert.Equal("5.80.201.44.1.1", descriptor.GetProperty("AmsNetId").GetString()); // a block's, not the batch's machine identifier
+        Assert.Equal("MAIN.Feeder.Telemetry", descriptor.GetProperty("SymbolName").GetString());
+        Assert.Empty(await check.MalformedTelemetryRecords.ToListAsync());
+
+        // A batch naming another device than its topic is refused like any other payload.
+        batch.MachineIdentifier = "HW-OTHER";
+        await service.ProcessItemAsync(Item("HW-PLC", MqttTopics.PlcMemoryChannel, batch), CancellationToken.None);
+        await using var after = factory.CreateDbContext();
+        Assert.Contains("HW-OTHER", (await after.MalformedTelemetryRecords.SingleAsync()).ErrorReason);
+    }
+
     [Fact]
     public async Task Message_WithoutPayloadIdentity_IsIngestedUnderTheTopicsDevice()
     {

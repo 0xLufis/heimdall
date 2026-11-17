@@ -268,9 +268,33 @@ public sealed class MqttIngestionHostedService : BackgroundService, IMqttIngesti
         return Task.CompletedTask;
     }
 
+    /// <summary>
+    /// A <c>plc_memory</c> payload holds one <see cref="AdsPlcMemoryBlock"/> or an <see cref="AdsPlcMemoryBatch"/>, and protobuf
+    /// parses each as the other without an error (mismatched fields become unknown fields): a batch read as a block used to be
+    /// ingested as one bogus block (its machine identifier as AMS Net ID) and its blocks were lost. The kind is told by
+    /// content: a batch has blocks, a timestamp or a host name (fields 2-4, length-delimited), which a block, whose fields
+    /// 2-4 are numbers, can never fill.
+    /// </summary>
+    public static bool TryReadPlcMemoryBatch(byte[] payload, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out AdsPlcMemoryBatch? batch)
+    {
+        batch = null;
+        try
+        {
+            var parsed = AdsPlcMemoryBatch.Parser.ParseFrom(payload);
+            if (parsed.Blocks.Count == 0 && parsed.Timestamp == null && parsed.Hostname.Length == 0) return false;
+            batch = parsed;
+            return true;
+        }
+        catch (InvalidProtocolBufferException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>Coalescing key of a single PLC block (null for batches or unparseable payloads, which are never coalesced).</summary>
     public static string? PlcCoalesceKey(string machineId, byte[] payload)
     {
+        if (TryReadPlcMemoryBatch(payload, out _)) return null;
         try
         {
             var block = AdsPlcMemoryBlock.Parser.ParseFrom(payload);
@@ -339,20 +363,14 @@ public sealed class MqttIngestionHostedService : BackgroundService, IMqttIngesti
 
                 case MqttTopics.PlcMemoryChannel:
                 {
-                    AdsPlcMemoryBlock? memoryBlock = null;
-                    try
+                    if (TryReadPlcMemoryBatch(payload, out var memoryBatch))
                     {
-                        memoryBlock = AdsPlcMemoryBlock.Parser.ParseFrom(payload);
-                    }
-                    catch (InvalidProtocolBufferException)
-                    {
-                        // Fallback attempt to parse as AdsPlcMemoryBatch
-                        var memoryBatch = AdsPlcMemoryBatch.Parser.ParseFrom(payload);
                         memoryBatch.MachineIdentifier = BindPayloadIdentity(machineId, memoryBatch.MachineIdentifier, channel);
                         await ingestionService.ProcessPlcMemoryBatchAsync(memoryBatch, callerAuthKey, item.ReceivedAt, cancellationToken);
                     }
-                    if (memoryBlock != null)
+                    else
                     {
+                        var memoryBlock = AdsPlcMemoryBlock.Parser.ParseFrom(payload);
                         await ingestionService.ProcessPlcMemoryAsync(machineId, memoryBlock, callerAuthKey, item.ReceivedAt, cancellationToken);
                     }
                     break;

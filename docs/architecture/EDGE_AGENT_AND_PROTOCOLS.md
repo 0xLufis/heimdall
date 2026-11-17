@@ -387,7 +387,7 @@ EMQX / HiveMQ: an authorization rule per client that allows publish on `heimdall
 | Topic | Direction | Payload |
 | :--- | :--- | :--- |
 | `heimdall/devices/{machine_identifier}/system_info` | agent to backend | `SystemInfoRequest` (hardware, OS, metrics) |
-| `heimdall/devices/{id}/plc_memory` | agent to backend | `AdsPlcMemoryBlock` (or `AdsPlcMemoryBatch`) |
+| `heimdall/devices/{id}/plc_memory` | agent to backend | `AdsPlcMemoryBlock` (or `AdsPlcMemoryBatch`, told apart by content: a payload with blocks, a timestamp or a host name in fields 2-4 is a batch, whose blocks are ingested one by one) |
 | `heimdall/devices/{id}/telemetry` | agent to backend | `TelemetryBatchRequest`: `payload_bytes` is a protobuf `TelemetryDataBatch` or a JSON array of `TelemetryDataPoint`, optionally gzip / deflate / zlib / brotli (`TelemetryBatchDecoder`, 16 MiB decompressed cap; zstd is rejected). Numeric points of good or uncertain quality are routed to a station of the reporting controller (a station identifier, floor-plan handle or name as a segment of the symbol path, otherwise the controller's only station; `TelemetryDataPointRouter`) as metric `dp.<symbol path>` (lower case, at most 64 characters), at most 200 metrics per batch, and reach the station consumers: alert rules, minute history, Lua TelemetryChange. Undecodable payloads are quarantined |
 | `heimdall/devices/{id}/events` | agent to backend | `AgentEventMessage` |
 | `heimdall/devices/{id}/commands` | backend to agent | `SystemInfoResponse` with queued commands (QoS 1) |
