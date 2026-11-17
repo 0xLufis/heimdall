@@ -175,6 +175,29 @@ describe('kiosk tickets only from the kiosk page (review terminal-14)', () => {
   })
 })
 
+describe('kiosk ticket bodies are capped (review terminal-15; streamed bodies: TerminalTicketBodyLimit.test.ts)', () => {
+  const big = (bytes: number) => ({ stationId: 'STATION-OP10-01', errorCode: 'ERR-MECH-02', description: 'x'.repeat(bytes) })
+
+  it('refuses a declared body over 16 kB before reading it, authenticated or not', async () => {
+    await expect(post(big(10), { 'x-terminal-token': TOKEN, 'content-length': String(64 * 1024 * 1024) })).rejects.toMatchObject({ statusCode: 413 })
+    await expect(post(big(10), { 'content-length': String(64 * 1024 * 1024) })).rejects.toMatchObject({ statusCode: 413 })
+    expect(calls).toHaveLength(0)
+  })
+
+  it('refuses a body over 16 kB that names no length, and still takes a token in the body as older pages send it', async () => {
+    await expect(post({ ...big(17 * 1024), token: TOKEN })).rejects.toMatchObject({ statusCode: 413 })
+    expect(calls).toHaveLength(0)
+    await post({ ...big(100), token: TOKEN, isLineStop: false })
+    expect(calls.map(c => c.url)).toEqual(['http://backend.test/api/v1/terminal/tickets'])
+  })
+
+  it('answers 401 without credentials and 400 for a body that is not a JSON object', async () => {
+    await expect(post(big(10))).rejects.toMatchObject({ statusCode: 401 })
+    await expect(post([1, 2] as any, { 'x-terminal-token': TOKEN })).rejects.toMatchObject({ statusCode: 400 })
+    expect(calls).toHaveLength(0)
+  })
+})
+
 describe('kiosk tickets from an operator session', () => {
   it('creates the ticket as the operator, without the service key, once', async () => {
     state.session = { user: { id: 'op-1', name: 'Olga Operator', role: 'operator' }, session: { token: 'sess-token', activeOrganizationId: 'org-plant-a' } }

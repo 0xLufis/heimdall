@@ -1,8 +1,15 @@
 import { forwardedForHeaders } from '../../utils/forwardedFor'
 import type { H3Event } from 'h3'
-import { defineEventHandler, readBody, createError, getHeader } from 'h3'
+import { defineEventHandler, createError, getHeader } from 'h3'
 import { isWebUiOrigin } from '../../utils/remoteDesktopGateway'
-import { requireTerminalAuth, assertTerminalStationAccess, boundTerminalStationKey, STATION_BOUND_METHODS } from '../../utils/terminalAuth'
+import { BODY_LIMITS, readLimitedBody } from '../../utils/requestBodyLimit'
+import {
+  requireTerminalAuth,
+  resolveTerminalCredentials,
+  assertTerminalStationAccess,
+  boundTerminalStationKey,
+  STATION_BOUND_METHODS
+} from '../../utils/terminalAuth'
 import {
   addTicketToStore,
   isGuid,
@@ -52,6 +59,20 @@ function assertKioskTicketRequest(event: H3Event) {
   }
 }
 
+/** The ticket request: a JSON object (the route accepts no other content type). */
+function parseTicketBody(raw: Buffer | undefined): Record<string, any> {
+  let parsed: unknown
+  try {
+    parsed = raw && raw.length > 0 ? JSON.parse(raw.toString('utf8')) : undefined
+  } catch {
+    throw createError({ statusCode: 400, statusMessage: 'The ticket request is not valid JSON.' })
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw createError({ statusCode: 400, statusMessage: 'Payload is required.' })
+  }
+  return parsed as Record<string, any>
+}
+
 /**
  * The backend machine id (GUID) an operator-session kiosk's ticket is linked to: the id the page sent,
  * else the key resolved by the backend for the operator (`GET /api/v1/machine/{key}`, which also takes
@@ -86,12 +107,12 @@ async function sessionStationId(headers: Record<string, string>, keys: string[],
  */
 export default defineEventHandler(async (event) => {
   assertKioskTicketRequest(event)
-  const body = await readBody(event)
-  if (!body) {
-    throw createError({ statusCode: 400, statusMessage: 'Payload is required.' })
-  }
-
-  const terminalAuth = await requireTerminalAuth(event, typeof body.token === 'string' ? body.token : undefined)
+  // The route needs no session, so it authenticates from the headers, the session or the certificate
+  // before it reads the body, and reads the body only up to 16 kB (413 above; before, h3 buffered any
+  // size of body from anyone). A token in the body (older kiosk pages) is still accepted afterwards.
+  const fromHeaders = await resolveTerminalCredentials(event)
+  const body = parseTicketBody(await readLimitedBody(event, BODY_LIMITS.terminalTicket))
+  const terminalAuth = fromHeaders ?? await requireTerminalAuth(event, typeof body.token === 'string' ? body.token : undefined)
 
   const stationId = String(body.stationId || body.machineId || '').trim()
   if (!stationId) {

@@ -132,11 +132,13 @@ function queryTokenOf(event: H3Event): string | undefined {
 }
 
 /**
- * Resolves terminal credentials or throws 401. The token comes from `X-Terminal-Token` (what the kiosk
- * page sends), `X-Workstation-Token` or `Authorization: Bearer`; `bodyToken` lets POST handlers accept
- * it from the JSON body as well. A `?token=` query parameter counts only in explicit dev mode.
+ * The terminal credentials a request carries, without the dev bypass; null when it carries none. The
+ * token comes from `X-Terminal-Token` (what the kiosk page sends), `X-Workstation-Token` or
+ * `Authorization: Bearer`, `bodyToken` (POST handlers that read a JSON body), and `?token=` only in
+ * explicit dev mode; then a session, then the workstation certificate. A POST handler calls this before
+ * reading its body, so a request without credentials in its headers costs no more than a capped read.
  */
-export async function requireTerminalAuth(event: H3Event, bodyToken?: string): Promise<TerminalAuthResult> {
+export async function resolveTerminalCredentials(event: H3Event, bodyToken?: string): Promise<TerminalAuthResult | null> {
   const authHeader = getHeader(event, 'authorization')
   const bearer = authHeader?.startsWith('Bearer ') ? authHeader.substring(7) : undefined
   const queryToken = queryTokenOf(event)
@@ -156,8 +158,16 @@ export async function requireTerminalAuth(event: H3Event, bodyToken?: string): P
   const user = await resolveSessionUser(event)
   if (user?.id) return { method: 'session', principal: `user:${user.id}` }
 
-  const certificate = await resolveWorkstationCertificate(event)
-  if (certificate) return certificate
+  return await resolveWorkstationCertificate(event)
+}
+
+/**
+ * Resolves terminal credentials ({@link resolveTerminalCredentials}), then the dev bypass, or throws 401.
+ * `bodyToken` lets POST handlers accept the token from the JSON body as well.
+ */
+export async function requireTerminalAuth(event: H3Event, bodyToken?: string): Promise<TerminalAuthResult> {
+  const credentials = await resolveTerminalCredentials(event, bodyToken)
+  if (credentials) return credentials
 
   if (__HEIMDALL_DEV__ && isTerminalAuthBypassEnabled()) {
     return { method: 'dev-bypass', principal: 'dev:unauthenticated-kiosk' }

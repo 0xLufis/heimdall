@@ -14,7 +14,9 @@ export const BODY_LIMITS = {
   /** Task tracker webhooks: the backend's `TaskTrackerWebhookController.MaxBodyBytes`. */
   webhook: 1024 * 1024,
   /** SignalR HTTP legs (negotiate, long-polling sends): hub messages are small (the hub accepts 32 KB). */
-  hub: 1024 * 1024
+  hub: 1024 * 1024,
+  /** A kiosk ticket (`POST /api/terminal/ticket`): a few short texts; the backend clips them to 4000 characters. */
+  terminalTicket: 16 * 1024
 } as const
 
 const PAYLOAD_METHODS = new Set(['PATCH', 'POST', 'PUT', 'DELETE'])
@@ -104,6 +106,25 @@ export async function proxyWithBodyLimit(event: H3Event, target: string, options
     })
   } catch (err) {
     if (limited.exceeded()) throw tooLarge(event, options.maxBodyBytes)
+    throw err
+  }
+}
+
+/**
+ * The whole request body as a Buffer, at most `maxBytes`, for a route that parses the body itself instead
+ * of proxying it: a declared Content-Length above the limit is refused (413) before anything is read, and
+ * a streamed body is cut at the limit (413). Undefined without a body.
+ */
+export async function readLimitedBody(event: H3Event, maxBytes: number): Promise<Buffer | undefined> {
+  const limited = await limitedRequestBody(event, maxBytes)
+  const body = limited.body as unknown
+  if (body === undefined || body === null) return undefined
+  if (Buffer.isBuffer(body)) return body
+  if (typeof body === 'string') return Buffer.from(body)
+  try {
+    return Buffer.from(await new Response(body as ReadableStream<Uint8Array>).arrayBuffer())
+  } catch (err) {
+    if (limited.exceeded()) throw tooLarge(event, maxBytes)
     throw err
   }
 }
