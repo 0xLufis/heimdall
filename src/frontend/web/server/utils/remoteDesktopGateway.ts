@@ -58,6 +58,32 @@ const GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export const MAX_SESSIONS_PER_USER = 4
 export const MAX_SESSIONS_TOTAL = 64
 
+/**
+ * Byte limits of one relay (server/api/remote-desktop/[controllerId].ts). Mutable for tests only.
+ * - `maxClientMessageBytes`: noVNC sends RFB in messages of at most 10 KiB (its send queue), so a
+ *   larger message is not a viewer; also the WebSocket server's `maxPayload` (server/plugins/websocketRoutes.ts),
+ *   which refuses it before it is buffered.
+ * - `maxUpstreamMessageBytes`: one message from the controller (an uncompressed framebuffer update of a
+ *   1080p screen is about 8 MB).
+ * - `maxPendingBytes` / `maxPendingMessages`: what the viewer may send while the controller connection opens.
+ * - `maxBufferedBytes`: bytes a socket may hold unsent; a side that does not read (or a stalled
+ *   controller) closes the relay instead of growing the BFF's memory. RFB is client-pull, so a working
+ *   viewer has at most about one framebuffer update in flight.
+ */
+export const relayLimits = {
+  maxClientMessageBytes: 64 * 1024,
+  maxUpstreamMessageBytes: 16 * 1024 * 1024,
+  maxPendingBytes: 1024 * 1024,
+  maxPendingMessages: 256,
+  maxBufferedBytes: 32 * 1024 * 1024
+}
+
+/** Bytes a WebSocket holds unsent (`bufferedAmount`; 0 when the runtime does not tell). */
+export function bufferedBytes(socket: { bufferedAmount?: unknown } | null | undefined): number {
+  const amount = socket?.bufferedAmount
+  return typeof amount === 'number' && Number.isFinite(amount) ? amount : 0
+}
+
 export function gatewayEnabled(): boolean {
   return process.env.HEIMDALL_REMOTE_DESKTOP_GATEWAY === 'true'
 }

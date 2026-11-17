@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { createServer, type Server } from 'node:http'
-import type { AddressInfo } from 'node:net'
+import { createServer as createNetServer, type AddressInfo, type Server as NetServer } from 'node:net'
+import type { Duplex } from 'node:stream'
 
 // The remote-desktop relay: authorization, target resolution and a real WebSocket round trip.
 const state = vi.hoisted(() => ({ session: null as any }))
@@ -18,10 +19,12 @@ import {
   controllerIdFromUrl,
   gatewayTargetUrl,
   isAllowedTarget,
+  relayLimits,
   resolveGatewayTarget,
   GatewaySessions,
   MAX_SESSIONS_PER_USER
 } from '~~/server/utils/remoteDesktopGateway'
+import { configureWebSocketServer } from '~~/server/utils/websocketServer'
 import { buildGatewayWebSocketUrl } from '~/composables/useControllerRemoteAccess'
 
 const PC = '9c0f6a1e-1111-4a6b-8c7d-9e0f1a2b3c4d'
@@ -160,51 +163,71 @@ describe('gateway authorization and target', () => {
 })
 
 describe('gateway relay (real sockets)', () => {
-  let upstream: Server
-  let gateway: Server
+  const servers: Array<Server | NetServer> = []
+  const sockets = new Set<Duplex>()
   const upstreamFrames: number[][] = []
-  const sockets = new Set<import('node:stream').Duplex>()
-  const track = (server: Server) => server.on('upgrade', (_req, socket) => { sockets.add(socket) })
+  const savedLimits = { ...relayLimits }
 
-  async function listen(server: Server): Promise<number> {
+  afterEach(async () => {
+    Object.assign(relayLimits, savedLimits)
+    for (const socket of sockets) socket.destroy()
+    sockets.clear()
+    upstreamFrames.length = 0
+    // The WebSocket client can leave an idle, never-upgraded HTTP connection behind; drop those too.
+    for (const server of servers) (server as Server).closeAllConnections?.()
+    await Promise.all(servers.splice(0).map(s => new Promise(r => s.close(() => r(null)))))
+  })
+
+  async function listen(server: Server | NetServer): Promise<number> {
+    servers.push(server)
     await new Promise<void>(r => server.listen(0, '127.0.0.1', () => r()))
     return (server.address() as AddressInfo).port
   }
 
-  afterEach(async () => {
-    for (const socket of sockets) socket.destroy()
-    sockets.clear()
-    await Promise.all([upstream, gateway].filter(Boolean).map(s => new Promise(r => s.close(() => r(null)))))
-  })
+  /** Links the controller to a loopback endpoint and lists loopback, which the relay reaches only when named. */
+  function linkEndpoint(port: number) {
+    remoteAccess = { controllerId: PC, vnc: { host: '127.0.0.1', port, path: 'websockify' } }
+    process.env.HEIMDALL_REMOTE_DESKTOP_ALLOWED_TARGETS = '127.0.0.1'
+  }
+
+  /** A websockify stand-in; by default it answers every frame with its bytes reversed. */
+  async function startUpstream(reply: (bytes: number[]) => Uint8Array = bytes => new Uint8Array([...bytes].reverse())): Promise<number> {
+    const echo = crossws({ hooks: { message(peer, message) { const bytes = [...message.uint8Array()]; upstreamFrames.push(bytes); peer.send(reply(bytes)) } } })
+    const server = createServer()
+    server.on('upgrade', (req, socket, head) => { sockets.add(socket); echo.handleUpgrade(req, socket, head) })
+    const port = await listen(server)
+    linkEndpoint(port)
+    return port
+  }
+
+  /** The relay as Nitro serves it; `withServerOptions` adds the BFF's ws server settings (websocketServer plugin). */
+  async function startGateway(withServerOptions = false): Promise<number> {
+    const options: Record<string, any> = { hooks: (gatewayRoute as any).__websocket__ }
+    if (withServerOptions) configureWebSocketServer(options)
+    const relay = crossws(options)
+    const server = createServer()
+    server.on('upgrade', (req, socket, head) => { sockets.add(socket); relay.handleUpgrade(req, socket, head) })
+    return listen(server)
+  }
+
+  function connect(port: number, path = `/api/remote-desktop/${PC}`) {
+    const client = new WebSocket(`ws://127.0.0.1:${port}${path}`, ['binary'])
+    client.binaryType = 'arraybuffer'
+    const opened = new Promise<boolean>((resolve) => {
+      client.addEventListener('open', () => resolve(true))
+      client.addEventListener('error', () => resolve(false))
+    })
+    const closed = new Promise<{ code: number; reason: string }>(resolve => client.addEventListener('close', ev => resolve({ code: ev.code, reason: ev.reason })))
+    const nextMessage = () => new Promise<number[]>(resolve => client.addEventListener('message', ev => resolve([...new Uint8Array(ev.data as ArrayBuffer)]), { once: true }))
+    return { client, opened, closed, nextMessage }
+  }
 
   it('relays binary frames both ways to the registered endpoint only', async () => {
-    // A websockify stand-in that answers every frame with its bytes reversed.
-    const echo = crossws({ hooks: { message(peer, message) { const bytes = [...message.uint8Array()]; upstreamFrames.push([...bytes]); peer.send(new Uint8Array(bytes.reverse())) } } })
-    upstream = createServer()
-    track(upstream)
-    upstream.on('upgrade', (req, socket, head) => echo.handleUpgrade(req, socket, head))
-    const upstreamPort = await listen(upstream)
-    remoteAccess = { controllerId: PC, vnc: { host: '127.0.0.1', port: upstreamPort, path: 'websockify' } }
-    // The stand-in listens on loopback, which the relay reaches only when the allow-list names it.
-    process.env.HEIMDALL_REMOTE_DESKTOP_ALLOWED_TARGETS = '127.0.0.1'
-
-    const relay = crossws({ hooks: (gatewayRoute as any).__websocket__ })
-    gateway = createServer()
-    track(gateway)
-    gateway.on('upgrade', (req, socket, head) => relay.handleUpgrade(req, socket, head))
-    const gatewayPort = await listen(gateway)
-
-    const client = new WebSocket(`ws://127.0.0.1:${gatewayPort}/api/remote-desktop/${PC}`, ['binary'])
-    client.binaryType = 'arraybuffer'
-    const reply = new Promise<number[]>((resolve, reject) => {
-      client.addEventListener('message', ev => resolve([...new Uint8Array(ev.data as ArrayBuffer)]))
-      client.addEventListener('error', () => reject(new Error('client socket error')))
-    })
-    await new Promise<void>((resolve, reject) => {
-      client.addEventListener('open', () => resolve())
-      client.addEventListener('error', () => reject(new Error('handshake refused')))
-    })
+    await startUpstream()
+    const { client, opened, nextMessage } = connect(await startGateway(true))
+    expect(await opened).toBe(true)
     expect(client.protocol).toBe('binary')
+    const reply = nextMessage()
     client.send(new Uint8Array([1, 2, 3]))
     expect(await reply).toEqual([3, 2, 1])
     expect(upstreamFrames).toEqual([[1, 2, 3]])
@@ -213,19 +236,63 @@ describe('gateway relay (real sockets)', () => {
 
   it('refuses the upgrade for a caller without RemoteExecution', async () => {
     state.session = { user: { id: 'u-op', role: 'operator' }, session: { token: 't' } }
-    const relay = crossws({ hooks: (gatewayRoute as any).__websocket__ })
-    gateway = createServer()
-    track(gateway)
-    gateway.on('upgrade', (req, socket, head) => relay.handleUpgrade(req, socket, head))
-    const gatewayPort = await listen(gateway)
     vi.spyOn(console, 'warn').mockImplementation(() => {})
-
-    const client = new WebSocket(`ws://127.0.0.1:${gatewayPort}/api/remote-desktop/${PC}`, ['binary'])
-    const outcome = await new Promise<string>(resolve => {
-      client.addEventListener('open', () => resolve('open'))
-      client.addEventListener('error', () => resolve('refused'))
-    })
-    expect(outcome).toBe('refused')
+    const { opened } = connect(await startGateway())
+    expect(await opened).toBe(false)
     expect(backendCalls).toHaveLength(0)
+  })
+
+  it('refuses a viewer message above the size cap, before the server buffers it', async () => {
+    await startUpstream()
+    // The ws server limit (maxPayload) refuses it from the frame header.
+    const viaServer = connect(await startGateway(true))
+    expect(await viaServer.opened).toBe(true)
+    viaServer.client.send(new Uint8Array(relayLimits.maxClientMessageBytes + 1))
+    expect((await viaServer.closed).code).toBe(1009)
+    // The relay checks it too (a runtime without that server option).
+    relayLimits.maxClientMessageBytes = 8
+    const viaRelay = connect(await startGateway())
+    expect(await viaRelay.opened).toBe(true)
+    viaRelay.client.send(new Uint8Array(16))
+    expect(await viaRelay.closed).toMatchObject({ code: 1009 })
+    expect(upstreamFrames).toEqual([])
+  })
+
+  it('caps what is queued in bytes while the controller connection opens', async () => {
+    // A host that accepts TCP but never answers the WebSocket handshake.
+    const stall = createNetServer(socket => { sockets.add(socket) })
+    linkEndpoint(await listen(stall))
+    relayLimits.maxPendingBytes = 64
+    const { client, opened, closed } = connect(await startGateway())
+    expect(await opened).toBe(true)
+    client.send(new Uint8Array(32))
+    client.send(new Uint8Array(32))
+    client.send(new Uint8Array(32))
+    expect(await closed).toEqual({ code: 1013, reason: 'Remote endpoint not ready' })
+  })
+
+  it('closes the relay instead of buffering for a side that does not read', async () => {
+    relayLimits.maxBufferedBytes = 4
+    // Controller -> viewer: an answer that would leave more than the cap unsent.
+    await startUpstream(() => new Uint8Array(8))
+    const toViewer = connect(await startGateway())
+    expect(await toViewer.opened).toBe(true)
+    toViewer.client.send(new Uint8Array([1]))
+    expect(await toViewer.closed).toEqual({ code: 1013, reason: 'Remote desktop viewer is not reading' })
+    // Viewer -> controller.
+    const toController = connect(await startGateway())
+    expect(await toController.opened).toBe(true)
+    await new Promise(r => setTimeout(r, 50))
+    toController.client.send(new Uint8Array(8))
+    expect(await toController.closed).toEqual({ code: 1013, reason: 'Remote endpoint is not reading' })
+  })
+
+  it('closes the relay on a controller message above its size cap', async () => {
+    relayLimits.maxUpstreamMessageBytes = 4
+    await startUpstream(() => new Uint8Array(8))
+    const { client, opened, closed } = connect(await startGateway())
+    expect(await opened).toBe(true)
+    client.send(new Uint8Array([1]))
+    expect(await closed).toEqual({ code: 1009, reason: 'Remote endpoint message too big' })
   })
 })
