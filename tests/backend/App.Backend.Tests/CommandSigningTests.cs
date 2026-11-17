@@ -52,6 +52,31 @@ public class CommandSigningTests
     }
 
     [Fact]
+    public async Task Signer_WithAPublicKeyOnly_CannotSign_SoCommandsAnswer503()
+    {
+        using var rsa = RSA.Create(2048);
+        // The agents' ServerPublicKey pasted into HEIMDALL_MASTER_PRIVATE_KEY: imports without error, cannot sign.
+        foreach (var publicPem in new[] { rsa.ExportSubjectPublicKeyInfoPem(), rsa.ExportRSAPublicKeyPem() })
+        {
+            using var production = new CommandSigner(publicPem, allowTemporaryKey: false);
+            Assert.True(production.IsTemporaryKey);
+            Assert.False(production.CanSign);
+            Assert.Throws<SigningKeyUnavailableException>(() => production.SignPayload("x"));
+
+            var factory = NewFactory();
+            var pcId = await SeedPcAsync(factory);
+            var controller = new AgentCommandController(factory, NullLogger<AgentCommandController>.Instance, production);
+            Assert.Equal(StatusCodes.Status503ServiceUnavailable,
+                Assert.IsType<ObjectResult>(await controller.FileCheck(pcId, "C:\\Recipes\\line1.csv")).StatusCode);
+
+            // Development keeps working with a temporary key, as without any key.
+            using var development = new CommandSigner(publicPem, allowTemporaryKey: true);
+            Assert.True(development.CanSign);
+            Assert.True(development.VerifyData(System.Text.Encoding.UTF8.GetBytes("x"), Convert.FromBase64String(development.SignPayload("x"))));
+        }
+    }
+
+    [Fact]
     public void Signer_WithConfiguredKey_SignsEverywhere_AndTheAgentVerifies()
     {
         using var rsa = RSA.Create(2048);

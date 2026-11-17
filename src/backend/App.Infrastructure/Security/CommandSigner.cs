@@ -85,8 +85,19 @@ public sealed class CommandSigner : ICommandSigner, IDisposable
             try
             {
                 _rsa.ImportFromPem(privateKeyPem);
-                IsTemporaryKey = false;
-                logger?.LogInformation("Loaded the command signing key from {Variable}.", PrivateKeyEnvironmentVariable);
+                if (CanSignWith(_rsa))
+                {
+                    IsTemporaryKey = false;
+                    logger?.LogInformation("Loaded the command signing key from {Variable}.", PrivateKeyEnvironmentVariable);
+                }
+                else
+                {
+                    // A PUBLIC KEY PEM (e.g. the agents' ServerPublicKey) imports without error but cannot sign: treat
+                    // it as no key, so signing answers 503 instead of failing every command with a 500.
+                    _rsa.Dispose();
+                    _rsa = RSA.Create(TemporaryKeyBits);
+                    logger?.LogError("{Variable} holds a public key without its private part; it cannot sign. Set the PEM private key.", PrivateKeyEnvironmentVariable);
+                }
             }
             catch (Exception ex)
             {
@@ -104,6 +115,21 @@ public sealed class CommandSigner : ICommandSigner, IDisposable
             {
                 logger?.LogError("{Variable} is not set: command and plugin signing is disabled in this environment; queuing agent commands answers 503.", PrivateKeyEnvironmentVariable);
             }
+        }
+    }
+
+    /// <summary>True when <paramref name="rsa"/> holds a private key that produces a verifiable signature.</summary>
+    private static bool CanSignWith(RSA rsa)
+    {
+        var probe = Encoding.UTF8.GetBytes("heimdall-command-signer-probe");
+        try
+        {
+            var signature = rsa.SignData(probe, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+            return rsa.VerifyData(probe, signature, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        }
+        catch (CryptographicException)
+        {
+            return false;
         }
     }
 
