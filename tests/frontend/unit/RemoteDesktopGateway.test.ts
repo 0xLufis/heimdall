@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { createServer, type Server } from 'node:http'
-import { createServer as createNetServer, type AddressInfo, type Server as NetServer } from 'node:net'
+import { connect as netConnect, createServer as createNetServer, type AddressInfo, type Server as NetServer } from 'node:net'
 import type { Duplex } from 'node:stream'
 
 // The remote-desktop relay: authorization, target resolution and a real WebSocket round trip.
@@ -292,6 +292,31 @@ describe('gateway relay (real sockets)', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     const { opened } = connect(await startGateway())
     expect(await opened).toBe(false)
+    expect(backendCalls).toHaveLength(0)
+  })
+
+  /** A raw WebSocket handshake: everything the server sends until it closes the socket. */
+  function rawUpgrade(port: number, path: string): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const socket = netConnect(port, '127.0.0.1', () => {
+        socket.write(`GET ${path} HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n` +
+          `Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\nOrigin: http://127.0.0.1:${port}\r\n\r\n`)
+      })
+      sockets.add(socket)
+      let received = ''
+      socket.on('data', (chunk) => { received += chunk.toString('latin1') })
+      socket.on('close', () => resolve(received))
+      socket.on('error', reject)
+      setTimeout(() => reject(new Error(`no answer and no close: ${JSON.stringify(received)}`)), 2000)
+    })
+  }
+
+  it('answers a malformed percent-encoded controller id with 400 and closes the socket (no unhandled rejection)', async () => {
+    expect(controllerIdFromUrl('/api/remote-desktop/%ZZ')).toBeNull()
+    expect(controllerIdFromUrl('/api/remote-desktop/%E0%A4%A')).toBeNull()
+    const port = await startGateway()
+    expect(await rawUpgrade(port, '/api/remote-desktop/%ZZ')).toMatch(/^HTTP\/1\.1 400 /)
+    expect(await rawUpgrade(port, '/api/remote-desktop/%E0%A4%A')).toMatch(/^HTTP\/1\.1 400 /)
     expect(backendCalls).toHaveLength(0)
   })
 

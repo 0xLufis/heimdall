@@ -97,27 +97,42 @@ function refusal(status: number, message: string): Response {
   return new Response(message, { status, headers: { 'content-type': 'text/plain' } })
 }
 
+type UpgradeRequest = Parameters<NonNullable<Parameters<typeof defineWebSocketHandler>[0]['upgrade']>>[0]
+
+/** Decides an upgrade; throws the refusal Response. */
+async function authorizeUpgrade(request: UpgradeRequest): Promise<void> {
+  // Only the web UI's own pages may open a relay (cross-site WebSocket hijacking).
+  if (!isWebUiOrigin(request.headers)) {
+    console.warn(`[remote-desktop] refused an upgrade from origin ${JSON.stringify(request.headers.get('origin'))}`)
+    throw refusal(403, 'Remote desktop connections are accepted from the Heimdall web UI only.')
+  }
+  const controllerId = controllerIdFromUrl(request.url)
+  if (!controllerId) throw refusal(400, 'A controller id is required.')
+  let authorization: GatewayAuthorization
+  try {
+    authorization = await authorizeRemoteDesktop(request.headers, controllerId)
+  } catch (err) {
+    const r = err instanceof GatewayRefusal ? err : new GatewayRefusal(500, 'Remote desktop is unavailable.')
+    console.warn(`[remote-desktop] refused ${controllerId}: ${r.status} ${r.message}`)
+    throw refusal(r.status, r.message)
+  }
+  // noVNC offers the `binary` subprotocol; the node adapter (ws) selects the first offered one
+  // itself, so no Sec-WebSocket-Protocol header is added here (a second one fails the handshake).
+  request.context.remoteDesktop = authorization
+  request.context.remoteDesktopSession = sessionHeaders(request.headers)
+}
+
 export default defineWebSocketHandler({
   async upgrade(request) {
-    // Only the web UI's own pages may open a relay (cross-site WebSocket hijacking).
-    if (!isWebUiOrigin(request.headers)) {
-      console.warn(`[remote-desktop] refused an upgrade from origin ${JSON.stringify(request.headers.get('origin'))}`)
-      throw refusal(403, 'Remote desktop connections are accepted from the Heimdall web UI only.')
-    }
-    const controllerId = controllerIdFromUrl(request.url)
-    if (!controllerId) throw refusal(400, 'A controller id is required.')
-    let authorization: GatewayAuthorization
+    // Every outcome is a response: crossws rethrows anything that is not a Response, which Nitro's upgrade
+    // listener leaves unhandled, and the client's socket then stays open with no answer.
     try {
-      authorization = await authorizeRemoteDesktop(request.headers, controllerId)
+      await authorizeUpgrade(request)
     } catch (err) {
-      const r = err instanceof GatewayRefusal ? err : new GatewayRefusal(500, 'Remote desktop is unavailable.')
-      console.warn(`[remote-desktop] refused ${controllerId}: ${r.status} ${r.message}`)
-      throw refusal(r.status, r.message)
+      if (err instanceof Response) throw err
+      console.error('[remote-desktop] upgrade failed:', err)
+      throw refusal(500, 'Remote desktop is unavailable.')
     }
-    // noVNC offers the `binary` subprotocol; the node adapter (ws) selects the first offered one
-    // itself, so no Sec-WebSocket-Protocol header is added here (a second one fails the handshake).
-    request.context.remoteDesktop = authorization
-    request.context.remoteDesktopSession = sessionHeaders(request.headers)
   },
 
   open(peer) {

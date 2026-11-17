@@ -240,11 +240,15 @@ export function isWebUiOrigin(headers: Headers): boolean {
   return hosts.includes(url.host.toLowerCase())
 }
 
-/** The controller id from `/api/remote-desktop/{id}` (GUIDs only). */
+/** The controller id from `/api/remote-desktop/{id}` (GUIDs only; null for anything else, malformed escapes included). */
 export function controllerIdFromUrl(url: string): string | null {
-  const path = new URL(url, 'http://local').pathname
-  const id = decodeURIComponent(path.split('/').filter(Boolean).pop() || '')
-  return GUID_RE.test(id) ? id : null
+  try {
+    const path = new URL(url, 'http://local').pathname
+    const id = decodeURIComponent(path.split('/').filter(Boolean).pop() || '')
+    return GUID_RE.test(id) ? id : null
+  } catch {
+    return null
+  }
 }
 
 /**
