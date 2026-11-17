@@ -126,6 +126,128 @@ public class TerminalTicketTests : IClassFixture<CustomWebApplicationFactory>
         Assert.Equal(new[] { "Shared ticket" }, await Titles(orglessKiosk));
     }
 
+    private async Task<(Guid Pc, Guid Station)> SeedStationAsync(Action<Machine>? edit = null, params MaintenanceTicket[] tickets)
+    {
+        await using var db = await _factory.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
+        var pc = new ClientPc { Id = Guid.NewGuid(), Hostname = "KIOSK-" + Guid.NewGuid().ToString("N")[..6], MacAddress = "02:00:00:00:C0:" + Random.Shared.Next(10, 99), MachineIdentifier = Guid.NewGuid().ToString(), OrganizationId = "org-k" };
+        var station = new Machine { Id = Guid.NewGuid(), Name = "Press " + Guid.NewGuid().ToString("N")[..4], OrganizationId = "org-k" };
+        edit?.Invoke(station);
+        db.ClientPcs.Add(pc);
+        db.Machines.Add(station);
+        db.StationControllers.Add(new StationController { MachineId = station.Id, ClientPcId = pc.Id, Role = "Primary" });
+        foreach (var ticket in tickets)
+        {
+            ticket.MachineId = station.Id;
+            ticket.OrganizationId ??= "org-k";
+            db.MaintenanceTickets.Add(ticket);
+        }
+        await db.SaveChangesAsync();
+        return (pc.Id, station.Id);
+    }
+
+    [Fact]
+    public async Task TerminalStation_CarriesItsLineAndItsRealTelemetry_OrNull()
+    {
+        var lineGroup = new MachineGroup { Id = Guid.NewGuid(), Name = "Body shop line 2", OrganizationId = "org-k" };
+        await using (var db = await _factory.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync())
+        {
+            db.MachineGroups.Add(lineGroup);
+            await db.SaveChangesAsync();
+        }
+        var (pc, station) = await SeedStationAsync(m => { m.MachineType = "CNC Mill"; m.GroupId = "Line 2"; m.LineGroupId = lineGroup.Id; });
+        var client = _factory.CreateClient();
+        async Task<System.Text.Json.JsonElement> View() =>
+            await client.GetFromJsonAsync<System.Text.Json.JsonElement>($"/api/v1/terminal/stations/{station}?clientPcId={pc}");
+
+        var view = await View();
+        Assert.Equal("CNC Mill", view.GetProperty("machineType").GetString());
+        Assert.Equal("Line 2", view.GetProperty("groupId").GetString());
+        Assert.Equal(lineGroup.Id, view.GetProperty("lineGroupId").GetGuid());
+        Assert.Equal("Body shop line 2", view.GetProperty("lineName").GetString());
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, view.GetProperty("telemetry").ValueKind); // no snapshot: no data
+
+        // The station's real snapshot, as PLC ingestion stores it.
+        var cache = _factory.Services.GetRequiredService<App.Backend.Api.Services.ICacheService>();
+        var now = DateTimeOffset.UtcNow;
+        await cache.SetAsync(App.Backend.Api.Services.StationTelemetryStore.Key(station), new App.Backend.Api.Services.StationTelemetrySnapshot
+        {
+            MachineId = station, OrganizationId = "org-k", SpindleRpm = 1450, CycleTimeMs = 4200, TotalPartsProduced = 1000, ScrapParts = 20,
+            Availability = 90, Performance = 80, OperationalStatus = "RUNNING", LastTelemetryAt = now
+        });
+        var telemetry = (await View()).GetProperty("telemetry");
+        Assert.Equal("RUNNING", telemetry.GetProperty("state").GetString());
+        Assert.Equal(1450, telemetry.GetProperty("spindleRpm").GetDouble());
+        Assert.Equal(4200, telemetry.GetProperty("cycleTimeMs").GetDouble());
+        Assert.Equal(1000, telemetry.GetProperty("totalPartsProduced").GetInt64());
+        Assert.Equal(20, telemetry.GetProperty("scrapParts").GetInt64());
+        Assert.Equal(Math.Round(90 * 80 * 98.0 / 10000.0, 2), telemetry.GetProperty("oee").GetDouble());
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, telemetry.GetProperty("temperatureC").ValueKind); // never reported
+        Assert.Equal(now, telemetry.GetProperty("lastDataAt").GetDateTimeOffset());
+
+        // Data an hour old: the same verdict the analytics endpoints give, not the last PLC state.
+        await cache.SetAsync(App.Backend.Api.Services.StationTelemetryStore.Key(station), new App.Backend.Api.Services.StationTelemetrySnapshot
+        {
+            MachineId = station, SpindleRpm = 1450, OperationalStatus = "RUNNING", LastTelemetryAt = now.AddHours(-1)
+        });
+        Assert.Equal("STALE", (await View()).GetProperty("telemetry").GetProperty("state").GetString());
+
+        // A station without type or line says so (null), it gets no "General Industrial" or "Line 1".
+        var (barePc, bare) = await SeedStationAsync();
+        var bareView = await client.GetFromJsonAsync<System.Text.Json.JsonElement>($"/api/v1/terminal/stations/{bare}?clientPcId={barePc}");
+        foreach (var field in new[] { "machineType", "groupId", "lineGroupId", "lineName", "telemetry" })
+        {
+            Assert.Equal(System.Text.Json.JsonValueKind.Null, bareView.GetProperty(field).ValueKind);
+        }
+    }
+
+    [Fact]
+    public async Task TerminalStation_ListsOpenTicketsFirst_AndTheirDetails_ThenTheNewestClosedOnes()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var oldLineStop = new MaintenanceTicket
+        {
+            Title = "Hydraulic leak", Status = "InProgress", IsLineStop = true, CreatedAt = now.AddHours(-5), Description = "Oil under the press",
+            IssueType = "Maintenance", CreatedBy = "terminal:KIOSK-1", ExternalOperatorName = "J. Doe", QrScannedAt = now.AddHours(-4), StartedAt = now.AddHours(-4),
+            Comments =
+            {
+                new TicketComment { Author = "tech-1", Content = "on my way", CreatedAt = now.AddHours(-4.5) },
+                new TicketComment { Author = "tech-1", Content = "seal replaced", CreatedAt = now.AddHours(-3) },
+                new TicketComment { Author = "tech-2", Content = "waiting for oil", CreatedAt = now.AddHours(-2) },
+                new TicketComment { Author = "tech-1", Content = "refilled", CreatedAt = now.AddHours(-1) }
+            }
+        };
+        var oldOpen = new MaintenanceTicket { Title = "Squeaking door", Status = "Open", CreatedAt = now.AddHours(-4) };
+        var newOpen = new MaintenanceTicket { Title = "Light curtain fault", Status = "Pending", CreatedAt = now.AddMinutes(-10) };
+        var closed = Enumerable.Range(1, 25)
+            .Select(i => new MaintenanceTicket { Title = $"Closed {i}", Status = i % 2 == 0 ? "Closed" : "Resolved", CreatedAt = now.AddMinutes(-15 - i), ResolvedAt = now.AddMinutes(-14 - i) })
+            .ToArray();
+        var (pc, station) = await SeedStationAsync(null, new[] { oldLineStop, oldOpen, newOpen }.Concat(closed).ToArray());
+
+        var tickets = (await _factory.CreateClient().GetFromJsonAsync<System.Text.Json.JsonElement>($"/api/v1/terminal/stations/{station}?clientPcId={pc}"))
+            .GetProperty("recentTickets").EnumerateArray().ToList();
+
+        Assert.Equal(20, tickets.Count);
+        Assert.Equal(new[] { "Hydraulic leak", "Light curtain fault", "Squeaking door" }, tickets.Take(3).Select(t => t.GetProperty("title").GetString()));
+        Assert.All(tickets.Take(3), t => Assert.True(t.GetProperty("isOpen").GetBoolean()));
+        Assert.Equal(Enumerable.Range(1, 17).Select(i => $"Closed {i}"), tickets.Skip(3).Select(t => t.GetProperty("title").GetString()));
+        Assert.All(tickets.Skip(3), t => Assert.False(t.GetProperty("isOpen").GetBoolean()));
+
+        var detail = tickets[0];
+        Assert.Equal("Oil under the press", detail.GetProperty("description").GetString());
+        Assert.Equal("Maintenance", detail.GetProperty("issueType").GetString());
+        Assert.Equal("terminal:KIOSK-1", detail.GetProperty("createdBy").GetString());
+        Assert.Equal("J. Doe", detail.GetProperty("externalOperatorName").GetString());
+        Assert.Equal(now.AddHours(-4), detail.GetProperty("qrScannedAt").GetDateTimeOffset());
+        Assert.Equal(now.AddHours(-4), detail.GetProperty("startedAt").GetDateTimeOffset());
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, detail.GetProperty("resolvedAt").ValueKind);
+        Assert.Equal(new[] { "refilled", "waiting for oil", "seal replaced" },
+            detail.GetProperty("latestComments").EnumerateArray().Select(c => c.GetProperty("content").GetString()));
+        Assert.Equal("tech-1", detail.GetProperty("latestComments")[0].GetProperty("author").GetString());
+        Assert.Equal(now.AddHours(-1), detail.GetProperty("latestComments")[0].GetProperty("createdAt").GetDateTimeOffset());
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, tickets[1].GetProperty("qrScannedAt").ValueKind); // nobody checked in
+        Assert.Empty(tickets[1].GetProperty("latestComments").EnumerateArray());
+    }
+
     [Fact]
     public async Task TerminalStation_ShowsBoundStationsWithRecentTickets_Only()
     {
