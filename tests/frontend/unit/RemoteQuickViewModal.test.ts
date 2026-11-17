@@ -85,10 +85,13 @@ class MockRFB {
 }
 
 const rfbUrls: string[] = []
+// `held`: createRfbClient waits (like a slow first download of the noVNC chunk) until released.
+const rfbGate = { held: false, waiting: [] as Array<() => void> }
 vi.mock('../../../src/frontend/web/app/composables/useRfbClient', () => {
   return {
     createRfbClient: async (target: any, url: string, options: any) => {
       rfbUrls.push(url)
+      if (rfbGate.held) await new Promise<void>(resolve => rfbGate.waiting.push(resolve))
       return new MockRFB(target, url, options)
     }
   }
@@ -144,7 +147,38 @@ describe('RemoteQuickViewModal.vue Component Test Suite', () => {
     rfbUrls.length = 0
     rfbInstances.length = 0
     rfbBehaviour.next = 'connect'
+    rfbGate.held = false
+    rfbGate.waiting.length = 0
     vi.stubGlobal('$fetch', fetchMock)
+  })
+
+  it('drops a client created after the dialog closed during the noVNC download', async () => {
+    rfbGate.held = true
+    const wrapper = mount(RemoteQuickViewModal, { props: { controller: mockController as any, open: true }, global: { stubs: modalStubs } })
+    await vi.waitFor(() => expect(rfbGate.waiting).toHaveLength(1), settle)
+    await wrapper.setProps({ open: false })
+    rfbGate.waiting.splice(0).forEach(release => release())
+    await vi.waitFor(() => expect(rfbInstances).toHaveLength(1), settle)
+    await vi.waitFor(() => expect(rfbInstances[0]!.disconnect).toHaveBeenCalled(), settle)
+    await new Promise(r => setTimeout(r, 30))
+    expect(wrapper.text()).not.toContain('RFB 3.8 Connected')
+  })
+
+  it('keeps only the latest of two overlapping connects', async () => {
+    const wrapper = mount(RemoteQuickViewModal, { props: { controller: mockController as any, open: true }, global: { stubs: modalStubs } })
+    await vi.waitFor(() => expect(wrapper.text()).toContain('RFB 3.8 Connected'), settle)
+    rfbGate.held = true
+    const reconnect = wrapper.findAll('button').find(b => b.attributes('title') === 'Reconnect / Refresh Stream')!
+    await reconnect.trigger('click')
+    await reconnect.trigger('click')
+    await vi.waitFor(() => expect(rfbGate.waiting).toHaveLength(2), settle)
+    rfbGate.waiting.splice(0).forEach(release => release())
+    await vi.waitFor(() => expect(rfbInstances).toHaveLength(3), settle)
+    // The first session was closed by the reconnect; of the two new clients only the second is kept.
+    expect(rfbInstances[0]!.disconnect).toHaveBeenCalled()
+    expect(rfbInstances[1]!.disconnect).toHaveBeenCalled()
+    expect(rfbInstances[2]!.disconnect).not.toHaveBeenCalled()
+    await vi.waitFor(() => expect(wrapper.text()).toContain('RFB 3.8 Connected'), settle)
   })
 
   it('asks for the VNC password the server requires, sends it and does not keep it', async () => {

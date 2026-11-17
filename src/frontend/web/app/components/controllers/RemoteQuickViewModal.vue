@@ -155,6 +155,10 @@ const vncCanvasRef = ref<HTMLCanvasElement | null>(null)
 
 let rfbInstance: RFB | null = null
 let animationFrameId: number | null = null
+// Bumped by every connect and disconnect: a connect that finds it changed after one of its awaits (the dialog
+// closed, the tab or controller changed, another connect started) drops what it created instead of keeping
+// a session nobody tracks.
+let connectGeneration = 0
 
 const applyEndpointToForm = (endpoint: VncEndpoint | null) => {
   linkedEndpoint.value = endpoint
@@ -298,6 +302,7 @@ const clearCredentials = () => {
 }
 
 const disconnectRfb = () => {
+  connectGeneration++
   clearConnectTimer()
   clearCredentials()
   if (rfbInstance) {
@@ -338,12 +343,16 @@ const cancelCredentials = () => {
 const connectRfb = async () => {
   if (typeof window === 'undefined') return
   disconnectRfb()
+  const generation = ++connectGeneration
+  /** Still the connect the dialog wants after an await: nothing closed, switched or reconnected meanwhile. */
+  const stillWanted = () => generation === connectGeneration && props.open && activeProvider.value === 'vnc' && vncMode.value === 'live'
 
   connectionState.value = 'connecting'
   errorMessage.value = ''
   desktopName.value = ''
 
   await nextTick()
+  if (!stillWanted()) return
   const container = vncContainerRef.value
   if (!container) {
     connectionState.value = 'error'
@@ -373,6 +382,15 @@ const connectRfb = async () => {
     const rfb = await createRfbClient(container, wsUrl, {
       wsProtocols: ['binary']
     })
+    // The noVNC chunk may take a while on the first use: the client already connects, so drop it when stale.
+    if (!stillWanted()) {
+      try {
+        rfb.disconnect()
+      } catch {
+        // Not connected yet.
+      }
+      return
+    }
 
     rfb.scaleViewport = true
     rfb.resizeSession = false
@@ -427,6 +445,7 @@ const connectRfb = async () => {
     connectTarget = target
     startConnectTimer()
   } catch (caught) {
+    if (!stillWanted()) return
     const err = asFetchError(caught)
     connectionState.value = 'error'
     isConnected.value = false
