@@ -134,6 +134,18 @@ describe('kiosk station view from the backend', () => {
     expect(known.machine).toMatchObject({ machineType: 'Press', groupId: 'Line 9', lineGroupId: '99999999-0000-4000-8000-000000000009', lineName: 'Line 9 Assembly' })
   })
 
+  it('a refused service key or a 400 from the station view is a server configuration error, not the kiosk\'s 401 or a 404 (review terminal-17)', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    answer = () => Object.assign(new Error('401'), { statusCode: 401, response: { status: 401 }, data: { code: 3001, codeName: 'InvalidCredentials', message: 'X-Heimdall-Service-Key is missing or wrong.' } })
+    await expect(handler(event('LINE9-OP70', { 'x-terminal-token': 'ws-op70-0123456789abcdef' }))).rejects.toMatchObject({ statusCode: 500 })
+    answer = () => Object.assign(new Error('400'), { statusCode: 400, response: { status: 400 }, data: { title: 'The value \'pc-9\' is not valid.' } })
+    await expect(handler(event('LINE9-OP70', { 'x-terminal-token': 'ws-op70-0123456789abcdef' }))).rejects.toMatchObject({ statusCode: 500 })
+    expect(error).toHaveBeenCalled()
+    // The workstation's own refusals keep their meaning.
+    answer = () => Object.assign(new Error('401'), { statusCode: 401, response: { status: 401 }, data: { code: 2001, codeName: 'ClientPcNotFound', message: 'The workstation is not a registered controller.' } })
+    await expect(handler(event('LINE9-OP70', { 'x-terminal-token': 'ws-op70-0123456789abcdef' }))).rejects.toMatchObject({ statusCode: 401 })
+  })
+
   it('passes the backend\'s refusal on (station not bound to this workstation)', async () => {
     answer = () => Object.assign(new Error('403'), { response: { status: 403 }, data: { message: 'The station is not bound to this workstation.' } })
     await expect(handler(event('LINE9-OP70', { 'x-terminal-token': 'ws-op70-0123456789abcdef' }))).rejects.toMatchObject({ statusCode: 403 })

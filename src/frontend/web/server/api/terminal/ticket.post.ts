@@ -3,6 +3,7 @@ import type { H3Event } from 'h3'
 import { defineEventHandler, createError, getHeader } from 'h3'
 import { isWebUiOrigin } from '../../utils/remoteDesktopGateway'
 import { BODY_LIMITS, readLimitedBody } from '../../utils/requestBodyLimit'
+import { rethrowBffConfigurationError } from '../../utils/bffConfigurationError'
 import {
   requireTerminalAuth,
   resolveTerminalCredentials,
@@ -165,6 +166,8 @@ export default defineEventHandler(async (event) => {
         timeout: 10000
       })
     } catch (err) {
+      // A refused service key is the BFF's configuration (500, logged), not the kiosk's credentials.
+      rethrowBffConfigurationError(err, 'kiosk ticket creation')
       backendCreateError(err)
     }
     if (!created?.id && !created?.Id) backendCreateError({ statusCode: 502 })

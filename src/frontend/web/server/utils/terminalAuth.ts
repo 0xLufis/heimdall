@@ -63,6 +63,7 @@ function safeEqual(a: string, b: string): boolean {
 }
 
 const warnedEntries = new Set<string>()
+const GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /**
  * Parses one `<token>@<clientPcId>` or `<token>@<clientPcId>:<stationKey>|<stationKey>` entry; null
@@ -76,9 +77,17 @@ export function parseTerminalTokenEntry(entry: string): TerminalTokenBinding | n
   const colon = binding.indexOf(':')
   const clientPcId = (colon < 0 ? binding : binding.slice(0, colon)).trim()
   const stations = (colon < 0 ? '' : binding.slice(colon + 1)).split('|').map(s => s.trim().toLowerCase()).filter(Boolean)
-  if (token.length >= 16 && clientPcId && (colon < 0 || stations.length > 0)) return { token, clientPcId, stations }
-
   const key = token.slice(0, 4)
+  if (token.length >= 16 && clientPcId && (colon < 0 || stations.length > 0)) {
+    // The backend identifies the workstation by its ClientPc id, a GUID: anything else (a host name, say)
+    // is refused there on every call. Kept (the kiosk then reports a server configuration error), named once.
+    if (!GUID_RE.test(clientPcId) && !warnedEntries.has(`guid:${key}`)) {
+      warnedEntries.add(`guid:${key}`)
+      console.warn(`[terminal-auth] HEIMDALL_TERMINAL_TOKENS entry ${key}…: the ClientPc "${clientPcId}" is not a GUID; the backend refuses it (use the client PC's id from Heimdall)`)
+    }
+    return { token, clientPcId, stations }
+  }
+
   if (!warnedEntries.has(key)) {
     warnedEntries.add(key)
     console.warn(`[terminal-auth] ignoring HEIMDALL_TERMINAL_TOKENS entry ${key}…: expected <token, min. 16 chars>@<clientPcId>[:<stationKey>|<stationKey>]`)

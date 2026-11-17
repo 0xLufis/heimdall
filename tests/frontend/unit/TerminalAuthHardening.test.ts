@@ -18,6 +18,7 @@ import {
   parseForwardedCertificate,
   clearWorkstationIdentityCache
 } from '~~/server/utils/terminalCertAuth'
+import { resetBffConfigurationErrorLog } from '~~/server/utils/bffConfigurationError'
 
 // Self-signed fixture (validity 2026-2126): SAN DNS:IPC-L03-CONVEYOR-MAIN, URI:urn:heimdall:machine:HW-IPC-L03-CONVEYOR-MAIN.
 // Chain validation and mapping happen in the backend PKI (tested in PkiTrustAndMappingTests); here $fetch is mocked.
@@ -161,6 +162,42 @@ describe('workstation tokens bound to a ClientPc only (stations from the backend
     await expect(requireTerminalAuth(kioskEvent({ 'x-terminal-token': 'ws-op20-0123456789abcdef' }))).rejects.toMatchObject({ statusCode: 503 })
   })
 
+  it('answers a refused service key or an unreadable ClientPc as a server configuration error, not as unavailable (review terminal-17)', async () => {
+    prodLike()
+    resetBffConfigurationErrorLog()
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    process.env.HEIMDALL_TERMINAL_TOKENS = 'ws-op20-0123456789abcdef@IPC-OP20'
+    const refuse = (status: number, data: Record<string, unknown>) => vi.fn(async () => { throw Object.assign(new Error(String(status)), { statusCode: status, response: { status }, data }) })
+
+    ;(globalThis as any).$fetch = refuse(401, { code: 3001, codeName: 'InvalidCredentials', message: 'X-Heimdall-Service-Key is missing or wrong.' })
+    await expect(requireTerminalAuth(kioskEvent({ 'x-terminal-token': 'ws-op20-0123456789abcdef' }))).rejects.toMatchObject({ statusCode: 500, statusMessage: expect.stringContaining('configuration') })
+    clearWorkstationIdentityCache()
+    ;(globalThis as any).$fetch = refuse(503, { code: 3003, codeName: 'AccessDenied', message: 'HEIMDALL_BFF_SERVICE_KEY is not configured.' })
+    await expect(requireTerminalAuth(kioskEvent({ 'x-terminal-token': 'ws-op20-0123456789abcdef' }))).rejects.toMatchObject({ statusCode: 500 })
+    clearWorkstationIdentityCache()
+    ;(globalThis as any).$fetch = refuse(400, { title: 'One or more validation errors occurred.' })
+    await expect(requireTerminalAuth(kioskEvent({ 'x-terminal-token': 'ws-op20-0123456789abcdef' }))).rejects.toMatchObject({ statusCode: 500 })
+    const logged = error.mock.calls.map(c => String(c[0]))
+    expect(logged.some(m => m.includes('HEIMDALL_BFF_SERVICE_KEY'))).toBe(true)
+    expect(logged.some(m => m.includes('HEIMDALL_TERMINAL_TOKENS'))).toBe(true)
+    // An outage stays an outage.
+    clearWorkstationIdentityCache()
+    ;(globalThis as any).$fetch = refuse(502, {})
+    await expect(requireTerminalAuth(kioskEvent({ 'x-terminal-token': 'ws-op20-0123456789abcdef' }))).rejects.toMatchObject({ statusCode: 503 })
+  })
+
+  it('warns once about a token entry whose ClientPc is not a GUID, naming only the token prefix', () => {
+    prodLike()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    for (let i = 0; i < 3; i++) expect(parseTerminalTokenEntry('wsxx-0123456789abcdef@IPC-OP10:LINE1-OP10')).toMatchObject({ clientPcId: 'IPC-OP10' })
+    const guidWarnings = warn.mock.calls.map(c => String(c[0])).filter(m => m.includes('is not a GUID'))
+    expect(guidWarnings).toHaveLength(1)
+    expect(guidWarnings[0]).not.toContain('wsxx-0123456789abcdef')
+    parseTerminalTokenEntry('wsyy-0123456789abcdef@9c0f6a1e-1111-4a6b-8c7d-9e0f1a2b3c4d')
+    expect(warn.mock.calls.map(c => String(c[0])).filter(m => m.includes('is not a GUID'))).toHaveLength(1)
+  })
+
   it('keeps the station-pinned token form without asking the backend', async () => {
     prodLike()
     process.env.HEIMDALL_TERMINAL_TOKENS = 'ws-op10-7f3e9c2a1b4d5e6f@pc-op10:STATION-OP10-01'
@@ -297,6 +334,14 @@ describe('terminal production path: workstation certificate from the trusted rev
     // Cached per certificate fingerprint.
     await requireTerminalAuth(kioskEvent(certHeader()))
     expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('a certificate kiosk sees a refused service key as a configuration error, not as PKI unavailable (review terminal-17)', async () => {
+    trustProxy()
+    resetBffConfigurationErrorLog()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    ;(globalThis as any).$fetch = vi.fn(async () => { throw Object.assign(new Error('401'), { statusCode: 401, response: { status: 401 }, data: { code: 3001, codeName: 'InvalidCredentials' } }) })
+    await expect(requireTerminalAuth(kioskEvent(certHeader()))).rejects.toMatchObject({ statusCode: 500 })
   })
 
   it('rejects a certificate the backend does not validate (revoked, untrusted, unmapped)', async () => {

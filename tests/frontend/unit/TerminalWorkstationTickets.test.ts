@@ -95,6 +95,13 @@ describe('kiosk tickets from a workstation', () => {
     expect(listCachedTickets(SYSTEM_TICKET_SCOPE)).toHaveLength(0)
   })
 
+  it('reports a refused service key on ticket creation as a server configuration error (review terminal-17)', async () => {
+    answer = () => Object.assign(new Error('401'), { statusCode: 401, response: { status: 401 }, data: { code: 3001, codeName: 'InvalidCredentials' } })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await expect(post({ stationId: 'STATION-OP10-01', token: TOKEN })).rejects.toMatchObject({ statusCode: 500 })
+    expect(listCachedTickets(SYSTEM_TICKET_SCOPE)).toHaveLength(0)
+  })
+
   it('answers 502 when the backend is unreachable instead of filing a local ticket', async () => {
     answer = () => new Error('ECONNREFUSED')
     vi.spyOn(console, 'warn').mockImplementation(() => {})

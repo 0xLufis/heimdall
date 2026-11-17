@@ -6,6 +6,7 @@ import { bffServiceKeyHeaders } from './backendProxy'
 import { backendBaseUrl } from './backendBaseUrl'
 import { forwardedForHeaders } from './forwardedFor'
 import { rethrowRateLimited } from './backendRateLimit'
+import { rethrowBffConfigurationError } from './bffConfigurationError'
 import { containsAddress, parseAddressList } from './addressList'
 
 /**
@@ -127,6 +128,8 @@ export async function resolveBoundStationsByClientPc(clientPcId: string, event?:
       })
     } catch (caught) {
       rethrowRateLimited(event, caught)
+      // A refused service key or a ClientPc the backend cannot read is the BFF's configuration, not an outage.
+      rethrowBffConfigurationError(caught, 'workstation-identity (token kiosk)', { badRequest: true })
       throw createError({ statusCode: 503, statusMessage: 'Workstation stations could not be resolved (backend unavailable).' })
     }
     if (identityCache.size >= CACHE_MAX) identityCache.delete(identityCache.keys().next().value!)
@@ -173,6 +176,7 @@ export async function resolveWorkstationCertificate(event: H3Event): Promise<Wor
     identity = await resolveIdentity(event, parsed.pem, parsed.x509.fingerprint256)
   } catch (caught) {
     rethrowRateLimited(event, caught)
+    rethrowBffConfigurationError(caught, 'workstation-identity (certificate kiosk)', { badRequest: true })
     throw createError({ statusCode: 503, statusMessage: 'Workstation certificate could not be verified (backend PKI unavailable).' })
   }
   if (!identity?.valid || !identity.clientPcId) {
