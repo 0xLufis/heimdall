@@ -1,4 +1,5 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest'
+import { ref } from 'vue'
 
 // A fake hub connection in place of the provider's: records invokes.
 const hub = { invokes: [] as Array<[string, unknown]>, state: 'Connected' }
@@ -12,7 +13,7 @@ const fakeConnection = {
 
 import { HeimdallSignalRMaintenanceProvider } from '~/services/maintenance/HeimdallSignalRMaintenanceProvider'
 import { StationSubscriptionRegistry, subscriptionCalls } from '~/utils/stationSubscriptions'
-import { applyTelemetryBroadcast } from '~/utils/controllerTelemetry'
+import { applyTelemetryBroadcast, keepNewerLiveFields } from '~/utils/controllerTelemetry'
 
 const A = '11111111-1111-4111-8111-111111111111'
 const B = '22222222-2222-4222-8222-222222222222'
@@ -118,6 +119,72 @@ describe('controller refresh from TelemetryReceived', () => {
     expect(applyTelemetryBroadcast(list, 'renamed', 'ff:ff:ff:ff:ff:ff', { machineIdentifier: 'hw-2' })).toBe(true)
     expect(list[1].telemetry.isOnline).toBe(true)
     expect(applyTelemetryBroadcast(list, 'nobody', undefined, {})).toBe(false)
+  })
+
+  it('an older report (replayed from the spool) does not move last seen, CPU / RAM or disk back (review ui-03)', () => {
+    const list = controllers()
+    applyTelemetryBroadcast(list, 'IPC-L01', '00:1b:44:11:3a:b7', { lastOnline: '2026-11-13T08:00:00Z', freeDiskSpace: { totalFreeGB: 120 }, resourceAverages: { cpuUsageAverage: 41, ramUsageAverage: 60 } })
+    expect(list[0].freeDiskSpace).toEqual({ totalFreeGB: 120 })
+    applyTelemetryBroadcast(list, 'IPC-L01', '00:1b:44:11:3a:b7', { lastOnline: '2026-11-13T07:58:30Z', freeDiskSpace: { totalFreeGB: 99 }, resourceAverages: { cpuUsageAverage: 12, ramUsageAverage: 30 } })
+    expect(list[0]).toMatchObject({ lastOnline: '2026-11-13T08:00:00Z', freeDiskSpace: { totalFreeGB: 120 }, telemetry: { cpuUsagePercent: 41, ramUsagePercent: 60, diskSpace: { totalFreeGB: 120 } } })
+  })
+})
+
+describe('the fleet poll keeps the newer report on screen (review ui-03)', () => {
+  const T = Date.parse('2026-11-13T08:00:00Z')
+  const at = (offsetSeconds: number) => new Date(T + offsetSeconds * 1000).toISOString()
+  const polled = (seen: string | undefined, cpu: number, disk: number) => ({
+    id: 'c-1', name: 'IPC 1', hostname: 'IPC-L01', macAddress: '00:1B:44:11:3A:B7', lastOnline: seen, lastSeen: seen, freeDiskSpace: { totalFreeGB: disk },
+    telemetry: { cpuUsagePercent: cpu, ramUsagePercent: 30, diskSpace: { totalFreeGB: disk }, isOnline: false, ipAddress: '10.0.0.5' }
+  }) as any
+
+  it('keeps last seen and that report\'s values when the screen is newer, and takes the poll otherwise', () => {
+    const shown = { ...polled(at(0), 41, 120), telemetry: { cpuUsagePercent: 41, ramUsagePercent: 60, diskSpace: { totalFreeGB: 120 }, isOnline: true } }
+    const merged = keepNewerLiveFields(shown, polled(at(-90), 12, 99))
+    expect(merged).toMatchObject({ lastOnline: at(0), lastSeen: at(0), freeDiskSpace: { totalFreeGB: 120 } })
+    expect(merged.telemetry).toEqual({ cpuUsagePercent: 41, ramUsagePercent: 60, diskSpace: { totalFreeGB: 120 }, isOnline: true, ipAddress: '10.0.0.5' })
+    const newer = polled(at(10), 13, 98)
+    expect(keepNewerLiveFields(shown, newer)).toBe(newer)
+    expect(keepNewerLiveFields(shown, polled(at(0), 14, 97)).telemetry?.cpuUsagePercent).toBe(14)
+    // Nothing on screen yet, or no time on screen: the poll.
+    expect(keepNewerLiveFields(undefined, newer)).toBe(newer)
+    expect(keepNewerLiveFields({ ...shown, lastOnline: undefined }, newer)).toBe(newer)
+    // A poll without last seen does not erase the report on screen.
+    expect(keepNewerLiveFields(shown, polled(undefined, 1, 1)).lastOnline).toBe(at(0))
+  })
+
+  describe('useControllers', () => {
+    let answer: unknown[]
+    beforeEach(() => {
+      const states = new Map<string, any>()
+      vi.stubGlobal('useState', (key: string, init?: () => unknown) => {
+        if (!states.has(key)) states.set(key, ref(init ? init() : undefined))
+        return states.get(key)
+      })
+      vi.stubGlobal('$fetch', vi.fn(async () => answer))
+    })
+    afterEach(() => vi.unstubAllGlobals())
+
+    const backendRow = (seen: string, cpu: number, disk: number) => ({
+      id: 'c-1', hostname: 'IPC-L01', macAddress: '00:1B:44:11:3A:B7', lastSeen: seen,
+      resourceAverages: { cpuUsageAverage: cpu, ramUsageAverage: 30 }, freeDiskSpace: { totalFreeGB: disk }
+    })
+
+    it('a cached poll does not flip last seen, CPU and disk back to the older values', async () => {
+      const { useControllers } = await import('~/composables/useControllers')
+      const { controllers, fetchControllers } = useControllers({ poll: false })
+      answer = [backendRow(at(-90), 12, 99)]
+      await fetchControllers()
+      // The hub's TelemetryReceived of the next report.
+      applyTelemetryBroadcast(controllers.value, 'IPC-L01', '00:1B:44:11:3A:B7', { lastOnline: at(0), freeDiskSpace: { totalFreeGB: 120 }, resourceAverages: { cpuUsageAverage: 41, ramUsageAverage: 60 } })
+      // The 5 s poll is answered from the backend's cache: still the report of 90 s ago.
+      await fetchControllers(true)
+      expect(controllers.value[0]).toMatchObject({ lastOnline: at(0), freeDiskSpace: { totalFreeGB: 120 }, telemetry: { cpuUsagePercent: 41, ramUsagePercent: 60, diskSpace: { totalFreeGB: 120 }, isOnline: true } })
+      // Once the backend has a newer report than the screen, the poll wins.
+      answer = [backendRow(at(10), 43, 118)]
+      await fetchControllers(true)
+      expect(controllers.value[0]).toMatchObject({ lastOnline: at(10), freeDiskSpace: { totalFreeGB: 118 }, telemetry: { cpuUsagePercent: 43, diskSpace: { totalFreeGB: 118 } } })
+    })
   })
 })
 

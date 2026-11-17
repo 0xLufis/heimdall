@@ -2,7 +2,7 @@ import { ref, onMounted, onUnmounted, getCurrentInstance } from 'vue'
 import type { IndustrialController } from '~/types/domain'
 import { getMaintenanceService } from '~/services/maintenance'
 import { applyAgentLifecycleEvent, lifecycleFromSystemMetadata, lifecycleTimelineFromSystemMetadata } from '~/utils/agentLifecycle'
-import { applyTelemetryBroadcast } from '~/utils/controllerTelemetry'
+import { applyTelemetryBroadcast, keepNewerLiveFields } from '~/utils/controllerTelemetry'
 import { asFetchError } from '~/utils/fetchError'
 import { reconcileById } from '~/utils/reconcileById'
 import { realOrganizationId } from '~/utils/tenantRows'
@@ -76,7 +76,9 @@ export const useControllers = (options: UseControllersOptions = {}) => {
           isOnline: isOnline(c.lastOnline || c.lastSeen)
         }
       }))
-      controllers.value = reconcileById(controllers.value, fetched)
+      // A report the screen already shows (TelemetryReceived) is newer than the cached list: keep its values.
+      const onScreen = new Map(controllers.value.map(c => [c.id, c]))
+      controllers.value = reconcileById(controllers.value, fetched.map(c => keepNewerLiveFields(onScreen.get(c.id), c)))
       lastSyncedAt.value = new Date()
 
       // If a controller is selected, update its reference in place
