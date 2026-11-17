@@ -41,6 +41,8 @@ public class DevFeatureBuildTests
         { "agent", "App.Agent.Daemon.LocalApi.DevSimulationApi" },
         // Debug features (same build flag): GET /api/diagnostics/dump and the live OPC UA node values.
         { "agent", "App.Agent.Daemon.LocalApi.DebugDiagnosticsApi" },
+        // AllowUnsignedCommands: accepting unsigned commands without a ServerPublicKey.
+        { "agent", "App.Agent.Daemon.CommandHandling.UnsignedCommandsDevBypass" },
     };
 
     /// <summary>Dev-only controller actions (Controller.Action).</summary>
@@ -130,6 +132,19 @@ public class DevFeatureBuildTests
             Assert.Equal(3, debugRoutes.Count);
         else
             Assert.True(debugRoutes.Count == 0, "Debug routes in a release build: " + string.Join(", ", debugRoutes));
+    }
+
+    [Theory]
+    [InlineData("Development")]
+    [InlineData("Production")]
+    public void UnsignedCommands_AreAcceptedOnlyByDevBuilds_OutsideProduction(string environment)
+    {
+        var config = new App.Agent.Daemon.AgentConfig { AllowUnsignedCommands = true, ServerPublicKey = null, Environment = environment };
+        var authenticator = new App.Agent.Daemon.CommandHandling.CommandAuthenticator(
+            new App.Agent.Daemon.ConfigurationService(Microsoft.Extensions.Logging.Abstractions.NullLogger<App.Agent.Daemon.ConfigurationService>.Instance, config));
+
+        var unsigned = new App.Shared.Protos.ServerCommand { Type = "UPDATE_CONFIG", Payload = "{\"ServerPublicKey\":\"attacker\"}" };
+        Assert.Equal(ExpectDevFeatures && environment != "Production", authenticator.Authenticate(unsigned).Accepted);
     }
 
     [Fact]

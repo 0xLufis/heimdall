@@ -36,7 +36,9 @@ public interface ICommandAuthenticator
 /// rejected unless <c>AllowLegacyCommandSignatures</c> is set (compatibility window with backends that
 /// predate the envelope).</item>
 /// <item>Without <c>ServerPublicKey</c> and with the development switch <c>AllowUnsignedCommands</c>,
-/// signatures are not checked (development only; logged by the configuration service).</item>
+/// signatures are not checked: development builds only, and not in the Production environment
+/// (<c>UnsignedCommandsDevBypass</c>; logged by the configuration service). Release builds reject every
+/// command without a server key.</item>
 /// </list>
 /// </summary>
 public sealed class CommandAuthenticator : ICommandAuthenticator
@@ -76,16 +78,17 @@ public sealed class CommandAuthenticator : ICommandAuthenticator
     private CommandAuthentication AuthenticateCore(ServerCommand command)
     {
         var config = _configService.Config;
-        bool unsignedDevelopmentBypass = string.IsNullOrEmpty(config.ServerPublicKey) && config.AllowUnsignedCommands;
+#if HEIMDALL_DEV
+        if (string.IsNullOrEmpty(command.EnvelopeSignature) && UnsignedCommandsDevBypass.IsActive(config))
+        {
+            return _configService.VerifyServerSignature(Encoding.UTF8.GetBytes(command.Payload ?? string.Empty), command.Signature)
+                ? CommandAuthentication.Accept("unsigned command accepted by the development switch AllowUnsignedCommands")
+                : CommandAuthentication.Reject("signature verification failed");
+        }
+#endif
 
         if (string.IsNullOrEmpty(command.EnvelopeSignature))
         {
-            if (unsignedDevelopmentBypass)
-            {
-                return _configService.VerifyServerSignature(Encoding.UTF8.GetBytes(command.Payload ?? string.Empty), command.Signature)
-                    ? CommandAuthentication.Accept("unsigned command accepted by the development switch AllowUnsignedCommands")
-                    : CommandAuthentication.Reject("signature verification failed");
-            }
             if (!config.AllowLegacyCommandSignatures)
             {
                 return CommandAuthentication.Reject("the command carries no envelope signature and AllowLegacyCommandSignatures is off");

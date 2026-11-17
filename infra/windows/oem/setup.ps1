@@ -122,7 +122,9 @@ $DefaultConfig = @{
     BackendUrl = "http://backend:5001"
     AuthType = "NoAuth"
     AllowRemoteExecution = $true
+    # Dev-feature build only, and not in the Production environment (the default).
     AllowUnsignedCommands = $true
+    Environment = "Development"
     EnforceHardwareBinding = $false
     SpoolEncryptionMode = "Plaintext"
     HeartbeatIntervalSeconds = 5

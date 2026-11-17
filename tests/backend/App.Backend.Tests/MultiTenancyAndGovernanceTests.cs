@@ -56,22 +56,29 @@ public class MultiTenancyAndGovernanceTests
         Assert.False(isValid);
     }
 
-    [Fact]
-    public void ConfigurationService_WhenServerPublicKeyMissingAndAllowUnsignedTrue_AcceptsCommandWithWarning()
+    [Theory]
+    [InlineData("Development")]
+    [InlineData("Production")]
+    public void ConfigurationService_WhenServerPublicKeyMissingAndAllowUnsignedTrue_AcceptsOnlyInDevBuildsOutsideProduction(string environment)
     {
-        // Arrange
         var config = new AgentConfig
         {
             ServerPublicKey = null,
-            AllowUnsignedCommands = true
+            AllowUnsignedCommands = true,
+            Environment = environment
         };
         var service = new ConfigurationService(NullLogger<ConfigurationService>.Instance, config);
 
-        // Act
         bool isValid = service.VerifySignature("TEST_PAYLOAD", null);
 
-        // Assert - Insecure dev override
-        Assert.True(isValid);
+#if HEIMDALL_DEV
+        // Insecure dev override: development builds, never in the Production environment.
+        Assert.Equal(environment != "Production", isValid);
+#else
+        // Release builds do not contain the bypass.
+        Assert.False(isValid);
+        Assert.NotNull(ConfigurationService.UnsignedCommandsIgnoredBecause(config));
+#endif
     }
 
     [Fact]

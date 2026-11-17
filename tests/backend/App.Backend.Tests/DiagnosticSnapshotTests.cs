@@ -187,12 +187,12 @@ public class DiagnosticSnapshotTests : IDisposable
     [Fact]
     public async Task CommandHandler_HandlesTriggerDiagnosticSnapshotCommand()
     {
-        var config = new AgentConfig { AllowUnsignedCommands = true };
-        var configService = new ConfigurationService(NullLogger<ConfigurationService>.Instance, config);
+        var configService = new ConfigurationService(NullLogger<ConfigurationService>.Instance, new AgentConfig());
         var fileScanner = new App.Agent.Daemon.Infrastructure.FileSystem.FileSystemScanner();
 
         var fakeReporter = new MockSystemInfoReporter();
-        var handler = new CommandHandler(configService, fileScanner, NullLogger<CommandHandler>.Instance, reporter: fakeReporter);
+        var handler = new CommandHandler(configService, fileScanner, NullLogger<CommandHandler>.Instance, reporter: fakeReporter,
+            authenticator: new AcceptAllCommands());
 
         var serverCommand = new ServerCommand
         {
@@ -206,6 +206,11 @@ public class DiagnosticSnapshotTests : IDisposable
         Assert.True(result.Success);
         Assert.Equal(ErrorCode.None, result.ErrorCode);
         Assert.True(fakeReporter.SyncTriggered);
+    }
+
+    private sealed class AcceptAllCommands : ICommandAuthenticator
+    {
+        public CommandAuthentication Authenticate(ServerCommand command) => CommandAuthentication.Accept("test");
     }
 
     private class MockSystemInfoReporter : ISystemInfoReporter

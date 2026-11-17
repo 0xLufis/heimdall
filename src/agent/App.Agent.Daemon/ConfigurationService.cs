@@ -82,7 +82,9 @@ public class AgentConfig
     public bool AllowRemoteExecution { get; set; } = true;
 
     /// <summary>
-    /// Allows execution of unsigned commands in development environments; must be false in production.
+    /// Development builds only, outside the Production environment: without <c>ServerPublicKey</c>, accept
+    /// unsigned commands. Release builds and the Production environment ignore it (every command without a
+    /// server key is rejected).
     /// </summary>
     public bool AllowUnsignedCommands { get; set; } = false;
 
@@ -400,6 +402,11 @@ public class ConfigurationService : IConfigurationService
                 result.AdoptedFrom, _store.Path);
         }
 
+        if (UnsignedCommandsIgnoredBecause(result.Config) is { } ignored)
+        {
+            _logger.LogWarning("AllowUnsignedCommands is set in {Path} but ignored: {Reason}. Commands need a ServerPublicKey.", _store.Path, ignored);
+        }
+
         foreach (var unknown in result.Issues.Where(i => i.IsUnknownSetting))
         {
             _logger.LogWarning("Unknown configuration setting in {Path}: {Issue}", _store.Path, unknown.ToString());
@@ -506,13 +513,16 @@ public class ConfigurationService : IConfigurationService
     {
         if (string.IsNullOrEmpty(_config.ServerPublicKey))
         {
-            if (_config.AllowUnsignedCommands)
+#if HEIMDALL_DEV
+            if (CommandHandling.UnsignedCommandsDevBypass.IsActive(_config))
             {
                 _logger.LogWarning("SECURITY WARNING: ServerPublicKey is not configured in AgentConfig, but AllowUnsignedCommands is enabled. Insecure dev bypass accepted.");
                 return true;
             }
+#endif
 
-            _logger.LogError("SECURITY REJECTION: ServerPublicKey is not configured in AgentConfig and AllowUnsignedCommands is false. Rejecting command (Fail-Secure).");
+            _logger.LogError("SECURITY REJECTION: ServerPublicKey is not configured in AgentConfig{Ignored}. Rejecting command (Fail-Secure).",
+                UnsignedCommandsIgnoredBecause(_config) is { } why ? $"; AllowUnsignedCommands is ignored: {why}" : " and AllowUnsignedCommands is false");
             return false;
         }
 
@@ -608,6 +618,19 @@ public class ConfigurationService : IConfigurationService
 
         _logger.LogInformation("Configuration updated from an authenticated payload.");
         return true;
+    }
+
+    /// <summary>Why a set <c>AllowUnsignedCommands</c> has no effect in this build and environment, or null.</summary>
+    public static string? UnsignedCommandsIgnoredBecause(AgentConfig config)
+    {
+        if (!config.AllowUnsignedCommands) return null;
+#if HEIMDALL_DEV
+        return string.Equals(config.Environment, "Production", StringComparison.OrdinalIgnoreCase)
+            ? "it is refused in the Production environment"
+            : null;
+#else
+        return "release builds do not contain the unsigned-command bypass";
+#endif
     }
 
     /// <summary>

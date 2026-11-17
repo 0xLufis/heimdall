@@ -159,16 +159,22 @@ public class AgentRefactoringAndFeatureFlagsTests
         }
     }
 
+    private sealed class AcceptAllCommands : ICommandAuthenticator
+    {
+        public CommandAuthentication Authenticate(ServerCommand command) => CommandAuthentication.Accept("test");
+    }
+
     [Fact]
     public async Task CommandHandler_GuardsDiagnosticDumps_UnderFeatureFlags()
     {
-        var config = new AgentConfig { AllowRemoteExecution = true, AllowUnsignedCommands = true };
+        var config = new AgentConfig { AllowRemoteExecution = true };
         var configService = new ConfigurationService(NullLogger<ConfigurationService>.Instance, config);
         var fileScanner = new FileSystemScanner();
 
-        // Production flags (EnableDebugFeatures = false)
+        // Production flags (EnableDebugFeatures = false); authentication is not what this test is about.
         var prodFlags = new AgentFeatureFlags { EnableDebugFeatures = false };
-        var prodHandler = new CommandHandler(configService, fileScanner, NullLogger<CommandHandler>.Instance, featureFlags: prodFlags);
+        var prodHandler = new CommandHandler(configService, fileScanner, NullLogger<CommandHandler>.Instance, featureFlags: prodFlags,
+            authenticator: new AcceptAllCommands());
 
         var dumpCommand = new ServerCommand
         {
@@ -183,7 +189,8 @@ public class AgentRefactoringAndFeatureFlagsTests
 
         // Debug flags enabled (EnableDebugFeatures = true)
         var debugFlags = new AgentFeatureFlags { EnableDebugFeatures = true };
-        var debugHandler = new CommandHandler(configService, fileScanner, NullLogger<CommandHandler>.Instance, featureFlags: debugFlags);
+        var debugHandler = new CommandHandler(configService, fileScanner, NullLogger<CommandHandler>.Instance, featureFlags: debugFlags,
+            authenticator: new AcceptAllCommands());
 
         var debugResult = await debugHandler.HandleCommandAsync(dumpCommand);
 #if HEIMDALL_DEV

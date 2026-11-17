@@ -391,24 +391,24 @@ public class AgentDurablePersistenceTests : IDisposable
     }
 
     [Fact]
-    public void ConfigurationService_UpdateConfigSigned_MergesPartialPayload_AndRejectsInvalidValues()
+    public void ConfigurationService_ConfigUpdate_MergesPartialPayload_AndRejectsInvalidValues()
     {
         var paths = AgentPaths.ForRoot(_root);
         File.WriteAllText(paths.ConfigFile,
-            "{\"BackendUrl\":\"http://plant-a.example:5001\",\"AllowUnsignedCommands\":true,\"ExtensionApiKey\":\"k-123\"}");
+            "{\"BackendUrl\":\"http://plant-a.example:5001\",\"ExtensionApiKey\":\"k-123\"}");
         var service = new ConfigurationService(NullLogger<ConfigurationService>.Instance, paths: paths);
 
-        // A partial update changes what it names and nothing else (it used to reset the rest to defaults).
-        Assert.True(service.UpdateConfigSigned("{\"heartbeatIntervalSeconds\":30}", null));
+        // An authenticated partial update changes what it names and nothing else (it used to reset the rest to defaults).
+        Assert.True(service.ApplyAuthenticatedConfigUpdate("{\"heartbeatIntervalSeconds\":30}"));
         Assert.Equal(30, service.Config.HeartbeatIntervalSeconds);
         Assert.Equal("http://plant-a.example:5001", service.Config.BackendUrl);
         Assert.Equal("k-123", service.Config.ExtensionApiKey);
 
-        Assert.False(service.UpdateConfigSigned("{\"HeartbeatIntervalSeconds\":0}", null));
-        Assert.False(service.UpdateConfigSigned("{\"BackendUrl\":\"not a url\"}", null));
-        Assert.False(service.UpdateConfigSigned("{\"MaxSpoolDiskMb\":-1}", null));
-        Assert.False(service.UpdateConfigSigned("[1,2]", null));
-        Assert.False(service.UpdateConfigSigned("{\"HeartbeatIntervalSeconds\":", null));
+        Assert.False(service.ApplyAuthenticatedConfigUpdate("{\"HeartbeatIntervalSeconds\":0}"));
+        Assert.False(service.ApplyAuthenticatedConfigUpdate("{\"BackendUrl\":\"not a url\"}"));
+        Assert.False(service.ApplyAuthenticatedConfigUpdate("{\"MaxSpoolDiskMb\":-1}"));
+        Assert.False(service.ApplyAuthenticatedConfigUpdate("[1,2]"));
+        Assert.False(service.ApplyAuthenticatedConfigUpdate("{\"HeartbeatIntervalSeconds\":"));
         Assert.Equal(30, service.Config.HeartbeatIntervalSeconds);
         Assert.Equal("http://plant-a.example:5001", service.Config.BackendUrl);
 
