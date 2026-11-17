@@ -39,6 +39,7 @@ import {
   X,
 } from 'lucide-vue-next'
 import { asFetchError } from '~/utils/fetchError'
+import { damewareLaunchUri, rdpProfile, remoteClientHost } from '~/utils/remoteClientHost'
 
 const props = defineProps<{
   controller: IndustrialController | null
@@ -122,8 +123,12 @@ const hasUnsavedEndpoint = computed(() => {
 })
 /** Fleet-store controllers carry the flag under `telemetry`; ad-hoc objects carry it directly. */
 const isControllerOnline = computed(() => Boolean(props.controller?.telemetry?.isOnline ?? (props.controller as any)?.isOnline))
-/** Address used for the native clients (DameWare / RDP): the controller's own address. */
+/** The controller's own reported address (IP address, else host name), as shown. */
 const targetAddress = computed(() => props.controller?.ipAddress || props.controller?.hostname || '')
+/** The address the native clients (DameWare / RDP) get: only a plain IP address or host name (ui-05). */
+const nativeClientHost = computed(() => remoteClientHost(props.controller?.ipAddress, props.controller?.hostname))
+/** Shown when the reported address is unusable for the native clients (control characters made visible). */
+const unusableAddress = computed(() => (targetAddress.value && !nativeClientHost.value ? JSON.stringify(targetAddress.value).slice(0, 120) : ''))
 
 // DOM references
 const vncContainerRef = ref<HTMLDivElement | null>(null)
@@ -232,18 +237,13 @@ const handleUnlink = async () => {
   }
 }
 
-// Deep-link URIs
-const damewareUri = computed(() => {
-  const ip = targetAddress.value
-  return `dwmrc://${ip}?port=${damewarePort.value}&use_cur_creds=1`
-})
+// Deep-link URIs: built only from a plain IP address or host name (never from what else an agent reports).
+const damewareUri = computed(() => damewareLaunchUri(nativeClientHost.value, damewarePort.value))
 
-const rdpDownloadContent = computed(() => {
-  const ip = targetAddress.value
-  return `screen mode id:i:2\nuse multimon:i:0\ndesktopwidth:i:1920\ndesktopheight:i:1080\nsession bpp:i:32\nwinposstr:s:0,1,0,0,800,600\nfull address:s:${ip}:${rdpPort.value}\nprompt for credentials:i:1\nnegotiate security layer:i:1`
-})
+const rdpDownloadContent = computed(() => rdpProfile(nativeClientHost.value, rdpPort.value))
 
 const handleCopyDamewareUri = async () => {
+  if (!damewareUri.value) return
   try {
     await navigator.clipboard.writeText(damewareUri.value)
     isCopied.value = true
@@ -256,6 +256,7 @@ const handleCopyDamewareUri = async () => {
 }
 
 const handleDownloadRdp = () => {
+  if (!rdpDownloadContent.value) return
   const blob = new Blob([rdpDownloadContent.value], { type: 'application/x-rdp' })
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
@@ -268,7 +269,7 @@ const handleDownloadRdp = () => {
 }
 
 const handleLaunchDameware = () => {
-  if (typeof window !== 'undefined') {
+  if (typeof window !== 'undefined' && damewareUri.value) {
     window.location.href = damewareUri.value
   }
 }
@@ -1205,7 +1206,11 @@ onUnmounted(() => {
                   <span class="size-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400"></span> DWRCS Service Listening (Port {{ damewarePort }})
                 </span>
               </div>
-              <div class="p-2.5 rounded bg-card border border-border text-teal-600 dark:text-teal-300 flex items-center justify-between overflow-x-auto gap-2">
+              <p v-if="unusableAddress" class="text-2xs font-sans text-rose-600 dark:text-rose-400" data-test="unusable-address">
+                The address this controller reported ({{ unusableAddress }}) is not a plain IP address or host name, so no DameWare link is built from it.
+              </p>
+              <p v-else-if="!damewareUri" class="text-2xs font-sans text-muted-foreground">This controller has reported no address.</p>
+              <div v-if="damewareUri" class="p-2.5 rounded bg-card border border-border text-teal-600 dark:text-teal-300 flex items-center justify-between overflow-x-auto gap-2">
                 <span class="select-all truncate">{{ damewareUri }}</span>
                 <button
                   type="button"
@@ -1224,6 +1229,7 @@ onUnmounted(() => {
               <RbacButton
                 :has-permission="canExecuteRemote"
                 capability="canExecuteRemote"
+                :disabled="!damewareUri"
                 @click="handleLaunchDameware"
                 class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold px-4 py-2 rounded-lg flex items-center gap-2 transition-colors cursor-pointer"
               >
@@ -1233,8 +1239,9 @@ onUnmounted(() => {
 
               <button
                 type="button"
+                :disabled="!damewareUri"
                 @click="handleCopyDamewareUri"
-                class="bg-muted hover:bg-muted/80 text-foreground text-xs font-medium px-3.5 py-2 rounded-lg border border-border flex items-center gap-1.5 transition-colors cursor-pointer"
+                class="bg-muted hover:bg-muted/80 text-foreground text-xs font-medium px-3.5 py-2 rounded-lg border border-border flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
               >
                 <Copy class="w-3.5 h-3.5" />
                 <span>Copy Launch Link</span>
@@ -1259,8 +1266,11 @@ onUnmounted(() => {
             <div class="p-4 rounded-lg bg-muted/40 border border-border space-y-2 font-mono text-xs">
               <div class="flex items-center justify-between text-muted-foreground">
                 <span>RDP Host Address:</span>
-                <span class="text-foreground">{{ targetAddress || 'no address' }}:{{ rdpPort }}</span>
+                <span class="text-foreground">{{ nativeClientHost ? `${nativeClientHost.authority}:${rdpPort}` : 'no usable address' }}</span>
               </div>
+              <p v-if="unusableAddress" class="text-2xs font-sans text-rose-600 dark:text-rose-400" data-test="unusable-address">
+                The address this controller reported ({{ unusableAddress }}) is not a plain IP address or host name, so no .rdp file is built from it.
+              </p>
               <div class="flex items-center justify-between text-muted-foreground">
                 <span>Target Architecture:</span>
                 <span class="text-foreground">{{ controller.osVersion || 'Windows 10 Enterprise LTSC' }}</span>
@@ -1271,6 +1281,7 @@ onUnmounted(() => {
               <RbacButton
                 :has-permission="canExecuteRemote"
                 capability="canExecuteRemote"
+                :disabled="!rdpDownloadContent"
                 @click="handleDownloadRdp"
                 class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold px-4 py-2 rounded-lg flex items-center gap-2 transition-colors cursor-pointer"
               >

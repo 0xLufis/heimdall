@@ -393,6 +393,30 @@ describe('RemoteQuickViewModal.vue Component Test Suite', () => {
     expect(wrapper.text()).toContain('Download .RDP Profile')
   })
 
+  it('builds no DameWare link or .rdp file from an injected agent address', async () => {
+    const injected = '10.1.2.3\ndrivestoredirect:s:*\nfull address:s:rdp.attacker.example'
+    const createObjectURL = vi.fn(() => 'blob:x')
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() }))
+    const wrapper = mount(RemoteQuickViewModal, {
+      props: { controller: { ...mockController, ipAddress: injected } as any, open: true },
+      global: { stubs: modalStubs }
+    })
+    await wrapper.findAll('button').find(b => b.text().includes('DameWare MRC'))!.trigger('click')
+    expect(wrapper.find('[data-test="unusable-address"]').exists()).toBe(true)
+    // (The tab's description names the scheme; no link with a host is shown.)
+    expect(wrapper.text()).not.toMatch(/dwmrc:\/\/[\w[]/)
+    expect(wrapper.findAll('button').find(b => b.text().includes('Launch DameWare Client'))!.attributes('disabled')).toBeDefined()
+
+    await wrapper.findAll('button').find(b => b.text() === 'RDP')!.trigger('click')
+    expect(wrapper.text()).toContain('no usable address')
+    const download = wrapper.findAll('button').find(b => b.text().includes('Download .RDP Profile'))!
+    expect(download.attributes('disabled')).toBeDefined()
+    ;(wrapper.vm as any).handleDownloadRdp()
+    expect(createObjectURL).not.toHaveBeenCalled()
+    vi.unstubAllGlobals()
+    vi.stubGlobal('$fetch', fetchMock)
+  })
+
   it('supports fullscreen toggle and renders mobile responsive indicator', async () => {
     const wrapper = mount(RemoteQuickViewModal, {
       props: {
