@@ -349,6 +349,9 @@ function terminalAuthHeaders(): Record<string, string> | undefined {
   return token ? { 'X-Terminal-Token': token } : undefined
 }
 
+// Site storage may be blocked by the kiosk browser's policy, and then every access throws: the token is
+// kept in memory only, and polling and pairing go on.
+
 /** Keeps the token for this station across reloads; false when the browser refuses site storage. */
 function storeTerminalToken(token: string): boolean {
   try {
@@ -356,6 +359,15 @@ function storeTerminalToken(token: string): boolean {
     return true
   } catch {
     return false
+  }
+}
+
+/** The token stored when this kiosk was paired, if storage can be read. */
+function readStoredTerminalToken(): string | null {
+  try {
+    return localStorage.getItem(`terminal_token_${machineId.value}`)
+  } catch {
+    return null
   }
 }
 
@@ -448,9 +460,8 @@ async function fetchTerminalData(byUser = false, force = false) {
 function handlePairTerminal() {
   if (!pairingInput.value.trim()) return
   authToken.value = pairingInput.value.trim()
-  if (typeof window !== 'undefined') {
-    localStorage.setItem(`terminal_token_${machineId.value}`, authToken.value)
-  }
+  // Stored when the browser allows it; the attempt goes ahead with the token in memory either way.
+  if (typeof window !== 'undefined') storeTerminalToken(authToken.value)
   fetchTerminalData(true)
 }
 
@@ -535,7 +546,7 @@ onMounted(() => {
     authToken.value = queryToken.value
     if (storeTerminalToken(authToken.value)) void removeTokenFromUrl()
   } else if (typeof window !== 'undefined') {
-    const stored = localStorage.getItem(`terminal_token_${machineId.value}`)
+    const stored = readStoredTerminalToken()
     if (stored) authToken.value = stored
   }
 

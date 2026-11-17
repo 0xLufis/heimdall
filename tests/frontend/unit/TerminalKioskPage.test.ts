@@ -379,3 +379,39 @@ describe('kiosk page: the poll is not retried by ofetch (review terminal-11)', (
     expect(fetchMock.mock.calls[0]![1]).toMatchObject({ retry: 0 })
   })
 })
+
+describe('kiosk page: blocked site storage (review terminal-18)', () => {
+  const TOKEN = 'ws-op70-0123456789abcdef'
+  const blockStorage = () => {
+    const denied = () => { throw new DOMException('Access is denied for this document.', 'SecurityError') }
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(denied)
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(denied)
+  }
+
+  it('still polls when reading the stored token throws', async () => {
+    blockStorage()
+    const { wrapper } = await openPage()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(wrapper.find('[data-testid="terminal-telemetry-state"]').exists()).toBe(true)
+  })
+
+  it('keeps a URL token it cannot store in the URL, and uses it', async () => {
+    blockStorage()
+    const { router } = await openPage(`/terminal/machine/LINE9-OP70?token=${TOKEN}`)
+    expect(fetchMock.mock.calls[0]![1].headers).toEqual({ 'X-Terminal-Token': TOKEN })
+    expect(router.currentRoute.value.query.token).toBe(TOKEN)
+  })
+
+  it('pairing goes ahead with the token in memory when storing it throws', async () => {
+    answer = async () => { throw Object.assign(new Error('401'), { statusCode: 401, statusMessage: 'Unauthorized' }) }
+    const { wrapper } = await openPage()
+    blockStorage()
+    answer = async () => stationResponse()
+    await wrapper.get('#terminal-token-full').setValue(TOKEN)
+    await wrapper.findAll('button').find(b => b.text().includes('Authenticate & Bind Station'))!.trigger('click')
+    await flushPromises()
+    const last = fetchMock.mock.calls.at(-1)!
+    expect(last[1].headers).toEqual({ 'X-Terminal-Token': TOKEN })
+    expect(wrapper.find('[data-testid="terminal-telemetry-state"]').exists()).toBe(true)
+  })
+})
