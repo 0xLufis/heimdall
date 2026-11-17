@@ -324,14 +324,13 @@ public sealed class MqttIngestionHostedService : BackgroundService, IMqttIngesti
                 {
                     var request = SystemInfoRequest.Parser.ParseFrom(payload);
                     request.MachineIdentifier = BindPayloadIdentity(machineId, request.MachineIdentifier, channel);
-                    var response = await ingestionService.ProcessSystemInfoAsync(request, callerAuthKey, cancellationToken);
-
-                    // If commands are queued for this device, push them back immediately via MQTT
-                    if (response.Commands != null && response.Commands.Count > 0)
+                    // Commands queued for this device go back on its commands topic; they count as delivered only
+                    // when that publish succeeded (otherwise they stay queued for the next report).
+                    var commandsTopic = MqttTopics.Commands(machineId);
+                    var response = await ingestionService.ProcessSystemInfoAsync(request, callerAuthKey,
+                        pending => PublishRawAsync(commandsTopic, pending.ToByteArray(), qos: 1, cancellationToken), cancellationToken);
+                    if (response.Commands.Count > 0)
                     {
-                        var commandsTopic = MqttTopics.Commands(machineId);
-                        byte[] responseBytes = response.ToByteArray();
-                        await PublishRawAsync(commandsTopic, responseBytes, qos: 1, cancellationToken);
                         _logger.LogInformation("Dispatched {Count} commands to {MachineId} via topic {Topic}",
                             response.Commands.Count, machineId, commandsTopic);
                     }

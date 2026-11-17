@@ -279,6 +279,90 @@ public class AgentCommandListTests
         Assert.Equal(2, Items(await platform.List(pcA)).Count);
         Assert.Single(Items(await platform.List(pcB)));
     }
+
+    private static SystemInfoRequest Heartbeat() => new()
+    {
+        Hostname = "ipc", MachineIdentifier = MachineId, MacAddress = "00:00:00:00:00:09",
+        LastOnline = Google.Protobuf.WellKnownTypes.Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow)
+    };
+
+    private static async Task<SystemInfoResponse> ReportAsync(TestDbContextFactory factory, Func<SystemInfoResponse, Task<bool>>? deliver)
+    {
+        await using var db = factory.CreateDbContext();
+        var ingestion = new TelemetryIngestionService(NullLogger<TelemetryIngestionService>.Instance, new App.Infrastructure.Repositories.ControllerRepository(db), factory,
+            new Microsoft.Extensions.Hosting.Internal.HostingEnvironment { EnvironmentName = "Test" }, new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build());
+        return await ingestion.ProcessSystemInfoAsync(Heartbeat(), deliverCommands: deliver);
+    }
+
+    [Fact]
+    public async Task Commands_CountAsDelivered_OnlyOnceTheirPublishSucceeded()
+    {
+        var factory = TestSupport.NewFactory("command-delivery");
+        var pc = await SeedPcAsync(factory);
+        var bundle = Bundle("acme.scanner", "1.2.0", 20_000);
+        var install = await SeedCommandAsync(factory, pc, "INSTALL_PLUGIN", bundle, DateTimeOffset.UtcNow.AddMinutes(-1));
+        async Task<QueuedAgentCommand> Stored()
+        {
+            await using var db = factory.CreateDbContext();
+            return await db.QueuedAgentCommands.AsNoTracking().SingleAsync(c => c.Id == install);
+        }
+
+        // The backend's MQTT client is reconnecting: the publish fails, or throws.
+        var failed = await ReportAsync(factory, _ => Task.FromResult(false));
+        Assert.Empty(failed.Commands);
+        var queued = await Stored();
+        Assert.False(queued.IsProcessed);
+        Assert.Null(queued.DeliveredAt);
+        Assert.Equal(bundle, queued.Payload); // the signed payload is kept for the next attempt
+        Assert.Empty((await ReportAsync(factory, _ => throw new InvalidOperationException("broker gone"))).Commands);
+        Assert.False((await Stored()).IsProcessed);
+
+        // The next report's publish succeeds: delivered, with the payload it was signed over.
+        SystemInfoResponse? sent = null;
+        var delivered = await ReportAsync(factory, response => { sent = response; return Task.FromResult(true); });
+        Assert.Equal(bundle, Assert.Single(sent!.Commands).Payload);
+        Assert.True(CommandSigningTests.AgentAuthenticator(DevSigner, MachineId).Authenticate(sent.Commands[0]).Accepted);
+        Assert.Single(delivered.Commands);
+        var done = await Stored();
+        Assert.True(done.IsProcessed);
+        Assert.NotNull(done.DeliveredAt);
+
+        // Nothing is sent twice.
+        var nothing = 0;
+        Assert.Empty((await ReportAsync(factory, _ => { nothing++; return Task.FromResult(true); })).Commands);
+        Assert.Equal(0, nothing);
+    }
+
+    [Fact]
+    public async Task MqttIngestion_KeepsCommandsQueued_WhenItCannotPublishThem()
+    {
+        var factory = TestSupport.NewFactory("command-delivery-mqtt");
+        var pc = await SeedPcAsync(factory);
+        var command = await SeedCommandAsync(factory, pc, "FILE_CHECK", "C:\\a.csv", DateTimeOffset.UtcNow.AddMinutes(-1));
+        var services = new ServiceCollection();
+        services.AddSingleton<Microsoft.EntityFrameworkCore.IDbContextFactory<AppDbContext>>(factory);
+        services.AddScoped(_ => factory.CreateDbContext());
+        services.AddScoped<App.Infrastructure.Repositories.IControllerRepository>(sp => new App.Infrastructure.Repositories.ControllerRepository(sp.GetRequiredService<AppDbContext>()));
+        services.AddScoped<ITelemetryIngestionService>(sp => new TelemetryIngestionService(NullLogger<TelemetryIngestionService>.Instance,
+            sp.GetRequiredService<App.Infrastructure.Repositories.IControllerRepository>(), factory,
+            new Microsoft.Extensions.Hosting.Internal.HostingEnvironment { EnvironmentName = "Test" }, new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build()));
+        await using var provider = services.BuildServiceProvider();
+        var options = Microsoft.Extensions.Options.Options.Create(new App.Contracts.Mqtt.MqttOptions { EmbeddedBrokerEnabled = false });
+        var broker = new App.Backend.Api.Services.Mqtt.MqttBrokerService(NullLogger<App.Backend.Api.Services.Mqtt.MqttBrokerService>.Instance, options,
+            new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build(), new Microsoft.Extensions.Hosting.Internal.HostingEnvironment { EnvironmentName = "Test" });
+        // Never started: its MQTT client is not connected, so every publish fails.
+        var mqtt = new App.Backend.Api.Services.Mqtt.MqttIngestionHostedService(NullLogger<App.Backend.Api.Services.Mqtt.MqttIngestionHostedService>.Instance, broker,
+            provider.GetRequiredService<IServiceScopeFactory>(), options, new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build());
+
+        await mqtt.ProcessItemAsync(new App.Backend.Api.Services.Mqtt.MqttIngestionItem(MachineId, $"heimdall/devices/{MachineId}/system_info",
+            App.Contracts.Mqtt.MqttTopics.SystemInfoChannel, Google.Protobuf.MessageExtensions.ToByteArray(Heartbeat()), null, DateTimeOffset.UtcNow), CancellationToken.None);
+
+        await using var check = factory.CreateDbContext();
+        var stored = await check.QueuedAgentCommands.AsNoTracking().SingleAsync(c => c.Id == command);
+        Assert.False(stored.IsProcessed);
+        Assert.Null(stored.DeliveredAt);
+        Assert.NotNull((await check.ClientPcs.AsNoTracking().SingleAsync(p => p.Id == pc)).LastOnline); // the report itself was applied
+    }
 }
 
 /// <summary>Delivery bookkeeping on the ingestion path and the list endpoint through the real pipeline.</summary>

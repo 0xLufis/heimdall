@@ -77,7 +77,8 @@ public class TelemetryIngestionService : ITelemetryIngestionService
             callerAuthKey,
             App.Backend.Api.Security.HostEnvironmentSecurityExtensions.IsDevelopmentOrTest(_environment));
 
-    public async Task<SystemInfoResponse> ProcessSystemInfoAsync(SystemInfoRequest request, string? callerAuthKey = null, CancellationToken cancellationToken = default)
+    public async Task<SystemInfoResponse> ProcessSystemInfoAsync(SystemInfoRequest request, string? callerAuthKey = null,
+        Func<SystemInfoResponse, Task<bool>>? deliverCommands = null, CancellationToken cancellationToken = default)
     {
         if (!ValidateCallerAuthentication(callerAuthKey))
         {
@@ -189,7 +190,25 @@ public class TelemetryIngestionService : ITelemetryIngestionService
 
             var eventsJson = request.Components.FirstOrDefault(c => c.Name == ComponentNames.Events)?.DataJson;
             bool dataChanged = QueueReportedAgentEvents(dbContext, eventsJson, dbClientPc, request.Hostname);
-            dataChanged |= await AttachPendingCommandsAsync(dbContext, dbClientPc, request.MachineIdentifier, response, request.Hostname, cancellationToken);
+            var attached = await AttachPendingCommandsAsync(dbContext, dbClientPc, request.MachineIdentifier, response, request.Hostname, cancellationToken);
+            dataChanged |= attached.AnyPending;
+            if (attached.Deliverable.Count > 0)
+            {
+                // Delivered means sent: a command is marked only once the response carrying it went out. When the
+                // publish fails (backend's MQTT client reconnecting) it stays queued, with its full payload, for the
+                // next report. A publish that succeeded but whose save fails below is sent again (the agent's nonce
+                // ledger drops the repeat).
+                if (await DeliverAsync(deliverCommands, response, request.Hostname))
+                {
+                    MarkDelivered(attached.Deliverable, request.Hostname);
+                }
+                else
+                {
+                    _logger.LogWarning("{Count} commands for {Hostname} could not be sent; they stay queued for its next report",
+                        attached.Deliverable.Count, request.Hostname);
+                    response.Commands.Clear();
+                }
+            }
 
             if (dataChanged)
             {
@@ -252,40 +271,65 @@ public class TelemetryIngestionService : ITelemetryIngestionService
     }
 
     /// <summary>
-    /// Marks the agent's queued commands processed and attaches the unexpired ones to <paramref name="response"/>.
-    /// Only commands addressed to the reporting device's machine identifier are delivered (a command queued
-    /// before the PC changed hands stays queued). Returns whether any were pending (and so need saving).
+    /// Attaches the agent's unexpired queued commands to <paramref name="response"/> (not yet marked: see
+    /// <see cref="MarkDelivered"/>) and marks the expired ones processed. Only commands addressed to the reporting device's
+    /// machine identifier are attached (a command queued before the PC changed hands stays queued).
     /// </summary>
-    private async Task<bool> AttachPendingCommandsAsync(AppDbContext dbContext, ClientPc dbClientPc, string reportedMachineIdentifier, SystemInfoResponse response, string hostname, CancellationToken cancellationToken)
+    private async Task<(bool AnyPending, List<QueuedAgentCommand> Deliverable)> AttachPendingCommandsAsync(AppDbContext dbContext, ClientPc dbClientPc, string reportedMachineIdentifier, SystemInfoResponse response, string hostname, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(reportedMachineIdentifier)) return false;
+        var deliverable = new List<QueuedAgentCommand>();
+        if (string.IsNullOrWhiteSpace(reportedMachineIdentifier)) return (false, deliverable);
         var target = reportedMachineIdentifier.Trim();
         var pendingCommands = await dbContext.QueuedAgentCommands
             .Where(c => c.ClientPcId == dbClientPc.Id && !c.IsProcessed && c.TargetMachineIdentifier == target)
             .ToListAsync(cancellationToken);
-        if (!pendingCommands.Any()) return false;
+        if (!pendingCommands.Any()) return (false, deliverable);
 
         var now = DateTimeOffset.UtcNow;
-        var attached = 0;
         foreach (var cmd in pendingCommands)
         {
-            cmd.IsProcessed = true;
             if (cmd.ExpiresAt is { } expiresAt && expiresAt <= now)
             {
+                cmd.IsProcessed = true;
                 cmd.Result = QueuedAgentCommand.ExpiredResult;
                 _logger.LogWarning("Dropping expired {Type} command {CommandId} for {Hostname} (expired {ExpiresAt:O})",
                     cmd.Type, cmd.Id, hostname, expiresAt);
                 AgentCommandSummaries.PrunePayload(cmd);
                 continue;
             }
-            cmd.DeliveredAt = now;
             response.Commands.Add(ToServerCommand(cmd));
-            // The response holds the signed payload; the stored row keeps a stub of a large one (a plugin bundle per PC).
-            AgentCommandSummaries.PrunePayload(cmd);
-            attached++;
+            deliverable.Add(cmd);
         }
-        _logger.LogInformation("Attached {Count} pending commands for {Hostname}", attached, hostname);
-        return true;
+        return (true, deliverable);
+    }
+
+    /// <summary>Sends <paramref name="response"/> through <paramref name="deliverCommands"/> (none: the response itself is the delivery).</summary>
+    private async Task<bool> DeliverAsync(Func<SystemInfoResponse, Task<bool>>? deliverCommands, SystemInfoResponse response, string hostname)
+    {
+        if (deliverCommands == null) return true;
+        try
+        {
+            return await deliverCommands(response);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Sending the queued commands to {Hostname} failed", hostname);
+            return false;
+        }
+    }
+
+    /// <summary>Marks commands that went out with a response delivered; the stored row keeps a stub of a large payload.</summary>
+    private void MarkDelivered(List<QueuedAgentCommand> commands, string hostname)
+    {
+        var now = DateTimeOffset.UtcNow;
+        foreach (var cmd in commands)
+        {
+            cmd.IsProcessed = true;
+            cmd.DeliveredAt = now;
+            // The response held the signed payload; the stored row keeps a stub of a large one (a plugin bundle per PC).
+            AgentCommandSummaries.PrunePayload(cmd);
+        }
+        _logger.LogInformation("Delivered {Count} pending commands to {Hostname}", commands.Count, hostname);
     }
 
     /// <summary>The wire form of a queued command: payload, legacy signature and the signed envelope fields.</summary>

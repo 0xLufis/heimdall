@@ -17,8 +17,14 @@ public interface ITelemetryIngestionService
     /// </summary>
     /// <param name="request">The Protobuf SystemInfoRequest payload.</param>
     /// <param name="callerAuthKey">Optional authentication key or token presented by caller.</param>
-    /// <returns>A SystemInfoResponse containing processing status and any pending commands for the device.</returns>
-    Task<SystemInfoResponse> ProcessSystemInfoAsync(SystemInfoRequest request, string? callerAuthKey = null, CancellationToken cancellationToken = default);
+    /// <param name="deliverCommands">
+    /// Sends the response with the device's pending commands (the MQTT ingestion publishes it on the device's
+    /// <c>commands</c> topic) and says whether that worked. The commands are marked delivered only then; otherwise they stay
+    /// queued for the next report. Null: returning the response is the delivery.
+    /// </param>
+    /// <returns>A SystemInfoResponse containing processing status and the commands delivered with it.</returns>
+    Task<SystemInfoResponse> ProcessSystemInfoAsync(SystemInfoRequest request, string? callerAuthKey = null,
+        Func<SystemInfoResponse, Task<bool>>? deliverCommands = null, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Processes a high-speed Beckhoff TwinCAT ADS PLC memory block unmarshalled into typed data.
