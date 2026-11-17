@@ -14,6 +14,7 @@ import { pkiErrorMessage } from '~/composables/usePki'
 /**
  * The active Heimdall issuing CA: status, download, a new self-signed root, and the subordinate CA
  * flow (generate a CSR for an AD / enterprise CA, then import the signed certificate and its chain).
+ * Replacing the CA is global trust: platform administrators only (SystemAdministration).
  */
 const props = defineProps<{
   ca: IssuedCertificateRecord | null
@@ -156,10 +157,10 @@ function copyCsr() {
           <Input v-model="rootSubject" placeholder="CN=Heimdall Root CA, O=Factory (optional)" class="text-xs font-mono" />
           <p v-if="rootSubjectError" class="text-xs text-destructive">{{ rootSubjectError }}</p>
           <div v-if="!confirmRoot">
-            <RbacButton size="sm" variant="outline" capability="canManageActiveDirectory" class="text-xs" @click="confirmRoot = true">Create new root</RbacButton>
+            <RbacButton size="sm" variant="outline" capability="canAdministerSystem" class="text-xs" @click="confirmRoot = true">Create new root</RbacButton>
           </div>
           <div v-else class="flex items-center gap-2">
-            <RbacButton size="sm" capability="canManageActiveDirectory" class="text-xs" :disabled="busy === 'root' || !!rootSubjectError" data-testid="pki-confirm-root" @click="handleRoot">
+            <RbacButton size="sm" capability="canAdministerSystem" class="text-xs" :disabled="busy === 'root' || !!rootSubjectError" data-testid="pki-confirm-root" @click="handleRoot">
               Confirm: replace the active CA
             </RbacButton>
             <Button size="sm" variant="ghost" class="text-xs" @click="confirmRoot = false">Cancel</Button>
@@ -176,7 +177,7 @@ function copyCsr() {
           </p>
           <div class="flex gap-2">
             <Input v-model="subordinateSubject" placeholder="CN=Heimdall Issuing CA, O=Factory (optional)" class="text-xs font-mono" />
-            <RbacButton size="sm" capability="canManageActiveDirectory" class="text-xs shrink-0" :disabled="busy === 'csr' || !!subordinateSubjectError" data-testid="pki-generate-csr" @click="handleCsr">
+            <RbacButton size="sm" capability="canAdministerSystem" class="text-xs shrink-0" :disabled="busy === 'csr' || !!subordinateSubjectError" data-testid="pki-generate-csr" @click="handleCsr">
               Generate CSR
             </RbacButton>
           </div>
@@ -198,7 +199,7 @@ function copyCsr() {
             <p v-if="signedError" class="text-xs text-destructive">{{ signedError }}</p>
             <label class="text-xs font-medium block">Issuing CA chain up to the root (PEM, optional when already trusted)</label>
             <textarea v-model="chainPem" rows="3" placeholder="-----BEGIN CERTIFICATE-----" class="w-full rounded-md border border-border bg-background px-3 py-2 text-2xs font-mono" />
-            <RbacButton size="sm" capability="canManageActiveDirectory" class="text-xs" :disabled="busy === 'complete' || !signedPem || !!signedError" data-testid="pki-complete-subordinate" @click="handleComplete">
+            <RbacButton size="sm" capability="canAdministerSystem" class="text-xs" :disabled="busy === 'complete' || !signedPem || !!signedError" data-testid="pki-complete-subordinate" @click="handleComplete">
               <Upload class="w-3.5 h-3.5 mr-1.5" /> Import signed certificate
             </RbacButton>
           </div>

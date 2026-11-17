@@ -14,9 +14,10 @@ import { pkiErrorMessage } from '~/composables/usePki'
 
 /**
  * The trust store (`trusted_ca_certificates`): every CA Heimdall trusts for chain validation of user
- * and computer certificates. Import AD / enterprise CA chains; disable a CA to stop trusting it (the
- * row stays for the audit trail) or, as a platform administrator, remove it (not the active Heimdall
- * CA). Every change pushes the new trust bundle to the agents automatically.
+ * and computer certificates. Trust is global, so changing it is for platform administrators
+ * (SystemAdministration): import AD / enterprise CA chains, disable a CA to stop trusting it (the row
+ * stays for the audit trail) or remove it (not the active Heimdall CA). Every change pushes the new
+ * trust bundle to the agents automatically.
  */
 const props = defineProps<{
   rows: TrustedCa[]
@@ -100,7 +101,7 @@ async function toggle(row: TrustedCa) {
           here (add, disable, enable, remove) pushes the new bundle to them automatically.
         </CardDescription>
       </div>
-      <RbacButton size="sm" capability="canManageActiveDirectory" class="text-xs shrink-0" data-testid="pki-trust-import-toggle" @click="showImport = !showImport">
+      <RbacButton size="sm" capability="canAdministerSystem" class="text-xs shrink-0" data-testid="pki-trust-import-toggle" @click="showImport = !showImport">
         <Plus class="w-3.5 h-3.5 mr-1.5" /> Add trusted CA
       </RbacButton>
     </CardHeader>
@@ -118,7 +119,7 @@ async function toggle(row: TrustedCa) {
             block
           />
           <Input v-model="notes" placeholder="Notes (optional)" class="text-xs" maxlength="1000" />
-          <RbacButton size="sm" capability="canManageActiveDirectory" class="text-xs shrink-0" :disabled="importing || !pem || !!pemError" data-testid="pki-trust-import-submit" @click="handleImport">
+          <RbacButton size="sm" capability="canAdministerSystem" class="text-xs shrink-0" :disabled="importing || !pem || !!pemError" data-testid="pki-trust-import-submit" @click="handleImport">
             Trust
           </RbacButton>
         </div>
@@ -153,7 +154,7 @@ async function toggle(row: TrustedCa) {
                 </Button>
                 <RbacButton
                   v-if="!(isHeimdallSource(row.source) && row.status === 'Active')"
-                  size="sm" variant="outline" capability="canManageActiveDirectory" class="text-xs h-7"
+                  size="sm" variant="outline" capability="canAdministerSystem" class="text-xs h-7"
                   :disabled="busyId === row.id"
                   @click="toggle(row)"
                 >

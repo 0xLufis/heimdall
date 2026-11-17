@@ -18,6 +18,8 @@ import trustImportHandler from '../../../src/frontend/web/server/api/pki/trust-s
 import disableHandler from '../../../src/frontend/web/server/api/pki/trust-store/[id]/disable.post'
 import enableHandler from '../../../src/frontend/web/server/api/pki/trust-store/[id]/enable.post'
 import trustBundleHandler from '../../../src/frontend/web/server/api/pki/trust-bundle.get'
+import trustRemoveHandler from '../../../src/frontend/web/server/api/pki/trust-store/[id].delete'
+import rootCaImportHandler from '../../../src/frontend/web/server/api/pki/root-ca/import.post'
 import certificatesHandler from '../../../src/frontend/web/server/api/pki/certificates.get'
 import issueHandler from '../../../src/frontend/web/server/api/pki/certificates.post'
 import revokeHandler from '../../../src/frontend/web/server/api/pki/certificates/[id]/revoke.post'
@@ -47,6 +49,7 @@ function ev(body?: unknown, id?: string) {
 beforeEach(() => {
   backendFetch.mockReset()
   requirePolicy.mockClear()
+  requirePolicy.mockImplementation(async () => ({ id: 'u', role: 'it_admin' }))
 })
 
 describe('PKI helpers', () => {
@@ -101,6 +104,41 @@ describe('PKI BFF routes', () => {
     await expect(trustStoreHandler(ev())).rejects.toMatchObject({ statusCode: 403 })
     expect(backendFetch).not.toHaveBeenCalled()
     expect(requirePolicy).toHaveBeenCalledWith(expect.anything(), 'ItAdministration')
+  })
+
+  it('trust-store and Heimdall CA writes need SystemAdministration too, checked before the backend (review ui-02)', async () => {
+    // A tenant IT administrator: ItAdministration yes, SystemAdministration no - as the backend's actions require both.
+    requirePolicy.mockImplementation(async (_event: unknown, policy: string) => {
+      if (policy === 'SystemAdministration') throw Object.assign(new Error('Forbidden'), { statusCode: 403 })
+      return { id: 'u', role: 'it_admin' }
+    })
+    const writes: Array<[string, () => Promise<unknown>]> = [
+      ['trust-store import', () => trustImportHandler(ev({ pem: PEM, source: 'ad' }))],
+      ['trust-store disable', () => disableHandler(ev({}, ID))],
+      ['trust-store enable', () => enableHandler(ev({}, ID))],
+      ['trust-store delete', () => trustRemoveHandler(ev({}, ID))],
+      ['self-signed root', () => selfSignedHandler(ev({ subject: 'CN=Heimdall Root' }))],
+      ['subordinate CSR', () => csrHandler(ev({ subject: 'CN=Heimdall Issuing CA' }))],
+      ['subordinate completion', () => completeHandler(ev({ certificatePem: PEM }))],
+      ['root CA import', () => rootCaImportHandler(ev({ rawPem: PEM }))]
+    ]
+    for (const [name, call] of writes) {
+      requirePolicy.mockClear()
+      await expect(call(), name).rejects.toMatchObject({ statusCode: 403 })
+      expect(requirePolicy, name).toHaveBeenCalledWith(expect.anything(), 'SystemAdministration')
+    }
+    expect(backendFetch).not.toHaveBeenCalled()
+
+    // Reading stays ItAdministration.
+    backendFetch.mockResolvedValueOnce([])
+    await expect(trustStoreHandler(ev())).resolves.toEqual([])
+  })
+
+  it('the PKI page offers trust and CA changes to system administrators only', () => {
+    const root = path.resolve(__dirname, '../../../src/frontend/web/app')
+    const capabilities = (file: string) => [...fs.readFileSync(path.join(root, file), 'utf-8').matchAll(/<RbacButton[^>]*capability="(\w+)"/g)].map(m => m[1])
+    expect(capabilities('components/pki/TrustStoreTable.vue')).toEqual(['canAdministerSystem', 'canAdministerSystem', 'canAdministerSystem', 'canAdministerSystem'])
+    expect(capabilities('components/pki/HeimdallCaPanel.vue')).toEqual(['canAdministerSystem', 'canAdministerSystem', 'canAdministerSystem', 'canAdministerSystem'])
   })
 
   it('reads the CA status, trust store and issued certificates', async () => {

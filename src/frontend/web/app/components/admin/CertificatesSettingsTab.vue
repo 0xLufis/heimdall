@@ -207,7 +207,7 @@ onMounted(() => {
               </Button>
               <RbacButton
                 size="sm"
-                capability="canManageActiveDirectory"
+                capability="canAdministerSystem"
                 class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium"
                 @click="rootCertModalOpen = true"
               >

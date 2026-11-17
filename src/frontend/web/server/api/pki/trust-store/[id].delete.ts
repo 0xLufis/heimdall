@@ -1,6 +1,5 @@
 import { defineEventHandler } from 'h3'
-import { requirePolicy } from '../../../utils/authz'
-import { pkiBackend, pkiRouteId } from '../../../utils/pkiBackend'
+import { pkiBackend, pkiRouteId, requirePkiTrustAdmin } from '../../../utils/pkiBackend'
 
 /**
  * Removes a CA from the trust store (global trust: SystemAdministration here and in the backend, on
@@ -8,7 +7,7 @@ import { pkiBackend, pkiRouteId } from '../../../utils/pkiBackend'
  * only to it stop validating; the backend pushes the new bundle to agents.
  */
 export default defineEventHandler(async (event) => {
-  await requirePolicy(event, 'SystemAdministration')
+  await requirePkiTrustAdmin(event)
   const id = pkiRouteId(event)
   await pkiBackend(event, `trust-store/${id}`, { method: 'DELETE' })
   return { success: true, deletedId: id }
