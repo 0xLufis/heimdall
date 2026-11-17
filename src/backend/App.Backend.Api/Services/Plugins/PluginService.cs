@@ -90,19 +90,29 @@ public class PluginService : IPluginService
     public static string BundleHash(string bundleJson) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(bundleJson))).ToLowerInvariant();
 
-    /// <summary>Inserts or replaces the plugin's row in <c>plugin_packages</c>.</summary>
+    /// <summary>
+    /// Inserts or replaces the plugin's row in <c>plugin_packages</c>. A new row belongs to the caller's organisation
+    /// (none in the platform scope). Plugin ids are one namespace across organisations, so the existing row is looked up
+    /// past the tenant filter: a tenant replaces only its own organisation's plugin, never a platform plugin or another
+    /// organisation's (<see cref="TenantWriteDeniedException"/>, 403), whose next push would otherwise install the
+    /// replacing tenant's code. The organisation of a replaced row is kept.
+    /// </summary>
     private async Task StoreAsync(PluginPackageBundle bundle, string? registeredBy = null)
     {
         var bundleJson = JsonSerializer.Serialize(bundle);
         var (db, scope) = GetDbContext();
         try
         {
-            var row = await db.PluginPackages.FindAsync(bundle.Manifest.PluginId);
+            var row = await db.PluginPackages.IgnoreQueryFilters().FirstOrDefaultAsync(p => p.PluginId == bundle.Manifest.PluginId);
             var now = DateTimeOffset.UtcNow;
             if (row == null)
             {
-                row = new PluginPackageRecord { PluginId = bundle.Manifest.PluginId, CreatedAt = now };
+                row = new PluginPackageRecord { PluginId = bundle.Manifest.PluginId, CreatedAt = now, OrganizationId = TenantWriteScope.OwnerForNewRow(db) };
                 db.PluginPackages.Add(row);
+            }
+            else
+            {
+                TenantWriteScope.EnsureMayChange(db, row.OrganizationId);
             }
             row.Name = bundle.Manifest.Name;
             row.Version = bundle.Manifest.Version;
@@ -242,7 +252,13 @@ public class PluginService : IPluginService
     /// The stored bundle, or null when unknown or when its JSON no longer matches the recorded SHA-256
     /// (altered outside Heimdall: never pushed to an agent).
     /// </summary>
-    public async Task<PluginPackageBundle?> GetPluginBundleAsync(string pluginId)
+    public async Task<PluginPackageBundle?> GetPluginBundleAsync(string pluginId) => (await LoadBundleAsync(pluginId))?.Bundle;
+
+    /// <summary>
+    /// The stored bundle visible in the caller's scope (own and platform plugins for a tenant) with its owning
+    /// organisation; null when unknown, not visible, or altered outside Heimdall (see <see cref="GetPluginBundleAsync"/>).
+    /// </summary>
+    private async Task<(PluginPackageBundle Bundle, string? OrganizationId)?> LoadBundleAsync(string pluginId)
     {
         if (string.IsNullOrWhiteSpace(pluginId)) return null;
         var (db, scope) = GetDbContext();
@@ -255,7 +271,7 @@ public class PluginService : IPluginService
                 _logger.LogError("Plugin {PluginId}: the stored package does not match its SHA-256; refusing to use it.", pluginId);
                 return null;
             }
-            return JsonSerializer.Deserialize<PluginPackageBundle>(row.BundleJson);
+            return JsonSerializer.Deserialize<PluginPackageBundle>(row.BundleJson) is { } bundle ? (bundle, row.OrganizationId) : null;
         }
         finally
         {
@@ -297,8 +313,8 @@ public class PluginService : IPluginService
 
     public async Task<Guid?> PushPluginToAgentAsync(string pluginId, Guid clientPcId, string? createdBy = null)
     {
-        var bundle = await GetPluginBundleAsync(pluginId);
-        if (bundle == null) return null;
+        if (await LoadBundleAsync(pluginId) is not { } loaded) return null;
+        var bundle = loaded.Bundle;
 
         var (db, scope) = GetDbContext();
         try
@@ -308,6 +324,12 @@ public class PluginService : IPluginService
             // also shows shared (organisation-less) PCs to tenants, which may belong to any organisation: platform only.
             var callerScope = db.CurrentOrganizationId;
             if (clientPc == null || (callerScope != null && clientPc.OrganizationId != callerScope)) return null;
+            // An organisation's plugin goes only to that organisation's PCs, whoever pushes it; platform plugins anywhere.
+            if (loaded.OrganizationId != null && clientPc.OrganizationId != loaded.OrganizationId)
+            {
+                _logger.LogWarning("Not queuing INSTALL_PLUGIN {PluginId} for client PC {ClientPcId}: the plugin belongs to another organisation.", pluginId, clientPcId);
+                return null;
+            }
 
             if (string.IsNullOrWhiteSpace(clientPc.MachineIdentifier))
             {
@@ -372,8 +394,10 @@ public class PluginService : IPluginService
         var (db, scope) = GetDbContext();
         try
         {
-            var row = await db.PluginPackages.FindAsync(pluginId);
+            // Another organisation's plugin is not found; a platform plugin is read-only for tenants (403).
+            var row = await db.PluginPackages.FirstOrDefaultAsync(p => p.PluginId == pluginId);
             if (row == null) return false;
+            TenantWriteScope.EnsureMayChange(db, row.OrganizationId);
             db.PluginPackages.Remove(row);
             await db.SaveChangesAsync();
             return true;

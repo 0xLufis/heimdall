@@ -265,6 +265,75 @@ public class SecurityReviewTenantIsolationTests
     }
 
     [Fact]
+    public async Task PluginCatalogue_BelongsToTheRegisteringOrganization_AndPlatformPluginsAreReadOnlyForTenants()
+    {
+        var (factory, own, foreign) = TwoTenants("plugin-catalogue");
+        var contexts = new List<AppDbContext>();
+        App.Backend.Api.Services.Plugins.PluginService Service(string? scope)
+        {
+            var db = Scoped(factory, scope);
+            contexts.Add(db);
+            return new(db, NullLogger<App.Backend.Api.Services.Plugins.PluginService>.Instance);
+        }
+        static App.Contracts.Plugins.PluginManifest Manifest(string id, string version = "1.0.0") =>
+            new() { PluginId = id, Name = id, Version = version, Entrypoint = "main.py" };
+        Dictionary<string, string> Files(string body) => new() { ["main.py"] = body };
+        try
+        {
+            await Service("org-b").RegisterAndSignPluginAsync(Manifest("acme.scanner"), Files("org_b_code"));
+            await Service(null).RegisterAndSignPluginAsync(Manifest("platform.tool"), Files("platform_code"));
+            var tenant = Service("org-a");
+
+            // Another organisation's plugin is invisible; a platform plugin is listed and readable.
+            Assert.Equal(new[] { "platform.tool" }, (await tenant.ListPluginsAsync()).Select(m => m.PluginId));
+            Assert.Null(await tenant.GetPluginBundleAsync("acme.scanner"));
+            Assert.NotNull(await tenant.GetPluginBundleAsync("platform.tool"));
+
+            // Neither replaced (B's next push would install A's code) nor deleted.
+            await Assert.ThrowsAsync<TenantWriteDeniedException>(() => tenant.RegisterAndSignPluginAsync(Manifest("acme.scanner", "9.9.9"), Files("org_a_code")));
+            Assert.False(await tenant.DeletePluginAsync("acme.scanner"));
+            await Assert.ThrowsAsync<TenantWriteDeniedException>(() => tenant.RegisterAndSignPluginAsync(Manifest("platform.tool", "9.9.9"), Files("org_a_code")));
+            await Assert.ThrowsAsync<TenantWriteDeniedException>(() => tenant.DeletePluginAsync("platform.tool"));
+            Assert.Equal("org_b_code", (await Service("org-b").GetPluginBundleAsync("acme.scanner"))!.Files["main.py"]);
+            Assert.Equal("platform_code", (await Service(null).GetPluginBundleAsync("platform.tool"))!.Files["main.py"]);
+            // A user without an organisation registers nothing.
+            await Assert.ThrowsAsync<TenantWriteDeniedException>(() => Service(App.Backend.Api.Security.TenantScopeMiddleware.NoOrganizationSentinel)
+                .RegisterAndSignPluginAsync(Manifest("orphan"), Files("x")));
+
+            // The tenant's own plugin: its organisation's, replaced and deleted by it.
+            await tenant.RegisterAndSignPluginAsync(Manifest("a.tool"), Files("a1"));
+            await tenant.RegisterAndSignPluginAsync(Manifest("a.tool", "2.0.0"), Files("a2"));
+            await using (var check = factory.CreateDbContext())
+            {
+                var owners = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ToDictionaryAsync(check.PluginPackages, p => p.PluginId, p => p.OrganizationId);
+                Assert.Equal("org-a", owners["a.tool"]);
+                Assert.Equal("org-b", owners["acme.scanner"]);
+                Assert.Null(owners["platform.tool"]);
+            }
+
+            // Pushes: own and platform plugins to own PCs; an organisation's plugin never reaches another organisation's PC,
+            // also not through a platform administrator.
+            Assert.NotNull(await tenant.PushPluginToAgentAsync("platform.tool", own.Id));
+            Assert.NotNull(await tenant.PushPluginToAgentAsync("a.tool", own.Id));
+            Assert.Null(await tenant.PushPluginToAgentAsync("acme.scanner", own.Id));
+            Assert.Null(await Service(null).PushPluginToAgentAsync("acme.scanner", own.Id));
+            Assert.NotNull(await Service(null).PushPluginToAgentAsync("acme.scanner", foreign.Id));
+
+            // A platform administrator's replacement keeps the owner.
+            await Service(null).RegisterAndSignPluginAsync(Manifest("acme.scanner", "1.1.0"), Files("org_b_code_fixed"));
+            await using (var check = factory.CreateDbContext())
+            {
+                Assert.Equal("org-b", (await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.SingleAsync(check.PluginPackages, p => p.PluginId == "acme.scanner")).OrganizationId);
+            }
+            Assert.True(await tenant.DeletePluginAsync("a.tool"));
+        }
+        finally
+        {
+            foreach (var db in contexts) await db.DisposeAsync();
+        }
+    }
+
+    [Fact]
     public async Task Tickets_OfATenantCaller_BelongToItsOrganizationAndLinkOnlyItsOwnRows()
     {
         var (factory, ownPc, foreignPc) = TwoTenants("tickets");

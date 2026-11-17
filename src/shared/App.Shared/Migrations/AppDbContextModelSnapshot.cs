@@ -3877,6 +3877,11 @@ namespace App.Shared.Migrations
                         .HasColumnType("character varying(255)")
                         .HasColumnName("name");
 
+                    b.Property<string>("OrganizationId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("organization_id");
+
                     b.Property<string>("RegisteredBy")
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)")
@@ -3894,6 +3899,9 @@ namespace App.Shared.Migrations
 
                     b.HasKey("PluginId")
                         .HasName("pk_plugin_packages");
+
+                    b.HasIndex("OrganizationId")
+                        .HasDatabaseName("ix_plugin_packages_organization_id");
 
                     b.ToTable("plugin_packages", "backend");
                 });

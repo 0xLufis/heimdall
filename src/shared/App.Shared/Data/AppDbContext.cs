@@ -363,6 +363,11 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<SparePartPolicy>()
             .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
 
+        // Plugin packages: platform plugins (no organisation) are shared and read-only for tenants; an organisation's
+        // plugins (bundle and files) stay private to it.
+        modelBuilder.Entity<PluginPackageRecord>()
+            .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
+
         // Certificates without an organization are platform certificates (the server's countersigning identity,
         // issuance by platform administrators): unlike shared catalogue rows they stay hidden from tenants.
         modelBuilder.Entity<ClientCertificateRecord>()

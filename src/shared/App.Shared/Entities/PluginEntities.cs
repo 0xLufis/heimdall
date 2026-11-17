@@ -34,6 +34,14 @@ public class PluginPackageRecord
     [MaxLength(255)]
     public string? RegisteredBy { get; set; }
 
+    /// <summary>
+    /// Organisation that registered the plugin; null = platform (registered by a platform administrator, and every
+    /// row stored before plugins had an owner). Tenants see their own and platform plugins, change only their own,
+    /// and an organisation's plugin is installed only on that organisation's client PCs.
+    /// </summary>
+    [MaxLength(128)]
+    public string? OrganizationId { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
 }

@@ -9,6 +9,8 @@ internal sealed class PluginPackageRecordConfiguration : IEntityTypeConfiguratio
     public void Configure(EntityTypeBuilder<PluginPackageRecord> builder)
     {
         builder.ToTable("plugin_packages");
+        // One plugin id namespace across organisations: agents install and report plugins by id.
         builder.HasKey(e => e.PluginId);
+        builder.HasIndex(e => e.OrganizationId);
     }
 }
