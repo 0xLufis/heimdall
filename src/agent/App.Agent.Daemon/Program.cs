@@ -195,6 +195,13 @@ var app = builder.Build();
 
 LogSecurityPosture(app, agentUrls);
 
+// DNS rebinding: a web page that points its own domain at 127.0.0.1 reaches the API same-origin, but
+// carries its domain as Host. Only IP addresses, localhost, this machine's name, the listen URLs' host
+// names and AGENT_ALLOWED_HOSTS are answered; everything else gets 400 before any route runs.
+app.UseLocalApiHostFilter(
+    LocalApiBinding.AllowedHostNames(agentUrls, Environment.GetEnvironmentVariable, Environment.MachineName),
+    app.Services.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>().CreateLogger("LocalApi"));
+
 // Local HTTP API: dashboard, status, diagnostics, configuration (writes need the local API key).
 app.MapLocalApi();
 

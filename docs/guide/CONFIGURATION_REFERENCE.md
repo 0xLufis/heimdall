@@ -152,6 +152,7 @@ a certificate listed itself is accepted whatever host it names). Environment var
 | Variable | Default | Purpose |
 |---|---|---|
 | `AGENT_URLS` | `http://127.0.0.1:5998` | Local API / dashboard listen address. Non-loopback bindings are logged. |
+| `AGENT_ALLOWED_HOSTS` | — | Further host names (comma- or semicolon-separated) the local API answers to. It answers only requests whose `Host` is an IP address, `localhost`, the machine's name or a host name of `AGENT_URLS` (400 otherwise), so a web page cannot read it through DNS rebinding; list the DNS names you use to reach a widened binding (`http://0.0.0.0:5998`). |
 | `HEIMDALL_LOCAL_API_KEY` | generated `<state>/local-api.key` | `X-Heimdall-Local-Key` required for local API writes and the diagnostic dump (dev builds). |
 | `HEIMDALL_AGENT_KEY` | — | See section 1. |
 | `HEIMDALL_MASTER_PUBLIC_KEY` | — | Backend command-signing public key (alternative to `ServerPublicKey` in `agent.json`). |

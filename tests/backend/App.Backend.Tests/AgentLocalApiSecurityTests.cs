@@ -187,13 +187,60 @@ public class AgentLocalApiSecurityTests : IDisposable
         Assert.Equal("http://new:5001", configService.Config.BackendUrl);
     }
 
-    private static async Task<WebApplication> StartAsync(ConfigurationService configService)
+    [Theory]
+    [InlineData("127.0.0.1", true)]
+    [InlineData("[::1]", true)]
+    [InlineData("10.20.5.17", true)]          // an address: no page can be served from it but the agent's own
+    [InlineData("localhost", true)]
+    [InlineData("LOCALHOST.", true)]
+    [InlineData("IPC-LINE01", true)]          // this machine's name
+    [InlineData("ipc-line01.plant.local", true)] // AGENT_URLS host name
+    [InlineData("agent.plant.local", true)]   // AGENT_ALLOWED_HOSTS
+    [InlineData("rb.attacker.example", false)] // DNS rebinding: the attacker's name pointed at 127.0.0.1
+    [InlineData("localhost.attacker.example", false)]
+    [InlineData("127.0.0.1.nip.io", false)]
+    public void HostFilter_AnswersOnlyAddressesAndKnownNames(string host, bool allowed)
+    {
+        var names = LocalApiBinding.AllowedHostNames("http://0.0.0.0:5998;http://ipc-line01.plant.local:5999",
+            name => name == LocalApiBinding.AllowedHostsEnvironmentVariable ? " agent.plant.local ;other.example" : null, "ipc-line01");
+        Assert.Equal(allowed, LocalApiBinding.IsAllowedHost(host, names));
+    }
+
+    [Fact]
+    public async Task HostFilter_RefusesARebindingPage_BeforeAnyRoute_AndKeepsLocalCallersWorking()
+    {
+        var configService = new ConfigurationService(NullLogger<ConfigurationService>.Instance,
+            new AgentConfig { BackendUrl = "http://backend.plant.local:5001" }, AgentPaths.ForRoot(_root));
+        await using var app = await StartAsync(configService, hostFilter: true);
+        using var client = app.GetTestClient();
+
+        // A page served from rb.attacker.example whose name now resolves to 127.0.0.1 (same-origin fetch).
+        var rebound = await client.GetAsync("http://rb.attacker.example:5998/api/config");
+        Assert.Equal(HttpStatusCode.BadRequest, rebound.StatusCode);
+        Assert.DoesNotContain("backend.plant.local", await rebound.Content.ReadAsStringAsync());
+
+        // The tray (http://127.0.0.1:5998), browsers on localhost or the IPv6 loopback, and callers of a
+        // widened binding by address keep working.
+        foreach (var origin in new[] { "http://127.0.0.1:5998", "http://localhost:5998", "http://[::1]:5998", "http://10.20.5.17:5998" })
+        {
+            var ok = await client.GetAsync(origin + "/api/config");
+            Assert.True(ok.StatusCode == HttpStatusCode.OK, $"{origin}: {(int)ok.StatusCode} {await ok.Content.ReadAsStringAsync()}");
+        }
+    }
+
+    private static async Task<WebApplication> StartAsync(ConfigurationService configService, bool hostFilter = false)
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
+        // As the agent's own appsettings.json (the test directory carries the backend's host list).
+        builder.Configuration["AllowedHosts"] = "*";
         builder.Services.AddSingleton(configService);
         builder.Services.AddSingleton<ILocalApiKey>(LocalApiKey.Resolve(name => name == LocalApiKey.EnvironmentVariable ? TestKey : null, "unused"));
         var app = builder.Build();
+        if (hostFilter)
+        {
+            app.UseLocalApiHostFilter(LocalApiBinding.AllowedHostNames(LocalApiBinding.DefaultUrls, _ => null, "ipc-line01"));
+        }
         app.MapConfigApi();
         await app.StartAsync();
         return app;
