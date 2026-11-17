@@ -6,6 +6,7 @@ using App.Agent.Daemon.Infrastructure.Plc;
 using App.Shared.Protos.Telemetry;
 using Microsoft.Extensions.Logging.Abstractions;
 using Opc.Ua;
+using Opc.Ua.Client;
 
 namespace App.Backend.Tests;
 
@@ -140,6 +141,34 @@ public sealed class OpcUaPlcDriverTests : IDisposable
         Assert.Equal(nameof(PlcConnectionState.Stopped), driver.GetHealth().State);
     }
 
+    [Fact]
+    public void RefusalStatus_IsTheBadCreateStatus_OrNotCreated_AndNullForACreatedItem()
+    {
+        Assert.Null(OpcUaPlcDriver.RefusalStatus(true, null));
+        Assert.Null(OpcUaPlcDriver.RefusalStatus(true, new ServiceResult(Opc.Ua.StatusCodes.Good)));
+        Assert.Equal("BadMonitoredItemFilterUnsupported", OpcUaPlcDriver.RefusalStatus(false, new ServiceResult(Opc.Ua.StatusCodes.BadMonitoredItemFilterUnsupported)));
+        Assert.Equal("BadTooManyMonitoredItems", OpcUaPlcDriver.RefusalStatus(true, new ServiceResult(Opc.Ua.StatusCodes.BadTooManyMonitoredItems)));
+        Assert.Equal("not created", OpcUaPlcDriver.RefusalStatus(false, null));
+    }
+
+    [Fact]
+    public void MarkUnmonitoredBad_MarksThePointOfAnItemTheServerDidNotCreateBad()
+    {
+        var config = OpcConfig("opc.tcp://127.0.0.1:1", "None", "None");
+        var application = new OpcUaClientApplication(_stateDir, NullLoggerFactory.Instance);
+        var driver = new OpcUaPlcDriver(config, application, null, NullLogger.Instance);
+        var point = config.Points[0];
+        var item = new MonitoredItem(application.Telemetry, new MonitoredItemOptions { DisplayName = point.Field, StartNodeId = new NodeId("StepUp", 2) }) { Handle = point };
+
+        Assert.Equal(1, driver.MarkUnmonitoredBad(new[] { item }));
+
+        Assert.False(driver.Values[point.Field].IsGood);
+        Assert.Null(driver.Values[point.Field].Value);
+        Assert.Equal(1, driver.GetHealth().ErrorCount);
+        Assert.Contains("PartsProduced", driver.GetHealth().LastError);
+        Assert.Contains("not monitored: not created", driver.GetHealth().LastError);
+    }
+
     // --- Real server (opc-plc) ------------------------------------------------------------------
 
     private static string ServerUrl => Environment.GetEnvironmentVariable(OpcUaFactAttribute.EnvironmentVariable)!;
@@ -226,6 +255,34 @@ public sealed class OpcUaPlcDriverTests : IDisposable
             await PlcTestWait.UntilAsync(() => driver.GetHealth().LastError?.Contains("DoesNotExist") == true, TimeSpan.FromSeconds(10), "the node error");
             Assert.False(driver.Values.TryGetValue("Missing", out var missing) && missing.IsGood);
             Assert.Equal(QualityCode.QualityUncertain, PlcMemoryBlockBuilder.Build(driver.Config, driver.Values)!.Quality);
+        }
+        finally
+        {
+            await StopAsync(driver, cts, run);
+        }
+    }
+
+    [OpcUaFact]
+    public async Task RealServer_NodeTheServerRefusesToMonitor_IsBad_NotFrozenAtItsConnectValue()
+    {
+        // A Percent deadband needs an EURange: the server reads StepUp, but refuses a monitored item with that filter.
+        var config = OpcConfig(ServerUrl, "None", "None");
+        config.Points.Add(new PlcPointConfig { Field = "Refused", Address = $"nsu={PlcNamespace};s=StepUp", DeadbandType = "Percent", DeadbandValue = 1 });
+        var (driver, cts, run) = await StartAsync(config);
+        try
+        {
+            await PlcTestWait.UntilAsync(() => driver.GetHealth().LastError?.Contains("not monitored") == true, TimeSpan.FromSeconds(30), "the refused monitored item");
+            await PlcTestWait.UntilAsync(() => new[] { "PartsProduced", "MachineRunning", "TemperatureC" }.All(f => driver.Values.TryGetValue(f, out var v) && v.IsGood),
+                TimeSpan.FromSeconds(10), "the monitored values");
+            // The value read at connect is not kept as good for the whole session.
+            Assert.True(driver.Values.TryGetValue("Refused", out var refused));
+            Assert.False(refused.IsGood);
+            Assert.Null(refused.Value);
+            Assert.Equal(3, driver.GetHealth().PointsGood);
+            Assert.True(driver.GetHealth().Connected);
+            var block = PlcMemoryBlockBuilder.Build(driver.Config, driver.Values)!;
+            Assert.Equal(QualityCode.QualityUncertain, block.Quality);
+            Assert.False(block.StructuredValue.StructValue.Fields.ContainsKey("Refused"));
         }
         finally
         {

@@ -17,7 +17,8 @@ using global::Opc.Ua.Client;
 /// name), reads every configured node once, then creates one subscription with a monitored item per
 /// node (sampling interval, queue size 1, optional absolute / percent deadband). A failed keep-alive
 /// ends the session; <see cref="PlcDriverBase"/> reconnects with back-off and re-creates the
-/// subscription. Nodes the server rejects are reported in the driver health and stay without value.
+/// subscription. Nodes the server rejects, at the read or as a monitored item, are reported in the
+/// driver health and stay without value.
 /// </summary>
 public sealed class OpcUaPlcDriver : PlcDriverBase
 {
@@ -199,7 +200,8 @@ public sealed class OpcUaPlcDriver : PlcDriverBase
                 SamplingInterval = point.SamplingIntervalMs ?? Config.PublishIntervalMs,
                 QueueSize = 1,
                 DiscardOldest = true,
-                Filter = CreateFilter(point)
+                Filter = CreateFilter(point),
+                Handle = point
             };
             var captured = point;
             item.Notification += (monitoredItem, _) =>
@@ -211,14 +213,38 @@ public sealed class OpcUaPlcDriver : PlcDriverBase
 
         session.AddSubscription(subscription);
         await subscription.CreateAsync(cancellationToken).ConfigureAwait(false);
+        MarkUnmonitoredBad(subscription.MonitoredItems);
+    }
 
-        foreach (var item in subscription.MonitoredItems)
+    /// <summary>
+    /// Marks the point of every monitored item the server did not create bad (no value) and records
+    /// why. A node can be readable but not monitorable (a Percent deadband on a node without EURange,
+    /// the server's limit of monitored items, an unsupported sampling setting); the value read at
+    /// connect must not stay good for the whole session, because no notification will replace it.
+    /// The point of an item is its <see cref="MonitoredItem.Handle"/>.
+    /// </summary>
+    /// <returns>The number of items the server did not create.</returns>
+    public int MarkUnmonitoredBad(IEnumerable<MonitoredItem> items)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        int refused = 0;
+        foreach (var item in items)
         {
-            if (item.Status.Error is not { } error || !StatusCode.IsBad(error.StatusCode)) continue;
-            RecordError($"node {item.StartNodeId} ({item.DisplayName}) not monitored: {error.StatusCode}");
+            if (RefusalStatus(item.Created, item.Status.Error) is not { } status) continue;
+            refused++;
+            if (item.Handle is PlcPointConfig point) StoreValue(point, null, false);
+            RecordError($"node {item.StartNodeId} ({item.DisplayName}) not monitored: {status}");
             Logger.LogWarning("OPC UA driver {Driver}: node {Node} ({Field}) could not be monitored: {Status}",
-                Config.Name, item.StartNodeId, item.DisplayName, error.StatusCode);
+                Config.Name, item.StartNodeId, item.DisplayName, status);
         }
+        return refused;
+    }
+
+    /// <summary>Why the server did not create a monitored item (its bad status, else "not created"); null when it did.</summary>
+    public static string? RefusalStatus(bool created, ServiceResult? error)
+    {
+        if (error != null && StatusCode.IsBad(error.StatusCode)) return error.StatusCode.ToString();
+        return created ? null : "not created";
     }
 
     /// <summary>Data change filter for the point's deadband, or null (server default: status and value).</summary>
