@@ -5,12 +5,10 @@ import {
   controllerIdFromUrl,
   gatewaySessions,
   GatewayRefusal,
-  maxSessionMs,
-  relayLimits,
-  relayTimings,
   sessionHeaders,
   type GatewayAuthorization
 } from '../../utils/remoteDesktopGateway'
+import { maxSessionMs, relayLimits, relayTimings } from '../../utils/remoteDesktopConfig'
 
 /**
  * `wss://<web UI>/api/remote-desktop/{controllerId}`: noVNC (RFB over WebSocket, subprotocol

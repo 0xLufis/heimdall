@@ -226,6 +226,23 @@ describe('terminal production path: workstation certificate from the trusted rev
     expect(isTrustedProxyAddress(undefined)).toBe(false)
   })
 
+  it('ignores malformed trusted-proxy entries instead of reading them as /0 (fail closed)', () => {
+    trustProxy()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    // "10.0.5.0/" used to parse as /0 and trust every IPv4 peer; "0x10" / "1e1" as /16 and /10.
+    for (const entry of ['10.0.5.0/', '10.0.5.0/0x10', '10.0.5.0/1e1', '10.0.5.0/33', '10.0.5.0/ 24', 'proxy.plant.local']) {
+      process.env.HEIMDALL_TRUSTED_PROXIES = entry
+      expect(isTrustedProxyAddress('203.0.113.9'), entry).toBe(false)
+      expect(isTrustedProxyAddress('10.0.5.7'), entry).toBe(false)
+    }
+    expect(warn.mock.calls.map(c => String(c[0])).filter(m => m.includes('HEIMDALL_TRUSTED_PROXIES') && m.includes('malformed'))).toHaveLength(6)
+    // Well-formed entries next to a malformed one still work; exact IPv6 entries match in any spelling.
+    process.env.HEIMDALL_TRUSTED_PROXIES = '10.0.5.0/, 10.0.5.0/24, 2001:DB8:0:0::1'
+    expect(isTrustedProxyAddress('10.0.5.7')).toBe(true)
+    expect(isTrustedProxyAddress('203.0.113.9')).toBe(false)
+    expect(isTrustedProxyAddress('2001:db8::1')).toBe(true)
+  })
+
   it('parses URL-encoded PEM, single-line PEM and bare base64 DER', () => {
     const encoded = parseForwardedCertificate(encodeURIComponent(WORKSTATION_PEM))
     expect(encoded?.x509.subject).toContain('IPC-L03-CONVEYOR-MAIN')

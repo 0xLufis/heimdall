@@ -19,13 +19,11 @@ import {
   controllerIdFromUrl,
   gatewayTargetUrl,
   isAllowedTarget,
-  maxSessionMs,
-  relayLimits,
-  relayTimings,
   resolveGatewayTarget,
   GatewaySessions,
   MAX_SESSIONS_PER_USER
 } from '~~/server/utils/remoteDesktopGateway'
+import { maxSessionMs, relayLimits, relayTimings } from '~~/server/utils/remoteDesktopConfig'
 import { configureWebSocketServer } from '~~/server/utils/websocketServer'
 import { auth } from '~~/server/utils/auth'
 import { buildGatewayWebSocketUrl } from '~/composables/useControllerRemoteAccess'
@@ -88,6 +86,20 @@ describe('gateway authorization and target', () => {
     // A listed gateway host serves any controller; it is listed by name, so it is not resolved here.
     remoteAccess = { ...remoteAccess, vnc: { host: 'vnc-gw.plant.local', port: 6080, path: 'websockify' } }
     await expect(authorizeRemoteDesktop(new Headers(), PC)).resolves.toMatchObject({ connectUrl: 'ws://vnc-gw.plant.local:6080/websockify' })
+  })
+
+  it('ignores malformed allow-list entries instead of reading them as /0 (fail closed)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    for (const entry of ['10.20.0.0/', '10.20.0.0/0x10', '10.20.0.0/1e1', '10.20.0.0/33', '10.20.0.0/ 16', 'not a host']) {
+      expect(isAllowedTarget('8.8.8.8', entry), entry).toBe(false)
+      expect(isAllowedTarget('10.20.1.1', entry), entry).toBe(false)
+    }
+    expect(isAllowedTarget('10.20.1.1', '10.20.0.0/16')).toBe(true)
+    expect(isAllowedTarget('10.20.1.1', '10.20.1.5/16')).toBe(true)
+    expect(warn.mock.calls.map(c => String(c[0])).filter(m => m.includes('HEIMDALL_REMOTE_DESKTOP_ALLOWED_TARGETS'))).toHaveLength(6)
+    // A list of only malformed entries is no allow-list: the relay keeps to the controller's own address.
+    await expect(resolveGatewayTarget('ws://10.20.5.17:6080/websockify', { ipAddress: '10.20.30.40' }, { allowlist: '10.20.0.0/' })).rejects.toMatchObject({ status: 403 })
+    await expect(resolveGatewayTarget('ws://10.20.30.40:6080/websockify', { ipAddress: '10.20.30.40' }, { allowlist: '10.20.0.0/' })).resolves.toBe('ws://10.20.30.40:6080/websockify')
   })
 
   describe('target policy (fail closed)', () => {

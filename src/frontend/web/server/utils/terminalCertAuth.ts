@@ -6,6 +6,7 @@ import { bffServiceKeyHeaders } from './backendProxy'
 import { backendBaseUrl } from './backendBaseUrl'
 import { forwardedForHeaders } from './forwardedFor'
 import { rethrowRateLimited } from './backendRateLimit'
+import { containsAddress, parseAddressList } from './addressList'
 
 /**
  * Kiosk terminal production path: a TLS-terminating reverse proxy verifies the workstation's client
@@ -46,32 +47,15 @@ export function clientCertHeaderName(): string {
   return (process.env.HEIMDALL_CLIENT_CERT_HEADER || 'x-client-cert').toLowerCase()
 }
 
-export function trustedProxies(): string[] {
-  return (process.env.HEIMDALL_TRUSTED_PROXIES || '').split(',').map(p => p.trim()).filter(Boolean)
-}
-
-function normalizeAddress(address: string): string {
-  const a = address.trim().toLowerCase()
-  return a.startsWith('::ffff:') && isIP(a.slice(7)) === 4 ? a.slice(7) : a
-}
-
-function ipv4ToInt(ip: string): number {
-  return ip.split('.').reduce((acc, part) => (acc << 8) + Number(part), 0) >>> 0
-}
-
-/** True when `remoteAddress` matches an entry of HEIMDALL_TRUSTED_PROXIES (exact IP or IPv4 CIDR). */
+/**
+ * True when `remoteAddress` matches an entry of HEIMDALL_TRUSTED_PROXIES (exact IP or IPv4 CIDR; IPv4-mapped
+ * IPv6 peers match their IPv4 entries). Malformed entries ("10.0.5.0/", "10.0.5.0/0x10") are ignored and
+ * logged, never read as a wider network (server/utils/addressList.ts).
+ */
 export function isTrustedProxyAddress(remoteAddress: string | undefined | null): boolean {
-  if (!remoteAddress) return false
-  const remote = normalizeAddress(remoteAddress)
-  return trustedProxies().some(entry => {
-    const [base, bits] = entry.split('/')
-    const normalizedBase = normalizeAddress(base!)
-    if (bits === undefined) return normalizedBase === remote
-    const prefix = Number(bits)
-    if (isIP(normalizedBase) !== 4 || isIP(remote) !== 4 || !(prefix >= 0 && prefix <= 32)) return false
-    const mask = prefix === 0 ? 0 : (~0 << (32 - prefix)) >>> 0
-    return (ipv4ToInt(normalizedBase) & mask) === (ipv4ToInt(remote) & mask)
-  })
+  const remote = remoteAddress?.trim().toLowerCase()
+  if (!remote || isIP(remote) === 0) return false
+  return containsAddress(parseAddressList(process.env.HEIMDALL_TRUSTED_PROXIES, { setting: 'HEIMDALL_TRUSTED_PROXIES' }), remote)
 }
 
 /**

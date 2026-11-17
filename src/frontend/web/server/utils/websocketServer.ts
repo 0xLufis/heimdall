@@ -1,4 +1,4 @@
-import { relayLimits } from './remoteDesktopGateway'
+import { relayLimits } from './remoteDesktopConfig'
 
 /**
  * The options object Nitro hands to its WebSocket adapter (`nitroApp.h3App.websocket`, crossws): the

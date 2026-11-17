@@ -3,6 +3,8 @@ import { networkInterfaces } from 'node:os'
 import { lookup } from 'node:dns/promises'
 import { auth } from './auth'
 import { backendBaseUrl } from './backendBaseUrl'
+import { containsAddress, namesAddress, type AddressList } from './addressList'
+import { defaultTargetHost, gatewayEnabled, targetAllowList } from './remoteDesktopConfig'
 import { roleSatisfies } from '../../shared/roles'
 import { asFetchError } from '../../app/utils/fetchError'
 
@@ -17,7 +19,8 @@ import { asFetchError } from '../../app/utils/fetchError'
  * allows it ({@link resolveGatewayTarget}, fail closed): without `HEIMDALL_REMOTE_DESKTOP_ALLOWED_TARGETS`
  * only to the controller's own reported address, with it only into the listed networks / hosts, and
  * never to loopback, link-local or the BFF host's own addresses unless an entry names them exactly.
- * Opt-in per deployment (`HEIMDALL_REMOTE_DESKTOP_GATEWAY=true`), `RemoteExecution` required.
+ * Opt-in per deployment (`HEIMDALL_REMOTE_DESKTOP_GATEWAY=true`), `RemoteExecution` required. Settings and
+ * limits: ./remoteDesktopConfig.ts (no Better-Auth import, read at start-up too).
  */
 
 export interface GatewayEndpoint {
@@ -58,46 +61,6 @@ const GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export const MAX_SESSIONS_PER_USER = 4
 export const MAX_SESSIONS_TOTAL = 64
 
-/**
- * Byte limits of one relay (server/api/remote-desktop/[controllerId].ts). Mutable for tests only.
- * - `maxClientMessageBytes`: noVNC sends RFB in messages of at most 10 KiB (its send queue), so a
- *   larger message is not a viewer; also the WebSocket server's `maxPayload` (server/plugins/websocketRoutes.ts),
- *   which refuses it before it is buffered.
- * - `maxUpstreamMessageBytes`: one message from the controller (an uncompressed framebuffer update of a
- *   1080p screen is about 8 MB).
- * - `maxPendingBytes` / `maxPendingMessages`: what the viewer may send while the controller connection opens.
- * - `maxBufferedBytes`: bytes a socket may hold unsent; a side that does not read (or a stalled
- *   controller) closes the relay instead of growing the BFF's memory. RFB is client-pull, so a working
- *   viewer has at most about one framebuffer update in flight.
- */
-export const relayLimits = {
-  maxClientMessageBytes: 64 * 1024,
-  maxUpstreamMessageBytes: 16 * 1024 * 1024,
-  maxPendingBytes: 1024 * 1024,
-  maxPendingMessages: 256,
-  maxBufferedBytes: 32 * 1024 * 1024
-}
-
-/**
- * Timing of one relay. Mutable for tests only.
- * - `revalidateMs`: how often an open relay checks again that its session is valid, still holds
- *   `RemoteExecution`, still sees the controller and its endpoint is unchanged (closed with 1008 otherwise).
- * - `maxSessionMs`: overrides `HEIMDALL_REMOTE_DESKTOP_MAX_SESSION_MINUTES` (tests).
- */
-export const relayTimings: { revalidateMs: number; maxSessionMs: number | undefined } = {
-  revalidateMs: 60_000,
-  maxSessionMs: undefined
-}
-
-const DEFAULT_MAX_SESSION_MINUTES = 480
-
-/** Longest a relay stays open (`HEIMDALL_REMOTE_DESKTOP_MAX_SESSION_MINUTES`, default 8 hours). */
-export function maxSessionMs(): number {
-  if (relayTimings.maxSessionMs !== undefined) return relayTimings.maxSessionMs
-  const minutes = Number(process.env.HEIMDALL_REMOTE_DESKTOP_MAX_SESSION_MINUTES)
-  return (Number.isFinite(minutes) && minutes > 0 ? minutes : DEFAULT_MAX_SESSION_MINUTES) * 60_000
-}
-
 /** The request headers that carry the caller's session, kept by an open relay to authorize it again. */
 export function sessionHeaders(headers: Headers): Headers {
   const kept = new Headers()
@@ -112,18 +75,6 @@ export function sessionHeaders(headers: Headers): Headers {
 export function bufferedBytes(socket: { bufferedAmount?: unknown } | null | undefined): number {
   const amount = socket?.bufferedAmount
   return typeof amount === 'number' && Number.isFinite(amount) ? amount : 0
-}
-
-export function gatewayEnabled(): boolean {
-  return process.env.HEIMDALL_REMOTE_DESKTOP_GATEWAY === 'true'
-}
-
-/**
- * Host for endpoints registered without one ("the host serving the web UI"): the BFF's own host. It is
- * a loopback address by default, so such endpoints are relayed only when the allow-list names it.
- */
-export function defaultTargetHost(): string {
-  return process.env.HEIMDALL_REMOTE_DESKTOP_DEFAULT_HOST?.trim() || '127.0.0.1'
 }
 
 /**
@@ -141,38 +92,16 @@ export function canonicalHost(host: string | null | undefined): string {
   }
 }
 
-function ipv4ToInt(ip: string): number {
-  return ip.split('.').reduce((acc, part) => (acc << 8) + Number(part), 0) >>> 0
-}
-
-/** The configured allow-list entries, lower case; empty when none is configured. */
-export function allowListEntries(allowlist = process.env.HEIMDALL_REMOTE_DESKTOP_ALLOWED_TARGETS): string[] {
-  return (allowlist || '').split(',').map(e => e.trim().toLowerCase()).filter(Boolean)
+/** How the allow-list covers a canonical host: named exactly (host name, address, IPv4 `/32`), inside a listed network, or not. */
+function allowListMatch(list: AddressList, host: string): 'named' | 'network' | 'none' {
+  if (!host) return 'none'
+  if (list.hostNames.has(host) || namesAddress(list, host)) return 'named'
+  return containsAddress(list, host) ? 'network' : 'none'
 }
 
 /** True when `host` matches an entry of the allow-list (IPv4 CIDR or exact host); false without an allow-list. */
 export function isAllowedTarget(host: string, allowlist = process.env.HEIMDALL_REMOTE_DESKTOP_ALLOWED_TARGETS): boolean {
-  const entries = allowListEntries(allowlist)
-  const h = canonicalHost(host)
-  if (!h) return false
-  return entries.some((entry) => {
-    const [base, bits] = entry.split('/')
-    if (bits === undefined) return canonicalHost(base) === h
-    const prefix = Number(bits)
-    if (isIP(base!) !== 4 || isIP(h) !== 4 || !(prefix >= 0 && prefix <= 32)) return false
-    const mask = prefix === 0 ? 0 : (~0 << (32 - prefix)) >>> 0
-    return (ipv4ToInt(base!) & mask) === (ipv4ToInt(h) & mask)
-  })
-}
-
-/** True when an allow-list entry names `host` itself (the address or host name, or an IPv4 `/32`), not a wider network. */
-export function isNamedInAllowList(host: string, allowlist = process.env.HEIMDALL_REMOTE_DESKTOP_ALLOWED_TARGETS): boolean {
-  const h = canonicalHost(host)
-  if (!h) return false
-  return allowListEntries(allowlist).some((entry) => {
-    const [base, bits] = entry.split('/')
-    return canonicalHost(base) === h && (bits === undefined || (bits === '32' && isIP(h) === 4))
-  })
+  return allowListMatch(targetAllowList(allowlist), canonicalHost(host)) !== 'none'
 }
 
 /**
@@ -235,12 +164,13 @@ export interface GatewayTargetOptions {
  * checked address, so a later DNS answer cannot redirect it (wss:// keeps the name for certificate checks).
  */
 export async function resolveGatewayTarget(targetUrl: string, controller: ControllerAddress, options: GatewayTargetOptions = {}): Promise<string> {
-  const allowlist = options.allowlist ?? process.env.HEIMDALL_REMOTE_DESKTOP_ALLOWED_TARGETS
+  const list = targetAllowList(options.allowlist ?? process.env.HEIMDALL_REMOTE_DESKTOP_ALLOWED_TARGETS)
   const url = new URL(targetUrl)
   const host = canonicalHost(url.hostname)
-  const named = isNamedInAllowList(host, allowlist)
-  if (allowListEntries(allowlist).length > 0) {
-    if (!named && !isAllowedTarget(host, allowlist)) {
+  const match = allowListMatch(list, host)
+  const named = match === 'named'
+  if (list.size > 0) {
+    if (match === 'none') {
       throw new GatewayRefusal(403, 'The controller\'s VNC endpoint is outside the networks this gateway may reach.')
     }
   } else {
