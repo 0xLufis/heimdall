@@ -63,9 +63,7 @@ public readonly record struct RateLimitCaller(RateLimitCallerKind Kind, string? 
             return new RateLimitCaller(RateLimitCallerKind.Agent, device != null ? $"agent:{device}" : $"agent-ip:{ClientAddress(http, options)}");
         }
 
-        var serviceKey = headers[BffServiceKey.HeaderName].FirstOrDefault();
-        if (!string.IsNullOrEmpty(serviceKey)
-            && BffServiceKey.Decide(configuration?[BffServiceKey.EnvironmentVariable], serviceKey, developmentOrTest) == StatusCodes.Status200OK)
+        if (HasValidServiceKey(http))
         {
             var certificate = headers[WorkstationCertificateHeader].FirstOrDefault();
             if (!string.IsNullOrWhiteSpace(certificate))
@@ -93,6 +91,17 @@ public readonly record struct RateLimitCaller(RateLimitCallerKind Kind, string? 
         }
 
         return new RateLimitCaller(RateLimitCallerKind.Address, $"ip:{ClientAddress(http, options)}");
+    }
+
+    /// <summary>True when the request carries the BFF service key this backend accepts (<see cref="BffServiceKey.Decide"/>).</summary>
+    public static bool HasValidServiceKey(HttpContext http)
+    {
+        var services = http.RequestServices;
+        var serviceKey = http.Request.Headers[BffServiceKey.HeaderName].FirstOrDefault();
+        if (string.IsNullOrEmpty(serviceKey)) return false;
+        var configuration = services?.GetService<IConfiguration>();
+        var developmentOrTest = services?.GetService<IHostEnvironment>()?.IsDevelopmentOrTest() ?? false;
+        return BffServiceKey.Decide(configuration?[BffServiceKey.EnvironmentVariable], serviceKey, developmentOrTest) == StatusCodes.Status200OK;
     }
 
     /// <summary>Header the BFF forwards a kiosk's certificate in (<c>TerminalStationController.CertificateHeader</c>).</summary>

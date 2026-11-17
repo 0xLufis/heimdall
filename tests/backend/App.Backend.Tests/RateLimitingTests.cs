@@ -413,6 +413,85 @@ public class RateLimitingTests : IClassFixture<CustomWebApplicationFactory>
         Assert.Equal((ReporterCategories.KioskStationMiss, "192.0.2.10", 2L), (listed.Scope, listed.Reporter, listed.Rejected));
     }
 
+    [Fact]
+    public async Task WorkstationIdentity_IsLimitedPerKiosk_NotPerSharedAddress_AndRefusalsPerAddress()
+    {
+        var factory = TestSupport.NewFactory("kiosk-identity");
+        var kiosks = Enumerable.Range(1, 4).Select(i => new App.Shared.Entities.ClientPc
+        {
+            Id = Guid.NewGuid(), Name = $"kiosk-{i}", Hostname = $"kiosk-{i}", MacAddress = $"02:00:00:00:00:5{i}", MachineIdentifier = $"HMD-KI-{i}"
+        }).ToList();
+        await using (var seed = factory.CreateDbContext())
+        {
+            seed.ClientPcs.AddRange(kiosks);
+            await seed.SaveChangesAsync();
+        }
+        var options = Options.Create(new HeimdallRateLimitOptions
+        {
+            TrustedProxies = { "10.0.0.5" },
+            Auth = new RateLimitWindow(2, 600),
+            WorkstationIdentity = new RateLimitWindow(1000, 600),
+            Reporters = { KioskIdentity = new RateLimitWindow(2, 600), KioskStationMiss = new RateLimitWindow(2, 600) }
+        });
+        using var monitor = new RateLimitMonitor(NullLogger<RateLimitMonitor>.Instance, options);
+        using var throttle = new ReporterThrottle(options, monitor);
+        var services = new ServiceCollection();
+        services.AddSingleton(options);
+        services.AddSingleton(throttle);
+        services.AddSingleton<IConfiguration>(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { [BffServiceKey.EnvironmentVariable] = ServiceKey }).Build());
+        services.AddSingleton<IHostEnvironment>(new HostingEnvironment { EnvironmentName = "Production" });
+        await using var provider = services.BuildServiceProvider();
+        var pki = new App.Backend.Api.Services.Pki.PkiService(factory, NullLogger<App.Backend.Api.Services.Pki.PkiService>.Instance);
+
+        DefaultHttpContext Http(string forwardedClient, bool serviceKey = true)
+        {
+            var http = new DefaultHttpContext { RequestServices = provider };
+            http.Connection.RemoteIpAddress = IPAddress.Parse("10.0.0.5");
+            http.Request.Headers["X-Forwarded-For"] = forwardedClient;
+            if (serviceKey) http.Request.Headers[BffServiceKey.HeaderName] = ServiceKey;
+            return http;
+        }
+        async Task<int> IdentifyAsync(Guid clientPcId, string forwardedClient = "192.0.2.10")
+        {
+            var controller = new App.Backend.Api.Controllers.V1.PkiWorkstationController(pki)
+            {
+                ControllerContext = new Microsoft.AspNetCore.Mvc.ControllerContext { HttpContext = Http(forwardedClient) }
+            };
+            var answer = await controller.ResolveWorkstation(new App.Backend.Api.Dtos.WorkstationIdentityRequest { ClientPcId = clientPcId });
+            return answer is Microsoft.AspNetCore.Mvc.ObjectResult result ? result.StatusCode ?? 200 : 200;
+        }
+
+        // Kiosks behind one NAT address each have their own budget: the shared address is not one bucket of the Auth size.
+        foreach (var kiosk in kiosks)
+        {
+            Assert.Equal(200, await IdentifyAsync(kiosk.Id));
+            Assert.Equal(200, await IdentifyAsync(kiosk.Id));
+        }
+        // One kiosk past its own budget is limited, the others are not.
+        Assert.Equal(429, await IdentifyAsync(kiosks[0].Id));
+        // Unknown workstations from one address: refusals are counted per address, whatever id is claimed.
+        Assert.Equal(200, await IdentifyAsync(Guid.NewGuid()));
+        Assert.Equal(200, await IdentifyAsync(Guid.NewGuid()));
+        Assert.Equal(429, await IdentifyAsync(Guid.NewGuid()));
+        Assert.Equal(200, await IdentifyAsync(Guid.NewGuid(), "192.0.2.11"));
+
+        // The HTTP policy: the BFF's relayed calls per forwarded address get the workstation-identity window, anyone else Auth.
+        static int Permits(DefaultHttpContext http)
+        {
+            var partition = RateLimitingSetup.Partition(http, RateLimitPolicies.WorkstationIdentity);
+            using var limiter = partition.Factory(partition.PartitionKey);
+            var granted = 0;
+            for (var i = 0; i < 10; i++)
+            {
+                using var lease = limiter.AttemptAcquire();
+                if (lease.IsAcquired) granted++;
+            }
+            return granted;
+        }
+        Assert.Equal(10, Permits(Http("192.0.2.10")));
+        Assert.Equal(2, Permits(Http("192.0.2.10", serviceKey: false)));
+    }
+
     // ------------------------------------------------------------------ reporters
 
     private sealed class RecordingLogger<T> : ILogger<T>

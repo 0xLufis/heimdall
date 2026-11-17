@@ -32,11 +32,14 @@ public sealed class ReporterRateLimits
     /// <summary>Machine-raised tickets for one station.</summary>
     public RateLimitWindow MachineTicket { get; set; } = new(60, 60);
     /// <summary>
-    /// Refused kiosk station lookups (unknown workstation, invalid certificate, station not bound) of one client
-    /// address: past it the address reads 429 instead of the refusal, so changing the claimed workstation or the
-    /// station key does not give one address more attempts.
+    /// Refused kiosk lookups of one client address: station lookups (unknown workstation, invalid certificate, station
+    /// not bound) and workstation-identity lookups (unknown client PC, certificate invalid or not mapped). Past it the
+    /// address reads 429 instead of the refusal, so changing the claimed workstation or the station key does not give
+    /// one address more attempts.
     /// </summary>
     public RateLimitWindow KioskStationMiss { get; set; } = new(60, 60);
+    /// <summary>Workstation-identity lookups of one kiosk (its client PC id or certificate); a kiosk's BFF asks about once a minute.</summary>
+    public RateLimitWindow KioskIdentity { get; set; } = new(30, 60);
 
     public RateLimitWindow For(string category) => category switch
     {
@@ -46,6 +49,7 @@ public sealed class ReporterRateLimits
         ReporterCategories.KioskTicket => KioskTicket,
         ReporterCategories.MachineTicket => MachineTicket,
         ReporterCategories.KioskStationMiss => KioskStationMiss,
+        ReporterCategories.KioskIdentity => KioskIdentity,
         _ => throw new ArgumentOutOfRangeException(nameof(category), category, "Unknown reporter category.")
     };
 }
@@ -59,6 +63,7 @@ public static class ReporterCategories
     public const string KioskTicket = "kiosk-ticket";
     public const string MachineTicket = "machine-ticket";
     public const string KioskStationMiss = "kiosk-station-miss";
+    public const string KioskIdentity = "kiosk-identity";
 }
 
 /// <summary>
@@ -77,8 +82,17 @@ public sealed class HeimdallRateLimitOptions
     /// <summary>Endpoints without a user session: CRL / OCSP / trust bundle, webhooks, the kiosk station view.</summary>
     public RateLimitWindow Anonymous { get; set; } = new(300, 60);
 
-    /// <summary>Credential and enrolment routes: workstation identity, certificate issue / generate, automation API keys, session eviction.</summary>
+    /// <summary>Credential and enrolment routes: certificate issue / generate, automation API keys, session eviction.</summary>
     public RateLimitWindow Auth { get; set; } = new(60, 60);
+
+    /// <summary>
+    /// <c>pki/workstation-identity</c> calls the BFF relays with its service key, per caller: the forwarded client address,
+    /// as the request names no kiosk (the certificate or client PC id is in the body). Sized for many kiosks behind one
+    /// address (an OT NAT, a plant proxy), each of which asks about once a minute; one kiosk is held to
+    /// <see cref="ReporterRateLimits.KioskIdentity"/> and refused lookups of an address to
+    /// <see cref="ReporterRateLimits.KioskStationMiss"/>. Callers without the service key get <see cref="Auth"/>.
+    /// </summary>
+    public RateLimitWindow WorkstationIdentity { get; set; } = new(1200, 60);
 
     /// <summary>HTTP report endpoints for an identified caller (agent, kiosk, user); unidentified callers get <see cref="Anonymous"/>.</summary>
     public RateLimitWindow Reports { get; set; } = new(600, 60);

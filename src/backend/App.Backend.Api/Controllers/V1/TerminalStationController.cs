@@ -9,7 +9,6 @@ using App.Shared.Entities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Options;
 
 namespace App.Backend.Api.Controllers.V1;
 
@@ -91,18 +90,11 @@ public class TerminalStationController : ControllerBase
     }
     /// <summary>
     /// Counts a refused lookup (401 unknown workstation / invalid certificate, 403 station not bound) against the
-    /// client address the BFF forwarded and returns the 429 to answer with once that address is over
-    /// <see cref="ReporterRateLimits.KioskStationMiss"/>; null otherwise. The HTTP limit of this endpoint is per
-    /// claimed workstation, so without this one address could try station keys and workstation ids without bound by
-    /// changing the workstation it claims. Not counted when no trusted proxy forwarded a client address
-    /// (<see cref="RateLimitCaller.TryForwardedClientAddress"/>): the BFF's address would stand for every kiosk.
+    /// client address the BFF forwarded (<see cref="RateLimitingSetup.KioskMissLimitExceeded"/>). The HTTP limit of this
+    /// endpoint is per claimed workstation, so without this one address could try station keys and workstation ids
+    /// without bound by changing the workstation it claims.
     /// </summary>
-    private ObjectResult? MissLimited()
-    {
-        var options = HttpContext?.RequestServices?.GetService<IOptions<HeimdallRateLimitOptions>>()?.Value;
-        if (options == null || !RateLimitCaller.TryForwardedClientAddress(HttpContext!, options, out var address)) return null;
-        return this.ReporterLimitExceeded(ReporterCategories.KioskStationMiss, address);
-    }
+    private ObjectResult? MissLimited() => this.KioskMissLimitExceeded();
 }
 
 /// <summary>Workstation identification shared by the kiosk endpoints.</summary>

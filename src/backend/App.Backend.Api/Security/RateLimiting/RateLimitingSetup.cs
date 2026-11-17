@@ -16,6 +16,11 @@ public static class RateLimitPolicies
     public const string Auth = "auth";
     /// <summary>HTTP report endpoints (<see cref="HeimdallRateLimitOptions.Reports"/>; unidentified callers: the anonymous limit).</summary>
     public const string Reports = "reports";
+    /// <summary>
+    /// <c>pki/workstation-identity</c>: <see cref="HeimdallRateLimitOptions.WorkstationIdentity"/> for calls with the BFF
+    /// service key, <see cref="HeimdallRateLimitOptions.Auth"/> for anyone else.
+    /// </summary>
+    public const string WorkstationIdentity = "workstation-identity";
 }
 
 public static class RateLimitingSetup
@@ -29,7 +34,7 @@ public static class RateLimitingSetup
         services.AddRateLimiter(limiter =>
         {
             limiter.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-            foreach (var policy in new[] { RateLimitPolicies.Anonymous, RateLimitPolicies.Auth, RateLimitPolicies.Reports })
+            foreach (var policy in new[] { RateLimitPolicies.Anonymous, RateLimitPolicies.Auth, RateLimitPolicies.Reports, RateLimitPolicies.WorkstationIdentity })
             {
                 limiter.AddPolicy(policy, http => Partition(http, policy));
             }
@@ -61,6 +66,7 @@ public static class RateLimitingSetup
         var limit = policy switch
         {
             RateLimitPolicies.Auth => options.Auth,
+            RateLimitPolicies.WorkstationIdentity => RateLimitCaller.HasValidServiceKey(http) ? options.WorkstationIdentity : options.Auth,
             RateLimitPolicies.Reports when !caller.Anonymous => options.Reports,
             _ => options.Anonymous
         };
@@ -87,6 +93,20 @@ public static class RateLimitingSetup
         response.StatusCode = StatusCodes.Status429TooManyRequests;
         response.Headers.RetryAfter = RetryAfterSeconds(retryAfter);
         await response.WriteAsJsonAsync(TooManyRequests(retryAfter), cancellationToken);
+    }
+
+    /// <summary>
+    /// Counts a refused kiosk lookup (unknown workstation, invalid certificate, station not bound) against the client
+    /// address the BFF forwarded and returns the 429 to answer with once that address is over
+    /// <see cref="ReporterRateLimits.KioskStationMiss"/>; null otherwise. Not counted when no trusted proxy forwarded a
+    /// client address (<see cref="RateLimitCaller.TryForwardedClientAddress"/>): the BFF's address would stand for every kiosk.
+    /// </summary>
+    public static ObjectResult? KioskMissLimitExceeded(this ControllerBase controller)
+    {
+        var http = controller.HttpContext;
+        var options = http?.RequestServices?.GetService<IOptions<HeimdallRateLimitOptions>>()?.Value;
+        if (options == null || !RateLimitCaller.TryForwardedClientAddress(http!, options, out var address)) return null;
+        return controller.ReporterLimitExceeded(ReporterCategories.KioskStationMiss, address);
     }
 
     /// <summary>
