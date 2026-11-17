@@ -78,6 +78,36 @@ export const relayLimits = {
   maxBufferedBytes: 32 * 1024 * 1024
 }
 
+/**
+ * Timing of one relay. Mutable for tests only.
+ * - `revalidateMs`: how often an open relay checks again that its session is valid, still holds
+ *   `RemoteExecution`, still sees the controller and its endpoint is unchanged (closed with 1008 otherwise).
+ * - `maxSessionMs`: overrides `HEIMDALL_REMOTE_DESKTOP_MAX_SESSION_MINUTES` (tests).
+ */
+export const relayTimings: { revalidateMs: number; maxSessionMs: number | undefined } = {
+  revalidateMs: 60_000,
+  maxSessionMs: undefined
+}
+
+const DEFAULT_MAX_SESSION_MINUTES = 480
+
+/** Longest a relay stays open (`HEIMDALL_REMOTE_DESKTOP_MAX_SESSION_MINUTES`, default 8 hours). */
+export function maxSessionMs(): number {
+  if (relayTimings.maxSessionMs !== undefined) return relayTimings.maxSessionMs
+  const minutes = Number(process.env.HEIMDALL_REMOTE_DESKTOP_MAX_SESSION_MINUTES)
+  return (Number.isFinite(minutes) && minutes > 0 ? minutes : DEFAULT_MAX_SESSION_MINUTES) * 60_000
+}
+
+/** The request headers that carry the caller's session, kept by an open relay to authorize it again. */
+export function sessionHeaders(headers: Headers): Headers {
+  const kept = new Headers()
+  for (const name of ['cookie', 'authorization']) {
+    const value = headers.get(name)
+    if (value) kept.set(name, value)
+  }
+  return kept
+}
+
 /** Bytes a WebSocket holds unsent (`bufferedAmount`; 0 when the runtime does not tell). */
 export function bufferedBytes(socket: { bufferedAmount?: unknown } | null | undefined): number {
   const amount = socket?.bufferedAmount
@@ -261,11 +291,15 @@ export function controllerIdFromUrl(url: string): string | null {
 /**
  * Who may open which target: a signed-in session with `RemoteExecution`, and the controller's
  * registered endpoint as the backend answers it to that caller. Throws {@link GatewayRefusal}.
+ * `recheck`: an open relay asking again; the session is read from the database (no cookie cache) and
+ * not refreshed, so a relay neither outlives a revoked session nor keeps one alive by itself.
  */
-export async function authorizeRemoteDesktop(headers: Headers, controllerId: string): Promise<GatewayAuthorization> {
+export async function authorizeRemoteDesktop(headers: Headers, controllerId: string, options: { recheck?: boolean } = {}): Promise<GatewayAuthorization> {
   if (!gatewayEnabled()) throw new GatewayRefusal(404, 'The remote-desktop gateway is not enabled on this server.')
 
-  const session = await auth.api.getSession({ headers }).catch(() => null)
+  const session = await auth.api.getSession(options.recheck
+    ? { headers, query: { disableCookieCache: true, disableRefresh: true } }
+    : { headers }).catch(() => null)
   const user = session?.user as { id: string; name?: string; email?: string; role?: string } | undefined
   if (!user?.id || !session?.session?.token) throw new GatewayRefusal(401, 'Authentication required.')
   if (!roleSatisfies(user.role, 'RemoteExecution')) throw new GatewayRefusal(403, 'Remote desktop needs the remote execution permission.')

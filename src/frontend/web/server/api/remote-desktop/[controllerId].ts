@@ -5,7 +5,10 @@ import {
   controllerIdFromUrl,
   gatewaySessions,
   GatewayRefusal,
+  maxSessionMs,
   relayLimits,
+  relayTimings,
+  sessionHeaders,
   type GatewayAuthorization
 } from '../../utils/remoteDesktopGateway'
 
@@ -15,7 +18,10 @@ import {
  * target (and its policy: utils/remoteDesktopGateway.ts, resolveGatewayTarget) are resolved on upgrade;
  * frames are copied both ways unchanged. Opening and closing are logged with user, controller and target.
  * Each direction is bounded (`relayLimits`): message size, what is queued while the controller connection
- * opens, and what a socket may hold unsent; a side that exceeds them closes the relay.
+ * opens, and what a socket may hold unsent; a side that exceeds them closes the relay. An open relay is
+ * authorized again every minute with the upgrade's session (`relayTimings`): a revoked or expired session,
+ * a lost `RemoteExecution`, a controller the caller no longer sees or a changed endpoint closes it (1008),
+ * and so does `HEIMDALL_REMOTE_DESKTOP_MAX_SESSION_MINUTES` (default 8 hours).
  */
 
 interface RelayState {
@@ -25,6 +31,12 @@ interface RelayState {
   pendingBytes: number
   /** Set once the relay is being closed: the controller socket's own close / error events then change nothing. */
   closing: boolean
+  /** The upgrade's session headers, to authorize the open relay again. */
+  headers: Headers
+  timers: Array<ReturnType<typeof setTimeout>>
+  rechecking: boolean
+  /** Consecutive re-checks that could not reach the backend (one is tolerated: a backend restart). */
+  unverified: number
 }
 
 const relays = new Map<string, RelayState>()
@@ -32,14 +44,49 @@ const relays = new Map<string, RelayState>()
 /** The crossws peer of the viewer's socket (typed through h3, which re-exports no crossws types). */
 type Peer = Parameters<NonNullable<Parameters<typeof defineWebSocketHandler>[0]['open']>>[0]
 
+function stopTimers(state: RelayState): void {
+  for (const timer of state.timers) clearTimeout(timer)
+  state.timers = []
+}
+
 /** Ends a relay: the viewer gets `code` and `reason` (the first close wins), the controller connection is closed. */
 function closeRelay(peer: Peer, state: RelayState | undefined, code: number, reason: string): void {
   if (state) {
     if (state.closing) return
     state.closing = true
+    stopTimers(state)
   }
   try { peer.close(code, reason) } catch { /* already closed */ }
   try { state?.upstream?.close() } catch { /* already closed */ }
+}
+
+/** Timers do not keep the process alive (graceful shutdown). */
+function unrefTimer<T extends ReturnType<typeof setTimeout>>(timer: T): T {
+  (timer as { unref?: () => void }).unref?.()
+  return timer
+}
+
+/** Authorizes an open relay again with the session it was opened with; closes it when that fails. */
+async function recheck(peer: Peer, state: RelayState): Promise<void> {
+  if (state.closing || state.rechecking) return
+  state.rechecking = true
+  const { authorization } = state
+  try {
+    const fresh = await authorizeRemoteDesktop(state.headers, authorization.controllerId, { recheck: true })
+    if (fresh.userId !== authorization.userId || fresh.targetUrl !== authorization.targetUrl) {
+      throw new GatewayRefusal(409, 'The controller\'s VNC endpoint or the session\'s user changed.')
+    }
+    state.unverified = 0
+  } catch (err) {
+    const r = err instanceof GatewayRefusal ? err : new GatewayRefusal(500, 'Remote desktop is unavailable.')
+    if (state.closing) return
+    // A backend that cannot be asked (restart) is tolerated once; a refusal closes at once.
+    if (r.status >= 500 && ++state.unverified < 2) return
+    console.warn(`[remote-desktop] closing ${authorization.userName}'s session on controller ${authorization.controllerId}: ${r.status} ${r.message}`)
+    closeRelay(peer, state, 1008, 'Remote desktop session is no longer authorized')
+  } finally {
+    state.rechecking = false
+  }
 }
 
 function byteLength(data: Uint8Array | string): number {
@@ -65,6 +112,7 @@ export default defineWebSocketHandler({
     // noVNC offers the `binary` subprotocol; the node adapter (ws) selects the first offered one
     // itself, so no Sec-WebSocket-Protocol header is added here (a second one fails the handshake).
     request.context.remoteDesktop = authorization
+    request.context.remoteDesktopSession = sessionHeaders(request.headers)
   },
 
   open(peer) {
@@ -77,8 +125,22 @@ export default defineWebSocketHandler({
       peer.close(1013, 'Too many open remote-desktop sessions')
       return
     }
-    const state: RelayState = { authorization, upstream: null, pending: [], pendingBytes: 0, closing: false }
+    const state: RelayState = {
+      authorization,
+      upstream: null,
+      pending: [],
+      pendingBytes: 0,
+      closing: false,
+      headers: (peer.context.remoteDesktopSession as Headers | undefined) ?? new Headers(),
+      timers: [],
+      rechecking: false,
+      unverified: 0
+    }
     relays.set(peer.id, state)
+    state.timers.push(
+      unrefTimer(setInterval(() => void recheck(peer, state), relayTimings.revalidateMs)),
+      unrefTimer(setTimeout(() => closeRelay(peer, state, 1008, 'Remote desktop session reached its maximum duration'), maxSessionMs()))
+    )
     const via = authorization.connectUrl === authorization.targetUrl ? '' : ` (${authorization.connectUrl})`
     console.info(`[remote-desktop] ${authorization.userName} opened controller ${authorization.controllerId} -> ${authorization.targetUrl}${via}`)
 
@@ -142,13 +204,17 @@ export default defineWebSocketHandler({
     relays.delete(peer.id)
     gatewaySessions.close(state.authorization.userId)
     state.closing = true
+    stopTimers(state)
     try { state.upstream?.close() } catch { /* already closed */ }
     console.info(`[remote-desktop] ${state.authorization.userName} closed controller ${state.authorization.controllerId}`)
   },
 
   error(peer) {
     const state = relays.get(peer.id)
-    if (state) state.closing = true
+    if (state) {
+      state.closing = true
+      stopTimers(state)
+    }
     try { state?.upstream?.close() } catch { /* already closed */ }
   }
 })

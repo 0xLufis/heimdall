@@ -19,12 +19,15 @@ import {
   controllerIdFromUrl,
   gatewayTargetUrl,
   isAllowedTarget,
+  maxSessionMs,
   relayLimits,
+  relayTimings,
   resolveGatewayTarget,
   GatewaySessions,
   MAX_SESSIONS_PER_USER
 } from '~~/server/utils/remoteDesktopGateway'
 import { configureWebSocketServer } from '~~/server/utils/websocketServer'
+import { auth } from '~~/server/utils/auth'
 import { buildGatewayWebSocketUrl } from '~/composables/useControllerRemoteAccess'
 
 const PC = '9c0f6a1e-1111-4a6b-8c7d-9e0f1a2b3c4d'
@@ -167,9 +170,11 @@ describe('gateway relay (real sockets)', () => {
   const sockets = new Set<Duplex>()
   const upstreamFrames: number[][] = []
   const savedLimits = { ...relayLimits }
+  const savedTimings = { ...relayTimings }
 
   afterEach(async () => {
     Object.assign(relayLimits, savedLimits)
+    Object.assign(relayTimings, savedTimings)
     for (const socket of sockets) socket.destroy()
     sockets.clear()
     upstreamFrames.length = 0
@@ -210,8 +215,11 @@ describe('gateway relay (real sockets)', () => {
     return listen(server)
   }
 
-  function connect(port: number, path = `/api/remote-desktop/${PC}`) {
-    const client = new WebSocket(`ws://127.0.0.1:${port}${path}`, ['binary'])
+  function connect(port: number, path = `/api/remote-desktop/${PC}`, headers?: Record<string, string>) {
+    // Node's WebSocket (undici) takes request headers in its init object; a browser sends the cookie itself.
+    const client = headers
+      ? new WebSocket(`ws://127.0.0.1:${port}${path}`, { protocols: ['binary'], headers } as any)
+      : new WebSocket(`ws://127.0.0.1:${port}${path}`, ['binary'])
     client.binaryType = 'arraybuffer'
     const opened = new Promise<boolean>((resolve) => {
       client.addEventListener('open', () => resolve(true))
@@ -294,5 +302,82 @@ describe('gateway relay (real sockets)', () => {
     expect(await opened).toBe(true)
     client.send(new Uint8Array([1]))
     expect(await closed).toEqual({ code: 1009, reason: 'Remote endpoint message too big' })
+  })
+  describe('an open relay is authorized again', () => {
+    async function openRelay(headers?: Record<string, string>) {
+      relayTimings.revalidateMs = 30
+      await startUpstream()
+      const relay = connect(await startGateway(), undefined, headers)
+      expect(await relay.opened).toBe(true)
+      return relay
+    }
+    const noLongerAuthorized = { code: 1008, reason: 'Remote desktop session is no longer authorized' }
+    beforeEach(() => { vi.spyOn(console, 'warn').mockImplementation(() => {}) })
+
+    it('with the session it was opened with, read from the database and not refreshed', async () => {
+      const relay = await openRelay({ cookie: 'better-auth.session_token=tok.sig' })
+      await new Promise(r => setTimeout(r, 120))
+      const reply = relay.nextMessage()
+      relay.client.send(new Uint8Array([7, 8]))
+      expect(await reply).toEqual([8, 7])
+      const rechecks = vi.mocked(auth.api.getSession).mock.calls.filter(([arg]: any[]) => arg?.query?.disableCookieCache)
+      expect(rechecks.length).toBeGreaterThan(0)
+      expect((rechecks[0]![0] as any).query).toEqual({ disableCookieCache: true, disableRefresh: true })
+      expect((rechecks[0]![0] as any).headers.get('cookie')).toBe('better-auth.session_token=tok.sig')
+      relay.client.close()
+    })
+
+    it('closes it when the session is revoked', async () => {
+      const relay = await openRelay()
+      state.session = null
+      expect(await relay.closed).toEqual(noLongerAuthorized)
+    })
+
+    it('closes it when the user loses RemoteExecution', async () => {
+      const relay = await openRelay()
+      state.session = { ...state.session, user: { ...state.session.user, role: 'operator' } }
+      expect(await relay.closed).toEqual(noLongerAuthorized)
+    })
+
+    it('closes it when the controller is no longer visible or its endpoint changed', async () => {
+      const hidden = await openRelay()
+      remoteAccess = Object.assign(new Error('nf'), { response: { status: 404 } })
+      expect(await hidden.closed).toEqual(noLongerAuthorized)
+
+      const moved = await openRelay()
+      remoteAccess = { ...remoteAccess, vnc: { ...remoteAccess.vnc, port: remoteAccess.vnc.port + 1 } }
+      expect(await moved.closed).toEqual(noLongerAuthorized)
+    })
+
+    it('tolerates one check the backend cannot answer, not two', async () => {
+      const relay = await openRelay()
+      const linked = remoteAccess
+      remoteAccess = Object.assign(new Error('down'), { response: { status: 502 } })
+      await new Promise(r => setTimeout(r, 45))
+      remoteAccess = linked
+      await new Promise(r => setTimeout(r, 90))
+      const reply = relay.nextMessage()
+      relay.client.send(new Uint8Array([1, 2]))
+      expect(await reply).toEqual([2, 1])
+      remoteAccess = Object.assign(new Error('down'), { response: { status: 502 } })
+      expect(await relay.closed).toEqual(noLongerAuthorized)
+    })
+
+    it('closes it at the maximum session duration', async () => {
+      relayTimings.maxSessionMs = 80
+      relayTimings.revalidateMs = 60_000
+      await startUpstream()
+      const relay = connect(await startGateway())
+      expect(await relay.opened).toBe(true)
+      expect(await relay.closed).toEqual({ code: 1008, reason: 'Remote desktop session reached its maximum duration' })
+    })
+
+    it('reads the maximum duration from HEIMDALL_REMOTE_DESKTOP_MAX_SESSION_MINUTES (default 8 hours)', () => {
+      expect(maxSessionMs()).toBe(480 * 60_000)
+      process.env.HEIMDALL_REMOTE_DESKTOP_MAX_SESSION_MINUTES = '30'
+      expect(maxSessionMs()).toBe(30 * 60_000)
+      process.env.HEIMDALL_REMOTE_DESKTOP_MAX_SESSION_MINUTES = 'zero'
+      expect(maxSessionMs()).toBe(480 * 60_000)
+    })
   })
 })

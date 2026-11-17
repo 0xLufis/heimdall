@@ -461,7 +461,11 @@ OT network.
   only when the target policy below allows it; host-less endpoints mean the BFF host
   (`HEIMDALL_REMOTE_DESKTOP_DEFAULT_HOST`, default `127.0.0.1`). Endpoints are registered by endpoint managers
   (`PUT .../remote-access/vnc`, `EndpointConfigManagement`), so the endpoint alone is not trusted.
-* **Who.** A signed-in session with `RemoteExecution`; refusals are HTTP 401 / 403 / 404 on the upgrade.
+* **Who.** A signed-in session with `RemoteExecution`; refusals are HTTP 401 / 403 / 404 on the upgrade. The
+  rule holds for the whole session, not only at connection time: every minute the open relay is authorized again
+  with the session it was opened with (read from the database, not refreshed by the check), and a revoked or
+  expired session, a lost `RemoteExecution`, a controller the user no longer sees or a changed endpoint closes it
+  (1008). A relay ends after `HEIMDALL_REMOTE_DESKTOP_MAX_SESSION_MINUTES` (default 480) in any case.
 * **Where (fail closed).** Without `HEIMDALL_REMOTE_DESKTOP_ALLOWED_TARGETS` the relay connects only to the
   controller's own reported address (its IP address or host name from `GET .../remote-access`); an endpoint that
   names any other host is refused. With the variable set (host names, IP addresses, IPv4 CIDRs), only listed hosts
