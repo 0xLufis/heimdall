@@ -5,6 +5,7 @@ import { useRbacPermission, RBAC_TOOLTIPS } from '../../../src/frontend/web/app/
 import RbacButton from '../../../src/frontend/web/app/components/common/RbacButton.vue'
 import RbacTooltip from '../../../src/frontend/web/app/components/common/RbacTooltip.vue'
 import { navMenu, navMenuBottom } from '../../../src/frontend/web/app/constants/menus'
+import { HEIMDALL_ROLES, POLICY_ROLES, ROLE_LABELS } from '../../../src/frontend/web/shared/roles'
 
 // Mock useAuthSession with reactive computed capability matrix
 const mockCurrentRole = ref('engineer')
@@ -122,6 +123,16 @@ describe('RBAC UI Permissions & Tooltip Hardening Test Suite', () => {
       expect(RBAC_TOOLTIPS.SYSTEM_GOVERNANCE).toContain('System Administrator')
       expect(RBAC_TOOLTIPS.IT_ADMIN).toContain('IT Infrastructure Administrator')
       expect(RBAC_TOOLTIPS.LINE_STOP).toContain('Operative Planner')
+    })
+
+    it('names exactly the roles of the RemoteExecution policy, so not the Controls Engineer (F2 follow-up)', () => {
+      // "Requires one of these roles to ...: A, B, C."
+      const named = RBAC_TOOLTIPS.REMOTE_EXECUTION.replace(/\.$/, '').split(': ')[1]!.split(', ')
+      expect(named).toEqual(POLICY_ROLES.RemoteExecution.map(role => ROLE_LABELS[role]))
+      expect(RBAC_TOOLTIPS.REMOTE_EXECUTION).not.toContain('Controls Engineer')
+      for (const role of HEIMDALL_ROLES.filter(r => !(POLICY_ROLES.RemoteExecution as readonly string[]).includes(r))) {
+        expect(named, role).not.toContain(ROLE_LABELS[role])
+      }
     })
   })
 

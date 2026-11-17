@@ -1,4 +1,10 @@
 import { useAuthSession } from '~/composables/useAuthSession'
+import { POLICY_ROLES, ROLE_LABELS, type PolicyName } from '~/utils/roles'
+
+/** "Requires one of these roles to ...: A, B, C." from the role catalogue, so the text follows the policy. */
+function policyRolesTooltip(policy: PolicyName, purpose: string): string {
+  return `Requires one of these roles to ${purpose}: ${POLICY_ROLES[policy].map(role => ROLE_LABELS[role]).join(', ')}.`
+}
 
 export const RBAC_TOOLTIPS = {
   SYSTEM_ADMIN: 'Requires Root System Administrator privilege.',
@@ -6,7 +12,8 @@ export const RBAC_TOOLTIPS = {
   IT_ADMIN: 'Requires IT Infrastructure Administrator or System Administrator privilege.',
   USER_MANAGEMENT: 'Requires Engineering Administrator or System Administrator privilege.',
   ENDPOINT_MANAGEMENT: 'Requires Engineering Administrator, Controls Engineer, or System Administrator privilege.',
-  REMOTE_EXECUTION: 'Requires Engineering Administrator, Controls Engineer, or System Administrator to dispatch edge commands.',
+  // The backend's RemoteExecution policy (Program.cs): Controls Engineers do not hold it.
+  REMOTE_EXECUTION: policyRolesTooltip('RemoteExecution', 'open remote access or send remote commands'),
   LINE_STOP: 'Requires Operative Planner, Plant Director, or Plant Engineering Manager privilege to initiate line stops.',
   ORGANIZATION_MANAGEMENT: 'Requires a platform administrator, the Plant Director, a manager role or the "Manage organizations" permission.',
   PLUGIN_MANAGEMENT: 'Requires an engineering role or a platform administrator. The Plant Director does not sign or push agent plugins.',
