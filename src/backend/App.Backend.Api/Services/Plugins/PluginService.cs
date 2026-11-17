@@ -132,6 +132,19 @@ public class PluginService : IPluginService
 
     public async Task<PluginManifest> RegisterAndSignPluginAsync(PluginManifest manifest, Dictionary<string, string> files, bool sign = true)
     {
+        var finalizedManifest = BuildManifest(manifest, files, sign);
+        await StoreAsync(new PluginPackageBundle { Manifest = finalizedManifest, Files = files });
+        _logger.LogInformation("Registered plugin {PluginId} v{Version} (Signed: {IsSigned})",
+            finalizedManifest.PluginId, finalizedManifest.Version, finalizedManifest.IsSigned);
+        return finalizedManifest;
+    }
+
+    /// <summary>
+    /// The manifest as it is registered (nothing is stored): sanitised plugin id and entry point, the SHA-256 payload
+    /// hash over the files and, with <paramref name="sign"/>, the backend's signature over it.
+    /// </summary>
+    private PluginManifest BuildManifest(PluginManifest manifest, Dictionary<string, string> files, bool sign)
+    {
         if (string.IsNullOrWhiteSpace(manifest.PluginId))
             throw new ArgumentException("PluginId must not be empty.", nameof(manifest));
         if (string.IsNullOrWhiteSpace(manifest.Name))
@@ -168,7 +181,7 @@ public class PluginService : IPluginService
             isSigned = true;
         }
 
-        var finalizedManifest = manifest with
+        return manifest with
         {
             PluginId = safePluginId,
             Entrypoint = safeEntrypoint,
@@ -178,18 +191,25 @@ public class PluginService : IPluginService
             IsSigned = isSigned,
             CreatedUtc = DateTimeOffset.UtcNow
         };
+    }
 
-        var bundle = new PluginPackageBundle
+    /// <summary>
+    /// Refuses (<see cref="TenantWriteDeniedException"/>) a registration that <see cref="StoreAsync"/> would refuse, before
+    /// any signing work: a tenant replacing a platform or another organisation's plugin id, or a user without an organisation.
+    /// </summary>
+    private async Task EnsureMayRegisterAsync(string pluginId)
+    {
+        var (db, scope) = GetDbContext();
+        try
         {
-            Manifest = finalizedManifest,
-            Files = files
-        };
-
-        await StoreAsync(bundle);
-        _logger.LogInformation("Registered plugin {PluginId} v{Version} (Signed: {IsSigned})", 
-            safePluginId, finalizedManifest.Version, isSigned);
-
-        return finalizedManifest;
+            var owner = await db.PluginPackages.IgnoreQueryFilters().Where(p => p.PluginId == pluginId).Select(p => new { p.OrganizationId }).FirstOrDefaultAsync();
+            if (owner == null) TenantWriteScope.OwnerForNewRow(db);
+            else TenantWriteScope.EnsureMayChange(db, owner.OrganizationId);
+        }
+        finally
+        {
+            scope?.Dispose();
+        }
     }
 
     /// <summary>
@@ -227,7 +247,10 @@ public class PluginService : IPluginService
         var problems = PluginManifestRules.Validate(package.Manifest);
         if (problems.Count > 0) throw new ArgumentException("Invalid plugin manifest: " + string.Join(" ", problems));
 
-        var manifest = await RegisterAndSignPluginAsync(package.Manifest, package.Files, sign: true);
+        // Everything is built and countersigned in memory and stored once: a failure on the way (no signing key, the server
+        // certificate cannot be issued or loaded) leaves the previously registered version untouched.
+        var manifest = BuildManifest(package.Manifest, package.Files, sign: true);
+        await EnsureMayRegisterAsync(manifest.PluginId);
 
         using var serverCert = await pki.GetOrCreateServerSigningCertificateAsync();
         var serverChain = await pki.BuildChainPemAsync(serverCert);

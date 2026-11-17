@@ -147,6 +147,16 @@ public partial class PluginController : ControllerBase
         {
             return BadRequest(new ApiError(ErrorCode.InvalidInput, ex.Message));
         }
+        catch (SigningKeyUnavailableException ex)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new ApiError(ErrorCode.SignatureVerificationFailed, ex.Message));
+        }
+        catch (System.Security.Cryptography.CryptographicException ex)
+        {
+            // The server's countersigning certificate could not be issued or loaded; nothing was stored.
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new ApiError(ErrorCode.SignatureVerificationFailed,
+                "Countersigning is unavailable: the server signing certificate could not be loaded. " + ex.Message));
+        }
     }
 
     [HttpPost("{id}/push/agent/{clientPcId:guid}")]

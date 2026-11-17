@@ -101,6 +101,42 @@ public class PluginDoubleSigningTests : IDisposable
     }
 
     [Fact]
+    public async Task FailedCountersigning_LeavesThePreviouslyRegisteredVersionUntouched()
+    {
+        var (pki, db, userCert) = await HeimdallUser();
+        var service = new PluginService(_pluginDb, NullLogger<PluginService>.Instance, pki);
+        var v1 = Package(code: "print('v1')");
+        await service.RegisterSignedPluginAsync(v1, UserSign(userCert, v1), "usr-eng-1");
+
+        // The server's signing key can no longer be loaded (e.g. the at-rest encryption key changed).
+        await using (var ctx = db.CreateDbContext())
+        {
+            var server = await ctx.ClientCertificates.SingleAsync(c => c.ProfileName == PkiService.ServerSigningProfile);
+            server.PrivateKeyPem = "-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----";
+            await ctx.SaveChangesAsync();
+        }
+        var v2 = JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            manifest = new { pluginId = "spindle-monitor", name = "Spindle Monitor", version = "1.1.0", entrypoint = "main.py", runtimeType = "Python" },
+            files = new Dictionary<string, string> { ["main.py"] = "print('v2')" }
+        });
+        await Assert.ThrowsAnyAsync<CryptographicException>(() => service.RegisterSignedPluginAsync(v2, UserSign(userCert, v2), "usr-eng-1"));
+
+        var stored = await service.GetPluginBundleAsync("spindle-monitor");
+        Assert.Equal("1.0.0", stored!.Manifest.Version);
+        Assert.Equal("print('v1')", stored.Files["main.py"]);
+        Assert.NotNull(stored.ServerSignature);
+        Assert.True((await _pluginDb.PluginPackages.AsNoTracking().SingleAsync()).IsDoubleSigned);
+
+        // Through the API the failure is a 503, not a 500.
+        var controller = new PluginController(service).As(TestSupport.Caller(null, "usr-eng-1", HeimdallRoles.ControlsEngineer));
+        var answer = Assert.IsType<Microsoft.AspNetCore.Mvc.ObjectResult>(await controller.RegisterSignedPlugin(
+            new PluginController.RegisterSignedPluginDto(Convert.ToBase64String(v2), UserSign(userCert, v2))));
+        Assert.Equal(503, answer.StatusCode);
+        Assert.Equal("1.0.0", (await service.GetPluginBundleAsync("spindle-monitor"))!.Manifest.Version);
+    }
+
+    [Fact]
     public async Task AdIssuedUserSignature_IsAccepted_WhenTheAdChainIsTrusted()
     {
         var (pki, db) = PkiTrustAndMappingTests.NewPki();
