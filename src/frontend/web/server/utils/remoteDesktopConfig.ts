@@ -56,20 +56,37 @@ export const relayLimits = {
  * Timing of one relay. Mutable for tests only.
  * - `revalidateMs`: how often an open relay checks again that its session is valid, still holds
  *   `RemoteExecution`, still sees the controller and its endpoint is unchanged (closed with 1008 otherwise).
- * - `maxSessionMs`: overrides `HEIMDALL_REMOTE_DESKTOP_MAX_SESSION_MINUTES` (tests).
+ * - `pingIntervalMs`: the viewer's socket is pinged this often; two intervals without a pong end the relay
+ *   (a laptop that slept or lost its network sends no FIN, and RFB on a static screen sends nothing).
+ * - `maxSessionMs` / `idleTimeoutMs`: override `HEIMDALL_REMOTE_DESKTOP_MAX_SESSION_MINUTES` /
+ *   `HEIMDALL_REMOTE_DESKTOP_IDLE_MINUTES` (tests).
  */
-export const relayTimings: { revalidateMs: number; maxSessionMs: number | undefined } = {
+export const relayTimings: { revalidateMs: number; pingIntervalMs: number; maxSessionMs: number | undefined; idleTimeoutMs: number | undefined } = {
   revalidateMs: 60_000,
-  maxSessionMs: undefined
+  pingIntervalMs: 30_000,
+  maxSessionMs: undefined,
+  idleTimeoutMs: undefined
 }
 
 const DEFAULT_MAX_SESSION_MINUTES = 480
+const DEFAULT_IDLE_MINUTES = 15
+
+function minutesFromEnv(value: string | undefined, fallback: number): number {
+  const minutes = Number(value)
+  return (Number.isFinite(minutes) && minutes > 0 ? minutes : fallback) * 60_000
+}
 
 /** Longest a relay stays open (`HEIMDALL_REMOTE_DESKTOP_MAX_SESSION_MINUTES`, default 8 hours). */
 export function maxSessionMs(): number {
-  if (relayTimings.maxSessionMs !== undefined) return relayTimings.maxSessionMs
-  const minutes = Number(process.env.HEIMDALL_REMOTE_DESKTOP_MAX_SESSION_MINUTES)
-  return (Number.isFinite(minutes) && minutes > 0 ? minutes : DEFAULT_MAX_SESSION_MINUTES) * 60_000
+  return relayTimings.maxSessionMs ?? minutesFromEnv(process.env.HEIMDALL_REMOTE_DESKTOP_MAX_SESSION_MINUTES, DEFAULT_MAX_SESSION_MINUTES)
+}
+
+/**
+ * How long a relay may carry no frame in either direction (`HEIMDALL_REMOTE_DESKTOP_IDLE_MINUTES`, default 15):
+ * a controller that lost power or its network sends nothing, and the viewer's pings do not cover that leg.
+ */
+export function idleTimeoutMs(): number {
+  return relayTimings.idleTimeoutMs ?? minutesFromEnv(process.env.HEIMDALL_REMOTE_DESKTOP_IDLE_MINUTES, DEFAULT_IDLE_MINUTES)
 }
 
 /** The parsed `HEIMDALL_REMOTE_DESKTOP_ALLOWED_TARGETS` (strict: malformed entries are ignored and logged). */

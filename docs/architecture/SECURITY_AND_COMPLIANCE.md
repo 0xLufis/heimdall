@@ -479,8 +479,10 @@ OT network.
   Limit: the controller's reported address is only as trustworthy as whoever may set it (the agent's reports, and
   `EndpointConfigManagement` users through `POST` / `PUT ClientPc`); deployments with several tenants on one OT
   network should list the networks or gateway hosts explicitly.
-* **Limits and audit.** At most 4 relays per user and 64 per BFF process; opening (user, controller, target) and
-  closing are logged. The gateway is off by default; without it the viewer connects straight to the endpoint
+* **Limits and audit.** At most 4 relays per user and 64 per BFF process; a relay whose viewer stops answering
+  pings, or that carries no frame for `HEIMDALL_REMOTE_DESKTOP_IDLE_MINUTES` (default 15), is closed so dead
+  connections free their slots; messages and buffers are bounded. Opening (user, controller, target) and closing
+  are logged. The gateway is off by default; without it the viewer connects straight to the endpoint
   as before.
 
 ### 9.2 OU rules

@@ -9,7 +9,7 @@ import {
   sessionHeaders,
   type GatewayAuthorization
 } from '../../utils/remoteDesktopGateway'
-import { maxSessionMs, relayLimits, relayTimings } from '../../utils/remoteDesktopConfig'
+import { idleTimeoutMs, maxSessionMs, relayLimits, relayTimings } from '../../utils/remoteDesktopConfig'
 
 /**
  * `wss://<web UI>/api/remote-desktop/{controllerId}`: noVNC (RFB over WebSocket, subprotocol
@@ -21,7 +21,9 @@ import { maxSessionMs, relayLimits, relayTimings } from '../../utils/remoteDeskt
  * opens, and what a socket may hold unsent; a side that exceeds them closes the relay. An open relay is
  * authorized again every minute with the upgrade's session (`relayTimings`): a revoked or expired session,
  * a lost `RemoteExecution`, a controller the caller no longer sees or a changed endpoint closes it (1008),
- * and so does `HEIMDALL_REMOTE_DESKTOP_MAX_SESSION_MINUTES` (default 8 hours).
+ * and so does `HEIMDALL_REMOTE_DESKTOP_MAX_SESSION_MINUTES` (default 8 hours). Dead legs free their slots:
+ * the viewer's socket is pinged (two missed pongs end the relay) and a relay that carries no frame either
+ * way for `HEIMDALL_REMOTE_DESKTOP_IDLE_MINUTES` (default 15) is closed.
  */
 
 interface RelayState {
@@ -37,6 +39,46 @@ interface RelayState {
   rechecking: boolean
   /** Consecutive re-checks that could not reach the backend (one is tolerated: a backend restart). */
   unverified: number
+  /** Last frame in either direction, and last pong from the viewer (ms). */
+  lastActivity: number
+  lastPong: number
+}
+
+/** The viewer socket's ping / pong (the node adapter's `ws`); undefined where the runtime does not offer it. */
+interface PingableSocket {
+  ping: () => void
+  on: (event: 'pong', listener: () => void) => void
+}
+
+function pingable(peer: Peer): PingableSocket | undefined {
+  const socket = peer.websocket as Partial<PingableSocket> | undefined
+  return typeof socket?.ping === 'function' && typeof socket.on === 'function' ? socket as PingableSocket : undefined
+}
+
+/**
+ * Liveness of both legs, every `pingIntervalMs`: a viewer that answered no ping for two intervals is cut off
+ * (it sends no close; terminate frees the slot at once), a relay without frames for the idle timeout is closed.
+ */
+function watchLiveness(peer: Peer, state: RelayState): void {
+  const socket = pingable(peer)
+  socket?.on('pong', () => { state.lastPong = Date.now() })
+  const idleMs = idleTimeoutMs()
+  state.timers.push(unrefTimer(setInterval(() => {
+    if (state.closing) return
+    const now = Date.now()
+    if (now - state.lastActivity > idleMs) {
+      closeRelay(peer, state, 1000, 'Remote desktop session was idle')
+      return
+    }
+    if (!socket) return
+    if (now - state.lastPong > 2 * relayTimings.pingIntervalMs) {
+      console.warn(`[remote-desktop] ${state.authorization.userName}'s viewer for controller ${state.authorization.controllerId} stopped answering; closing the relay`)
+      closeRelay(peer, state, 1001, 'Remote desktop viewer stopped answering')
+      try { peer.terminate() } catch { /* already gone */ }
+      return
+    }
+    try { socket.ping() } catch { /* closing */ }
+  }, Math.min(relayTimings.pingIntervalMs, idleMs))))
 }
 
 const relays = new Map<string, RelayState>()
@@ -154,13 +196,16 @@ export default defineWebSocketHandler({
       headers: (peer.context.remoteDesktopSession as Headers | undefined) ?? new Headers(),
       timers: [],
       rechecking: false,
-      unverified: 0
+      unverified: 0,
+      lastActivity: Date.now(),
+      lastPong: Date.now()
     }
     relays.set(peer.id, state)
     state.timers.push(
       unrefTimer(setInterval(() => void recheck(peer, state), relayTimings.revalidateMs)),
       unrefTimer(setTimeout(() => closeRelay(peer, state, 1008, 'Remote desktop session reached its maximum duration'), maxSessionMs()))
     )
+    watchLiveness(peer, state)
     const via = authorization.connectUrl === authorization.targetUrl ? '' : ` (${authorization.connectUrl})`
     console.info(`[remote-desktop] ${authorization.userName} opened controller ${authorization.controllerId} -> ${authorization.targetUrl}${via}`)
 
@@ -179,6 +224,7 @@ export default defineWebSocketHandler({
       state.pendingBytes = 0
     })
     upstream.addEventListener('message', (ev: MessageEvent) => {
+      state.lastActivity = Date.now()
       const data: Uint8Array | string = ev.data instanceof ArrayBuffer ? new Uint8Array(ev.data) : ev.data
       const size = byteLength(data)
       if (size > relayLimits.maxUpstreamMessageBytes) {
@@ -198,6 +244,7 @@ export default defineWebSocketHandler({
   message(peer, message) {
     const state = relays.get(peer.id)
     if (!state?.upstream) return
+    state.lastActivity = Date.now()
     // RFB is binary; a text frame is forwarded as its bytes.
     const data = message.uint8Array()
     if (data.byteLength > relayLimits.maxClientMessageBytes) {

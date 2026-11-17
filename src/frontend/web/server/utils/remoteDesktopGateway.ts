@@ -310,6 +310,11 @@ export class GatewaySessions {
     else this.perUser.set(userId, mine - 1)
     this.total = Math.max(0, this.total - 1)
   }
+
+  /** Open relays of one user, or of everyone. */
+  count(userId?: string): number {
+    return userId === undefined ? this.total : this.perUser.get(userId) ?? 0
+  }
 }
 
 export const gatewaySessions = new GatewaySessions()

@@ -21,10 +21,11 @@ import {
   gatewayTargetUrl,
   isAllowedTarget,
   resolveGatewayTarget,
+  gatewaySessions,
   GatewaySessions,
   MAX_SESSIONS_PER_USER
 } from '~~/server/utils/remoteDesktopGateway'
-import { maxSessionMs, relayLimits, relayTimings } from '~~/server/utils/remoteDesktopConfig'
+import { idleTimeoutMs, maxSessionMs, relayLimits, relayTimings } from '~~/server/utils/remoteDesktopConfig'
 import { configureWebSocketServer, refuseUpgradesWithoutRoute } from '~~/server/utils/websocketServer'
 import { createApp, createRouter, defineEventHandler, toNodeListener } from 'h3'
 import { auth } from '~~/server/utils/auth'
@@ -503,6 +504,54 @@ describe('gateway relay (real sockets)', () => {
       const hub = connect(port, '/hubs/maintenance?id=abc')
       expect(await hub.opened).toBe(true)
       hub.client.close()
+    })
+  })
+  describe('dead legs free their slots', () => {
+    it('cuts off a viewer that stops answering pings (a laptop that slept or lost its network)', async () => {
+      relayTimings.pingIntervalMs = 25
+      await startUpstream()
+      const port = await startGateway()
+      // A client that completes the handshake and then reads nothing and answers no ping.
+      const silent = netConnect(port, '127.0.0.1', () => {
+        silent.write(`GET /api/remote-desktop/${PC} HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n` +
+          `Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Protocol: binary\r\nOrigin: http://127.0.0.1:${port}\r\n\r\n`)
+      })
+      sockets.add(silent)
+      silent.on('error', () => {})
+      let answer = ''
+      silent.on('data', (chunk) => { answer += chunk.toString('latin1') })
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      await vi.waitFor(() => expect(answer).toMatch(/^HTTP\/1\.1 101 /), { timeout: 2000, interval: 10 })
+      await vi.waitFor(() => expect(gatewaySessions.count('u-eng')).toBe(1), { timeout: 2000, interval: 10 })
+      await new Promise<void>(resolve => silent.on('close', () => resolve()))
+      await vi.waitFor(() => expect(gatewaySessions.count('u-eng')).toBe(0), { timeout: 2000, interval: 10 })
+      expect(warn.mock.calls.some(c => String(c[0]).includes('stopped answering'))).toBe(true)
+    })
+
+    it('keeps a viewer that answers pings and sends frames; closes a relay that carries no frame for the idle time', async () => {
+      relayTimings.pingIntervalMs = 20
+      relayTimings.idleTimeoutMs = 120
+      await startUpstream()
+      const port = await startGateway()
+      const active = connect(port)
+      expect(await active.opened).toBe(true)
+      let replies = 0
+      active.client.addEventListener('message', () => { replies++ })
+      for (let i = 0; i < 8; i++) {
+        active.client.send(new Uint8Array([i]))
+        await new Promise(r => setTimeout(r, 40))
+      }
+      expect(active.client.readyState).toBe(WebSocket.OPEN)
+      expect(replies).toBe(8)
+      // Pings are answered, but no frame flows any more: idle.
+      expect(await active.closed).toEqual({ code: 1000, reason: 'Remote desktop session was idle' })
+      await vi.waitFor(() => expect(gatewaySessions.count('u-eng')).toBe(0), { timeout: 2000, interval: 10 })
+    })
+
+    it('reads the idle time from HEIMDALL_REMOTE_DESKTOP_IDLE_MINUTES (default 15 minutes)', () => {
+      expect(idleTimeoutMs()).toBe(15 * 60_000)
+      process.env.HEIMDALL_REMOTE_DESKTOP_IDLE_MINUTES = '5'
+      expect(idleTimeoutMs()).toBe(5 * 60_000)
     })
   })
 })
