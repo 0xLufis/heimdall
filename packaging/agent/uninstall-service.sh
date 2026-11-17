@@ -34,5 +34,6 @@ if [[ -f "$INSTALL_BIN" ]]; then
     rm -f "$INSTALL_BIN"
 fi
 
-echo "Note: Configuration (/etc/heimdall) and spool data (/var/lib/heimdall-agent) were retained."
+echo "Note: the environment (/etc/heimdall/agent.env), the configuration (/var/lib/heimdall-agent/config/agent.json)"
+echo "      and the state and spool data (/var/lib/heimdall-agent) were retained."
 echo "=== Heimdall Agent Service Uninstalled Successfully ==="

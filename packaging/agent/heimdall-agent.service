@@ -15,10 +15,13 @@ Restart=always
 RestartSec=5s
 TimeoutStopSec=15s
 
-# Configuration and runtime environment
-EnvironmentFile=-/etc/heimdall/agent.env
+# Configuration and runtime environment. agent.env (root-owned, read by systemd) may override these.
+# agent.json lives in HEIMDALL_CONFIG_DIR because the agent rewrites it at runtime (UPDATE_CONFIG,
+# trust bundle, plugin settings, local API) and may not write /etc under ProtectSystem=strict.
 Environment=DOTNET_ENVIRONMENT=Production
 Environment=AGENT_URLS=http://127.0.0.1:5998
+Environment=HEIMDALL_CONFIG_DIR=/var/lib/heimdall-agent/config
+EnvironmentFile=-/etc/heimdall/agent.env
 
 # Sandbox & Hardening
 ProtectSystem=strict

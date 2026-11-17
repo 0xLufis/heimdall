@@ -7,8 +7,12 @@ using System.Runtime.InteropServices;
 /// <summary>
 /// The single definition of where the agent keeps its files.
 /// <list type="bullet">
-/// <item><b>Configuration</b> (<c>agent.json</c>, <c>master.seed</c>): <c>%ProgramData%\Heimdall</c> on Windows,
-/// <c>/etc/heimdall</c> on Linux, the install directory when neither can be created (unchanged from earlier versions).</item>
+/// <item><b>Configuration</b> (<c>agent.json</c>, <c>master.seed</c>): <c>HEIMDALL_CONFIG_DIR</c> when set (the packaged
+/// Linux service sets <c>/var/lib/heimdall-agent/config</c>: the agent rewrites <c>agent.json</c> at runtime, and its unit
+/// may not write <c>/etc</c>), otherwise <c>%ProgramData%\Heimdall</c> on Windows, <c>/etc/heimdall</c> on Linux, the install
+/// directory when neither can be created (unchanged from earlier versions). When <c>HEIMDALL_CONFIG_DIR</c> moves the
+/// configuration, an <c>agent.json</c> installed at the default location is adopted on the first start
+/// (<see cref="InstalledConfigFile"/>).</item>
 /// <item><b>State</b> (identity, session marker, crash record, pending notices, event outbox, spool and local API keys):
 /// <c>HEIMDALL_STATE_DIR</c> when set, otherwise <c>%ProgramData%\Heimdall\state</c> / <c>/var/lib/heimdall</c>,
 /// falling back to <c>&lt;config dir&gt;/state</c> and finally <c>&lt;install dir&gt;/state</c> - the first one that is writable.</item>
@@ -23,24 +27,33 @@ using System.Runtime.InteropServices;
 /// </summary>
 public sealed class AgentPaths
 {
+    public const string ConfigDirEnvVar = "HEIMDALL_CONFIG_DIR";
     public const string StateDirEnvVar = "HEIMDALL_STATE_DIR";
     public const string SpoolDirEnvVar = "HEIMDALL_SPOOL_DIR";
     public const string ConfigFileName = "agent.json";
 
-    private AgentPaths(string configDirectory, string stateDirectory, string spoolDirectory, string? configDirectoryWarning)
+    private AgentPaths(string configDirectory, string stateDirectory, string spoolDirectory, string? configDirectoryWarning,
+        string? installedConfigFile = null)
     {
         ConfigDirectory = configDirectory;
         StateDirectory = stateDirectory;
         SpoolDirectory = spoolDirectory;
         ConfigDirectoryWarning = configDirectoryWarning;
+        InstalledConfigFile = installedConfigFile;
     }
 
     public string ConfigDirectory { get; }
     public string StateDirectory { get; }
     public string SpoolDirectory { get; }
 
-    /// <summary>Set when the preferred configuration directory could not be created and the install directory is used instead.</summary>
+    /// <summary>Set when the preferred configuration directory could not be created and another one is used instead.</summary>
     public string? ConfigDirectoryWarning { get; }
+
+    /// <summary>
+    /// The platform's default <c>agent.json</c> when <c>HEIMDALL_CONFIG_DIR</c> moves the configuration elsewhere,
+    /// otherwise null: adopted once while the configured directory holds no configuration yet.
+    /// </summary>
+    public string? InstalledConfigFile { get; }
 
     public string ConfigFile => Path.Combine(ConfigDirectory, ConfigFileName);
     public string MasterSeedFile => Path.Combine(ConfigDirectory, "master.seed");
@@ -68,7 +81,7 @@ public sealed class AgentPaths
     /// </summary>
     public static AgentPaths Resolve(Func<string, string?> getEnvironmentVariable, string baseDirectory)
     {
-        string configDirectory = ResolveConfigDirectory(out var warning, baseDirectory);
+        string configDirectory = ResolveConfigDirectory(getEnvironmentVariable, baseDirectory, out var warning, out var installedConfigFile);
 
         var stateCandidates = new System.Collections.Generic.List<string>();
         string? stateFromEnvironment = getEnvironmentVariable(StateDirEnvVar);
@@ -85,7 +98,7 @@ public sealed class AgentPaths
         spoolCandidates.Add(Path.Combine(stateDirectory, "telemetry_spool"));
         string spoolDirectory = FirstWritable(spoolCandidates, spoolCandidates[0]);
 
-        return new AgentPaths(configDirectory, stateDirectory, spoolDirectory, warning);
+        return new AgentPaths(configDirectory, stateDirectory, spoolDirectory, warning, installedConfigFile);
     }
 
     private static string FirstWritable(System.Collections.Generic.IEnumerable<string> candidates, string fallback)
@@ -98,18 +111,48 @@ public sealed class AgentPaths
     }
 
     /// <summary>
-    /// The directory holding <c>agent.json</c>: <c>%ProgramData%\Heimdall</c> / <c>/etc/heimdall</c>, or the
-    /// install directory when that cannot be created. Has no side effect other than creating the directory.
+    /// The directory holding <c>agent.json</c>: <c>HEIMDALL_CONFIG_DIR</c>, else <c>%ProgramData%\Heimdall</c> /
+    /// <c>/etc/heimdall</c>, or the install directory when that cannot be created. Has no side effect other
+    /// than creating the directory.
     /// </summary>
-    public static string ResolveConfigDirectory(out string? warning) => ResolveConfigDirectory(out warning, AppContext.BaseDirectory);
+    public static string ResolveConfigDirectory(out string? warning) => ResolveConfigDirectory(out warning, out _);
 
-    private static string ResolveConfigDirectory(out string? warning, string baseDirectory)
+    /// <inheritdoc cref="ResolveConfigDirectory(out string?)"/>
+    /// <param name="warning">Set when the preferred directory could not be created.</param>
+    /// <param name="installedConfigFile">See <see cref="InstalledConfigFile"/>.</param>
+    public static string ResolveConfigDirectory(out string? warning, out string? installedConfigFile) =>
+        ResolveConfigDirectory(Environment.GetEnvironmentVariable, AppContext.BaseDirectory, out warning, out installedConfigFile);
+
+    private static string ResolveConfigDirectory(Func<string, string?> getEnvironmentVariable, string baseDirectory,
+        out string? warning, out string? installedConfigFile)
     {
         warning = null;
-        string configDirectory = RuntimeInformation.IsOSPlatform(OSPlatform.Windows)
+        installedConfigFile = null;
+        string defaultDirectory = RuntimeInformation.IsOSPlatform(OSPlatform.Windows)
             ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Heimdall")
             : Path.Combine("/etc", "heimdall");
 
+        string? configured = getEnvironmentVariable(ConfigDirEnvVar);
+        if (!string.IsNullOrWhiteSpace(configured))
+        {
+            string directory = configured.Trim();
+            try
+            {
+                Directory.CreateDirectory(directory);
+                if (!string.Equals(Path.GetFullPath(directory).TrimEnd(Path.DirectorySeparatorChar),
+                        Path.GetFullPath(defaultDirectory).TrimEnd(Path.DirectorySeparatorChar), StringComparison.Ordinal))
+                {
+                    installedConfigFile = Path.Combine(defaultDirectory, ConfigFileName);
+                }
+                return directory;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            {
+                warning = $"Could not create config directory '{directory}' from {ConfigDirEnvVar} ({ex.GetType().Name}: {ex.Message}); using '{defaultDirectory}'. ";
+            }
+        }
+
+        string configDirectory = defaultDirectory;
         if (!Directory.Exists(configDirectory))
         {
             try
@@ -118,7 +161,7 @@ public sealed class AgentPaths
             }
             catch (Exception ex)
             {
-                warning = $"Could not create config directory '{configDirectory}' ({ex.GetType().Name}: {ex.Message}); using '{baseDirectory}'.";
+                warning += $"Could not create config directory '{configDirectory}' ({ex.GetType().Name}: {ex.Message}); using '{baseDirectory}'.";
                 configDirectory = baseDirectory;
             }
         }

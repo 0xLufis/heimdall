@@ -34,15 +34,19 @@ Each package contains the self-contained binary, the service scripts, `default-c
 ```bash
 tar xzf heimdall-agent-linux-x64.tar.gz && cd heimdall-agent-linux-x64
 sudo ./install-service.sh
-sudoedit /etc/heimdall/agent.env      # broker, agent key (below)
-sudoedit /etc/heimdall/agent.json     # PLC drivers, limits
+sudoedit /etc/heimdall/agent.env                      # broker, agent key (below)
+sudoedit /var/lib/heimdall-agent/config/agent.json    # PLC drivers, limits
 sudo systemctl restart heimdall-agent
 ```
 
 The script creates the `heimdall-agent` system user, installs the binary to `/usr/local/bin/heimdall-agent`,
-configuration to `/etc/heimdall` (`agent.env` mode 0600, `agent.json`), data to `/var/lib/heimdall-agent`
-(`state/`, `spool/`) and logs to `/var/log/heimdall-agent`, and enables the systemd unit. An existing
-`agent.json` / `agent.env` is kept.
+the environment to `/etc/heimdall/agent.env` (root, mode 0600, read by systemd), the configuration to
+`/var/lib/heimdall-agent/config/agent.json` (owned by `heimdall-agent`, mode 0600: the agent rewrites it when a
+signed `UPDATE_CONFIG`, a trust bundle, plugin settings or the local API change it, and the unit may not write
+`/etc`; the unit sets `HEIMDALL_CONFIG_DIR`), data to `/var/lib/heimdall-agent` (`state/`, `spool/`) and logs to
+`/var/log/heimdall-agent`, and enables the systemd unit. An existing `agent.json` / `agent.env` is kept; an
+`/etc/heimdall/agent.json` of an earlier installation is moved to the new location (the old file is kept as
+`agent.json.migrated`).
 
 ### Windows (service)
 

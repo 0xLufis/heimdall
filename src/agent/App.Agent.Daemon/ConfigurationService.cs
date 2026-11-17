@@ -299,18 +299,20 @@ public class ConfigurationService : IConfigurationService
         _recoveryJournal = recoveryJournal;
 
         string configPath;
+        string? installedConfigPath;
         if (paths != null)
         {
             configPath = paths.ConfigFile;
+            installedConfigPath = paths.InstalledConfigFile;
             if (paths.ConfigDirectoryWarning != null) _logger.LogWarning("{Warning}", paths.ConfigDirectoryWarning);
         }
         else
         {
-            configPath = Path.Combine(AgentPaths.ResolveConfigDirectory(out var warning), AgentPaths.ConfigFileName);
+            configPath = Path.Combine(AgentPaths.ResolveConfigDirectory(out var warning, out installedConfigPath), AgentPaths.ConfigFileName);
             if (warning != null) _logger.LogWarning("{Warning}", warning);
         }
 
-        _store = new AgentConfigStore(configPath);
+        _store = new AgentConfigStore(configPath, installedConfigPath);
 
         if (initialConfig != null)
         {
@@ -390,6 +392,12 @@ public class ConfigurationService : IConfigurationService
             case ConfigOrigin.FirstRun:
                 _logger.LogInformation("No configuration found; created {Path} with defaults.", _store.Path);
                 break;
+        }
+
+        if (result.AdoptedFrom != null)
+        {
+            _logger.LogWarning("Adopted the configuration installed at {Installed}: the agent now reads and writes {Path}; edit that file from now on.",
+                result.AdoptedFrom, _store.Path);
         }
 
         foreach (var unknown in result.Issues.Where(i => i.IsUnknownSetting))

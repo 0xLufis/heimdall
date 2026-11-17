@@ -33,6 +33,9 @@ public sealed record ConfigLoadResult(
 {
     /// <summary>True when the configuration on disk was unusable and something else had to be used.</summary>
     public bool Recovered => Origin is ConfigOrigin.Backup or ConfigOrigin.Defaults;
+
+    /// <summary>Set when this start took over the configuration installed at this path (see <see cref="AgentConfigStore.InstalledPath"/>).</summary>
+    public string? AdoptedFrom { get; init; }
 }
 
 /// <summary>
@@ -69,13 +72,22 @@ public sealed class AgentConfigStore
 
     private readonly object _fileLock;
 
-    public AgentConfigStore(string path)
+    /// <param name="path">The configuration file the agent reads and writes.</param>
+    /// <param name="installedPath">
+    /// A configuration installed elsewhere (the platform's default location when <c>HEIMDALL_CONFIG_DIR</c>
+    /// moves the configuration): adopted while <paramref name="path"/> and its backup do not exist yet.
+    /// </param>
+    public AgentConfigStore(string path, string? installedPath = null)
     {
         Path = System.IO.Path.GetFullPath(path ?? throw new ArgumentNullException(nameof(path)));
+        InstalledPath = string.IsNullOrWhiteSpace(installedPath) ? null : System.IO.Path.GetFullPath(installedPath);
         _fileLock = FileLocks.GetOrAdd(Path, _ => new object());
     }
 
     public string Path { get; }
+
+    /// <summary>The configuration adopted on the first start in <see cref="Path"/>'s directory, or null.</summary>
+    public string? InstalledPath { get; }
 
     public string BackupPath => AtomicFile.BackupPathFor(Path);
 
@@ -100,6 +112,8 @@ public sealed class AgentConfigStore
 
             if (defect == FileDefect.Missing && backup == null)
             {
+                if (AdoptInstalled(environmentBackendUrl) is { } adopted) return adopted;
+
                 // Nothing was ever written here: first start on this machine.
                 var fresh = new AgentConfig();
                 ApplyEnvironmentBackendUrl(fresh, environmentBackendUrl);
@@ -140,6 +154,43 @@ public sealed class AgentConfigStore
             }
             return new ConfigLoadResult(safe, ConfigOrigin.Defaults, defect, detail, Array.Empty<ConfigIssue>(), quarantined);
         }
+    }
+
+    /// <summary>
+    /// First start in a configuration directory that <c>HEIMDALL_CONFIG_DIR</c> moved: takes over the
+    /// configuration installed at <see cref="InstalledPath"/> (copied; the installed file stays as it is).
+    /// Returns null when nothing is installed there. An installed configuration that cannot be read is not
+    /// replaced by first-start defaults: the recovery defaults apply (fail closed) and nothing is written, so
+    /// the next start tries again.
+    /// </summary>
+    private ConfigLoadResult? AdoptInstalled(string? environmentBackendUrl)
+    {
+        if (InstalledPath == null || string.Equals(InstalledPath, Path, StringComparison.Ordinal)) return null;
+
+        var installed = TryReadConfig(InstalledPath, out var defect, out var detail, out var bytes);
+        if (defect == FileDefect.Missing) return null;
+
+        if (installed == null)
+        {
+            var safe = CreateRecoveryDefaults();
+            ApplyEnvironmentBackendUrl(safe, environmentBackendUrl);
+            return new ConfigLoadResult(safe, ConfigOrigin.Defaults, defect,
+                $"installed configuration {InstalledPath} is {RecoveryNotice.DefectName(defect)} ({detail ?? "no detail"}) and was not adopted",
+                Array.Empty<ConfigIssue>(), null);
+        }
+
+        try
+        {
+            AtomicFile.Write(Path, bytes, keepPreviousAsBackup: false);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Read-only location: used in memory; the next start adopts it again.
+        }
+
+        var issues = AgentConfigValidator.Repair(installed);
+        ApplyEnvironmentBackendUrl(installed, environmentBackendUrl);
+        return new ConfigLoadResult(installed, ConfigOrigin.Primary, FileDefect.None, null, issues, null) { AdoptedFrom = InstalledPath };
     }
 
     /// <summary>

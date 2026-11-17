@@ -12,8 +12,9 @@ BINARY_SOURCE="${1:-${SCRIPT_DIR}/heimdall-agent}"
 INSTALL_BIN="/usr/local/bin/heimdall-agent"
 SERVICE_NAME="heimdall-agent"
 SERVICE_FILE="/etc/systemd/system/${SERVICE_NAME}.service"
-CONFIG_DIR="/etc/heimdall"
+CONFIG_DIR="/etc/heimdall"                 # agent.env: root-owned, read by systemd
 DATA_DIR="/var/lib/heimdall-agent"
+AGENT_CONFIG_DIR="$DATA_DIR/config"        # agent.json: owned by the service, which rewrites it at runtime
 LOG_DIR="/var/log/heimdall-agent"
 AGENT_USER="heimdall-agent"
 
@@ -35,11 +36,12 @@ fi
 # 3. Create required runtime directories
 echo "Creating runtime directories..."
 mkdir -p "$CONFIG_DIR"
-mkdir -p "$DATA_DIR/spool"
+mkdir -p "$DATA_DIR/spool" "$AGENT_CONFIG_DIR"
 mkdir -p "$LOG_DIR"
 
 chown -R "$AGENT_USER:$AGENT_USER" "$DATA_DIR" "$LOG_DIR"
 chmod 750 "$DATA_DIR" "$LOG_DIR"
+chmod 700 "$AGENT_CONFIG_DIR"
 
 # 4. Install binary
 echo "Installing binary to $INSTALL_BIN..."
@@ -55,11 +57,18 @@ if [[ ! -f "$CONFIG_DIR/agent.env" ]]; then
     fi
 fi
 
-# 6. Install default JSON config if not present
-if [[ ! -f "$CONFIG_DIR/agent.json" && -f "$SCRIPT_DIR/default-config.json" ]]; then
-    echo "Installing default JSON configuration to $CONFIG_DIR/agent.json..."
-    cp "$SCRIPT_DIR/default-config.json" "$CONFIG_DIR/agent.json"
-    chmod 644 "$CONFIG_DIR/agent.json"
+# 6. JSON configuration. The agent rewrites it at runtime, so it lives in its own data directory, owned
+#    by the service user and readable by nobody else (it holds credentials). Earlier versions installed it
+#    to $CONFIG_DIR, where the service could not write it: move that file over once.
+if [[ ! -f "$AGENT_CONFIG_DIR/agent.json" ]]; then
+    if [[ -f "$CONFIG_DIR/agent.json" ]]; then
+        echo "Moving the JSON configuration $CONFIG_DIR/agent.json to $AGENT_CONFIG_DIR/agent.json..."
+        install -o "$AGENT_USER" -g "$AGENT_USER" -m 600 "$CONFIG_DIR/agent.json" "$AGENT_CONFIG_DIR/agent.json"
+        mv -f "$CONFIG_DIR/agent.json" "$CONFIG_DIR/agent.json.migrated"
+    elif [[ -f "$SCRIPT_DIR/default-config.json" ]]; then
+        echo "Installing default JSON configuration to $AGENT_CONFIG_DIR/agent.json..."
+        install -o "$AGENT_USER" -g "$AGENT_USER" -m 600 "$SCRIPT_DIR/default-config.json" "$AGENT_CONFIG_DIR/agent.json"
+    fi
 fi
 
 # 7. Install systemd service unit
@@ -75,4 +84,5 @@ systemctl enable "$SERVICE_NAME"
 systemctl restart "$SERVICE_NAME"
 
 echo "=== Heimdall Agent Service Installed and Started Successfully ==="
+echo "Environment: $CONFIG_DIR/agent.env (sudoedit); settings: $AGENT_CONFIG_DIR/agent.json (sudoedit)."
 systemctl status "$SERVICE_NAME" --no-pager || true

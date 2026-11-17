@@ -124,6 +124,91 @@ public class AgentDurablePersistenceTests : IDisposable
     // ---------------------------------------------------------------- agent.json
 
     [Fact]
+    public void ConfigDir_FromTheEnvironment_MovesAgentJson_AndNamesTheInstalledFileToAdopt()
+    {
+        string config = Path.Combine(_root, "var-lib", "config");
+        string install = Path.Combine(_root, "install");
+        Directory.CreateDirectory(install);
+
+        var moved = AgentPaths.Resolve(name => name == AgentPaths.ConfigDirEnvVar ? config : null, install);
+        Assert.Equal(config, moved.ConfigDirectory);
+        Assert.Equal(Path.Combine(config, "agent.json"), moved.ConfigFile);
+        Assert.True(Directory.Exists(config));
+        string platformDefault = OperatingSystem.IsWindows()
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Heimdall")
+            : "/etc/heimdall";
+        Assert.Equal(Path.Combine(platformDefault, "agent.json"), moved.InstalledConfigFile);
+
+        // Unset: the platform default (or the install directory), nothing to adopt.
+        Assert.Null(AgentPaths.Resolve(_ => null, install).InstalledConfigFile);
+    }
+
+    [Fact]
+    public void ConfigStore_InAMovedConfigDirectory_AdoptsTheInstalledConfigurationOnce()
+    {
+        string installed = Path.Combine(_root, "etc", "agent.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(installed)!);
+        string path = Path.Combine(_root, "var-lib", "config", "agent.json");
+
+        // An installed agent.json that cannot be read is never replaced by first-start defaults.
+        File.WriteAllText(installed, "{\"BackendUrl\":\"http://plant-a.exa");
+        var damaged = new AgentConfigStore(path, installed).Load();
+        Assert.Equal(ConfigOrigin.Defaults, damaged.Origin);
+        Assert.True(damaged.Recovered);
+        Assert.Contains(installed, damaged.Detail);
+        Assert.False(File.Exists(path));
+
+        File.WriteAllText(installed, GoodConfigJson);
+        var store = new AgentConfigStore(path, installed);
+        var adopted = store.Load();
+        Assert.Equal(ConfigOrigin.Primary, adopted.Origin);
+        Assert.Equal(installed, adopted.AdoptedFrom);
+        Assert.Equal("k-123", adopted.Config.ExtensionApiKey);
+        Assert.Equal(GoodConfigJson, File.ReadAllText(path));
+        Assert.Equal(GoodConfigJson, File.ReadAllText(installed)); // copied, not moved
+
+        // From now on the agent's own copy is the configuration, and it can be written.
+        Assert.True(store.TrySave(new AgentConfig { ExtensionApiKey = "k-456" }, out _));
+        var next = new AgentConfigStore(path, installed).Load();
+        Assert.Null(next.AdoptedFrom);
+        Assert.Equal("k-456", next.Config.ExtensionApiKey);
+
+        // Nothing installed at the default location: a plain first start.
+        Assert.Equal(ConfigOrigin.FirstRun, new AgentConfigStore(Path.Combine(_root, "other", "agent.json"), Path.Combine(_root, "none", "agent.json")).Load().Origin);
+    }
+
+    [Fact]
+    public void LinuxPackage_KeepsAgentJsonWhereTheServiceMayWriteIt()
+    {
+        string unit = File.ReadAllText(RepoFile("packaging", "agent", "heimdall-agent.service"));
+        string install = File.ReadAllText(RepoFile("packaging", "agent", "install-service.sh"));
+
+        var env = System.Text.RegularExpressions.Regex.Match(unit, @"^Environment=HEIMDALL_CONFIG_DIR=(\S+)$", System.Text.RegularExpressions.RegexOptions.Multiline);
+        Assert.True(env.Success, "the unit must set HEIMDALL_CONFIG_DIR");
+        string configDir = env.Groups[1].Value;
+        Assert.False(configDir.StartsWith("/etc", StringComparison.Ordinal));
+        var writable = System.Text.RegularExpressions.Regex.Match(unit, @"^ReadWritePaths=(.+)$", System.Text.RegularExpressions.RegexOptions.Multiline).Groups[1].Value.Split(' ');
+        Assert.Contains(writable, w => configDir == w || configDir.StartsWith(w + "/", StringComparison.Ordinal));
+
+        // The installer puts agent.json there, owned by the service user and private, and moves an
+        // /etc/heimdall/agent.json of an earlier installation over once.
+        Assert.Contains("AGENT_CONFIG_DIR=\"$DATA_DIR/config\"", install);
+        Assert.Equal("/var/lib/heimdall-agent/config", configDir);
+        Assert.Contains("install -o \"$AGENT_USER\" -g \"$AGENT_USER\" -m 600 \"$SCRIPT_DIR/default-config.json\" \"$AGENT_CONFIG_DIR/agent.json\"", install);
+        Assert.Contains("install -o \"$AGENT_USER\" -g \"$AGENT_USER\" -m 600 \"$CONFIG_DIR/agent.json\" \"$AGENT_CONFIG_DIR/agent.json\"", install);
+        Assert.DoesNotContain("cp \"$SCRIPT_DIR/default-config.json\" \"$CONFIG_DIR/agent.json\"", install);
+    }
+
+    private static string RepoFile(params string[] parts) => Path.Combine(new[] { RepoRoot() }.Concat(parts).ToArray());
+
+    private static string RepoRoot([System.Runtime.CompilerServices.CallerFilePath] string path = "")
+    {
+        var dir = new DirectoryInfo(Path.GetDirectoryName(path)!);
+        while (dir != null && !File.Exists(Path.Combine(dir.FullName, "Heimdall.sln"))) dir = dir.Parent;
+        return dir?.FullName ?? throw new DirectoryNotFoundException("repository root not found");
+    }
+
+    [Fact]
     public void ConfigStore_FirstRun_CreatesDefaults_AndIsNotARecovery()
     {
         var store = new AgentConfigStore(Path.Combine(_root, "agent.json"));

@@ -141,7 +141,7 @@ only together with a valid key. Metric: counter `heimdall.rate_limit.rejections`
 ## 4. Edge agent (`src/agent/App.Agent.Daemon`)
 
 Most agent settings live in `agent.json` (`%ProgramData%\Heimdall\agent.json` on Windows,
-`/etc/heimdall/agent.json` in the Linux package); PLC drivers in its `PlcDrivers` section
+`/var/lib/heimdall-agent/config/agent.json` in the Linux package); PLC drivers in its `PlcDrivers` section
 (example: `packaging/agent/plc-drivers.example.json`; every setting in
 `docs/architecture/EDGE_AGENT_AND_PROTOCOLS.md` section 7). An OPC UA driver trusts the server
 certificates and CAs of its own `OpcUa.TrustedServerCertificatesPem`; `OpcUa.TrustAgentCaCertificates`
@@ -155,6 +155,7 @@ a certificate listed itself is accepted whatever host it names). Environment var
 | `HEIMDALL_LOCAL_API_KEY` | generated `<state>/local-api.key` | `X-Heimdall-Local-Key` required for local API writes and the diagnostic dump (dev builds). |
 | `HEIMDALL_AGENT_KEY` | — | See section 1. |
 | `HEIMDALL_MASTER_PUBLIC_KEY` | — | Backend command-signing public key (alternative to `ServerPublicKey` in `agent.json`). |
+| `HEIMDALL_CONFIG_DIR` | `%ProgramData%\Heimdall` / `/etc/heimdall` (the Linux package's unit sets `/var/lib/heimdall-agent/config`) | Directory of `agent.json` and its `.bak`; the agent must be able to write it (it rewrites `agent.json` on `UPDATE_CONFIG`, trust bundles, plugin settings and local API changes). When it differs from the default and holds no configuration yet, the `agent.json` at the default location is adopted once (copied). |
 | `HEIMDALL_STATE_DIR` | `%ProgramData%\Heimdall\state` / `/var/lib/heimdall` | Identity, session markers, crash records, `local-api.key`, `spool.key`, `command-nonces.json`, OPC UA PKI. Back it up; exclude it from write filters (`Set-HeimdallUwfExclusions.ps1`). |
 | `HEIMDALL_SPOOL_DIR` | `<install dir>/telemetry_spool` (writable fallbacks) | Offline spool (AES-256-GCM encrypted unless `SpoolEncryptionMode: Plaintext`). |
 | `HEIMDALL_ORGANIZATION_ID` | — | Organisation hint for registration. |
