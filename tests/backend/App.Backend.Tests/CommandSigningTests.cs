@@ -268,7 +268,8 @@ public class CommandSigningTests
             key => Assert.Contains(key, agentSettings));
         foreach (var anchor in new[]
         {
-            "BackendUrl", "AuthType", "ClientCertificatePath", "ServerPublicKey", "TrustedCaCertificatesPem", "MqttUseTls",
+            "BackendUrl", "AuthType", "ClientCertificatePath", "ClientCertificatePassword", "ClientCertificateKeyPath", "ClientCertificateThumbprint",
+            "ServerPublicKey", "TrustedCaCertificatesPem", "MqttUseTls",
             "AllowUnsignedCommands", "AllowLegacyCommandSignatures", "AllowUnsignedPlugins", "AllowUnconfinedPlugins", "AllowedPluginCapabilities",
             "Environment", "ExtensionApiKey", "PluginsDirectory", "SandboxesDirectory", "RequireLoopbackForExtensions",
             "EnforceHardwareBinding", "SpoolEncryptionMode", "TelemetryPayloadEncryption", "AllowRemoteExecution", "PiiScrubberStrictLevel"

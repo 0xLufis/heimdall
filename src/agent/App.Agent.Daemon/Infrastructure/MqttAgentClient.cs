@@ -2,7 +2,8 @@ namespace App.Agent.Daemon.Infrastructure;
 
 using System;
 using System.Buffers;
-using System.Runtime.InteropServices;
+using System.Collections.Generic;
+using System.Linq;
 using System.Security.Cryptography.X509Certificates;
 using System.Threading;
 using System.Threading.Tasks;
@@ -131,6 +132,19 @@ public class MqttAgentClient : IMqttAgentClient
             var config = _configService.Config;
             var agentKey = AgentKey.Current();
 
+            // Client certificate (HeimdallCert / UserCert): with its private key, or no connection at all.
+            var certificates = new X509Certificate2Collection();
+            if (MqttClientCertificate.IsRequired(config))
+            {
+                var certificate = MqttClientCertificate.Load(config, OperatingSystem.IsWindows() ? ReadMachineCertificates : null, DateTime.Now, out var certificateError);
+                if (certificate == null)
+                {
+                    LogConnectFailure(host, port, $"no usable client certificate for AuthType {config.AuthType}: {certificateError}", null);
+                    return false;
+                }
+                certificates.Add(certificate);
+            }
+
             if (_connectFailures.ConsecutiveFailures == 0)
             {
                 _logger.LogInformation("Connecting Edge Agent to MQTT Broker at {Host}:{Port}...", host, port);
@@ -153,34 +167,7 @@ public class MqttAgentClient : IMqttAgentClient
 
             ApplyLastWill(clientOptionsBuilder, agentKey);
 
-            // Client certificate (HeimdallCert / UserCert) and TLS to the broker
-            var certificates = new X509Certificate2Collection();
-            if (config.AuthType == "HeimdallCert" || config.AuthType == "UserCert")
-            {
-                if (!string.IsNullOrEmpty(config.ClientCertificatePath))
-                {
-                    try
-                    {
-                        var cert = X509CertificateLoader.LoadCertificateFromFile(config.ClientCertificatePath);
-                        certificates.Add(cert);
-                    }
-                    catch (Exception ex)
-                    {
-                        _logger.LogError(ex, "Failed to load client certificate from {Path}", config.ClientCertificatePath);
-                    }
-                }
-                else if (config.AuthType == "UserCert" && RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
-                {
-                    using var store = new X509Store(StoreName.My, StoreLocation.LocalMachine);
-                    store.Open(OpenFlags.ReadOnly);
-                    var certs = store.Certificates.Find(X509FindType.FindByTimeValid, DateTime.Now, true);
-                    if (certs.Count > 0)
-                    {
-                        certificates.Add(certs[0]);
-                    }
-                }
-            }
-
+            // TLS to the broker (a client certificate implies it)
             if (UseTls || certificates.Count > 0)
             {
                 // Same check as the OPC UA PubSub transport: the agent's CA bundle when configured, else the OS.
@@ -243,6 +230,14 @@ public class MqttAgentClient : IMqttAgentClient
     /// The first failure of an outage and one reminder per <see cref="RepeatedFailureLog.ReminderInterval"/> are
     /// warnings (message only); every attempt in between, with the exception, goes to Debug.
     /// </summary>
+    /// <summary>Windows <c>LocalMachine\My</c> (UserCert without a certificate file).</summary>
+    private static IEnumerable<X509Certificate2> ReadMachineCertificates()
+    {
+        using var store = new X509Store(StoreName.My, StoreLocation.LocalMachine);
+        store.Open(OpenFlags.ReadOnly);
+        return store.Certificates.Cast<X509Certificate2>().ToList();
+    }
+
     private void LogConnectFailure(string host, int port, string error, Exception? exception)
     {
         if (!_connectFailures.Fail(out int attempts, out var since))

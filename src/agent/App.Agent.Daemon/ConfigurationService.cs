@@ -34,9 +34,24 @@ public class AgentConfig
     public string AuthType { get; set; } = "NoAuth";
 
     /// <summary>
-    /// Optional file path to client mTLS certificate file.
+    /// Client certificate for <c>AuthType</c> <c>HeimdallCert</c> / <c>UserCert</c>, with its private key: a PKCS#12
+    /// file (<c>.pfx</c> / <c>.p12</c>, password in <see cref="ClientCertificatePassword"/>) or a PEM certificate whose
+    /// key is in the same file or in <see cref="ClientCertificateKeyPath"/>.
     /// </summary>
     public string? ClientCertificatePath { get; set; }
+
+    /// <summary>Password of the PKCS#12 file, or of an encrypted PEM key, in <see cref="ClientCertificatePath"/>.</summary>
+    public string? ClientCertificatePassword { get; set; }
+
+    /// <summary>PEM private key of a PEM <see cref="ClientCertificatePath"/> kept in a separate file.</summary>
+    public string? ClientCertificateKeyPath { get; set; }
+
+    /// <summary>
+    /// <c>UserCert</c> on Windows without <see cref="ClientCertificatePath"/>: the thumbprint of the certificate in
+    /// <c>LocalMachine\My</c> to present. Unset: the newest certificate with the client-authentication usage issued
+    /// by a CA of <see cref="TrustedCaCertificatesPem"/>.
+    /// </summary>
+    public string? ClientCertificateThumbprint { get; set; }
 
     /// <summary>
     /// Server RSA public key in PEM, XML, or SubjectPublicKeyInfo format for verifying signed commands.

@@ -121,6 +121,13 @@ public static class AgentConfigValidator
             if (repair) config.ClientCertificatePath = null;
         }
 
+        if (config.ClientCertificateKeyPath != null && !IsUsablePath(config.ClientCertificateKeyPath, allowParentSegments: true))
+        {
+            issues.Add(new ConfigIssue(nameof(AgentConfig.ClientCertificateKeyPath), "is not a usable file path", true,
+                repair ? "ignored" : null));
+            if (repair) config.ClientCertificateKeyPath = null;
+        }
+
         if (!string.IsNullOrWhiteSpace(config.ServerPublicKey) && !IsParseablePublicKey(config.ServerPublicKey))
         {
             // Kept on load (a broken key is fail-secure: every signed command is rejected), refused in updates.
