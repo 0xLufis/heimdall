@@ -35,8 +35,10 @@ public sealed class MqttIngestionHostedService : BackgroundService, IMqttIngesti
     private readonly IConfiguration _configuration;
 
     private readonly App.Backend.Api.Security.RateLimiting.ReporterThrottle? _reporterThrottle;
+    private readonly IHostEnvironment? _environment;
 
     private IMqttClient? _mqttClient;
+    private IngestionEndpoint? _endpoint;
     private MqttIngestionDispatcher? _dispatcher;
     private readonly SemaphoreSlim _publishLock = new(1, 1);
 
@@ -48,9 +50,11 @@ public sealed class MqttIngestionHostedService : BackgroundService, IMqttIngesti
         IServiceScopeFactory scopeFactory,
         IOptions<MqttOptions> options,
         IConfiguration configuration,
-        App.Backend.Api.Security.RateLimiting.ReporterThrottle? reporterThrottle = null)
+        App.Backend.Api.Security.RateLimiting.ReporterThrottle? reporterThrottle = null,
+        IHostEnvironment? environment = null)
     {
         _reporterThrottle = reporterThrottle;
+        _environment = environment;
         _logger = logger;
         _brokerService = brokerService;
         _scopeFactory = scopeFactory;
@@ -96,6 +100,60 @@ public sealed class MqttIngestionHostedService : BackgroundService, IMqttIngesti
         return null;
     }
 
+
+    /// <summary>Where the ingestion client connects, and why the configuration does not fit the broker (null: it does).</summary>
+    public sealed record IngestionEndpoint(string Host, int Port, string? Mismatch);
+
+    /// <summary>
+    /// The broker the ingestion client subscribes to. With the embedded broker it is always that broker, on loopback and
+    /// <c>MQTT_EMBEDDED_PORT</c> (the only place the in-process secret goes): dialling <c>MQTT_BROKER_HOST</c> /
+    /// <c>MQTT_BROKER_PORT</c> (default 127.0.0.1:1883) after only the embedded port was moved left the broker without its
+    /// only subscriber, and every agent report was acknowledged and lost. <c>MQTT_BROKER_HOST</c> / <c>MQTT_BROKER_PORT</c>
+    /// (or <c>Mqtt:BrokerHost</c> / <c>Mqtt:BrokerPort</c>) name an external broker; set together with the embedded broker
+    /// they must name it (a loopback host, its port), otherwise <see cref="IngestionEndpoint.Mismatch"/> says why.
+    /// </summary>
+    public static IngestionEndpoint ResolveIngestionEndpoint(MqttOptions options, IConfiguration configuration, int embeddedPort)
+    {
+        if (!options.EmbeddedBrokerEnabled) return new IngestionEndpoint(options.BrokerHost, options.BrokerPort, null);
+
+        var host = FirstSet(configuration["MQTT_BROKER_HOST"], configuration[$"{MqttOptions.SectionName}:BrokerHost"]);
+        var portText = FirstSet(configuration["MQTT_BROKER_PORT"], configuration[$"{MqttOptions.SectionName}:BrokerPort"]);
+        string? mismatch = null;
+        if (host != null && !IsLoopback(host))
+        {
+            mismatch = $"MQTT_BROKER_HOST is '{host}', but the embedded broker (MQTT_EMBEDDED_BROKER, on by default) runs in this backend: set MQTT_EMBEDDED_BROKER=false to use the broker at '{host}', or remove MQTT_BROKER_HOST.";
+        }
+        else if (portText != null && (!int.TryParse(portText, out var port) || port != embeddedPort))
+        {
+            mismatch = $"MQTT_BROKER_PORT is '{portText}', but the embedded broker listens on MQTT_EMBEDDED_PORT {embeddedPort}: give both the same port, or remove MQTT_BROKER_PORT.";
+        }
+        return new IngestionEndpoint(System.Net.IPAddress.Loopback.ToString(), embeddedPort, mismatch);
+
+        static string? FirstSet(params string?[] values) => values.FirstOrDefault(v => !string.IsNullOrWhiteSpace(v))?.Trim();
+        static bool IsLoopback(string host) =>
+            string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase) ||
+            (System.Net.IPAddress.TryParse(host.Trim('[', ']'), out var address) && System.Net.IPAddress.IsLoopback(address));
+    }
+
+    /// <summary>
+    /// Settles the broker the ingestion client subscribes to before anything starts. A configuration naming another broker
+    /// than the embedded one would leave one of them without its subscriber (agents acknowledged, data lost), so the backend
+    /// refuses to start with it outside Development / Test.
+    /// </summary>
+    public override Task StartAsync(CancellationToken cancellationToken)
+    {
+        var endpoint = ResolveIngestionEndpoint(_options, _configuration, _brokerService.Port);
+        if (endpoint.Mismatch is { } mismatch)
+        {
+            if (_environment == null || !App.Backend.Api.Security.HostEnvironmentSecurityExtensions.IsDevelopmentOrTest(_environment))
+            {
+                throw new InvalidOperationException($"MQTT configuration: {mismatch}");
+            }
+            _logger.LogError("MQTT configuration: {Mismatch} (Development: the ingestion client connects to the embedded broker.)", mismatch);
+        }
+        _endpoint = endpoint;
+        return base.StartAsync(cancellationToken);
+    }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -178,8 +236,9 @@ public sealed class MqttIngestionHostedService : BackgroundService, IMqttIngesti
         var factory = new MqttClientFactory();
         _mqttClient = factory.CreateMqttClient();
 
+        var endpoint = _endpoint ?? ResolveIngestionEndpoint(_options, _configuration, _brokerService.Port);
         var clientOptionsBuilder = factory.CreateClientOptionsBuilder()
-            .WithTcpServer(_options.BrokerHost, _options.BrokerPort)
+            .WithTcpServer(endpoint.Host, endpoint.Port)
             .WithClientId(_options.ClientId ?? $"heimdall_backend_ingestor_{Guid.NewGuid():N}")
             .WithCleanSession()
             .WithTimeout(TimeSpan.FromSeconds(_options.ConnectTimeoutSeconds));
@@ -194,7 +253,7 @@ public sealed class MqttIngestionHostedService : BackgroundService, IMqttIngesti
         _mqttClient.ApplicationMessageReceivedAsync += OnMessageReceivedAsync;
 
         _logger.LogInformation("Connecting Heimdall MQTT Ingestion Client to {Host}:{Port}...",
-            _options.BrokerHost, _options.BrokerPort);
+            endpoint.Host, endpoint.Port);
 
         var connectResult = await _mqttClient.ConnectAsync(clientOptions, cancellationToken);
         if (connectResult.ResultCode != MqttClientConnectResultCode.Success)
