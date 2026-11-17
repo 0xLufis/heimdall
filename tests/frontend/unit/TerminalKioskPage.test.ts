@@ -201,3 +201,52 @@ describe('kiosk page: no invented status, controller or link (review terminal-04
     expect(PAGE_SOURCE).toContain('Polled every {{ POLL_INTERVAL_MS / 1000 }} s')
   })
 })
+
+describe('kiosk page: failed polls are visible (review terminal-13)', () => {
+  const failing = (statusCode: number, statusMessage: string) => async () => { throw Object.assign(new Error(String(statusCode)), { statusCode, statusMessage }) }
+
+  it('says how old the shown data is once polls fail, and clears it when they recover', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    answer = async () => stationResponse({ telemetry: telemetry({ cycleTimeMs: 1200 }), recentTickets: [{ id: 't-1', ticketNumber: 'TKT-000042', title: 'Light curtain', status: 'Open', priority: 'High', createdAt: '2026-11-17T08:00:00Z', isOpen: true }] })
+    const { wrapper } = await openPage()
+    expect(wrapper.find('[data-testid="terminal-connection-lost"]').exists()).toBe(false)
+
+    answer = failing(502, 'The Heimdall backend is unavailable.')
+    await nextPoll()
+    const banner = wrapper.get('[data-testid="terminal-connection-lost"]').text()
+    expect(banner).toMatch(/^Data from \d{2}:\d{2}, connection lost/)
+    expect(banner).toContain('The Heimdall backend is unavailable.')
+    // The last data stays on screen under the banner; the link says it is lost.
+    expect(tile(wrapper, 'cycle')).toBe('1,200 ms')
+    expect(wrapper.text()).toContain('TKT-000042')
+    expect(wrapper.get('[data-testid="terminal-link"]').text()).toBe('LINK LOST')
+
+    answer = failing(404, 'Machine station with ID or Identifier "LINE9-OP70" was not found.')
+    await nextPoll()
+    expect(wrapper.get('[data-testid="terminal-connection-lost"]').text()).toContain('was not found')
+
+    answer = async () => stationResponse()
+    await nextPoll()
+    expect(wrapper.find('[data-testid="terminal-connection-lost"]').exists()).toBe(false)
+  })
+
+  it('shows a loading state, not the station panel, until the first answer', async () => {
+    answer = () => new Promise(() => {})
+    const { wrapper } = await openPage()
+    expect(wrapper.find('[data-testid="terminal-loading"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="terminal-telemetry-state"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('E-STOP / Safety Interlock')
+  })
+
+  it('a first load that fails shows the error and no station panel below it', async () => {
+    answer = failing(404, 'Machine station with ID or Identifier "LINE9-OP70" was not found.')
+    for (const path of ['/terminal/machine/LINE9-OP70', '/terminal/machine/LINE9-OP70?overlay=1']) {
+      const { wrapper } = await openPage(path)
+      expect(wrapper.get('[data-testid="terminal-load-error"]').text()).toContain('was not found')
+      expect(wrapper.find('[data-testid="terminal-telemetry-state"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="terminal-dispatch"]').exists()).toBe(false)
+      expect(wrapper.text()).not.toContain('E-STOP / Safety Interlock')
+      wrapper.unmount()
+    }
+  })
+})

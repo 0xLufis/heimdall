@@ -71,6 +71,8 @@ const machineData = ref<any>(null)
 const workstationHostname = ref<string | null>(null)
 /** How the last poll ended: null before the first answer, true with data, false when it failed. */
 const lastPollOk = ref<boolean | null>(null)
+/** When the last poll with data arrived (epoch ms); null before the first one. */
+const lastPollOkAt = ref<number | null>(null)
 /** The page asks the BFF for the station every POLL_INTERVAL_MS. */
 const POLL_INTERVAL_MS = 4000
 /**
@@ -176,6 +178,14 @@ const linkStatus = computed<{ label: string; tone: 'ok' | 'bad' | 'neutral' }>((
   if (!lastPollOk.value) return { label: 'LINK LOST', tone: 'bad' }
   return { label: stream.signalState.value === 'live' ? 'LINK OK · LIVE' : 'LINK OK', tone: 'ok' }
 })
+/**
+ * Polls fail after the station was shown (backend down, 404, 5xx, 429): the screen keeps the last data,
+ * says how old it is and that the connection is lost, instead of looking current.
+ */
+const connectionLost = computed(() => lastPollOk.value === false && isAuthenticated.value && !!machineData.value)
+const lastDataTime = computed(() => lastPollOkAt.value === null
+  ? ''
+  : new Date(lastPollOkAt.value).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false }))
 const linkClass = computed(() => linkStatus.value.tone === 'ok'
   ? 'text-emerald-400 bg-emerald-950/30 border-emerald-500/30'
   : linkStatus.value.tone === 'bad' ? 'text-red-300 bg-red-950/40 border-red-500/50' : 'text-slate-400 bg-slate-900 border-slate-700')
@@ -349,6 +359,7 @@ async function fetchTerminalData(byUser = false) {
         ? res.workstation.workstationHostname
         : null
       lastPollOk.value = true
+      lastPollOkAt.value = Date.now()
       isAuthenticated.value = true
       needsPairing.value = false
       quietUntil = 0
@@ -523,12 +534,6 @@ onUnmounted(() => {
       </button>
     </header>
 
-    <!-- Load failure that is not about credentials (station not found, backend unavailable): keeps polling -->
-    <div v-if="!isAuthenticated && !needsPairing && !loading" data-testid="terminal-load-error" class="flex-1 flex flex-col items-center justify-center gap-2 p-4 text-center">
-      <p class="text-sm font-mono text-red-400">{{ authError || 'Unable to load machine terminal data.' }}</p>
-      <p class="text-xs text-slate-500">Retrying automatically…</p>
-    </div>
-
     <!-- Pairing (not authenticated) -->
     <div v-if="needsPairing && !isAuthenticated && !loading" class="flex-1 overflow-y-auto p-4 flex flex-col gap-3">
       <div class="flex items-center gap-3">
@@ -563,8 +568,18 @@ onUnmounted(() => {
       </button>
     </div>
 
-    <template v-else>
+    <!-- The station, only once it has loaded for this terminal -->
+    <template v-else-if="isAuthenticated && machineData">
       <main class="flex-1 min-h-0 overflow-y-auto p-3 space-y-3">
+        <div
+          v-if="connectionLost"
+          data-testid="terminal-connection-lost"
+          class="p-3 bg-red-950/80 border border-red-500/60 rounded-lg text-red-200 text-sm"
+        >
+          <div class="font-bold">Data from {{ lastDataTime }}, connection lost</div>
+          <div class="text-xs font-mono text-red-300/90">{{ authError || 'Unable to load machine terminal data.' }} Retrying automatically…</div>
+        </div>
+
         <TerminalQrCard
           v-if="showStationQr && machineData"
           :station="machineData"
@@ -699,6 +714,17 @@ onUnmounted(() => {
         </button>
       </footer>
     </template>
+
+    <!-- Load failure that is not about credentials (station not found, backend unavailable): keeps polling -->
+    <div v-else-if="!isAuthenticated && !needsPairing && !loading" data-testid="terminal-load-error" class="flex-1 flex flex-col items-center justify-center gap-2 p-4 text-center">
+      <p class="text-sm font-mono text-red-400">{{ authError || 'Unable to load machine terminal data.' }}</p>
+      <p class="text-xs text-slate-500">Retrying automatically…</p>
+    </div>
+
+    <!-- First load still running (also the server-rendered page): no station panel with empty values yet -->
+    <div v-else data-testid="terminal-loading" class="flex-1 flex items-center justify-center p-4 text-sm font-mono text-slate-400">
+      Loading station…
+    </div>
   </div>
 
   <!-- FULL VIEW -->
@@ -790,12 +816,6 @@ onUnmounted(() => {
       </div>
     </header>
 
-    <!-- Load failure that is not about credentials (station not found, backend unavailable): keeps polling -->
-    <div v-if="!isAuthenticated && !needsPairing && !loading" data-testid="terminal-load-error" class="flex-1 flex flex-col items-center justify-center gap-2 p-6 min-h-[70vh] text-center">
-      <p class="text-base font-mono text-red-400">{{ authError || 'Unable to load machine terminal data.' }}</p>
-      <p class="text-sm text-slate-500">Retrying automatically…</p>
-    </div>
-
     <!-- AUTHENTICATION REQUIRED (Dedicated Page View, Zero Popups) -->
     <div v-if="needsPairing && !isAuthenticated && !loading" class="flex-1 flex items-center justify-center p-6 min-h-[70vh]">
       <div class="max-w-md w-full bg-slate-900 border border-slate-800 rounded-lg p-8 text-center">
@@ -841,8 +861,18 @@ onUnmounted(() => {
         </button>
       </div>
     </div>
-    <!-- MAIN TERMINAL CONTENT (READ-ONLY TELEMETRY + 2-CLICK REPORTING) -->
-    <main v-else class="flex-1 flex flex-col p-6 overflow-y-auto">
+    <!-- MAIN TERMINAL CONTENT (READ-ONLY TELEMETRY + 2-CLICK REPORTING), only once the station has loaded -->
+    <main v-else-if="isAuthenticated && machineData" class="flex-1 flex flex-col p-6 overflow-y-auto">
+      <!-- Polls fail after the station was shown: the data below is as old as this says -->
+      <div
+        v-if="connectionLost"
+        data-testid="terminal-connection-lost"
+        class="p-4 mb-4 bg-red-950/80 border border-red-500/60 rounded-lg text-red-200"
+      >
+        <div class="text-base font-bold">Data from {{ lastDataTime }}, connection lost</div>
+        <div class="text-sm font-mono text-red-300/90">{{ authError || 'Unable to load machine terminal data.' }} Retrying automatically…</div>
+      </div>
+
       <!-- STATION QR CODE (IN-PAGE PANEL, ZERO POPUPS) -->
       <TerminalQrCard
         v-if="showStationQr && machineData"
@@ -1118,5 +1148,16 @@ onUnmounted(() => {
       </section>
       </div>
     </main>
+
+    <!-- Load failure that is not about credentials (station not found, backend unavailable): keeps polling -->
+    <div v-else-if="!isAuthenticated && !needsPairing && !loading" data-testid="terminal-load-error" class="flex-1 flex flex-col items-center justify-center gap-2 p-6 min-h-[70vh] text-center">
+      <p class="text-base font-mono text-red-400">{{ authError || 'Unable to load machine terminal data.' }}</p>
+      <p class="text-sm text-slate-500">Retrying automatically…</p>
+    </div>
+
+    <!-- First load still running (also the server-rendered page): no station panel with empty values yet -->
+    <div v-else data-testid="terminal-loading" class="flex-1 flex items-center justify-center p-6 min-h-[70vh] text-base font-mono text-slate-400">
+      Loading station…
+    </div>
   </div>
 </template>
