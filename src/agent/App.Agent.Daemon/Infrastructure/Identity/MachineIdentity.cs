@@ -61,6 +61,9 @@ public sealed record NetworkAdapterInfo(string MacAddress, bool IsUp, long Speed
 /// <list type="number">
 /// <item>The first probe that returns a <see cref="IsPlausibleMachineId">plausible</see> identifier wins and is persisted.</item>
 /// <item>If no probe succeeds, the persisted identity is used (hardware temporarily unreadable).</item>
+/// <item>A persisted identity is replaced only when the source that produced it, or one that outranks
+/// it, answers a different identifier (board replaced, disk image cloned), or when it was generated.
+/// When that source fails and only a lower-priority source answers, the identity stays.</item>
 /// <item>Only when nothing was ever persisted a random identifier is generated and persisted.</item>
 /// <item>A damaged identity file falls back to its backup; any change of identity relative to what
 /// was persisted is recorded in the recovery journal, so it is reported instead of happening silently.</item>
@@ -143,10 +146,12 @@ public sealed class MachineIdentityResolver : IMachineIdentity
 
         string? hardwareId = null;
         string? hardwareSource = null;
+        int hardwareRank = -1;
         var rejected = new List<string>();
 
-        foreach (var probe in probes)
+        for (int rank = 0; rank < probes.Count; rank++)
         {
+            var probe = probes[rank];
             string? candidate;
             try
             {
@@ -164,6 +169,7 @@ public sealed class MachineIdentityResolver : IMachineIdentity
             {
                 hardwareId = candidate;
                 hardwareSource = probe.Source;
+                hardwareRank = rank;
                 break;
             }
 
@@ -210,10 +216,22 @@ public sealed class MachineIdentityResolver : IMachineIdentity
                 record = known;
                 if (persisted!.Origin == DurableOrigin.Backup) Save(record);
             }
+            else if (RanksBelow(probes, hardwareRank, known.Source))
+            {
+                // Only a lower-priority source answered: the source that produced the persisted
+                // identity failed or gave no usable answer (WMI not up yet after a reboot, a permission
+                // problem). That is no evidence that the hardware changed, and adopting the other
+                // answer would flip the identity back on the next good start. Stay who we were.
+                _logger?.LogWarning("Machine identifier source {Source} gave no usable answer; keeping the persisted identity {Id} although {OtherSource} reports {Other}.",
+                    known.Source, known.MachineIdentifier, hardwareSource, hardwareId);
+                record = known;
+                if (persisted!.Origin == DurableOrigin.Backup) Save(record);
+            }
             else
             {
-                // The hardware says otherwise than the file: board replaced, or this disk image was
-                // cloned from another machine. The hardware wins, and the change is reported.
+                // The source that produced the persisted identity now answers differently, a source
+                // that outranks it answers, or the identity was generated: board replaced, or this disk
+                // image was cloned from another machine. The hardware wins, and the change is reported.
                 _logger?.LogWarning("Machine identifier changed from {Old} ({OldSource}) to {New} ({NewSource}).",
                     known.MachineIdentifier, known.Source, hardwareId, hardwareSource);
                 _journal?.Record(new RecoveryNotice
@@ -263,6 +281,13 @@ public sealed class MachineIdentityResolver : IMachineIdentity
         }
 
         return record;
+    }
+
+    /// <summary>True when the probe at <paramref name="rank"/> has a lower priority than the probe named <paramref name="source"/>.</summary>
+    private static bool RanksBelow(List<HardwareIdProbe> probes, int rank, string source)
+    {
+        int sourceRank = probes.FindIndex(p => string.Equals(p.Source, source, StringComparison.OrdinalIgnoreCase));
+        return sourceRank >= 0 && rank > sourceRank;
     }
 
     public string ResolveMacAddress(IEnumerable<NetworkAdapterInfo>? adapters = null)

@@ -538,6 +538,75 @@ public class AgentDurablePersistenceTests : IDisposable
     }
 
     [Fact]
+    public void Identity_SourceThatProducedIt_FailingTransiently_DoesNotAdoptALowerPrioritySource()
+    {
+        string file = Path.Combine(_root, "identity.json");
+        const string uuid = "4c4c4544-0042-1033-8052-b4c04f4e4433";
+        const string guid = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
+        static HardwareIdProbe MachineGuid() => new("machine_guid", () => guid);
+
+        var healthy = new[] { new HardwareIdProbe("smbios_uuid", () => uuid), MachineGuid() };
+        Assert.Equal(uuid, new MachineIdentityResolver(file, healthy).MachineIdentifier);
+
+        // After a reboot the agent starts before WMI answers: the SMBIOS query throws (or answers
+        // nothing or a placeholder) while the registry MachineGuid is readable. That is no hardware
+        // change: the agent keeps its identity, reports nothing and does not rewrite identity.json.
+        var broken = new Func<string?>[]
+        {
+            () => throw new TimeoutException("WMI is not up yet"),
+            () => null,
+            () => "  ",
+            () => "00000000-0000-0000-0000-000000000000"
+        };
+        foreach (var read in broken)
+        {
+            var journal = new RecoveryJournal();
+            var resolver = new MachineIdentityResolver(file, new[] { new HardwareIdProbe("smbios_uuid", read), MachineGuid() }, journal);
+            Assert.Equal(uuid, resolver.MachineIdentifier);
+            Assert.Equal("smbios_uuid", resolver.Source);
+            Assert.DoesNotContain(journal.Pending, n => n.Defect == "changed");
+        }
+
+        // The next start with WMI up is the same machine: no flip back, nothing reported.
+        var good = new RecoveryJournal();
+        Assert.Equal(uuid, new MachineIdentityResolver(file, healthy, good).MachineIdentifier);
+        Assert.Empty(good.Pending);
+
+        // The source that produced the identity answering a different value is a hardware change.
+        const string replacedBoard = "9f3a1c22-5b7e-4d0a-8c11-2e6f7a8b9c0d";
+        var changed = new RecoveryJournal();
+        var replaced = new MachineIdentityResolver(file, new[] { new HardwareIdProbe("smbios_uuid", () => replacedBoard), MachineGuid() }, changed);
+        Assert.Equal(replacedBoard, replaced.MachineIdentifier);
+        Assert.Equal("changed", Assert.Single(changed.Pending).Defect);
+    }
+
+    [Fact]
+    public void Identity_FromALowerPrioritySource_GivesWayToAHigherOneThatAnswers()
+    {
+        // The identity came from the OS-bound MachineGuid (SMBIOS unreadable at install). A disk image
+        // cloned onto another board keeps that MachineGuid, so only the board's UUID tells the clones
+        // apart: a source that outranks the persisted one still wins.
+        string file = Path.Combine(_root, "identity.json");
+        const string guid = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
+        var installed = new MachineIdentityResolver(file, new[]
+        {
+            new HardwareIdProbe("smbios_uuid", () => throw new TimeoutException("WMI is not up yet")),
+            new HardwareIdProbe("machine_guid", () => guid)
+        });
+        Assert.Equal("machine_guid", installed.Source);
+
+        const string cloneBoard = "4c4c4544-0042-1033-8052-b4c04f4e4433";
+        var journal = new RecoveryJournal();
+        var clone = new MachineIdentityResolver(file, new[]
+        {
+            new HardwareIdProbe("smbios_uuid", () => cloneBoard),
+            new HardwareIdProbe("machine_guid", () => guid)
+        }, journal);
+        Assert.Equal(cloneBoard, clone.MachineIdentifier);
+        Assert.Equal("changed", Assert.Single(journal.Pending).Defect);
+    }
+
+    [Fact]
     public void Identity_MacAddress_IsStableAcrossAdapterChanges_AndNeverAPlaceholder()
     {
         var identity = new MachineIdentityResolver(Path.Combine(_root, "identity.json"),
