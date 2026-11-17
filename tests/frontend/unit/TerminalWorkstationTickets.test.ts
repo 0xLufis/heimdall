@@ -30,7 +30,9 @@ const BACKEND_TICKET = {
 let calls: Array<{ url: string; opts: any }> = []
 let answer: (url: string) => any = () => BACKEND_TICKET
 
-function post(body: Record<string, unknown>, headers: Record<string, string> = {}) {
+function post(body: Record<string, unknown>, extraHeaders: Record<string, string> = {}) {
+  // What the kiosk page sends: a JSON body from its own origin.
+  const headers = { 'content-type': 'application/json', ...extraHeaders }
   return handler({
     method: 'POST',
     context: {},
@@ -143,6 +145,33 @@ describe('kiosk tickets from a workstation', () => {
     const fields = { stationId: 'OP10', isLineStop: true }
     expect(workstationTicketRequest({ certificatePem: 'PEM', clientPcId: PC }, fields)).toEqual({ certificatePem: 'PEM', ...fields })
     expect(workstationTicketRequest({ clientPcId: PC }, fields)).toEqual({ clientPcId: PC, ...fields })
+  })
+})
+
+describe('kiosk tickets only from the kiosk page (review terminal-14)', () => {
+  const ticket = { stationId: 'STATION-OP10-01', token: TOKEN, errorCode: 'ERR-SAFETY-01', priority: 'Critical', isLineStop: true }
+
+  it('refuses a form post (what a cross-site HTML form sends) before reading or forwarding anything', async () => {
+    for (const contentType of ['application/x-www-form-urlencoded', 'multipart/form-data; boundary=x', 'text/plain', '']) {
+      await expect(post(ticket, { 'content-type': contentType })).rejects.toMatchObject({ statusCode: 415 })
+    }
+    expect(calls).toHaveLength(0)
+  })
+
+  it('refuses a request a browser marks as cross-site or same-site, and one from another origin', async () => {
+    for (const site of ['cross-site', 'same-site']) {
+      await expect(post(ticket, { 'sec-fetch-site': site })).rejects.toMatchObject({ statusCode: 403 })
+    }
+    await expect(post(ticket, { host: 'heimdall.plant.local', origin: 'https://attacker.example' })).rejects.toMatchObject({ statusCode: 403 })
+    await expect(post(ticket, { host: 'heimdall.plant.local', origin: 'null' })).rejects.toMatchObject({ statusCode: 403 })
+    expect(calls).toHaveLength(0)
+  })
+
+  it('accepts the kiosk page\'s own requests and non-browser clients', async () => {
+    await post(ticket, { 'sec-fetch-site': 'same-origin', origin: 'https://heimdall.plant.local', host: 'heimdall.plant.local' })
+    await post(ticket, { host: 'heimdall.plant.local', origin: 'https://heimdall.plant.local' })
+    await post(ticket, { 'content-type': 'application/json; charset=utf-8' })
+    expect(calls.map(c => c.url)).toEqual(Array(3).fill('http://backend.test/api/v1/terminal/tickets'))
   })
 })
 

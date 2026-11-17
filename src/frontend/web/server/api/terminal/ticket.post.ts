@@ -1,5 +1,7 @@
 import { forwardedForHeaders } from '../../utils/forwardedFor'
-import { defineEventHandler, readBody, createError } from 'h3'
+import type { H3Event } from 'h3'
+import { defineEventHandler, readBody, createError, getHeader } from 'h3'
+import { isWebUiOrigin } from '../../utils/remoteDesktopGateway'
 import { requireTerminalAuth, assertTerminalStationAccess, boundTerminalStationKey, STATION_BOUND_METHODS } from '../../utils/terminalAuth'
 import {
   addTicketToStore,
@@ -25,6 +27,29 @@ function backendCreateError(err: any): never {
     throw createError({ statusCode: status, statusMessage: err?.data?.message || err?.data?.title || 'The backend rejected the terminal ticket.' })
   }
   throw createError({ statusCode: 502, statusMessage: 'The Heimdall backend is unavailable; the ticket was not created.' })
+}
+
+/**
+ * Only the kiosk page of this site may raise tickets. The client certificate is an ambient credential
+ * (the browser presents it to any request for the host), so a page on another site could otherwise
+ * auto-submit a form here and raise tickets, line stops included, as the workstation:
+ *  - the body must be JSON (an HTML form can send only urlencoded, multipart or text/plain, and a
+ *    cross-site `fetch` with a JSON body needs a CORS preflight the BFF does not grant);
+ *  - a browser's `Sec-Fetch-Site` must say same-origin (or `none`: typed or bookmarked), and without
+ *    it the `Origin`, when sent, must be the web UI's own. A request with neither comes from no browser.
+ */
+function assertKioskTicketRequest(event: H3Event) {
+  const contentType = String(getHeader(event, 'content-type') || '').split(';')[0]!.trim().toLowerCase()
+  if (contentType !== 'application/json') {
+    throw createError({ statusCode: 415, statusMessage: 'Kiosk tickets are sent as application/json.' })
+  }
+  const site = String(getHeader(event, 'sec-fetch-site') || '').trim().toLowerCase()
+  const crossSite = site
+    ? site !== 'same-origin' && site !== 'none'
+    : !!getHeader(event, 'origin') && !isWebUiOrigin(event.headers)
+  if (crossSite) {
+    throw createError({ statusCode: 403, statusMessage: 'Kiosk tickets are accepted only from the kiosk page of this site.' })
+  }
 }
 
 /**
@@ -60,6 +85,7 @@ async function sessionStationId(headers: Record<string, string>, keys: string[],
  *  - dev token / dev bypass only → a BFF-local demo ticket (no workstation identity to send).
  */
 export default defineEventHandler(async (event) => {
+  assertKioskTicketRequest(event)
   const body = await readBody(event)
   if (!body) {
     throw createError({ statusCode: 400, statusMessage: 'Payload is required.' })

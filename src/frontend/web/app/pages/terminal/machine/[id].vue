@@ -464,7 +464,8 @@ async function submitIssue() {
 
     const res: any = await $fetch('/api/terminal/ticket', {
       method: 'POST',
-      headers: terminalAuthHeaders(),
+      // JSON only: the route refuses form posts (cross-site request forgery with the client certificate).
+      headers: { 'Content-Type': 'application/json', ...terminalAuthHeaders() },
       body: {
         // The station's id as loaded (backend GUID), and the key this kiosk was opened with.
         stationId: machineData.value?.id || machineId.value,

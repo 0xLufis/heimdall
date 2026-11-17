@@ -281,7 +281,7 @@ describe('kiosk page: the workstation token stays out of URLs (review terminal-0
     await wrapper.findAll('button').find(b => b.text().includes('CLICK 2: DISPATCH'))!.trigger('click')
     await flushPromises()
     const [, options] = fetchMock.mock.calls.find(([url]) => url === '/api/terminal/ticket')!
-    expect(options.headers).toEqual({ 'X-Terminal-Token': TOKEN })
+    expect(options.headers).toEqual({ 'Content-Type': 'application/json', 'X-Terminal-Token': TOKEN })
     expect(options.body).not.toHaveProperty('token')
   })
 })
