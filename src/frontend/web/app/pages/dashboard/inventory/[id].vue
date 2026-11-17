@@ -26,6 +26,8 @@ import PartAuditLogDrawer from '~/components/inventory/PartAuditLogDrawer.vue'
 import { useInventoryLive } from '~/composables/useInventoryLive'
 import { usePartsInventory } from '~/composables/usePartsInventory'
 import SkeletonPanes from '~/components/skeletons/SkeletonPanes.vue'
+import RbacTooltip from '~/components/common/RbacTooltip.vue'
+import { useRbacPermission, RBAC_TOOLTIPS } from '~/composables/useRbacPermission'
 
 definePageMeta({
   layout: 'shadcn-dashboard'
@@ -36,6 +38,9 @@ const id = route.params.id as string
 const loading = ref(true)
 const component = ref<any>(null)
 usePageBreadcrumb(() => component.value?.displayName || component.value?.name || '', { title: () => (component.value ? `${component.value.displayName || component.value.name} · Inventory` : 'Inventory') })
+
+// Remote view needs RemoteExecution, like on the controller and station pages.
+const { canExecuteRemote } = useRbacPermission()
 
 // Modals
 const isRemoteModalOpen = ref(false)
@@ -360,14 +365,18 @@ onMounted(fetchData)
                   <Monitor class="w-4 h-4 text-primary shrink-0" />
                   <span class="truncate">{{ hostController.hostname || hostController.name || hostController.id }}</span>
                 </NuxtLink>
-                <button
-                  type="button"
-                  class="shrink-0 h-9 px-3 rounded-lg bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 cursor-pointer"
-                  title="Open this controller's remote view"
-                  @click="openRemoteForPc(hostController)"
-                >
-                  Remote View
-                </button>
+                <RbacTooltip :disabled="!canExecuteRemote" :tooltip="RBAC_TOOLTIPS.REMOTE_EXECUTION">
+                  <button
+                    type="button"
+                    class="shrink-0 h-9 px-3 rounded-lg bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 cursor-pointer disabled:opacity-50 disabled:pointer-events-none"
+                    title="Open this controller's remote view"
+                    :disabled="!canExecuteRemote"
+                    data-testid="inventory-remote-view"
+                    @click="openRemoteForPc(hostController)"
+                  >
+                    Remote View
+                  </button>
+                </RbacTooltip>
               </div>
             </div>
           </CardContent>

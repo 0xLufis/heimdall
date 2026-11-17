@@ -32,7 +32,6 @@ import {
   Terminal,
   Settings2,
   AlertCircle,
-  Play,
   Keyboard,
   Minimize2,
   Smartphone,
@@ -61,6 +60,8 @@ function remoteDesktopGatewayEnabled(): boolean {
     return false
   }
 }
+/** Whether this deployment relays sessions through the BFF (the statements below depend on it). */
+const viaGatewayMode = computed(() => remoteDesktopGatewayEnabled())
 
 type RemoteProvider = 'vnc' | 'dameware' | 'rdp'
 const activeProvider = ref<RemoteProvider>('vnc')
@@ -70,12 +71,9 @@ const isReadOnly = ref(true)
 const isFullscreen = ref(false)
 const damewarePort = ref(6129)
 const rdpPort = ref(3389)
-const latencyMs = ref(18)
 
 // VNC & RFB State
-type VncMode = 'live' | 'simulation'
 type ConnectionState = 'disconnected' | 'connecting' | 'credentials' | 'connected' | 'error'
-const vncMode = ref<VncMode>('live')
 const connectionState = ref<ConnectionState>('disconnected')
 const errorMessage = ref('')
 const desktopName = ref('')
@@ -156,10 +154,7 @@ const toggleFullscreen = async () => {
     isFullscreen.value = false
   }
 }
-const vncCanvasRef = ref<HTMLCanvasElement | null>(null)
-
 let rfbInstance: RFB | null = null
-let animationFrameId: number | null = null
 // Bumped by every connect and disconnect: a connect that finds it changed after one of its awaits (the dialog
 // closed, the tab or controller changed, another connect started) drops what it created instead of keeping
 // a session nobody tracks.
@@ -346,7 +341,7 @@ const connectRfb = async () => {
   disconnectRfb()
   const generation = ++connectGeneration
   /** Still the connect the dialog wants after an await: nothing closed, switched or reconnected meanwhile. */
-  const stillWanted = () => generation === connectGeneration && props.open && activeProvider.value === 'vnc' && vncMode.value === 'live'
+  const stillWanted = () => generation === connectGeneration && props.open && activeProvider.value === 'vnc'
 
   connectionState.value = 'connecting'
   errorMessage.value = ''
@@ -467,154 +462,12 @@ const handleToggleReadOnly = () => {
   }
 }
 
-const handleSwitchToSimulation = () => {
-  disconnectRfb()
-  vncMode.value = 'simulation'
-  startLoop()
-}
-
-const handleSwitchToLive = () => {
-  stopLoop()
-  vncMode.value = 'live'
-  if (formEndpoint.value) connectRfb()
-}
-
 /** (Re)starts the VNC tab for the current controller: resolve its link, then connect to it. */
 const startVncSession = async () => {
   disconnectRfb()
-  stopLoop()
   const linked = await resolveEndpoint()
   if (!props.open || activeProvider.value !== 'vnc') return
-  if (vncMode.value === 'simulation') {
-    setTimeout(startLoop, 100)
-  } else if (linked) {
-    await connectRfb()
-  }
-}
-
-// ==========================================
-// Canvas simulation for VNC viewport (Fallback)
-// ==========================================
-const drawVncFrame = () => {
-  const canvas = vncCanvasRef.value
-  if (!canvas) return
-  const ctx = canvas.getContext('2d')
-  if (!ctx) return
-
-  const width = canvas.width
-  const height = canvas.height
-
-  // Background
-  ctx.fillStyle = '#0c0e12'
-  ctx.fillRect(0, 0, width, height)
-
-  // Subtle grid
-  ctx.strokeStyle = '#232730'
-  ctx.lineWidth = 1
-  for (let x = 0; x < width; x += 40) {
-    ctx.beginPath()
-    ctx.moveTo(x, 0)
-    ctx.lineTo(x, height)
-    ctx.stroke()
-  }
-  for (let y = 0; y < height; y += 40) {
-    ctx.beginPath()
-    ctx.moveTo(0, y)
-    ctx.lineTo(width, y)
-    ctx.stroke()
-  }
-
-  // Windows-style / TwinCAT taskbar at bottom
-  ctx.fillStyle = '#15181e'
-  ctx.fillRect(0, height - 32, width, 32)
-  ctx.strokeStyle = '#282d37'
-  ctx.beginPath()
-  ctx.moveTo(0, height - 32)
-  ctx.lineTo(width, height - 32)
-  ctx.stroke()
-
-  // Start button
-  ctx.fillStyle = '#445847'
-  ctx.fillRect(4, height - 28, 60, 24)
-  ctx.fillStyle = '#ffffff'
-  ctx.font = '10px Inter, sans-serif'
-  ctx.fillText('START', 18, height - 12)
-
-  // Active HMI / TwinCAT Window
-  const winX = 40
-  const winY = 30
-  const winW = width - 80
-  const winH = height - 80
-
-  ctx.fillStyle = '#1a1e24'
-  ctx.fillRect(winX, winY, winW, winH)
-  ctx.strokeStyle = '#383e44'
-  ctx.strokeRect(winX, winY, winW, winH)
-
-  // Window title bar
-  ctx.fillStyle = '#282d37'
-  ctx.fillRect(winX, winY, winW, 26)
-  ctx.fillStyle = '#e2e8f0'
-  ctx.font = 'bold 11px Inter, sans-serif'
-  ctx.fillText(`Beckhoff TwinCAT PLC Runtime - ${props.controller?.name || 'IPC'} [RUN MODE]`, winX + 12, winY + 18)
-
-  // Inner viewport contents
-  ctx.fillStyle = '#0e1014'
-  ctx.fillRect(winX + 8, winY + 34, winW - 16, winH - 42)
-
-  // Process status lines
-  ctx.fillStyle = '#768f79'
-  ctx.font = '11px monospace'
-  ctx.fillText(`Host: ${props.controller?.name} | IP: ${props.controller?.ipAddress} | OS: ${props.controller?.osVersion || 'Windows 10 IoT'}`, winX + 16, winY + 56)
-  ctx.fillStyle = '#4ade80'
-  ctx.fillText(`Simulated viewport (no live session) | Endpoint: ${endpointLabel.value}`, winX + 16, winY + 76)
-  ctx.fillStyle = '#828a94'
-  ctx.fillText(`IO Link Master: Channel 01..16 Active | Real-Time Latency: ${latencyMs.value} ms`, winX + 16, winY + 96)
-
-  // Memory & task gauge bar
-  ctx.fillStyle = '#232730'
-  ctx.fillRect(winX + 16, winY + 115, winW - 32, 14)
-  const loadFill = Math.min((winW - 32) * 0.42, winW - 32)
-  ctx.fillStyle = '#57715b'
-  ctx.fillRect(winX + 16, winY + 115, loadFill, 14)
-
-  ctx.fillStyle = '#f8fafc'
-  ctx.font = '9px monospace'
-  ctx.fillText('Task 1 (RealTime Cycle 1ms): 42.4% CPU Load', winX + 22, winY + 126)
-
-  // Read-only watermark badge
-  if (isReadOnly.value) {
-    ctx.fillStyle = 'rgba(21, 24, 30, 0.85)'
-    ctx.fillRect(width - 170, 10, 160, 24)
-    ctx.strokeStyle = '#383e44'
-    ctx.strokeRect(width - 170, 10, 160, 24)
-    ctx.fillStyle = '#f59e0b'
-    ctx.font = '10px Inter, sans-serif'
-    ctx.fillText('🔒 READ-ONLY VIEWPORT', width - 158, 26)
-  }
-
-  // Clock
-  const now = new Date().toLocaleTimeString()
-  ctx.fillStyle = '#94a3b8'
-  ctx.font = '10px monospace'
-  ctx.fillText(now, width - 70, height - 12)
-}
-
-const startLoop = () => {
-  if (typeof window === 'undefined') return
-  stopLoop()
-  const loop = () => {
-    drawVncFrame()
-    animationFrameId = requestAnimationFrame(loop)
-  }
-  animationFrameId = requestAnimationFrame(loop)
-}
-
-const stopLoop = () => {
-  if (animationFrameId !== null) {
-    cancelAnimationFrame(animationFrameId)
-    animationFrameId = null
-  }
+  if (linked) await connectRfb()
 }
 
 // Lifecycle watcher
@@ -624,7 +477,6 @@ watch(() => props.open, (newVal) => {
   } else {
     resolveGeneration++
     disconnectRfb()
-    stopLoop()
   }
 })
 
@@ -642,14 +494,9 @@ watch(() => props.controller?.id, (newId, oldId) => {
 
 watch(() => activeProvider.value, (newVal) => {
   if (newVal === 'vnc' && props.open) {
-    if (vncMode.value === 'simulation') {
-      setTimeout(startLoop, 100)
-    } else if (formEndpoint.value) {
-      connectRfb()
-    }
+    if (formEndpoint.value) connectRfb()
   } else {
     disconnectRfb()
-    stopLoop()
   }
 })
 
@@ -672,7 +519,6 @@ onUnmounted(() => {
   }
   resolveGeneration++
   disconnectRfb()
-  stopLoop()
 })
 </script>
 
@@ -752,13 +598,17 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <!-- Unauthorized Alert when user lacks canExecuteRemote -->
-      <div v-if="!canExecuteRemote" class="p-4 mx-6 mt-4 rounded-lg bg-amber-500/10 border border-amber-500/30 flex items-center gap-3">
+      <!-- Without RemoteExecution: what actually applies (the gateway refuses; direct mode is up to the VNC server) -->
+      <div v-if="!canExecuteRemote" class="p-4 mx-6 mt-4 rounded-lg bg-amber-500/10 border border-amber-500/30 flex items-center gap-3" data-test="remote-permission-note">
         <Lock class="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
         <div class="text-xs text-amber-900 dark:text-amber-200">
-          <span class="font-semibold">Restricted Operational Privilege:</span> Remote session interaction requires
-          <code class="px-1 py-0.5 bg-amber-500/15 rounded text-amber-800 dark:text-amber-300 font-mono">canExecuteRemote</code>
-          (Technician or System Administrator role). Active sessions run in read-only audit mode.
+          <template v-if="viaGatewayMode">
+            Remote desktop needs the remote execution permission (<code class="font-mono">RemoteExecution</code>), which your role does not have: the gateway refuses the session.
+          </template>
+          <template v-else>
+            Your role does not have the remote execution permission (<code class="font-mono">RemoteExecution</code>), so this viewer opens read-only.
+            That is a setting of this page only: who may see or control the controller is decided by its VNC server and the network, not by Heimdall.
+          </template>
         </div>
       </div>
 
@@ -770,7 +620,7 @@ onUnmounted(() => {
           <div class="flex items-center justify-between p-2.5 rounded-lg bg-card border border-border text-xs text-foreground flex-wrap gap-2">
             <div class="flex items-center gap-3 flex-wrap">
               <!-- Live State Indicator Badge -->
-              <div v-if="vncMode === 'live'" class="flex items-center gap-2">
+              <div class="flex items-center gap-2">
                 <template v-if="connectionState === 'connected'">
                   <span class="size-2 rounded-full bg-emerald-500 dark:bg-emerald-400"></span>
                   <span class="font-mono text-emerald-600 dark:text-emerald-400 text-2xs font-semibold">RFB 3.8 Connected</span>
@@ -809,40 +659,12 @@ onUnmounted(() => {
                 </span>
               </div>
 
-              <!-- Simulation Mode Indicator Badge -->
-              <div v-else class="flex items-center gap-1.5">
-                <span class="size-2 rounded-full bg-blue-500 dark:bg-blue-400"></span>
-                <span class="font-mono text-blue-600 dark:text-blue-300 text-2xs">TwinCAT Viewport Simulation</span>
-              </div>
-
-              <div class="h-3 w-px bg-border hidden sm:block"></div>
-
-              <!-- Live / Simulation Mode Switcher -->
-              <div class="flex items-center bg-muted/40 rounded p-0.5 border border-border text-2xs">
-                <button
-                  type="button"
-                  @click="handleSwitchToLive"
-                  :class="vncMode === 'live' ? 'bg-indigo-600 text-white font-medium' : 'text-muted-foreground hover:text-foreground'"
-                  class="px-2 py-0.5 rounded transition-colors cursor-pointer"
-                >
-                  Live RFB
-                </button>
-                <button
-                  type="button"
-                  @click="handleSwitchToSimulation"
-                  :class="vncMode === 'simulation' ? 'bg-indigo-600 text-white font-medium' : 'text-muted-foreground hover:text-foreground'"
-                  class="px-2 py-0.5 rounded transition-colors cursor-pointer"
-                >
-                  Simulation
-                </button>
-              </div>
             </div>
 
             <!-- Action Controls Group -->
             <div class="flex items-center gap-2">
               <!-- Send Ctrl+Alt+Del for Windows -->
               <button
-                v-if="vncMode === 'live'"
                 type="button"
                 :disabled="connectionState !== 'connected' || !canExecuteRemote"
                 @click="handleSendCtrlAltDel"
@@ -891,7 +713,7 @@ onUnmounted(() => {
               <!-- Reconnect Button -->
               <button
                 type="button"
-                @click="vncMode === 'live' ? connectRfb() : startLoop()"
+                @click="connectRfb()"
                 class="p-1.5 rounded bg-muted hover:bg-muted/80 text-muted-foreground hover:text-foreground border border-border transition-colors cursor-pointer"
                 title="Reconnect / Refresh Stream"
               >
@@ -1015,23 +837,13 @@ onUnmounted(() => {
 
             <!-- LIVE NO-VNC CONTAINER (RFB injects its canvas here) -->
             <div
-              v-show="vncMode === 'live'"
               ref="vncContainerRef"
               class="w-full h-full flex items-center justify-center overflow-hidden [&_canvas]:max-w-full [&_canvas]:max-h-full [&_canvas]:object-contain [&_canvas]:cursor-crosshair"
             ></div>
 
-            <!-- SIMULATION CANVAS FALLBACK -->
-            <canvas
-              v-show="vncMode === 'simulation'"
-              ref="vncCanvasRef"
-              width="800"
-              height="450"
-              class="w-full h-full object-contain cursor-crosshair select-none"
-            ></canvas>
-
             <!-- Error Overlay with Action Buttons -->
             <div
-              v-if="vncMode === 'live' && connectionState === 'error'"
+              v-if="connectionState === 'error'"
               class="absolute inset-0 bg-background/90 flex flex-col items-center justify-center p-6 text-center space-y-4 animate-in fade-in"
             >
               <AlertCircle class="w-8 h-8 shrink-0 text-rose-600 dark:text-rose-400" />
@@ -1053,20 +865,12 @@ onUnmounted(() => {
                   <RefreshCw class="w-3.5 h-3.5" />
                   <span>Retry Connection</span>
                 </button>
-                <button
-                  type="button"
-                  @click="handleSwitchToSimulation"
-                  class="px-4 py-2 bg-muted hover:bg-muted/80 text-foreground text-xs font-medium rounded-lg border border-border flex items-center gap-1.5 transition-colors cursor-pointer"
-                >
-                  <Play class="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                  <span>Switch to Simulated Viewport</span>
-                </button>
               </div>
             </div>
 
             <!-- No endpoint linked / link could not be resolved -->
             <div
-              v-if="vncMode === 'live' && connectionState !== 'error' && connectionState !== 'connecting' && connectionState !== 'credentials' && connectionState !== 'connected' && (linkState === 'unlinked' || linkState === 'error') && !formEndpoint"
+              v-if="connectionState !== 'error' && connectionState !== 'connecting' && connectionState !== 'credentials' && connectionState !== 'connected' && (linkState === 'unlinked' || linkState === 'error') && !formEndpoint"
               class="absolute inset-0 bg-background/90 flex flex-col items-center justify-center p-6 text-center space-y-4 animate-in fade-in"
             >
               <Monitor class="w-8 h-8 shrink-0 text-muted-foreground" />
@@ -1099,20 +903,12 @@ onUnmounted(() => {
                   <Settings2 class="w-3.5 h-3.5" />
                   <span>{{ canManageEndpoints ? 'Link endpoint' : 'Enter endpoint for this session' }}</span>
                 </button>
-                <button
-                  type="button"
-                  @click="handleSwitchToSimulation"
-                  class="px-4 py-2 bg-muted hover:bg-muted/80 text-foreground text-xs font-medium rounded-lg border border-border flex items-center gap-1.5 transition-colors cursor-pointer"
-                >
-                  <Play class="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                  <span>Simulated Viewport</span>
-                </button>
               </div>
             </div>
 
             <!-- Credentials the VNC server asks for -->
             <form
-              v-if="vncMode === 'live' && connectionState === 'credentials'"
+              v-if="connectionState === 'credentials'"
               class="absolute inset-0 bg-background/90 flex flex-col items-center justify-center p-6 text-center space-y-3 animate-in fade-in"
               data-test="vnc-credentials"
               @submit.prevent="submitCredentials"
@@ -1175,7 +971,7 @@ onUnmounted(() => {
 
             <!-- Connecting Overlay -->
             <div
-              v-if="vncMode === 'live' && connectionState === 'connecting'"
+              v-if="connectionState === 'connecting'"
               class="absolute inset-0 bg-black/70 flex flex-col items-center justify-center gap-3"
             >
               <div class="size-8 rounded-full border-2 border-indigo-500 border-t-transparent animate-spin"></div>
@@ -1192,8 +988,8 @@ onUnmounted(() => {
               <div class="space-y-1">
                 <h4 class="text-sm font-semibold text-foreground">DameWare Mini Remote Control (MRC) Integration</h4>
                 <p class="text-xs text-muted-foreground leading-relaxed">
-                  Launch an optimized, native DameWare MRC session using registered deep-link handler URI scheme (<code class="font-mono text-teal-600 dark:text-teal-300 text-2xs">dwmrc://</code>).
-                  Seamlessly bypasses browser sandbox limitations with zero-install native client bridging.
+                  Opens the DameWare Mini Remote Control client on this workstation through its link scheme (<code class="font-mono text-teal-600 dark:text-teal-300 text-2xs">dwmrc://</code>).
+                  The client must be installed here; the controller must run the DameWare service.
                 </p>
               </div>
             </div>
@@ -1202,8 +998,8 @@ onUnmounted(() => {
             <div class="p-4 rounded-lg bg-muted/40 border border-border space-y-3 font-mono text-xs">
               <div class="flex items-center justify-between text-muted-foreground">
                 <span>DameWare URI Scheme:</span>
-                <span class="text-emerald-600 dark:text-emerald-400 font-sans text-2xs flex items-center gap-1">
-                  <span class="size-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400"></span> DWRCS Service Listening (Port {{ damewarePort }})
+                <span class="text-muted-foreground font-sans text-2xs" data-test="dameware-port">
+                  Port {{ damewarePort }} (service state not checked by Heimdall)
                 </span>
               </div>
               <p v-if="unusableAddress" class="text-2xs font-sans text-rose-600 dark:text-rose-400" data-test="unusable-address">
@@ -1272,8 +1068,8 @@ onUnmounted(() => {
                 The address this controller reported ({{ unusableAddress }}) is not a plain IP address or host name, so no .rdp file is built from it.
               </p>
               <div class="flex items-center justify-between text-muted-foreground">
-                <span>Target Architecture:</span>
-                <span class="text-foreground">{{ controller.osVersion || 'Windows 10 Enterprise LTSC' }}</span>
+                <span>Operating system:</span>
+                <span class="text-foreground">{{ controller.osVersion || 'No data' }}</span>
               </div>
             </div>
 
@@ -1295,9 +1091,10 @@ onUnmounted(() => {
 
       <!-- Dialog Footer -->
       <div class="px-6 py-3 border-t border-border bg-card flex items-center justify-between text-xs text-muted-foreground flex-wrap gap-2">
-        <div class="flex items-center gap-2">
-          <ShieldCheck class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-          <span>Sessions are cryptographically audited with operator token binding.</span>
+        <div class="flex items-center gap-2" data-test="remote-session-logging">
+          <ShieldCheck class="w-3.5 h-3.5 shrink-0" />
+          <span v-if="viaGatewayMode">Sessions go through the Heimdall gateway, which logs who opened and closed each one (user, controller, target).</span>
+          <span v-else>The viewer connects from this browser straight to the controller; Heimdall does not record these sessions.</span>
         </div>
         <Button
           variant="outline"

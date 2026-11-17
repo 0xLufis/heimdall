@@ -296,64 +296,52 @@ describe('RemoteQuickViewModal.vue Component Test Suite', () => {
     expect(wrapper.text()).toContain('RDP')
   })
 
-  it('defaults to Live RFB mode with port 8006 and path websockify for Windows Docker node', async () => {
-    const wrapper = mount(RemoteQuickViewModal, {
-      props: {
-        controller: mockController as any,
-        open: true
-      },
-      global: {
-        stubs: {
-          Dialog: { template: '<div><slot /></div>' },
-          DialogContent: { template: '<div><slot /></div>' },
-          DialogTitle: { template: '<div><slot /></div>' },
-          DialogDescription: { template: '<div><slot /></div>' },
-          Badge: { template: '<span><slot /></span>' },
-          Button: { template: '<button><slot /></button>' },
-          RbacButton: { template: '<button><slot /></button>' },
-          RbacTooltip: { template: '<div><slot /></div>' }
-        }
-      }
-    })
-
+  it('connects live to the Windows Docker node (port 8006, path websockify)', async () => {
+    const wrapper = mount(RemoteQuickViewModal, { props: { controller: mockController as any, open: true }, global: { stubs: modalStubs } })
     await vi.waitFor(() => expect(wrapper.text()).toContain('RFB 3.8 Connected'), settle)
-
-    expect(wrapper.text()).toContain('Live RFB')
-    expect(wrapper.text()).toContain('Simulation')
     expect(wrapper.text()).toContain('Ctrl+Alt+Del')
   })
 
-  it('allows switching between Live RFB and Simulation modes', async () => {
+  it('invents nothing: no simulated viewport, no unchecked service state, no made-up OS or audit (CONTRIBUTING: never invent data)', async () => {
     const wrapper = mount(RemoteQuickViewModal, {
-      props: {
-        controller: mockController as any,
-        open: true
-      },
-      global: {
-        stubs: {
-          Dialog: { template: '<div><slot /></div>' },
-          DialogContent: { template: '<div><slot /></div>' },
-          DialogTitle: { template: '<div><slot /></div>' },
-          DialogDescription: { template: '<div><slot /></div>' },
-          Badge: { template: '<span><slot /></span>' },
-          Button: { template: '<button><slot /></button>' },
-          RbacButton: { template: '<button><slot /></button>' },
-          RbacTooltip: { template: '<div><slot /></div>' }
-        }
-      }
+      props: { controller: { ...mockController, osVersion: undefined } as any, open: true },
+      global: { stubs: modalStubs }
     })
-
-    const simButton = wrapper.findAll('button').find(b => b.text().includes('Simulation'))
-    expect(simButton).toBeDefined()
-    await simButton?.trigger('click')
-
-    expect(wrapper.text()).toContain('TwinCAT Viewport Simulation')
-
-    const liveButton = wrapper.findAll('button').find(b => b.text().includes('Live RFB'))
-    expect(liveButton).toBeDefined()
-    await liveButton?.trigger('click')
-
     await vi.waitFor(() => expect(wrapper.text()).toContain('RFB 3.8 Connected'), settle)
+    expect(wrapper.text()).not.toMatch(/Simulat|TwinCAT|IO Link Master|Real-Time Latency/)
+    expect(wrapper.find('canvas').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('cryptographically audited')
+    // Direct mode: Heimdall does not record the session, and says so.
+    expect(wrapper.find('[data-test="remote-session-logging"]').text()).toContain('Heimdall does not record these sessions')
+
+    await wrapper.findAll('button').find(b => b.text().includes('DameWare MRC'))!.trigger('click')
+    expect(wrapper.text()).not.toContain('Listening')
+    expect(wrapper.find('[data-test="dameware-port"]').text()).toContain('not checked')
+
+    await wrapper.findAll('button').find(b => b.text() === 'RDP')!.trigger('click')
+    expect(wrapper.text()).not.toContain('Windows 10 Enterprise LTSC')
+    expect(wrapper.text()).toContain('No data')
+  })
+
+  it('states what applies without RemoteExecution: read-only page setting (direct) or a refusal (gateway)', async () => {
+    mockCurrentRole.value = 'technician'
+    const direct = mount(RemoteQuickViewModal, { props: { controller: mockController as any, open: true }, global: { stubs: modalStubs } })
+    const note = direct.find('[data-test="remote-permission-note"]').text()
+    expect(note).toContain('RemoteExecution')
+    expect(note).toContain('decided by its VNC server and the network, not by Heimdall')
+    expect(note).not.toMatch(/Technician|audit mode/)
+    await vi.waitFor(() => expect(rfbInstances).toHaveLength(1), settle)
+    expect(rfbInstances[0]!.viewOnly).toBe(true)
+
+    vi.stubGlobal('useRuntimeConfig', () => ({ public: { remoteDesktopGateway: true } }))
+    try {
+      const viaGateway = mount(RemoteQuickViewModal, { props: { controller: mockController as any, open: true }, global: { stubs: modalStubs } })
+      expect(viaGateway.find('[data-test="remote-permission-note"]').text()).toContain('the gateway refuses the session')
+      expect(viaGateway.find('[data-test="remote-session-logging"]').text()).toContain('logs who opened and closed each one')
+    } finally {
+      vi.unstubAllGlobals()
+      vi.stubGlobal('$fetch', fetchMock)
+    }
   })
 
   it('renders DameWare and RDP tabs accurately', async () => {
