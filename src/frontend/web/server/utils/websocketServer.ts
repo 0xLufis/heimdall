@@ -1,4 +1,8 @@
+import type { App } from 'h3'
 import { relayLimits } from './remoteDesktopConfig'
+
+/** h3's route lookup for the adapter: the matched route's WebSocket hooks, `{}` for a route without any. */
+type ResolveHooks = NonNullable<App['websocket']['resolve']>
 
 /**
  * The options object Nitro hands to its WebSocket adapter (`nitroApp.h3App.websocket`, crossws): the
@@ -6,8 +10,7 @@ import { relayLimits } from './remoteDesktopConfig'
  */
 export interface WebSocketAdapterOptions {
   serverOptions?: Record<string, unknown>
-  /** h3's route lookup: the matched route's WebSocket hooks, `{}` for a route without any. */
-  resolve?: (info: any) => unknown
+  resolve?: ResolveHooks
 }
 
 /** Hooks for a path without a WebSocket route: the upgrade is answered 404 and the socket closed. */
@@ -23,7 +26,7 @@ const REFUSE_UPGRADE = Object.freeze({ upgrade: () => new Response('Not Found', 
 export function refuseUpgradesWithoutRoute(options: WebSocketAdapterOptions): void {
   const resolve = options.resolve
   if (typeof resolve !== 'function') return
-  options.resolve = async (info: unknown) => {
+  options.resolve = async (info) => {
     const hooks = await resolve(info)
     return hooks && typeof hooks === 'object' && Object.keys(hooks).length > 0 ? hooks : REFUSE_UPGRADE
   }
