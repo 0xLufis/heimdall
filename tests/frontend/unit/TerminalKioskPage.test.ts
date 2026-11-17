@@ -372,3 +372,10 @@ describe('kiosk page: one poll at a time, with a timeout, in order (review termi
     expect(signal.aborted).toBe(true)
   })
 })
+
+describe('kiosk page: the poll is not retried by ofetch (review terminal-11)', () => {
+  it('asks the BFF once per tick: retry 0', async () => {
+    await openPage()
+    expect(fetchMock.mock.calls[0]![1]).toMatchObject({ retry: 0 })
+  })
+})

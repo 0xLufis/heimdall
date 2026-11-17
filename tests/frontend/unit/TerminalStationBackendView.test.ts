@@ -119,6 +119,11 @@ describe('kiosk station view from the backend', () => {
     }
   })
 
+  it('asks the backend once per poll: no automatic retry of the station view (review terminal-11)', async () => {
+    await handler(event('LINE9-OP70', { 'x-terminal-token': 'ws-op70-0123456789abcdef' }))
+    expect(calls[0]!.opts).toMatchObject({ retry: 0, timeout: 8000 })
+  })
+
   it('passes the backend\'s refusal on (station not bound to this workstation)', async () => {
     answer = () => Object.assign(new Error('403'), { response: { status: 403 }, data: { message: 'The station is not bound to this workstation.' } })
     await expect(handler(event('LINE9-OP70', { 'x-terminal-token': 'ws-op70-0123456789abcdef' }))).rejects.toMatchObject({ statusCode: 403 })

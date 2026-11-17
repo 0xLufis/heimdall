@@ -108,6 +108,13 @@ describe('terminal machine route: backend headers', () => {
     expect(fetchCalls[0]!.url).toBe('http://backend.test/api/v1/machine/LINE%201-OP10')
   })
 
+  it('looks the session\'s station up once per poll, bounded (review terminal-11)', async () => {
+    state.betterAuthUser = { id: 'op-1', name: 'Operator', role: 'technician' }
+    state.session = { token: 'sess-token', activeOrganizationId: 'org-session' }
+    await handler(event('unknown-station', { cookie: 'better-auth.session_token=sess-token.sig' }))
+    expect(fetchCalls[0]!.opts).toMatchObject({ retry: 0, timeout: 8000 })
+  })
+
   it('encodes the station id in the backend path', async () => {
     process.env.HEIMDALL_TERMINAL_TOKENS = 'workstation-token-0123456789@pc-1:unknown-station|ST-1|a%2F..%2Fadmin'
     await handler(event('a%2F..%2Fadmin', { 'x-terminal-token': 'workstation-token-0123456789' }))

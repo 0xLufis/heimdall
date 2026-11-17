@@ -398,7 +398,9 @@ async function fetchTerminalData(byUser = false, force = false) {
   try {
     const res: any = await $fetch(`/api/terminal/machine/${encodeURIComponent(machineId.value)}`, {
       headers: terminalAuthHeaders(),
-      signal: controller.signal
+      signal: controller.signal,
+      // The poll is the retry: ofetch's own (once, at once, on 429 / 5xx) doubled every refused lookup.
+      retry: 0
     })
     // Superseded by a newer request, or the page left: this answer is older than what counts.
     if (seq !== pollSeq || disposed) return

@@ -58,8 +58,11 @@ export default defineEventHandler(async (event) => {
       // Never the raw client headers (cookie jar, a client-chosen X-Organization-Id, a workstation
       // token): an operator session forwards its bearer and the session's organisation only.
       const headers = devMethod ? forwardedForHeaders(event) : await backendAuthHeaders(event)
+      // Same poll path as the station view: no automatic retry, and bounded (the kiosk polls again itself).
       const backendMachine: KioskMachine | null = await $fetch<KioskMachine>(`${backendBaseUrl()}/api/v1/machine/${encodeURIComponent(id)}`, {
-        headers
+        headers,
+        timeout: 8000,
+        retry: 0
       })
       if (backendMachine) {
         machine = backendMachine
