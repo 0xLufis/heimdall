@@ -75,6 +75,8 @@ describe('client PC view', () => {
 
   it('shows the PLC drivers in the controller card, not as a raw JSON property', () => {
     vi.stubGlobal('$fetch', vi.fn(async () => ({ entries: [], hasMore: false })))
+    // The card names the PC's organisation (useOrganizationNames keeps the list in useState).
+    vi.stubGlobal('useState', (_key: string, init?: () => unknown) => ref(init ? init() : undefined))
     const wrapper = mount(ControllerTelemetryCard, {
       props: { controller: { id: 'ipc-a', name: 'IPC-A', hostname: 'ipc-a', macAddress: '02:00:00:00:00:0A', telemetry: { isOnline: true }, systemMetadata: { PlcDrivers: [ADS], OsVersion: 'Win10' } } as any },
       global: { stubs }

@@ -5,6 +5,7 @@ import { applyAgentLifecycleEvent, lifecycleFromSystemMetadata, lifecycleTimelin
 import { applyTelemetryBroadcast } from '~/utils/controllerTelemetry'
 import { asFetchError } from '~/utils/fetchError'
 import { reconcileById } from '~/utils/reconcileById'
+import { realOrganizationId } from '~/utils/tenantRows'
 
 let pollTimer: ReturnType<typeof setInterval> | null = null
 // Components currently relying on the shared poll timer; it stops with the last one.
@@ -52,7 +53,8 @@ export const useControllers = (options: UseControllersOptions = {}) => {
         pinnedObjectHandle: c.pinnedObjectHandle,
         lastOnline: c.lastOnline || c.lastSeen,
         lastSeen: c.lastSeen || c.lastOnline,
-        organizationId: c.organizationId,
+        // Null for a PC without an organisation (older backends answer "Heimdall Root").
+        organizationId: realOrganizationId(c.organizationId),
         controlledMachines: c.machines || c.controlledMachines || [],
         machines: c.machines || c.controlledMachines || [],
         responsibleTeams: c.responsibleTeams || [],

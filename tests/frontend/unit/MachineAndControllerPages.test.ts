@@ -77,6 +77,7 @@ const stubs = { NuxtLink, ClientOnly: { template: '<div><slot /></div>' }, Icon:
 let fetchMock: ReturnType<typeof vi.fn>
 let machinesAnswer: () => Promise<any>
 let controllersAnswer: () => Promise<any>
+let organizationsAnswer: () => Promise<any>
 
 const mountAt = async (file: 'machines' | 'clients', start: string) => {
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: `/dashboard/${file}/:id`, component: { render: () => null } }, { path: '/:pathMatch(.*)*', component: { render: () => null } }] })
@@ -102,10 +103,12 @@ beforeEach(() => {
   vi.stubGlobal('useRuntimeConfig', () => ({ public: {} }))
   machinesAnswer = () => Promise.resolve(machines)
   controllersAnswer = () => Promise.resolve(controllersRaw)
+  organizationsAnswer = () => Promise.resolve({ success: true, organizations: [{ id: 'org-line-01', name: 'Line 01 Assembly' }] })
   fetchMock = vi.fn((url: string) => {
     if (url === '/api/machines') return machinesAnswer()
     if (url === '/api/tickets') return Promise.resolve({ tickets })
     if (url === '/api/proxy/ClientPc') return controllersAnswer()
+    if (url === '/api/organizations') return organizationsAnswer()
     if (String(url).includes('/service-logs')) return Promise.resolve([{ id: 'log-1', timestamp: '2026-11-14T20:30:31Z', author: 'MachineController', entryType: 'EmergencyRepair', summary: 'Machine-raised incident ticket created', linkedTicketId: 't-1' }])
     if (String(url).includes('station-tree')) return Promise.resolve({ stationId: ACTIVE, controllers: [{ id: CTRL, hostname: 'IPC-L01-MAIN' }], installedParts: [{ id: 'p-1', name: 'Spindle' }] })
     if (String(url).includes('/api/proxy/v1/Machine/')) return Promise.resolve({ criticality: 'Tier2_Major', technologies: ['Fastening'] })
@@ -116,6 +119,25 @@ beforeEach(() => {
     return Promise.resolve([])
   })
   vi.stubGlobal('$fetch', fetchMock)
+})
+
+describe('the organisation of a client PC or machine (review ui-13)', () => {
+  it('reads null, empty and the old backend\'s stand-ins as "no organisation"', async () => {
+    const { realOrganizationId, organizationLabel, NO_ORGANIZATION_LABEL } = await import('~/utils/tenantRows')
+    for (const none of [null, undefined, '', '  ', 'Heimdall Root', 'Global', 42]) expect(realOrganizationId(none)).toBeNull()
+    expect(realOrganizationId(' org-1 ')).toBe('org-1')
+    expect(organizationLabel('Heimdall Root', { 'Heimdall Root': 'Invented' })).toBe(NO_ORGANIZATION_LABEL)
+    expect(organizationLabel('org-1', { 'org-1': 'Plant Nord' })).toBe('Plant Nord')
+    expect(organizationLabel('org-2', { 'org-1': 'Plant Nord' })).toBe('org-2')
+  })
+
+  it('the fleet list keeps no stand-in as an organisation id', async () => {
+    controllersAnswer = () => Promise.resolve([{ ...controllersRaw[0], organizationId: 'Heimdall Root' }, { ...controllersRaw[1], organizationId: 'org-line-01' }])
+    const { useControllers } = await import('~/composables/useControllers')
+    const { controllers, fetchControllers } = useControllers({ poll: false })
+    await fetchControllers()
+    expect(controllers.value.map(c => c.organizationId)).toEqual([null, 'org-line-01'])
+  })
 })
 
 describe('station page /dashboard/machines/<id>', () => {
@@ -139,6 +161,18 @@ describe('station page /dashboard/machines/<id>', () => {
     // Primary actions
     expect(wrapper.find('[data-testid="machine-new-ticket"]').attributes('href')).toBe(`/dashboard/tickets/new?stationId=${ACTIVE}`)
     expect(hrefs()).toContain('/dashboard/map?stationId=L01-OP100')
+  })
+
+  it('names the organisation, and one without as visible to every organisation (review ui-13)', async () => {
+    const identity = async () => (await mountAt('machines', `/dashboard/machines/${ACTIVE}`)).wrapper.find('[data-testid="machine-identity"]').text()
+    expect(await identity()).toContain('Line 01 Assembly')
+    // Older backends answer "Heimdall Root" for a machine without an organisation; newer ones null.
+    for (const organizationId of ['Heimdall Root', null]) {
+      machinesAnswer = () => Promise.resolve([{ ...machines[0], organizationId }, machines[1]])
+      const text = await identity()
+      expect(text).toContain('No organisation (visible to every organisation)')
+      expect(text).not.toContain('Heimdall Root')
+    }
   })
 
   it('lists the open tickets of this station only (by id or identifier), each linking to the ticket', async () => {
@@ -263,6 +297,22 @@ describe('controller page /dashboard/clients/<id>', () => {
     expect(hrefs()).toEqual(expect.arrayContaining([`/dashboard/machines/${ACTIVE}`, '/dashboard/personnel-groups/team-1', '/dashboard/map?stationId=L01-OP010', '/dashboard/clients']))
     // What the agent reported and has no place of its own
     expect(wrapper.text()).toContain('C6030')
+  })
+
+  it('names the organisation, falls back to its id, and says when there is none (review ui-13)', async () => {
+    const identity = async () => (await mountAt('clients', `/dashboard/clients/${CTRL}`)).wrapper.find('[data-testid="controller-identity"]').text()
+    let text = await identity()
+    expect(text).toContain('Line 01 Assembly')
+    expect(text).not.toContain('org-line-01')
+    // An organisation the caller cannot list keeps its id.
+    controllersAnswer = () => Promise.resolve([{ ...controllersRaw[0], organizationId: 'org-elsewhere' }])
+    expect(await identity()).toContain('org-elsewhere')
+    for (const organizationId of ['Heimdall Root', null]) {
+      controllersAnswer = () => Promise.resolve([{ ...controllersRaw[0], organizationId }])
+      text = await identity()
+      expect(text).toContain('No organisation (visible to every organisation)')
+      expect(text).not.toContain('Heimdall Root')
+    }
   })
 
   it('resolves a hostname (any case) as well as the id', async () => {

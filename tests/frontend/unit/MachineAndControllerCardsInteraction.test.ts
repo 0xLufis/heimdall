@@ -237,6 +237,19 @@ describe('Controller detail card', () => {
     expect(text).not.toContain('PLC & Runtime')
   })
 
+  it('names the organisation, and one without as visible to every organisation (review ui-13)', async () => {
+    vi.stubGlobal('useState', (_key: string, init?: () => any) => ref(init ? init() : undefined))
+    vi.stubGlobal('$fetch', vi.fn(async (url: string) => (url === '/api/organizations' ? { organizations: [{ id: 'org-7f3', name: 'Plant Nord' }] } : [])))
+    const named = mount(ControllerTelemetryCard, { props: { controller: { ...base, organizationId: 'org-7f3', telemetry: { isOnline: true } } as any }, global: { stubs } })
+    await flushPromises()
+    expect(named.text()).toContain('Plant Nord')
+    expect(named.text()).not.toContain('org-7f3')
+    // The list mapping turns the old backend's "Heimdall Root" into null.
+    const none = mount(ControllerTelemetryCard, { props: { controller: { ...base, organizationId: null, telemetry: { isOnline: true } } as any }, global: { stubs } })
+    await flushPromises()
+    expect(none.text()).toContain('No organisation (visible to every organisation)')
+  })
+
   it('emits unpin for a pinned controller', async () => {
     const wrapper = mount(ControllerTelemetryCard, { props: { controller: { ...base, pinnedObjectHandle: 'IPC-L02', telemetry: { isOnline: true } } as any }, global: { stubs } })
     await wrapper.findAll('button').find(b => b.text().includes('Unpin'))!.trigger('click')

@@ -17,6 +17,7 @@ import {
 import AgentCrashReportsPanel from '~/components/diagnostics/AgentCrashReportsPanel.vue'
 import { useAuthSession } from '~/composables/useAuthSession'
 import { useAgentLifecycleHistory } from '~/composables/useAgentLifecycleHistory'
+import { useOrganizationNames } from '~/composables/useOrganizationNames'
 import { mergeTimelines } from '~/utils/agentLifecycle'
 import { Badge } from '~/components/ui/badge'
 import { Button } from '~/components/ui/button'
@@ -39,6 +40,8 @@ const emit = defineEmits<{
 // Crash reports and agent commands (config update, file check) are endpoint management
 // (EndpointConfigManagement; the backend checks it again). Formerly in the unused ClientDetailsModal.
 const { canManageEndpoints } = useAuthSession()
+// Organisation names instead of ids; a PC without one is visible to every organisation.
+const { organizationLabel } = useOrganizationNames()
 
 // Full lifecycle history (stored agent events) merged with the per-phase summary and live reports.
 const lifecycleHistory = useAgentLifecycleHistory(computed(() => props.controller.id))
@@ -258,7 +261,7 @@ const allProperties = computed<ControllerProperty[]>(() => {
   for (const team of c.responsibleTeams || []) {
     add({ id: `team_${team.id}`, name: 'Responsible Team', category: 'Stations & Ownership', value: team.name, status: 'neutral' })
   }
-  add({ id: 'organization', name: 'Organization', category: 'Stations & Ownership', value: c.organizationId || '', status: 'neutral' })
+  add({ id: 'organization', name: 'Organization', category: 'Stations & Ownership', value: organizationLabel(c.organizationId), status: 'neutral' })
 
   return list
 })

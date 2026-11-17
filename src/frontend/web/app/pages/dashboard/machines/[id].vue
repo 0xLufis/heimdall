@@ -43,6 +43,7 @@ import { usePageBreadcrumb } from '~/composables/usePageBreadcrumb'
 import { useTabQuery } from '~/composables/useTabQuery'
 import { useStationTopology, stationParts } from '~/composables/useStationTopology'
 import { useRbacPermission, RBAC_TOOLTIPS } from '~/composables/useRbacPermission'
+import { useOrganizationNames } from '~/composables/useOrganizationNames'
 import { findMachineByRef, stationAliases, ticketMatchesStation } from '~/utils/deepLinkQueries'
 import { controllerPath, machinePath, type MachinePageTab } from '~/utils/entityLinks'
 import { ticketIsOpen, stationStatus, ticketPriorityTone, ticketStatus } from '~/utils/stationStatus'
@@ -62,6 +63,8 @@ const stationRef = computed(() => {
 })
 
 const { canManageEndpoints } = useRbacPermission()
+// Organisation names instead of ids; a machine without one is visible to every organisation.
+const { organizationLabel } = useOrganizationNames()
 
 // ── The station record ──────────────────────────────────────────────────────
 const machines = ref<any[]>([])
@@ -287,7 +290,7 @@ const identity = computed<PropertyItem[]>(() => {
     { key: 'technologies', label: 'Technologies', value: Array.isArray(x.technologies) ? x.technologies.join(', ') : '', hidden: !x.technologies?.length },
     { key: 'barcode', label: 'Barcode', value: x.barcode, mono: true, hidden: !x.barcode },
     { key: 'handle', label: 'Floor-plan pin', value: m.pinnedObjectHandle, mono: true },
-    { key: 'organisation', label: 'Organisation', value: m.organizationId },
+    { key: 'organisation', label: 'Organisation', value: organizationLabel(m.organizationId) },
     { key: 'id', label: 'Record id', value: m.id, mono: true }
   ]
 })

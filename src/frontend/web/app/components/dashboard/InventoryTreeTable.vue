@@ -20,6 +20,7 @@ import { Separator } from '~/components/ui/separator'
 import { Popover, PopoverTrigger, PopoverContent } from '~/components/ui/popover'
 import { useInventoryKeys } from '~/composables/useInventoryKeys'
 import { useInventoryLive } from '~/composables/useInventoryLive'
+import { organizationLabel } from '~/utils/tenantRows'
 
 const props = defineProps<{
   primaryKey: 'machine' | 'client'
@@ -366,7 +367,7 @@ const toggleGroup = (group: string) => {
                 <!-- Owner -->
                 <TableCell v-if="defaultColumns.owner">
                    <Badge variant="outline" class="text-2xs font-mono border-border text-muted-foreground bg-muted/40 px-3 py-1 rounded-full">
-                      {{ item.organizationId || 'Heimdall Root' }}
+                      {{ organizationLabel(item.organizationId) }}
                    </Badge>
                 </TableCell>
 

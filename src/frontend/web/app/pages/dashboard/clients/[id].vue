@@ -43,6 +43,7 @@ import { useInitialLoad } from '~/composables/useInitialLoad'
 import { usePageBreadcrumb } from '~/composables/usePageBreadcrumb'
 import { useTabQuery } from '~/composables/useTabQuery'
 import { useAgentLifecycleHistory } from '~/composables/useAgentLifecycleHistory'
+import { useOrganizationNames } from '~/composables/useOrganizationNames'
 import { useRbacPermission, RBAC_TOOLTIPS } from '~/composables/useRbacPermission'
 import { resolveControllerSelection } from '~/utils/deepLinkQueries'
 import { mergeTimelines } from '~/utils/agentLifecycle'
@@ -70,6 +71,8 @@ const controllerRef = computed(() => {
 const { controllers, isLoading, error: fleetError, fetchControllers, updateControllerPin } = useControllers()
 const { stations, fetchStations, updateStationPin } = useStations()
 const { canManageEndpoints, canExecuteRemote } = useRbacPermission()
+// Organisation names instead of ids; a PC without one is visible to every organisation.
+const { organizationLabel } = useOrganizationNames()
 
 /** By id, then by hostname (links from tickets and alarms often only know the hostname). */
 const controller = computed<IndustrialController | null>(() =>
@@ -392,7 +395,7 @@ const identity = computed<PropertyItem[]>(() => {
     { key: 'domain', label: 'Domain', value: meta.value.Domain, hidden: !meta.value.Domain },
     { key: 'ou', label: 'Directory OU', value: c.adOuPath, mono: true, hidden: !c.adOuPath },
     { key: 'certificate', label: 'Certificate', value: (c as any).certificateThumbprint, mono: true, hint: (c as any).certificateProfileName || null, hidden: !(c as any).certificateThumbprint },
-    { key: 'organisation', label: 'Organisation', value: c.organizationId },
+    { key: 'organisation', label: 'Organisation', value: organizationLabel(c.organizationId) },
     { key: 'id', label: 'Record id', value: c.id, mono: true }
   ]
 })

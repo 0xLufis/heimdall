@@ -105,7 +105,8 @@ export interface ProductionStation {
   displayName?: string
   customIdentifier: string
   pinnedObjectHandle?: string | null
-  organizationId?: string
+  /** Null: no organisation, a global row every organisation sees (`utils/tenantRows.realOrganizationId`). */
+  organizationId?: string | null
   isOnline?: boolean
   alertCount?: number
   primaryControllerId?: string
@@ -152,7 +153,8 @@ export interface IndustrialController {
   pinnedObjectHandle?: string | null
   lastOnline?: string | null
   lastSeen?: string | null
-  organizationId?: string
+  /** Null: no organisation, a global row every organisation sees (`utils/tenantRows.realOrganizationId`). */
+  organizationId?: string | null
   controlledMachines?: Array<{ id: string; name: string; customIdentifier?: string; pinnedObjectHandle?: string }>
   machines?: Array<{ id: string; name: string; customIdentifier?: string; pinnedObjectHandle?: string }>
   responsibleTeams?: ResponsibleTeam[]

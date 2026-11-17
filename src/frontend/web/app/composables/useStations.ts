@@ -1,6 +1,7 @@
 import { ref, onMounted, getCurrentInstance } from 'vue'
 import type { ProductionStation } from '~/types/domain'
 import { asFetchError } from '~/utils/fetchError'
+import { realOrganizationId } from '~/utils/tenantRows'
 
 export interface UseStationsOptions {
   /** Load the shared station list on mount when it is empty (default true). */
@@ -24,7 +25,8 @@ export const useStations = (options: UseStationsOptions = {}) => {
         displayName: m.displayName || m.DisplayName,
         customIdentifier: m.customIdentifier || m.CustomIdentifier || '',
         pinnedObjectHandle: m.pinnedObjectHandle || m.PinnedObjectHandle,
-        organizationId: m.organizationId || m.OrganizationId,
+        // Null for a machine without an organisation (older backends answer "Heimdall Root").
+        organizationId: realOrganizationId(m.organizationId || m.OrganizationId),
         controllers: (m.controllers || []).map((c: any) => ({
           id: c.id,
           stationId: m.id,
