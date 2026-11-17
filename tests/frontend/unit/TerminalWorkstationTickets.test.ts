@@ -148,6 +148,31 @@ describe('kiosk tickets from a workstation', () => {
     expect(calls).toHaveLength(2)
   })
 
+  it('passes the kiosk\'s Idempotency-Key on, and refuses a malformed one before the backend (review terminal-20)', async () => {
+    await post({ stationId: 'STATION-OP10-01', token: TOKEN, isLineStop: false }, { 'idempotency-key': 'b0c4d3e2-0000-4000-8000-000000000001' })
+    expect(calls[0]!.opts.headers).toMatchObject({ 'Idempotency-Key': 'b0c4d3e2-0000-4000-8000-000000000001' })
+    await post({ stationId: 'STATION-OP10-01', token: TOKEN, isLineStop: false })
+    expect(calls[1]!.opts.headers).not.toHaveProperty('Idempotency-Key')
+    for (const bad of ['x'.repeat(129), 'schlüssel', '']) {
+      await expect(post({ stationId: 'STATION-OP10-01', token: TOKEN }, { 'idempotency-key': bad })).rejects.toMatchObject({ statusCode: 400 })
+    }
+    expect(calls).toHaveLength(2)
+  })
+
+  it('says a ticket may have been created when the backend gave no answer, and was not created when it was never reached (review terminal-20)', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const timeout = Object.assign(new Error('[POST] "http://backend.test/api/v1/terminal/tickets": <no response> The operation was aborted due to timeout'), {
+      name: 'FetchError', cause: Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' })
+    })
+    answer = () => timeout
+    await expect(post({ stationId: 'STATION-OP10-01', token: TOKEN })).rejects.toMatchObject({ statusCode: 504, statusMessage: expect.stringContaining('may have been created') })
+    answer = () => Object.assign(new Error('500'), { statusCode: 500, response: { status: 500 } })
+    await expect(post({ stationId: 'STATION-OP10-01', token: TOKEN })).rejects.toMatchObject({ statusCode: 502, statusMessage: expect.stringContaining('may have been created') })
+    answer = () => Object.assign(new Error('fetch failed'), { name: 'FetchError', cause: Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } }) })
+    await expect(post({ stationId: 'STATION-OP10-01', token: TOKEN })).rejects.toMatchObject({ statusCode: 502, statusMessage: expect.stringContaining('was not created') })
+    expect(listCachedTickets(SYSTEM_TICKET_SCOPE)).toHaveLength(0)
+  })
+
   it('identifies a certificate kiosk by its certificate, a token kiosk by its ClientPc', () => {
     const fields = { stationId: 'OP10', isLineStop: true }
     expect(workstationTicketRequest({ certificatePem: 'PEM', clientPcId: PC }, fields)).toEqual({ certificatePem: 'PEM', ...fields })
@@ -257,6 +282,13 @@ describe('kiosk tickets from an operator session', () => {
     await expect(post({ stationId: 'NV-L1-OP999', errorCode: 'ERR-MECH-02' }, { cookie: 'better-auth.session_token=sess-token.sig' }))
       .rejects.toMatchObject({ statusCode: 502 })
     expect(calls.filter(c => c.opts?.method === 'POST')).toHaveLength(0)
+  })
+
+  it('passes the Idempotency-Key on to the operator\'s ticket creation too (review terminal-20)', async () => {
+    state.session = { user: { id: 'op-1', name: 'Olga Operator', role: 'operator' }, session: { token: 'sess-token', activeOrganizationId: 'org-plant-a' } }
+    await post({ stationId: '4e5f0a1b-2c3d-4a6b-8c7d-9e0f1a2b3c4d', errorCode: 'ERR-MECH-02' }, { cookie: 'better-auth.session_token=sess-token.sig', 'idempotency-key': 'k-1' })
+    const write = calls.find(c => c.opts?.method === 'POST')!
+    expect(write.opts.headers).toEqual({ Authorization: 'Bearer sess-token', 'X-Organization-Id': 'org-plant-a', 'Idempotency-Key': 'k-1' })
   })
 
   it('keeps the operator\'s note in the ticket it creates as the operator (review terminal-01)', async () => {

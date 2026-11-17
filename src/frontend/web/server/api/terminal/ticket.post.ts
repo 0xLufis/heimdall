@@ -27,14 +27,55 @@ import { backendBaseUrl } from '../../utils/backendBaseUrl'
 import { optionalPositiveInt, terminalTicketDescription, workstationTicketRequest, type TerminalTicketFields } from '../../utils/terminalTickets'
 import { fetchErrorStatus } from '../../../app/utils/fetchError'
 
-/** Backend refusal → same status (400/401/403/404/409); unreachable or 5xx → 502. Never a silent local ticket. */
+/** Socket errors that mean the request never reached the backend (nothing can have been created). */
+const NOT_SENT_CODES = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'ENETUNREACH', 'EHOSTUNREACH'])
+
+/** The error codes and names along an error's `cause` chain (ofetch wraps the fetch error, which wraps the socket's). */
+function causesOf(err: any): string[] {
+  const found: string[] = []
+  for (let e = err, depth = 0; e && depth < 4; e = e.cause, depth++) {
+    if (typeof e.code === 'string') found.push(e.code)
+    if (typeof e.name === 'string') found.push(e.name)
+  }
+  return found
+}
+
+/**
+ * Backend refusal → same status (400/401/403/404/409): the ticket was not created. No answer at all is
+ * not a refusal: after a timeout, a reset connection or a 5xx the backend may well have committed the
+ * ticket (it saves before it notifies), so the kiosk is told to check its list before dispatching again
+ * (the retry carries the same Idempotency-Key). Only a request that never reached the backend
+ * (connection refused, host unknown) is "not created". Never a silent local ticket.
+ */
 function backendCreateError(err: any): never {
   const status = Number(err?.response?.status || err?.statusCode || err?.status) || 0
   console.warn(`[terminal] backend ticket create failed: ${status || ''} ${err?.message || err}`)
   if (status >= 400 && status < 500) {
     throw createError({ statusCode: status, statusMessage: err?.data?.message || err?.data?.title || 'The backend rejected the terminal ticket.' })
   }
-  throw createError({ statusCode: 502, statusMessage: 'The Heimdall backend is unavailable; the ticket was not created.' })
+  const causes = causesOf(err)
+  if (!status && causes.some(c => NOT_SENT_CODES.has(c))) {
+    throw createError({ statusCode: 502, statusMessage: 'The Heimdall backend is unavailable; the ticket was not created.' })
+  }
+  const timedOut = !status && causes.some(c => c === 'TimeoutError' || c === 'AbortError' || c === 'ETIMEDOUT' || c === 'UND_ERR_HEADERS_TIMEOUT')
+  throw createError({
+    statusCode: timedOut ? 504 : 502,
+    statusMessage: `The Heimdall backend ${timedOut ? 'did not answer in time' : 'did not confirm the ticket'}; it may have been created. Check the station's ticket list before dispatching again.`
+  })
+}
+
+/**
+ * The kiosk's `Idempotency-Key` (one per dispatch, the same on its retries), passed on so the backend
+ * creates one ticket however often the dispatch is sent. 1 to 128 printable ASCII characters, as the
+ * backend accepts; anything else is refused here (400). Undefined when the kiosk sent none.
+ */
+function idempotencyKeyOf(event: H3Event): string | undefined {
+  const key = getHeader(event, 'idempotency-key')
+  if (key === undefined) return undefined
+  if (!/^[\x20-\x7E]{1,128}$/.test(key)) {
+    throw createError({ statusCode: 400, statusMessage: 'Idempotency-Key must be 1 to 128 printable ASCII characters.' })
+  }
+  return key
 }
 
 /**
@@ -111,6 +152,8 @@ export default defineEventHandler(async (event) => {
   // The route needs no session, so it authenticates from the headers, the session or the certificate
   // before it reads the body, and reads the body only up to 16 kB (413 above; before, h3 buffered any
   // size of body from anyone). A token in the body (older kiosk pages) is still accepted afterwards.
+  const idempotencyKey = idempotencyKeyOf(event)
+  const idempotencyHeaders: Record<string, string> = idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}
   const fromHeaders = await resolveTerminalCredentials(event)
   const body = parseTicketBody(await readLimitedBody(event, BODY_LIMITS.terminalTicket))
   const terminalAuth = fromHeaders ?? await requireTerminalAuth(event, typeof body.token === 'string' ? body.token : undefined)
@@ -159,7 +202,7 @@ export default defineEventHandler(async (event) => {
     try {
       created = await $fetch<any>(`${backendBaseUrl()}/api/v1/terminal/tickets`, {
         method: 'POST',
-        headers: { ...forwardedForHeaders(event), ...bffServiceKeyHeaders() },
+        headers: { ...forwardedForHeaders(event), ...bffServiceKeyHeaders(), ...idempotencyHeaders },
         // The backend resolves the key (id or custom identifier) and checks the binding itself; it gets
         // the key that passed the workstation's own check above, never another one from the request.
         body: workstationTicketRequest(terminalAuth, { ...fields, stationId: boundTerminalStationKey(terminalAuth, stationId, stationKey) ?? stationId }),
@@ -201,7 +244,7 @@ export default defineEventHandler(async (event) => {
     try {
       created = await $fetch<any>(`${backendBaseUrl()}/api/v1/tickets`, {
         method: 'POST',
-        headers: caller.headers,
+        headers: { ...caller.headers, ...idempotencyHeaders },
         body: toBackendTicketPayload(requested),
         timeout: 10000
       })

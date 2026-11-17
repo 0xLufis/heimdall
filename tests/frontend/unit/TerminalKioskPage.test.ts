@@ -281,7 +281,7 @@ describe('kiosk page: the workstation token stays out of URLs (review terminal-0
     await wrapper.findAll('button').find(b => b.text().includes('CLICK 2: DISPATCH'))!.trigger('click')
     await flushPromises()
     const [, options] = fetchMock.mock.calls.find(([url]) => url === '/api/terminal/ticket')!
-    expect(options.headers).toEqual({ 'Content-Type': 'application/json', 'X-Terminal-Token': TOKEN })
+    expect(options.headers).toMatchObject({ 'Content-Type': 'application/json', 'X-Terminal-Token': TOKEN })
     expect(options.body).not.toHaveProperty('token')
   })
 })
@@ -413,5 +413,55 @@ describe('kiosk page: blocked site storage (review terminal-18)', () => {
     const last = fetchMock.mock.calls.at(-1)!
     expect(last[1].headers).toEqual({ 'X-Terminal-Token': TOKEN })
     expect(wrapper.find('[data-testid="terminal-telemetry-state"]').exists()).toBe(true)
+  })
+})
+
+describe('kiosk page: a dispatch is sent once, however often it is retried (review terminal-20)', () => {
+  const ticketCalls = () => fetchMock.mock.calls.filter(([url]) => url === '/api/terminal/ticket')
+  const select = async (wrapper: any, label: string) => wrapper.findAll('button').find((b: any) => b.text().includes(label))!.trigger('click')
+  const dispatch = async (wrapper: any) => {
+    await wrapper.findAll('button').find((b: any) => b.text().includes('CLICK 2: DISPATCH'))!.trigger('click')
+    await flushPromises()
+  }
+
+  it('keeps the Idempotency-Key across retries of one dispatch and takes a new one for the next', async () => {
+    const { wrapper } = await openPage()
+    let fail = true
+    answer = async (url) => {
+      if (url !== '/api/terminal/ticket') return stationResponse()
+      if (fail) throw Object.assign(new Error('504'), { statusCode: 504, statusMessage: 'The Heimdall backend did not answer in time; it may have been created. Check the station\'s ticket list before dispatching again.' })
+      return { success: true, ticketId: 't-1', ticketNumber: 'TKT-000101', stationName: 'LINE9-OP70', priority: 'High' }
+    }
+    await select(wrapper, 'Mechanical Jam')
+    await dispatch(wrapper)
+    expect(wrapper.text()).toContain('it may have been created. Check the station\'s ticket list before dispatching again.')
+    await dispatch(wrapper)
+    const [first, second] = ticketCalls().map(([, options]) => options.headers['Idempotency-Key'])
+    expect(first).toMatch(/^[0-9a-f-]{36}$/)
+    expect(second).toBe(first)
+
+    fail = false
+    await dispatch(wrapper)
+    expect(ticketCalls()[2]![1].headers['Idempotency-Key']).toBe(first)
+    // The next dispatch, and a changed one, are new.
+    await select(wrapper, 'Mechanical Jam')
+    await dispatch(wrapper)
+    expect(ticketCalls()[3]![1].headers['Idempotency-Key']).not.toBe(first)
+  })
+
+  it('a changed selection is a new dispatch with a new key', async () => {
+    const { wrapper } = await openPage()
+    answer = async (url) => {
+      if (url !== '/api/terminal/ticket') return stationResponse()
+      throw Object.assign(new Error('fetch failed'), { name: 'FetchError' })
+    }
+    await select(wrapper, 'Mechanical Jam')
+    await dispatch(wrapper)
+    // No answer at all: the outcome is unknown, the operator is told to check before trying again.
+    expect(wrapper.text()).toContain('No answer from the server; the ticket may have been created.')
+    await select(wrapper, 'Spindle Overheat')
+    await dispatch(wrapper)
+    const keys = ticketCalls().map(([, options]) => options.headers['Idempotency-Key'])
+    expect(keys[1]).not.toBe(keys[0])
   })
 })

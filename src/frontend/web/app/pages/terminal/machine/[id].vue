@@ -466,32 +466,55 @@ function handlePairTerminal() {
 }
 
 // Click 2: Submit ticket
+/**
+ * The dispatch being sent: its Idempotency-Key and what it sends. A retry of the same dispatch (after a
+ * failure the operator cannot see the outcome of) sends the same key, so the backend creates one ticket
+ * however often it arrives; a changed selection or note is a new dispatch with a new key.
+ */
+let pendingDispatch: { key: string, fingerprint: string } | null = null
+
+/** A random UUID; `crypto.randomUUID` exists only on HTTPS (or localhost), a kiosk may use plain HTTP. */
+function newIdempotencyKey(): string {
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID()
+  const b = crypto.getRandomValues(new Uint8Array(16))
+  b[6] = (b[6]! & 0x0f) | 0x40
+  b[8] = (b[8]! & 0x3f) | 0x80
+  const hex = Array.from(b, x => x.toString(16).padStart(2, '0')).join('')
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
+}
+
 async function submitIssue() {
   if (!selectedPreset.value || submitting.value) return
 
   submitting.value = true
   try {
     const isLineStop = isLineStopOverride.value ?? selectedPreset.value.isLineStop
+    const body = {
+      // The station's id as loaded (backend GUID), and the key this kiosk was opened with.
+      stationId: machineData.value?.id || machineId.value,
+      stationKey: machineId.value,
+      errorCode: selectedPreset.value.code,
+      category: selectedPreset.value.category,
+      priority: selectedPreset.value.priority,
+      isLineStop,
+      title: `[${selectedPreset.value.code}] ${selectedPreset.value.label}`,
+      description: selectedPreset.value.description,
+      operatorNote: customNote.value.trim() || undefined
+    }
+    const fingerprint = JSON.stringify(body)
+    const dispatch = pendingDispatch?.fingerprint === fingerprint ? pendingDispatch : { key: newIdempotencyKey(), fingerprint }
+    pendingDispatch = dispatch
 
     const res: any = await $fetch('/api/terminal/ticket', {
       method: 'POST',
       // JSON only: the route refuses form posts (cross-site request forgery with the client certificate).
-      headers: { 'Content-Type': 'application/json', ...terminalAuthHeaders() },
-      body: {
-        // The station's id as loaded (backend GUID), and the key this kiosk was opened with.
-        stationId: machineData.value?.id || machineId.value,
-        stationKey: machineId.value,
-        errorCode: selectedPreset.value.code,
-        category: selectedPreset.value.category,
-        priority: selectedPreset.value.priority,
-        isLineStop,
-        title: `[${selectedPreset.value.code}] ${selectedPreset.value.label}`,
-        description: selectedPreset.value.description,
-        operatorNote: customNote.value.trim() || undefined
-      }
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': dispatch.key, ...terminalAuthHeaders() },
+      body
     })
 
     if (res && res.success) {
+      pendingDispatch = null
+      dispatchError.value = ''
       ackData.value = res
       showAckModal.value = true
       startAckCountdown()
@@ -504,7 +527,11 @@ async function submitIssue() {
     }
   } catch (caught) {
     const err = asFetchError(caught)
-    const msg = err?.statusMessage || err?.data?.message || err?.message || 'Failed to dispatch ticket. Please inform station lead.'
+    // No answer at all (connection dropped): the ticket may exist. A retry of this dispatch is safe
+    // (same Idempotency-Key), but the operator should look at the list first.
+    const msg = fetchErrorStatus(caught) === undefined
+      ? 'No answer from the server; the ticket may have been created. Check the station\'s ticket list before dispatching again.'
+      : err?.statusMessage || err?.data?.message || err?.message || 'Failed to dispatch ticket. Please inform station lead.'
     dispatchError.value = msg
     toast.error(msg)
   } finally {
