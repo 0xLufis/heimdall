@@ -93,13 +93,13 @@ public sealed class TelemetrySanityFilter
                 {
                     Issue(issues, "percentage_out_of_range");
                     live.CpuUsagePercent = Math.Clamp(live.CpuUsagePercent, 0, 100);
-                    live.CpuLoad = live.CpuUsagePercent.ToString("F1", CultureInfo.InvariantCulture) + "%";
+                    live.CpuLoad = LiveTelemetryData.FormatPercent(live.CpuUsagePercent);
                 }
                 if (live.RamUsagePercent is < 0 or > 100)
                 {
                     Issue(issues, "percentage_out_of_range");
                     live.RamUsagePercent = Math.Clamp(live.RamUsagePercent, 0, 100);
-                    live.RamUsage = live.RamUsagePercent.ToString("F1", CultureInfo.InvariantCulture) + "%";
+                    live.RamUsage = LiveTelemetryData.FormatPercent(live.RamUsagePercent);
                 }
                 live.Timestamp = SaneTime(live.Timestamp, nowUtc, issues, "live_telemetry");
             }

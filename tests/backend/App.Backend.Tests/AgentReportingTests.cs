@@ -79,6 +79,36 @@ public class AgentReportingTests
         Assert.Equal("Fieldbus", deserialized[0].Category);
     }
 
+    private sealed class NoDrivers : IDriverDiscoveryService
+    {
+        public List<DeviceDriver> DiscoverInstalledDrivers() => new();
+    }
+
+    [Fact]
+    public void LiveTelemetryText_HasADecimalPoint_InACommaDecimalCulture()
+    {
+        var previous = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            // The agent service runs in the machine's culture; on a German or Hungarian system this wrote "7,3%".
+            System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo("de-DE");
+            Assert.Equal("7.3%", LiveTelemetryData.FormatPercent(7.3));
+
+            var service = new SystemInfoService(NullLogger<SystemInfoService>.Instance, new NoDrivers());
+            service.GetSystemInfo(); // the first CPU reading only primes the counters
+            System.Threading.Thread.Sleep(100);
+            var live = service.GetSystemInfo().LiveTelemetry;
+            Assert.NotNull(live);
+            Assert.DoesNotContain(",", live.CpuLoad);
+            Assert.DoesNotContain(",", live.RamUsage);
+            Assert.Equal(live.RamUsagePercent, double.Parse(live.RamUsage.TrimEnd('%'), System.Globalization.CultureInfo.InvariantCulture));
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = previous;
+        }
+    }
+
     [Fact]
     public void PhysicalDrivesComponentContributor_ProducesPhysicalDrivesInventory()
     {

@@ -53,6 +53,12 @@ public class LiveTelemetryData
         }
     }
     public DateTimeOffset Timestamp { get; set; } = DateTimeOffset.UtcNow;
+
+    /// <summary>
+    /// The display form of a percentage ("7.3%"), always with a decimal point: the agent runs in the machine's culture,
+    /// which on a German or Hungarian system wrote "7,3%".
+    /// </summary>
+    public static string FormatPercent(double percent) => percent.ToString("F1", CultureInfo.InvariantCulture) + "%";
 }
 
 public class IndustrialOtData
@@ -587,9 +593,9 @@ public class SystemInfoService : ISystemInfoService
 
         return new LiveTelemetryData
         {
-            CpuLoad = $"{cpuUsage:F1}%",
+            CpuLoad = LiveTelemetryData.FormatPercent(cpuUsage),
             CpuUsagePercent = Math.Round(cpuUsage, 1),
-            RamUsage = $"{ramUsage:F1}%",
+            RamUsage = LiveTelemetryData.FormatPercent(ramUsage),
             RamUsagePercent = Math.Round(ramUsage, 1),
             Status = "Online",
             Timestamp = DateTimeOffset.UtcNow

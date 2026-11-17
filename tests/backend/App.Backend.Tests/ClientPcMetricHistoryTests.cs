@@ -133,6 +133,41 @@ public class ClientPcMetricHistoryTests
     }
 
     [Fact]
+    public async Task LiveUsage_PrefersTheNumbers_OverTextFormattedInTheAgentsCulture()
+    {
+        static SystemInfoRequest Report(string liveJson)
+        {
+            var request = new SystemInfoRequest { Hostname = "ipc-de", MachineIdentifier = "HW-DE", MacAddress = "02:00:00:00:15:01" };
+            request.Components.Add(new InventoryComponent { Name = "Live Telemetry", DataJson = liveJson });
+            return request;
+        }
+
+        // An older agent on a German or Hungarian system: the text in the machine's culture, the numbers as numbers.
+        const string german = "{\"CpuLoad\":\"7,3%\",\"CpuUsagePercent\":7.3,\"RamUsage\":\"45,2%\",\"RamUsagePercent\":45.2}";
+        Assert.Equal(new ClientPcResourceSample(7.3, 45.2, null), ClientPcResourceSample.FromReport(Report(german), NullLogger.Instance));
+        // Text only: an invariant decimal is read; a comma decimal is no value, never 73 or 452.
+        Assert.Equal(new ClientPcResourceSample(21.8, null, null),
+            ClientPcResourceSample.FromReport(Report("{\"CpuLoad\":\"21.8%\",\"RamUsage\":\"45,2%\"}"), NullLogger.Instance));
+        // A number sent as text in the numeric field does not fail the other value.
+        Assert.Equal(new ClientPcResourceSample(12.5, 40, null),
+            ClientPcResourceSample.FromReport(Report("{\"CpuUsagePercent\":\"x\",\"CpuLoad\":\"12.5%\",\"RamUsagePercent\":40}"), NullLogger.Instance));
+
+        // The live view stored on the client PC.
+        var factory = TestSupport.NewFactory("pc-live-usage-culture");
+        await using (var db = factory.CreateDbContext())
+        {
+            var ingestion = new TelemetryIngestionService(NullLogger<TelemetryIngestionService>.Instance, new ControllerRepository(db), factory,
+                new Microsoft.Extensions.Hosting.Internal.HostingEnvironment { EnvironmentName = "Test" }, new ConfigurationBuilder().Build());
+            Assert.True((await ingestion.ProcessSystemInfoAsync(Report(german))).Success);
+        }
+        await using (var db = factory.CreateDbContext())
+        {
+            var averages = (await db.ClientPcs.AsNoTracking().SingleAsync()).ResourceAverages!;
+            Assert.Equal((7.3, 45.2), (averages.CpuUsageAverage, averages.RamUsageAverage));
+        }
+    }
+
+    [Fact]
     public async Task Metrics_PerMinute_NullsForUnreportedValues_GapsForMissingMinutes_AndTheWindowIsHalfOpen()
     {
         var factory = TestSupport.NewFactory("pc-metrics-read");

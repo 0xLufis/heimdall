@@ -240,9 +240,9 @@ internal static class SystemInfoReportMapper
         request.Components.FirstOrDefault(c => c.Name == ComponentNames.LiveTelemetry || c.Name == ComponentNames.RealTimeMetrics);
 
     /// <summary>
-    /// CPU and memory usage (percent) of a live-telemetry component: <c>CpuLoad</c> / <c>RamUsage</c>
-    /// ("21.8%") or, without them, <c>CpuUsagePercent</c> / <c>RamUsagePercent</c>. Null for a value that is
-    /// missing or unreadable.
+    /// CPU and memory usage (percent) of a live-telemetry component: the numbers <c>CpuUsagePercent</c> /
+    /// <c>RamUsagePercent</c> or, without them, the texts <c>CpuLoad</c> / <c>RamUsage</c> ("21.8%"). Null for a value
+    /// that is missing or unreadable.
     /// </summary>
     private static (double? Cpu, double? Ram) ReadLiveUsage(string dataJson, ILogger logger, string hostname)
     {
@@ -262,14 +262,24 @@ internal static class SystemInfoReportMapper
         return (cpu, ram);
     }
 
+    /// <summary>
+    /// The number when the component has it. The text is the agent's display form: older agents formatted it in
+    /// the machine's culture ("7,3%" on a German or Hungarian system), which an invariant parse with thousands
+    /// separators read as 73. It is read only as a fallback, as an invariant decimal without thousands separators;
+    /// anything else is no value.
+    /// </summary>
     private static double? ReadPercent(JsonElement root, string textProperty, string numberProperty)
     {
-        if (root.TryGetProperty(textProperty, out var text))
+        if (root.TryGetProperty(numberProperty, out var number) && number.ValueKind == JsonValueKind.Number && number.TryGetDouble(out var value))
         {
-            var str = text.GetString()?.Replace("%", "").Trim();
-            return double.TryParse(str, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var parsed) ? parsed : null;
+            return value;
         }
-        return root.TryGetProperty(numberProperty, out var number) && number.TryGetDouble(out var value) ? value : null;
+        if (root.TryGetProperty(textProperty, out var text) && text.ValueKind == JsonValueKind.String)
+        {
+            var str = text.GetString()!.Replace("%", "", StringComparison.Ordinal).Trim();
+            return double.TryParse(str, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var parsed) ? parsed : null;
+        }
+        return null;
     }
 
     private const double BytesPerGb = 1024d * 1024d * 1024d;
