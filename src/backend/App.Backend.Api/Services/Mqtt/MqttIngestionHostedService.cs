@@ -399,7 +399,7 @@ public sealed class MqttIngestionHostedService : BackgroundService, IMqttIngesti
         {
             var dbFactory = services.GetRequiredService<IDbContextFactory<AppDbContext>>();
             await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-            var pc = await db.ClientPcs.FirstOrDefaultAsync(p => p.MachineIdentifier == machineId, cancellationToken);
+            var pc = await db.ClientPcs.WithMachineIdentifier(machineId).FirstOrDefaultAsync(cancellationToken);
 
             db.MalformedTelemetryRecords.Add(new MalformedTelemetryRecord
             {

@@ -321,7 +321,7 @@ public class TelemetryIngestionService : ITelemetryIngestionService
         try
         {
             await using var db = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
-            var pc = await db.ClientPcs.FirstOrDefaultAsync(p => p.MachineIdentifier == machineIdentifier, cancellationToken);
+            var pc = await db.ClientPcs.WithMachineIdentifier(machineIdentifier).FirstOrDefaultAsync(cancellationToken);
             if (pc == null)
             {
                 // Auto-provision basic ClientPc if not yet registered (bounded: rate and unassigned count)
@@ -476,7 +476,7 @@ public class TelemetryIngestionService : ITelemetryIngestionService
         try
         {
             await using var db = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
-            var pc = await db.ClientPcs.FirstOrDefaultAsync(p => p.MachineIdentifier == eventMessage.MachineIdentifier, cancellationToken);
+            var pc = await db.ClientPcs.WithMachineIdentifier(eventMessage.MachineIdentifier).FirstOrDefaultAsync(cancellationToken);
 
             var agentEvent = new AgentEvent
             {
@@ -521,7 +521,7 @@ public class TelemetryIngestionService : ITelemetryIngestionService
                 return false;
             }
 
-            var pc = await db.ClientPcs.FirstOrDefaultAsync(p => p.MachineIdentifier == eventMessage.MachineIdentifier, cancellationToken);
+            var pc = await db.ClientPcs.WithMachineIdentifier(eventMessage.MachineIdentifier).FirstOrDefaultAsync(cancellationToken);
             if (pc == null)
             {
                 _logger.LogWarning("Quarantining lifecycle report {EventId} for unknown device {MachineId}", report!.EventId, eventMessage.MachineIdentifier);
@@ -634,7 +634,7 @@ public class TelemetryIngestionService : ITelemetryIngestionService
         RoutedDataPoints routed;
         await using (var db = await _dbContextFactory.CreateDbContextAsync(cancellationToken))
         {
-            var pc = await db.ClientPcs.AsNoTracking().FirstOrDefaultAsync(p => p.MachineIdentifier == batchRequest.MachineIdentifier, cancellationToken);
+            var pc = await db.ClientPcs.AsNoTracking().WithMachineIdentifier(batchRequest.MachineIdentifier).FirstOrDefaultAsync(cancellationToken);
             var stations = pc == null
                 ? new List<DataPointStation>()
                 : (await db.Machines.AsNoTracking()

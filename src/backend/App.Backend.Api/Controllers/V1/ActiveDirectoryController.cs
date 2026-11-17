@@ -150,6 +150,9 @@ public partial class ActiveDirectoryController : ControllerBase
 
         int importedCount = 0;
         int updatedCount = 0;
+        // Machine identifiers are unique across organisations (agent reports and signed commands follow them):
+        // a new host whose identifier is taken, or named twice in the request, refuses the whole import (409).
+        var claimedIdentifiers = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var hostItem in request.Hosts)
         {
@@ -180,6 +183,13 @@ public partial class ActiveDirectoryController : ControllerBase
 
             if (existing == null)
             {
+                var machineIdentifier = string.IsNullOrWhiteSpace(hostItem.MachineIdentifier) ? null : hostItem.MachineIdentifier.Trim();
+                if (machineIdentifier != null && (!claimedIdentifiers.Add(machineIdentifier) ||
+                    await db.ClientPcs.IgnoreQueryFilters().AnyAsync(p => p.MachineIdentifier == machineIdentifier)))
+                {
+                    return Conflict(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.DuplicateEntity,
+                        $"Host '{hostItem.Hostname}': a client PC with machine identifier '{machineIdentifier}' is already registered."));
+                }
                 var newPc = new ClientPc
                 {
                     Id = Guid.NewGuid(),
@@ -188,7 +198,7 @@ public partial class ActiveDirectoryController : ControllerBase
                     MacAddress = hostItem.MacAddress,
                     IpAddress = hostItem.IpAddress,
                     Hostname = hostItem.Hostname,
-                    MachineIdentifier = hostItem.MachineIdentifier,
+                    MachineIdentifier = machineIdentifier,
                     LastOnline = DateTimeOffset.UtcNow,
                     VlanId = hostItem.VlanId,
                     VlanName = hostItem.VlanName,
@@ -219,7 +229,16 @@ public partial class ActiveDirectoryController : ControllerBase
             }
         }
 
-        await db.SaveChangesAsync();
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException)
+        {
+            // A concurrent registration took a MAC address or machine identifier (unique indexes): nothing was imported.
+            return Conflict(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.DuplicateEntity,
+                "A host's MAC address or machine identifier is already registered; nothing was imported."));
+        }
         _logger.LogInformation("Imported {Imported} new and updated {Updated} client PCs via Active Directory VLAN OU discovery.", importedCount, updatedCount);
 
         return Ok(new

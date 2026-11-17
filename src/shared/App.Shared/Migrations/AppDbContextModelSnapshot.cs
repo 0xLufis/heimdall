@@ -1070,6 +1070,11 @@ namespace App.Shared.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_client_pcs_mac_address");
 
+                    b.HasIndex("MachineIdentifier")
+                        .IsUnique()
+                        .HasDatabaseName("ix_client_pcs_machine_identifier")
+                        .HasFilter("machine_identifier IS NOT NULL");
+
                     b.HasIndex("OrganizationId")
                         .HasDatabaseName("ix_client_pcs_organization_id");
 

@@ -64,7 +64,8 @@ public class ControllerRepository : IControllerRepository
         {
             targetPc = await _context.ClientPcs
                 .Include(x => x.InventoryItems)
-                .FirstOrDefaultAsync(x => x.MachineIdentifier == reportedId);
+                .WithMachineIdentifier(reportedId)
+                .FirstOrDefaultAsync();
         }
 
         var existingByMac = string.IsNullOrEmpty(pc.MacAddress) ? null : await _context.ClientPcs
@@ -284,6 +285,9 @@ public class ControllerRepository : IControllerRepository
         return true;
     }
 
+    public Task<bool> MachineIdentifierInUseAsync(string machineIdentifier) =>
+        _context.ClientPcs.IgnoreQueryFilters().AnyAsync(p => p.MachineIdentifier == machineIdentifier);
+
     public async Task<int> GetCountAsync()
     {
         return await _context.ClientPcs.CountAsync();
@@ -484,7 +488,7 @@ public class ControllerRepository : IControllerRepository
         ClientPc? pc = null;
         if (!string.IsNullOrWhiteSpace(report.MachineIdentifier))
         {
-            pc = await _context.ClientPcs.FirstOrDefaultAsync(c => c.MachineIdentifier == report.MachineIdentifier);
+            pc = await _context.ClientPcs.WithMachineIdentifier(report.MachineIdentifier).FirstOrDefaultAsync();
         }
         // Host names are not unique across organizations: the fallback is only for reports without a machine
         // identifier, so a report naming an unknown identifier cannot be pinned on another tenant's PC by host name.

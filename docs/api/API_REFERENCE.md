@@ -167,6 +167,11 @@ tenant-scoped, `404` outside the caller's organization). `source` filters (`Agen
   `AgentLifecycle` events ingested since `agent_events` stores them (migration `AgentEventLifecycleColumns`), `eventId` also
   for other MQTT agent events; older rows have nulls.
 
+#### `POST /api/v1/ClientPc`
+Registers a client PC (`EndpointConfigManagement`; a tenant caller's PC belongs to its organisation). The machine
+identifier is trimmed and unique across organisations (agent reports are matched and commands signed by it): `409`
+(`DuplicateEntity`) when another client PC, of any organisation, holds it or the MAC address.
+
 #### `PUT /api/v1/ClientPc/{id}`, `DELETE /api/v1/ClientPc/{id}`, `PUT` / `DELETE /api/v1/ClientPc/{id}/remote-access/vnc`
 Change a client PC's operator fields (`name`, `hostname`, `macAddress`, `pinnedObjectHandle`, `controlledMachineIds`),
 delete it, or set / clear its VNC link (`{ host, port, path, secure }`; `GET .../remote-access` reads it).
@@ -603,7 +608,9 @@ Approves, downgrades or revokes an OU. The backend records the caller as approve
 Previews host names and tags for the selected OUs (simulated directory: dev builds only, like `ous`).
 
 #### `POST /api/activedirectory/import-hosts`
-Imports candidate hosts into the fleet; hosts of OUs not approved for `read_write` are refused.
+Imports candidate hosts into the fleet; hosts of OUs not approved for `read_write` are refused. A new host whose
+`machineIdentifier` (trimmed) is already registered, in any organisation, or named twice in the request refuses the whole
+import with `409` (`DuplicateEntity`); nothing is imported.
 
 ---
 

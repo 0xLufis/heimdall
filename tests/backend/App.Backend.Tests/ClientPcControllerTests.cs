@@ -63,6 +63,7 @@ public class FakeControllerRepository : IControllerRepository
         return Task.FromResult(false);
     }
 
+    public Task<bool> MachineIdentifierInUseAsync(string machineIdentifier) => Task.FromResult(Items.Any(p => p.MachineIdentifier == machineIdentifier));
     public Task<int> GetCountAsync() => Task.FromResult(Items.Count);
     public Task<int> GetActiveCountAsync(TimeSpan activeThreshold) => Task.FromResult(Items.Count);
     public Task<List<ClientPc>> GetRecentClientsAsync(int count) => Task.FromResult(Items.Take(count).ToList());

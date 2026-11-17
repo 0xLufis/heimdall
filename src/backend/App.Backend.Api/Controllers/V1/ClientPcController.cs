@@ -151,7 +151,9 @@ public partial class ClientPcController : ControllerBase
     }
 
     /// <summary>
-    /// Registers a new client PC in the system.
+    /// Registers a new client PC in the system. 409 when the machine identifier (trimmed) or the MAC address is
+    /// already registered, in any organisation: agent reports are matched and commands signed by the identifier,
+    /// so a second PC with it could capture the device's reports and commands.
     /// </summary>
     /// <param name="pc">Client PC registration entity.</param>
     [HttpPost]
@@ -162,13 +164,19 @@ public partial class ClientPcController : ControllerBase
         // thumbprint), queued commands, events and other navigation graphs are never taken from the client,
         // and a tenant caller's PC belongs to its organization.
         var scope = App.Backend.Api.Security.TenantScopeMiddleware.RequestScope(HttpContext);
+        var machineIdentifier = string.IsNullOrWhiteSpace(pc.MachineIdentifier) ? null : pc.MachineIdentifier.Trim();
+        if (machineIdentifier != null && await _repository.MachineIdentifierInUseAsync(machineIdentifier))
+        {
+            return Conflict(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.DuplicateEntity,
+                "A client PC with this machine identifier is already registered."));
+        }
         var sanitized = new ClientPc
         {
             Id = Guid.NewGuid(),
             Name = pc.Name,
             MacAddress = pc.MacAddress,
             IpAddress = pc.IpAddress,
-            MachineIdentifier = pc.MachineIdentifier,
+            MachineIdentifier = machineIdentifier,
             Hostname = pc.Hostname,
             PinnedObjectHandle = pc.PinnedObjectHandle,
             OrganizationId = scope == null ? pc.OrganizationId
@@ -180,7 +188,17 @@ public partial class ClientPcController : ControllerBase
             Subnet = pc.Subnet,
             AdOuPath = pc.AdOuPath
         };
-        var createdPc = await _repository.CreateAsync(sanitized);
+        ClientPc createdPc;
+        try
+        {
+            createdPc = await _repository.CreateAsync(sanitized);
+        }
+        catch (DbUpdateException)
+        {
+            // Lost a race against another registration (unique machine identifier / MAC address index).
+            return Conflict(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.DuplicateEntity,
+                "A client PC with this machine identifier or MAC address is already registered."));
+        }
         return CreatedAtAction(nameof(GetClientPc), new { id = createdPc.Id }, createdPc);
     }
 

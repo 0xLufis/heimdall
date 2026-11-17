@@ -33,6 +33,8 @@ internal sealed class ClientPcConfiguration : IEntityTypeConfiguration<ClientPc>
                   });
 
         builder.HasIndex(e => e.MacAddress).IsUnique();
+        // Agent reports are matched, and commands signed, by the machine identifier: one client PC per identifier.
+        builder.HasIndex(e => e.MachineIdentifier).IsUnique().HasFilter("machine_identifier IS NOT NULL");
         builder.HasIndex(e => e.Hostname);
         builder.HasIndex(e => e.OrganizationId);
 

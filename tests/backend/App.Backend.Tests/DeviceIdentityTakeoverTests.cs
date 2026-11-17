@@ -177,4 +177,103 @@ public class DeviceIdentityTakeoverTests
         await using var check = factory.CreateDbContext();
         Assert.Equal("HMD-VICTIM", (await check.ClientPcs.AsNoTracking().SingleAsync(p => p.Id == victim.Id)).MachineIdentifier);
     }
+
+    [Fact]
+    public async Task MachineIdentifierOfAnotherOrganizationsDevice_CannotBeRegisteredAgain_ThroughTheApiOrTheAdImport()
+    {
+        var (factory, victim) = await VictimAsync("duplicate-identifier");
+        // The tenant does not see org-b's PC, but its identifier is taken for every organisation.
+        await using (var tenant = factory.CreateDbContext())
+        {
+            tenant.CurrentOrganizationId = "org-a";
+            var controller = new App.Backend.Api.Controllers.V1.ClientPcController(new ControllerRepository(tenant),
+                NullLogger<App.Backend.Api.Controllers.V1.ClientPcController>.Instance).As(TestSupport.Caller("org-a", "u-a", App.Contracts.Security.HeimdallRoles.Engineer));
+            var refused = await controller.CreateClientPc(new ClientPc { Name = "IPC-FAKE", MacAddress = "02:00:00:00:00:AA", MachineIdentifier = " HMD-VICTIM " });
+            Assert.IsType<Microsoft.AspNetCore.Mvc.ConflictObjectResult>(refused.Result);
+            var created = await controller.CreateClientPc(new ClientPc { Name = "IPC-NEW", MacAddress = "02:00:00:00:00:AB", MachineIdentifier = " HMD-NEW " });
+            var pc = Assert.IsType<ClientPc>(Assert.IsType<Microsoft.AspNetCore.Mvc.CreatedAtActionResult>(created.Result).Value);
+            Assert.Equal("HMD-NEW", pc.MachineIdentifier);
+        }
+
+        const string ou = "OU=Robotics,OU=VLAN10-Production,DC=factory,DC=corp";
+        var directory = new App.Backend.Api.Controllers.V1.ActiveDirectoryController(factory, NullLogger<App.Backend.Api.Controllers.V1.ActiveDirectoryController>.Instance);
+        await directory.ApproveOrganizationalUnit(new App.Backend.Api.Dtos.AdOuApprovalRequest { OuPath = ou, AccessLevel = "read_write" });
+        App.Backend.Api.Dtos.AdHostPreviewItem Host(string name, string mac, string identifier) =>
+            new() { Hostname = name, Name = name, MacAddress = mac, MachineIdentifier = identifier, AdOuPath = ou };
+        var taken = await directory.ImportHosts(new App.Backend.Api.Dtos.AdHostImportRequest { Hosts = { Host("CPC-01", "02:00:00:00:00:C1", "HMD-VICTIM") } });
+        Assert.Equal(409, Assert.IsAssignableFrom<Microsoft.AspNetCore.Mvc.ObjectResult>(taken).StatusCode);
+        var twice = await directory.ImportHosts(new App.Backend.Api.Dtos.AdHostImportRequest
+        {
+            Hosts = { Host("CPC-02", "02:00:00:00:00:C2", "HMD-TWIN"), Host("CPC-03", "02:00:00:00:00:C3", "HMD-TWIN") }
+        });
+        Assert.Equal(409, Assert.IsAssignableFrom<Microsoft.AspNetCore.Mvc.ObjectResult>(twice).StatusCode);
+        await using var check = factory.CreateDbContext();
+        Assert.Single(await check.ClientPcs.Where(p => p.MachineIdentifier == "HMD-VICTIM").ToListAsync());
+        Assert.False(await check.ClientPcs.AnyAsync(p => p.Hostname!.StartsWith("CPC-")));
+    }
+
+    [Fact]
+    public async Task Reports_MatchOneClientPcDeterministically_EvenIfTwoHoldTheIdentifier()
+    {
+        // The unique index makes this impossible on PostgreSQL; the in-memory store does not enforce it.
+        var (factory, victim) = await VictimAsync("deterministic-match");
+        var lower = new Guid("00000000-0000-0000-0000-000000000001");
+        await using (var seed = factory.CreateDbContext())
+        {
+            seed.ClientPcs.Add(new ClientPc { Id = lower, Name = "PC-TWIN", Hostname = "ipc-twin", MacAddress = "02:00:00:00:00:77", MachineIdentifier = "HMD-VICTIM", OrganizationId = "org-a" });
+            await seed.SaveChangesAsync();
+        }
+        for (var i = 0; i < 3; i++)
+        {
+            await using var db = factory.CreateDbContext();
+            var result = await new ControllerRepository(db).UpsertReportedDeviceAsync(new ClientPc
+            {
+                MacAddress = victim.MacAddress, Hostname = "ipc-victim", MachineIdentifier = "HMD-VICTIM", LastOnline = Now.AddSeconds(i + 1)
+            });
+            Assert.Equal(lower, result.ClientPc.Id);
+        }
+    }
+
+    [PostgresFact]
+    public async Task MachineIdentifierDeduplication_KeepsOnePcPerIdentifier_SoTheUniqueIndexCanBeCreated_OnPostgres()
+    {
+        await using var database = await ScratchPostgresDatabase.CreateAsync("heimdall_machine_id_dedup");
+        await using var db = ScratchPostgresDatabase.Context(database.ConnectionString);
+        // The state before the migration: no unique index, duplicates and blank identifiers.
+        await db.Database.ExecuteSqlRawAsync("DROP INDEX backend.ix_client_pcs_machine_identifier;");
+        var real = new ClientPc { Id = Guid.NewGuid(), Name = "real", MacAddress = "02:91:48:86:5B:7B", MachineIdentifier = "X", LastOnline = Now.AddHours(-1) };
+        var plcPlaceholder = new ClientPc { Id = Guid.NewGuid(), Name = "plc", MacAddress = "00:00:00:00:00:00", MachineIdentifier = "X", LastOnline = Now };
+        var recent = new ClientPc { Id = Guid.NewGuid(), Name = "recent", MacAddress = "02:00:00:00:00:01", MachineIdentifier = "Y", LastOnline = Now, OrganizationId = "org-b" };
+        var older = new ClientPc { Id = Guid.NewGuid(), Name = "older", MacAddress = "02:00:00:00:00:02", MachineIdentifier = "Y", LastOnline = Now.AddDays(-1), OrganizationId = "org-a" };
+        var neverSeen = new ClientPc { Id = Guid.NewGuid(), Name = "never", MacAddress = "02:00:00:00:00:03", MachineIdentifier = "Y", OrganizationId = "org-a" };
+        var blank1 = new ClientPc { Id = Guid.NewGuid(), Name = "blank1", MacAddress = "02:00:00:00:00:04", MachineIdentifier = " " };
+        var blank2 = new ClientPc { Id = Guid.NewGuid(), Name = "blank2", MacAddress = "02:00:00:00:00:05", MachineIdentifier = "" };
+        var unique = new ClientPc { Id = Guid.NewGuid(), Name = "unique", MacAddress = "02:00:00:00:00:06", MachineIdentifier = "Z" };
+        db.ClientPcs.AddRange(real, plcPlaceholder, recent, older, neverSeen, blank1, blank2, unique);
+        await db.SaveChangesAsync();
+
+        for (var pass = 0; pass < 2; pass++)
+        {
+            await db.Database.ExecuteSqlRawAsync(App.Shared.Migrations.MachineIdentifierUnique.DeduplicateMachineIdentifiersSql);
+        }
+
+        var identifiers = await db.ClientPcs.AsNoTracking().ToDictionaryAsync(p => p.Name, p => p.MachineIdentifier);
+        Assert.Equal("X", identifiers["real"]);          // a real MAC wins over the PLC path's placeholder ...
+        Assert.Null(identifiers["plc"]);                  // ... even though the placeholder row was seen later
+        Assert.Equal("Y", identifiers["recent"]);        // most recently seen
+        Assert.Null(identifiers["older"]);
+        Assert.Null(identifiers["never"]);
+        Assert.Null(identifiers["blank1"]);
+        Assert.Null(identifiers["blank2"]);
+        Assert.Equal("Z", identifiers["unique"]);
+        var notes = await db.AgentEvents.AsNoTracking().Where(e => e.Source == "Heimdall").ToListAsync();
+        Assert.Equal(new[] { neverSeen.Id, older.Id, plcPlaceholder.Id }.OrderBy(id => id), notes.Select(e => e.ClientPcId).OrderBy(id => id));
+        var olderNote = notes.Single(e => e.ClientPcId == older.Id);
+        Assert.Equal("org-a", olderNote.OrganizationId);
+        Assert.Contains(recent.Id.ToString(), olderNote.Message);
+
+        await db.Database.ExecuteSqlRawAsync("CREATE UNIQUE INDEX ix_client_pcs_machine_identifier ON backend.client_pcs (machine_identifier) WHERE machine_identifier IS NOT NULL;");
+        db.ClientPcs.Add(new ClientPc { Id = Guid.NewGuid(), Name = "dup", MacAddress = "02:00:00:00:00:07", MachineIdentifier = "Z" });
+        await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
+    }
 }

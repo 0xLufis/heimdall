@@ -42,6 +42,11 @@ public interface IControllerRepository
     Task<ClientPc?> SetVncEndpointAsync(Guid id, App.Contracts.Inventory.RemoteAccessEndpointDto? vnc);
     /// <summary>Deletes a client PC (false when not visible); same tenant rule as <see cref="UpdateAsync"/>.</summary>
     Task<bool> DeleteAsync(Guid id);
+    /// <summary>
+    /// True when any client PC, of any organisation (the tenant filter does not apply), holds <paramref name="machineIdentifier"/>:
+    /// agent reports are matched and commands signed by it, so it is unique (index <c>ix_client_pcs_machine_identifier</c>).
+    /// </summary>
+    Task<bool> MachineIdentifierInUseAsync(string machineIdentifier);
     Task<int> GetCountAsync();
     Task<int> GetActiveCountAsync(TimeSpan activeThreshold);
     Task<List<ClientPc>> GetRecentClientsAsync(int count);
