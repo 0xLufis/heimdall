@@ -1,0 +1,109 @@
+import type { H3Event } from 'h3'
+import { createError, getProxyRequestHeaders, getRequestHeader, readRawBody, sendProxy } from 'h3'
+import { Readable } from 'node:stream'
+
+/**
+ * Request body limits of the BFF's pass-through proxies (backendProxy.ts, the `/hubs/*` route). h3's
+ * `proxyRequest` reads the whole body into memory before it contacts the backend, without a limit, so a
+ * client could make the BFF buffer gigabytes (the webhook relay and `/hubs/*` need no session at all).
+ * These proxies stream the body instead and cut it at a limit, answering 413.
+ */
+export const BODY_LIMITS = {
+  /** The backend's default request limit (Kestrel `MaxRequestBodySize`, 30,000,000 bytes); larger uploads pass their own. */
+  backend: 30_000_000,
+  /** Task tracker webhooks: the backend's `TaskTrackerWebhookController.MaxBodyBytes`. */
+  webhook: 1024 * 1024,
+  /** SignalR HTTP legs (negotiate, long-polling sends): hub messages are small (the hub accepts 32 KB). */
+  hub: 1024 * 1024
+} as const
+
+const PAYLOAD_METHODS = new Set(['PATCH', 'POST', 'PUT', 'DELETE'])
+const RAW_BODY = Symbol.for('h3RawBody')
+
+/**
+ * The 413 for a body over the limit. The rest of that body is never read, so the connection cannot carry
+ * another request (a keep-alive client would wait on it): the response closes it.
+ */
+function tooLarge(event: H3Event, maxBytes: number) {
+  try {
+    event.node?.res?.setHeader('connection', 'close')
+  } catch {
+    // Headers already sent: the connection ends with the failed response anyway.
+  }
+  return createError({ statusCode: 413, statusMessage: 'Payload Too Large', message: `The request body is larger than ${maxBytes} bytes.` })
+}
+
+export interface LimitedBody {
+  body?: BodyInit
+  duplex?: 'half'
+  /** True once a streamed body went past the limit (the proxied request then fails). */
+  exceeded: () => boolean
+}
+
+/**
+ * The request body for a proxied call, at most `maxBytes`: a declared Content-Length above the limit is
+ * refused (413) before anything is read; a request socket's body is streamed with backpressure and the
+ * stream fails at the limit (chunked uploads). A body that is already in memory (read earlier by the
+ * route, an internal call) is checked by size.
+ */
+export async function limitedRequestBody(event: H3Event, maxBytes: number): Promise<LimitedBody> {
+  let exceeded = false
+  const result: LimitedBody = { exceeded: () => exceeded }
+  if (!PAYLOAD_METHODS.has(event.method)) return result
+  const declared = Number(getRequestHeader(event, 'content-length'))
+  if (Number.isFinite(declared) && declared > maxBytes) throw tooLarge(event, maxBytes)
+
+  const req = event.node?.req
+  // Streamed only from a request socket that has not been read yet; an internal call (unenv), a web
+  // request, a body some code already read, or anything that is no readable stream goes through readRawBody.
+  const inMemory = !req || typeof (req as { pipe?: unknown }).pipe !== 'function' ||
+    (event as { web?: { request?: { body?: unknown } } }).web?.request?.body || (event as { _requestBody?: unknown })._requestBody ||
+    RAW_BODY in req || 'rawBody' in req || 'body' in req || '__unenv__' in req
+  if (inMemory) {
+    const raw = await readRawBody(event, false)
+    if (raw && raw.byteLength > maxBytes) throw tooLarge(event, maxBytes)
+    // A Buffer is a valid fetch body (TypeScript's DOM types want an ArrayBuffer-backed view).
+    if (raw) result.body = raw as unknown as BodyInit
+    return result
+  }
+
+  let total = 0
+  result.body = (Readable.toWeb(req) as ReadableStream<Uint8Array>).pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) {
+      total += chunk.byteLength
+      if (total > maxBytes) {
+        exceeded = true
+        controller.error(tooLarge(event, maxBytes))
+        return
+      }
+      controller.enqueue(chunk)
+    }
+  }))
+  result.duplex = 'half'
+  return result
+}
+
+/**
+ * h3's `proxyRequest` with a streamed, size-limited body ({@link limitedRequestBody}): the client's headers
+ * (as `proxyRequest` forwards them) overlaid with `headers`, redirects not followed. Throws 413 when the
+ * body is too large, else whatever `sendProxy` throws (502 when the backend cannot be reached).
+ */
+export async function proxyWithBodyLimit(event: H3Event, target: string, options: { headers?: Record<string, string>; maxBodyBytes: number }) {
+  const limited = await limitedRequestBody(event, options.maxBodyBytes)
+  const headers = new Headers(getProxyRequestHeaders(event) as Record<string, string>)
+  for (const [key, value] of Object.entries(options.headers ?? {})) headers.set(key, value)
+  try {
+    return await sendProxy(event, target, {
+      fetchOptions: {
+        method: event.method,
+        headers,
+        redirect: 'manual',
+        ...(limited.body !== undefined ? { body: limited.body } : {}),
+        ...(limited.duplex ? { duplex: limited.duplex } : {})
+      } as RequestInit
+    })
+  } catch (err) {
+    if (limited.exceeded()) throw tooLarge(event, options.maxBodyBytes)
+    throw err
+  }
+}

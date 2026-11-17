@@ -19,5 +19,6 @@ export default defineEventHandler(async (event) => {
   if (Number(getHeader(event, 'content-length') || 0) > MAX_STATION_MODEL_BYTES + 64 * 1024) {
     throw createError({ statusCode: 413, statusMessage: 'Station models are limited to 50 MB.' })
   }
-  return proxyToBackend(event, 'v1', `machine/${id}/model`, 'StationModel')
+  // The same limit for a chunked upload: proxyToBackend streams the body and cuts it there.
+  return proxyToBackend(event, 'v1', `machine/${id}/model`, 'StationModel', MAX_STATION_MODEL_BYTES + 64 * 1024)
 })

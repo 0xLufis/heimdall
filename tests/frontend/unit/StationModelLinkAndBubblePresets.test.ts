@@ -92,7 +92,8 @@ describe('station 3D model upload', () => {
     await expect(uploadPut(ev('engineer', { 'content-type': 'multipart/form-data; boundary=x', 'content-length': String(60 * 1024 * 1024) }))).rejects.toMatchObject({ statusCode: 413 })
     await expect(uploadPut(ev('engineer', { 'content-type': 'multipart/form-data; boundary=x' }, { id: '../admin' }))).rejects.toMatchObject({ statusCode: 404 })
     await expect(uploadPut(ev('engineer', { 'content-type': 'multipart/form-data; boundary=x' }))).resolves.toMatchObject({ url: `/api/v1/machine/${ID}/model` })
-    expect(proxied[0].slice(1)).toEqual(['v1', `machine/${ID}/model`, 'StationModel'])
+    // The 50 MB limit holds for a chunked upload too: proxyToBackend streams the body and cuts it there.
+    expect(proxied[0].slice(1)).toEqual(['v1', `machine/${ID}/model`, 'StationModel', 50 * 1024 * 1024 + 64 * 1024])
     await modelGet(ev('technician', {}))
     expect(proxied[1].slice(1)).toEqual(['v1', `machine/${ID}/model`, 'StationModel'])
     vi.doUnmock('~~/server/utils/backendProxy')

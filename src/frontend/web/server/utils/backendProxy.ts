@@ -1,6 +1,7 @@
 import type { H3Event } from 'h3'
-import { getHeader, getMethod, getRequestURL, proxyRequest, setResponseStatus } from 'h3'
+import { getHeader, getMethod, getRequestURL, isError, setResponseStatus } from 'h3'
 import { auth } from './auth'
+import { BODY_LIMITS, proxyWithBodyLimit } from './requestBodyLimit'
 import { readSessionCookie } from './sessionCookie'
 import { backendBaseUrl } from './backendBaseUrl'
 import { forwardedForHeaders } from './forwardedFor'
@@ -19,6 +20,8 @@ import { forwardedForHeaders } from './forwardedFor'
  * - The 502 response does not disclose the internal backend address.
  * - `X-Forwarded-For` sent to the backend ends with the address the request's socket came from
  *   (./forwardedFor.ts), so the backend's per-caller rate limits count the client, not the BFF.
+ * - Request bodies are streamed to the backend, not buffered, and cut at a limit (413;
+ *   ./requestBodyLimit.ts): the backend's own default for user calls unless a route passes its own.
  */
 
 const RETRYABLE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
@@ -102,11 +105,17 @@ export function bffServiceKeyHeaders(): Record<string, string> {
 /** Client headers a user-session proxy call never passes on (the session bearer replaces `authorization`). */
 export const USER_PROXY_DROPPED_HEADERS = ['cookie', 'x-organization-id', 'x-heimdall-service-key', 'x-heimdall-agent-key', 'x-heimdall-machine-identifier', 'x-api-key', 'x-extension-key'] as const
 
+/** A 413 from the body limit, answered as such instead of as an unreachable backend. */
+function bodyTooLarge(err: unknown) {
+  return isError(err) && err.statusCode === 413
+}
+
 /**
  * Proxies the current request to `${BACKEND_API_URL}/api/${prefix}/${subPath}` preserving the
- * original query string (including repeated keys).
+ * original query string (including repeated keys). `maxBodyBytes`: the request body limit (default: the
+ * backend's own default limit).
  */
-export async function proxyToBackend(event: H3Event, prefix: string, subPath: string | undefined, label = 'Proxy') {
+export async function proxyToBackend(event: H3Event, prefix: string, subPath: string | undefined, label = 'Proxy', maxBodyBytes: number = BODY_LIMITS.backend) {
   const safePath = sanitizeProxyPath(subPath)
   if (safePath === null) {
     setResponseStatus(event, 400)
@@ -123,18 +132,19 @@ export async function proxyToBackend(event: H3Event, prefix: string, subPath: st
   // call runs as the session (bearer and organisation above) and nothing else. A browser that sent
   // `X-Heimdall-Agent-Key` / `X-Heimdall-Service-Key` could otherwise reach the backend's machine
   // endpoints (which sit behind the BFF) through `/api/proxy`.
-  const opts = { headers, fetchOptions: { redirect: 'manual' as const } }
+  const opts = { headers, maxBodyBytes }
   for (const header of USER_PROXY_DROPPED_HEADERS) delete event.node.req.headers[header]
 
   try {
-    return await proxyRequest(event, target, opts)
+    return await proxyWithBodyLimit(event, target, opts)
   } catch (firstErr: unknown) {
+    if (bodyTooLarge(firstErr)) throw firstErr
     let err = firstErr
     if (RETRYABLE_METHODS.has(getMethod(event))) {
       // Single retry for transient backend restarts / hot reloads.
       await new Promise(resolve => setTimeout(resolve, 250))
       try {
-        return await proxyRequest(event, target, opts)
+        return await proxyWithBodyLimit(event, target, opts)
       } catch (retryErr: unknown) {
         err = retryErr
       }
@@ -157,9 +167,10 @@ const CREDENTIAL_HEADERS = ['cookie', 'authorization', 'x-organization-id', 'x-h
  * Proxies to `${BACKEND_API_URL}/api/${prefix}/${subPath}` without any caller credentials: for public
  * backend endpoints that authenticate the request themselves (task tracker webhooks: shared secret /
  * HMAC signature over the raw body, which is forwarded unchanged with the query string). Session
- * cookies, bearer tokens, tenant and machine keys a client sent are dropped. No retries (POST).
+ * cookies, bearer tokens, tenant and machine keys a client sent are dropped. No retries (POST). The body
+ * is limited to `maxBodyBytes` (default: the webhook limit, 1 MiB; 413 above it).
  */
-export async function proxyToBackendAnonymous(event: H3Event, prefix: string, subPath: string | undefined, label = 'AnonymousProxy') {
+export async function proxyToBackendAnonymous(event: H3Event, prefix: string, subPath: string | undefined, label = 'AnonymousProxy', maxBodyBytes: number = BODY_LIMITS.webhook) {
   const safePath = sanitizeProxyPath(subPath)
   if (safePath === null) {
     setResponseStatus(event, 400)
@@ -171,8 +182,9 @@ export async function proxyToBackendAnonymous(event: H3Event, prefix: string, su
     // No credentials, but the caller's address: the backend limits these endpoints per client.
     const headers = forwardedForHeaders(event)
     if (!headers['X-Forwarded-For']) delete event.node.req.headers['x-forwarded-for']
-    return await proxyRequest(event, target, { headers, fetchOptions: { redirect: 'manual' as const } })
+    return await proxyWithBodyLimit(event, target, { headers, maxBodyBytes })
   } catch (err: unknown) {
+    if (bodyTooLarge(err)) throw err
     console.warn(`[${label}] backend unreachable for /api/${prefix}/${safePath}:`, (err as Error)?.message || err)
     setResponseStatus(event, 502)
     return { statusCode: 502, error: 'Bad Gateway', message: 'The Heimdall backend is currently unavailable.' }

@@ -1,6 +1,8 @@
-import { defineEventHandler, getRequestURL, proxyRequest } from 'h3'
+import { defineEventHandler, getRequestURL } from 'h3'
 import { backendAuthHeaders, sanitizeProxyPath } from '../../utils/backendProxy'
 import { backendBaseUrl } from '../../utils/backendBaseUrl'
+import { getAuthenticatedUser } from '../../utils/authHelper'
+import { BODY_LIMITS, proxyWithBodyLimit } from '../../utils/requestBodyLimit'
 
 /**
  * Same-origin SignalR endpoint (`/hubs/*` -> backend `/hubs/*`) for the HTTP legs of a hub
@@ -10,7 +12,8 @@ import { backendBaseUrl } from '../../utils/backendBaseUrl'
  * authenticates the call itself, like every other backend call: the session bearer and the
  * session's organisation from `backendAuthHeaders`, never the raw cookie jar or a client-chosen
  * `X-Organization-Id`. The backend's MaintenanceHub (`MaintenanceOperations` policy) then sees the
- * signed-in user.
+ * signed-in user. Like the `/api/*` guard, a request without a session is refused here (401) before its
+ * body is touched; bodies are streamed and limited to 1 MiB (413; hub messages are small).
  *
  * WebSocket upgrades do not pass through this handler: the BFF refuses an upgrade on any path without
  * WebSocket hooks (server/plugins/websocketServer.ts), so a hub client that reaches `/hubs/` through the
@@ -24,9 +27,11 @@ export default defineEventHandler(async (event) => {
     event.node.res.statusCode = 400
     return { statusCode: 400, error: 'Bad Request', message: 'Invalid hub path.' }
   }
+  // The hub needs a signed-in user (MaintenanceOperations); refuse anonymous calls before reading anything.
+  await getAuthenticatedUser(event, true)
   const target = `${backendBaseUrl()}/hubs/${safePath}${getRequestURL(event).search}`
   const headers = await backendAuthHeaders(event)
   delete event.node.req.headers.cookie
   delete event.node.req.headers['x-organization-id']
-  return proxyRequest(event, target, { headers })
+  return proxyWithBodyLimit(event, target, { headers, maxBodyBytes: BODY_LIMITS.hub })
 })
