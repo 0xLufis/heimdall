@@ -142,6 +142,20 @@ describe('RemoteQuickViewModal.vue Component Test Suite', () => {
     expect(wrapper.text()).toContain('10.42.2.11:6080/vnc/ws')
   })
 
+  it('uses the BFF relay when the page\'s runtime config says the gateway is on (set at run time by the server)', async () => {
+    vi.stubGlobal('useRuntimeConfig', () => ({ public: { remoteDesktopGateway: true } }))
+    try {
+      mount(RemoteQuickViewModal, {
+        props: { controller: { ...mockController, id: 'ctrl-win-02', name: 'IPC-L02', hostname: 'IPC-L02', ipAddress: '10.42.2.11' } as any, open: true },
+        global: { stubs: modalStubs }
+      })
+      await vi.waitFor(() => expect(rfbUrls).toEqual([`ws://${window.location.host}/api/remote-desktop/ctrl-win-02`]), settle)
+    } finally {
+      vi.unstubAllGlobals()
+      vi.stubGlobal('$fetch', fetchMock)
+    }
+  })
+
   it('does not open any session for a controller without a linked endpoint', async () => {
     const wrapper = mount(RemoteQuickViewModal, {
       props: { controller: { ...mockController, id: 'ctrl-unlinked', name: 'IPC-BARE', hostname: 'IPC-BARE', ipAddress: '10.42.9.9' } as any, open: true },

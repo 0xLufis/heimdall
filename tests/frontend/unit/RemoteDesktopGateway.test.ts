@@ -168,6 +168,23 @@ describe('gateway authorization and target', () => {
     expect(buildGatewayWebSocketUrl(PC, { protocol: 'https:', host: 'heimdall.plant' })).toBe(`wss://heimdall.plant/api/remote-desktop/${PC}`)
   })
 
+  it('hands the browser the run-time gateway switch, not the build-time one (page requests only)', async () => {
+    vi.stubGlobal('defineNitroPlugin', (plugin: unknown) => plugin)
+    const config = { public: { remoteDesktopGateway: false } as Record<string, unknown> }
+    vi.stubGlobal('useRuntimeConfig', () => config)
+    const { default: plugin } = await import('~~/server/plugins/remoteDesktopRuntimeConfig')
+    const hooks: Record<string, (event: { path: string }) => void> = {}
+    ;(plugin as any)({ hooks: { hook: (name: string, fn: (event: { path: string }) => void) => { hooks[name] = fn } } })
+
+    hooks.request!({ path: '/dashboard/clients/abc' })
+    expect(config.public.remoteDesktopGateway).toBe(true)
+    process.env.HEIMDALL_REMOTE_DESKTOP_GATEWAY = 'false'
+    hooks.request!({ path: '/api/proxy/ClientPc' })
+    expect(config.public.remoteDesktopGateway).toBe(true)
+    hooks.request!({ path: '/dashboard/clients/abc?tab=remote' })
+    expect(config.public.remoteDesktopGateway).toBe(false)
+  })
+
   it('caps concurrent sessions per user', () => {
     const sessions = new GatewaySessions()
     for (let i = 0; i < MAX_SESSIONS_PER_USER; i++) expect(sessions.tryOpen('u')).toBe(true)

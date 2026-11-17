@@ -136,6 +136,12 @@ services:
       # Encrypts MFA secrets / backup-code digests in the auth schema (same variable as the backend).
       - HEIMDALL_ENCRYPTION_KEY=${HEIMDALL_ENCRYPTION_KEY:-Heimdall_AES256_GCM_Staging_Key_2026_Secure32B!}
       - DATABASE_URL=postgresql://dotnet_backend:your_backend_pw@postgres:5432/${POSTGRES_DB:-heimdall_staging_db}
+      # Remote-desktop gateway (docs/guide/CONFIGURATION_REFERENCE.md): read at run time by the BFF, which also
+      # tells the browser whether to use it. Off unless set in .env.
+      - HEIMDALL_REMOTE_DESKTOP_GATEWAY=${HEIMDALL_REMOTE_DESKTOP_GATEWAY:-false}
+      - HEIMDALL_REMOTE_DESKTOP_ALLOWED_TARGETS=${HEIMDALL_REMOTE_DESKTOP_ALLOWED_TARGETS:-}
+      - HEIMDALL_REMOTE_DESKTOP_DEFAULT_HOST=${HEIMDALL_REMOTE_DESKTOP_DEFAULT_HOST:-}
+      - HEIMDALL_REMOTE_DESKTOP_MAX_SESSION_MINUTES=${HEIMDALL_REMOTE_DESKTOP_MAX_SESSION_MINUTES:-}
     depends_on:
       - backend
       - postgres

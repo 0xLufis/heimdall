@@ -10,6 +10,20 @@ export function gatewayEnabled(): boolean {
   return process.env.HEIMDALL_REMOTE_DESKTOP_GATEWAY === 'true'
 }
 
+/** Paths that never render a page (and so never hand the runtime config to a browser). */
+const NO_PAGE_PREFIXES = ['/api/', '/_nuxt/', '/hubs/']
+
+/**
+ * The browser's switch (`runtimeConfig.public.remoteDesktopGateway`, read by RemoteQuickViewModal) set from
+ * the same run-time `HEIMDALL_REMOTE_DESKTOP_GATEWAY` as the relay (server/plugins/remoteDesktopRuntimeConfig.ts,
+ * per page request). nuxt.config.ts evaluated it at build time, so a production image built without the
+ * variable kept connecting straight to the controllers while the relay was on (and the reverse).
+ */
+export function shareGatewayFlag(path: string, config: { public: Record<string, unknown> }): void {
+  if (NO_PAGE_PREFIXES.some(prefix => path.startsWith(prefix))) return
+  config.public.remoteDesktopGateway = gatewayEnabled()
+}
+
 /**
  * Host for endpoints registered without one ("the host serving the web UI"): the BFF's own host. It is
  * a loopback address by default, so such endpoints are relayed only when the allow-list names it.

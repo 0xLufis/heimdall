@@ -101,6 +101,12 @@ services:
       # Same value as the backend's (kiosk endpoints).
       - HEIMDALL_BFF_SERVICE_KEY=${HEIMDALL_BFF_SERVICE_KEY:-}
       - DATABASE_URL=postgresql://${POSTGRES_USER:-heimdall_admin}:${POSTGRES_PASSWORD:-heimdall_secure_password_change_me}@postgres:5432/${POSTGRES_DB:-heimdall_db}
+      # Remote-desktop gateway (docs/guide/CONFIGURATION_REFERENCE.md): read at run time by the BFF, which also
+      # tells the browser whether to use it. Off unless set in .env.
+      - HEIMDALL_REMOTE_DESKTOP_GATEWAY=${HEIMDALL_REMOTE_DESKTOP_GATEWAY:-false}
+      - HEIMDALL_REMOTE_DESKTOP_ALLOWED_TARGETS=${HEIMDALL_REMOTE_DESKTOP_ALLOWED_TARGETS:-}
+      - HEIMDALL_REMOTE_DESKTOP_DEFAULT_HOST=${HEIMDALL_REMOTE_DESKTOP_DEFAULT_HOST:-}
+      - HEIMDALL_REMOTE_DESKTOP_MAX_SESSION_MINUTES=${HEIMDALL_REMOTE_DESKTOP_MAX_SESSION_MINUTES:-}
     depends_on:
       - backend
       - postgres

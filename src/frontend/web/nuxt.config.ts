@@ -160,7 +160,9 @@ export default defineNuxtConfig({
     enableTelemetry: resolveModuleFlagsFromEnv(process.env).enableTelemetry,
     public: {
       signalrHubUrl: process.env.SIGNALR_HUB_URL || (process.env.NODE_ENV !== 'production' ? 'http://localhost:5099/hubs/maintenance' : '/hubs/maintenance'),
-      // noVNC goes through the BFF's authenticated relay instead of straight to the controller.
+      // noVNC goes through the BFF's authenticated relay instead of straight to the controller. Only a
+      // default: server/plugins/remoteDesktopRuntimeConfig.ts sets it per page from the run-time
+      // HEIMDALL_REMOTE_DESKTOP_GATEWAY, the switch the relay itself reads.
       remoteDesktopGateway: process.env.HEIMDALL_REMOTE_DESKTOP_GATEWAY === 'true',
       enableDevFeatures: parseEnvBoolean(process.env.HEIMDALL_ENABLE_DEV) ?? (process.env.NODE_ENV !== 'production' && process.env.HEIMDALL_ENABLE_DEV !== 'false'),
       enableDebugFeatures: parseEnvBoolean(process.env.HEIMDALL_ENABLE_DEBUG) ?? parseEnvBoolean(process.env.HEIMDALL_DEBUG) ?? false,
