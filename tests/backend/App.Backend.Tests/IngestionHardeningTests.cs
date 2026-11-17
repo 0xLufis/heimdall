@@ -73,6 +73,67 @@ public class IngestionHardeningTests
     }
 
     [Fact]
+    public async Task Upsert_ComparesStoredJsonByValue_NotByJsonbsCanonicalText()
+    {
+        await using var db = NewDb();
+        // What PostgreSQL hands back for a jsonb column: keys reordered, ": " and ", " separators, its own number and
+        // string notation (the in-memory provider stores the text as given).
+        db.ClientPcs.Add(new ClientPc
+        {
+            Id = Guid.NewGuid(), Name = "ipc-2", Hostname = "ipc-2", MacAddress = "00:11:22:33:44:66", MachineIdentifier = "HMD-2",
+            IpAddress = "10.0.0.5",
+            SystemMetadata = System.Text.Json.JsonDocument.Parse("""{"Domain": "PLANT", "OsVersion": "Windows 11 é"}"""),
+            InventoryItems = new List<BaseInventoryItem>
+            {
+                new PcHardware { Id = Guid.NewGuid(), Name = "CPU", Type = "i7", Metadata = System.Text.Json.JsonDocument.Parse("""{"Load": 100, "Cores": 8, "Flags": ["avx", "sse4"]}""") }
+            }
+        });
+        await db.SaveChangesAsync();
+
+        // The agent's compact text with its own key order and notation, same values.
+        var report = Report(DateTimeOffset.UtcNow);
+        report.SystemMetadata = System.Text.Json.JsonDocument.Parse("""{"OsVersion":"Windows 11 é","Domain":"PLANT"}""");
+        ((PcHardware)report.InventoryItems[0]).Metadata = System.Text.Json.JsonDocument.Parse("""{"Cores":8,"Flags":["avx","sse4"],"Load":1E2}""");
+
+        Assert.False((await new ControllerRepository(db).UpsertReportedDeviceAsync(report)).InventoryChanged);
+
+        var changed = Report(DateTimeOffset.UtcNow);
+        changed.SystemMetadata = System.Text.Json.JsonDocument.Parse("""{"OsVersion":"Windows 11 é","Domain":"PLANT"}""");
+        ((PcHardware)changed.InventoryItems[0]).Metadata = System.Text.Json.JsonDocument.Parse("""{"Cores":8,"Flags":["sse4","avx"],"Load":100}""");
+        Assert.True((await new ControllerRepository(db).UpsertReportedDeviceAsync(changed)).InventoryChanged);
+    }
+
+    [PostgresFact]
+    public async Task Upsert_UnchangedReport_IsNoInventoryChange_OnPostgres()
+    {
+        await using var database = await ScratchPostgresDatabase.CreateAsync("heimdall_same_json");
+        await using var dataSource = database.BackendDataSource();
+        var at = DateTimeOffset.UtcNow;
+        await using (var db = ScratchPostgresDatabase.Context(dataSource))
+        {
+            Assert.True((await new ControllerRepository(db).UpsertReportedDeviceAsync(Report(at))).InventoryChanged);
+        }
+
+        // A new context reads system_metadata and the hardware metadata back from jsonb.
+        await using (var db = ScratchPostgresDatabase.Context(dataSource))
+        {
+            var heartbeat = Report(at.AddSeconds(10), cpuLoad: 40);
+            heartbeat.SystemMetadata = System.Text.Json.JsonDocument.Parse("""{"OsVersion":"Windows 11","Domain":"PLANT","Build":22631}""");
+            ((PcHardware)heartbeat.InventoryItems[0]).Metadata = System.Text.Json.JsonDocument.Parse("""{"Model":"Core i7-1185G7","Cores":8,"Threads":16}""");
+            Assert.True((await new ControllerRepository(db).UpsertReportedDeviceAsync(heartbeat)).InventoryChanged);
+        }
+        await using (var db = ScratchPostgresDatabase.Context(dataSource))
+        {
+            var heartbeat = Report(at.AddSeconds(20), cpuLoad: 55);
+            heartbeat.SystemMetadata = System.Text.Json.JsonDocument.Parse("""{"OsVersion":"Windows 11","Domain":"PLANT","Build":22631}""");
+            ((PcHardware)heartbeat.InventoryItems[0]).Metadata = System.Text.Json.JsonDocument.Parse("""{"Model":"Core i7-1185G7","Cores":8,"Threads":16}""");
+            var result = await new ControllerRepository(db).UpsertReportedDeviceAsync(heartbeat);
+            Assert.False(result.InventoryChanged);
+            Assert.Equal(55, result.ClientPc.ResourceAverages!.CpuUsageAverage);
+        }
+    }
+
+    [Fact]
     public async Task ReportedHardware_BelongsToTheClientPcsOrganization_AndFollowsItWhenThePcMoves()
     {
         var databaseName = $"ingest-hardware-org-{Guid.NewGuid()}";

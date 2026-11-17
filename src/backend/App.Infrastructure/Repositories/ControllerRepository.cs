@@ -233,12 +233,18 @@ public class ControllerRepository : IControllerRepository
         return stored == null && !merged.RootElement.EnumerateObject().Any() ? null : merged;
     }
 
-    /// <summary>True when both documents serialize to the same JSON text (both null counts as equal).</summary>
+    /// <summary>
+    /// True when both documents hold the same JSON value (both null counts as equal): property order, white space, string
+    /// escapes and number notation do not matter. A document read back from a PostgreSQL <c>jsonb</c> column is in jsonb's
+    /// canonical text (keys reordered, <c>": "</c> and <c>", "</c> separators), so comparing the raw text made every report
+    /// an inventory change: every hardware row and the metadata rewritten, the inventory caches cleared and
+    /// <c>InventoryUpdated</c> broadcast on every heartbeat.
+    /// </summary>
     private static bool SameJson(JsonDocument? a, JsonDocument? b)
     {
         if (ReferenceEquals(a, b)) return true;
         if (a == null || b == null) return false;
-        return a.RootElement.GetRawText() == b.RootElement.GetRawText();
+        return JsonElement.DeepEquals(a.RootElement, b.RootElement);
     }
 
     public async Task<ClientPc?> UpdateAsync(

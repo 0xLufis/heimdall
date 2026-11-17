@@ -90,6 +90,15 @@ internal sealed class ScratchPostgresDatabase : IAsyncDisposable
         new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(connectionString).UseSnakeCaseNamingConvention().Options);
 
     /// <summary>
+    /// A data source configured like the backend's (dynamic JSON, which the jsonb-mapped value objects such as
+    /// <c>ClientPc.FreeDiskSpace</c> need); dispose it after the contexts made from it.
+    /// </summary>
+    public Npgsql.NpgsqlDataSource BackendDataSource() => new Npgsql.NpgsqlDataSourceBuilder(ConnectionString).EnableDynamicJson().Build();
+
+    public static AppDbContext Context(Npgsql.NpgsqlDataSource dataSource) =>
+        new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(dataSource).UseSnakeCaseNamingConvention().Options);
+
+    /// <summary>
     /// Better-Auth's tables as the BFF's Drizzle migrations create them (the EF model excludes them from its own
     /// schema), for tests whose code reads users, organisations or memberships.
     /// </summary>
