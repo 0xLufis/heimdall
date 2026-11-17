@@ -17,6 +17,7 @@ import {
   authorizeRemoteDesktop,
   canonicalHost,
   controllerIdFromUrl,
+  isWebUiOrigin,
   gatewayTargetUrl,
   isAllowedTarget,
   resolveGatewayTarget,
@@ -185,6 +186,21 @@ describe('gateway authorization and target', () => {
     expect(config.public.remoteDesktopGateway).toBe(false)
   })
 
+  it('accepts the web UI\'s own origin only', () => {
+    const h = (headers: Record<string, string>) => new Headers(headers)
+    expect(isWebUiOrigin(h({ host: 'heimdall.plant.example', origin: 'https://heimdall.plant.example' }))).toBe(true)
+    expect(isWebUiOrigin(h({ host: 'localhost:3000', origin: 'http://localhost:3000' }))).toBe(true)
+    // Behind a reverse proxy that rewrites Host.
+    expect(isWebUiOrigin(h({ host: '127.0.0.1:3000', 'x-forwarded-host': 'heimdall.plant.example', origin: 'https://heimdall.plant.example' }))).toBe(true)
+    process.env.BETTER_AUTH_URL = 'https://heimdall.plant.example'
+    expect(isWebUiOrigin(h({ host: '127.0.0.1:3000', origin: 'https://heimdall.plant.example' }))).toBe(true)
+    expect(isWebUiOrigin(h({ host: 'heimdall.plant.example', origin: 'https://wiki.plant.example' }))).toBe(false)
+    expect(isWebUiOrigin(h({ host: 'heimdall.plant.example', origin: 'https://heimdall.plant.example.evil.test' }))).toBe(false)
+    expect(isWebUiOrigin(h({ host: 'heimdall.plant.example' }))).toBe(false)
+    expect(isWebUiOrigin(h({ host: 'heimdall.plant.example', origin: 'null' }))).toBe(false)
+    expect(isWebUiOrigin(h({ host: 'heimdall.plant.example', origin: 'file://heimdall.plant.example' }))).toBe(false)
+  })
+
   it('caps concurrent sessions per user', () => {
     const sessions = new GatewaySessions()
     for (let i = 0; i < MAX_SESSIONS_PER_USER; i++) expect(sessions.tryOpen('u')).toBe(true)
@@ -246,10 +262,9 @@ describe('gateway relay (real sockets)', () => {
   }
 
   function connect(port: number, path = `/api/remote-desktop/${PC}`, headers?: Record<string, string>) {
-    // Node's WebSocket (undici) takes request headers in its init object; a browser sends the cookie itself.
-    const client = headers
-      ? new WebSocket(`ws://127.0.0.1:${port}${path}`, { protocols: ['binary'], headers } as any)
-      : new WebSocket(`ws://127.0.0.1:${port}${path}`, ['binary'])
+    // Node's WebSocket (undici) takes request headers in its init object. A browser sends the page's origin
+    // (and its cookies) itself; here the page is served from the gateway's own address unless a test says otherwise.
+    const client = new WebSocket(`ws://127.0.0.1:${port}${path}`, { protocols: ['binary'], headers: { origin: `http://127.0.0.1:${port}`, ...headers } } as any)
     client.binaryType = 'arraybuffer'
     const opened = new Promise<boolean>((resolve) => {
       client.addEventListener('open', () => resolve(true))
@@ -278,6 +293,21 @@ describe('gateway relay (real sockets)', () => {
     const { opened } = connect(await startGateway())
     expect(await opened).toBe(false)
     expect(backendCalls).toHaveLength(0)
+  })
+
+  it('refuses an upgrade from a page that is not the web UI (cross-site WebSocket hijacking)', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await startUpstream()
+    const port = await startGateway()
+    // A page on another host of the same site, a missing origin, an opaque one: refused before any authorization.
+    expect(await connect(port, undefined, { origin: 'https://wiki.plant.example' }).opened).toBe(false)
+    expect(await connect(port, undefined, { origin: 'null' }).opened).toBe(false)
+    expect(backendCalls).toHaveLength(0)
+    // The configured public origin is the web UI too.
+    process.env.BETTER_AUTH_URL = 'https://heimdall.plant.example'
+    const viaPublicOrigin = connect(port, undefined, { origin: 'https://heimdall.plant.example' })
+    expect(await viaPublicOrigin.opened).toBe(true)
+    viaPublicOrigin.client.close()
   })
 
   it('refuses a viewer message above the size cap, before the server buffers it', async () => {

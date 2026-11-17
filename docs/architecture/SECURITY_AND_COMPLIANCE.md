@@ -461,6 +461,10 @@ OT network.
   only when the target policy below allows it; host-less endpoints mean the BFF host
   (`HEIMDALL_REMOTE_DESKTOP_DEFAULT_HOST`, default `127.0.0.1`). Endpoints are registered by endpoint managers
   (`PUT .../remote-access/vnc`, `EndpointConfigManagement`), so the endpoint alone is not trusted.
+* **From where.** Only the web UI's own pages: the upgrade's `Origin` must be `BETTER_AUTH_URL`'s origin or name
+  the host the request was sent to (`Host` / `X-Forwarded-Host`), else 403. The session cookie alone is not enough,
+  because a browser sends it with a WebSocket handshake from any page of the same site (cross-site WebSocket
+  hijacking).
 * **Who.** A signed-in session with `RemoteExecution`; refusals are HTTP 401 / 403 / 404 on the upgrade. The
   rule holds for the whole session, not only at connection time: every minute the open relay is authorized again
   with the session it was opened with (read from the database, not refreshed by the check), and a revoked or

@@ -5,6 +5,7 @@ import {
   controllerIdFromUrl,
   gatewaySessions,
   GatewayRefusal,
+  isWebUiOrigin,
   sessionHeaders,
   type GatewayAuthorization
 } from '../../utils/remoteDesktopGateway'
@@ -13,7 +14,8 @@ import { maxSessionMs, relayLimits, relayTimings } from '../../utils/remoteDeskt
 /**
  * `wss://<web UI>/api/remote-desktop/{controllerId}`: noVNC (RFB over WebSocket, subprotocol
  * `binary`) relayed to the controller's registered websockify endpoint. Authorization and the
- * target (and its policy: utils/remoteDesktopGateway.ts, resolveGatewayTarget) are resolved on upgrade;
+ * target (and its policy: utils/remoteDesktopGateway.ts, resolveGatewayTarget) are resolved on upgrade, which
+ * only the web UI's own pages may make (`Origin`, isWebUiOrigin);
  * frames are copied both ways unchanged. Opening and closing are logged with user, controller and target.
  * Each direction is bounded (`relayLimits`): message size, what is queued while the controller connection
  * opens, and what a socket may hold unsent; a side that exceeds them closes the relay. An open relay is
@@ -97,6 +99,11 @@ function refusal(status: number, message: string): Response {
 
 export default defineWebSocketHandler({
   async upgrade(request) {
+    // Only the web UI's own pages may open a relay (cross-site WebSocket hijacking).
+    if (!isWebUiOrigin(request.headers)) {
+      console.warn(`[remote-desktop] refused an upgrade from origin ${JSON.stringify(request.headers.get('origin'))}`)
+      throw refusal(403, 'Remote desktop connections are accepted from the Heimdall web UI only.')
+    }
     const controllerId = controllerIdFromUrl(request.url)
     if (!controllerId) throw refusal(400, 'A controller id is required.')
     let authorization: GatewayAuthorization

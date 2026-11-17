@@ -211,6 +211,35 @@ export function gatewayTargetUrl(raw: unknown, fallbackHost = defaultTargetHost(
   return `${r.secure === true ? 'wss' : 'ws'}://${host}:${port}/${path}`
 }
 
+/**
+ * Cross-site WebSocket hijacking guard for the upgrade. The browser attaches the session cookie to a
+ * WebSocket handshake whatever page opens it (Better-Auth's cookie is SameSite=Lax, so any page on another
+ * host of the same site qualifies), but it always names that page in `Origin`. The relay is opened only from
+ * the web UI itself: `Origin` must be the configured public origin (`BETTER_AUTH_URL`) or name the host the
+ * request was addressed to (`Host`, or a reverse proxy's `X-Forwarded-Host`; neither can be set by a page).
+ * A missing or opaque (`null`) origin is refused.
+ */
+export function isWebUiOrigin(headers: Headers): boolean {
+  const origin = headers.get('origin')?.trim()
+  if (!origin || origin === 'null') return false
+  let url: URL
+  try {
+    url = new URL(origin)
+  } catch {
+    return false
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return false
+  try {
+    if (process.env.BETTER_AUTH_URL && new URL(process.env.BETTER_AUTH_URL).origin === url.origin) return true
+  } catch {
+    // An unparsable BETTER_AUTH_URL names no origin.
+  }
+  const hosts = [headers.get('host'), headers.get('x-forwarded-host')?.split(',')[0]]
+    .map(h => h?.trim().toLowerCase())
+    .filter(Boolean)
+  return hosts.includes(url.host.toLowerCase())
+}
+
 /** The controller id from `/api/remote-desktop/{id}` (GUIDs only). */
 export function controllerIdFromUrl(url: string): string | null {
   const path = new URL(url, 'http://local').pathname
