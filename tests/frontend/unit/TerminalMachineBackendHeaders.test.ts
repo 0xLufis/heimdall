@@ -115,6 +115,34 @@ describe('terminal machine route: backend headers', () => {
     expect(fetchCalls[0]!.opts).toMatchObject({ retry: 0, timeout: 8000 })
   })
 
+  it('reads the session\'s and the dev kiosk\'s ticket list bounded and without automatic retry (F1 follow-up)', async () => {
+    state.betterAuthUser = { id: 'op-1', name: 'Operator', role: 'technician' }
+    state.session = { token: 'sess-token', activeOrganizationId: 'org-session' }
+    await handler(event('unknown-station', { cookie: 'better-auth.session_token=sess-token.sig' }))
+    const ticketRead = fetchCalls.find(c => c.url === 'http://backend.test/api/v1/tickets')!
+    expect(ticketRead.opts).toMatchObject({ retry: 0, timeout: 8000 })
+
+    fetchCalls = []
+    state.betterAuthUser = null
+    process.env.HEIMDALL_ENABLE_DEV = 'true'
+    await handler(event('LINE-01-OP100', {}))
+    expect(fetchCalls.find(c => c.url === 'http://backend.test/api/v1/tickets')!.opts).toMatchObject({ retry: 0, timeout: 8000 })
+  })
+
+  it('a ticket list that does not answer in time leaves the station page standing', async () => {
+    state.betterAuthUser = { id: 'op-1', name: 'Operator', role: 'technician' }
+    state.session = { token: 'sess-token', activeOrganizationId: 'org-session' }
+    vi.stubGlobal('$fetch', vi.fn(async (url: string, opts: any) => {
+      fetchCalls.push({ url, opts })
+      if (url.endsWith('/api/v1/tickets')) throw Object.assign(new Error('<no response> timeout'), { name: 'FetchError' })
+      return { id: 'm-1', name: 'Station', status: 'active', customIdentifier: 'ST-1' }
+    }))
+    const res: any = await handler(event('unknown-station', { cookie: 'better-auth.session_token=sess-token.sig' }))
+    expect(res.machine.id).toBe('m-1')
+    expect(Array.isArray(res.recentTickets)).toBe(true)
+    expect(fetchCalls.filter(c => c.url.endsWith('/api/v1/tickets'))).toHaveLength(1)
+  })
+
   it('encodes the station id in the backend path', async () => {
     process.env.HEIMDALL_TERMINAL_TOKENS = 'workstation-token-0123456789@pc-1:unknown-station|ST-1|a%2F..%2Fadmin'
     await handler(event('a%2F..%2Fadmin', { 'x-terminal-token': 'workstation-token-0123456789' }))

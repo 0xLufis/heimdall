@@ -62,10 +62,25 @@ function rethrowRefusal(err: unknown): void {
   }
 }
 
-/** The caller's tickets from the backend; `null` when it cannot be reached. */
-export async function fetchBackendTickets(headers: Record<string, string>): Promise<unknown[] | null> {
+/**
+ * How a ticket-list read may wait. A poll (the station kiosk asks every few seconds) bounds it and does not
+ * retry: ofetch would repeat a failed GET at once, and the next poll asks again anyway.
+ */
+export interface BackendTicketListOptions {
+  /** Milliseconds before the read is given up as unreachable (the cache answers then). */
+  timeoutMs?: number
+  /** Automatic retries of the GET; ofetch's default when not given. */
+  retry?: number
+}
+
+/** The caller's tickets from the backend; `null` when it cannot be reached (or did not answer in time). */
+export async function fetchBackendTickets(headers: Record<string, string>, options: BackendTicketListOptions = {}): Promise<unknown[] | null> {
   try {
-    const res = await $fetch<unknown>(`${backendBaseUrl()}/api/v1/tickets`, { headers })
+    const res = await $fetch<unknown>(`${backendBaseUrl()}/api/v1/tickets`, {
+      headers,
+      ...(options.timeoutMs !== undefined ? { timeout: options.timeoutMs } : {}),
+      ...(options.retry !== undefined ? { retry: options.retry } : {})
+    })
     return Array.isArray(res) ? res : null
   } catch (err) {
     rethrowRefusal(err)
@@ -101,8 +116,8 @@ export interface CallerTicketList {
  * The tickets the caller may see: what the backend returns (merged with the cached BFF fields) plus
  * the caller's BFF-only tickets. Cached backend tickets the backend no longer returns are left out.
  */
-export async function loadTicketsForCaller(caller: TicketCaller): Promise<CallerTicketList> {
-  const raw = await fetchBackendTickets(caller.headers)
+export async function loadTicketsForCaller(caller: TicketCaller, options: BackendTicketListOptions = {}): Promise<CallerTicketList> {
+  const raw = await fetchBackendTickets(caller.headers, options)
   if (raw === null) return { tickets: listCachedTickets(caller.scope), backendAvailable: false }
 
   const fromBackend = raw.map(r => cacheBackendTicket(caller, r))

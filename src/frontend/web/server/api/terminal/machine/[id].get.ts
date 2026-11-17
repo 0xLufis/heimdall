@@ -9,6 +9,13 @@ import { backendAuthHeaders } from '../../../utils/backendProxy'
 import { forwardedForHeaders } from '../../../utils/forwardedFor'
 import { backendBaseUrl } from '../../../utils/backendBaseUrl'
 
+/**
+ * The ticket list behind a kiosk poll (operator session, dev methods): bounded and not retried, like the station
+ * reads above. GET api/v1/tickets has no station filter (status, priority, group, text only), so the caller's
+ * list is read and narrowed here; an unanswered read falls back to the cache.
+ */
+const KIOSK_TICKET_READ = { timeoutMs: 8000, retry: 0 }
+
 /** The station as the kiosk view reads it; `status` null when the source does not say (never assumed active). */
 type KioskMachine = Omit<MachineEntity, 'status'> & { status?: MachineOperationalStatus | string | null, lineName?: string | null }
 
@@ -108,9 +115,9 @@ export default defineEventHandler(async (event) => {
   } else {
     const stationScope = { organizationId: machine.organizationId ?? UNASSIGNED_ORGANIZATION, unscoped: false }
     const stationTickets = terminalAuth.method === 'session'
-      ? (await loadTicketsForCaller(await ticketCallerFor(event))).tickets
+      ? (await loadTicketsForCaller(await ticketCallerFor(event), KIOSK_TICKET_READ)).tickets
       : devMethod
-        ? (await loadTicketsForCaller({ scope: stationScope, headers: forwardedForHeaders(event) })).tickets
+        ? (await loadTicketsForCaller({ scope: stationScope, headers: forwardedForHeaders(event) }, KIOSK_TICKET_READ)).tickets
         : listCachedTickets(stationScope)
     recentTickets = terminalTicketsForStation(stationTickets, machine)
   }
