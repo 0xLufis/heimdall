@@ -52,11 +52,18 @@ public class TerminalTicketController : ControllerBase
         _logger = logger;
     }
 
+    /// <summary>
+    /// Raises a ticket for a station bound to the workstation. With an <c>Idempotency-Key</c> header (1 to 128 printable
+    /// ASCII characters, else 400) a repeat of the same workstation within 10 minutes creates nothing and answers with the
+    /// first request's ticket (<see cref="IdempotentCreation"/>): the kiosk keeps its key when the operator retries a
+    /// dispatch whose answer timed out.
+    /// </summary>
     [HttpPost]
     public async Task<ActionResult<MaintenanceTicket>> Create([FromBody] TerminalTicketRequestDto request, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(request.StationId))
             return BadRequest(new ApiError(ErrorCode.MissingRequiredField, "stationId is required."));
+        if (!IdempotentCreation.TryRead(HttpContext?.Request, out var idempotencyKey)) return IdempotentCreation.InvalidKey(this);
 
         // 1. The workstation (client certificate, or the client PC the BFF verified).
         var (workstation, error) = await TerminalWorkstation.ResolveAsync(this, _db, _pki, request.CertificatePem, request.ClientPcId, cancellationToken);
@@ -64,6 +71,18 @@ public class TerminalTicketController : ControllerBase
         // A kiosk stuck in a submit loop is cut off per workstation (the BFF's address is every kiosk's).
         if (this.ReporterLimitExceeded(ReporterCategories.KioskTicket, workstation.Id.ToString("D")) is { } limited) return limited;
 
+        if (idempotencyKey == null) return await CreateForWorkstationAsync(request, workstation, cancellationToken);
+        return await IdempotentCreation.RunAsync(_cache, this, $"workstation:{workstation.Id:D}", idempotencyKey,
+            async () =>
+            {
+                var result = await CreateForWorkstationAsync(request, workstation, cancellationToken);
+                return (result.Result!, result.Result is ObjectResult { StatusCode: StatusCodes.Status201Created, Value: MaintenanceTicket created } ? created.Id : null);
+            },
+            async id => await _tickets.GetByIdAsync(id) is { } existing ? StatusCode(StatusCodes.Status201Created, existing) : null);
+    }
+
+    private async Task<ActionResult<MaintenanceTicket>> CreateForWorkstationAsync(TerminalTicketRequestDto request, ClientPc workstation, CancellationToken cancellationToken)
+    {
         // 2. The station, bound to that workstation.
         var key = request.StationId.Trim();
         var station = await TerminalWorkstation.BoundStationAsync(_db, workstation.Id, key, cancellationToken);

@@ -166,9 +166,33 @@ public class MaintenanceTicketController : ControllerBase
             "The station is not bound to the calling device."));
     }
 
+    /// <summary>
+    /// Creates a ticket. With an <c>Idempotency-Key</c> header (1 to 128 printable ASCII characters, else 400) a repeat
+    /// of the same caller (user and organisation) within 10 minutes creates nothing and answers with the first request's
+    /// ticket (<see cref="IdempotentCreation"/>); the kiosk sends one per dispatch, so a retry after a timeout cannot
+    /// raise a second line stop.
+    /// </summary>
     [HttpPost]
     [Authorize(Policy = AuthorizationPolicies.MaintenanceOperations)]
     public async Task<ActionResult<MaintenanceTicket>> CreateTicket(MaintenanceTicket ticket)
+    {
+        if (!IdempotentCreation.TryRead(HttpContext?.Request, out var idempotencyKey)) return IdempotentCreation.InvalidKey(this);
+        if (idempotencyKey == null) return await CreateTicketCoreAsync(ticket);
+
+        var caller = $"user:{User?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? CallerName()}" +
+                     $"|org:{App.Backend.Api.Security.TenantScopeMiddleware.RequestScope(HttpContext) ?? "-"}";
+        return await IdempotentCreation.RunAsync(_cache, this, caller, idempotencyKey,
+            async () =>
+            {
+                var result = await CreateTicketCoreAsync(ticket);
+                return (result.Result!, result.Result is CreatedAtActionResult { Value: MaintenanceTicket created } ? created.Id : null);
+            },
+            async id => await _repository.GetByIdAsync(id) is { } existing
+                ? CreatedAtAction(nameof(GetTicket), new { id = existing.Id }, existing)
+                : null);
+    }
+
+    private async Task<ActionResult<MaintenanceTicket>> CreateTicketCoreAsync(MaintenanceTicket ticket)
     {
         // A tenant caller's ticket belongs to its organization, whatever the body says; only platform
         // administrators (unscoped) choose another one.

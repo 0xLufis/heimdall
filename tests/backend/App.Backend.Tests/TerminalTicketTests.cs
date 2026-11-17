@@ -248,6 +248,123 @@ public class TerminalTicketTests : IClassFixture<CustomWebApplicationFactory>
         Assert.Empty(tickets[1].GetProperty("latestComments").EnumerateArray());
     }
 
+    private static HttpRequestMessage Dispatch(Guid pc, Guid station, string? idempotencyKey, string errorCode = "E-STOP")
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/terminal/tickets")
+        {
+            Content = JsonContent.Create(new { clientPcId = pc, stationId = station.ToString(), errorCode, isLineStop = true })
+        };
+        if (idempotencyKey != null) request.Headers.TryAddWithoutValidation("Idempotency-Key", idempotencyKey);
+        return request;
+    }
+
+    private async Task<int> TicketCountAsync(Guid station)
+    {
+        await using var db = await _factory.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
+        return await db.MaintenanceTickets.IgnoreQueryFilters().CountAsync(t => t.MachineId == station);
+    }
+
+    [Fact]
+    public async Task KioskDispatch_WithAnIdempotencyKey_CreatesOneTicket_AndAnswersARetryWithIt()
+    {
+        var (pc, station) = await SeedStationAsync();
+        var client = _factory.CreateClient();
+        var key = Guid.NewGuid().ToString();
+
+        var first = await client.SendAsync(Dispatch(pc, station, key));
+        Assert.Equal(HttpStatusCode.Created, first.StatusCode);
+        var created = await first.Content.ReadFromJsonAsync<MaintenanceTicket>();
+
+        // The operator retries after the BFF timed out: the same ticket, no line stop raised twice.
+        var retry = await client.SendAsync(Dispatch(pc, station, key));
+        Assert.Equal(HttpStatusCode.Created, retry.StatusCode);
+        Assert.Equal(created!.Id, (await retry.Content.ReadFromJsonAsync<MaintenanceTicket>())!.Id);
+        Assert.Equal(1, await TicketCountAsync(station));
+
+        // Two attempts at the same time still make one ticket.
+        var concurrentKey = Guid.NewGuid().ToString();
+        var both = await Task.WhenAll(client.SendAsync(Dispatch(pc, station, concurrentKey)), client.SendAsync(Dispatch(pc, station, concurrentKey)));
+        Assert.All(both, r => Assert.Equal(HttpStatusCode.Created, r.StatusCode));
+        Assert.Equal(2, await TicketCountAsync(station));
+
+        // Another key, or no key at all, creates as before.
+        Assert.Equal(HttpStatusCode.Created, (await client.SendAsync(Dispatch(pc, station, Guid.NewGuid().ToString()))).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await client.SendAsync(Dispatch(pc, station, null))).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await client.SendAsync(Dispatch(pc, station, null))).StatusCode);
+        Assert.Equal(5, await TicketCountAsync(station));
+
+        // The same key from another workstation is that workstation's own.
+        var (otherPc, otherStation) = await SeedStationAsync();
+        Assert.Equal(HttpStatusCode.Created, (await client.SendAsync(Dispatch(otherPc, otherStation, key))).StatusCode);
+        Assert.Equal(1, await TicketCountAsync(otherStation));
+    }
+
+    [Fact]
+    public void IdempotencyKey_IsOneTo128PrintableAsciiCharacters()
+    {
+        static bool Reads(params string[] values)
+        {
+            var http = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+            http.Request.Headers["Idempotency-Key"] = new Microsoft.Extensions.Primitives.StringValues(values);
+            return App.Backend.Api.Services.IdempotentCreation.TryRead(http.Request, out _);
+        }
+        Assert.True(Reads("3f2b6c1e-7a1d-4c55-9a0b-2b7f3c9d1e00"));
+        Assert.True(Reads("dispatch 7 / retry ~ok!"));
+        Assert.True(Reads(new string('k', 128)));
+        Assert.False(Reads(""));
+        Assert.False(Reads(new string('k', 129)));
+        Assert.False(Reads("caf\u00e9"));
+        Assert.False(Reads("line\nbreak"));
+        Assert.False(Reads("a", "b")); // sent twice
+        Assert.True(App.Backend.Api.Services.IdempotentCreation.TryRead(new Microsoft.AspNetCore.Http.DefaultHttpContext().Request, out var none));
+        Assert.Null(none); // absent: no idempotency, as before
+    }
+
+    [Theory]
+    [InlineData("caf\u00e9")]
+    [InlineData("tab\tkey")]
+    public async Task KioskDispatch_WithAnUnusableIdempotencyKey_IsRefused(string key)
+    {
+        var (pc, station) = await SeedStationAsync();
+        var response = await _factory.CreateClient().SendAsync(Dispatch(pc, station, System.Text.RegularExpressions.Regex.Unescape(key)));
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(0, await TicketCountAsync(station));
+
+        var tooLong = await _factory.CreateClient().SendAsync(Dispatch(pc, station, new string('k', 129)));
+        Assert.Equal(HttpStatusCode.BadRequest, tooLong.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await _factory.CreateClient().SendAsync(Dispatch(pc, station, new string('k', 128)))).StatusCode);
+    }
+
+    [Fact]
+    public async Task SessionTicket_WithAnIdempotencyKey_IsCreatedOncePerUserAndOrganisation()
+    {
+        var factory = TestSupport.NewFactory("ticket-idempotency");
+        var cache = new FakeMemoryCacheService();
+        async Task<Microsoft.AspNetCore.Mvc.ActionResult> Create(string user, string? key)
+        {
+            await using var db = factory.CreateDbContext();
+            db.CurrentOrganizationId = "org-a";
+            var http = new Microsoft.AspNetCore.Http.DefaultHttpContext { User = TestSupport.Caller("org-a", user, App.Contracts.Security.HeimdallRoles.Engineer) };
+            http.Items[TenantScopeMiddleware.ScopeItemKey] = "org-a";
+            if (key != null) http.Request.Headers["Idempotency-Key"] = key;
+            var controller = new App.Backend.Api.Controllers.V1.MaintenanceTicketController(new App.Infrastructure.Repositories.MaintenanceTicketRepository(db), new TestHubContext(), cache, factory)
+            {
+                ControllerContext = new Microsoft.AspNetCore.Mvc.ControllerContext { HttpContext = http }
+            };
+            return (await controller.CreateTicket(new MaintenanceTicket { Title = "Light curtain fault", IsLineStop = true })).Result!;
+        }
+        static Guid Id(Microsoft.AspNetCore.Mvc.ActionResult result) =>
+            Assert.IsType<MaintenanceTicket>(Assert.IsType<Microsoft.AspNetCore.Mvc.CreatedAtActionResult>(result).Value).Id;
+
+        var first = Id(await Create("u-operator", "dispatch-1"));
+        Assert.Equal(first, Id(await Create("u-operator", "dispatch-1")));
+        Assert.NotEqual(first, Id(await Create("u-other", "dispatch-1")));   // another user's key is their own
+        Assert.NotEqual(first, Id(await Create("u-operator", null)));
+        Assert.IsType<Microsoft.AspNetCore.Mvc.BadRequestObjectResult>(await Create("u-operator", new string('x', 129)));
+        await using var check = factory.CreateDbContext();
+        Assert.Equal(3, await check.MaintenanceTickets.IgnoreQueryFilters().CountAsync());
+    }
+
     [Fact]
     public async Task TerminalStation_ShowsBoundStationsWithRecentTickets_Only()
     {
