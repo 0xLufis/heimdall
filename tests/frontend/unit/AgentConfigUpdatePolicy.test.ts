@@ -157,3 +157,72 @@ describe('the agent command dialog', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 })
+
+describe('the agent command dialog between openings (review ui-09)', () => {
+  const pcA = { id: 'pc-a', hostname: 'IPC-A', name: 'IPC-A' } as any
+  const pcB = { id: 'pc-b', hostname: 'IPC-B', name: 'IPC-B' } as any
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
+
+  const queueFor = async (wrapper: ReturnType<typeof mount>) => {
+    await wrapper.get('[data-testid="config-set-MaxSpoolDiskMb"]').setValue(true)
+    await wrapper.get('[data-testid="config-value-MaxSpoolDiskMb"]').setValue('800')
+    await wrapper.get('form').trigger('submit')
+  }
+
+  it('opens without the last command\'s banner, for another PC or the same one', async () => {
+    let fail = false
+    vi.stubGlobal('$fetch', vi.fn(async () => { if (fail) throw Object.assign(new Error('503'), { statusCode: 503 }); return { message: 'queued' } }))
+    const wrapper = mount(ControllerCommandModal, { props: { controller: pcA, open: true } })
+    await queueFor(wrapper)
+    await flushPromises()
+    expect(wrapper.text()).toContain('Command queued')
+    expect(wrapper.emitted('submitted')).toHaveLength(1)
+
+    await wrapper.setProps({ open: false })
+    await wrapper.setProps({ controller: pcB, open: true })
+    expect(wrapper.text()).toContain('Target Node: IPC-B')
+    expect(wrapper.text()).not.toContain('Command queued')
+
+    fail = true
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.text()).toMatch(/Command signing is unavailable/)
+    await wrapper.setProps({ open: false })
+    await wrapper.setProps({ open: true })
+    expect(wrapper.text()).not.toMatch(/Command signing is unavailable/)
+  })
+
+  it('the auto-close of a queued command does not close the dialog opened next', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('$fetch', vi.fn(async () => ({ message: 'queued' })))
+    const wrapper = mount(ControllerCommandModal, { props: { controller: pcA, open: true } })
+    await queueFor(wrapper)
+    await flushPromises()
+    // Closed with X right away, then opened for another PC within the 1.5 s.
+    await wrapper.setProps({ open: false })
+    await wrapper.setProps({ controller: pcB, open: true })
+    vi.advanceTimersByTime(2000)
+    expect(wrapper.emitted('update:open')).toBeUndefined()
+
+    // Left open, a queued command still closes its own dialog.
+    await queueFor(wrapper)
+    await flushPromises()
+    vi.advanceTimersByTime(1500)
+    expect(wrapper.emitted('update:open')).toEqual([[false]])
+  })
+
+  it('a command answered after the dialog moved on shows nothing there', async () => {
+    let answer!: (v: unknown) => void
+    vi.stubGlobal('$fetch', vi.fn(() => new Promise(resolve => { answer = resolve })))
+    const wrapper = mount(ControllerCommandModal, { props: { controller: pcA, open: true } })
+    await queueFor(wrapper)
+    await wrapper.setProps({ open: false })
+    await wrapper.setProps({ controller: pcB, open: true })
+    answer({ message: 'queued' })
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('Command queued')
+    expect(wrapper.get('button[type="submit"]').text()).toBe('Queue Command')
+    // The page still refreshes its command list.
+    expect(wrapper.emitted('submitted')).toHaveLength(1)
+  })
+})

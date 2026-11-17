@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import type { IndustrialController } from '~/types/domain'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '~/components/ui/dialog'
 import { Button } from '~/components/ui/button'
@@ -63,8 +63,30 @@ const isSubmitting = ref(false)
 const successMessage = ref('')
 const errorMessage = ref('')
 
+// One instance serves every opening (the pages keep it mounted and pass another controller): each opening and
+// each client PC starts without the last command's banner, and the auto-close of a queued command belongs to the
+// opening that queued it - it must not close the dialog opened next.
+let session = 0
+let closeTimer: ReturnType<typeof setTimeout> | null = null
+function cancelAutoClose() {
+  if (closeTimer !== null) {
+    clearTimeout(closeTimer)
+    closeTimer = null
+  }
+}
+watch(() => [props.open, props.controller?.id] as const, ([open, id], [wasOpen, previousId]) => {
+  if (open === wasOpen && id === previousId) return
+  session++
+  cancelAutoClose()
+  successMessage.value = ''
+  errorMessage.value = ''
+  isSubmitting.value = false
+})
+onBeforeUnmount(cancelAutoClose)
+
 const handleQueueCommand = async () => {
   if (!props.controller || !canSubmit.value) return
+  const mine = session
   isSubmitting.value = true
   successMessage.value = ''
   errorMessage.value = ''
@@ -87,17 +109,22 @@ const handleQueueCommand = async () => {
       })
     }
 
+    // Queued: the page refreshes its command list even when the dialog was closed or reopened meanwhile.
+    emit('submitted')
+    if (mine !== session) return
     successMessage.value = 'Command queued; the backend signs it for agent dispatch.'
-    setTimeout(() => {
-      emit('submitted')
-      emit('update:open', false)
+    cancelAutoClose()
+    closeTimer = setTimeout(() => {
+      closeTimer = null
+      if (mine === session) emit('update:open', false)
     }, 1500)
   } catch (err) {
+    if (mine !== session) return
     const fallback = 'Failed to queue command. Please verify network connectivity and permissions.'
     // A 403 for UPDATE_CONFIG names the settings only system administrators may send (e.g. another trust bundle).
     errorMessage.value = commandType.value === 'UPDATE_CONFIG' ? describeAgentConfigError(err, config, fallback) : describeAgentCommandError(err, fallback)
   } finally {
-    isSubmitting.value = false
+    if (mine === session) isSubmitting.value = false
   }
 }
 </script>
