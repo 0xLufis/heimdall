@@ -150,9 +150,13 @@ public class ControllerRepository : IControllerRepository
             changed = true;
         }
 
-        if (!string.IsNullOrEmpty(pc.IpAddress) && targetPc.IpAddress != pc.IpAddress)
+        // The ingestion stores only IP literals (null otherwise); a report without one keeps a valid stored address but
+        // clears one stored before addresses were checked (the web app builds .rdp files and dwmrc:// links from it).
+        if (!string.IsNullOrEmpty(pc.IpAddress)
+                ? targetPc.IpAddress != pc.IpAddress
+                : targetPc.IpAddress != null && !App.Contracts.Sanitization.IpAddressLiteral.IsValid(targetPc.IpAddress))
         {
-            targetPc.IpAddress = pc.IpAddress;
+            targetPc.IpAddress = string.IsNullOrEmpty(pc.IpAddress) ? null : pc.IpAddress;
             inventoryChanged = true;
         }
 

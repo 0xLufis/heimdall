@@ -88,6 +88,67 @@ public class IngestionHardeningTests
         }, receivedAt: arrival.AddSeconds(20))).Success);
     }
 
+    [Theory]
+    [InlineData("10.0.0.5", "10.0.0.5")]
+    [InlineData(" 192.168.1.20 ", "192.168.1.20")]
+    [InlineData("FE80::1", "fe80::1")]
+    [InlineData("::ffff:10.0.0.1", "::ffff:10.0.0.1")]
+    [InlineData("10.1", null)]                  // an IPv4 shorthand some parsers accept
+    [InlineData("010.0.0.1", null)]             // octal to others
+    [InlineData("256.0.0.1", null)]
+    [InlineData("fe80::1%eth0", null)]          // a zone is not an address
+    [InlineData("ipc-07.plant.local", null)]    // a host name is not an IP address
+    [InlineData("10.1.2.3\ndrivestoredirect:s:*", null)]
+    [InlineData("10.1.2.3?port=1&x=", null)]
+    [InlineData("", null)]
+    public void IpAddressLiteral_AcceptsPlainIpv4AndIpv6Only(string reported, string? stored) =>
+        Assert.Equal(stored, App.Contracts.Sanitization.IpAddressLiteral.Normalize(System.Text.RegularExpressions.Regex.Unescape(reported)));
+
+    [Fact]
+    public async Task ReportedIpAddress_IsStoredOnlyWhenItIsAnIpLiteral()
+    {
+        var factory = TestSupport.NewFactory("reported-ip");
+        async Task<ClientPc> ReportAsync(string? ipJson)
+        {
+            var request = new App.Shared.Protos.SystemInfoRequest
+            {
+                Hostname = "ipc-ip", MachineIdentifier = "HMD-IP", MacAddress = "02:00:00:00:19:01",
+                LastOnline = Google.Protobuf.WellKnownTypes.Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow)
+            };
+            var os = ipJson == null ? "{\"OsVersion\":\"Windows 11\"}" : "{\"OsVersion\":\"Windows 11\",\"IPAddress\":" + ipJson + "}";
+            request.Components.Add(new App.Shared.Protos.InventoryComponent { Name = "Software", Type = "software", Technology = "Agent", DataJson = os });
+            await using (var db = factory.CreateDbContext())
+            {
+                var ingestion = new App.Backend.Api.Services.TelemetryIngestionService(NullLogger<App.Backend.Api.Services.TelemetryIngestionService>.Instance,
+                    new ControllerRepository(db), factory, new Microsoft.Extensions.Hosting.Internal.HostingEnvironment { EnvironmentName = "Test" },
+                    new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build());
+                Assert.True((await ingestion.ProcessSystemInfoAsync(request)).Success);
+            }
+            await using var check = factory.CreateDbContext();
+            return await check.ClientPcs.AsNoTracking().SingleAsync();
+        }
+
+        // What a compromised agent would send to inject settings into the .rdp file the dashboard offers.
+        var injected = await ReportAsync(System.Text.Json.JsonSerializer.Serialize("10.1.2.3\ndrivestoredirect:s:*\nfull address:s:rdp.attacker.example"));
+        Assert.Null(injected.IpAddress);
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, injected.SystemMetadata!.RootElement.GetProperty("IPAddress").ValueKind);
+
+        var valid = await ReportAsync("\"FE80::1\"");
+        Assert.Equal("fe80::1", valid.IpAddress);
+        Assert.Equal("fe80::1", valid.SystemMetadata!.RootElement.GetProperty("IPAddress").GetString());
+
+        // A later report without a usable address keeps the valid one.
+        Assert.Equal("fe80::1", (await ReportAsync("42")).IpAddress);
+
+        // A value stored before addresses were checked is cleared by the next report.
+        await using (var db = factory.CreateDbContext())
+        {
+            (await db.ClientPcs.SingleAsync()).IpAddress = "10.1.2.3\nfull address:s:evil";
+            await db.SaveChangesAsync();
+        }
+        Assert.Null((await ReportAsync(null)).IpAddress);
+    }
+
     private static ClientPc Report(DateTimeOffset at, string cpuModel = "i7", string ip = "10.0.0.5", double cpuLoad = 12) => new()
     {
         MacAddress = "00:11:22:33:44:66",

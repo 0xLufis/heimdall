@@ -126,18 +126,17 @@ internal static class SystemInfoReportMapper
         {
             foreach (var property in osDoc.RootElement.EnumerateObject())
             {
+                if (IsAddressKey(property.Name))
+                {
+                    // The web app builds .rdp files and dwmrc:// links from it: only an IP literal is stored, else null.
+                    var address = ReportedAddress(property.Value, request, logger);
+                    metadata[property.Name] = address;
+                    clientPc.IpAddress ??= address;
+                    continue;
+                }
                 metadata[property.Name] = JsonNode.Parse(property.Value.GetRawText());
             }
             slices |= AgentMetadataSlices.Os;
-
-            if (osDoc.RootElement.TryGetProperty("IPAddress", out var ipProp) && ipProp.ValueKind == JsonValueKind.String)
-            {
-                clientPc.IpAddress = ipProp.GetString();
-            }
-            else if (osDoc.RootElement.TryGetProperty("ipAddress", out var ipProp2) && ipProp2.ValueKind == JsonValueKind.String)
-            {
-                clientPc.IpAddress = ipProp2.GetString();
-            }
         }
 
         var industrialOtComp = request.Components.FirstOrDefault(c => c.Name == ComponentNames.IndustrialOt);
@@ -183,16 +182,16 @@ internal static class SystemInfoReportMapper
                 try
                 {
                     using var cDoc = JsonDocument.Parse(c.DataJson);
-                    if (cDoc.RootElement.TryGetProperty("IPAddress", out var p) && p.ValueKind == JsonValueKind.String)
+                    if (cDoc.RootElement.ValueKind != JsonValueKind.Object) continue;
+                    foreach (var property in cDoc.RootElement.EnumerateObject())
                     {
-                        clientPc.IpAddress = p.GetString();
-                        break;
+                        if (IsAddressKey(property.Name) && ReportedAddress(property.Value, request, logger) is { } address)
+                        {
+                            clientPc.IpAddress = address;
+                            break;
+                        }
                     }
-                    if (cDoc.RootElement.TryGetProperty("ipAddress", out var p2) && p2.ValueKind == JsonValueKind.String)
-                    {
-                        clientPc.IpAddress = p2.GetString();
-                        break;
-                    }
+                    if (clientPc.IpAddress != null) break;
                 }
                 catch (Exception ex) when (ex is JsonException or InvalidOperationException)
                 {
@@ -225,6 +224,33 @@ internal static class SystemInfoReportMapper
         string? name = root.TryGetProperty("ParentComponentName", out var pn) && pn.ValueKind == JsonValueKind.String ? pn.GetString() : null;
         Guid? id = root.TryGetProperty("ParentComponentId", out var pid) && pid.ValueKind == JsonValueKind.String && pid.TryGetGuid(out var guid) ? guid : null;
         return (name, id);
+    }
+
+    private static bool IsAddressKey(string name) => string.Equals(name, "IPAddress", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Devices whose invalid IP address was logged (once per device and process).</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> InvalidAddressLogged = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The reported IP address in its normal form (<see cref="App.Contracts.Sanitization.IpAddressLiteral"/>); null when the
+    /// value is missing, null or not a plain IP literal. A value that is not one is logged once per device: it could inject
+    /// settings into the .rdp file or redirect the dwmrc:// link the web app builds from it.
+    /// </summary>
+    private static string? ReportedAddress(JsonElement value, SystemInfoRequest request, ILogger logger)
+    {
+        if (value.ValueKind == JsonValueKind.Null) return null;
+        var address = value.ValueKind == JsonValueKind.String ? App.Contracts.Sanitization.IpAddressLiteral.Normalize(value.GetString()) : null;
+        if (address == null)
+        {
+            var device = request.MachineIdentifier ?? string.Empty;
+            if (InvalidAddressLogged.Count > 10_000) InvalidAddressLogged.Clear();
+            if (InvalidAddressLogged.TryAdd(device, 0))
+            {
+                logger.LogWarning("{Hostname} ({MachineIdentifier}) reports an IP address that is not an IP literal; it is stored as no address",
+                    App.Contracts.Sanitization.StringSanitizer.StripCrlf(request.Hostname), App.Contracts.Sanitization.StringSanitizer.StripCrlf(device));
+            }
+        }
+        return address;
     }
 
     /// <summary>A component's data, or null when it has none or it is not JSON (logged at Debug).</summary>
