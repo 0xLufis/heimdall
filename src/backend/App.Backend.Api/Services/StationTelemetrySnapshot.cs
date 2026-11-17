@@ -42,6 +42,7 @@ public class StationTelemetrySnapshot
     /// <summary>RUNNING | IDLE | WARNING | FAULTED | MAINTENANCE as reported by the PLC.</summary>
     public string? OperationalStatus { get; set; }
 
+    /// <summary>When the newest block's data was current, never later than its arrival (<see cref="StationTelemetryExtractor.DataTime"/>).</summary>
     public DateTimeOffset? LastTelemetryAt { get; set; }
 
     /// <summary>First-pass yield from the reported counters, null without them.</summary>
@@ -71,7 +72,7 @@ public class StationTelemetrySnapshot
         TargetCycleTimeSeconds.HasValue || TotalPartsProduced.HasValue || ScrapParts.HasValue ||
         TotalMachineHours.HasValue || OperationalStatus != null;
 
-    /// <summary>Copies every non-null field of <paramref name="sample"/> over this snapshot.</summary>
+    /// <summary>Copies every non-null field of <paramref name="sample"/> over this snapshot; <see cref="LastTelemetryAt"/> only moves forward.</summary>
     public void MergeFrom(StationTelemetrySnapshot sample)
     {
         VibrationMmS = sample.VibrationMmS ?? VibrationMmS;
@@ -92,7 +93,7 @@ public class StationTelemetrySnapshot
         ScrapParts = sample.ScrapParts ?? ScrapParts;
         TotalMachineHours = sample.TotalMachineHours ?? TotalMachineHours;
         OperationalStatus = sample.OperationalStatus ?? OperationalStatus;
-        LastTelemetryAt = sample.LastTelemetryAt ?? LastTelemetryAt;
+        LastTelemetryAt = StationFreshnessPolicy.Latest(sample.LastTelemetryAt, LastTelemetryAt);
     }
 }
 
@@ -174,9 +175,10 @@ public static class StationTelemetryExtractor
 
     /// <summary>
     /// Extracts station telemetry from a PLC block. Returns null when the block carries none.
-    /// <paramref name="metrics"/> receives every numeric value found (Lua metric key, value).
+    /// <paramref name="metrics"/> receives every numeric value found (Lua metric key, value). The sample's
+    /// <see cref="StationTelemetrySnapshot.LastTelemetryAt"/> is <see cref="DataTime"/> for <paramref name="receivedAt"/> (default: now).
     /// </summary>
-    public static StationTelemetrySnapshot? Extract(AdsPlcMemoryBlock block, out List<(string Metric, double Value)> metrics)
+    public static StationTelemetrySnapshot? Extract(AdsPlcMemoryBlock block, out List<(string Metric, double Value)> metrics, DateTimeOffset? receivedAt = null)
     {
         metrics = new List<(string, double)>();
         if (block?.StructuredValue == null) return null;
@@ -196,8 +198,36 @@ public static class StationTelemetryExtractor
         }
 
         if (!found) return null;
-        sample.LastTelemetryAt = block.Timestamp != null ? block.Timestamp.ToDateTimeOffset() : DateTimeOffset.UtcNow;
+        sample.LastTelemetryAt = DataTime(block, receivedAt ?? DateTimeOffset.UtcNow);
         return sample;
+    }
+
+    /// <summary>A block stamped further ahead of its arrival than this is reported as a clock problem.</summary>
+    public static readonly TimeSpan MaxClockLead = TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    /// When a block's data was current: its timestamp (the agent sends the newest source timestamp, i.e. the PLC's clock or,
+    /// for OPC UA PubSub, a publisher's), but never later than <paramref name="receivedAt"/>, so a clock running ahead cannot
+    /// keep a dead station fresh. A block without a usable timestamp counts as current at its arrival.
+    /// </summary>
+    public static DateTimeOffset DataTime(AdsPlcMemoryBlock block, DateTimeOffset receivedAt) =>
+        ReportedTime(block) is { } reported && reported < receivedAt ? reported : receivedAt;
+
+    /// <summary>True when the block's timestamp is more than <see cref="MaxClockLead"/> after its arrival.</summary>
+    public static bool IsAheadOfArrival(AdsPlcMemoryBlock block, DateTimeOffset receivedAt) =>
+        ReportedTime(block) is { } reported && reported - receivedAt > MaxClockLead;
+
+    private static DateTimeOffset? ReportedTime(AdsPlcMemoryBlock block)
+    {
+        if (block.Timestamp == null) return null;
+        try
+        {
+            return block.Timestamp.ToDateTimeOffset();
+        }
+        catch (InvalidOperationException)
+        {
+            return null; // outside the range a DateTime can hold
+        }
     }
 
     private static bool Walk(StructValue node, StationTelemetrySnapshot sample, List<(string, double)> metrics, int depth)

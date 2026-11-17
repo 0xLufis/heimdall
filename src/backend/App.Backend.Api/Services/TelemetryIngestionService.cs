@@ -333,6 +333,13 @@ public class TelemetryIngestionService : ITelemetryIngestionService
 
         _logger.LogDebug("Processing ADS PLC memory block from {MachineId} [Symbol={Symbol}, Group=0x{Group:X}, Offset={Offset}]",
             machineIdentifier, memoryBlock.SymbolName, memoryBlock.IndexGroup, memoryBlock.IndexOffset);
+        // The block's own time is the PLC's (or a PubSub publisher's) clock: never later than its arrival here.
+        var dataTime = StationTelemetryExtractor.DataTime(memoryBlock, now);
+        if (StationTelemetryExtractor.IsAheadOfArrival(memoryBlock, now) && ClockWarnings.ShouldLog(machineIdentifier, now))
+        {
+            _logger.LogWarning("PLC block {Symbol} from {MachineId} is stamped {Stamped:O}, more than {Lead} after its arrival: the PLC's (or publisher's) clock is ahead. Its data counts as current at arrival.",
+                memoryBlock.SymbolName, machineIdentifier, memoryBlock.Timestamp.ToDateTimeOffset(), StationTelemetryExtractor.MaxClockLead);
+        }
 
         try
         {
@@ -382,7 +389,7 @@ public class TelemetryIngestionService : ITelemetryIngestionService
                 plcNode["SymbolName"] = memoryBlock.SymbolName;
                 plcNode["PlcTypeName"] = memoryBlock.PlcTypeName;
                 plcNode["Quality"] = memoryBlock.Quality.ToString();
-                plcNode["LastUpdated"] = (memoryBlock.Timestamp != null ? memoryBlock.Timestamp.ToDateTimeOffset() : DateTimeOffset.UtcNow).ToString("o");
+                plcNode["LastUpdated"] = dataTime.ToString("o");
                 plcNode["RawBytesLength"] = memoryBlock.RawMemory.Length;
 
                 metaObj["AdsPlcMemory"] = plcNode;
@@ -404,7 +411,7 @@ public class TelemetryIngestionService : ITelemetryIngestionService
                         SymbolName = memoryBlock.SymbolName,
                         PlcTypeName = memoryBlock.PlcTypeName,
                         Quality = memoryBlock.Quality.ToString(),
-                        Timestamp = memoryBlock.Timestamp != null ? memoryBlock.Timestamp.ToDateTimeOffset() : DateTimeOffset.UtcNow,
+                        Timestamp = dataTime,
                         RawBytesCount = memoryBlock.RawMemory.Length
                     };
 
@@ -421,7 +428,7 @@ public class TelemetryIngestionService : ITelemetryIngestionService
                 }
             }
 
-            var stationId = await PublishStationTelemetryAsync(db, pc, memoryBlock);
+            var stationId = await PublishStationTelemetryAsync(db, pc, memoryBlock, now);
             if (stationId is { } station) _freshness.RecordArrival(station, now);
 
             await WritePlcGateStateAsync(gateKey, new PlcMemoryGateState
@@ -439,6 +446,20 @@ public class TelemetryIngestionService : ITelemetryIngestionService
         {
             _logger.LogError(ex, "Error processing ADS PLC memory block for {MachineId}", machineIdentifier);
             return false;
+        }
+    }
+
+    /// <summary>Rate limit of the "PLC clock ahead" warning: once per device every ten minutes.</summary>
+    private static class ClockWarnings
+    {
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, DateTimeOffset> LastWarned = new(StringComparer.Ordinal);
+
+        public static bool ShouldLog(string machineIdentifier, DateTimeOffset now)
+        {
+            if (LastWarned.TryGetValue(machineIdentifier, out var last) && now - last < TimeSpan.FromMinutes(10)) return false;
+            if (LastWarned.Count > 10_000) LastWarned.Clear();
+            LastWarned[machineIdentifier] = now;
+            return true;
         }
     }
 
@@ -743,14 +764,15 @@ public class TelemetryIngestionService : ITelemetryIngestionService
     /// Every stage is failure-isolated: none of them can fail the ingestion itself. Returns the
     /// station the block was attributed to (null when it carries no station telemetry or no unique
     /// station is bound), so the change gate can attribute later unchanged copies of the block.
+    /// The sample's time is never later than <paramref name="receivedAt"/>.
     /// </summary>
-    private async Task<Guid?> PublishStationTelemetryAsync(AppDbContext db, ClientPc pc, AdsPlcMemoryBlock block)
+    private async Task<Guid?> PublishStationTelemetryAsync(AppDbContext db, ClientPc pc, AdsPlcMemoryBlock block, DateTimeOffset receivedAt)
     {
         StationTelemetrySnapshot? sample;
         List<(string Metric, double Value)> metrics;
         try
         {
-            sample = StationTelemetryExtractor.Extract(block, out metrics);
+            sample = StationTelemetryExtractor.Extract(block, out metrics, receivedAt);
             if (sample == null) return null;
         }
         catch (Exception ex)
