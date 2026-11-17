@@ -299,3 +299,13 @@ describe('kiosk page: the ticket names the loaded station (review terminal-10)',
     expect(options.body).toMatchObject({ stationId: STATION_ID, stationKey: 'LINE9-OP70' })
   })
 })
+
+describe('kiosk page: station ids are encoded once (review terminal-21)', () => {
+  it('asks the BFF for an identifier with a space, an accent or a slash encoded as one path segment', async () => {
+    await openPage('/terminal/machine/PR%C3%89S%2001')
+    expect(fetchMock.mock.calls[0]![0]).toBe('/api/terminal/machine/PR%C3%89S%2001')
+    fetchMock.mockClear()
+    await openPage('/terminal/machine/L1%2FOP10')
+    expect(fetchMock.mock.calls[0]![0]).toBe('/api/terminal/machine/L1%2FOP10')
+  })
+})

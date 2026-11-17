@@ -24,7 +24,10 @@ function machineFromStation(station: TerminalStation): KioskMachine {
 }
 
 export default defineEventHandler(async (event) => {
-  const id = getRouterParam(event, 'id')
+  // Decoded once here (h3 hands the raw, percent-encoded path segment over); encoded once again for
+  // the backend below. Without the decode "PRÉS-01" or "LINE 1-OP10" reached the backend as
+  // "PR%C3%89S-01" / "LINE%201-OP10" and were never found.
+  const id = getRouterParam(event, 'id', { decode: true })
   if (!id) {
     throw createError({
       statusCode: 400,

@@ -107,6 +107,18 @@ describe('kiosk station view from the backend', () => {
     expect(JSON.stringify(res)).not.toContain('IPC-EDGE-CONTROLLER')
   })
 
+  it('decodes the station id once: identifiers with spaces or accents reach the backend encoded once (review terminal-21)', async () => {
+    process.env.HEIMDALL_TERMINAL_TOKENS = 'ws-pres-0123456789abcdef@pc-9:PRÉS-01|LINE 1-OP10'
+    // h3 hands the route param over as the raw path segment.
+    for (const [raw, decoded] of [['PR%C3%89S-01', 'PRÉS-01'], ['LINE%201-OP10', 'LINE 1-OP10']] as const) {
+      calls = []
+      answer = () => ({ ...VIEW, customIdentifier: decoded })
+      const res: any = await handler(event(raw, { 'x-terminal-token': 'ws-pres-0123456789abcdef' }))
+      expect(calls[0]!.url).toBe(`http://backend.test/api/v1/terminal/stations/${encodeURIComponent(decoded)}`)
+      expect(res.machine.customIdentifier).toBe(decoded)
+    }
+  })
+
   it('passes the backend\'s refusal on (station not bound to this workstation)', async () => {
     answer = () => Object.assign(new Error('403'), { response: { status: 403 }, data: { message: 'The station is not bound to this workstation.' } })
     await expect(handler(event('LINE9-OP70', { 'x-terminal-token': 'ws-op70-0123456789abcdef' }))).rejects.toMatchObject({ statusCode: 403 })

@@ -372,7 +372,7 @@ async function fetchTerminalData(byUser = false) {
   if (Date.now() < quietUntil && (rateLimited || !byUser)) return
 
   try {
-    const res: any = await $fetch(`/api/terminal/machine/${machineId.value}`, {
+    const res: any = await $fetch(`/api/terminal/machine/${encodeURIComponent(machineId.value)}`, {
       headers: terminalAuthHeaders()
     })
 
