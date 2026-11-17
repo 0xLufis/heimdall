@@ -117,6 +117,67 @@ describe('agent lifecycle history', () => {
     })
   })
 
+  describe('a failed load is said (review ui-12)', () => {
+    it('a failed first page is an error to show; a 403 is not', async () => {
+      ;(globalThis as any).$fetch = vi.fn(async () => { throw Object.assign(new Error('Bad gateway'), { statusCode: 502, data: { message: 'The Heimdall backend is currently unavailable.' } }) })
+      const history = useAgentLifecycleHistory(ref<string | null>(PC))
+      await vi.waitFor(() => expect(history.loading.value).toBe(false))
+      expect(history.error.value).toBe('The Heimdall backend is currently unavailable.')
+      expect(history.olderFailed.value).toBe(false)
+      expect(history.entries.value).toEqual([])
+
+      ;(globalThis as any).$fetch = vi.fn(async () => { throw Object.assign(new Error('Forbidden'), { statusCode: 403 }) })
+      await history.load()
+      expect(history.error.value).toBeNull()
+
+      ;(globalThis as any).$fetch = vi.fn(async () => [stored(1)])
+      await history.load()
+      expect(history.error.value).toBeNull()
+      expect(history.entries.value).toHaveLength(1)
+    })
+
+    it('a failed older page keeps the entries shown and can be tried again', async () => {
+      const first = Array.from({ length: LIFECYCLE_HISTORY_PAGE }, (_, i) => stored(i))
+      const fetchMock = vi.fn(async (_url: string, options: any) => {
+        if (!options.query.before) return first
+        if (fetchMock.mock.calls.length === 2) throw Object.assign(new Error('timeout'), { statusCode: 504 })
+        return [stored(99, 'connection_lost')]
+      })
+      ;(globalThis as any).$fetch = fetchMock
+      const history = useAgentLifecycleHistory(ref<string | null>(PC))
+      await vi.waitFor(() => expect(history.entries.value).toHaveLength(LIFECYCLE_HISTORY_PAGE))
+      await history.loadOlder()
+      expect(history.entries.value).toHaveLength(LIFECYCLE_HISTORY_PAGE)
+      expect(history.hasMore.value).toBe(true)
+      expect(history.olderFailed.value).toBe(true)
+      expect(history.error.value).toBe('timeout')
+      await history.loadOlder()
+      expect(history.entries.value).toHaveLength(LIFECYCLE_HISTORY_PAGE + 1)
+      expect(history.error.value).toBeNull()
+      expect(history.olderFailed.value).toBe(false)
+    })
+
+    it('the timeline says the stored history could not be loaded, above the summary, and offers a retry', async () => {
+      const summary = [timelineEntryFromStoredEvent(stored(1))!]
+      const wrapper = mount(AgentLifecycleTimeline, { props: { entries: summary, error: 'The Heimdall backend is currently unavailable.' } })
+      const alert = wrapper.get('[data-testid="agent-lifecycle-error"]')
+      expect(alert.text()).toContain('The stored lifecycle history could not be loaded; only the agent\'s latest report of each phase is shown.')
+      expect(alert.text()).toContain('The Heimdall backend is currently unavailable.')
+      expect(wrapper.findAll('[data-testid="agent-lifecycle-entry"]')).toHaveLength(1)
+      await wrapper.get('[data-testid="agent-lifecycle-retry"]').trigger('click')
+      expect(wrapper.emitted('retry')).toHaveLength(1)
+
+      // Without any entry it does not claim the agent never reported.
+      await wrapper.setProps({ entries: [] })
+      expect(wrapper.text()).not.toContain('No lifecycle report from this agent yet')
+      // An older page that failed: the entries stay, the note sits by "Older reports".
+      await wrapper.setProps({ entries: summary, hasMore: true, olderFailed: true, error: 'timeout' })
+      expect(wrapper.find('[data-testid="agent-lifecycle-error"]').exists()).toBe(false)
+      expect(wrapper.get('[data-testid="agent-lifecycle-older-error"]').text()).toBe('Older reports could not be loaded: timeout')
+      expect(wrapper.find('[data-testid="agent-lifecycle-older"]').exists()).toBe(true)
+    })
+  })
+
   it('offers older reports in the timeline only when there are more', async () => {
     const entries = [timelineEntryFromStoredEvent(stored(1))!]
     const wrapper = mount(AgentLifecycleTimeline, { props: { entries, hasMore: true } })

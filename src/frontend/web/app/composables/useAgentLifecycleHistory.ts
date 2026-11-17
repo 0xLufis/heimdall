@@ -17,12 +17,17 @@ interface HistoryPage {
  * One caller can switch client PCs (the Clients map peek card is reused): every load belongs to a
  * request generation, and the answer or error of an earlier one (another PC, or a load a newer one
  * replaced) is dropped instead of being shown under the PC now selected.
+ *
+ * `error` says why the stored history could not be read (null for none, and for a 403: no access is
+ * not a failure to retry); `olderFailed` tells an older page that failed (the entries shown stay) from
+ * a first page that failed (no stored history shown at all). Callers show it (AgentLifecycleTimeline).
  */
 export function useAgentLifecycleHistory(clientPcId: Ref<string | null | undefined>) {
   const entries = ref<AgentLifecycleTimelineEntry[]>([])
   const loading = ref(false)
   const error = ref<string | null>(null)
   const hasMore = ref(false)
+  const olderFailed = ref(false)
   let cursor: string | null = null
   let generation = 0
 
@@ -45,6 +50,7 @@ export function useAgentLifecycleHistory(clientPcId: Ref<string | null | undefin
     const id = clientPcId.value
     loading.value = true
     error.value = null
+    olderFailed.value = false
     try {
       const page = await fetchPage(id, null)
       if (run !== generation) return
@@ -68,6 +74,8 @@ export function useAgentLifecycleHistory(clientPcId: Ref<string | null | undefin
     const run = generation
     const id = clientPcId.value
     loading.value = true
+    error.value = null
+    olderFailed.value = false
     try {
       const page = await fetchPage(id, cursor)
       if (run !== generation) return
@@ -76,8 +84,10 @@ export function useAgentLifecycleHistory(clientPcId: Ref<string | null | undefin
       cursor = page.cursor ?? cursor
     } catch (caught) {
       if (run !== generation) return
+      // The entries already shown stay; "Older reports" tries the same page again.
       const err = asFetchError(caught)
       error.value = err?.data?.message || err?.message || 'Lifecycle history unavailable'
+      olderFailed.value = true
     } finally {
       if (run === generation) loading.value = false
     }
@@ -89,9 +99,10 @@ export function useAgentLifecycleHistory(clientPcId: Ref<string | null | undefin
     hasMore.value = false
     cursor = null
     error.value = null
+    olderFailed.value = false
     return load()
   }
 
   watch(clientPcId, switchTo, { immediate: true })
-  return { entries, loading, error, hasMore, load, loadOlder }
+  return { entries, loading, error, olderFailed, hasMore, load, loadOlder }
 }

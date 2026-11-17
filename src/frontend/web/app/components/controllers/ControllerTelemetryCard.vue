@@ -479,7 +479,10 @@ const getStatusColor = (status?: string) => {
         :state="controller.agentLifecycle?.state"
         :has-more="lifecycleHistory.hasMore.value"
         :loading="lifecycleHistory.loading.value"
+        :error="lifecycleHistory.error.value"
+        :older-failed="lifecycleHistory.olderFailed.value"
         @load-older="lifecycleHistory.loadOlder"
+        @retry="lifecycleHistory.load"
       />
     </div>
 

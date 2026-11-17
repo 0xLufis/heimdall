@@ -571,7 +571,10 @@ onUnmounted(() => { if (clock) clearInterval(clock) })
               :state="controller.agentLifecycle?.state"
               :has-more="lifecycleHistory.hasMore.value"
               :loading="lifecycleHistory.loading.value"
+              :error="lifecycleHistory.error.value"
+              :older-failed="lifecycleHistory.olderFailed.value"
               @load-older="lifecycleHistory.loadOlder()"
+              @retry="lifecycleHistory.load()"
             />
           </PageSection>
           <PageSection v-if="canManageEndpoints" title="Crash reports">

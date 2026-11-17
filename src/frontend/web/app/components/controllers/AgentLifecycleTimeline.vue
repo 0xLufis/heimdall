@@ -12,6 +12,8 @@ import {
  * crash, kill, power loss / OS crash), graceful stops (reason and initiator), the MQTT last will
  * (connection lost) and reconnects: the stored history (`agent-events`, paged with "Older reports")
  * merged with `systemMetadata.AgentLifecycle` and the live `AgentLifecycleChanged` reports.
+ * A failed load of the stored history is said, with a retry: without it the timeline would pass the
+ * agent's latest report per phase off as its whole history.
  */
 const props = defineProps<{
   entries: AgentLifecycleTimelineEntry[] | undefined
@@ -19,8 +21,12 @@ const props = defineProps<{
   /** More stored reports exist before the oldest shown. */
   hasMore?: boolean
   loading?: boolean
+  /** Why the stored history could not be read; null when it could. */
+  error?: string | null
+  /** The failure was an older page: the entries shown are the stored history's newer part. */
+  olderFailed?: boolean
 }>()
-const emit = defineEmits<{ (e: 'load-older'): void }>()
+const emit = defineEmits<{ (e: 'load-older'): void; (e: 'retry'): void }>()
 
 const list = computed(() => props.entries ?? [])
 
@@ -64,7 +70,17 @@ function by(initiator: string | null, initiatedBy: string | null) {
       <Badge v-if="state" variant="outline" class="text-2xs">{{ state }}</Badge>
     </div>
 
-    <p v-if="list.length === 0" class="text-xs text-muted-foreground">
+    <div v-if="error && !olderFailed" role="alert" class="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive space-y-1" data-testid="agent-lifecycle-error">
+      <p>
+        The stored lifecycle history could not be loaded<template v-if="list.length">; only the agent's latest report of each phase is shown</template>.
+        <button type="button" class="ml-1 font-medium underline disabled:opacity-50" :disabled="loading" data-testid="agent-lifecycle-retry" @click="emit('retry')">
+          {{ loading ? 'Loading…' : 'Retry' }}
+        </button>
+      </p>
+      <p class="text-2xs text-destructive/80">{{ error }}</p>
+    </div>
+
+    <p v-if="list.length === 0 && !(error && !olderFailed)" class="text-xs text-muted-foreground">
       No lifecycle report from this agent yet (agents report start, stop and connection loss since contract heimdall.lifecycle/1).
     </p>
 
@@ -100,6 +116,9 @@ function by(initiator: string | null, initiatedBy: string | null) {
         </div>
       </li>
     </ol>
+    <p v-if="error && olderFailed" role="alert" class="ml-6 text-2xs text-destructive" data-testid="agent-lifecycle-older-error">
+      Older reports could not be loaded: {{ error }}
+    </p>
     <button
       v-if="hasMore"
       type="button"

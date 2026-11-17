@@ -250,6 +250,27 @@ describe('Controller detail card', () => {
     expect(none.text()).toContain('No organisation (visible to every organisation)')
   })
 
+  it('says when the stored lifecycle history could not be loaded and retries it (review ui-12)', async () => {
+    vi.stubGlobal('useState', (_key: string, init?: () => any) => ref(init ? init() : undefined))
+    let failing = true
+    const fetchMock = vi.fn(async (url: string) => {
+      if (String(url).includes('/agent-events')) {
+        if (failing) throw Object.assign(new Error('Bad gateway'), { statusCode: 502, data: { message: 'The Heimdall backend is currently unavailable.' } })
+        return []
+      }
+      return []
+    })
+    vi.stubGlobal('$fetch', fetchMock)
+    const wrapper = mount(ControllerTelemetryCard, { props: { controller: { ...base, telemetry: { isOnline: true } } as any }, global: { stubs } })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="agent-lifecycle-error"]').text()).toContain('The stored lifecycle history could not be loaded')
+    failing = false
+    await wrapper.get('[data-testid="agent-lifecycle-retry"]').trigger('click')
+    await flushPromises()
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).includes('/agent-events'))).toHaveLength(2)
+    expect(wrapper.find('[data-testid="agent-lifecycle-error"]').exists()).toBe(false)
+  })
+
   it('emits unpin for a pinned controller', async () => {
     const wrapper = mount(ControllerTelemetryCard, { props: { controller: { ...base, pinnedObjectHandle: 'IPC-L02', telemetry: { isOnline: true } } as any }, global: { stubs } })
     await wrapper.findAll('button').find(b => b.text().includes('Unpin'))!.trigger('click')
