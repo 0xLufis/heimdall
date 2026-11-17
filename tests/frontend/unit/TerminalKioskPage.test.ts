@@ -285,3 +285,17 @@ describe('kiosk page: the workstation token stays out of URLs (review terminal-0
     expect(options.body).not.toHaveProperty('token')
   })
 })
+
+describe('kiosk page: the ticket names the loaded station (review terminal-10)', () => {
+  it('posts the station\'s id as loaded and the key the kiosk was opened with', async () => {
+    const { wrapper } = await openPage('/terminal/machine/LINE9-OP70')
+    answer = async (url) => url === '/api/terminal/ticket'
+      ? { success: true, ticketId: 't-9', ticketNumber: 'TKT-000099', stationName: 'LINE9-OP70', priority: 'High' }
+      : stationResponse()
+    await wrapper.findAll('button').find(b => b.text().includes('Mechanical Jam'))!.trigger('click')
+    await wrapper.findAll('button').find(b => b.text().includes('CLICK 2: DISPATCH'))!.trigger('click')
+    await flushPromises()
+    const [, options] = fetchMock.mock.calls.find(([url]) => url === '/api/terminal/ticket')!
+    expect(options.body).toMatchObject({ stationId: STATION_ID, stationKey: 'LINE9-OP70' })
+  })
+})

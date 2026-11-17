@@ -128,6 +128,17 @@ describe('kiosk tickets from a workstation', () => {
     expect(terminalTicketDescription(42, { text: 'x' })).toBeUndefined()
   })
 
+  it('accepts the station by id or by the pinned identifier and sends the backend the key that passed (review terminal-10)', async () => {
+    const GUID = '10101010-0000-4000-8000-0000000000aa'
+    await post({ stationId: GUID, stationKey: 'STATION-OP10-01', token: TOKEN, errorCode: 'ERR-MECH-02', isLineStop: false })
+    expect(calls[0]!.opts.body.stationId).toBe('STATION-OP10-01')
+    // Not a way around the pin: a key the token is not bound to is never forwarded.
+    await post({ stationId: '20202020-0000-4000-8000-0000000000bb', stationKey: 'STATION-OP10-01', token: TOKEN, errorCode: 'ERR-MECH-02', isLineStop: false })
+    expect(calls[1]!.opts.body.stationId).toBe('STATION-OP10-01')
+    await expect(post({ stationId: GUID, stationKey: 'STATION-OP20-01', token: TOKEN })).rejects.toMatchObject({ statusCode: 403 })
+    expect(calls).toHaveLength(2)
+  })
+
   it('identifies a certificate kiosk by its certificate, a token kiosk by its ClientPc', () => {
     const fields = { stationId: 'OP10', isLineStop: true }
     expect(workstationTicketRequest({ certificatePem: 'PEM', clientPcId: PC }, fields)).toEqual({ certificatePem: 'PEM', ...fields })
@@ -153,6 +164,40 @@ describe('kiosk tickets from an operator session', () => {
     await post({ stationId: 'STATION-OP10-01', errorCode: 'ERR-COMM-05', priority: 'Critical', isLineStop: false }, { cookie: 'better-auth.session_token=sess-token.sig' })
     const write = calls.find(c => c.opts?.method === 'POST')!
     expect(write.opts.body).toMatchObject({ priority: 'Critical', isLineStop: false, lineStopDurationMinutes: null })
+  })
+
+  it('links a ticket opened by a custom identifier to the station the backend resolves for the operator (review terminal-10)', async () => {
+    state.session = { user: { id: 'op-1', name: 'Olga Operator', role: 'operator' }, session: { token: 'sess-token', activeOrganizationId: 'org-plant-a' } }
+    const GUID = '4e5f0a1b-2c3d-4a6b-8c7d-9e0f1a2b3c4d'
+    answer = (url) => url.includes('/api/v1/machine/') ? { id: GUID, customIdentifier: 'NV-L1-OP010' } : BACKEND_TICKET
+    await post({ stationId: 'NV-L1-OP010', errorCode: 'ERR-MECH-02' }, { cookie: 'better-auth.session_token=sess-token.sig' })
+    expect(calls[0]!.url).toBe('http://backend.test/api/v1/machine/NV-L1-OP010')
+    expect(calls[0]!.opts.headers).toEqual({ Authorization: 'Bearer sess-token', 'X-Organization-Id': 'org-plant-a' })
+    const write = calls.find(c => c.opts?.method === 'POST')!
+    expect(write.opts.body.machineId).toBe(GUID)
+  })
+
+  it('takes the station id the page sends without a lookup', async () => {
+    state.session = { user: { id: 'op-1', name: 'Olga Operator', role: 'operator' }, session: { token: 'sess-token', activeOrganizationId: 'org-plant-a' } }
+    const GUID = '4e5f0a1b-2c3d-4a6b-8c7d-9e0f1a2b3c4d'
+    const res: any = await post({ stationId: GUID, stationKey: 'NV-L1-OP010', errorCode: 'ERR-MECH-02' }, { cookie: 'better-auth.session_token=sess-token.sig' })
+    expect(calls.map(c => c.url)).toEqual(['http://backend.test/api/v1/tickets'])
+    expect(calls[0]!.opts.body.machineId).toBe(GUID)
+    expect(res.stationName).toBe('NV-L1-OP010')
+  })
+
+  it('refuses (400) instead of creating a ticket without a station when the backend does not know it', async () => {
+    state.session = { user: { id: 'op-1', name: 'Olga Operator', role: 'operator' }, session: { token: 'sess-token', activeOrganizationId: 'org-plant-a' } }
+    answer = (url) => url.includes('/api/v1/machine/') ? Object.assign(new Error('404'), { statusCode: 404 }) : BACKEND_TICKET
+    await expect(post({ stationId: 'NV-L1-OP999', errorCode: 'ERR-MECH-02' }, { cookie: 'better-auth.session_token=sess-token.sig' }))
+      .rejects.toMatchObject({ statusCode: 400 })
+    expect(calls.filter(c => c.opts?.method === 'POST')).toHaveLength(0)
+    // Backend unreachable during the lookup: 502, nothing created either.
+    answer = (url) => url.includes('/api/v1/machine/') ? new Error('ECONNREFUSED') : BACKEND_TICKET
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await expect(post({ stationId: 'NV-L1-OP999', errorCode: 'ERR-MECH-02' }, { cookie: 'better-auth.session_token=sess-token.sig' }))
+      .rejects.toMatchObject({ statusCode: 502 })
+    expect(calls.filter(c => c.opts?.method === 'POST')).toHaveLength(0)
   })
 
   it('keeps the operator\'s note in the ticket it creates as the operator (review terminal-01)', async () => {

@@ -432,7 +432,9 @@ async function submitIssue() {
       method: 'POST',
       headers: terminalAuthHeaders(),
       body: {
-        stationId: machineId.value,
+        // The station's id as loaded (backend GUID), and the key this kiosk was opened with.
+        stationId: machineData.value?.id || machineId.value,
+        stationKey: machineId.value,
         errorCode: selectedPreset.value.code,
         category: selectedPreset.value.category,
         priority: selectedPreset.value.priority,

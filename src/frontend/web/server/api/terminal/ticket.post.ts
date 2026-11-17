@@ -1,8 +1,9 @@
 import { forwardedForHeaders } from '../../utils/forwardedFor'
 import { defineEventHandler, readBody, createError } from 'h3'
-import { requireTerminalAuth, assertTerminalStationAccess, STATION_BOUND_METHODS } from '../../utils/terminalAuth'
+import { requireTerminalAuth, assertTerminalStationAccess, boundTerminalStationKey, STATION_BOUND_METHODS } from '../../utils/terminalAuth'
 import {
   addTicketToStore,
+  isGuid,
   mapBackendTicketToStore,
   toBackendTicketPayload,
   upsertTicketInStore,
@@ -14,6 +15,7 @@ import { machinesStore } from '../../utils/machinesStore'
 import { bffServiceKeyHeaders } from '../../utils/backendProxy'
 import { backendBaseUrl } from '../../utils/backendBaseUrl'
 import { optionalPositiveInt, terminalTicketDescription, workstationTicketRequest, type TerminalTicketFields } from '../../utils/terminalTickets'
+import { fetchErrorStatus } from '../../../app/utils/fetchError'
 
 /** Backend refusal → same status (400/401/403/404/409); unreachable or 5xx → 502. Never a silent local ticket. */
 function backendCreateError(err: any): never {
@@ -23,6 +25,31 @@ function backendCreateError(err: any): never {
     throw createError({ statusCode: status, statusMessage: err?.data?.message || err?.data?.title || 'The backend rejected the terminal ticket.' })
   }
   throw createError({ statusCode: 502, statusMessage: 'The Heimdall backend is unavailable; the ticket was not created.' })
+}
+
+/**
+ * The backend machine id (GUID) an operator-session kiosk's ticket is linked to: the id the page sent,
+ * else the key resolved by the backend for the operator (`GET /api/v1/machine/{key}`, which also takes
+ * custom identifiers). 400 when it cannot be resolved: a ticket without a station is neither listed on
+ * the kiosk nor routed or counted by station, so it is not created at all.
+ */
+async function sessionStationId(headers: Record<string, string>, keys: string[], devMachineId?: string): Promise<string> {
+  const known = keys.find(k => isGuid(k)) ?? (isGuid(devMachineId) ? devMachineId : undefined)
+  if (known) return known
+  const key = keys[0]!
+  try {
+    const found = await $fetch<{ id?: unknown, Id?: unknown } | null>(`${backendBaseUrl()}/api/v1/machine/${encodeURIComponent(key)}`, { headers, retry: 0, timeout: 8000 })
+    const id = found?.id ?? found?.Id
+    if (isGuid(id)) return id
+  } catch (err) {
+    const status = fetchErrorStatus(err)
+    if (status === 401 || status === 403) throw createError({ statusCode: status, statusMessage: 'The backend refused the station lookup for this operator.' })
+    if (status !== 404 && status !== 400) {
+      console.warn(`[terminal] station lookup for a kiosk ticket failed: ${status ?? ''} ${(err as Error)?.message ?? err}`)
+      throw createError({ statusCode: 502, statusMessage: 'The Heimdall backend is unavailable; the ticket was not created.' })
+    }
+  }
+  throw createError({ statusCode: 400, statusMessage: `Station "${key}" is not known to the backend; the ticket was not created.` })
 }
 
 /**
@@ -44,11 +71,13 @@ export default defineEventHandler(async (event) => {
   if (!stationId) {
     throw createError({ statusCode: 400, statusMessage: 'Station identifier is required.' })
   }
+  // The key the kiosk was opened with (id or custom identifier); the page sends the station's id as `stationId`.
+  const stationKey = typeof body.stationKey === 'string' && body.stationKey.trim() ? body.stationKey.trim() : stationId
 
   // A station of the BFF's demo fleet (explicit dev mode only; empty in production, machinesStore.ts).
-  const machine = machinesStore.getMachineById(stationId)
-  assertTerminalStationAccess(terminalAuth, stationId, machine?.id, machine?.customIdentifier)
-  const stationName = machine?.displayName || machine?.name || stationId
+  const machine = machinesStore.getMachineById(stationId) ?? machinesStore.getMachineById(stationKey)
+  assertTerminalStationAccess(terminalAuth, stationId, stationKey, machine?.id, machine?.customIdentifier)
+  const stationName = machine?.displayName || machine?.name || stationKey
 
   const category = String(body.category || 'Mechanical')
   const errorCode = String(body.errorCode || body.faultCode || 'ERR-GENERAL')
@@ -83,7 +112,9 @@ export default defineEventHandler(async (event) => {
       created = await $fetch<any>(`${backendBaseUrl()}/api/v1/terminal/tickets`, {
         method: 'POST',
         headers: { ...forwardedForHeaders(event), ...bffServiceKeyHeaders() },
-        body: workstationTicketRequest(terminalAuth, fields),
+        // The backend resolves the key (id or custom identifier) and checks the binding itself; it gets
+        // the key that passed the workstation's own check above, never another one from the request.
+        body: workstationTicketRequest(terminalAuth, { ...fields, stationId: boundTerminalStationKey(terminalAuth, stationId, stationKey) ?? stationId }),
         timeout: 10000
       })
     } catch (err) {
@@ -96,7 +127,7 @@ export default defineEventHandler(async (event) => {
   } else if (terminalAuth.method === 'session') {
     const caller = await ticketCallerFor(event)
     const requested: Partial<MaintenanceTicket> = {
-      stationId: machine?.id || stationId,
+      stationId: await sessionStationId(caller.headers, [stationId, stationKey], machine?.id),
       stationName,
       controllerId: machine?.controllers?.[0]?.id,
       title,

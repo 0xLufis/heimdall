@@ -183,3 +183,13 @@ export function assertTerminalStationAccess(auth: TerminalAuthResult, ...station
     statusMessage: 'This workstation is not bound to the requested station.'
   })
 }
+
+/**
+ * The first of `stationKeys` bound to a workstation kiosk, or undefined. A pinned token entry may list a
+ * station by id or by custom identifier only, so a request naming both is allowed on either; the caller
+ * then hands the backend the key that passed, never another key from the same request.
+ */
+export function boundTerminalStationKey(auth: TerminalAuthResult, ...stationKeys: Array<string | null | undefined>): string | undefined {
+  const allowed = new Set(auth.allowedStations || [])
+  return stationKeys.find((k): k is string => !!k && allowed.has(k.toLowerCase())) ?? undefined
+}
