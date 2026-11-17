@@ -29,8 +29,11 @@ public static class PlcMemoryChangeGate
     public static readonly TimeSpan StateRetention = TimeSpan.FromHours(1);
 
     /// <summary>Identity of a block: one PLC symbol/address on one machine.</summary>
-    public static string Key(string machineIdentifier, AdsPlcMemoryBlock block) =>
-        $"plc-memory-gate:{machineIdentifier}:{block.AmsNetId}:{block.AmsPort}:{block.IndexGroup}:{block.IndexOffset}:{block.SymbolName}";
+    public static string Key(string machineIdentifier, AdsPlcMemoryBlock block) => "plc-memory-gate:" + Source(machineIdentifier, block);
+
+    /// <summary>The source of a block (device, address and symbol), as the station snapshot tracks it.</summary>
+    public static string Source(string machineIdentifier, AdsPlcMemoryBlock block) =>
+        $"{machineIdentifier}:{block.AmsNetId}:{block.AmsPort}:{block.IndexGroup}:{block.IndexOffset}:{block.SymbolName}";
 
     /// <summary>
     /// Hash of everything in the block that carries information: raw memory, the structured value,

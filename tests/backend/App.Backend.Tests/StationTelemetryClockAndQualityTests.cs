@@ -1,5 +1,7 @@
 namespace App.Backend.Tests;
 
+using App.Agent.Daemon.Configuration;
+using App.Agent.Daemon.Infrastructure.Plc;
 using App.Backend.Api.Services;
 using App.Shared.Protos.Telemetry;
 using Google.Protobuf.WellKnownTypes;
@@ -9,7 +11,8 @@ using Xunit;
 
 /// <summary>
 /// How much the backend trusts a PLC block: its timestamp is the PLC's (or a PubSub publisher's) clock, so a station's
-/// data time is never later than the block's arrival (review finding plc-14).
+/// data time is never later than the block's arrival (review finding plc-14); a point the agent leaves out of a block
+/// because its quality is bad becomes "no data" instead of its last good value (plc-15).
 /// </summary>
 public class StationTelemetryClockAndQualityTests
 {
@@ -77,5 +80,66 @@ public class StationTelemetryClockAndQualityTests
         snapshot.MergeFrom(new StationTelemetrySnapshot { SpindleRpm = 2, LastTelemetryAt = Arrival.AddMinutes(-5) });
         Assert.Equal(Arrival, snapshot.LastTelemetryAt);
         Assert.Equal(2, snapshot.SpindleRpm);
+    }
+
+    private static PlcDriverConfig Driver() => new()
+    {
+        Name = "line1", Kind = PlcDriverKinds.OpcUa, Endpoint = "opc.tcp://plc:4840",
+        Points = new[] { "SpindleRpm", "TemperatureC", "PartsProduced" }.Select(f => new PlcPointConfig { Field = f, Address = $"ns=2;s={f}" }).ToList()
+    };
+
+    private static Dictionary<string, PlcPointSample> Values(bool temperatureGood, DateTimeOffset at) => new()
+    {
+        ["SpindleRpm"] = new("SpindleRpm", 1480.0, true, at),
+        ["TemperatureC"] = new("TemperatureC", 61.5, temperatureGood, at),
+        ["PartsProduced"] = new("PartsProduced", 1234u, true, at)
+    };
+
+    [Fact]
+    public async Task PointWithBadQuality_BecomesNoData_InsteadOfItsLastGoodValue()
+    {
+        var (factory, machine, _) = await StationTelemetryAndTenantRealtimeTests.SeedStationAsync("org-a");
+        var cache = new FakeMemoryCacheService();
+        async Task<StationTelemetrySnapshot> Ingest(bool temperatureGood, DateTimeOffset at)
+        {
+            var block = PlcMemoryBlockBuilder.Build(Driver(), Values(temperatureGood, at))!;
+            Assert.True(await Ingestion(factory, cache).ProcessPlcMemoryAsync("IPC-20", block, receivedAt: at));
+            return (await cache.GetAsync<StationTelemetrySnapshot>(StationTelemetryStore.Key(machine.Id)))!;
+        }
+
+        Assert.Equal(61.5, (await Ingest(temperatureGood: true, Arrival)).TemperatureC);
+
+        // The sensor fails: the agent leaves the point out (quality UNCERTAIN). The station shows no temperature while
+        // its other values and its data time move on.
+        var degraded = await Ingest(temperatureGood: false, Arrival.AddSeconds(5));
+        Assert.Null(degraded.TemperatureC);
+        Assert.Equal(1480.0, degraded.SpindleRpm);
+        Assert.Equal(1234, degraded.TotalPartsProduced);
+        Assert.Equal(Arrival.AddSeconds(5), degraded.LastTelemetryAt);
+
+        // The sensor recovers.
+        Assert.Equal(61.5, (await Ingest(temperatureGood: true, Arrival.AddSeconds(10))).TemperatureC);
+    }
+
+    [Fact]
+    public void FieldAnotherSourceStillReports_IsNotCleared()
+    {
+        var snapshot = new StationTelemetrySnapshot();
+        snapshot.MergeFrom(new StationTelemetrySnapshot { TemperatureC = 60, SpindleRpm = 1400 }, "ipc:a", Arrival);
+        snapshot.MergeFrom(new StationTelemetrySnapshot { TemperatureC = 61, TotalPartsProduced = 10 }, "ipc:b", Arrival);
+
+        // Source a loses its temperature and spindle points; b still reports a temperature.
+        var cleared = snapshot.MergeFrom(new StationTelemetrySnapshot { OperationalStatus = "RUNNING" }, "ipc:a", Arrival.AddSeconds(1));
+
+        Assert.Equal(new[] { nameof(StationTelemetrySnapshot.SpindleRpm) }, cleared);
+        Assert.Null(snapshot.SpindleRpm);
+        Assert.Equal(61, snapshot.TemperatureC);
+        Assert.Equal(10, snapshot.TotalPartsProduced);
+
+        // A source silent for longer than the expiry no longer protects a field.
+        snapshot.MergeFrom(new StationTelemetrySnapshot { TemperatureC = 62 }, "ipc:a", Arrival.AddSeconds(2));
+        var later = Arrival.AddSeconds(2) + StationTelemetrySnapshot.SourceExpiry + TimeSpan.FromMinutes(1);
+        snapshot.MergeFrom(new StationTelemetrySnapshot { OperationalStatus = "RUNNING" }, "ipc:a", later);
+        Assert.Null(snapshot.TemperatureC);
     }
 }

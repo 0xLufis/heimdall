@@ -45,6 +45,17 @@ public class StationTelemetrySnapshot
     /// <summary>When the newest block's data was current, never later than its arrival (<see cref="StationTelemetryExtractor.DataTime"/>).</summary>
     public DateTimeOffset? LastTelemetryAt { get; set; }
 
+    /// <summary>
+    /// The station fields each PLC source (<see cref="PlcMemoryChangeGate.Source"/>: device and symbol) reported in its latest
+    /// block. A block replaces its source's fields: one the source reported before and now leaves out is cleared (no data)
+    /// unless another source still reports it. The agent leaves a point out of its block while the point's quality is bad,
+    /// so a failed sensor shows no value instead of its last good reading under an advancing <see cref="LastTelemetryAt"/>.
+    /// </summary>
+    public Dictionary<string, StationTelemetrySource> Sources { get; set; } = new(StringComparer.Ordinal);
+
+    /// <summary>A source not heard from for this long no longer keeps a field it reported from being cleared.</summary>
+    public static readonly TimeSpan SourceExpiry = TimeSpan.FromHours(1);
+
     /// <summary>First-pass yield from the reported counters, null without them.</summary>
     public double? Yield =>
         TotalPartsProduced is > 0 && ScrapParts is >= 0
@@ -72,9 +83,84 @@ public class StationTelemetrySnapshot
         TargetCycleTimeSeconds.HasValue || TotalPartsProduced.HasValue || ScrapParts.HasValue ||
         TotalMachineHours.HasValue || OperationalStatus != null;
 
-    /// <summary>Copies every non-null field of <paramref name="sample"/> over this snapshot; <see cref="LastTelemetryAt"/> only moves forward.</summary>
-    public void MergeFrom(StationTelemetrySnapshot sample)
+    /// <summary>The measurement fields that hold a value, by property name.</summary>
+    public List<string> ReportedFields()
     {
+        var fields = new List<string>();
+        void Add(bool present, string name) { if (present) fields.Add(name); }
+        Add(VibrationMmS.HasValue, nameof(VibrationMmS));
+        Add(SpindleRpm.HasValue, nameof(SpindleRpm));
+        Add(CycleTimeMs.HasValue, nameof(CycleTimeMs));
+        Add(PowerKw.HasValue, nameof(PowerKw));
+        Add(TemperatureC.HasValue, nameof(TemperatureC));
+        Add(FrequencyHz.HasValue, nameof(FrequencyHz));
+        Add(Availability.HasValue, nameof(Availability));
+        Add(Performance.HasValue, nameof(Performance));
+        Add(Quality.HasValue, nameof(Quality));
+        Add(Oee.HasValue, nameof(Oee));
+        Add(PartsPerHour.HasValue, nameof(PartsPerHour));
+        Add(TargetPartsPerHour.HasValue, nameof(TargetPartsPerHour));
+        Add(CycleTimeSeconds.HasValue, nameof(CycleTimeSeconds));
+        Add(TargetCycleTimeSeconds.HasValue, nameof(TargetCycleTimeSeconds));
+        Add(TotalPartsProduced.HasValue, nameof(TotalPartsProduced));
+        Add(ScrapParts.HasValue, nameof(ScrapParts));
+        Add(TotalMachineHours.HasValue, nameof(TotalMachineHours));
+        Add(OperationalStatus != null, nameof(OperationalStatus));
+        return fields;
+    }
+
+    /// <summary>Sets the measurement field <paramref name="field"/> (a property name) to null: no data.</summary>
+    public void Clear(string field)
+    {
+        switch (field)
+        {
+            case nameof(VibrationMmS): VibrationMmS = null; break;
+            case nameof(SpindleRpm): SpindleRpm = null; break;
+            case nameof(CycleTimeMs): CycleTimeMs = null; break;
+            case nameof(PowerKw): PowerKw = null; break;
+            case nameof(TemperatureC): TemperatureC = null; break;
+            case nameof(FrequencyHz): FrequencyHz = null; break;
+            case nameof(Availability): Availability = null; break;
+            case nameof(Performance): Performance = null; break;
+            case nameof(Quality): Quality = null; break;
+            case nameof(Oee): Oee = null; break;
+            case nameof(PartsPerHour): PartsPerHour = null; break;
+            case nameof(TargetPartsPerHour): TargetPartsPerHour = null; break;
+            case nameof(CycleTimeSeconds): CycleTimeSeconds = null; break;
+            case nameof(TargetCycleTimeSeconds): TargetCycleTimeSeconds = null; break;
+            case nameof(TotalPartsProduced): TotalPartsProduced = null; break;
+            case nameof(ScrapParts): ScrapParts = null; break;
+            case nameof(TotalMachineHours): TotalMachineHours = null; break;
+            case nameof(OperationalStatus): OperationalStatus = null; break;
+        }
+    }
+
+    /// <summary>
+    /// Merges a block's <paramref name="sample"/>: every non-null field is copied over this snapshot, and, when the block's
+    /// <paramref name="source"/> is known, the fields that source reported before and now leaves out are cleared (see
+    /// <see cref="Sources"/>). <see cref="LastTelemetryAt"/> only moves forward. Returns the cleared fields.
+    /// </summary>
+    public List<string> MergeFrom(StationTelemetrySnapshot sample, string? source = null, DateTimeOffset? receivedAt = null)
+    {
+        var cleared = new List<string>();
+        if (source != null)
+        {
+            var at = receivedAt ?? sample.LastTelemetryAt ?? DateTimeOffset.UtcNow;
+            var reported = sample.ReportedFields();
+            Sources ??= new Dictionary<string, StationTelemetrySource>(StringComparer.Ordinal);
+            foreach (var expired in Sources.Where(s => s.Key != source && at - s.Value.At > SourceExpiry).Select(s => s.Key).ToList()) Sources.Remove(expired);
+            if (Sources.TryGetValue(source, out var previous))
+            {
+                var reportedElsewhere = Sources.Where(s => s.Key != source).SelectMany(s => s.Value.Fields).ToHashSet(StringComparer.Ordinal);
+                foreach (var field in previous.Fields.Where(f => !reported.Contains(f) && !reportedElsewhere.Contains(f)))
+                {
+                    Clear(field);
+                    cleared.Add(field);
+                }
+            }
+            Sources[source] = new StationTelemetrySource { Fields = reported, At = at };
+        }
+
         VibrationMmS = sample.VibrationMmS ?? VibrationMmS;
         SpindleRpm = sample.SpindleRpm ?? SpindleRpm;
         CycleTimeMs = sample.CycleTimeMs ?? CycleTimeMs;
@@ -94,7 +180,16 @@ public class StationTelemetrySnapshot
         TotalMachineHours = sample.TotalMachineHours ?? TotalMachineHours;
         OperationalStatus = sample.OperationalStatus ?? OperationalStatus;
         LastTelemetryAt = StationFreshnessPolicy.Latest(sample.LastTelemetryAt, LastTelemetryAt);
+        return cleared;
     }
+}
+
+/// <summary>The station fields one PLC source reported in its latest block (<see cref="StationTelemetrySnapshot.Sources"/>).</summary>
+public sealed class StationTelemetrySource
+{
+    public List<string> Fields { get; set; } = new();
+    /// <summary>Arrival of that block.</summary>
+    public DateTimeOffset At { get; set; }
 }
 
 /// <summary>Cache addressing for <see cref="StationTelemetrySnapshot"/>.</summary>

@@ -428,7 +428,7 @@ public class TelemetryIngestionService : ITelemetryIngestionService
                 }
             }
 
-            var stationId = await PublishStationTelemetryAsync(db, pc, memoryBlock, now);
+            var stationId = await PublishStationTelemetryAsync(db, pc, memoryBlock, now, PlcMemoryChangeGate.Source(machineIdentifier, memoryBlock));
             if (stationId is { } station) _freshness.RecordArrival(station, now);
 
             await WritePlcGateStateAsync(gateKey, new PlcMemoryGateState
@@ -764,9 +764,10 @@ public class TelemetryIngestionService : ITelemetryIngestionService
     /// Every stage is failure-isolated: none of them can fail the ingestion itself. Returns the
     /// station the block was attributed to (null when it carries no station telemetry or no unique
     /// station is bound), so the change gate can attribute later unchanged copies of the block.
-    /// The sample's time is never later than <paramref name="receivedAt"/>.
+    /// The sample's time is never later than <paramref name="receivedAt"/>; fields the block's
+    /// <paramref name="source"/> reported before and now leaves out (bad quality) become no data.
     /// </summary>
-    private async Task<Guid?> PublishStationTelemetryAsync(AppDbContext db, ClientPc pc, AdsPlcMemoryBlock block, DateTimeOffset receivedAt)
+    private async Task<Guid?> PublishStationTelemetryAsync(AppDbContext db, ClientPc pc, AdsPlcMemoryBlock block, DateTimeOffset receivedAt, string source)
     {
         StationTelemetrySnapshot? sample;
         List<(string Metric, double Value)> metrics;
@@ -819,7 +820,12 @@ public class TelemetryIngestionService : ITelemetryIngestionService
             }
             snapshot.MachineId = machine.Id;
             snapshot.OrganizationId = machine.OrganizationId;
-            snapshot.MergeFrom(sample);
+            var cleared = snapshot.MergeFrom(sample, source, receivedAt);
+            if (cleared.Count > 0)
+            {
+                _logger.LogDebug("Station {Machine}: {Source} no longer reports {Fields} (bad quality); shown as no data",
+                    machine.Id, block.SymbolName, string.Join(", ", cleared));
+            }
 
             if (_cache != null)
             {
