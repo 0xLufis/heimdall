@@ -13,6 +13,7 @@ vi.mock('~~/server/utils/auth', () => ({
 vi.mock('~~/server/utils/db', () => ({ useDb: () => { throw new Error('no database in this test') } }))
 
 import handler from '~~/server/api/terminal/machine/[id].get'
+import { machinesStore } from '~~/server/utils/machinesStore'
 
 const ORIGINAL_ENV = { ...process.env }
 
@@ -104,5 +105,50 @@ describe('terminal machine route: backend headers', () => {
     process.env.HEIMDALL_TERMINAL_TOKENS = 'workstation-token-0123456789@pc-1:unknown-station|ST-1|a%2F..%2Fadmin'
     await handler(event('a%2F..%2Fadmin', { 'x-terminal-token': 'workstation-token-0123456789' }))
     expect(fetchCalls[0].url).not.toContain('/admin')
+  })
+})
+
+describe('terminal machine route: the demo fleet never shadows a backend station (review terminal-08)', () => {
+  const session = () => {
+    state.betterAuthUser = { id: 'op-1', name: 'Operator', role: 'technician' }
+    state.session = { token: 'sess-token', activeOrganizationId: 'org-session' }
+  }
+  afterEach(() => {
+    process.env = { ...ORIGINAL_ENV }
+    machinesStore.reset()
+  })
+
+  it('an operator session gets the backend\'s station for an identifier the demo fleet also has', async () => {
+    session()
+    vi.stubGlobal('$fetch', vi.fn(async (url: string, opts: any) => {
+      fetchCalls.push({ url, opts })
+      return url.includes('/api/v1/machine/') ? { id: '99999999-0000-4000-8000-000000000001', name: 'Real OP10', status: 'active', customIdentifier: 'STATION-OP10-01' } : []
+    }))
+    const res: any = await handler(event('STATION-OP10-01', { cookie: 'better-auth.session_token=sess-token.sig' }))
+    expect(res.machine).toMatchObject({ id: '99999999-0000-4000-8000-000000000001', name: 'Real OP10' })
+  })
+
+  it('outside explicit dev mode there is no demo fleet: an unknown station is 404, not a demo machine', async () => {
+    delete process.env.VITEST
+    delete process.env.HEIMDALL_ENABLE_DEV
+    machinesStore.reset()
+    session()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.stubGlobal('$fetch', vi.fn(async (url: string) => {
+      if (url.includes('/api/v1/machine/')) throw Object.assign(new Error('404'), { statusCode: 404 })
+      return []
+    }))
+    await expect(handler(event('STATION-OP10-01', { cookie: 'better-auth.session_token=sess-token.sig' }))).rejects.toMatchObject({ statusCode: 404 })
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('in dev mode the demo station is the fallback when the backend does not know the identifier', async () => {
+    session()
+    vi.stubGlobal('$fetch', vi.fn(async (url: string) => {
+      if (url.includes('/api/v1/machine/')) throw Object.assign(new Error('404'), { statusCode: 404 })
+      return []
+    }))
+    const res: any = await handler(event('STATION-OP10-01', { cookie: 'better-auth.session_token=sess-token.sig' }))
+    expect(res.machine).toMatchObject({ id: '10101010-1010-1010-1010-101010101010', displayName: 'OP-10 CNC Machining Cell' })
   })
 })

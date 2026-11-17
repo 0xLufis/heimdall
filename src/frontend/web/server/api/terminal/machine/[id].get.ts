@@ -40,13 +40,15 @@ export default defineEventHandler(async (event) => {
   // workstation and includes backend-only machines and their newest tickets. Null: unreachable.
   const station = STATION_BOUND_METHODS.has(terminalAuth.method) ? await fetchTerminalStation(event, terminalAuth, id) : null
 
-  // Retrieve machine from store (or backend fallback)
-  let machine: KioskMachine | undefined = machinesStore.getMachineById(id) ?? (station ? machineFromStation(station) : undefined)
+  // The backend is authoritative: a workstation kiosk's station is the one its station view answered
+  // (binding checked by the backend). The BFF's demo fleet exists only in explicit dev mode
+  // (machinesStore.ts) and is the last resort there, so a demo station never shadows a real one.
+  let machine: KioskMachine | undefined = station ? machineFromStation(station) : undefined
 
-  // Backend stations are not in the BFF fleet cache: an operator session reads them as itself. The dev
-  // methods (bypass, demo token; never in production builds) read them without credentials, which the
-  // Development backend serves as its dev administrator. Without this every database station answered
-  // 404 in dev unless the browser also had a dashboard session, and the kiosk showed its pairing form.
+  // An operator session reads the station from the backend as itself. The dev methods (bypass, demo
+  // token; never in production builds) read it without credentials, which the Development backend
+  // serves as its dev administrator. Without this every database station answered 404 in dev unless
+  // the browser also had a dashboard session, and the kiosk showed its pairing form.
   const devMethod = terminalAuth.method === 'dev-bypass' || terminalAuth.method === 'dev-token'
   if (!machine && (terminalAuth.method === 'session' || devMethod)) {
     try {
@@ -64,6 +66,9 @@ export default defineEventHandler(async (event) => {
       if (error?.statusCode !== 404) console.warn('[terminal] backend machine lookup failed', id, error?.statusCode ?? '', error?.message ?? error)
     }
   }
+
+  // Dev and demo stacks only: a station of the BFF's demo fleet (empty outside explicit dev mode).
+  machine ??= machinesStore.getMachineById(id)
 
   if (!machine) {
     throw createError({

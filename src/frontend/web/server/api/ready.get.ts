@@ -1,9 +1,8 @@
 import { defineEventHandler } from 'h3'
-import { machinesStore } from '../utils/machinesStore'
 import { cachedTicketCount } from '../utils/ticketsStore'
 
+// No check of the BFF machine store: it holds only the dev demo fleet and is empty in production by design.
 export default defineEventHandler(async () => {
-  const machineCount = machinesStore.getAllMachines({ includeDecommissioned: true }).length
   const ticketCount = cachedTicketCount()
   const memoryUsage = process.memoryUsage()
 
@@ -11,7 +10,6 @@ export default defineEventHandler(async () => {
     status: 'Ready',
     subsystem: 'heimdall-web-frontend',
     checks: {
-      machinesStore: machineCount > 0 ? 'Healthy' : 'Degraded',
       ticketsStore: ticketCount >= 0 ? 'Healthy' : 'Degraded',
       memory: {
         rssMb: Math.round(memoryUsage.rss / (1024 * 1024)),

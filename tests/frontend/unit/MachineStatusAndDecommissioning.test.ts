@@ -1,5 +1,5 @@
-import { describe, it, expect, beforeEach } from 'vitest'
-import { machinesStore } from '../../../src/frontend/web/server/utils/machinesStore'
+import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { demoFleetEnabled, machinesStore } from '../../../src/frontend/web/server/utils/machinesStore'
 import { partsInventoryStore } from '../../../src/frontend/web/server/utils/partsInventoryStore'
 
 describe('Machine Operational Status & Decommissioning (docs/TODO/machines.TODO.md)', () => {
@@ -11,6 +11,31 @@ describe('Machine Operational Status & Decommissioning (docs/TODO/machines.TODO.
   beforeEach(() => {
     machinesStore.reset()
     partsInventoryStore.resetToSeed()
+  })
+
+  describe('the demo fleet is dev-only (review terminal-08)', () => {
+    const ORIGINAL_ENV = { ...process.env }
+    afterEach(() => {
+      process.env = { ...ORIGINAL_ENV }
+      machinesStore.reset()
+    })
+
+    it('is empty outside explicit dev mode, so no demo station answers in production', () => {
+      delete process.env.VITEST
+      delete process.env.HEIMDALL_ENABLE_DEV
+      expect(demoFleetEnabled()).toBe(false)
+      machinesStore.reset()
+      expect(machinesStore.getAllMachines({ includeDecommissioned: true })).toEqual([])
+      expect(machinesStore.getMachineById('STATION-OP10-01')).toBeUndefined()
+      expect(machinesStore.getMachineById('10101010-1010-1010-1010-101010101010')).toBeUndefined()
+    })
+
+    it('is loaded with HEIMDALL_ENABLE_DEV=true', () => {
+      delete process.env.VITEST
+      process.env.HEIMDALL_ENABLE_DEV = 'true'
+      machinesStore.reset()
+      expect(machinesStore.getMachineById('STATION-OP10-01')?.displayName).toBe('OP-10 CNC Machining Cell')
+    })
   })
 
   // -------------------------------------------------------------------------

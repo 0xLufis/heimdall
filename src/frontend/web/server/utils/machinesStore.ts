@@ -1,4 +1,5 @@
 import { partsInventoryStore } from './partsInventoryStore'
+import { isExplicitDevMode } from './devMode'
 
 export type MachineOperationalStatus = 'active' | 'inactive' | 'maintenance' | 'decommissioned' | 'dismantled'
 
@@ -58,7 +59,14 @@ export interface MachineEntity {
   }>
 }
 
-const SEED_MACHINES: MachineEntity[] = [
+/**
+ * The BFF's demo station fleet: invented stations, controllers, people and projects for dev and demo
+ * stacks. Compiled only into dev builds (`__HEIMDALL_DEV__`; a production `nuxi build` drops the literal,
+ * tools/check_frontend_release.py checks that) and loaded only in explicit dev mode
+ * (`HEIMDALL_ENABLE_DEV=true`, or Vitest): in production a demo station must never stand in for a real
+ * one (it used to shadow any backend station with the same custom identifier on the kiosk).
+ */
+const SEED_MACHINES: MachineEntity[] = __HEIMDALL_DEV__ ? [
   {
     id: '10101010-1010-1010-1010-101010101010',
     name: 'OP10-CNC',
@@ -236,7 +244,12 @@ const SEED_MACHINES: MachineEntity[] = [
     controllers: [],
     responsibleTeams: [{ name: 'Mechanical Maintenance' }]
   }
-]
+] : []
+
+/** The demo fleet is loaded only in a dev build running in explicit dev mode. */
+export function demoFleetEnabled(): boolean {
+  return __HEIMDALL_DEV__ && isExplicitDevMode()
+}
 
 class MachinesStore {
   private machines = new Map<string, MachineEntity>()
@@ -245,8 +258,10 @@ class MachinesStore {
     this.reset()
   }
 
+  /** Empties the store and, in explicit dev mode only, loads the demo fleet. */
   public reset() {
     this.machines.clear()
+    if (!demoFleetEnabled()) return
     for (const m of SEED_MACHINES) {
       this.machines.set(m.id, { ...m })
     }

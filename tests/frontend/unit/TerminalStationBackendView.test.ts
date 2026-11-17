@@ -98,6 +98,15 @@ describe('kiosk station view from the backend', () => {
     expect(((await handler(event('LINE9-OP70', { 'x-terminal-token': 'ws-op70-0123456789abcdef' }))) as any).telemetry).toBeNull()
   })
 
+  it('serves the backend\'s station even when a demo-fleet station has the same identifier (review terminal-08)', async () => {
+    // STATION-OP10-01 is also the custom identifier of the BFF's demo "OP-10 CNC Machining Cell".
+    process.env.HEIMDALL_TERMINAL_TOKENS = 'ws-op10-0123456789abcdef@pc-9:STATION-OP10-01'
+    answer = () => ({ ...VIEW, id: STATION, name: 'Real OP10 press', customIdentifier: 'STATION-OP10-01' })
+    const res: any = await handler(event('STATION-OP10-01', { 'x-terminal-token': 'ws-op10-0123456789abcdef' }))
+    expect(res.machine).toMatchObject({ id: STATION, name: 'Real OP10 press', customIdentifier: 'STATION-OP10-01', controllers: [] })
+    expect(JSON.stringify(res)).not.toContain('IPC-EDGE-CONTROLLER')
+  })
+
   it('passes the backend\'s refusal on (station not bound to this workstation)', async () => {
     answer = () => Object.assign(new Error('403'), { response: { status: 403 }, data: { message: 'The station is not bound to this workstation.' } })
     await expect(handler(event('LINE9-OP70', { 'x-terminal-token': 'ws-op70-0123456789abcdef' }))).rejects.toMatchObject({ statusCode: 403 })

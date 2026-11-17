@@ -45,6 +45,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'Station identifier is required.' })
   }
 
+  // A station of the BFF's demo fleet (explicit dev mode only; empty in production, machinesStore.ts).
   const machine = machinesStore.getMachineById(stationId)
   assertTerminalStationAccess(terminalAuth, stationId, machine?.id, machine?.customIdentifier)
   const stationName = machine?.displayName || machine?.name || stationId

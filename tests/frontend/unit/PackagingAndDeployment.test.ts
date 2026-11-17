@@ -30,7 +30,9 @@ describe('Packaging, Distribution & Deployment Automation', () => {
     it('/api/ready returns system readiness and store checks', async () => {
       const result = await readyHandler({} as any)
       expect(result.status).toBe('Ready')
-      expect(result.checks.machinesStore).toBe('Healthy')
+      expect(result.checks.ticketsStore).toBe('Healthy')
+      // The BFF machine store holds only the dev demo fleet (empty in production): not a readiness check.
+      expect(result.checks).not.toHaveProperty('machinesStore')
       expect(result.checks.memory.rssMb).toBeGreaterThan(0)
       expect(result.timestamp).toBeTruthy()
     })
