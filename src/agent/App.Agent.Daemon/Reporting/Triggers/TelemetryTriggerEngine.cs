@@ -38,64 +38,105 @@ public class HeartbeatTrigger : ITelemetryTrigger
     }
 }
 
+/// <summary>
+/// Reports when the OS drive's free space falls into a worse band (warning at <see cref="OsDriveFreeGbWarningThreshold"/>,
+/// critical at <see cref="OsDriveFreeGbCriticalThreshold"/>) or the simulated PLC temperature reaches
+/// <see cref="PlcTemperatureCriticalThreshold"/>: once per transition, not on every cycle while the condition lasts (the
+/// heartbeat keeps reporting the values meanwhile). A band is left for a better one only once the value is past its
+/// threshold by the re-arm margin, so a value hovering at a threshold does not fire again and again.
+/// </summary>
 public class ThresholdTrigger : ITelemetryTrigger
 {
     public string Name => "MetricThresholdBreach";
     public TriggerType Type => TriggerType.ThresholdBreach;
     public double OsDriveFreeGbWarningThreshold { get; set; } = 15.0;
     public double OsDriveFreeGbCriticalThreshold { get; set; } = 5.0;
+    /// <summary>Free space above a band's threshold needed to leave the band (GB).</summary>
+    public double OsDriveFreeGbRearmMargin { get; set; } = 1.0;
     public double PlcTemperatureCriticalThreshold { get; set; } = 75.0;
+    /// <summary>Degrees below the critical threshold needed to re-arm the temperature trigger.</summary>
+    public double PlcTemperatureRearmMargin { get; set; } = 1.0;
+
+    private enum DiskBand { Normal, Warning, Critical }
+
+    private DiskBand _diskBand = DiskBand.Normal;
+    private bool _temperatureCritical;
 
     public TriggerEvaluation Evaluate(TriggerContext context)
     {
-        // 1. Check OS Drive free space
-        if (context.CurrentSystemInfo?.Disk != null)
+        var fired = new List<TriggerEvaluation>();
+
+        // 1. OS drive free space (0: not read, no verdict)
+        if (context.CurrentSystemInfo?.Disk is { OsDriveFreeGB: > 0 } disk)
         {
-            double osFree = context.CurrentSystemInfo.Disk.OsDriveFreeGB;
-            if (osFree > 0)
+            double osFree = disk.OsDriveFreeGB;
+            var band = osFree <= OsDriveFreeGbCriticalThreshold ? DiskBand.Critical
+                : osFree <= OsDriveFreeGbWarningThreshold ? DiskBand.Warning
+                : DiskBand.Normal;
+            if (band > _diskBand)
             {
-                if (osFree <= OsDriveFreeGbCriticalThreshold)
-                {
-                    return new TriggerEvaluation
+                _diskBand = band;
+                fired.Add(band == DiskBand.Critical
+                    ? new TriggerEvaluation
                     {
                         Triggered = true,
                         Type = TriggerType.ThresholdBreach,
                         Reason = $"CRITICAL: OS Drive free space depleted ({osFree} GB remaining <= {OsDriveFreeGbCriticalThreshold} GB)",
                         Priority = EgressPriority.P0_CriticalAlarm,
                         SlicesToReport = new DataSliceSelection { IncludeDisk = true, IncludeEvents = true }
-                    };
-                }
-                if (osFree <= OsDriveFreeGbWarningThreshold)
-                {
-                    return new TriggerEvaluation
+                    }
+                    : new TriggerEvaluation
                     {
                         Triggered = true,
                         Type = TriggerType.ThresholdBreach,
                         Reason = $"WARNING: OS Drive free space below limit ({osFree} GB remaining <= {OsDriveFreeGbWarningThreshold} GB)",
                         Priority = EgressPriority.P1_HighOperational,
                         SlicesToReport = new DataSliceSelection { IncludeDisk = true }
-                    };
-                }
+                    });
+            }
+            else if (band < _diskBand)
+            {
+                // Better again, but each band is left only past its threshold plus the margin.
+                var rearmed = osFree <= OsDriveFreeGbCriticalThreshold + OsDriveFreeGbRearmMargin ? DiskBand.Critical
+                    : osFree <= OsDriveFreeGbWarningThreshold + OsDriveFreeGbRearmMargin ? DiskBand.Warning
+                    : DiskBand.Normal;
+                if (rearmed < _diskBand) _diskBand = rearmed;
             }
         }
 
-        // 2. Check PLC Temperature threshold
-        if (context.PlcVariables != null && context.PlcVariables.TryGetValue("MAIN.TemperatureDegC", out var tempVal))
+        // 2. PLC temperature (simulated ADS variables)
+        if (context.PlcVariables != null && context.PlcVariables.TryGetValue("MAIN.TemperatureDegC", out var tempVal) && tempVal is double temp)
         {
-            if (tempVal is double temp && temp >= PlcTemperatureCriticalThreshold)
+            if (temp >= PlcTemperatureCriticalThreshold && !_temperatureCritical)
             {
-                return new TriggerEvaluation
+                _temperatureCritical = true;
+                fired.Add(new TriggerEvaluation
                 {
                     Triggered = true,
                     Type = TriggerType.ThresholdBreach,
                     Reason = $"CRITICAL: TwinCAT PLC temperature breached threshold ({temp:F1} °C >= {PlcTemperatureCriticalThreshold:F1} °C)",
                     Priority = EgressPriority.P0_CriticalAlarm,
                     SlicesToReport = new DataSliceSelection { IncludePlcTelemetry = true, IncludeEvents = true }
-                };
+                });
+            }
+            else if (_temperatureCritical && temp < PlcTemperatureCriticalThreshold - PlcTemperatureRearmMargin)
+            {
+                _temperatureCritical = false;
             }
         }
 
-        return TriggerEvaluation.NotTriggered(TriggerType.ThresholdBreach);
+        if (fired.Count == 0) return TriggerEvaluation.NotTriggered(TriggerType.ThresholdBreach);
+        if (fired.Count == 1) return fired[0];
+        var slices = new DataSliceSelection();
+        foreach (var f in fired) slices.Merge(f.SlicesToReport);
+        return new TriggerEvaluation
+        {
+            Triggered = true,
+            Type = TriggerType.ThresholdBreach,
+            Reason = string.Join(" | ", fired.Select(f => f.Reason)),
+            Priority = fired.Min(f => f.Priority),
+            SlicesToReport = slices
+        };
     }
 }
 

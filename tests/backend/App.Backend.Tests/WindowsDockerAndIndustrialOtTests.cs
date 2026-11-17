@@ -168,6 +168,55 @@ public class WindowsDockerAndIndustrialOtTests
     }
 
     [Fact]
+    public void TelemetryTriggerEngine_ThresholdTrigger_FiresOnBandTransitions_NotOnEveryCycle()
+    {
+        var trigger = new ThresholdTrigger();
+        bool Fires(double osFreeGb) => trigger.Evaluate(new TriggerContext
+        {
+            CurrentSystemInfo = new SystemInfoData { Disk = new DiskData { OsDriveFreeGB = osFreeGb } }
+        }).Triggered;
+
+        Assert.False(Fires(20));
+        Assert.True(Fires(14));     // into the warning band
+        Assert.False(Fires(14));    // still low: the heartbeat reports it from now on
+        Assert.False(Fires(13));
+        Assert.True(Fires(4));      // into the critical band
+        Assert.False(Fires(4.5));
+        Assert.False(Fires(5.5));   // within the re-arm margin: still critical ...
+        Assert.False(Fires(4.9));   // ... so hovering at the threshold does not fire again
+        Assert.False(Fires(7));     // back to warning: no report
+        Assert.True(Fires(4));      // critical again
+        Assert.False(Fires(15.5));  // warning (within the margin of the warning threshold)
+        Assert.False(Fires(14.8));
+        Assert.False(Fires(16.5));  // normal again
+        Assert.True(Fires(14.9));   // warning again
+
+        // Through the engine: a low drive reports once and then waits for the heartbeat.
+        var engine = new TelemetryTriggerEngine();
+        var low = new TriggerContext
+        {
+            CurrentSystemInfo = new SystemInfoData { Disk = new DiskData { OsDriveFreeGB = 3.2 } },
+            LastReportedTime = DateTimeOffset.UtcNow,
+            CurrentAdsState = AdsStates.Run,
+            PreviousAdsState = AdsStates.Run
+        };
+        Assert.True(engine.Evaluate(low).Triggered);
+        Assert.False(engine.Evaluate(low).Triggered);
+
+        // The simulated PLC temperature likewise.
+        var temperature = new ThresholdTrigger();
+        bool Hot(double celsius) => temperature.Evaluate(new TriggerContext
+        {
+            PlcVariables = new Dictionary<string, object> { ["MAIN.TemperatureDegC"] = celsius }
+        }).Triggered;
+        Assert.True(Hot(76));
+        Assert.False(Hot(76));
+        Assert.False(Hot(74.5));    // within the re-arm margin
+        Assert.False(Hot(73));      // re-armed
+        Assert.True(Hot(76));
+    }
+
+    [Fact]
     public void TelemetryTriggerEngine_StateChangeTrigger_DetectsTwinCatStopTransition()
     {
         // Arrange

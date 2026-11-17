@@ -519,7 +519,7 @@ The agent daemon includes a high-performance in-memory Beckhoff TwinCAT ADS simu
 
 To eliminate redundant bandwidth usage across industrial OT networks, telemetry dispatch is governed by `TelemetryTriggerEngine.cs`:
 * **`HeartbeatTrigger`**: Ensures connectivity liveness at configurable intervals (default: 60s). Sends lightweight liveness slices (`HeartbeatOnly`).
-* **`ThresholdTrigger`**: Monitors metric thresholds:
+* **`ThresholdTrigger`**: Monitors metric thresholds and reports once when a value enters a worse band, not on every 10 s cycle while it stays there (the heartbeat keeps reporting the values); a band is left only 1 GB (1 °C) past its threshold, so a value hovering at a threshold does not fire again and again:
   * OS Drive free space $\le 15$ GB: Triggers `P1_HighOperational`.
   * OS Drive free space $\le 5$ GB: Escalates to `P0_CriticalAlarm`.
   * TwinCAT PLC temperature $\ge 75.0$ °C: Escalates to `P0_CriticalAlarm`.
