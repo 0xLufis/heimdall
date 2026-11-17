@@ -231,6 +231,8 @@ Every environment requires specific variables defined in `.env` (or `/etc/heimda
 
 #### Recommended Nginx Reverse Proxy Snippet:
 Only the backend's own prefixes (`/api/v1/` and `/hubs/`) go to the backend; everything else, including the BFF's `/api/*` routes (`/api/auth`, `/api/proxy`, `/api/tickets`, ...), goes to Nuxt. The upstream port is `5001` for `docker-compose.prod.yml` (`5099` in staging).
+
+The remote-desktop gateway (`HEIMDALL_REMOTE_DESKTOP_GATEWAY=true`) is a WebSocket served by the BFF at `/api/remote-desktop/{controllerId}`: its location must forward the upgrade (`proxy_http_version 1.1`, `Upgrade`, `Connection`), or every session reaches Nitro as a plain GET and is answered 426. The BFF accepts the upgrade only from the web UI's own origin, so forward `Host` as below (or set `BETTER_AUTH_URL` to the public origin). Sessions can be quiet for minutes; the BFF pings the browser every 30 s and closes idle relays itself (`HEIMDALL_REMOTE_DESKTOP_IDLE_MINUTES`), so a long `proxy_read_timeout` is safe.
 ```nginx
 server {
     listen 443 ssl http2;
@@ -252,6 +254,20 @@ server {
         proxy_set_header X-Forwarded-Proto $scheme;
         # Forward the verified kiosk certificate (see SECURITY_AND_COMPLIANCE.md, kiosk terminal)
         # proxy_set_header X-Client-Cert $ssl_client_escaped_cert;
+    }
+
+    # Remote-desktop gateway: noVNC WebSocket relay in the Nitro BFF (HEIMDALL_REMOTE_DESKTOP_GATEWAY)
+    location /api/remote-desktop/ {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 1h;
+        proxy_send_timeout 1h;
     }
 
     # SignalR Real-Time Maintenance WebSockets
