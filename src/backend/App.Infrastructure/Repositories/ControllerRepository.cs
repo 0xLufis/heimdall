@@ -89,6 +89,11 @@ public class ControllerRepository : IControllerRepository
                 return new ClientPcUpsertResult(pc, InventoryChanged: false, Rejection: "automatic registration of unknown devices is at its limit");
             }
             pc.MachineIdentifier = string.IsNullOrEmpty(reportedId) ? pc.MachineIdentifier : reportedId;
+            // Reported hardware belongs to the PC's organisation (none for an automatically registered device).
+            if (pc.InventoryItems != null)
+            {
+                foreach (var item in pc.InventoryItems) item.OrganizationId = pc.OrganizationId;
+            }
             _context.ClientPcs.Add(pc);
             await _context.SaveChangesAsync();
             return new ClientPcUpsertResult(pc, InventoryChanged: true);
@@ -184,9 +189,22 @@ public class ControllerRepository : IControllerRepository
                 else
                 {
                     reported.ClientPcId = targetPc.Id;
+                    reported.OrganizationId = targetPc.OrganizationId;
                     _context.Add(reported);
                     inventoryChanged = true;
                 }
+            }
+        }
+
+        // Reported hardware follows its PC's organisation: without one the rows are "global" and every tenant
+        // reads them through the inventory endpoints. Re-stamped on every report, so a PC moved to another
+        // organisation takes its hardware along with its next report.
+        foreach (var hardware in targetPc.InventoryItems.OfType<PcHardware>())
+        {
+            if (hardware.OrganizationId != targetPc.OrganizationId)
+            {
+                hardware.OrganizationId = targetPc.OrganizationId;
+                inventoryChanged = true;
             }
         }
 

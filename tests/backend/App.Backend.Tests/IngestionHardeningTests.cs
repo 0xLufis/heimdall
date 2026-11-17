@@ -72,6 +72,70 @@ public class IngestionHardeningTests
         Assert.False((await repo.UpsertReportedDeviceAsync(Report(at.AddSeconds(40), cpuModel: "i9", ip: "10.0.0.6"))).InventoryChanged);
     }
 
+    [Fact]
+    public async Task ReportedHardware_BelongsToTheClientPcsOrganization_AndFollowsItWhenThePcMoves()
+    {
+        var databaseName = $"ingest-hardware-org-{Guid.NewGuid()}";
+        AppDbContext Db(string? scope = null) =>
+            new(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(databaseName).Options) { CurrentOrganizationId = scope };
+        var at = DateTimeOffset.UtcNow;
+        await using (var db = Db())
+        {
+            db.ClientPcs.Add(new ClientPc { Id = Guid.NewGuid(), Name = "ipc-2", MacAddress = "00:11:22:33:44:66", MachineIdentifier = "HMD-2", OrganizationId = "org-b" });
+            await db.SaveChangesAsync();
+        }
+
+        await using (var db = Db())
+        {
+            await new ControllerRepository(db).UpsertReportedDeviceAsync(Report(at));
+        }
+        await using (var db = Db())
+        {
+            Assert.Equal("org-b", (await db.InventoryItems.OfType<PcHardware>().SingleAsync()).OrganizationId);
+        }
+        // Another tenant no longer reads the PC's hardware as a shared row; the owner still does.
+        await using (var tenant = Db("org-a")) Assert.Empty(await tenant.InventoryItems.ToListAsync());
+        await using (var owner = Db("org-b")) Assert.Single(await owner.InventoryItems.ToListAsync());
+
+        // The PC moves to another organisation: its next report takes the stored hardware along.
+        await using (var db = Db())
+        {
+            (await db.ClientPcs.SingleAsync()).OrganizationId = "org-c";
+            await db.SaveChangesAsync();
+        }
+        await using (var db = Db())
+        {
+            Assert.True((await new ControllerRepository(db).UpsertReportedDeviceAsync(Report(at.AddSeconds(10)))).InventoryChanged);
+        }
+        await using (var db = Db())
+        {
+            Assert.Equal("org-c", (await db.InventoryItems.OfType<PcHardware>().SingleAsync()).OrganizationId);
+        }
+    }
+
+    [PostgresFact]
+    public async Task PcHardwareOrganizationBackfill_StampsStoredHardwareWithItsClientPcsOrganization_OnPostgres()
+    {
+        await using var database = await ScratchPostgresDatabase.CreateAsync("heimdall_hw_backfill");
+        await using var db = ScratchPostgresDatabase.Context(database.ConnectionString);
+        var owned = new ClientPc { Id = Guid.NewGuid(), Name = "PC-B", MacAddress = "02:00:00:00:00:0B", MachineIdentifier = "m-b", OrganizationId = "org-b" };
+        var shared = new ClientPc { Id = Guid.NewGuid(), Name = "PC-G", MacAddress = "02:00:00:00:00:0C", MachineIdentifier = "m-g" };
+        db.ClientPcs.AddRange(owned, shared);
+        db.InventoryItems.AddRange(
+            new PcHardware { Id = Guid.NewGuid(), Name = "CPU", ClientPcId = owned.Id },
+            new PcHardware { Id = Guid.NewGuid(), Name = "RAM", ClientPcId = shared.Id, OrganizationId = "org-x" },
+            // Only agent-reported hardware follows its PC: an operator's part attached to the PC keeps its owner.
+            new HardwareComponent { Id = Guid.NewGuid(), Name = "Spare", ClientPcId = owned.Id, OrganizationId = "org-a" });
+        await db.SaveChangesAsync();
+
+        await db.Database.ExecuteSqlRawAsync(App.Shared.Migrations.PcHardwareOrganizationBackfill.PcHardwareOrganizationBackfillSql);
+
+        var owners = await db.InventoryItems.AsNoTracking().ToDictionaryAsync(i => i.Name, i => i.OrganizationId);
+        Assert.Equal("org-b", owners["CPU"]);
+        Assert.Null(owners["RAM"]);
+        Assert.Equal("org-a", owners["Spare"]);
+    }
+
     private static PluginService ServiceIn(string environment)
     {
         // Registered packages are stored in plugin_packages: the scope needs a database.
