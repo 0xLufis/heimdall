@@ -73,12 +73,24 @@ const latencyMs = ref(18)
 
 // VNC & RFB State
 type VncMode = 'live' | 'simulation'
-type ConnectionState = 'disconnected' | 'connecting' | 'connected' | 'error'
+type ConnectionState = 'disconnected' | 'connecting' | 'credentials' | 'connected' | 'error'
 const vncMode = ref<VncMode>('live')
 const connectionState = ref<ConnectionState>('disconnected')
 const errorMessage = ref('')
 const desktopName = ref('')
 const showSettings = ref(false)
+
+// Credentials the VNC server asks for (noVNC `credentialsrequired`: VNC authentication wants a password,
+// Plain / ARD / MSLogonII also a user name, XVP a target). Kept only until they are sent.
+type CredentialType = 'username' | 'password' | 'target'
+const credentialTypes = ref<CredentialType[]>([])
+const vncUsername = ref('')
+const vncPassword = ref('')
+const vncTarget = ref('')
+/** A handshake that neither connects nor fails nor asks for credentials in this time is reported as failed. */
+const CONNECT_TIMEOUT_MS = 20_000
+let connectTimer: ReturnType<typeof setTimeout> | null = null
+let connectTarget = ''
 
 // Connection parameters. They are resolved from the controller's own remote-access link
 // (backend: ClientPc/{id}/remote-access); nothing here points at a shared default machine.
@@ -260,7 +272,34 @@ const handleLaunchDameware = () => {
 // ==========================================
 // RFB / VNC Live Connection Handling
 // ==========================================
+const clearConnectTimer = () => {
+  if (connectTimer !== null) {
+    clearTimeout(connectTimer)
+    connectTimer = null
+  }
+}
+
+const startConnectTimer = () => {
+  clearConnectTimer()
+  connectTimer = setTimeout(() => {
+    connectTimer = null
+    if (connectionState.value !== 'connecting') return
+    disconnectRfb()
+    connectionState.value = 'error'
+    errorMessage.value = `The VNC server at ${connectTarget} did not complete the connection within ${CONNECT_TIMEOUT_MS / 1000} s.`
+  }, CONNECT_TIMEOUT_MS)
+}
+
+/** Forgets entered credentials (they are never kept beyond the attempt they were entered for). */
+const clearCredentials = () => {
+  credentialTypes.value = []
+  vncPassword.value = ''
+  vncTarget.value = ''
+}
+
 const disconnectRfb = () => {
+  clearConnectTimer()
+  clearCredentials()
   if (rfbInstance) {
     try {
       rfbInstance.disconnect()
@@ -274,6 +313,26 @@ const disconnectRfb = () => {
   }
   connectionState.value = 'disconnected'
   isConnected.value = false
+}
+
+/** Sends what the VNC server asked for and goes on connecting. */
+const submitCredentials = () => {
+  if (!rfbInstance || connectionState.value !== 'credentials') return
+  const types = credentialTypes.value
+  const credentials: { username?: string; password?: string; target?: string } = {}
+  if (types.includes('username')) credentials.username = vncUsername.value
+  if (types.includes('password')) credentials.password = vncPassword.value
+  if (types.includes('target')) credentials.target = vncTarget.value
+  clearCredentials()
+  connectionState.value = 'connecting'
+  startConnectTimer()
+  rfbInstance.sendCredentials(credentials)
+}
+
+const cancelCredentials = () => {
+  disconnectRfb()
+  connectionState.value = 'error'
+  errorMessage.value = `The VNC server at ${connectTarget} needs credentials; none were sent.`
 }
 
 const connectRfb = async () => {
@@ -321,13 +380,19 @@ const connectRfb = async () => {
     rfb.viewOnly = isReadOnly.value || !canExecuteRemote.value
     rfb.focusOnClick = true
 
+    // Events of a client that was replaced or disconnected meanwhile change nothing.
     rfb.addEventListener('connect', () => {
+      if (rfb !== rfbInstance) return
+      clearConnectTimer()
       connectionState.value = 'connected'
       isConnected.value = true
       errorMessage.value = ''
     })
 
     rfb.addEventListener('disconnect', (e) => {
+      if (rfb !== rfbInstance) return
+      clearConnectTimer()
+      clearCredentials()
       connectionState.value = 'disconnected'
       isConnected.value = false
       if (!e.detail.clean) {
@@ -337,16 +402,30 @@ const connectRfb = async () => {
     })
 
     rfb.addEventListener('securityfailure', (e) => {
+      if (rfb !== rfbInstance) return
+      clearConnectTimer()
+      clearCredentials()
       connectionState.value = 'error'
       isConnected.value = false
-      errorMessage.value = `VNC security negotiation failed: ${e.detail.reason || 'Authentication required'}`
+      errorMessage.value = `VNC security negotiation failed: ${e.detail.reason || 'the server refused the credentials or the security type'}`
+    })
+
+    rfb.addEventListener('credentialsrequired', (e) => {
+      if (rfb !== rfbInstance) return
+      clearConnectTimer()
+      const types = (e.detail?.types ?? []).filter((t): t is CredentialType => t === 'username' || t === 'password' || t === 'target')
+      credentialTypes.value = types.length > 0 ? types : ['password']
+      connectionState.value = 'credentials'
     })
 
     rfb.addEventListener('desktopname', (e) => {
+      if (rfb !== rfbInstance) return
       desktopName.value = e.detail.name || ''
     })
 
     rfbInstance = rfb
+    connectTarget = target
+    startConnectTimer()
   } catch (caught) {
     const err = asFetchError(caught)
     connectionState.value = 'error'
@@ -681,6 +760,10 @@ onUnmounted(() => {
                   <span class="size-2 rounded-full bg-amber-500 dark:bg-amber-400"></span>
                   <span class="font-mono text-amber-600 dark:text-amber-300 text-2xs">Connecting {{ endpointLabel }}...</span>
                 </template>
+                <template v-else-if="connectionState === 'credentials'">
+                  <span class="size-2 rounded-full bg-amber-500 dark:bg-amber-400"></span>
+                  <span class="font-mono text-amber-600 dark:text-amber-300 text-2xs">Waiting for VNC credentials</span>
+                </template>
                 <template v-else-if="connectionState === 'error'">
                   <span class="size-2 rounded-full bg-rose-500"></span>
                   <span class="font-mono text-rose-600 dark:text-rose-400 text-2xs">VNC Connection Failed</span>
@@ -963,7 +1046,7 @@ onUnmounted(() => {
 
             <!-- No endpoint linked / link could not be resolved -->
             <div
-              v-if="vncMode === 'live' && connectionState !== 'error' && connectionState !== 'connecting' && connectionState !== 'connected' && (linkState === 'unlinked' || linkState === 'error') && !formEndpoint"
+              v-if="vncMode === 'live' && connectionState !== 'error' && connectionState !== 'connecting' && connectionState !== 'credentials' && connectionState !== 'connected' && (linkState === 'unlinked' || linkState === 'error') && !formEndpoint"
               class="absolute inset-0 bg-background/90 flex flex-col items-center justify-center p-6 text-center space-y-4 animate-in fade-in"
             >
               <Monitor class="w-8 h-8 shrink-0 text-muted-foreground" />
@@ -1006,6 +1089,69 @@ onUnmounted(() => {
                 </button>
               </div>
             </div>
+
+            <!-- Credentials the VNC server asks for -->
+            <form
+              v-if="vncMode === 'live' && connectionState === 'credentials'"
+              class="absolute inset-0 bg-background/90 flex flex-col items-center justify-center p-6 text-center space-y-3 animate-in fade-in"
+              data-test="vnc-credentials"
+              @submit.prevent="submitCredentials"
+            >
+              <Lock class="w-8 h-8 shrink-0 text-muted-foreground" />
+              <div class="space-y-1 max-w-md">
+                <h4 class="text-sm font-semibold text-foreground">The VNC server asks for credentials</h4>
+                <p class="text-xs text-muted-foreground">They go to the VNC server for this connection only; Heimdall does not store them.</p>
+              </div>
+              <div class="flex flex-col gap-2 w-full max-w-xs">
+                <input
+                  v-if="credentialTypes.includes('username')"
+                  v-model="vncUsername"
+                  type="text"
+                  autocomplete="username"
+                  placeholder="User name"
+                  aria-label="VNC user name"
+                  data-test="vnc-username"
+                  class="w-full bg-background border border-input rounded px-2 py-1.5 text-xs text-foreground font-mono focus:outline-none focus:ring-2 focus:ring-ring"
+                />
+                <input
+                  v-if="credentialTypes.includes('password')"
+                  v-model="vncPassword"
+                  type="password"
+                  autocomplete="current-password"
+                  placeholder="Password"
+                  aria-label="VNC password"
+                  data-test="vnc-password"
+                  class="w-full bg-background border border-input rounded px-2 py-1.5 text-xs text-foreground font-mono focus:outline-none focus:ring-2 focus:ring-ring"
+                />
+                <input
+                  v-if="credentialTypes.includes('target')"
+                  v-model="vncTarget"
+                  type="text"
+                  autocomplete="off"
+                  placeholder="Target"
+                  aria-label="VNC target"
+                  data-test="vnc-target"
+                  class="w-full bg-background border border-input rounded px-2 py-1.5 text-xs text-foreground font-mono focus:outline-none focus:ring-2 focus:ring-ring"
+                />
+              </div>
+              <div class="flex items-center gap-3 pt-1">
+                <button
+                  type="submit"
+                  data-test="vnc-credentials-submit"
+                  class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer"
+                >
+                  Connect
+                </button>
+                <button
+                  type="button"
+                  data-test="vnc-credentials-cancel"
+                  class="px-4 py-2 bg-muted hover:bg-muted/80 text-foreground text-xs font-medium rounded-lg border border-border transition-colors cursor-pointer"
+                  @click="cancelCredentials"
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
 
             <!-- Connecting Overlay -->
             <div

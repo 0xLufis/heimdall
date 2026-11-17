@@ -29,7 +29,10 @@ vi.mock('../../../src/frontend/web/app/composables/useAuthSession', () => {
   }
 })
 
-// Mock @novnc/novnc
+// Mock @novnc/novnc. `rfbBehaviour.next`: what the next server does after the WebSocket opens: connect at
+// once, ask for credentials of the given types (then connect once they are sent), or never answer.
+const rfbBehaviour: { next: 'connect' | 'stall' | string[] } = { next: 'connect' }
+const rfbInstances: MockRFB[] = []
 class MockRFB {
   target: any
   url: string
@@ -40,16 +43,29 @@ class MockRFB {
   viewOnly = false
   focusOnClick = false
   listeners: Record<string, Function[]> = {}
+  credentials: any = null
 
   constructor(target: any, url: string, options: any) {
     this.target = target
     this.url = url
     this.options = options
+    rfbInstances.push(this)
+    const behaviour = rfbBehaviour.next
     setTimeout(() => {
+      if (behaviour === 'stall') return
+      if (Array.isArray(behaviour)) {
+        this.dispatchEvent('credentialsrequired', { detail: { types: behaviour } })
+        return
+      }
       this.dispatchEvent('connect', {})
       this.dispatchEvent('desktopname', { detail: { name: 'Windows 10 LTSC Test Node' } })
     }, 10)
   }
+
+  sendCredentials = vi.fn((credentials: any) => {
+    this.credentials = credentials
+    setTimeout(() => this.dispatchEvent('connect', {}), 5)
+  })
 
   addEventListener(event: string, callback: Function) {
     if (!this.listeners[event]) this.listeners[event] = []
@@ -126,7 +142,48 @@ describe('RemoteQuickViewModal.vue Component Test Suite', () => {
   beforeEach(() => {
     mockCurrentRole.value = 'engineer'
     rfbUrls.length = 0
+    rfbInstances.length = 0
+    rfbBehaviour.next = 'connect'
     vi.stubGlobal('$fetch', fetchMock)
+  })
+
+  it('asks for the VNC password the server requires, sends it and does not keep it', async () => {
+    rfbBehaviour.next = ['password']
+    const wrapper = mount(RemoteQuickViewModal, { props: { controller: mockController as any, open: true }, global: { stubs: modalStubs } })
+    await vi.waitFor(() => expect(wrapper.find('[data-test="vnc-password"]').exists()).toBe(true), settle)
+    expect(wrapper.find('[data-test="vnc-username"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('Waiting for VNC credentials')
+    await wrapper.find('[data-test="vnc-password"]').setValue('s3cret')
+    await wrapper.find('[data-test="vnc-credentials"]').trigger('submit')
+    expect(rfbInstances[0]!.sendCredentials).toHaveBeenCalledWith({ password: 's3cret' })
+    await vi.waitFor(() => expect(wrapper.text()).toContain('RFB 3.8 Connected'), settle)
+    expect(wrapper.find('[data-test="vnc-password"]').exists()).toBe(false)
+    expect((wrapper.vm as any).vncPassword).toBe('')
+  })
+
+  it('asks for a user name too when the security type needs one; cancelling ends the attempt', async () => {
+    rfbBehaviour.next = ['username', 'password']
+    const wrapper = mount(RemoteQuickViewModal, { props: { controller: mockController as any, open: true }, global: { stubs: modalStubs } })
+    await vi.waitFor(() => expect(wrapper.find('[data-test="vnc-username"]').exists()).toBe(true), settle)
+    expect(wrapper.find('[data-test="vnc-password"]').exists()).toBe(true)
+    await wrapper.find('[data-test="vnc-credentials-cancel"]').trigger('click')
+    expect(rfbInstances[0]!.disconnect).toHaveBeenCalled()
+    expect(wrapper.text()).toContain('needs credentials; none were sent')
+  })
+
+  it('reports a handshake that stalls instead of showing "Connecting" forever', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      rfbBehaviour.next = 'stall'
+      const wrapper = mount(RemoteQuickViewModal, { props: { controller: mockController as any, open: true }, global: { stubs: modalStubs } })
+      await vi.waitFor(() => expect(rfbInstances).toHaveLength(1), settle)
+      expect(wrapper.text()).toContain('Connecting to RFB 3.8 WebSocket...')
+      await vi.advanceTimersByTimeAsync(20_000)
+      expect(wrapper.text()).toContain('did not complete the connection within 20 s')
+      expect(rfbInstances[0]!.disconnect).toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('connects to the endpoint linked to the opened controller, not a shared default', async () => {
