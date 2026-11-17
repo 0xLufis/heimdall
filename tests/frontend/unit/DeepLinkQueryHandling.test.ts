@@ -370,7 +370,7 @@ describe('/dashboard/clients deep link', () => {
   ]
 
   it('selects by id, the id winning over a hostname match', () => {
-    expect(resolveControllerSelection(fleet, 'c-2', 'IPC-L01-01')).toEqual({ controller: fleet[1], filterText: '' })
+    expect(resolveControllerSelection(fleet, 'c-2', 'IPC-L01-01')).toEqual({ controller: fleet[1], filterText: '', candidates: [] })
     expect(resolveControllerSelection(fleet, 'IPC-L01-01', '').controller).toBe(fleet[2])
   })
 
@@ -384,10 +384,37 @@ describe('/dashboard/clients deep link', () => {
   })
 
   it('a hostname fragment that names no controller becomes the fleet filter', () => {
-    expect(resolveControllerSelection(fleet, '', 'IPC-L0')).toEqual({ controller: null, filterText: 'IPC-L0' })
-    expect(resolveControllerSelection(fleet, 'gone', '')).toEqual({ controller: null, filterText: '' })
-    expect(resolveControllerSelection([], 'c-1', 'IPC-L01-01')).toEqual({ controller: null, filterText: 'IPC-L01-01' })
-    expect(resolveControllerSelection(null, null, null)).toEqual({ controller: null, filterText: '' })
+    expect(resolveControllerSelection(fleet, '', 'IPC-L0')).toEqual({ controller: null, filterText: 'IPC-L0', candidates: [] })
+    expect(resolveControllerSelection(fleet, 'gone', '')).toEqual({ controller: null, filterText: '', candidates: [] })
+    expect(resolveControllerSelection([], 'c-1', 'IPC-L01-01')).toEqual({ controller: null, filterText: 'IPC-L01-01', candidates: [] })
+    expect(resolveControllerSelection(null, null, null)).toEqual({ controller: null, filterText: '', candidates: [] })
+  })
+
+  describe('a hostname several client PCs carry (review ui-14)', () => {
+    // A re-imaged IPC came back with a new record; the old one stays. The list has no fixed order.
+    const dup = [{ id: 'c-old', hostname: 'IPC-L1-03' }, { id: 'c-1', hostname: 'IPC-L01-01' }, { id: 'c-new', hostname: 'ipc-l1-03' }]
+
+    it('selects none of them and lists them, in the same order whatever order the fleet came in', () => {
+      for (const list of [dup, [...dup].reverse()]) {
+        const picked = resolveControllerSelection(list, '', 'IPC-L1-03')
+        expect(picked.controller).toBeNull()
+        expect(picked.candidates.map(c => c.id)).toEqual(['c-new', 'c-old'])
+        expect(picked.filterText).toBe('IPC-L1-03')
+        // The controller page passes its path segment as both id and hostname.
+        expect(resolveControllerSelection(list, 'IPC-L1-03', 'IPC-L1-03').candidates.map(c => c.id)).toEqual(['c-new', 'c-old'])
+        expect(resolveControllerSelection(list, 'ipc-l1-03', undefined).controller).toBeNull()
+      }
+    })
+
+    it('an id still opens exactly that PC', () => {
+      expect(resolveControllerSelection(dup, 'c-old', 'c-old')).toEqual({ controller: dup[0], filterText: '', candidates: [] })
+    })
+
+    it('an old ?hostname= link filters the list by the hostname instead of opening one of them', () => {
+      expect(clientsRedirect({ hostname: 'IPC-L1-03' }, dup)).toEqual({ path: null, filterText: 'IPC-L1-03', pending: false })
+      expect(clientsRedirect({ selected: 'IPC-L1-03' }, dup)).toEqual({ path: null, filterText: 'IPC-L1-03', pending: false })
+      expect(clientsRedirect({ selected: 'c-new', hostname: 'IPC-L1-03' }, dup).path).toBe('/dashboard/clients/c-new')
+    })
   })
 
   it('the search and menu links are the controller\'s page, which resolves an id or a hostname', () => {

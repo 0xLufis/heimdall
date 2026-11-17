@@ -373,13 +373,26 @@ export interface ControllerRecordLike {
 }
 
 export interface ControllerSelection<T> {
-  /** Controller the query names, when the fleet has it. */
+  /** Controller the query names, when the fleet has exactly one. */
   controller: T | null
   /** Text to filter the fleet by when no controller matched (a searched hostname fragment). */
   filterText: string
+  /**
+   * The client PCs that carry the hostname the query names, when there are several (a re-imaged PC whose
+   * old record stays, an organisation-less record of another agent): the caller lets the user choose, it
+   * never picks one. Sorted by hostname, then id. Empty otherwise.
+   */
+  candidates: T[]
 }
 
-/** `?selected=<id>&hostname=<h>`: by id, by hostname, then by a hostname sent as the id. */
+const byHostnameThenId = (a: ControllerRecordLike, b: ControllerRecordLike) =>
+  String(a.hostname ?? '').localeCompare(String(b.hostname ?? '')) || String(a.id ?? '').localeCompare(String(b.id ?? ''))
+
+/**
+ * `?selected=<id>&hostname=<h>`: by id, by hostname, then by a hostname sent as the id. Hostnames are not
+ * unique and the fleet list comes in no fixed order, so a hostname that several client PCs carry selects
+ * none of them (they come back as `candidates`) instead of whichever is listed first.
+ */
 export function resolveControllerSelection<T extends ControllerRecordLike>(
   controllers: readonly T[] | null | undefined,
   selected: string | null | undefined,
@@ -388,12 +401,15 @@ export function resolveControllerSelection<T extends ControllerRecordLike>(
   const list = controllers || []
   const id = typeof selected === 'string' ? selected.trim() : ''
   const host = typeof hostname === 'string' ? hostname.trim() : ''
-  const controller =
-    (id ? list.find(c => c.id === id) : undefined) ??
-    (host ? list.find(c => same(c.hostname, host)) : undefined) ??
-    (id ? list.find(c => same(c.hostname, id)) : undefined) ??
-    null
-  return { controller, filterText: controller ? '' : host }
+  const byId = id ? list.find(c => c.id === id) : undefined
+  if (byId) return { controller: byId, filterText: '', candidates: [] }
+  for (const name of [host, id]) {
+    if (!name) continue
+    const matches = list.filter(c => same(c.hostname, name))
+    if (matches.length === 1) return { controller: matches[0]!, filterText: '', candidates: [] }
+    if (matches.length > 1) return { controller: null, filterText: host, candidates: [...matches].sort(byHostnameThenId) }
+  }
+  return { controller: null, filterText: host, candidates: [] }
 }
 
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i

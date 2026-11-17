@@ -348,6 +348,24 @@ describe('controller page /dashboard/clients/<id>', () => {
     expect(modal('RemoteModal').props('open')).toBe(true)
   })
 
+  it('a hostname several client PCs carry offers them to choose from and opens none (review ui-14)', async () => {
+    const OLD = '7e1d0c2b-0000-4000-8000-000000000001'
+    const twin = { ...controllersRaw[0], id: OLD, macAddress: '02:65:54:01:65:99', machineIdentifier: 'mid-old', lastOnline: '2026-01-01T00:00:00Z' }
+    controllersAnswer = () => Promise.resolve([controllersRaw[0], controllersRaw[1], twin])
+    const { wrapper, hrefs } = await mountAt('clients', '/dashboard/clients/ipc-l01-main?tab=agent')
+    expect(wrapper.find('[data-testid="controller-title"]').exists()).toBe(false)
+    const chooser = wrapper.get('[data-testid="controller-chooser"]')
+    expect(chooser.text()).toContain('Several client PCs are named "ipc-l01-main"')
+    expect(chooser.text()).toContain('02:65:54:01:65:99')
+    expect(hrefs()).toEqual(expect.arrayContaining([`/dashboard/clients/${OLD}?tab=agent`, `/dashboard/clients/${CTRL}?tab=agent`]))
+    // Nothing is loaded for either PC while the user has not chosen.
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/agent-events'))).toBe(false)
+    // The id opens the PC itself.
+    const byId = await mountAt('clients', `/dashboard/clients/${OLD}`)
+    expect(byId.wrapper.find('[data-testid="controller-title"]').text()).toBe('IPC-L01-MAIN')
+    expect(byId.wrapper.find('[data-testid="controller-identity"]').text()).toContain('02:65:54:01:65:99')
+  })
+
   it('an unknown reference is a not-found page that links back to the list', async () => {
     const { wrapper } = await mountAt('clients', '/dashboard/clients/IPC-GONE')
     expect(wrapper.find('[data-page-state="not-found"]').text()).toContain('IPC-GONE')

@@ -56,7 +56,7 @@ import {
   windowMs, windowWasCut, withLiveReports,
   type AgentCommandItem, type ClientPcMetricsResponse, type CommandFilter, type HistoryWindow, type ResourceSample
 } from '~/utils/clientPcHistory'
-import type { ControllerPageTab } from '~/utils/entityLinks'
+import { controllerPath, type ControllerPageTab } from '~/utils/entityLinks'
 import type { TableSort } from '~/utils/dataTable'
 import type { IndustrialController } from '~/types/domain'
 
@@ -74,9 +74,13 @@ const { canManageEndpoints, canExecuteRemote } = useRbacPermission()
 // Organisation names instead of ids; a PC without one is visible to every organisation.
 const { organizationLabel } = useOrganizationNames()
 
-/** By id, then by hostname (links from tickets and alarms often only know the hostname). */
-const controller = computed<IndustrialController | null>(() =>
-  resolveControllerSelection(controllers.value, controllerRef.value, controllerRef.value).controller)
+/**
+ * By id, then by hostname (links from tickets and alarms often only know the hostname). A hostname that
+ * several client PCs carry opens none of them: the page lists them to choose from (`candidates`).
+ */
+const selection = computed(() => resolveControllerSelection(controllers.value, controllerRef.value, controllerRef.value))
+const controller = computed<IndustrialController | null>(() => selection.value.controller)
+const candidates = computed<IndustrialController[]>(() => selection.value.candidates)
 const { showSkeleton, track } = useInitialLoad(() => !!controller.value)
 
 const hostname = computed(() => controller.value?.hostname || controller.value?.name || 'Controller')
@@ -444,6 +448,33 @@ onUnmounted(() => { if (clock) clearInterval(clock) })
       back-label="All client PCs"
       @retry="refresh"
     />
+
+    <section v-else-if="!controller && candidates.length > 1" class="mx-auto max-w-2xl py-12 space-y-4" data-testid="controller-chooser">
+      <div class="text-center space-y-2">
+        <h1 class="text-lg font-semibold text-foreground">Several client PCs are named "{{ controllerRef }}"</h1>
+        <p class="text-sm text-muted-foreground">
+          Choose the one you mean. Host names are not unique: a re-imaged PC keeps its old record, and another agent can report the same name.
+        </p>
+      </div>
+      <ul class="divide-y divide-border rounded-lg border border-border bg-card">
+        <li v-for="c in candidates" :key="c.id" :data-testid="`controller-choice-${c.id}`">
+          <NuxtLink :to="{ path: controllerPath(c.id), query: route.query }" class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3 hover:bg-muted/50">
+            <span class="font-medium text-foreground">{{ c.hostname || c.name }}</span>
+            <span class="text-xs text-muted-foreground">Last seen {{ relativeTimeLabel(c.lastOnline, now) }}</span>
+            <span class="w-full flex flex-wrap gap-x-4 text-xs text-muted-foreground font-mono">
+              <span>{{ c.macAddress || 'No MAC address' }}</span>
+              <span v-if="c.machineIdentifier">{{ c.machineIdentifier }}</span>
+              <span>{{ c.id }}</span>
+            </span>
+          </NuxtLink>
+        </li>
+      </ul>
+      <div class="text-center">
+        <Button as-child size="sm" variant="outline">
+          <NuxtLink to="/dashboard/clients" data-testid="controller-chooser-back">All client PCs</NuxtLink>
+        </Button>
+      </div>
+    </section>
 
     <PageState
       v-else-if="!controller"
