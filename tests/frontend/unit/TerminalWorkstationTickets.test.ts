@@ -108,6 +108,18 @@ describe('kiosk tickets from a workstation', () => {
     expect(calls[0]!.opts.body.description).toBe('Part jammed in pneumatic feeder track or indexing nest stalled.\n\nOperator note: jam at nest 3, left side')
   })
 
+  it('keeps an explicit "Line Stop: NO" on a Critical ticket (review terminal-02)', async () => {
+    await post({ stationId: 'STATION-OP10-01', token: TOKEN, errorCode: 'ERR-SAFETY-01', priority: 'Critical', isLineStop: false })
+    expect(calls[0]!.opts.body).toMatchObject({ priority: 'Critical', isLineStop: false })
+    await post({ stationId: 'STATION-OP10-01', token: TOKEN, errorCode: 'ERR-THERM-03', priority: 'High', isLineStop: true })
+    expect(calls[1]!.opts.body).toMatchObject({ priority: 'High', isLineStop: true })
+    // A request that does not say keeps the old default: Critical means a line stop.
+    await post({ stationId: 'STATION-OP10-01', token: TOKEN, errorCode: 'ERR-SAFETY-01', priority: 'Critical' })
+    expect(calls[2]!.opts.body).toMatchObject({ priority: 'Critical', isLineStop: true })
+    await post({ stationId: 'STATION-OP10-01', token: TOKEN, errorCode: 'ERR-QUAL-04', priority: 'Medium' })
+    expect(calls[3]!.opts.body).toMatchObject({ isLineStop: false })
+  })
+
   it('builds the description from the preset text, the note, or both', () => {
     expect(terminalTicketDescription('Preset', 'note')).toBe('Preset\n\nOperator note: note')
     expect(terminalTicketDescription('Preset', '   ')).toBe('Preset')
@@ -134,6 +146,13 @@ describe('kiosk tickets from an operator session', () => {
     expect(writes[0]!.opts.body).toMatchObject({ alarmCode: 'ERR-MECH-02', tags: expect.stringContaining('TerminalKiosk') })
     expect(res.ticketId).toBe(BACKEND_TICKET.id)
     expect(listCachedTickets(SYSTEM_TICKET_SCOPE)).toHaveLength(1)
+  })
+
+  it('creates a Critical ticket the operator marked "Line Stop: NO" without a line stop (review terminal-02)', async () => {
+    state.session = { user: { id: 'op-1', name: 'Olga Operator', role: 'operator' }, session: { token: 'sess-token', activeOrganizationId: 'org-plant-a' } }
+    await post({ stationId: 'STATION-OP10-01', errorCode: 'ERR-COMM-05', priority: 'Critical', isLineStop: false }, { cookie: 'better-auth.session_token=sess-token.sig' })
+    const write = calls.find(c => c.opts?.method === 'POST')!
+    expect(write.opts.body).toMatchObject({ priority: 'Critical', isLineStop: false, lineStopDurationMinutes: null })
   })
 
   it('keeps the operator\'s note in the ticket it creates as the operator (review terminal-01)', async () => {

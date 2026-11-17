@@ -51,7 +51,11 @@ export default defineEventHandler(async (event) => {
 
   const category = String(body.category || 'Mechanical')
   const errorCode = String(body.errorCode || body.faultCode || 'ERR-GENERAL')
-  const isLineStop = body.isLineStop === true || body.priority === 'Critical'
+  // The operator's explicit choice wins ("Line Stop: NO" on a Critical preset stays no). Only a request
+  // that does not say (an older client) gets the old default: a Critical ticket is a line stop.
+  const isLineStop = body.isLineStop === undefined || body.isLineStop === null
+    ? body.priority === 'Critical'
+    : body.isLineStop === true
   const priority = String(body.priority || (errorCode.includes('SAFETY') || isLineStop ? 'Critical' : 'High'))
   const title = String(body.title || `[${errorCode}] ${category} Issue reported from Terminal`)
   // The preset's text and the operator's note: the note used to lose to the preset, which the kiosk always sends.
