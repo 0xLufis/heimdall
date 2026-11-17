@@ -69,7 +69,7 @@ public class IndustrialOtData
     public Dictionary<string, object> AdsSymbols { get; set; } = new();
     public string OpcEndpoint { get; set; } = string.Empty;
     public bool OpcConnected { get; set; }
-    /// <summary>Good OPC UA values by node (<see cref="App.Agent.Daemon.Infrastructure.Plc.OpcNodeMap"/>); null for a non-finite number.</summary>
+    /// <summary>Good OPC UA values by <c>{driver}/{field}</c> (<see cref="App.Agent.Daemon.Infrastructure.Plc.OpcNodeMap"/>); null for a non-finite number.</summary>
     public Dictionary<string, object?> OpcNodes { get; set; } = new();
     /// <summary>Health of the configured PLC drivers (connection state, last read, error counts).</summary>
     public List<App.Agent.Daemon.Infrastructure.Plc.PlcDriverHealth> PlcDrivers { get; set; } = new();

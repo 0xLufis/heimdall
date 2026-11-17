@@ -124,10 +124,10 @@ public sealed class PlcDriverHostTests : IDisposable
         driver.Store("Flow", float.NegativeInfinity);
 
         var nodes = OpcNodeMap.Build(new[] { driver }, goodOnly: true);
-        Assert.Null(nodes["line1.TemperatureC"]);
-        Assert.Null(nodes["line1.Torque"]);
-        Assert.Null(nodes["line1.Flow"]);
-        Assert.Equal(1480.0, nodes["line1.SpindleRpm"]);
+        Assert.Null(nodes["line1/TemperatureC"]);
+        Assert.Null(nodes["line1/Torque"]);
+        Assert.Null(nodes["line1/Flow"]);
+        Assert.Equal(1480.0, nodes["line1/SpindleRpm"]);
 
         // The IndustrialOT component (with every driver's health) and the spooled report serialize.
         var data = new SystemInfoData
@@ -137,9 +137,26 @@ public sealed class PlcDriverHostTests : IDisposable
         };
         var component = new App.Agent.Daemon.Reporting.IndustrialOtComponentContributor().CreateComponent(data);
         using var json = System.Text.Json.JsonDocument.Parse(component!.DataJson);
-        Assert.Equal(System.Text.Json.JsonValueKind.Null, json.RootElement.GetProperty("OpcNodes").GetProperty("line1.TemperatureC").ValueKind);
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, json.RootElement.GetProperty("OpcNodes").GetProperty("line1/TemperatureC").ValueKind);
         Assert.Equal("line1", json.RootElement.GetProperty("PlcDrivers")[0].GetProperty("Name").GetString());
         Assert.NotEmpty(System.Text.Json.JsonSerializer.Serialize(data));
+    }
+
+    [Fact]
+    public void OpcNodes_OfDriversWhoseNamesAndFieldsContainDots_DoNotCollide()
+    {
+        // Both pass the validator; with "{driver}.{field}" both were "press.line.Speed" and every report cycle threw.
+        var press = new ScriptedPlcDriver(Config("press", "line.Speed"), (_, _, _) => Task.CompletedTask);
+        var pressLine = new ScriptedPlcDriver(Config("press.line", "Speed"), (_, _, _) => Task.CompletedTask);
+        Assert.DoesNotContain(AgentConfigValidator.Validate(new AgentConfig { PlcDrivers = { press.Config, pressLine.Config } }),
+            i => i.IsError && (i.Field.EndsWith(".Name", StringComparison.Ordinal) || i.Field.EndsWith(".Field", StringComparison.Ordinal)));
+        press.Store("line.Speed", 12.0);
+        pressLine.Store("Speed", 34.0);
+
+        var nodes = OpcNodeMap.Build(new IPlcDriver[] { press, pressLine }, goodOnly: true);
+        Assert.Equal(12.0, nodes["press/line.Speed"]);
+        Assert.Equal(34.0, nodes["press.line/Speed"]);
+        Assert.Equal(2, OpcNodeMap.Build(new IPlcDriver[] { press, pressLine }, goodOnly: false).Count);
     }
 
     [Fact]
