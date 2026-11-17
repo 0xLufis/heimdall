@@ -449,6 +449,48 @@ describe('kiosk page: a dispatch is sent once, however often it is retried (revi
     expect(ticketCalls()[3]![1].headers['Idempotency-Key']).not.toBe(first)
   })
 
+  it('a repeat the backend is still processing (409) may have created the ticket: no new key, and Active Dispatches is refreshed (kiosk-idempotent-409)', async () => {
+    const { wrapper } = await openPage()
+    const stationReads = () => fetchMock.mock.calls.filter(([url]) => url === '/api/terminal/machine/LINE9-OP70').length
+    let repeat = true
+    answer = async (url) => {
+      if (url !== '/api/terminal/ticket') return stationResponse()
+      if (repeat) {
+        throw Object.assign(new Error('409'), {
+          statusCode: 409, statusMessage: 'This dispatch was already sent and may have created a ticket. Check Active Dispatches before dispatching again.',
+          data: { statusCode: 409, data: { mayHaveBeenCreated: true } }
+        })
+      }
+      return { success: true, ticketId: 't-1', ticketNumber: 'TKT-000101', stationName: 'LINE9-OP70', priority: 'High' }
+    }
+    await select(wrapper, 'Mechanical Jam')
+    const readsBefore = stationReads()
+    await dispatch(wrapper)
+    expect(wrapper.text()).toContain('This dispatch was already sent and may have created a ticket. Check Active Dispatches before dispatching again.')
+    // The station is read again at once, so a ticket the first request created shows in Active Dispatches.
+    expect(stationReads()).toBeGreaterThan(readsBefore)
+    // The operator retries the same dispatch: the same key, so the backend answers with the first request's ticket.
+    repeat = false
+    await dispatch(wrapper)
+    const keys = ticketCalls().map(([, options]) => options.headers['Idempotency-Key'])
+    expect(keys).toHaveLength(2)
+    expect(keys[1]).toBe(keys[0])
+  })
+
+  it('a refusal stays a failure and refreshes nothing', async () => {
+    const { wrapper } = await openPage()
+    const stationReads = () => fetchMock.mock.calls.filter(([url]) => url === '/api/terminal/machine/LINE9-OP70').length
+    answer = async (url) => {
+      if (url !== '/api/terminal/ticket') return stationResponse()
+      throw Object.assign(new Error('403'), { statusCode: 403, statusMessage: 'Station not bound to this workstation.', data: { statusCode: 403 } })
+    }
+    await select(wrapper, 'Mechanical Jam')
+    const readsBefore = stationReads()
+    await dispatch(wrapper)
+    expect(wrapper.text()).toContain('Station not bound to this workstation.')
+    expect(stationReads()).toBe(readsBefore)
+  })
+
   it('a changed selection is a new dispatch with a new key', async () => {
     const { wrapper } = await openPage()
     answer = async (url) => {

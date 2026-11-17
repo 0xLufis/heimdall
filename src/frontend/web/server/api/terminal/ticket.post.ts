@@ -43,15 +43,27 @@ function causesOf(err: unknown): string[] {
 }
 
 /**
- * Backend refusal → same status (400/401/403/404/409): the ticket was not created. No answer at all is
- * not a refusal: after a timeout, a reset connection or a 5xx the backend may well have committed the
- * ticket (it saves before it notifies), so the kiosk is told to check its list before dispatching again
- * (the retry carries the same Idempotency-Key). Only a request that never reached the backend
- * (connection refused, host unknown) is "not created". Never a silent local ticket.
+ * A repeat of a dispatch whose first request with the same Idempotency-Key is still being processed (the backend
+ * waits up to 3 s for it, then answers 409 DuplicateEntity) or whose ticket has been deleted since: the dispatch
+ * was sent before and may have created the ticket.
  */
-function backendCreateError(err: any): never {
+const REPEATED_DISPATCH_MESSAGE = 'This dispatch was already sent and may have created a ticket. Check Active Dispatches before dispatching again.'
+
+/**
+ * Backend refusal → same status (400/401/403/404, 409 without an Idempotency-Key): the ticket was not created.
+ * No answer at all is not a refusal: after a timeout, a reset connection or a 5xx the backend may well have
+ * committed the ticket (it saves before it notifies), so the kiosk is told to check its list before dispatching
+ * again (the retry carries the same Idempotency-Key). The same holds for the backend's 409 to a repeated key
+ * ({@link REPEATED_DISPATCH_MESSAGE}). These answers carry `data.mayHaveBeenCreated`. Only a request that never
+ * reached the backend (connection refused, host unknown) is "not created". Never a silent local ticket.
+ */
+function backendCreateError(err: any, idempotencyKey?: string): never {
   const status = Number(err?.response?.status || err?.statusCode || err?.status) || 0
   console.warn(`[terminal] backend ticket create failed: ${status || ''} ${err?.message || err}`)
+  const code = err?.data?.codeName ?? err?.data?.code
+  if (status === 409 && idempotencyKey && (code === undefined || code === 'DuplicateEntity' || code === 2005)) {
+    throw createError({ statusCode: 409, statusMessage: REPEATED_DISPATCH_MESSAGE, data: { mayHaveBeenCreated: true } })
+  }
   if (status >= 400 && status < 500) {
     throw createError({ statusCode: status, statusMessage: err?.data?.message || err?.data?.title || 'The backend rejected the terminal ticket.' })
   }
@@ -62,7 +74,8 @@ function backendCreateError(err: any): never {
   const timedOut = !status && causes.some(c => c === 'TimeoutError' || c === 'AbortError' || c === 'ETIMEDOUT' || c === 'UND_ERR_HEADERS_TIMEOUT')
   throw createError({
     statusCode: timedOut ? 504 : 502,
-    statusMessage: `The Heimdall backend ${timedOut ? 'did not answer in time' : 'did not confirm the ticket'}; it may have been created. Check the station's ticket list before dispatching again.`
+    statusMessage: `The Heimdall backend ${timedOut ? 'did not answer in time' : 'did not confirm the ticket'}; it may have been created. Check the station's ticket list before dispatching again.`,
+    data: { mayHaveBeenCreated: true }
   })
 }
 
@@ -213,7 +226,7 @@ export default defineEventHandler(async (event) => {
     } catch (err) {
       // A refused service key is the BFF's configuration (500, logged), not the kiosk's credentials.
       rethrowBffConfigurationError(err, 'kiosk ticket creation')
-      backendCreateError(err)
+      backendCreateError(err, idempotencyKey)
     }
     if (!created?.id && !created?.Id) backendCreateError({ statusCode: 502 })
     // Cached in the station's organisation so the kiosk's ticket list shows it at once.
@@ -251,7 +264,7 @@ export default defineEventHandler(async (event) => {
         timeout: 10000
       })
     } catch (err) {
-      backendCreateError(err)
+      backendCreateError(err, idempotencyKey)
     }
     if (!created?.id && !created?.Id) backendCreateError({ statusCode: 502 })
     ticket = upsertTicketInStore({ ...mapBackendTicketToStore(created), stationName, category, errorCode }, fallbackOrganizationOf(caller))

@@ -173,6 +173,34 @@ describe('kiosk tickets from a workstation', () => {
     expect(listCachedTickets(SYSTEM_TICKET_SCOPE)).toHaveLength(0)
   })
 
+  it('a repeated dispatch the backend is still processing (409) may have created a ticket, not a refusal (kiosk-idempotent-409)', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    // The backend waited 3 s for the first request with this key, then answered 409 DuplicateEntity.
+    const inFlight = () => Object.assign(new Error('409'), {
+      statusCode: 409, response: { status: 409 },
+      data: { code: 2005, codeName: 'DuplicateEntity', message: 'An entity with the specified identifier already exists.', details: 'A request with this Idempotency-Key is still being processed; check the ticket list before sending it again.' }
+    })
+    answer = inFlight
+    const key = { 'idempotency-key': 'b0c4d3e2-0000-4000-8000-000000000009' }
+    const refused = await post({ stationId: 'STATION-OP10-01', token: TOKEN }, key).catch(e => e)
+    expect(refused).toMatchObject({ statusCode: 409, statusMessage: 'This dispatch was already sent and may have created a ticket. Check Active Dispatches before dispatching again.' })
+    expect(refused.data).toEqual({ mayHaveBeenCreated: true })
+    // The operator's session path the same.
+    state.session = { user: { id: 'op-1', name: 'Olga Operator', role: 'operator' }, session: { token: 'sess-token', activeOrganizationId: 'org-plant-a' } }
+    answer = (url) => url.endsWith('/api/v1/tickets') ? inFlight() : BACKEND_TICKET
+    await expect(post({ stationId: '4e5f0a1b-2c3d-4a6b-8c7d-9e0f1a2b3c4d', errorCode: 'ERR-MECH-02' }, { ...key, cookie: 'better-auth.session_token=sess-token.sig' }))
+      .rejects.toMatchObject({ statusCode: 409, statusMessage: expect.stringContaining('Check Active Dispatches'), data: { mayHaveBeenCreated: true } })
+    state.session = null
+    // The other "may have been created" answers carry the same mark; a refusal does not.
+    answer = () => Object.assign(new Error('500'), { statusCode: 500, response: { status: 500 } })
+    await expect(post({ stationId: 'STATION-OP10-01', token: TOKEN }, key)).rejects.toMatchObject({ statusCode: 502, data: { mayHaveBeenCreated: true } })
+    answer = () => Object.assign(new Error('403'), { statusCode: 403, response: { status: 403 }, data: { message: 'Station not bound.' } })
+    const plain = await post({ stationId: 'STATION-OP10-01', token: TOKEN }, key).catch(e => e)
+    expect(plain).toMatchObject({ statusCode: 403, statusMessage: 'Station not bound.' })
+    expect(plain.data).toBeUndefined()
+    expect(listCachedTickets(SYSTEM_TICKET_SCOPE)).toHaveLength(0)
+  })
+
   it('identifies a certificate kiosk by its certificate, a token kiosk by its ClientPc', () => {
     const fields = { stationId: 'OP10', isLineStop: true }
     expect(workstationTicketRequest({ certificatePem: 'PEM', clientPcId: PC }, fields)).toEqual({ certificatePem: 'PEM', ...fields })

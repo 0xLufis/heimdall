@@ -533,13 +533,22 @@ async function submitIssue() {
     }
   } catch (caught) {
     const err = asFetchError(caught)
-    // No answer at all (connection dropped): the ticket may exist. A retry of this dispatch is safe
-    // (same Idempotency-Key), but the operator should look at the list first.
-    const msg = fetchErrorStatus(caught) === undefined
+    const status = fetchErrorStatus(caught)
+    // No answer at all (connection dropped), or an answer the BFF marks as "may have been created": a timeout, an
+    // unconfirmed ticket, or a repeat of this dispatch the backend is still processing (409). Not a refusal: the
+    // ticket may exist. Active Dispatches is refreshed at once; a retry of this dispatch sends the same
+    // Idempotency-Key (kept until it succeeds), so it cannot create a second ticket.
+    const mayExist = status === undefined || (err?.data?.data as { mayHaveBeenCreated?: unknown } | undefined)?.mayHaveBeenCreated === true
+    const msg = status === undefined
       ? 'No answer from the server; the ticket may have been created. Check the station\'s ticket list before dispatching again.'
       : err?.statusMessage || err?.data?.message || err?.message || 'Failed to dispatch ticket. Please inform station lead.'
     dispatchError.value = msg
-    toast.error(msg)
+    if (mayExist) {
+      toast.warning(msg)
+      fetchTerminalData(false, true)
+    } else {
+      toast.error(msg)
+    }
   } finally {
     submitting.value = false
   }
