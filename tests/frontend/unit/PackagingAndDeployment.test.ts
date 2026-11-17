@@ -1,17 +1,25 @@
-import { describe, it, expect, vi } from 'vitest'
-
-// Enrollment approval issues the computer certificate from the backend PKI (Heimdall CA).
-vi.mock('~~/server/utils/backendFetch', () => ({
-  backendFetch: vi.fn(async (_event: unknown, path: string, options: any) => ({
-    record: { commonName: options.body.hostname, thumbprint: 'A1B2C3D4E5F60718293A4B5C6D7E8F9012345678', validTo: '2027-11-12T00:00:00Z' },
-    certificatePem: '-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----',
-    path
-  }))
-}))
+import { describe, it, expect } from 'vitest'
+import fs from 'node:fs'
+import path from 'node:path'
 
 import healthHandler from '../../../src/frontend/web/server/api/health.get'
 import readyHandler from '../../../src/frontend/web/server/api/ready.get'
-import enrollDeviceHandler from '../../../src/frontend/web/server/api/pki/enroll-device.post'
+
+const web = path.resolve(__dirname, '../../../src/frontend/web')
+
+/** Every source file under a directory of the web app (no build output). */
+function sources(relative: string): string[] {
+  const files: string[] = []
+  const walk = (dir: string) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name)
+      if (entry.isDirectory()) walk(full)
+      else if (/\.(ts|vue|js|mjs)$/.test(entry.name)) files.push(full)
+    }
+  }
+  walk(path.join(web, relative))
+  return files
+}
 
 describe('Packaging, Distribution & Deployment Automation', () => {
 
@@ -39,64 +47,17 @@ describe('Packaging, Distribution & Deployment Automation', () => {
   })
 
   // ============================================================
-  // Section 2: Automated Device Enrollment & Certificate Issuance
+  // Section 2: Device certificates
   // ============================================================
-  describe('2. Automated Device Enrollment & Certificate Issuance', () => {
-    it('rejects device registration without valid enrollment secret', async () => {
-      await expect(
-        enrollDeviceHandler({
-          node: { req: {} },
-          context: {},
-          _body: { action: 'register', enrollmentSecret: 'short' }
-        } as any)
-      ).rejects.toThrow(/Valid enrollment secret/)
-    })
-
-    it('registers new edge device and sets status to PendingApproval', async () => {
-      const result: any = await enrollDeviceHandler({
-        node: { req: {} },
-        context: {},
-        _body: {
-          action: 'register',
-          enrollmentSecret: 'ENR-TOKEN-ENTERPRISE-SECRET-1234',
-          hostname: 'IPC-STATION-NEW',
-          machineIdentifier: 'LINE1-OP80',
-          macAddress: '00:01:05:AA:BB:CC'
-        }
-      } as any)
-
-      expect(result.success).toBe(true)
-      expect(result.status).toBe('PendingApproval')
-      expect(result.enrollmentId).toMatch(/^enr-\d+-\d+$/)
-
-      // Admin approves enrollment
-      const approvalResult: any = await enrollDeviceHandler({
-        node: { req: {} },
-        context: {},
-        _body: {
-          action: 'approve',
-          enrollmentId: result.enrollmentId
-        }
-      } as any)
-
-      expect(approvalResult.success).toBe(true)
-      expect(approvalResult.status).toBe('Approved')
-      expect(approvalResult.issuedCertificate.thumbprint).toBeTruthy()
-      expect(approvalResult.issuedCertificate.commonName).toContain('IPC-STATION-NEW')
-
-      // Agent polls status and retrieves issued certificate
-      const pollResult: any = await enrollDeviceHandler({
-        node: { req: {} },
-        context: {},
-        _body: {
-          action: 'poll',
-          enrollmentId: result.enrollmentId
-        }
-      } as any)
-
-      expect(pollResult.success).toBe(true)
-      expect(pollResult.record.status).toBe('Approved')
-      expect(pollResult.record.clientCertificateThumbprint).toBe(approvalResult.issuedCertificate.thumbprint)
+  describe('2. Device certificates come from the backend PKI only', () => {
+    // Review ui-01: POST /api/pki/enroll-device was a demo stub in every build - a process-global enrolment list any
+    // signed-in user of any organisation could read, a "secret" that was never compared, a seeded demo record, and an
+    // approval that issued an Active computer certificate and threw its one-time private key away. Computer
+    // certificates are issued by the backend (certificatemanagement/issue) from the PKI page.
+    it('has no enrolment route and nothing that calls one', () => {
+      expect(fs.existsSync(path.join(web, 'server/api/pki/enroll-device.post.ts'))).toBe(false)
+      const callers = [...sources('server'), ...sources('app')].filter(file => fs.readFileSync(file, 'utf-8').includes('enroll-device'))
+      expect(callers).toEqual([])
     })
   })
 
