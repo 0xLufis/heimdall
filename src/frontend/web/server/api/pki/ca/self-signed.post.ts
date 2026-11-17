@@ -1,5 +1,6 @@
 import { defineEventHandler } from 'h3'
-import { pkiBackend, pkiBody, refuse, requirePkiTrustAdmin } from '../../../utils/pkiBackend'
+import { requirePolicy } from '../../../utils/authz'
+import { pkiBackend, pkiBody, refuse } from '../../../utils/pkiBackend'
 import { normalizeIssuedCertificate, subjectProblem } from '../../../../app/utils/pki'
 
 /**
@@ -8,7 +9,7 @@ import { normalizeIssuedCertificate, subjectProblem } from '../../../../app/util
  * and in the backend.
  */
 export default defineEventHandler(async (event) => {
-  await requirePkiTrustAdmin(event)
+  await requirePolicy(event, 'SystemAdministration')
   const { subject } = await pkiBody(event)
   refuse(subjectProblem(subject))
   const ca = await pkiBackend(event, 'root-ca/self-signed', { method: 'POST', body: { subject: subject?.trim() || null } })

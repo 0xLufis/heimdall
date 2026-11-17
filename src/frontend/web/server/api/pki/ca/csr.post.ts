@@ -1,5 +1,6 @@
 import { defineEventHandler } from 'h3'
-import { pkiBackend, pkiBody, refuse, requirePkiTrustAdmin } from '../../../utils/pkiBackend'
+import { requirePolicy } from '../../../utils/authz'
+import { pkiBackend, pkiBody, refuse } from '../../../utils/pkiBackend'
 import { normalizeSubordinateCsr, subjectProblem } from '../../../../app/utils/pki'
 
 /**
@@ -8,7 +9,7 @@ import { normalizeSubordinateCsr, subjectProblem } from '../../../../app/utils/p
  * Global trust: SystemAdministration and ItAdministration, here and in the backend.
  */
 export default defineEventHandler(async (event) => {
-  await requirePkiTrustAdmin(event)
+  await requirePolicy(event, 'SystemAdministration')
   const { subject } = await pkiBody(event)
   refuse(subjectProblem(subject))
   return normalizeSubordinateCsr(await pkiBackend(event, 'root-ca/subordinate/csr', { method: 'POST', body: { subject: subject?.trim() || null } }))

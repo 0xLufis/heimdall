@@ -1,5 +1,6 @@
 import { defineEventHandler } from 'h3'
-import { pkiBackend, pkiBody, refuse, requirePkiTrustAdmin } from '../../utils/pkiBackend'
+import { requirePolicy } from '../../utils/authz'
+import { pkiBackend, pkiBody, refuse } from '../../utils/pkiBackend'
 import { certificatePemProblem, IMPORTABLE_TRUST_SOURCES, normalizeTrustedCa } from '../../../app/utils/pki'
 
 /**
@@ -8,7 +9,7 @@ import { certificatePemProblem, IMPORTABLE_TRUST_SOURCES, normalizeTrustedCa } f
  * Global trust: SystemAdministration and ItAdministration, here and in the backend.
  */
 export default defineEventHandler(async (event) => {
-  await requirePkiTrustAdmin(event)
+  await requirePolicy(event, 'SystemAdministration')
   const { pem, source, notes } = await pkiBody(event)
   refuse(certificatePemProblem(pem, 'The CA certificate PEM'))
   const chosen = source ?? 'imported'

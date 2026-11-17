@@ -1,5 +1,6 @@
 import { defineEventHandler } from 'h3'
-import { pkiBackend, pkiBody, refuse, requirePkiTrustAdmin } from '../../../utils/pkiBackend'
+import { requirePolicy } from '../../../utils/authz'
+import { pkiBackend, pkiBody, refuse } from '../../../utils/pkiBackend'
 import { certificatePemProblem, normalizeIssuedCertificate } from '../../../../app/utils/pki'
 
 /**
@@ -9,7 +10,7 @@ import { certificatePemProblem, normalizeIssuedCertificate } from '../../../../a
  * in the backend.
  */
 export default defineEventHandler(async (event) => {
-  await requirePkiTrustAdmin(event)
+  await requirePolicy(event, 'SystemAdministration')
   const { certificatePem, chainPem } = await pkiBody(event)
   refuse(certificatePemProblem(certificatePem, 'The signed certificate'))
   if (chainPem) refuse(certificatePemProblem(chainPem, 'The chain'))

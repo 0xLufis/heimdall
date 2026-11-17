@@ -5,9 +5,10 @@ import { backendFetch } from './backendFetch'
 
 /**
  * PKI administration as the caller (`/api/pki/*` → backend `api/v1/certificatemanagement`, policy
- * ItAdministration on both sides; writes to global trust - the trust store and the Heimdall CA - also
- * need SystemAdministration on both sides, see {@link requirePkiTrustAdmin}). The BFF checks the policy
- * first, so a caller without it never reaches the backend, validates the input with the same rules as
+ * ItAdministration on both sides; writes to global trust - trust-store import / disable / enable / delete,
+ * the Heimdall CA's self-signed root, subordinate CSR and completion, root CA import - also need
+ * SystemAdministration on both sides: those routes call `requirePolicy(event, 'SystemAdministration')`
+ * first, for platform administrators only). The BFF checks the policy first, so a caller without it never reaches the backend, validates the input with the same rules as
  * the browser (`app/utils/pki.ts`), and keeps the backend's refusals (400 with a reason, 404) as they
  * are. PKI state lives in the backend only (`trusted_ca_certificates`, `client_certificates`); nothing
  * is cached here.
@@ -19,16 +20,6 @@ const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 /** 403 unless the caller holds ItAdministration (with the AdminRoleDelegation rule); returns the caller. */
 export function requirePkiAdmin(event: H3Event) {
   return requirePolicy(event, 'ItAdministration')
-}
-
-/**
- * 403 unless the caller holds SystemAdministration: global trust (trust-store import / disable / enable /
- * delete, the Heimdall CA's self-signed root, subordinate CSR and completion, root CA import) is for
- * platform administrators only. The backend's actions require it on top of the controller's
- * ItAdministration, which {@link pkiBackend} checks as well.
- */
-export function requirePkiTrustAdmin(event: H3Event) {
-  return requirePolicy(event, 'SystemAdministration')
 }
 
 /** Calls `certificatemanagement/<path>` as the caller after the policy check. */

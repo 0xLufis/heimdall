@@ -74,6 +74,14 @@ describe('plant director: no system administration', () => {
       ['analytics/audit-logs.get.ts', /requirePolicy\(event, 'SystemAdministration'\)/],
       ['system/mfa-policy.put.ts', /requirePolicy\(event, 'SystemAdministration'\)/],
       ['pki/trust-store/[id].delete.ts', /requirePolicy\(event, 'SystemAdministration'\)/],
+      // Every write to global trust, like the backend's actions (review ui-02).
+      ['pki/trust-store.post.ts', /requirePolicy\(event, 'SystemAdministration'\)/],
+      ['pki/trust-store/[id]/disable.post.ts', /requirePolicy\(event, 'SystemAdministration'\)/],
+      ['pki/trust-store/[id]/enable.post.ts', /requirePolicy\(event, 'SystemAdministration'\)/],
+      ['pki/ca/self-signed.post.ts', /requirePolicy\(event, 'SystemAdministration'\)/],
+      ['pki/ca/csr.post.ts', /requirePolicy\(event, 'SystemAdministration'\)/],
+      ['pki/ca/complete.post.ts', /requirePolicy\(event, 'SystemAdministration'\)/],
+      ['pki/root-ca/import.post.ts', /requirePolicy\(event, 'SystemAdministration'\)/],
       ['security-groups/mappings/index.post.ts', /requirePolicy\(event, 'ItAdministration'\)/],
       ['security-groups/api-keys/index.post.ts', /requirePolicy\(event, 'ItAdministration'\)/],
       ['activedirectory/reconcile.post.ts', /requirePolicy\(event, 'ItAdministration'\)/]

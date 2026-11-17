@@ -1,5 +1,6 @@
 import { defineEventHandler } from 'h3'
-import { pkiBackend, pkiRouteId, requirePkiTrustAdmin } from '../../../../utils/pkiBackend'
+import { requirePolicy } from '../../../../utils/authz'
+import { pkiBackend, pkiRouteId } from '../../../../utils/pkiBackend'
 import { normalizeTrustedCa } from '../../../../../app/utils/pki'
 
 /**
@@ -7,7 +8,7 @@ import { normalizeTrustedCa } from '../../../../../app/utils/pki'
  * SystemAdministration and ItAdministration, here and in the backend.
  */
 export default defineEventHandler(async (event) => {
-  await requirePkiTrustAdmin(event)
+  await requirePolicy(event, 'SystemAdministration')
   const id = pkiRouteId(event)
   return normalizeTrustedCa(await pkiBackend(event, `trust-store/${id}/enable`, { method: 'POST' }))
 })
