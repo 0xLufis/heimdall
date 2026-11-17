@@ -10,8 +10,8 @@ import {
 /**
  * `wss://<web UI>/api/remote-desktop/{controllerId}`: noVNC (RFB over WebSocket, subprotocol
  * `binary`) relayed to the controller's registered websockify endpoint. Authorization and the
- * target are resolved on upgrade (see utils/remoteDesktopGateway.ts); frames are copied both ways
- * unchanged. Opening and closing are logged with user, controller and target.
+ * target (and its policy: utils/remoteDesktopGateway.ts, resolveGatewayTarget) are resolved on upgrade;
+ * frames are copied both ways unchanged. Opening and closing are logged with user, controller and target.
  */
 
 interface RelayState {
@@ -56,11 +56,12 @@ export default defineWebSocketHandler({
     }
     const state: RelayState = { authorization, upstream: null, pending: [] }
     relays.set(peer.id, state)
-    console.info(`[remote-desktop] ${authorization.userName} opened controller ${authorization.controllerId} -> ${authorization.targetUrl}`)
+    const via = authorization.connectUrl === authorization.targetUrl ? '' : ` (${authorization.connectUrl})`
+    console.info(`[remote-desktop] ${authorization.userName} opened controller ${authorization.controllerId} -> ${authorization.targetUrl}${via}`)
 
     let upstream: WebSocket
     try {
-      upstream = new WebSocket(authorization.targetUrl, ['binary'])
+      upstream = new WebSocket(authorization.connectUrl, ['binary'])
     } catch {
       peer.close(1011, 'Remote endpoint unreachable')
       return

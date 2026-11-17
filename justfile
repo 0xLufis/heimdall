@@ -237,9 +237,10 @@ start-service TARGET:
                 # file is meant for the backend/docker (its DATABASE_URL is the backend's DB role, its
                 # BETTER_AUTH_SECRET differs from the frontend's dev default and would void sessions and MFA
                 # secrets). Variables already set win: HEIMDALL_ENABLE_DEV=false just start frontend
+                # (HEIMDALL_REMOTE_DESKTOP_ALLOWED_TARGETS: the dev remote-desktop target, for HEIMDALL_REMOTE_DESKTOP_GATEWAY=true)
                 while IFS='=' read -r key value; do
                     case "$key" in
-                        HEIMDALL_ENABLE_DEV|HEIMDALL_ENABLE_DEBUG|HEIMDALL_DEBUG|NUXT_PUBLIC_ENABLE_DEV_FEATURES|NUXT_PUBLIC_ENABLE_DEBUG_FEATURES|ENABLE_DEV_HTTP_SEED)
+                        HEIMDALL_ENABLE_DEV|HEIMDALL_ENABLE_DEBUG|HEIMDALL_DEBUG|NUXT_PUBLIC_ENABLE_DEV_FEATURES|NUXT_PUBLIC_ENABLE_DEBUG_FEATURES|ENABLE_DEV_HTTP_SEED|HEIMDALL_REMOTE_DESKTOP_ALLOWED_TARGETS)
                             if [ -z "${!key+x}" ]; then export "$key=$value"; fi
                             ;;
                     esac

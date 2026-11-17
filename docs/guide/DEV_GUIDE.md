@@ -120,7 +120,10 @@ Access the application at `http://localhost:3000`.
 `.env.dev`: `HEIMDALL_ENABLE_DEV`, `HEIMDALL_ENABLE_DEBUG`, `HEIMDALL_DEBUG`, `NUXT_PUBLIC_ENABLE_DEV_FEATURES`,
 `NUXT_PUBLIC_ENABLE_DEBUG_FEATURES` and `ENABLE_DEV_HTTP_SEED`. These enable the dev conveniences (the BFF's
 anonymous "System Administrator" fallback, the demo kiosk tokens and the kiosk terminal's dev auth bypass, the
-debug features). Only these keys are loaded. The rest of `.env.dev` is for the backend and docker: its
+debug features). It also exports `HEIMDALL_REMOTE_DESKTOP_ALLOWED_TARGETS=127.0.0.1`: the remote-desktop gateway
+is off in dev, and with `HEIMDALL_REMOTE_DESKTOP_GATEWAY=true just start frontend` it may then relay to the Windows
+container's noVNC port on this machine, which every dev controller is linked to (without the entry it refuses
+loopback). Only these keys are loaded. The rest of `.env.dev` is for the backend and docker: its
 `DATABASE_URL` is the backend's database role, and its `BETTER_AUTH_SECRET` differs from the frontend's dev
 default, so it would invalidate existing sessions and MFA secrets. A variable that is already set wins, so
 `HEIMDALL_ENABLE_DEV=false just start frontend` starts without the dev shortcuts. The dev server listens on

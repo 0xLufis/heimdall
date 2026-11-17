@@ -457,12 +457,20 @@ OT network.
 
 * **No open proxy.** The browser names a controller id (GUID) only. On the WebSocket upgrade the BFF resolves
   that controller's registered endpoint from the backend **as the caller** (`GET /api/v1/ClientPc/{id}/remote-access`:
-  404 for another organisation's or an unknown controller, none linked = refused) and connects to exactly that
-  endpoint; host-less endpoints mean the BFF host (`HEIMDALL_REMOTE_DESKTOP_DEFAULT_HOST`, default `127.0.0.1`).
-  Endpoints are registered by endpoint managers (`PUT .../remote-access/vnc`, `EndpointConfigManagement`).
+  404 for another organisation's or an unknown controller, none linked = refused) and connects to that endpoint
+  only when the target policy below allows it; host-less endpoints mean the BFF host
+  (`HEIMDALL_REMOTE_DESKTOP_DEFAULT_HOST`, default `127.0.0.1`). Endpoints are registered by endpoint managers
+  (`PUT .../remote-access/vnc`, `EndpointConfigManagement`), so the endpoint alone is not trusted.
 * **Who.** A signed-in session with `RemoteExecution`; refusals are HTTP 401 / 403 / 404 on the upgrade.
-* **Where.** `HEIMDALL_REMOTE_DESKTOP_ALLOWED_TARGETS` (IPv4 CIDRs, host names) pins the reachable networks;
-  an endpoint outside it is refused even if registered.
+* **Where (fail closed).** Without `HEIMDALL_REMOTE_DESKTOP_ALLOWED_TARGETS` the relay connects only to the
+  controller's own reported address (its IP address or host name from `GET .../remote-access`); an endpoint that
+  names any other host is refused. With the variable set (host names, IP addresses, IPv4 CIDRs), only listed hosts
+  and addresses in listed networks are reached. Loopback, link-local and the BFF host's own addresses are refused
+  unless an entry names them exactly (`127.0.0.1`, not a network that contains them), also when a host name resolves
+  to one; a host name that is not listed by name is resolved and a `ws://` relay connects to the checked address.
+  Limit: the controller's reported address is only as trustworthy as whoever may set it (the agent's reports, and
+  `EndpointConfigManagement` users through `POST` / `PUT ClientPc`); deployments with several tenants on one OT
+  network should list the networks or gateway hosts explicitly.
 * **Limits and audit.** At most 4 relays per user and 64 per BFF process; opening (user, controller, target) and
   closing are logged. The gateway is off by default; without it the viewer connects straight to the endpoint
   as before.

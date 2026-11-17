@@ -231,7 +231,9 @@ host in a trusted range can choose the address it is counted under. `docs/guide/
   *Push Policy* (System Settings) sends the master policy to the active organisation's agents, or to every
   organisation on explicit choice by a system administrator.
 - **Remote desktop**: with `HEIMDALL_REMOTE_DESKTOP_GATEWAY` on, noVNC sessions go through the BFF relay to
-  the controller's registered VNC endpoint only (RemoteExecution policy, four sessions per user).
+  the controller's registered VNC endpoint only (RemoteExecution policy, four sessions per user), and only when that
+  endpoint is the controller's own address or allowed by `HEIMDALL_REMOTE_DESKTOP_ALLOWED_TARGETS`
+  (SECURITY_AND_COMPLIANCE.md 9.1a).
 - Installing agents and configuring PLC drivers is described in the
   [Edge Agent & Protocols](../architecture/EDGE_AGENT_AND_PROTOCOLS.md) document and, for Windows,
   [WINDOWS_AGENT_TESTING](../WINDOWS_AGENT_TESTING.md).
