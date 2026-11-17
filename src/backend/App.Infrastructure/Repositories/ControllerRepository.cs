@@ -96,7 +96,13 @@ public class ControllerRepository : IControllerRepository
             // Reported hardware belongs to the PC's organisation (none for an automatically registered device).
             if (pc.InventoryItems != null)
             {
-                foreach (var item in pc.InventoryItems) item.OrganizationId = pc.OrganizationId;
+                foreach (var item in pc.InventoryItems)
+                {
+                    item.OrganizationId = pc.OrganizationId;
+                    item.ParentId = null;
+                }
+                // A new device has no stored items: parents can only be components of this report.
+                LinkReportedParents(scope.Parents, ReportedRows(pc.InventoryItems), Array.Empty<BaseInventoryItem>());
             }
             _context.ClientPcs.Add(pc);
             await _context.SaveChangesAsync();
@@ -171,6 +177,16 @@ public class ControllerRepository : IControllerRepository
                 .Where(h => !reportedNames.Contains(h.Name) &&
                             App.Contracts.Inventory.ReportedInventoryFamilies.Of(h.Name) is { } family && scope.CompleteFamilies.Contains(family))
                 .ToList();
+            if (toRemove.Count > 0)
+            {
+                // The parent foreign key cascades: a child of a removed item (another reported component, an operator's
+                // part) would be deleted with it. It stays, without the parent.
+                var removedIds = toRemove.Select(r => r.Id).ToList();
+                var orphans = await _context.InventoryItems.IgnoreQueryFilters()
+                    .Where(i => i.ParentId != null && removedIds.Contains(i.ParentId.Value) && !removedIds.Contains(i.Id))
+                    .ToListAsync();
+                foreach (var orphan in orphans) orphan.ParentId = null;
+            }
             foreach (var rem in toRemove)
             {
                 targetPc.InventoryItems.Remove(rem);
@@ -178,6 +194,9 @@ public class ControllerRepository : IControllerRepository
                 inventoryChanged = true;
             }
 
+            // The stored row each reported component is (or becomes): parents are linked to these, never to the
+            // throw-away ids the mapper gave this report's objects.
+            var rows = new Dictionary<string, BaseInventoryItem>(StringComparer.Ordinal);
             foreach (var reported in reportedHardwares)
             {
                 var existing = existingHardwares.FirstOrDefault(h => h.Name == reported.Name);
@@ -192,15 +211,20 @@ public class ControllerRepository : IControllerRepository
                         existing.Metadata = reported.Metadata;
                         inventoryChanged = true;
                     }
+                    rows.TryAdd(reported.Name, existing);
                 }
                 else
                 {
                     reported.ClientPcId = targetPc.Id;
                     reported.OrganizationId = targetPc.OrganizationId;
+                    reported.ParentId = null;
                     _context.Add(reported);
+                    rows.TryAdd(reported.Name, reported);
                     inventoryChanged = true;
                 }
             }
+
+            inventoryChanged |= LinkReportedParents(scope.Parents, rows, targetPc.InventoryItems.ToList());
         }
 
         // Reported hardware follows its PC's organisation: without one the rows are "global" and every tenant
@@ -220,6 +244,65 @@ public class ControllerRepository : IControllerRepository
             await _context.SaveChangesAsync();
         }
         return new ClientPcUpsertResult(targetPc, inventoryChanged);
+    }
+
+    /// <summary>The first reported row of each component name.</summary>
+    private static Dictionary<string, BaseInventoryItem> ReportedRows(IEnumerable<BaseInventoryItem> reported)
+    {
+        var rows = new Dictionary<string, BaseInventoryItem>(StringComparer.Ordinal);
+        foreach (var item in reported) rows.TryAdd(item.Name, item);
+        return rows;
+    }
+
+    /// <summary>
+    /// Links reported components to the parent their payload names, after they were matched to their stored rows: a
+    /// <c>ParentComponentId</c> only when it is the id of a stored item of this client PC (the agent cannot know other ids,
+    /// and must not attach its components to another device's or tenant's items), otherwise the component of this report
+    /// or the stored item of the client PC named <c>ParentComponentName</c>. A link that would make a component its own
+    /// ancestor is not made; an unresolved parent leaves the stored link as it is. Returns whether a stored link changed.
+    /// </summary>
+    /// <param name="hints">The parents the report names, per component.</param>
+    /// <param name="rows">The stored (or newly added) row of each reported component, by name.</param>
+    /// <param name="storedItems">The client PC's stored items that remain after this report.</param>
+    private static bool LinkReportedParents(IReadOnlyList<ReportedParentHint> hints, IReadOnlyDictionary<string, BaseInventoryItem> rows, IReadOnlyCollection<BaseInventoryItem> storedItems)
+    {
+        if (hints.Count == 0) return false;
+        var byId = new Dictionary<Guid, BaseInventoryItem>();
+        foreach (var item in storedItems.Concat(rows.Values)) byId.TryAdd(item.Id, item);
+
+        bool changed = false;
+        foreach (var hint in hints)
+        {
+            if (!rows.TryGetValue(hint.ComponentName, out var child)) continue;
+
+            BaseInventoryItem? parent = null;
+            if (hint.ParentId is { } parentId)
+            {
+                parent = storedItems.FirstOrDefault(i => i.Id == parentId);
+            }
+            if (parent == null && !string.IsNullOrEmpty(hint.ParentName))
+            {
+                parent = rows.Values.FirstOrDefault(i => string.Equals(i.Name, hint.ParentName, StringComparison.OrdinalIgnoreCase))
+                    ?? storedItems.FirstOrDefault(i => string.Equals(i.Name, hint.ParentName, StringComparison.OrdinalIgnoreCase));
+            }
+            if (parent == null || parent.Id == child.Id || child.ParentId == parent.Id || IsAncestorOrSelf(child.Id, parent, byId)) continue;
+
+            child.ParentId = parent.Id;
+            changed = true;
+        }
+        return changed;
+    }
+
+    /// <summary>True when <paramref name="id"/> is <paramref name="item"/> or one of its ancestors (a link to it would close a cycle).</summary>
+    private static bool IsAncestorOrSelf(Guid id, BaseInventoryItem item, IReadOnlyDictionary<Guid, BaseInventoryItem> byId)
+    {
+        var seen = new HashSet<Guid>();
+        for (BaseInventoryItem? current = item; current != null && seen.Add(current.Id);)
+        {
+            if (current.Id == id) return true;
+            current = current.ParentId is { } next && byId.TryGetValue(next, out var parent) ? parent : null;
+        }
+        return false;
     }
 
     /// <summary>

@@ -24,12 +24,21 @@ public sealed record ClientPcUpsertResult(ClientPc ClientPc, bool InventoryChang
 public sealed record ReportedInventoryScope(IReadOnlySet<string> CompleteFamilies, App.Contracts.Inventory.AgentMetadataSlices MetadataSlices)
 {
     /// <summary>
+    /// The parents reported components name. They are resolved after the components were matched to their stored rows,
+    /// against this client PC's items only.
+    /// </summary>
+    public IReadOnlyList<ReportedParentHint> Parents { get; init; } = Array.Empty<ReportedParentHint>();
+
+    /// <summary>
     /// A report that removes no inventory item and replaces the whole agent-written metadata when it has some: the
     /// behaviour for callers that pass no scope.
     /// </summary>
     public static readonly ReportedInventoryScope NothingComplete =
         new(new HashSet<string>(), App.Contracts.Inventory.AgentMetadataSlices.All);
 }
+
+/// <summary>The parent a reported component's payload names (<c>ParentComponentName</c> / <c>ParentComponentId</c> of an extension component).</summary>
+public sealed record ReportedParentHint(string ComponentName, string? ParentName, Guid? ParentId);
 
 public interface IControllerRepository
 {

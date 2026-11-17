@@ -61,7 +61,9 @@ internal static class SystemInfoReportMapper
 
         var completeFamilies = new HashSet<string>(request.Coverage?.CompleteFamilies ?? Enumerable.Empty<string>(), StringComparer.Ordinal);
         var items = new List<BaseInventoryItem>();
-        var parentResolutions = new List<(BaseInventoryItem Item, string? ParentName, Guid? ParentId)>();
+        // Parents are resolved by the upsert, after matching: the ids given to this report's objects are thrown away
+        // for every component the client PC already has.
+        var parents = new List<ReportedParentHint>();
 
         foreach (var c in request.Components.Where(c => c.Name != ComponentNames.Events && c.Name != ComponentNames.OsEnvironment && c.Name != ComponentNames.LiveTelemetry))
         {
@@ -88,7 +90,7 @@ internal static class SystemInfoReportMapper
                 items.Add(item);
                 if (!string.IsNullOrEmpty(parentName) || parentId.HasValue)
                 {
-                    parentResolutions.Add((item, parentName, parentId));
+                    parents.Add(new ReportedParentHint(c.Name, parentName, parentId));
                 }
             }
             catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException or ArgumentException)
@@ -97,23 +99,6 @@ internal static class SystemInfoReportMapper
                 // family is then not complete, so the stored item stays.
                 if (ReportedInventoryFamilies.Of(c.Name) is { } family) completeFamilies.Remove(family);
                 logger.LogDebug(ex, "Component {Component} of {Hostname} could not be read; left out of this report", c.Name, request.Hostname);
-            }
-        }
-
-        // Link parent-child hierarchy across components
-        foreach (var (childItem, parentName, parentId) in parentResolutions)
-        {
-            if (parentId.HasValue)
-            {
-                childItem.ParentId = parentId.Value;
-            }
-            else if (!string.IsNullOrEmpty(parentName))
-            {
-                var matchingParent = items.FirstOrDefault(i => string.Equals(i.Name, parentName, StringComparison.OrdinalIgnoreCase) && i.Id != childItem.Id);
-                if (matchingParent != null)
-                {
-                    childItem.ParentId = matchingParent.Id;
-                }
             }
         }
 
@@ -218,7 +203,7 @@ internal static class SystemInfoReportMapper
             clientPc.ResourceAverages = new ResourceAverages { CpuUsageAverage = cpu ?? 0, RamUsageAverage = ram ?? 0 };
         }
 
-        return new MappedSystemInfoReport(clientPc, new ReportedInventoryScope(completeFamilies, slices));
+        return new MappedSystemInfoReport(clientPc, new ReportedInventoryScope(completeFamilies, slices) { Parents = parents });
     }
 
     /// <summary>

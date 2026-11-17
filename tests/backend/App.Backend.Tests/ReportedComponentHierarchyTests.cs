@@ -100,4 +100,108 @@ public class ReportedComponentHierarchyTests
         var pc = await db.ClientPcs.AsNoTracking().SingleAsync();
         Assert.NotNull(pc.LastOnline);
     }
+
+    private static InventoryComponent Sensor(string name, string? parentName = null, Guid? parentId = null) => Extension(new CustomComponentSubmission
+    {
+        ComponentName = name, ComponentType = "sensor", Technology = "IO-Link",
+        ParentComponentName = parentName, ParentComponentId = parentId,
+        Data = new Dictionary<string, object> { ["rpm"] = 1750 }
+    });
+
+    private static SystemInfoRequest Declared(string[] completeFamilies, params InventoryComponent[] components)
+    {
+        var request = Report(components);
+        request.Coverage = new ReportCoverage();
+        request.Coverage.CompleteFamilies.AddRange(completeFamilies);
+        return request;
+    }
+
+    /// <summary>A new child of a parent stored by an earlier report (the extension API use case).</summary>
+    private static async Task ChildOfAStoredParentScenario(TestDbContextFactory factory)
+    {
+        Assert.True((await IngestAsync(factory, Report(Sensor("Drive-Inverter-Master")))).Success);
+        var master = (await ItemsAsync(factory))["Drive-Inverter-Master"];
+
+        var response = await IngestAsync(factory, Report(Sensor("Drive-Inverter-Master"), Sensor("Opto-Encoder-01", parentName: "Drive-Inverter-Master")));
+        Assert.True(response.Success, response.Message);
+        var items = await ItemsAsync(factory);
+        Assert.Equal(master.Id, items["Drive-Inverter-Master"].Id);
+        Assert.Equal(master.Id, items["Opto-Encoder-01"].ParentId);
+
+        // The next report (unchanged) is still accepted: the device is not stuck.
+        Assert.True((await IngestAsync(factory, Report(Sensor("Drive-Inverter-Master"), Sensor("Opto-Encoder-01", parentName: "Drive-Inverter-Master")))).Success);
+        // A parent that is not in this report but stored for the client PC is found as well.
+        Assert.True((await IngestAsync(factory, Report(Sensor("Encoder-02", parentName: "drive-inverter-master")))).Success);
+        Assert.Equal(master.Id, (await ItemsAsync(factory))["Encoder-02"].ParentId);
+    }
+
+    [Fact]
+    public Task NewChildOfAStoredParent_IsLinkedToTheStoredRow() =>
+        ChildOfAStoredParentScenario(TestSupport.NewFactory("hierarchy-stored-parent"));
+
+    [PostgresFact]
+    public async Task NewChildOfAStoredParent_IsLinkedToTheStoredRow_OnPostgres()
+    {
+        await using var database = await ScratchPostgresDatabase.CreateAsync("heimdall_hierarchy");
+        await using var dataSource = database.BackendDataSource();
+        await ChildOfAStoredParentScenario(new TestDbContextFactory(
+            new DbContextOptionsBuilder<App.Shared.Data.AppDbContext>().UseNpgsql(dataSource).UseSnakeCaseNamingConvention().Options));
+    }
+
+    [Fact]
+    public async Task AgentSuppliedParentId_LinksOnlyToAnItemOfTheSameClientPc()
+    {
+        var factory = TestSupport.NewFactory("hierarchy-parent-id");
+        var foreignItem = new PcHardware { Id = Guid.NewGuid(), Name = "Other-Tenant-Drive", OrganizationId = "org-b" };
+        await using (var db = factory.CreateDbContext())
+        {
+            db.ClientPcs.Add(new ClientPc
+            {
+                Id = Guid.NewGuid(), Name = "PC-B", MacAddress = "02:00:00:00:20:0B", MachineIdentifier = "HMD-B", OrganizationId = "org-b",
+                InventoryItems = new List<BaseInventoryItem> { foreignItem }
+            });
+            await db.SaveChangesAsync();
+        }
+
+        Assert.True((await IngestAsync(factory, Report(Sensor("Gateway-01"), Sensor("Probe-01", parentId: foreignItem.Id)))).Success);
+        var items = await ItemsAsync(factory);
+        Assert.Null(items["Probe-01"].ParentId);
+
+        // The id of one of its own stored items is taken.
+        var gateway = items["Gateway-01"];
+        Assert.True((await IngestAsync(factory, Report(Sensor("Gateway-01"), Sensor("Probe-01", parentId: gateway.Id)))).Success);
+        Assert.Equal(gateway.Id, (await ItemsAsync(factory))["Probe-01"].ParentId);
+    }
+
+    [Fact]
+    public async Task ParentsWithinOneReport_OfANewDevice_AreLinked_WithoutCycles()
+    {
+        var factory = TestSupport.NewFactory("hierarchy-new-device");
+        var response = await IngestAsync(factory, Report(
+            Sensor("Cabinet"), Sensor("Drive", parentName: "Cabinet"), Sensor("Encoder", parentName: "Drive"),
+            Sensor("Loop-A", parentName: "Loop-B"), Sensor("Loop-B", parentName: "Loop-A")));
+
+        Assert.True(response.Success, response.Message);
+        var items = await ItemsAsync(factory);
+        Assert.Equal(items["Cabinet"].Id, items["Drive"].ParentId);
+        Assert.Equal(items["Drive"].Id, items["Encoder"].ParentId);
+        // Two components naming each other: one link is made, the other would close a cycle.
+        Assert.False(items["Loop-A"].ParentId == items["Loop-B"].Id && items["Loop-B"].ParentId == items["Loop-A"].Id);
+    }
+
+    [Fact]
+    public async Task RemovedParent_LeavesItsReportedChildInPlace()
+    {
+        var factory = TestSupport.NewFactory("hierarchy-removed-parent");
+        Assert.True((await IngestAsync(factory, Declared(new[] { "Extensions" }, Sensor("Drive"), Sensor("Encoder", parentName: "Drive")))).Success);
+        var encoder = (await ItemsAsync(factory))["Encoder"];
+
+        // The parent was unregistered; the child still reports (the extension family is complete).
+        Assert.True((await IngestAsync(factory, Declared(new[] { "Extensions" }, Sensor("Encoder", parentName: "Drive")))).Success);
+
+        var items = await ItemsAsync(factory);
+        Assert.False(items.ContainsKey("Drive"));
+        Assert.Equal(encoder.Id, items["Encoder"].Id);
+        Assert.Null(items["Encoder"].ParentId);
+    }
 }
