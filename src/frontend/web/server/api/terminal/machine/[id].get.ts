@@ -10,7 +10,7 @@ import { forwardedForHeaders } from '../../../utils/forwardedFor'
 import { backendBaseUrl } from '../../../utils/backendBaseUrl'
 
 /** The station as the kiosk view reads it; `status` null when the source does not say (never assumed active). */
-type KioskMachine = Omit<MachineEntity, 'status'> & { status?: MachineOperationalStatus | string | null }
+type KioskMachine = Omit<MachineEntity, 'status'> & { status?: MachineOperationalStatus | string | null, lineName?: string | null }
 
 /** A backend-only station (not in the BFF fleet cache) in the shape the kiosk view reads. */
 function machineFromStation(station: TerminalStation): KioskMachine {
@@ -19,6 +19,10 @@ function machineFromStation(station: TerminalStation): KioskMachine {
     name: station.name,
     customIdentifier: station.customIdentifier || '',
     status: station.status ? String(station.status).toLowerCase() : null,
+    machineType: station.machineType ?? undefined,
+    groupId: station.groupId ?? undefined,
+    lineGroupId: station.lineGroupId ?? undefined,
+    lineName: station.lineName,
     controllers: []
   }
 }
@@ -117,8 +121,12 @@ export default defineEventHandler(async (event) => {
       name: machine.name,
       displayName: machine.displayName || machine.name,
       customIdentifier: machine.customIdentifier,
-      machineType: machine.machineType || 'General Industrial',
-      groupId: machine.groupId || 'Line 1',
+      // Known values only: these go into the station QR code's mobile report and steer the technician
+      // suggestion there, so an invented type or line would route a report to the wrong people.
+      machineType: machine.machineType || null,
+      groupId: machine.groupId || null,
+      lineGroupId: machine.lineGroupId || null,
+      lineName: machine.lineName || null,
       status: machine.status ?? null,
       controllers: machine.controllers || [],
       responsibleTeams: machine.responsibleTeams || []

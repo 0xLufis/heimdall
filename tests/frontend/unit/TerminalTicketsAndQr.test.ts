@@ -175,6 +175,13 @@ describe('kiosk station QR code', () => {
   })
 })
 
+describe('kiosk station QR code without a known type or line (review terminal-16)', () => {
+  it('reports incidents for the station without a machine type or group it does not know', () => {
+    const wrapper = mount(TerminalQrCard, { props: { station: { ...station, machineType: null, groupId: null } } })
+    expect(qrParams(wrapper).params).toEqual({ action: 'report-incident', stationId: 'OP060' })
+  })
+})
+
 describe('kiosk page wiring', () => {
   const page = readFileSync(resolve(repoRoot, 'src/frontend/web/app/pages/terminal/machine/[id].vue'), 'utf8')
 

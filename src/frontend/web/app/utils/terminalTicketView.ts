@@ -35,8 +35,9 @@ export interface TerminalStation {
   name?: string
   displayName?: string
   customIdentifier?: string
-  machineType?: string
-  groupId?: string
+  /** Null when the server does not know it (the QR code then carries none). */
+  machineType?: string | null
+  groupId?: string | null
 }
 
 /**

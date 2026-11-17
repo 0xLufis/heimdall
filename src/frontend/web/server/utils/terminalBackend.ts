@@ -71,6 +71,11 @@ export interface TerminalStation {
   customIdentifier?: string | null
   status?: string | null
   operationalState?: string | null
+  /** Round-2 kiosk contract: `Machine.MachineType`, the legacy line/group string, the line group and its name; null when unknown. */
+  machineType: string | null
+  groupId: string | null
+  lineGroupId: string | null
+  lineName: string | null
   workstationId: string
   workstationHostname?: string | null
   /**
@@ -132,6 +137,10 @@ export async function fetchTerminalStation(event: H3Event | null | undefined, au
     customIdentifier: raw.customIdentifier ?? raw.CustomIdentifier ?? null,
     status: raw.status ?? raw.Status ?? null,
     operationalState: raw.operationalState ?? raw.OperationalState ?? null,
+    machineType: sentText(raw, 'machineType') ?? null,
+    groupId: sentText(raw, 'groupId') ?? null,
+    lineGroupId: sentText(raw, 'lineGroupId') ?? null,
+    lineName: sentText(raw, 'lineName') ?? null,
     workstationId: String(raw.workstationId ?? raw.WorkstationId ?? ''),
     workstationHostname: raw.workstationHostname ?? raw.WorkstationHostname ?? null,
     telemetry: parseTerminalTelemetry(raw.telemetry ?? raw.Telemetry),

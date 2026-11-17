@@ -124,6 +124,16 @@ describe('kiosk station view from the backend', () => {
     expect(calls[0]!.opts).toMatchObject({ retry: 0, timeout: 8000 })
   })
 
+  it('reports machine type and line only as the backend knows them, null otherwise (review terminal-16)', async () => {
+    const unknown: any = await handler(event('LINE9-OP70', { 'x-terminal-token': 'ws-op70-0123456789abcdef' }))
+    expect(unknown.machine).toMatchObject({ machineType: null, groupId: null, lineGroupId: null, lineName: null })
+    expect(JSON.stringify(unknown)).not.toMatch(/General Industrial|"Line 1"/)
+
+    answer = () => ({ ...VIEW, machineType: 'Press', groupId: 'Line 9', lineGroupId: '99999999-0000-4000-8000-000000000009', lineName: 'Line 9 Assembly' })
+    const known: any = await handler(event('LINE9-OP70', { 'x-terminal-token': 'ws-op70-0123456789abcdef' }))
+    expect(known.machine).toMatchObject({ machineType: 'Press', groupId: 'Line 9', lineGroupId: '99999999-0000-4000-8000-000000000009', lineName: 'Line 9 Assembly' })
+  })
+
   it('passes the backend\'s refusal on (station not bound to this workstation)', async () => {
     answer = () => Object.assign(new Error('403'), { response: { status: 403 }, data: { message: 'The station is not bound to this workstation.' } })
     await expect(handler(event('LINE9-OP70', { 'x-terminal-token': 'ws-op70-0123456789abcdef' }))).rejects.toMatchObject({ statusCode: 403 })
