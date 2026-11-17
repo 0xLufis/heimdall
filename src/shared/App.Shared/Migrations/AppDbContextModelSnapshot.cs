@@ -1068,7 +1068,8 @@ namespace App.Shared.Migrations
 
                     b.HasIndex("MacAddress")
                         .IsUnique()
-                        .HasDatabaseName("ix_client_pcs_mac_address");
+                        .HasDatabaseName("ix_client_pcs_mac_address")
+                        .HasFilter("mac_address <> ''");
 
                     b.HasIndex("MachineIdentifier")
                         .IsUnique()

@@ -79,6 +79,22 @@ public sealed class UnassignedClientPcGate
         return true;
     }
 
+    /// <summary>
+    /// Gives back the slot of an admission whose client PC could not be created (the insert failed, e.g. a concurrent
+    /// registration took its identifier), so failing inserts do not use up the minute's budget for other devices.
+    /// </summary>
+    public void ReleaseAdmission()
+    {
+        lock (_lock)
+        {
+            if (_recent.Count == 0) return;
+            // The queue is in admission order: drop the newest entry.
+            var kept = _recent.ToArray()[..^1];
+            _recent.Clear();
+            foreach (var admittedAt in kept) _recent.Enqueue(admittedAt);
+        }
+    }
+
     private bool Refuse(string machineIdentifier, string reason, DateTimeOffset now)
     {
         Interlocked.Increment(ref _refused);

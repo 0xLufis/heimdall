@@ -159,7 +159,7 @@ public partial class ActiveDirectoryController : ControllerBase
             // Tenants update only their own client PCs (not shared, organization-less ones).
             var existing = await db.ClientPcs
                 .Where(p => scope == null || p.OrganizationId == scope)
-                .FirstOrDefaultAsync(p => p.MacAddress == hostItem.MacAddress || (p.Hostname != null && p.Hostname == hostItem.Hostname));
+                .FirstOrDefaultAsync(p => (hostItem.MacAddress != "" && p.MacAddress == hostItem.MacAddress) || (p.Hostname != null && p.Hostname == hostItem.Hostname));
 
             var tagsJson = hostItem.OuTags != null ? JsonSerializer.Serialize(hostItem.OuTags) : "{}";
             var tagsDoc = JsonDocument.Parse(tagsJson);

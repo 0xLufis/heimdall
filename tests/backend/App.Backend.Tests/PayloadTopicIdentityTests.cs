@@ -162,4 +162,59 @@ public class PayloadTopicIdentityTests
             Assert.False(await db.ClientPcs.AnyAsync(p => p.MachineIdentifier == "HW-PLC-ONLY"));
         }
     }
+
+    [Fact]
+    public async Task AutoRegistrationSlot_OfAFailedInsert_IsGivenBack()
+    {
+        var factory = TestSupport.NewFactory("auto-registration-release");
+        await using var db = factory.CreateDbContext();
+        var gate = new UnassignedClientPcGate(new DeviceAutoRegistrationOptions { MaxPerMinute = 1 }, NullLogger<UnassignedClientPcGate>.Instance);
+        Assert.True(await gate.TryAdmitAsync(db, "HW-1"));
+        Assert.False(await gate.TryAdmitAsync(db, "HW-2"));
+        gate.ReleaseAdmission();
+        Assert.True(await gate.TryAdmitAsync(db, "HW-2"));
+    }
+
+    private static async Task PlcFirstDevices_RegisterWithoutAMacAddress_AndTheirSystemInfoFillsItIn(TestDbContextFactory factory)
+    {
+        var ingestion = (AppDbContext db) => new TelemetryIngestionService(NullLogger<TelemetryIngestionService>.Instance,
+            new ControllerRepository(db), factory, new HostingEnvironment { EnvironmentName = "Test" }, new ConfigurationBuilder().Build());
+        // Two devices whose PLC values arrive before their first system info: both are registered (the second one
+        // used to collide with the first's fixed placeholder MAC on the unique index and was dropped).
+        foreach (var device in new[] { "HW-PLC-1", "HW-PLC-2" })
+        {
+            await using var db = factory.CreateDbContext();
+            Assert.True(await ingestion(db).ProcessPlcMemoryAsync(device, new App.Shared.Protos.Telemetry.AdsPlcMemoryBlock { SymbolName = "MAIN.x", AmsNetId = "5.1.2.3.1.1" }));
+        }
+        await using (var check = factory.CreateDbContext())
+        {
+            var macs = await check.ClientPcs.AsNoTracking().Where(p => p.MachineIdentifier!.StartsWith("HW-PLC-")).Select(p => p.MacAddress).ToListAsync();
+            Assert.Equal(new[] { "", "" }, macs);
+        }
+
+        await using (var db = factory.CreateDbContext())
+        {
+            var response = await ingestion(db).ProcessSystemInfoAsync(new SystemInfoRequest
+            {
+                Hostname = "ipc-plc-1", MachineIdentifier = "HW-PLC-1", MacAddress = "02:00:00:00:07:01", LastOnline = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow)
+            });
+            Assert.True(response.Success);
+        }
+        await using (var check = factory.CreateDbContext())
+        {
+            Assert.Equal("02:00:00:00:07:01", (await check.ClientPcs.AsNoTracking().SingleAsync(p => p.MachineIdentifier == "HW-PLC-1")).MacAddress);
+        }
+    }
+
+    [Fact]
+    public Task PlcFirstDevices_RegisterWithoutAMacAddress() =>
+        PlcFirstDevices_RegisterWithoutAMacAddress_AndTheirSystemInfoFillsItIn(TestSupport.NewFactory("plc-first"));
+
+    [PostgresFact]
+    public async Task PlcFirstDevices_RegisterWithoutAMacAddress_OnPostgres()
+    {
+        await using var database = await ScratchPostgresDatabase.CreateAsync("heimdall_plc_first");
+        await PlcFirstDevices_RegisterWithoutAMacAddress_AndTheirSystemInfoFillsItIn(
+            new TestDbContextFactory(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(database.ConnectionString).UseSnakeCaseNamingConvention().Options));
+    }
 }

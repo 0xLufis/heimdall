@@ -98,11 +98,23 @@ public class TelemetryIngestionService : ITelemetryIngestionService
             var clientPc = SystemInfoReportMapper.ToClientPc(request, _logger);
 
             // 2. Perform Upsert (matched by machine identifier; never another device's PC)
-            var upsert = await _repository.UpsertReportedDeviceAsync(clientPc, async () =>
+            var admitted = false;
+            ClientPcUpsertResult upsert;
+            try
             {
-                await using var countDb = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
-                return await _autoRegistration.TryAdmitAsync(countDb, request.MachineIdentifier, cancellationToken);
-            });
+                upsert = await _repository.UpsertReportedDeviceAsync(clientPc, async () =>
+                {
+                    await using var countDb = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+                    admitted = await _autoRegistration.TryAdmitAsync(countDb, request.MachineIdentifier, cancellationToken);
+                    return admitted;
+                });
+            }
+            catch (DbUpdateException) when (admitted)
+            {
+                // The new client PC was not inserted (a concurrent registration took its MAC address or identifier).
+                _autoRegistration.ReleaseAdmission();
+                throw;
+            }
             if (upsert.Rejected)
             {
                 _logger.LogWarning("Rejecting system info from {Hostname} ({MachineIdentifier}): {Reason}",
@@ -335,11 +347,21 @@ public class TelemetryIngestionService : ITelemetryIngestionService
                     Name = machineIdentifier,
                     Hostname = machineIdentifier,
                     MachineIdentifier = machineIdentifier,
-                    MacAddress = "00:00:00:00:00:00",
+                    // Not known until the agent's system info arrives (which then fills it in): no invented placeholder,
+                    // which every other PLC-first device would collide with on the unique MAC index.
+                    MacAddress = string.Empty,
                     LastOnline = DateTimeOffset.UtcNow
                 };
                 db.ClientPcs.Add(pc);
-                await db.SaveChangesAsync(cancellationToken);
+                try
+                {
+                    await db.SaveChangesAsync(cancellationToken);
+                }
+                catch (DbUpdateException)
+                {
+                    _autoRegistration.ReleaseAdmission();
+                    throw;
+                }
             }
 
             if (persistDue)

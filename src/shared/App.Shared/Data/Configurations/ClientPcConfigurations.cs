@@ -32,7 +32,9 @@ internal sealed class ClientPcConfiguration : IEntityTypeConfiguration<ClientPc>
                       j.HasIndex(sc => new { sc.MachineId, sc.ClientPcId }).IsUnique();
                   });
 
-        builder.HasIndex(e => e.MacAddress).IsUnique();
+        // An empty MAC address means "not reported yet" (a device whose PLC values arrived before its system info);
+        // any number of PCs may lack one.
+        builder.HasIndex(e => e.MacAddress).IsUnique().HasFilter("mac_address <> ''");
         // Agent reports are matched, and commands signed, by the machine identifier: one client PC per identifier.
         builder.HasIndex(e => e.MachineIdentifier).IsUnique().HasFilter("machine_identifier IS NOT NULL");
         builder.HasIndex(e => e.Hostname);

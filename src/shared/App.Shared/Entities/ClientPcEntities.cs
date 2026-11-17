@@ -18,7 +18,10 @@ public partial class ClientPc
     [Required, MaxLength(255)]
     public string Name { get; set; } = string.Empty;
 
-    /// <summary>The physical MAC address of the network interface.</summary>
+    /// <summary>
+    /// The physical MAC address of the network interface; empty while unknown (a client PC registered from PLC values
+    /// before its agent's first system-info report). Unique among the PCs that have one.
+    /// </summary>
     [Required, MaxLength(17)]
     public string MacAddress { get; set; } = string.Empty;
 
