@@ -8,6 +8,7 @@ import { ArrowLeft, Lock, QrCode, Zap } from 'lucide-vue-next'
 import TerminalQrCard from '~/components/terminal/TerminalQrCard.vue'
 import {
   formatTerminalTime,
+  terminalCheckInLabel,
   terminalPriorityClass,
   type TerminalStation,
   type TerminalTicket
@@ -29,12 +30,16 @@ const facts = computed(() => {
   const t = props.ticket
   const rows: { label: string; value: string }[] = [
     { label: 'Reported', value: formatTerminalTime(t.createdAt) || '—' },
-    { label: 'Updated', value: formatTerminalTime(t.updatedAt) || '—' },
     { label: 'Assigned to', value: t.assignedTechnicianName || 'Not assigned yet' },
-    { label: 'Technician on site', value: t.qrScannedAt ? formatTerminalTime(t.qrScannedAt) : 'Not checked in' }
+    { label: 'Technician on site', value: terminalCheckInLabel(t.qrScannedAt) }
   ]
+  // Shown only when the server sent them (the station view has no update time).
+  if (t.updatedAt) rows.splice(1, 0, { label: 'Updated', value: formatTerminalTime(t.updatedAt) || '—' })
+  if (t.startedAt) rows.push({ label: 'Work started', value: formatTerminalTime(t.startedAt) || '—' })
+  if (t.resolvedAt) rows.push({ label: 'Resolved', value: formatTerminalTime(t.resolvedAt) || '—' })
   if (t.errorCode) rows.push({ label: 'Alarm', value: t.errorCode })
   if (t.category) rows.push({ label: 'Category', value: t.category })
+  if (t.issueType) rows.push({ label: 'Type', value: t.issueType })
   if (t.reportedByUserName) rows.push({ label: 'Reported by', value: t.reportedByUserName })
   if (t.pendingReason) rows.push({ label: 'Waiting for', value: t.pendingReason })
   return rows

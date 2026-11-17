@@ -7,7 +7,7 @@ vi.mock('~~/server/utils/db', () => ({ useDb: () => { throw new Error('no databa
 
 import handler from '~~/server/api/terminal/machine/[id].get'
 import { fetchTerminalStation, terminalTicketsFromStation, WORKSTATION_CERTIFICATE_HEADER } from '~~/server/utils/terminalBackend'
-import { resetTicketsStore } from '~~/server/utils/ticketsStore'
+import { addTicketToStore, resetTicketsStore } from '~~/server/utils/ticketsStore'
 
 const ORIGINAL_ENV = { ...process.env }
 const KEY = 'svc-key-0123456789abcdef0123456789abcdef'
@@ -116,11 +116,50 @@ describe('kiosk station view from the backend', () => {
     await expect(fetchTerminalStation(null, {}, 'LINE9-OP70')).rejects.toMatchObject({ statusCode: 401 })
   })
 
-  it('fills the summary from a cached view of the same ticket and caps the list', () => {
-    const station = { ...VIEW, recentTickets: VIEW.recentTickets.map(t => ({ ...t })) }
-    const cached = [{ id: 't-2', ticketNumber: 'TKT-000043', title: 'old', status: 'Pending', priority: 'High', createdAt: '', description: 'Gripper loses parts', isLineStop: false, pendingReason: 'Parts', comments: [{ authorName: 'A', content: 'ordered', createdAt: '' }] }]
-    const views = terminalTicketsFromStation(station as any, cached as any, 1)
-    expect(views).toHaveLength(1)
-    expect(views[0]).toMatchObject({ title: 'Gripper slip', description: 'Gripper loses parts', pendingReason: 'Parts', comments: [{ content: 'ordered' }] })
+  it('shows what the ticket view needs from the station view itself, not from the BFF cache (review terminal-07)', async () => {
+    const T2 = '0a1b2c3d-4e5f-4a6b-8c7d-000000000002'
+    answer = () => ({
+      ...VIEW,
+      recentTickets: [{
+        ...VIEW.recentTickets[0], id: T2,
+        description: 'Gripper loses parts at nest 2.', issueType: 'Maintenance', createdBy: 'terminal:IPC-L09-OP70',
+        externalOperatorName: 'Olga', qrScannedAt: '2026-11-13T09:20:00Z', startedAt: '2026-11-13T09:25:00Z', resolvedAt: null,
+        latestComments: [
+          { author: 'Anna', content: 'Spare gripper ordered', createdAt: '2026-11-13T09:40:00Z' },
+          { author: 'Anna', content: 'On site', createdAt: '2026-11-13T09:21:00Z' }
+        ]
+      }]
+    })
+    // A cached copy (another partition, stale) must not leak into the kiosk's view of the ticket.
+    addTicketToStore({ id: T2, organizationId: 'org-a', ticketNumber: 'TKT-000043', title: 'old', description: 'stale cached text', status: 'Open', priority: 'High', createdAt: '2026-11-13T09:00:00Z', comments: [] } as any)
+    const res: any = await handler(event('LINE9-OP70', { 'x-terminal-token': 'ws-op70-0123456789abcdef' }))
+    expect(res.recentTickets[0]).toMatchObject({
+      id: T2, title: 'Gripper slip', description: 'Gripper loses parts at nest 2.', issueType: 'Maintenance',
+      reportedByUserName: 'Olga', qrScannedAt: '2026-11-13T09:20:00Z', startedAt: '2026-11-13T09:25:00Z', resolvedAt: null,
+      comments: [{ authorName: 'Anna', content: 'Spare gripper ordered', createdAt: '2026-11-13T09:40:00Z' }, { authorName: 'Anna', content: 'On site' }]
+    })
+    expect(JSON.stringify(res.recentTickets)).not.toContain('stale cached text')
+  })
+
+  it('keeps a check-in the backend does not report unknown, and one it reports as missing null', () => {
+    const views = terminalTicketsFromStation({
+      ...VIEW,
+      telemetry: null,
+      recentTickets: [
+        { ...VIEW.recentTickets[0], qrScannedAt: null, createdBy: 'terminal:IPC-L09-OP70' },
+        { ...VIEW.recentTickets[1] }
+      ]
+    } as any, 5)
+    expect(views[0]).toMatchObject({ qrScannedAt: null, reportedByUserName: 'terminal:IPC-L09-OP70', description: '', comments: [] })
+    expect(views[1]!.qrScannedAt).toBeUndefined()
+    expect(terminalTicketsFromStation(VIEW as any, 1)).toHaveLength(1)
+  })
+
+  it('parses an older station view without the new ticket fields as unknown', async () => {
+    const station = await fetchTerminalStation(null, { clientPcId: 'pc-9' }, 'LINE9-OP70')
+    expect(station!.recentTickets[0]).toMatchObject({ id: 't-2', title: 'Gripper slip' })
+    for (const field of ['description', 'qrScannedAt', 'startedAt', 'resolvedAt', 'latestComments', 'externalOperatorName']) {
+      expect(station!.recentTickets[0]![field as keyof typeof station.recentTickets[0]]).toBeUndefined()
+    }
   })
 })

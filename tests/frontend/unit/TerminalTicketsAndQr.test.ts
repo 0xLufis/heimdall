@@ -117,6 +117,23 @@ describe('kiosk read-only ticket view', () => {
     expect(wrapper.findAll('button').map(b => b.attributes('data-testid'))).toEqual(['terminal-ticket-back', 'terminal-ticket-qr'])
   })
 
+  it('says Unknown, not "Not checked in", when the server does not report the check-in (review terminal-07)', () => {
+    const facts = (over: Record<string, unknown>) => {
+      const wrapper = mount(TerminalTicketDetail, { props: { ticket: { ...toTerminalTicketView(ticket()), ...over } as any, station } })
+      return Object.fromEntries(wrapper.findAll('dl > div').map(d => [d.get('dt').text(), d.get('dd').text()]))
+    }
+    expect(facts({ qrScannedAt: undefined })['Technician on site']).toBe('Unknown')
+    expect(facts({ qrScannedAt: null })['Technician on site']).toBe('Not checked in')
+    expect(facts({ qrScannedAt: '2026-11-12T08:20:00.000Z' })['Technician on site']).toMatch(/^12 Nov, \d{2}:20$/)
+    const started = facts({ startedAt: '2026-11-12T08:25:00.000Z', resolvedAt: '2026-11-12T09:00:00.000Z', issueType: 'Maintenance', updatedAt: undefined })
+    expect(started['Work started']).toMatch(/^12 Nov, \d{2}:25$/)
+    expect(started['Resolved']).toMatch(/^12 Nov, \d{2}:00$/)
+    expect(started['Type']).toBe('Maintenance')
+    expect(started).not.toHaveProperty('Updated')
+    // A session ticket the backend says nobody checked in to (null in the store) reads "Not checked in".
+    expect(toTerminalTicketView(ticket({ qrScannedAt: null })).qrScannedAt).toBeNull()
+  })
+
   it('goes back to the list', async () => {
     const wrapper = mount(TerminalTicketDetail, { props: { ticket: toTerminalTicketView(ticket()), station } })
     await wrapper.get('[data-testid="terminal-ticket-back"]').trigger('click')

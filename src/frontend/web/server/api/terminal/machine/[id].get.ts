@@ -82,18 +82,23 @@ export default defineEventHandler(async (event) => {
   const telemetry = station?.telemetry ?? null
 
   // Strictly read-only recent tickets for this station, with what the kiosk's read-only ticket view shows.
-  // An operator session reads as itself (backend tenant filter); a workstation kiosk sees the station's
-  // organisation (global and unassigned-at-this-station tickets when the station has none).
-  // A workstation kiosk lists the backend's station view (the cache fills descriptions and comments).
-  // The dev methods read the backend list without credentials (dev administrator), scoped to the station's organisation.
-  const stationScope = { organizationId: machine.organizationId ?? UNASSIGNED_ORGANIZATION, unscoped: false }
-  const stationTickets = terminalAuth.method === 'session'
-    ? (await loadTicketsForCaller(await ticketCallerFor(event))).tickets
-    : devMethod
-      ? (await loadTicketsForCaller({ scope: stationScope, headers: forwardedForHeaders(event) })).tickets
-      : listCachedTickets(stationScope)
-  const cachedTickets = terminalTicketsForStation(stationTickets, machine)
-  const recentTickets = station ? terminalTicketsFromStation(station, cachedTickets, TERMINAL_TICKET_LIMIT) : cachedTickets
+  // A workstation kiosk lists the backend's station view, which carries that itself (description,
+  // check-in, latest comments); the BFF cache is not asked (the view names no organisation to search).
+  // An operator session reads as itself (backend tenant filter). The dev methods read the backend list
+  // without credentials (dev administrator), scoped to the station's organisation; a dev-fleet station
+  // without a station view uses the cache.
+  let recentTickets
+  if (station) {
+    recentTickets = terminalTicketsFromStation(station, TERMINAL_TICKET_LIMIT)
+  } else {
+    const stationScope = { organizationId: machine.organizationId ?? UNASSIGNED_ORGANIZATION, unscoped: false }
+    const stationTickets = terminalAuth.method === 'session'
+      ? (await loadTicketsForCaller(await ticketCallerFor(event))).tickets
+      : devMethod
+        ? (await loadTicketsForCaller({ scope: stationScope, headers: forwardedForHeaders(event) })).tickets
+        : listCachedTickets(stationScope)
+    recentTickets = terminalTicketsForStation(stationTickets, machine)
+  }
 
   return {
     machine: {

@@ -14,10 +14,17 @@ export interface TerminalTicket {
   description?: string
   isLineStop?: boolean
   errorCode?: string
+  issueType?: string
   reportedByUserName?: string
   assignedTechnicianName?: string
-  /** When a technician checked in at the station by scanning the ticket's QR code. */
-  qrScannedAt?: string
+  /**
+   * When a technician checked in at the station by scanning the ticket's QR code; null when nobody has,
+   * absent when the server does not know.
+   */
+  qrScannedAt?: string | null
+  /** When work started / the ticket was resolved; null when not (yet), absent when unknown. */
+  startedAt?: string | null
+  resolvedAt?: string | null
   pendingReason?: string
   comments?: { authorName: string; content: string; createdAt: string }[]
 }
@@ -30,6 +37,15 @@ export interface TerminalStation {
   customIdentifier?: string
   machineType?: string
   groupId?: string
+}
+
+/**
+ * The "Technician on site" line: the check-in time, "Not checked in" when the server says nobody has, and
+ * "Unknown" when it does not say (a station view without the field must not claim nobody came).
+ */
+export function terminalCheckInLabel(qrScannedAt: string | null | undefined): string {
+  if (qrScannedAt === null) return 'Not checked in'
+  return formatTerminalTime(qrScannedAt) || 'Unknown'
 }
 
 /** Short local date and time for kiosk labels; empty for a missing or invalid timestamp. */

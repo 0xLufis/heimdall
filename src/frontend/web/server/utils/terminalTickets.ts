@@ -27,14 +27,27 @@ export interface TerminalTicketView {
   description: string
   isLineStop: boolean
   errorCode?: string
+  issueType?: string
   reportedByUserName?: string
   assignedTechnicianName?: string
-  /** When a technician checked in at the station by scanning the ticket's QR code (QR pickup). */
-  qrScannedAt?: string
+  /**
+   * When a technician checked in at the station by scanning the ticket's QR code (QR pickup); null when
+   * nobody has, undefined when the source does not say (the kiosk then shows "Unknown").
+   */
+  qrScannedAt?: string | null
+  /** When work started / the ticket was resolved; null when not (yet), undefined when unknown. */
+  startedAt?: string | null
+  resolvedAt?: string | null
   /** Only while the ticket is Pending. */
   pendingReason?: string
   /** Newest first, at most TERMINAL_TICKET_COMMENT_LIMIT. */
   comments: TerminalTicketComment[]
+}
+
+/** A time the source knows: the timestamp, null when known to be unset, undefined when not known. */
+function knownTime(value: string | null | undefined): string | null | undefined {
+  if (value === undefined) return undefined
+  return value || null
 }
 
 export function toTerminalTicketView(ticket: MaintenanceTicket): TerminalTicketView {
@@ -56,9 +69,12 @@ export function toTerminalTicketView(ticket: MaintenanceTicket): TerminalTicketV
     description: ticket.description ?? '',
     isLineStop: ticket.isLineStop === true,
     errorCode: ticket.errorCode || undefined,
+    issueType: ticket.issueType || undefined,
     reportedByUserName: ticket.reportedByUserName || undefined,
     assignedTechnicianName: ticket.assignedTechnicianName || undefined,
-    qrScannedAt: ticket.qrScannedAt || undefined,
+    qrScannedAt: knownTime(ticket.qrScannedAt),
+    startedAt: knownTime(ticket.startedAt),
+    resolvedAt: knownTime(ticket.resolvedAt),
     pendingReason: ticket.status === 'Pending' && ticket.pendingReason && ticket.pendingReason !== 'None'
       ? ticket.pendingReason
       : undefined,

@@ -5,11 +5,15 @@ import { rethrowRateLimited } from './backendRateLimit'
 import { bffServiceKeyHeaders } from './backendProxy'
 import { backendBaseUrl } from './backendBaseUrl'
 import type { TerminalAuthResult } from './terminalAuth'
-import type { TerminalTicketView } from './terminalTickets'
+import { TERMINAL_TICKET_COMMENT_LIMIT, type TerminalTicketComment, type TerminalTicketView } from './terminalTickets'
 import { asFetchError } from '../../app/utils/fetchError'
 import { parseTerminalTelemetry, type TerminalTelemetry } from '../../app/utils/terminalTelemetry'
 
-/** One ticket of the backend's kiosk station view (`TerminalTicketSummaryDto`). */
+/**
+ * One ticket of the backend's kiosk station view (`TerminalTicketSummaryDto`). The fields after
+ * `createdAt` are those of the round-2 kiosk contract: a backend that does not send one leaves it
+ * undefined (unknown), which is not the same as null (known to be empty, e.g. not checked in).
+ */
 export interface TerminalStationTicket {
   id: string
   ticketNumber?: string | null
@@ -20,6 +24,44 @@ export interface TerminalStationTicket {
   alarmCode?: string | null
   assignedTo?: string | null
   createdAt: string
+  description?: string | null
+  issueType?: string | null
+  createdBy?: string | null
+  externalOperatorName?: string | null
+  /** When a technician checked in at the station with the ticket's QR code; null: not checked in. */
+  qrScannedAt?: string | null
+  startedAt?: string | null
+  resolvedAt?: string | null
+  /** At most 3, newest first. */
+  latestComments?: TerminalTicketComment[]
+}
+
+/** camelCase or PascalCase field of a backend object; undefined when the backend did not send it. */
+function sent(raw: Record<string, unknown>, name: string): unknown {
+  const pascal = name.charAt(0).toUpperCase() + name.slice(1)
+  if (name in raw) return raw[name]
+  return pascal in raw ? raw[pascal] : undefined
+}
+
+/** A text field: the string, null when sent empty or null, undefined when not sent at all. */
+function sentText(raw: Record<string, unknown>, name: string): string | null | undefined {
+  const value = sent(raw, name)
+  if (value === undefined) return undefined
+  return typeof value === 'string' && value.trim() !== '' ? value : null
+}
+
+function parseComments(value: unknown): TerminalTicketComment[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  return value
+    .filter((c): c is Record<string, unknown> => !!c && typeof c === 'object')
+    .map(c => ({
+      authorName: String(sent(c, 'author') ?? sent(c, 'authorName') ?? ''),
+      content: String(sent(c, 'content') ?? ''),
+      createdAt: String(sent(c, 'createdAt') ?? '')
+    }))
+    .filter(c => c.content.trim() !== '')
+    .sort((a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0))
+    .slice(0, TERMINAL_TICKET_COMMENT_LIMIT)
 }
 
 /** `GET /api/v1/terminal/stations/{key}` (`TerminalStationDto`). */
@@ -99,31 +141,43 @@ export async function fetchTerminalStation(event: H3Event | null | undefined, au
       isLineStop: Boolean(t.isLineStop ?? t.IsLineStop),
       alarmCode: t.alarmCode ?? t.AlarmCode ?? null,
       assignedTo: t.assignedTo ?? t.AssignedTo ?? null,
-      createdAt: String(t.createdAt ?? t.CreatedAt ?? '')
+      createdAt: String(t.createdAt ?? t.CreatedAt ?? ''),
+      description: sentText(t, 'description'),
+      issueType: sentText(t, 'issueType'),
+      createdBy: sentText(t, 'createdBy'),
+      externalOperatorName: sentText(t, 'externalOperatorName'),
+      qrScannedAt: sentText(t, 'qrScannedAt'),
+      startedAt: sentText(t, 'startedAt'),
+      resolvedAt: sentText(t, 'resolvedAt'),
+      latestComments: parseComments(sent(t, 'latestComments'))
     }))
   }
 }
 
 /**
- * The kiosk's ticket list from the backend's station view, at most `limit`; a cached BFF view of the
- * same ticket (description, comments, QR pickup) fills what the summary lacks.
+ * The kiosk's ticket list from the backend's station view, at most `limit`, with what the read-only
+ * ticket view shows taken from the view itself (description, check-in, comments, ...). No BFF cache:
+ * the station view names no organisation, so the cache cannot be searched in the right partition. A
+ * field the backend does not send stays unknown (`qrScannedAt` undefined reads "Unknown", null "Not
+ * checked in").
  */
-export function terminalTicketsFromStation(station: TerminalStation, cached: TerminalTicketView[], limit: number): TerminalTicketView[] {
-  const byId = new Map(cached.map(t => [t.id, t]))
-  return station.recentTickets.slice(0, limit).map((t) => {
-    const extra = byId.get(t.id)
-    return {
-      ...(extra ?? { description: '', comments: [] }),
-      id: t.id,
-      ticketNumber: t.ticketNumber || extra?.ticketNumber || '',
-      title: t.title,
-      status: t.status,
-      priority: t.priority,
-      createdAt: t.createdAt,
-      isLineStop: t.isLineStop,
-      errorCode: t.alarmCode || extra?.errorCode || undefined,
-      assignedTechnicianName: t.assignedTo || extra?.assignedTechnicianName || undefined,
-      pendingReason: t.status === 'Pending' ? extra?.pendingReason : undefined
-    }
-  })
+export function terminalTicketsFromStation(station: TerminalStation, limit: number): TerminalTicketView[] {
+  return station.recentTickets.slice(0, limit).map(t => ({
+    id: t.id,
+    ticketNumber: t.ticketNumber || '',
+    title: t.title,
+    status: t.status,
+    priority: t.priority,
+    createdAt: t.createdAt,
+    description: t.description ?? '',
+    isLineStop: t.isLineStop,
+    errorCode: t.alarmCode || undefined,
+    issueType: t.issueType ?? undefined,
+    reportedByUserName: t.externalOperatorName || t.createdBy || undefined,
+    assignedTechnicianName: t.assignedTo || undefined,
+    qrScannedAt: t.qrScannedAt,
+    startedAt: t.startedAt,
+    resolvedAt: t.resolvedAt,
+    comments: t.latestComments ?? []
+  }))
 }
