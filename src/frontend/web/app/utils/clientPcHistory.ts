@@ -5,7 +5,8 @@
  * Metrics: `resolution=auto` answers per-minute points for short windows and buckets (300, 900,
  * 3600, 21600 or 86400 s) for longer ones: the point spacing is read from `resolutionSeconds`, not
  * assumed. Minutes without a report are absent, so the chart draws a gap. A window longer than the
- * retention is cut: the returned `from` says where the history starts.
+ * retention is cut: the returned `from` says where the history starts, and `retentionDays` (newer
+ * backends) how many days of reports are kept, so the part before it is "not kept", not a gap.
  *
  * Commands: agents do not acknowledge commands, so the states are `queued`, `delivered` and `failed`
  * (`result: "expired"`: never delivered); a command queued before delivery times were recorded is
@@ -28,6 +29,8 @@ export interface ClientPcMetricsResponse {
   to: string
   resolutionSeconds: number
   points: ClientPcMetricPoint[]
+  /** Days of reports the backend keeps (`ClientPc:MetricHistoryRetentionDays`); absent from older backends. */
+  retentionDays?: number | null
 }
 
 export const HISTORY_WINDOWS = [
@@ -79,13 +82,45 @@ export function historyPointNoun(resolutionSeconds: number | null | undefined): 
   return s <= 60 ? 'per-minute averages' : `${bucketSizeWord(s)} means`
 }
 
+const DAY_MS = 86_400_000
+
 /**
- * True when the server cut the window: the returned `from` is later than the requested one by more
- * than one point spacing (a window above the retention).
+ * Where the kept history begins: `to` minus the `retentionDays` the backend reports; null when it reports
+ * none (an older backend: only a cut `from` tells then).
  */
-export function windowWasCut(requestedFrom: number, response: Pick<ClientPcMetricsResponse, 'from' | 'resolutionSeconds'>): boolean {
+export function retentionStart(response: Pick<ClientPcMetricsResponse, 'to' | 'retentionDays'>): number | null {
+  const days = response.retentionDays
+  if (typeof days !== 'number' || !Number.isFinite(days) || days <= 0) return null
+  const to = Date.parse(response.to)
+  return Number.isFinite(to) ? to - days * DAY_MS : null
+}
+
+/**
+ * Where the history of a window can begin: the latest of the requested start, the returned `from` and the
+ * retention start. The chart starts there, so days the backend no longer keeps are not drawn as report gaps.
+ */
+export function historyStart(requestedFrom: number, response: Pick<ClientPcMetricsResponse, 'from' | 'to' | 'retentionDays'>): number {
   const returned = Date.parse(response.from)
-  return Number.isFinite(returned) && returned - requestedFrom > Math.max(60, response.resolutionSeconds || 60) * 1000
+  return Math.max(requestedFrom, Number.isFinite(returned) ? returned : -Infinity, retentionStart(response) ?? -Infinity)
+}
+
+/**
+ * True when the history starts after the requested window by more than one point spacing: the server
+ * cut the window (`from`), or the backend keeps fewer days than the window asks for (`retentionDays`).
+ */
+export function windowWasCut(requestedFrom: number, response: Pick<ClientPcMetricsResponse, 'from' | 'resolutionSeconds'> & Partial<Pick<ClientPcMetricsResponse, 'to' | 'retentionDays'>>): boolean {
+  const start = historyStart(requestedFrom, { from: response.from, to: response.to ?? '', retentionDays: response.retentionDays })
+  return start - requestedFrom > Math.max(60, response.resolutionSeconds || 60) * 1000
+}
+
+/** "older reports are not kept" for a cut window, with the retention when the backend reports it. */
+export function retentionNote(requestedFrom: number, response: Pick<ClientPcMetricsResponse, 'from' | 'to' | 'resolutionSeconds' | 'retentionDays'>, format: (iso: string) => string): string {
+  if (!windowWasCut(requestedFrom, response)) return ''
+  const starts = format(new Date(historyStart(requestedFrom, response)).toISOString())
+  const days = retentionStart(response) !== null ? response.retentionDays! : null
+  return days !== null
+    ? `Reports older than ${days} day${days === 1 ? '' : 's'} are not kept: the history starts ${starts}.`
+    : `The history starts ${starts}: older reports are not kept.`
 }
 
 // ───────────────────────────────────────────────────────────────── commands

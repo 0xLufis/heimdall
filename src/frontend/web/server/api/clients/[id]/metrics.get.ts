@@ -19,6 +19,8 @@ export interface ClientPcMetricsResponse {
   resolutionSeconds: number
   /** Oldest first; minutes without a report are absent. */
   points: ClientPcMetricPoint[]
+  /** Days of reports the backend keeps (`ClientPc:MetricHistoryRetentionDays`); absent from older backends. Passed through. */
+  retentionDays?: number | null
 }
 
 const single = (value: unknown): string | undefined =>

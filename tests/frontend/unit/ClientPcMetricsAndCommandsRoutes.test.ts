@@ -49,14 +49,14 @@ describe('client PC metrics and commands BFF routes', () => {
 
   it('metrics: calls the backend as the caller and passes from, to and resolution through', async () => {
     const answer = {
-      controllerId: PC, from: '2026-11-15T08:00:00Z', to: '2026-11-16T08:00:00Z', resolutionSeconds: 60,
+      controllerId: PC, from: '2026-11-15T08:00:00Z', to: '2026-11-16T08:00:00Z', resolutionSeconds: 60, retentionDays: 30,
       points: [{ t: '2026-11-16T07:54:00Z', cpuPercent: 21.8, memoryPercent: null, diskFreeBytes: 128849018880, samples: 12 }]
     }
     fetchMock.mockResolvedValueOnce(answer)
     const search = '?from=2026-11-15T08:00:00Z&to=2026-11-16T08:00:00Z&resolution=minute&organizationId=org-b&limit=9'
     const result = await metricsHandler(ev('metrics', search))
 
-    expect(result).toEqual(answer) // nulls and gaps reach the page untouched
+    expect(result).toEqual(answer) // nulls, gaps and the retention (newer backends) reach the page untouched
     expect(fetchMock).toHaveBeenCalledTimes(1)
     const [url, options] = fetchMock.mock.calls[0]!
     expect(url).toBe(`http://backend/api/v1/ClientPc/${PC}/metrics`)

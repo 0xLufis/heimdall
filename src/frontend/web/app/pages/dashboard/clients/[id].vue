@@ -52,8 +52,8 @@ import { formatDateTime, relativeTimeLabel } from '~/utils/dateFormat'
 import { asFetchError } from '~/utils/fetchError'
 import { SegmentedControl } from '~/components/ui/segmented-control'
 import {
-  COMMAND_FILTERS, HISTORY_WINDOWS, commandActor, commandState, commandTypeLabel, historyPointNoun, historySamples, seriesOf, sortCommands,
-  windowMs, windowWasCut, withLiveReports,
+  COMMAND_FILTERS, HISTORY_WINDOWS, commandActor, commandState, commandTypeLabel, historyPointNoun, historySamples, historyStart, retentionNote, seriesOf,
+  sortCommands, windowMs, withLiveReports,
   type AgentCommandItem, type ClientPcMetricsResponse, type CommandFilter, type HistoryWindow, type ResourceSample
 } from '~/utils/clientPcHistory'
 import { controllerPath, type ControllerPageTab } from '~/utils/entityLinks'
@@ -157,16 +157,18 @@ const resourceSamples = computed(() => hasHistory.value
   ? withLiveReports(historySamples(history.value!.points), samples.value, historyRequested.value?.from ?? null)
   : samples.value)
 const series = (key: 'cpu' | 'ram') => seriesOf(resourceSamples.value, key)
-/** The chart covers the chosen window up to now (history), or just the reports seen (live only). */
+/**
+ * The chart covers the chosen window up to now (history), or just the reports seen (live only). It starts where
+ * the kept history starts: days older than the retention are not drawn as gaps.
+ */
 const chartWindow = computed(() => hasHistory.value && historyRequested.value
-  ? { from: Math.max(historyRequested.value.from, Date.parse(history.value!.from) || 0), to: Math.max(now.value, historyRequested.value.to), resolutionMs: (history.value!.resolutionSeconds || 60) * 1000 }
+  ? { from: historyStart(historyRequested.value.from, history.value!), to: Math.max(now.value, historyRequested.value.to), resolutionMs: (history.value!.resolutionSeconds || 60) * 1000 }
   : { from: null, to: null, resolutionMs: null })
 const resourcesNote = computed(() => {
   if (hasHistory.value) {
     const noun = historyPointNoun(history.value!.resolutionSeconds)
-    const cut = historyRequested.value && windowWasCut(historyRequested.value.from, history.value!)
-      ? ` The history starts ${formatDateTime(history.value!.from)}: older reports are not kept.` : ''
-    return `Stored ${noun} of the agent's reports, then the reports received while this page is open. Minutes without a report are gaps.${cut}`
+    const cut = historyRequested.value ? retentionNote(historyRequested.value.from, history.value!, formatDateTime) : ''
+    return `Stored ${noun} of the agent's reports, then the reports received while this page is open. Minutes without a report are gaps.${cut ? ` ${cut}` : ''}`
   }
   if (historyState.value === 'failed') return 'The stored history could not be loaded; the trends cover the reports received while this page is open.'
   return 'Averages from the agent\'s reports; the trends cover the reports received while this page is open.'

@@ -3,7 +3,8 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h, ref } from 'vue'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import {
-  COMMAND_FILTERS, commandActor, commandState, commandTypeLabel, historyPointNoun, historySamples, seriesOf, sortCommands, windowMs, windowWasCut, withLiveReports
+  COMMAND_FILTERS, commandActor, commandState, commandTypeLabel, historyPointNoun, historySamples, historyStart, retentionNote, retentionStart, seriesOf, sortCommands,
+  windowMs, windowWasCut, withLiveReports
 } from '~/utils/clientPcHistory'
 import { pickChoice } from './helpers/choiceControls'
 
@@ -67,6 +68,31 @@ describe('client PC history helpers', () => {
     expect(windowWasCut(from, { from: new Date(from).toISOString(), resolutionSeconds: 300 })).toBe(false)
     expect(windowWasCut(from, { from: new Date(from + 200_000).toISOString(), resolutionSeconds: 300 })).toBe(false)
     expect(windowWasCut(from, { from: new Date(from + 30 * 86_400_000).toISOString(), resolutionSeconds: 86400 })).toBe(true)
+  })
+
+  it('knows the retention the backend reports and starts the history there (review ui-16)', () => {
+    const to = Date.UTC(2026, 10, 17, 12)
+    const from = to - 7 * 86_400_000
+    const iso = (t: number) => new Date(t).toISOString()
+    // A newer backend: retentionDays, and `from` clamped to it.
+    const clamped = { from: iso(to - 3 * 86_400_000), to: iso(to), resolutionSeconds: 3600, retentionDays: 3 }
+    expect(retentionStart(clamped)).toBe(to - 3 * 86_400_000)
+    expect(historyStart(from, clamped)).toBe(to - 3 * 86_400_000)
+    expect(windowWasCut(from, clamped)).toBe(true)
+    expect(retentionNote(from, clamped, s => s)).toBe(`Reports older than 3 days are not kept: the history starts ${iso(to - 3 * 86_400_000)}.`)
+    // retentionDays without a clamped `from` still starts the history at the retention.
+    const unclamped = { ...clamped, from: iso(from) }
+    expect(historyStart(from, unclamped)).toBe(to - 3 * 86_400_000)
+    expect(retentionNote(from, { ...unclamped, retentionDays: 1 }, s => s)).toMatch(/^Reports older than 1 day are not kept/)
+    // A window inside the retention is not cut.
+    expect(windowWasCut(to - 86_400_000, clamped)).toBe(false)
+    expect(retentionNote(to - 86_400_000, clamped, s => s)).toBe('')
+    // An older backend (no retentionDays): only a cut `from` tells, worded as before.
+    const old = { from: iso(from), to: iso(to), resolutionSeconds: 3600 }
+    expect(retentionStart(old)).toBeNull()
+    expect(windowWasCut(from, old)).toBe(false)
+    expect(retentionNote(from, { ...old, from: iso(from + 86_400_000) }, s => s)).toBe(`The history starts ${iso(from + 86_400_000)}: older reports are not kept.`)
+    for (const bad of [0, -1, null, undefined, Number.NaN]) expect(retentionStart({ to: iso(to), retentionDays: bad as any })).toBeNull()
   })
 
   it('words command states as agents produce them: queued, delivered, expired', () => {
@@ -170,6 +196,31 @@ describe('client PC page: history and commands', () => {
     metricsAnswer = () => Promise.resolve({ controllerId: CTRL, from: minute(20), to: minute(0), resolutionSeconds: 60, points: [point(15, 20), point(14, 21)] })
     const wrapper = await page()
     expect(wrapper.get('[data-testid="controller-resources"]').text()).toMatch(/The history starts .*older reports are not kept\./)
+  })
+
+  it('a window longer than the retention says older reports are not kept, and draws no gap for them (review ui-16)', async () => {
+    const wrapper = await page()
+    const DAY = 86_400_000
+    metricsAnswer = (query) => {
+      const to = Date.parse(query.to)
+      return Promise.resolve({ controllerId: CTRL, from: new Date(to - 3 * DAY).toISOString(), to: query.to, resolutionSeconds: 3600, retentionDays: 3, points: [point(60, 20), point(30, 21)] })
+    }
+    await pickChoice(wrapper, '[data-testid="controller-history-window"]', '7 d')
+    const note = wrapper.get('[data-testid="controller-resources"]').text()
+    expect(note).toMatch(/Reports older than 3 days are not kept: the history starts /)
+    const requested = metricsCalls().at(-1)![1].query
+    const chart = wrapper.findAllComponents({ name: 'Chart' })[0]!
+    expect(chart.props('from')).toBe(Date.parse(requested.to) - 3 * DAY)
+    expect(chart.props('from') - Date.parse(requested.from)).toBe(4 * DAY)
+  })
+
+  it('without retentionDays the window is drawn as requested, as before', async () => {
+    const wrapper = await page()
+    metricsAnswer = (query) => Promise.resolve({ controllerId: CTRL, from: query.from, to: query.to, resolutionSeconds: 3600, points: [point(60, 20), point(30, 21)] })
+    await pickChoice(wrapper, '[data-testid="controller-history-window"]', '7 d')
+    expect(wrapper.get('[data-testid="controller-resources"]').text()).not.toMatch(/not kept/)
+    const requested = metricsCalls().at(-1)![1].query
+    expect(wrapper.findAllComponents({ name: 'Chart' })[0]!.props('from')).toBe(Date.parse(requested.from))
   })
 
   it('404 from the metrics route keeps the live-only behaviour', async () => {
