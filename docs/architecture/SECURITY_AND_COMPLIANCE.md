@@ -460,7 +460,9 @@ OT network.
   404 for another organisation's or an unknown controller, none linked = refused) and connects to that endpoint
   only when the target policy below allows it; host-less endpoints mean the BFF host
   (`HEIMDALL_REMOTE_DESKTOP_DEFAULT_HOST`, default `127.0.0.1`). Endpoints are registered by endpoint managers
-  (`PUT .../remote-access/vnc`, `EndpointConfigManagement`), so the endpoint alone is not trusted.
+  (`PUT .../remote-access/vnc`, `EndpointConfigManagement`) of the controller's organisation; a controller without an
+  organisation (shared, e.g. auto-registered) is changed only by platform administrators (tenant callers get 403, like
+  for `PUT` / `DELETE /api/v1/ClientPc/{id}`). The endpoint alone is not trusted.
 * **From where.** Only the web UI's own pages: the upgrade's `Origin` must be `BETTER_AUTH_URL`'s origin or name
   the host the request was sent to (`Host` / `X-Forwarded-Host`), else 403. The session cookie alone is not enough,
   because a browser sends it with a WebSocket handshake from any page of the same site (cross-site WebSocket

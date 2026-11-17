@@ -29,9 +29,18 @@ public interface IControllerRepository
     /// (rate and count limits); when it refuses, the report is rejected.
     /// </summary>
     Task<ClientPcUpsertResult> UpsertReportedDeviceAsync(ClientPc pc, Func<Task<bool>>? admitNewDevice = null);
+    /// <summary>
+    /// Changes an operator's fields of a client PC. Returns null when the PC is not visible in the context's scope;
+    /// throws <see cref="App.Shared.Data.TenantWriteDeniedException"/> when a tenant scope targets a shared
+    /// (organisation-less) PC, which only the platform scope changes.
+    /// </summary>
     Task<ClientPc?> UpdateAsync(Guid id, string? name, string? hostname, string? macAddress, string? pinnedObjectHandle, List<Guid>? controlledMachineIds);
-    /// <summary>Sets (or clears, when null) the VNC endpoint linked to a controller. Returns null when the controller does not exist.</summary>
+    /// <summary>
+    /// Sets (or clears, when null) the VNC endpoint linked to a controller. Returns null when the controller does not exist
+    /// in the context's scope; tenant scope and a shared (organisation-less) controller: <see cref="App.Shared.Data.TenantWriteDeniedException"/>.
+    /// </summary>
     Task<ClientPc?> SetVncEndpointAsync(Guid id, App.Contracts.Inventory.RemoteAccessEndpointDto? vnc);
+    /// <summary>Deletes a client PC (false when not visible); same tenant rule as <see cref="UpdateAsync"/>.</summary>
     Task<bool> DeleteAsync(Guid id);
     Task<int> GetCountAsync();
     Task<int> GetActiveCountAsync(TimeSpan activeThreshold);

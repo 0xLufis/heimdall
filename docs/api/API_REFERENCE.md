@@ -167,6 +167,13 @@ tenant-scoped, `404` outside the caller's organization). `source` filters (`Agen
   `AgentLifecycle` events ingested since `agent_events` stores them (migration `AgentEventLifecycleColumns`), `eventId` also
   for other MQTT agent events; older rows have nulls.
 
+#### `PUT /api/v1/ClientPc/{id}`, `DELETE /api/v1/ClientPc/{id}`, `PUT` / `DELETE /api/v1/ClientPc/{id}/remote-access/vnc`
+Change a client PC's operator fields (`name`, `hostname`, `macAddress`, `pinnedObjectHandle`, `controlledMachineIds`),
+delete it, or set / clear its VNC link (`{ host, port, path, secure }`; `GET .../remote-access` reads it).
+`EndpointConfigManagement`. `404` for a PC of another organisation; a PC without an organisation (shared, e.g.
+auto-registered) is read-only for tenant callers (`403`, `ApiError` `AccessDenied`) and changed only by platform
+administrators.
+
 ---
 
 ### 1.4 Maintenance Tickets (`/api/v1/tickets`)

@@ -285,6 +285,62 @@ public class SecurityReviewTenantIsolationTests
     }
 
     [Fact]
+    public async Task SharedClientPc_IsReadOnlyForTenants_ItsOwnAndPlatformAdministratorsChangeIt()
+    {
+        var (factory, own, foreign) = TwoTenants("pc-shared-write");
+        var shared = new ClientPc { Id = Guid.NewGuid(), Name = "PC-G", Hostname = "PC-G", MacAddress = "02:00:00:00:00:0D", MachineIdentifier = "m-g" };
+        await using (var db = factory.CreateDbContext())
+        {
+            db.ClientPcs.Add(shared);
+            await db.SaveChangesAsync();
+        }
+        ClientPcController Controller(AppDbContext db, string? scope) =>
+            new(new ControllerRepository(db), NullLogger<ClientPcController>.Instance)
+            {
+                ControllerContext = new ControllerContext { HttpContext = RequestScopedTo(scope).HttpContext! }
+            };
+        var rogueVnc = new App.Contracts.Inventory.RemoteAccessEndpointDto { Host = "10.9.9.9", Port = 6080 };
+
+        await using (var tenant = Scoped(factory, "org-a"))
+        {
+            var controller = Controller(tenant, "org-a");
+            // Readable (shared row), but neither renamed, re-pointed, cleared nor deleted by a tenant.
+            Assert.IsType<OkObjectResult>((await controller.GetRemoteAccess(shared.Id)).Result);
+            await Assert.ThrowsAsync<TenantWriteDeniedException>(() => controller.UpdateClientPc(shared.Id, new App.Backend.Api.Dtos.ClientPcUpdateDto { Name = "mine" }));
+            await Assert.ThrowsAsync<TenantWriteDeniedException>(() => controller.SetVncEndpoint(shared.Id, rogueVnc));
+            await Assert.ThrowsAsync<TenantWriteDeniedException>(() => controller.ClearVncEndpoint(shared.Id));
+            await Assert.ThrowsAsync<TenantWriteDeniedException>(() => controller.DeleteClientPc(shared.Id));
+            // Another organisation's PC stays invisible; the caller's own PC is changed as before.
+            Assert.IsType<NotFoundResult>(await controller.UpdateClientPc(foreign.Id, new App.Backend.Api.Dtos.ClientPcUpdateDto { Name = "mine" }));
+            Assert.IsType<NotFoundResult>(await controller.DeleteClientPc(foreign.Id));
+            Assert.IsType<OkObjectResult>((await controller.SetVncEndpoint(own.Id, rogueVnc)).Result);
+            Assert.IsType<NoContentResult>(await controller.UpdateClientPc(own.Id, new App.Backend.Api.Dtos.ClientPcUpdateDto { Name = "PC-A2" }));
+        }
+        await using (var check = factory.CreateDbContext())
+        {
+            var stored = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.SingleAsync(check.ClientPcs, p => p.Id == shared.Id);
+            Assert.Equal("PC-G", stored.Name);
+            Assert.Null(App.Contracts.Inventory.ComponentLinkResolver.ResolveVnc(stored.SystemMetadata));
+        }
+
+        // The 403 the API answers for the refusal.
+        var refusal = new Microsoft.AspNetCore.Mvc.Filters.ExceptionContext(
+            new Microsoft.AspNetCore.Mvc.ActionContext(new Microsoft.AspNetCore.Http.DefaultHttpContext(), new Microsoft.AspNetCore.Routing.RouteData(),
+                new Microsoft.AspNetCore.Mvc.Abstractions.ActionDescriptor()), new List<Microsoft.AspNetCore.Mvc.Filters.IFilterMetadata>())
+        { Exception = new TenantWriteDeniedException("read-only") };
+        new App.Backend.Api.Security.TenantWriteDeniedExceptionFilter().OnException(refusal);
+        Assert.Equal(403, Assert.IsType<ObjectResult>(refusal.Result).StatusCode);
+
+        await using (var platform = Scoped(factory, null))
+        {
+            var controller = Controller(platform, null);
+            Assert.IsType<OkObjectResult>((await controller.SetVncEndpoint(shared.Id, rogueVnc)).Result);
+            Assert.IsType<NoContentResult>(await controller.UpdateClientPc(shared.Id, new App.Backend.Api.Dtos.ClientPcUpdateDto { Name = "PC-G2" }));
+            Assert.IsType<NoContentResult>(await controller.DeleteClientPc(shared.Id));
+        }
+    }
+
+    [Fact]
     public async Task CopiaCloudSync_UpdatesOnlyTheCallersSoftwareAssets_AndLocalTrackingNeedsEndpointConfig()
     {
         var factory = TestSupport.NewFactory("copia");

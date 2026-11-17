@@ -237,6 +237,8 @@ public class ControllerRepository : IControllerRepository
             .FirstOrDefaultAsync(c => c.Id == id);
 
         if (pc == null) return null;
+        // Shared (organisation-less) PCs are read-only for tenants (403); another organisation's PC is not found above.
+        TenantWriteScope.EnsureMayChange(_context, pc.OrganizationId);
 
         // null = leave the pin unchanged; an empty string removes it (unpin).
         if (pinnedObjectHandle != null) pc.PinnedObjectHandle = string.IsNullOrWhiteSpace(pinnedObjectHandle) ? null : pinnedObjectHandle.Trim();
@@ -265,6 +267,7 @@ public class ControllerRepository : IControllerRepository
     {
         var pc = await _context.ClientPcs.FirstOrDefaultAsync(c => c.Id == id);
         if (pc == null) return null;
+        TenantWriteScope.EnsureMayChange(_context, pc.OrganizationId);
 
         pc.SystemMetadata = App.Contracts.Inventory.ComponentLinkResolver.WithVnc(pc.SystemMetadata, vnc);
         await _context.SaveChangesAsync();
@@ -275,6 +278,7 @@ public class ControllerRepository : IControllerRepository
     {
         var pc = await _context.ClientPcs.FindAsync(id);
         if (pc == null) return false;
+        TenantWriteScope.EnsureMayChange(_context, pc.OrganizationId);
         _context.ClientPcs.Remove(pc);
         await _context.SaveChangesAsync();
         return true;

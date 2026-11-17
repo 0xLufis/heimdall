@@ -185,7 +185,8 @@ public partial class ClientPcController : ControllerBase
     }
 
     /// <summary>
-    /// Updates configuration, network hostname, and machine assignments for a client PC.
+    /// Updates configuration, network hostname, and machine assignments for a client PC. 404 outside the caller's
+    /// organisation; 403 for a tenant caller and a shared (organisation-less) PC, which only platform administrators change.
     /// </summary>
     /// <param name="id">Unique identifier of the client PC to update.</param>
     /// <param name="update">Updated controller attributes.</param>
@@ -220,7 +221,8 @@ public partial class ClientPcController : ControllerBase
     }
 
     /// <summary>
-    /// Links a VNC (noVNC / websockify) endpoint to a controller.
+    /// Links a VNC (noVNC / websockify) endpoint to a controller. Same organisation rule as <see cref="UpdateClientPc"/>
+    /// (403 for a tenant caller and a shared controller).
     /// </summary>
     /// <param name="id">Unique identifier of the client PC.</param>
     /// <param name="endpoint">Endpoint to link; an omitted host means the host serving the web UI.</param>
@@ -241,7 +243,7 @@ public partial class ClientPcController : ControllerBase
     }
 
     /// <summary>
-    /// Removes the VNC endpoint linked to a controller.
+    /// Removes the VNC endpoint linked to a controller. Same organisation rule as <see cref="UpdateClientPc"/>.
     /// </summary>
     /// <param name="id">Unique identifier of the client PC.</param>
     [HttpDelete("{id}/remote-access/vnc")]
@@ -278,7 +280,7 @@ public partial class ClientPcController : ControllerBase
     }
 
     /// <summary>
-    /// Deletes a client PC record and its associations.
+    /// Deletes a client PC record and its associations. Same organisation rule as <see cref="UpdateClientPc"/>.
     /// </summary>
     /// <param name="id">Unique identifier of the client PC to delete.</param>
     [HttpDelete("{id}")]
