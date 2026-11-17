@@ -2,7 +2,8 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { useAppI18n, SUPPORTED_LOCALES } from '~/composables/useAppI18n'
 import { useFeatureFlags, getAppFeatureFlags } from '~/composables/useFeatureFlags'
-import { usePlugins } from '~/composables/usePlugins'
+import fs from 'node:fs'
+import path from 'node:path'
 import { PLATFORM_MODULE_MANIFESTS } from '~/types/modules'
 import { assertModuleEnabled, getFeatureFlags } from '~~/server/utils/featureFlags'
 import LanguageSwitcher from '~/components/common/LanguageSwitcher.vue'
@@ -344,66 +345,34 @@ describe('Modular Features Architecture & Frontend i18n Suite', () => {
     })
   })
 
-  describe('Plugin Architecture & Addon System (usePlugins)', () => {
-    it('initializes with built-in native plugins and reports status', () => {
-      const { plugins, enabledPlugins, isPluginEnabled, getPlugin } = usePlugins()
-      expect(plugins.value.length).toBeGreaterThanOrEqual(5)
-      expect(isPluginEnabled('core-platform')).toBe(true)
-      expect(isPluginEnabled('maintenance-ticketing')).toBe(true)
-      expect(isPluginEnabled('inventory-assets')).toBe(true)
-      expect(isPluginEnabled('industrial-telemetry')).toBe(true)
-
-      const corePlugin = getPlugin('core-platform')
-      expect(corePlugin).toBeDefined()
-      expect(corePlugin?.isRequired).toBe(true)
+  describe('No invented plugin catalogue (review ui-10)', () => {
+    // usePlugins was a hard-coded, browser-local list of "plugins" (a Beckhoff TwinCAT hub, an SAP PM connector, ...)
+    // whose switches wrote only this browser's localStorage and changed nothing. Agent plugins live on /dashboard/plugins.
+    it('the modules tab lists no plugins and has no plugin switches, and points to the agent plugins page', () => {
+      const wrapper = mount(ModularFeaturesManager, { global: { stubs: { NuxtLink: { props: ['to'], template: '<a :href="to"><slot /></a>' } } } })
+      for (const invented of ['Beckhoff TwinCAT Automation Hub', 'SAP Plant Maintenance', 'Plugin System & Dynamic Feature Addons']) {
+        expect(wrapper.text()).not.toContain(invented)
+      }
+      expect(wrapper.text()).not.toMatch(/\d+ \/ \d+ Active/)
+      expect(wrapper.find('[data-testid="plugin-registry-card"]').exists()).toBe(false)
+      expect(wrapper.findAll('[data-testid^="toggle-plugin-"]')).toHaveLength(0)
+      expect(wrapper.get('[data-testid="agent-plugins-note"] a').attributes('href')).toBe('/dashboard/plugins')
+      expect(storageMock.has('heimdall_plugins_registry')).toBe(false)
     })
 
-    it('enables, disables, and toggles plugins', async () => {
-      const { isPluginEnabled, disablePlugin, enablePlugin, togglePlugin } = usePlugins()
-      
-      // Disable sap-pm-bridge if enabled, or toggle it
-      expect(isPluginEnabled('sap-pm-bridge')).toBe(false)
-      const enabled = await enablePlugin('sap-pm-bridge')
-      expect(enabled).toBe(true)
-      expect(isPluginEnabled('sap-pm-bridge')).toBe(true)
-
-      await togglePlugin('sap-pm-bridge')
-      expect(isPluginEnabled('sap-pm-bridge')).toBe(false)
-    })
-
-    it('prevents disabling required core plugin', async () => {
-      const { disablePlugin, isPluginEnabled } = usePlugins()
-      const result = await disablePlugin('core-platform')
-      expect(result).toBe(false)
-      expect(isPluginEnabled('core-platform')).toBe(true)
-    })
-
-    it('registers and unregisters custom third-party plugins with lifecycle hooks', () => {
-      const { registerPlugin, unregisterPlugin, getPlugin, isPluginEnabled } = usePlugins()
-      let installCalled = false
-      let uninstallCalled = false
-
-      registerPlugin({
-        id: 'custom-scada-bridge',
-        name: 'SCADA Bridge',
-        version: '1.0.0',
-        description: 'OPC-UA and MQTT integration connector',
-        category: 'integration',
-        enabled: true,
-        hooks: {
-          onInstall: () => { installCalled = true },
-          onUninstall: () => { uninstallCalled = true }
+    it('has no browser-local plugin registry left in the app', () => {
+      const web = path.resolve(__dirname, '../../../src/frontend/web/app')
+      expect(fs.existsSync(path.join(web, 'composables/usePlugins.ts'))).toBe(false)
+      const sources: string[] = []
+      const walk = (dir: string) => {
+        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+          const full = path.join(dir, entry.name)
+          if (entry.isDirectory()) walk(full)
+          else if (/\.(ts|vue)$/.test(entry.name)) sources.push(full)
         }
-      })
-
-      expect(installCalled).toBe(true)
-      expect(isPluginEnabled('custom-scada-bridge')).toBe(true)
-      expect(getPlugin('custom-scada-bridge')?.name).toBe('SCADA Bridge')
-
-      const removed = unregisterPlugin('custom-scada-bridge')
-      expect(removed).toBe(true)
-      expect(uninstallCalled).toBe(true)
-      expect(isPluginEnabled('custom-scada-bridge')).toBe(false)
+      }
+      walk(web)
+      expect(sources.filter(f => /heimdall_plugins_registry|usePlugins\(/.test(fs.readFileSync(f, 'utf-8')))).toEqual([])
     })
   })
 

@@ -17,7 +17,7 @@
 - [ ] PLC access API for plugins (`plc.read` / `plc.write` are declared and policy-checked; there is no plugin-facing PLC read / write endpoint yet).
 - [ ] Automatic rollback when an upgraded service plugin crash-loops right after the upgrade.
 - [ ] Persist operator stops across agent restarts (today a stopped service plugin starts again after an agent restart if it is enabled).
-- [ ] Frontend: plugin status per client PC (from the `plugin:<id>` components), start / stop / restart / rollback / configure buttons calling `plugin-control`, schema-driven settings form; `usePlugins.ts` has no lifecycle calls yet.
+- [ ] Frontend: plugin status per client PC (from the `plugin:<id>` components), start / stop / restart / rollback / configure buttons calling `plugin-control`, schema-driven settings form. (The browser-local `usePlugins.ts` catalogue of invented plugins was removed, review ui-10; agent plugins are on `/dashboard/plugins`.)
 - [ ] Backend: validate uploaded manifests with `PluginManifestRules.Validate` at registration (the agent validates at install); show `capabilities` for review before countersigning.
 - [ ] Health endpoint convention for process service plugins (today: alive = healthy).
 - [ ] `PLUGIN_CONTROL` configure payloads with secrets (e.g. the kiosk token) are stored in plain text in `queued_agent_commands` like `UPDATE_CONFIG`; encrypt command payloads at rest.
