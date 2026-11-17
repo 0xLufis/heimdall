@@ -20,27 +20,38 @@ const reports = ref<AgentCrashReport[]>([])
 const loading = ref(false)
 const error = ref('')
 const expandedId = ref<string | null>(null)
+// The panel can be handed another client PC while a load runs (the reused Clients map peek card):
+// only the newest load writes its answer or error.
+let generation = 0
 
 async function load() {
+  const run = ++generation
   loading.value = true
   error.value = ''
   try {
     const query: Record<string, string | number> = { limit: props.limit }
     if (props.clientPcId) query.clientPcId = props.clientPcId
     const data = await $fetch<AgentCrashReport[]>('/api/diagnostics/crash-reports', { query })
+    if (run !== generation) return
     reports.value = Array.isArray(data) ? data : []
   } catch (caught) {
+    if (run !== generation) return
     const err = asFetchError(caught)
     const status = err?.statusCode ?? err?.status
     error.value = status === 403
       ? 'Crash reports need the EndpointConfigManagement right.'
       : (err?.data?.message || err?.message || 'Crash reports could not be loaded.')
   } finally {
-    loading.value = false
+    if (run === generation) loading.value = false
   }
 }
 
-watch(() => props.clientPcId, load, { immediate: true })
+// Another client PC: none of the previous one's reports stay on screen while its own load.
+watch(() => props.clientPcId, () => {
+  reports.value = []
+  expandedId.value = null
+  return load()
+}, { immediate: true })
 
 const formatTime = (value: string) => {
   const date = new Date(value)

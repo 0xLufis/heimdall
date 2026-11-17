@@ -2,61 +2,96 @@ import { ref, watch, type Ref } from 'vue'
 import { LIFECYCLE_HISTORY_PAGE, timelineEntryFromStoredEvent, type AgentLifecycleTimelineEntry } from '~/utils/agentLifecycle'
 import { asFetchError } from '~/utils/fetchError'
 
+interface HistoryPage {
+  entries: AgentLifecycleTimelineEntry[]
+  hasMore: boolean
+  /** Oldest stored event's raw timestamp: the `before` cursor of the next page (null when none). */
+  cursor: string | null
+}
+
 /**
  * The full agent lifecycle history of one client PC, newest first, paged backwards
  * (`GET /api/v1/ClientPc/{id}/agent-events?source=AgentLifecycle&take=50&before=`, through the
  * generic BFF proxy as the caller). Per caller, no shared state.
+ *
+ * One caller can switch client PCs (the Clients map peek card is reused): every load belongs to a
+ * request generation, and the answer or error of an earlier one (another PC, or a load a newer one
+ * replaced) is dropped instead of being shown under the PC now selected.
  */
 export function useAgentLifecycleHistory(clientPcId: Ref<string | null | undefined>) {
   const entries = ref<AgentLifecycleTimelineEntry[]>([])
   const loading = ref(false)
   const error = ref<string | null>(null)
   const hasMore = ref(false)
-  /** Oldest stored event's raw timestamp: the `before` cursor of the next page. */
   let cursor: string | null = null
+  let generation = 0
 
-  async function fetchPage(before: string | null) {
-    const id = clientPcId.value
-    if (!id) return []
+  async function fetchPage(id: string | null | undefined, before: string | null): Promise<HistoryPage> {
+    if (!id) return { entries: [], hasMore: false, cursor: null }
     const rows = await $fetch<any[]>(`/api/proxy/v1/ClientPc/${encodeURIComponent(id)}/agent-events`, {
       query: { source: 'AgentLifecycle', take: LIFECYCLE_HISTORY_PAGE, ...(before ? { before } : {}) }
     })
     const list = Array.isArray(rows) ? rows : []
-    hasMore.value = list.length >= LIFECYCLE_HISTORY_PAGE
     const last = list.at(-1)
-    cursor = last ? String(last.timestamp ?? last.Timestamp ?? '') || cursor : cursor
-    return list.map(timelineEntryFromStoredEvent).filter((e): e is AgentLifecycleTimelineEntry => e !== null)
+    return {
+      entries: list.map(timelineEntryFromStoredEvent).filter((e): e is AgentLifecycleTimelineEntry => e !== null),
+      hasMore: list.length >= LIFECYCLE_HISTORY_PAGE,
+      cursor: last ? String(last.timestamp ?? last.Timestamp ?? '') || null : null
+    }
   }
 
   async function load() {
+    const run = ++generation
+    const id = clientPcId.value
     loading.value = true
     error.value = null
-    cursor = null
     try {
-      entries.value = await fetchPage(null)
+      const page = await fetchPage(id, null)
+      if (run !== generation) return
+      entries.value = page.entries
+      hasMore.value = page.hasMore
+      cursor = page.cursor
     } catch (caught) {
+      if (run !== generation) return
       const err = asFetchError(caught)
       entries.value = []
       hasMore.value = false
+      cursor = null
       error.value = err?.statusCode === 403 ? null : (err?.data?.message || err?.message || 'Lifecycle history unavailable')
     } finally {
-      loading.value = false
+      if (run === generation) loading.value = false
     }
   }
 
   async function loadOlder() {
     if (!hasMore.value || !cursor || loading.value) return
+    const run = generation
+    const id = clientPcId.value
     loading.value = true
     try {
-      entries.value = [...entries.value, ...(await fetchPage(cursor))]
+      const page = await fetchPage(id, cursor)
+      if (run !== generation) return
+      entries.value = [...entries.value, ...page.entries]
+      hasMore.value = page.hasMore
+      cursor = page.cursor ?? cursor
     } catch (caught) {
+      if (run !== generation) return
       const err = asFetchError(caught)
       error.value = err?.data?.message || err?.message || 'Lifecycle history unavailable'
     } finally {
-      loading.value = false
+      if (run === generation) loading.value = false
     }
   }
 
-  watch(clientPcId, load, { immediate: true })
+  // Another client PC: nothing of the previous one stays on screen while its history loads.
+  function switchTo() {
+    entries.value = []
+    hasMore.value = false
+    cursor = null
+    error.value = null
+    return load()
+  }
+
+  watch(clientPcId, switchTo, { immediate: true })
   return { entries, loading, error, hasMore, load, loadOlder }
 }

@@ -48,6 +48,75 @@ describe('agent lifecycle history', () => {
     expect(history.hasMore.value).toBe(false)
   })
 
+  describe('switching client PCs (review ui-07)', () => {
+    const OTHER = '34343434-3434-4434-8434-343434343434'
+    /** $fetch whose answers the test releases one by one, per client PC and page. */
+    const deferredFetch = () => {
+      const pending: Array<{ url: string; before?: string; resolve: (v: unknown) => void; reject: (e: unknown) => void }> = []
+      const fetchMock = vi.fn((url: string, options: any) => new Promise((resolve, reject) => { pending.push({ url, before: options?.query?.before, resolve, reject }) }))
+      ;(globalThis as any).$fetch = fetchMock
+      const take = (pc: string, before?: string) => {
+        const i = pending.findIndex(p => p.url.includes(pc) && p.before === before)
+        if (i < 0) throw new Error(`no pending request for ${pc} ${before ?? ''}`)
+        return pending.splice(i, 1)[0]!
+      }
+      return { fetchMock, take }
+    }
+    const settle = async () => { for (let i = 0; i < 5; i++) await Promise.resolve() }
+
+    it('drops the late answer of the PC that is no longer selected', async () => {
+      const { take } = deferredFetch()
+      const id = ref<string | null>(PC)
+      const history = useAgentLifecycleHistory(id)
+      id.value = OTHER
+      await nextTick()
+      take(OTHER).resolve([stored(1, 'stopping', { clientPcId: OTHER, sessionId: 'mine' })])
+      await settle()
+      take(PC).resolve(Array.from({ length: LIFECYCLE_HISTORY_PAGE }, (_, i) => stored(i)))
+      await settle()
+      expect(history.entries.value.map(e => e.sessionId)).toEqual(['mine'])
+      expect(history.hasMore.value).toBe(false)
+      expect(history.loading.value).toBe(false)
+    })
+
+    it('drops the late error of the previous PC and shows nothing of it meanwhile', async () => {
+      const { take } = deferredFetch()
+      const id = ref<string | null>(PC)
+      const history = useAgentLifecycleHistory(id)
+      take(PC).resolve([stored(1)])
+      await settle()
+      expect(history.entries.value).toHaveLength(1)
+      // A refresh of the first PC is still running when the second is selected.
+      void history.load()
+      id.value = OTHER
+      await nextTick()
+      expect(history.entries.value).toEqual([])
+      take(PC).reject(Object.assign(new Error('Bad gateway'), { statusCode: 502 }))
+      await settle()
+      expect(history.error.value).toBeNull()
+      expect(history.loading.value).toBe(true)
+      take(OTHER).resolve([])
+      await settle()
+      expect(history.loading.value).toBe(false)
+    })
+
+    it('does not append an older page of the previous PC', async () => {
+      const { take } = deferredFetch()
+      const id = ref<string | null>(PC)
+      const history = useAgentLifecycleHistory(id)
+      take(PC).resolve(Array.from({ length: LIFECYCLE_HISTORY_PAGE }, (_, i) => stored(i)))
+      await settle()
+      void history.loadOlder()
+      id.value = OTHER
+      await nextTick()
+      take(OTHER).resolve([stored(1, 'stopping', { clientPcId: OTHER, sessionId: 'mine' })])
+      await settle()
+      take(PC, stored(LIFECYCLE_HISTORY_PAGE - 1).timestamp).resolve([stored(99, 'connection_lost')])
+      await settle()
+      expect(history.entries.value.map(e => e.sessionId)).toEqual(['mine'])
+    })
+  })
+
   it('offers older reports in the timeline only when there are more', async () => {
     const entries = [timelineEntryFromStoredEvent(stored(1))!]
     const wrapper = mount(AgentLifecycleTimeline, { props: { entries, hasMore: true } })
