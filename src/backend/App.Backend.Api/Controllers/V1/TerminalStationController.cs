@@ -41,7 +41,10 @@ public class TerminalStationController : ControllerBase
 
     /// <summary>
     /// The station (<paramref name="key"/>: id or custom identifier) and its most recent tickets. The workstation is
-    /// <c>?clientPcId=</c> (verified by the BFF) or its certificate in <see cref="CertificateHeader"/>.
+    /// <c>?clientPcId=</c> (verified by the BFF) or its certificate in <see cref="CertificateHeader"/>. The tickets are
+    /// those the workstation's organisation may see (the station's when the workstation has none): its own and
+    /// organisation-less ones, as the ticket query filter shows them to that organisation's users. A station shared by
+    /// several organisations carries tickets of each; a workstation with neither organisation sees only shared tickets.
     /// </summary>
     [HttpGet("{key}")]
     public async Task<ActionResult<TerminalStationDto>> Get(string key, [FromQuery] Guid? clientPcId,
@@ -55,8 +58,9 @@ public class TerminalStationController : ControllerBase
         if (station == null)
             return MissLimited() ?? StatusCode(StatusCodes.Status403Forbidden, new ApiError(ErrorCode.AccessDenied, "The station is not bound to this workstation."));
 
+        var organization = workstation.OrganizationId ?? station.OrganizationId;
         var tickets = await _db.MaintenanceTickets.AsNoTracking().IgnoreQueryFilters()
-            .Where(t => t.MachineId == station.Id)
+            .Where(t => t.MachineId == station.Id && (t.OrganizationId == null || t.OrganizationId == organization))
             .OrderByDescending(t => t.CreatedAt)
             .Take(RecentTicketLimit)
             .Select(t => new TerminalTicketSummaryDto

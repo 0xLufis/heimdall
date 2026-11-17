@@ -96,6 +96,37 @@ public class TerminalTicketTests : IClassFixture<CustomWebApplicationFactory>
     }
 
     [Fact]
+    public async Task TerminalStation_AtASharedStation_ListsOnlyTheTicketsTheWorkstationsOrganizationMaySee()
+    {
+        Guid shared, tenantKiosk, orglessKiosk;
+        await using (var db = await _factory.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync())
+        {
+            // A station without an organisation, used by organisations A and B; kiosks of A and without an organisation.
+            var station = new Machine { Id = Guid.NewGuid(), Name = "Shared press", OrganizationId = null };
+            var kioskA = new ClientPc { Id = Guid.NewGuid(), Hostname = "KIOSK-A-" + Guid.NewGuid().ToString("N")[..6], MacAddress = "02:00:00:00:A0:" + Random.Shared.Next(10, 99), MachineIdentifier = Guid.NewGuid().ToString(), OrganizationId = "org-a" };
+            var kioskNone = new ClientPc { Id = Guid.NewGuid(), Hostname = "KIOSK-N-" + Guid.NewGuid().ToString("N")[..6], MacAddress = "02:00:00:00:B0:" + Random.Shared.Next(10, 99), MachineIdentifier = Guid.NewGuid().ToString() };
+            db.Machines.Add(station);
+            db.ClientPcs.AddRange(kioskA, kioskNone);
+            db.StationControllers.AddRange(
+                new StationController { MachineId = station.Id, ClientPcId = kioskA.Id, Role = "Primary" },
+                new StationController { MachineId = station.Id, ClientPcId = kioskNone.Id, Role = "Secondary" });
+            db.MaintenanceTickets.AddRange(
+                new MaintenanceTicket { Title = "A's ticket", MachineId = station.Id, OrganizationId = "org-a", CreatedAt = DateTimeOffset.UtcNow },
+                new MaintenanceTicket { Title = "B's ticket", MachineId = station.Id, OrganizationId = "org-b", CreatedAt = DateTimeOffset.UtcNow },
+                new MaintenanceTicket { Title = "Shared ticket", MachineId = station.Id, OrganizationId = null, CreatedAt = DateTimeOffset.UtcNow });
+            await db.SaveChangesAsync();
+            (shared, tenantKiosk, orglessKiosk) = (station.Id, kioskA.Id, kioskNone.Id);
+        }
+        var client = _factory.CreateClient();
+        async Task<string[]> Titles(Guid kiosk) =>
+            (await client.GetFromJsonAsync<System.Text.Json.JsonElement>($"/api/v1/terminal/stations/{shared}?clientPcId={kiosk}"))
+                .GetProperty("recentTickets").EnumerateArray().Select(t => t.GetProperty("title").GetString()!).OrderBy(t => t).ToArray();
+
+        Assert.Equal(new[] { "A's ticket", "Shared ticket" }, await Titles(tenantKiosk));
+        Assert.Equal(new[] { "Shared ticket" }, await Titles(orglessKiosk));
+    }
+
+    [Fact]
     public async Task TerminalStation_ShowsBoundStationsWithRecentTickets_Only()
     {
         var (pcId, bound, foreign) = await SeedAsync(_factory.Services);
