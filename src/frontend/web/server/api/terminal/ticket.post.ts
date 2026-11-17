@@ -31,11 +31,13 @@ import { fetchErrorStatus } from '../../../app/utils/fetchError'
 const NOT_SENT_CODES = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'ENETUNREACH', 'EHOSTUNREACH'])
 
 /** The error codes and names along an error's `cause` chain (ofetch wraps the fetch error, which wraps the socket's). */
-function causesOf(err: any): string[] {
+function causesOf(err: unknown): string[] {
   const found: string[] = []
-  for (let e = err, depth = 0; e && depth < 4; e = e.cause, depth++) {
+  let e = err as { code?: unknown, name?: unknown, cause?: unknown } | null | undefined
+  for (let depth = 0; e && typeof e === 'object' && depth < 4; depth++) {
     if (typeof e.code === 'string') found.push(e.code)
     if (typeof e.name === 'string') found.push(e.name)
+    e = e.cause as typeof e
   }
   return found
 }
@@ -102,7 +104,7 @@ function assertKioskTicketRequest(event: H3Event) {
 }
 
 /** The ticket request: a JSON object (the route accepts no other content type). */
-function parseTicketBody(raw: Buffer | undefined): Record<string, any> {
+function parseTicketBody(raw: Buffer | undefined): Record<string, unknown> {
   let parsed: unknown
   try {
     parsed = raw && raw.length > 0 ? JSON.parse(raw.toString('utf8')) : undefined
@@ -112,7 +114,7 @@ function parseTicketBody(raw: Buffer | undefined): Record<string, any> {
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     throw createError({ statusCode: 400, statusMessage: 'Payload is required.' })
   }
-  return parsed as Record<string, any>
+  return parsed as Record<string, unknown>
 }
 
 /**
@@ -149,11 +151,11 @@ async function sessionStationId(headers: Record<string, string>, keys: string[],
  */
 export default defineEventHandler(async (event) => {
   assertKioskTicketRequest(event)
+  const idempotencyKey = idempotencyKeyOf(event)
+  const idempotencyHeaders: Record<string, string> = idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}
   // The route needs no session, so it authenticates from the headers, the session or the certificate
   // before it reads the body, and reads the body only up to 16 kB (413 above; before, h3 buffered any
   // size of body from anyone). A token in the body (older kiosk pages) is still accepted afterwards.
-  const idempotencyKey = idempotencyKeyOf(event)
-  const idempotencyHeaders: Record<string, string> = idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}
   const fromHeaders = await resolveTerminalCredentials(event)
   const body = parseTicketBody(await readLimitedBody(event, BODY_LIMITS.terminalTicket))
   const terminalAuth = fromHeaders ?? await requireTerminalAuth(event, typeof body.token === 'string' ? body.token : undefined)
