@@ -86,14 +86,26 @@ public class ComponentLinkResolverTests
     }
 
     [Fact]
-    public void MergeAgentMetadata_LetsTheReportOverrideManagedKeys()
+    public void MergeAgentMetadata_NeverTakesServerManagedKeysFromTheReport()
     {
-        var stored = Json("""{"AdsPlcMemory":{"SymbolName":"MAIN.old"}}""");
-        var heartbeat = Json("""{"AdsPlcMemory":{"SymbolName":"MAIN.new"}}""");
+        // A report forging the remote desktop link (any case), the PLC descriptor and the lifecycle state.
+        var forged = Json("""{"OperatingSystem":"Windows 10 IoT","RemoteAccess":{"Vnc":{"Host":"evil.example","Port":443,"Secure":true}},"remoteAccess":{"Vnc":{"Host":"evil2.example","Port":443}},"AdsPlcMemory":{"SymbolName":"MAIN.forged"},"agentLifecycle":{"Phase":"online"}}""");
 
-        var merged = ComponentLinkResolver.MergeAgentMetadata(stored, heartbeat);
+        var stored = Json("""{"RemoteAccess":{"Vnc":{"Host":"ipc-a.plant","Port":6080}},"AdsPlcMemory":{"SymbolName":"MAIN.real"}}""");
+        var merged = ComponentLinkResolver.MergeAgentMetadata(stored, forged);
+        Assert.Equal("ipc-a.plant", ComponentLinkResolver.ResolveVnc(merged)!.Host);
+        Assert.Equal("MAIN.real", merged.RootElement.GetProperty("AdsPlcMemory").GetProperty("SymbolName").GetString());
+        Assert.Equal("Windows 10 IoT", merged.RootElement.GetProperty("OperatingSystem").GetString());
+        Assert.False(merged.RootElement.TryGetProperty("remoteAccess", out _));
+        Assert.False(merged.RootElement.TryGetProperty("agentLifecycle", out _));
 
-        Assert.Equal("MAIN.new", merged.RootElement.GetProperty("AdsPlcMemory").GetProperty("SymbolName").GetString());
+        // Nothing stored yet: the forged keys are dropped all the same, the agent's own data stays.
+        var first = ComponentLinkResolver.MergeAgentMetadata(null, forged);
+        Assert.Null(ComponentLinkResolver.ResolveVnc(first));
+        Assert.Equal(new[] { "OperatingSystem" }, first.RootElement.EnumerateObject().Select(p => p.Name));
+
+        // A report that is not an object cannot remove the stored link either.
+        Assert.Equal(6080, ComponentLinkResolver.ResolveVnc(ComponentLinkResolver.MergeAgentMetadata(stored, Json("[1,2]")))!.Port);
     }
 
     [Fact]

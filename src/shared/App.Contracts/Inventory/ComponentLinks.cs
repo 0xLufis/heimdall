@@ -48,9 +48,10 @@ public static class ComponentLinkResolver
     public const string DefaultVncPath = "websockify";
 
     /// <summary>
-    /// <c>system_metadata</c> keys owned by the server/operators rather than the reporting agent.
-    /// They survive an agent heartbeat that replaces the rest of the document.
-    /// "AgentLifecycle" is written by the server from lifecycle events (start / stop / last will), not by the system_info report.
+    /// <c>system_metadata</c> keys owned by the server/operators rather than the reporting agent: the remote access link
+    /// (endpoint managers, <c>PUT .../remote-access/vnc</c>), the PLC memory descriptor (PLC ingestion) and
+    /// "AgentLifecycle" (written by the server from lifecycle events: start / stop / last will). An agent report never
+    /// sets them; they survive an agent heartbeat that replaces the rest of the document.
     /// </summary>
     public static readonly IReadOnlyList<string> ServerManagedMetadataKeys = new[] { RemoteAccessKey, "AdsPlcMemory", "AgentLifecycle" };
 
@@ -119,23 +120,27 @@ public static class ComponentLinkResolver
     }
 
     /// <summary>
-    /// Agent-reported metadata replaces the stored document, except for
-    /// <see cref="ServerManagedMetadataKeys"/>, which are carried over when the report lacks them.
+    /// Agent-reported metadata replaces the stored document, except for <see cref="ServerManagedMetadataKeys"/>: a report's
+    /// own values for them (any case: the readers accept camelCase) are dropped and the stored ones kept. Otherwise anyone
+    /// holding the fleet-wide agent key could re-point a controller's remote desktop by reporting a <c>RemoteAccess</c> link.
     /// </summary>
     public static JsonDocument MergeAgentMetadata(JsonDocument? existing, JsonDocument incoming)
     {
-        if (existing == null || existing.RootElement.ValueKind != JsonValueKind.Object) return incoming;
-        if (incoming.RootElement.ValueKind != JsonValueKind.Object) return incoming;
+        static bool Managed(string name) => ServerManagedMetadataKeys.Any(k => string.Equals(k, name, StringComparison.OrdinalIgnoreCase));
 
-        JsonObject? merged = null;
-        foreach (var key in ServerManagedMetadataKeys)
+        var stored = existing != null && existing.RootElement.ValueKind == JsonValueKind.Object
+            ? existing.RootElement.EnumerateObject().Where(p => Managed(p.Name)).ToList()
+            : new List<JsonProperty>();
+        var reported = incoming.RootElement.ValueKind == JsonValueKind.Object ? incoming.RootElement.EnumerateObject().ToList() : null;
+        if (stored.Count == 0 && (reported == null || !reported.Any(p => Managed(p.Name)))) return incoming;
+
+        var merged = new JsonObject();
+        foreach (var property in reported ?? new List<JsonProperty>())
         {
-            if (incoming.RootElement.TryGetProperty(key, out _)) continue;
-            if (!existing.RootElement.TryGetProperty(key, out var kept)) continue;
-            merged ??= ToObject(incoming);
-            merged[key] = JsonNode.Parse(kept.GetRawText());
+            if (!Managed(property.Name)) merged[property.Name] = JsonNode.Parse(property.Value.GetRawText());
         }
-        return merged == null ? incoming : JsonDocument.Parse(merged.ToJsonString());
+        foreach (var property in stored) merged[property.Name] = JsonNode.Parse(property.Value.GetRawText());
+        return JsonDocument.Parse(merged.ToJsonString());
     }
 
     /// <summary>
