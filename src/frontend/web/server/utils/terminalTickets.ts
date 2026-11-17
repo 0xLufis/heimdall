@@ -101,6 +101,18 @@ export interface TerminalTicketFields {
   operatorName?: string
 }
 
+/**
+ * The ticket description the kiosk sends: the fault preset's text and the operator's typed note, both
+ * when both are given (the backend has no separate field for the note). Undefined when neither is.
+ */
+export function terminalTicketDescription(presetDescription: unknown, operatorNote: unknown): string | undefined {
+  const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '')
+  const preset = text(presetDescription)
+  const note = text(operatorNote)
+  if (!note) return preset || undefined
+  return preset ? `${preset}\n\nOperator note: ${note}` : `Operator note: ${note}`
+}
+
 /** A positive integer from a request body field, else undefined. */
 export function optionalPositiveInt(value: unknown): number | undefined {
   const n = typeof value === 'string' && value.trim() !== '' ? Number(value) : value

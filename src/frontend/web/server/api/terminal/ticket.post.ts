@@ -13,7 +13,7 @@ import { fallbackOrganizationOf, ticketCallerFor } from '../../utils/ticketAcces
 import { machinesStore } from '../../utils/machinesStore'
 import { bffServiceKeyHeaders } from '../../utils/backendProxy'
 import { backendBaseUrl } from '../../utils/backendBaseUrl'
-import { optionalPositiveInt, workstationTicketRequest, type TerminalTicketFields } from '../../utils/terminalTickets'
+import { optionalPositiveInt, terminalTicketDescription, workstationTicketRequest, type TerminalTicketFields } from '../../utils/terminalTickets'
 
 /** Backend refusal → same status (400/401/403/404/409); unreachable or 5xx → 502. Never a silent local ticket. */
 function backendCreateError(err: any): never {
@@ -54,7 +54,8 @@ export default defineEventHandler(async (event) => {
   const isLineStop = body.isLineStop === true || body.priority === 'Critical'
   const priority = String(body.priority || (errorCode.includes('SAFETY') || isLineStop ? 'Critical' : 'High'))
   const title = String(body.title || `[${errorCode}] ${category} Issue reported from Terminal`)
-  const description = String(body.description || body.operatorNote || `Station terminal 2-click issue submission for ${errorCode} at ${stationName}.`)
+  // The preset's text and the operator's note: the note used to lose to the preset, which the kiosk always sends.
+  const description = terminalTicketDescription(body.description, body.operatorNote) ?? `Station terminal 2-click issue submission for ${errorCode} at ${stationName}.`
   const fields: TerminalTicketFields = {
     stationId,
     title,

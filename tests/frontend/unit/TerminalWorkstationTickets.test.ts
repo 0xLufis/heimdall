@@ -9,7 +9,7 @@ vi.mock('~~/server/utils/db', () => ({ useDb: () => { throw new Error('no databa
 vi.mock('~~/server/utils/authProfiles', () => ({ ensureBetterAuthProfile: vi.fn() }))
 
 import handler from '~~/server/api/terminal/ticket.post'
-import { workstationTicketRequest } from '~~/server/utils/terminalTickets'
+import { terminalTicketDescription, workstationTicketRequest } from '~~/server/utils/terminalTickets'
 import { listCachedTickets, resetTicketsStore, SYSTEM_TICKET_SCOPE } from '~~/server/utils/ticketsStore'
 
 const ORIGINAL_ENV = { ...process.env }
@@ -100,6 +100,22 @@ describe('kiosk tickets from a workstation', () => {
     expect(listCachedTickets(SYSTEM_TICKET_SCOPE)).toHaveLength(0)
   })
 
+  it('sends the operator\'s note to the backend together with the preset text (review terminal-01)', async () => {
+    await post({
+      stationId: 'STATION-OP10-01', token: TOKEN, errorCode: 'ERR-MECH-02', isLineStop: true,
+      description: 'Part jammed in pneumatic feeder track or indexing nest stalled.', operatorNote: '  jam at nest 3, left side '
+    })
+    expect(calls[0]!.opts.body.description).toBe('Part jammed in pneumatic feeder track or indexing nest stalled.\n\nOperator note: jam at nest 3, left side')
+  })
+
+  it('builds the description from the preset text, the note, or both', () => {
+    expect(terminalTicketDescription('Preset', 'note')).toBe('Preset\n\nOperator note: note')
+    expect(terminalTicketDescription('Preset', '   ')).toBe('Preset')
+    expect(terminalTicketDescription(undefined, 'note')).toBe('Operator note: note')
+    expect(terminalTicketDescription('', undefined)).toBeUndefined()
+    expect(terminalTicketDescription(42, { text: 'x' })).toBeUndefined()
+  })
+
   it('identifies a certificate kiosk by its certificate, a token kiosk by its ClientPc', () => {
     const fields = { stationId: 'OP10', isLineStop: true }
     expect(workstationTicketRequest({ certificatePem: 'PEM', clientPcId: PC }, fields)).toEqual({ certificatePem: 'PEM', ...fields })
@@ -118,5 +134,12 @@ describe('kiosk tickets from an operator session', () => {
     expect(writes[0]!.opts.body).toMatchObject({ alarmCode: 'ERR-MECH-02', tags: expect.stringContaining('TerminalKiosk') })
     expect(res.ticketId).toBe(BACKEND_TICKET.id)
     expect(listCachedTickets(SYSTEM_TICKET_SCOPE)).toHaveLength(1)
+  })
+
+  it('keeps the operator\'s note in the ticket it creates as the operator (review terminal-01)', async () => {
+    state.session = { user: { id: 'op-1', name: 'Olga Operator', role: 'operator' }, session: { token: 'sess-token', activeOrganizationId: 'org-plant-a' } }
+    await post({ stationId: 'STATION-OP10-01', errorCode: 'ERR-MECH-02', description: 'Preset text.', operatorNote: 'jam at nest 3' }, { cookie: 'better-auth.session_token=sess-token.sig' })
+    const write = calls.find(c => c.opts?.method === 'POST')!
+    expect(write.opts.body.description).toBe('Preset text.\n\nOperator note: jam at nest 3')
   })
 })
