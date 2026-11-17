@@ -436,8 +436,8 @@ const handleMouseLeave = () => {
                 <span class="text-2xs text-slate-400 block font-sans">Station vibration</span>
                 <span
                   class="font-bold"
-                  :class="stationOscillation.vibrationMmS > VIBRATION_ALERT_MM_S ? 'text-amber-300' : 'text-cyan-300'"
-                >{{ stationOscillation.vibrationMmS.toFixed(2) }} mm/s</span>
+                  :class="stationOscillation.vibrationMmS !== null && stationOscillation.vibrationMmS > VIBRATION_ALERT_MM_S ? 'text-amber-300' : 'text-cyan-300'"
+                >{{ stationOscillation.vibrationMmS !== null ? stationOscillation.vibrationMmS.toFixed(2) : '—' }} mm/s</span>
               </div>
               <div class="bg-slate-900/80 p-1 rounded border border-slate-800 text-2xs font-mono">
                 <span class="text-2xs text-slate-400 block font-sans">Station temp.</span>

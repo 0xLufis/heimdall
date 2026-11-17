@@ -68,7 +68,8 @@ export interface StationOscillationData {
   stationId: string
   /** Floor-plan handle the sample was published for (also used as a lookup key). */
   handle: string
-  vibrationMmS: number
+  /** Null once the source that reported it stopped (bad quality); a station's first sample always has it. */
+  vibrationMmS: number | null
   // Null when the PLC does not report the quantity.
   spindleRpm: number | null
   cycleTimeMs: number | null
@@ -78,9 +79,19 @@ export interface StationOscillationData {
   /** Epoch milliseconds of the sample as reported by the backend (receive time if absent). */
   timestamp: number
   history: number[]
+  /**
+   * For each quantity with a value: the quantities its sample carried, i.e. the PLC block it came from. A
+   * `StationOscillationReceived` sample is one block's values with null for the rest, so a null clears a
+   * quantity only when it comes from that same block (see {@link normalizeStationOscillation}).
+   */
+  reportedWith?: Partial<Record<OscillationQuantity, readonly OscillationQuantity[]>>
 }
 
 export const OSCILLATION_HISTORY_LIMIT = 24
+
+/** The measured quantities of an oscillation sample. */
+export const OSCILLATION_QUANTITIES = ['vibrationMmS', 'spindleRpm', 'cycleTimeMs', 'powerKw', 'temperatureC', 'frequencyHz'] as const
+export type OscillationQuantity = typeof OSCILLATION_QUANTITIES[number]
 
 const OPERATIONAL_STATUSES: ReadonlyArray<StationTelemetryKpi['operationalStatus']> = [
   'RUNNING', 'IDLE', 'WARNING', 'FAULTED', 'MAINTENANCE', 'UNKNOWN'
@@ -109,9 +120,14 @@ const toEpochMs = (value: unknown): number => {
 const stationKey = (handleOrId: string | null | undefined) => (handleOrId || '').trim().toUpperCase()
 
 /**
- * Normalizes a backend KPI payload (REST `StationKpiDto` or partial SignalR
- * `StationTelemetryBroadcastDto`) onto the TS shape. Missing / null fields keep the previous
- * value (partial live updates) or stay null. Returns null when the payload has no identity.
+ * Normalizes a backend KPI payload (REST `StationKpiDto` or SignalR `StationTelemetryBroadcastDto`) onto the
+ * TS shape. Returns null when the payload has no identity.
+ *
+ * Merging a live update onto `previous`: a value replaces the field, an explicit null clears it (no data), and
+ * a field the payload does not carry keeps its value. The broadcast is the backend's merged station snapshot,
+ * so its production fields are all present and a null means the station has no such value now: since review
+ * plc-15 the backend clears a field whose PLC source stopped reporting it (a bad-quality point). Fields the
+ * broadcast does not carry at all (line, dynamics, ticket counts) stay as they were.
  */
 export function normalizeStationKpi(raw: unknown, previous?: StationTelemetryKpi | null): StationTelemetryKpi | null {
   if (!raw || typeof raw !== 'object') return null
@@ -123,42 +139,52 @@ export function normalizeStationKpi(raw: unknown, previous?: StationTelemetryKpi
   const statusRaw = typeof r.operationalStatus === 'string' ? r.operationalStatus.toUpperCase() : ''
   const operationalStatus = (OPERATIONAL_STATUSES as readonly string[]).includes(statusRaw)
     ? (statusRaw as StationTelemetryKpi['operationalStatus'])
-    : (previous?.operationalStatus ?? 'UNKNOWN')
+    : r.operationalStatus === null ? 'UNKNOWN' : (previous?.operationalStatus ?? 'UNKNOWN')
 
   const p = previous
+  /** A reported value, null for an explicit null (no data), else the previous value (field not carried). */
+  const live = (key: keyof StationTelemetryKpi): number | null =>
+    r[key] === null ? null : toNumber(r[key], (p?.[key] as number | null | undefined) ?? null)
   return {
     stationId: stationId || handle,
     handle: handle || stationId,
     name: toText(r.name, p?.name || handle || stationId),
     lineId: toText(r.lineId, p?.lineId || ''),
     lineName: toText(r.lineName, p?.lineName || ''),
-    oee: toNumber(r.oee, p?.oee ?? null),
-    availability: toNumber(r.availability, p?.availability ?? null),
-    performance: toNumber(r.performance, p?.performance ?? null),
-    quality: toNumber(r.quality, p?.quality ?? null),
-    yield: toNumber(r.yield, p?.yield ?? null),
-    partsPerHour: toNumber(r.partsPerHour, p?.partsPerHour ?? null),
-    targetPartsPerHour: toNumber(r.targetPartsPerHour, p?.targetPartsPerHour ?? null),
-    cycleTimeSeconds: toNumber(r.cycleTimeSeconds, p?.cycleTimeSeconds ?? null),
-    targetCycleTimeSeconds: toNumber(r.targetCycleTimeSeconds, p?.targetCycleTimeSeconds ?? null),
-    totalPartsProduced: toNumber(r.totalPartsProduced, p?.totalPartsProduced ?? null),
-    scrapParts: toNumber(r.scrapParts, p?.scrapParts ?? null),
-    vibrationMmS: toNumber(r.vibrationMmS, p?.vibrationMmS ?? null),
-    spindleRpm: toNumber(r.spindleRpm, p?.spindleRpm ?? null),
-    cycleTimeMs: toNumber(r.cycleTimeMs, p?.cycleTimeMs ?? null),
-    powerKw: toNumber(r.powerKw, p?.powerKw ?? null),
-    temperatureC: toNumber(r.temperatureC, p?.temperatureC ?? null),
-    frequencyHz: toNumber(r.frequencyHz, p?.frequencyHz ?? null),
+    oee: live('oee'),
+    availability: live('availability'),
+    performance: live('performance'),
+    quality: live('quality'),
+    yield: live('yield'),
+    partsPerHour: live('partsPerHour'),
+    targetPartsPerHour: live('targetPartsPerHour'),
+    cycleTimeSeconds: live('cycleTimeSeconds'),
+    targetCycleTimeSeconds: live('targetCycleTimeSeconds'),
+    totalPartsProduced: live('totalPartsProduced'),
+    scrapParts: live('scrapParts'),
+    vibrationMmS: live('vibrationMmS'),
+    spindleRpm: live('spindleRpm'),
+    cycleTimeMs: live('cycleTimeMs'),
+    powerKw: live('powerKw'),
+    temperatureC: live('temperatureC'),
+    frequencyHz: live('frequencyHz'),
     operationalStatus,
     activeTicketCount: toNumber(r.activeTicketCount, p?.activeTicketCount ?? 0),
     criticalTicketCount: toNumber(r.criticalTicketCount, p?.criticalTicketCount ?? 0),
     hasSlaBreach: typeof r.hasSlaBreach === 'boolean' ? r.hasSlaBreach : (p?.hasSlaBreach ?? false),
-    lastTelemetryAt: toText(r.lastTelemetryAt, p?.lastTelemetryAt ?? '') || null
+    lastTelemetryAt: r.lastTelemetryAt === null ? null : (toText(r.lastTelemetryAt, p?.lastTelemetryAt ?? '') || null)
   }
 }
 
 /**
  * Normalizes an oscillation sample and appends its vibration value to the bounded history.
+ *
+ * `StationOscillationReceived` carries the values of one PLC block, with null for every quantity that block
+ * does not have: another source's quantities as well as a point of this block whose quality turned bad (the
+ * agent leaves it out). So a null clears a quantity (no data) only when the sample comes from the block that
+ * last reported it, recognised by the other quantities it carries; a sample of another block leaves it alone.
+ * A quantity the payload does not carry at all keeps its value. A station's first sample needs a vibration
+ * reading, as before.
  */
 export function normalizeStationOscillation(
   raw: unknown,
@@ -167,27 +193,39 @@ export function normalizeStationOscillation(
 ): StationOscillationData | null {
   if (!raw || typeof raw !== 'object') return null
   const r = raw as Record<string, unknown>
-  const vibration = toNumber(r.vibrationMmS, Number.NaN)
   const p = previous
-  const vibrationMmS = Number.isFinite(vibration) ? vibration : (p?.vibrationMmS ?? Number.NaN)
-  // A sample without a vibration reading and no prior state carries nothing to display.
-  if (!Number.isFinite(vibrationMmS)) return null
+  const reading = (q: OscillationQuantity): number | null => toNumber(r[q], null)
+  if (!p && reading('vibrationMmS') === null) return null
 
-  const history = Number.isFinite(vibration)
-    ? [...(p?.history ?? []), vibration].slice(-OSCILLATION_HISTORY_LIMIT)
-    : (p?.history ?? [])
+  const carried = OSCILLATION_QUANTITIES.filter(q => reading(q) !== null)
+  const values = {} as Record<OscillationQuantity, number | null>
+  const reportedWith: Partial<Record<OscillationQuantity, readonly OscillationQuantity[]>> = {}
+  for (const q of OSCILLATION_QUANTITIES) {
+    const value = reading(q)
+    if (value !== null) {
+      values[q] = value
+      reportedWith[q] = carried
+      continue
+    }
+    const kept = p?.[q] ?? null
+    const block = p?.reportedWith?.[q]
+    const sameBlock = !!block && carried.some(other => block.includes(other))
+    if (kept !== null && !(r[q] === null && sameBlock)) {
+      values[q] = kept
+      if (block) reportedWith[q] = block
+    } else {
+      values[q] = null
+    }
+  }
 
+  const vibration = reading('vibrationMmS')
   return {
     stationId: toText(r.stationId, p?.stationId || fallbackStationId),
     handle: toText(r.handle, p?.handle || ''),
-    vibrationMmS,
-    spindleRpm: toNumber(r.spindleRpm, p?.spindleRpm ?? null),
-    cycleTimeMs: toNumber(r.cycleTimeMs, p?.cycleTimeMs ?? null),
-    powerKw: toNumber(r.powerKw, p?.powerKw ?? null),
-    temperatureC: toNumber(r.temperatureC, p?.temperatureC ?? null),
-    frequencyHz: toNumber(r.frequencyHz, p?.frequencyHz ?? null),
+    ...values,
     timestamp: toEpochMs(r.timestamp),
-    history
+    history: vibration !== null ? [...(p?.history ?? []), vibration].slice(-OSCILLATION_HISTORY_LIMIT) : (p?.history ?? []),
+    reportedWith
   }
 }
 
@@ -263,6 +301,19 @@ const stageLiveOscillation = (rawOsc: unknown, fallbackKey: string) => {
   stagedOscillations[key] = next
   const nextHandleKey = stationKey(next.handle)
   if (nextHandleKey) stagedOscillations[nextHandleKey] = next
+  // A quantity this sample cleared (its source stopped reporting it) is no data in the station's KPI record as
+  // well: views that fall back from the live sample to the REST snapshot must not show the old value again.
+  const cleared = previous ? OSCILLATION_QUANTITIES.filter(q => previous[q] !== null && next[q] === null) : []
+  if (cleared.length) {
+    for (const k of [key, nextHandleKey]) {
+      const kpi = k ? (stagedKpis[k] ?? globalStationKpis.value[k]) : undefined
+      if (!kpi) continue
+      const updated = { ...kpi }
+      for (const q of cleared) updated[q] = null
+      indexKpi(stagedKpis, updated)
+      break
+    }
+  }
   return true
 }
 

@@ -302,7 +302,7 @@ const statusBadgeClass = computed(() => {
           <div class="bg-slate-950/70 p-1 rounded border border-slate-800/70">
             <div class="text-2xs text-slate-400 font-medium">Vibration</div>
             <div class="text-2xs font-mono font-bold text-cyan-300">
-              {{ activeOscillation.vibrationMmS.toFixed(2) }} <span class="text-2xs font-normal text-slate-400">mm/s</span>
+              {{ fmt(activeOscillation.vibrationMmS, 2) }} <span class="text-2xs font-normal text-slate-400">mm/s</span>
             </div>
           </div>
           <div class="bg-slate-950/70 p-1 rounded border border-slate-800/70">

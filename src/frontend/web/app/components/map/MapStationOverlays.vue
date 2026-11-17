@@ -115,7 +115,9 @@ const onHubEvent = (ev: MaintenanceEvent) => {
       return
     case 'StationTelemetryReceived': {
       const summary = ev.summary && typeof ev.summary === 'object' ? ev.summary as Record<string, unknown> : null
-      const status = typeof summary?.operationalStatus === 'string' ? summary.operationalStatus.toUpperCase() : ''
+      // An explicit null: the station's PLC no longer reports a state (the KPI store shows UNKNOWN).
+      const status = typeof summary?.operationalStatus === 'string' ? summary.operationalStatus.toUpperCase()
+        : summary?.operationalStatus === null ? 'UNKNOWN' : ''
       if (!status) return
       for (const id of [summary?.handle, summary?.stationId, ev.stationName]) {
         const handle = typeof id === 'string' && id ? handleByKey.value.get(id.toUpperCase()) : undefined

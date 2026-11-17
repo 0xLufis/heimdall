@@ -626,7 +626,7 @@ onMounted(() => {
             <div v-if="activeStationOscillation" class="flex items-center justify-between p-1.5 bg-cyan-500/10 border border-cyan-500/20 rounded-lg text-2xs font-mono">
               <div class="flex items-center gap-1.5 text-cyan-600 dark:text-cyan-300">
                 <Radio class="size-3 text-cyan-500 shrink-0" />
-                <span>Vib: <strong>{{ activeStationOscillation.vibrationMmS.toFixed(2) }}</strong> mm/s</span>
+                <span>Vib: <strong>{{ activeStationOscillation.vibrationMmS !== null ? activeStationOscillation.vibrationMmS.toFixed(2) : '—' }}</strong> mm/s</span>
               </div>
               <span class="text-muted-foreground">{{ activeStationOscillation.spindleRpm !== null ? Math.round(activeStationOscillation.spindleRpm) : '—' }} RPM</span>
             </div>

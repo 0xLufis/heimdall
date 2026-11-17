@@ -127,7 +127,7 @@ describe('Station Telemetry & Plant Map Overlay Suite', () => {
       expect(merged.targetPartsPerHour).toBe(150)
     })
 
-    it('keeps explicit backend nulls as null on a full fetch, but as "unchanged" on a live update', () => {
+    it('keeps explicit backend nulls as null on a full fetch, and a live update clears what the station no longer reports (review plc-15)', () => {
       const dto = backendKpiDto('L01-OP050', { oee: null, partsPerHour: null, operationalStatus: 'UNKNOWN', lastTelemetryAt: null })
       const fresh = normalizeStationKpi(dto)!
       expect(fresh.oee).toBeNull()
@@ -135,10 +135,23 @@ describe('Station Telemetry & Plant Map Overlay Suite', () => {
       expect(fresh.operationalStatus).toBe('UNKNOWN')
       expect(fresh.lastTelemetryAt).toBeNull()
 
-      const previous = normalizeStationKpi(backendKpiDto('L01-OP050'))!
-      const live = normalizeStationKpi({ stationId: 'L01-OP050', handle: 'L01-OP050', oee: null, yield: 97.2 }, previous)!
-      expect(live.oee).toBe(88.4)
+      const previous = normalizeStationKpi({ ...backendKpiDto('L01-OP050'), temperatureC: 61.5, lastTelemetryAt: '2026-11-17T10:00:00Z' })!
+      // StationTelemetryBroadcastDto is the backend's merged snapshot: a field whose PLC source stopped reporting it
+      // (a bad-quality point) arrives as an explicit null and is no data from then on.
+      const live = normalizeStationKpi({
+        stationId: 'L01-OP050', handle: 'L01-OP050', name: 'L01-OP050 Cell', oee: null, availability: 96.1, yield: 97.2,
+        partsPerHour: null, operationalStatus: null, lastTelemetryAt: '2026-11-17T10:00:05Z'
+      }, previous)!
+      expect(live.oee).toBeNull()
+      expect(live.partsPerHour).toBeNull()
+      expect(live.operationalStatus).toBe('UNKNOWN')
       expect(live.yield).toBe(97.2)
+      expect(live.lastTelemetryAt).toBe('2026-11-17T10:00:05Z')
+      // Fields the payload does not carry stay as they were.
+      expect(live.lineName).toBe('Line 1')
+      expect(live.targetPartsPerHour).toBe(150)
+      expect(live.temperatureC).toBe(61.5)
+      expect(live.activeTicketCount).toBe(0)
     })
 
     it('indexes live oscillation samples by machine id and floor-plan handle; unreported quantities stay null', () => {
@@ -154,6 +167,60 @@ describe('Station Telemetry & Plant Map Overlay Suite', () => {
       expect(byHandle.vibrationMmS).toBe(1.85)
       expect(byHandle.powerKw).toBeNull()
       expect(byHandle.spindleRpm).toBeNull()
+    })
+
+    describe('dynamics a PLC source stops reporting (review plc-15)', () => {
+      // StationOscillationReceived: one block's values, null for every quantity that block does not carry.
+      const block = (values: Record<string, number>) => ({
+        stationId: 'S-PLC15', timestamp: 1, vibrationMmS: null, spindleRpm: null, cycleTimeMs: null, powerKw: null, temperatureC: null, frequencyHz: null, ...values
+      })
+
+      it('a block that leaves out a quantity it reported before clears it; a later report brings it back', () => {
+        const a = normalizeStationOscillation(block({ vibrationMmS: 1.2, spindleRpm: 3000, temperatureC: 61.5 }), 'S-PLC15')!
+        const b = normalizeStationOscillation(block({ vibrationMmS: 1.3, spindleRpm: 3010 }), 'S-PLC15', a)!
+        expect(b.temperatureC).toBeNull()
+        expect(b.spindleRpm).toBe(3010)
+        const c = normalizeStationOscillation(block({ vibrationMmS: 1.4, spindleRpm: 3020, temperatureC: 60 }), 'S-PLC15', b)!
+        expect(c.temperatureC).toBe(60)
+        // The vibration sensor itself fails: no data, the recorded history stays.
+        const d = normalizeStationOscillation(block({ spindleRpm: 3030, temperatureC: 60.2 }), 'S-PLC15', c)!
+        expect(d.vibrationMmS).toBeNull()
+        expect(d.history).toEqual([1.2, 1.3, 1.4])
+      })
+
+      it('a block of another source leaves the first source\'s quantities alone (no flicker)', () => {
+        const a = normalizeStationOscillation(block({ vibrationMmS: 1.2, spindleRpm: 3000 }), 'S-PLC15')!
+        const b = normalizeStationOscillation(block({ temperatureC: 61.5 }), 'S-PLC15', a)!
+        expect(b).toMatchObject({ vibrationMmS: 1.2, spindleRpm: 3000, temperatureC: 61.5 })
+        const c = normalizeStationOscillation(block({ vibrationMmS: 1.3, spindleRpm: 3010 }), 'S-PLC15', b)!
+        expect(c).toMatchObject({ vibrationMmS: 1.3, spindleRpm: 3010, temperatureC: 61.5 })
+      })
+
+      it('a quantity the payload does not carry at all keeps its value; a first sample still needs vibration', () => {
+        const a = normalizeStationOscillation({ stationId: 'S-PLC15', vibrationMmS: 1.2, temperatureC: 61.5, timestamp: 1 }, 'S-PLC15')!
+        expect(normalizeStationOscillation({ stationId: 'S-PLC15', vibrationMmS: 1.3, timestamp: 2 }, 'S-PLC15', a)!.temperatureC).toBe(61.5)
+        expect(normalizeStationOscillation(block({ temperatureC: 61.5 }), 'S-PLC15')).toBeNull()
+      })
+
+      it('the live store shows a cleared quantity as no data, in the sample and in the station record', async () => {
+        fetchMock.mockResolvedValueOnce([{ ...backendKpiDto('PLC15-OP777'), temperatureC: 61.5 }])
+        const { fetchStationKpis, getStationKpi, getStationOscillation } = useStationTelemetry()
+        await fetchStationKpis()
+        const send = (values: Record<string, number>) => handleStationTelemetryEvent({
+          type: 'StationOscillationReceived', stationName: 'PLC15-OP777', summary: { ...block(values), stationId: 'PLC15-OP777', handle: 'PLC15-OP777' }, timestamp: ''
+        } as any)
+        send({ vibrationMmS: 1.2, temperatureC: 61.5 })
+        send({ vibrationMmS: 1.3 })
+        expect(getStationOscillation('PLC15-OP777')!.temperatureC).toBeNull()
+        // Views that fall back to the station record (osc ?? kpi) do not get the old reading back either.
+        expect(getStationKpi('PLC15-OP777')!.temperatureC).toBeNull()
+
+        handleStationTelemetryEvent({
+          type: 'StationTelemetryReceived', stationName: 'PLC15-OP777',
+          summary: { stationId: 'PLC15-OP777', handle: 'PLC15-OP777', name: 'PLC15-OP777 Cell', oee: null, partsPerHour: 120, operationalStatus: 'RUNNING' }, timestamp: ''
+        } as any)
+        expect(getStationKpi('PLC15-OP777')).toMatchObject({ oee: null, partsPerHour: 120, lineName: 'Line 1', temperatureC: null })
+      })
     })
 
     it('uses the backend sample timestamp (epoch ms or ISO string) for oscillation data', () => {
