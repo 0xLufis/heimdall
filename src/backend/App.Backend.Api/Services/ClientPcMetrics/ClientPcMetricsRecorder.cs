@@ -144,33 +144,76 @@ public sealed class ClientPcMetricsRecorder : BackgroundService, IClientPcMetric
         }
         if (rows.Count == 0) return 0;
 
+        // Rows written or given up on; on a failure only the others go back to the queue, since the upsert adds up and
+        // writing a row twice would count its reports twice.
+        var settled = new HashSet<ClientPcMetricMinute>(ReferenceEqualityComparer.Instance);
         try
         {
             using var scope = _scopeFactory.CreateScope();
             await using var db = await scope.ServiceProvider.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync(cancellationToken);
             if (db.Database.IsRelational())
             {
+                var written = 0;
                 foreach (var batch in rows.Chunk(UpsertBatchSize))
                 {
-                    await UpsertSqlAsync(db, batch, cancellationToken);
+                    written += await UpsertBatchAsync(db, batch, settled, cancellationToken);
                 }
+                return written;
             }
-            else
-            {
-                await UpsertTrackedAsync(db, rows, cancellationToken);
-            }
+
+            await UpsertTrackedAsync(db, rows, cancellationToken);
             return rows.Count;
         }
         catch
         {
             // Put the rows back (merged with whatever arrived meanwhile) so nothing is lost on a transient failure.
-            foreach (var row in rows) Requeue(row);
+            foreach (var row in rows.Where(r => !settled.Contains(r))) Requeue(row);
             throw;
+        }
+    }
+
+    /// <summary>
+    /// Writes one batch. When the database refuses it (not a connection problem), the rows are written one by one and the
+    /// ones it refuses are dropped and logged: a minute that can never be written must neither hold back the others nor
+    /// stay in memory for ever. Returns the rows written; written and dropped rows are added to <paramref name="settled"/>.
+    /// </summary>
+    private async Task<int> UpsertBatchAsync(AppDbContext db, ClientPcMetricMinute[] batch, HashSet<ClientPcMetricMinute> settled, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await UpsertSqlAsync(db, batch, cancellationToken);
+            settled.UnionWith(batch);
+            return batch.Length;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException && !HistoryUpsert.IsTransient(ex))
+        {
+            var written = 0;
+            Exception? refusal = null;
+            foreach (var row in batch)
+            {
+                try
+                {
+                    await UpsertSqlAsync(db, new[] { row }, cancellationToken);
+                    written++;
+                }
+                catch (Exception rowEx) when (rowEx is not OperationCanceledException && !HistoryUpsert.IsTransient(rowEx))
+                {
+                    refusal ??= rowEx;
+                }
+                settled.Add(row);
+            }
+            if (refusal != null)
+            {
+                _logger.LogWarning(refusal, "Dropped {Count} client PC metric minutes the database refuses", batch.Length - written);
+            }
+            return written;
         }
     }
 
     private void Requeue(ClientPcMetricMinute row)
     {
+        // Older than the history keeps: it would be deleted anyway (a database that was unreachable for that long).
+        if (row.BucketStart < _clock.GetUtcNow() - _retention) return;
         var target = _pending.GetOrAdd((row.ClientPcId, row.BucketStart), _ => new ClientPcMetricMinute
         {
             ClientPcId = row.ClientPcId, BucketStart = row.BucketStart, OrganizationId = row.OrganizationId
@@ -184,21 +227,33 @@ public sealed class ClientPcMetricsRecorder : BackgroundService, IClientPcMetric
         var schema = entityType.GetSchema();
         var table = (schema == null ? string.Empty : $"\"{schema}\".") + $"\"{entityType.GetTableName()}\"";
         var sql = new StringBuilder($"INSERT INTO {table} AS t (client_pc_id, bucket_start, organization_id, sample_count, cpu_sum, cpu_count, memory_sum, memory_count, disk_free_bytes_sum, disk_free_count) VALUES ");
-        var parameters = new List<object?>();
+        var parameters = new List<Npgsql.NpgsqlParameter>();
         for (var i = 0; i < batch.Length; i++)
         {
             var r = batch[i];
             var p = parameters.Count;
             if (i > 0) sql.Append(',');
             sql.Append(CultureInfo.InvariantCulture, $"({{{p}}},{{{p + 1}}},{{{p + 2}}},{{{p + 3}}},{{{p + 4}}},{{{p + 5}}},{{{p + 6}}},{{{p + 7}}},{{{p + 8}}},{{{p + 9}}})");
-            parameters.AddRange(new object?[] { r.ClientPcId, r.BucketStart, r.OrganizationId, r.SampleCount, r.CpuSum, r.CpuCount, r.MemorySum, r.MemoryCount, r.DiskFreeBytesSum, r.DiskFreeCount });
+            parameters.AddRange(new[]
+            {
+                HistoryUpsert.Value(NpgsqlTypes.NpgsqlDbType.Uuid, r.ClientPcId),
+                HistoryUpsert.Time(r.BucketStart),
+                HistoryUpsert.Value(NpgsqlTypes.NpgsqlDbType.Varchar, r.OrganizationId),
+                HistoryUpsert.Value(NpgsqlTypes.NpgsqlDbType.Integer, r.SampleCount),
+                HistoryUpsert.Value(NpgsqlTypes.NpgsqlDbType.Double, r.CpuSum),
+                HistoryUpsert.Value(NpgsqlTypes.NpgsqlDbType.Integer, r.CpuCount),
+                HistoryUpsert.Value(NpgsqlTypes.NpgsqlDbType.Double, r.MemorySum),
+                HistoryUpsert.Value(NpgsqlTypes.NpgsqlDbType.Integer, r.MemoryCount),
+                HistoryUpsert.Value(NpgsqlTypes.NpgsqlDbType.Double, r.DiskFreeBytesSum),
+                HistoryUpsert.Value(NpgsqlTypes.NpgsqlDbType.Integer, r.DiskFreeCount)
+            });
         }
         sql.Append(" ON CONFLICT (client_pc_id, bucket_start) DO UPDATE SET " +
                    "sample_count = t.sample_count + EXCLUDED.sample_count, " +
                    "cpu_sum = t.cpu_sum + EXCLUDED.cpu_sum, cpu_count = t.cpu_count + EXCLUDED.cpu_count, " +
                    "memory_sum = t.memory_sum + EXCLUDED.memory_sum, memory_count = t.memory_count + EXCLUDED.memory_count, " +
                    "disk_free_bytes_sum = t.disk_free_bytes_sum + EXCLUDED.disk_free_bytes_sum, disk_free_count = t.disk_free_count + EXCLUDED.disk_free_count");
-        await db.Database.ExecuteSqlRawAsync(sql.ToString(), parameters.Select(p => p ?? (object)DBNull.Value), cancellationToken);
+        await db.Database.ExecuteSqlRawAsync(sql.ToString(), parameters, cancellationToken);
     }
 
     private static async Task UpsertTrackedAsync(AppDbContext db, List<ClientPcMetricMinute> rows, CancellationToken cancellationToken)

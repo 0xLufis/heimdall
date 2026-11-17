@@ -89,6 +89,54 @@ public class ClientPcMetricHistoryTests
         Assert.Empty(recorder.Pending(Guid.NewGuid()));
     }
 
+    [PostgresFact]
+    public async Task Recorder_WritesMinutesWithoutAnOrganizationOrAValue_OnPostgres()
+    {
+        await using var database = await ScratchPostgresDatabase.CreateAsync("heimdall_pc_metrics");
+        var factory = new TestDbContextFactory(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(database.ConnectionString).UseSnakeCaseNamingConvention().Options);
+        var minute = TelemetryHistoryRecorder.MinuteOf(DateTimeOffset.UtcNow.AddMinutes(-5));
+        var recorder = Recorder(factory);
+        var orgless = Guid.NewGuid();
+        var owned = Guid.NewGuid();
+
+        // An automatically registered PC has no organisation, and an agent may report no CPU value: both were raw-SQL
+        // nulls EF could not type, so every flush failed and the minutes piled up in memory.
+        recorder.Record(orgless, null, minute.AddSeconds(5), new ClientPcResourceSample(null, 40, 100 * Gb));
+        recorder.Record(owned, "org-a", minute.AddSeconds(5), new ClientPcResourceSample(20, 30, null));
+        Assert.Equal(2, await recorder.RunOnceAsync());
+        Assert.Empty(recorder.Pending(orgless));
+
+        // A second flush of the same minute adds up.
+        recorder.Record(orgless, null, minute.AddSeconds(30), new ClientPcResourceSample(10, null, null));
+        Assert.Equal(1, await recorder.RunOnceAsync());
+
+        await using var db = factory.CreateDbContext();
+        var rows = await db.ClientPcMetricMinutes.AsNoTracking().ToDictionaryAsync(r => r.ClientPcId);
+        Assert.Equal((null, 2, 10d, 1, 40d, 1, 1), (rows[orgless].OrganizationId, rows[orgless].SampleCount, rows[orgless].CpuSum, rows[orgless].CpuCount,
+            rows[orgless].MemorySum, rows[orgless].MemoryCount, rows[orgless].DiskFreeCount));
+        Assert.Equal(("org-a", 0), (rows[owned].OrganizationId, rows[owned].DiskFreeCount));
+    }
+
+    [PostgresFact]
+    public async Task Recorder_DropsAMinuteTheDatabaseRefuses_AndWritesTheOthers_OnPostgres()
+    {
+        await using var database = await ScratchPostgresDatabase.CreateAsync("heimdall_pc_metrics_refused");
+        var factory = new TestDbContextFactory(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(database.ConnectionString).UseSnakeCaseNamingConvention().Options);
+        var minute = TelemetryHistoryRecorder.MinuteOf(DateTimeOffset.UtcNow.AddMinutes(-5));
+        var recorder = Recorder(factory);
+        var (first, refused, last) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+
+        recorder.Record(first, "org-a", minute, new ClientPcResourceSample(10, 10, null));
+        recorder.Record(refused, new string('x', 200), minute, new ClientPcResourceSample(20, 20, null)); // longer than the column
+        recorder.Record(last, null, minute, new ClientPcResourceSample(30, 30, null));
+
+        Assert.Equal(2, await recorder.RunOnceAsync());
+        Assert.Empty(recorder.Pending(refused)); // dropped, not retried for ever
+        Assert.Equal(0, await recorder.RunOnceAsync());
+        await using var db = factory.CreateDbContext();
+        Assert.Equal(new[] { first, last }.OrderBy(g => g), (await db.ClientPcMetricMinutes.AsNoTracking().Select(r => r.ClientPcId).ToListAsync()).OrderBy(g => g));
+    }
+
     [Fact]
     public async Task Recorder_DeletesMinutesOlderThanTheRetention_DefaultThirtyDays_Configurable()
     {

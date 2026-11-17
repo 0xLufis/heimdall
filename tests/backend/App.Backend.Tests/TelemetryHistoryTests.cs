@@ -57,6 +57,28 @@ public class TelemetryHistoryTests
         Assert.Equal(2, minutes.Count); // stored + still pending
     }
 
+    [PostgresFact]
+    public async Task Recorder_WritesMinutesOfAStationWithoutAnOrganization_OnPostgres()
+    {
+        await using var database = await ScratchPostgresDatabase.CreateAsync("heimdall_station_history");
+        var factory = new TestDbContextFactory(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(database.ConnectionString).UseSnakeCaseNamingConvention().Options);
+        var minute = TelemetryHistoryRecorder.MinuteOf(DateTimeOffset.UtcNow.AddMinutes(-5));
+        var shared = Guid.NewGuid();
+        var recorder = new TelemetryHistoryRecorder(Scopes(factory), NullLogger<TelemetryHistoryRecorder>.Instance);
+
+        // A platform-managed (organisation-less) station: its null organisation failed every flush.
+        await recorder.OnSampleAsync(new StationTelemetrySample(shared, null, new[] { ("temperature_c", 41.5) }, minute.AddSeconds(5), new StationTelemetrySnapshot()));
+        await recorder.OnSampleAsync(Sample(Guid.NewGuid(), minute.AddSeconds(5), ("temperature_c", 39.0)));
+        Assert.Equal(2, await recorder.RunOnceAsync());
+        Assert.Empty(recorder.Pending(shared));
+
+        await recorder.OnSampleAsync(new StationTelemetrySample(shared, null, new[] { ("temperature_c", 43.5) }, minute.AddSeconds(20), new StationTelemetrySnapshot()));
+        Assert.Equal(1, await recorder.RunOnceAsync());
+        await using var db = factory.CreateDbContext();
+        var row = await db.StationTelemetryMinutes.AsNoTracking().SingleAsync(m => m.MachineId == shared);
+        Assert.Equal((null, 2, 42.5, 43.5), (row.OrganizationId, row.SampleCount, row.Average, row.Last));
+    }
+
     [Fact]
     public async Task Recorder_DeletesHistoryOlderThanTheRetention()
     {
