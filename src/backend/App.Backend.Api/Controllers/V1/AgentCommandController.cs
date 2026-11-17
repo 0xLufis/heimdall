@@ -30,23 +30,43 @@ public class AgentCommandController : ControllerBase
     private readonly ILogger<AgentCommandController> _logger;
     private readonly ICommandSigner _commandSigner;
     private readonly IAuthorizationService? _authorization;
+    private readonly App.Backend.Api.Services.Pki.PkiService? _pki;
 
+    /// <param name="dbContextFactory">Database.</param>
+    /// <param name="logger">Logger.</param>
+    /// <param name="commandSigner">Signs every queued command.</param>
+    /// <param name="authorization">Tenant scope and system administration checks.</param>
+    /// <param name="pki">The backend's trust bundle, which endpoint managers may send as <c>TrustedCaCertificatesPem</c>; without it they may not.</param>
     public AgentCommandController(
         IDbContextFactory<AppDbContext> dbContextFactory,
         ILogger<AgentCommandController> logger,
         ICommandSigner commandSigner,
-        IAuthorizationService? authorization = null)
+        IAuthorizationService? authorization = null,
+        App.Backend.Api.Services.Pki.PkiService? pki = null)
     {
         _dbContextFactory = dbContextFactory;
         _logger = logger;
         _commandSigner = commandSigner;
         _authorization = authorization;
+        _pki = pki;
     }
+
+    private async Task<bool> IsSystemAdministratorAsync() =>
+        _authorization != null
+            ? (await _authorization.AuthorizeAsync(User, AuthorizationPolicies.SystemAdministration)).Succeeded
+            : User != null && HeimdallRoles.PlatformAdministration.Any(User.IsInRole);
 
     /// <summary>503 answer when this environment has no signing key (agents would reject the command).</summary>
     private ObjectResult SigningUnavailable() => StatusCode(StatusCodes.Status503ServiceUnavailable,
         new ApiError(ErrorCode.SignatureVerificationFailed, "Command signing is unavailable: HEIMDALL_MASTER_PRIVATE_KEY is not configured."));
 
+    /// <summary>
+    /// Queues a signed <c>UPDATE_CONFIG</c>: the agent merges the properties the configuration object names. An endpoint
+    /// manager changes operational settings only (<see cref="AgentConfigUpdatePolicy.OperationalKeys"/>, and the trust
+    /// bundle when it is exactly the backend's own); trust and transport anchors (server key, trusted CAs, backend URL,
+    /// MQTT / TLS and authentication, plugin policy, directories, extension API, encryption) and unknown keys need
+    /// system administration (403 naming them). 400 for a configuration that is not a JSON object.
+    /// </summary>
     [HttpPost("{clientPcId}/update-config")]
     [Authorize(Policy = AuthorizationPolicies.EndpointConfigManagement)]
     public async Task<IActionResult> UpdateConfig(Guid clientPcId, [FromBody] AgentConfigUpdateDto? update)
@@ -56,7 +76,26 @@ public class AgentCommandController : ControllerBase
             return BadRequest(new ApiError(ErrorCode.MissingRequiredField, "Configuration payload is required."));
         }
 
-        var result = await QueueAsync(clientPcId, "UPDATE_CONFIG", System.Text.Json.JsonSerializer.Serialize(update.Config));
+        var payload = System.Text.Json.JsonSerializer.Serialize(update.Config);
+        System.Text.Json.Nodes.JsonObject? config;
+        try { config = System.Text.Json.Nodes.JsonNode.Parse(payload) as System.Text.Json.Nodes.JsonObject; }
+        catch (System.Text.Json.JsonException) { config = null; }
+        catch (ArgumentException) { config = null; } // duplicate property names
+        if (config == null)
+        {
+            return BadRequest(new ApiError(ErrorCode.InvalidInput, "The configuration must be a JSON object of agent settings."));
+        }
+
+        var trustBundle = _pki == null ? null : await _pki.GetTrustBundlePemAsync();
+        var restricted = AgentConfigUpdatePolicy.RestrictedKeys(config, trustBundle);
+        if (restricted.Count > 0 && !await IsSystemAdministratorAsync())
+        {
+            _logger.LogWarning("UPDATE_CONFIG for agent {ClientPcId} refused: {Keys} need system administration", clientPcId, string.Join(", ", restricted));
+            return StatusCode(StatusCodes.Status403Forbidden, new ApiError(ErrorCode.AccessDenied,
+                $"Only system administrators change these agent settings remotely (trust and transport anchors or unknown settings): {string.Join(", ", restricted)}."));
+        }
+
+        var result = await QueueAsync(clientPcId, "UPDATE_CONFIG", payload);
         if (result is OkObjectResult)
         {
             _logger.LogInformation("Authorized user queued UPDATE_CONFIG for agent {ClientPcId}", clientPcId);

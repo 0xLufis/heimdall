@@ -147,7 +147,7 @@ public class CommandSigningTests
         var controller = new AgentCommandController(factory, NullLogger<AgentCommandController>.Instance, DevSigner);
         var pcId = await SeedPcAsync(factory);
 
-        var result = await controller.UpdateConfig(pcId, new AgentConfigUpdateDto { Config = new { BackendUrl = "http://backend:5001" } });
+        var result = await controller.UpdateConfig(pcId, new AgentConfigUpdateDto { Config = new { HeartbeatIntervalSeconds = 30 } });
         Assert.IsType<OkObjectResult>(result);
 
         await using var db = factory.CreateDbContext();
@@ -156,6 +156,78 @@ public class CommandSigningTests
         Assert.True(AgentAuthenticator(DevSigner).Authenticate(TelemetryIngestionService.ToServerCommand(command)).Accepted);
         // Legacy payload-only signature during the compatibility window.
         Assert.True(AgentTrusting(DevSigner).VerifySignature(command.Payload, command.Signature));
+    }
+
+    [Fact]
+    public async Task UpdateConfig_LetsEndpointManagersChangeOperationalSettingsOnly_AnchorsNeedSystemAdministration()
+    {
+        var factory = NewFactory();
+        var pcId = await SeedPcAsync(factory, organizationId: "org-a");
+        var pki = new App.Backend.Api.Services.Pki.PkiService(factory, NullLogger<App.Backend.Api.Services.Pki.PkiService>.Instance);
+        await pki.CreateSelfSignedRootAsync("admin@test");
+        var bundle = await pki.GetTrustBundlePemAsync();
+        AgentCommandController As(string role, string? organization = null) => new AgentCommandController(factory, NullLogger<AgentCommandController>.Instance, DevSigner,
+            MachineGroupWriteScopeTests.BuildAuthorization(), pki).As(TestSupport.Caller(organization, "u-" + role, role));
+        var plantDirector = As(App.Contracts.Security.HeimdallRoles.PlantDirector);
+        var engineer = As(App.Contracts.Security.HeimdallRoles.Engineer, "org-a");
+
+        // The takeover of the finding: a new backend, server key and CA, in any spelling of the keys.
+        foreach (var config in new object[]
+        {
+            new { BackendUrl = "http://rogue:5001" },
+            new { serverPublicKey = "-----BEGIN PUBLIC KEY-----" },
+            new { TrustedCaCertificatesPem = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----" },
+            new { MqttUseTls = false }, new { AuthType = "NoAuth" }, new { AllowedPluginCapabilities = new[] { "*" } },
+            new { PluginsDirectory = "/tmp" }, new { ExtensionApiKey = "k" }, new { Environment = "Development" },
+            new { HeartbeatIntervalSeconds = 5, UnknownSetting = 1 },
+        })
+        {
+            var refused = Assert.IsType<ObjectResult>(await plantDirector.UpdateConfig(pcId, new AgentConfigUpdateDto { Config = config }));
+            Assert.Equal(StatusCodes.Status403Forbidden, refused.StatusCode);
+        }
+        // Not an object: refused before anything else.
+        Assert.IsType<BadRequestObjectResult>(await engineer.UpdateConfig(pcId, new AgentConfigUpdateDto { Config = new[] { 1, 2 } }));
+        await using (var db = factory.CreateDbContext())
+        {
+            Assert.Empty(db.QueuedAgentCommands);
+        }
+
+        // Operational settings, and the backend's own trust bundle (the command dialog's "Load Heimdall bundle").
+        Assert.IsType<OkObjectResult>(await engineer.UpdateConfig(pcId, new AgentConfigUpdateDto
+        {
+            Config = new { heartbeatIntervalSeconds = 30, RecipeWatchDirectories = new[] { "recipes" }, SamplingIntervalSeconds = 15 }
+        }));
+        Assert.IsType<OkObjectResult>(await engineer.UpdateConfig(pcId, new AgentConfigUpdateDto
+        {
+            Config = new Dictionary<string, object> { [App.Backend.Api.Services.AgentConfigUpdatePolicy.TrustBundleKey] = bundle.Replace("\n", "\r\n") + "\n" }
+        }));
+        // A system administrator may change an anchor.
+        Assert.IsType<OkObjectResult>(await As(App.Contracts.Security.HeimdallRoles.SystemAdmin).UpdateConfig(pcId,
+            new AgentConfigUpdateDto { Config = new { BackendUrl = "https://heimdall.example:5001" } }));
+        await using (var db = factory.CreateDbContext())
+        {
+            Assert.Equal(3, await db.QueuedAgentCommands.CountAsync());
+        }
+    }
+
+    [Fact]
+    public void UpdateConfigOperationalKeys_AreAgentSettings_AndExcludeEveryTrustAnchor()
+    {
+        var agentSettings = typeof(App.Agent.Daemon.AgentConfig).GetProperties().Select(p => p.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // Every operational key is a real agent setting (except the dialog's sampling interval, kept as an unknown property).
+        Assert.All(App.Backend.Api.Services.AgentConfigUpdatePolicy.OperationalKeys.Where(k => k != "SamplingIntervalSeconds"),
+            key => Assert.Contains(key, agentSettings));
+        foreach (var anchor in new[]
+        {
+            "BackendUrl", "AuthType", "ClientCertificatePath", "ServerPublicKey", "TrustedCaCertificatesPem", "MqttUseTls",
+            "AllowUnsignedCommands", "AllowLegacyCommandSignatures", "AllowUnsignedPlugins", "AllowUnconfinedPlugins", "AllowedPluginCapabilities",
+            "Environment", "ExtensionApiKey", "PluginsDirectory", "SandboxesDirectory", "RequireLoopbackForExtensions",
+            "EnforceHardwareBinding", "SpoolEncryptionMode", "TelemetryPayloadEncryption", "AllowRemoteExecution", "PiiScrubberStrictLevel"
+        })
+        {
+            Assert.Contains(anchor, agentSettings);
+            Assert.DoesNotContain(anchor, App.Backend.Api.Services.AgentConfigUpdatePolicy.OperationalKeys);
+        }
     }
 
     [Fact]
