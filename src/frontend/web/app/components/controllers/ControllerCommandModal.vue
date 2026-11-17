@@ -9,6 +9,7 @@ import { Terminal, ShieldCheck, Loader2, X } from 'lucide-vue-next'
 import { describeAgentCommandError } from '~/utils/agentCommandErrors'
 import { trustBundleConfigPatch, trustBundleProblem } from '~/utils/agentTrustBundle'
 import { countPemCertificates } from '~/utils/pki'
+import { COMMAND_DIALOG_SETTINGS, agentNumberSettingProblem } from '~/utils/agentConfigUpdatePolicy'
 
 const props = defineProps<{
   controller: IndustrialController | null
@@ -21,19 +22,26 @@ const emit = defineEmits<{
 }>()
 
 const commandType = ref<'UPDATE_CONFIG' | 'FILE_CHECK'>('UPDATE_CONFIG')
-const samplingInterval = ref(30)
-// UPDATE_CONFIG sends only the settings ticked here; the agent merges them onto its configuration.
-const setSampling = ref(true)
+// UPDATE_CONFIG sends only the settings ticked here (none by default); the agent merges them onto its
+// configuration and keeps everything else. Only real agent settings are offered (AgentConfigUpdatePolicy).
+const settingChosen = ref<Record<string, boolean>>(Object.fromEntries(COMMAND_DIALOG_SETTINGS.map(s => [s.key, false])))
+const settingValues = ref<Record<string, number | string>>(Object.fromEntries(COMMAND_DIALOG_SETTINGS.map(s => [s.key, ''])))
+const settingProblems = computed<Record<string, string | null>>(() => Object.fromEntries(COMMAND_DIALOG_SETTINGS.map(s =>
+  [s.key, settingChosen.value[s.key] ? agentNumberSettingProblem(s, settingValues.value[s.key]) : null])))
 const setTrustBundle = ref(false)
 const trustBundlePem = ref('')
 const loadingBundle = ref(false)
 const trustBundleError = computed(() => (setTrustBundle.value ? trustBundleProblem(trustBundlePem.value) : null))
 const configPatch = computed<Record<string, unknown>>(() => ({
-  ...(setSampling.value ? { SamplingIntervalSeconds: samplingInterval.value } : {}),
+  ...Object.fromEntries(COMMAND_DIALOG_SETTINGS
+    .filter(s => settingChosen.value[s.key] && !settingProblems.value[s.key])
+    .map(s => [s.key, settingValues.value[s.key]])),
   ...(setTrustBundle.value && !trustBundleError.value ? trustBundleConfigPatch(trustBundlePem.value) : {})
 }))
+const hasSettingProblem = computed(() => Object.values(settingProblems.value).some(Boolean))
+const nothingChosen = computed(() => !setTrustBundle.value && !COMMAND_DIALOG_SETTINGS.some(s => settingChosen.value[s.key]))
 const canSubmit = computed(() => commandType.value === 'FILE_CHECK'
-  || (!trustBundleError.value && Object.keys(configPatch.value).length > 0))
+  || (!trustBundleError.value && !hasSettingProblem.value && Object.keys(configPatch.value).length > 0))
 // UPDATE_CONFIG needs EndpointConfigManagement, FILE_CHECK RemoteExecution (backend AgentCommandController).
 const requiredCapability = computed(() => commandType.value === 'UPDATE_CONFIG' ? 'canManageEndpoints' : 'canExecuteRemote')
 
@@ -140,19 +148,28 @@ const handleQueueCommand = async () => {
         </div>
 
         <div v-if="commandType === 'UPDATE_CONFIG'" class="space-y-4">
-          <div class="space-y-2">
+          <p class="text-2xs text-muted-foreground">
+            Sends only the settings ticked here; the agent applies them and keeps the rest of its configuration.
+          </p>
+          <div v-for="setting in COMMAND_DIALOG_SETTINGS" :key="setting.key" class="space-y-1.5">
             <label class="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-              <input v-model="setSampling" type="checkbox" class="accent-primary" data-testid="config-set-sampling" />
-              Telemetry Sampling Rate (Seconds)
+              <input v-model="settingChosen[setting.key]" type="checkbox" class="accent-primary" :data-testid="`config-set-${setting.key}`" />
+              {{ setting.label }}
             </label>
             <Input
-              v-model.number="samplingInterval"
+              v-model.number="settingValues[setting.key]"
               type="number"
-              min="5"
-              max="300"
-              :disabled="!setSampling"
-              class="h-12 bg-background border-border rounded-lg text-foreground font-mono font-bold"
+              step="1"
+              :min="setting.min"
+              :max="setting.max"
+              :placeholder="`Agent default: ${setting.agentDefault}`"
+              :disabled="!settingChosen[setting.key]"
+              :aria-invalid="settingProblems[setting.key] ? 'true' : undefined"
+              :data-testid="`config-value-${setting.key}`"
+              class="h-10 bg-background border-border rounded-lg text-foreground font-mono font-bold"
             />
+            <p v-if="settingProblems[setting.key]" class="text-2xs text-destructive" :data-testid="`config-problem-${setting.key}`">{{ settingProblems[setting.key] }}</p>
+            <p v-else class="text-2xs text-muted-foreground">{{ setting.description }}</p>
           </div>
           <div class="space-y-2">
             <div class="flex items-center justify-between gap-2">
@@ -178,6 +195,9 @@ const handleQueueCommand = async () => {
               {{ countPemCertificates(trustBundlePem) }} CA certificate(s). Replaces the agent's trust bundle; plugins must chain to these CAs.
             </p>
           </div>
+          <p v-if="nothingChosen" class="text-2xs text-muted-foreground" data-testid="config-nothing-chosen">
+            Tick at least one setting to queue a configuration update.
+          </p>
         </div>
 
         <div v-else class="space-y-2">
