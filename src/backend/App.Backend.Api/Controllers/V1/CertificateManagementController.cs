@@ -388,7 +388,8 @@ public class CertificateManagementController : ControllerBase
     public async Task<IActionResult> Issue([FromBody] IssueCertificateRequest request)
     {
         if (request == null) return BadRequest(new { Message = "Request body is required." });
-        if (string.Equals(request.Kind, "server", StringComparison.OrdinalIgnoreCase))
+        // Compared as issuance reads it (trimmed, any case): "server " is the server's countersigning identity too.
+        if (PkiService.NormalizeKind(request.Kind) == "server")
             return BadRequest(new { Message = "The server certificate is created by Heimdall itself." });
         if (request.ClientPcId is { } requestedPc && !await IsVisibleClientPcAsync(requestedPc))
             return NotFound(new { Message = $"Client PC {requestedPc} was not found." });

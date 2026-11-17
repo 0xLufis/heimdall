@@ -319,11 +319,13 @@ public class PkiService
     // ------------------------------------------------------------------ issuance
 
     /// <summary>
-    /// Issues a user, computer or server certificate from the active Heimdall CA.
-    /// SAN conventions: user = UPN otherName and/or rfc822Name e-mail; computer / server = dNSName
+    /// Issues a user or computer certificate from the active Heimdall CA.
+    /// SAN conventions: user = UPN otherName and/or rfc822Name e-mail; computer = dNSName
     /// (hostname or FQDN) plus URI <c>urn:heimdall:machine:&lt;machine identifier&gt;</c>.
     /// With <see cref="IssueCertificateRequest.CsrPem"/> the requester keeps its key; otherwise a key is
     /// generated and returned once as PKCS#12 (never stored, except for the server's own certificate).
+    /// The kind is compared trimmed and case-insensitively: <c>server</c> (the countersigning identity agents
+    /// accept) and its profile name are refused here; only <see cref="GetOrCreateServerSigningCertificateAsync"/> issues it.
     /// </summary>
     /// <param name="request">What to issue.</param>
     /// <param name="issuedBy">Audit name of the issuer.</param>
@@ -331,9 +333,20 @@ public class PkiService
     /// Organization of the issuing caller, recorded when the certificate has no client PC (a client PC's own
     /// organization wins); null for platform certificates.
     /// </param>
-    public async Task<IssuedCertificate> IssueAsync(IssueCertificateRequest request, string? issuedBy, string? organizationId = null)
+    public Task<IssuedCertificate> IssueAsync(IssueCertificateRequest request, string? issuedBy, string? organizationId = null)
     {
-        var kind = (request.Kind ?? "computer").Trim().ToLowerInvariant();
+        if (NormalizeKind(request.Kind) == "server") throw new ArgumentException("The server certificate is created by Heimdall itself.");
+        if (string.Equals(request.ProfileName?.Trim(), ServerSigningProfile, StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("The profile name is reserved for the Heimdall server certificate.");
+        return IssueCoreAsync(request, issuedBy, organizationId);
+    }
+
+    /// <summary>The certificate kind as issuance compares it: trimmed, lower case, <c>computer</c> when empty.</summary>
+    public static string NormalizeKind(string? kind) => string.IsNullOrWhiteSpace(kind) ? "computer" : kind.Trim().ToLowerInvariant();
+
+    private async Task<IssuedCertificate> IssueCoreAsync(IssueCertificateRequest request, string? issuedBy, string? organizationId)
+    {
+        var kind = NormalizeKind(request.Kind);
         if (kind is not ("user" or "computer" or "server")) throw new ArgumentException("Kind must be user, computer or server.");
 
         var san = new SubjectAlternativeNameBuilder();
@@ -457,22 +470,25 @@ public class PkiService
         await using (var db = await _dbFactory.CreateDbContextAsync())
         {
             var now = DateTimeOffset.UtcNow.AddDays(1);
-            var existing = await db.ClientCertificates.AsNoTracking()
-                .Where(c => c.ProfileName == ServerSigningProfile && c.Status == "Active" && c.PrivateKeyPem != null && c.RawPem != null && c.ValidTo > now)
+            // Only the server's own certificate: issued by IssueCoreAsync (the public IssueAsync refuses kind and profile),
+            // platform-owned, without a client PC, with its stored key.
+            var existing = await db.ClientCertificates.AsNoTracking().IgnoreQueryFilters()
+                .Where(c => c.ProfileName == ServerSigningProfile && c.OrganizationId == null && c.ClientPcId == null
+                    && c.Status == "Active" && c.PrivateKeyPem != null && c.RawPem != null && c.ValidTo > now)
                 .OrderByDescending(c => c.CreatedAt)
                 .FirstOrDefaultAsync();
             if (existing != null) return X509Certificate2.CreateFromPem(existing.RawPem!, existing.PrivateKeyPem!);
         }
 
         var host = Environment.MachineName;
-        var issued = await IssueAsync(new IssueCertificateRequest
+        var issued = await IssueCoreAsync(new IssueCertificateRequest
         {
             Kind = "server",
             CommonName = $"Heimdall Server ({host})",
             Hostname = host,
             MachineIdentifier = App.Contracts.Plugins.PluginSignatures.ServerMachineIdentifier,
             ValidityDays = 730
-        }, "system");
+        }, "system", organizationId: null);
         await using var db2 = await _dbFactory.CreateDbContextAsync();
         var row = await db2.ClientCertificates.AsNoTracking().FirstAsync(c => c.Id == issued.Record.Id);
         return X509Certificate2.CreateFromPem(row.RawPem!, row.PrivateKeyPem!);

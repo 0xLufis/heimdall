@@ -38,6 +38,42 @@ public class TenantCertificateAndDirectoryScopingTests
         new(factory, NullLogger<ActiveDirectoryController>.Instance) { ControllerContext = new ControllerContext { HttpContext = WithScope(scope) } };
 
     [Fact]
+    public async Task ServerCertificate_IsNeverIssuedThroughTheApi_WhateverTheKindsSpelling_AndOnlyThePlatformsCountersigns()
+    {
+        var factory = TestSupport.NewFactory("cert-server-kind");
+        var pki = new PkiService(factory, NullLogger<PkiService>.Instance);
+        foreach (var kind in new[] { "server", "server ", " Server", "SERVER\t" })
+        {
+            var request = new IssueCertificateRequest { Kind = kind, Hostname = "x", MachineIdentifier = "heimdall-server" };
+            Assert.IsType<BadRequestObjectResult>(await Certificates(factory, "org-a").Issue(request));
+            Assert.IsType<BadRequestObjectResult>(await Certificates(factory, null).Issue(request));
+            // The service refuses it as well (callers other than the controller, e.g. the BFF proxy's body as is).
+            await Assert.ThrowsAsync<ArgumentException>(() => pki.IssueAsync(request, "u-it", "org-a"));
+        }
+        // The countersigning profile cannot be borrowed by another kind either.
+        await Assert.ThrowsAsync<ArgumentException>(() => pki.IssueAsync(
+            new IssueCertificateRequest { Kind = "computer", Hostname = "x", ProfileName = " heimdall-server-signing " }, "u-it", "org-a"));
+        await using (var db = factory.CreateDbContext())
+        {
+            Assert.Empty(await db.ClientCertificates.ToListAsync());
+        }
+
+        // A tenant-owned row with the server profile and a stored key (e.g. issued before this fix) is never picked as
+        // the countersigning certificate; the platform's own is created instead.
+        var foreign = await pki.IssueAsync(new IssueCertificateRequest { Kind = "computer", Hostname = "tenant-box" }, "u-it", "org-a");
+        await using (var db = factory.CreateDbContext())
+        {
+            var row = await db.ClientCertificates.SingleAsync(c => c.Id == foreign.Record.Id);
+            row.ProfileName = PkiService.ServerSigningProfile;
+            row.PrivateKeyPem = "-----BEGIN PRIVATE KEY-----\nMIIB\n-----END PRIVATE KEY-----";
+            await db.SaveChangesAsync();
+        }
+        using var server = await pki.GetOrCreateServerSigningCertificateAsync();
+        Assert.NotEqual(foreign.Record.Thumbprint, server.Thumbprint);
+        Assert.Contains("urn:heimdall:machine:heimdall-server", CertificateIdentity.FromCertificate(server).Uris);
+    }
+
+    [Fact]
     public async Task IssuedCertificates_CarryTheClientPcsOrTheIssuersOrganization_AndStayWithinIt()
     {
         var factory = TestSupport.NewFactory("cert-org");
