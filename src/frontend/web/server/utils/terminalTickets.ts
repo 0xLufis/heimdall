@@ -1,6 +1,7 @@
 import type { MaintenanceTicket } from './ticketsStore'
+import { ticketIsOpen } from '../../shared/ticketStatus'
 
-/** How many of its station's tickets a kiosk lists. */
+/** How many of its station's tickets a kiosk lists, at least: every open one is listed beyond it. */
 export const TERMINAL_TICKET_LIMIT = 5
 /** How many of a ticket's latest comments the kiosk's read-only ticket view shows. */
 export const TERMINAL_TICKET_COMMENT_LIMIT = 3
@@ -26,6 +27,8 @@ export interface TerminalTicketView {
   updatedAt?: string
   description: string
   isLineStop: boolean
+  /** False for Closed and Resolved: the kiosk lists open tickets as its active dispatches. */
+  isOpen: boolean
   errorCode?: string
   issueType?: string
   reportedByUserName?: string
@@ -68,6 +71,7 @@ export function toTerminalTicketView(ticket: MaintenanceTicket): TerminalTicketV
     updatedAt: ticket.updatedAt,
     description: ticket.description ?? '',
     isLineStop: ticket.isLineStop === true,
+    isOpen: ticketIsOpen(ticket.status),
     errorCode: ticket.errorCode || undefined,
     issueType: ticket.issueType || undefined,
     reportedByUserName: ticket.reportedByUserName || undefined,
@@ -82,23 +86,35 @@ export function toTerminalTicketView(ticket: MaintenanceTicket): TerminalTicketV
   }
 }
 
+const newestFirst = (a: { createdAt: string }, b: { createdAt: string }) =>
+  (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0)
+
 /**
- * The tickets a kiosk lists for its station, in store order. A ticket belongs to the station by id,
- * custom identifier or name; empty values never match, so a ticket without a station is not shown on
- * a kiosk whose machine lacks a custom identifier.
+ * The tickets a kiosk lists: every open one (line stops first, then newest first), then the newest closed
+ * ones up to `limit` in all. An old open ticket (a line stop raised at shift start) must not drop out of
+ * the list because newer tickets were raised and closed since.
+ */
+export function orderTerminalTickets<T extends { isOpen: boolean, isLineStop: boolean, createdAt: string }>(tickets: T[], limit = TERMINAL_TICKET_LIMIT): T[] {
+  const open = tickets.filter(t => t.isOpen).sort((a, b) => Number(b.isLineStop) - Number(a.isLineStop) || newestFirst(a, b))
+  const closed = tickets.filter(t => !t.isOpen).sort(newestFirst)
+  return [...open, ...closed.slice(0, Math.max(0, limit - open.length))]
+}
+
+/**
+ * The tickets a kiosk lists for its station ({@link orderTerminalTickets}). A ticket belongs to the
+ * station by id, custom identifier or name; empty values never match, so a ticket without a station is
+ * not shown on a kiosk whose machine lacks a custom identifier.
  */
 export function terminalTicketsForStation(
   tickets: MaintenanceTicket[],
   machine: { id?: string; name?: string; customIdentifier?: string }
 ): TerminalTicketView[] {
   const stationKeys = [machine.id, machine.customIdentifier].filter((k): k is string => !!k)
-  return tickets
+  return orderTerminalTickets(tickets
     .filter(t =>
       (!!t.stationId && stationKeys.includes(t.stationId)) ||
       (!!machine.name && t.stationName === machine.name))
-    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-    .slice(0, TERMINAL_TICKET_LIMIT)
-    .map(toTerminalTicketView)
+    .map(toTerminalTicketView))
 }
 
 /** What the kiosk reports; the backend clips the texts and picks defaults. */

@@ -465,3 +465,34 @@ describe('kiosk page: a dispatch is sent once, however often it is retried (revi
     expect(keys[1]).not.toBe(keys[0])
   })
 })
+
+describe('kiosk page: active dispatches are the open tickets (review terminal-22)', () => {
+  const ticketOf = (id: string, status: string, isOpen: boolean) => ({ id, ticketNumber: id, title: `Ticket ${id}`, status, priority: 'High', createdAt: '2026-11-17T08:00:00Z', isOpen, isLineStop: false, description: '', comments: [] })
+  const tickets = [ticketOf('TKT-OPEN-1', 'Open', true), ticketOf('TKT-OPEN-2', 'InProgress', true), ticketOf('TKT-DONE-1', 'Closed', false), ticketOf('TKT-DONE-2', 'Resolved', false)]
+
+  it('counts and lists only open tickets as active, and closed ones as recently closed', async () => {
+    answer = async () => stationResponse({ recentTickets: tickets })
+    const { wrapper } = await openPage()
+    expect(wrapper.get('[data-testid="terminal-active-count"]').text()).toBe('Active Shift Dispatches (2)')
+    const rows = wrapper.findAll('[data-testid="terminal-ticket-row"]').map(r => r.text())
+    expect(rows.map(r => r.match(/TKT-\w+-\d/)![0])).toEqual(['TKT-OPEN-1', 'TKT-OPEN-2', 'TKT-DONE-1', 'TKT-DONE-2'])
+    const list = wrapper.get('[data-testid="terminal-recently-closed"]').element.parentElement!.textContent!
+    expect(list.indexOf('Recently closed')).toBeGreaterThan(list.indexOf('TKT-OPEN-2'))
+    expect(list.indexOf('Recently closed')).toBeLessThan(list.indexOf('TKT-DONE-1'))
+  })
+
+  it('the overlay shows the open tickets only', async () => {
+    answer = async () => stationResponse({ recentTickets: tickets })
+    const { wrapper } = await openPage('/terminal/machine/LINE9-OP70?overlay=1')
+    expect(wrapper.get('[data-testid="terminal-active-count"]').text()).toBe('Active Dispatches (2)')
+    expect(wrapper.findAll('[data-testid="terminal-ticket-row"]').map(r => r.text().slice(0, 10))).toEqual(['TKT-OPEN-1', 'TKT-OPEN-2'])
+  })
+
+  it('says there are no active tickets when only closed ones are listed', async () => {
+    answer = async () => stationResponse({ recentTickets: [ticketOf('TKT-DONE-1', 'Closed', false)] })
+    const { wrapper } = await openPage()
+    expect(wrapper.text()).toContain('No active tickets for this station.')
+    expect(wrapper.get('[data-testid="terminal-active-count"]').text()).toBe('Active Shift Dispatches (0)')
+    expect(wrapper.find('[data-testid="terminal-recently-closed"]').exists()).toBe(true)
+  })
+})

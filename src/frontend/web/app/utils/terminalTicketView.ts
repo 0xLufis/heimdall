@@ -13,6 +13,8 @@ export interface TerminalTicket {
   updatedAt?: string
   description?: string
   isLineStop?: boolean
+  /** False for Closed / Resolved; the BFF lists open tickets first. */
+  isOpen?: boolean
   errorCode?: string
   issueType?: string
   reportedByUserName?: string

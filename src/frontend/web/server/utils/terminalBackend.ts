@@ -6,7 +6,8 @@ import { rethrowBffConfigurationError } from './bffConfigurationError'
 import { bffServiceKeyHeaders } from './backendProxy'
 import { backendBaseUrl } from './backendBaseUrl'
 import type { TerminalAuthResult } from './terminalAuth'
-import { TERMINAL_TICKET_COMMENT_LIMIT, type TerminalTicketComment, type TerminalTicketView } from './terminalTickets'
+import { orderTerminalTickets, TERMINAL_TICKET_COMMENT_LIMIT, type TerminalTicketComment, type TerminalTicketView } from './terminalTickets'
+import { ticketIsOpen } from '../../shared/ticketStatus'
 import { asFetchError } from '../../app/utils/fetchError'
 import { parseTerminalTelemetry, type TerminalTelemetry } from '../../app/utils/terminalTelemetry'
 
@@ -35,6 +36,8 @@ export interface TerminalStationTicket {
   resolvedAt?: string | null
   /** At most 3, newest first. */
   latestComments?: TerminalTicketComment[]
+  /** False for the closed statuses; undefined from a backend that does not send it (then read from `status`). */
+  isOpen?: boolean
 }
 
 /** camelCase or PascalCase field of a backend object; undefined when the backend did not send it. */
@@ -166,20 +169,22 @@ export async function fetchTerminalStation(event: H3Event | null | undefined, au
       qrScannedAt: sentText(t, 'qrScannedAt'),
       startedAt: sentText(t, 'startedAt'),
       resolvedAt: sentText(t, 'resolvedAt'),
-      latestComments: parseComments(sent(t, 'latestComments'))
+      latestComments: parseComments(sent(t, 'latestComments')),
+      isOpen: typeof sent(t, 'isOpen') === 'boolean' ? sent(t, 'isOpen') as boolean : undefined
     }))
   }
 }
 
 /**
- * The kiosk's ticket list from the backend's station view, at most `limit`, with what the read-only
- * ticket view shows taken from the view itself (description, check-in, comments, ...). No BFF cache:
- * the station view names no organisation, so the cache cannot be searched in the right partition. A
- * field the backend does not send stays unknown (`qrScannedAt` undefined reads "Unknown", null "Not
- * checked in").
+ * The kiosk's ticket list from the backend's station view: its open tickets, then the newest closed ones
+ * up to `limit` ({@link orderTerminalTickets}), with what the read-only ticket view shows taken from the
+ * view itself (description, check-in, comments, ...). No BFF cache: the station view names no
+ * organisation, so the cache cannot be searched in the right partition. A field the backend does not
+ * send stays unknown (`qrScannedAt` undefined reads "Unknown", null "Not checked in"); `isOpen` then
+ * follows the status.
  */
 export function terminalTicketsFromStation(station: TerminalStation, limit: number): TerminalTicketView[] {
-  return station.recentTickets.slice(0, limit).map(t => ({
+  return orderTerminalTickets(station.recentTickets.map(t => ({
     id: t.id,
     ticketNumber: t.ticketNumber || '',
     title: t.title,
@@ -195,6 +200,7 @@ export function terminalTicketsFromStation(station: TerminalStation, limit: numb
     qrScannedAt: t.qrScannedAt,
     startedAt: t.startedAt,
     resolvedAt: t.resolvedAt,
+    isOpen: t.isOpen ?? ticketIsOpen(t.status),
     comments: t.latestComments ?? []
-  }))
+  })), limit)
 }

@@ -65,8 +65,9 @@ describe('kiosk station view from the backend', () => {
     const res: any = await handler(event('LINE9-OP70', { 'x-terminal-token': 'ws-op70-0123456789abcdef' }))
     expect(calls[0]).toMatchObject({ url: 'http://backend.test/api/v1/terminal/stations/LINE9-OP70', opts: { headers: { 'X-Heimdall-Service-Key': KEY }, query: { clientPcId: 'pc-9' } } })
     expect(res.machine).toMatchObject({ id: STATION, name: 'Backend-only OP70', customIdentifier: 'LINE9-OP70', status: 'active' })
-    expect(res.recentTickets.map((t: any) => t.ticketNumber)).toEqual(['TKT-000043', 'TKT-000042'])
-    expect(res.recentTickets[0]).toMatchObject({ errorCode: 'ALM-GRIP', assignedTechnicianName: 'Anna', description: '', comments: [] })
+    // Both are open: the line stop first (review terminal-22).
+    expect(res.recentTickets.map((t: any) => t.ticketNumber)).toEqual(['TKT-000042', 'TKT-000043'])
+    expect(res.recentTickets.find((t: any) => t.id === 't-2')).toMatchObject({ errorCode: 'ALM-GRIP', assignedTechnicianName: 'Anna', description: '', comments: [] })
     expect(res.workstation).toMatchObject({ workstationId: 'pc-9', workstationHostname: 'IPC-L09-OP70', authenticatedVia: 'WorkstationToken' })
   })
 
@@ -146,6 +147,24 @@ describe('kiosk station view from the backend', () => {
     await expect(handler(event('LINE9-OP70', { 'x-terminal-token': 'ws-op70-0123456789abcdef' }))).rejects.toMatchObject({ statusCode: 401 })
   })
 
+  it('lists the open tickets as active and fills with closed ones, from isOpen or else the status (review terminal-22)', () => {
+    const t = (id: string, hour: number, over: Record<string, unknown>) => ({ ...VIEW.recentTickets[0], id, ticketNumber: id, createdAt: `2026-11-13T${String(hour).padStart(2, '0')}:00:00Z`, ...over })
+    const station = {
+      ...VIEW,
+      recentTickets: [
+        ...[11, 10, 9, 8, 7].map(h => t(`closed-${h}`, h, { status: 'Closed', isOpen: false, isLineStop: false })),
+        t('stop-06', 6, { status: 'Open', isOpen: true, isLineStop: true }),
+        // An older backend without isOpen: read from the status.
+        t('resolved-05', 5, { status: 'Resolved', isLineStop: false }),
+        t('pending-04', 4, { status: 'Pending', isLineStop: false })
+      ]
+    }
+    const views = terminalTicketsFromStation(station as any, 5)
+    expect(views.map(v => [v.id, v.isOpen])).toEqual([['stop-06', true], ['pending-04', true], ['closed-11', false], ['closed-10', false], ['closed-9', false]])
+    // Every open ticket stays listed, whatever the limit.
+    expect(terminalTicketsFromStation(station as any, 1).map(v => v.id)).toEqual(['stop-06', 'pending-04'])
+  })
+
   it('passes the backend\'s refusal on (station not bound to this workstation)', async () => {
     answer = () => Object.assign(new Error('403'), { response: { status: 403 }, data: { message: 'The station is not bound to this workstation.' } })
     await expect(handler(event('LINE9-OP70', { 'x-terminal-token': 'ws-op70-0123456789abcdef' }))).rejects.toMatchObject({ statusCode: 403 })
@@ -198,9 +217,8 @@ describe('kiosk station view from the backend', () => {
         { ...VIEW.recentTickets[1] }
       ]
     } as any, 5)
-    expect(views[0]).toMatchObject({ qrScannedAt: null, reportedByUserName: 'terminal:IPC-L09-OP70', description: '', comments: [] })
-    expect(views[1]!.qrScannedAt).toBeUndefined()
-    expect(terminalTicketsFromStation(VIEW as any, 1)).toHaveLength(1)
+    expect(views.find(v => v.id === 't-2')).toMatchObject({ qrScannedAt: null, reportedByUserName: 'terminal:IPC-L09-OP70', description: '', comments: [] })
+    expect(views.find(v => v.id === 't-1')!.qrScannedAt).toBeUndefined()
   })
 
   it('parses an older station view without the new ticket fields as unknown', async () => {

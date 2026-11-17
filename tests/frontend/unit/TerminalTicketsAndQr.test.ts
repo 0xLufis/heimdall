@@ -87,8 +87,24 @@ describe('kiosk ticket projection (server)', () => {
     // A machine without identifier or name must not pick up tickets that have no station.
     expect(terminalTicketsForStation(tickets, { id: 'm-x' }).map(t => t.id)).toEqual([])
 
-    const many = Array.from({ length: TERMINAL_TICKET_LIMIT + 3 }, (_, i) => ticket({ id: `n${i}` }))
-    expect(terminalTicketsForStation(many, machine)).toHaveLength(TERMINAL_TICKET_LIMIT)
+    // Closed tickets fill the list up to the limit; open ones are all listed (review terminal-22).
+    const closed = Array.from({ length: TERMINAL_TICKET_LIMIT + 3 }, (_, i) => ticket({ id: `c${i}`, status: i % 2 ? 'Closed' : 'Resolved' }))
+    expect(terminalTicketsForStation(closed, machine)).toHaveLength(TERMINAL_TICKET_LIMIT)
+    const open = Array.from({ length: TERMINAL_TICKET_LIMIT + 3 }, (_, i) => ticket({ id: `n${i}` }))
+    expect(terminalTicketsForStation(open, machine)).toHaveLength(TERMINAL_TICKET_LIMIT + 3)
+  })
+
+  it('lists the station\'s open tickets first, line stops first, so an old open one is not pushed out (review terminal-22)', () => {
+    const machine = { id: 'm-op60', name: 'OP060 Vision', customIdentifier: 'OP060' }
+    const at = (hour: number) => `2026-11-12T${String(hour).padStart(2, '0')}:00:00.000Z`
+    const tickets = [
+      ticket({ id: 'stop-0610', status: 'Open', isLineStop: true, createdAt: '2026-11-12T06:10:00.000Z' }),
+      ...[7, 8, 9, 10, 11].map(h => ticket({ id: `closed-${h}`, status: 'Closed', isLineStop: false, createdAt: at(h) })),
+      ticket({ id: 'open-12', status: 'InProgress', isLineStop: false, createdAt: at(12) })
+    ]
+    const views = terminalTicketsForStation(tickets, machine)
+    expect(views.map(v => v.id)).toEqual(['stop-0610', 'open-12', 'closed-11', 'closed-10', 'closed-9'])
+    expect(views.map(v => v.isOpen)).toEqual([true, true, false, false, false])
   })
 })
 

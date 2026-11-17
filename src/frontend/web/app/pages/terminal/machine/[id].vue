@@ -30,6 +30,7 @@ import type { TerminalTicket } from '~/utils/terminalTicketView'
 import { toast } from 'vue-sonner'
 import { resolveTerminalLayout } from '~/utils/terminalLayout'
 import { describeTerminalLoadError, isDevBypass, needsTerminalPairing, terminalRetryDelayMs } from '~/utils/terminalAccess'
+import { ticketIsOpen } from '~/utils/stationStatus'
 import {
   formatTelemetryValue,
   mergeStreamTelemetry,
@@ -104,6 +105,11 @@ const telemetryStateClass = computed(() => terminalStateClass(telemetryState.val
 const telemetryFreshness = computed(() => terminalTelemetryFreshness(liveTelemetry.value))
 
 const recentTickets = ref<TerminalTicket[]>([])
+/** Open tickets are the station's active dispatches; the closed ones the BFF lists after them are history. */
+const isOpenTicket = (t: TerminalTicket) => t.isOpen ?? ticketIsOpen(t.status)
+const openTickets = computed(() => recentTickets.value.filter(isOpenTicket))
+/** The full view's list: the open tickets, then the recently closed ones, marked as such. */
+const listedTickets = computed(() => [...openTickets.value, ...recentTickets.value.filter(t => !isOpenTicket(t))])
 
 // Read-only ticket view and QR codes: panels in the page like the dispatch acknowledgement (no modal
 // overlays). The selected ticket follows the 4 s refresh; if it drops out of the station's list, the
@@ -780,10 +786,10 @@ onUnmounted(() => {
             @close="closeTicket"
           />
           <template v-else>
-            <div class="text-xs font-bold text-slate-400 mb-2">Active Dispatches ({{ recentTickets.length }})</div>
-            <div v-if="recentTickets.length === 0" class="text-xs text-slate-500 font-mono">No active tickets for this station.</div>
+            <div class="text-xs font-bold text-slate-400 mb-2" data-testid="terminal-active-count">Active Dispatches ({{ openTickets.length }})</div>
+            <div v-if="openTickets.length === 0" class="text-xs text-slate-500 font-mono">No active tickets for this station.</div>
             <button
-              v-for="t in recentTickets.slice(0, 3)"
+              v-for="t in openTickets.slice(0, 3)"
               :key="t.id"
               type="button"
               data-testid="terminal-ticket-row"
@@ -1098,21 +1104,26 @@ onUnmounted(() => {
           <div class="flex items-center justify-between mb-3">
             <h3 class="text-xs font-bold text-slate-400 flex items-center gap-2">
               <Clock class="w-4 h-4 text-slate-400" />
-              <span>Active Shift Dispatches ({{ recentTickets.length }})</span>
+              <span data-testid="terminal-active-count">Active Shift Dispatches ({{ openTickets.length }})</span>
             </h3>
             <span class="text-2xs text-slate-500 font-mono">Read-Only View</span>
           </div>
 
-          <div v-if="recentTickets.length === 0" class="text-center py-6 text-slate-500 text-xs font-mono">
+          <div v-if="openTickets.length === 0" class="text-center py-6 text-slate-500 text-xs font-mono">
             No active tickets for this station.
           </div>
-          <div v-else class="space-y-2 overflow-y-auto max-h-48 pr-1">
+          <div v-if="listedTickets.length > 0" class="space-y-2 overflow-y-auto max-h-48 pr-1">
+            <template v-for="(t, i) in listedTickets" :key="t.id">
+            <div
+              v-if="!isOpenTicket(t) && (i === 0 || isOpenTicket(listedTickets[i - 1]!))"
+              data-testid="terminal-recently-closed"
+              class="pt-2 text-2xs font-bold text-slate-500"
+            >Recently closed</div>
             <button
-              v-for="t in recentTickets"
-              :key="t.id"
               type="button"
               data-testid="terminal-ticket-row"
               class="w-full text-left bg-slate-950/60 border border-slate-800/80 rounded-lg p-3 flex items-center justify-between cursor-pointer hover:border-cyan-500/50 transition-colors"
+              :class="{ 'opacity-60': !isOpenTicket(t) }"
               :aria-label="`Open ticket ${t.ticketNumber} (read-only)`"
               @click="openTicket(t)"
             >
@@ -1134,6 +1145,7 @@ onUnmounted(() => {
                 {{ t.status }}
               </span>
             </button>
+            </template>
           </div>
           </template>
         </div>

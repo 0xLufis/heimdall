@@ -1,4 +1,5 @@
 import type { StatusTone } from '~/components/common/StatusBadge.vue'
+import { ticketIsOpen as sharedTicketIsOpen } from '../../shared/ticketStatus'
 
 /**
  * Words and tones for the states a station and a controller can be in (Vue-free, unit-tested), so
@@ -61,7 +62,8 @@ export function ticketStatus(status: string | null | undefined): { label: string
   }
 }
 
-export const ticketIsOpen = (status: string | null | undefined) => status !== 'Closed' && status !== 'Resolved'
+/** Open unless Closed or Resolved (shared with the BFF: shared/ticketStatus.ts). */
+export const ticketIsOpen = sharedTicketIsOpen
 
 /** Finite number with fixed digits, else an em dash (a missing reading is never shown as 0). */
 export function formatReading(value: number | null | undefined, digits = 1): string {
