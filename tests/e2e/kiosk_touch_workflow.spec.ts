@@ -8,12 +8,12 @@ test.describe('Shopfloor Kiosk Touch Workflow E2E', () => {
 
     // Verify Station Terminal Header
     await expect(page.getByText(/OP-10 CNC Machining Cell/i)).toBeVisible({ timeout: 10000 })
-    await expect(page.getByText(/Live PLC Telemetry/i)).toBeVisible()
+    await expect(page.getByText(/PLC Telemetry/i)).toBeVisible()
 
     // Verify Read-Only Telemetry Cards
     await expect(page.getByText(/PLC State/i)).toBeVisible()
     await expect(page.getByText(/Cycle Time/i)).toBeVisible()
-    await expect(page.getByText(/Spindle Temp/i)).toBeVisible()
+    await expect(page.getByText(/Temperature/i)).toBeVisible()
     await expect(page.getByText('Vibration (RMS)').first()).toBeVisible()
 
     // Verify 2-Click Fault Presets Grid
@@ -82,7 +82,7 @@ test.describe('Shopfloor Kiosk Touch Workflow E2E', () => {
         await tokenInput.fill(process.env.E2E_TERMINAL_TOKEN!)
         await authBtn.click()
         // Should bind and load telemetry dashboard
-        await expect(page.getByText(/Live PLC Telemetry/i)).toBeVisible({ timeout: 5000 })
+        await expect(page.getByText(/PLC Telemetry/i)).toBeVisible({ timeout: 5000 })
       }).toPass({ timeout: 30_000 })
     })
   })

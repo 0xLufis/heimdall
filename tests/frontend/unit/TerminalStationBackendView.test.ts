@@ -70,6 +70,29 @@ describe('kiosk station view from the backend', () => {
     expect(res.workstation).toMatchObject({ workstationId: 'pc-9', workstationHostname: 'IPC-L09-OP70', authenticatedVia: 'WorkstationToken' })
   })
 
+  it('serves the station\'s real telemetry snapshot from the backend, nothing generated (review terminal-03)', async () => {
+    const telemetry = {
+      state: 'STALE', lastDataAt: '2026-11-17T08:05:00Z', cycleTimeMs: 0, spindleRpm: null, temperatureC: 41.5,
+      vibrationMmS: null, powerKw: null, totalPartsProduced: 4211, scrapParts: 0, oee: null
+    }
+    answer = () => ({ ...VIEW, telemetry })
+    const first: any = await handler(event('LINE9-OP70', { 'x-terminal-token': 'ws-op70-0123456789abcdef' }))
+    const second: any = await handler(event('LINE9-OP70', { 'x-terminal-token': 'ws-op70-0123456789abcdef' }))
+    expect(first.telemetry).toEqual(telemetry)
+    // The same snapshot gives the same answer: no random or time-derived values.
+    expect(second.telemetry).toEqual(first.telemetry)
+    for (const invented of ['plcState', 'hydraulicPressureBar', 'productionCount', 'partDefectCount', 'feedRatePercentage', 'heartbeatTimestamp']) {
+      expect(first.telemetry).not.toHaveProperty(invented)
+    }
+  })
+
+  it('answers telemetry null when the backend has no snapshot or does not send the field', async () => {
+    answer = () => ({ ...VIEW, telemetry: null })
+    expect(((await handler(event('LINE9-OP70', { 'x-terminal-token': 'ws-op70-0123456789abcdef' }))) as any).telemetry).toBeNull()
+    answer = () => VIEW
+    expect(((await handler(event('LINE9-OP70', { 'x-terminal-token': 'ws-op70-0123456789abcdef' }))) as any).telemetry).toBeNull()
+  })
+
   it('passes the backend\'s refusal on (station not bound to this workstation)', async () => {
     answer = () => Object.assign(new Error('403'), { response: { status: 403 }, data: { message: 'The station is not bound to this workstation.' } })
     await expect(handler(event('LINE9-OP70', { 'x-terminal-token': 'ws-op70-0123456789abcdef' }))).rejects.toMatchObject({ statusCode: 403 })

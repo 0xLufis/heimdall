@@ -7,6 +7,7 @@ import { backendBaseUrl } from './backendBaseUrl'
 import type { TerminalAuthResult } from './terminalAuth'
 import type { TerminalTicketView } from './terminalTickets'
 import { asFetchError } from '../../app/utils/fetchError'
+import { parseTerminalTelemetry, type TerminalTelemetry } from '../../app/utils/terminalTelemetry'
 
 /** One ticket of the backend's kiosk station view (`TerminalTicketSummaryDto`). */
 export interface TerminalStationTicket {
@@ -30,6 +31,12 @@ export interface TerminalStation {
   operationalState?: string | null
   workstationId: string
   workstationHostname?: string | null
+  /**
+   * The station's latest real telemetry snapshot (`TerminalStationTelemetryDto`): measurements null until
+   * reported, the backend's freshness verdict in `state`. Null without a snapshot or from a backend that
+   * does not send the field.
+   */
+  telemetry: TerminalTelemetry | null
   /** Newest first, at most 20. */
   recentTickets: TerminalStationTicket[]
 }
@@ -82,6 +89,7 @@ export async function fetchTerminalStation(event: H3Event | null | undefined, au
     operationalState: raw.operationalState ?? raw.OperationalState ?? null,
     workstationId: String(raw.workstationId ?? raw.WorkstationId ?? ''),
     workstationHostname: raw.workstationHostname ?? raw.WorkstationHostname ?? null,
+    telemetry: parseTerminalTelemetry(raw.telemetry ?? raw.Telemetry),
     recentTickets: tickets.map(t => ({
       id: String(t.id ?? t.Id),
       ticketNumber: t.ticketNumber ?? t.TicketNumber ?? null,

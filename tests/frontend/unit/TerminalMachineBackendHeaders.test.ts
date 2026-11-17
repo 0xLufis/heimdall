@@ -58,6 +58,8 @@ describe('terminal machine route: backend headers', () => {
     // The machine lookup, then the station's tickets read as the operator (backend tenant filter).
     expect(fetchCalls.map(c => c.url)).toEqual(['http://backend.test/api/v1/machine/unknown-station', 'http://backend.test/api/v1/tickets'])
     for (const call of fetchCalls) expect(call.opts.headers).toEqual({ Authorization: 'Bearer sess-token', 'X-Organization-Id': 'org-session' })
+    // A session has no kiosk station view: no snapshot, and certainly no generated one (review terminal-03).
+    expect(res.telemetry).toBeNull()
   })
 
   it('sends no client headers for a workstation-token kiosk, only the service key and its ClientPc', async () => {

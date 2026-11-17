@@ -72,24 +72,11 @@ export default defineEventHandler(async (event) => {
   // A certificate-authenticated workstation only opens stations bound to its controller.
   assertTerminalStationAccess(terminalAuth, id, machine.id, machine.customIdentifier)
 
-  // Generate live PLC telemetry for this terminal
-  const isOperational = machine.status === 'active'
-  const isMaintenance = machine.status === 'maintenance'
-  const plcState = isOperational ? 'RUN' : (isMaintenance ? 'MAINT' : 'STOP')
-
-  const now = new Date()
-  const liveTelemetry = {
-    plcState,
-    heartbeatTimestamp: now.toISOString(),
-    cycleTimeMs: isOperational ? Number((1200 + (Math.sin(now.getTime() / 10000) * 150)).toFixed(1)) : 0,
-    spindleSpeedRpm: isOperational ? Math.round(11800 + Math.random() * 400) : 0,
-    spindleTemperatureC: isOperational ? Number((42.5 + Math.random() * 5).toFixed(1)) : 22.0,
-    vibrationEnvelopeMmS: isOperational ? Number((1.12 + Math.random() * 0.4).toFixed(2)) : 0.05,
-    hydraulicPressureBar: isOperational ? Number((148.0 + Math.random() * 6).toFixed(1)) : 0.0,
-    productionCount: 4890,
-    partDefectCount: 3,
-    feedRatePercentage: isOperational ? 100 : 0
-  }
+  // The station's latest real telemetry: the snapshot the backend's kiosk view reports for workstation
+  // kiosks (values null until the PLC reported them, the backend's freshness verdict in `state`). An
+  // operator session or a dev kiosk has no such view: null here, and the page shows what the live
+  // telemetry stream (maintenance hub, session only) reports. Never a generated value.
+  const telemetry = station?.telemetry ?? null
 
   // Strictly read-only recent tickets for this station, with what the kiosk's read-only ticket view shows.
   // An operator session reads as itself (backend tenant filter); a workstation kiosk sees the station's
@@ -117,7 +104,7 @@ export default defineEventHandler(async (event) => {
       controllers: machine.controllers || [],
       responsibleTeams: machine.responsibleTeams || []
     },
-    telemetry: liveTelemetry,
+    telemetry,
     recentTickets,
     workstation: {
       terminalMode: 'TouchscreenKiosk',

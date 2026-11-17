@@ -30,6 +30,15 @@ import type { TerminalTicket } from '~/utils/terminalTicketView'
 import { toast } from 'vue-sonner'
 import { resolveTerminalLayout } from '~/utils/terminalLayout'
 import { describeTerminalLoadError, isDevBypass, needsTerminalPairing, terminalRetryDelayMs } from '~/utils/terminalAccess'
+import {
+  formatTelemetryValue,
+  mergeStreamTelemetry,
+  parseTerminalTelemetry,
+  terminalStateClass,
+  terminalStateDisplay,
+  terminalTelemetryFreshness,
+  type TerminalTelemetry
+} from '~/utils/terminalTelemetry'
 
 definePageMeta({
   layout: false
@@ -58,17 +67,12 @@ const pairingInput = ref('')
 // Machine & Telemetry Data
 const loading = ref(true)
 const machineData = ref<any>(null)
-const liveTelemetry = ref<any>({
-  plcState: 'OFFLINE',
-  cycleTimeMs: 0,
-  spindleSpeedRpm: 0,
-  spindleTemperatureC: 0,
-  vibrationEnvelopeMmS: 0,
-  hydraulicPressureBar: 0,
-  productionCount: 0,
-  partDefectCount: 0,
-  feedRatePercentage: 0
-})
+/**
+ * The station's latest real telemetry snapshot from the poll (workstation kiosks: the backend's kiosk
+ * station view). Null when the backend has none, and always for sessions and dev kiosks, which read
+ * the live stream instead. Values are null until the station reported them; nothing is generated.
+ */
+const telemetrySnapshot = ref<TerminalTelemetry | null>(null)
 import { useTelemetryStream } from '~/composables/useTelemetryStream'
 import { asFetchError, fetchErrorStatus } from '~/utils/fetchError'
 
@@ -80,15 +84,16 @@ const stream = useTelemetryStream({
   })
 })
 
-watch(() => stream.latestValues.value, (newVals) => {
-  if (newVals) {
-    if (newVals.cycleTimeMs) liveTelemetry.value.cycleTimeMs = newVals.cycleTimeMs
-    if (newVals.spindleRpm) liveTelemetry.value.spindleSpeedRpm = newVals.spindleRpm
-    if (newVals.spindleTempC) liveTelemetry.value.spindleTemperatureC = newVals.spindleTempC
-    if (newVals.vibrationMmS) liveTelemetry.value.vibrationEnvelopeMmS = newVals.vibrationMmS
-    if (newVals.plcState) liveTelemetry.value.plcState = newVals.plcState
-  }
-}, { deep: true })
+/** What the tiles show: the snapshot, with the live stream's values on top while it reports (0 included). */
+const liveTelemetry = computed<TerminalTelemetry>(() => mergeStreamTelemetry(telemetrySnapshot.value, {
+  values: stream.latestValues.value,
+  plcState: stream.latestPlcState.value,
+  live: stream.signalState.value === 'live',
+  lastSampleAt: stream.lastHeartbeat.value ? stream.lastHeartbeat.value.toISOString() : null
+}))
+const telemetryState = computed(() => terminalStateDisplay(liveTelemetry.value.state))
+const telemetryStateClass = computed(() => terminalStateClass(telemetryState.value.tone))
+const telemetryFreshness = computed(() => terminalTelemetryFreshness(liveTelemetry.value))
 
 const recentTickets = ref<TerminalTicket[]>([])
 
@@ -309,7 +314,7 @@ async function fetchTerminalData(byUser = false) {
 
     if (res && res.machine) {
       machineData.value = res.machine
-      liveTelemetry.value = res.telemetry
+      telemetrySnapshot.value = parseTerminalTelemetry(res.telemetry)
       recentTickets.value = res.recentTickets || []
       isAuthenticated.value = true
       needsPairing.value = false
@@ -545,23 +550,28 @@ onUnmounted(() => {
           <button type="button" class="shrink-0 h-10 px-3 rounded-lg border border-rose-500/50 text-rose-200 text-xs font-bold cursor-pointer" @click="dispatchError = ''">Dismiss</button>
         </div>
 
-        <!-- Key live values -->
-        <div class="grid grid-cols-4 gap-2">
+        <!-- Key values: the station's real readings, "No data" until reported -->
+        <div
+          v-if="telemetryFreshness.stale"
+          data-testid="terminal-telemetry-freshness"
+          class="text-xs font-mono text-amber-300"
+        >{{ telemetryFreshness.text }}</div>
+        <div class="grid grid-cols-4 gap-2" :class="{ 'opacity-60': telemetryFreshness.stale }">
           <div class="bg-slate-900/80 border border-slate-800 rounded-lg p-2 min-w-0">
             <div class="text-2xs font-bold text-slate-400">PLC</div>
-            <div class="text-sm font-semibold font-mono truncate" :class="liveTelemetry.plcState === 'RUN' ? 'text-emerald-400' : 'text-amber-400'">{{ liveTelemetry.plcState || 'RUN' }}</div>
+            <div class="text-sm font-semibold font-mono truncate" :class="telemetryStateClass" data-testid="terminal-telemetry-state">{{ telemetryState.label }}</div>
           </div>
           <div class="bg-slate-900/80 border border-slate-800 rounded-lg p-2 min-w-0">
             <div class="text-2xs font-bold text-slate-400">Cycle ms</div>
-            <div class="text-sm font-semibold font-mono text-cyan-400 truncate">{{ liveTelemetry.cycleTimeMs || '1240.5' }}</div>
+            <div class="text-sm font-semibold font-mono text-cyan-400 truncate" data-testid="terminal-telemetry-cycle">{{ formatTelemetryValue(liveTelemetry.cycleTimeMs, 1) }}</div>
           </div>
           <div class="bg-slate-900/80 border border-slate-800 rounded-lg p-2 min-w-0">
             <div class="text-2xs font-bold text-slate-400">Temp °C</div>
-            <div class="text-sm font-semibold font-mono text-orange-400 truncate">{{ liveTelemetry.spindleTemperatureC || '44.8' }}</div>
+            <div class="text-sm font-semibold font-mono text-orange-400 truncate" data-testid="terminal-telemetry-temperature">{{ formatTelemetryValue(liveTelemetry.temperatureC, 1) }}</div>
           </div>
           <div class="bg-slate-900/80 border border-slate-800 rounded-lg p-2 min-w-0">
             <div class="text-2xs font-bold text-slate-400">Vib mm/s</div>
-            <div class="text-sm font-semibold font-mono text-yellow-400 truncate">{{ liveTelemetry.vibrationEnvelopeMmS || '1.24' }}</div>
+            <div class="text-sm font-semibold font-mono text-yellow-400 truncate" data-testid="terminal-telemetry-vibration">{{ formatTelemetryValue(liveTelemetry.vibrationMmS, 2) }}</div>
           </div>
         </div>
 
@@ -823,26 +833,31 @@ onUnmounted(() => {
         <div class="flex items-center justify-between">
           <h2 class="text-sm font-semibold text-slate-400 flex items-center gap-2">
             <Gauge class="w-4 h-4 text-cyan-400" />
-            <span>Live PLC Telemetry (Read-Only)</span>
+            <span>PLC Telemetry (Read-Only)</span>
           </h2>
           <span class="text-xs font-mono text-cyan-500 flex items-center gap-1.5">
             <span class="w-2 h-2 rounded-full bg-cyan-400" />
             <span>400ms Polling</span>
           </span>
         </div>
+        <div
+          v-if="telemetryFreshness.text"
+          data-testid="terminal-telemetry-freshness"
+          class="-mt-3 text-xs font-mono"
+          :class="telemetryFreshness.stale ? 'text-amber-300' : 'text-slate-500'"
+        >{{ telemetryFreshness.text }}</div>
 
-        <!-- Telemetry Metrics Grid -->
-        <div class="grid grid-cols-2 gap-3.5">
+        <!-- Telemetry Metrics Grid: the station's real readings, "No data" until reported -->
+        <div class="grid grid-cols-2 gap-3.5" :class="{ 'opacity-60': telemetryFreshness.stale }">
           <!-- Metric 1: PLC State -->
           <div class="bg-slate-900/80 border border-slate-800 rounded-lg p-4 flex flex-col justify-between">
             <div class="flex items-center justify-between text-xs text-slate-400">
               <span class="font-bold">PLC State</span>
               <Activity class="w-4 h-4 text-cyan-400" />
             </div>
-            <div class="text-3xl font-semibold font-mono mt-2" :class="liveTelemetry.plcState === 'RUN' ? 'text-emerald-400' : 'text-amber-400'">
-              {{ liveTelemetry.plcState || 'RUN' }}
+            <div class="text-3xl font-semibold font-mono mt-2" :class="telemetryStateClass" data-testid="terminal-telemetry-state">
+              {{ telemetryState.label }}
             </div>
-            <div class="text-2xs text-slate-500 mt-1 font-mono">TwinCAT 3.1 Runtime</div>
           </div>
 
           <!-- Metric 2: Cycle Time -->
@@ -851,58 +866,54 @@ onUnmounted(() => {
               <span class="font-bold">Cycle Time</span>
               <Clock class="w-4 h-4 text-cyan-400" />
             </div>
-            <div class="text-3xl font-semibold font-mono text-cyan-400 mt-2">
-              {{ liveTelemetry.cycleTimeMs || '1240.5' }} <span class="text-sm text-slate-400">ms</span>
+            <div class="text-3xl font-semibold font-mono text-cyan-400 mt-2" data-testid="terminal-telemetry-cycle">
+              {{ formatTelemetryValue(liveTelemetry.cycleTimeMs, 1) }} <span v-if="liveTelemetry.cycleTimeMs !== null" class="text-sm text-slate-400">ms</span>
             </div>
-            <div class="text-2xs text-slate-500 mt-1 font-mono">Nominal: 1200 ms</div>
           </div>
 
-          <!-- Metric 3: Spindle Temp -->
+          <!-- Metric 3: Temperature -->
           <div class="bg-slate-900/80 border border-slate-800 rounded-lg p-4 flex flex-col justify-between">
             <div class="flex items-center justify-between text-xs text-slate-400">
-              <span class="font-bold">Spindle Temp</span>
+              <span class="font-bold">Temperature</span>
               <Thermometer class="w-4 h-4 text-orange-400" />
             </div>
-            <div class="text-3xl font-semibold font-mono text-orange-400 mt-2">
-              {{ liveTelemetry.spindleTemperatureC || '44.8' }} <span class="text-sm text-slate-400">°C</span>
+            <div class="text-3xl font-semibold font-mono text-orange-400 mt-2" data-testid="terminal-telemetry-temperature">
+              {{ formatTelemetryValue(liveTelemetry.temperatureC, 1) }} <span v-if="liveTelemetry.temperatureC !== null" class="text-sm text-slate-400">°C</span>
             </div>
-            <div class="text-2xs text-slate-500 mt-1 font-mono">Limit: 65.0 °C</div>
           </div>
 
-          <!-- Metric 4: Vibration Envelope -->
+          <!-- Metric 4: Vibration -->
           <div class="bg-slate-900/80 border border-slate-800 rounded-lg p-4 flex flex-col justify-between">
             <div class="flex items-center justify-between text-xs text-slate-400">
               <span class="font-bold">Vibration (RMS)</span>
               <Zap class="w-4 h-4 text-yellow-400" />
             </div>
-            <div class="text-3xl font-semibold font-mono text-yellow-400 mt-2">
-              {{ liveTelemetry.vibrationEnvelopeMmS || '1.24' }} <span class="text-sm text-slate-400">mm/s</span>
+            <div class="text-3xl font-semibold font-mono text-yellow-400 mt-2" data-testid="terminal-telemetry-vibration">
+              {{ formatTelemetryValue(liveTelemetry.vibrationMmS, 2) }} <span v-if="liveTelemetry.vibrationMmS !== null" class="text-sm text-slate-400">mm/s</span>
             </div>
-            <div class="text-2xs text-slate-500 mt-1 font-mono">ISO 10816 Zone A</div>
           </div>
 
-          <!-- Metric 5: Production Count -->
+          <!-- Metric 5: Spindle Speed -->
+          <div class="bg-slate-900/80 border border-slate-800 rounded-lg p-4 flex flex-col justify-between">
+            <div class="flex items-center justify-between text-xs text-slate-400">
+              <span class="font-bold">Spindle Speed</span>
+              <Gauge class="w-4 h-4 text-cyan-400" />
+            </div>
+            <div class="text-3xl font-semibold font-mono text-cyan-400 mt-2" data-testid="terminal-telemetry-rpm">
+              {{ formatTelemetryValue(liveTelemetry.spindleRpm, 0) }} <span v-if="liveTelemetry.spindleRpm !== null" class="text-sm text-slate-400">rpm</span>
+            </div>
+          </div>
+
+          <!-- Metric 6: Production Count -->
           <div class="bg-slate-900/80 border border-slate-800 rounded-lg p-4 flex flex-col justify-between">
             <div class="flex items-center justify-between text-xs text-slate-400">
               <span class="font-bold">Parts Produced</span>
               <Layers class="w-4 h-4 text-cyan-400" />
             </div>
-            <div class="text-3xl font-semibold font-mono text-white mt-2">
-              {{ (liveTelemetry.productionCount || 4890).toLocaleString() }}
+            <div class="text-3xl font-semibold font-mono text-white mt-2" data-testid="terminal-telemetry-parts">
+              {{ formatTelemetryValue(liveTelemetry.totalPartsProduced, 0) }}
             </div>
-            <div class="text-2xs text-emerald-400 mt-1 font-mono">Shift Target: 5,000</div>
-          </div>
-
-          <!-- Metric 6: Hydraulic Pressure -->
-          <div class="bg-slate-900/80 border border-slate-800 rounded-lg p-4 flex flex-col justify-between">
-            <div class="flex items-center justify-between text-xs text-slate-400">
-              <span class="font-bold">Hydraulic Press.</span>
-              <Gauge class="w-4 h-4 text-cyan-400" />
-            </div>
-            <div class="text-3xl font-semibold font-mono text-cyan-400 mt-2">
-              {{ liveTelemetry.hydraulicPressureBar || '149.2' }} <span class="text-sm text-slate-400">bar</span>
-            </div>
-            <div class="text-2xs text-slate-500 mt-1 font-mono">Operating: 140-160 bar</div>
+            <div class="text-2xs text-slate-500 mt-1 font-mono" data-testid="terminal-telemetry-scrap">Scrap: {{ formatTelemetryValue(liveTelemetry.scrapParts, 0) }}</div>
           </div>
         </div>
 

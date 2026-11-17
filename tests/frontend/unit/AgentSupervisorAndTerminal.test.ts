@@ -141,13 +141,18 @@ describe('Agent Supervisor, Recipe Watcher & Terminal Kiosk', () => {
           status: 'active',
           controllers: [{ id: 'c-1', hostname: 'IPC-L1-01' }]
         },
+        // The station's real snapshot from the backend's kiosk station view; null values were not reported.
         telemetry: {
-          plcState: 'RUN',
+          state: 'RUNNING',
+          lastDataAt: '2026-11-17T08:05:00Z',
           cycleTimeMs: 1240.5,
-          spindleTemperatureC: 44.8,
-          vibrationEnvelopeMmS: 1.24,
-          hydraulicPressureBar: 149.2,
-          productionCount: 4890
+          spindleRpm: null,
+          temperatureC: 44.8,
+          vibrationMmS: 1.24,
+          powerKw: null,
+          totalPartsProduced: 4890,
+          scrapParts: 3,
+          oee: null
         },
         recentTickets: [],
         workstation: {
@@ -158,7 +163,7 @@ describe('Agent Supervisor, Recipe Watcher & Terminal Kiosk', () => {
         }
       }
       expect(terminalResponse.machine.status).toBe('active')
-      expect(terminalResponse.telemetry.plcState).toBe('RUN')
+      expect(terminalResponse.telemetry.state).toBe('RUNNING')
       expect(terminalResponse.workstation.readOnly).toBe(true)
       expect(terminalResponse.workstation.terminalMode).toBe('TouchscreenKiosk')
     })
