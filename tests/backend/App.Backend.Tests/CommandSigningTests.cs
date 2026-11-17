@@ -103,9 +103,33 @@ public class CommandSigningTests
         await using var db = factory.CreateDbContext();
         var command = await db.QueuedAgentCommands.SingleAsync();
         Assert.Equal("FILE_CHECK", command.Type);
+        // The agent's path, as written: not resolved with the backend's rules ("/app/C:\Recipes\line1.csv" on Linux).
+        Assert.Equal("C:\\Recipes\\line1.csv", command.Payload);
         Assert.Equal(MachineId, command.TargetMachineIdentifier);
         Assert.False(string.IsNullOrEmpty(command.EnvelopeSignature));
         Assert.True(AgentAuthenticator(DevSigner).Authenticate(TelemetryIngestionService.ToServerCommand(command)).Accepted);
+    }
+
+    [Fact]
+    public async Task FileCheck_ValidatesTheSyntaxOnly_AndQueuesThePathAsGiven()
+    {
+        var factory = NewFactory();
+        var controller = new AgentCommandController(factory, NullLogger<AgentCommandController>.Instance, DevSigner);
+        var pcId = await SeedPcAsync(factory);
+
+        foreach (var path in new[] { " \\\\server\\share\\x.nc ", "D:\\CNC\\prog1.nc", "recipes/part.nc", "/opt/recipes/line 1.csv" })
+        {
+            Assert.IsType<OkObjectResult>(await controller.FileCheck(pcId, path));
+        }
+        foreach (var path in new[] { "C:\\Recipes\\..\\Windows\\win.ini", "../etc/passwd", "C:\\x\u0001y", "C:\\x\\run.ps1", "file:///etc/passwd",
+                     "C:\\x\\CON.txt", "C:\\" + new string('a', App.Contracts.Sanitization.PathSanitizer.MaxPathLength) })
+        {
+            Assert.IsType<BadRequestObjectResult>(await controller.FileCheck(pcId, path));
+        }
+
+        await using var db = factory.CreateDbContext();
+        Assert.Equal(new[] { "/opt/recipes/line 1.csv", "D:\\CNC\\prog1.nc", "\\\\server\\share\\x.nc", "recipes/part.nc" },
+            (await db.QueuedAgentCommands.Select(c => c.Payload).ToListAsync()).OrderBy(p => p, StringComparer.Ordinal));
     }
 
     [Fact]

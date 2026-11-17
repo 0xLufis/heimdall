@@ -112,8 +112,10 @@ public class AgentCommandController : ControllerBase
             return BadRequest(new ApiError(ErrorCode.MissingRequiredField, "File path is required."));
         }
 
-        // Anti-Stuxnet path sanitization: disallow traversal, null bytes, and dangerous extensions
-        if (!PathSanitizer.TrySanitizePath(filePath, out var safePath, out var errorCode, disallowExecutables: true))
+        // Anti-Stuxnet path checks: no traversal, null bytes, control characters or dangerous extensions. Syntax only: the
+        // path is the agent's, which canonicalises it with its own platform's rules (a Windows path resolved on the Linux
+        // backend became "/app/C:\..."); it is queued as given, trimmed.
+        if (!PathSanitizer.TryValidatePathSyntax(filePath, out var safePath, out var errorCode, disallowExecutables: true))
         {
             _logger.LogWarning("FILE_CHECK command rejected by controller: path '{RawPath}' failed sanitization ({Code})", filePath, errorCode);
             return BadRequest(new ApiError(errorCode, $"File path failed security validation: {errorCode}"));

@@ -25,6 +25,40 @@ public static class PathSanitizer
         ".psc1", ".psc2", ".msh", ".msh1", ".msh2", ".mshxml", ".msh1xml", ".msh2xml"
     };
 
+    /// <summary>Longest path <see cref="TryValidatePathSyntax"/> accepts (PATH_MAX on Linux; Windows long paths are shorter in practice).</summary>
+    public const int MaxPathLength = 4096;
+
+    /// <summary>
+    /// Validates the syntax of a path meant for another machine (no null bytes or control characters, no URI scheme,
+    /// no traversal, no DOS device names, optionally no executable extension, at most <see cref="MaxPathLength"/>
+    /// characters) without resolving it: <see cref="Path.GetFullPath(string)"/> would apply this machine's rules, so a
+    /// Windows path checked on a Linux backend became <c>/app/C:\...</c>. The receiver canonicalises with its own rules
+    /// (<see cref="TrySanitizePath"/>).
+    /// </summary>
+    /// <param name="rawPath">The incoming path string.</param>
+    /// <param name="path">The path as given, trimmed, if valid; otherwise empty.</param>
+    /// <param name="errorCode">The failure code if invalid; otherwise ErrorCode.None.</param>
+    /// <param name="disallowExecutables">If true, disallows executable file extensions.</param>
+    public static bool TryValidatePathSyntax(string? rawPath, out string path, out ErrorCode errorCode, bool disallowExecutables = false)
+    {
+        path = string.Empty;
+        var trimmed = rawPath?.Trim();
+        if (string.IsNullOrEmpty(trimmed))
+        {
+            errorCode = ErrorCode.MissingRequiredField;
+            return false;
+        }
+        if (trimmed.Length > MaxPathLength)
+        {
+            errorCode = ErrorCode.InvalidPath;
+            return false;
+        }
+        if (!HasSafeSyntax(trimmed, disallowExecutables, out errorCode)) return false;
+
+        path = trimmed;
+        return true;
+    }
+
     /// <summary>
     /// Validates and sanitizes a file or directory path.
     /// </summary>
@@ -47,6 +81,27 @@ public static class PathSanitizer
             return false;
         }
 
+        if (!HasSafeSyntax(rawPath, disallowExecutables, out errorCode)) return false;
+
+        // 7. Resolve full canonical path without throwing on unexpected input
+        try
+        {
+            sanitizedPath = Path.GetFullPath(rawPath);
+            errorCode = ErrorCode.None;
+            return true;
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or IOException or System.Security.SecurityException)
+        {
+            // Path.GetFullPath rejects the input (invalid characters, too long, unsupported format).
+            sanitizedPath = string.Empty;
+            errorCode = ErrorCode.InvalidPath;
+            return false;
+        }
+    }
+
+    /// <summary>Steps 1-6 of <see cref="TrySanitizePath"/>: the checks that do not depend on this machine's file system rules.</summary>
+    private static bool HasSafeSyntax(string rawPath, bool disallowExecutables, out ErrorCode errorCode)
+    {
         // 1. Guard against null byte poisoning (e.g. "safe.json\0.exe")
         if (rawPath.Contains('\0'))
         {
@@ -107,20 +162,8 @@ public static class PathSanitizer
             }
         }
 
-        // 7. Resolve full canonical path without throwing on unexpected input
-        try
-        {
-            sanitizedPath = Path.GetFullPath(rawPath);
-            errorCode = ErrorCode.None;
-            return true;
-        }
-        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or IOException or System.Security.SecurityException)
-        {
-            // Path.GetFullPath rejects the input (invalid characters, too long, unsupported format).
-            sanitizedPath = string.Empty;
-            errorCode = ErrorCode.InvalidPath;
-            return false;
-        }
+        errorCode = ErrorCode.None;
+        return true;
     }
 
     /// <summary>
