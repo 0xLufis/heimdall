@@ -107,6 +107,40 @@ export function assertSimulationEnabled(): void {
 /**
  * Throws a 503 Service Unavailable error if the specified platform module is disabled.
  */
+/**
+ * Backend controllers (first segment of the `/api/v1/...` path, lower case) that belong to a module: the
+ * generic proxy (`/api/proxy/<path>`, with or without `v1/`) answers 503 for them while the module is off.
+ */
+const PROXY_MODULE_SEGMENTS: Readonly<Record<string, 'ticketing' | 'inventory' | 'telemetry'>> = {
+  maintenanceticket: 'ticketing',
+  tickets: 'ticketing',
+  'ticket-templates': 'ticketing',
+  delegation: 'ticketing',
+  technician: 'ticketing',
+  tasks: 'ticketing',
+  inventory: 'inventory',
+  component: 'inventory',
+  'parts-catalogue': 'inventory',
+  analytics: 'telemetry',
+  diagnosticsnapshot: 'telemetry'
+}
+
+/**
+ * The module of a backend path as the generic proxy forwards it (its sub-path after `/api/v1/`, already
+ * sanitized: decoded segments, no empty ones); null for core endpoints.
+ */
+export function moduleOfBackendPath(subPath: string): 'ticketing' | 'inventory' | 'telemetry' | null {
+  const first = subPath.split('/').find(Boolean)
+  if (!first) return null
+  let segment: string
+  try {
+    segment = decodeURIComponent(first).toLowerCase()
+  } catch {
+    return null
+  }
+  return PROXY_MODULE_SEGMENTS[segment] ?? null
+}
+
 export function assertModuleEnabled(module: 'core' | 'ticketing' | 'inventory' | 'telemetry'): void {
   if (module === 'core') return
   const flags = getFeatureFlags()
