@@ -178,7 +178,11 @@ export interface ReportedPlugin {
   restarts: number
   lastError?: string | null
   capabilities: string[]
-  /** Null for built-in and in-process plugins: only process plugins are confined. */
+  /**
+   * What the agent applied to the plugin's process, as it reported it. Null when it reported nothing: built-in
+   * plugins are not confined, and agents report it only for supervised service plugins (command plugins are
+   * confined per run without a report), so null does not mean "not a separate process".
+   */
   confinement: AppliedConfinement | null
 }
 

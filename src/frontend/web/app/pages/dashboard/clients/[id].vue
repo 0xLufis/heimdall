@@ -610,7 +610,7 @@ onUnmounted(() => { if (clock) clearInterval(clock) })
                 <span v-if="row.detail || row.lastError || row.healthDetail" class="block text-xs text-muted-foreground [overflow-wrap:anywhere]">{{ row.detail || row.lastError || row.healthDetail }}</span>
                 <span v-if="row.restarts" class="block text-xs text-muted-foreground tabular-nums">{{ row.restarts }} {{ row.restarts === 1 ? 'restart' : 'restarts' }}</span>
               </template>
-              <template #cell-confinement="{ row }"><PluginAppliedConfinement :confinement="row.confinement" compact /></template>
+              <template #cell-confinement="{ row }"><PluginAppliedConfinement :confinement="row.confinement" :built-in="row.isBuiltIn" compact /></template>
             </DataTable>
           </PageSection>
           <PageSection title="Installed packages" :count="packages.length" flush>

@@ -128,13 +128,25 @@ describe('PluginAppliedConfinement (reported by the agent)', () => {
     expect(wrapper.get('[data-testid="plugin-not-enforced"]').text()).toContain('Process limit is not enforced on Linux')
   })
 
-  it('shows the refusal, the agent policy, and plugins that are not separate processes', () => {
+  it('shows the refusal and the agent policy', () => {
     const refused = mount(PluginAppliedConfinement, { props: { confinement: { level: 'strict', mechanism: 'none', applied: false, refusal: 'The agent does not run as root, so the systemd unit cannot be started.' } } })
     expect(refused.attributes('data-applied')).toBe('Refused: cannot be confined')
     expect(refused.get('[data-testid="plugin-confinement-refusal"]').text()).toMatch(/does not run as root/)
     const policy = mount(PluginAppliedConfinement, { props: { confinement: { level: 'none', mechanism: 'none', applied: false, unconfinedByPolicy: true } } })
     expect(policy.get('[data-testid="plugin-unconfined-by-policy"]').text()).toMatch(/AllowUnconfinedPlugins/)
-    expect(mount(PluginAppliedConfinement, { props: { confinement: null } }).text()).toBe('Not a separate process')
+  })
+
+  it('claims nothing for an installed plugin whose confinement the agent did not report (review ui-11)', () => {
+    // Command plugins are confined per run, but agents report a confinement only for supervised service plugins.
+    const unreported = mount(PluginAppliedConfinement, { props: { confinement: null } })
+    expect(unreported.text()).toBe('Not reported')
+    expect(unreported.attributes('data-applied')).toBe('not-reported')
+    expect(mount(PluginAppliedConfinement, { props: { confinement: null, builtIn: false, compact: true } }).text()).toBe('Not reported')
+    // A built-in plugin is compiled into the agent: no plugin confinement applies.
+    expect(mount(PluginAppliedConfinement, { props: { confinement: null, builtIn: true } }).text()).toBe('Built into the agent')
+    for (const builtIn of [true, false]) {
+      expect(mount(PluginAppliedConfinement, { props: { confinement: null, builtIn } }).text()).not.toContain('Not a separate process')
+    }
   })
 })
 
@@ -264,7 +276,7 @@ describe('where plugins appear', () => {
   it('the client PC page has a Plugins section with the applied confinement and an honest empty state', () => {
     const page = source('pages/dashboard/clients/[id].vue')
     expect(page).toMatch(/reportedPlugins\(controller\.value\?\.inventoryItems/)
-    expect(page).toMatch(/<PluginAppliedConfinement :confinement="row\.confinement" compact \/>/)
+    expect(page).toMatch(/<PluginAppliedConfinement :confinement="row\.confinement" :built-in="row\.isBuiltIn" compact \/>/)
     expect(page).toMatch(/title="The agent has not reported any plugin\."/)
     // Plugin components no longer show as rows of the hardware table.
     expect(page).toMatch(/startsWith\(PLUGIN_COMPONENT_PREFIX\)\)\.map/)

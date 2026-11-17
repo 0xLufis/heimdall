@@ -4,20 +4,26 @@
  * level, mechanism, applied or not, why it was refused, whether the agent's own policy let it run
  * unconfined, and the declared restrictions the host does not enforce.
  *
- * Props: confinement (null for plugins that are not separate processes), compact (one line: table cells).
+ * Props: confinement (null when the agent reported none), builtIn (compiled into the agent: trusted like the
+ * agent itself, no plugin confinement), compact (one line: table cells).
+ *
+ * Without a reported confinement nothing is claimed for an installed plugin: the agent confines command
+ * plugins per run and reports the confinement only for supervised service plugins, so "not reported" is
+ * all that is known.
  */
 import { computed } from 'vue'
 import StatusBadge from '~/components/common/StatusBadge.vue'
 import { appliedConfinementState, confinementLevelInfo, mechanismLabel, type AppliedConfinement } from '~/utils/agentPlugins'
 
-const props = withDefaults(defineProps<{ confinement: AppliedConfinement | null; compact?: boolean }>(), { compact: false })
+const props = withDefaults(defineProps<{ confinement: AppliedConfinement | null; builtIn?: boolean; compact?: boolean }>(), { builtIn: false, compact: false })
 
 const state = computed(() => appliedConfinementState(props.confinement))
 const level = computed(() => confinementLevelInfo(props.confinement?.level))
 </script>
 
 <template>
-  <span v-if="!confinement" class="text-muted-foreground" data-testid="plugin-applied-confinement" data-applied="none">Not a separate process</span>
+  <span v-if="!confinement && builtIn" class="text-muted-foreground" data-testid="plugin-applied-confinement" data-applied="built-in">Built into the agent</span>
+  <span v-else-if="!confinement" class="text-muted-foreground" data-testid="plugin-applied-confinement" data-applied="not-reported">Not reported</span>
   <div v-else class="space-y-1" data-testid="plugin-applied-confinement" :data-applied="state.label">
     <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
       <StatusBadge plain :tone="state.tone" :label="state.label" />
