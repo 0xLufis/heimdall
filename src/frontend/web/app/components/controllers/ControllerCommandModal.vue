@@ -6,7 +6,7 @@ import { Button } from '~/components/ui/button'
 import RbacButton from '~/components/common/RbacButton.vue'
 import { Input } from '~/components/ui/input'
 import { Terminal, ShieldCheck, Loader2, X } from 'lucide-vue-next'
-import { describeAgentCommandError } from '~/utils/agentCommandErrors'
+import { describeAgentCommandError, describeAgentConfigError } from '~/utils/agentCommandErrors'
 import { trustBundleConfigPatch, trustBundleProblem } from '~/utils/agentTrustBundle'
 import { countPemCertificates } from '~/utils/pki'
 import { COMMAND_DIALOG_SETTINGS, agentNumberSettingProblem } from '~/utils/agentConfigUpdatePolicy'
@@ -69,13 +69,14 @@ const handleQueueCommand = async () => {
   successMessage.value = ''
   errorMessage.value = ''
 
+  const config = configPatch.value
   try {
     // The backend signs every queued command; the client sends only the command itself.
     const base = `/api/proxy/AgentCommand/${encodeURIComponent(props.controller.id)}`
     if (commandType.value === 'UPDATE_CONFIG') {
       await $fetch(`${base}/update-config`, {
         method: 'POST',
-        body: { config: configPatch.value }
+        body: { config }
       })
     } else {
       // file-check takes the path as a bare JSON string.
@@ -92,7 +93,9 @@ const handleQueueCommand = async () => {
       emit('update:open', false)
     }, 1500)
   } catch (err) {
-    errorMessage.value = describeAgentCommandError(err, 'Failed to queue command. Please verify network connectivity and permissions.')
+    const fallback = 'Failed to queue command. Please verify network connectivity and permissions.'
+    // A 403 for UPDATE_CONFIG names the settings only system administrators may send (e.g. another trust bundle).
+    errorMessage.value = commandType.value === 'UPDATE_CONFIG' ? describeAgentConfigError(err, config, fallback) : describeAgentCommandError(err, fallback)
   } finally {
     isSubmitting.value = false
   }

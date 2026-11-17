@@ -2,7 +2,8 @@
 import { NativeSelect } from '~/components/ui/native-select'
 import { SearchableSelect } from '~/components/ui/searchable-select'
 import { SegmentedControl } from '~/components/ui/segmented-control'
-import { describeAgentCommandError } from '~/utils/agentCommandErrors'
+import { describeAgentConfigError } from '~/utils/agentCommandErrors'
+import { FLEET_POLICY_AGENT_SETTINGS, agentNumberSettingProblem, fleetPolicyAgentConfig } from '~/utils/agentConfigUpdatePolicy'
 import { ref, computed, onMounted, watch } from 'vue'
 import {
   SlidersHorizontal,
@@ -39,6 +40,7 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@
 import { useControllers } from '~/composables/useControllers'
 import { useTelemetryTemplates } from '~/composables/useTelemetryTemplates'
 import { useFeatureFlags } from '~/composables/useFeatureFlags'
+import { useAuthSession } from '~/composables/useAuthSession'
 import type { FleetAgentPolicy, OuTagRecipeRule } from '~/types/telemetry'
 import {
   evaluateFleetAssignments,
@@ -57,6 +59,9 @@ definePageMeta({
 const { controllers, fetchControllers } = useControllers()
 const { allTemplates, fetchTemplates } = useTelemetryTemplates()
 const { enableDebugFeatures } = useFeatureFlags()
+// Only system administrators may change an agent's trust and transport anchors remotely (backend
+// AgentConfigUpdatePolicy): the policy's security settings are theirs to see and to push.
+const { canAdministerSystem } = useAuthSession()
 // Debug features exist only in dev builds (`__HEIMDALL_DEV__`): a production build has no raw-stream option.
 const rawStreamOption = __HEIMDALL_DEV__
   ? { value: 'None', label: 'None (Stream all raw packets - Debug)' }
@@ -66,6 +71,7 @@ const isSavingPolicy = ref(false)
 const saveSuccess = ref(false)
 const dispatchingHostId = ref<string | null>(null)
 const dispatchSuccessMessage = ref<string | null>(null)
+const dispatchFailureMessage = ref<string | null>(null)
 const isPushingBulk = ref(false)
 const bulkProgress = ref<{ current: number; total: number }>({ current: 0, total: 0 })
 
@@ -124,7 +130,8 @@ const defaultIndustrialRules: OuTagRecipeRule[] = [
 // Master fleet policy
 const fleetPolicy = ref<FleetAgentPolicy>({
   configSchemaVersion: '1.0.0',
-  backendUrl: 'http://localhost:5001',
+  // No invented URL: pushed only when an administrator enters one.
+  backendUrl: '',
   authType: 'NoAuth',
   enforceHardwareBinding: true,
   spoolEncryptionMode: 'AES_256_GCM',
@@ -143,7 +150,14 @@ const fleetPolicy = ref<FleetAgentPolicy>({
 
 // Manual Host Specific Overrides (Host ID -> Template Recipe ID)
 const manualOverrides = ref<Record<string, string>>({})
-const dispatchedLogs = ref<Array<{ id: string; hostname: string; time: string; status: string; template: string }>>([])
+const dispatchedLogs = ref<Array<{ id: string; hostname: string; time: string; status: string; settings: string }>>([])
+
+// Push Config sends AgentConfig keys only: the operational settings to everyone, the trust and transport
+// anchors only when a system administrator ticks them in (anyone else would get 403 for every agent).
+const pushAnchors = ref(false)
+const policyAgentConfig = computed(() => fleetPolicyAgentConfig(fleetPolicy.value, canAdministerSystem.value && pushAnchors.value))
+const fleetSettingProblems = computed<Record<string, string | null>>(() => Object.fromEntries(FLEET_POLICY_AGENT_SETTINGS.map(({ field, setting }) =>
+  [field, agentNumberSettingProblem(setting, fleetPolicy.value[field])])))
 
 // Search & Filter State
 const searchQuery = ref('')
@@ -477,85 +491,92 @@ function onRuleDragEnd() {
 }
 
 // Dispatch Commands
-async function dispatchConfigToHost(controller: any, silent: boolean = false) {
+/**
+ * Queues the fleet policy's agent settings (a signed UPDATE_CONFIG) for one client PC. Resolves to null when the
+ * command was queued, otherwise to why not. Telemetry recipes are not agent settings and are not sent.
+ */
+async function dispatchConfigToHost(controller: any, silent: boolean = false): Promise<string | null> {
+  const { config, summary, problems } = policyAgentConfig.value
+  if (problems.length) {
+    const reason = `Fix the fleet policy's agent settings first: ${problems.join('; ')}`
+    if (!silent) toast.error(reason)
+    return reason
+  }
   if (!silent) {
     dispatchingHostId.value = controller.id
     dispatchSuccessMessage.value = null
-  }
-
-  const evalData = fleetEvaluations.value[controller.id]
-  const assignedTplId = evalData?.recipeId || fleetPolicy.value.assignedTemplateId
-  const template = allTemplates.value.find(t => t.recipeId === assignedTplId)
-
-  const configPayload = {
-    ...fleetPolicy.value,
-    assignedTemplate: template || null
+    dispatchFailureMessage.value = null
   }
 
   try {
-    const res = await $fetch<any>('/api/telemetry/dispatch', {
+    const res = await $fetch<{ success?: boolean; error?: string }>('/api/telemetry/dispatch', {
       method: 'POST',
       body: {
         clientPcId: controller.id,
-        config: configPayload
+        config
       }
     })
+    if (!res?.success) throw new Error(res?.error || 'The backend did not confirm the command.')
 
-    if (res.success) {
-      if (!silent) {
-        dispatchSuccessMessage.value = `Dispatched UPDATE_CONFIG to ${controller.hostname} (${template?.name || 'Standard Baseline'})`
-        setTimeout(() => { dispatchSuccessMessage.value = null }, 3500)
-      }
-      dispatchedLogs.value.unshift({
-        id: `log-${Date.now()}-${Math.random()}`,
-        hostname: controller.hostname,
-        time: new Date().toLocaleTimeString(),
-        status: 'Queued / Applied',
-        template: template?.name || 'Standard Baseline'
-      })
-    } else if (!silent) {
-      toast.error(res?.error || 'Failed to dispatch configuration')
+    if (!silent) {
+      dispatchSuccessMessage.value = `Queued UPDATE_CONFIG for ${controller.hostname}: ${summary}.`
+      setTimeout(() => { dispatchSuccessMessage.value = null }, 3500)
     }
+    dispatchedLogs.value.unshift({
+      id: `log-${Date.now()}-${Math.random()}`,
+      hostname: controller.hostname,
+      time: new Date().toLocaleTimeString(),
+      // Agents do not acknowledge: queued is all that is known here.
+      status: 'Queued',
+      settings: summary
+    })
+    return null
   } catch (err) {
-    if (!silent) toast.error(describeAgentCommandError(err, 'Error communicating with backend'))
+    const reason = describeAgentConfigError(err, config, 'Error communicating with backend')
+    if (!silent) toast.error(reason)
+    return reason
   } finally {
     if (!silent) dispatchingHostId.value = null
   }
 }
 
-async function pushToFilteredHosts() {
-  const nodes = filteredAllControllers.value
+/** Pushes to every given client PC and reports how many were queued and why the others were not. */
+async function pushToHosts(nodes: any[], scope: string) {
   if (nodes.length === 0) return
+  const { problems } = policyAgentConfig.value
+  if (problems.length) {
+    toast.error(`Fix the fleet policy's agent settings first: ${problems.join('; ')}`)
+    return
+  }
 
   isPushingBulk.value = true
+  dispatchSuccessMessage.value = null
+  dispatchFailureMessage.value = null
   bulkProgress.value = { current: 0, total: nodes.length }
 
+  let queued = 0
+  let firstFailure: string | null = null
   for (const c of nodes) {
-    await dispatchConfigToHost(c, true)
+    const failure = await dispatchConfigToHost(c, true)
+    if (failure) firstFailure ??= `${c.hostname}: ${failure}`
+    else queued++
     bulkProgress.value.current++
   }
 
   isPushingBulk.value = false
-  dispatchSuccessMessage.value = `Successfully dispatched configuration to all ${nodes.length} filtered controllers!`
-  setTimeout(() => { dispatchSuccessMessage.value = null }, 4000)
-}
-
-async function pushToAllHosts() {
-  const nodes = controllers.value
-  if (nodes.length === 0) return
-
-  isPushingBulk.value = true
-  bulkProgress.value = { current: 0, total: nodes.length }
-
-  for (const c of nodes) {
-    await dispatchConfigToHost(c, true)
-    bulkProgress.value.current++
+  if (queued > 0) {
+    dispatchSuccessMessage.value = queued === nodes.length
+      ? `Queued UPDATE_CONFIG for all ${nodes.length} ${scope}.`
+      : `Queued UPDATE_CONFIG for ${queued} of ${nodes.length} ${scope}.`
+    setTimeout(() => { dispatchSuccessMessage.value = null }, 4000)
   }
-
-  isPushingBulk.value = false
-  dispatchSuccessMessage.value = `Successfully dispatched configuration to all ${nodes.length} fleet controllers!`
-  setTimeout(() => { dispatchSuccessMessage.value = null }, 4000)
+  if (firstFailure) {
+    dispatchFailureMessage.value = `${nodes.length - queued} of ${nodes.length} ${scope} were not queued. First refusal - ${firstFailure}`
+  }
 }
+
+const pushToFilteredHosts = () => pushToHosts(filteredAllControllers.value, 'filtered controllers')
+const pushToAllHosts = () => pushToHosts(controllers.value, 'fleet controllers')
 </script>
 
 <template>
@@ -596,6 +617,13 @@ async function pushToAllHosts() {
     <div v-if="dispatchSuccessMessage" class="p-3.5 rounded-lg bg-indigo-500/10 border border-indigo-500/20 text-indigo-600 dark:text-indigo-400 text-xs font-medium flex items-center gap-2.5">
       <CheckCircle2 class="size-4 shrink-0" />
       <span>{{ dispatchSuccessMessage }}</span>
+    </div>
+
+    <div v-if="dispatchFailureMessage" class="p-3.5 rounded-lg bg-destructive/10 border border-destructive/30 text-destructive text-xs font-medium flex items-center justify-between gap-2.5" data-testid="fleet-push-failures">
+      <span>{{ dispatchFailureMessage }}</span>
+      <button type="button" class="p-0.5 rounded text-destructive/80 hover:text-destructive" title="Dismiss" @click="dispatchFailureMessage = null">
+        <X class="size-3.5" />
+      </button>
     </div>
 
     <div v-if="isPushingBulk" class="p-3.5 rounded-lg bg-indigo-500/10 border border-indigo-500/20 text-indigo-600 dark:text-indigo-400 text-xs font-medium flex items-center justify-between">
@@ -768,10 +796,21 @@ async function pushToAllHosts() {
       </CardHeader>
       <CardContent class="p-5 space-y-6">
         <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
-          <!-- Backend URL -->
-          <div class="space-y-1.5">
-            <Label class="text-xs font-medium text-muted-foreground">Master Ingestion URL</Label>
-            <Input v-model="fleetPolicy.backendUrl" class="bg-background border-border text-foreground font-mono text-xs h-9 rounded-lg" />
+          <!-- Operational agent settings: every endpoint manager pushes these -->
+          <div v-for="{ field, setting } in FLEET_POLICY_AGENT_SETTINGS" :key="field" class="space-y-1.5">
+            <Label class="text-xs font-medium text-muted-foreground">{{ setting.label }}</Label>
+            <Input
+              v-model.number="fleetPolicy[field]"
+              type="number"
+              step="1"
+              :min="setting.min"
+              :max="setting.max"
+              :aria-invalid="fleetSettingProblems[field] ? 'true' : undefined"
+              :data-testid="`fleet-setting-${field}`"
+              class="bg-background border-border text-foreground font-mono text-xs h-9 rounded-lg"
+            />
+            <p v-if="fleetSettingProblems[field]" class="text-2xs text-destructive" :data-testid="`fleet-setting-problem-${field}`">{{ fleetSettingProblems[field] }}</p>
+            <p v-else class="text-2xs text-muted-foreground">{{ setting.description }}</p>
           </div>
 
           <!-- Delta Evaluation -->
@@ -789,38 +828,6 @@ async function pushToAllHosts() {
             </NativeSelect>
           </div>
 
-          <!-- Encryption Mode -->
-          <div class="space-y-1.5">
-            <Label class="text-xs font-medium text-muted-foreground">Spool Disk Encryption</Label>
-            <NativeSelect
-              v-model="fleetPolicy.spoolEncryptionMode"
-              aria-label="Spool Disk Encryption"
-              size="md"
-              block
-            >
-              <option value="AES_256_GCM">AES-256-GCM (Hardware Bound)</option>
-              <option value="DPAPI">Windows DPAPI</option>
-              <option value="Plaintext">Plaintext (Development only)</option>
-            </NativeSelect>
-          </div>
-
-          <!-- PII Scrubber -->
-          <div class="space-y-1.5">
-            <Label class="text-xs font-medium text-muted-foreground">PII & IP Scrubber Level</Label>
-            <SegmentedControl
-              v-model="fleetPolicy.piiScrubberStrictLevel"
-              aria-label="PII & IP Scrubber Level"
-              :options="[{ value: 'Strict', label: 'Strict' }, { value: 'Standard', label: 'Standard' }, { value: 'Disabled', label: 'Disabled' }]"
-              block
-            />
-          </div>
-
-          <!-- Max Spool Size -->
-          <div class="space-y-1.5">
-            <Label class="text-xs font-medium text-muted-foreground">Max Spool Disk (MB)</Label>
-            <Input v-model.number="fleetPolicy.maxSpoolDiskMb" type="number" class="bg-background border-border text-foreground font-mono text-xs h-9 rounded-lg" />
-          </div>
-
           <!-- Default Template -->
           <div class="space-y-1.5">
             <Label class="text-xs font-medium text-muted-foreground">Default Fleet Recipe (Fallback)</Label>
@@ -832,24 +839,72 @@ async function pushToAllHosts() {
           </div>
         </div>
 
-        <!-- Master Security Switches -->
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4 border-t border-border">
-          <div class="flex items-center justify-between p-3.5 rounded-lg bg-muted/30 border border-border">
-            <div>
-              <div class="text-xs font-semibold text-foreground">Hardware-Bound Cryptographic Sealing</div>
-              <div class="text-xs text-muted-foreground mt-0.5">Binds secrets and agent tokens to CPU/Machine-ID and TPM</div>
+        <!-- Trust and transport anchors: system administrators only (backend AgentConfigUpdatePolicy) -->
+        <div v-if="canAdministerSystem" class="space-y-4 pt-4 border-t border-border" data-testid="fleet-security-settings">
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+            <!-- Backend URL -->
+            <div class="space-y-1.5">
+              <Label class="text-xs font-medium text-muted-foreground">Master Ingestion URL</Label>
+              <Input v-model="fleetPolicy.backendUrl" placeholder="Not pushed when empty" class="bg-background border-border text-foreground font-mono text-xs h-9 rounded-lg" />
             </div>
-            <input type="checkbox" v-model="fleetPolicy.enforceHardwareBinding" class="size-4 rounded border-border text-indigo-600 focus:ring-indigo-500" />
+
+            <!-- Encryption Mode -->
+            <div class="space-y-1.5">
+              <Label class="text-xs font-medium text-muted-foreground">Spool Disk Encryption</Label>
+              <NativeSelect
+                v-model="fleetPolicy.spoolEncryptionMode"
+                aria-label="Spool Disk Encryption"
+                size="md"
+                block
+              >
+                <option value="AES_256_GCM">AES-256-GCM (Hardware Bound)</option>
+                <option value="DPAPI">Windows DPAPI</option>
+                <option value="Plaintext">Plaintext (Development only)</option>
+              </NativeSelect>
+            </div>
+
+            <!-- PII Scrubber -->
+            <div class="space-y-1.5">
+              <Label class="text-xs font-medium text-muted-foreground">PII & IP Scrubber Level</Label>
+              <SegmentedControl
+                v-model="fleetPolicy.piiScrubberStrictLevel"
+                aria-label="PII & IP Scrubber Level"
+                :options="[{ value: 'Strict', label: 'Strict' }, { value: 'Standard', label: 'Standard' }, { value: 'Disabled', label: 'Disabled' }]"
+                block
+              />
+            </div>
           </div>
 
-          <div class="flex items-center justify-between p-3.5 rounded-lg bg-muted/30 border border-border">
-            <div>
-              <div class="text-xs font-semibold text-foreground">Allow Remote Diagnostic & File Checks</div>
-              <div class="text-xs text-muted-foreground mt-0.5">Master kill-switch for remote commands (locked to Admin)</div>
+          <!-- Master Security Switches -->
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="flex items-center justify-between p-3.5 rounded-lg bg-muted/30 border border-border">
+              <div>
+                <div class="text-xs font-semibold text-foreground">Hardware-Bound Cryptographic Sealing</div>
+                <div class="text-xs text-muted-foreground mt-0.5">Binds secrets and agent tokens to CPU/Machine-ID and TPM</div>
+              </div>
+              <input type="checkbox" v-model="fleetPolicy.enforceHardwareBinding" class="size-4 rounded border-border text-indigo-600 focus:ring-indigo-500" />
             </div>
-            <input type="checkbox" v-model="fleetPolicy.allowRemoteExecution" class="size-4 rounded border-border text-indigo-600 focus:ring-indigo-500" />
+
+            <div class="flex items-center justify-between p-3.5 rounded-lg bg-muted/30 border border-border">
+              <div>
+                <div class="text-xs font-semibold text-foreground">Allow Remote Diagnostic & File Checks</div>
+                <div class="text-xs text-muted-foreground mt-0.5">Master kill-switch for remote commands (locked to Admin)</div>
+              </div>
+              <input type="checkbox" v-model="fleetPolicy.allowRemoteExecution" class="size-4 rounded border-border text-indigo-600 focus:ring-indigo-500" />
+            </div>
           </div>
+
+          <label class="flex items-start gap-2.5 p-3.5 rounded-lg border border-amber-500/30 bg-amber-500/5 text-xs text-foreground">
+            <input v-model="pushAnchors" type="checkbox" class="size-4 mt-0.5 rounded border-border text-indigo-600 focus:ring-indigo-500" data-testid="fleet-push-anchors" />
+            <span>
+              <span class="font-semibold">Push these security and transport settings with Push Config</span>
+              <span class="block text-muted-foreground mt-0.5">They replace each agent's own values (system administrators only). Without the tick, Push Config sends the operational settings above only.</span>
+            </span>
+          </label>
         </div>
+        <p v-else class="pt-4 border-t border-border text-xs text-muted-foreground" data-testid="fleet-security-settings-admin-only">
+          The security and transport settings (ingestion URL, spool encryption, PII scrubbing, hardware binding, remote execution) are changed on agents by system administrators only. Push Config sends the operational settings above.
+        </p>
       </CardContent>
     </Card>
 
@@ -865,6 +920,9 @@ async function pushToAllHosts() {
             <CardDescription class="text-xs text-muted-foreground mt-1">
               Real-time rule evaluation, Active Directory OU & asset tag badges, and high-scale paginated dispatch
             </CardDescription>
+            <p class="text-2xs text-muted-foreground mt-1" data-testid="fleet-push-summary">
+              Push Config queues a signed UPDATE_CONFIG with the fleet policy's agent settings<template v-if="policyAgentConfig.summary"> ({{ policyAgentConfig.summary }})</template>. Telemetry recipes are not agent settings and are not sent.
+            </p>
           </div>
           <div class="flex flex-wrap items-center gap-2.5">
             <Button variant="outline" size="sm" @click="fetchControllers(false)" class="border-border bg-card hover:bg-muted text-foreground text-xs font-medium rounded-lg h-8">
@@ -1245,7 +1303,7 @@ async function pushToAllHosts() {
           <div class="flex items-center gap-2">
             <CheckCircle2 class="size-3.5 text-emerald-600 dark:text-emerald-400" />
             <span class="text-foreground font-medium">{{ log.hostname }}</span>
-            <span class="text-muted-foreground">→ {{ log.template }}</span>
+            <span class="text-muted-foreground">→ {{ log.settings }}</span>
           </div>
           <div class="flex items-center gap-3">
             <span class="text-xs text-indigo-600 dark:text-indigo-400 font-medium">{{ log.status }}</span>

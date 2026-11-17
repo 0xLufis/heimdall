@@ -1,3 +1,5 @@
+import type { FleetAgentPolicy } from '~/types/telemetry'
+
 /**
  * Which agent settings a remote `UPDATE_CONFIG` (`POST /api/v1/AgentCommand/{clientPcId}/update-config`)
  * may change, and the settings the web app offers for it.
@@ -47,6 +49,9 @@ export function restrictedAgentConfigKeys(config: Record<string, unknown>): stri
  */
 export interface AgentNumberSetting {
   key: OperationalAgentConfigKey
+  /** "Inventory refresh interval": for sentences ("inventory refresh interval 60 s"). */
+  name: string
+  /** "Inventory refresh interval (seconds)": for form labels. */
   label: string
   description: string
   unit: string
@@ -58,6 +63,7 @@ export interface AgentNumberSetting {
 export const AGENT_NUMBER_SETTINGS = {
   HardwarePollIntervalSeconds: {
     key: 'HardwarePollIntervalSeconds',
+    name: 'Inventory refresh interval',
     label: 'Inventory refresh interval (seconds)',
     description: 'How long the agent reuses its hardware and operating system inventory before reading it again.',
     unit: 's',
@@ -67,6 +73,7 @@ export const AGENT_NUMBER_SETTINGS = {
   },
   PluginExecutionTimeoutSeconds: {
     key: 'PluginExecutionTimeoutSeconds',
+    name: 'Plugin run timeout',
     label: 'Plugin run timeout (seconds)',
     description: 'How long one run of a command plugin may take before the agent stops it.',
     unit: 's',
@@ -76,6 +83,7 @@ export const AGENT_NUMBER_SETTINGS = {
   },
   MaxSpoolDiskMb: {
     key: 'MaxSpoolDiskMb',
+    name: 'Offline spool limit',
     label: 'Offline spool limit (MB)',
     description: 'Disk space for the reports the agent keeps while the backend cannot be reached; the oldest are dropped beyond it.',
     unit: 'MB',
@@ -85,6 +93,7 @@ export const AGENT_NUMBER_SETTINGS = {
   },
   HeartbeatIntervalSeconds: {
     key: 'HeartbeatIntervalSeconds',
+    name: 'Supervisor check interval',
     label: 'Supervisor check interval (seconds)',
     description: 'How often the agent\'s watchdog checks its memory limit and sends pending crash reports (at least every 5 s; read when the agent starts).',
     unit: 's',
@@ -110,4 +119,72 @@ export function agentNumberSettingProblem(setting: AgentNumberSetting, value: un
   if (typeof value !== 'number' || !Number.isInteger(value)) return 'Enter a whole number.'
   if (value < setting.min || value > setting.max) return `The agent accepts ${setting.min} to ${setting.max} ${setting.unit}.`
   return null
+}
+
+/** "offline spool limit 500 MB" */
+export function describeAgentNumberSetting(setting: AgentNumberSetting, value: number): string {
+  return `${setting.name.toLowerCase()} ${value} ${setting.unit}`
+}
+
+/**
+ * The fleet policy's operational agent settings (telemetry configuration page): every endpoint manager pushes these.
+ */
+export const FLEET_POLICY_AGENT_SETTINGS = [
+  { field: 'maxSpoolDiskMb', setting: AGENT_NUMBER_SETTINGS.MaxSpoolDiskMb },
+  { field: 'heartbeatIntervalSeconds', setting: AGENT_NUMBER_SETTINGS.HeartbeatIntervalSeconds }
+] as const satisfies ReadonlyArray<{ field: keyof FleetAgentPolicy; setting: AgentNumberSetting }>
+
+/**
+ * The fleet policy's trust and transport anchors and the agent setting each one is. Only system administrators may
+ * push them (the backend refuses everyone else with 403), and only when they choose to. The policy's other fields are
+ * not agent settings (rules, recipes, settings the agent no longer has) and are never sent.
+ */
+export const FLEET_POLICY_ANCHOR_SETTINGS = [
+  { field: 'backendUrl', key: 'BackendUrl' },
+  { field: 'spoolEncryptionMode', key: 'SpoolEncryptionMode' },
+  { field: 'piiScrubberStrictLevel', key: 'PiiScrubberStrictLevel' },
+  { field: 'enforceHardwareBinding', key: 'EnforceHardwareBinding' },
+  { field: 'allowRemoteExecution', key: 'AllowRemoteExecution' }
+] as const satisfies ReadonlyArray<{ field: keyof FleetAgentPolicy; key: string }>
+
+export interface FleetPolicyAgentConfig {
+  /** The `config` of the UPDATE_CONFIG: AgentConfig keys only. */
+  config: Record<string, unknown>
+  /** "offline spool limit 500 MB, supervisor check interval 10 s" (+ the anchors, when included). */
+  summary: string
+  /** Why the policy cannot be pushed as it is; empty when it can. */
+  problems: string[]
+}
+
+/**
+ * The agent configuration a fleet-policy push sends: the operational settings, and the trust and transport anchors
+ * only with `includeAnchors` (a system administrator who chose to push them). An empty anchor is left out rather
+ * than sent as empty.
+ */
+export function fleetPolicyAgentConfig(policy: Partial<FleetAgentPolicy>, includeAnchors: boolean): FleetPolicyAgentConfig {
+  const config: Record<string, unknown> = {}
+  const parts: string[] = []
+  const problems: string[] = []
+  for (const { field, setting } of FLEET_POLICY_AGENT_SETTINGS) {
+    const value = policy[field]
+    const problem = agentNumberSettingProblem(setting, value)
+    if (problem) {
+      problems.push(`${setting.name}: ${problem}`)
+    } else {
+      config[setting.key] = value
+      parts.push(describeAgentNumberSetting(setting, value as number))
+    }
+  }
+  if (includeAnchors) {
+    let anchors = 0
+    for (const { field, key } of FLEET_POLICY_ANCHOR_SETTINGS) {
+      const value = policy[field]
+      if (typeof value === 'boolean') config[key] = value
+      else if (typeof value === 'string' && value.trim()) config[key] = value.trim()
+      else continue
+      anchors++
+    }
+    if (anchors) parts.push('security and transport settings')
+  }
+  return { config, summary: parts.join(', '), problems }
 }

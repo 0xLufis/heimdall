@@ -1,3 +1,5 @@
+import { restrictedAgentConfigKeys, TRUST_BUNDLE_CONFIG_KEY } from '~/utils/agentConfigUpdatePolicy'
+
 /** HTTP status the backend answers when it cannot sign agent commands (no HEIMDALL_MASTER_PRIVATE_KEY). */
 export const COMMAND_SIGNING_UNAVAILABLE_STATUS = 503
 
@@ -14,4 +16,23 @@ export function describeAgentCommandError(err: unknown, fallback = 'Failed to qu
   }
   if (status === 403) return 'You are not allowed to send this command to agents.'
   return e?.data?.message || e?.data?.statusMessage || e?.message || fallback
+}
+
+/**
+ * {@link describeAgentCommandError} for a refused `UPDATE_CONFIG` (`config` is what was sent): a 403 for settings that
+ * only system administrators change remotely (trust and transport anchors, unknown keys, a trust bundle other than
+ * the backend's own) says which, instead of a bare "not allowed".
+ */
+export function describeAgentConfigError(err: unknown, config: Record<string, unknown>, fallback?: string): string {
+  const e = err as { statusCode?: number; status?: number } | null
+  if ((e?.statusCode ?? e?.status) === 403) {
+    const restricted = restrictedAgentConfigKeys(config)
+    if (restricted.length) {
+      return `Only system administrators change these agent settings remotely: ${restricted.join(', ')}. Nothing was queued.`
+    }
+    if (Object.keys(config).some(key => key.toLowerCase() === TRUST_BUNDLE_CONFIG_KEY.toLowerCase())) {
+      return 'Endpoint managers may send only Heimdall\'s own trust bundle ("Load Heimdall bundle"); another bundle needs a system administrator. Nothing was queued.'
+    }
+  }
+  return describeAgentCommandError(err, fallback)
 }
