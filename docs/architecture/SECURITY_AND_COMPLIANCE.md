@@ -386,8 +386,15 @@ validity, chain to a trusted CA, end-entity only. Revocation: Heimdall-issued ce
 the default `NoCheck` is a documented gap, reported as a warning.
 
 **Identity mapping**: a user certificate maps to the Better-Auth user whose e-mail equals the UPN or the
-e-mail SAN; a computer certificate maps to a ClientPc by machine URI, else DNS name = hostname (full or
-first label), else the registered `certificate_thumbprint`.
+e-mail SAN. A Heimdall-issued computer certificate maps to a ClientPc of its issuing organisation (or one without
+an organisation) by machine URI, else DNS name = hostname (full or first label), else the registered
+`certificate_thumbprint`. A certificate of an external CA (AD or imported) maps only by exact, unambiguous
+evidence: the registered thumbprint, else the machine URI, else a `dNSName` equal to the whole host name (no
+first-label match); evidence that matches more than one ClientPc, of any organisations, maps nothing.
+**Limitation**: trusted CAs have no organisation, so an external CA vouches for host names in every organisation:
+whoever may enrol a certificate with a chosen `dNSName` or URI SAN on a trusted external CA can claim a unique host
+name of another organisation's controller. Trust only external CAs whose enrolment (SAN supply) you control, or give
+kiosks Heimdall-issued certificates, which stay within the issuing organisation.
 
 ### 9.1 Kiosk terminals
 

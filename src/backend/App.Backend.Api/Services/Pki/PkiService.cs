@@ -518,7 +518,7 @@ public class PkiService
         }
         bool valid = status == "Valid";
 
-        var computer = valid ? await MapComputerAsync(db, leaf, identity, issuingOrganization) : null;
+        var computer = valid ? await MapComputerAsync(db, leaf, identity, issuingOrganization, externalIssuer: !heimdallIssued) : null;
         var user = valid ? await MapUserAsync(db, identity) : null;
 
         return new PkiValidationResult
@@ -547,11 +547,15 @@ public class PkiService
     /// A certificate a tenant issued (<paramref name="issuingOrganization"/>, from the registry) maps only to that
     /// organization's or organization-less client PCs: the SAN names are chosen by the issuer, and a tenant IT
     /// administrator must not mint a kiosk identity for another organization's controller (and its stations).
+    /// A certificate of an external CA (<paramref name="externalIssuer"/>: AD or imported) has no organization to restrict
+    /// it, so it maps by stricter rules (<see cref="MapExternalComputerAsync"/>).
     /// </remarks>
-    public static async Task<ComputerMapping?> MapComputerAsync(AppDbContext db, X509Certificate2 cert, CertificateIdentity identity, string? issuingOrganization = null)
+    public static async Task<ComputerMapping?> MapComputerAsync(AppDbContext db, X509Certificate2 cert, CertificateIdentity identity,
+        string? issuingOrganization = null, bool externalIssuer = false)
     {
         var candidates = db.ClientPcs.AsNoTracking().IgnoreQueryFilters()
             .Where(p => issuingOrganization == null || p.OrganizationId == null || p.OrganizationId == issuingOrganization);
+        if (externalIssuer) return await MapExternalComputerAsync(candidates, cert, identity);
         var machineId = identity.MachineIdentifier;
         if (!string.IsNullOrWhiteSpace(machineId))
         {
@@ -577,6 +581,45 @@ public class PkiService
         return byThumb == null ? null : new ComputerMapping(byThumb.Id, byThumb.Name, byThumb.Hostname, byThumb.MachineIdentifier, "thumbprint");
     }
 
+    /// <summary>
+    /// Mapping of an external CA's certificate. Its CA vouches for names in every organization, so nothing narrows the
+    /// candidates and a name is only taken when it is exact and unambiguous: the thumbprint registered on a client PC,
+    /// else the machine URI, else a dNSName equal to the whole host name (no first-label match: <c>ipc-07.any.domain</c>
+    /// does not name <c>IPC-07</c>). A piece of evidence that matches more than one client PC, of any organizations,
+    /// refuses the mapping instead of picking one.
+    /// </summary>
+    private static async Task<ComputerMapping?> MapExternalComputerAsync(IQueryable<ClientPc> candidates, X509Certificate2 cert, CertificateIdentity identity)
+    {
+        static async Task<(ClientPc? Match, bool Ambiguous)> UniqueAsync(IQueryable<ClientPc> query)
+        {
+            var matches = await query.OrderBy(p => p.Id).Take(2).ToListAsync();
+            return (matches.Count == 1 ? matches[0] : null, matches.Count > 1);
+        }
+        static ComputerMapping Mapping(ClientPc pc, string mappedBy) => new(pc.Id, pc.Name, pc.Hostname, pc.MachineIdentifier, mappedBy);
+
+        var thumbprint = cert.Thumbprint.ToUpperInvariant();
+        var (byThumb, thumbAmbiguous) = await UniqueAsync(candidates.Where(p => p.CertificateThumbprint != null && p.CertificateThumbprint.ToUpper() == thumbprint));
+        if (thumbAmbiguous) return null;
+        if (byThumb != null) return Mapping(byThumb, "thumbprint");
+
+        if (!string.IsNullOrWhiteSpace(identity.MachineIdentifier))
+        {
+            var lowered = identity.MachineIdentifier.Trim().ToLowerInvariant();
+            var (byUri, uriAmbiguous) = await UniqueAsync(candidates.Where(p => p.MachineIdentifier != null && p.MachineIdentifier.ToLower() == lowered));
+            if (uriAmbiguous) return null;
+            if (byUri != null) return Mapping(byUri, "machine-uri");
+        }
+
+        var dnsNames = identity.DnsNames
+            .Select(d => d.Trim().TrimEnd('.').ToLowerInvariant())
+            .Where(d => d.Length > 0)
+            .Distinct()
+            .ToList();
+        if (dnsNames.Count == 0) return null;
+        var (byHost, _) = await UniqueAsync(candidates.Where(p => p.Hostname != null && dnsNames.Contains(p.Hostname.ToLower())));
+        return byHost == null ? null : Mapping(byHost, "dns-hostname");
+    }
+
     /// <summary>User certificate → Better-Auth user: UPN or rfc822Name e-mail equals the user's e-mail (case-insensitive).</summary>
     public static async Task<UserMapping?> MapUserAsync(AppDbContext db, CertificateIdentity identity)
     {
@@ -596,7 +639,7 @@ public class PkiService
         if (!validation.Valid)
             return new WorkstationIdentity(false, validation.Status, validation.Reason, null, Array.Empty<string>());
         if (validation.Computer == null)
-            return new WorkstationIdentity(false, "Unmapped", "The certificate does not map to a registered controller (machine URI, DNS hostname or thumbprint).", null, Array.Empty<string>());
+            return new WorkstationIdentity(false, "Unmapped", "The certificate does not map to exactly one registered controller (machine URI, DNS hostname or thumbprint).", null, Array.Empty<string>());
 
         return new WorkstationIdentity(true, "Valid", null, validation.Computer, await StationKeysAsync(validation.Computer.ClientPcId));
     }

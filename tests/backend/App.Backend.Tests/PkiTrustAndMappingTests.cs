@@ -142,7 +142,8 @@ public class PkiTrustAndMappingTests
         using var adRoot = MakeCa("CN=Factory AD Root CA");
         using var adIssuing = MakeCa("CN=Factory AD Issuing CA", adRoot);
         await pki.ImportTrustedCasAsync(adRoot.ExportCertificatePem() + "\n" + adIssuing.ExportCertificatePem(), TrustSources.ActiveDirectory, "AD CS", "admin@test");
-        var pc = await AddPc(factory, "IPC-L06-ROB-01");
+        // An external certificate maps by the whole DNS name (case-insensitive), not by its first label.
+        var pc = await AddPc(factory, "ipc-l06-rob-01.factory.corp");
 
         using var leaf = MakeLeaf(adIssuing, "CN=IPC-L06-ROB-01.factory.corp", s => s.AddDnsName("IPC-L06-ROB-01.factory.corp"));
         var result = await pki.ValidateAsync(leaf.ExportCertificatePem());
@@ -153,6 +154,51 @@ public class PkiTrustAndMappingTests
         Assert.Contains(result.Warnings, w => w.Contains("not checked"));
         Assert.Equal(pc.Id, result.Computer!.ClientPcId);
         Assert.Equal("dns-hostname", result.Computer.MappedBy);
+    }
+
+    [Fact]
+    public async Task ExternalCaCertificate_MapsOnlyByAnExactUnambiguousName_NeverByFirstLabelOrAcrossCollidingOrganizations()
+    {
+        var (pki, factory) = NewPki();
+        using var adRoot = MakeCa("CN=Tenant A AD Root CA");
+        await pki.ImportTrustedCasAsync(adRoot.ExportCertificatePem(), TrustSources.ActiveDirectory, "Tenant A AD CS", "admin@test");
+        var macs = 0;
+        async Task<ClientPc> Pc(string hostname, string organization, string? machineIdentifier = null)
+        {
+            await using var db = factory.CreateDbContext();
+            var pc = new ClientPc { Id = Guid.NewGuid(), Name = hostname, Hostname = hostname, MachineIdentifier = machineIdentifier, OrganizationId = organization, MacAddress = $"02:00:00:00:00:{++macs:X2}" };
+            db.ClientPcs.Add(pc);
+            await db.SaveChangesAsync();
+            return pc;
+        }
+        var tenantBPc = await Pc("IPC-07", "org-b");
+        await Pc("IPC-01", "org-a");
+        await Pc("ipc-01", "org-b");
+        var unique = await Pc("IPC-09", "org-a");
+        await Pc("HW-1", "org-a", machineIdentifier: "hw-1");
+        await Pc("HW-1B", "org-b", machineIdentifier: "HW-1");
+
+        async Task<ComputerMapping?> Map(Action<SubjectAlternativeNameBuilder> san)
+        {
+            using var leaf = MakeLeaf(adRoot, "CN=kiosk", san);
+            var result = await pki.ValidateAsync(leaf.ExportCertificatePem());
+            Assert.True(result.Valid, result.Reason);
+            return result.Computer;
+        }
+
+        // Any name an enrolment lets the requester choose: the first label of a foreign FQDN no longer names a controller.
+        Assert.Null(await Map(s => s.AddDnsName("ipc-07.whatever")));
+        // Host names that collide between organizations: refused, not the first row the database returns.
+        Assert.Null(await Map(s => s.AddDnsName("ipc-01")));
+        // An ambiguous machine URI (two controllers, differing only by case) is refused too.
+        Assert.Null(await Map(s => s.AddUri(new Uri("urn:heimdall:machine:hw-1"))));
+        // An exact, unique name still maps; so does an exact name for the one controller it names.
+        Assert.Equal(unique.Id, (await Map(s => s.AddDnsName("ipc-09")))!.ClientPcId);
+        Assert.Equal(tenantBPc.Id, (await Map(s => s.AddDnsName("ipc-07")))!.ClientPcId);
+
+        // Heimdall-issued certificates keep their rules (issuing organization, first label within it).
+        var issued = await pki.IssueAsync(new IssueCertificateRequest { Kind = "computer", Hostname = "IPC-09.plant-a.local" }, "admin@test", organizationId: "org-a");
+        Assert.Equal(unique.Id, (await pki.ValidateAsync(issued.CertificatePem)).Computer!.ClientPcId);
     }
 
     [Fact]
