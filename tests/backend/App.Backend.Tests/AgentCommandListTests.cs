@@ -173,6 +173,72 @@ public class AgentCommandListTests
         Assert.Null(summaries["Set the master policy"].CreatedBy);
     }
 
+    private static string Bundle(string pluginId, string version, int fileLength) => JsonSerializer.Serialize(new PluginPackageBundle
+    {
+        Manifest = new PluginManifest { PluginId = pluginId, Name = "Acme scanner", Version = version, Entrypoint = "main.py" },
+        Files = new Dictionary<string, string> { ["main.py"] = new string('x', fileLength) }
+    });
+
+    [Fact]
+    public async Task InstallPluginBundles_AreListedFromTheirFirstCharacters_AndPrunedOnceTheyLeftTheQueue()
+    {
+        var factory = TestSupport.NewFactory("command-list-prune");
+        var pc = await SeedPcAsync(factory);
+        var bundle = Bundle("acme.scanner", "1.2.0", 300_000);
+        var install = await SeedCommandAsync(factory, pc, "INSTALL_PLUGIN", bundle, DateTimeOffset.UtcNow.AddMinutes(-1));
+        var expired = await SeedCommandAsync(factory, pc, "INSTALL_PLUGIN", Bundle("acme.old", "0.9.0", 50_000), DateTimeOffset.UtcNow.AddMinutes(-3),
+            edit: c => c.ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(-1));
+        var small = await SeedCommandAsync(factory, pc, "FILE_CHECK", "C:\\a.csv", DateTimeOffset.UtcNow.AddMinutes(-2));
+        var controller = Controller(factory).As(TestSupport.Caller(null, "u-admin", HeimdallRoles.SystemAdmin));
+
+        // Queued: summarised from the payload's first characters, as the list query cuts it.
+        Assert.Equal("Install plugin acme.scanner 1.2.0", Items(await controller.List(pc)).Single(i => i.Id == install).Summary);
+        Assert.Equal("Install plugin acme.scanner 1.2.0",
+            AgentCommandSummaries.Summarize("INSTALL_PLUGIN", bundle[..AgentCommandSummaries.SummaryPayloadLength], truncated: true));
+        Assert.Equal("Update the agent configuration",
+            AgentCommandSummaries.Summarize("UPDATE_CONFIG", "{\"PlcDrivers\":[{\"Name\":\"a\"},", truncated: true));
+
+        // Delivered: the agent receives and verifies the whole signed bundle; the row keeps a stub with the summary.
+        await using (var db = factory.CreateDbContext())
+        {
+            var ingestion = new TelemetryIngestionService(NullLogger<TelemetryIngestionService>.Instance, new App.Infrastructure.Repositories.ControllerRepository(db), factory,
+                new Microsoft.Extensions.Hosting.Internal.HostingEnvironment { EnvironmentName = "Test" }, new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build());
+            var response = await ingestion.ProcessSystemInfoAsync(new SystemInfoRequest
+            {
+                Hostname = "ipc", MachineIdentifier = MachineId, MacAddress = "00:00:00:00:00:09",
+                LastOnline = Google.Protobuf.WellKnownTypes.Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow)
+            });
+            var delivered = response.Commands.Single(c => c.Type == "INSTALL_PLUGIN");
+            Assert.Equal(bundle, delivered.Payload);
+            Assert.True(CommandSigningTests.AgentAuthenticator(DevSigner, MachineId).Authenticate(delivered).Accepted);
+        }
+        await using (var check = factory.CreateDbContext())
+        {
+            var stored = await check.QueuedAgentCommands.AsNoTracking().ToDictionaryAsync(c => c.Id);
+            Assert.True(stored[install].Payload.Length < 500, stored[install].Payload);
+            Assert.Contains(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(bundle))).ToLowerInvariant(), stored[install].Payload);
+            Assert.True(stored[expired].Payload.Length < 500);
+            Assert.Equal("C:\\a.csv", stored[small].Payload);
+        }
+        var listed = Items(await controller.List(pc)).ToDictionary(i => i.Id);
+        Assert.Equal((AgentCommandSummaries.Delivered, "Install plugin acme.scanner 1.2.0"), (listed[install].Status, listed[install].Summary));
+        Assert.Equal((AgentCommandSummaries.Failed, "Install plugin acme.old 0.9.0"), (listed[expired].Status, listed[expired].Summary));
+    }
+
+    [PostgresFact]
+    public async Task List_CutsLargePayloadsInSql_OnPostgres()
+    {
+        await using var database = await ScratchPostgresDatabase.CreateAsync("heimdall_command_list");
+        var factory = new TestDbContextFactory(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(database.ConnectionString).UseSnakeCaseNamingConvention().Options);
+        var pc = await SeedPcAsync(factory);
+        var install = await SeedCommandAsync(factory, pc, "INSTALL_PLUGIN", Bundle("acme.scanner", "1.2.0", 200_000), DateTimeOffset.UtcNow.AddMinutes(-1));
+        var config = await SeedCommandAsync(factory, pc, "UPDATE_CONFIG", "{\"HeartbeatIntervalSeconds\":30,\"WatchdogEnabled\":true}", DateTimeOffset.UtcNow.AddMinutes(-2));
+
+        var listed = Items(await Controller(factory).As(TestSupport.Caller(null, "u-admin", HeimdallRoles.SystemAdmin)).List(pc)).ToDictionary(i => i.Id);
+        Assert.Equal("Install plugin acme.scanner 1.2.0", listed[install].Summary);
+        Assert.Equal("Update the agent configuration (2 settings)", listed[config].Summary);
+    }
+
     [Fact]
     public void Summary_DescribesKnownTypes_AndStaysShort()
     {

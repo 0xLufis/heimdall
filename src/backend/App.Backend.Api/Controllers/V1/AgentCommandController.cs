@@ -214,9 +214,23 @@ public class AgentCommandController : ControllerBase
             _ => query
         };
 
-        var commands = await query.OrderByDescending(c => c.CreatedAt).ThenByDescending(c => c.Id)
-            .Take(Math.Clamp(limit, 1, MaxListedCommands)).ToListAsync();
-        return Ok(new AgentCommandListDto { Items = commands.Select(c => AgentCommandSummaries.ToListItem(c, now)).ToList() });
+        // Projected: never the whole payload (an INSTALL_PLUGIN carries a plugin bundle), only its first characters for
+        // the summary, cut in SQL.
+        var rows = await query.OrderByDescending(c => c.CreatedAt).ThenByDescending(c => c.Id)
+            .Take(Math.Clamp(limit, 1, MaxListedCommands))
+            .Select(c => new
+            {
+                c.Id, c.Type, c.CreatedAt, c.CreatedBy, c.IsProcessed, c.ExpiresAt, c.DeliveredAt, c.Result,
+                PayloadHead = c.Payload.Length > AgentCommandSummaries.SummaryPayloadLength
+                    ? c.Payload.Substring(0, AgentCommandSummaries.SummaryPayloadLength) : c.Payload,
+                PayloadTruncated = c.Payload.Length > AgentCommandSummaries.SummaryPayloadLength
+            })
+            .ToListAsync();
+        return Ok(new AgentCommandListDto
+        {
+            Items = rows.Select(c => AgentCommandSummaries.ToListItem(new AgentCommandSummaries.ListRow(c.Id, c.Type, c.CreatedAt, c.CreatedBy,
+                c.IsProcessed, c.ExpiresAt, c.DeliveredAt, c.Result, c.PayloadHead, c.PayloadTruncated), now)).ToList()
+        });
     }
 
     /// <summary>

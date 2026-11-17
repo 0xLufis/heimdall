@@ -262,10 +262,13 @@ public class TelemetryIngestionService : ITelemetryIngestionService
                 cmd.Result = QueuedAgentCommand.ExpiredResult;
                 _logger.LogWarning("Dropping expired {Type} command {CommandId} for {Hostname} (expired {ExpiresAt:O})",
                     cmd.Type, cmd.Id, hostname, expiresAt);
+                AgentCommandSummaries.PrunePayload(cmd);
                 continue;
             }
             cmd.DeliveredAt = now;
             response.Commands.Add(ToServerCommand(cmd));
+            // The response holds the signed payload; the stored row keeps a stub of a large one (a plugin bundle per PC).
+            AgentCommandSummaries.PrunePayload(cmd);
             attached++;
         }
         _logger.LogInformation("Attached {Count} pending commands for {Hostname}", attached, hostname);

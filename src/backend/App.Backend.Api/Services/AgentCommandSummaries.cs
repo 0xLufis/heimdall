@@ -1,7 +1,10 @@
 namespace App.Backend.Api.Services;
 
 using System;
+using System.Collections.Generic;
 using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using App.Backend.Api.Dtos;
 using App.Shared.Entities;
@@ -21,6 +24,22 @@ public static class AgentCommandSummaries
 
     private const int MaxSummaryLength = 160;
 
+    /// <summary>
+    /// Characters of a payload the command list reads (cut in SQL): enough for every summary field, so a list of
+    /// <c>INSTALL_PLUGIN</c> commands never loads whole plugin bundles. A longer payload is summarised from this prefix.
+    /// </summary>
+    public const int SummaryPayloadLength = 8192;
+
+    /// <summary>A payload longer than this is replaced by <see cref="PrunedPayload"/> once its command left the queue.</summary>
+    public const int PruneThreshold = 4096;
+
+    /// <summary>Property of a pruned payload's stub: <c>{"$pruned":{"summary":..., "length":..., "sha256":...}}</c>.</summary>
+    public const string PrunedKey = "$pruned";
+
+    /// <summary>One row of the command list as the database returns it: the payload only as its first <see cref="SummaryPayloadLength"/> characters.</summary>
+    public sealed record ListRow(Guid Id, string Type, DateTimeOffset CreatedAt, string? CreatedBy, bool IsProcessed,
+        DateTimeOffset? ExpiresAt, DateTimeOffset? DeliveredAt, string? Result, string PayloadHead, bool PayloadTruncated);
+
     /// <summary>The acting user's name (else id) for <see cref="QueuedAgentCommand.CreatedBy"/>; null when anonymous.</summary>
     public static string? Actor(ClaimsPrincipal? user)
     {
@@ -33,126 +52,199 @@ public static class AgentCommandSummaries
     /// response. <c>failed</c>: expired before the agent fetched it (dropped at the next report, or still
     /// waiting past its expiry). <c>completed</c> is never produced: agents do not acknowledge commands.
     /// </summary>
-    public static string StatusOf(QueuedAgentCommand command, DateTimeOffset now)
+    public static string StatusOf(QueuedAgentCommand command, DateTimeOffset now) =>
+        StatusOf(command.IsProcessed, command.Result, command.ExpiresAt, now);
+
+    private static string StatusOf(bool isProcessed, string? result, DateTimeOffset? expiresAt, DateTimeOffset now)
     {
-        if (command.IsProcessed) return command.Result == QueuedAgentCommand.ExpiredResult ? Failed : Delivered;
-        return command.ExpiresAt is { } expiresAt && expiresAt <= now ? Failed : Queued;
+        if (isProcessed) return result == QueuedAgentCommand.ExpiredResult ? Failed : Delivered;
+        return expiresAt is { } expiry && expiry <= now ? Failed : Queued;
     }
 
-    public static AgentCommandListItemDto ToListItem(QueuedAgentCommand command, DateTimeOffset now)
+    public static AgentCommandListItemDto ToListItem(QueuedAgentCommand command, DateTimeOffset now) =>
+        ToListItem(new ListRow(command.Id, command.Type, command.CreatedAt, command.CreatedBy, command.IsProcessed, command.ExpiresAt,
+            command.DeliveredAt, command.Result, command.Payload, PayloadTruncated: false), now);
+
+    public static AgentCommandListItemDto ToListItem(ListRow row, DateTimeOffset now)
     {
-        var status = StatusOf(command, now);
+        var status = StatusOf(row.IsProcessed, row.Result, row.ExpiresAt, now);
         return new AgentCommandListItemDto
         {
-            Id = command.Id,
-            Type = command.Type,
+            Id = row.Id,
+            Type = row.Type,
             Status = status,
-            CreatedAt = command.CreatedAt.UtcDateTime,
-            CreatedBy = command.CreatedBy,
-            DeliveredAt = status == Delivered ? command.DeliveredAt?.UtcDateTime : null,
+            CreatedAt = row.CreatedAt.UtcDateTime,
+            CreatedBy = row.CreatedBy,
+            DeliveredAt = status == Delivered ? row.DeliveredAt?.UtcDateTime : null,
             CompletedAt = null,
             Result = status == Failed ? QueuedAgentCommand.ExpiredResult : null,
-            Summary = Summarize(command)
+            Summary = Summarize(row.Type, row.PayloadHead, row.PayloadTruncated)
         };
     }
 
     /// <summary>A short description from the type and whitelisted, non-secret payload fields.</summary>
-    public static string Summarize(QueuedAgentCommand command)
+    public static string Summarize(QueuedAgentCommand command) => Summarize(command.Type, command.Payload, truncated: false);
+
+    /// <summary>
+    /// As <see cref="Summarize(QueuedAgentCommand)"/> from the payload or, <paramref name="truncated"/>, only its first
+    /// characters (the fields a summary names sit at the start of every payload); a pruned payload brings its own summary.
+    /// </summary>
+    public static string Summarize(string type, string? payload, bool truncated)
     {
-        var summary = command.Type switch
+        payload ??= string.Empty;
+        if (PrunedSummary(payload) is { } kept) return kept;
+        var summary = type switch
         {
-            "UPDATE_CONFIG" => UpdateConfig(command.Payload),
-            "FILE_CHECK" => string.IsNullOrWhiteSpace(command.Payload) ? "Check a file" : $"Check file {command.Payload.Trim()}",
-            "PLUGIN_CONTROL" => PluginControl(command.Payload),
-            "INSTALL_PLUGIN" => Named("Install plugin", command.Payload),
-            "UNINSTALL_PLUGIN" => Named("Uninstall plugin", command.Payload),
-            "EXECUTE_PLUGIN" => Named("Run plugin", command.Payload),
-            "SET_MASTER_POLICY" => command.Payload.StartsWith(Pki.TrustBundleDistributor.PayloadPrefix, StringComparison.Ordinal)
+            "UPDATE_CONFIG" => UpdateConfig(new PayloadFields(payload, truncated)),
+            "FILE_CHECK" => string.IsNullOrWhiteSpace(payload) ? "Check a file" : $"Check file {payload.Trim()}",
+            "PLUGIN_CONTROL" => PluginControl(new PayloadFields(payload, truncated)),
+            "INSTALL_PLUGIN" => Named("Install plugin", new PayloadFields(payload, truncated)),
+            "UNINSTALL_PLUGIN" => Named("Uninstall plugin", new PayloadFields(payload, truncated)),
+            "EXECUTE_PLUGIN" => Named("Run plugin", new PayloadFields(payload, truncated)),
+            "SET_MASTER_POLICY" => payload.StartsWith(Pki.TrustBundleDistributor.PayloadPrefix, StringComparison.Ordinal)
                 ? "Update the trust bundle"
                 : "Set the master policy",
             "TRIGGER_DIAGNOSTIC_SNAPSHOT" => "Capture a diagnostic snapshot",
             "EXECUTE_DIAGNOSTIC" => "Run a diagnostic",
-            _ => Humanize(command.Type)
+            _ => Humanize(type)
         };
         return summary.Length <= MaxSummaryLength ? summary : summary[..(MaxSummaryLength - 1)] + "…";
     }
 
-    private static string UpdateConfig(string payload)
+    /// <summary>
+    /// Replaces the payload of a command that left the queue (delivered or dropped as expired) with a small stub when it
+    /// is longer than <see cref="PruneThreshold"/>: an <c>INSTALL_PLUGIN</c> row otherwise keeps a whole plugin bundle per
+    /// client PC for good. The stub keeps the list summary and the original payload's length and SHA-256. The agent
+    /// verified the payload it received; a processed command is never sent again. Returns whether it pruned.
+    /// </summary>
+    public static bool PrunePayload(QueuedAgentCommand command)
     {
-        var count = 0;
-        try
+        if (!command.IsProcessed || command.Payload.Length <= PruneThreshold || PrunedSummary(command.Payload) != null) return false;
+        var stub = new Dictionary<string, object>
         {
-            using var doc = JsonDocument.Parse(payload);
-            if (doc.RootElement.ValueKind == JsonValueKind.Object)
+            [PrunedKey] = new Dictionary<string, object>
             {
-                foreach (var _ in doc.RootElement.EnumerateObject()) count++;
+                ["summary"] = Summarize(command),
+                ["length"] = command.Payload.Length,
+                ["sha256"] = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(command.Payload))).ToLowerInvariant()
             }
-        }
-        catch (JsonException)
-        {
-            // Not JSON: describe the command by its type alone.
-        }
-        return count switch { 0 => "Update the agent configuration", 1 => "Update the agent configuration (1 setting)", _ => $"Update the agent configuration ({count} settings)" };
+        };
+        command.Payload = JsonSerializer.Serialize(stub);
+        return true;
     }
 
-    private static string PluginControl(string payload)
+    /// <summary>The summary a pruned payload keeps; null for any other payload.</summary>
+    private static string? PrunedSummary(string payload)
     {
+        if (!payload.StartsWith("{\"" + PrunedKey + "\"", StringComparison.Ordinal)) return null;
         try
         {
             using var doc = JsonDocument.Parse(payload);
-            var plugin = Text(doc.RootElement, "pluginId");
-            var operation = Text(doc.RootElement, "operation");
-            if (plugin == null || operation == null) return "Control a plugin";
-            // Only the action's name: its arguments and a configure's settings stay out.
-            var action = operation == App.Contracts.Plugins.PluginControlOperations.Action ? Text(doc.RootElement, "actionName") : null;
-            return action == null ? $"Plugin {plugin}: {operation}" : $"Plugin {plugin}: action {action}";
+            return doc.RootElement.TryGetProperty(PrunedKey, out var pruned) && pruned.ValueKind == JsonValueKind.Object &&
+                   pruned.TryGetProperty("summary", out var summary) && summary.ValueKind == JsonValueKind.String
+                ? summary.GetString()
+                : null;
         }
         catch (JsonException)
         {
-            return "Control a plugin";
+            return null;
         }
     }
 
-    private static string Named(string verb, string payload)
+    private static string UpdateConfig(PayloadFields fields) =>
+        // A cut payload: the number of settings is not known.
+        fields.TopLevelCount switch
+        {
+            null or 0 => "Update the agent configuration",
+            1 => "Update the agent configuration (1 setting)",
+            var count => $"Update the agent configuration ({count} settings)"
+        };
+
+    private static string PluginControl(PayloadFields fields)
     {
-        try
-        {
-            using var doc = JsonDocument.Parse(payload);
-            // INSTALL_PLUGIN carries a whole PluginPackageBundle: the id and version sit in its manifest.
-            var source = Object(doc.RootElement, "manifest") ?? doc.RootElement;
-            var plugin = Text(source, "pluginId") ?? Text(source, "id");
-            var version = Text(source, "version");
-            if (plugin == null) return verb.Replace("plugin", "a plugin", StringComparison.Ordinal);
-            return version == null ? $"{verb} {plugin}" : $"{verb} {plugin} {version}";
-        }
-        catch (JsonException)
-        {
-            return verb.Replace("plugin", "a plugin", StringComparison.Ordinal);
-        }
+        var plugin = fields.Text("pluginId");
+        var operation = fields.Text("operation");
+        if (plugin == null || operation == null) return "Control a plugin";
+        // Only the action's name: its arguments and a configure's settings stay out.
+        var action = operation == App.Contracts.Plugins.PluginControlOperations.Action ? fields.Text("actionName") : null;
+        return action == null ? $"Plugin {plugin}: {operation}" : $"Plugin {plugin}: action {action}";
     }
 
-    /// <summary>A short top-level string property (name matched without case); null when absent, not a string or long.</summary>
-    private static string? Text(JsonElement root, string name)
+    private static string Named(string verb, PayloadFields fields)
     {
-        if (root.ValueKind != JsonValueKind.Object) return null;
-        foreach (var property in root.EnumerateObject())
-        {
-            if (!string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase) || property.Value.ValueKind != JsonValueKind.String) continue;
-            var value = property.Value.GetString()?.Trim();
-            return string.IsNullOrEmpty(value) || value.Length > 100 ? null : value;
-        }
-        return null;
+        // INSTALL_PLUGIN carries a whole PluginPackageBundle: the id and version sit in its manifest (its first property).
+        var plugin = fields.Text("pluginId", inManifest: true) ?? fields.Text("id", inManifest: true) ?? fields.Text("pluginId") ?? fields.Text("id");
+        var version = fields.Text("version", inManifest: true) ?? fields.Text("version");
+        if (plugin == null) return verb.Replace("plugin", "a plugin", StringComparison.Ordinal);
+        return version == null ? $"{verb} {plugin}" : $"{verb} {plugin} {version}";
     }
 
-    /// <summary>A top-level object property (name matched without case); null when absent or not an object.</summary>
-    private static JsonElement? Object(JsonElement root, string name)
+    /// <summary>
+    /// The short string properties of a JSON object payload, at the top level and inside its <c>manifest</c> object (names
+    /// matched without case), read token by token so a payload cut after its first characters still yields the fields
+    /// read so far. Strings longer than 100 characters are ignored.
+    /// </summary>
+    private sealed class PayloadFields
     {
-        if (root.ValueKind != JsonValueKind.Object) return null;
-        foreach (var property in root.EnumerateObject())
+        private readonly Dictionary<string, string> _topLevel = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, string> _manifest = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>The number of top-level properties; null when the payload is cut or not a JSON object.</summary>
+        public int? TopLevelCount { get; }
+
+        public PayloadFields(string payload, bool truncated)
         {
-            if (string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase) && property.Value.ValueKind == JsonValueKind.Object) return property.Value;
+            var count = 0;
+            var complete = false;
+            try
+            {
+                var reader = new Utf8JsonReader(Encoding.UTF8.GetBytes(payload), isFinalBlock: !truncated, state: default);
+                if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject) return;
+                string? property = null;
+                var inManifest = false;
+                while (reader.Read())
+                {
+                    switch (reader.TokenType)
+                    {
+                        case JsonTokenType.PropertyName:
+                            property = reader.GetString();
+                            if (reader.CurrentDepth == 1) count++;
+                            break;
+                        case JsonTokenType.String when property != null && (reader.CurrentDepth == 1 || (inManifest && reader.CurrentDepth == 2)):
+                            var value = reader.GetString()?.Trim();
+                            if (!string.IsNullOrEmpty(value) && value.Length <= 100) (inManifest ? _manifest : _topLevel).TryAdd(property, value);
+                            property = null;
+                            break;
+                        case JsonTokenType.StartObject when reader.CurrentDepth == 1:
+                            inManifest = string.Equals(property, "manifest", StringComparison.OrdinalIgnoreCase);
+                            if (!inManifest && !reader.TrySkip()) return;
+                            property = null;
+                            break;
+                        case JsonTokenType.StartObject or JsonTokenType.StartArray:
+                            if (!reader.TrySkip()) return;
+                            property = null;
+                            break;
+                        case JsonTokenType.EndObject when reader.CurrentDepth == 1:
+                            inManifest = false;
+                            break;
+                        case JsonTokenType.EndObject when reader.CurrentDepth == 0:
+                            complete = true;
+                            break;
+                        default:
+                            property = null;
+                            break;
+                    }
+                }
+            }
+            catch (JsonException)
+            {
+                // Not JSON: keep what was read.
+            }
+            TopLevelCount = complete && !truncated ? count : null;
         }
-        return null;
+
+        public string? Text(string name, bool inManifest = false) =>
+            (inManifest ? _manifest : _topLevel).TryGetValue(name, out var value) ? value : null;
     }
 
     private static string Humanize(string type)
