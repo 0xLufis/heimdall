@@ -22,8 +22,12 @@ public class FakeControllerRepository : IControllerRepository
         return Task.FromResult(pc);
     }
 
-    public Task<ClientPcUpsertResult> UpsertReportedDeviceAsync(ClientPc pc, Func<Task<bool>>? admitNewDevice = null)
+    /// <summary>The scope of the last report (what it carried in full).</summary>
+    public ReportedInventoryScope? LastScope { get; private set; }
+
+    public Task<ClientPcUpsertResult> UpsertReportedDeviceAsync(ClientPc pc, Func<Task<bool>>? admitNewDevice = null, ReportedInventoryScope? scope = null)
     {
+        LastScope = scope;
         var existing = Items.FirstOrDefault(p => p.MacAddress == pc.MacAddress);
         if (existing != null)
         {

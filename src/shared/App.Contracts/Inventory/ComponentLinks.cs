@@ -25,6 +25,20 @@ public class RemoteAccessEndpointDto
     public bool Secure { get; set; }
 }
 
+/// <summary>
+/// The parts of <c>client_pcs.system_metadata</c> an agent report writes (<see cref="ComponentLinkResolver.MergeAgentMetadata(System.Text.Json.JsonDocument?, System.Text.Json.JsonDocument?, AgentMetadataSlices)"/>).
+/// </summary>
+[Flags]
+public enum AgentMetadataSlices
+{
+    None = 0,
+    /// <summary>The OS block (the report's OS / software component): every agent-written key that is not an industrial-OT key.</summary>
+    Os = 1,
+    /// <summary>The keys taken from the industrial-OT component (<see cref="ComponentLinkResolver.IndustrialOtMetadataKeys"/>).</summary>
+    IndustrialOt = 2,
+    All = Os | IndustrialOt
+}
+
 /// <summary>Remote access links resolved for one controller.</summary>
 public class ControllerRemoteAccessDto
 {
@@ -120,27 +134,52 @@ public static class ComponentLinkResolver
     }
 
     /// <summary>
+    /// <c>system_metadata</c> keys the backend takes from a report's industrial-OT component (TwinCAT ADS state, AMS Net ID,
+    /// OPC UA endpoint and connection, PLC driver health): the <see cref="AgentMetadataSlices.IndustrialOt"/> slice.
+    /// </summary>
+    public static readonly IReadOnlyList<string> IndustrialOtMetadataKeys = new[] { "TwinCAT_ADS_State", "AdsAmsNetId", "OpcEndpoint", "OpcConnected", "PlcDrivers" };
+
+    /// <summary>
     /// Agent-reported metadata replaces the stored document, except for <see cref="ServerManagedMetadataKeys"/>: a report's
     /// own values for them (any case: the readers accept camelCase) are dropped and the stored ones kept. Otherwise anyone
     /// holding the fleet-wide agent key could re-point a controller's remote desktop by reporting a <c>RemoteAccess</c> link.
     /// </summary>
-    public static JsonDocument MergeAgentMetadata(JsonDocument? existing, JsonDocument incoming)
+    public static JsonDocument MergeAgentMetadata(JsonDocument? existing, JsonDocument incoming) =>
+        MergeAgentMetadata(existing, incoming, AgentMetadataSlices.All);
+
+    /// <summary>
+    /// Writes the slices of agent-reported metadata that a report carries: each slice in <paramref name="replaced"/> takes
+    /// the values of <paramref name="incoming"/> (its stored keys that the report no longer has are dropped), every other
+    /// stored key is kept as it is, so a report without an OS block (a heartbeat) or without an industrial-OT component
+    /// (a diagnostic snapshot) leaves that part alone. <see cref="ServerManagedMetadataKeys"/> are never taken from a report.
+    /// </summary>
+    public static JsonDocument MergeAgentMetadata(JsonDocument? existing, JsonDocument? incoming, AgentMetadataSlices replaced)
     {
-        static bool Managed(string name) => ServerManagedMetadataKeys.Any(k => string.Equals(k, name, StringComparison.OrdinalIgnoreCase));
-
-        var stored = existing != null && existing.RootElement.ValueKind == JsonValueKind.Object
-            ? existing.RootElement.EnumerateObject().Where(p => Managed(p.Name)).ToList()
-            : new List<JsonProperty>();
-        var reported = incoming.RootElement.ValueKind == JsonValueKind.Object ? incoming.RootElement.EnumerateObject().ToList() : null;
-        if (stored.Count == 0 && (reported == null || !reported.Any(p => Managed(p.Name)))) return incoming;
-
         var merged = new JsonObject();
-        foreach (var property in reported ?? new List<JsonProperty>())
+        if (existing != null && existing.RootElement.ValueKind == JsonValueKind.Object)
         {
-            if (!Managed(property.Name)) merged[property.Name] = JsonNode.Parse(property.Value.GetRawText());
+            foreach (var property in existing.RootElement.EnumerateObject())
+            {
+                if (SliceOf(property.Name) is not { } slice || !replaced.HasFlag(slice)) merged[property.Name] = JsonNode.Parse(property.Value.GetRawText());
+            }
         }
-        foreach (var property in stored) merged[property.Name] = JsonNode.Parse(property.Value.GetRawText());
+        if (incoming != null && incoming.RootElement.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var property in incoming.RootElement.EnumerateObject())
+            {
+                if (SliceOf(property.Name) is { } slice && replaced.HasFlag(slice)) merged[property.Name] = JsonNode.Parse(property.Value.GetRawText());
+            }
+        }
         return JsonDocument.Parse(merged.ToJsonString());
+    }
+
+    /// <summary>The agent-reported slice a <c>system_metadata</c> key belongs to; null for a server-managed key.</summary>
+    private static AgentMetadataSlices? SliceOf(string key)
+    {
+        if (ServerManagedMetadataKeys.Any(k => string.Equals(k, key, StringComparison.OrdinalIgnoreCase))) return null;
+        return IndustrialOtMetadataKeys.Any(k => string.Equals(k, key, StringComparison.OrdinalIgnoreCase))
+            ? AgentMetadataSlices.IndustrialOt
+            : AgentMetadataSlices.Os;
     }
 
     /// <summary>

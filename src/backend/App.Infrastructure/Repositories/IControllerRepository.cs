@@ -12,6 +12,25 @@ public sealed record ClientPcUpsertResult(ClientPc ClientPc, bool InventoryChang
     public bool Rejected => Rejection != null;
 }
 
+/// <summary>
+/// What a system-info report carries in full, for <see cref="IControllerRepository.UpsertReportedDeviceAsync"/>.
+/// </summary>
+/// <param name="CompleteFamilies">
+/// Inventory families (<see cref="App.Contracts.Inventory.ReportedInventoryFamilies"/>) whose stored items the report
+/// does not name are removed. Empty for a report that declares nothing (an agent before the declaration existed): it
+/// removes no item.
+/// </param>
+/// <param name="MetadataSlices">The parts of <c>system_metadata</c> the report replaces; the others keep their stored values.</param>
+public sealed record ReportedInventoryScope(IReadOnlySet<string> CompleteFamilies, App.Contracts.Inventory.AgentMetadataSlices MetadataSlices)
+{
+    /// <summary>
+    /// A report that removes no inventory item and replaces the whole agent-written metadata when it has some: the
+    /// behaviour for callers that pass no scope.
+    /// </summary>
+    public static readonly ReportedInventoryScope NothingComplete =
+        new(new HashSet<string>(), App.Contracts.Inventory.AgentMetadataSlices.All);
+}
+
 public interface IControllerRepository
 {
     Task<List<ClientPc>> GetAllAsync();
@@ -27,8 +46,11 @@ public interface IControllerRepository
     /// show beyond the volatile live values (last seen, free disk, CPU / RAM averages) changed.
     /// <paramref name="admitNewDevice"/> decides whether a client PC may be created for an unknown device
     /// (rate and count limits); when it refuses, the report is rejected.
+    /// Reported hardware items replace the stored ones of the same name; a stored item the report does not name
+    /// is removed only when <paramref name="scope"/> declares its family complete (default: none is), and
+    /// <c>system_metadata</c> is written only for the slices the scope names.
     /// </summary>
-    Task<ClientPcUpsertResult> UpsertReportedDeviceAsync(ClientPc pc, Func<Task<bool>>? admitNewDevice = null);
+    Task<ClientPcUpsertResult> UpsertReportedDeviceAsync(ClientPc pc, Func<Task<bool>>? admitNewDevice = null, ReportedInventoryScope? scope = null);
     /// <summary>
     /// Changes an operator's fields of a client PC. Returns null when the PC is not visible in the context's scope;
     /// throws <see cref="App.Shared.Data.TenantWriteDeniedException"/> when a tenant scope targets a shared

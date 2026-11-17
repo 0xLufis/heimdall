@@ -3,20 +3,26 @@ namespace App.Agent.Daemon.Reporting;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
+using App.Contracts.Inventory;
 using App.Shared.Protos;
 
 /// <summary>
-/// Contributes the Hardware inventory component.
+/// Contributes the Hardware inventory component. Nothing when the report does not carry the hardware slice (a heartbeat)
+/// or no probe read anything: an empty component would replace the stored values with blanks.
 /// </summary>
 public class HardwareComponentContributor : IComponentContributor
 {
+    public string? Family => ReportedInventoryFamilies.Hardware;
+
+    public bool IsComplete(SystemInfoData data) => data.Hardware is { } hardware && !hardware.IsEmpty();
+
     public InventoryComponent? CreateComponent(SystemInfoData data)
     {
-        if (data.Hardware == null) return null;
+        if (!IsComplete(data)) return null;
 
         return new InventoryComponent
         {
-            Name = "Hardware",
+            Name = ReportedInventoryFamilies.Hardware,
             Technology = "Agent",
             Type = "hardware",
             DataJson = JsonSerializer.Serialize(data.Hardware)
@@ -25,17 +31,22 @@ public class HardwareComponentContributor : IComponentContributor
 }
 
 /// <summary>
-/// Contributes the Software environment and installed packages component.
+/// Contributes the Software environment and installed packages component; nothing without the software slice (see
+/// <see cref="HardwareComponentContributor"/>).
 /// </summary>
 public class SoftwareComponentContributor : IComponentContributor
 {
+    public string? Family => ReportedInventoryFamilies.Software;
+
+    public bool IsComplete(SystemInfoData data) => data.Software is { } software && !software.IsEmpty();
+
     public InventoryComponent? CreateComponent(SystemInfoData data)
     {
-        if (data.Software == null) return null;
+        if (!IsComplete(data)) return null;
 
         return new InventoryComponent
         {
-            Name = "Software",
+            Name = ReportedInventoryFamilies.Software,
             Technology = "Agent",
             Type = "software",
             DataJson = JsonSerializer.Serialize(data.Software)
@@ -44,17 +55,22 @@ public class SoftwareComponentContributor : IComponentContributor
 }
 
 /// <summary>
-/// Contributes physical storage drive metadata.
+/// Contributes physical storage drive metadata. An empty list (no drive read, e.g. a failed WMI query) is not taken as
+/// "the drives are gone": the stored drives stay.
 /// </summary>
 public class PhysicalDrivesComponentContributor : IComponentContributor
 {
+    public string? Family => ReportedInventoryFamilies.PhysicalDrives;
+
+    public bool IsComplete(SystemInfoData data) => data.Disk?.PhysicalDrives is { Count: > 0 };
+
     public InventoryComponent? CreateComponent(SystemInfoData data)
     {
-        if (data.Disk?.PhysicalDrives == null || !data.Disk.PhysicalDrives.Any()) return null;
+        if (!IsComplete(data)) return null;
 
         return new InventoryComponent
         {
-            Name = "PhysicalDrives",
+            Name = ReportedInventoryFamilies.PhysicalDrives,
             Technology = "Agent",
             Type = "hardware",
             DataJson = JsonSerializer.Serialize(data.Disk.PhysicalDrives)
@@ -63,29 +79,36 @@ public class PhysicalDrivesComponentContributor : IComponentContributor
 }
 
 /// <summary>
-/// Contributes dynamically discovered device and kernel drivers.
+/// Contributes dynamically discovered device and kernel drivers. Part of the hardware slice; an empty list (a failed
+/// discovery) is not taken as "the drivers are gone".
 /// </summary>
 public class DriversComponentContributor : IComponentContributor
 {
+    public string? Family => ReportedInventoryFamilies.Drivers;
+
+    public bool IsComplete(SystemInfoData data) => data.Hardware?.Drivers is { Count: > 0 };
+
     public InventoryComponent? CreateComponent(SystemInfoData data)
     {
-        if (data.Hardware?.Drivers == null || !data.Hardware.Drivers.Any()) return null;
+        if (!IsComplete(data)) return null;
 
         return new InventoryComponent
         {
-            Name = "Drivers",
+            Name = ReportedInventoryFamilies.Drivers,
             Technology = "Kernel",
             Type = "driver",
-            DataJson = JsonSerializer.Serialize(data.Hardware.Drivers)
+            DataJson = JsonSerializer.Serialize(data.Hardware!.Drivers)
         };
     }
 }
 
 /// <summary>
-/// Contributes endpoint system event logs.
+/// Contributes endpoint system event logs (stored as agent events, not as an inventory item).
 /// </summary>
 public class EventsComponentContributor : IComponentContributor
 {
+    public string? Family => null;
+
     public InventoryComponent? CreateComponent(SystemInfoData data)
     {
         if (data.Events == null || !data.Events.Any()) return null;
@@ -101,10 +124,17 @@ public class EventsComponentContributor : IComponentContributor
 }
 
 /// <summary>
-/// Contributes Beckhoff TwinCAT ADS runtime and OPC UA telemetry.
+/// Contributes Beckhoff TwinCAT ADS runtime and OPC UA telemetry. The <see cref="Worker"/> fills the slice every cycle
+/// (<c>AdsState</c> is <c>DISABLED</c> without the ADS simulation); without PLC drivers and the simulation there is no
+/// component, and the report says the family is complete, so a stored one is removed. A report built elsewhere (a
+/// diagnostic snapshot, an older spooled one) has no slice and leaves the stored component alone.
 /// </summary>
 public class IndustrialOtComponentContributor : IComponentContributor
 {
+    public string? Family => ReportedInventoryFamilies.IndustrialOt;
+
+    public bool IsComplete(SystemInfoData data) => data.IndustrialOt is { } ot && !string.IsNullOrEmpty(ot.AdsState);
+
     public InventoryComponent? CreateComponent(SystemInfoData data)
     {
         if (data.IndustrialOt == null ||
@@ -112,7 +142,7 @@ public class IndustrialOtComponentContributor : IComponentContributor
 
         return new InventoryComponent
         {
-            Name = "IndustrialOT",
+            Name = ReportedInventoryFamilies.IndustrialOt,
             Technology = "Beckhoff TwinCAT ADS / OPC UA / Modbus TCP",
             Type = "ot_runtime",
             DataJson = JsonSerializer.Serialize(data.IndustrialOt)
@@ -121,10 +151,12 @@ public class IndustrialOtComponentContributor : IComponentContributor
 }
 
 /// <summary>
-/// Contributes live telemetry metrics (CPU load, RAM usage).
+/// Contributes live telemetry metrics (CPU load, RAM usage); not an inventory item.
 /// </summary>
 public class LiveTelemetryComponentContributor : IComponentContributor
 {
+    public string? Family => null;
+
     public InventoryComponent? CreateComponent(SystemInfoData data)
     {
         if (data.LiveTelemetry == null) return null;
@@ -138,4 +170,3 @@ public class LiveTelemetryComponentContributor : IComponentContributor
         };
     }
 }
-

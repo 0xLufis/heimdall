@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using App.Agent.Daemon.Infrastructure.Identity;
+using App.Contracts.Inventory;
 using App.Shared.Protos;
 using Google.Protobuf;
 
@@ -145,7 +146,9 @@ public sealed class TelemetrySanityFilter
 
     /// <summary>
     /// Keeps a serialized report within <paramref name="maxBytes"/> by leaving out the largest
-    /// components first. Returns false when even the bare report does not fit.
+    /// components first. The family of a left-out component is no longer declared complete
+    /// (<c>request.coverage</c>), so the backend keeps its stored items. Returns false when even the
+    /// bare report does not fit.
     /// </summary>
     public bool EnforceSize(SystemInfoRequest request, int maxBytes, out IReadOnlyList<string> droppedComponents)
     {
@@ -154,6 +157,7 @@ public sealed class TelemetrySanityFilter
         {
             var largest = request.Components.OrderByDescending(c => c.CalculateSize()).First();
             request.Components.Remove(largest);
+            if (ReportedInventoryFamilies.Of(largest.Name) is { } family) request.Coverage?.CompleteFamilies.Remove(family);
             dropped.Add(largest.Name);
             Count("oversized_component_dropped");
         }

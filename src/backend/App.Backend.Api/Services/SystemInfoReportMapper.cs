@@ -5,9 +5,14 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using App.Contracts.Inventory;
+using App.Infrastructure.Repositories;
 using App.Shared.Entities;
 using App.Shared.Protos;
 using Microsoft.Extensions.Logging;
+
+/// <summary>An agent report mapped for the upsert: the client PC it describes and what it carries in full.</summary>
+internal sealed record MappedSystemInfoReport(ClientPc ClientPc, ReportedInventoryScope Scope);
 
 /// <summary>
 /// Turns an agent's system-info report into the <see cref="ClientPc"/> (with its inventory items) that
@@ -30,7 +35,14 @@ internal static class SystemInfoReportMapper
         public const string RealTimeMetrics = "Real-Time Metrics";
     }
 
-    public static ClientPc ToClientPc(SystemInfoRequest request, ILogger logger)
+    /// <summary>
+    /// The client PC an agent report describes, and what the report carries in full (<see cref="ReportedInventoryScope"/>).
+    /// A report without <c>coverage</c> (agents before the declaration existed) declares no family complete, so the upsert
+    /// removes nothing it does not name. A blank component (only empty values: an older agent's heartbeat sends one for
+    /// the hardware and software slices it did not collect) carries no data: it changes no stored item, does not count
+    /// for its family and is not taken as the OS block.
+    /// </summary>
+    public static MappedSystemInfoReport Map(SystemInfoRequest request, ILogger logger)
     {
         var clientPc = new ClientPc
         {
@@ -47,42 +59,38 @@ internal static class SystemInfoReportMapper
             } : null
         };
 
+        var completeFamilies = new HashSet<string>(request.Coverage?.CompleteFamilies ?? Enumerable.Empty<string>(), StringComparer.Ordinal);
         var items = new List<BaseInventoryItem>();
         var parentResolutions = new List<(BaseInventoryItem Item, string? ParentName, Guid? ParentId)>();
 
         foreach (var c in request.Components.Where(c => c.Name != ComponentNames.Events && c.Name != ComponentNames.OsEnvironment && c.Name != ComponentNames.LiveTelemetry))
         {
+            var doc = ReadData(c, logger);
+            if (doc != null && ReportedInventoryFamilies.IsBlank(doc.RootElement))
+            {
+                if (ReportedInventoryFamilies.Of(c.Name) is { } family) completeFamilies.Remove(family);
+                logger.LogDebug("Component {Component} of {Hostname} carries no values; the stored one is kept", c.Name, request.Hostname);
+                continue;
+            }
+
             var item = new PcHardware
             {
                 Id = Guid.NewGuid(),
                 Name = c.Name,
                 Type = c.Type,
-                Technology = c.Technology
+                Technology = c.Technology,
+                Metadata = doc
             };
 
             string? parentName = null;
             Guid? parentId = null;
 
-            if (!string.IsNullOrEmpty(c.DataJson))
+            if (doc != null && doc.RootElement.ValueKind == JsonValueKind.Object)
             {
-                try
-                {
-                    var doc = JsonSerializer.Deserialize<JsonDocument>(c.DataJson);
-                    item.Metadata = doc;
-
-                    if (doc != null && doc.RootElement.ValueKind == JsonValueKind.Object)
-                    {
-                        if (doc.RootElement.TryGetProperty("ParentComponentName", out var pn) && pn.ValueKind == JsonValueKind.String)
-                            parentName = pn.GetString();
-                        if (doc.RootElement.TryGetProperty("ParentComponentId", out var pid) && pid.TryGetGuid(out var pGuid))
-                            parentId = pGuid;
-                    }
-                }
-                catch (JsonException ex)
-                {
-                    // Agent-supplied payload: keep the item without metadata.
-                    logger.LogDebug(ex, "Component {Component} has unreadable DataJson", c.Name);
-                }
+                if (doc.RootElement.TryGetProperty("ParentComponentName", out var pn) && pn.ValueKind == JsonValueKind.String)
+                    parentName = pn.GetString();
+                if (doc.RootElement.TryGetProperty("ParentComponentId", out var pid) && pid.TryGetGuid(out var pGuid))
+                    parentId = pGuid;
             }
 
             items.Add(item);
@@ -111,59 +119,68 @@ internal static class SystemInfoReportMapper
 
         clientPc.InventoryItems = items;
 
-        // Map abstract components to properties
+        // system_metadata: the report replaces only the slices it carries. The OS block (OS / software component) and
+        // the industrial-OT keys are independent: a heartbeat has no OS block but current PLC driver health, a
+        // diagnostic snapshot an OS block but no industrial-OT component.
+        var metadata = new JsonObject();
+        var slices = AgentMetadataSlices.None;
+
         var osComp = request.Components.FirstOrDefault(c =>
             c.Name == ComponentNames.OsEnvironment ||
             c.Name == ComponentNames.OsDriverTelemetry ||
             c.Name == ComponentNames.OperatingSystemAndCmi ||
             c.Name == ComponentNames.Software);
-        var industrialOtComp = request.Components.FirstOrDefault(c => c.Name == ComponentNames.IndustrialOt);
-
-        if (osComp != null && !string.IsNullOrEmpty(osComp.DataJson))
+        if (osComp != null && ReadData(osComp, logger) is { RootElement.ValueKind: JsonValueKind.Object } osDoc && !ReportedInventoryFamilies.IsBlank(osDoc.RootElement))
         {
-            try
+            foreach (var property in osDoc.RootElement.EnumerateObject())
             {
-                var metaNode = JsonNode.Parse(osComp.DataJson)?.AsObject() ?? new JsonObject();
-                if (industrialOtComp != null && !string.IsNullOrEmpty(industrialOtComp.DataJson))
-                {
-                    using var otDoc = JsonDocument.Parse(industrialOtComp.DataJson);
-                    var otRoot = otDoc.RootElement;
-                    if (otRoot.TryGetProperty("AdsState", out var adsState))
-                        metaNode["TwinCAT_ADS_State"] = adsState.GetString();
-                    if (otRoot.TryGetProperty("AdsAmsNetId", out var netId))
-                        metaNode["AdsAmsNetId"] = netId.GetString();
-                    if (otRoot.TryGetProperty("OpcEndpoint", out var opcEp))
-                        metaNode["OpcEndpoint"] = opcEp.GetString();
-                    if (otRoot.TryGetProperty("OpcConnected", out var opcConn))
-                        metaNode["OpcConnected"] = opcConn.GetBoolean();
-                    // Per-driver health of the agent's PLC connections (state, last read, error counts).
-                    if (otRoot.TryGetProperty("PlcDrivers", out var plcDrivers) && plcDrivers.ValueKind == JsonValueKind.Array)
-                        metaNode["PlcDrivers"] = JsonNode.Parse(plcDrivers.GetRawText());
-                }
-                clientPc.SystemMetadata = JsonSerializer.Deserialize<JsonDocument>(metaNode.ToJsonString());
+                metadata[property.Name] = JsonNode.Parse(property.Value.GetRawText());
             }
-            catch (Exception ex) when (ex is JsonException or InvalidOperationException)
-            {
-                // Industrial-OT block unreadable or of the wrong shape: store the OS block alone.
-                logger.LogDebug(ex, "Could not merge the industrial OT component of {Hostname}", request.Hostname);
-                clientPc.SystemMetadata = JsonSerializer.Deserialize<JsonDocument>(osComp.DataJson);
-            }
+            slices |= AgentMetadataSlices.Os;
 
-            try
+            if (osDoc.RootElement.TryGetProperty("IPAddress", out var ipProp) && ipProp.ValueKind == JsonValueKind.String)
             {
-                if (clientPc.SystemMetadata != null && clientPc.SystemMetadata.RootElement.TryGetProperty("IPAddress", out var ipProp) && ipProp.ValueKind == JsonValueKind.String)
-                {
-                    clientPc.IpAddress = ipProp.GetString();
-                }
-                else if (clientPc.SystemMetadata != null && clientPc.SystemMetadata.RootElement.TryGetProperty("ipAddress", out var ipProp2) && ipProp2.ValueKind == JsonValueKind.String)
-                {
-                    clientPc.IpAddress = ipProp2.GetString();
-                }
+                clientPc.IpAddress = ipProp.GetString();
             }
-            catch (InvalidOperationException)
+            else if (osDoc.RootElement.TryGetProperty("ipAddress", out var ipProp2) && ipProp2.ValueKind == JsonValueKind.String)
             {
-                // SystemMetadata root is not an object: the components below may still carry the address.
+                clientPc.IpAddress = ipProp2.GetString();
             }
+        }
+
+        var industrialOtComp = request.Components.FirstOrDefault(c => c.Name == ComponentNames.IndustrialOt);
+        if (industrialOtComp != null)
+        {
+            if (ReadData(industrialOtComp, logger) is { RootElement.ValueKind: JsonValueKind.Object } otDoc && !ReportedInventoryFamilies.IsBlank(otDoc.RootElement))
+            {
+                var otRoot = otDoc.RootElement;
+                if (otRoot.TryGetProperty("AdsState", out var adsState) && adsState.ValueKind == JsonValueKind.String)
+                    metadata["TwinCAT_ADS_State"] = adsState.GetString();
+                if (otRoot.TryGetProperty("AdsAmsNetId", out var netId) && netId.ValueKind == JsonValueKind.String)
+                    metadata["AdsAmsNetId"] = netId.GetString();
+                if (otRoot.TryGetProperty("OpcEndpoint", out var opcEp) && opcEp.ValueKind == JsonValueKind.String)
+                    metadata["OpcEndpoint"] = opcEp.GetString();
+                if (otRoot.TryGetProperty("OpcConnected", out var opcConn) && opcConn.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                    metadata["OpcConnected"] = opcConn.GetBoolean();
+                // Per-driver health of the agent's PLC connections (state, last read, error counts).
+                if (otRoot.TryGetProperty("PlcDrivers", out var plcDrivers) && plcDrivers.ValueKind == JsonValueKind.Array)
+                    metadata["PlcDrivers"] = JsonNode.Parse(plcDrivers.GetRawText());
+                slices |= AgentMetadataSlices.IndustrialOt;
+            }
+            else
+            {
+                logger.LogDebug("Industrial OT component of {Hostname} is unreadable; the stored values are kept", request.Hostname);
+            }
+        }
+        else if (completeFamilies.Contains(ReportedInventoryFamilies.IndustrialOt))
+        {
+            // The agent has no PLC connection (any more): its industrial-OT keys go.
+            slices |= AgentMetadataSlices.IndustrialOt;
+        }
+
+        if (slices != AgentMetadataSlices.None)
+        {
+            clientPc.SystemMetadata = JsonDocument.Parse(metadata.ToJsonString());
         }
 
         if (string.IsNullOrEmpty(clientPc.IpAddress))
@@ -201,7 +218,23 @@ internal static class SystemInfoReportMapper
             clientPc.ResourceAverages = new ResourceAverages { CpuUsageAverage = cpu ?? 0, RamUsageAverage = ram ?? 0 };
         }
 
-        return clientPc;
+        return new MappedSystemInfoReport(clientPc, new ReportedInventoryScope(completeFamilies, slices));
+    }
+
+    /// <summary>A component's data, or null when it has none or it is not JSON (logged at Debug).</summary>
+    private static JsonDocument? ReadData(InventoryComponent component, ILogger logger)
+    {
+        if (string.IsNullOrEmpty(component.DataJson)) return null;
+        try
+        {
+            return JsonDocument.Parse(component.DataJson);
+        }
+        catch (JsonException ex)
+        {
+            // Agent-supplied payload: the component is kept without its data.
+            logger.LogDebug(ex, "Component {Component} has unreadable DataJson", component.Name);
+            return null;
+        }
     }
 
     private static InventoryComponent? LiveTelemetryComponent(SystemInfoRequest request) =>

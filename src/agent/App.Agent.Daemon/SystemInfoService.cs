@@ -23,11 +23,14 @@ public class SystemInfoData
     public string MachineIdentifier { get; set; } = string.Empty;
     public string MacAddress { get; set; } = string.Empty;
     public DateTimeOffset LastOnline { get; set; }
-    public HardwareInfo Hardware { get; set; } = new();
-    public SoftwareInfo Software { get; set; } = new();
+    /// <summary>Null when this report does not carry the hardware slice (a heartbeat): nothing is reported for it.</summary>
+    public HardwareInfo? Hardware { get; set; } = new();
+    /// <summary>Null when this report does not carry the software slice (a heartbeat): nothing is reported for it.</summary>
+    public SoftwareInfo? Software { get; set; } = new();
     public DiskData Disk { get; set; } = new();
     public List<EventLogInfo> Events { get; set; } = new();
-    public IndustrialOtData IndustrialOt { get; set; } = new();
+    /// <summary>Filled by the <see cref="Worker"/> each cycle; null in a report built elsewhere (a diagnostic snapshot).</summary>
+    public IndustrialOtData? IndustrialOt { get; set; }
     public LiveTelemetryData LiveTelemetry { get; set; } = new();
 }
 
@@ -90,6 +93,11 @@ public class HardwareInfo
     public string Motherboard { get; set; } = string.Empty;
     public List<string> NetworkAdapters { get; set; } = new();
     public List<DeviceDriver> Drivers { get; set; } = new();
+
+    /// <summary>Nothing was read (every probe failed, or an older agent version spooled a heartbeat with an empty slice).</summary>
+    public bool IsEmpty() =>
+        string.IsNullOrEmpty(Cpu) && string.IsNullOrEmpty(Ram) && string.IsNullOrEmpty(Motherboard) &&
+        (NetworkAdapters == null || NetworkAdapters.Count == 0) && (Drivers == null || Drivers.Count == 0);
 }
 
 public class SoftwareInfo
@@ -98,6 +106,11 @@ public class SoftwareInfo
     public List<string> InstalledPackages { get; set; } = new();
     public string Domain { get; set; } = string.Empty;
     public string? IPAddress { get; set; }
+
+    /// <summary>Nothing was read (see <see cref="HardwareInfo.IsEmpty"/>).</summary>
+    public bool IsEmpty() =>
+        string.IsNullOrEmpty(OsVersion) && (InstalledPackages == null || InstalledPackages.Count == 0) &&
+        string.IsNullOrEmpty(Domain) && string.IsNullOrEmpty(IPAddress);
 }
 
 public class EventLogInfo

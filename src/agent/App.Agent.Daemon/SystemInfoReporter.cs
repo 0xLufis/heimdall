@@ -127,10 +127,17 @@ public class SystemInfoReporter : ISystemInfoReporter
             // Build inventory components dynamically through contributor pipeline. Each contributor is
             // isolated: one that throws (a plugin, an extension with unserializable data) is skipped
             // and counted instead of failing - and spooling - the whole report on every cycle.
+            // The report declares which inventory families it carries in full; the backend removes stored
+            // items it does not name only for those (a heartbeat, a failed contributor or a component left
+            // out for size must not delete inventory).
+            var completeFamilies = new SortedSet<string>(StringComparer.Ordinal);
+            var partialFamilies = new HashSet<string>(StringComparer.Ordinal);
             foreach (var contributor in _contributors)
             {
+                string? family = null;
                 try
                 {
+                    family = contributor.Family;
                     if (contributor is IMultiComponentContributor multi)
                     {
                         foreach (var component in multi.CreateComponents(data))
@@ -149,9 +156,15 @@ public class SystemInfoReporter : ISystemInfoReporter
                             request.Components.Add(component);
                         }
                     }
+                    if (family != null)
+                    {
+                        if (contributor.IsComplete(data)) completeFamilies.Add(family);
+                        else partialFamilies.Add(family);
+                    }
                 }
                 catch (Exception ex)
                 {
+                    if (family != null) partialFamilies.Add(family);
                     long failures = _contributorFailures.AddOrUpdate(contributor.GetType().Name, 1, (_, n) => n + 1);
                     if (failures == 1 || failures % 100 == 0)
                     {
@@ -160,6 +173,9 @@ public class SystemInfoReporter : ISystemInfoReporter
                     }
                 }
             }
+            completeFamilies.ExceptWith(partialFamilies);
+            request.Coverage = new ReportCoverage();
+            request.Coverage.CompleteFamilies.AddRange(completeFamilies);
 
             int maxBytes = Math.Max(16_384, _configService.Config.MaxReportPayloadBytes);
             if (!_sanity.EnforceSize(request, maxBytes, out var dropped))

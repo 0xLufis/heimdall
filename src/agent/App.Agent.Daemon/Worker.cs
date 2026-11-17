@@ -170,7 +170,7 @@ public sealed class Worker : BackgroundService
                 IReadOnlyDictionary<string, object> plcVariables = new Dictionary<string, object>();
                 const bool simulating = false;
 #endif
-                systemInfo.IndustrialOt = new IndustrialOtData
+                var industrialOt = new IndustrialOtData
                 {
 #if HEIMDALL_DEV
                     AdsAmsNetId = simulating ? $"{_adsServer.AmsNetId}:{_adsServer.AmsPort}" : string.Empty,
@@ -190,6 +190,7 @@ public sealed class Worker : BackgroundService
                         .ToDictionary(v => v.Key, v => v.Value!),
                     PlcDrivers = driverHealth.ToList()
                 };
+                systemInfo.IndustrialOt = industrialOt;
 
                 // Build trigger context
                 var triggerContext = new TriggerContext
@@ -208,21 +209,22 @@ public sealed class Worker : BackgroundService
 
                 if (triggerEvaluation.Triggered)
                 {
-                    systemInfo.IndustrialOt.LastTriggerReason = triggerEvaluation.Reason;
-                    systemInfo.IndustrialOt.TriggerPriority = triggerEvaluation.Priority.ToString();
+                    industrialOt.LastTriggerReason = triggerEvaluation.Reason;
+                    industrialOt.TriggerPriority = triggerEvaluation.Priority.ToString();
 
                     _logger.LogInformation("Reporting triggered [{Priority}]: {Reason}",
                         triggerEvaluation.Priority, triggerEvaluation.Reason);
 
-                    // Selective Data Slice Filtering:
-                    // If hardware or software wasn't requested by any trigger, omit them to conserve bandwidth
+                    // Selective Data Slice Filtering: a slice no trigger asked for is left out (null, so its
+                    // contributors send nothing and the report does not declare it complete). An empty object
+                    // here used to blank the stored hardware / software and delete the drivers on the backend.
                     if (!triggerEvaluation.SlicesToReport.IncludeHardware)
                     {
-                        systemInfo.Hardware = new HardwareInfo();
+                        systemInfo.Hardware = null;
                     }
                     if (!triggerEvaluation.SlicesToReport.IncludeSoftware)
                     {
-                        systemInfo.Software = new SoftwareInfo();
+                        systemInfo.Software = null;
                     }
 
                     // Dispatch via MQTT / spooler and process returned commands

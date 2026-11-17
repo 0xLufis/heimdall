@@ -528,7 +528,7 @@ To eliminate redundant bandwidth usage across industrial OT networks, telemetry 
   * Network interface state change or machine identity reconfiguration.
 * **`OnDemandTrigger`**: Fires at the next worker cycle (section 1.2) after a manual request via the Agent Web Dashboard or the Taskbar Tray Icon (`POST /api/trigger-report`). `POST /api/v1/agent/sync` (extension API) sends a report at once. No backend command requests a report.
 * **Selective Data Slice Filtering**:
-  * When only a metric or PLC variable changes, unchanged static hardware (`HardwareInfo`) and installed software (`SoftwareInfo`) slices are omitted, achieving up to 90% bandwidth reduction.
+  * When only a metric or PLC variable changes, unchanged static hardware (`HardwareInfo`) and installed software (`SoftwareInfo`) slices are omitted, achieving up to 90% bandwidth reduction. An omitted slice is null in `SystemInfoData`, so its contributors (hardware, software, drivers) send nothing, and the report does not declare those families complete (`SystemInfoRequest.coverage`): the backend keeps the stored components and OS block. Each contributor names its family and says whether it is complete this cycle (`IComponentContributor.Family` / `IsComplete`); an empty driver or physical drive list (a failed probe) is not complete, a failed contributor and a component `TelemetrySanityFilter.EnforceSize` left out make their family incomplete. Contract: `docs/api/API_REFERENCE.md` section 2.
 
 ---
 

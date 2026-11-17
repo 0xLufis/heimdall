@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text.Json;
 using App.Agent.Daemon.Extensions;
 using App.Contracts.Extensions;
+using App.Contracts.Inventory;
 using App.Shared.Protos;
 
 /// <summary>
@@ -20,6 +21,9 @@ public class ExtensionComponentContributor : IMultiComponentContributor
     {
         _registry = registry;
     }
+
+    /// <summary>Every active registration is listed, so a component missing from the report is no longer registered.</summary>
+    public string? Family => ReportedInventoryFamilies.Extensions;
 
     public InventoryComponent? CreateComponent(SystemInfoData data)
     {

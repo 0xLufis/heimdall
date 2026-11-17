@@ -94,8 +94,9 @@ public class TelemetryIngestionService : ITelemetryIngestionService
 
         try
         {
-            // 1. Prepare ClientPc entity from request
-            var clientPc = SystemInfoReportMapper.ToClientPc(request, _logger);
+            // 1. Prepare ClientPc entity from request, and what the report carries in full
+            var mapped = SystemInfoReportMapper.Map(request, _logger);
+            var clientPc = mapped.ClientPc;
 
             // 2. Perform Upsert (matched by machine identifier; never another device's PC)
             var admitted = false;
@@ -107,7 +108,7 @@ public class TelemetryIngestionService : ITelemetryIngestionService
                     await using var countDb = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
                     admitted = await _autoRegistration.TryAdmitAsync(countDb, request.MachineIdentifier, cancellationToken);
                     return admitted;
-                });
+                }, mapped.Scope);
             }
             catch (DbUpdateException) when (admitted)
             {

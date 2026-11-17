@@ -53,8 +53,9 @@ public class ControllerRepository : IControllerRepository
         return pc;
     }
 
-    public async Task<ClientPcUpsertResult> UpsertReportedDeviceAsync(ClientPc pc, Func<Task<bool>>? admitNewDevice = null)
+    public async Task<ClientPcUpsertResult> UpsertReportedDeviceAsync(ClientPc pc, Func<Task<bool>>? admitNewDevice = null, ReportedInventoryScope? scope = null)
     {
+        scope ??= ReportedInventoryScope.NothingComplete;
         // Agent reports run without a tenant scope: the identity rules below are what keeps one device
         // from overwriting another. There is deliberately no host name fallback (host names are not unique
         // and are chosen by whoever runs the agent).
@@ -90,6 +91,8 @@ public class ControllerRepository : IControllerRepository
                 return new ClientPcUpsertResult(pc, InventoryChanged: false, Rejection: "automatic registration of unknown devices is at its limit");
             }
             pc.MachineIdentifier = string.IsNullOrEmpty(reportedId) ? pc.MachineIdentifier : reportedId;
+            // The report's own metadata slices only: never server-managed keys, and no empty document.
+            pc.SystemMetadata = AgentMetadataToStore(null, pc.SystemMetadata, scope.MetadataSlices);
             // Reported hardware belongs to the PC's organisation (none for an automatically registered device).
             if (pc.InventoryItems != null)
             {
@@ -140,16 +143,14 @@ public class ControllerRepository : IControllerRepository
             changed = true;
         }
 
-        if (pc.SystemMetadata != null)
+        // The report replaces the metadata slices it carries (OS block, industrial-OT keys); the others keep their
+        // stored values (a heartbeat has no OS block), and operator-managed links (remote access, PLC memory
+        // descriptor) are not the agent's to delete.
+        var mergedMetadata = AgentMetadataToStore(targetPc.SystemMetadata, pc.SystemMetadata, scope.MetadataSlices);
+        if (mergedMetadata != null && !SameJson(targetPc.SystemMetadata, mergedMetadata))
         {
-            // The agent report replaces the document, but operator-managed links (remote access,
-            // PLC memory descriptor) are not the agent's to delete.
-            var merged = App.Contracts.Inventory.ComponentLinkResolver.MergeAgentMetadata(targetPc.SystemMetadata, pc.SystemMetadata);
-            if (!SameJson(targetPc.SystemMetadata, merged))
-            {
-                targetPc.SystemMetadata = merged;
-                inventoryChanged = true;
-            }
+            targetPc.SystemMetadata = mergedMetadata;
+            inventoryChanged = true;
         }
 
         if (pc.ResourceAverages != null)
@@ -164,7 +165,12 @@ public class ControllerRepository : IControllerRepository
             var existingHardwares = targetPc.InventoryItems.OfType<PcHardware>().ToList();
             var reportedNames = new HashSet<string>(reportedHardwares.Select(h => h.Name));
 
-            var toRemove = targetPc.InventoryItems.Where(i => i is PcHardware h && !reportedNames.Contains(h.Name)).ToList();
+            // An item the report does not name is gone only when the report carries its whole family: a heartbeat
+            // without the hardware slice, a component left out for size or a failed contributor deletes nothing.
+            var toRemove = existingHardwares
+                .Where(h => !reportedNames.Contains(h.Name) &&
+                            App.Contracts.Inventory.ReportedInventoryFamilies.Of(h.Name) is { } family && scope.CompleteFamilies.Contains(family))
+                .ToList();
             foreach (var rem in toRemove)
             {
                 targetPc.InventoryItems.Remove(rem);
@@ -214,6 +220,17 @@ public class ControllerRepository : IControllerRepository
             await _context.SaveChangesAsync();
         }
         return new ClientPcUpsertResult(targetPc, inventoryChanged);
+    }
+
+    /// <summary>
+    /// The <c>system_metadata</c> to store after a report: the stored document with the report's slices replaced, or null
+    /// when the report carries none (nothing to write), or when there is nothing stored and nothing to store.
+    /// </summary>
+    private static JsonDocument? AgentMetadataToStore(JsonDocument? stored, JsonDocument? reported, App.Contracts.Inventory.AgentMetadataSlices slices)
+    {
+        if (reported == null || slices == App.Contracts.Inventory.AgentMetadataSlices.None) return null;
+        var merged = App.Contracts.Inventory.ComponentLinkResolver.MergeAgentMetadata(stored, reported, slices);
+        return stored == null && !merged.RootElement.EnumerateObject().Any() ? null : merged;
     }
 
     /// <summary>True when both documents serialize to the same JSON text (both null counts as equal).</summary>

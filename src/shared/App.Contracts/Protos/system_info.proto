@@ -14,6 +14,20 @@ message SystemInfoRequest {
   google.protobuf.Timestamp last_online = 4;
   DiskInfo disk_info = 5;
   repeated InventoryComponent components = 6;
+  // Which inventory component families the report carries in full. Unset in reports of agents that predate
+  // it: the backend then removes no stored inventory item the report does not name.
+  ReportCoverage coverage = 7;
+}
+
+// The inventory component families a report carries completely (names and the component-to-family rule:
+// App.Contracts.Inventory.ReportedInventoryFamilies): "Hardware", "Software", "PhysicalDrives", "Drivers",
+// "IndustrialOT", "Plugins" (the plugin:<id> components) and "Extensions" (every other component). The backend
+// removes a stored item the report does not name only when the item's family is listed here. A family is not
+// listed when its slice was not collected this cycle (a heartbeat leaves out hardware and software), one of its
+// components was left out to keep the report within its size limit, or its contributor failed.
+// A message rather than a bare list, so that "declares no family complete" differs from "an older agent".
+message ReportCoverage {
+  repeated string complete_families = 1;
 }
 
 message InventoryComponent {

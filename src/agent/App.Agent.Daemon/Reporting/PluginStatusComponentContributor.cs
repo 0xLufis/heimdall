@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using App.Agent.Daemon.Infrastructure.Plugins;
+using App.Contracts.Inventory;
 using App.Shared.Protos;
 
 /// <summary>
@@ -27,6 +28,9 @@ public sealed class PluginStatusComponentContributor : IMultiComponentContributo
     private readonly IPluginHost _host;
 
     public PluginStatusComponentContributor(IPluginHost host) => _host = host;
+
+    /// <summary>Every plugin the host knows is listed, so a plugin missing from the report has been removed.</summary>
+    public string? Family => ReportedInventoryFamilies.Plugins;
 
     public InventoryComponent? CreateComponent(SystemInfoData data) => CreateComponents(data).FirstOrDefault();
 
