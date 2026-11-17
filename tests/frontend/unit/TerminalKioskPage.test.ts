@@ -309,3 +309,66 @@ describe('kiosk page: station ids are encoded once (review terminal-21)', () => 
     expect(fetchMock.mock.calls[0]![0]).toBe('/api/terminal/machine/L1%2FOP10')
   })
 })
+
+describe('kiosk page: one poll at a time, with a timeout, in order (review terminal-12)', () => {
+  /** A request that answers only when aborted (as fetch does), like a backend that hangs. */
+  const hang = (options: any) => new Promise((_, reject) => {
+    options?.signal?.addEventListener('abort', () => reject(Object.assign(new Error('The operation was aborted.'), { name: 'AbortError' })))
+  })
+  const pollCalls = () => fetchMock.mock.calls.filter(([url]) => String(url).startsWith('/api/terminal/machine/'))
+
+  it('skips timer ticks while a poll is in flight and gives a hung poll up after 10 s', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'] })
+    answer = (_url, options) => hang(options)
+    const { wrapper } = await openPage()
+    expect(pollCalls()).toHaveLength(1)
+    expect(pollCalls()[0]![1].signal).toBeInstanceOf(AbortSignal)
+
+    await nextPoll()
+    await nextPoll()
+    expect(pollCalls()).toHaveLength(1)
+
+    vi.advanceTimersByTime(2000)
+    await flushPromises()
+    expect(pollCalls()[0]![1].signal.aborted).toBe(true)
+    expect(wrapper.get('[data-testid="terminal-load-error"]').text()).toContain('The server did not answer within 10 s.')
+
+    answer = async () => stationResponse()
+    await nextPoll()
+    expect(pollCalls()).toHaveLength(2)
+    expect(wrapper.find('[data-testid="terminal-load-error"]').exists()).toBe(false)
+  })
+
+  it('a late answer to an older poll does not overwrite the refresh after a dispatch', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    const ticket = { id: 't-new', ticketNumber: 'TKT-000100', title: 'Feeder jam', status: 'Open', priority: 'High', createdAt: new Date().toISOString(), isOpen: true }
+    const { wrapper } = await openPage()
+
+    // A slow poll that ignores the abort and answers late with what the station looked like before.
+    let releaseOld!: () => void
+    answer = () => new Promise(resolve => { releaseOld = () => resolve(stationResponse()) })
+    await nextPoll()
+
+    answer = async (url) => url === '/api/terminal/ticket'
+      ? { success: true, ticketId: 't-new', ticketNumber: 'TKT-000100', stationName: 'LINE9-OP70', priority: 'High' }
+      : stationResponse({ recentTickets: [ticket] })
+    await wrapper.findAll('button').find(b => b.text().includes('Mechanical Jam'))!.trigger('click')
+    await wrapper.findAll('button').find(b => b.text().includes('CLICK 2: DISPATCH'))!.trigger('click')
+    await flushPromises()
+    const rows = () => wrapper.findAll('[data-testid="terminal-ticket-row"]').map(r => r.text())
+    expect(rows().join(' ')).toContain('TKT-000100')
+
+    releaseOld()
+    await flushPromises()
+    expect(rows().join(' ')).toContain('TKT-000100')
+  })
+
+  it('aborts the poll in flight when the page goes away', async () => {
+    answer = (_url, options) => hang(options)
+    const { wrapper } = await openPage()
+    const signal: AbortSignal = pollCalls()[0]![1].signal
+    expect(signal.aborted).toBe(false)
+    wrapper.unmount()
+    expect(signal.aborted).toBe(true)
+  })
+})

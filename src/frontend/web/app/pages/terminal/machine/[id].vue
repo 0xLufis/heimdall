@@ -366,15 +366,42 @@ function removeTokenFromUrl() {
   return router.replace({ query })
 }
 
-/** `byUser`: a pairing attempt, which asks at once unless the server said to wait (429). */
-async function fetchTerminalData(byUser = false) {
-  if (!machineId.value) return
+/** A poll the server has not answered within this time is given up (and counts as failed). */
+const POLL_TIMEOUT_MS = 10_000
+/** The request in flight, if any; at most one at a time. */
+let pollController: AbortController | null = null
+/** Number of the latest request: only its answer is applied, an older one that arrives late is dropped. */
+let pollSeq = 0
+/** The page is gone: nothing is requested or applied any more. */
+let disposed = false
+
+/**
+ * One poll of the station. `byUser`: a pairing attempt, which asks at once unless the server said to wait
+ * (429). `force`: the refresh after a dispatch. Both replace a request still in flight (its answer would
+ * be older); a timer tick while one is in flight is skipped, so a slow backend gets no pile of requests.
+ */
+async function fetchTerminalData(byUser = false, force = false) {
+  if (!machineId.value || disposed) return
   if (Date.now() < quietUntil && (rateLimited || !byUser)) return
+  if (pollController && !byUser && !force) return
+
+  pollController?.abort()
+  const controller = new AbortController()
+  pollController = controller
+  const seq = ++pollSeq
+  let timedOut = false
+  const timeout = setTimeout(() => {
+    timedOut = true
+    controller.abort()
+  }, POLL_TIMEOUT_MS)
 
   try {
     const res: any = await $fetch(`/api/terminal/machine/${encodeURIComponent(machineId.value)}`, {
-      headers: terminalAuthHeaders()
+      headers: terminalAuthHeaders(),
+      signal: controller.signal
     })
+    // Superseded by a newer request, or the page left: this answer is older than what counts.
+    if (seq !== pollSeq || disposed) return
 
     if (res && res.machine) {
       machineData.value = res.machine
@@ -394,7 +421,10 @@ async function fetchTerminalData(byUser = false) {
       devBypass.value = isDevBypass(res)
     }
   } catch (err) {
-    const failure = describeTerminalLoadError(err, machineData.value?.customIdentifier || machineId.value)
+    if (seq !== pollSeq || disposed) return
+    const failure = timedOut
+      ? { message: `The server did not answer within ${POLL_TIMEOUT_MS / 1000} s.`, notAssigned: false }
+      : describeTerminalLoadError(err, machineData.value?.customIdentifier || machineId.value)
     lastPollOk.value = false
     authError.value = failure.message
     notAssigned.value = failure.notAssigned
@@ -407,7 +437,9 @@ async function fetchTerminalData(byUser = false) {
       devBypass.value = false
     }
   } finally {
-    loading.value = false
+    clearTimeout(timeout)
+    if (pollController === controller) pollController = null
+    if (seq === pollSeq && !disposed) loading.value = false
   }
 }
 
@@ -449,8 +481,8 @@ async function submitIssue() {
       ackData.value = res
       showAckModal.value = true
       startAckCountdown()
-      // Refresh station tickets
-      fetchTerminalData()
+      // Refresh station tickets (replaces a poll still in flight, whose answer predates the ticket)
+      fetchTerminalData(false, true)
       // Reset selection
       selectedPreset.value = null
       customNote.value = ''
@@ -509,6 +541,8 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  disposed = true
+  pollController?.abort()
   if (clockTimer) clearInterval(clockTimer)
   if (pollTimer) clearInterval(pollTimer)
   if (ackInterval) clearInterval(ackInterval)
