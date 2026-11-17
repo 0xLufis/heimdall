@@ -24,7 +24,8 @@ import {
   MAX_SESSIONS_PER_USER
 } from '~~/server/utils/remoteDesktopGateway'
 import { maxSessionMs, relayLimits, relayTimings } from '~~/server/utils/remoteDesktopConfig'
-import { configureWebSocketServer } from '~~/server/utils/websocketServer'
+import { configureWebSocketServer, refuseUpgradesWithoutRoute } from '~~/server/utils/websocketServer'
+import { createApp, createRouter, defineEventHandler, toNodeListener } from 'h3'
 import { auth } from '~~/server/utils/auth'
 import { buildGatewayWebSocketUrl } from '~/composables/useControllerRemoteAccess'
 
@@ -390,6 +391,46 @@ describe('gateway relay (real sockets)', () => {
       expect(maxSessionMs()).toBe(30 * 60_000)
       process.env.HEIMDALL_REMOTE_DESKTOP_MAX_SESSION_MINUTES = 'zero'
       expect(maxSessionMs()).toBe(480 * 60_000)
+    })
+  })
+  describe('upgrades on the Nitro app: only routes with WebSocket hooks accept one', () => {
+    /** The BFF's h3 app in miniature: an ordinary hub route and the relay, with the websocketServer plugin applied. */
+    async function startApp(applyPlugin = true): Promise<number> {
+      const router = createRouter()
+      router.use('/hubs/**', defineEventHandler(() => 'negotiate'))
+      router.use('/api/remote-desktop/:controllerId', gatewayRoute as any)
+      const app = createApp()
+      app.use(router)
+      const options = app.websocket as Record<string, any>
+      if (applyPlugin) {
+        configureWebSocketServer(options)
+        refuseUpgradesWithoutRoute(options)
+      }
+      const adapter = crossws(options)
+      const server = createServer(toNodeListener(app))
+      server.on('upgrade', (req, socket, head) => { sockets.add(socket); adapter.handleUpgrade(req, socket, head) })
+      return listen(server)
+    }
+
+    it('refuses /hubs/* and unknown paths, so a hub client falls back to SSE / long polling', async () => {
+      const port = await startApp()
+      expect(await connect(port, '/hubs/maintenance?id=abc').opened).toBe(false)
+      expect(await connect(port, '/no-such-route').opened).toBe(false)
+      // The relay still upgrades and relays.
+      await startUpstream()
+      const relay = connect(port)
+      expect(await relay.opened).toBe(true)
+      const reply = relay.nextMessage()
+      relay.client.send(new Uint8Array([4, 5]))
+      expect(await reply).toEqual([5, 4])
+      relay.client.close()
+    })
+
+    it('(without the plugin, h3 + crossws accept an upgrade on any path: the defect it fixes)', async () => {
+      const port = await startApp(false)
+      const hub = connect(port, '/hubs/maintenance?id=abc')
+      expect(await hub.opened).toBe(true)
+      hub.client.close()
     })
   })
 })

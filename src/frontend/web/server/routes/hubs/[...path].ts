@@ -12,9 +12,11 @@ import { backendBaseUrl } from '../../utils/backendBaseUrl'
  * `X-Organization-Id`. The backend's MaintenanceHub (`MaintenanceOperations` policy) then sees the
  * signed-in user.
  *
- * WebSocket upgrades do not pass through this handler: in development Vite's `/hubs` proxy
- * (`ws: true`) forwards them with the browser's cookie, and in production the reverse proxy routes
- * `/hubs/` to the backend directly (docs/guide/PRODUCTION_AND_STAGING_GUIDE.md).
+ * WebSocket upgrades do not pass through this handler: the BFF refuses an upgrade on any path without
+ * WebSocket hooks (server/plugins/websocketServer.ts), so a hub client that reaches `/hubs/` through the
+ * BFF fails its WebSocket attempt at once and falls back to Server-Sent Events / long polling through this
+ * route. The reverse proxy routes `/hubs/` WebSockets to the backend directly
+ * (docs/guide/PRODUCTION_AND_STAGING_GUIDE.md).
  */
 export default defineEventHandler(async (event) => {
   const safePath = sanitizeProxyPath(event.context.params?.path)
