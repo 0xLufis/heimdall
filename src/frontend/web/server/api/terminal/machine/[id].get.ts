@@ -9,13 +9,16 @@ import { backendAuthHeaders } from '../../../utils/backendProxy'
 import { forwardedForHeaders } from '../../../utils/forwardedFor'
 import { backendBaseUrl } from '../../../utils/backendBaseUrl'
 
+/** The station as the kiosk view reads it; `status` null when the source does not say (never assumed active). */
+type KioskMachine = Omit<MachineEntity, 'status'> & { status?: MachineOperationalStatus | string | null }
+
 /** A backend-only station (not in the BFF fleet cache) in the shape the kiosk view reads. */
-function machineFromStation(station: TerminalStation): MachineEntity {
+function machineFromStation(station: TerminalStation): KioskMachine {
   return {
     id: station.id,
     name: station.name,
     customIdentifier: station.customIdentifier || '',
-    status: (String(station.status || 'active').toLowerCase() as MachineOperationalStatus),
+    status: station.status ? String(station.status).toLowerCase() : null,
     controllers: []
   }
 }
@@ -38,7 +41,7 @@ export default defineEventHandler(async (event) => {
   const station = STATION_BOUND_METHODS.has(terminalAuth.method) ? await fetchTerminalStation(event, terminalAuth, id) : null
 
   // Retrieve machine from store (or backend fallback)
-  let machine = machinesStore.getMachineById(id) ?? (station ? machineFromStation(station) : undefined)
+  let machine: KioskMachine | undefined = machinesStore.getMachineById(id) ?? (station ? machineFromStation(station) : undefined)
 
   // Backend stations are not in the BFF fleet cache: an operator session reads them as itself. The dev
   // methods (bypass, demo token; never in production builds) read them without credentials, which the
@@ -50,7 +53,7 @@ export default defineEventHandler(async (event) => {
       // Never the raw client headers (cookie jar, a client-chosen X-Organization-Id, a workstation
       // token): an operator session forwards its bearer and the session's organisation only.
       const headers = devMethod ? forwardedForHeaders(event) : await backendAuthHeaders(event)
-      const backendMachine: NonNullable<typeof machine> | null = await $fetch<NonNullable<typeof machine>>(`${backendBaseUrl()}/api/v1/machine/${encodeURIComponent(id)}`, {
+      const backendMachine: KioskMachine | null = await $fetch<KioskMachine>(`${backendBaseUrl()}/api/v1/machine/${encodeURIComponent(id)}`, {
         headers
       })
       if (backendMachine) {
@@ -100,7 +103,7 @@ export default defineEventHandler(async (event) => {
       customIdentifier: machine.customIdentifier,
       machineType: machine.machineType || 'General Industrial',
       groupId: machine.groupId || 'Line 1',
-      status: machine.status,
+      status: machine.status ?? null,
       controllers: machine.controllers || [],
       responsibleTeams: machine.responsibleTeams || []
     },

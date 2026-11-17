@@ -86,6 +86,11 @@ describe('kiosk station view from the backend', () => {
     }
   })
 
+  it('keeps a station status the backend does not report unknown instead of active (review terminal-04)', async () => {
+    answer = () => ({ ...VIEW, status: null })
+    expect(((await handler(event('LINE9-OP70', { 'x-terminal-token': 'ws-op70-0123456789abcdef' }))) as any).machine.status).toBeNull()
+  })
+
   it('answers telemetry null when the backend has no snapshot or does not send the field', async () => {
     answer = () => ({ ...VIEW, telemetry: null })
     expect(((await handler(event('LINE9-OP70', { 'x-terminal-token': 'ws-op70-0123456789abcdef' }))) as any).telemetry).toBeNull()

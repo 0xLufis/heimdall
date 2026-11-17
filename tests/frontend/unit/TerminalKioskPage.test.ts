@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createRouter, createMemoryHistory } from 'vue-router'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 
 /**
  * The kiosk page (pages/terminal/machine/[id].vue) mounted against a stubbed BFF: what an operator sees
@@ -71,8 +73,17 @@ beforeEach(() => {
   vi.stubGlobal('$fetch', fetchMock)
 })
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
 })
+
+/** Fires the page's 4 s poll (only setInterval is faked, so promises still settle). */
+async function nextPoll() {
+  vi.advanceTimersByTime(4000)
+  await flushPromises()
+}
+
+const PAGE_SOURCE = readFileSync(resolve(__dirname, '../../../src/frontend/web/app/pages/terminal/machine/[id].vue'), 'utf8')
 
 describe('kiosk page: station telemetry (review terminal-03, terminal-19)', () => {
   it('shows the station\'s real readings, 0 as 0, No data for what it did not report, and no invented tiles', async () => {
@@ -138,5 +149,55 @@ describe('kiosk page: station telemetry (review terminal-03, terminal-19)', () =
     await flushPromises()
     expect(tile(wrapper, 'cycle')).toBe('1,190 ms')
     expect(tile(wrapper, 'state')).toBe('RUNNING')
+  })
+})
+
+describe('kiosk page: no invented status, controller or link (review terminal-04)', () => {
+  it('shows an unknown station status as No data and no controller it does not know', async () => {
+    answer = async () => stationResponse({ machine: { ...stationResponse().machine, status: null }, workstation: { authenticatedVia: 'WorkstationToken' } })
+    const { wrapper } = await openPage()
+    expect(wrapper.get('[data-testid="terminal-station-status"]').text()).toBe('Status: No data')
+    expect(wrapper.find('[data-testid="terminal-controller-hostname"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('IPC-EDGE-CONTROLLER')
+    expect(wrapper.text()).not.toMatch(/Status: Active/)
+  })
+
+  it('names the station\'s controller, else the workstation from the station view', async () => {
+    let { wrapper } = await openPage()
+    expect(wrapper.get('[data-testid="terminal-controller-hostname"]').text()).toBe('IPC-L09-OP70')
+    expect(wrapper.get('[data-testid="terminal-station-status"]').text()).toBe('Status: Active')
+    answer = async () => stationResponse({ machine: { ...stationResponse().machine, status: 'maintenance', controllers: [{ id: 'c-1', hostname: 'IPC-OP70-MAIN' }] } })
+    ;({ wrapper } = await openPage('/terminal/machine/LINE9-OP70?overlay=1'))
+    expect(wrapper.get('[data-testid="terminal-station-status"]').text()).toBe('Maintenance')
+  })
+
+  it('derives the link indicator from the poll: connecting, ok, lost, ok again', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    let release!: () => void
+    answer = () => new Promise(resolve => { release = () => resolve(stationResponse()) })
+    const { wrapper } = await openPage()
+    expect(wrapper.get('[data-testid="terminal-link"]').text()).toBe('CONNECTING')
+    release()
+    await flushPromises()
+    expect(wrapper.get('[data-testid="terminal-link"]').text()).toBe('LINK OK')
+
+    answer = async () => { throw Object.assign(new Error('502'), { statusCode: 502, statusMessage: 'The Heimdall backend is unavailable.' }) }
+    await nextPoll()
+    expect(wrapper.get('[data-testid="terminal-link"]').text()).toBe('LINK LOST')
+    expect(wrapper.get('[data-testid="terminal-link"]').classes()).toContain('text-red-300')
+
+    answer = async () => stationResponse()
+    await nextPoll()
+    expect(wrapper.get('[data-testid="terminal-link"]').text()).toBe('LINK OK')
+  })
+
+  it('has no literal fallback values or fixed status left in the template', () => {
+    // `x || '1240.5'` replaced a 0 or a missing reading with a plausible number.
+    expect(PAGE_SOURCE).not.toMatch(/\|\|\s*'?\d[\d.,]*'?\s*\)?\s*(\.toLocaleString\(\))?\s*}}/)
+    for (const literal of ["'RUN'", "'Active'", "|| 'active'", 'IPC-EDGE-CONTROLLER', '<span>LINK OK</span>', '400ms Polling']) {
+      expect(PAGE_SOURCE).not.toContain(literal)
+    }
+    expect(PAGE_SOURCE).toContain('setInterval(() => { void fetchTerminalData() }, POLL_INTERVAL_MS)')
+    expect(PAGE_SOURCE).toContain('Polled every {{ POLL_INTERVAL_MS / 1000 }} s')
   })
 })

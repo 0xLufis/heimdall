@@ -67,6 +67,12 @@ const pairingInput = ref('')
 // Machine & Telemetry Data
 const loading = ref(true)
 const machineData = ref<any>(null)
+/** Hostname of the workstation this kiosk runs on, from the backend's station view (workstation kiosks). */
+const workstationHostname = ref<string | null>(null)
+/** How the last poll ended: null before the first answer, true with data, false when it failed. */
+const lastPollOk = ref<boolean | null>(null)
+/** The page asks the BFF for the station every POLL_INTERVAL_MS. */
+const POLL_INTERVAL_MS = 4000
 /**
  * The station's latest real telemetry snapshot from the poll (workstation kiosks: the backend's kiosk
  * station view). Null when the backend has none, and always for sessions and dev kiosks, which read
@@ -146,10 +152,33 @@ const OVERLAY_BOUNDS_KEY = 'heimdall_terminal_overlay_bounds'
 const canCollapse = ref(false)
 
 const stationTitle = computed(() => machineData.value?.displayName || machineData.value?.name || 'Production Station')
-const stationStatus = computed(() => machineData.value?.status || 'active')
+/** The station's lifecycle status as the BFF reports it; null when unknown (never assumed active). */
+const stationStatus = computed<string | null>(() => {
+  const status = machineData.value?.status
+  return typeof status === 'string' && status.trim() ? status.trim().toLowerCase() : null
+})
+const stationStatusLabel = computed(() =>
+  stationStatus.value ? stationStatus.value.charAt(0).toUpperCase() + stationStatus.value.slice(1) : 'No data'
+)
 const stationDotClass = computed(() =>
   stationStatus.value === 'active' ? 'bg-emerald-400' : stationStatus.value === 'maintenance' ? 'bg-amber-400' : 'bg-slate-500'
 )
+/** A controller of the station, else the workstation the kiosk runs on (station view); none: not shown. */
+const controllerHostname = computed<string | null>(() =>
+  machineData.value?.controllers?.[0]?.hostname || workstationHostname.value || null
+)
+/**
+ * The link indicator: the last poll's outcome (no answer yet, data, failed) and, on top, whether the live
+ * stream delivers. Never a fixed "LINK OK".
+ */
+const linkStatus = computed<{ label: string; tone: 'ok' | 'bad' | 'neutral' }>(() => {
+  if (lastPollOk.value === null) return { label: 'CONNECTING', tone: 'neutral' }
+  if (!lastPollOk.value) return { label: 'LINK LOST', tone: 'bad' }
+  return { label: stream.signalState.value === 'live' ? 'LINK OK · LIVE' : 'LINK OK', tone: 'ok' }
+})
+const linkClass = computed(() => linkStatus.value.tone === 'ok'
+  ? 'text-emerald-400 bg-emerald-950/30 border-emerald-500/30'
+  : linkStatus.value.tone === 'bad' ? 'text-red-300 bg-red-950/40 border-red-500/50' : 'text-slate-400 bg-slate-900 border-slate-700')
 const dispatchLabel = computed(() =>
   submitting.value ? 'Dispatching ticket...' : selectedPreset.value ? `Dispatch ${selectedPreset.value.code}` : 'Select a fault first'
 )
@@ -316,6 +345,10 @@ async function fetchTerminalData(byUser = false) {
       machineData.value = res.machine
       telemetrySnapshot.value = parseTerminalTelemetry(res.telemetry)
       recentTickets.value = res.recentTickets || []
+      workstationHostname.value = typeof res.workstation?.workstationHostname === 'string' && res.workstation.workstationHostname
+        ? res.workstation.workstationHostname
+        : null
+      lastPollOk.value = true
       isAuthenticated.value = true
       needsPairing.value = false
       quietUntil = 0
@@ -326,6 +359,7 @@ async function fetchTerminalData(byUser = false) {
     }
   } catch (err) {
     const failure = describeTerminalLoadError(err, machineData.value?.customIdentifier || machineId.value)
+    lastPollOk.value = false
     authError.value = failure.message
     notAssigned.value = failure.notAssigned
     const status = fetchErrorStatus(err)
@@ -431,7 +465,7 @@ onMounted(() => {
   }
 
   fetchTerminalData()
-  pollTimer = setInterval(() => { void fetchTerminalData() }, 4000)
+  pollTimer = setInterval(() => { void fetchTerminalData() }, POLL_INTERVAL_MS)
 })
 
 onUnmounted(() => {
@@ -454,7 +488,7 @@ onUnmounted(() => {
       <div class="min-w-0 flex-1">
         <div class="text-base font-semibold text-white truncate leading-tight">{{ stationTitle }}</div>
         <div class="text-2xs font-mono text-slate-400 truncate">
-          {{ machineData?.customIdentifier || machineId }} &bull; {{ stationStatus }}
+          {{ machineData?.customIdentifier || machineId }} &bull; <span data-testid="terminal-station-status">{{ stationStatusLabel }}</span>
         </div>
         <span
           v-if="devBypass"
@@ -699,26 +733,30 @@ onUnmounted(() => {
         <div
           class="flex items-center gap-2 px-4 py-2 rounded-lg border text-sm font-semibold transition-colors"
           :class="[
-            machineData?.status === 'active' ? 'bg-emerald-950/60 border-emerald-500/50 text-emerald-400' :
-            machineData?.status === 'maintenance' ? 'bg-amber-950/60 border-amber-500/50 text-amber-400' :
+            stationStatus === 'active' ? 'bg-emerald-950/60 border-emerald-500/50 text-emerald-400' :
+            stationStatus === 'maintenance' ? 'bg-amber-950/60 border-amber-500/50 text-amber-400' :
             'bg-slate-800 border-slate-700 text-slate-300'
           ]"
         >
-          <span class="w-3 h-3 rounded-full" :class="machineData?.status === 'active' ? 'bg-emerald-400' : 'bg-amber-400'" />
-          <span>Status: {{ machineData?.status || 'Active' }}</span>
+          <span class="w-3 h-3 rounded-full" :class="stationDotClass" />
+          <span data-testid="terminal-station-status">Status: {{ stationStatusLabel }}</span>
         </div>
 
-        <div class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-400 font-mono flex items-center gap-2">
+        <div
+          v-if="controllerHostname"
+          data-testid="terminal-controller-hostname"
+          class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-400 font-mono flex items-center gap-2"
+        >
           <Server class="w-4 h-4 text-cyan-400" />
-          <span>{{ machineData?.controllers?.[0]?.hostname || 'IPC-EDGE-CONTROLLER' }}</span>
+          <span>{{ controllerHostname }}</span>
         </div>
       </div>
 
       <!-- Right Heartbeat & Time -->
       <div class="flex items-center gap-6">
-        <div class="flex items-center gap-2 text-xs font-mono text-emerald-400 bg-emerald-950/30 px-3 py-1.5 rounded-lg border border-emerald-500/30">
-          <Radio class="w-4 h-4 text-emerald-400" />
-          <span>LINK OK</span>
+        <div data-testid="terminal-link" class="flex items-center gap-2 text-xs font-mono px-3 py-1.5 rounded-lg border" :class="linkClass">
+          <Radio class="w-4 h-4" />
+          <span>{{ linkStatus.label }}</span>
         </div>
         <div class="text-right">
           <div class="text-xs font-mono text-slate-400">Station Clock</div>
@@ -835,10 +873,7 @@ onUnmounted(() => {
             <Gauge class="w-4 h-4 text-cyan-400" />
             <span>PLC Telemetry (Read-Only)</span>
           </h2>
-          <span class="text-xs font-mono text-cyan-500 flex items-center gap-1.5">
-            <span class="w-2 h-2 rounded-full bg-cyan-400" />
-            <span>400ms Polling</span>
-          </span>
+          <span class="text-xs font-mono text-slate-500">Polled every {{ POLL_INTERVAL_MS / 1000 }} s</span>
         </div>
         <div
           v-if="telemetryFreshness.text"
