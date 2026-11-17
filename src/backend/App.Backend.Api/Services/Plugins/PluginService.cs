@@ -304,7 +304,10 @@ public class PluginService : IPluginService
         try
         {
             var clientPc = await db.ClientPcs.FindAsync(clientPcId);
-            if (clientPc == null) return null;
+            // The rule of AgentCommandController: a tenant targets only its own organisation's PCs. The query filter
+            // also shows shared (organisation-less) PCs to tenants, which may belong to any organisation: platform only.
+            var callerScope = db.CurrentOrganizationId;
+            if (clientPc == null || (callerScope != null && clientPc.OrganizationId != callerScope)) return null;
 
             if (string.IsNullOrWhiteSpace(clientPc.MachineIdentifier))
             {

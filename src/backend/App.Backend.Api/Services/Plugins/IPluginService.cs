@@ -13,7 +13,8 @@ public interface IPluginService
     Task<List<PluginManifest>> ListPluginsAsync();
     /// <summary>
     /// Queues a signed <c>INSTALL_PLUGIN</c> command for the client PC and returns its id; null when the plugin
-    /// or the client PC is unknown (or outside the caller's organization) or the PC has no machine identifier yet.
+    /// or the client PC is unknown, outside the caller's organization (a tenant caller: also a PC without an
+    /// organization, which only platform administrators target) or has no machine identifier yet.
     /// <paramref name="createdBy"/> is recorded on the command (see <c>AgentCommandSummaries.Actor</c>).
     /// </summary>
     Task<Guid?> PushPluginToAgentAsync(string pluginId, Guid clientPcId, string? createdBy = null);

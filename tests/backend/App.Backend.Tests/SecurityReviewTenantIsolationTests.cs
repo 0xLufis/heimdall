@@ -225,6 +225,46 @@ public class SecurityReviewTenantIsolationTests
     }
 
     [Fact]
+    public async Task Plugins_ArePushedToSharedClientPcs_OnlyByPlatformAdministrators()
+    {
+        var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
+        var dbName = $"plugin_shared_{Guid.NewGuid():N}";
+        Microsoft.Extensions.DependencyInjection.EntityFrameworkServiceCollectionExtensions.AddDbContext<AppDbContext>(services,
+            o => Microsoft.EntityFrameworkCore.InMemoryDbContextOptionsExtensions.UseInMemoryDatabase(o, dbName));
+        await using var provider = Microsoft.Extensions.DependencyInjection.ServiceCollectionContainerBuilderExtensions.BuildServiceProvider(services);
+        // An auto-registered PC has no organisation: every tenant sees it, none may install code on it.
+        var sharedPc = new ClientPc { Id = Guid.NewGuid(), Name = "PC-G", Hostname = "PC-G", MacAddress = "02:00:00:00:00:0D", MachineIdentifier = "m-g" };
+        var ownPc = new ClientPc { Id = Guid.NewGuid(), Name = "PC-A", Hostname = "PC-A", MacAddress = "02:00:00:00:00:0A", MachineIdentifier = "m-a", OrganizationId = "org-a" };
+        var sharedMachine = new Machine { Id = Guid.NewGuid(), Name = "ST-G", Controllers = { sharedPc, ownPc } };
+        using (var scope = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.CreateScope(provider))
+        {
+            var db = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<AppDbContext>(scope.ServiceProvider);
+            db.Machines.Add(sharedMachine);
+            await db.SaveChangesAsync();
+        }
+        var scopeFactory = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<Microsoft.Extensions.DependencyInjection.IServiceScopeFactory>(provider);
+        var signer = App.Infrastructure.Security.CommandSigner.FromEnvironment(allowTemporaryKey: true, NullLogger.Instance);
+        App.Backend.Api.Services.Plugins.PluginService Service(string? scope) =>
+            new(scopeFactory, NullLogger<App.Backend.Api.Services.Plugins.PluginService>.Instance, signer, httpContextAccessor: RequestScopedTo(scope));
+        await Service(null).RegisterAndSignPluginAsync(
+            new App.Contracts.Plugins.PluginManifest { PluginId = "p", Name = "P", Version = "1.0.0", Entrypoint = "main.py" },
+            new Dictionary<string, string> { ["main.py"] = "print(1)" });
+
+        Assert.Null(await Service("org-a").PushPluginToAgentAsync("p", sharedPc.Id));
+        Assert.Null(await Service(App.Backend.Api.Security.TenantScopeMiddleware.NoOrganizationSentinel).PushPluginToAgentAsync("p", sharedPc.Id));
+        // A machine push of the tenant reaches its own controller only.
+        var machinePush = await Service("org-a").PushPluginToMachineAsync("p", sharedMachine.Id);
+        using (var scope = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.CreateScope(provider))
+        {
+            var db = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<AppDbContext>(scope.ServiceProvider);
+            Assert.Equal(new[] { ownPc.Id }, db.QueuedAgentCommands.Select(c => c.ClientPcId).ToArray());
+            Assert.Equal(db.QueuedAgentCommands.Select(c => c.Id).ToArray(), machinePush.ToArray());
+        }
+
+        Assert.NotNull(await Service(null).PushPluginToAgentAsync("p", sharedPc.Id));
+    }
+
+    [Fact]
     public async Task Tickets_OfATenantCaller_BelongToItsOrganizationAndLinkOnlyItsOwnRows()
     {
         var (factory, ownPc, foreignPc) = TwoTenants("tickets");
