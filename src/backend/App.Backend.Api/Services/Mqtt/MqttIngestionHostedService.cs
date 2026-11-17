@@ -327,7 +327,7 @@ public sealed class MqttIngestionHostedService : BackgroundService, IMqttIngesti
                     // Commands queued for this device go back on its commands topic; they count as delivered only
                     // when that publish succeeded (otherwise they stay queued for the next report).
                     var commandsTopic = MqttTopics.Commands(machineId);
-                    var response = await ingestionService.ProcessSystemInfoAsync(request, callerAuthKey,
+                    var response = await ingestionService.ProcessSystemInfoAsync(request, callerAuthKey, item.ReceivedAt,
                         pending => PublishRawAsync(commandsTopic, pending.ToByteArray(), qos: 1, cancellationToken), cancellationToken);
                     if (response.Commands.Count > 0)
                     {

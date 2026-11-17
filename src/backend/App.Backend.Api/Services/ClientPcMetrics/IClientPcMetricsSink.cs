@@ -23,6 +23,7 @@ public readonly record struct ClientPcResourceSample(double? CpuPercent, double?
 /// <summary>Receives the resource values of every accepted system-info report (ingestion path: no I/O).</summary>
 public interface IClientPcMetricsSink
 {
+    /// <param name="receivedAt">The minute to file the values under: a live report's receive time, a replayed one's collection time.</param>
     void Record(Guid clientPcId, string? organizationId, DateTimeOffset receivedAt, ClientPcResourceSample sample);
 }
 

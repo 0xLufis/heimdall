@@ -56,6 +56,8 @@ public sealed class ClientPcMetricsRecorder : BackgroundService, IClientPcMetric
     public void Record(Guid clientPcId, string? organizationId, DateTimeOffset receivedAt, ClientPcResourceSample sample)
     {
         if (sample.IsEmpty) return;
+        // A report replayed long after it was collected: older than the history keeps.
+        if (receivedAt < _clock.GetUtcNow() - _retention) return;
         var minute = TelemetryHistoryRecorder.MinuteOf(receivedAt);
         var key = (clientPcId, minute);
         if (!_pending.TryGetValue(key, out var row))

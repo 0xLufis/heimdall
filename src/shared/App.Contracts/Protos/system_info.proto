@@ -17,6 +17,11 @@ message SystemInfoRequest {
   // Which inventory component families the report carries in full. Unset in reports of agents that predate
   // it: the backend then removes no stored inventory item the report does not name.
   ReportCoverage coverage = 7;
+  // True when the agent sends this report from its offline spool after an outage: collected earlier, its values are
+  // not current. The backend then keeps the client PC's current state (inventory, metadata, disk, CPU / RAM) and
+  // files the resource values under the minute they were collected. Agents that predate the field leave it unset;
+  // the backend then takes a report older (by the agent's clock) than the device's latest one as replayed.
+  optional bool replayed = 8;
 }
 
 // The inventory component families a report carries completely (names and the component-to-family rule:

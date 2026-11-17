@@ -77,7 +77,7 @@ public class TelemetryIngestionService : ITelemetryIngestionService
             callerAuthKey,
             App.Backend.Api.Security.HostEnvironmentSecurityExtensions.IsDevelopmentOrTest(_environment));
 
-    public async Task<SystemInfoResponse> ProcessSystemInfoAsync(SystemInfoRequest request, string? callerAuthKey = null,
+    public async Task<SystemInfoResponse> ProcessSystemInfoAsync(SystemInfoRequest request, string? callerAuthKey = null, DateTimeOffset? receivedAt = null,
         Func<SystemInfoResponse, Task<bool>>? deliverCommands = null, CancellationToken cancellationToken = default)
     {
         if (!ValidateCallerAuthentication(callerAuthKey))
@@ -95,9 +95,18 @@ public class TelemetryIngestionService : ITelemetryIngestionService
 
         try
         {
-            // 1. Prepare ClientPc entity from request, and what the report carries in full
+            // 1. Prepare ClientPc entity from request, and what the report carries in full. A report the agent replays
+            // from its spool after an outage changes nothing of the current state (see AgentReportReplay).
+            var arrival = receivedAt ?? DateTimeOffset.UtcNow;
             var mapped = SystemInfoReportMapper.Map(request, _logger);
             var clientPc = mapped.ClientPc;
+            var timing = AgentReportReplay.Classify(request, arrival);
+            var scope = timing.IsReplay ? mapped.Scope with { IsReplay = true } : mapped.Scope;
+            if (timing.IsReplay)
+            {
+                _logger.LogDebug("System info from {Hostname} is replayed from the agent's spool (collected {CollectedAt:O})",
+                    request.Hostname, timing.SampledAt);
+            }
 
             // 2. Perform Upsert (matched by machine identifier; never another device's PC)
             var admitted = false;
@@ -109,7 +118,7 @@ public class TelemetryIngestionService : ITelemetryIngestionService
                     await using var countDb = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
                     admitted = await _autoRegistration.TryAdmitAsync(countDb, request.MachineIdentifier, cancellationToken);
                     return admitted;
-                }, mapped.Scope);
+                }, scope);
             }
             catch (DbUpdateException) when (admitted)
             {
@@ -129,10 +138,14 @@ public class TelemetryIngestionService : ITelemetryIngestionService
             }
             var dbClientPc = upsert.ClientPc;
 
-            // Per-minute resource history (in memory here, written in batches); the minute is the backend's
-            // receive time, so an agent with a wrong clock cannot write into the past or the future.
-            _clientPcMetrics?.Record(dbClientPc.Id, dbClientPc.OrganizationId, DateTimeOffset.UtcNow,
-                ClientPcMetrics.ClientPcResourceSample.FromReport(request, _logger));
+            // Per-minute resource history (in memory here, written in batches); the minute of a live report is the
+            // backend's receive time, so an agent with a wrong clock cannot write into the past or the future. A
+            // replayed report goes under the minute it was collected (on the backend's clock), never under "now".
+            if (timing.SampledAt is { } sampledAt)
+            {
+                _clientPcMetrics?.Record(dbClientPc.Id, dbClientPc.OrganizationId, sampledAt,
+                    ClientPcMetrics.ClientPcResourceSample.FromReport(request, _logger));
+            }
 
             // Invalidate the inventory namespace only when something the cached lists show beyond the
             // live values changed: invalidating on every report (every few seconds per agent) made the
@@ -162,16 +175,20 @@ public class TelemetryIngestionService : ITelemetryIngestionService
                     {
                         await tenantClients.InventoryUpdated("MQTT_Telemetry", request.Hostname, request.MacAddress);
                     }
-                    await tenantClients.TelemetryReceived(request.Hostname, request.MacAddress, new TelemetryBroadcastDto
+                    // A replayed report's values are not live.
+                    if (!timing.IsReplay)
                     {
-                        Hostname = request.Hostname,
-                        MacAddress = request.MacAddress,
-                        MachineIdentifier = request.MachineIdentifier,
-                        LastOnline = clientPc.LastOnline,
-                        FreeDiskSpace = clientPc.FreeDiskSpace,
-                        ResourceAverages = clientPc.ResourceAverages,
-                        ComponentsCount = request.Components.Count
-                    });
+                        await tenantClients.TelemetryReceived(request.Hostname, request.MacAddress, new TelemetryBroadcastDto
+                        {
+                            Hostname = request.Hostname,
+                            MacAddress = request.MacAddress,
+                            MachineIdentifier = request.MachineIdentifier,
+                            LastOnline = clientPc.LastOnline,
+                            FreeDiskSpace = clientPc.FreeDiskSpace,
+                            ResourceAverages = clientPc.ResourceAverages,
+                            ComponentsCount = request.Components.Count
+                        });
+                    }
                 }
                 catch (Exception ex)
                 {

@@ -109,6 +109,8 @@ public class SystemInfoReporter : ISystemInfoReporter
                 MachineIdentifier = data.MachineIdentifier,
                 MacAddress = data.MacAddress,
                 LastOnline = Timestamp.FromDateTimeOffset(data.LastOnline),
+                // A report drained from the spool is old: the backend must not take its values as current.
+                Replayed = !spoolOnFailure,
                 DiskInfo = new DiskInfo
                 {
                     TotalFreeGb = data.Disk.TotalFreeGB,

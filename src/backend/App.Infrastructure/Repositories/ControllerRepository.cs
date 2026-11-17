@@ -109,6 +109,18 @@ public class ControllerRepository : IControllerRepository
             return new ClientPcUpsertResult(pc, InventoryChanged: true);
         }
 
+        if (scope.IsReplay)
+        {
+            // A report the agent replays from its spool after an outage: older than what the device last reported, so it
+            // changes nothing of the stored state. It only proves the device is reachable again.
+            if (pc.LastOnline is { } replayedOnline && (targetPc.LastOnline is not { } storedOnline || replayedOnline > storedOnline))
+            {
+                targetPc.LastOnline = replayedOnline;
+                await _context.SaveChangesAsync();
+            }
+            return new ClientPcUpsertResult(targetPc, InventoryChanged: false);
+        }
+
         // Volatile live values (last seen, free disk, CPU / RAM) are stored but do not count as an
         // inventory change: they arrive with every report and are pushed live over SignalR.
         bool changed = false;

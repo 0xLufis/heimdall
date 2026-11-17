@@ -17,13 +17,15 @@ public interface ITelemetryIngestionService
     /// </summary>
     /// <param name="request">The Protobuf SystemInfoRequest payload.</param>
     /// <param name="callerAuthKey">Optional authentication key or token presented by caller.</param>
+    /// <param name="receivedAt">When the report reached the backend (MQTT receive time; null: now). The per-minute history
+    /// files a live report under this minute.</param>
     /// <param name="deliverCommands">
     /// Sends the response with the device's pending commands (the MQTT ingestion publishes it on the device's
     /// <c>commands</c> topic) and says whether that worked. The commands are marked delivered only then; otherwise they stay
     /// queued for the next report. Null: returning the response is the delivery.
     /// </param>
     /// <returns>A SystemInfoResponse containing processing status and the commands delivered with it.</returns>
-    Task<SystemInfoResponse> ProcessSystemInfoAsync(SystemInfoRequest request, string? callerAuthKey = null,
+    Task<SystemInfoResponse> ProcessSystemInfoAsync(SystemInfoRequest request, string? callerAuthKey = null, DateTimeOffset? receivedAt = null,
         Func<SystemInfoResponse, Task<bool>>? deliverCommands = null, CancellationToken cancellationToken = default);
 
     /// <summary>

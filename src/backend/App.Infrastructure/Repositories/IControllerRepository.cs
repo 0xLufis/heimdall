@@ -30,6 +30,12 @@ public sealed record ReportedInventoryScope(IReadOnlySet<string> CompleteFamilie
     public IReadOnlyList<ReportedParentHint> Parents { get; init; } = Array.Empty<ReportedParentHint>();
 
     /// <summary>
+    /// The agent replays the report from its offline spool: its values are older than what is stored, so an existing
+    /// client PC keeps its current state (only the last-seen time moves forward). A new device is created from it.
+    /// </summary>
+    public bool IsReplay { get; init; }
+
+    /// <summary>
     /// A report that removes no inventory item and replaces the whole agent-written metadata when it has some: the
     /// behaviour for callers that pass no scope.
     /// </summary>
