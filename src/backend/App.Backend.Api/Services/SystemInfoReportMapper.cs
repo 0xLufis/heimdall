@@ -65,38 +65,38 @@ internal static class SystemInfoReportMapper
 
         foreach (var c in request.Components.Where(c => c.Name != ComponentNames.Events && c.Name != ComponentNames.OsEnvironment && c.Name != ComponentNames.LiveTelemetry))
         {
-            var doc = ReadData(c, logger);
-            if (doc != null && ReportedInventoryFamilies.IsBlank(doc.RootElement))
+            try
             {
+                var doc = ReadData(c, logger);
+                if (doc != null && ReportedInventoryFamilies.IsBlank(doc.RootElement))
+                {
+                    if (ReportedInventoryFamilies.Of(c.Name) is { } family) completeFamilies.Remove(family);
+                    logger.LogDebug("Component {Component} of {Hostname} carries no values; the stored one is kept", c.Name, request.Hostname);
+                    continue;
+                }
+
+                var item = new PcHardware
+                {
+                    Id = Guid.NewGuid(),
+                    Name = c.Name,
+                    Type = c.Type,
+                    Technology = c.Technology,
+                    Metadata = doc
+                };
+
+                var (parentName, parentId) = ParentHints(doc);
+                items.Add(item);
+                if (!string.IsNullOrEmpty(parentName) || parentId.HasValue)
+                {
+                    parentResolutions.Add((item, parentName, parentId));
+                }
+            }
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException or ArgumentException)
+            {
+                // Agent-supplied payload: a component that cannot be read is left out, never the whole report; its
+                // family is then not complete, so the stored item stays.
                 if (ReportedInventoryFamilies.Of(c.Name) is { } family) completeFamilies.Remove(family);
-                logger.LogDebug("Component {Component} of {Hostname} carries no values; the stored one is kept", c.Name, request.Hostname);
-                continue;
-            }
-
-            var item = new PcHardware
-            {
-                Id = Guid.NewGuid(),
-                Name = c.Name,
-                Type = c.Type,
-                Technology = c.Technology,
-                Metadata = doc
-            };
-
-            string? parentName = null;
-            Guid? parentId = null;
-
-            if (doc != null && doc.RootElement.ValueKind == JsonValueKind.Object)
-            {
-                if (doc.RootElement.TryGetProperty("ParentComponentName", out var pn) && pn.ValueKind == JsonValueKind.String)
-                    parentName = pn.GetString();
-                if (doc.RootElement.TryGetProperty("ParentComponentId", out var pid) && pid.TryGetGuid(out var pGuid))
-                    parentId = pGuid;
-            }
-
-            items.Add(item);
-            if (!string.IsNullOrEmpty(parentName) || parentId.HasValue)
-            {
-                parentResolutions.Add((item, parentName, parentId));
+                logger.LogDebug(ex, "Component {Component} of {Hostname} could not be read; left out of this report", c.Name, request.Hostname);
             }
         }
 
@@ -219,6 +219,20 @@ internal static class SystemInfoReportMapper
         }
 
         return new MappedSystemInfoReport(clientPc, new ReportedInventoryScope(completeFamilies, slices));
+    }
+
+    /// <summary>
+    /// The parent an extension component names in its envelope: <c>ParentComponentName</c> and <c>ParentComponentId</c>, each
+    /// only when it is a string (a Guid for the id). The agent writes <c>"ParentComponentId": null</c> when none is set, on which
+    /// <see cref="JsonElement.TryGetGuid(out Guid)"/> throws instead of returning false.
+    /// </summary>
+    private static (string? Name, Guid? Id) ParentHints(JsonDocument? doc)
+    {
+        if (doc == null || doc.RootElement.ValueKind != JsonValueKind.Object) return (null, null);
+        var root = doc.RootElement;
+        string? name = root.TryGetProperty("ParentComponentName", out var pn) && pn.ValueKind == JsonValueKind.String ? pn.GetString() : null;
+        Guid? id = root.TryGetProperty("ParentComponentId", out var pid) && pid.ValueKind == JsonValueKind.String && pid.TryGetGuid(out var guid) ? guid : null;
+        return (name, id);
     }
 
     /// <summary>A component's data, or null when it has none or it is not JSON (logged at Debug).</summary>
