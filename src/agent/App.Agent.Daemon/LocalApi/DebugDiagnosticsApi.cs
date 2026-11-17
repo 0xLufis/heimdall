@@ -24,10 +24,7 @@ internal static class DebugDiagnosticsApi
 {
     /// <summary>The <c>opc.nodes</c> section of <c>GET /api/status</c>: live values of the OPC UA drivers (empty when debug features are off).</summary>
     public static Dictionary<string, object?> OpcNodeValues(IEnumerable<IPlcDriver> opcDrivers, AgentFeatureFlags flags) =>
-        !flags.EnableDebugFeatures
-            ? new Dictionary<string, object?>()
-            : opcDrivers.SelectMany(d => d.Values.Values.Select(v => (Key: $"{d.Config.Name}.{v.Field}", v.Value)))
-                .ToDictionary(v => v.Key, v => v.Value);
+        !flags.EnableDebugFeatures ? new Dictionary<string, object?>() : OpcNodeMap.Build(opcDrivers, goodOnly: false);
 
     /// <summary><c>GET /api/diagnostics/dump</c> (key): verbose diagnostic dump, including the redacted configuration.</summary>
     public static IEndpointRouteBuilder MapDiagnosticsDumpApi(this IEndpointRouteBuilder app)

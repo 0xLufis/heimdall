@@ -115,6 +115,34 @@ public sealed class PlcDriverHostTests : IDisposable
     }
 
     [Fact]
+    public void OpcNodes_MapNonFiniteValuesToNull_SoTheReportStillSerializes()
+    {
+        var driver = new ScriptedPlcDriver(Config("line1", "TemperatureC", "SpindleRpm", "Torque", "Flow"), (_, _, _) => Task.CompletedTask);
+        driver.Store("TemperatureC", double.NaN);           // a server's "no reading", a PLC division by zero
+        driver.Store("SpindleRpm", 1480.0);
+        driver.Store("Torque", double.PositiveInfinity);
+        driver.Store("Flow", float.NegativeInfinity);
+
+        var nodes = OpcNodeMap.Build(new[] { driver }, goodOnly: true);
+        Assert.Null(nodes["line1.TemperatureC"]);
+        Assert.Null(nodes["line1.Torque"]);
+        Assert.Null(nodes["line1.Flow"]);
+        Assert.Equal(1480.0, nodes["line1.SpindleRpm"]);
+
+        // The IndustrialOT component (with every driver's health) and the spooled report serialize.
+        var data = new SystemInfoData
+        {
+            Hostname = "IPC-07",
+            IndustrialOt = new IndustrialOtData { AdsState = "DISABLED", OpcNodes = nodes, PlcDrivers = new() { driver.GetHealth() } }
+        };
+        var component = new App.Agent.Daemon.Reporting.IndustrialOtComponentContributor().CreateComponent(data);
+        using var json = System.Text.Json.JsonDocument.Parse(component!.DataJson);
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, json.RootElement.GetProperty("OpcNodes").GetProperty("line1.TemperatureC").ValueKind);
+        Assert.Equal("line1", json.RootElement.GetProperty("PlcDrivers")[0].GetProperty("Name").GetString());
+        Assert.NotEmpty(System.Text.Json.JsonSerializer.Serialize(data));
+    }
+
+    [Fact]
     public void Block_IsNotBuilt_WithoutAGoodValue()
     {
         var values = new Dictionary<string, PlcPointSample> { ["SpindleRpm"] = new("SpindleRpm", 1.0, false, DateTimeOffset.UtcNow) };

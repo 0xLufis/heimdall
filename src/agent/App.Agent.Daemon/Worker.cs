@@ -185,9 +185,7 @@ public sealed class Worker : BackgroundService
                     AdsSymbols = simulating ? new Dictionary<string, object>(plcVariables) : new Dictionary<string, object>(),
                     OpcEndpoint = opcDrivers.FirstOrDefault()?.Config.Endpoint ?? string.Empty,
                     OpcConnected = opcDrivers.Count > 0 && opcDrivers.All(d => d.GetHealth().Connected),
-                    OpcNodes = opcDrivers
-                        .SelectMany(d => d.Values.Values.Where(v => v.IsGood && v.Value != null).Select(v => (Key: $"{d.Config.Name}.{v.Field}", v.Value)))
-                        .ToDictionary(v => v.Key, v => v.Value!),
+                    OpcNodes = App.Agent.Daemon.Infrastructure.Plc.OpcNodeMap.Build(opcDrivers, goodOnly: true),
                     PlcDrivers = driverHealth.ToList()
                 };
                 systemInfo.IndustrialOt = industrialOt;
