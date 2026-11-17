@@ -37,7 +37,7 @@ export function applyTelemetryBroadcast(controllers: IndustrialController[], hos
   // A report older than the one on screen (e.g. replayed from the agent's spool) does not move last seen,
   // CPU / RAM or disk back.
   const reportedAt = timeOf(s.lastOnline)
-  const shownAt = timeOf((target as any).lastOnline)
+  const shownAt = timeOf(target.lastOnline)
   if (Number.isFinite(reportedAt) && Number.isFinite(shownAt) && reportedAt < shownAt) return true
 
   const seen = s.lastOnline || new Date().toISOString()
@@ -49,7 +49,7 @@ export function applyTelemetryBroadcast(controllers: IndustrialController[], hos
   if (s.freeDiskSpace !== undefined && s.freeDiskSpace !== null) {
     telemetry.diskSpace = s.freeDiskSpace
     // The client PC page reads the disks from here: as fresh as last seen.
-    ;(target as any).freeDiskSpace = s.freeDiskSpace
+    target.freeDiskSpace = s.freeDiskSpace as IndustrialController['freeDiskSpace']
   }
   telemetry.isOnline = true
   ;(target as any).telemetry = telemetry

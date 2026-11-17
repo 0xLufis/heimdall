@@ -10,7 +10,6 @@ import {
   ActivityIcon,
   CheckCircle2Icon,
   RotateCcwIcon,
-  SparklesIcon,
   ShieldCheckIcon,
   ArrowRightIcon,
   PuzzleIcon,

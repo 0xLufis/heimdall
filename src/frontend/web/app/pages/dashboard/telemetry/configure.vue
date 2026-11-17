@@ -25,7 +25,6 @@ import {
   ChevronsLeft,
   ChevronsRight,
   Undo2,
-  Sparkles,
   GripVertical,
 } from 'lucide-vue-next'
 import { reorderAndPrioritize, setDragImageAtClickPoint } from '~/utils/reorderList'
