@@ -121,6 +121,44 @@ public class AgentLocalApiSecurityTests : IDisposable
     }
 
     [Fact]
+    public async Task ConfigApi_RedactsPluginValuesTheSchemaMarksSecret_AndEveryValueOfAnUnknownPlugin()
+    {
+        var config = new AgentConfig();
+        config.Plugins["acme.reader"] = new PluginSettings
+        {
+            Configuration = new System.Text.Json.Nodes.JsonObject { ["accessKey"] = "AK-123-SECRET", ["pin"] = "4711-SECRET", ["host"] = "plc-1.plant.local" }
+        };
+        config.Plugins["unknown.plugin"] = new PluginSettings
+        {
+            Configuration = new System.Text.Json.Nodes.JsonObject { ["sharedKey"] = "SK-SECRET", ["unset"] = null }
+        };
+        var schema = new App.Contracts.Plugins.PluginConfigurationSchema
+        {
+            Properties =
+            {
+                ["accessKey"] = new App.Contracts.Plugins.PluginConfigurationProperty { Secret = true },
+                ["pin"] = new App.Contracts.Plugins.PluginConfigurationProperty { Type = "string", Secret = true },
+                ["host"] = new App.Contracts.Plugins.PluginConfigurationProperty()
+            }
+        };
+
+        var json = AgentConfigRedactor.Redact(config, id => id == "acme.reader" ? schema : null).ToJsonString();
+        Assert.DoesNotContain("SECRET", json);
+        Assert.Contains("plc-1.plant.local", json); // not secret by its schema
+        Assert.Contains("\"accessKey\":\"***\"", json);
+        Assert.Contains("\"sharedKey\":\"***\"", json); // unknown plugin: every value
+        Assert.Contains("\"unset\":null", json);
+
+        // The open endpoint itself (no plugin manager here: no schema is known, nothing leaks).
+        var configService = new ConfigurationService(NullLogger<ConfigurationService>.Instance, config, AgentPaths.ForRoot(_root));
+        await using var app = await StartAsync(configService);
+        using var client = app.GetTestClient();
+        var get = await client.GetStringAsync("/api/config");
+        Assert.DoesNotContain("SECRET", get);
+        Assert.Contains("\"pin\":\"***\"", get);
+    }
+
+    [Fact]
     public async Task ConfigApi_GetIsRedacted_PostNeedsTheKey()
     {
         var config = new AgentConfig { ExtensionApiKey = "super-secret", BackendUrl = "http://old:5001" };

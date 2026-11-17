@@ -9,6 +9,7 @@ using App.Contracts.Configuration;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 
 /// <summary>
 /// The agent's local HTTP API (port 5998 by default, loopback only unless <c>AGENT_URLS</c> says
@@ -166,7 +167,12 @@ public static class LocalApiEndpoints
     /// <summary><c>GET /api/config</c> (open, secrets redacted) and <c>POST /api/config</c> (key; changes <c>BackendUrl</c> only).</summary>
     public static IEndpointRouteBuilder MapConfigApi(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/api/config", (ConfigurationService configService) => Results.Json(AgentConfigRedactor.Redact(configService.Config)));
+        app.MapGet("/api/config", (ConfigurationService configService, HttpContext http) =>
+        {
+            // Plugin values are redacted by each plugin's schema; without one, every value is.
+            var plugins = http.RequestServices.GetService<App.Agent.Daemon.Infrastructure.Plugins.IPluginManager>();
+            return Results.Json(AgentConfigRedactor.Redact(configService.Config, id => plugins?.Find(id)?.Manifest.ConfigurationSchema));
+        });
 
         app.MapPost("/api/config", (ConfigurationService configService, AgentConfig newConfig) =>
         {
