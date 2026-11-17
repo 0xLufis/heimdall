@@ -411,6 +411,8 @@ public class AgentLifecycleTests : IClassFixture<CustomWebApplicationFactory>, I
     {
         public bool Connected = true;
         public bool FailPublishes;
+        public bool RefusePublishes;
+        public bool DropConnectionOnPublish;
         public bool Disconnected;
         public readonly List<(string Topic, byte[] Payload)> Published = new();
         public string? WillTopic;
@@ -422,11 +424,15 @@ public class AgentLifecycleTests : IClassFixture<CustomWebApplicationFactory>, I
         public Task<bool> EnsureConnectedAsync(CancellationToken cancellationToken = default) => Task.FromResult(Connected);
         public Task<bool> PublishProtobufAsync<T>(string topic, T message, int qos = 1, CancellationToken cancellationToken = default) where T : IMessage
             => PublishRawAsync(topic, message.ToByteArray(), qos, cancellationToken);
-        public Task<bool> PublishRawAsync(string topic, byte[] payload, int qos = 1, CancellationToken cancellationToken = default)
+        public async Task<bool> PublishRawAsync(string topic, byte[] payload, int qos = 1, CancellationToken cancellationToken = default)
+            => await PublishRawWithStatusAsync(topic, payload, qos, cancellationToken) == MqttPublishStatus.Delivered;
+        public Task<MqttPublishStatus> PublishRawWithStatusAsync(string topic, byte[] payload, int qos = 1, CancellationToken cancellationToken = default)
         {
-            if (FailPublishes || !Connected) return Task.FromResult(false);
+            if (RefusePublishes) return Task.FromResult(MqttPublishStatus.Refused);
+            if (DropConnectionOnPublish) Connected = false;
+            if (FailPublishes || !Connected) return Task.FromResult(MqttPublishStatus.Failed);
             lock (Published) Published.Add((topic, payload));
-            return Task.FromResult(true);
+            return Task.FromResult(MqttPublishStatus.Delivered);
         }
         public Task SubscribeToCommandsAsync(string machineIdentifier, Func<ServerCommand, Task> onCommandReceived, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public void ConfigureLastWill(string topic, Func<byte[]> payloadFactory) { WillTopic = topic; WillFactory = payloadFactory; }
@@ -552,6 +558,61 @@ public class AgentLifecycleTests : IClassFixture<CustomWebApplicationFactory>, I
         Assert.Equal("zero_filled", started.Payload["recoveries"]![0]!["defect"]!.GetValue<string>());
         Assert.Equal("session-5", started.Payload["previous"]!["sessionId"]!.GetValue<string>());
         await run6.StopAsync(CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task Outbox_SetsAsideRecordsThatCanNeverBeDelivered_InsteadOfRetryingThemForever()
+    {
+        var paths = AgentPaths.ForRoot(_root);
+        var session = new AgentSession("session-clone", "1.0.0");
+        var boot = BootInfoProvider.Read();
+        var outbox = new DurableRecordQueue(paths.EventOutboxDirectory, "event_", "outbox");
+        void Queue(string machineId, int connection) => Assert.NotNull(outbox.TryEnqueue(
+            Convert.ToBase64String(LifecycleReportBuilder.Online(machineId, "ipc", session, boot, connection).ToByteArray()), null, out _));
+        int SetAside() => Directory.Exists(outbox.CorruptDirectory) ? Directory.GetFiles(outbox.CorruptDirectory).Length : 0;
+
+        // A disk image prepared in the lab still holds the lab machine's undelivered event. The broker
+        // closes the connection of an agent that publishes on another device's topic, so it is never sent.
+        Queue("LAB-MACHINE-0001", 1);
+        Queue("HW-LIFECYCLE-TEST-0001", 2);
+        var mqtt = new FakeMqtt();
+        var journal = new RecoveryJournal();
+        var service = NewService(paths, session, mqtt, new ShutdownSignalMonitor(false), journal);
+        Assert.Equal(1, await service.FlushOutboxAsync(CancellationToken.None));
+        Assert.Equal(new[] { MqttTopics.Events("HW-LIFECYCLE-TEST-0001") }, mqtt.Published.Select(p => p.Topic).ToArray());
+        Assert.Equal(0, service.PendingEvents);
+        Assert.Equal(1, SetAside());
+        var notice = Assert.Single(journal.Pending);
+        Assert.Equal("outbox", notice.Component);
+        Assert.Contains("LAB-MACHINE-0001", notice.Detail);
+
+        // The broker refuses a record (a NotAuthorized PUBACK): it is set aside, not retried.
+        Queue("HW-LIFECYCLE-TEST-0001", 3);
+        mqtt.RefusePublishes = true;
+        Assert.Equal(0, await service.FlushOutboxAsync(CancellationToken.None));
+        Assert.Equal(0, service.PendingEvents);
+        Assert.Equal(2, SetAside());
+        mqtt.RefusePublishes = false;
+
+        // A failed publish while the connection stays up is retried as before.
+        Queue("HW-LIFECYCLE-TEST-0001", 4);
+        mqtt.FailPublishes = true;
+        for (int i = 0; i < 5; i++) Assert.Equal(0, await service.FlushOutboxAsync(CancellationToken.None));
+        Assert.Equal(1, service.PendingEvents);
+        mqtt.FailPublishes = false;
+        Assert.Equal(1, await service.FlushOutboxAsync(CancellationToken.None));
+
+        // A record whose publish ends the connection each time is set aside after the third attempt,
+        // so it no longer knocks every reconnect down.
+        Queue("HW-LIFECYCLE-TEST-0001", 5);
+        mqtt.DropConnectionOnPublish = true;
+        for (int attempt = 1; attempt <= DurableRecordQueue.MaxConsumerFailures; attempt++)
+        {
+            mqtt.Connected = true; // reconnected
+            Assert.Equal(0, await service.FlushOutboxAsync(CancellationToken.None));
+            Assert.Equal(attempt < DurableRecordQueue.MaxConsumerFailures ? 1 : 0, service.PendingEvents);
+        }
+        Assert.Equal(3, SetAside());
     }
 
     [Fact]

@@ -250,17 +250,30 @@ public sealed class AgentLifecycleService : BackgroundService, IAgentLifecycle
         return assessment;
     }
 
-    /// <summary>Publishes queued lifecycle events oldest-first; stops at the first failure. Returns the number delivered.</summary>
+    /// <summary>
+    /// Publishes queued lifecycle events oldest-first on this agent's own events topic; stops at the
+    /// first failed delivery. Returns the number delivered.
+    /// <para>
+    /// A record that can never be delivered is set aside (moved to <c>corrupt/</c> and reported) instead
+    /// of blocking the queue: one recorded under another machine identifier (board replaced, disk image
+    /// cloned with its outbox), one the broker refuses, and one whose publish ended the connection
+    /// <see cref="DurableRecordQueue.MaxConsumerFailures"/> times in a row. The broker closes the connection
+    /// of an agent that publishes on another device's topic, so such a record used to knock every
+    /// reconnect down again.
+    /// </para>
+    /// </summary>
     public async Task<int> FlushOutboxAsync(CancellationToken cancellationToken)
     {
         int delivered = 0;
+        var setAside = new List<string>();
+        string machineId = MachineId;
         foreach (var file in _outbox.ListFiles())
         {
             var record = _outbox.Read(file);
             if (!record.IsValid)
             {
                 if (record.Defect is FileDefect.Missing or FileDefect.Unreadable) continue;
-                _outbox.SetAside(file, record.Defect, record.Detail);
+                SetAside(file, record.Defect, record.Detail ?? "damaged record");
                 continue;
             }
 
@@ -273,12 +286,35 @@ public sealed class AgentLifecycleService : BackgroundService, IAgentLifecycle
             }
             catch (Exception ex) when (ex is FormatException or InvalidProtocolBufferException)
             {
-                _outbox.SetAside(file, FileDefect.Malformed, ex.Message);
+                SetAside(file, FileDefect.Malformed, ex.Message);
                 continue;
             }
 
-            if (!await _mqtt.PublishRawAsync(MqttTopics.Events(message.MachineIdentifier), bytes, 1, cancellationToken))
+            if (!string.Equals(MqttTopics.SanitizeIdentifier(message.MachineIdentifier), MqttTopics.SanitizeIdentifier(machineId), StringComparison.Ordinal))
             {
+                // Not this device's event: it must not be published on another device's topic, and
+                // re-labelling it would attribute another machine's history to this one.
+                SetAside(file, FileDefect.Invalid,
+                    $"event {message.EventId} was recorded for machine identifier {message.MachineIdentifier}; this agent reports as {machineId}");
+                continue;
+            }
+
+            var status = await _mqtt.PublishRawWithStatusAsync(MqttTopics.Events(machineId), bytes, 1, cancellationToken);
+            if (status == MqttPublishStatus.Refused)
+            {
+                SetAside(file, FileDefect.Invalid, $"event {message.EventId} was refused by the broker");
+                continue;
+            }
+
+            if (status != MqttPublishStatus.Delivered)
+            {
+                // A publish that ends the connection (the broker closes it instead of answering) is
+                // retried on the next connection, but not forever.
+                if (!_mqtt.IsConnected && _outbox.RegisterConsumerFailure(file))
+                {
+                    SetAside(file, FileDefect.Invalid,
+                        $"event {message.EventId}: the connection was lost while publishing it {DurableRecordQueue.MaxConsumerFailures} times in a row");
+                }
                 break;
             }
 
@@ -286,7 +322,28 @@ public sealed class AgentLifecycleService : BackgroundService, IAgentLifecycle
             delivered++;
             Interlocked.Increment(ref _eventsDelivered);
         }
+
+        if (setAside.Count > 0)
+        {
+            _journal.Record(new RecoveryNotice
+            {
+                Component = "outbox",
+                File = _outbox.Directory,
+                Defect = "invalid",
+                RecoveredFrom = "skipped",
+                Severity = "Warning",
+                Detail = setAside.Count == 1
+                    ? $"1 lifecycle event could not be delivered and was moved to {DurableRecordQueue.CorruptDirectoryName}/: {setAside[0]}"
+                    : $"{setAside.Count} lifecycle events could not be delivered and were moved to {DurableRecordQueue.CorruptDirectoryName}/ (first: {setAside[0]})"
+            });
+        }
         return delivered;
+
+        void SetAside(string file, FileDefect defect, string detail)
+        {
+            _outbox.SetAside(file, defect, detail);
+            setAside.Add(detail);
+        }
     }
 
     private void Enqueue(AgentEventMessage message)

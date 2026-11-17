@@ -6,6 +6,22 @@ using System.Threading.Tasks;
 using App.Shared.Protos;
 using Google.Protobuf;
 
+/// <summary>How a publish ended.</summary>
+public enum MqttPublishStatus
+{
+    /// <summary>The broker accepted the message.</summary>
+    Delivered,
+
+    /// <summary>Not delivered (no connection, timeout, connection lost); a retry may succeed.</summary>
+    Failed,
+
+    /// <summary>
+    /// The broker answered with a reason that does not change on a retry (not authorized, topic or
+    /// payload invalid).
+    /// </summary>
+    Refused
+}
+
 /// <summary>
 /// Client interface for edge daemon MQTT communication, strongly-typed Protobuf publishing,
 /// and server command dispatching.
@@ -41,6 +57,13 @@ public interface IMqttAgentClient : IAsyncDisposable
     /// Publishes raw binary payload to a specified topic.
     /// </summary>
     Task<bool> PublishRawAsync(string topic, byte[] payload, int qos = 1, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Publishes like <see cref="PublishRawAsync"/>, but tells a broker that refused the message apart
+    /// from a delivery that failed: a refused message is refused again on every retry.
+    /// </summary>
+    async Task<MqttPublishStatus> PublishRawWithStatusAsync(string topic, byte[] payload, int qos = 1, CancellationToken cancellationToken = default)
+        => await PublishRawAsync(topic, payload, qos, cancellationToken) ? MqttPublishStatus.Delivered : MqttPublishStatus.Failed;
 
     /// <summary>
     /// Subscribes to the device's command topic: heimdall/devices/{machineIdentifier}/commands.

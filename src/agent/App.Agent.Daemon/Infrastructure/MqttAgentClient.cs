@@ -412,12 +412,15 @@ public class MqttAgentClient : IMqttAgentClient
     }
 
     public async Task<bool> PublishRawAsync(string topic, byte[] payload, int qos = 1, CancellationToken cancellationToken = default)
+        => await PublishRawWithStatusAsync(topic, payload, qos, cancellationToken) == MqttPublishStatus.Delivered;
+
+    public async Task<MqttPublishStatus> PublishRawWithStatusAsync(string topic, byte[] payload, int qos = 1, CancellationToken cancellationToken = default)
     {
         if (!await EnsureConnectedAsync(cancellationToken))
         {
             // The connection failure itself is logged (rate-limited) by EnsureConnectedAsync.
             _logger.LogDebug("Cannot publish to {Topic}: Broker connection unavailable.", topic);
-            return false;
+            return MqttPublishStatus.Failed;
         }
 
         await _publishLock.WaitAsync(cancellationToken);
@@ -439,12 +442,18 @@ public class MqttAgentClient : IMqttAgentClient
                 .Build();
 
             var result = await _client!.PublishAsync(mqttMsg, cancellationToken);
-            return result.IsSuccess;
+            if (result.IsSuccess) return MqttPublishStatus.Delivered;
+
+            bool refused = result.ReasonCode is MqttClientPublishReasonCode.NotAuthorized
+                or MqttClientPublishReasonCode.TopicNameInvalid or MqttClientPublishReasonCode.PayloadFormatInvalid;
+            _logger.LogWarning("The broker did not accept the message to {Topic}: {ReasonCode} {ReasonString}",
+                topic, result.ReasonCode, result.ReasonString ?? string.Empty);
+            return refused ? MqttPublishStatus.Refused : MqttPublishStatus.Failed;
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error publishing MQTT message to {Topic}", topic);
-            return false;
+            return MqttPublishStatus.Failed;
         }
         finally
         {

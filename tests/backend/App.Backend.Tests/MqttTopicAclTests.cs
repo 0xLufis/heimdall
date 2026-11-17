@@ -4,6 +4,9 @@ using System.Net.Sockets;
 using App.Agent.Daemon;
 using App.Agent.Daemon.Infrastructure;
 using App.Agent.Daemon.Infrastructure.Identity;
+using App.Agent.Daemon.Infrastructure.Persistence;
+using App.Agent.Daemon.Lifecycle;
+using Google.Protobuf;
 using App.Backend.Api.Services.Mqtt;
 using App.Contracts.Mqtt;
 using Microsoft.Extensions.Configuration;
@@ -293,5 +296,44 @@ public class MqttTopicAclTests
         await using var unbound = new MqttAgentClient(NullLogger<MqttAgentClient>.Instance,
             new ConfigurationService(NullLogger<ConfigurationService>.Instance, new AgentConfig()), environment: k => env.GetValueOrDefault(k));
         Assert.False(await unbound.EnsureConnectedAsync());
+    }
+
+    [Fact]
+    public async Task LifecycleOutbox_OfAnotherIdentity_DoesNotKnockTheAgentsConnectionDown()
+    {
+        // A disk image prepared in the lab carries the lab machine's undelivered lifecycle event into
+        // every clone. The broker closes the connection of an agent publishing on another device's topic.
+        string root = Path.Combine(Path.GetTempPath(), "heimdall_acl_outbox_" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var paths = AgentPaths.ForRoot(root);
+            var session = new AgentSession("session-clone", "1.0.0");
+            var outbox = new DurableRecordQueue(paths.EventOutboxDirectory, "event_", "outbox");
+            foreach (var machineId in new[] { "HW-LAB-0001", "HW-AGENT-1" })
+            {
+                var queued = LifecycleReportBuilder.Online(machineId, "ipc", session, BootInfoProvider.Read(), 1);
+                Assert.NotNull(outbox.TryEnqueue(Convert.ToBase64String(queued.ToByteArray()), null, out _));
+            }
+
+            await using var broker = await StartBrokerAsync(development: true);
+            var env = new Dictionary<string, string?> { ["MQTT_BROKER_HOST"] = "127.0.0.1", ["MQTT_BROKER_PORT"] = broker.Port.ToString() };
+            var config = new ConfigurationService(NullLogger<ConfigurationService>.Instance, new AgentConfig());
+            var identity = new FixedIdentity("HW-AGENT-1");
+            await using var agent = new MqttAgentClient(NullLogger<MqttAgentClient>.Instance, config,
+                environment: k => env.GetValueOrDefault(k), identity: identity);
+            Assert.True(await agent.EnsureConnectedAsync());
+
+            var lifecycle = new AgentLifecycleService(NullLogger<AgentLifecycleService>.Instance, paths, session, agent, identity,
+                new ShutdownSignalMonitor(registerPosixSignals: false), new CrashRecorder(paths.CrashRecordFile, session),
+                new RecoveryJournal(), new OsShutdownEvidenceProvider(), config);
+            Assert.Equal(1, await lifecycle.FlushOutboxAsync(CancellationToken.None));
+            Assert.Equal(0, lifecycle.PendingEvents);
+            await Task.Delay(300);
+            Assert.True(agent.IsConnected);
+        }
+        finally
+        {
+            TestDirectory.TryDelete(root);
+        }
     }
 }
