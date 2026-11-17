@@ -196,23 +196,9 @@ public class MaintenanceTicketController : ControllerBase
                 $"assignedTo '{ticket.AssignedTo}' is not a known user."));
         }
 
-        if (string.IsNullOrWhiteSpace(ticket.TelemetrySnapshot) && (ticket.MachineId != null || ticket.ClientPcId != null))
-        {
-            var telemetry = new
-            {
-                timestamp = DateTimeOffset.UtcNow,
-                source = ticket.MachineId?.ToString() ?? ticket.ClientPcId?.ToString() ?? "PLC-Telemetry",
-                metrics = new Dictionary<string, object>
-                {
-                    ["Plc_State"] = "RUN",
-                    ["Cycle_Time_ms"] = 1420.5,
-                    ["Spindle_Temp_C"] = 48.2,
-                    ["Vibration_Envelope_mm_s"] = 1.34,
-                    ["Hydraulic_Pressure_bar"] = 152.0
-                }
-            };
-            ticket.TelemetrySnapshot = System.Text.Json.JsonSerializer.Serialize(telemetry);
-        }
+        // The telemetry snapshot is what the caller captured, or nothing: a ticket without one has no snapshot (it
+        // used to get a made-up "PLC RUN at nominal values" one whenever it named a station or client PC).
+        if (string.IsNullOrWhiteSpace(ticket.TelemetrySnapshot)) ticket.TelemetrySnapshot = null;
 
         // Automatic escalation trigger for robot collision or critical threshold. The repository puts the escalated
         // ticket on the escalation-matrix level whose target is the dedicated engineer (source "Rule" in the history).

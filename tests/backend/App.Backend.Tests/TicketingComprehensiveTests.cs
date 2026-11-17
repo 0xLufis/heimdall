@@ -94,8 +94,26 @@ public class TicketingComprehensiveTests
         Assert.StartsWith("Responsible engineer", createdTicket.EscalationTarget);
         Assert.Equal(EscalationHandoverState.HandOff, createdTicket.EscalationHandoverState);
         Assert.Contains("Robot collision detected", createdTicket.EscalationReason);
-        Assert.NotNull(createdTicket.TelemetrySnapshot);
-        Assert.Contains("Plc_State", createdTicket.TelemetrySnapshot);
+        // Nobody captured telemetry: the ticket has none (it used to get a made-up "PLC RUN at nominal values" one).
+        Assert.Null(createdTicket.TelemetrySnapshot);
+    }
+
+    [Fact]
+    public async Task CreateTicket_StoresTheCallersTelemetrySnapshot_AndInventsNone()
+    {
+        var press = new Machine { Id = Guid.NewGuid(), Name = "Press 4" };
+        _context.Machines.Add(press);
+        await _context.SaveChangesAsync();
+
+        async Task<MaintenanceTicket> Create(MaintenanceTicket ticket) =>
+            Assert.IsType<MaintenanceTicket>(Assert.IsType<CreatedAtActionResult>((await _controller.CreateTicket(ticket)).Result).Value);
+
+        Assert.Null((await Create(new MaintenanceTicket { Title = "E-stop", MachineId = press.Id })).TelemetrySnapshot);
+        Assert.Null((await Create(new MaintenanceTicket { Title = "E-stop", MachineId = press.Id, TelemetrySnapshot = "  " })).TelemetrySnapshot);
+        const string captured = "{\"capturedAt\":\"2026-11-17T08:00:00Z\",\"metrics\":{\"CycleTimeMs\":1510}}";
+        Assert.Equal(captured, (await Create(new MaintenanceTicket { Title = "Slow cycle", MachineId = press.Id, TelemetrySnapshot = captured })).TelemetrySnapshot);
+        Assert.DoesNotContain(await _context.MaintenanceTickets.AsNoTracking().Select(t => t.TelemetrySnapshot).ToListAsync(),
+            snapshot => snapshot != null && snapshot.Contains("Plc_State", StringComparison.Ordinal));
     }
 
     [Fact]
