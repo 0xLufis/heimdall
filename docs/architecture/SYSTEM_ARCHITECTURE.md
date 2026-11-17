@@ -119,7 +119,7 @@ Represents edge compute nodes, industrial PCs, and soft-PLC hosts:
 * `hostname` (`text`): Network device hostname, indexed for lookup.
 * `ip_address` (`text`): Current primary IPv4 address.
 * `machine_identifier` (`text`): Persistent hardware UUID (Windows `MachineGuid` or Linux `/etc/machine-id`).
-* `last_online` (`timestamptz`): Timestamp of the most recent heartbeat.
+* `last_online` (`timestamptz`): When the backend last received a report of the PC (its system info, or a PLC block), on the backend's clock; it only moves forward. The agent's own report time is not used (a slow or fast agent clock would show a reporting PC offline, or a stopped one online).
 * `free_disk_space` (`jsonb`): Drive letters, total space, and free space in gigabytes.
 * `monitoring_config` (`jsonb`): Node-specific telemetry collection overrides (sampling rates, enabled adapters).
 * `resource_averages` (`jsonb`): Rolling window CPU load, memory utilization, and network egress metrics.

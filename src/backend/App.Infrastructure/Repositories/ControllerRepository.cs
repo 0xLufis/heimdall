@@ -112,7 +112,7 @@ public class ControllerRepository : IControllerRepository
         if (scope.IsReplay)
         {
             // A report the agent replays from its spool after an outage: older than what the device last reported, so it
-            // changes nothing of the stored state. It only proves the device is reachable again.
+            // changes nothing of the stored state. It only proves the device is reachable again (its receive time).
             if (pc.LastOnline is { } replayedOnline && (targetPc.LastOnline is not { } storedOnline || replayedOnline > storedOnline))
             {
                 targetPc.LastOnline = replayedOnline;
@@ -142,7 +142,8 @@ public class ControllerRepository : IControllerRepository
 
         if (targetPc.Hostname != pc.Hostname) { targetPc.Hostname = pc.Hostname; inventoryChanged = true; }
 
-        // Only forward in time: an agent draining its spool reports old heartbeats after newer ones.
+        // Only forward in time (the ingestion sets the receive time; several backend instances, or the PLC path, may store
+        // a later one first).
         if (pc.LastOnline is { } reportedOnline && (targetPc.LastOnline is not { } knownOnline || reportedOnline > knownOnline))
         {
             targetPc.LastOnline = reportedOnline;

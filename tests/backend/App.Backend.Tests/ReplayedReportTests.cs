@@ -144,7 +144,7 @@ public class ReplayedReportTests
         Assert.Equal(100, pc.FreeDiskSpace!.TotalFreeGB);
         Assert.Equal(10, pc.ResourceAverages!.CpuUsageAverage);
         Assert.Equal("Windows 11 24H2", pc.SystemMetadata!.RootElement.GetProperty("OsVersion").GetString());
-        Assert.Equal(Arrival, pc.LastOnline);
+        Assert.Equal(Arrival.AddSeconds(2), pc.LastOnline); // the replay's arrival: the device is reachable
 
         Assert.Equal(2, metrics.Samples.Count);
         Assert.Equal((Arrival, 10d), (metrics.Samples[0].At, metrics.Samples[0].Sample.CpuPercent!.Value));

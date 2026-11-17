@@ -37,6 +37,57 @@ public class IngestionHardeningTests
         Assert.Equal(newer, stored.LastOnline);
     }
 
+    private static async Task<DateTimeOffset?> ReportedLastOnlineAsync(TestDbContextFactory factory, DateTimeOffset agentClock, DateTimeOffset receivedAt)
+    {
+        await using (var db = factory.CreateDbContext())
+        {
+            var ingestion = new App.Backend.Api.Services.TelemetryIngestionService(NullLogger<App.Backend.Api.Services.TelemetryIngestionService>.Instance,
+                new ControllerRepository(db), factory, new Microsoft.Extensions.Hosting.Internal.HostingEnvironment { EnvironmentName = "Test" },
+                new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build());
+            var response = await ingestion.ProcessSystemInfoAsync(new App.Shared.Protos.SystemInfoRequest
+            {
+                Hostname = "ipc-clock", MachineIdentifier = "HMD-CLOCK-" + factory.GetHashCode(), MacAddress = "02:00:00:00:06:01",
+                LastOnline = Google.Protobuf.WellKnownTypes.Timestamp.FromDateTimeOffset(agentClock), Replayed = false
+            }, receivedAt: receivedAt);
+            Assert.True(response.Success, response.Message);
+        }
+        await using var check = factory.CreateDbContext();
+        return (await check.ClientPcs.AsNoTracking().SingleAsync()).LastOnline;
+    }
+
+    [Theory]
+    [InlineData(-10)]  // the agent's clock is ten minutes slow: it used to look offline while reporting
+    [InlineData(60)]   // an hour fast: it used to stay "online" for an hour after it stopped
+    public async Task LastOnline_IsTheReceiveTime_WhateverTheAgentsClock(int agentClockMinutes)
+    {
+        var factory = TestSupport.NewFactory("last-online-clock");
+        var arrival = DateTimeOffset.UtcNow;
+        var skew = TimeSpan.FromMinutes(agentClockMinutes);
+
+        Assert.Equal(arrival, await ReportedLastOnlineAsync(factory, arrival + skew, arrival));
+        Assert.Equal(arrival.AddSeconds(10), await ReportedLastOnlineAsync(factory, arrival + skew + TimeSpan.FromSeconds(10), arrival.AddSeconds(10)));
+    }
+
+    [Fact]
+    public async Task AgentWhoseFastClockWasCorrected_IsSeenAtOnce()
+    {
+        var factory = TestSupport.NewFactory("last-online-corrected");
+        var arrival = DateTimeOffset.UtcNow;
+        Assert.Equal(arrival, await ReportedLastOnlineAsync(factory, arrival.AddHours(1), arrival));
+        // NTP fixed the clock: the next report counts at once, not only after real time passed the fast clock's stamp.
+        Assert.Equal(arrival.AddSeconds(10), await ReportedLastOnlineAsync(factory, arrival.AddSeconds(10), arrival.AddSeconds(10)));
+        // A timestamp no DateTime can hold does not fail the report either.
+        await using var db = factory.CreateDbContext();
+        var ingestion = new App.Backend.Api.Services.TelemetryIngestionService(NullLogger<App.Backend.Api.Services.TelemetryIngestionService>.Instance,
+            new ControllerRepository(db), factory, new Microsoft.Extensions.Hosting.Internal.HostingEnvironment { EnvironmentName = "Test" },
+            new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build());
+        Assert.True((await ingestion.ProcessSystemInfoAsync(new App.Shared.Protos.SystemInfoRequest
+        {
+            Hostname = "ipc-clock", MachineIdentifier = "HMD-CLOCK-" + factory.GetHashCode(), MacAddress = "02:00:00:00:06:01",
+            LastOnline = new Google.Protobuf.WellKnownTypes.Timestamp { Seconds = long.MaxValue }
+        }, receivedAt: arrival.AddSeconds(20))).Success);
+    }
+
     private static ClientPc Report(DateTimeOffset at, string cpuModel = "i7", string ip = "10.0.0.5", double cpuLoad = 12) => new()
     {
         MacAddress = "00:11:22:33:44:66",

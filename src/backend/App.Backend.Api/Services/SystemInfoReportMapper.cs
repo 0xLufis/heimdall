@@ -42,7 +42,14 @@ internal static class SystemInfoReportMapper
     /// the hardware and software slices it did not collect) carries no data: it changes no stored item, does not count
     /// for its family and is not taken as the OS block.
     /// </summary>
-    public static MappedSystemInfoReport Map(SystemInfoRequest request, ILogger logger)
+    /// <param name="request">The agent's report.</param>
+    /// <param name="logger">Debug log of unreadable parts.</param>
+    /// <param name="receivedAt">
+    /// When the report reached the backend: the client PC's last-seen time. The report's own <c>last_online</c> is the
+    /// agent's clock, which may be minutes slow (a reporting PC shown offline) or hours fast (shown online long after it
+    /// stopped); it only orders the agent's own reports (<see cref="AgentReportReplay"/>).
+    /// </param>
+    public static MappedSystemInfoReport Map(SystemInfoRequest request, ILogger logger, DateTimeOffset receivedAt)
     {
         var clientPc = new ClientPc
         {
@@ -50,7 +57,7 @@ internal static class SystemInfoReportMapper
             Hostname = request.Hostname,
             MachineIdentifier = request.MachineIdentifier,
             MacAddress = request.MacAddress,
-            LastOnline = request.LastOnline != null ? request.LastOnline.ToDateTimeOffset() : DateTimeOffset.UtcNow,
+            LastOnline = receivedAt,
             FreeDiskSpace = request.DiskInfo != null ? new DiskSpaceInfo
             {
                 TotalFreeGB = request.DiskInfo.TotalFreeGb,

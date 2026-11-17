@@ -98,7 +98,7 @@ public class TelemetryIngestionService : ITelemetryIngestionService
             // 1. Prepare ClientPc entity from request, and what the report carries in full. A report the agent replays
             // from its spool after an outage changes nothing of the current state (see AgentReportReplay).
             var arrival = receivedAt ?? DateTimeOffset.UtcNow;
-            var mapped = SystemInfoReportMapper.Map(request, _logger);
+            var mapped = SystemInfoReportMapper.Map(request, _logger, arrival);
             var clientPc = mapped.ClientPc;
             var timing = AgentReportReplay.Classify(request, arrival);
             var scope = timing.IsReplay ? mapped.Scope with { IsReplay = true } : mapped.Scope;
