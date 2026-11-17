@@ -66,6 +66,7 @@ function emitStationSample(summary: Record<string, unknown>) {
 
 beforeEach(() => {
   hub.handlers = []
+  localStorage.clear()
   vi.stubGlobal('definePageMeta', vi.fn())
   vi.stubGlobal('useHead', vi.fn())
   answer = async () => stationResponse()
@@ -248,5 +249,39 @@ describe('kiosk page: failed polls are visible (review terminal-13)', () => {
       expect(wrapper.text()).not.toContain('E-STOP / Safety Interlock')
       wrapper.unmount()
     }
+  })
+})
+
+describe('kiosk page: the workstation token stays out of URLs (review terminal-05)', () => {
+  const TOKEN = 'ws-op70-0123456789abcdef'
+
+  it('sends the token in X-Terminal-Token on every poll and removes it from the page URL once stored', async () => {
+    const { router } = await openPage(`/terminal/machine/LINE9-OP70?overlay=0&token=${TOKEN}`)
+    const [url, options] = fetchMock.mock.calls[0]!
+    expect(url).toBe('/api/terminal/machine/LINE9-OP70')
+    expect(options.headers).toEqual({ 'X-Terminal-Token': TOKEN })
+    expect(options.query).toBeUndefined()
+    expect(localStorage.getItem('terminal_token_LINE9-OP70')).toBe(TOKEN)
+    expect(router.currentRoute.value.query).toEqual({ overlay: '0' })
+    expect(router.currentRoute.value.fullPath).not.toContain(TOKEN)
+  })
+
+  it('uses the stored token after a reload without one in the URL', async () => {
+    localStorage.setItem('terminal_token_LINE9-OP70', TOKEN)
+    await openPage()
+    expect(fetchMock.mock.calls[0]![1].headers).toEqual({ 'X-Terminal-Token': TOKEN })
+  })
+
+  it('a paired token goes in the header of the ticket request too, not in its body', async () => {
+    const { wrapper } = await openPage(`/terminal/machine/LINE9-OP70?token=${TOKEN}`)
+    answer = async (url) => url === '/api/terminal/ticket'
+      ? { success: true, ticketId: 't-9', ticketNumber: 'TKT-000099', stationName: 'OP70 Press', priority: 'High' }
+      : stationResponse()
+    await wrapper.findAll('button').find(b => b.text().includes('Mechanical Jam'))!.trigger('click')
+    await wrapper.findAll('button').find(b => b.text().includes('CLICK 2: DISPATCH'))!.trigger('click')
+    await flushPromises()
+    const [, options] = fetchMock.mock.calls.find(([url]) => url === '/api/terminal/ticket')!
+    expect(options.headers).toEqual({ 'X-Terminal-Token': TOKEN })
+    expect(options.body).not.toHaveProperty('token')
   })
 })

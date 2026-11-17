@@ -196,7 +196,9 @@ in a small, always-on-top browser window. `infra/windows/tray/Start-HeimdallTerm
 - Text inputs are ordinary inputs: use the IPC's hardware keyboard or the Windows touch keyboard.
 
 The workstation token (when the server sets `HEIMDALL_TERMINAL_TOKENS`) goes into the URL as
-`?token=`, which the terminal page forwards to `/api/terminal/*`. Each server entry binds the token to
+`?token=`. The terminal page keeps it in the browser's local storage, removes it from the address bar and
+sends it to `/api/terminal/*` in the `X-Terminal-Token` header (the API ignores `?token=` outside dev
+mode, so the token stays out of proxy access logs). Each server entry binds the token to
 the IPC's ClientPc, `<token>@<clientPcId>`; the kiosk can open only the stations bound to that ClientPc
 in Heimdall (the older `<token>@<clientPcId>:<stationKey>|<stationKey>` form pins them in the entry). Without a token the page asks for
 pairing (or uses an operator's signed-in session). In dev mode (`HEIMDALL_ENABLE_DEV=true`) the demo

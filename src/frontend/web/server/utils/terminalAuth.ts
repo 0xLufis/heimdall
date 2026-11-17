@@ -113,14 +113,33 @@ export function matchTerminalToken(token: string | undefined | null): TerminalAu
   return null
 }
 
+let warnedQueryToken = false
+
 /**
- * Resolves terminal credentials or throws 401. `bodyToken` lets POST handlers accept the token
- * from the JSON body (the kiosk UI sends it there).
+ * A workstation token in the query string (`?token=`): only explicit dev mode reads it. Elsewhere it is
+ * ignored, with one warning: request lines end up in reverse-proxy and load-balancer access logs, where a
+ * long-lived token could be read and replayed. The kiosk page sends `X-Terminal-Token`.
+ */
+function queryTokenOf(event: H3Event): string | undefined {
+  const token = new URL(event.path || '/', 'http://local').searchParams.get('token') || undefined
+  if (!token) return undefined
+  if (__HEIMDALL_DEV__ && isExplicitDevMode()) return token
+  if (!warnedQueryToken) {
+    warnedQueryToken = true
+    console.warn('[terminal-auth] ignoring a workstation token in the query string of /api/terminal/*: send it in the X-Terminal-Token header (reload kiosk pages opened before this version)')
+  }
+  return undefined
+}
+
+/**
+ * Resolves terminal credentials or throws 401. The token comes from `X-Terminal-Token` (what the kiosk
+ * page sends), `X-Workstation-Token` or `Authorization: Bearer`; `bodyToken` lets POST handlers accept
+ * it from the JSON body as well. A `?token=` query parameter counts only in explicit dev mode.
  */
 export async function requireTerminalAuth(event: H3Event, bodyToken?: string): Promise<TerminalAuthResult> {
   const authHeader = getHeader(event, 'authorization')
   const bearer = authHeader?.startsWith('Bearer ') ? authHeader.substring(7) : undefined
-  const queryToken = new URL(event.path || '/', 'http://local').searchParams.get('token') || undefined
+  const queryToken = queryTokenOf(event)
   const headerToken = getHeader(event, 'x-terminal-token') || getHeader(event, 'x-workstation-token')
 
   for (const token of [headerToken, bearer, bodyToken, queryToken]) {

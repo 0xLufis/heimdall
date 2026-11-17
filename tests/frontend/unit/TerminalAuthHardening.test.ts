@@ -101,6 +101,21 @@ describe('terminal workstation authentication', () => {
     expect(matchTerminalToken('ws-op10-7f3e9c2a1b4d5e6X')).toBeNull()
   })
 
+  it('takes the token from the X-Terminal-Token header, not from the query string outside dev mode (review terminal-05)', async () => {
+    prodLike()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    process.env.HEIMDALL_TERMINAL_TOKENS = 'ws-op10-7f3e9c2a1b4d5e6f@pc-op10:LINE-03-OP010'
+    // A query token ends up in proxy access logs with every request line: refused outside dev mode.
+    await expect(requireTerminalAuth(kioskEvent({}, '10.0.5.20', '/api/terminal/machine/LINE-03-OP010?token=ws-op10-7f3e9c2a1b4d5e6f')))
+      .rejects.toMatchObject({ statusCode: 401 })
+    expect(warn.mock.calls.flat().join(' ')).toContain('X-Terminal-Token')
+    expect(warn.mock.calls.flat().join(' ')).not.toContain('ws-op10-7f3e9c2a1b4d5e6f')
+    expect(await requireTerminalAuth(kioskEvent({ 'x-terminal-token': 'ws-op10-7f3e9c2a1b4d5e6f' }))).toMatchObject({ method: 'workstation-token', clientPcId: 'pc-op10' })
+    // Explicit dev mode still reads it (local tooling).
+    process.env.HEIMDALL_ENABLE_DEV = 'true'
+    expect(await requireTerminalAuth(kioskEvent({}, '10.0.5.20', '/api/terminal/machine/LINE-03-OP010?token=ws-op10-7f3e9c2a1b4d5e6f'))).toMatchObject({ method: 'workstation-token' })
+  })
+
   it('ignores unbound token entries (they used to open every station)', () => {
     prodLike()
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})

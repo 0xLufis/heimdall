@@ -340,15 +340,40 @@ let quietUntil = 0
 /** True while that wait comes from a 429: a pairing attempt does not cut it short either. */
 let rateLimited = false
 
+/**
+ * The workstation token travels in the `X-Terminal-Token` header, never in a URL: reverse proxies and
+ * load balancers log request lines, and a URL token there could be replayed until it is rotated.
+ */
+function terminalAuthHeaders(): Record<string, string> | undefined {
+  const token = authToken.value || queryToken.value
+  return token ? { 'X-Terminal-Token': token } : undefined
+}
+
+/** Keeps the token for this station across reloads; false when the browser refuses site storage. */
+function storeTerminalToken(token: string): boolean {
+  try {
+    localStorage.setItem(`terminal_token_${machineId.value}`, token)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Drops `?token=` from the address bar once the token is stored: reloads and the history entry no longer carry it. */
+function removeTokenFromUrl() {
+  const query = { ...route.query }
+  delete query.token
+  return router.replace({ query })
+}
+
 /** `byUser`: a pairing attempt, which asks at once unless the server said to wait (429). */
 async function fetchTerminalData(byUser = false) {
   if (!machineId.value) return
   if (Date.now() < quietUntil && (rateLimited || !byUser)) return
 
   try {
-    const effectiveToken = authToken.value || queryToken.value
     const res: any = await $fetch(`/api/terminal/machine/${machineId.value}`, {
-      query: effectiveToken ? { token: effectiveToken } : {}
+      headers: terminalAuthHeaders()
     })
 
     if (res && res.machine) {
@@ -401,14 +426,13 @@ async function submitIssue() {
 
   submitting.value = true
   try {
-    const effectiveToken = authToken.value || queryToken.value
     const isLineStop = isLineStopOverride.value ?? selectedPreset.value.isLineStop
 
     const res: any = await $fetch('/api/terminal/ticket', {
       method: 'POST',
+      headers: terminalAuthHeaders(),
       body: {
         stationId: machineId.value,
-        token: effectiveToken,
         errorCode: selectedPreset.value.code,
         category: selectedPreset.value.category,
         priority: selectedPreset.value.priority,
@@ -467,9 +491,12 @@ onMounted(() => {
     canCollapse.value = sessionStorage.getItem(OVERLAY_BOUNDS_KEY) !== null
   } catch { /* storage unavailable */ }
 
-  // Retrieve token from query or local storage
+  // The token from the page URL (launcher, agent kiosk browser) or the one stored when the kiosk was
+  // paired. A URL token is stored and then removed from the address bar; when the browser refuses
+  // storage it stays there, so a reload still finds it (it is never sent to the API in a URL).
   if (queryToken.value) {
     authToken.value = queryToken.value
+    if (storeTerminalToken(authToken.value)) void removeTokenFromUrl()
   } else if (typeof window !== 'undefined') {
     const stored = localStorage.getItem(`terminal_token_${machineId.value}`)
     if (stored) authToken.value = stored

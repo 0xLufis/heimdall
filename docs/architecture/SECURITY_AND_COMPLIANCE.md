@@ -399,7 +399,8 @@ kiosks Heimdall-issued certificates, which stay within the issuing organisation.
 ### 9.1 Kiosk terminals
 
 `/api/terminal/*` accepts, in this order: a workstation token from `HEIMDALL_TERMINAL_TOKENS` (documented
-fallback), a signed-in session (Better-Auth or the dev SSO simulation), the workstation certificate, and
+fallback; sent in the `X-Terminal-Token` header, never as a `?token=` query parameter, which only explicit dev
+mode reads, because request lines end up in proxy access logs), a signed-in session (Better-Auth or the dev SSO simulation), the workstation certificate, and
 in dev / demo builds (`__HEIMDALL_DEV__`, section 3.5) with `HEIMDALL_ENABLE_DEV=true` (never with
 `NODE_ENV=production`, logged at startup) no authentication at all; `HEIMDALL_TERMINAL_DEV_BYPASS=false` turns that last step off while the other dev
 features stay on.
