@@ -74,6 +74,12 @@ public static class PluginManifestRules
 {
     public const int CurrentSchemaVersion = 2;
 
+    /// <summary>Longest health-check interval a service manifest may ask for (one day; 0 = the agent's default).</summary>
+    public const int MaxHealthCheckIntervalSeconds = 86_400;
+
+    /// <summary>Most consecutive failed health checks a service manifest may tolerate (0 = the agent's default).</summary>
+    public const int MaxUnhealthyThreshold = 1_000;
+
     private static readonly string[] ConfigTypes = { "string", "integer", "number", "boolean", "array" };
 
     /// <summary>The schema version a manifest effectively has (absent / 0 = 1).</summary>
@@ -149,6 +155,12 @@ public static class PluginManifestRules
             if (dependency.MinVersion != null && !PluginVersion.TryParse(dependency.MinVersion, out _))
                 problems.Add($"Dependency '{dependency.PluginId}' has an invalid MinVersion '{dependency.MinVersion}'.");
         }
+
+        // Review plugins-13: a year-long interval made the health task throw, which ended the plugin's supervision.
+        if (manifest.Service is { HealthCheckIntervalSeconds: < 0 or > MaxHealthCheckIntervalSeconds } tooLong)
+            problems.Add($"Service.HealthCheckIntervalSeconds {tooLong.HealthCheckIntervalSeconds} is outside 0 (agent default) to {MaxHealthCheckIntervalSeconds}.");
+        if (manifest.Service is { UnhealthyThreshold: < 0 or > MaxUnhealthyThreshold } tooMany)
+            problems.Add($"Service.UnhealthyThreshold {tooMany.UnhealthyThreshold} is outside 0 (agent default) to {MaxUnhealthyThreshold}.");
 
         if (manifest.Service?.RestartPolicy is { } policy &&
             !new[] { PluginRestartPolicies.Always, PluginRestartPolicies.OnFailure, PluginRestartPolicies.Never }.Contains(policy, StringComparer.OrdinalIgnoreCase))

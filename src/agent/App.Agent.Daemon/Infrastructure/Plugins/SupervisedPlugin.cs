@@ -244,7 +244,31 @@ public sealed class SupervisedPlugin : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Runs <see cref="SuperviseCoreAsync"/>; anything it did not expect ends the supervision as <see cref="PluginRunState.Failed"/>
+    /// with the reason, never as a faulted loop behind a status that still says Running (review plugins-13).
+    /// </summary>
     private async Task SuperviseAsync(CancellationToken supervisorToken)
+    {
+        try
+        {
+            await SuperviseCoreAsync(supervisorToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !supervisorToken.IsCancellationRequested)
+        {
+            _logger.LogError(ex, "Supervision of plugin '{PluginId}' failed; it is not restarted until it is started again.", PluginId);
+            lock (_gate)
+            {
+                _state = PluginRunState.Failed;
+                _detail = "Supervision failed: " + ex.Message;
+                _lastError = ex.Message;
+                _runtime = null;
+                _nextRestartUtc = null;
+            }
+        }
+    }
+
+    private async Task SuperviseCoreAsync(CancellationToken supervisorToken)
     {
         while (!supervisorToken.IsCancellationRequested)
         {
@@ -303,7 +327,19 @@ public sealed class SupervisedPlugin : IAsyncDisposable
             }
 
             runCts.Cancel();
-            try { await healthTask.ConfigureAwait(false); } catch (OperationCanceledException) { }
+            try
+            {
+                await healthTask.ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                // ended with the run
+            }
+            catch (Exception ex)
+            {
+                // The health check is the supervisor's helper: its failure must not end the supervision.
+                _logger.LogWarning(ex, "Health monitoring of plugin '{PluginId}' failed.", PluginId);
+            }
             if (runtime is IAsyncDisposable asyncDisposable)
             {
                 try { await asyncDisposable.DisposeAsync().ConfigureAwait(false); } catch (Exception ex) { _logger.LogDebug(ex, "Disposing plugin '{PluginId}' runtime failed.", PluginId); }
@@ -378,6 +414,12 @@ public sealed class SupervisedPlugin : IAsyncDisposable
         }
     }
 
+    /// <summary>The configured interval within what a timer accepts: at least 1 ms, at most one day.</summary>
+    private TimeSpan HealthCheckInterval =>
+        Options.HealthCheckInterval < TimeSpan.FromMilliseconds(1) ? TimeSpan.FromMilliseconds(1)
+        : Options.HealthCheckInterval > TimeSpan.FromDays(1) ? TimeSpan.FromDays(1)
+        : Options.HealthCheckInterval;
+
     private async Task MonitorHealthAsync(IPluginRuntime runtime, CancellationTokenSource runCts, StrongBox hung)
     {
         int failures = 0;
@@ -386,7 +428,7 @@ public sealed class SupervisedPlugin : IAsyncDisposable
         {
             try
             {
-                await Task.Delay(Options.HealthCheckInterval, _time, token).ConfigureAwait(false);
+                await Task.Delay(HealthCheckInterval, _time, token).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {

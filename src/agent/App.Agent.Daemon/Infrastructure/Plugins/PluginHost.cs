@@ -285,8 +285,10 @@ public sealed class PluginHost : BackgroundService, IPluginHost
             BackoffMax = TimeSpan.FromSeconds(Math.Max(config.PluginRestartBackoffSeconds, config.PluginRestartBackoffMaxSeconds)),
             MaxConsecutiveFailures = config.PluginMaxConsecutiveFailures,
             RestartPolicy = service?.RestartPolicy ?? PluginRestartPolicies.OnFailure,
-            HealthCheckInterval = service is { HealthCheckIntervalSeconds: > 0 } ? TimeSpan.FromSeconds(service.HealthCheckIntervalSeconds) : TimeSpan.FromSeconds(30),
-            UnhealthyThreshold = service is { UnhealthyThreshold: > 0 } ? service.UnhealthyThreshold : 3
+            HealthCheckInterval = service is { HealthCheckIntervalSeconds: > 0 }
+                ? TimeSpan.FromSeconds(Math.Min(service.HealthCheckIntervalSeconds, PluginManifestRules.MaxHealthCheckIntervalSeconds))
+                : TimeSpan.FromSeconds(30),
+            UnhealthyThreshold = service is { UnhealthyThreshold: > 0 } ? Math.Min(service.UnhealthyThreshold, PluginManifestRules.MaxUnhealthyThreshold) : 3
         };
         return _tuneOptions?.Invoke(options) ?? options;
     }

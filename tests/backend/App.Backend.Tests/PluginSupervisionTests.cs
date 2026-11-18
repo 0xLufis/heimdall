@@ -173,6 +173,39 @@ public class PluginSupervisionTests : IDisposable
         Assert.Equal("baseUrl is required", supervised.Snapshot.Detail);
     }
 
+    // ---------------------------------------------------------------- health check intervals (review plugins-13)
+
+    [Fact]
+    public async Task AHugeHealthCheckInterval_NeitherEndsTheSupervision_NorLeavesAStaleRunningState()
+    {
+        // A year-long interval made Task.Delay throw in the health task; the crash that followed was never restarted
+        // and the plugin stayed "Running".
+        var factory = new FakeRuntimeFactory();
+        var options = FastOptions() with { HealthCheckInterval = TimeSpan.FromDays(365) };
+        await using var supervised = new SupervisedPlugin("p", factory.Create, options, NullLogger.Instance);
+        supervised.Start();
+        await WaitUntilAsync(() => factory.Last?.Started == true);
+
+        factory.Last!.Crash(new InvalidOperationException("boom"));
+
+        await WaitUntilAsync(() => factory.Created.Count == 2 && factory.Last!.Started, because: "restarted after the crash");
+        Assert.True(supervised.IsActive);
+        Assert.Equal(PluginRunState.Running, supervised.Snapshot.State);
+    }
+
+    [Fact]
+    public void ServiceManifests_WithHealthSettingsOutsideTheirRange_AreRefused()
+    {
+        var manifest = new PluginManifest
+        {
+            PluginId = "svc", Version = "1.0.0", Entrypoint = "run.sh", ManifestSchemaVersion = 2, Kind = PluginKinds.Service,
+            Service = new PluginServiceOptions { HealthCheckIntervalSeconds = 31_536_000 }
+        };
+        Assert.Contains(PluginManifestRules.Validate(manifest), p => p.Contains("HealthCheckIntervalSeconds"));
+        Assert.Contains(PluginManifestRules.Validate(manifest with { Service = new PluginServiceOptions { UnhealthyThreshold = -1 } }), p => p.Contains("UnhealthyThreshold"));
+        Assert.Empty(PluginManifestRules.Validate(manifest with { Service = new PluginServiceOptions { HealthCheckIntervalSeconds = PluginManifestRules.MaxHealthCheckIntervalSeconds, UnhealthyThreshold = 5 } }));
+    }
+
     // ---------------------------------------------------------------- killing a process tree (review plugins-21)
 
     [Fact]
