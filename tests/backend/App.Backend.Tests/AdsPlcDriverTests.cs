@@ -381,7 +381,107 @@ public sealed class AdsPlcDriverTests
         Assert.Equal((short)-3, AdsValueConverter.ToPlain((short)-3));
         Assert.Equal(1500.0, AdsValueConverter.ToPlain(TimeSpan.FromSeconds(1.5)));
         Assert.Equal(new List<object?> { 1, 2 }, AdsValueConverter.ToPlain(new[] { 1, 2 }));
-        Assert.Equal("ST_Custom", AdsValueConverter.ToPlain(new CustomStruct()));
+        Assert.Equal(new List<object?> { new List<object?> { 1, 2 }, new List<object?> { 3 } }, AdsValueConverter.ToPlain(new[] { new[] { 1, 2 }, new[] { 3 } }));
+        Assert.Equal(new byte[] { 1, 2 }, AdsValueConverter.ToPlain(new byte[] { 1, 2 }));
+    }
+
+    [Fact]
+    public void ValueConverter_GivesAStructureNoValue_NotItsTypeNameOrMemory()
+    {
+        // Follow-up ads-structures (plc-17's ADS twin): these were published as good values ("ST_Custom", "System.Int32[]").
+        foreach (var value in new object[]
+                 {
+                     new AdsStructureValue("ST_Motor"), new CustomStruct(), new[] { new[] { new[] { 1 } } },
+                     new object[] { 1, new AdsStructureValue("ST_Motor") }
+                 })
+        {
+            Assert.False(AdsValueConverter.TryToPlain(value, out var plain));
+            Assert.Null(plain);
+            Assert.Null(AdsValueConverter.ToPlain(value));
+        }
+        Assert.True(AdsValueConverter.TryToPlain(null, out var none));
+        Assert.Null(none);
+    }
+
+    [Fact]
+    public void Connection_TreatsStructuredTypesAsStructures()
+    {
+        foreach (var category in new[]
+                 {
+                     TwinCAT.TypeSystem.DataTypeCategory.Struct, TwinCAT.TypeSystem.DataTypeCategory.Union, TwinCAT.TypeSystem.DataTypeCategory.FunctionBlock,
+                     TwinCAT.TypeSystem.DataTypeCategory.Program, TwinCAT.TypeSystem.DataTypeCategory.Function
+                 })
+        {
+            Assert.True(BeckhoffAdsConnection.IsStructuredCategory(category), category.ToString());
+        }
+        foreach (var category in new[]
+                 {
+                     TwinCAT.TypeSystem.DataTypeCategory.Primitive, TwinCAT.TypeSystem.DataTypeCategory.Enum, TwinCAT.TypeSystem.DataTypeCategory.String,
+                     TwinCAT.TypeSystem.DataTypeCategory.SubRange, TwinCAT.TypeSystem.DataTypeCategory.Bitset, TwinCAT.TypeSystem.DataTypeCategory.Pointer,
+                     TwinCAT.TypeSystem.DataTypeCategory.Interface, TwinCAT.TypeSystem.DataTypeCategory.None
+                 })
+        {
+            Assert.False(BeckhoffAdsConnection.IsStructuredCategory(category), category.ToString());
+        }
+        Assert.False(BeckhoffAdsConnection.IsStructured(null));
+    }
+
+    [Theory]
+    [InlineData("Notification")]
+    [InlineData("Poll")]
+    public async Task StructuredSymbol_IsBadWithStructureNotSupported_AndTheOthersStayGood(string readMode)
+    {
+        // A point configured on a whole STRUCT: the connection answers what the symbol is, not its raw memory.
+        var target = Target();
+        target.Symbols["MAIN.stMotor"] = new AdsStructureValue("ST_Motor");
+        var config = AdsConfig(readMode);
+        config.Points.Add(new PlcPointConfig { Field = "Motor", Address = "MAIN.stMotor" });
+        var driver = Driver(config, target);
+        using var cts = new CancellationTokenSource();
+        var run = Task.Run(() => driver.RunAsync(cts.Token));
+        try
+        {
+            await PlcTestWait.UntilAsync(() => driver.GetHealth().PointsGood == 3 && driver.Values.ContainsKey("Motor"), TimeSpan.FromSeconds(5), "the reads");
+            var motor = driver.Values["Motor"];
+            Assert.False(motor.IsGood);
+            Assert.Null(motor.Value);
+            Assert.Contains("MAIN.stMotor (Motor): structure ST_Motor not supported", driver.GetHealth().LastError);
+            // No notification for a value that would never be one.
+            if (readMode == "Notification") Assert.Equal(3, target.Subscriptions);
+
+            var block = PlcMemoryBlockBuilder.Build(driver.Config, driver.Values)!;
+            Assert.DoesNotContain("Motor", block.StructuredValue.StructValue.Fields.Keys);
+            Assert.Equal(App.Shared.Protos.Telemetry.QualityCode.QualityUncertain, block.Quality);
+        }
+        finally
+        {
+            cts.Cancel();
+            await run.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+    }
+
+    [Fact]
+    public async Task NotifiedValueWithoutAPlainForm_IsBad_NotItsTypeName()
+    {
+        var target = Target();
+        var driver = Driver(AdsConfig(), target);
+        using var cts = new CancellationTokenSource();
+        var run = Task.Run(() => driver.RunAsync(cts.Token));
+        try
+        {
+            await PlcTestWait.UntilAsync(() => driver.GetHealth().PointsGood == 3, TimeSpan.FromSeconds(5), "initial reads");
+            target.Notify("GVL.nParts", new CustomStruct());
+            await PlcTestWait.UntilAsync(() => !driver.Values["PartsProduced"].IsGood, TimeSpan.FromSeconds(5), "the notification");
+            Assert.Null(driver.Values["PartsProduced"].Value);
+            Assert.Contains("GVL.nParts (PartsProduced): structure not supported", driver.GetHealth().LastError);
+            target.Notify("GVL.nParts", 1500u);
+            await PlcTestWait.UntilAsync(() => Equals(driver.Values["PartsProduced"].Value, 1500u) && driver.Values["PartsProduced"].IsGood, TimeSpan.FromSeconds(5), "the next value");
+        }
+        finally
+        {
+            cts.Cancel();
+            await run.WaitAsync(TimeSpan.FromSeconds(5));
+        }
     }
 
     private sealed class CustomStruct

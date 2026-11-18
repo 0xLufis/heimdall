@@ -16,7 +16,10 @@ public interface IAdsConnection : IAsyncDisposable
     /// <summary>ADS state of the target (<c>Run</c>, <c>Stop</c>, <c>Config</c>, ...); throws when it does not answer.</summary>
     Task<string> ReadStateAsync(CancellationToken cancellationToken);
 
-    /// <summary>Reads a symbol by its instance path; throws <see cref="AdsSymbolException"/> for an unknown symbol.</summary>
+    /// <summary>
+    /// Reads a symbol by its instance path; throws <see cref="AdsSymbolException"/> for an unknown symbol. A symbol of a
+    /// structured type answers <see cref="AdsStructureValue"/> instead of its raw memory.
+    /// </summary>
     Task<object?> ReadAsync(string symbolPath, CancellationToken cancellationToken);
 
     /// <summary>

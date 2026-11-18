@@ -13,7 +13,9 @@ using Microsoft.Extensions.Logging;
 /// by name once, then either registers an on-change device notification per symbol
 /// (<c>ReadMode = Notification</c>) or reads all symbols every publish interval (<c>Poll</c>). The ADS
 /// state is read every few seconds as a keep-alive; when it fails the connection ends and
-/// <see cref="PlcDriverBase"/> reconnects with back-off. Unknown symbols are reported and skipped.
+/// <see cref="PlcDriverBase"/> reconnects with back-off. Unknown symbols are reported and skipped. A
+/// structured symbol (STRUCT, function block, an array of them) has no value: the point is bad, the error
+/// says "structure not supported", and no notification is registered for it.
 /// Values are good only while the runtime is in <c>Run</c> (in any other state the program does not
 /// run and its variables are not live). When the runtime returns to <c>Run</c>, or the target
 /// invalidates the notifications (program download), the session ends, so the next one reloads the
@@ -94,13 +96,13 @@ public sealed class AdsPlcDriver : PlcDriverBase
         bool notify = !string.Equals(Options.ReadMode, "Poll", StringComparison.OrdinalIgnoreCase);
         foreach (var point in Config.Points)
         {
-            await ReadPointAsync(connection, point, cancellationToken).ConfigureAwait(false);
-            if (!notify) continue;
+            bool plain = await ReadPointAsync(connection, point, cancellationToken).ConfigureAwait(false);
+            if (!notify || !plain) continue;
             var captured = point;
             try
             {
                 await connection.SubscribeAsync(point.Address, point.SamplingIntervalMs ?? Config.PublishIntervalMs,
-                    value => StoreValue(captured, AdsValueConverter.ToPlain(value), _running), cancellationToken).ConfigureAwait(false);
+                    value => StoreRead(captured, value), cancellationToken).ConfigureAwait(false);
             }
             catch (AdsSymbolException ex)
             {
@@ -156,17 +158,36 @@ public sealed class AdsPlcDriver : PlcDriverBase
         }
     }
 
-    private async Task ReadPointAsync(IAdsConnection connection, PlcPointConfig point, CancellationToken cancellationToken)
+    /// <summary>Reads a point; false when its value has no plain form (a structure), so there is nothing to subscribe to.</summary>
+    private async Task<bool> ReadPointAsync(IAdsConnection connection, PlcPointConfig point, CancellationToken cancellationToken)
     {
         try
         {
-            StoreValue(point, AdsValueConverter.ToPlain(await connection.ReadAsync(point.Address, cancellationToken).ConfigureAwait(false)), _running);
+            return StoreRead(point, await connection.ReadAsync(point.Address, cancellationToken).ConfigureAwait(false));
         }
         catch (AdsSymbolException ex)
         {
             StoreValue(point, null, false);
             RecordError(ex.Message);
+            return true;
         }
+    }
+
+    /// <summary>
+    /// Stores a value read or notified. A structure (or another value without a plain form) is no value and bad,
+    /// never its raw memory or type name as a good value. Returns false in that case.
+    /// </summary>
+    private bool StoreRead(PlcPointConfig point, object? value)
+    {
+        if (AdsValueConverter.TryToPlain(value, out var plain))
+        {
+            StoreValue(point, plain, _running);
+            return true;
+        }
+        StoreValue(point, null, false);
+        string type = value is AdsStructureValue structure ? $" {structure.TypeName}" : string.Empty;
+        RecordError($"symbol {point.Address} ({point.Field}): structure{type} not supported; configure its members as points");
+        return false;
     }
 
     protected override async Task CloseSessionAsync()

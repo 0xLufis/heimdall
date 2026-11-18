@@ -85,6 +85,8 @@ public sealed class BeckhoffAdsConnection : IAdsConnection
     public async Task<object?> ReadAsync(string symbolPath, CancellationToken cancellationToken)
     {
         var symbol = Find(symbolPath);
+        // The loader returns a structure's raw memory (non-dynamic settings): say what it is instead of reading it.
+        if (IsStructured(symbol.DataType)) return new AdsStructureValue(symbol.TypeName);
         var result = await symbol.ReadValueAsync(cancellationToken).ConfigureAwait(false);
         var error = (AdsErrorCode)result.ErrorCode;
         if (IsSymbolError(error)) throw new AdsSymbolException($"symbol {symbolPath}: {error}");
@@ -95,6 +97,10 @@ public sealed class BeckhoffAdsConnection : IAdsConnection
     public Task SubscribeAsync(string symbolPath, int cycleMs, Action<object?> onChange, CancellationToken cancellationToken)
     {
         var symbol = Find(symbolPath);
+        if (IsStructured(symbol.DataType))
+        {
+            throw new AdsSymbolException($"symbol {symbolPath} is a structure ({symbol.TypeName}): configure its members as points");
+        }
         symbol.NotificationSettings = new NotificationSettings(AdsTransMode.OnChange, Math.Max(1, cycleMs), 0);
         EventHandler<ValueChangedEventArgs> handler = (_, e) => onChange(e.Value);
         try
@@ -126,6 +132,24 @@ public sealed class BeckhoffAdsConnection : IAdsConnection
         AdsErrorCode.DeviceInvalidParam or AdsErrorCode.DeviceInvalidArrayIndex or AdsErrorCode.DeviceSymbolNotActive or
         AdsErrorCode.DeviceAccessDenied or AdsErrorCode.DeviceServiceNotSupported or AdsErrorCode.DeviceTransModeNotSupported or
         AdsErrorCode.DeviceNoMoreHandles or AdsErrorCode.DeviceInvalidWatchsize;
+
+    /// <summary>
+    /// True for a structured type (after resolving aliases and references): STRUCT, UNION, function block, program,
+    /// function, or an array of them. The symbol loader's default (non-dynamic) settings return such a value as its
+    /// raw memory, which says nothing without decoding the members.
+    /// </summary>
+    public static bool IsStructured(IDataType? type)
+    {
+        var resolved = type?.Resolve();
+        if (resolved == null) return false;
+        return resolved.Category == DataTypeCategory.Array
+            ? IsStructured((resolved as IArrayType)?.ElementType)
+            : IsStructuredCategory(resolved.Category);
+    }
+
+    /// <summary>The categories of <see cref="IsStructured"/> (an array is decided by its element type).</summary>
+    public static bool IsStructuredCategory(DataTypeCategory category) => category is
+        DataTypeCategory.Struct or DataTypeCategory.Union or DataTypeCategory.FunctionBlock or DataTypeCategory.Program or DataTypeCategory.Function;
 
     /// <summary>Finds a symbol by instance path, descending into sub-symbols (<c>MAIN.stData.fValue</c>).</summary>
     private IValueSymbol Find(string symbolPath)
