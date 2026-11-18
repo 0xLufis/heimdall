@@ -188,5 +188,10 @@ public class MqttDosHardeningTests
         Assert.Equal(MalformedTelemetryRecord.MaxStoredPayloadChars, MalformedTelemetryRecord.CapPayload(new string('x', 1_000_000)).Length);
         Assert.Equal("abc", MalformedTelemetryRecord.CapPayload("abc"));
         Assert.Equal(string.Empty, MalformedTelemetryRecord.TruncationNote(10));
+        // The cap never keeps half a surrogate pair (follow-up command-outcome-truncation): the row could not be saved.
+        string straddling = new string('x', MalformedTelemetryRecord.MaxStoredPayloadChars - 1) + "\U0001F600";
+        string capped = MalformedTelemetryRecord.CapPayload(straddling);
+        Assert.Equal(MalformedTelemetryRecord.MaxStoredPayloadChars - 1, capped.Length);
+        new System.Text.UTF8Encoding(false, throwOnInvalidBytes: true).GetBytes(capped);
     }
 }

@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
+using App.Contracts.Sanitization;
 
 namespace App.Shared.Entities;
 
@@ -145,12 +146,12 @@ public class QueuedAgentCommand
     /// <summary>Prefix of <see cref="Result"/> for a command the agent reported failed or rejected.</summary>
     public const string FailedResultPrefix = "failed: ";
 
-    /// <summary>The <see cref="Result"/> for an outcome the agent reported, within the column's 255 characters.</summary>
-    public static string AgentOutcome(bool success, string? message)
-    {
-        string text = (success ? CompletedResultPrefix : FailedResultPrefix) + (message ?? string.Empty);
-        return text.Length <= 255 ? text : text[..255];
-    }
+    /// <summary>
+    /// The <see cref="Result"/> for an outcome the agent reported, within the column's 255 characters (never half a
+    /// surrogate pair: the row could not be saved).
+    /// </summary>
+    public static string AgentOutcome(bool success, string? message) =>
+        StringSanitizer.Truncate((success ? CompletedResultPrefix : FailedResultPrefix) + (message ?? string.Empty), 255);
 
     /// <summary>True when <paramref name="result"/> holds an outcome the agent reported.</summary>
     public static bool IsAgentOutcome(string? result) =>
@@ -199,9 +200,9 @@ public class MalformedTelemetryRecord
         return Convert.ToBase64String(payload, 0, Math.Min(payload.Length, maxBytes));
     }
 
-    /// <summary><paramref name="payload"/> cut to <see cref="MaxStoredPayloadChars"/> characters.</summary>
+    /// <summary><paramref name="payload"/> cut to <see cref="MaxStoredPayloadChars"/> characters (never half a surrogate pair).</summary>
     public static string CapPayload(string? payload) =>
-        payload == null ? string.Empty : payload.Length <= MaxStoredPayloadChars ? payload : payload[..MaxStoredPayloadChars];
+        payload == null ? string.Empty : StringSanitizer.Truncate(payload, MaxStoredPayloadChars);
 
     /// <summary>A note for the error reason when <see cref="CapPayload(byte[])"/> cut the payload, else empty.</summary>
     public static string TruncationNote(int payloadBytes) =>

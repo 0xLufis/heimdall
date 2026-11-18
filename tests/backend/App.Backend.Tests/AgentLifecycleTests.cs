@@ -608,6 +608,18 @@ public class AgentLifecycleTests : IClassFixture<CustomWebApplicationFactory>, I
     }
 
     [Fact]
+    public void LifecycleMessage_CutInsideASurrogatePair_KeepsNoHalfOfIt()
+    {
+        // Follow-up command-outcome-truncation: a cut at MaxMessageLength inside a pair left a lone surrogate, which Npgsql
+        // refuses to send, so the report could not be saved.
+        var message = LifecycleReportBuilder.Online("HW-LIFECYCLE-TEST-0001", "ipc", new AgentSession("s", "1.0.0"), BootInfoProvider.Read(), 1);
+        message.Message = new string('x', AgentLifecycleIngestor.MaxMessageLength - 1) + "\U0001F600 and more";
+        Assert.True(AgentLifecycleIngestor.TryParse(message, DateTimeOffset.UtcNow, out var report, out var error), error);
+        Assert.Equal(new string('x', AgentLifecycleIngestor.MaxMessageLength - 1), report!.Message);
+        new System.Text.UTF8Encoding(false, throwOnInvalidBytes: true).GetBytes(report.Message);
+    }
+
+    [Fact]
     public void RecoveredReport_WithoutRecoveries_IsQuarantined()
     {
         var message = LifecycleReportBuilder.Online("HW-LIFECYCLE-TEST-0001", "ipc", new AgentSession("s", "1.0.0"), BootInfoProvider.Read(), 1);

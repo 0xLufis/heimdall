@@ -36,6 +36,21 @@ public static partial class StringSanitizer
     }
 
     /// <summary>
+    /// <paramref name="text"/> cut to at most <paramref name="maxLength"/> UTF-16 code units without splitting a surrogate
+    /// pair: a pair the limit falls inside is dropped whole. Half a pair is not text: PostgreSQL stores UTF-8, and Npgsql
+    /// refuses to send a string with a lone surrogate (EncoderFallbackException), so the save of the row would fail.
+    /// </summary>
+    public static string Truncate(string text, int maxLength)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxLength);
+        if (text.Length <= maxLength) return text;
+        int end = maxLength;
+        if (end > 0 && char.IsHighSurrogate(text[end - 1]) && char.IsLowSurrogate(text[end])) end--;
+        return text[..end];
+    }
+
+    /// <summary>
     /// Normalizes a string to a safe alphanumeric, hyphen, dot, and underscore token. A token of dots only
     /// (<c>.</c>, <c>..</c>) is a path segment of its own, so it becomes <paramref name="fallback"/> as well.
     /// </summary>

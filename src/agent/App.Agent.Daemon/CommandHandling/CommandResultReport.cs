@@ -4,6 +4,7 @@ using System;
 using System.Text.Json.Nodes;
 using App.Agent.Daemon.Interfaces;
 using App.Contracts.Errors;
+using App.Contracts.Sanitization;
 using App.Shared.Protos;
 using Google.Protobuf.WellKnownTypes;
 
@@ -59,5 +60,5 @@ public static class CommandResultReport
         message.Contains("issued in the future", StringComparison.OrdinalIgnoreCase)
         || message.Contains("expired at", StringComparison.OrdinalIgnoreCase);
 
-    private static string Shorten(string text) => text.Length <= MaxMessageLength ? text : text[..MaxMessageLength];
+    private static string Shorten(string text) => StringSanitizer.Truncate(text, MaxMessageLength);
 }

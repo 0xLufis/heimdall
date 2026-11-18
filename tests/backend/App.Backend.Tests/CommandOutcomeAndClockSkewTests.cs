@@ -64,6 +64,54 @@ public class CommandOutcomeAndClockSkewTests
         Assert.Equal("UPDATE_CONFIG executed: Configuration updated successfully", executed.Message);
     }
 
+    /// <summary>What Npgsql does with a text parameter: strict UTF-8, which throws on half a surrogate pair.</summary>
+    private static readonly System.Text.UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+
+    [Fact]
+    public async Task AnOutcomeCutInsideASurrogatePair_KeepsNoHalfOfIt()
+    {
+        // Follow-up command-outcome-truncation: Result holds 255 characters. "failed: " (8) + 246 + an emoji (2) is 256, so
+        // text[..255] kept a lone high surrogate, Npgsql refused the parameter, and the save of the command row and of the
+        // agent event stored with it failed: the outcome was lost.
+        const string grin = "\U0001F600";
+        string cut = QueuedAgentCommand.AgentOutcome(success: false, new string('x', 246) + grin);
+        Assert.Equal(QueuedAgentCommand.FailedResultPrefix + new string('x', 246), cut);
+        StrictUtf8.GetBytes(cut);
+        // A pair that ends at the limit stays whole.
+        string whole = QueuedAgentCommand.AgentOutcome(success: false, new string('x', 245) + grin);
+        Assert.Equal(255, whole.Length);
+        Assert.EndsWith(grin, whole);
+
+        // The agent cuts its message the same way: no replacement character for a split pair at its end.
+        var longReport = CommandResultReport.Build("HMD-OUTCOME-3", "ipc-grin", new ServerCommand { Type = "UPDATE_CONFIG", Nonce = "nonce-long" },
+            new CommandExecutionResult(false, new string('x', CommandResultReport.MaxMessageLength - 1) + grin, ErrorCode.InvalidPayload), DateTimeOffset.UtcNow);
+        Assert.Equal(new string('x', CommandResultReport.MaxMessageLength - 1), JsonNode.Parse(longReport.PayloadJson)!["message"]!.GetValue<string>());
+
+        // Through the ingestion: the stored result is the safe cut.
+        var factory = TestSupport.NewFactory("command-outcome-surrogate");
+        var pcId = Guid.NewGuid();
+        await using (var seed = factory.CreateDbContext())
+        {
+            seed.ClientPcs.Add(new ClientPc { Id = pcId, Hostname = "ipc-grin", MacAddress = "02:00:00:00:07:03", MachineIdentifier = "HMD-OUTCOME-3" });
+            seed.QueuedAgentCommands.Add(new QueuedAgentCommand
+            {
+                Id = Guid.NewGuid(), ClientPcId = pcId, Type = "UPDATE_CONFIG", Payload = "{}", Nonce = "nonce-grin",
+                IsProcessed = true, DeliveredAt = DateTimeOffset.UtcNow, ExpiresAt = DateTimeOffset.UtcNow.AddDays(1), CreatedAt = DateTimeOffset.UtcNow
+            });
+            await seed.SaveChangesAsync();
+        }
+        await using (var db = factory.CreateDbContext())
+        {
+            var report = CommandResultReport.Build("HMD-OUTCOME-3", "ipc-grin", new ServerCommand { Type = "UPDATE_CONFIG", Nonce = "nonce-grin" },
+                new CommandExecutionResult(false, new string('x', 246) + grin, ErrorCode.InvalidPayload), DateTimeOffset.UtcNow);
+            Assert.True(await Ingestion(factory, db).ProcessAgentEventAsync(report));
+        }
+        await using var check = factory.CreateDbContext();
+        var stored = (await check.QueuedAgentCommands.AsNoTracking().SingleAsync(c => c.Nonce == "nonce-grin")).Result!;
+        Assert.Equal(cut, stored);
+        StrictUtf8.GetBytes(stored);
+    }
+
     [Fact]
     public async Task ReportedOutcomes_CompleteTheQueuedCommands_FirstOutcomeWins()
     {

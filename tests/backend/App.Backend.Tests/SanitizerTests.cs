@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Text;
 using App.Contracts.Errors;
 using App.Contracts.Sanitization;
 using Xunit;
@@ -175,5 +176,28 @@ public class SanitizerTests
     {
         string actual = StringSanitizer.ToSafeToken(input);
         Assert.Equal(expected, actual);
+    }
+
+    [Fact]
+    public void StringSanitizer_Truncate_NeverSplitsASurrogatePair()
+    {
+        // Follow-up command-outcome-truncation: half a pair is not text, and Npgsql's strict UTF-8 refuses to send it.
+        const string grin = "\U0001F600"; // two UTF-16 code units
+        var strict = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+        Assert.Equal("ab", StringSanitizer.Truncate("ab" + grin, 3)); // the limit falls inside the pair: dropped whole
+        Assert.Equal("ab" + grin, StringSanitizer.Truncate("ab" + grin + "c", 4)); // the limit right after the pair keeps it
+        Assert.Equal("abc", StringSanitizer.Truncate("abc", 3));
+        Assert.Equal("abc", StringSanitizer.Truncate("abc", 10));
+        Assert.Equal(string.Empty, StringSanitizer.Truncate(grin, 1));
+        Assert.Equal(string.Empty, StringSanitizer.Truncate("abc", 0));
+        string text = "a" + grin + grin + "b" + grin + grin;
+        for (int max = 0; max <= text.Length + 1; max++)
+        {
+            var cut = StringSanitizer.Truncate(text, max);
+            Assert.True(cut.Length <= max);
+            Assert.True(cut.Length >= max - 1 || cut.Length == text.Length);
+            strict.GetBytes(cut); // throws on a lone surrogate
+        }
+        Assert.Throws<ArgumentOutOfRangeException>(() => StringSanitizer.Truncate("abc", -1));
     }
 }

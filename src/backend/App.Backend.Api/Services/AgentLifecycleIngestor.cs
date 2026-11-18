@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using App.Contracts.Sanitization;
 using App.Shared.Protos;
 
 /// <summary>A validated lifecycle report (contract "heimdall.lifecycle/1", see system_info.proto).</summary>
@@ -139,7 +140,7 @@ public static class AgentLifecycleIngestor
         if (at.Year < 2000 || at > nowUtc.AddMinutes(10)) at = nowUtc;
 
         string text = string.IsNullOrWhiteSpace(message.Message) ? $"Agent lifecycle: {phase}" : message.Message.Trim();
-        if (text.Length > MaxMessageLength) text = text[..MaxMessageLength];
+        text = StringSanitizer.Truncate(text, MaxMessageLength);
 
         report = new AgentLifecycleReport(message.EventId.Trim(), phase, sessionId, level, text, at, payload);
         return true;
