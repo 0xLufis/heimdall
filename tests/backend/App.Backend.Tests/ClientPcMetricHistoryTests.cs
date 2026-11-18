@@ -468,9 +468,16 @@ public sealed class ClientPcMetricEndpointTests : IClassFixture<CustomWebApplica
 
         Assert.Equal(HttpStatusCode.BadRequest, (await technician.GetAsync($"/api/v1/ClientPc/{id}/metrics?resolution=weekly")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await technician.GetAsync($"/api/v1/ClientPc/{Guid.NewGuid()}/metrics")).StatusCode);
-        var window = await technician.GetFromJsonAsync<JsonElement>($"/api/v1/ClientPc/{id}/metrics?from=2026-01-01T00:00:00Z&to=2026-01-02T00:00:00Z");
-        Assert.Equal("2026-01-01T00:00:00Z", window.GetProperty("from").GetString());
+        // A day's window: five-minute buckets, the requested start, and how long history is kept.
+        var dayEnd = DateTimeOffset.UtcNow.Date.AddDays(1);
+        string Iso(DateTime t) => t.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture);
+        var window = await technician.GetFromJsonAsync<JsonElement>($"/api/v1/ClientPc/{id}/metrics?from={Iso(dayEnd.AddDays(-1))}&to={Iso(dayEnd)}");
+        Assert.Equal(Iso(dayEnd.AddDays(-1)), window.GetProperty("from").GetString());
         Assert.Equal(300, window.GetProperty("resolutionSeconds").GetInt32());
-        Assert.Equal(0, window.GetProperty("points").GetArrayLength());
+        Assert.Equal(30, window.GetProperty("retentionDays").GetInt32());
+        // A window older than the kept history: nothing of it is kept, so it starts where it ends.
+        var purged = await technician.GetFromJsonAsync<JsonElement>($"/api/v1/ClientPc/{id}/metrics?from=2026-01-01T00:00:00Z&to=2026-01-02T00:00:00Z");
+        Assert.Equal("2026-01-02T00:00:00Z", purged.GetProperty("from").GetString());
+        Assert.Equal(0, purged.GetProperty("points").GetArrayLength());
     }
 }
