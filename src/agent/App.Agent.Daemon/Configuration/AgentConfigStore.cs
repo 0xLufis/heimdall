@@ -112,9 +112,11 @@ public sealed class AgentConfigStore
                 return new ConfigLoadResult(primary, ConfigOrigin.Primary, FileDefect.None, null, issues, null);
             }
 
-            var backup = TryReadConfig(BackupPath, out _, out _, out var backupBytes);
+            var backup = TryReadConfig(BackupPath, out var backupDefect, out var backupDetail, out var backupBytes);
 
-            if (defect == FileDefect.Missing && backup == null)
+            // A first start only when neither file exists: a backup that is there but damaged or unreadable means
+            // the agent has run before, and its configuration must not be replaced by first-start defaults.
+            if (defect == FileDefect.Missing && backupDefect == FileDefect.Missing)
             {
                 if (AdoptInstalled(environmentBackendUrl) is { } adopted) return adopted;
 
@@ -127,8 +129,10 @@ public sealed class AgentConfigStore
 
             // The file is gone or unusable although the agent has run before.
             // A file that merely could not be opened (locked by an editor or a virus scanner, access
-            // denied) is not proven damaged: it is neither moved aside nor overwritten.
-            bool mayRewrite = defect != FileDefect.Unreadable;
+            // denied) is not proven damaged: it is neither moved aside nor overwritten, and while the backup is
+            // unreadable nothing is written either: a new primary would make the next start "refresh" the
+            // backup, the last copy of the real configuration, with whatever the primary then holds.
+            bool mayRewrite = defect != FileDefect.Unreadable && backupDefect != FileDefect.Unreadable;
             string? quarantined = mayRewrite && defect != FileDefect.Missing ? AtomicFile.Quarantine(Path) : null;
 
             if (backup != null)
@@ -154,9 +158,18 @@ public sealed class AgentConfigStore
             ApplyEnvironmentBackendUrl(safe, environmentBackendUrl);
             if (mayRewrite)
             {
+                // A damaged backup is kept aside for inspection before a new primary is written.
+                if (backupDefect != FileDefect.Missing)
+                {
+                    string? backupCopy = AtomicFile.Quarantine(BackupPath);
+                    quarantined ??= backupCopy;
+                }
                 TryWrite(safe, keepPreviousAsBackup: false, out _);
             }
-            return new ConfigLoadResult(safe, ConfigOrigin.Defaults, defect, detail, Array.Empty<ConfigIssue>(), quarantined);
+            string? why = defect == FileDefect.Missing
+                ? $"{System.IO.Path.GetFileName(Path)} is missing and {System.IO.Path.GetFileName(BackupPath)} is {RecoveryNotice.DefectName(backupDefect)} ({backupDetail ?? "no detail"})"
+                : detail;
+            return new ConfigLoadResult(safe, ConfigOrigin.Defaults, defect, why, Array.Empty<ConfigIssue>(), quarantined);
         }
     }
 

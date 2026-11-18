@@ -250,6 +250,50 @@ public class AgentDurablePersistenceTests : IDisposable
     }
 
     [Fact]
+    public void ConfigStore_MissingPrimary_WithADamagedBackup_IsARecovery_NotAFirstStart()
+    {
+        // A power cut during a save on Windows (ReplaceFile is not crash-atomic) leaves agent.json missing and a
+        // torn agent.json.bak behind.
+        string path = Path.Combine(_root, "agent.json");
+        File.WriteAllText(path + ".bak", "{\"BackendUrl\":\"http://plant-a.exa");
+
+        var result = new AgentConfigStore(path).Load();
+
+        Assert.Equal(ConfigOrigin.Defaults, result.Origin); // was FirstRun: "created with defaults", no notice
+        Assert.True(result.Recovered);
+        Assert.Contains("agent.json.bak is truncated", result.Detail);
+        Assert.True(result.Config.RequireLoopbackForExtensions); // the fail-closed recovery defaults
+        Assert.NotNull(result.QuarantinedCopy);
+        Assert.Contains("http://plant-a.exa", File.ReadAllText(result.QuarantinedCopy!)); // the damaged copy is kept
+    }
+
+    [Fact]
+    public void ConfigStore_MissingPrimary_WithAnUnreadableBackup_WritesNothing_AndRestoresItLater()
+    {
+        // Root ignores file permissions, and Windows locks differ: this needs an unprivileged Unix account.
+        if (OperatingSystem.IsWindows() || Environment.UserName == "root") return;
+        string path = Path.Combine(_root, "agent.json");
+        string backup = path + ".bak";
+        File.WriteAllText(backup, GoodConfigJson);
+        File.SetUnixFileMode(backup, UnixFileMode.None); // an antivirus lock / an ACL changed during a restore
+        try
+        {
+            var result = new AgentConfigStore(path).Load();
+            Assert.Equal(ConfigOrigin.Defaults, result.Origin);
+            Assert.False(File.Exists(path)); // no defaults written that the next start would copy over the backup
+        }
+        finally
+        {
+            File.SetUnixFileMode(backup, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        }
+
+        // Readable again: the next start restores the real configuration from it.
+        var restored = new AgentConfigStore(path).Load();
+        Assert.Equal(ConfigOrigin.Backup, restored.Origin);
+        Assert.Equal("k-123", restored.Config.ExtensionApiKey);
+    }
+
+    [Fact]
     public void ConfigStore_FirstRun_CreatesDefaults_AndIsNotARecovery()
     {
         var store = new AgentConfigStore(Path.Combine(_root, "agent.json"));
