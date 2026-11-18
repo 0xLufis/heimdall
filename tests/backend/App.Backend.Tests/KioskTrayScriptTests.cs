@@ -147,6 +147,16 @@ public class KioskTrayScriptTests
         Assert.Contains("The spec never carries the workstation token, and this script\n    adds none to it", header);
     }
 
+    [Fact]
+    public void Header_SaysThePageSendsTheTokenInAHeader_NotInTheQuery()
+    {
+        // F1 follow-up: /api/terminal/* ignores ?token= outside dev mode; the page sends X-Terminal-Token.
+        string header = Regex.Match(Script(Terminal), "<#.*?#>", RegexOptions.Singleline).Value;
+        Assert.DoesNotContain("forwards it to /api/terminal/*", header, StringComparison.Ordinal);
+        Assert.Contains("in the X-Terminal-Token header; the API ignores ?token= outside dev mode.", header);
+        Assert.Contains("removes it from the address bar", header);
+    }
+
     // ---------------------------------------------------------------- quoting (review plugins-07)
 
     [Theory]

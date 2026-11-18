@@ -11,9 +11,11 @@
     -Kiosk opens the full terminal view full-screen instead (--kiosk), e.g. for an IPC without an HMI.
 
     The workstation token, when the deployment uses one (HEIMDALL_TERMINAL_TOKENS on the server), is
-    passed as the ?token= query parameter; the terminal page forwards it to /api/terminal/*, which
-    accepts it there. Anyone who can read the browser history of this dedicated profile can read the
-    token, so keep the profile directory local to the IPC.
+    passed as the ?token= query parameter (with the agent, the agent navigates the window to that URL).
+    The terminal page keeps it in the browser's local storage, removes it from the address bar and sends
+    it to /api/terminal/* in the X-Terminal-Token header; the API ignores ?token= outside dev mode.
+    Anyone who can read this dedicated profile (history, local storage) can read the token, so keep the
+    profile directory local to the IPC.
 
     Note: this is a normal (chromeless) browser window, not a headless browser. A headless browser
     has no window and therefore cannot be shown over the HMI.
