@@ -432,10 +432,10 @@ public class PluginManager : IPluginManager
                 _logger.LogWarning("Installed plugin '{PluginId}' is not loaded: {Problem}", PluginIds.Shown(plugin.PluginId), idProblem);
                 continue;
             }
-            if (StillTrusted(plugin.Current, out var reason))
+            if (StillTrusted(plugin.Current, out var reason) is { } current)
             {
-                var previous = plugin.Previous != null && StillTrusted(plugin.Previous, out _) ? plugin.Previous : null;
-                _installedPlugins[plugin.PluginId] = plugin with { Previous = previous };
+                var previous = plugin.Previous != null ? StillTrusted(plugin.Previous, out _) : null;
+                _installedPlugins[plugin.PluginId] = plugin with { Current = current, Previous = previous };
             }
             else
             {
@@ -445,20 +445,40 @@ public class PluginManager : IPluginManager
         if (!_installedPlugins.IsEmpty) _logger.LogInformation("Loaded {Count} installed plugin(s).", _installedPlugins.Count);
     }
 
-    /// <summary>A stored bundle is re-verified at load: signature chain as of the countersignature, or dev mode.</summary>
-    private bool StillTrusted(PluginPackageBundle bundle, out string? reason)
+    /// <summary>
+    /// A stored bundle is re-verified at load (signature chain as of the countersignature, or dev mode) and comes back as
+    /// what was signed: its manifest and files are taken from the signed package, as at install, never from the stored
+    /// copy next to it (review plugins-17: edited capabilities, kind, confinement or schema in versions/*.json survived the
+    /// re-verification). Null when it is no longer trusted.
+    /// </summary>
+    private PluginPackageBundle? StillTrusted(PluginPackageBundle bundle, out string? reason)
     {
         reason = null;
         if (bundle.ServerSignature != null)
         {
-            var check = VerifyDoubleSignature(bundle, bundle.ServerSignature.SignedAt, out _, installing: false);
-            if (check.IsValid) return true;
+            var check = VerifyDoubleSignature(bundle, bundle.ServerSignature.SignedAt, out var signedPackage, installing: false);
+            if (check.IsValid && signedPackage != null) return AsSigned(bundle, signedPackage);
             reason = check.Reason;
         }
-        if (IsDevMode) return true;
+        if (IsDevMode) return bundle;
         reason ??= "unsigned plugins are not loaded outside dev mode";
-        return false;
+        return null;
     }
+
+    /// <summary>The bundle with the signed package's manifest and files (the authoritative content), as InstallPluginAsync builds it.</summary>
+    private static PluginPackageBundle AsSigned(PluginPackageBundle bundle, PluginPackageFile signed) => bundle with
+    {
+        Manifest = signed.Manifest with
+        {
+            PluginId = bundle.Manifest.PluginId,
+            PayloadHash = bundle.Manifest.PayloadHash,
+            Signature = bundle.Manifest.Signature,
+            SignatureAlgorithm = bundle.Manifest.SignatureAlgorithm,
+            CreatedUtc = bundle.Manifest.CreatedUtc,
+            IsSigned = true
+        },
+        Files = new Dictionary<string, string>(signed.Files, StringComparer.OrdinalIgnoreCase)
+    };
 
     // ---------------------------------------------------------------- execute / uninstall / catalogue
 

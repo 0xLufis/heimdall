@@ -379,6 +379,36 @@ public class PluginLifecycleModelTests : IDisposable
     }
 
     [Fact]
+    public async Task AStoredManifestEditedOnDisk_IsReplacedByTheSignedOne_AtTheNextStart()
+    {
+        // Review plugins-17: the start-time re-verification checked the signatures but kept the stored (unsigned) manifest.
+        string storeDir = Path.Combine(_root, "store");
+        var config = new InMemoryConfigService(new AgentConfig { Environment = "Production", AllowUnconfinedPlugins = true, SandboxesDirectory = Path.Combine(_root, "sb") }.Trusting());
+        var signed = Bundle(manifest: new PluginManifest
+        {
+            PluginId = "probe", Name = "probe", Version = "1.0.0", Entrypoint = "main.py", ManifestSchemaVersion = 2,
+            Capabilities = new List<string> { "plc.read" }, Confinement = new PluginConfinementOptions { Level = "strict" }
+        });
+        var installed = await Manager(config, new FilePluginStore(storeDir)).InstallPluginAsync(signed);
+        Assert.True(installed.Success, installed.Message);
+
+        // Someone who can write the store widens what the stored copy says the plugin may do.
+        string versionFile = Path.Combine(storeDir, "probe", "versions", "1.0.0.json");
+        var stored = JsonNode.Parse(File.ReadAllText(versionFile))!.AsObject();
+        stored["Manifest"]!["Capabilities"] = new JsonArray("plc.read", "localapi", "network");
+        stored["Manifest"]!["Confinement"] = new JsonObject { ["Level"] = "none" };
+        stored["Manifest"]!["Kind"] = "Service";
+        File.WriteAllText(versionFile, stored.ToJsonString());
+
+        var restarted = Manager(config, new FilePluginStore(storeDir)).Find("probe");
+        Assert.NotNull(restarted);
+        Assert.Equal(new[] { "plc.read" }, restarted!.Manifest.Capabilities);
+        Assert.Equal("strict", restarted.Manifest.Confinement!.Level);
+        Assert.Equal(PluginKinds.Command, restarted.Manifest.Kind);
+        Assert.True(restarted.IsSigned);
+    }
+
+    [Fact]
     public async Task StoredUnsignedPlugins_AreNotLoadedInProduction()
     {
         string storeDir = Path.Combine(_root, "plugins");
