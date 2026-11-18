@@ -142,6 +142,54 @@ public sealed class PlcDriverConfigValidatorTests
     }
 
     [Fact]
+    public void TwoEnabledDrivers_WithTheSameBlockSymbol_AreRefused()
+    {
+        // Station A over OPC UA, station B over Modbus, both "Telemetry": one backend block identity.
+        var a = Opc("station-a");
+        a.SymbolName = "Telemetry";
+        var b = Modbus("station-b");
+        b.SymbolName = " Telemetry ";
+        var errors = Errors(new AgentConfig { PlcDrivers = { a, b } });
+        var error = Assert.Single(errors);
+        Assert.Equal("PlcDrivers[1] (station-b).SymbolName", error.Field);
+        Assert.Contains("station-a", error.Problem);
+
+        // A configured symbol equal to another driver's default ({Kind}.{Name}) collides too.
+        var c = Modbus("press-2");
+        c.SymbolName = "OpcUa.station-a";
+        Assert.Contains(Errors(new AgentConfig { PlcDrivers = { Opc("station-a"), c } }), i => i.Field == "PlcDrivers[1] (press-2).SymbolName");
+
+        // Not refused: a disabled duplicate (it publishes nothing), and ADS blocks of different targets.
+        b.Enabled = false;
+        Assert.Empty(Errors(new AgentConfig { PlcDrivers = { a, b } }));
+        var cx1 = Ads("cx-1");
+        cx1.SymbolName = "Telemetry";
+        var cx2 = Ads("cx-2");
+        cx2.Endpoint = "5.80.201.45.1.1:851";
+        cx2.SymbolName = "Telemetry";
+        Assert.Empty(Errors(new AgentConfig { PlcDrivers = { cx1, cx2 } }));
+        var cx3 = Ads("cx-3");
+        cx3.SymbolName = "Telemetry"; // same target and port as cx-1
+        Assert.Contains(Errors(new AgentConfig { PlcDrivers = { cx1, cx3 } }), i => i.Field == "PlcDrivers[1] (cx-3).SymbolName");
+    }
+
+    [Fact]
+    public void Repair_DisablesTheSecondDriverOfABlockSymbol_AndKeepsTheFirst()
+    {
+        var a = Opc("station-a");
+        a.SymbolName = "Telemetry";
+        var b = Modbus("station-b");
+        b.SymbolName = "Telemetry";
+        var config = new AgentConfig { PlcDrivers = { a, b } };
+
+        var issues = AgentConfigValidator.Repair(config);
+
+        Assert.True(config.PlcDrivers[0].Enabled);
+        Assert.False(config.PlcDrivers[1].Enabled);
+        Assert.Contains(issues, i => i.Field == "PlcDrivers[1] (station-b).SymbolName" && i.Repair == "driver disabled");
+    }
+
+    [Fact]
     public void EmbeddedAdsDrivers_MustShareTheLocalNetId()
     {
         var first = Ads("cx-1");

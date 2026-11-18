@@ -45,7 +45,11 @@ public sealed class PlcDriverConfig
     /// </summary>
     public string? StationId { get; set; }
 
-    /// <summary>Symbol name of the published block; defaults to <c>{Kind}.{Name}</c>.</summary>
+    /// <summary>
+    /// Symbol name of the published block; defaults to <c>{Kind}.{Name}</c>. The backend tells blocks apart
+    /// by AMS address and symbol name, so no two enabled drivers may publish the same one (ADS drivers:
+    /// for the same <c>AmsNetId:port</c>).
+    /// </summary>
     public string? SymbolName { get; set; }
 
     /// <summary>How often the latest values are published, in milliseconds (100..3 600 000).</summary>

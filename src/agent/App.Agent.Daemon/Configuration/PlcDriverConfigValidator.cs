@@ -7,6 +7,7 @@ using System.Text.RegularExpressions;
 using App.Agent.Daemon.Infrastructure.Modbus;
 using App.Agent.Daemon.Infrastructure.Opc;
 using App.Agent.Daemon.Infrastructure.OpcPubSub;
+using App.Agent.Daemon.Infrastructure.Plc;
 
 /// <summary>
 /// Checks <see cref="AgentConfig.PlcDrivers"/> for <see cref="AgentConfigValidator"/>. Every problem
@@ -61,6 +62,7 @@ public static partial class PlcDriverConfigValidator
 
         bool production = string.Equals(config.Environment, "Production", StringComparison.OrdinalIgnoreCase);
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var blocks = new Dictionary<string, string>(StringComparer.Ordinal);
         string? embeddedNetId = null;
         for (int i = 0; i < config.PlcDrivers.Count; i++)
         {
@@ -75,6 +77,7 @@ public static partial class PlcDriverConfigValidator
 
             var problems = new List<(string Field, string Problem, bool IsError)>();
             CheckDriver(driver, production, names, ref embeddedNetId, problems);
+            if (driver.Enabled && !problems.Any(p => p.IsError)) CheckBlockIdentity(driver, blocks, problems);
             if (problems.Count == 0) continue;
 
             prefix = $"{prefix} ({Printable(driver.Name)})";
@@ -169,6 +172,25 @@ public static partial class PlcDriverConfigValidator
                     break;
             }
         }
+    }
+
+    /// <summary>
+    /// The backend tells PLC blocks apart by AMS address and symbol name (its change gate and the coalescing
+    /// key of the ingestion queue): two enabled drivers publishing the same identity would suppress or
+    /// replace each other's blocks. Non-ADS blocks have no AMS address, so their symbol names must differ.
+    /// </summary>
+    private static void CheckBlockIdentity(PlcDriverConfig driver, Dictionary<string, string> blocks, List<(string, string, bool)> problems)
+    {
+        var (netId, port) = driver.Kind == PlcDriverKinds.Ads ? PlcMemoryBlockBuilder.SplitAmsAddress(driver.Endpoint) : (string.Empty, 0u);
+        string symbol = driver.EffectiveSymbolName;
+        string identity = $"{netId}:{port}:{symbol}";
+        if (blocks.TryGetValue(identity, out var other))
+        {
+            problems.Add((nameof(driver.SymbolName), $"'{Printable(symbol)}' is already the block symbol of driver '{Printable(other)}'" +
+                (netId.Length > 0 ? $" for {netId}:{port}" : string.Empty) + "; give each driver its own SymbolName", true));
+            return;
+        }
+        blocks[identity] = driver.Name;
     }
 
     private static void CheckOpcUaPubSub(PlcDriverConfig driver, bool production, Action<string, string> error, Action<string, string> warning)
