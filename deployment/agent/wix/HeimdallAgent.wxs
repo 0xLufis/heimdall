@@ -1,44 +1,86 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Heimdall Edge Agent MSI (WiX v4), built by deployment/agent/build-agent-msi.ps1, which passes ProductVersion.
+
+  The MSI installs the agent binary and the HeimdallAgent service, like packaging/agent/install-service.ps1: same
+  install directory, same recovery actions, same permissions on %ProgramData%\Heimdall. It takes no configuration:
+  give the agent its agent.json in %ProgramData%\Heimdall and its environment (HEIMDALL_AGENT_KEY, MQTT_BROKER_HOST,
+  BACKEND_URL) as for a scripted install (docs/guide/EDGE_AGENT_GUIDE.md, sections 3 and 4), then restart the service.
+  It adds no Unified Write Filter exclusions: on a write-filtered device run Set-HeimdallUwfExclusions.ps1, installed
+  next to the binary, once after installing (elevated) and restart.
+-->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
   <Package Name="Heimdall Edge Agent"
            Manufacturer="Heimdall Industrial IoT"
-           Version="1.0.0.0"
+           Version="$(var.ProductVersion)"
            UpgradeCode="4C7A8E1D-9B2F-4C5A-8E3D-1A2B3C4D5E6F"
            Scope="perMachine">
 
-    <MajorUpgrade DowngradeErrorMessage="A newer version of Heimdall Edge Agent is already installed." />
+    <!-- Each build carries its own version, so a newer MSI replaces an installed one. A rebuild with the same version
+         replaces it too instead of installing a second product that would own the same service. -->
+    <MajorUpgrade AllowSameVersionUpgrades="yes"
+                  DowngradeErrorMessage="A newer version of Heimdall Edge Agent is already installed." />
     <MediaTemplate EmbedCab="yes" />
 
-    <!-- Public MSI properties for silent MDM deployment -->
-    <Property Id="SERVER_URL" Value="http://localhost:5001" Secure="yes" />
-    <Property Id="ENROLLMENT_TOKEN" Value="" Secure="yes" />
-
     <StandardDirectory Id="ProgramFiles64Folder">
-      <Directory Id="INSTALLFOLDER" Name="Heimdall Agent">
-        <Component Id="AgentExecutable" Guid="5B8C9D0E-1F2A-3B4C-5D6E-7F8A9B0C1D2E">
-          <File Id="HeimdallAgentExe" Source="dist\agent-msi\publish\heimdall-agent.exe" KeyPath="yes" />
+      <Directory Id="HeimdallProgramFolder" Name="Heimdall">
+        <!-- C:\Program Files\Heimdall\Agent, as install-service.ps1 (the spool defaults to its telemetry_spool). -->
+        <Directory Id="INSTALLFOLDER" Name="Agent">
+          <Component Id="AgentExecutable" Guid="5B8C9D0E-1F2A-3B4C-5D6E-7F8A9B0C1D2E">
+            <File Id="HeimdallAgentExe" Source="dist\agent-msi\publish\heimdall-agent.exe" KeyPath="yes" />
 
-          <ServiceInstall Id="AgentServiceInstaller"
-                          Type="ownProcess"
-                          Name="HeimdallAgent"
-                          DisplayName="Heimdall Industrial Edge Agent"
-                          Description="Gathers OT PLC telemetry, system invariants, and communicates with Heimdall Backend."
-                          Start="auto"
-                          Account="LocalSystem"
-                          ErrorControl="normal" />
+            <ServiceInstall Id="AgentServiceInstaller"
+                            Type="ownProcess"
+                            Name="HeimdallAgent"
+                            DisplayName="Heimdall Industrial Edge Agent"
+                            Description="Gathers OT PLC telemetry, system invariants, and communicates with Heimdall Backend."
+                            Start="auto"
+                            Account="LocalSystem"
+                            ErrorControl="normal">
+              <!-- Recovery as install-service.ps1 (sc.exe failure ... reset= 86400 actions= restart/5000/restart/10000/restart/60000). -->
+              <ServiceConfigFailureActions OnInstall="yes" OnReinstall="yes" ResetPeriod="86400">
+                <Failure Action="restartService" Delay="5000" />
+                <Failure Action="restartService" Delay="10000" />
+                <Failure Action="restartService" Delay="60000" />
+              </ServiceConfigFailureActions>
+              <!-- sc.exe failureflag 1: the actions apply also when the service stops itself with a non-zero exit code,
+                   such as the supervisor's deliberate restart (exit code 75). -->
+              <ServiceConfig OnInstall="yes" OnReinstall="yes" FailureActionsWhen="failedToStopOrReturnedError" />
+            </ServiceInstall>
 
-          <ServiceControl Id="StartAgentService"
-                          Start="install"
-                          Stop="both"
-                          Remove="uninstall"
-                          Name="HeimdallAgent"
-                          Wait="yes" />
+            <ServiceControl Id="StartAgentService"
+                            Start="install"
+                            Stop="both"
+                            Remove="uninstall"
+                            Name="HeimdallAgent"
+                            Wait="yes" />
+          </Component>
+
+          <Component Id="UwfExclusionScript" Guid="9C0E3F96-5CA4-4A67-AFD2-220794619EC3">
+            <File Id="SetHeimdallUwfExclusions" Source="infra\windows\oem\Set-HeimdallUwfExclusions.ps1" KeyPath="yes" />
+          </Component>
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+
+    <StandardDirectory Id="CommonAppDataFolder">
+      <!-- %ProgramData%\Heimdall holds agent.json (credentials) and the state (local API and spool keys): SYSTEM (the
+           service) and Administrators only, inheritance removed, as install-service.ps1's
+           icacls /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F. Explicit entries further down
+           (the kiosk browser profile's LocalService grant) are not touched. -->
+      <Directory Id="HeimdallDataFolder" Name="Heimdall">
+        <Component Id="AgentDataFolder" Guid="6EAAE54D-2E62-44DA-8822-DF81272C93F8" KeyPath="yes">
+          <CreateFolder>
+            <PermissionEx Sddl="D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)" />
+          </CreateFolder>
         </Component>
       </Directory>
     </StandardDirectory>
 
     <Feature Id="MainFeature" Title="Heimdall Edge Agent" Level="1">
       <ComponentRef Id="AgentExecutable" />
+      <ComponentRef Id="UwfExclusionScript" />
+      <ComponentRef Id="AgentDataFolder" />
     </Feature>
   </Package>
 </Wix>

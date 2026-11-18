@@ -74,6 +74,18 @@ Re-running the script upgrades in place (it stops the service first and keeps th
 devices with the Unified Write Filter, the script runs `Set-HeimdallUwfExclusions.ps1`; restart once for
 the exclusions to take effect.
 
+### Windows (MSI, MDM deployment)
+
+`deployment/agent/build-agent-msi.ps1 [-Version 0.1.42]` publishes the agent and builds `HeimdallAgent.msi` with the
+WiX v4 CLI (Windows only; the version defaults to `FileVersion` in `Directory.Build.props`, and a newer MSI upgrades
+an installed one only when its first three version parts are higher). `msiexec /i HeimdallAgent.msi /quiet` installs
+the same service as the script: `C:\Program Files\Heimdall\Agent`, LocalSystem, automatic start, the same recovery
+actions (also after the agent's supervised restart) and the same permissions on `%ProgramData%\Heimdall`. The MSI
+takes no configuration properties: deploy `agent.json` to `%ProgramData%\Heimdall` and the service environment
+(section 4) with your MDM, then restart the service. It adds no UWF exclusions: on write-filtered devices run the
+installed `C:\Program Files\Heimdall\Agent\Set-HeimdallUwfExclusions.ps1` once, elevated, and restart. The MSI
+has not been built or installed in this repository's test setup yet (`docs/WINDOWS_AGENT_TESTING.md`).
+
 ## 4. Connect to the backend
 
 | Setting | Where | Value |

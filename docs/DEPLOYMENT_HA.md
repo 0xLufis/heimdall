@@ -103,7 +103,8 @@ Files that must persist (`AgentPaths`, Windows defaults):
 `uwfmgr file add-exclusion` / `uwfmgr registry add-exclusion`. It does nothing when UWF is not present (no
 `uwfmgr.exe` or no `UWF_Filter` WMI class), skips paths already excluded and directories nested in an excluded one,
 and fails loudly when an exclusion cannot be added. `install-service.ps1` runs it after registering the service
-(spool `<InstallDir>\telemetry_spool`), the dev VM's OEM `setup.ps1` as well; `-SkipDpapiKeys` leaves the DPAPI key
+(spool `<InstallDir>\telemetry_spool`), the dev VM's OEM `setup.ps1` as well; the agent MSI only installs it next to
+the binary (`C:\Program Files\Heimdall\Agent`) and does not run it; `-SkipDpapiKeys` leaves the DPAPI key
 directory filtered (only with `SpoolEncryptionMode` `Plaintext`, or when the data key is managed otherwise). Exclusions
 take effect after the next restart; a device imaged with UWF already enabled runs the script once (elevated) and
 restarts:
