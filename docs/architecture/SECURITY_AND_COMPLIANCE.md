@@ -10,7 +10,7 @@ Industrial Operational Technology (OT) networks connect edge controllers with en
 * **Compromise of Sensitive Factory Spatial Data**: Plant layouts (`FloorPlan.SvgContent`) reveal proprietary machinery placement, assembly sequencing, and throughput capacity.
 * **Unauthorized Command Injection**: Malicious or corrupted commands sent to IPCs or PLCs could alter machine state, disrupt assembly lines, or damage physical equipment.
 * **Credential & License Theft**: Soft-PLC runtime licenses (`SoftwareAsset.LicenseKey`) and system access tokens must be protected against local disk inspection and database backup leaks.
-* **Inadvertent PII Ingestion**: Edge agents scanning filesystems for industrial project files must never ingest personal user data, browser histories, or credentials.
+* **Inadvertent PII Ingestion**: Edge agents reporting changes of recipe and project files must never ingest personal user data, browser histories, or credentials (section 5).
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────────┐
@@ -32,8 +32,9 @@ Industrial Operational Technology (OT) networks connect edge controllers with en
 │  └── RSA-SHA256 signed commands and double-signed plugins, verified on edge │
 │      daemons prior to execution                                             │
 │                                                                             │
-│  [ Edge Envelope Encryption & Hardware Binding ]                            │
-│  └── Windows DPAPI / Linux HKDF-SHA256 from /etc/machine-id + 0600 seed     │
+│  [ Edge Secrets at Rest ]                                                   │
+│  └── Owner-only agent.json and key files (0600 / SYSTEM + Administrators    │
+│      ACL), AES-256-GCM spool records, spool key DPAPI-wrapped on Windows    │
 │                                                                             │
 │  [ Personal Data Exclusion in Agent File Reports ]                          │
 │  └── Recipe watcher skips browser profiles, hives, histories and keys       │

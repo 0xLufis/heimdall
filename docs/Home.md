@@ -38,7 +38,7 @@ Welcome to the Heimdall technical documentation suite. The documentation is orga
 * [Security, Encryption & Compliance](architecture/SECURITY_AND_COMPLIANCE.md)
   * Industrial threat model and defense-in-depth security architecture.
   * Field-level authenticated encryption at rest via AES-256-GCM (96-bit nonces, 128-bit authentication tags).
-  * Edge cryptographic envelope storage: Windows DPAPI and Linux HKDF-SHA256 machine binding.
+  * Edge secrets at rest: owner-only configuration and key files, AES-256-GCM spool encryption with a DPAPI-wrapped key on Windows.
   * Signed remote command execution pipeline with fail-secure validation.
   * Production-grade Diagnostic Snapshot engine sealed with immutable SHA-256 digests.
   * Personal data kept out of the agent's file reports: the recipe watcher skips browser profiles, registry hives, shell histories and private keys; no process list is collected.
