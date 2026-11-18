@@ -26,18 +26,21 @@ public sealed class KioskBrowserPlugin : IBuiltInPlugin
     private readonly IInteractiveSessionProbe _session;
     private readonly Func<ICdpClient> _cdpFactory;
     private readonly Func<string, string?> _getEnvironmentVariable;
+    private readonly IDevToolsListenerProbe _listenerProbe;
 
     public KioskBrowserPlugin(IBrowserLocator locator, IInteractiveSessionProbe session)
         : this(locator, session, () => new CdpClient(), Environment.GetEnvironmentVariable)
     {
     }
 
-    public KioskBrowserPlugin(IBrowserLocator locator, IInteractiveSessionProbe session, Func<ICdpClient> cdpFactory, Func<string, string?> getEnvironmentVariable)
+    public KioskBrowserPlugin(IBrowserLocator locator, IInteractiveSessionProbe session, Func<ICdpClient> cdpFactory, Func<string, string?> getEnvironmentVariable,
+        IDevToolsListenerProbe? listenerProbe = null)
     {
         _locator = locator;
         _session = session;
         _cdpFactory = cdpFactory;
         _getEnvironmentVariable = getEnvironmentVariable;
+        _listenerProbe = listenerProbe ?? new DevToolsListenerProbe();
     }
 
     public PluginManifest Manifest { get; } = CreateManifest();
@@ -52,7 +55,7 @@ public sealed class KioskBrowserPlugin : IBuiltInPlugin
         string? token = options.Token ?? context.GetSecret(TokenSecretName);
         bool delegated = ShouldDelegate(options);
         if (!delegated && options.Mode != KioskMode.Headless) context.Require(PluginCapabilityNames.Display);
-        return new KioskBrowserRuntime(options, token, delegated, context, _locator, _session, _cdpFactory());
+        return new KioskBrowserRuntime(options, token, delegated, context, _locator, _session, _cdpFactory(), _listenerProbe);
     }
 
     /// <summary>Visible modes go to the tray runner when configured so, or (Auto) when the agent cannot show windows.</summary>
@@ -183,7 +186,7 @@ public sealed class KioskBrowserPlugin : IBuiltInPlugin
                     ["browserPath"] = Str("Browser executable: one of the standard Edge, Chrome or Chromium locations (any other path is refused); default: the first installed of Edge, Chrome, Chromium."),
                     ["browser"] = Str("Preferred browser family when browserPath is not set.", nameof(BrowserPreference.Auto), Enum.GetNames<BrowserPreference>()),
                     ["userDataDir"] = Str("Dedicated browser profile directory inside the plugin's data directory (<state>/plugins/heimdall.kiosk-browser/data; anything else is refused); default: its browser-profile subdirectory."),
-                    ["devToolsPort"] = Int("Loopback DevTools port (0 = chosen by the browser; agent-launched only).", KioskBrowserOptions.DefaultDevToolsPort, 0, 65535),
+                    ["devToolsPort"] = Int("Loopback DevTools port of the window the tray runner opens (0 = 9230). A browser the agent starts itself uses a port of its own choosing.", KioskBrowserOptions.DefaultDevToolsPort, 0, 65535),
                     ["windowWidth"] = Int("Window width (App: 420, Headless: 1920)."),
                     ["windowHeight"] = Int("Window height (App: 700, Headless: 1080)."),
                     ["windowX"] = Int("App window position X (default: docked by the tray runner).", null, -100_000),

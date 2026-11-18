@@ -401,7 +401,30 @@ public class KioskBrowserPluginTests : IDisposable
     // ---------------------------------------------------------------- supervised runs
 
     private sealed record Rig(PluginHost Host, PluginManager Manager, FakeProcessLauncher Launcher, FakeCdpClient Cdp, FakeSessionProbe Session,
-        CapturingLoggerProvider Logs, KioskBrowserPlugin Plugin, InMemoryConfigService Config);
+        CapturingLoggerProvider Logs, KioskBrowserPlugin Plugin, InMemoryConfigService Config, FakeListenerProbe Probe);
+
+    /// <summary>The port the fake browser "chooses" for --remote-debugging-port=0.</summary>
+    private const int ChosenDevToolsPort = 9333;
+
+    /// <summary>What Chromium does with --remote-debugging-port=0: its port and browser id go into DevToolsActivePort in the profile.</summary>
+    private static void WriteActivePort(System.Diagnostics.ProcessStartInfo startInfo, int port, string browserId)
+    {
+        string? profile = startInfo.ArgumentList.FirstOrDefault(a => a.StartsWith("--user-data-dir=", StringComparison.Ordinal))?["--user-data-dir=".Length..];
+        if (profile != null) File.WriteAllText(Path.Combine(profile, "DevToolsActivePort"), $"{port}\n/devtools/browser/{browserId}");
+    }
+
+    /// <summary>The delegated-mode listener check: accepts (null) unless told otherwise.</summary>
+    private sealed class FakeListenerProbe : IDevToolsListenerProbe
+    {
+        public volatile string? Refusal;
+        public int Checks;
+
+        public string? CheckTrayBrowser(int port)
+        {
+            Interlocked.Increment(ref Checks);
+            return Refusal;
+        }
+    }
 
     private Rig CreateRig(JsonObject configuration, bool canShowWindows = false, string? environmentToken = null, Func<string, bool>? fileExists = null)
     {
@@ -414,11 +437,13 @@ public class KioskBrowserPluginTests : IDisposable
             {
                 cdp.Reachable = true;
                 process.OnExit = () => cdp.Reachable = false;
+                WriteActivePort(process.StartInfo, ChosenDevToolsPort, cdp.BrowserId);
             }
         };
         var session = new FakeSessionProbe { CanShowWindows = canShowWindows };
         var locator = new BrowserLocator(fileExists ?? (path => path == "/usr/bin/chromium"), _ => null, isWindows: false);
-        var plugin = new KioskBrowserPlugin(locator, session, () => cdp, _ => null);
+        var probe = new FakeListenerProbe();
+        var plugin = new KioskBrowserPlugin(locator, session, () => cdp, _ => null, probe);
         var logs = new CapturingLoggerProvider();
         var loggerFactory = LoggerFactory.Create(b => b.AddProvider(logs).SetMinimumLevel(LogLevel.Trace));
         var sandbox = TestPlugins.UnconfinedSandbox(config);
@@ -427,7 +452,7 @@ public class KioskBrowserPluginTests : IDisposable
         var secrets = new EnvironmentPluginSecretProvider(name => name == "HEIMDALL_TERMINAL_TOKEN" ? environmentToken : null);
         var host = new PluginHost(manager, config, sandbox, loggerFactory.CreateLogger<PluginHost>(), loggerFactory, launcher, secrets,
             dataRoot: Path.Combine(_root, "plugins"), tuneOptions: o => FastOptions(o.RestartPolicy) with { HealthCheckInterval = TimeSpan.FromMilliseconds(50) });
-        return new Rig(host, manager, launcher, cdp, session, logs, plugin, config);
+        return new Rig(host, manager, launcher, cdp, session, logs, plugin, config, probe);
     }
 
     private static JsonObject KioskConfig(string mode = "Headless", string? token = Token) => new()
@@ -548,6 +573,168 @@ public class KioskBrowserPluginTests : IDisposable
         Assert.False(rig.Launcher.Last!.StartInfo.CreateNoWindow);
         rig.Cdp.OnClose = () => rig.Launcher.Last!.Exit(0);
         await rig.Host.StopAllAsync();
+    }
+
+    [Fact]
+    public async Task AgentLaunched_UsesThePortItsBrowserWroteIntoItsProfile_NotTheConfiguredOne()
+    {
+        // Review plugins-10: whatever answered on the fixed port 9230 was taken for the kiosk's browser.
+        var rig = CreateRig(KioskConfig());
+        await rig.Host.ReconcileAsync();
+        await WaitUntilAsync(() => rig.Host.GetStatus(KioskBrowserPlugin.PluginId)!.Health == PluginHealthState.Healthy, because: "kiosk healthy");
+        var args = rig.Launcher.Last!.StartInfo.ArgumentList.ToList();
+        Assert.Contains("--remote-debugging-port=0", args);
+        Assert.DoesNotContain("--remote-debugging-port=9230", args);
+        Assert.Equal(ChosenDevToolsPort, rig.Host.GetStatus(KioskBrowserPlugin.PluginId)!.Extra!["devToolsPort"]!.GetValue<int>());
+        Assert.Single(rig.Cdp.Navigations);
+        rig.Cdp.OnClose = () => rig.Launcher.Last!.Exit(0);
+        await rig.Host.StopAllAsync();
+        Assert.Equal(0, rig.Host.GetStatus(KioskBrowserPlugin.PluginId)!.Extra?["devToolsPort"]?.GetValue<int>() ?? 0);
+    }
+
+    [Fact]
+    public async Task AgentLaunched_AnEndpointThatIsNotTheStartedBrowser_GetsNoToken_AndTheRunFails()
+    {
+        // Another process answers on the port the profile names (or Chromium could not bind it): the browser id it
+        // reports is not the one this start's browser wrote, so no token goes there and the run fails.
+        var rig = CreateRig(KioskConfig());
+        rig.Cdp.BrowserId = "squatter";
+        rig.Launcher.OnStart = process =>
+        {
+            rig.Cdp.Reachable = true;
+            WriteActivePort(process.StartInfo, ChosenDevToolsPort, "started-browser");
+        };
+        await rig.Host.ReconcileAsync();
+        await WaitUntilAsync(() => rig.Host.GetStatus(KioskBrowserPlugin.PluginId)!.LastError?.Contains("DevTools did not answer") == true,
+            timeoutMs: 15_000, because: "start-up refused");
+        Assert.Empty(rig.Cdp.Navigations);
+        Assert.True(rig.Launcher.Started.First().Killed);
+        Assert.NotEqual(PluginHealthState.Healthy, rig.Host.GetStatus(KioskBrowserPlugin.PluginId)!.Health);
+        Assert.False((await rig.Host.InvokeActionAsync(KioskBrowserPlugin.PluginId, "navigate", null)).Success); // no port is known
+        Assert.Empty(rig.Cdp.Navigations);
+        await rig.Host.StopAllAsync();
+    }
+
+    [Theory]
+    [InlineData("old", "old", true, true)]    // the profile's own browser of an earlier run: closed, then the new start
+    [InlineData("old", "other", false, true)] // something else on that port: left alone, the new start goes ahead
+    [InlineData("old", "old", true, false)]   // the profile's own browser does not go: no new start
+    public async Task StaleInstance_IsTheBrowserTheProfileNames_AndNothingElse(string writtenId, string answeringId, bool closed, bool goes)
+    {
+        string profile = Path.Combine(_root, "plugins", "heimdall.kiosk-browser", "data", "browser-profile");
+        Directory.CreateDirectory(profile);
+        File.WriteAllText(Path.Combine(profile, "DevToolsActivePort"), $"9444\n/devtools/browser/{writtenId}");
+        var rig = CreateRig(KioskConfig());
+        rig.Cdp.Reachable = true;
+        rig.Cdp.BrowserId = answeringId;
+        if (goes) rig.Cdp.OnClose = () => rig.Cdp.Reachable = false;
+
+        await rig.Host.ReconcileAsync();
+        if (goes)
+        {
+            await WaitUntilAsync(() => rig.Host.GetStatus(KioskBrowserPlugin.PluginId)!.Health == PluginHealthState.Healthy, because: "new start");
+            Assert.Equal(closed ? 1 : 0, rig.Cdp.Closes);
+            rig.Cdp.OnClose = () => rig.Launcher.Last!.Exit(0);
+        }
+        else
+        {
+            await WaitUntilAsync(() => rig.Host.GetStatus(KioskBrowserPlugin.PluginId)!.LastError?.Contains("did not close") == true, because: "stale browser stays");
+            Assert.Empty(rig.Launcher.Started);
+        }
+        await rig.Host.StopAllAsync();
+    }
+
+    [Fact]
+    public async Task Delegated_SendsTheTokenOnlyToTheTraysBrowser()
+    {
+        // Review plugins-10: the delegated loop pushed the token URL every 2 s to whatever listened on 9230.
+        var rig = CreateRig(KioskConfig("App"), canShowWindows: false);
+        rig.Probe.Refusal = "DevTools port 9230 belongs to process 4242 (C:\\Users\\Public\\x.exe), not to Edge or Chrome from Program Files";
+        rig.Cdp.Reachable = true;
+        await rig.Host.ReconcileAsync();
+        await WaitUntilAsync(() => rig.Logs.Messages.Any(m => m.Contains("Not sending the terminal token", StringComparison.Ordinal)), because: "a delegated round");
+        Assert.Empty(rig.Cdp.Navigations);
+        var navigate = await rig.Host.InvokeActionAsync(KioskBrowserPlugin.PluginId, "navigate", null);
+        Assert.False(navigate.Success);
+        Assert.Equal(App.Contracts.Errors.ErrorCode.PluginExecutionDenied, navigate.ErrorCode);
+        Assert.Empty(rig.Cdp.Navigations);
+        Assert.Single(rig.Logs.Messages, m => m.Contains("Not sending the terminal token", StringComparison.Ordinal)); // once per reason
+        await WaitUntilAsync(() => rig.Host.GetStatus(KioskBrowserPlugin.PluginId)!.HealthDetail?.Contains("not as the tray's browser") == true, because: "health says why");
+
+        rig.Probe.Refusal = null; // the tray's Edge
+        await WaitUntilAsync(() => rig.Cdp.Navigations.Any(), because: "token delivered to the tray's browser");
+        Assert.Contains("token=" + Token, Assert.Single(rig.Cdp.Navigations));
+        await rig.Host.StopAllAsync();
+    }
+
+    [Fact]
+    public void ListenerTable_LoopbackSocketWinsOverTheWildcard_InNetworkByteOrder()
+    {
+        // MIB_TCPTABLE_OWNER_PID as GetExtendedTcpTable returns it: count, then rows of state, address, port, remote
+        // address, remote port, pid. Address and port are in network byte order; the port's DWORD has junk above.
+        static byte[] Table(params (byte[] Address, int Port, uint Pid, uint State)[] rows)
+        {
+            var table = new byte[4 + rows.Length * 24];
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(table, (uint)rows.Length);
+            for (int i = 0; i < rows.Length; i++)
+            {
+                var row = table.AsSpan(4 + i * 24, 24);
+                System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(row, rows[i].State);
+                rows[i].Address.CopyTo(row[4..]);
+                row[8] = (byte)(rows[i].Port >> 8);
+                row[9] = (byte)rows[i].Port;
+                row[10] = 0xAB;
+                row[11] = 0xCD;
+                System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(row[20..], rows[i].Pid);
+            }
+            return table;
+        }
+        byte[] any = { 0, 0, 0, 0 }, loopback = { 127, 0, 0, 1 }, lan = { 10, 1, 2, 3 };
+        var table = Table((any, 9230, 100, 2), (loopback, 9230, 200, 2), (loopback, 9231, 300, 2), (lan, 9232, 400, 2));
+        Assert.Equal(200, DevToolsListenerProbe.FindLoopbackListener(table, 9230)); // a squatter on 127.0.0.1 next to a 0.0.0.0 socket
+        Assert.Equal(300, DevToolsListenerProbe.FindLoopbackListener(table, 9231));
+        Assert.Null(DevToolsListenerProbe.FindLoopbackListener(table, 9232)); // not reachable on 127.0.0.1
+        Assert.Null(DevToolsListenerProbe.FindLoopbackListener(table, 0x0E24)); // byte order: 9230 is 0x240E
+        Assert.Equal(100, DevToolsListenerProbe.FindLoopbackListener(Table((any, 9230, 100, 2)), 9230));
+        Assert.Null(DevToolsListenerProbe.FindLoopbackListener(Table((loopback, 9230, 500, 5)), 9230)); // not listening
+        Assert.Null(DevToolsListenerProbe.FindLoopbackListener(table.AsSpan(0, 20), 9230)); // truncated row ignored
+    }
+
+    [Theory]
+    [InlineData(@"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", true)]
+    [InlineData(@"C:\Program Files\Google\Chrome\Application\chrome.exe", true)]
+    [InlineData(@"c:\program files\google\chrome\application\CHROME.EXE", true)]
+    [InlineData(@"C:\Users\op\AppData\Local\Google\Chrome\Application\chrome.exe", false)] // user-writable
+    [InlineData(@"C:\Users\Public\msedge.exe", false)]
+    [InlineData(@"C:\Program Files\Vendor\tool.exe", false)]
+    [InlineData(@"C:\Program Files\..\Users\Public\msedge.exe", false)]
+    [InlineData(@"C:\Program FilesX\msedge.exe", false)]
+    [InlineData("", false)]
+    public void TrayBrowser_IsEdgeOrChromeUnderProgramFiles(string imagePath, bool trusted)
+    {
+        var env = new Dictionary<string, string> { ["ProgramFiles"] = @"C:\Program Files", ["ProgramFiles(x86)"] = @"C:\Program Files (x86)" };
+        Assert.Equal(trusted, BrowserLocator.IsProgramFilesBrowser(imagePath, name => env.GetValueOrDefault(name)));
+    }
+
+    [Fact]
+    public void ListenerProbe_OutsideWindows_NeverAcceptsAListener()
+    {
+        if (OperatingSystem.IsWindows()) return; // the Windows path needs a real listener table
+        Assert.Contains("Windows", new DevToolsListenerProbe().CheckTrayBrowser(9230));
+    }
+
+    [Fact]
+    public async Task Cdp_RefusesAWebSocketOnAnotherPort_ThanTheDevToolsPortItAsked()
+    {
+        var handler = new FakeDevToolsHandler
+        {
+            Respond = request => request.RequestUri!.AbsolutePath == "/json/list"
+                ? JsonResponse("""[{"id":"P1","type":"page","url":"https://h/terminal/machine/OP10","title":"","webSocketDebuggerUrl":"ws://127.0.0.1:4444/devtools/page/P1"}]""")
+                : new HttpResponseMessage(HttpStatusCode.NotFound)
+        };
+        using var cdp = new CdpClient(new HttpClient(handler));
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => cdp.NavigateAsync(9230, "https://h/terminal/machine/OP10?token=t", CancellationToken.None, "https://h"));
+        Assert.Contains("not on DevTools port 9230", error.Message);
     }
 
     [Fact]

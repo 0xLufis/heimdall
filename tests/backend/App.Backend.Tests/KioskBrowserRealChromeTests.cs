@@ -45,7 +45,6 @@ public class KioskBrowserRealChromeTests : IDisposable
     public async Task HeadlessBrowser_RunsUnderTheHost_WithDevToolsControl()
     {
         using var site = new TinySite();
-        int devToolsPort = FreePort();
         var config = new InMemoryConfigService(new AgentConfig { Environment = "Production", SandboxesDirectory = Path.Combine(_root, "sb") });
         config.Config.Plugins[KioskBrowserPlugin.PluginId] = new PluginSettings
         {
@@ -56,7 +55,6 @@ public class KioskBrowserRealChromeTests : IDisposable
                 ["baseUrl"] = site.BaseUrl,
                 ["stationId"] = "OP10",
                 ["token"] = "real-token-42",
-                ["devToolsPort"] = devToolsPort,
                 ["noSandbox"] = true
             }
         };
@@ -77,6 +75,9 @@ public class KioskBrowserRealChromeTests : IDisposable
             await WaitUntilAsync(() => host.GetStatus(KioskBrowserPlugin.PluginId)!.Health == PluginHealthState.Healthy, 30_000, "browser healthy");
             await WaitUntilAsync(() => site.Requests.Any(r => r.Contains("token=real-token-42")), 15_000, "page requested with the token");
 
+            // The browser chose its DevTools port (and wrote it with its id into the profile).
+            int devToolsPort = host.GetStatus(KioskBrowserPlugin.PluginId)!.Extra!["devToolsPort"]!.GetValue<int>();
+            Assert.NotEqual(KioskBrowserOptions.DefaultDevToolsPort, devToolsPort);
             var targets = await cdp.GetTargetsAsync(devToolsPort, CancellationToken.None);
             Assert.Contains(targets, t => t.Type == "page" && t.Url.Contains("/terminal/machine/OP10"));
 
@@ -96,10 +97,11 @@ public class KioskBrowserRealChromeTests : IDisposable
                                        && host.GetStatus(KioskBrowserPlugin.PluginId)!.Health == PluginHealthState.Healthy, 30_000, "restart after crash");
             int newPid = host.GetStatus(KioskBrowserPlugin.PluginId)!.Extra!["processId"]!.GetValue<int>();
             Assert.NotEqual(pid, newPid);
+            int newPort = host.GetStatus(KioskBrowserPlugin.PluginId)!.Extra!["devToolsPort"]!.GetValue<int>();
 
             await host.StopAllAsync();
             await WaitUntilAsync(() => !IsAlive(newPid), 10_000, "browser closed");
-            Assert.Null(await cdp.GetVersionAsync(devToolsPort, CancellationToken.None));
+            Assert.Null(await cdp.GetVersionAsync(newPort, CancellationToken.None));
         }
         finally
         {

@@ -87,6 +87,26 @@ public sealed class BrowserLocator : IBrowserLocator
         return _isWindows ? trimmed.Replace('/', '\\') : trimmed;
     }
 
+    /// <summary>
+    /// Windows: whether <paramref name="imagePath"/> (a full path, as Windows reports a process image) is msedge.exe or
+    /// chrome.exe under Program Files or Program Files (x86), which only administrators can write. The tray starts only
+    /// such a browser from the agent's launch spec, and only such a browser gets the terminal token from the agent.
+    /// </summary>
+    public static bool IsProgramFilesBrowser(string imagePath, Func<string, string?> getEnvironmentVariable)
+    {
+        if (string.IsNullOrWhiteSpace(imagePath)) return false;
+        string path = imagePath.Trim().Replace('/', '\\');
+        if (path.Contains("\\..\\", StringComparison.Ordinal)) return false;
+        string name = path[(path.LastIndexOf('\\') + 1)..];
+        if (!name.Equals("msedge.exe", StringComparison.OrdinalIgnoreCase) && !name.Equals("chrome.exe", StringComparison.OrdinalIgnoreCase)) return false;
+        foreach (string variable in new[] { "ProgramFiles", "ProgramFiles(x86)" })
+        {
+            string? root = getEnvironmentVariable(variable)?.Trim().TrimEnd('\\');
+            if (!string.IsNullOrEmpty(root) && path.StartsWith(root + "\\", StringComparison.OrdinalIgnoreCase)) return true;
+        }
+        return false;
+    }
+
     public static BrowserKind KindOf(string path)
     {
         string name = System.IO.Path.GetFileNameWithoutExtension(path).ToLowerInvariant();

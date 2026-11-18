@@ -13,12 +13,14 @@ using App.Contracts.Plugins;
 using Microsoft.Extensions.Logging;
 
 /// <summary>
-/// One run of the kiosk browser. Agent-launched: closes a stale instance on the DevTools port, starts the
-/// browser on the terminal URL without the token, with a dedicated profile and the loopback DevTools port, waits
-/// until DevTools answers, navigates to the terminal URL with the token (so the token is never on the command
-/// line), then waits for the browser; any exit is a failure the supervisor restarts with back-off. Stopping closes
-/// the browser via DevTools (Browser.close) and kills it if it does not exit. Delegated (visible mode, agent cannot
-/// show windows): nothing is launched; health and actions use the tray-launched browser's DevTools port.
+/// One run of the kiosk browser. Agent-launched: closes a browser of an earlier run still holding the profile, starts
+/// the browser on the terminal URL without the token, with a dedicated profile and a loopback DevTools port of the
+/// browser's choosing, waits until the endpoint named in the profile's DevToolsActivePort answers as that browser,
+/// navigates to the terminal URL with the token (so the token is never on the command line), then waits for the
+/// browser; any exit is a failure the supervisor restarts with back-off. Stopping closes the browser via DevTools
+/// (Browser.close) and kills it if it does not exit. Delegated (visible mode, agent cannot show windows): nothing is
+/// launched; health and actions use the tray-launched browser's DevTools port, and the token goes only to a browser
+/// the <see cref="IDevToolsListenerProbe"/> accepts.
 /// </summary>
 public sealed class KioskBrowserRuntime : IPluginRuntime, IPluginActionHandler, IAsyncDisposable
 {
@@ -32,6 +34,7 @@ public sealed class KioskBrowserRuntime : IPluginRuntime, IPluginActionHandler, 
     private readonly IBrowserLocator _locator;
     private readonly IInteractiveSessionProbe _session;
     private readonly ICdpClient _cdp;
+    private readonly IDevToolsListenerProbe _listenerProbe;
     private readonly ILogger _logger;
     private readonly string _kioskUrl;
     /// <summary>The terminal URL without the token: the first page in every mode, and what the tray opens.</summary>
@@ -42,10 +45,16 @@ public sealed class KioskBrowserRuntime : IPluginRuntime, IPluginActionHandler, 
     private IPluginProcess? _process;
     private BrowserInfo? _browser;
     private volatile bool _ready;
-    private int _port;
+    /// <summary>
+    /// The DevTools port. Delegated: the configured one, which the tray's window uses. Agent-launched: 0 until the
+    /// started browser answers on the port it chose (and again after it has gone), so nothing is sent to a port
+    /// before it is known to be this browser's.
+    /// </summary>
+    private volatile int _port;
+    private string? _lastRefusal;
 
     public KioskBrowserRuntime(KioskBrowserOptions options, string? token, bool delegated, PluginContext context,
-        IBrowserLocator locator, IInteractiveSessionProbe session, ICdpClient cdp)
+        IBrowserLocator locator, IInteractiveSessionProbe session, ICdpClient cdp, IDevToolsListenerProbe? listenerProbe = null)
     {
         _options = options;
         _token = token;
@@ -54,11 +63,12 @@ public sealed class KioskBrowserRuntime : IPluginRuntime, IPluginActionHandler, 
         _locator = locator;
         _session = session;
         _cdp = cdp;
+        _listenerProbe = listenerProbe ?? new DevToolsListenerProbe();
         _logger = context.Logger;
         _kioskUrl = KioskUrl.Build(options.BaseUrl, options.StationId, options.Overlay, token);
         _tokenlessUrl = KioskUrl.Build(options.BaseUrl, options.StationId, options.Overlay, token: null);
         _kioskOrigin = CdpClient.OriginOf(_kioskUrl);
-        _port = options.DevToolsPort == 0 && delegated ? KioskBrowserOptions.DefaultDevToolsPort : options.DevToolsPort;
+        _port = !delegated ? 0 : options.DevToolsPort == 0 ? KioskBrowserOptions.DefaultDevToolsPort : options.DevToolsPort;
     }
 
     public string? DelegatedTo => _delegated
@@ -99,17 +109,21 @@ public sealed class KioskBrowserRuntime : IPluginRuntime, IPluginActionHandler, 
         if (!_context.MayWrite(userDataDir))
             throw new InvalidOperationException($"userDataDir '{userDataDir}' is outside the plugin's data directory ({_context.DataDirectory}); the agent creates a browser profile only inside it.");
 
-        await CloseStaleInstanceAsync(stoppingToken).ConfigureAwait(false);
+        // The browser picks a free DevTools port and writes it, with its own browser id, into DevToolsActivePort in the
+        // profile (review plugins-10): a fixed port could be held by any local process, which then received the token
+        // and passed the health checks (Chromium even moves to [::1] when 127.0.0.1:<port> is taken). The profile is in
+        // the agent's state directory, so only the browser started here can write that file.
+        string activePortFile = Path.Combine(userDataDir, "DevToolsActivePort");
+        await CloseStaleInstanceAsync(activePortFile, stoppingToken).ConfigureAwait(false);
 
         Directory.CreateDirectory(userDataDir);
-        string activePortFile = Path.Combine(userDataDir, "DevToolsActivePort");
-        if (_options.DevToolsPort == 0) TryDelete(activePortFile);
+        TryDelete(activePortFile);
 
         // The first page is the terminal URL without the token, in every mode (review plugins-16): Edge opens
         // --app=about:blank as an ordinary tabbed window, so the token URL navigated into it later landed in a
         // normal window with the token in its address bar. The launch spec has the tray start the same way.
         bool navigateAfterStart = !string.IsNullOrWhiteSpace(_token);
-        var arguments = KioskBrowserArguments.Build(_options, browser.Kind, OperatingSystem.IsWindows(), _session.RunningAsRoot, userDataDir, _options.DevToolsPort, _tokenlessUrl);
+        var arguments = KioskBrowserArguments.Build(_options, browser.Kind, OperatingSystem.IsWindows(), _session.RunningAsRoot, userDataDir, devToolsPort: 0, _tokenlessUrl);
         if (!OperatingSystem.IsWindows() && _session.RunningAsRoot && !_options.NoSandbox)
             _logger.LogWarning("The agent runs as root, so the kiosk browser is started with --no-sandbox. Run the agent (or the browser) as an unprivileged user to keep the browser sandbox.");
 
@@ -173,19 +187,27 @@ public sealed class KioskBrowserRuntime : IPluginRuntime, IPluginActionHandler, 
         finally
         {
             _ready = false;
+            _port = 0;
         }
     }
 
-    /// <summary>A browser left over on the DevTools port (agent crash, orphan) would swallow the new start: close it first.</summary>
-    private async Task CloseStaleInstanceAsync(CancellationToken cancellationToken)
+    /// <summary>
+    /// A browser of an earlier run still holding the profile (agent crash, orphan) would swallow the new start. The
+    /// profile's DevToolsActivePort names that browser's port and id: only an endpoint answering with that very id is
+    /// closed, and the start is refused while it does not go. Whatever else answers on some port is left alone.
+    /// </summary>
+    private async Task CloseStaleInstanceAsync(string activePortFile, CancellationToken cancellationToken)
     {
-        if (_options.DevToolsPort == 0) return;
-        if (await _cdp.GetVersionAsync(_options.DevToolsPort, cancellationToken).ConfigureAwait(false) == null) return;
-        _logger.LogWarning("A browser is already listening on DevTools port {Port}; closing it before starting the kiosk browser.", _options.DevToolsPort);
-        await _cdp.CloseBrowserAsync(_options.DevToolsPort, cancellationToken).ConfigureAwait(false);
+        if (ReadActivePort(activePortFile) is not { } stale || !await AnswersAsAsync(stale, cancellationToken).ConfigureAwait(false)) return;
+        _logger.LogWarning("The kiosk browser of an earlier run still answers on DevTools port {Port}; closing it before starting a new one.", stale.Port);
+        await _cdp.CloseBrowserAsync(stale.Port, cancellationToken).ConfigureAwait(false);
         var deadline = DateTime.UtcNow + StopTimeout;
-        while (DateTime.UtcNow < deadline && await _cdp.GetVersionAsync(_options.DevToolsPort, cancellationToken).ConfigureAwait(false) != null)
+        while (await AnswersAsAsync(stale, cancellationToken).ConfigureAwait(false))
+        {
+            if (DateTime.UtcNow >= deadline)
+                throw new InvalidOperationException($"The kiosk browser of an earlier run (DevTools port {stale.Port}) did not close; it still holds the profile {Path.GetDirectoryName(activePortFile)}.");
             await Task.Delay(200, cancellationToken).ConfigureAwait(false);
+        }
     }
 
     private async Task<int> WaitForDevToolsAsync(IPluginProcess process, string activePortFile, CancellationToken cancellationToken)
@@ -197,29 +219,57 @@ public sealed class KioskBrowserRuntime : IPluginRuntime, IPluginActionHandler, 
             if (process.HasExited)
             {
                 int code = process.ExitCode ?? -1;
-                throw new PluginExitedException(code, $"The browser exited during start-up (code {code}); another instance with the same profile, or a missing display?");
+                throw new PluginExitedException(code, $"The browser exited during start-up (code {code}); another browser still using the profile, or a missing display?");
             }
 
-            int port = _options.DevToolsPort;
-            if (port == 0) port = ReadActivePort(activePortFile);
-            if (port > 0 && await _cdp.GetVersionAsync(port, cancellationToken).ConfigureAwait(false) != null) return port;
+            // Only the endpoint that answers with the id this start's browser wrote into its (emptied) profile is it.
+            if (ReadActivePort(activePortFile) is { } active && await AnswersAsAsync(active, cancellationToken).ConfigureAwait(false)) return active.Port;
             await Task.Delay(250, cancellationToken).ConfigureAwait(false);
         }
         process.Kill();
-        throw new TimeoutException($"DevTools did not answer within {StartupTimeout.TotalSeconds:0} s.");
+        throw new TimeoutException($"DevTools did not answer within {StartupTimeout.TotalSeconds:0} s (no DevToolsActivePort from this start, or another process answers on its port).");
     }
 
-    private static int ReadActivePort(string file)
+    /// <summary>A browser's DevTools endpoint as it wrote it into its profile: the port and <c>/devtools/browser/&lt;id&gt;</c>.</summary>
+    private sealed record ActivePort(int Port, string BrowserPath);
+
+    private static ActivePort? ReadActivePort(string file)
     {
         try
         {
-            string? first = File.Exists(file) ? File.ReadLines(file).FirstOrDefault() : null;
-            return int.TryParse(first, out int port) ? port : 0;
+            if (!File.Exists(file)) return null;
+            string[] lines = File.ReadAllLines(file);
+            if (lines.Length < 2 || !int.TryParse(lines[0].Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int port)
+                || port is < 1 or > 65535)
+                return null;
+            string path = lines[1].Trim();
+            return path.StartsWith("/devtools/browser/", StringComparison.Ordinal) ? new ActivePort(port, path) : null;
         }
-        catch (IOException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return 0;
+            return null; // being written, or gone: the next round reads it again
         }
+    }
+
+    /// <summary>Whether the endpoint on that port reports exactly that browser (its <c>webSocketDebuggerUrl</c>).</summary>
+    private async Task<bool> AnswersAsAsync(ActivePort active, CancellationToken cancellationToken)
+    {
+        var version = await _cdp.GetVersionAsync(active.Port, cancellationToken).ConfigureAwait(false);
+        return Uri.TryCreate(version?.WebSocketDebuggerUrl, UriKind.Absolute, out var endpoint) && endpoint.Port == active.Port
+               && string.Equals(endpoint.AbsolutePath, active.BrowserPath, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Delegated mode: null when the token may go to the browser on the DevTools port (the tray's Edge / Chrome in an
+    /// interactive session, review plugins-10); otherwise the reason, logged once per reason.
+    /// </summary>
+    private string? RefuseTokenDelivery()
+    {
+        string? refusal = _listenerProbe.CheckTrayBrowser(_port);
+        if (refusal != null && !string.Equals(refusal, _lastRefusal, StringComparison.Ordinal))
+            _logger.LogWarning("Not sending the terminal token over DevTools port {Port}: {Reason}.", _port, refusal);
+        _lastRefusal = refusal;
+        return refusal;
     }
 
     /// <summary>
@@ -261,6 +311,7 @@ public sealed class KioskBrowserRuntime : IPluginRuntime, IPluginActionHandler, 
             // later navigations inside the same window are the page's own.
             var page = CdpClient.SelectPage(targets, _kioskOrigin);
             if (page == null || page.Id == _navigatedTargetId) return;
+            if (RefuseTokenDelivery() != null) return;
             await _cdp.NavigateAsync(_port, _kioskUrl, cancellationToken, _kioskOrigin).ConfigureAwait(false);
             _navigatedTargetId = page.Id;
             _logger.LogInformation("Navigated the tray's kiosk window to {Url} over DevTools.", KioskUrl.Redact(_kioskUrl, _token));
@@ -282,9 +333,12 @@ public sealed class KioskBrowserRuntime : IPluginRuntime, IPluginActionHandler, 
             if (_port <= 0) return new PluginHealth(PluginHealthState.Unknown, "DevTools port unknown.");
             var delegatedVersion = await _cdp.GetVersionAsync(_port, cancellationToken).ConfigureAwait(false);
             // A missing tray browser is not a reason to restart this (empty) instance.
-            return delegatedVersion != null
-                ? new PluginHealth(PluginHealthState.Healthy, $"Tray browser reachable ({delegatedVersion.Browser}).")
-                : new PluginHealth(PluginHealthState.Unknown, "Tray browser not reachable (tray runner not started, or the window was closed).");
+            if (delegatedVersion == null)
+                return new PluginHealth(PluginHealthState.Unknown, "Tray browser not reachable (tray runner not started, or the window was closed).");
+            // Something answers on the port; whether it is the tray's browser, the listener check says.
+            return _listenerProbe.CheckTrayBrowser(_port) is { } refusal
+                ? new PluginHealth(PluginHealthState.Unknown, $"DevTools port {_port} answers, but not as the tray's browser: {refusal}.")
+                : new PluginHealth(PluginHealthState.Healthy, $"Tray browser reachable ({delegatedVersion.Browser}).");
         }
 
         var process = _process;
@@ -336,6 +390,9 @@ public sealed class KioskBrowserRuntime : IPluginRuntime, IPluginActionHandler, 
                         return new PluginOperationResult(false, "Navigation is limited to the configured Heimdall site (baseUrl).", ErrorCode: ErrorCode.PluginExecutionDenied);
                     target = url;
                 }
+                // The terminal URL carries the token: in delegated mode only to the tray's browser.
+                if (_delegated && target == _kioskUrl && !string.IsNullOrWhiteSpace(_token) && RefuseTokenDelivery() is { } refusal)
+                    return new PluginOperationResult(false, $"Not navigating with the terminal token: {refusal}.", ErrorCode: ErrorCode.PluginExecutionDenied);
                 await _cdp.NavigateAsync(_port, target, cancellationToken, _kioskOrigin).ConfigureAwait(false);
                 _logger.LogInformation("Kiosk browser navigated to {Url} on request.", KioskUrl.Redact(target, _token));
                 return new PluginOperationResult(true, $"Navigated to {KioskUrl.Redact(target, _token)}.");

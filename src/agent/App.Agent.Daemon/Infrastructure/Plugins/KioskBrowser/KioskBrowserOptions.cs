@@ -52,7 +52,10 @@ public sealed record KioskBrowserOptions
     public string? BrowserPath { get; init; }
     public BrowserPreference Browser { get; init; } = BrowserPreference.Auto;
     public string? UserDataDir { get; init; }
-    /// <summary>Loopback DevTools port; 0 = let the browser choose (read from <c>DevToolsActivePort</c>, agent-launched only).</summary>
+    /// <summary>
+    /// Loopback DevTools port of the window the tray runner opens (delegated mode; 0 = <see cref="DefaultDevToolsPort"/>).
+    /// A browser the agent starts itself always picks its own port (read with its id from <c>DevToolsActivePort</c>).
+    /// </summary>
     public int DevToolsPort { get; init; } = DefaultDevToolsPort;
     public int WindowWidth { get; init; }
     public int WindowHeight { get; init; }

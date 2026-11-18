@@ -286,7 +286,10 @@ opened would be invisible. Therefore:
   `Start-HeimdallTerminal.ps1`, with the DevTools port in the spec. Nothing authenticates the agent to the tray, so
   the tray uses the spec only while the `HeimdallAgent` service alone listens on the agent's port
   (`Get-NetTCPConnection` -> owning process -> the service's process id; `-AgentServiceName` for another service
-  name), and starts only `msedge.exe` / `chrome.exe` under Program Files or a browser from its own list. The agent then monitors that browser over
+  name), and starts only `msedge.exe` / `chrome.exe` under Program Files or a browser from its own list. The agent
+  sends the token to that window only while the process listening on the DevTools port is `msedge.exe` /
+  `chrome.exe` from Program Files in an interactive session (owner of the listening socket; a Windows check, so an
+  agent elsewhere never delivers it in this mode). The agent then monitors that browser over
   the loopback DevTools port (health in the status, `reload` / `navigate` / `screenshot` work), and the tray
   re-opens the window when it is gone (every 15 s check, back-off up to 5 min). `visibleLaunch: "Tray"` /
   `"Agent"` force either side.
@@ -300,12 +303,16 @@ opened would be invisible. Therefore:
    preferred family. `browserPath` selects one of exactly these locations: any other path is refused (a remote
    `PLUGIN_CONTROL configure` can set it, and the agent must not start a program of the sender's choice). On
    Linux a browser elsewhere can be linked as `/usr/local/bin/chromium`.
-2. Close a stale instance still answering on the DevTools port (orphan from a crashed agent).
+2. Close a browser of an earlier run that still holds the profile (orphan from a crashed agent): the profile's
+   `DevToolsActivePort` names its port and browser id, and only an endpoint answering with that id is closed (the
+   start is refused while it does not go). Whatever else answers on some port is left alone.
 3. Start with a dedicated profile (`userDataDir`, default `<state>/plugins/heimdall.kiosk-browser/data/browser-profile`),
-   `--remote-debugging-port=<devToolsPort>` (default 9230, loopback; 0 = the browser chooses and writes
-   `DevToolsActivePort`), first-run / translate / crash-bubble suppression and the terminal URL without the token
+   `--remote-debugging-port=0` (loopback; the browser picks a free port and writes it with its browser id into
+   `DevToolsActivePort` in the profile), first-run / translate / crash-bubble suppression and the terminal URL without the token
    (not `about:blank`: Edge opens `--app=about:blank` as an ordinary tabbed window).
-4. Wait for `GET http://127.0.0.1:<port>/json/version`, then `Page.navigate` to the terminal URL with the token.
+4. Wait until `GET http://127.0.0.1:<port>/json/version` on the port named in `DevToolsActivePort` answers with that
+   browser id (a process that holds a port is never taken for the kiosk's browser), then `Page.navigate` to the
+   terminal URL with the token. DevTools commands never follow a WebSocket URL to another port.
 5. Health every 15 s: `/json/version` answers and a page target exists; 3 failures = hung, restart.
    A browser exit (any code) is restarted with back-off (`restartPolicy: Always`).
 6. Stop: `Browser.close` over DevTools, then kill after 5 s.
@@ -351,7 +358,7 @@ under the packaged unit (`agent.TODO.md`).
 | `overlay` | App: true, else false | `?overlay=1` |
 | `browserPath`, `browser` | auto, `Auto` | One of the standard browser locations (step 1; any other path is refused) / preferred family (`Edge`, `Chrome`, `Chromium`) |
 | `userDataDir` | plugin data dir | Dedicated profile; must lie inside `<state>/plugins/heimdall.kiosk-browser/data` (the agent creates it and, for a LocalService browser, grants LocalService modify rights on it), anything else is refused |
-| `devToolsPort` | 9230 | Loopback DevTools port (0 = automatic, agent-launched only) |
+| `devToolsPort` | 9230 | Loopback DevTools port of the window the tray opens (0 = 9230); a browser the agent starts picks its own port |
 | `windowWidth`, `windowHeight`, `windowX`, `windowY`, `dock`, `topmost` | per mode | App window geometry |
 | `visibleLaunch` | `Auto` | `Auto`, `Agent`, `Tray` |
 | `trayAutoLaunch` | true | Tray opens / re-opens the window |

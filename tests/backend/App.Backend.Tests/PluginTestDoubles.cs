@@ -223,8 +223,11 @@ internal sealed class FakeCdpClient : ICdpClient
     /// <summary>Browser.close never returns and ignores its cancellation token (a peer that never answers).</summary>
     public bool CloseHangs { get; set; }
 
+    /// <summary>The browser id the endpoint reports (<c>/devtools/browser/&lt;id&gt;</c>).</summary>
+    public string BrowserId { get; set; } = "x";
+
     public Task<CdpVersion?> GetVersionAsync(int port, CancellationToken cancellationToken) =>
-        Task.FromResult(Reachable ? new CdpVersion("HeadlessChrome/131.0.0.0", "1.3", "UA", $"ws://127.0.0.1:{port}/devtools/browser/x") : null);
+        Task.FromResult(Reachable ? new CdpVersion("HeadlessChrome/131.0.0.0", "1.3", "UA", $"ws://127.0.0.1:{port}/devtools/browser/{BrowserId}") : null);
 
     public Task<IReadOnlyList<CdpTarget>> GetTargetsAsync(int port, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<CdpTarget>>(Reachable && HasPage

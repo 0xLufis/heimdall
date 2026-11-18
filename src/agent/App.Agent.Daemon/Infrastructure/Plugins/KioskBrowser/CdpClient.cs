@@ -96,7 +96,7 @@ public sealed class CdpClient : ICdpClient, IDisposable
     public async Task NavigateAsync(int port, string url, CancellationToken cancellationToken, string? pageOrigin = null)
     {
         var page = await KioskPageAsync(port, pageOrigin, cancellationToken).ConfigureAwait(false);
-        var result = await SendAsync(page, "Page.navigate", new JsonObject { ["url"] = url }, cancellationToken).ConfigureAwait(false);
+        var result = await SendAsync(page, port, "Page.navigate", new JsonObject { ["url"] = url }, cancellationToken).ConfigureAwait(false);
         if (result?["errorText"] is JsonValue error && error.TryGetValue<string>(out var text) && !string.IsNullOrEmpty(text))
             throw new InvalidOperationException($"Navigation failed: {text}");
     }
@@ -104,13 +104,13 @@ public sealed class CdpClient : ICdpClient, IDisposable
     public async Task ReloadAsync(int port, bool ignoreCache, CancellationToken cancellationToken, string? pageOrigin = null)
     {
         var page = await KioskPageAsync(port, pageOrigin, cancellationToken).ConfigureAwait(false);
-        await SendAsync(page, "Page.reload", new JsonObject { ["ignoreCache"] = ignoreCache }, cancellationToken).ConfigureAwait(false);
+        await SendAsync(page, port, "Page.reload", new JsonObject { ["ignoreCache"] = ignoreCache }, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<byte[]> CaptureScreenshotAsync(int port, CancellationToken cancellationToken, string? pageOrigin = null)
     {
         var page = await KioskPageAsync(port, pageOrigin, cancellationToken).ConfigureAwait(false);
-        var result = await SendAsync(page, "Page.captureScreenshot", new JsonObject { ["format"] = "png" }, cancellationToken).ConfigureAwait(false);
+        var result = await SendAsync(page, port, "Page.captureScreenshot", new JsonObject { ["format"] = "png" }, cancellationToken).ConfigureAwait(false);
         string data = result?["data"]?.GetValue<string>() ?? throw new InvalidOperationException("The browser returned no screenshot.");
         return Convert.FromBase64String(data);
     }
@@ -121,7 +121,7 @@ public sealed class CdpClient : ICdpClient, IDisposable
         if (version?.WebSocketDebuggerUrl == null) return false;
         try
         {
-            await SendAsync(version.WebSocketDebuggerUrl, "Browser.close", null, cancellationToken).ConfigureAwait(false);
+            await SendAsync(version.WebSocketDebuggerUrl, port, "Browser.close", null, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is WebSocketException or IOException or InvalidOperationException)
         {
@@ -163,11 +163,14 @@ public sealed class CdpClient : ICdpClient, IDisposable
         OriginOf(url) is { } o && string.Equals(o, OriginOf(origin) ?? origin, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Sends one command over a fresh WebSocket and returns its <c>result</c>.</summary>
-    private async Task<JsonNode?> SendAsync(string webSocketUrl, string method, JsonObject? parameters, CancellationToken cancellationToken)
+    private async Task<JsonNode?> SendAsync(string webSocketUrl, int port, string method, JsonObject? parameters, CancellationToken cancellationToken)
     {
-        // Only ever connect to the loopback DevTools endpoint the browser announced.
+        // Only ever connect to the loopback DevTools endpoint the browser announced, on the port it was asked on: an
+        // endpoint must not point the command (a URL with the token, say) at another port (review plugins-10).
         if (!Uri.TryCreate(webSocketUrl, UriKind.Absolute, out var uri) || !IsLoopbackHost(uri.Host))
             throw new InvalidOperationException("DevTools WebSocket URL is not on the loopback interface.");
+        if (uri.Port != port)
+            throw new InvalidOperationException($"DevTools WebSocket URL is not on DevTools port {port}.");
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(20));
