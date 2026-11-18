@@ -455,9 +455,13 @@ which stations it is bound to. `terminal/tickets` re-validates a forwarded certi
 store; for token-authenticated kiosks the BFF passes the client PC it verified. Tickets are created by the
 backend (priority Low-Critical, SLA due date, organization of the station, `originatorType`
 `TerminalKiosk`, creator `terminal:{hostname}`), so kiosk tickets are no longer BFF-local. The BFF sends
-the service key only on these two calls (`bffServiceKeyHeaders()`), passes backend refusals through
-(403 unbound station, 401 invalid certificate) and answers 502 when the backend is unreachable instead
-of keeping a local copy. An operator-session kiosk creates the ticket as the operator
+the service key (`bffServiceKeyHeaders()`) on exactly four backend calls: these two, the kiosk station view
+`GET /api/v1/terminal/stations/{key}` (with the workstation identity, see above) and
+`POST /api/v1/tickets/machine-raised` (tickets raised by infrastructure alerts, `/api/infra/alerts/evaluate`;
+section 6, ISA 1.1). A leaked service key therefore opens workstation identity lookups, kiosk tickets, the
+station view of any station bound to a named client PC, and machine-raised tickets. For kiosk tickets the BFF
+passes backend refusals through (403 unbound station, 401 invalid certificate) and answers 502 when the
+backend is unreachable instead of keeping a local copy. An operator-session kiosk creates the ticket as the operator
 (`POST /api/v1/tickets`); only the dev token / dev bypass still files a BFF-local demo ticket.
 
 The proxy must verify the client certificate against the same CAs and overwrite the header
