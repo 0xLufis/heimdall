@@ -414,15 +414,26 @@ validity, chain to a trusted CA, end-entity only. Revocation: Heimdall-issued ce
 the default `NoCheck` is a documented gap, reported as a warning.
 
 **Identity mapping**: a user certificate maps to the Better-Auth user whose e-mail equals the UPN or the
-e-mail SAN. A Heimdall-issued computer certificate maps to a ClientPc of its issuing organisation (or one without
+e-mail SAN (for a CA bound to an organisation, below: only a member of that organisation). A Heimdall-issued computer certificate maps to a ClientPc of its issuing organisation (or one without
 an organisation) by machine URI, else DNS name = hostname (full or first label), else the registered
 `certificate_thumbprint`. A certificate of an external CA (AD or imported) maps only by exact, unambiguous
 evidence: the registered thumbprint, else the machine URI, else a `dNSName` equal to the whole host name (no
 first-label match); evidence that matches more than one ClientPc, of any organisations, maps nothing.
-**Limitation**: trusted CAs have no organisation, so an external CA vouches for host names in every organisation:
-whoever may enrol a certificate with a chosen `dNSName` or URI SAN on a trusted external CA can claim a unique host
-name of another organisation's controller. Trust only external CAs whose enrolment (SAN supply) you control, or give
-kiosks Heimdall-issued certificates, which stay within the issuing organisation.
+
+**CA organisation binding** (`trusted_ca_certificates.organization_id`): a system administrator imports an external
+(AD or imported) CA for one organisation (`POST certificatemanagement/trust-store/import` with `organizationId`) or binds
+a stored one (`PUT trust-store/{id}/organization`, audited as `TrustedCaOrganizationChanged`). A certificate whose chain
+runs through a CA bound to an organisation (any CA of the chain that is in the trust store) authenticates and maps only
+inside it: computer certificates map only to that organisation's client PCs (never to one without an organisation) and
+user certificates only to its members (so its CA cannot vouch for another organisation's engineer signing a plugin).
+A chain through CAs bound to different organisations is not trusted (`UntrustedIssuer`). An external CA without an
+organisation is a platform CA: it vouches for host names in every organisation, with the exact, unambiguous rules above;
+rows imported before the binding existed are platform CAs until bound. Heimdall's own CAs always keep their platform role
+(binding them is refused); their certificates are bound per certificate through the registry. **Limitation**: a platform
+external CA still lets whoever may enrol a certificate with a chosen `dNSName` or URI SAN claim a unique host name of
+another organisation's controller: bind each tenant's CA to its organisation, trust platform external CAs only where
+you control enrolment (SAN supply), or give kiosks Heimdall-issued certificates. The trust bundle pushed to agents stays
+one bundle for every organisation (agents accept only Heimdall-issued countersigners and brokers from it).
 
 ### 9.1 Kiosk terminals
 

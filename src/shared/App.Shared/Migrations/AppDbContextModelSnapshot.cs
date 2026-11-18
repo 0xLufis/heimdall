@@ -5594,6 +5594,11 @@ namespace App.Shared.Migrations
                         .HasColumnType("character varying(1000)")
                         .HasColumnName("notes");
 
+                    b.Property<string>("OrganizationId")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("organization_id");
+
                     b.Property<string>("PrivateKeyPem")
                         .HasColumnType("text")
                         .HasColumnName("private_key_pem");

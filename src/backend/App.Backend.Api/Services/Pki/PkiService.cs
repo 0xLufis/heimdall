@@ -150,10 +150,14 @@ public class PkiService
 
     /// <summary>
     /// Imports CA certificates (one or more PEM blocks, e.g. an AD CS root + issuing CA) into the trust
-    /// store. Every certificate must be a CA (basicConstraints cA=TRUE) and currently valid.
+    /// store. Every certificate must be a CA (basicConstraints cA=TRUE) and currently valid. <paramref name="organizationId"/>
+    /// binds them to an organisation (<see cref="TrustedCaCertificate.OrganizationId"/>; null: a platform CA). A certificate
+    /// already in the store keeps its binding: importing it again for another organisation is refused (change the binding
+    /// with <see cref="SetTrustOrganizationAsync"/>).
     /// </summary>
-    public async Task<List<TrustedCaCertificate>> ImportTrustedCasAsync(string pem, string source, string? notes, string? createdBy)
+    public async Task<List<TrustedCaCertificate>> ImportTrustedCasAsync(string pem, string source, string? notes, string? createdBy, string? organizationId = null)
     {
+        organizationId = string.IsNullOrWhiteSpace(organizationId) ? null : organizationId.Trim();
         if (source != TrustSources.ActiveDirectory && source != TrustSources.Imported)
             throw new ArgumentException($"Source must be '{TrustSources.ActiveDirectory}' or '{TrustSources.Imported}'.");
         List<X509Certificate2> certs;
@@ -177,18 +181,54 @@ public class PkiService
             var existing = await db.TrustedCaCertificates.FirstOrDefaultAsync(c => c.Thumbprint == cert.Thumbprint);
             if (existing != null)
             {
+                if (existing.OrganizationId != organizationId)
+                    throw new ArgumentException($"'{cert.Subject}' is already in the trust store for {(existing.OrganizationId == null ? "every organisation" : $"organisation {existing.OrganizationId}")}; change its organisation instead of importing it again.");
                 if (existing.Status == "Disabled") { existing.Status = "Active"; existing.UpdatedAt = now; }
                 imported.Add(existing);
                 continue;
             }
             var row = ToTrustRow(cert, source, "Active", createdBy);
             row.Notes = notes;
+            row.OrganizationId = organizationId;
             db.TrustedCaCertificates.Add(row);
             imported.Add(row);
         }
         await db.SaveChangesAsync();
         _logger.LogInformation("Imported {Count} CA certificate(s) into the trust store (source {Source}) by {User}", imported.Count, source, createdBy);
         return imported;
+    }
+
+    /// <summary>
+    /// Binds an external CA (source <c>ad</c> / <c>imported</c>) to <paramref name="organizationId"/>, or makes it a platform
+    /// CA (null), and writes the audit row. Null when the row does not exist; <see cref="ArgumentException"/> for a Heimdall
+    /// CA, which always keeps its platform role.
+    /// </summary>
+    public async Task<TrustedCaCertificate?> SetTrustOrganizationAsync(Guid id, string? organizationId, string? changedBy)
+    {
+        organizationId = string.IsNullOrWhiteSpace(organizationId) ? null : organizationId.Trim();
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var row = await db.TrustedCaCertificates.FirstOrDefaultAsync(c => c.Id == id);
+        if (row == null) return null;
+        if (TrustSources.IsHeimdall(row.Source))
+            throw new ArgumentException("Heimdall's own CAs serve every organisation; only external (AD or imported) CAs are bound to one.");
+        if (row.OrganizationId == organizationId) return row;
+        var previous = row.OrganizationId;
+        row.OrganizationId = organizationId;
+        row.UpdatedAt = DateTimeOffset.UtcNow;
+        db.AuditLogs.Add(new AuditLog
+        {
+            UserId = changedBy ?? "unknown",
+            UserName = changedBy,
+            Action = "TrustedCaOrganizationChanged",
+            EntityType = nameof(TrustedCaCertificate),
+            EntityId = row.Id.ToString(),
+            OldValuesJson = System.Text.Json.JsonSerializer.Serialize(new { organizationId = previous, row.Thumbprint, row.Subject }),
+            NewValuesJson = System.Text.Json.JsonSerializer.Serialize(new { organizationId })
+        });
+        await db.SaveChangesAsync();
+        _logger.LogWarning("Trusted CA {Subject} ({Thumbprint}) bound to organisation {Organization} (was {Previous}) by {User}",
+            row.Subject, row.Thumbprint, organizationId ?? "(platform)", previous ?? "(platform)", changedBy);
+        return row;
     }
 
     public async Task<TrustedCaCertificate?> SetTrustStatusAsync(Guid id, bool enabled)
@@ -603,10 +643,22 @@ public class PkiService
             else if (record.Status == "Revoked") { status = "Revoked"; reason = "The certificate has been revoked in Heimdall."; }
             else issuingOrganization = record.OrganizationId;
         }
+        // An external certificate belongs to the organisation of the trust-store CA(s) in its chain (none bound: a
+        // platform CA). CAs bound to different organisations in one chain vouch for nobody.
+        string? trustOrganization = null;
+        if (chain.IsValid && !heimdallIssued && status == "Valid")
+        {
+            var caThumbprints = chain.Chain.Skip(1).Select(c => c.Thumbprint).ToList();
+            var bound = await db.TrustedCaCertificates.AsNoTracking()
+                .Where(c => caThumbprints.Contains(c.Thumbprint) && TrustedStatuses.Contains(c.Status) && c.OrganizationId != null)
+                .Select(c => c.OrganizationId!).Distinct().ToListAsync();
+            if (bound.Count > 1) { status = "UntrustedIssuer"; reason = "The certificate's chain runs through CAs bound to different organisations."; }
+            else trustOrganization = bound.SingleOrDefault();
+        }
         bool valid = status == "Valid";
 
-        var computer = valid ? await MapComputerAsync(db, leaf, identity, issuingOrganization, externalIssuer: !heimdallIssued) : null;
-        var user = valid ? await MapUserAsync(db, identity) : null;
+        var computer = valid ? await MapComputerAsync(db, leaf, identity, issuingOrganization, externalIssuer: !heimdallIssued, trustOrganization) : null;
+        var user = valid ? await MapUserAsync(db, identity, trustOrganization) : null;
 
         return new PkiValidationResult
         {
@@ -622,6 +674,7 @@ public class PkiService
             IssuerSource = chain.IssuerSource,
             AnchorSource = chain.AnchorSource,
             HeimdallIssued = heimdallIssued,
+            TrustOrganizationId = trustOrganization,
             Identity = identity,
             Computer = computer,
             User = user,
@@ -634,15 +687,20 @@ public class PkiService
     /// A certificate a tenant issued (<paramref name="issuingOrganization"/>, from the registry) maps only to that
     /// organization's or organization-less client PCs: the SAN names are chosen by the issuer, and a tenant IT
     /// administrator must not mint a kiosk identity for another organization's controller (and its stations).
-    /// A certificate of an external CA (<paramref name="externalIssuer"/>: AD or imported) has no organization to restrict
-    /// it, so it maps by stricter rules (<see cref="MapExternalComputerAsync"/>).
+    /// A certificate of an external CA (<paramref name="externalIssuer"/>: AD or imported) maps by stricter rules
+    /// (<see cref="MapExternalComputerAsync"/>): only to client PCs of <paramref name="trustOrganization"/> when its CA is
+    /// bound to an organisation (never to an organisation-less PC), across organisations for a platform CA.
     /// </remarks>
     public static async Task<ComputerMapping?> MapComputerAsync(AppDbContext db, X509Certificate2 cert, CertificateIdentity identity,
-        string? issuingOrganization = null, bool externalIssuer = false)
+        string? issuingOrganization = null, bool externalIssuer = false, string? trustOrganization = null)
     {
         var candidates = db.ClientPcs.AsNoTracking().IgnoreQueryFilters()
             .Where(p => issuingOrganization == null || p.OrganizationId == null || p.OrganizationId == issuingOrganization);
-        if (externalIssuer) return await MapExternalComputerAsync(candidates, cert, identity);
+        if (externalIssuer)
+        {
+            if (trustOrganization != null) candidates = candidates.Where(p => p.OrganizationId == trustOrganization);
+            return await MapExternalComputerAsync(candidates, cert, identity);
+        }
         var machineId = identity.MachineIdentifier;
         if (!string.IsNullOrWhiteSpace(machineId))
         {
@@ -707,12 +765,17 @@ public class PkiService
         return byHost == null ? null : Mapping(byHost, "dns-hostname");
     }
 
-    /// <summary>User certificate → Better-Auth user: UPN or rfc822Name e-mail equals the user's e-mail (case-insensitive).</summary>
-    public static async Task<UserMapping?> MapUserAsync(AppDbContext db, CertificateIdentity identity)
+    /// <summary>
+    /// User certificate → Better-Auth user: UPN or rfc822Name e-mail equals the user's e-mail (case-insensitive). A
+    /// certificate of a CA bound to <paramref name="trustOrganization"/> maps only to members of that organisation.
+    /// </summary>
+    public static async Task<UserMapping?> MapUserAsync(AppDbContext db, CertificateIdentity identity, string? trustOrganization = null)
     {
         var candidates = identity.UserCandidates;
         if (candidates.Count == 0) return null;
-        var user = await db.AuthUsers.AsNoTracking().FirstOrDefaultAsync(u => candidates.Contains(u.Email.ToLower()));
+        var users = db.AuthUsers.AsNoTracking().Where(u => candidates.Contains(u.Email.ToLower()));
+        if (trustOrganization != null) users = users.Where(u => db.AuthMembers.Any(m => m.UserId == u.Id && m.OrganizationId == trustOrganization));
+        var user = await users.FirstOrDefaultAsync();
         return user == null ? null : new UserMapping(user.Id, user.Email, user.Name, user.Role);
     }
 
@@ -809,6 +872,8 @@ public sealed record PkiValidationResult
     public string? IssuerSource { get; init; }
     public string? AnchorSource { get; init; }
     public bool HeimdallIssued { get; init; }
+    /// <summary>The organisation the external CA of the chain is bound to (null: Heimdall-issued, or a platform CA).</summary>
+    public string? TrustOrganizationId { get; init; }
     public CertificateIdentity? Identity { get; init; }
     public ComputerMapping? Computer { get; init; }
     public UserMapping? User { get; init; }

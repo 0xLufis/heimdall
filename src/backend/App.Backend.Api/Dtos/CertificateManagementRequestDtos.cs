@@ -63,6 +63,15 @@ public class ImportTrustedCaRequest
     /// <summary>"ad" or "imported".</summary>
     public string? Source { get; set; }
     public string? Notes { get; set; }
+    /// <summary>The organisation the CA belongs to; null / empty: a platform CA trusted for every organisation.</summary>
+    public string? OrganizationId { get; set; }
+}
+
+/// <summary>Body of <c>PUT trust-store/{id}/organization</c>.</summary>
+public class TrustedCaOrganizationRequest
+{
+    /// <summary>The organisation the external CA belongs to; null / empty: a platform CA.</summary>
+    public string? OrganizationId { get; set; }
 }
 
 /// <summary>Certificate to validate (leaf first; optional intermediates).</summary>

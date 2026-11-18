@@ -216,15 +216,20 @@ public class CertificateManagementController : ControllerBase
     [HttpGet("trust-store")]
     public async Task<IActionResult> GetTrustStore() => Ok(await _pki.ListTrustStoreAsync());
 
-    /// <summary>Imports CA certificate(s) into the trust store (Source "ad" or "imported").</summary>
+    /// <summary>
+    /// Imports CA certificate(s) into the trust store (Source "ad" or "imported"), for the organisation named by
+    /// <c>organizationId</c> (its certificates then authenticate and map only inside it) or, without one, for every
+    /// organisation (a platform CA). 400 for an organisation that does not exist.
+    /// </summary>
     [Authorize(Policy = AuthorizationPolicies.SystemAdministration)] // global trust: platform administrators only (also ItAdministration from the class)
     [HttpPost("trust-store/import")]
     public async Task<IActionResult> ImportTrustedCa([FromBody] ImportTrustedCaRequest request)
     {
         if (string.IsNullOrWhiteSpace(request?.Pem)) return BadRequest(new { Message = "Pem is required." });
+        if (await UnknownOrganizationAsync(request.OrganizationId) is { } unknown) return unknown;
         try
         {
-            var imported = await _pki.ImportTrustedCasAsync(request.Pem, request.Source ?? TrustSources.Imported, request.Notes, CurrentUser);
+            var imported = await _pki.ImportTrustedCasAsync(request.Pem, request.Source ?? TrustSources.Imported, request.Notes, CurrentUser, request.OrganizationId);
             await TrustChangedAsync("trust-store import");
             return Ok(imported);
         }
@@ -232,6 +237,37 @@ public class CertificateManagementController : ControllerBase
         {
             return BadRequest(new { Message = ex.Message });
         }
+    }
+
+    /// <summary>
+    /// Binds an external (AD or imported) CA of the trust store to an organisation (<c>organizationId</c>), or makes it a
+    /// platform CA again (null / empty): its certificates then authenticate and map only inside that organisation.
+    /// Audited (<c>TrustedCaOrganizationChanged</c>). 400 for a Heimdall CA (it keeps its platform role) or an unknown
+    /// organisation, 404 for an unknown row.
+    /// </summary>
+    [Authorize(Policy = AuthorizationPolicies.SystemAdministration)] // global trust: platform administrators only (also ItAdministration from the class)
+    [HttpPut("trust-store/{id:guid}/organization")]
+    public async Task<IActionResult> SetTrustedCaOrganization(Guid id, [FromBody] TrustedCaOrganizationRequest request)
+    {
+        if (await UnknownOrganizationAsync(request?.OrganizationId) is { } unknown) return unknown;
+        try
+        {
+            if (await _pki.SetTrustOrganizationAsync(id, request?.OrganizationId, CurrentUser) is not { } row) return NotFound();
+            return Ok(row);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { Message = ex.Message });
+        }
+    }
+
+    /// <summary>400 for a named organisation that does not exist; null when none is named or it exists.</summary>
+    private async Task<IActionResult?> UnknownOrganizationAsync(string? organizationId)
+    {
+        if (string.IsNullOrWhiteSpace(organizationId)) return null;
+        var id = organizationId.Trim();
+        await using var db = await _dbContextFactory.CreateDbContextAsync();
+        return await db.AuthOrganizations.AsNoTracking().AnyAsync(o => o.Id == id) ? null : BadRequest(new { Message = $"Organization '{id}' does not exist." });
     }
 
     /// <summary>Stops trusting a CA certificate (certificates chaining only to it no longer validate).</summary>

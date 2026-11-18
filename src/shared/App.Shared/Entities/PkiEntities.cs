@@ -124,6 +124,16 @@ public class TrustedCaCertificate
     [MaxLength(1000)]
     public string? Notes { get; set; }
 
+    /// <summary>
+    /// The organisation an external CA (source <c>ad</c> or <c>imported</c>) belongs to: a certificate that chains through
+    /// it authenticates and maps only inside that organisation (its client PCs, its members). Null = a platform CA: always
+    /// for Heimdall's own CAs (issuance is bound per certificate in the registry), and for an external CA trusted for
+    /// every organisation, whose certificates map only by exact, unambiguous names. Rows stored before the column existed
+    /// are platform CAs until a system administrator binds them.
+    /// </summary>
+    [MaxLength(255)]
+    public string? OrganizationId { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
