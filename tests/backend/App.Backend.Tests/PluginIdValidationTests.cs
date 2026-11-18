@@ -147,7 +147,7 @@ public class PluginIdValidationTests : IDisposable
         File.WriteAllText(Path.Combine(install, "heimdall-agent.dll"), "the agent");
         Directory.CreateDirectory(Path.Combine(install, "sandboxes", "other"));
         File.WriteAllText(Path.Combine(install, "sandboxes", "other", "main.py"), "print('other')");
-        var handler = new CommandHandler(config, new NoFileScanner(), NullLogger<CommandHandler>.Instance, manager, authenticator: new AcceptAll(), pluginHost: host);
+        var handler = new CommandHandler(config, NullLogger<CommandHandler>.Instance, manager, authenticator: new AcceptAll(), pluginHost: host);
 
         var result = await handler.HandleCommandAsync(new App.Shared.Protos.ServerCommand { Type = "UNINSTALL_PLUGIN", Payload = id });
 
@@ -245,10 +245,5 @@ public class PluginIdValidationTests : IDisposable
     private sealed class AcceptAll : ICommandAuthenticator
     {
         public CommandAuthentication Authenticate(App.Shared.Protos.ServerCommand command) => CommandAuthentication.Accept("test");
-    }
-
-    private sealed class NoFileScanner : IFileSystemScanner
-    {
-        public IEnumerable<DiscoveredAsset> ScanDirectory(string rootPath, System.Threading.CancellationToken ct = default) => Array.Empty<DiscoveredAsset>();
     }
 }
