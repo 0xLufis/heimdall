@@ -52,6 +52,7 @@ public sealed class DaemonSupervisorService : IHostedService, IDaemonSupervisor,
 {
     private readonly ConfigurationService _configService;
     private readonly ILogger<DaemonSupervisorService> _logger;
+    private readonly App.Agent.Daemon.Infrastructure.Identity.IMachineIdentity? _identity;
     private readonly string _machineIdentifier;
     private readonly string _hostname;
     private readonly RepeatedFailureLog _unobservedLog = new();
@@ -73,6 +74,12 @@ public sealed class DaemonSupervisorService : IHostedService, IDaemonSupervisor,
 
     /// <summary>Wait after a 429 without a usable <c>Retry-After</c>.</summary>
     public static readonly TimeSpan DefaultRetryAfter = TimeSpan.FromMinutes(1);
+
+    /// <summary>
+    /// How long a crash report whose machine identifier no client PC has (404) is kept and sent again: the PC of a
+    /// controller that crashed before its first report registered it appears within minutes, a wrong identifier never.
+    /// </summary>
+    public static readonly TimeSpan UnknownIdentifierRetention = TimeSpan.FromDays(7);
     private readonly string _dumpDirectory;
     private readonly App.Agent.Daemon.Lifecycle.IAgentLifecycle? _lifecycle;
     private readonly IHostApplicationLifetime? _appLifetime;
@@ -87,7 +94,11 @@ public sealed class DaemonSupervisorService : IHostedService, IDaemonSupervisor,
     /// <summary>Consecutive supervisor checks over <c>MaxMemoryMb</c>, each after a full GC, before the agent restarts itself.</summary>
     public const int MemoryOverrunsBeforeRestart = 3;
 
-    /// <param name="identity">This agent's machine identity, named in crash dumps (default: the machine name).</param>
+    /// <param name="identity">
+    /// This agent's machine identity, named in crash dumps. Never replaced by the host name (host names are not identities,
+    /// SECURITY_AND_COMPLIANCE 3.4): a dump written without one is sent with the identity the agent has then, or without
+    /// any (the backend refuses it with 400 and the report is set aside).
+    /// </param>
     public DaemonSupervisorService(
         ConfigurationService configService,
         ILogger<DaemonSupervisorService> logger,
@@ -103,7 +114,8 @@ public sealed class DaemonSupervisorService : IHostedService, IDaemonSupervisor,
         _uploadFailures = new RepeatedFailureLog(clock: _clock);
         // Captured up front: a crash dump is written from an exception handler, possibly in a dying process,
         // which must not enumerate WMI, disks and processes as SystemInfoService.GetSystemInfo does.
-        _machineIdentifier = identity?.MachineIdentifier is { Length: > 0 } machineIdentifier ? machineIdentifier : Environment.MachineName;
+        _identity = identity;
+        _machineIdentifier = CurrentIdentifier() ?? string.Empty;
         _hostname = App.Contracts.Sanitization.StringSanitizer.ToSafeToken(Environment.MachineName, "endpoint");
         _lifecycle = lifecycle;
         _appLifetime = appLifetime;
@@ -305,11 +317,14 @@ public sealed class DaemonSupervisorService : IHostedService, IDaemonSupervisor,
     }
 
     /// <summary>
-    /// Uploads the pending crash reports, oldest first. A refusal is not retried every heartbeat for ever:
-    /// 401 / 403 (agent key refused) pauses uploads until the key changes or <see cref="RefusedKeyBackoff"/> passed;
-    /// 400 / 413 / 415 / 422 (the report itself refused, e.g. too large) moves that report to
-    /// <see cref="RejectedDirectoryName"/>; 429 waits for <c>Retry-After</c>; other failures are retried with the next
-    /// heartbeat. Every refusal is logged (repeats rate-limited).
+    /// Uploads the pending crash reports, oldest first. A report written without a machine identifier (or, by an older
+    /// agent, with the host name in its place) goes out with the agent's current identity, or without any. A refusal is
+    /// not retried every heartbeat for ever: 401 / 403 (agent key refused) pauses uploads until the key changes or
+    /// <see cref="RefusedKeyBackoff"/> passed; 400 / 413 / 415 / 422 (the report itself refused: no identifier, too
+    /// large) moves that report to <see cref="RejectedDirectoryName"/>; 404 (no client PC has its identifier yet) keeps
+    /// it for the next flush, skips the other reports of that identifier this time, and moves it aside once it is older
+    /// than <see cref="UnknownIdentifierRetention"/>; 429 waits for <c>Retry-After</c>; other failures are retried with
+    /// the next heartbeat. Every refusal is logged (repeats rate-limited).
     /// </summary>
     public async Task<int> FlushPendingCrashTelemetryAsync(string backendUrl, HttpClient? client = null)
     {
@@ -334,6 +349,7 @@ public sealed class DaemonSupervisorService : IHostedService, IDaemonSupervisor,
 
         int flushed = 0;
         string endpoint = $"{backendUrl.TrimEnd('/')}/api/v1/DiagnosticSnapshot/crash-telemetry";
+        var unknownIdentifiers = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var file in files)
         {
@@ -353,6 +369,14 @@ public sealed class DaemonSupervisorService : IHostedService, IDaemonSupervisor,
                 if (dump == null)
                 {
                     SetAsideRejected(file, "empty");
+                    continue;
+                }
+
+                // An identity the dump lacks is the agent's current one; a host name is none (older agents wrote it).
+                dump.MachineIdentifier = UsableIdentifier(dump) ?? CurrentIdentifier() ?? string.Empty;
+                if (dump.MachineIdentifier.Length > 0 && unknownIdentifiers.Contains(dump.MachineIdentifier))
+                {
+                    KeepOrSetAsideUnknown(file, dump, now);
                     continue;
                 }
 
@@ -379,6 +403,11 @@ public sealed class DaemonSupervisorService : IHostedService, IDaemonSupervisor,
                         return flushed;
                     case 400 or 413 or 415 or 422:
                         SetAsideRejected(file, $"refused by the backend ({status})");
+                        continue;
+                    case 404:
+                        // No client PC has this identifier (yet): the next reports of it would get the same answer.
+                        unknownIdentifiers.Add(dump.MachineIdentifier);
+                        KeepOrSetAsideUnknown(file, dump, now);
                         continue;
                     case 429:
                         var wait = RetryAfter(response, now);
@@ -407,6 +436,42 @@ public sealed class DaemonSupervisorService : IHostedService, IDaemonSupervisor,
         }
 
         return flushed;
+    }
+
+    /// <summary>The agent's identity now, or null without one (no identity service, or it failed).</summary>
+    private string? CurrentIdentifier()
+    {
+        try
+        {
+            return _identity?.MachineIdentifier is { Length: > 0 } id ? id.Trim() : null;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            _logger.LogDebug(ex, "The machine identity is not available for crash reports.");
+            return null;
+        }
+    }
+
+    /// <summary>The dump's own identifier, or null when it has none: empty, or the host name an older agent wrote instead.</summary>
+    private static string? UsableIdentifier(CrashDumpRecord dump)
+    {
+        string id = dump.MachineIdentifier?.Trim() ?? string.Empty;
+        if (id.Length == 0) return null;
+        if (string.Equals(id, Environment.MachineName, StringComparison.OrdinalIgnoreCase)) return null;
+        if (string.Equals(id, dump.Hostname, StringComparison.OrdinalIgnoreCase)) return null;
+        return id;
+    }
+
+    /// <summary>A report the backend answered 404 for: kept for the next flush, set aside once it is too old.</summary>
+    private void KeepOrSetAsideUnknown(string file, CrashDumpRecord dump, DateTimeOffset now)
+    {
+        if (now - dump.TimestampUtc > UnknownIdentifierRetention)
+        {
+            SetAsideRejected(file, $"not accepted for {UnknownIdentifierRetention.TotalDays:0} days: no client PC has machine identifier '{dump.MachineIdentifier}' (404)");
+            return;
+        }
+        _logger.LogDebug("Crash report {File}: no client PC has machine identifier {MachineIdentifier} yet (404); sent again later.",
+            Path.GetFileName(file), dump.MachineIdentifier);
     }
 
     private static TimeSpan RetryAfter(HttpResponseMessage response, DateTimeOffset now)

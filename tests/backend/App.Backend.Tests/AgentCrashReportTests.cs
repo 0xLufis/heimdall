@@ -225,7 +225,8 @@ public class AgentCrashReportTests : IDisposable
         var paths = AgentPaths.ForRoot(_root);
         var clock = new ManualClock(DateTimeOffset.UtcNow);
         var configService = new ConfigurationService(NullLogger<ConfigurationService>.Instance, new AgentConfig(), paths);
-        var supervisor = new DaemonSupervisorService(configService, NullLogger<DaemonSupervisorService>.Instance, paths: paths, clock: clock);
+        var supervisor = new DaemonSupervisorService(configService, NullLogger<DaemonSupervisorService>.Instance,
+            identity: new FixedIdentity("HMD-CRASH-TEST"), paths: paths, clock: clock);
         for (int i = 0; i < dumps; i++)
         {
             supervisor.GenerateCrashDump($"crash {i}", new InvalidOperationException("boom"));
@@ -301,6 +302,111 @@ public class AgentCrashReportTests : IDisposable
         Assert.Equal(1, await supervisor.FlushPendingCrashTelemetryAsync("http://backend:5001", client));
         Assert.Equal(0, Pending(paths));
         Assert.Equal(2, handler.Requests);
+    }
+
+    // ---------------------------------------------------------------- the report's machine identifier (follow-up crash-report-identity)
+
+    private sealed class FixedIdentity(string id) : App.Agent.Daemon.Infrastructure.Identity.IMachineIdentity
+    {
+        public string MachineIdentifier => id;
+        public string Source => "test";
+        public string ResolveMacAddress(IEnumerable<App.Agent.Daemon.Infrastructure.Identity.NetworkAdapterInfo>? adapters = null) => string.Empty;
+    }
+
+    /// <summary>The backend's answers by machine identifier (400 without one, as POST crash-telemetry), recording each body.</summary>
+    private sealed class BackendByIdentifier(Func<string, HttpStatusCode> answer) : HttpMessageHandler
+    {
+        public List<string> Identifiers { get; } = new();
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            using var body = System.Text.Json.JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken));
+            string id = body.RootElement.TryGetProperty("MachineIdentifier", out var value) || body.RootElement.TryGetProperty("machineIdentifier", out value)
+                ? value.GetString() ?? string.Empty : string.Empty;
+            Identifiers.Add(id);
+            return new HttpResponseMessage(id.Length == 0 ? HttpStatusCode.BadRequest : answer(id));
+        }
+    }
+
+    private static void WriteDump(AgentPaths paths, string name, string machineIdentifier, DateTimeOffset at)
+    {
+        Directory.CreateDirectory(paths.CrashDumpDirectory);
+        var record = new CrashDumpRecord { Hostname = "ipc-l1-07", MachineIdentifier = machineIdentifier, TimestampUtc = at, ExitCode = 139, Reason = "test" };
+        File.WriteAllText(Path.Combine(paths.CrashDumpDirectory, name), System.Text.Json.JsonSerializer.Serialize(record));
+    }
+
+    private static string[] Rejected(AgentPaths paths)
+    {
+        string dir = Path.Combine(paths.CrashDumpDirectory, DaemonSupervisorService.RejectedDirectoryName);
+        return Directory.Exists(dir) ? Directory.GetFiles(dir).Select(f => Path.GetFileName(f) ?? f).ToArray() : Array.Empty<string>();
+    }
+
+    [Fact]
+    public async Task ADumpWithoutIdentity_GoesOutWithTheAgentsIdentity_NeverWithTheHostName()
+    {
+        var paths = AgentPaths.ForRoot(_root);
+        var configService = new ConfigurationService(NullLogger<ConfigurationService>.Instance, new AgentConfig(), paths);
+
+        // An agent without an identity writes none: the host name used to stand in for it.
+        var anonymous = new DaemonSupervisorService(configService, NullLogger<DaemonSupervisorService>.Instance, paths: paths);
+        anonymous.GenerateCrashDump("before the identity", new InvalidOperationException("boom"));
+        Assert.Equal(string.Empty, Assert.Single(anonymous.GetPendingCrashDumps()).MachineIdentifier);
+        // What an older agent wrote instead: the host name.
+        WriteDump(paths, "dump_0000000000001_1.json", Environment.MachineName, DateTimeOffset.UtcNow);
+
+        // Sent with the identity the agent has now.
+        var identified = new DaemonSupervisorService(configService, NullLogger<DaemonSupervisorService>.Instance,
+            identity: new FixedIdentity("HMD-3F2A"), paths: paths);
+        var backend = new BackendByIdentifier(_ => HttpStatusCode.OK);
+        using var client = new HttpClient(backend);
+        Assert.Equal(2, await identified.FlushPendingCrashTelemetryAsync("http://backend:5001", client));
+        Assert.Equal(new[] { "HMD-3F2A", "HMD-3F2A" }, backend.Identifiers);
+    }
+
+    [Fact]
+    public async Task WithoutAnyIdentity_TheReportGoesOutWithoutOne_AndIsSetAsideOnThe400()
+    {
+        var paths = AgentPaths.ForRoot(_root);
+        var configService = new ConfigurationService(NullLogger<ConfigurationService>.Instance, new AgentConfig(), paths);
+        var supervisor = new DaemonSupervisorService(configService, NullLogger<DaemonSupervisorService>.Instance, paths: paths);
+        WriteDump(paths, "dump_0000000000001_1.json", Environment.MachineName, DateTimeOffset.UtcNow);
+        supervisor.GenerateCrashDump("no identity", new InvalidOperationException("boom"));
+
+        var backend = new BackendByIdentifier(_ => HttpStatusCode.OK);
+        using var client = new HttpClient(backend);
+        Assert.Equal(0, await supervisor.FlushPendingCrashTelemetryAsync("http://backend:5001", client));
+        Assert.Equal(new[] { "", "" }, backend.Identifiers); // never the host name
+        Assert.Equal(2, Rejected(paths).Length);
+        Assert.Equal(0, Pending(paths));
+    }
+
+    [Fact]
+    public async Task AReportNoClientPcAccepts_IsSentAgain_ButSetAsideAfterAWeek_AndBlocksNoOtherReport()
+    {
+        var paths = AgentPaths.ForRoot(_root);
+        var clock = new ManualClock(DateTimeOffset.UtcNow);
+        var configService = new ConfigurationService(NullLogger<ConfigurationService>.Instance, new AgentConfig(), paths);
+        var supervisor = new DaemonSupervisorService(configService, NullLogger<DaemonSupervisorService>.Instance,
+            identity: new FixedIdentity("HMD-NEW"), paths: paths, clock: clock);
+        var now = clock.GetUtcNow();
+        // Oldest first: two of an identifier the backend does not know, then one it knows.
+        WriteDump(paths, "dump_0000000000001_1.json", "HMD-GONE", now - TimeSpan.FromDays(8));
+        WriteDump(paths, "dump_0000000000002_1.json", "HMD-GONE", now - TimeSpan.FromDays(1));
+        WriteDump(paths, "dump_0000000000003_1.json", "HMD-NEW", now - TimeSpan.FromHours(1));
+
+        var backend = new BackendByIdentifier(id => id == "HMD-NEW" ? HttpStatusCode.OK : HttpStatusCode.NotFound);
+        using var client = new HttpClient(backend);
+        Assert.Equal(1, await supervisor.FlushPendingCrashTelemetryAsync("http://backend:5001", client));
+        // One request for the unknown identifier, none more for its second report; the known one went out after it.
+        Assert.Equal(new[] { "HMD-GONE", "HMD-NEW" }, backend.Identifiers);
+        // The week-old one is set aside, the day-old one kept.
+        Assert.Equal(new[] { "dump_0000000000001_1.json" }, Rejected(paths));
+        Assert.Equal(new[] { "dump_0000000000002_1.json" }, Directory.GetFiles(paths.CrashDumpDirectory, "*.json").Select(Path.GetFileName).ToArray());
+
+        // Kept until it is a week old as well.
+        clock.Advance(TimeSpan.FromDays(6) + TimeSpan.FromMinutes(1));
+        Assert.Equal(0, await supervisor.FlushPendingCrashTelemetryAsync("http://backend:5001", client));
+        Assert.Equal(0, Pending(paths));
+        Assert.Equal(2, Rejected(paths).Length);
     }
 
     [Fact]
