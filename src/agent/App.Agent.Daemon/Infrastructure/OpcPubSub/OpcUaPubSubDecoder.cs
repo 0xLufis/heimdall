@@ -29,7 +29,8 @@ public enum PubSubMessageOutcome
 }
 
 /// <summary>One decoded field of a DataSetMessage.</summary>
-public sealed record PubSubFieldValue(string Name, object? Value, bool IsGood, DateTimeOffset? SourceTimestamp);
+/// <param name="Unsupported">The field had a good status but a value without a plain form (a structure): it is bad.</param>
+public sealed record PubSubFieldValue(string Name, object? Value, bool IsGood, DateTimeOffset? SourceTimestamp, bool Unsupported = false);
 
 /// <summary>One decoded DataSetMessage.</summary>
 /// <param name="SequenceModulus">2^16 for UADP, 2^32 for JSON (the width of the sequence number).</param>
@@ -276,7 +277,9 @@ public sealed class OpcUaPubSubDecoder
                 DateTimeOffset? sourceTimestamp = value.SourceTimestamp > DateTime.MinValue
                     ? new DateTimeOffset(DateTime.SpecifyKind(value.SourceTimestamp, DateTimeKind.Utc))
                     : null;
-                fields.Add(new PubSubFieldValue(name, good ? Opc.OpcUaValueConverter.ToPlain(value.Value) : null, good, sourceTimestamp));
+                object? plain = null;
+                bool unsupported = good && !Opc.OpcUaValueConverter.TryToPlain(value.Value, out plain);
+                fields.Add(new PubSubFieldValue(name, good && !unsupported ? plain : null, good && !unsupported && plain != null, sourceTimestamp, unsupported));
             }
             DateTimeOffset? timestamp = dataSetMessage!.Timestamp > DateTime.MinValue
                 ? new DateTimeOffset(DateTime.SpecifyKind(dataSetMessage.Timestamp, DateTimeKind.Utc))

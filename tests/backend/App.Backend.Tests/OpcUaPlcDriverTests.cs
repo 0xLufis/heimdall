@@ -102,6 +102,23 @@ public sealed class OpcUaPlcDriverTests : IDisposable
     }
 
     [Fact]
+    public void ValueConverter_GivesNoValue_ForStructuresAndDeepArrays_InsteadOfATypeName()
+    {
+        var range = new ExtensionObject(new Opc.Ua.Range(100, 0));
+        Assert.False(OpcUaValueConverter.TryToPlain(range, out _));
+        Assert.Null(OpcUaValueConverter.ToPlain(range)); // was "Opc.Ua.Range", published as a good value
+        Assert.Null(OpcUaValueConverter.ToPlain(new Variant(range)));
+        Assert.Null(OpcUaValueConverter.ToPlain(new ExtensionObject(new NodeId(3004u, 3), new byte[] { 1, 2 }))); // was "ns=3;i=3004"
+        Assert.Null(OpcUaValueConverter.ToPlain(new[] { new[] { new[] { 1 } } })); // was "System.Int32[]" inside a list
+        Assert.Null(OpcUaValueConverter.ToPlain(new[] { range, range })); // an array of structures
+
+        Assert.True(OpcUaValueConverter.TryToPlain(null, out var none));
+        Assert.Null(none);
+        var nested = Assert.IsType<List<object?>>(OpcUaValueConverter.ToPlain(new[] { new[] { 1, 2 }, new[] { 3 } }));
+        Assert.Equal(new object?[] { 3 }, Assert.IsType<List<object?>>(nested[1]));
+    }
+
+    [Fact]
     public async Task ClientApplication_RewritesTheDriverTrustListFromConfiguration()
     {
         using var rsa = System.Security.Cryptography.RSA.Create(2048);
@@ -273,6 +290,25 @@ public sealed class OpcUaPlcDriverTests : IDisposable
             await PlcTestWait.UntilAsync(() => driver.GetHealth().LastError?.Contains("DoesNotExist") == true, TimeSpan.FromSeconds(10), "the node error");
             Assert.False(driver.Values.TryGetValue("Missing", out var missing) && missing.IsGood);
             Assert.Equal(QualityCode.QualityUncertain, PlcMemoryBlockBuilder.Build(driver.Config, driver.Values)!.Quality);
+        }
+        finally
+        {
+            await StopAsync(driver, cts, run);
+        }
+    }
+
+    [OpcUaFact]
+    public async Task RealServer_StructuredNode_IsBad_NotItsTypeName()
+    {
+        var config = OpcConfig(ServerUrl, "None", "None");
+        config.Points.Add(new PlcPointConfig { Field = "ServerStatus", Address = "i=2256" }); // ServerStatusDataType, a structure
+        var (driver, cts, run) = await StartAsync(config);
+        try
+        {
+            await PlcTestWait.UntilAsync(() => driver.GetHealth().PointsGood == 3 && driver.Values.ContainsKey("ServerStatus"), TimeSpan.FromSeconds(30), "the values");
+            Assert.False(driver.Values["ServerStatus"].IsGood);
+            Assert.Null(driver.Values["ServerStatus"].Value);
+            await PlcTestWait.UntilAsync(() => driver.GetHealth().LastError?.Contains("structure not supported") == true, TimeSpan.FromSeconds(10), "the error");
         }
         finally
         {

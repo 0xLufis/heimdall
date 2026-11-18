@@ -195,13 +195,16 @@ public sealed class OpcUaPubSubPlcDriver : PlcDriverBase
 
     private void Apply(PubSubDataSet dataSet, DateTimeOffset received)
     {
+        List<string>? unsupported = null;
         foreach (var field in dataSet.Fields)
         {
             foreach (var point in _pointsByField[field.Name])
             {
                 StoreValue(point, field.Value, field.IsGood, field.SourceTimestamp ?? dataSet.Timestamp ?? received);
             }
+            if (field.Unsupported && _pointsByField.Contains(field.Name)) (unsupported ??= new List<string>()).Add(field.Name);
         }
+        if (unsupported != null) RecordError($"field {string.Join(", ", unsupported)}: structure not supported");
     }
 
     private async Task WatchMessageTimeoutAsync(CancellationToken cancellationToken)

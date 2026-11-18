@@ -294,7 +294,19 @@ public sealed class OpcUaPlcDriver : PlcDriverBase
         DateTimeOffset? timestamp = value.SourceTimestamp != DateTime.MinValue
             ? new DateTimeOffset(DateTime.SpecifyKind(value.SourceTimestamp, DateTimeKind.Utc))
             : null;
-        StoreValue(point, good ? OpcUaValueConverter.ToPlain(value.Value) : null, good && value.Value != null, timestamp);
-        if (!good) RecordError($"node {point.Address} ({point.Field}): {value.StatusCode}");
+        if (!good)
+        {
+            StoreValue(point, null, false, timestamp);
+            RecordError($"node {point.Address} ({point.Field}): {value.StatusCode}");
+            return;
+        }
+        if (!OpcUaValueConverter.TryToPlain(value.Value, out var plain))
+        {
+            // A structure (ExtensionObject) or a deeper array: no value rather than its type name.
+            StoreValue(point, null, false, timestamp);
+            RecordError($"node {point.Address} ({point.Field}): structure not supported");
+            return;
+        }
+        StoreValue(point, plain, plain != null, timestamp);
     }
 }

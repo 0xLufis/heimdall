@@ -388,6 +388,28 @@ public sealed class OpcUaPubSubPlcDriverTests
     }
 
     [Fact]
+    public async Task StructuredField_IsBad_AndReported_NotItsTypeName()
+    {
+        using var publisher = new OpcUaPubSubTestPublisher(JsonProfile, "mqtt://localhost:1883", 42, "t");
+        publisher.Write("TemperatureC", new ExtensionObject(new Opc.Ua.Range(120, -20)));
+        var config = Config();
+        var transport = new ScriptedTransport();
+        await using var driver = Driver(config, () => transport);
+        using var cts = new CancellationTokenSource();
+        var run = driver.RunAsync(cts.Token);
+        await PlcTestWait.UntilAsync(() => driver.GetHealth().Connected, TimeSpan.FromSeconds(5), "connected");
+
+        driver.HandleMessage(new PubSubRawMessage(publisher.EncodeData(), "t"));
+
+        Assert.Equal(2, driver.GetHealth().PointsGood);
+        Assert.False(driver.Values["TemperatureC"].IsGood);
+        Assert.Null(driver.Values["TemperatureC"].Value);
+        Assert.Contains("TemperatureC: structure not supported", driver.GetHealth().LastError, StringComparison.Ordinal);
+        cts.Cancel();
+        await run;
+    }
+
+    [Fact]
     public void VariantField_HoldingAStatusCode_IsTheValue_OnlyInAStatusCodeField()
     {
         var bad = new DataValue(new Variant(new StatusCode(Opc.Ua.StatusCodes.BadSensorFailure)));
