@@ -8,6 +8,8 @@ import {
   terminalTelemetryFreshness,
   TERMINAL_NO_DATA
 } from '~/utils/terminalTelemetry'
+import { useTelemetryStream } from '~/composables/useTelemetryStream'
+import type { MaintenanceEvent } from '~/types/maintenance'
 
 // The kiosk shows the station's real telemetry (backend kiosk station view, live stream); a value the
 // station did not report is "No data", never a generated or plausible number (review terminal-03, -19).
@@ -77,6 +79,33 @@ describe('kiosk telemetry: the live stream on top of the snapshot', () => {
   it('a stream that has reported nothing, or has gone quiet, does not cover the snapshot', () => {
     expect(mergeStreamTelemetry(SNAPSHOT, { values: quietValues, plcState: 'OFFLINE', live: false, lastSampleAt: null })).toEqual(SNAPSHOT)
     expect(mergeStreamTelemetry(SNAPSHOT, { values: { ...quietValues, cycleTimeMs: 1 }, plcState: 'IDLE', live: false, lastSampleAt: '2026-11-17T07:00:00Z' })).toEqual(SNAPSHOT)
+  })
+
+  it('a value the live stream cleared is no data, not the older snapshot\'s reading (follow-up live-null-merge)', () => {
+    const merged = mergeStreamTelemetry(SNAPSHOT, {
+      values: { ...quietValues, vibrationMmS: null, cycleTimeMs: 1190 }, cleared: ['vibrationMmS'], plcState: 'UNKNOWN', live: true, lastSampleAt: now
+    })
+    expect(merged).toMatchObject({ vibrationMmS: null, cycleTimeMs: 1190, powerKw: SNAPSHOT.powerKw, state: 'UNKNOWN' })
+    // A quiet stream does not decide anything over the polled snapshot.
+    expect(mergeStreamTelemetry(SNAPSHOT, { values: quietValues, cleared: ['vibrationMmS'], plcState: 'UNKNOWN', live: false, lastSampleAt: now })).toEqual(SNAPSHOT)
+  })
+
+  it('end to end: the stream clears a value its PLC block stopped reporting, and the kiosk shows no data for it', () => {
+    const stream = useTelemetryStream({ target: 'station-1' })
+    const sample = (values: Record<string, number | null>): MaintenanceEvent => ({
+      type: 'StationOscillationReceived', stationName: 'station-1', timestamp: '',
+      summary: { stationId: 'station-1', vibrationMmS: null, spindleRpm: null, cycleTimeMs: null, powerKw: null, temperatureC: null, frequencyHz: null, operationalStatus: null, ...values }
+    })
+    const shown = () => mergeStreamTelemetry(SNAPSHOT, {
+      values: stream.latestValues.value, plcState: stream.latestPlcState.value, live: stream.signalState.value === 'live',
+      lastSampleAt: stream.lastHeartbeat.value?.toISOString() ?? null, cleared: stream.clearedMetrics.value
+    })
+    stream.handleEvent(sample({ vibrationMmS: 0.9, powerKw: 3.4 }))
+    expect(shown()).toMatchObject({ vibrationMmS: 0.9, powerKw: 3.4 })
+    stream.handleEvent(sample({ powerKw: 3.5 }))
+    expect(shown()).toMatchObject({ vibrationMmS: null, powerKw: 3.5 })
+    stream.handleEvent({ type: 'StationTelemetryReceived', stationName: 'station-1', timestamp: '', summary: { stationId: 'station-1', operationalStatus: null } })
+    expect(shown().state).toBe('UNKNOWN')
   })
 
   it('without a snapshot (sessions) shows the stream, and its last values as STALE once it goes quiet', () => {

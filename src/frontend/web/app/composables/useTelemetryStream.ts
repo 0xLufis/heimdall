@@ -12,6 +12,17 @@ import type { MaintenanceEvent } from '~/types/maintenance'
  *
  * Every value is `null` until the station reports it; nothing is synthesized and a missing
  * reading is never shown as 0.
+ *
+ * A value the station's PLC stops reporting becomes `null` again (since review plc-15 the backend
+ * clears it), by the rules of the two messages (as `useStationTelemetry`):
+ * - `StationTelemetryReceived` is the backend's merged station snapshot: an explicit null state means
+ *   the station reports none now (`UNKNOWN`).
+ * - `StationOscillationReceived` is one PLC block's values, with null for every quantity that block
+ *   does not have (another source's as well as a point of this block whose quality turned bad). So a
+ *   null clears a quantity only when the sample comes from the block that last reported it,
+ *   recognised by the other quantities it carries; a field the payload does not carry keeps its value.
+ *   `clearedMetrics` lists what was cleared this way, so a merge with an older snapshot (the kiosk)
+ *   does not show the old reading again.
  */
 
 export type StreamConnectionState = 'connected' | 'connecting' | 'reconnecting' | 'disconnected'
@@ -97,6 +108,10 @@ export function useTelemetryStream(options: TelemetryStreamOptions = {}) {
   const now = ref(Date.now())
   const latestPlcState = ref<string>('OFFLINE')
   const latestValues = ref<TelemetryStreamValues>(emptyValues())
+  /** Metrics a live sample reported and a later sample of the same PLC block cleared (no data now). */
+  const clearedMetrics = ref<StreamMetric[]>([])
+  /** For each metric with a live value: the metrics its sample carried, i.e. the PLC block it came from. */
+  let reportedWith: Partial<Record<StreamMetric, readonly StreamMetric[]>> = {}
 
   // Ring buffers (zero allocation per sample); wrapped in shallowRef so a target switch can swap them.
   const buffers: Record<StreamMetric, ShallowRef<CircularBuffer>> = {
@@ -120,6 +135,8 @@ export function useTelemetryStream(options: TelemetryStreamOptions = {}) {
     for (const metric of STREAM_METRICS) buffers[metric].value = new CircularBuffer(capacity)
     latestValues.value = emptyValues()
     latestPlcState.value = 'OFFLINE'
+    clearedMetrics.value = []
+    reportedWith = {}
     lastHeartbeat.value = null
     sampleCount.value = 0
   }
@@ -140,22 +157,43 @@ export function useTelemetryStream(options: TelemetryStreamOptions = {}) {
 
   /**
    * Applies a dynamics sample (`StationOscillationBroadcastDto` shape). Only reported fields are
-   * pushed; an absent field keeps its previous value and adds no point to its trend.
+   * pushed; an absent field keeps its previous value and adds no point to its trend. A live sample's
+   * explicit null clears a value its own PLC block reported before (see above); a seeded snapshot
+   * (`pushToBuffers` false) clears nothing, and its values belong to no block until a live sample
+   * reports them.
    */
   const applyDynamics = (raw: unknown, pushToBuffers = true) => {
     if (!raw || typeof raw !== 'object') return false
     const r = raw as Record<string, unknown>
     const next = { ...latestValues.value }
+    const carried = STREAM_METRICS.filter(metric => finite(r[SOURCE_FIELD[metric]]) !== null)
+    const cleared = new Set(clearedMetrics.value)
     let any = false
     for (const metric of STREAM_METRICS) {
       const value = finite(r[SOURCE_FIELD[metric]])
-      if (value === null) continue
+      if (value === null) {
+        const block = reportedWith[metric]
+        if (pushToBuffers && r[SOURCE_FIELD[metric]] === null && next[metric] !== null && block && carried.some(other => block.includes(other))) {
+          next[metric] = null
+          delete reportedWith[metric]
+          cleared.add(metric)
+        }
+        continue
+      }
       any = true
       next[metric] = value
-      if (pushToBuffers) buffers[metric].value.push(value)
+      cleared.delete(metric)
+      if (pushToBuffers) {
+        buffers[metric].value.push(value)
+        reportedWith[metric] = carried
+      } else {
+        delete reportedWith[metric]
+      }
     }
     if (any) {
       latestValues.value = next
+      const nextCleared = STREAM_METRICS.filter(m => cleared.has(m))
+      if (nextCleared.join() !== clearedMetrics.value.join()) clearedMetrics.value = nextCleared
       // Live samples are timed by arrival (freshness must not depend on PLC clock skew);
       // a seeded snapshot carries the time it was last reported.
       lastHeartbeat.value = pushToBuffers ? new Date() : new Date(sampleTime(r.lastTelemetryAt ?? r.timestamp))
@@ -172,7 +210,8 @@ export function useTelemetryStream(options: TelemetryStreamOptions = {}) {
     } else if (ev.type === 'StationTelemetryReceived') {
       if (!matchesTarget(ev)) return
       const summary = (ev.summary && typeof ev.summary === 'object' ? ev.summary : {}) as Record<string, unknown>
-      applyState(summary.operationalStatus)
+      // The merged station snapshot: an explicit null is a state the PLC no longer reports.
+      applyState(summary.operationalStatus === null ? 'UNKNOWN' : summary.operationalStatus)
       lastHeartbeat.value = new Date()
     }
   }
@@ -272,6 +311,7 @@ export function useTelemetryStream(options: TelemetryStreamOptions = {}) {
     lastHeartbeat,
     latestPlcState,
     latestValues,
+    clearedMetrics,
     cycleTimeBuffer: buffers.cycleTimeMs,
     vibrationBuffer: buffers.vibrationMmS,
     temperatureBuffer: buffers.spindleTempC,

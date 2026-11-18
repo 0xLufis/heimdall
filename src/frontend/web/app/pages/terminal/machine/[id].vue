@@ -98,7 +98,8 @@ const liveTelemetry = computed<TerminalTelemetry>(() => mergeStreamTelemetry(tel
   values: stream.latestValues.value,
   plcState: stream.latestPlcState.value,
   live: stream.signalState.value === 'live',
-  lastSampleAt: stream.lastHeartbeat.value ? stream.lastHeartbeat.value.toISOString() : null
+  lastSampleAt: stream.lastHeartbeat.value ? stream.lastHeartbeat.value.toISOString() : null,
+  cleared: stream.clearedMetrics.value
 }))
 const telemetryState = computed(() => terminalStateDisplay(liveTelemetry.value.state))
 const telemetryStateClass = computed(() => terminalStateClass(telemetryState.value.tone))

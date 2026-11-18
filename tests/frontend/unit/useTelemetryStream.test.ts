@@ -103,6 +103,63 @@ describe('useTelemetryStream', () => {
     expect(stream.latestPlcState.value).toBe('MAINTENANCE')
   })
 
+  // What the backend sends (follow-up live-null-merge): StationOscillationReceived is one PLC block's values with
+  // null for every quantity that block does not have; StationTelemetryReceived is the merged station snapshot.
+  const block = (stationId: string, values: Record<string, number | null>) => oscillation(stationId, {
+    vibrationMmS: null, spindleRpm: null, cycleTimeMs: null, powerKw: null, temperatureC: null, frequencyHz: null, operationalStatus: null, ...values
+  })
+
+  it('a value its own PLC block stops reporting becomes null; another block\'s null leaves it alone', () => {
+    const stream = useTelemetryStream({ target: 'station-1' })
+    stream.handleEvent(block('station-1', { vibrationMmS: 1.4, spindleRpm: 2950 }))
+    // Another source (a temperature probe's block) names the spindle quantities null: they are not its own.
+    stream.handleEvent(block('station-1', { temperatureC: 41 }))
+    expect(stream.latestValues.value).toMatchObject({ vibrationMmS: 1.4, spindleRpm: 2950, spindleTempC: 41 })
+    expect(stream.clearedMetrics.value).toEqual([])
+
+    // The spindle block again, its speed point now bad (the agent leaves it out): no data, not the last reading.
+    stream.handleEvent(block('station-1', { vibrationMmS: 1.5 }))
+    expect(stream.latestValues.value).toMatchObject({ vibrationMmS: 1.5, spindleRpm: null, spindleTempC: 41 })
+    expect(stream.clearedMetrics.value).toEqual(['spindleRpm'])
+    // The trend keeps what was measured; it gets no point for the gap.
+    expect(stream.spindleRpmBuffer.value.length).toBe(1)
+
+    // The point recovers.
+    stream.handleEvent(block('station-1', { vibrationMmS: 1.5, spindleRpm: 2900 }))
+    expect(stream.latestValues.value.spindleRpm).toBe(2900)
+    expect(stream.clearedMetrics.value).toEqual([])
+    expect(stream.spindleRpmBuffer.value.length).toBe(2)
+  })
+
+  it('a field the sample does not carry, and a seeded value no live block reported, are kept', () => {
+    const stream = useTelemetryStream({ target: 'station-1' })
+    stream.seed({ vibrationMmS: 1.1, temperatureC: 40, operationalStatus: 'IDLE', lastTelemetryAt: '2026-11-10T11:00:00Z' })
+    stream.handleEvent(block('station-1', { vibrationMmS: 1.3 }))
+    expect(stream.latestValues.value).toMatchObject({ vibrationMmS: 1.3, spindleTempC: 40 })
+    stream.handleEvent(oscillation('station-1', { vibrationMmS: 1.2 }))
+    expect(stream.latestValues.value.spindleTempC).toBe(40)
+    // Once a live block reported the temperature, that block's null clears it.
+    stream.handleEvent(block('station-1', { vibrationMmS: 1.2, temperatureC: 41 }))
+    stream.handleEvent(block('station-1', { vibrationMmS: 1.2 }))
+    expect(stream.latestValues.value.spindleTempC).toBeNull()
+    expect(stream.clearedMetrics.value).toEqual(['spindleTempC'])
+  })
+
+  it('an explicit null state in the station snapshot is no state reported (UNKNOWN); an absent one keeps it', () => {
+    const stream = useTelemetryStream({ target: 'station-1' })
+    const kpi = (summary: Record<string, unknown>): MaintenanceEvent => ({ type: 'StationTelemetryReceived', stationName: 'station-1', summary: { stationId: 'station-1', ...summary }, timestamp: '' })
+    stream.handleEvent(kpi({ operationalStatus: 'RUNNING' }))
+    stream.handleEvent(kpi({ oee: 81 }))
+    expect(stream.latestPlcState.value).toBe('RUNNING')
+    stream.handleEvent(kpi({ oee: 81, operationalStatus: null }))
+    expect(stream.latestPlcState.value).toBe('UNKNOWN')
+    expect(stream.latestValues.value.plcState).toBe('UNKNOWN')
+    // One block's sample without a state says nothing about the station's state.
+    stream.handleEvent(kpi({ operationalStatus: 'IDLE' }))
+    stream.handleEvent(block('station-1', { vibrationMmS: 1.0 }))
+    expect(stream.latestPlcState.value).toBe('IDLE')
+  })
+
   it('seeds the last known snapshot without adding trend points, and live samples take over', () => {
     const stream = useTelemetryStream({ target: 'station-1' })
     stream.seed({ vibrationMmS: 1.1, temperatureC: 40, operationalStatus: 'IDLE', lastTelemetryAt: '2026-11-10T11:00:00Z' })

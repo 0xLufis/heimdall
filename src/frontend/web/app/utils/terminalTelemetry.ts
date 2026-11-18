@@ -151,6 +151,11 @@ export interface TerminalStreamReading {
   live: boolean
   /** Arrival of the stream's last sample (ISO 8601); null while it has reported nothing. */
   lastSampleAt: string | null
+  /**
+   * Values the stream reported and then cleared because their PLC block no longer reports them (the
+   * stream's `clearedMetrics`, by its value names): no data now, whatever an older snapshot says.
+   */
+  cleared?: readonly string[] | null
 }
 
 const STREAM_FIELDS: Array<[TerminalTelemetryMetric, keyof NonNullable<TerminalStreamReading['values']>]> = [
@@ -165,8 +170,10 @@ const STREAM_FIELDS: Array<[TerminalTelemetryMetric, keyof NonNullable<TerminalS
  * The values the kiosk shows: the polled snapshot (workstation kiosks; null for sessions and dev kiosks,
  * which have no kiosk station view), with what the live stream reported on top while it is live. A
  * reported 0 is a value; a value the stream never reported (null) and the stream's `'OFFLINE'`
- * placeholder state change nothing. Without a snapshot the stream's last values stay on screen as STALE,
- * with their arrival time, once the stream has gone quiet.
+ * placeholder state change nothing. A value the live stream cleared (its PLC block stopped reporting it)
+ * is no data, not the snapshot's older reading; a state it cleared arrives as `UNKNOWN`. Without a
+ * snapshot the stream's last values stay on screen as STALE, with their arrival time, once the stream
+ * has gone quiet.
  */
 export function mergeStreamTelemetry(snapshot: TerminalTelemetry | null | undefined, stream: TerminalStreamReading | null | undefined): TerminalTelemetry {
   const merged: TerminalTelemetry = snapshot ? { ...snapshot } : emptyTerminalTelemetry()
@@ -176,6 +183,7 @@ export function mergeStreamTelemetry(snapshot: TerminalTelemetry | null | undefi
   for (const [metric, source] of STREAM_FIELDS) {
     const value = stream.values?.[source]
     if (typeof value === 'number' && Number.isFinite(value)) merged[metric] = value
+    else if (stream.cleared?.includes(source)) merged[metric] = null
   }
   const reported = typeof stream.plcState === 'string' ? stream.plcState.trim().toUpperCase() : ''
   if (reported && reported !== 'OFFLINE') merged.state = reported
