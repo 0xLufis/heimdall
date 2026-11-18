@@ -245,8 +245,9 @@ The agent can run the terminal itself as a supervised built-in plugin (design:
   only while the `HeimdallAgent` service alone listens on port 5998 (a console-mode agent's spec is ignored), and
   starts only Edge / Chrome from Program Files (or its own list). The agent monitors
   it over DevTools port 9230 (`GET /api/kiosk` health), and **Reload Station Terminal** in the tray menu
-  reloads it through the agent. Without the local API key the spec carries no token; the tray then uses
-  `HEIMDALL_TERMINAL_TOKEN`.
+  reloads it through the agent. The spec never carries the token and the tray adds none: the agent navigates the
+  window to the token URL over DevTools. A `HEIMDALL_TERMINAL_TOKEN` of the operator's session alone is not used
+  there (configure the token for the agent).
 - `Start-HeimdallTerminal.ps1 -NoAgent` keeps the old behaviour (script parameters only).
 
 - **Headless from the service runs the browser as LocalService.** Edge and Chrome refuse to start as LocalSystem

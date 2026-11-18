@@ -112,6 +112,40 @@ public class KioskTrayScriptTests
         Assert.Contains("if (-not $BrowserPath) { $BrowserPath = Find-Browser }", code);
     }
 
+    // ---------------------------------------------------------------- the token (review plugins-06)
+
+    /// <summary>The branch that starts the agent's spec: from <c>if ($spec) {</c> to the standalone branch's <c>} else {</c>.</summary>
+    private static string SpecBranch(string code)
+    {
+        var match = Regex.Match(code, @"^if \(\$spec\) \{.*?^\} else \{", RegexOptions.Multiline | RegexOptions.Singleline);
+        Assert.True(match.Success, "spec branch not found");
+        return match.Value;
+    }
+
+    [Fact]
+    public void AgentHandOff_PutsNoTokenOfItsOwnOnTheBrowserCommandLine()
+    {
+        // The token reaches the window only through the agent's DevTools navigation; a token of the operator's
+        // session alone used to be appended as &token= to the spec's terminal URL.
+        string code = Code(Terminal);
+        string branch = SpecBranch(code);
+        Assert.DoesNotContain("token=", branch, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("EscapeDataString", branch, StringComparison.Ordinal);
+        Assert.DoesNotContain("$Token.", branch, StringComparison.Ordinal); // its value is not read there
+        Assert.Contains("if (-not (Get-SpecValue $spec 'agentNavigates') -and -not [string]::IsNullOrWhiteSpace($Token)) {", branch);
+        // Only the standalone branch (no agent, -NoAgent) still puts -Token into its URL.
+        string standalone = code[(code.IndexOf(branch, StringComparison.Ordinal) + branch.Length)..];
+        Assert.Contains("$query += 'token=' + [uri]::EscapeDataString($Token.Trim())", standalone);
+    }
+
+    [Fact]
+    public void Header_DescribesTheHandOffAsTokenFree()
+    {
+        string header = Regex.Match(Script(Terminal), "<#.*?#>", RegexOptions.Singleline).Value;
+        Assert.DoesNotContain("present the local API key", header, StringComparison.Ordinal);
+        Assert.Contains("The spec never carries the workstation token, and this script\n    adds none to it", header);
+    }
+
     // ---------------------------------------------------------------- Windows PowerShell 5.1
 
     [Theory]

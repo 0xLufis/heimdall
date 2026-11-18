@@ -332,7 +332,10 @@ the agent's environment (capability `secret:terminal-token`). It is
 * **never logged** (URLs and arguments are logged with `token=***`; the status shows the redacted URL),
 * **never returned** by the open APIs: `GET /api/kiosk/launch-spec` never carries it (the tray sends no local
   API key there); when the agent holds a token it navigates the tray's window to the token URL over DevTools
-  (`agentNavigates` in the spec).
+  (`agentNavigates` in the spec),
+* **never added by the tray**: `Start-HeimdallTerminal.ps1` puts no token of its own on the browser's command
+  line when it starts the agent's spec (a token only in the operator's session is not used; configure it for the
+  agent).
 
 DevTools caveat: any process on the machine can connect to the loopback DevTools port and thereby control the
 browser (and read the page URL including the token). That is acceptable on a single-purpose IPC; on shared

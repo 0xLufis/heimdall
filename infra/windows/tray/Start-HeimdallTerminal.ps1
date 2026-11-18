@@ -24,10 +24,12 @@
     describes it: station, base URL, mode, window size, browser and the loopback DevTools port the agent
     uses to monitor, reload and screenshot the window. The agent itself runs as a Windows service in
     session 0 and cannot show windows on the operator's desktop, which is why the visible window is
-    opened here, in the interactive session. The token is only part of the spec when this script can
-    present the local API key (HEIMDALL_LOCAL_API_KEY or the agent's key file); otherwise -Token /
-    HEIMDALL_TERMINAL_TOKEN is used. In Headless mode the agent runs the browser itself and this script
-    has nothing to show. Without a reachable agent (or with -NoAgent) the parameters below apply as before.
+    opened here, in the interactive session. The spec never carries the workstation token, and this script
+    adds none to it: when the agent holds a token, it navigates this window to the terminal URL with the
+    token over DevTools, so the token is never on the browser's command line. -Token /
+    HEIMDALL_TERMINAL_TOKEN apply only without the agent. In Headless mode the agent runs the browser itself
+    and this script has nothing to show. Without a reachable agent (or with -NoAgent) the parameters below
+    apply as before.
 
 .EXAMPLE
     .\Start-HeimdallTerminal.ps1 -MachineId OP10-LOAD -BaseUrl https://heimdall.plant.local -Token $env:HEIMDALL_TERMINAL_TOKEN
@@ -53,6 +55,7 @@ param(
     [string]$BaseUrl = $(if ($env:HEIMDALL_WEB_URL) { $env:HEIMDALL_WEB_URL } else { 'http://localhost:3000' }),
 
     # Workstation token (default: HEIMDALL_TERMINAL_TOKEN). Leave empty when the IPC authenticates otherwise.
+    # Used only without the agent's launch spec; with it, the agent delivers its own token over DevTools.
     [string]$Token = $env:HEIMDALL_TERMINAL_TOKEN,
 
     # Overlay window size in screen units (DIPs).
@@ -203,12 +206,10 @@ if ($spec) {
     # --- Launch as described by the agent ----------------------------------------------------------
     $overlay = [bool]$spec.topmost
     $specArgs = @($spec.arguments)
-    if (-not $spec.tokenIncluded -and -not [string]::IsNullOrWhiteSpace($Token)) {
-        # The agent withheld the token (no local API key here): add the locally configured one.
-        $encodedToken = [uri]::EscapeDataString($Token.Trim())
-        $specArgs = @($specArgs | ForEach-Object {
-            if ($_ -like '*/terminal/machine/*' -and $_ -notlike '*token=*') { $_ + '&token=' + $encodedToken } else { $_ }
-        })
+    # No token of this session goes on the command line (every local process can read command lines): the agent
+    # navigates the window to the token URL over DevTools when it holds one (agentNavigates).
+    if (-not (Get-SpecValue $spec 'agentNavigates') -and -not [string]::IsNullOrWhiteSpace($Token)) {
+        Write-Warning 'The agent holds no workstation token, so the terminal opens without one. This session''s token is not put on the browser command line: configure it for the agent (the kiosk plugin''s "token", or HEIMDALL_TERMINAL_TOKEN for the agent service).'
     }
     New-Item -ItemType Directory -Force -Path $UserDataDir | Out-Null
     $browserArgs = @("--user-data-dir=`"$UserDataDir`"")
