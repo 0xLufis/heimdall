@@ -241,7 +241,9 @@ The agent can run the terminal itself as a supervised built-in plugin (design:
   Kill the `msedge.exe` process: the agent restarts it within seconds (`restarts` in the status).
 - **Kiosk / App**: the agent runs as a service in session 0 and cannot show windows, so the status is
   `Delegated`. The tray runner (logged-on user) asks `GET /api/kiosk/launch-spec` and opens the window via
-  `Start-HeimdallTerminal.ps1` within 15 s of logon, and again when the window is closed. The agent monitors
+  `Start-HeimdallTerminal.ps1` within 15 s of logon, and again when the window is closed. The tray uses the spec
+  only while the `HeimdallAgent` service alone listens on port 5998 (a console-mode agent's spec is ignored), and
+  starts only Edge / Chrome from Program Files (or its own list). The agent monitors
   it over DevTools port 9230 (`GET /api/kiosk` health), and **Reload Station Terminal** in the tray menu
   reloads it through the agent. Without the local API key the spec carries no token; the tray then uses
   `HEIMDALL_TERMINAL_TOKEN`.

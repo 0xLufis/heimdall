@@ -61,10 +61,10 @@ public sealed class KioskBrowserPlugin : IBuiltInPlugin
         (options.VisibleLaunch == KioskVisibleLaunch.Tray || (options.VisibleLaunch == KioskVisibleLaunch.Auto && !_session.CanShowWindows));
 
     /// <summary>
-    /// The launch description for the tray runner. The token (configured value or <c>HEIMDALL_TERMINAL_TOKEN</c>)
-    /// is put into the URL only when <paramref name="includeToken"/> (caller presented the local API key).
+    /// The launch description for the tray runner. It never carries the token (configured value or
+    /// <c>HEIMDALL_TERMINAL_TOKEN</c>): when the agent holds one, it navigates the tray's window to it over DevTools.
     /// </summary>
-    public KioskLaunchSpec BuildLaunchSpec(JsonObject configuration, bool enabled, string? environmentToken, bool includeToken)
+    public KioskLaunchSpec BuildLaunchSpec(JsonObject configuration, bool enabled, string? environmentToken)
     {
         var problems = new List<string>();
         var options = KioskBrowserOptions.Parse(configuration, _getEnvironmentVariable, problems);

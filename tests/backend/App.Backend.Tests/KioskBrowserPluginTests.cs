@@ -487,7 +487,7 @@ public class KioskBrowserPluginTests : IDisposable
         await rig.Host.ReconcileAsync();
         await WaitUntilAsync(() => rig.Host.GetStatus(KioskBrowserPlugin.PluginId)!.LastError?.Contains("not a standard") == true, because: "browserPath refused");
         Assert.Contains("/tmp/payload.sh", rig.Host.GetStatus(KioskBrowserPlugin.PluginId)!.LastError);
-        var spec = rig.Plugin.BuildLaunchSpec(rig.Manager.ResolveConfiguration(rig.Manager.Find(KioskBrowserPlugin.PluginId)!, new List<string>()), enabled: true, environmentToken: null, includeToken: false);
+        var spec = rig.Plugin.BuildLaunchSpec(rig.Manager.ResolveConfiguration(rig.Manager.Find(KioskBrowserPlugin.PluginId)!, new List<string>()), enabled: true, environmentToken: null);
         Assert.Null(spec.BrowserPath); // the tray is never handed the path either
         Assert.Contains(spec.Problems, p => p.Contains("/tmp/payload.sh") && p.Contains("not a standard"));
 
@@ -528,26 +528,23 @@ public class KioskBrowserPluginTests : IDisposable
         var plugin = new KioskBrowserPlugin(new BrowserLocator(p => p == "/usr/bin/microsoft-edge", _ => null, false), new FakeSessionProbe { CanShowWindows = false });
         var config = KioskConfig("App", token: null);
 
-        foreach (bool includeToken in new[] { false, true })
-        {
-            var spec = plugin.BuildLaunchSpec(config, enabled: true, environmentToken: Token, includeToken: includeToken);
-            Assert.True(spec.LaunchByTray);
-            Assert.True(spec.AgentNavigates);
-            Assert.True(spec.TokenIncluded); // tells older tray scripts not to append their own token
-            Assert.DoesNotContain(spec.Arguments, a => a.Contains(Token));
-            Assert.Contains("--app=https://heimdall.plant.local/terminal/machine/OP10?overlay=1", spec.Arguments);
-            Assert.DoesNotContain(Token, spec.UrlRedacted);
-            Assert.True(spec.Topmost);
-            Assert.Equal("Edge", spec.BrowserKind);
-            Assert.Equal(9230, spec.DevToolsPort);
-        }
+        var spec = plugin.BuildLaunchSpec(config, enabled: true, environmentToken: Token);
+        Assert.True(spec.LaunchByTray);
+        Assert.True(spec.AgentNavigates);
+        Assert.True(spec.TokenIncluded); // tells older tray scripts not to append their own token
+        Assert.DoesNotContain(spec.Arguments, a => a.Contains(Token));
+        Assert.Contains("--app=https://heimdall.plant.local/terminal/machine/OP10?overlay=1", spec.Arguments);
+        Assert.DoesNotContain(Token, spec.UrlRedacted);
+        Assert.True(spec.Topmost);
+        Assert.Equal("Edge", spec.BrowserKind);
+        Assert.Equal(9230, spec.DevToolsPort);
 
         // Without a token there is no secret: the tray opens the terminal URL directly.
-        var noToken = plugin.BuildLaunchSpec(config, enabled: true, environmentToken: null, includeToken: true);
+        var noToken = plugin.BuildLaunchSpec(config, enabled: true, environmentToken: null);
         Assert.False(noToken.AgentNavigates);
         Assert.Contains("--app=https://heimdall.plant.local/terminal/machine/OP10?overlay=1", noToken.Arguments);
 
-        var headless = plugin.BuildLaunchSpec(KioskConfig(), enabled: true, null, includeToken: true);
+        var headless = plugin.BuildLaunchSpec(KioskConfig(), enabled: true, null);
         Assert.False(headless.LaunchByTray);
     }
 

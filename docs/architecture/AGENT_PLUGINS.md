@@ -283,7 +283,10 @@ opened would be invisible. Therefore:
   (Windows: interactive, not a service; Linux: `DISPLAY` / `WAYLAND_DISPLAY` set - e.g. an agent started in
   the desktop session). Otherwise the plugin is **`Delegated`**: the tray runner (`HeimdallTrayRunner.ps1`,
   started in the user's session at logon) asks `GET /api/kiosk/launch-spec` and opens the window through
-  `Start-HeimdallTerminal.ps1`, with the DevTools port in the spec. The agent then monitors that browser over
+  `Start-HeimdallTerminal.ps1`, with the DevTools port in the spec. Nothing authenticates the agent to the tray, so
+  the tray uses the spec only while the `HeimdallAgent` service alone listens on the agent's port
+  (`Get-NetTCPConnection` -> owning process -> the service's process id; `-AgentServiceName` for another service
+  name), and starts only `msedge.exe` / `chrome.exe` under Program Files or a browser from its own list. The agent then monitors that browser over
   the loopback DevTools port (health in the status, `reload` / `navigate` / `screenshot` work), and the tray
   re-opens the window when it is gone (every 15 s check, back-off up to 5 min). `visibleLaunch: "Tray"` /
   `"Agent"` force either side.
@@ -318,9 +321,9 @@ the agent's environment (capability `secret:terminal-token`). It is
 * **never on the browser command line** when the agent launches the browser (it is navigated to over
   DevTools; the command line is visible to every local user in the process list),
 * **never logged** (URLs and arguments are logged with `token=***`; the status shows the redacted URL),
-* **never returned** by the open APIs: `GET /api/kiosk/launch-spec` includes it only when the caller presents
-  the local API key. The tray runner reads the key from `HEIMDALL_LOCAL_API_KEY` or the agent's key file
-  (administrators only); without it the tray falls back to its own `HEIMDALL_TERMINAL_TOKEN`.
+* **never returned** by the open APIs: `GET /api/kiosk/launch-spec` never carries it (the tray sends no local
+  API key there); when the agent holds a token it navigates the tray's window to the token URL over DevTools
+  (`agentNavigates` in the spec).
 
 DevTools caveat: any process on the machine can connect to the loopback DevTools port and thereby control the
 browser (and read the page URL including the token). That is acceptable on a single-purpose IPC; on shared

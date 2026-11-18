@@ -22,7 +22,7 @@ using Microsoft.AspNetCore.Routing;
 /// <item><c>GET /api/plugins</c>, <c>GET /api/plugins/{id}</c></item>
 /// <item><c>POST /api/plugins/{id}/start|stop|restart|rollback</c>, <c>PUT /api/plugins/{id}/settings</c> <c>{ enabled, configuration }</c>,
 /// <c>POST /api/plugins/{id}/actions/{action}</c> (key)</item>
-/// <item><c>GET /api/kiosk</c>, <c>GET /api/kiosk/launch-spec</c> (token in the URL only with the key), <c>GET /api/kiosk/screenshot</c> (key, PNG)</item>
+/// <item><c>GET /api/kiosk</c>, <c>GET /api/kiosk/launch-spec</c> (open, never carries the token), <c>GET /api/kiosk/screenshot</c> (key, PNG)</item>
 /// </list>
 /// </summary>
 public static class PluginLocalApi
@@ -90,18 +90,18 @@ public static class PluginLocalApi
         app.MapGet("/api/kiosk", (IPluginHost host) =>
             host.GetStatus(KioskBrowserPlugin.PluginId) is { } status ? Results.Json(status, JsonOptions) : NotFound(KioskBrowserPlugin.PluginId));
 
+        // Open: the spec never carries the token (the agent navigates the tray's window to it over DevTools), so the
+        // tray sends no local API key here (review plugins-09).
         app.MapGet("/api/kiosk/launch-spec", (HttpContext http, IPluginManager manager, KioskBrowserPlugin kiosk,
-            IPluginSecretProvider secrets, ConfigurationService configService, ILocalApiKey key) =>
+            IPluginSecretProvider secrets, ConfigurationService configService) =>
         {
             var descriptor = manager.Find(KioskBrowserPlugin.PluginId);
             if (descriptor == null) return NotFound(KioskBrowserPlugin.PluginId);
-            string? presented = http.Request.Headers[LocalApiKey.HeaderName].FirstOrDefault();
-            bool includeToken = !string.IsNullOrEmpty(presented) && key.Matches(presented);
             var configuration = manager.ResolveConfiguration(descriptor, new List<string>());
             bool tokenSecretAllowed = PluginCapabilityPolicy.Covers(configService.Config.AllowedPluginCapabilities ?? new List<string>(),
                 $"{PluginCapabilityNames.Secret}:{KioskBrowserPlugin.TokenSecretName}");
             string? environmentToken = tokenSecretAllowed ? secrets.GetSecret(KioskBrowserPlugin.TokenSecretName) : null;
-            var spec = kiosk.BuildLaunchSpec(configuration, manager.IsEnabled(descriptor), environmentToken, includeToken);
+            var spec = kiosk.BuildLaunchSpec(configuration, manager.IsEnabled(descriptor), environmentToken);
             http.Response.Headers.CacheControl = "no-store";
             return Results.Json(spec, JsonOptions);
         });

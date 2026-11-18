@@ -89,7 +89,10 @@ param(
     [switch]$NoAgent,
 
     # The agent's local API.
-    [string]$AgentUrl = 'http://127.0.0.1:5998'
+    [string]$AgentUrl = 'http://127.0.0.1:5998',
+
+    # The agent's Windows service: its launch spec is used only when this service holds the port of -AgentUrl.
+    [string]$AgentServiceName = 'HeimdallAgent'
 )
 
 Set-StrictMode -Version 2.0
@@ -108,24 +111,32 @@ $ErrorActionPreference = 'Stop'
 $WindowTitlePrefix = 'Heimdall Terminal'
 
 # --- Agent-managed kiosk (heimdall.kiosk-browser) ---------------------------------------------------
-# Key for the agent's local API: HEIMDALL_LOCAL_API_KEY, else the key file the agent generates in its state
-# directory (readable by elevated administrators only). Without it the spec comes without the token.
-function Get-LocalApiHeaders {
-    $key = $env:HEIMDALL_LOCAL_API_KEY
-    if (-not $key) {
-        $stateDir = if ($env:HEIMDALL_STATE_DIR) { $env:HEIMDALL_STATE_DIR } else { Join-Path $env:ProgramData 'Heimdall\state' }
-        try { $key = (Get-Content -LiteralPath (Join-Path $stateDir 'local-api.key') -Raw -ErrorAction Stop).Trim() } catch { $key = $null }
+# Nothing authenticates the agent to this script: while the agent is stopped, restarting or not yet up, any local
+# user could listen on its port and hand out a launch spec (a browser and its arguments, started here as the
+# operator). The spec is used only when every listener on that port is the agent's service process. The request
+# carries no local API key: the launch spec needs none. (Same check in HeimdallTrayRunner.ps1.)
+function Test-AgentListener([string]$Url, [string]$ServiceName) {
+    try {
+        $port = ([uri]$Url).Port
+        $service = Get-CimInstance -ClassName Win32_Service -Filter "Name='$ServiceName'" -ErrorAction Stop
+        if (-not $service -or -not $service.ProcessId) { return $false }
+        $owners = @(Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction Stop | Select-Object -ExpandProperty OwningProcess -Unique)
+        return ($owners.Count -gt 0 -and @($owners | Where-Object { $_ -ne $service.ProcessId }).Count -eq 0)
+    } catch {
+        return $false
     }
-    if ($key) { return @{ 'X-Heimdall-Local-Key' = $key } }
-    return @{}
 }
 
 $spec = $null
 if (-not $NoAgent) {
     try {
-        $spec = Invoke-RestMethod -Uri ($AgentUrl.TrimEnd('/') + '/api/kiosk/launch-spec') -Headers (Get-LocalApiHeaders) -TimeoutSec 3
+        $spec = Invoke-RestMethod -Uri ($AgentUrl.TrimEnd('/') + '/api/kiosk/launch-spec') -TimeoutSec 3
     } catch {
         Write-Verbose "Agent launch spec not available ($($_.Exception.Message)); using the script parameters."
+        $spec = $null
+    }
+    if ($spec -and -not (Test-AgentListener $AgentUrl $AgentServiceName)) {
+        Write-Warning "Ignoring the launch spec from $($AgentUrl): its port is not held by the $($AgentServiceName) service alone. Using the script parameters."
         $spec = $null
     }
     if ($spec -and -not $spec.enabled) { $spec = $null }
@@ -156,7 +167,25 @@ function Find-Browser {
     throw 'Neither Microsoft Edge nor Google Chrome was found. Pass -BrowserPath <path to msedge.exe or chrome.exe>.'
 }
 
-if (-not $BrowserPath -and $spec -and (Get-SpecValue $spec 'browserPath') -and (Test-Path -LiteralPath $spec.browserPath)) { $BrowserPath = $spec.browserPath }
+# A browser this script starts for the agent's spec: msedge.exe or chrome.exe under Program Files, which only
+# administrators can write (the agent names Edge / Chrome in their standard locations only). Anything else in a
+# spec is not started.
+function Test-TrustedBrowserPath([string]$Path) {
+    if ([string]::IsNullOrWhiteSpace($Path)) { return $false }
+    try { $full = [IO.Path]::GetFullPath($Path) } catch { return $false }
+    if (@('msedge.exe', 'chrome.exe') -notcontains [IO.Path]::GetFileName($full)) { return $false }
+    foreach ($root in @($env:ProgramFiles, ${env:ProgramFiles(x86)})) {
+        if ($root -and $full.StartsWith($root.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) {
+            return (Test-Path -LiteralPath $full -PathType Leaf)
+        }
+    }
+    return $false
+}
+
+if (-not $BrowserPath -and $spec -and (Get-SpecValue $spec 'browserPath')) {
+    if (Test-TrustedBrowserPath $spec.browserPath) { $BrowserPath = $spec.browserPath }
+    else { Write-Warning "Not starting the spec's browserPath '$($spec.browserPath)' (only msedge.exe or chrome.exe under Program Files); using the first browser found instead." }
+}
 if (-not $BrowserPath) { $BrowserPath = Find-Browser }
 $isEdge = [IO.Path]::GetFileNameWithoutExtension($BrowserPath) -ieq 'msedge'
 $processName = [IO.Path]::GetFileNameWithoutExtension($BrowserPath)

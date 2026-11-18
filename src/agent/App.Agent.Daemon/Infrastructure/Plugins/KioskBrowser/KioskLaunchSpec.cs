@@ -44,10 +44,11 @@ public sealed class InteractiveSessionProbe : IInteractiveSessionProbe
 
 /// <summary>
 /// What the tray runner needs to open the visible kiosk browser in the interactive session
-/// (<c>GET /api/kiosk/launch-spec</c>). <see cref="Arguments"/> are complete except <c>--user-data-dir</c>
+/// (<c>GET /api/kiosk/launch-spec</c>, open). <see cref="Arguments"/> are complete except <c>--user-data-dir</c>
 /// (the tray uses a per-user profile) and, for App mode without a configured position, <c>--window-position</c>
-/// (the tray computes it from <see cref="Dock"/> and the screen's working area). The URL inside the arguments
-/// carries the workstation token only when the caller presented the local API key.
+/// (the tray computes it from <see cref="Dock"/> and the screen's working area). The URL inside the arguments never
+/// carries the workstation token (<see cref="AgentNavigates"/>). The tray starts <see cref="BrowserPath"/> only when
+/// it is msedge.exe or chrome.exe under Program Files, and uses the spec only from the agent's service process.
 /// </summary>
 public sealed record KioskLaunchSpec
 {
@@ -63,8 +64,9 @@ public sealed record KioskLaunchSpec
     public List<string> Arguments { get; init; } = new();
     /// <summary>The terminal URL with the token replaced by <c>***</c>.</summary>
     public string UrlRedacted { get; init; } = string.Empty;
+    /// <summary>For older tray scripts: true when the agent holds a token (and navigates the window), so they add none of their own.</summary>
     public bool TokenIncluded { get; init; }
-    /// <summary>A token is configured on the agent, but this response does not carry it (no local API key presented).</summary>
+    /// <summary>Always false: kept for older tray scripts (the spec never carries the token).</summary>
     public bool TokenWithheld { get; init; }
     /// <summary>
     /// The agent holds a token: the arguments open the terminal URL without it and the agent navigates the window to

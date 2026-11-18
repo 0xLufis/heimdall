@@ -1,0 +1,128 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using System.Text.RegularExpressions;
+using Xunit;
+
+namespace App.Backend.Tests;
+
+/// <summary>
+/// The Windows tray scripts (<c>infra/windows/tray</c>) open the agent's visible kiosk window in the operator's
+/// session. There is no PowerShell on the build host, so these tests pin the scripts' text: what they trust, what they
+/// send and how they quote. The scripts themselves (Windows PowerShell 5.1, Get-NetTCPConnection, the CIM service
+/// query, Start-Process) run only on Windows and are not exercised here.
+/// </summary>
+public class KioskTrayScriptTests
+{
+    private const string Terminal = "Start-HeimdallTerminal.ps1";
+    private const string Runner = "HeimdallTrayRunner.ps1";
+
+    private static string RepoRoot([CallerFilePath] string path = "")
+    {
+        var dir = new DirectoryInfo(Path.GetDirectoryName(path)!);
+        while (dir != null && !Directory.Exists(Path.Combine(dir.FullName, "infra", "windows"))) dir = dir.Parent;
+        return dir!.FullName;
+    }
+
+    private static string Script(string name) => File.ReadAllText(Path.Combine(RepoRoot(), "infra", "windows", "tray", name));
+
+    /// <summary>The script without its comments (<c>&lt;# ... #&gt;</c> blocks and whole-line <c>#</c> comments).</summary>
+    private static string Code(string name)
+    {
+        string withoutBlocks = Regex.Replace(Script(name), "<#.*?#>", string.Empty, RegexOptions.Singleline);
+        return string.Join('\n', withoutBlocks.Split('\n').Where(line => !line.TrimStart().StartsWith('#')));
+    }
+
+    /// <summary>A function's text, from <c>function Name</c> to the first line that is only <c>}</c>.</summary>
+    private static string Function(string code, string name)
+    {
+        var match = Regex.Match(code, $@"^function {Regex.Escape(name)}\b.*?^\}}", RegexOptions.Multiline | RegexOptions.Singleline);
+        Assert.True(match.Success, $"function {name} not found");
+        return match.Value;
+    }
+
+    // ---------------------------------------------------------------- the agent's launch spec (review plugins-09)
+
+    [Theory]
+    [InlineData(Terminal)]
+    [InlineData(Runner)]
+    public void LaunchSpec_IsRequestedWithoutTheLocalApiKey(string name)
+    {
+        var requests = Code(name).Split('\n').Where(line => line.Contains("/api/kiosk/launch-spec", StringComparison.Ordinal)).ToList();
+        Assert.NotEmpty(requests);
+        Assert.All(requests, line =>
+        {
+            Assert.DoesNotContain("-Headers", line, StringComparison.Ordinal);
+            Assert.DoesNotContain("Local-Key", line, StringComparison.Ordinal);
+        });
+    }
+
+    [Theory]
+    [InlineData(Terminal, "if ($spec -and -not (Test-AgentListener $AgentUrl $AgentServiceName)) {")]
+    [InlineData(Runner, "if (-not (Test-AgentListener $agentUrl \"HeimdallAgent\")) { return $null }")]
+    public void LaunchSpec_IsUsedOnlyWhenTheAgentServiceAloneHoldsItsPort(string name, string guard)
+    {
+        // While the agent is stopped any local user could listen on 127.0.0.1:5998 and hand out a program to start.
+        string code = Code(name);
+        string check = Function(code, "Test-AgentListener");
+        Assert.Contains("Get-CimInstance -ClassName Win32_Service -Filter \"Name='$ServiceName'\"", check);
+        Assert.Contains("if (-not $service -or -not $service.ProcessId) { return $false }", check);
+        Assert.Contains("Get-NetTCPConnection -State Listen -LocalPort $port", check);
+        Assert.Contains("Select-Object -ExpandProperty OwningProcess -Unique", check);
+        // Every listener on the port: a squatter on 127.0.0.1 next to the agent's 0.0.0.0 binding counts too.
+        Assert.Contains("$owners.Count -gt 0 -and @($owners | Where-Object { $_ -ne $service.ProcessId }).Count -eq 0", check);
+        Assert.Contains("} catch {\n        return $false", check); // no service, no listener, no cmdlet: not trusted
+
+        int guardAt = code.IndexOf(guard, StringComparison.Ordinal);
+        Assert.True(guardAt > code.IndexOf("/api/kiosk/launch-spec", StringComparison.Ordinal), "the spec is checked after it is fetched");
+    }
+
+    [Fact]
+    public void BothScripts_CheckTheListenerTheSameWay() =>
+        Assert.Equal(Function(Code(Terminal), "Test-AgentListener"), Function(Code(Runner), "Test-AgentListener"));
+
+    [Fact]
+    public void Terminal_ReadsTheSpecOnlyAfterTheListenerCheck()
+    {
+        string code = Code(Terminal);
+        int guard = code.IndexOf("Test-AgentListener $AgentUrl $AgentServiceName", StringComparison.Ordinal);
+        Assert.True(guard > 0);
+        foreach (string use in new[] { "$spec.enabled", "$spec.mode", "$spec.problems", "$spec.browserPath", "$spec.arguments", "$spec.devToolsPort" }
+                     .Where(u => code.Contains(u, StringComparison.Ordinal)))
+        {
+            Assert.True(code.IndexOf(use, StringComparison.Ordinal) > guard, $"{use} is read before the listener check");
+        }
+    }
+
+    [Fact]
+    public void Terminal_StartsTheSpecsBrowserOnlyWhenItIsEdgeOrChromeUnderProgramFiles()
+    {
+        string code = Code(Terminal);
+        string trusted = Function(code, "Test-TrustedBrowserPath");
+        Assert.Contains("try { $full = [IO.Path]::GetFullPath($Path) } catch { return $false }", trusted); // '..' cannot leave Program Files
+        Assert.Contains("@('msedge.exe', 'chrome.exe') -notcontains [IO.Path]::GetFileName($full)", trusted);
+        Assert.Contains("foreach ($root in @($env:ProgramFiles, ${env:ProgramFiles(x86)}))", trusted);
+        Assert.Contains("$full.StartsWith($root.TrimEnd('\\') + '\\', [StringComparison]::OrdinalIgnoreCase)", trusted);
+
+        // The spec's browser is taken only through that check; otherwise the script's own Find-Browser list.
+        var fromSpec = Regex.Matches(code, @"\$BrowserPath\s*=\s*\$spec\.\w+").Select(m => m.Value).ToList();
+        Assert.Equal(new[] { "$BrowserPath = $spec.browserPath" }, fromSpec);
+        Assert.Contains("if (Test-TrustedBrowserPath $spec.browserPath) { $BrowserPath = $spec.browserPath }", code);
+        Assert.Contains("if (-not $BrowserPath) { $BrowserPath = Find-Browser }", code);
+    }
+
+    // ---------------------------------------------------------------- Windows PowerShell 5.1
+
+    [Theory]
+    [InlineData(Terminal)]
+    [InlineData(Runner)]
+    public void Scripts_StayAscii_AndFreeOfPowerShell7OnlySyntax(string name)
+    {
+        // Windows PowerShell 5.1 reads a script without BOM in the ANSI code page.
+        Assert.True(Script(name).All(c => c < 128), $"{name} is not plain ASCII");
+        string code = Code(name);
+        foreach (string token in new[] { "??", "?.", "&&", "||", "-Parallel", "-AsHashtable", "-SkipCertificateCheck" })
+            Assert.DoesNotContain(token, code, StringComparison.Ordinal);
+    }
+}

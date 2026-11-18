@@ -99,8 +99,26 @@ $contextMenu.Items.Add("-") | Out-Null
 # HEIMDALL_STATION_ID (machine id) and, where used, HEIMDALL_TERMINAL_TOKEN / HEIMDALL_WEB_URL.
 $terminalLauncher = Join-Path $PSScriptRoot "Start-HeimdallTerminal.ps1"
 
+# The launch spec decides which browser this tray starts as the operator, and nothing authenticates the agent to
+# the tray: while the agent is stopped any local user could listen on its port. The spec is used only when every
+# listener on that port is the HeimdallAgent service (same check in Start-HeimdallTerminal.ps1), and the request
+# carries no local API key: the launch spec needs none.
+function Test-AgentListener([string]$Url, [string]$ServiceName) {
+    try {
+        $port = ([uri]$Url).Port
+        $service = Get-CimInstance -ClassName Win32_Service -Filter "Name='$ServiceName'" -ErrorAction Stop
+        if (-not $service -or -not $service.ProcessId) { return $false }
+        $owners = @(Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction Stop | Select-Object -ExpandProperty OwningProcess -Unique)
+        return ($owners.Count -gt 0 -and @($owners | Where-Object { $_ -ne $service.ProcessId }).Count -eq 0)
+    } catch {
+        return $false
+    }
+}
+
 function Get-KioskLaunchSpec {
-    try { return Invoke-RestMethod -Uri "$agentUrl/api/kiosk/launch-spec" -Headers (Get-LocalApiHeaders) -TimeoutSec 2 } catch { return $null }
+    try { $spec = Invoke-RestMethod -Uri "$agentUrl/api/kiosk/launch-spec" -TimeoutSec 2 } catch { return $null }
+    if (-not (Test-AgentListener $agentUrl "HeimdallAgent")) { return $null }
+    return $spec
 }
 
 function Start-StationTerminal {
