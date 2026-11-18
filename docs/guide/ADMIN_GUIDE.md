@@ -235,7 +235,7 @@ host in a trusted range can choose the address it is counted under. `docs/guide/
 ## 7. Edge agents and controllers (`/dashboard/clients`)
 
 - **Health**: the client panel shows the agent's lifecycle timeline (starts with how the previous run
-  ended - orderly stop, OS shutdown, crash, kill, power loss - stops, MQTT last will), PLC driver health,
+  ended - orderly stop, OS shutdown, crash, kill, power loss - stops, MQTT last will, damaged files the running agent restored or set aside), PLC driver health,
   crash reports and reported system information.
 - **Commands** (*Agent command*): configuration updates (operational settings such as poll intervals and the spool
   quota, and the trust bundle) and file checks.
