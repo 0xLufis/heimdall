@@ -18,7 +18,7 @@ using Microsoft.Extensions.Logging;
 /// no simulation fallback) and publishes each driver's latest good values every
 /// <c>PublishIntervalMs</c> as an <c>AdsPlcMemoryBlock</c> on <c>heimdall/devices/{id}/plc_memory</c>
 /// (QoS 0, only while the MQTT connection is up: these are live values, not spooled). A changed
-/// driver configuration restarts the drivers. Publishing and configuration checks are scheduled on the
+/// driver configuration, or a changed agent CA bundle (<c>TrustedCaCertificatesPem</c>), restarts the drivers. Publishing and configuration checks are scheduled on the
 /// monotonic clock (<see cref="TimeProvider.GetTimestamp"/>), so a wall-clock step does not pause them.
 /// </summary>
 public sealed class PlcDriverHost : BackgroundService, IPlcDriverHost
@@ -100,7 +100,9 @@ public sealed class PlcDriverHost : BackgroundService, IPlcDriverHost
     {
         var agentConfig = _configuration.Config;
         var wanted = (agentConfig.PlcDrivers ?? new List<PlcDriverConfig>()).Where(d => d.Enabled).ToList();
-        var signature = JsonSerializer.Serialize(wanted, SignatureOptions);
+        // The agent's CA bundle is part of what a driver runs with (the OPC UA trust list, the PubSub broker
+        // trust): a CA rotation pushed by UPDATE_CONFIG restarts the drivers that hold the old bundle.
+        var signature = JsonSerializer.Serialize(new DriverSignature(wanted, agentConfig.TrustedCaCertificatesPem), SignatureOptions);
         if (signature == _signature) return;
 
         await StopDriversAsync().ConfigureAwait(false);
@@ -199,6 +201,8 @@ public sealed class PlcDriverHost : BackgroundService, IPlcDriverHost
             }
         }
     }
+
+    private sealed record DriverSignature(List<PlcDriverConfig> Drivers, string? TrustedCaCertificatesPem);
 
     private sealed class RunningDriver
     {

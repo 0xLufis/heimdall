@@ -215,8 +215,12 @@ public sealed class PlcDriverHostTests : IDisposable
     {
         public List<ScriptedPlcDriver> Created { get; } = new();
 
+        /// <summary>The agent CA bundle each driver was created with.</summary>
+        public List<string?> TrustBundles { get; } = new();
+
         public IPlcDriver? Create(PlcDriverConfig config, AgentConfig agentConfig)
         {
+            lock (TrustBundles) TrustBundles.Add(agentConfig.TrustedCaCertificatesPem);
             var driver = new ScriptedPlcDriver(config, async (d, _, ct) =>
             {
                 d.Connected();
@@ -239,6 +243,32 @@ public sealed class PlcDriverHostTests : IDisposable
         var factory = new ScriptedFactory();
         var mqtt = new RecordingMqttClient();
         return (new PlcDriverHost(service, factory, mqtt, new StubIdentity(), NullLogger<PlcDriverHost>.Instance, clock), service, factory, mqtt);
+    }
+
+    [Fact]
+    public async Task Host_RestartsTheDrivers_WhenTheAgentCaBundleChanges()
+    {
+        using var rsa = System.Security.Cryptography.RSA.Create(2048);
+        var request = new System.Security.Cryptography.X509Certificates.CertificateRequest("CN=Plant CA 2027", rsa,
+            System.Security.Cryptography.HashAlgorithmName.SHA256, System.Security.Cryptography.RSASignaturePadding.Pkcs1);
+        request.CertificateExtensions.Add(new System.Security.Cryptography.X509Certificates.X509BasicConstraintsExtension(true, false, 0, true));
+        using var ca = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(1));
+        string rotated = ca.ExportCertificatePem();
+
+        var (host, service, factory, _) = CreateHost(Config("line1"));
+        await host.ApplyConfigurationAsync(CancellationToken.None);
+        Assert.Single(factory.Created);
+
+        // A signed UPDATE_CONFIG that rotates only the agent's CA bundle.
+        Assert.True(service.TryUpdate(c => c.TrustedCaCertificatesPem = rotated, out var problems), string.Join("; ", problems));
+        await host.ApplyConfigurationAsync(CancellationToken.None);
+
+        Assert.Equal(2, factory.Created.Count);
+        lock (factory.TrustBundles) Assert.Equal(new[] { null, rotated }, factory.TrustBundles);
+        await PlcTestWait.UntilAsync(() => factory.Created[0].State == PlcConnectionState.Stopped, TimeSpan.FromSeconds(5), "the old driver to stop");
+        await host.ApplyConfigurationAsync(CancellationToken.None); // unchanged: no restart
+        Assert.Equal(2, factory.Created.Count);
+        await host.StopDriversAsync();
     }
 
     [Fact]
