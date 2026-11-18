@@ -2,8 +2,8 @@
 
 This document describes the edge agent's plugin model (lifecycle, capabilities, supervision, versioning,
 configuration, status reporting) and the first built-in plugin, the **kiosk browser**
-(`heimdall.kiosk-browser`). Signing is unchanged and described in `EDGE_AGENT_AND_PROTOCOLS.md` §8 and the
-"Plugins" decision in `docs/TODO/TODO.md`.
+(`heimdall.kiosk-browser`). Signing (the engineer's signature plus the backend's countersignature, verified by the
+agent against the Heimdall CA) is described in `SECURITY_AND_COMPLIANCE.md` §11 and `EDGE_AGENT_AND_PROTOCOLS.md` §8.
 
 Code: `src/agent/App.Agent.Daemon/Infrastructure/Plugins/` (model, host, supervisor),
 `.../Plugins/KioskBrowser/` (kiosk), `src/shared/App.Contracts/Plugins/` (manifest, rules, status and command
@@ -40,6 +40,12 @@ All new fields are optional, so every schema-1 manifest (and `PluginPackageRecor
 older backends) still deserializes, validates and installs. `PluginManifestRules` (in `App.Contracts`, usable
 by the backend too) normalizes and validates.
 
+**Plugin ids** are lower-case slugs (`PluginIds`): `a-z`, `0-9`, `.`, `_` and `-`, starting with a letter or digit,
+no trailing dot, at most 64 characters, no Windows device name. The backend refuses another id at registration, the
+agent at install, in `PLUGIN_CONTROL`, `UNINSTALL_PLUGIN` / `EXECUTE_PLUGIN` and on the `/api/plugins/{id}` routes
+(trimmed and lower-cased first; anything else is `InvalidInput` / 400), and it does not load a stored plugin with such
+an id. Dependency ids follow the same rule.
+
 ```json
 {
   "pluginId": "spindle-vibration",
@@ -73,12 +79,13 @@ by the backend too) normalizes and validates.
 | `minAgentVersion` / `maxAgentVersion` | none | Semantic versions; checked at install, rollback and every start. |
 | `targetOs` | `Any` | Existing field, now enforced (`Windows`, `Linux`, `Any`). |
 | `dependencies` | none | Other plugins (installed or built-in) with a minimum version. |
-| `service` | defaults | Restart policy `Always` / `OnFailure` (default) / `Never`, auto start, health check interval and threshold. |
+| `service` | defaults | Restart policy `Always` / `OnFailure` (default) / `Never`, auto start, health check interval (0 = the agent default, at most 86,400 s) and unhealthy threshold (0 = the default, at most 1,000); values outside are refused at registration and install. |
 | `configurationSchema` | none | Types `string`, `integer`, `number`, `boolean`, `array` (of strings); `default`, `enum`, `minimum`, `maximum`, `secret`, `required`. Without a schema the values are passed through unchecked (schema 1). |
 
 **The signed manifest is authoritative.** For a double-signed bundle the agent takes the manifest and files
-from the signed package (`PayloadBase64`), not from the unsigned copy next to it, so nobody can strip a
-declared capability or change the kind after signing.
+from the signed package (`PayloadBase64`), not from the unsigned copy next to it, at install and again at every
+load of a stored bundle, so nobody can strip or add a declared capability, change the kind or the confinement level
+after signing, also not by editing the stored bundle.
 
 ## 3. Capabilities and their enforcement
 
@@ -88,7 +95,7 @@ declared capability or change the kind after signing.
 | `network.loopback` | Local services only (e.g. the browser DevTools port). |
 | `fs.read[:<path>]`, `fs.write[:<path>]` | Files below the path (unscoped = anywhere). The plugin's own data directory is always writable. |
 | `plc.read`, `plc.write` | PLC values through the agent's drivers. `plc.write` is never in the default policy. |
-| `localapi` | The local extension API: the process receives `HEIMDALL_AGENT_URL` and `HEIMDALL_EXTENSION_KEY`. |
+| `localapi` | The local extension API: the process receives `HEIMDALL_AGENT_URL` and `HEIMDALL_EXTENSION_KEY`. Telemetry and events posted there are forwarded to the backend on the device's MQTT topics, from bounded queues that drop the oldest entries first (10,000 points / 1,000 events, 4 MiB each; `docs/api/API_REFERENCE.md` §6.1). |
 | `display` | Windows / UI on the interactive desktop. |
 | `process` | Start further processes. |
 | `secret:<name>` | A named agent secret (`HEIMDALL_<NAME>` from the agent's environment, e.g. `secret:terminal-token` = `HEIMDALL_TERMINAL_TOKEN`). |
@@ -135,17 +142,31 @@ read-only). Scopes of a confined plugin must be absolute paths without `..` (`Pl
 the sandbox (the staged code) is read-only for the plugin and is rebuilt from the signed files for every start and
 execution, without following links; the plugin writes to its data directory (`HEIMDALL_PLUGIN_DATA_DIR`).
 
-**Linux** (`PluginConfinementPlanner`): the process is started as a transient systemd service,
-`systemd-run --quiet --collect --wait --pipe --service-type=exec --unit=heimdall-plugin-<id>-<n> -p ...`, with
-`NoNewPrivileges`, `PrivateTmp`, `ProtectSystem=full|strict`, `ProtectHome=read-only|tmpfs`, `ReadWritePaths` /
-`BindPaths` / `BindReadOnlyPaths` from the plugin's directories and `fs.*` scopes, `IPAddressDeny=any` (with
-`IPAddressAllow=localhost` for loopback) unless `network` is declared, and for `strict` `PrivateDevices`,
-`CapabilityBoundingSet=`, `RestrictNamespaces`, `SystemCallFilter=@system-service`, `PrivateNetwork` without any
-network capability. The environment is passed by name (`--setenv=NAME`), so the extension key never appears on a
-command line; stopping the plugin also stops the unit. The agent has to run as root on a systemd host.
+**Linux** (`PluginConfinementPlanner`): the process is started as a transient systemd service named after the plugin,
+`systemd-run --quiet --collect --wait --pipe --service-type=exec --unit=heimdall-plugin-<id> -p ...`; before each start
+(and each command execution) a unit of that name that is still running, e.g. after an agent crash, is stopped and
+awaited, so a confined plugin never runs twice. The unit runs the plugin as the unprivileged system account
+`heimdall-plugin` (`User=` / `Group=`; `install-service.sh` and the package's `sysusers.d` entry create it, a host
+without it refuses confinement) with an empty `CapabilityBoundingSet=`, `NoNewPrivileges`, `PrivateTmp`,
+`ProtectSystem=full|strict`, `ProtectHome=read-only|tmpfs`, `ReadWritePaths` / `BindPaths` / `BindReadOnlyPaths` from
+the plugin's directories and `fs.*` scopes, and `IPAddressDeny=any` (with `IPAddressAllow=localhost` for loopback)
+unless `network` is declared. `standard` adds `SystemCallFilter=~@clock @cpu-emulation @debug @module @mount @obsolete
+@privileged @raw-io @reboot @swap` (a refused call fails with `EPERM`); `strict` adds `PrivateDevices`,
+`RestrictNamespaces`, `SystemCallFilter=@system-service` and `PrivateNetwork` without any network capability. Every
+plugin shares the account, so each sees only its own data directory of the agent's plugin tree
+(`TemporaryFileSystem=<tree>:ro` with that directory bound back in). Before each start the agent hands the data
+directory (0700) and `config.json` to the account with `lchown`, which never follows a link (what earlier root runs
+left there is handed over once, recorded in `.data-owner`). Scopes with whitespace, `:` (other than a Windows drive),
+quotes, `%`, a backslash in a Unix path or control characters are refused, since a unit property would split or
+reinterpret them; the agent's own paths with a space are quoted. The environment is passed by name
+(`--setenv=NAME`), so the extension key never appears on a command line; stopping the plugin also stops the unit.
+Creating system units needs root: the packaged unit (`packaging/agent/heimdall-agent.service`) runs the agent as
+`heimdall-agent`, so confined plugins are refused there with that reason unless `AllowUnconfinedPlugins` runs them
+unconfined; the root unit of the Arch package (`deployment/agent/heimdall-agent.service`) can confine them.
 
 **Windows**: the process is placed in a Job object (kill on close, die on unhandled exception; `strict`: one process
-unless `process` is declared, UI restrictions unless `display`). A Job object cannot restrict the network or the file
+unless `process` is declared, UI restrictions unless `display`); a process the agent cannot place in its Job object
+is killed before the failure is reported. A Job object cannot restrict the network or the file
 system. So on Windows `standard` is applied only for plugins that declare `network`, and `strict` never: enforcing
 those needs the plugin to run under a dedicated low-privilege account (ACLs on its directories, a firewall rule for
 the account) or in an AppContainer (no `internetClient` capability, explicit ACL grants for its SID), which the agent
@@ -156,7 +177,9 @@ systemd, the Windows cases above, another OS) is not installed and not started; 
 and the plugin's status. `AllowUnconfinedPlugins: true` in the agent's `agent.json` (a remote configuration update
 cannot turn it on) runs such plugins, and `none` plugins, with whatever can be applied; the status then says
 `unconfinedByPolicy` and lists what is not enforced. The applied confinement is part of a process plugin's status
-(`confinement: { level, mechanism, applied, unconfinedByPolicy, properties | job, notEnforced, refusal }`).
+(`confinement: { level, mechanism, applied, unconfinedByPolicy, account, properties | job, notEnforced, refusal }`): a
+service plugin's as its runtime reports it, a command plugin's as its executions are planned; built-in plugins run
+inside the agent and report none.
 
 **Review.** `POST /api/v1/plugin/inspect` (`PluginManagement`) reads a package without registering it and returns the
 manifest, its problems, the effective capabilities and the confinement summary (level, network, paths, what that
@@ -169,11 +192,14 @@ never started, and the Job object code was not executed (Linux). The level and c
 ## 4. Lifecycle, versioning, rollback
 
 * **Persistence**: installed bundles live in `<state>/plugins/<id>/versions/<version>.json` (as received,
-  signatures included, owner-only, atomic writes) with `plugin.json` naming the current and previous version.
-  Before this change installed plugins were kept in memory only and were gone after a restart.
+  signatures included, atomic writes) with `plugin.json` naming the current and previous version. Both are written
+  with `RestrictedFile`: mode 0600 on Linux; on Windows an explicit ACL for SYSTEM, Administrators and the service
+  account with inheritance removed. Files an older agent wrote are restricted when the store loads them.
 * **Load at start**: each stored bundle is re-verified - the double signature against the trusted CAs as of
   its countersignature time (so a later certificate expiry does not uninstall it), or dev mode for unsigned
-  ones. A bundle that no longer verifies (e.g. the CA was removed from `TrustedCaCertificatesPem`) is not loaded.
+  ones - and loaded as signed (manifest and files from the signed package). A bundle that no longer verifies (e.g.
+  the CA was removed from `TrustedCaCertificatesPem`) is not loaded. A plugin stored in more than one directory is
+  loaded once, from the one installed last (the others are named in the log); an uninstall deletes them all.
 * **Upgrade**: installing a higher version replaces the current one and keeps it as the previous version.
   The same version re-installs in place. A **lower version is refused** (a replayed old, vulnerable but
   validly signed bundle cannot downgrade a plugin); use rollback or uninstall first.
@@ -190,13 +216,29 @@ never started, and the Job object code was not executed (Linux). The level and c
 | Restart delay | `PluginRestartBackoffSeconds` (2 s), doubling per consecutive failure up to `PluginRestartBackoffMaxSeconds` (300 s) |
 | Failure count reset | after a run of 60 s |
 | Crash-loop limit | `PluginMaxConsecutiveFailures` (0 = keep retrying at the maximum delay); then `Failed` until started again |
-| Health check | `service.healthCheckIntervalSeconds` (30 s), `service.unhealthyThreshold` (3) failures in a row = hang: the instance is stopped (graceful, then killed) and restarted |
+| Health check | `service.healthCheckIntervalSeconds` (30 s; 0 to 86,400), `service.unhealthyThreshold` (3; 0 to 1,000) failures in a row = hang: the instance is stopped as below and restarted |
 | Restart policy | `OnFailure`: a clean exit (code 0) is final; `Always`: every exit restarts; `Never` |
-| Stop | cancellation, then 15 s, then the process tree is killed |
+| Stop | see below |
+
+**What a stop does** (operator stop, restart, configuration or version change, disable, uninstall, a revoked
+capability, a hang, agent shutdown): the run is cancelled.
+- **Process plugins get no grace period.** The cancellation kills the process tree at once (`TerminateProcess` on
+  Windows, `SIGKILL` on Linux); a confined Linux plugin's transient unit is then stopped with
+  `systemctl stop`. A plugin cannot flush buffers or close sessions on a stop: write data as it goes.
+- **Built-in plugins** (the kiosk browser closes its browser, which is killed after 5 s) get `StopTimeout` (15 s) to
+  end; a run still going then is killed and gets `KillTimeout` (5 s) more.
+- A run that still lives after that stays `Stopping` and is never started a second time next to itself (a restart or
+  a changed version waits); it becomes `Stopped` once it has ended.
+
+**Command plugins** run once per `EXECUTE_PLUGIN` with `PluginExecutionTimeoutSeconds`; the timeout kills the process
+tree. One execution per plugin runs at a time (a second is refused while the first runs). Each output stream keeps its
+first 64 Ki characters (the rest is read and discarded; the kept text says how much was cut).
 
 A runtime that cannot even be created (invalid configuration, missing capability) is `Failed` immediately
-and not retried in a loop. An operator stop (`stop`) sticks until `start` / `restart` (it is not persisted
-across agent restarts).
+and not retried in a loop; it is started again when its version or configuration changes. A plugin blocked by a
+disable, a revoked capability, an incompatibility or a missing dependency is started again (as a new plugin) as soon
+as that is lifted. An operator stop (`stop`) sticks until `start` / `restart` (it is not persisted across agent
+restarts).
 
 States: `Installed` (command plugin or service not started), `Disabled`, `Starting`, `Running`,
 `BackingOff` (with `nextRestartUtc`), `Stopping`, `Stopped`, `Delegated` (the visible part runs elsewhere,
@@ -216,8 +258,21 @@ see §6), `Failed` (with the reason).
 `Enabled` defaults to on for installed plugins and off for built-ins. Values are validated against the schema
 (changes through the APIs are refused with the reason; a hand-edited invalid value makes the plugin `Failed`
 with the reason). Secret values (`secret: true`, or a name containing token / secret / password / key) are
-returned as `***` by every API and never logged. A process plugin reads its effective configuration from the
-owner-only file `HEIMDALL_PLUGIN_CONFIG_FILE`.
+returned as `***` by every API and never logged. A built-in plugin can refuse a configuration its schema cannot rule
+out (`IBuiltInPlugin.ValidateConfiguration`, given the effective values with the defaults applied): the change is
+refused with its reasons before anything is saved; enabling or disabling alone is not checked, so a plugin can always
+be switched off (the kiosk browser does not implement the check yet).
+
+A process plugin reads its effective configuration, secret values included in clear text, from the file named by
+`HEIMDALL_PLUGIN_CONFIG_FILE` (`<state>/plugins/<id>/data/config.json`, rewritten at every start). It is written with
+`RestrictedFile`: mode 0600 on Linux, handed to the `heimdall-plugin` account for a confined plugin; on Windows an
+explicit ACL for SYSTEM, Administrators and the service account with inheritance removed. The plugin's own data files
+and the staged copies of its code are not restricted file by file: they take the permissions of their directories.
+On Windows the state directory is closed to ordinary users only where the installer restricted
+`%ProgramData%\Heimdall` (`install-service.ps1`, the MSI); the staged code lies in `<install dir>\sandboxes`, which
+keeps the Program Files permissions (readable by local users; the code is not secret). On Linux the tarball install
+makes `/var/lib/heimdall-agent` 0750 for the service account; the Arch package's root unit leaves systemd's 0755, and a
+confined plugin's data directory is 0700 for the `heimdall-plugin` account.
 
 **Control**
 
