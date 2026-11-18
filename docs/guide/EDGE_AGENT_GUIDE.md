@@ -52,7 +52,10 @@ signed `UPDATE_CONFIG`, a trust bundle, plugin settings or the local API change 
 `/etc`; the unit sets `HEIMDALL_CONFIG_DIR`), data to `/var/lib/heimdall-agent` (`state/`, `spool/`), and enables the systemd unit. The agent writes no
 log file: its log goes to the systemd journal (`journalctl -u heimdall-agent`). An existing `agent.json` / `agent.env` is kept; an
 `/etc/heimdall/agent.json` of an earlier installation is moved to the new location (the old file is kept as
-`agent.json.migrated`).
+`agent.json.migrated`). Confined process plugins run as the system account `heimdall-plugin`, which the script
+creates; confinement needs an agent running as root, which this unit is not, so process plugins are refused here
+unless `AllowUnconfinedPlugins` runs them unconfined (Configuration Reference section 4; the Arch package's root unit
+confines them).
 
 ### Windows (service)
 
@@ -93,7 +96,7 @@ has not been built or installed in this repository's test setup yet (`docs/WINDO
 | Broker | `MQTT_BROKER_HOST`, `MQTT_BROKER_PORT` (Linux: `agent.env`; Windows: service environment) or the host of `BackendUrl` in `agent.json` | the backend host, 1883 |
 | Backend HTTP API | `BackendUrl` in `agent.json`; `BACKEND_URL` (or `Backend__Url`) in the agent's environment fills it in while `agent.json` still has the built-in default | the backend's HTTP address as the controller reaches it, e.g. `http://heimdall.plant.example:5001` (the port the backend's `ASPNETCORE_URLS` / reverse proxy serves). **Required for crash reports and recipe change events** (`POST /api/v1/DiagnosticSnapshot/crash-telemetry` and `recipe-changed`, with the agent key); the default `http://localhost:5001` works only with the backend on the controller itself. Open this port from the controller next to the broker port. Failures are logged as warnings that name the URL; crash reports wait and are sent again, recipe change events are lost. |
 | Agent key | `HEIMDALL_AGENT_KEY` | the backend's `HEIMDALL_AGENT_KEY`; the agent connects as `heimdall_agent:{machineIdentifier}` and the broker restricts it to its own topics (agents older than 2026-11-13 are refused unless the backend sets `MQTT_REQUIRE_AGENT_IDENTITY=false`) |
-| TLS to the broker | `MQTT_USE_TLS=true` or `MqttUseTls: true` | validated against `TrustedCaCertificatesPem` (else the OS trust store); default port 8883 |
+| TLS to the broker | `MQTT_USE_TLS=true` or `MqttUseTls: true` | default port 8883. The broker certificate must name the host and be issued by the Heimdall CA for server authentication (the CA the trust bundle marks with `Heimdall-Trust-Source`), or be pinned in `MqttTrustedBrokerCertificatesPem` in `agent.json` (that certificate or its CA: needed for a broker certificate from an enterprise or public CA, set before the trust bundle push). An agent whose bundle has no marks yet accepts any CA of `TrustedCaCertificatesPem` and logs that the broker is not pinned; without a bundle the OS trust store decides |
 | Client certificate (optional, needs a TLS endpoint on the broker) | `AuthType: HeimdallCert` or `UserCert` in `agent.json` | `ClientCertificatePath`: a PKCS #12 file (`ClientCertificatePassword`) or a PEM certificate with its key in the same file or in `ClientCertificateKeyPath`. `UserCert` on Windows without a path: the certificate in `LocalMachine\My` with `ClientCertificateThumbprint`, else the newest one with the client-authentication usage issued by a CA of `TrustedCaCertificatesPem`. Without a usable certificate and private key the agent does not connect and logs why. |
 | Command trust | `ServerPublicKey` in `agent.json` (required) | the public key (PEM) of the backend's `HEIMDALL_MASTER_PRIVATE_KEY`. Without it the agent rejects every command. It is read only from `agent.json`: `HEIMDALL_MASTER_PUBLIC_KEY` in the environment does not count |
 | Clock | NTP on the PC | within 5 minutes of the backend's clock, or the agent rejects signed commands; the backend shows the offset (`agentClockOffsetSeconds`) and records an `AgentClock` event beyond it |
@@ -150,7 +153,10 @@ to an IP address, `localhost`, the machine's own name or a host name of `AGENT_U
 rebinding): list other DNS names that reach a widened binding in `AGENT_ALLOWED_HOSTS`. State-changing routes
 (`POST /api/config`, `/api/trigger-report`, `/api/ads/toggle`) and `GET /api/diagnostics/dump` need the
 header `X-Heimdall-Local-Key` with `HEIMDALL_LOCAL_API_KEY` or the generated `<state>/local-api.key`
-(readable by the service account and administrators only). Secrets are redacted from every response.
+(readable by the service account and administrators only). Secrets are redacted from every response. Plugins and
+local integrations use the extension API on the same port (`/api/v1/agent/status`, `/api/v1/extensions/*`) with its
+own key, required also on loopback: `ExtensionApiKey` / `HEIMDALL_EXTENSION_KEY`, or the key the agent generates in
+`<state>/extension-api.key` (administrators only); plugins with `localapi` receive it (API Reference section 6.1).
 
 ## 7. Files to keep
 
@@ -158,7 +164,8 @@ header `X-Heimdall-Local-Key` with `HEIMDALL_LOCAL_API_KEY` or the generated `<s
 |---|---|
 | `agent.json` (and the agent's backup `agent.json.bak`) | configuration |
 | `state/identity.json`, `state/session.json`, `state/crash.json` | identity, session markers used to classify the previous run, last crash |
-| `state/local-api.key`, `state/spool.key` | local API key, spool data key (DPAPI-wrapped on Windows, 0600 on Linux) |
+| `state/local-api.key`, `state/spool.key`, `state/extension-api.key` | local API key, spool data key (DPAPI-wrapped on Windows, 0600 on Linux), extension API key |
+| `state/plugins/` | installed plugins (current and previous version) and each plugin's data |
 | `state/command-nonces.json` | replay protection for signed commands |
 | `state/opcua/pki/` | OPC UA application certificate and trust lists |
 | `spool/` | data waiting for the broker |

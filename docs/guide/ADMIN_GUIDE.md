@@ -186,9 +186,15 @@ Heimdall runs its own certificate authority for users, kiosk computers and plugi
   removed; replace it first.
 - **Distribution**: every trust-store change queues a signed configuration command carrying only the
   trust bundle to the agents (an undelivered older bundle is replaced). *Push trust bundle* sends it again
-  on demand, to your organisation or (system administrators) to every organisation.
+  on demand, to your organisation or (system administrators) to every organisation. The bundle marks which CA is
+  Heimdall's (`Heimdall-Trust-Source` lines): after upgrading from a backend without the marks, push it to every
+  organisation once. Until an agent has it, it refuses to install new plugins and does not pin its MQTT broker; agents
+  whose broker certificate comes from an enterprise or public CA need `MqttTrustedBrokerCertificatesPem` in
+  `agent.json` before that push.
 - **Issuance and revocation**: issue user or computer certificates (from a CSR, or with a generated key
-  shown once as PKCS#12). Revoke with an RFC 5280 reason; the time, reason and administrator are recorded.
+  shown once as PKCS#12). A tenant IT administrator gets a computer certificate only for one of the organisation's
+  client PCs (its host name or machine identifier) and never for a platform host name: set
+  `HEIMDALL_PLATFORM_HOSTNAMES` on the backend to the broker, backend and web app host names. Revoke with an RFC 5280 reason; the time, reason and administrator are recorded.
   Revocation is published as a CRL (`GET /api/v1/certificatemanagement/crl`) and through OCSP; set
   `HEIMDALL_PKI_PUBLIC_URL` so new certificates name these endpoints.
 - **OU auto-enrolment rules**: map an AD OU to a certificate profile; saving the same OU again updates the
@@ -231,7 +237,8 @@ host in a trusted range can choose the address it is counted under. `docs/guide/
 - **Health**: the client panel shows the agent's lifecycle timeline (starts with how the previous run
   ended - orderly stop, OS shutdown, crash, kill, power loss - stops, MQTT last will), PLC driver health,
   crash reports and reported system information.
-- **Commands** (*Agent command*): configuration updates (sampling interval, trust bundle) and file checks.
+- **Commands** (*Agent command*): configuration updates (operational settings such as poll intervals and the spool
+  quota, and the trust bundle) and file checks.
   The backend signs every command; queuing answers 503 when `HEIMDALL_MASTER_PRIVATE_KEY` is not set.
   *Push Policy* (System Settings) sends the master policy to the active organisation's agents, or to every
   organisation on explicit choice by a system administrator.
