@@ -134,7 +134,10 @@ require the local API key in `X-Heimdall-Local-Key`. The VM uses `HEIMDALL_LOCAL
 machine-wide by `setup.ps1` (default `heimdall-dev-local-api-key`, or the value of
 `HEIMDALL_LOCAL_API_KEY` at setup time); `launch_agent_win.py` and `tests/integration/test_windows_endpoint.py`
 read the same variable on the host with the same default. The tray icon sends it too (or, without
-the variable, reads `%ProgramData%\Heimdall\state\local-api.key`, which only elevated administrators can read).
+the variable, reads `%ProgramData%\Heimdall\state\local-api.key`, which only elevated administrators can read),
+but only while every listener on port 5998 is the `HeimdallAgent` service: with the watcher's agent started from the
+scheduled task (a console process) its *Trigger*, *Toggle ADS* and *Reload* items refuse to send the key and say so;
+the agent installed as the service (`tools/launch_agent_win.py`) gets them.
 A real installation leaves the variable unset: the agent then generates `local-api.key` in its state directory.
 
 ### D. PLC Drivers on the Windows Agent
