@@ -25,14 +25,15 @@ internal sealed class OpcUaPubSubTestPublisher : IDisposable
 
     public OpcUaPubSubTestPublisher(string transportProfile, string url, object publisherId, string? topic = null, string? metaDataTopic = null,
         double publishingIntervalMs = 100, uint majorVersion = 1, DataSetFieldContentMask fieldMask = DataSetFieldContentMask.None,
-        bool singleDataSetMessage = false)
+        bool singleDataSetMessage = false, IReadOnlyCollection<string>? omitFields = null)
     {
-        Configuration = CreateConfiguration(transportProfile, url, publisherId, topic, metaDataTopic, publishingIntervalMs, majorVersion, fieldMask, singleDataSetMessage);
+        Configuration = CreateConfiguration(transportProfile, url, publisherId, topic, metaDataTopic, publishingIntervalMs, majorVersion, fieldMask, singleDataSetMessage,
+            omitFields ?? Array.Empty<string>());
         Application = UaPubSubApplication.Create(Configuration, Telemetry);
-        Write("SpindleRpm", 1500.5);
-        Write("TemperatureC", 41.25);
-        Write("PartsProduced", 1234u);
-        Write("MachineState", "RUNNING");
+        if (omitFields?.Contains("SpindleRpm") != true) Write("SpindleRpm", 1500.5);
+        if (omitFields?.Contains("TemperatureC") != true) Write("TemperatureC", 41.25);
+        if (omitFields?.Contains("PartsProduced") != true) Write("PartsProduced", 1234u);
+        if (omitFields?.Contains("MachineState") != true) Write("MachineState", "RUNNING");
     }
 
     public PubSubConfigurationDataType Configuration { get; }
@@ -86,7 +87,7 @@ internal sealed class OpcUaPubSubTestPublisher : IDisposable
     public void Dispose() => Application.Dispose();
 
     private static PubSubConfigurationDataType CreateConfiguration(string profile, string url, object publisherId, string? topic, string? metaDataTopic,
-        double publishingIntervalMs, uint majorVersion, DataSetFieldContentMask fieldMask, bool singleDataSetMessage)
+        double publishingIntervalMs, uint majorVersion, DataSetFieldContentMask fieldMask, bool singleDataSetMessage, IReadOnlyCollection<string> omitFields)
     {
         var connection = new PubSubConnectionDataType
         {
@@ -160,6 +161,7 @@ internal sealed class OpcUaPubSubTestPublisher : IDisposable
         connection.WriterGroups.Add(writerGroup);
 
         var metaData = MetaData(majorVersion);
+        metaData.Fields = new FieldMetaDataCollection(metaData.Fields.Where(f => !omitFields.Contains(f.Name)));
         var source = new PublishedDataItemsDataType { PublishedData = [] };
         foreach (var field in metaData.Fields)
         {

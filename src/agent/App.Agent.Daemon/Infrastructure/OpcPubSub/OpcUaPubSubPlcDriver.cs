@@ -18,6 +18,8 @@ using Microsoft.Extensions.Logging;
 /// selected DataSet in the points whose <see cref="PlcPointConfig.Address"/> is the field name; the
 /// driver host publishes them like any other driver. "Connected" means the broker session (or the bound
 /// socket) is up; when no DataSetMessage arrived for <c>MessageTimeoutMs</c> the values are marked bad.
+/// When the publisher's DataSetMetaData (MetaDataSource Publisher) no longer has a point's field, that
+/// point is marked bad and the error recorded, instead of keeping its last value as good.
 /// Signed or encrypted UADP messages are refused and counted.
 /// </summary>
 public sealed class OpcUaPubSubPlcDriver : PlcDriverBase
@@ -34,6 +36,7 @@ public sealed class OpcUaPubSubPlcDriver : PlcDriverBase
     private DateTimeOffset? _lastMessageAt, _lastDataSetAt;
     private long _lastDataSetTimestamp; // monotonic, for the message timeout (wall-clock steps do not count)
     private bool _stale;
+    private string? _metaDataFields; // the field names of the publisher metadata last checked against the points
 
     public OpcUaPubSubPlcDriver(PlcDriverConfig config, ITelemetryContext telemetry, string? agentTrustedCaPem, ILogger logger,
         Func<IOpcUaPubSubTransport>? transportFactory = null, TimeProvider? timeProvider = null, Func<int, TimeSpan>? backoff = null)
@@ -88,6 +91,7 @@ public sealed class OpcUaPubSubPlcDriver : PlcDriverBase
     {
         var now = Time.GetUtcNow();
         PubSubDecodeResult result;
+        (List<PlcPointConfig> Points, string MetaData)? missing = null;
         lock (_messageLock)
         {
             _messages++;
@@ -105,7 +109,10 @@ public sealed class OpcUaPubSubPlcDriver : PlcDriverBase
                     _stale = false;
                     foreach (var dataSet in result.DataSets) TrackSequence(dataSet);
                     break;
-                case PubSubMessageOutcome.MetaData: _metaData++; break;
+                case PubSubMessageOutcome.MetaData:
+                    _metaData++;
+                    missing = PointsMissingFromNewMetaData();
+                    break;
                 case PubSubMessageOutcome.Filtered: _filtered++; break;
                 case PubSubMessageOutcome.AwaitingMetaData: _awaiting++; break;
                 case PubSubMessageOutcome.SecuredRefused: _secured++; break;
@@ -118,12 +125,36 @@ public sealed class OpcUaPubSubPlcDriver : PlcDriverBase
             case PubSubMessageOutcome.Data:
                 foreach (var dataSet in result.DataSets) Apply(dataSet, now);
                 break;
+            case PubSubMessageOutcome.MetaData when missing is { Points.Count: > 0 } gone:
+                // No DataSetMessage will carry these fields any more: their last values must not stay good.
+                foreach (var point in gone.Points) StoreValue(point, null, false);
+                string fields = string.Join(", ", gone.Points.Select(p => p.Address.Trim()).Distinct(StringComparer.Ordinal));
+                RecordError($"the publisher's DataSetMetaData {gone.MetaData} has no field {fields}: no value for those points");
+                Logger.LogWarning("OPC UA PubSub driver {Driver}: DataSetMetaData {MetaData} has no field {Fields}", Config.Name, gone.MetaData, fields);
+                break;
             case PubSubMessageOutcome.SecuredRefused:
             case PubSubMessageOutcome.DecodeError:
                 RecordError($"{message.Source}: {result.Detail}");
                 Logger.LogDebug("OPC UA PubSub driver {Driver}: {Outcome} from {Source}: {Detail}", Config.Name, result.Outcome, message.Source, result.Detail);
                 break;
         }
+    }
+
+    /// <summary>
+    /// After an accepted DataSetMetaData (called under the message lock): the points whose field the new
+    /// field list does not have, or null when the field list is the one checked before.
+    /// </summary>
+    private (List<PlcPointConfig> Points, string MetaData)? PointsMissingFromNewMetaData()
+    {
+        var metaData = _decoder.MetaData;
+        if (metaData?.Fields == null) return null;
+        var names = metaData.Fields.Where(f => f?.Name != null).Select(f => f.Name).ToHashSet(StringComparer.Ordinal);
+        string key = string.Join('\n', names.Order(StringComparer.Ordinal));
+        if (key == _metaDataFields) return null;
+        _metaDataFields = key;
+        var missing = Config.Points.Where(p => p != null && !names.Contains(p.Address.Trim())).ToList();
+        string version = $"'{metaData.Name}' {metaData.ConfigurationVersion?.MajorVersion ?? 0}.{metaData.ConfigurationVersion?.MinorVersion ?? 0}";
+        return (missing, version);
     }
 
     private void TrackSequence(PubSubDataSet dataSet)

@@ -370,6 +370,42 @@ public sealed class OpcUaPubSubPlcDriverTests
     }
 
     [Fact]
+    public async Task PublisherMetaData_WithoutAConfiguredField_MarksThatPointBad_InsteadOfFreezingIt()
+    {
+        // The PLC programmer renames TemperatureC: the publisher sends DataSetMetaData 2.1 without it.
+        using var v1 = new OpcUaPubSubTestPublisher(JsonProfile, "mqtt://localhost:1883", 42, "t", "t/meta");
+        using var v2 = new OpcUaPubSubTestPublisher(JsonProfile, "mqtt://localhost:1883", 42, "t", "t/meta", majorVersion: 2, omitFields: new[] { "TemperatureC" });
+        var config = Config(configure: o => { o.MetaDataSource = "Publisher"; o.DataSetFields.Clear(); o.ConfigurationMajorVersion = 0; });
+        var transport = new ScriptedTransport();
+        await using var driver = Driver(config, () => transport);
+        using var cts = new CancellationTokenSource();
+        var run = driver.RunAsync(cts.Token);
+        await PlcTestWait.UntilAsync(() => driver.GetHealth().Connected, TimeSpan.FromSeconds(5), "connected");
+
+        foreach (var (payload, _) in v1.Encode()) driver.HandleMessage(new PubSubRawMessage(payload, "t"));
+        Assert.Equal(3, driver.GetHealth().PointsGood);
+        Assert.Equal(0, driver.GetHealth().ErrorCount);
+
+        var cycle = v2.Encode();
+        driver.HandleMessage(new PubSubRawMessage(Assert.Single(cycle, m => m.IsMetaData).Payload, "t/meta"));
+        Assert.False(driver.Values["TemperatureC"].IsGood); // no DataSetMessage will carry it any more
+        Assert.Contains("no field TemperatureC", driver.GetHealth().LastError, StringComparison.Ordinal);
+
+        driver.HandleMessage(new PubSubRawMessage(Assert.Single(cycle, m => !m.IsMetaData).Payload, "t"));
+        Assert.Equal(2, driver.GetHealth().PointsGood);
+        Assert.False(driver.Values["TemperatureC"].IsGood);
+        Assert.Equal(QualityCode.QualityUncertain, PlcMemoryBlockBuilder.Build(config, driver.Values)!.Quality);
+
+        // The same metadata again (publishers repeat it) is not a new error.
+        long errors = driver.GetHealth().ErrorCount;
+        driver.HandleMessage(new PubSubRawMessage(Assert.Single(cycle, m => m.IsMetaData).Payload, "t/meta"));
+        Assert.Equal(errors, driver.GetHealth().ErrorCount);
+
+        cts.Cancel();
+        await run;
+    }
+
+    [Fact]
     public async Task Driver_MarksValuesBad_WhenNoDataSetMessageArrivesWithinTheTimeout()
     {
         using var publisher = new OpcUaPubSubTestPublisher(JsonProfile, "mqtt://localhost:1883", 42, "t");
