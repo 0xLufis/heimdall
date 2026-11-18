@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
@@ -144,6 +145,94 @@ public class KioskTrayScriptTests
         string header = Regex.Match(Script(Terminal), "<#.*?#>", RegexOptions.Singleline).Value;
         Assert.DoesNotContain("present the local API key", header, StringComparison.Ordinal);
         Assert.Contains("The spec never carries the workstation token, and this script\n    adds none to it", header);
+    }
+
+    // ---------------------------------------------------------------- quoting (review plugins-07)
+
+    [Theory]
+    [InlineData(@"--disk-cache-dir=C:\Kiosk Cache\")]                  // the trailing '\' escaped the closing quote
+    [InlineData(@"--foo=x\"" --load-extension=C:\evil")]                // '\"' ended the argument early: a second switch
+    [InlineData(@"--user-data-dir=C:\Users\op\AppData\Local\Heimdall\Terminal Browser\")]
+    [InlineData(@"say ""hi""")]
+    [InlineData(@"two\\ backslashes\\")]
+    [InlineData(@"C:\no-space\")]                                      // no space: passed as it is
+    [InlineData("https://heimdall.plant.local/terminal/machine/OP10?overlay=1")]
+    [InlineData("")]
+    public void ConvertToArgument_QuotesLikeTheAgentsCommandLine_AndParsesBackToOneArgument(string value)
+    {
+        string function = Function(Code(Terminal), "ConvertTo-Argument");
+        Assert.Contains("if ($value.Length -gt 0 -and $value -notmatch '[\\s\"]') { return $value }", function);
+        var replaces = Regex.Matches(function, @"-replace '([^']*)', '([^']*)'").Select(m => (Pattern: m.Groups[1].Value, Replacement: m.Groups[2].Value)).ToList();
+        Assert.Equal(2, replaces.Count);
+
+        // The script's quoting, applied as PowerShell's -replace applies it (.NET regex, case-insensitive).
+        string quoted = value.Length > 0 && !Regex.IsMatch(value, "[\\s\"]")
+            ? value
+            : "\"" + replaces.Aggregate(value, (text, r) => Regex.Replace(text, r.Pattern, r.Replacement, RegexOptions.IgnoreCase)) + "\"";
+
+#pragma warning disable CA1416 // BuildCommandLine is pure string handling
+        Assert.Equal(App.Agent.Daemon.Infrastructure.Plugins.WindowsServiceAccountProcess.BuildCommandLine("msedge.exe", new[] { value }), "msedge.exe " + quoted);
+#pragma warning restore CA1416
+        Assert.Equal(new[] { value, "--next" }, CommandLineToArgv(quoted + " --next"));
+    }
+
+    [Fact]
+    public void ProfileAndUrlArguments_AreQuotedByConvertToArgument_NotByHand()
+    {
+        string code = Code(Terminal);
+        Assert.DoesNotContain("--user-data-dir=`\"", code, StringComparison.Ordinal); // a trailing '\' in -UserDataDir broke it
+        Assert.Equal(2, Regex.Matches(code, Regex.Escape("ConvertTo-Argument \"--user-data-dir=$UserDataDir\"")).Count);
+        Assert.Contains("$browserArgs += (ConvertTo-Argument \"--app=$url\")", code);
+        Assert.Contains("$browserArgs += (ConvertTo-Argument $url)", code);
+        Assert.Contains("$browserArgs += @($specArgs | ForEach-Object { ConvertTo-Argument $_ })", code);
+    }
+
+    /// <summary>The arguments after the program name, split by the CommandLineToArgvW rules.</summary>
+    private static List<string> CommandLineToArgv(string commandLine)
+    {
+        var arguments = new List<string>();
+        var current = new System.Text.StringBuilder();
+        bool quoted = false, started = false;
+        for (int i = 0; i < commandLine.Length; i++)
+        {
+            char c = commandLine[i];
+            if (c == '\\')
+            {
+                int count = 0;
+                while (i < commandLine.Length && commandLine[i] == '\\') { count++; i++; }
+                if (i < commandLine.Length && commandLine[i] == '"')
+                {
+                    // 2n backslashes and a quote: n backslashes, the quote delimits; 2n+1: n backslashes and a literal quote.
+                    current.Append('\\', count / 2);
+                    if (count % 2 == 1) current.Append('"');
+                    else quoted = !quoted;
+                }
+                else
+                {
+                    current.Append('\\', count); // backslashes not before a quote are literal
+                    i--;
+                }
+                started = true;
+            }
+            else if (c == '"')
+            {
+                quoted = !quoted;
+                started = true;
+            }
+            else if ((c == ' ' || c == '\t') && !quoted)
+            {
+                if (started) arguments.Add(current.ToString());
+                current.Clear();
+                started = false;
+            }
+            else
+            {
+                current.Append(c);
+                started = true;
+            }
+        }
+        if (started) arguments.Add(current.ToString());
+        return arguments;
     }
 
     // ---------------------------------------------------------------- Windows PowerShell 5.1

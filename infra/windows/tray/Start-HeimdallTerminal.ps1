@@ -193,10 +193,12 @@ if (-not $BrowserPath) { $BrowserPath = Find-Browser }
 $isEdge = [IO.Path]::GetFileNameWithoutExtension($BrowserPath) -ieq 'msedge'
 $processName = [IO.Path]::GetFileNameWithoutExtension($BrowserPath)
 
-# Quotes an argument for Start-Process (which joins the list with spaces).
+# Quotes one argument for Start-Process, which joins the list with spaces, by the CommandLineToArgvW rules (as the
+# agent's WindowsServiceAccountProcess.BuildCommandLine does): the backslashes before a quote and at the end are
+# doubled, so a value with '"' or a trailing '\' stays one argument and cannot split into further switches.
 function ConvertTo-Argument([string]$value) {
-    if ($value -match '[\s"]') { return '"' + ($value -replace '"', '\"') + '"' }
-    return $value
+    if ($value.Length -gt 0 -and $value -notmatch '[\s"]') { return $value }
+    return '"' + (($value -replace '(\\*)"', '$1$1\"') -replace '(\\+)$', '$1$1') + '"'
 }
 
 Add-Type -AssemblyName System.Windows.Forms
@@ -212,7 +214,7 @@ if ($spec) {
         Write-Warning 'The agent holds no workstation token, so the terminal opens without one. This session''s token is not put on the browser command line: configure it for the agent (the kiosk plugin''s "token", or HEIMDALL_TERMINAL_TOKEN for the agent service).'
     }
     New-Item -ItemType Directory -Force -Path $UserDataDir | Out-Null
-    $browserArgs = @("--user-data-dir=`"$UserDataDir`"")
+    $browserArgs = @(ConvertTo-Argument "--user-data-dir=$UserDataDir")
     $browserArgs += @($specArgs | ForEach-Object { ConvertTo-Argument $_ })
     if ($spec.mode -eq 'App' -and $null -eq (Get-SpecValue $spec 'windowX')) {
         $w = [Math]::Min([int]$spec.windowWidth, $area.Width)
@@ -246,7 +248,7 @@ if (-not $PSBoundParameters.ContainsKey('Y')) {
 # --- Browser arguments ---------------------------------------------------------------------------
 New-Item -ItemType Directory -Force -Path $UserDataDir | Out-Null
 $browserArgs = @(
-    "--user-data-dir=`"$UserDataDir`"",
+    (ConvertTo-Argument "--user-data-dir=$UserDataDir"),
     '--no-first-run',
     '--no-default-browser-check',
     '--disable-pinch',
@@ -258,9 +260,9 @@ if ($DevToolsPort -gt 0) { $browserArgs += "--remote-debugging-port=$DevToolsPor
 if ($Kiosk) {
     $browserArgs += '--kiosk'
     if ($isEdge) { $browserArgs += '--edge-kiosk-type=fullscreen' }
-    $browserArgs += "`"$url`""
+    $browserArgs += (ConvertTo-Argument $url)
 } else {
-    $browserArgs += "--app=`"$url`""
+    $browserArgs += (ConvertTo-Argument "--app=$url")
     if ($overlay) {
         $browserArgs += "--window-size=$Width,$Height"
         $browserArgs += "--window-position=$X,$Y"
