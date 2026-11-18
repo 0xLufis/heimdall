@@ -231,6 +231,70 @@ public class PluginSupervisionTests : IDisposable
     }
 
     [Fact]
+    public async Task Host_DisableThenEnable_StartsThePluginAgain()
+    {
+        // Review plugins-01: a plugin stopped because it was disabled stayed Stopped after it was enabled again.
+        var plugin = new FakeBuiltInPlugin("svc");
+        var (host, manager, _) = Host(plugin);
+        await host.ReconcileAsync();
+        await WaitUntilAsync(() => plugin.Factory.Last?.Started == true);
+
+        Assert.True((await manager.ConfigureAsync("svc", false, null)).Success);
+        await host.ReconcileAsync();
+        Assert.True(plugin.Factory.Last!.Cancelled);
+        Assert.Equal(PluginRunState.Disabled, host.GetStatus("svc")!.State);
+
+        Assert.True((await manager.ConfigureAsync("svc", true, null)).Success);
+        await host.ReconcileAsync();
+        await WaitUntilAsync(() => plugin.Factory.Created.Count == 2 && plugin.Factory.Last!.Started, because: "enabled again");
+        Assert.Equal(PluginRunState.Running, host.GetStatus("svc")!.State);
+        await host.StopAllAsync();
+    }
+
+    [Fact]
+    public async Task Host_CapabilityRevokedThenAllowedAgain_StartsThePluginAgain_ButAnOperatorStopSticks()
+    {
+        var plugin = new FakeBuiltInPlugin("svc", capabilities: new List<string> { "plc.read" });
+        var (host, _, config) = Host(plugin);
+        await host.ReconcileAsync();
+        await WaitUntilAsync(() => plugin.Factory.Last?.Started == true);
+
+        config.Config.AllowedPluginCapabilities.Remove("plc.read");
+        await host.ReconcileAsync();
+        Assert.Equal(PluginRunState.Failed, host.GetStatus("svc")!.State);
+        config.Config.AllowedPluginCapabilities.Add("plc.read");
+        await host.ReconcileAsync();
+        await WaitUntilAsync(() => plugin.Factory.Created.Count == 2 && plugin.Factory.Last!.Started, because: "allowed again");
+
+        // Stopped by an operator, then blocked and unblocked: it stays stopped until started.
+        Assert.True((await host.StopAsync("svc")).Success);
+        config.Config.AllowedPluginCapabilities.Remove("plc.read");
+        await host.ReconcileAsync();
+        config.Config.AllowedPluginCapabilities.Add("plc.read");
+        await host.ReconcileAsync();
+        await Task.Delay(100);
+        Assert.Equal(2, plugin.Factory.Created.Count);
+        Assert.Equal(PluginRunState.Stopped, host.GetStatus("svc")!.State);
+    }
+
+    [Fact]
+    public async Task Host_AFailedStart_IsTriedAgain_WhenTheConfigurationChanges()
+    {
+        var plugin = new FakeBuiltInPlugin("svc");
+        plugin.Factory.Configure = _ => throw new InvalidOperationException("baseUrl is required");
+        var (host, manager, _) = Host(plugin);
+        await host.ReconcileAsync();
+        await WaitUntilAsync(() => host.GetStatus("svc")!.State == PluginRunState.Failed);
+
+        plugin.Factory.Configure = null;
+        Assert.True((await manager.ConfigureAsync("svc", null, new JsonObject { ["interval"] = 7 })).Success);
+        await host.ReconcileAsync();
+        await WaitUntilAsync(() => plugin.Factory.Last?.Started == true, because: "the changed configuration is started");
+        Assert.Equal(7, plugin.Contexts.Last().GetInt("interval", 0));
+        await host.StopAllAsync();
+    }
+
+    [Fact]
     public async Task Host_OperatorStop_SurvivesReconcile_UntilStartedAgain()
     {
         var plugin = new FakeBuiltInPlugin("svc");

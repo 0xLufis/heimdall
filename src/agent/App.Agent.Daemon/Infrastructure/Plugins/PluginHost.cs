@@ -164,10 +164,20 @@ public sealed class PluginHost : BackgroundService, IPluginHost
                 string? blocked = _manager.GetBlockingReason(descriptor);
                 if (blocked != null)
                 {
-                    if (entry != null && entry.Supervisor.IsActive)
+                    if (entry != null)
                     {
-                        _logger.LogWarning("Stopping plugin '{PluginId}': {Reason}", id, blocked);
-                        await entry.Supervisor.StopAsync(blocked).ConfigureAwait(false);
+                        if (entry.Supervisor.IsActive)
+                        {
+                            _logger.LogWarning("Stopping plugin '{PluginId}': {Reason}", id, blocked);
+                            await entry.Supervisor.StopAsync(blocked).ConfigureAwait(false);
+                        }
+                        // Forget it (review plugins-01): when the block is lifted (enabled again, capability allowed
+                        // again ...) nothing else would differ, so the pass that finds it unblocked creates and starts
+                        // it like a new plugin. Its status meanwhile says Disabled / Failed with the reason.
+                        lock (_gate)
+                        {
+                            if (_entries.TryGetValue(id, out var current) && ReferenceEquals(current, entry)) _entries.Remove(id);
+                        }
                     }
                     continue;
                 }
@@ -176,10 +186,14 @@ public sealed class PluginHost : BackgroundService, IPluginHost
                 if (entry != null && entry.Fingerprint != fingerprint)
                 {
                     bool wasActive = entry.Supervisor.IsActive;
-                    _logger.LogInformation("Plugin '{PluginId}' changed (version, configuration or capabilities); {Action}.", id, wasActive ? "restarting it" : "re-creating it");
+                    // A run that failed (the runtime could not be created, a crash loop that was given up) is tried
+                    // again with the changed version or configuration, which may well be the fix.
+                    bool hadFailed = entry.Supervisor.Snapshot.State == PluginRunState.Failed;
+                    _logger.LogInformation("Plugin '{PluginId}' changed (version, configuration or capabilities); {Action}.", id, wasActive || hadFailed ? "restarting it" : "re-creating it");
                     await entry.Supervisor.StopAsync("Replaced by a changed version or configuration.").ConfigureAwait(false);
                     entry = CreateEntry(descriptor, fingerprint);
-                    if (wasActive && !operatorStopped) entry.Supervisor.Start();
+                    bool autoStart = descriptor.Manifest.Service?.AutoStart ?? true;
+                    if ((wasActive || (hadFailed && autoStart)) && !operatorStopped) entry.Supervisor.Start();
                     continue;
                 }
 
