@@ -9,13 +9,22 @@ namespace App.Backend.Api.Services.Retention;
 /// request). Agent commands (<c>queued_agent_commands</c>): a command that left the queue (delivered, or dropped as
 /// expired) is deleted <c>AgentCommands:RetentionDays</c> (default <see cref="DefaultCommandRetentionDays"/>) after it was
 /// queued and delivered; a command no agent ever fetched (a dead or replaced PC) is deleted once it has been expired for
-/// that long. Commands without an expiry that were never delivered stay (nothing says they are dead).
+/// that long. Commands without an expiry that were never delivered stay (nothing says they are dead). Audit rows
+/// (<c>audit_logs</c>) older than <c>Audit:RetentionDays</c> (default <see cref="DefaultAuditRetentionDays"/>) and agent
+/// events (<c>agent_events</c>) older than <c>AgentEvents:RetentionDays</c> (default <see cref="DefaultAgentEventRetentionDays"/>)
+/// are deleted too. Audit rows are append-only in PostgreSQL (migration <c>AuditLogImmutability</c>): the sweep is the one
+/// writer that marks its transaction (<see cref="App.Shared.Migrations.AuditLogImmutability.RetentionSetting"/>) so the
+/// trigger lets its DELETE through.
 /// </summary>
 public sealed class RetentionSweeper : BackgroundService
 {
     public static readonly TimeSpan SweepInterval = TimeSpan.FromHours(1);
     public const int DefaultCommandRetentionDays = 90;
     public const string CommandRetentionConfigKey = "AgentCommands:RetentionDays";
+    public const int DefaultAuditRetentionDays = 365;
+    public const string AuditRetentionConfigKey = "Audit:RetentionDays";
+    public const int DefaultAgentEventRetentionDays = 90;
+    public const string AgentEventRetentionConfigKey = "AgentEvents:RetentionDays";
 
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<RetentionSweeper> _logger;
@@ -24,12 +33,20 @@ public sealed class RetentionSweeper : BackgroundService
     /// <summary>Days processed and expired agent commands are kept.</summary>
     public int CommandRetentionDays { get; }
 
+    /// <summary>Days audit rows are kept.</summary>
+    public int AuditRetentionDays { get; }
+
+    /// <summary>Days agent events are kept.</summary>
+    public int AgentEventRetentionDays { get; }
+
     public RetentionSweeper(IServiceScopeFactory scopeFactory, ILogger<RetentionSweeper> logger, IConfiguration? configuration = null, TimeProvider? clock = null)
     {
         _scopeFactory = scopeFactory;
         _logger = logger;
         _clock = clock ?? TimeProvider.System;
         CommandRetentionDays = Days(configuration, CommandRetentionConfigKey, DefaultCommandRetentionDays);
+        AuditRetentionDays = Days(configuration, AuditRetentionConfigKey, DefaultAuditRetentionDays);
+        AgentEventRetentionDays = Days(configuration, AgentEventRetentionConfigKey, DefaultAgentEventRetentionDays);
     }
 
     /// <summary>The configured value when it is a positive whole number, else <paramref name="fallback"/>.</summary>
@@ -76,7 +93,38 @@ public sealed class RetentionSweeper : BackgroundService
             _logger.LogInformation("Deleted {Count} agent commands processed or expired before {Cutoff:O} ({Key} {Days})",
                 commands, commandCutoff, CommandRetentionConfigKey, CommandRetentionDays);
         }
-        return new RetentionSweepResult(commands);
+
+        var eventCutoff = (now - TimeSpan.FromDays(AgentEventRetentionDays)).UtcDateTime;
+        var events = await DeleteAsync(db, db.AgentEvents.IgnoreQueryFilters().Where(e => e.Timestamp < eventCutoff), cancellationToken);
+        if (events > 0)
+        {
+            _logger.LogInformation("Deleted {Count} agent events older than {Cutoff:O} ({Key} {Days})", events, eventCutoff, AgentEventRetentionConfigKey, AgentEventRetentionDays);
+        }
+
+        var auditCutoff = now - TimeSpan.FromDays(AuditRetentionDays);
+        var audit = await DeleteAuditAsync(db, auditCutoff, cancellationToken);
+        if (audit > 0)
+        {
+            _logger.LogInformation("Deleted {Count} audit rows older than {Cutoff:O} ({Key} {Days})", audit, auditCutoff, AuditRetentionConfigKey, AuditRetentionDays);
+        }
+        return new RetentionSweepResult(commands, events, audit);
+    }
+
+    /// <summary>
+    /// Deletes audit rows older than <paramref name="cutoff"/>. On PostgreSQL in a transaction that first sets
+    /// <see cref="App.Shared.Migrations.AuditLogImmutability.RetentionSetting"/> (transaction-local), the only way past the
+    /// append-only trigger.
+    /// </summary>
+    public static async Task<int> DeleteAuditAsync(AppDbContext db, DateTimeOffset cutoff, CancellationToken cancellationToken = default)
+    {
+        var expired = db.AuditLogs.IgnoreQueryFilters().Where(a => a.Timestamp < cutoff);
+        if (!db.Database.IsRelational()) return await DeleteAsync(db, expired, cancellationToken);
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await db.Database.ExecuteSqlRawAsync("SELECT set_config({0}, 'on', true)",
+            [App.Shared.Migrations.AuditLogImmutability.RetentionSetting], cancellationToken);
+        var deleted = await expired.ExecuteDeleteAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return deleted;
     }
 
     /// <summary>One DELETE on PostgreSQL; tracked removal otherwise (tests).</summary>
@@ -92,4 +140,6 @@ public sealed class RetentionSweeper : BackgroundService
 
 /// <summary>Rows one <see cref="RetentionSweeper.SweepAsync"/> deleted.</summary>
 /// <param name="AgentCommands">Processed or long-expired agent commands.</param>
-public sealed record RetentionSweepResult(int AgentCommands);
+/// <param name="AgentEvents">Agent events older than their retention.</param>
+/// <param name="AuditRows">Audit rows older than their retention.</param>
+public sealed record RetentionSweepResult(int AgentCommands, int AgentEvents = 0, int AuditRows = 0);

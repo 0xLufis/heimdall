@@ -1244,6 +1244,8 @@ def render_sql(model):
     add("SET search_path TO backend, auth, public;")
     add("")
     add("-- Remove all previous plant data (tables that do not exist in an older schema are skipped).")
+    add("-- audit_logs is append-only (migration AuditLogImmutability): mark this dev wipe like the retention job.")
+    add("SELECT set_config('heimdall.audit_retention', 'on', true);")
     add("DO $$ DECLARE t text; BEGIN")
     add("  FOREACH t IN ARRAY ARRAY[" + ", ".join(q(t) for t in TRUNCATE_TABLES) + "] LOOP")
     add("    IF to_regclass(t) IS NOT NULL THEN EXECUTE 'TRUNCATE TABLE ' || t || ' CASCADE'; END IF;")
