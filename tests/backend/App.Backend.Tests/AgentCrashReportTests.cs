@@ -154,6 +154,79 @@ public class AgentCrashReportTests : IDisposable
         }
     }
 
+    private sealed class ScriptedHandler(params HttpResponseMessage[] responses) : HttpMessageHandler
+    {
+        private readonly Queue<HttpResponseMessage> _responses = new(responses);
+        public int Requests { get; private set; }
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Requests++;
+            return Task.FromResult(_responses.Count > 0 ? _responses.Dequeue() : new HttpResponseMessage(HttpStatusCode.OK));
+        }
+    }
+
+    private (DaemonSupervisorService Supervisor, AgentPaths Paths, ManualClock Clock) SupervisorWithDumps(int dumps)
+    {
+        var paths = AgentPaths.ForRoot(_root);
+        var clock = new ManualClock(DateTimeOffset.UtcNow);
+        var configService = new ConfigurationService(NullLogger<ConfigurationService>.Instance, new AgentConfig(), paths);
+        var supervisor = new DaemonSupervisorService(configService, NullLogger<DaemonSupervisorService>.Instance, paths: paths, clock: clock);
+        for (int i = 0; i < dumps; i++)
+        {
+            supervisor.GenerateCrashDump($"crash {i}", new InvalidOperationException("boom"));
+            Thread.Sleep(2); // distinct file names (millisecond stamp)
+        }
+        return (supervisor, paths, clock);
+    }
+
+    private static int Pending(AgentPaths paths) => Directory.GetFiles(paths.CrashDumpDirectory, "*.json").Length;
+
+    [Fact]
+    public async Task RefusedAgentKey_PausesUploads_InsteadOfResendingEveryHeartbeat()
+    {
+        var (supervisor, paths, clock) = SupervisorWithDumps(2);
+        var handler = new ScriptedHandler(new HttpResponseMessage(HttpStatusCode.Unauthorized));
+        using var client = new HttpClient(handler);
+
+        Assert.Equal(0, await supervisor.FlushPendingCrashTelemetryAsync("http://backend:5001", client));
+        Assert.Equal(1, handler.Requests);
+        // The next heartbeats send nothing while the same key would be refused again.
+        Assert.Equal(0, await supervisor.FlushPendingCrashTelemetryAsync("http://backend:5001", client));
+        Assert.Equal(1, handler.Requests);
+        Assert.Equal(2, Pending(paths));
+
+        // After the back-off (or with another key) they go out.
+        clock.Advance(DaemonSupervisorService.RefusedKeyBackoff);
+        Assert.Equal(2, await supervisor.FlushPendingCrashTelemetryAsync("http://backend:5001", client));
+        Assert.Equal(0, Pending(paths));
+    }
+
+    [Fact]
+    public async Task ReportTheBackendRefuses_IsMovedAside_AndRetryAfterIsHonoured()
+    {
+        var (supervisor, paths, clock) = SupervisorWithDumps(3);
+        var tooLarge = new HttpResponseMessage(HttpStatusCode.RequestEntityTooLarge);
+        var limited = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+        limited.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromSeconds(120));
+        var handler = new ScriptedHandler(tooLarge, limited);
+        using var client = new HttpClient(handler);
+
+        // The first report is too large (413): set aside for good; the second hits the rate limit (429).
+        Assert.Equal(0, await supervisor.FlushPendingCrashTelemetryAsync("http://backend:5001", client));
+        Assert.Equal(2, handler.Requests);
+        Assert.Single(Directory.GetFiles(Path.Combine(paths.CrashDumpDirectory, DaemonSupervisorService.RejectedDirectoryName)));
+        Assert.Equal(2, Pending(paths));
+
+        // Nothing is sent before Retry-After passed, then the two remaining reports are delivered.
+        clock.Advance(TimeSpan.FromSeconds(60));
+        Assert.Equal(0, await supervisor.FlushPendingCrashTelemetryAsync("http://backend:5001", client));
+        Assert.Equal(2, handler.Requests);
+        clock.Advance(TimeSpan.FromSeconds(61));
+        Assert.Equal(2, await supervisor.FlushPendingCrashTelemetryAsync("http://backend:5001", client));
+        Assert.Equal(0, Pending(paths));
+        Assert.Single(Directory.GetFiles(Path.Combine(paths.CrashDumpDirectory, DaemonSupervisorService.RejectedDirectoryName)));
+    }
+
     [Fact]
     public async Task Agent_SendsItsKeyWithCrashTelemetry()
     {

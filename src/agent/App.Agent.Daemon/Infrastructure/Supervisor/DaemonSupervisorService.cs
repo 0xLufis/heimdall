@@ -56,6 +56,23 @@ public sealed class DaemonSupervisorService : IHostedService, IDaemonSupervisor,
     private readonly string _hostname;
     private readonly RepeatedFailureLog _unobservedLog = new();
     private long _unobservedTaskExceptions;
+    private readonly TimeProvider _clock;
+    private readonly RepeatedFailureLog _uploadFailures;
+    private DateTimeOffset _uploadNotBefore = DateTimeOffset.MinValue;
+    private string? _refusedKeyFingerprint;
+    private DateTimeOffset _refusedKeyAt;
+
+    /// <summary>Crash reports the backend refused as invalid or too large are moved to this subfolder, not sent again.</summary>
+    public const string RejectedDirectoryName = "rejected";
+
+    /// <summary>Refused crash reports kept in <see cref="RejectedDirectoryName"/> (the oldest are deleted).</summary>
+    public const int MaxRejectedDumpsKept = 20;
+
+    /// <summary>After the backend refused the agent key, uploads wait for another key or this long.</summary>
+    public static readonly TimeSpan RefusedKeyBackoff = TimeSpan.FromHours(1);
+
+    /// <summary>Wait after a 429 without a usable <c>Retry-After</c>.</summary>
+    public static readonly TimeSpan DefaultRetryAfter = TimeSpan.FromMinutes(1);
     private readonly string _dumpDirectory;
     private readonly App.Agent.Daemon.Lifecycle.IAgentLifecycle? _lifecycle;
     private readonly IHostApplicationLifetime? _appLifetime;
@@ -77,10 +94,13 @@ public sealed class DaemonSupervisorService : IHostedService, IDaemonSupervisor,
         App.Agent.Daemon.Infrastructure.Identity.IMachineIdentity? identity = null,
         App.Agent.Daemon.Infrastructure.Persistence.AgentPaths? paths = null,
         App.Agent.Daemon.Lifecycle.IAgentLifecycle? lifecycle = null,
-        IHostApplicationLifetime? appLifetime = null)
+        IHostApplicationLifetime? appLifetime = null,
+        TimeProvider? clock = null)
     {
         _configService = configService;
         _logger = logger;
+        _clock = clock ?? TimeProvider.System;
+        _uploadFailures = new RepeatedFailureLog(clock: _clock);
         // Captured up front: a crash dump is written from an exception handler, possibly in a dying process,
         // which must not enumerate WMI, disks and processes as SystemInfoService.GetSystemInfo does.
         _machineIdentifier = identity?.MachineIdentifier is { Length: > 0 } machineIdentifier ? machineIdentifier : Environment.MachineName;
@@ -284,11 +304,29 @@ public sealed class DaemonSupervisorService : IHostedService, IDaemonSupervisor,
         return list;
     }
 
+    /// <summary>
+    /// Uploads the pending crash reports, oldest first. A refusal is not retried every heartbeat for ever:
+    /// 401 / 403 (agent key refused) pauses uploads until the key changes or <see cref="RefusedKeyBackoff"/> passed;
+    /// 400 / 413 / 415 / 422 (the report itself refused, e.g. too large) moves that report to
+    /// <see cref="RejectedDirectoryName"/>; 429 waits for <c>Retry-After</c>; other failures are retried with the next
+    /// heartbeat. Every refusal is logged (repeats rate-limited).
+    /// </summary>
     public async Task<int> FlushPendingCrashTelemetryAsync(string backendUrl, HttpClient? client = null)
     {
         if (!Directory.Exists(_dumpDirectory)) return 0;
         var files = Directory.GetFiles(_dumpDirectory, "*.json");
         if (files.Length == 0) return 0;
+        Array.Sort(files, StringComparer.Ordinal);
+
+        var now = _clock.GetUtcNow();
+        if (now < _uploadNotBefore) return 0;
+        string agentKey = App.Agent.Daemon.Infrastructure.AgentKey.Current();
+        string keyFingerprint = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(agentKey)));
+        if (_refusedKeyFingerprint != null)
+        {
+            if (_refusedKeyFingerprint == keyFingerprint && now - _refusedKeyAt < RefusedKeyBackoff) return 0;
+            _refusedKeyFingerprint = null;
+        }
 
         // A client created here is owned (and disposed) here; a caller's client is not.
         using var ownedClient = client == null ? new HttpClient { Timeout = TimeSpan.FromSeconds(5) } : null;
@@ -302,27 +340,103 @@ public sealed class DaemonSupervisorService : IHostedService, IDaemonSupervisor,
             try
             {
                 string json = await File.ReadAllTextAsync(file);
-                var dump = JsonSerializer.Deserialize<CrashDumpRecord>(json);
-                if (dump == null) continue;
+                CrashDumpRecord? dump;
+                try
+                {
+                    dump = JsonSerializer.Deserialize<CrashDumpRecord>(json);
+                }
+                catch (JsonException ex)
+                {
+                    SetAsideRejected(file, $"unreadable ({ex.Message})");
+                    continue;
+                }
+                if (dump == null)
+                {
+                    SetAsideRejected(file, "empty");
+                    continue;
+                }
 
                 using var request = new HttpRequestMessage(HttpMethod.Post, endpoint) { Content = JsonContent.Create(dump) };
-                request.Headers.Add(App.Contracts.Security.AgentCredentials.HttpHeaderName, App.Agent.Daemon.Infrastructure.AgentKey.Current());
+                request.Headers.Add(App.Contracts.Security.AgentCredentials.HttpHeaderName, agentKey);
                 using var response = await http.SendAsync(request);
                 if (response.IsSuccessStatusCode)
                 {
                     File.Delete(file);
                     flushed++;
+                    _uploadFailures.Succeed(out _);
                     _logger.LogInformation("Successfully delivered crash telemetry report {File} to backend", Path.GetFileName(file));
+                    continue;
+                }
+
+                int status = (int)response.StatusCode;
+                switch (status)
+                {
+                    case 401 or 403:
+                        _refusedKeyFingerprint = keyFingerprint;
+                        _refusedKeyAt = now;
+                        _logger.LogWarning("The backend refused the agent key for crash reports ({Status}); {Count} report(s) wait until HEIMDALL_AGENT_KEY changes (retried every {Hours:0} h).",
+                            status, files.Length - flushed, RefusedKeyBackoff.TotalHours);
+                        return flushed;
+                    case 400 or 413 or 415 or 422:
+                        SetAsideRejected(file, $"refused by the backend ({status})");
+                        continue;
+                    case 429:
+                        var wait = RetryAfter(response, now);
+                        _uploadNotBefore = now + wait;
+                        if (_uploadFailures.Fail(out _, out _))
+                        {
+                            _logger.LogWarning("The backend rate-limits crash reports (429); uploading again in {Seconds:0} s.", wait.TotalSeconds);
+                        }
+                        return flushed;
+                    default:
+                        if (_uploadFailures.Fail(out int attempts, out _))
+                        {
+                            _logger.LogWarning("Crash report upload failed ({Status}, {Attempts} attempt(s)); retried with the next heartbeat.", status, attempts);
+                        }
+                        return flushed;
                 }
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OutOfMemoryException)
             {
-                _logger.LogDebug("Transient failure sending crash telemetry: {Message}", ex.Message);
+                if (_uploadFailures.Fail(out int attempts, out _))
+                {
+                    _logger.LogWarning("Crash report upload failed ({Error}, {Attempts} attempt(s)); retried with the next heartbeat.", ex.Message, attempts);
+                }
                 break; // Stop iteration if backend is unreachable
             }
         }
 
         return flushed;
+    }
+
+    private static TimeSpan RetryAfter(HttpResponseMessage response, DateTimeOffset now)
+    {
+        var header = response.Headers.RetryAfter;
+        TimeSpan? wait = header?.Delta ?? (header?.Date is { } date ? date - now : null);
+        return wait is { } w && w > TimeSpan.Zero ? (w > TimeSpan.FromHours(1) ? TimeSpan.FromHours(1) : w) : DefaultRetryAfter;
+    }
+
+    /// <summary>Moves a crash report the backend can never accept out of the upload queue (kept for inspection, bounded).</summary>
+    private void SetAsideRejected(string file, string reason)
+    {
+        try
+        {
+            string rejected = Path.Combine(_dumpDirectory, RejectedDirectoryName);
+            Directory.CreateDirectory(rejected);
+            File.Move(file, Path.Combine(rejected, Path.GetFileName(file)), overwrite: true);
+            var kept = Directory.GetFiles(rejected, "*.json");
+            Array.Sort(kept, StringComparer.Ordinal);
+            for (int i = 0; i < kept.Length - MaxRejectedDumpsKept; i++)
+            {
+                App.Agent.Daemon.Infrastructure.Persistence.AtomicFile.TryDelete(kept[i]);
+            }
+            _logger.LogWarning("Crash report {File} is {Reason}; moved to {Directory}/ and not sent again.", Path.GetFileName(file), reason, RejectedDirectoryName);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(ex, "Crash report {File} is {Reason} and could not be moved aside; deleting it.", Path.GetFileName(file), reason);
+            App.Agent.Daemon.Infrastructure.Persistence.AtomicFile.TryDelete(file);
+        }
     }
 
     private async Task TryFlushOnStartupAsync()
