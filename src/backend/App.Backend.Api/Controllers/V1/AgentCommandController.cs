@@ -208,9 +208,12 @@ public class AgentCommandController : ControllerBase
         query = wanted switch
         {
             AgentCommandSummaries.Queued => query.Where(c => !c.IsProcessed && (c.ExpiresAt == null || c.ExpiresAt > now)),
-            AgentCommandSummaries.Delivered => query.Where(c => c.IsProcessed && c.Result != QueuedAgentCommand.ExpiredResult),
-            AgentCommandSummaries.Failed => query.Where(c => c.IsProcessed ? c.Result == QueuedAgentCommand.ExpiredResult : c.ExpiresAt != null && c.ExpiresAt <= now),
-            AgentCommandSummaries.Completed => query.Where(c => false),
+            AgentCommandSummaries.Delivered => query.Where(c => c.IsProcessed && (c.Result == null || (c.Result != QueuedAgentCommand.ExpiredResult
+                && !c.Result.StartsWith(QueuedAgentCommand.FailedResultPrefix) && !c.Result.StartsWith(QueuedAgentCommand.CompletedResultPrefix)))),
+            AgentCommandSummaries.Failed => query.Where(c => c.IsProcessed
+                ? c.Result == QueuedAgentCommand.ExpiredResult || c.Result!.StartsWith(QueuedAgentCommand.FailedResultPrefix)
+                : c.ExpiresAt != null && c.ExpiresAt <= now),
+            AgentCommandSummaries.Completed => query.Where(c => c.IsProcessed && c.Result!.StartsWith(QueuedAgentCommand.CompletedResultPrefix)),
             _ => query
         };
 

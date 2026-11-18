@@ -77,6 +77,7 @@ the exclusions to take effect.
 | TLS to the broker | `MQTT_USE_TLS=true` or `MqttUseTls: true` | validated against `TrustedCaCertificatesPem` (else the OS trust store); default port 8883 |
 | Client certificate (optional, needs a TLS endpoint on the broker) | `AuthType: HeimdallCert` or `UserCert` in `agent.json` | `ClientCertificatePath`: a PKCS #12 file (`ClientCertificatePassword`) or a PEM certificate with its key in the same file or in `ClientCertificateKeyPath`. `UserCert` on Windows without a path: the certificate in `LocalMachine\My` with `ClientCertificateThumbprint`, else the newest one with the client-authentication usage issued by a CA of `TrustedCaCertificatesPem`. Without a usable certificate and private key the agent does not connect and logs why. |
 | Command trust | `ServerPublicKey` in `agent.json` or `HEIMDALL_MASTER_PUBLIC_KEY` | public key of the backend's `HEIMDALL_MASTER_PRIVATE_KEY` |
+| Clock | NTP on the PC | within 5 minutes of the backend's clock, or the agent rejects signed commands; the backend shows the offset (`agentClockOffsetSeconds`) and records an `AgentClock` event beyond it |
 
 The controller appears under `/dashboard/clients` after its first report. Bind it to its station(s) in the
 station panel so PLC values reach the station's live view.

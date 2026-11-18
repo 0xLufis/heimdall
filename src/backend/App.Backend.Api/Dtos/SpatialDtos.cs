@@ -53,6 +53,12 @@ public class ClientPcDto
     public System.Text.Json.JsonDocument? SystemMetadata { get; set; }
     /// <summary>Aggregated CPU and RAM usage averages.</summary>
     public App.Shared.Entities.ResourceAverages? ResourceAverages { get; set; }
+    /// <summary>
+    /// How far the agent's clock is off the backend's, in seconds (receive time minus the time in its latest live
+    /// report): positive when the agent is behind. Beyond 300 either way the agent rejects signed commands. Null when
+    /// this backend process has not received a live report of the PC since it started.
+    /// </summary>
+    public long? AgentClockOffsetSeconds { get; set; }
 }
 
 /// <summary>

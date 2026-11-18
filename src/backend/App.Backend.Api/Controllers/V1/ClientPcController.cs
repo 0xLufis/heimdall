@@ -56,7 +56,7 @@ public partial class ClientPcController : ControllerBase
                 await _cache.TenantKeyAsync(HttpContext, CacheKeyFactory.Inventory.Namespace, CacheKeyFactory.Inventory.ClientPcSummaries));
             if (cached != null)
             {
-                return Ok(cached);
+                return Ok(WithAgentClock(cached));
             }
         }
 
@@ -98,7 +98,14 @@ public partial class ClientPcController : ControllerBase
                 dtos, TimeSpan.FromMinutes(2));
         }
 
-        return Ok(dtos);
+        return Ok(WithAgentClock(dtos));
+    }
+
+    /// <summary>Sets each PC's current clock offset (kept in memory, never cached with the list).</summary>
+    private static List<App.Backend.Api.Dtos.ClientPcDto> WithAgentClock(List<App.Backend.Api.Dtos.ClientPcDto> dtos)
+    {
+        foreach (var dto in dtos) dto.AgentClockOffsetSeconds = AgentClock.OffsetSeconds(dto.MachineIdentifier);
+        return dtos;
     }
 
     private static App.Backend.Api.Dtos.InventoryItemDto MapToInventoryItemDto(BaseInventoryItem item)

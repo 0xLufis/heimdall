@@ -102,6 +102,10 @@ public class TelemetryIngestionService : ITelemetryIngestionService
             var clientPc = mapped.ClientPc;
             var timing = AgentReportReplay.Classify(request, arrival);
             var scope = timing.IsReplay ? mapped.Scope with { IsReplay = true } : mapped.Scope;
+            // A live report tells how far the agent's clock is off; beyond the command tolerance it rejects every command.
+            bool? clockSkewChanged = !timing.IsReplay && AgentReportReplay.AgentTime(request) is { } agentTime && !string.IsNullOrWhiteSpace(request.MachineIdentifier)
+                ? AgentClock.Observe(request.MachineIdentifier.Trim(), agentTime, arrival)
+                : null;
             if (timing.IsReplay)
             {
                 _logger.LogDebug("System info from {Hostname} is replayed from the agent's spool (collected {CollectedAt:O})",
@@ -207,6 +211,11 @@ public class TelemetryIngestionService : ITelemetryIngestionService
 
             var eventsJson = request.Components.FirstOrDefault(c => c.Name == ComponentNames.Events)?.DataJson;
             bool dataChanged = QueueReportedAgentEvents(dbContext, eventsJson, dbClientPc, request.Hostname);
+            if (clockSkewChanged is { } skewed)
+            {
+                dbContext.AgentEvents.Add(ClockSkewEvent(dbClientPc, request, skewed, arrival));
+                dataChanged = true;
+            }
             var attached = await AttachPendingCommandsAsync(dbContext, dbClientPc, request.MachineIdentifier, response, request.Hostname, cancellationToken);
             dataChanged |= attached.AnyPending;
             if (attached.Deliverable.Count > 0)
@@ -243,6 +252,39 @@ public class TelemetryIngestionService : ITelemetryIngestionService
                 Message = "An internal error occurred while processing the telemetry report."
             };
         }
+    }
+
+    /// <summary>
+    /// The agent event (source <c>AgentClock</c>) recorded when a device's clock goes beyond, or comes back within,
+    /// <see cref="AgentClock.Tolerance"/> of the backend's clock; also logged as a warning.
+    /// </summary>
+    private AgentEvent ClockSkewEvent(ClientPc pc, SystemInfoRequest request, bool beyondTolerance, DateTimeOffset receivedAt)
+    {
+        long offset = AgentClock.OffsetSeconds(request.MachineIdentifier) ?? 0;
+        string relation = AgentClock.Describe(TimeSpan.FromSeconds(offset));
+        string message = beyondTolerance
+            ? $"The agent's clock is {relation} the backend's (tolerance {AgentClock.Tolerance.TotalMinutes:0} min): it rejects signed commands" +
+              (offset > 0 ? " as issued in the future" : " once they look expired") + ". Synchronise the PC's clock (NTP)."
+            : $"The agent's clock is back within {AgentClock.Tolerance.TotalMinutes:0} min of the backend's ({relation}).";
+        if (beyondTolerance)
+        {
+            _logger.LogWarning("Clock of {Hostname} ({MachineId}) is {Relation} the backend's: commands to it are rejected until it is synchronised",
+                request.Hostname, request.MachineIdentifier, relation);
+        }
+        else
+        {
+            _logger.LogInformation("Clock of {Hostname} ({MachineId}) is back within tolerance ({Relation})", request.Hostname, request.MachineIdentifier, relation);
+        }
+        return new AgentEvent
+        {
+            Id = Guid.NewGuid(),
+            ClientPcId = pc.Id,
+            OrganizationId = pc.OrganizationId,
+            Source = "AgentClock",
+            Level = beyondTolerance ? "Warning" : "Info",
+            Message = message,
+            Timestamp = receivedAt.UtcDateTime
+        };
     }
 
     /// <summary>
@@ -599,6 +641,10 @@ public class TelemetryIngestionService : ITelemetryIngestionService
             };
 
             db.AgentEvents.Add(agentEvent);
+            if (pc != null && eventMessage.Source == AgentCommandResults.Source)
+            {
+                await AgentCommandResults.ApplyAsync(db, pc.Id, eventMessage.PayloadJson, DateTimeOffset.UtcNow, _logger, cancellationToken);
+            }
             await db.SaveChangesAsync(cancellationToken);
             return true;
         }

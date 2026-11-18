@@ -85,6 +85,37 @@ public sealed class Worker : BackgroundService
         _mqttClient = mqttClient;
     }
 
+    /// <summary>
+    /// Executes one server command and reports its outcome on the events channel
+    /// (<see cref="App.Agent.Daemon.CommandHandling.CommandResultReport"/>), so the backend learns whether a delivered
+    /// command was executed, failed or rejected (for example because this PC's clock is off).
+    /// </summary>
+    private async Task ExecuteCommandAsync(App.Shared.Protos.ServerCommand command, string machineIdentifier, string hostname, CancellationToken cancellationToken)
+    {
+        var result = await _commandHandler.HandleCommandAsync(command);
+        _logger.LogInformation("Command execution result: {CommandType} -> Success={Success}, Message={Message}",
+            command.Type, result.Success, result.Message);
+        await ReportCommandResultAsync(command, result, machineIdentifier, hostname, cancellationToken);
+    }
+
+    private async Task ReportCommandResultAsync(App.Shared.Protos.ServerCommand command, CommandExecutionResult result,
+        string machineIdentifier, string hostname, CancellationToken cancellationToken)
+    {
+        if (_mqttClient == null || string.IsNullOrWhiteSpace(machineIdentifier)) return;
+        try
+        {
+            var report = App.Agent.Daemon.CommandHandling.CommandResultReport.Build(machineIdentifier, hostname, command, result, DateTimeOffset.UtcNow);
+            if (!await _mqttClient.PublishProtobufAsync(App.Contracts.Mqtt.MqttTopics.Events(machineIdentifier), report, 1, cancellationToken))
+            {
+                _logger.LogDebug("The result of command {CommandType} could not be published (broker unavailable).", command.Type);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogDebug(ex, "Publishing the result of command {CommandType} failed", command.Type);
+        }
+    }
+
     public void RequestImmediateReport(string reason = "On-demand telemetry requested")
     {
         _forceReportRequested = true;
@@ -132,12 +163,8 @@ public sealed class Worker : BackgroundService
             {
                 var initialSysInfo = _systemInfoService.GetSystemInfo();
                 await _mqttClient.EnsureConnectedAsync(stoppingToken);
-                await _mqttClient.SubscribeToCommandsAsync(initialSysInfo.MachineIdentifier, async command =>
-                {
-                    var result = await _commandHandler.HandleCommandAsync(command);
-                    _logger.LogInformation("Async MQTT command handled: {CommandType} -> Success={Success}, Message={Message}",
-                        command.Type, result.Success, result.Message);
-                }, stoppingToken);
+                await _mqttClient.SubscribeToCommandsAsync(initialSysInfo.MachineIdentifier, command =>
+                    ExecuteCommandAsync(command, initialSysInfo.MachineIdentifier, initialSysInfo.Hostname, stoppingToken), stoppingToken);
             }
             catch (Exception ex)
             {
@@ -238,9 +265,7 @@ public sealed class Worker : BackgroundService
                     {
                         foreach (var command in response.Commands)
                         {
-                            var result = await _commandHandler.HandleCommandAsync(command);
-                            _logger.LogInformation("Command execution result: {CommandType} -> Success={Success}, Message={Message}",
-                                command.Type, result.Success, result.Message);
+                            await ExecuteCommandAsync(command, systemInfo.MachineIdentifier, systemInfo.Hostname, stoppingToken);
                         }
                     }
 

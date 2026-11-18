@@ -49,17 +49,31 @@ public static class AgentCommandSummaries
 
     /// <summary>
     /// <c>queued</c>: not yet fetched and not expired. <c>delivered</c>: handed to the agent in a system-info
-    /// response. <c>failed</c>: expired before the agent fetched it (dropped at the next report, or still
-    /// waiting past its expiry). <c>completed</c> is never produced: agents do not acknowledge commands.
+    /// response, no outcome reported (yet, or by an agent too old to report one). <c>completed</c>: the agent reported
+    /// it executed. <c>failed</c>: expired before the agent fetched it (dropped at the next report, or still waiting
+    /// past its expiry; result <c>expired</c>), or the agent reported it failed or rejected (result: its reason).
     /// </summary>
     public static string StatusOf(QueuedAgentCommand command, DateTimeOffset now) =>
         StatusOf(command.IsProcessed, command.Result, command.ExpiresAt, now);
 
     private static string StatusOf(bool isProcessed, string? result, DateTimeOffset? expiresAt, DateTimeOffset now)
     {
-        if (isProcessed) return result == QueuedAgentCommand.ExpiredResult ? Failed : Delivered;
+        if (isProcessed)
+        {
+            if (result == QueuedAgentCommand.ExpiredResult || result?.StartsWith(QueuedAgentCommand.FailedResultPrefix, StringComparison.Ordinal) == true) return Failed;
+            return result?.StartsWith(QueuedAgentCommand.CompletedResultPrefix, StringComparison.Ordinal) == true ? Completed : Delivered;
+        }
         return expiresAt is { } expiry && expiry <= now ? Failed : Queued;
     }
+
+    /// <summary>The list's result text: <c>expired</c>, the agent's reported message, or null.</summary>
+    private static string? ResultOf(string status, string? result) => status switch
+    {
+        Failed when result?.StartsWith(QueuedAgentCommand.FailedResultPrefix, StringComparison.Ordinal) == true => result[QueuedAgentCommand.FailedResultPrefix.Length..],
+        Failed => QueuedAgentCommand.ExpiredResult,
+        Completed => result![QueuedAgentCommand.CompletedResultPrefix.Length..],
+        _ => null
+    };
 
     public static AgentCommandListItemDto ToListItem(QueuedAgentCommand command, DateTimeOffset now) =>
         ToListItem(new ListRow(command.Id, command.Type, command.CreatedAt, command.CreatedBy, command.IsProcessed, command.ExpiresAt,
@@ -75,9 +89,9 @@ public static class AgentCommandSummaries
             Status = status,
             CreatedAt = row.CreatedAt.UtcDateTime,
             CreatedBy = row.CreatedBy,
-            DeliveredAt = status == Delivered ? row.DeliveredAt?.UtcDateTime : null,
+            DeliveredAt = row.IsProcessed ? row.DeliveredAt?.UtcDateTime : null,
             CompletedAt = null,
-            Result = status == Failed ? QueuedAgentCommand.ExpiredResult : null,
+            Result = ResultOf(status, row.Result),
             Summary = Summarize(row.Type, row.PayloadHead, row.PayloadTruncated)
         };
     }

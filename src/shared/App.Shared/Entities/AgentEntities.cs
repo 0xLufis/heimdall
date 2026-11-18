@@ -120,7 +120,7 @@ public class QueuedAgentCommand
     /// <summary>
     /// Whether the command left the queue: handed to the agent in a system-info response
     /// (<see cref="DeliveredAt"/> set) or dropped because it had expired (<see cref="Result"/> =
-    /// <see cref="ExpiredResult"/>). The agent does not acknowledge commands.
+    /// <see cref="ExpiredResult"/>). The agent reports what it did with it afterwards (<see cref="Result"/>).
     /// </summary>
     public bool IsProcessed { get; set; }
     /// <summary>Who queued the command (user name); null for commands the backend queued on its own.</summary>
@@ -128,12 +128,33 @@ public class QueuedAgentCommand
     public string? CreatedBy { get; set; }
     /// <summary>When the command was handed to the agent; null while queued, when dropped, and for rows older than this column.</summary>
     public DateTimeOffset? DeliveredAt { get; set; }
-    /// <summary>Outcome note: <see cref="ExpiredResult"/> when the command expired before the agent fetched it; null otherwise.</summary>
+    /// <summary>
+    /// Outcome note: <see cref="ExpiredResult"/> when the command expired before the agent fetched it;
+    /// "completed: …" / "failed: …" with the agent's message once the agent reported executing, failing or
+    /// rejecting it (<see cref="AgentOutcome"/>); null while nothing is known.
+    /// </summary>
     [MaxLength(255)]
     public string? Result { get; set; }
 
     /// <summary><see cref="Result"/> of a command that expired before delivery.</summary>
     public const string ExpiredResult = "expired";
+
+    /// <summary>Prefix of <see cref="Result"/> for a command the agent reported executed.</summary>
+    public const string CompletedResultPrefix = "completed: ";
+
+    /// <summary>Prefix of <see cref="Result"/> for a command the agent reported failed or rejected.</summary>
+    public const string FailedResultPrefix = "failed: ";
+
+    /// <summary>The <see cref="Result"/> for an outcome the agent reported, within the column's 255 characters.</summary>
+    public static string AgentOutcome(bool success, string? message)
+    {
+        string text = (success ? CompletedResultPrefix : FailedResultPrefix) + (message ?? string.Empty);
+        return text.Length <= 255 ? text : text[..255];
+    }
+
+    /// <summary>True when <paramref name="result"/> holds an outcome the agent reported.</summary>
+    public static bool IsAgentOutcome(string? result) =>
+        result != null && (result.StartsWith(CompletedResultPrefix, StringComparison.Ordinal) || result.StartsWith(FailedResultPrefix, StringComparison.Ordinal));
 }
 
 /// <summary>
