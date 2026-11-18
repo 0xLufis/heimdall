@@ -110,10 +110,10 @@ public static class WindowsServiceAccountProcess
         sb.Append('"');
     }
 
-    /// <summary>LocalService's own environment, with the start info's variables layered on top (removals honoured).</summary>
-    private static string BuildEnvironmentBlock(SafeAccessTokenHandle token, IDictionary<string, string?> overrides)
+    /// <summary>The environment block for <see cref="Start"/>: see <see cref="MergeEnvironment"/>.</summary>
+    private static string BuildEnvironmentBlock(SafeAccessTokenHandle token, IDictionary<string, string?> startInfoEnvironment)
     {
-        var variables = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var account = new List<KeyValuePair<string, string>>();
         if (NativeMethods.CreateEnvironmentBlock(out var userBlock, token, false))
         {
             try
@@ -124,7 +124,7 @@ public static class WindowsServiceAccountProcess
                     string entry = Marshal.PtrToStringUni(IntPtr.Add(userBlock, offset)) ?? string.Empty;
                     if (entry.Length == 0) break;
                     int eq = entry.IndexOf('=', 1);
-                    if (eq > 0) variables[entry[..eq]] = entry[(eq + 1)..];
+                    if (eq > 0) account.Add(new KeyValuePair<string, string>(entry[..eq], entry[(eq + 1)..]));
                     offset += (entry.Length + 1) * 2;
                 }
             }
@@ -133,18 +133,44 @@ public static class WindowsServiceAccountProcess
                 NativeMethods.DestroyEnvironmentBlock(userBlock);
             }
         }
-        // The start info's environment starts as a copy of the agent's (SYSTEM) environment; keep the account's own
-        // profile variables (USERPROFILE, APPDATA, TEMP, ...) and only drop what the start info removed.
-        var agentEnvironment = Environment.GetEnvironmentVariables();
-        foreach (System.Collections.DictionaryEntry pair in agentEnvironment)
-        {
-            string name = (string)pair.Key;
-            if (!overrides.ContainsKey(name)) variables.Remove(name);
-        }
         var text = new StringBuilder();
-        foreach (var (name, value) in variables) text.Append(name).Append('=').Append(value).Append('\0');
+        foreach (var (name, value) in MergeEnvironment(account, Environment.GetEnvironmentVariables(), startInfoEnvironment))
+            text.Append(name).Append('=').Append(value).Append('\0');
         text.Append('\0');
         return text.ToString();
+    }
+
+    /// <summary>
+    /// The environment of a process started as LocalService: LocalService's own block (<paramref name="account"/>, with its
+    /// profile variables USERPROFILE, APPDATA, TEMP ...), and on top of it the start info's changes. The start info
+    /// begins as a copy of the agent's environment (<paramref name="agent"/>): a variable it removed is removed, one it
+    /// added or changed is set, one it left as it was keeps the account's value. The agent's secrets
+    /// (<see cref="PluginSandboxService.ScrubbedEnvironmentVariables"/>) are removed from the result whatever their
+    /// source (review plugins-18): CreateEnvironmentBlock reads the machine variables afresh, so a secret set
+    /// machine-wide after the agent started is in the account block although the agent's own environment lacks it.
+    /// </summary>
+    public static SortedDictionary<string, string> MergeEnvironment(IEnumerable<KeyValuePair<string, string>> account,
+        System.Collections.IDictionary agent, IDictionary<string, string?> startInfo)
+    {
+        var variables = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (name, value) in account) variables[name] = value;
+
+        var inherited = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        foreach (System.Collections.DictionaryEntry pair in agent) inherited[(string)pair.Key] = pair.Value as string;
+        var given = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (name, value) in startInfo) given[name] = value;
+
+        foreach (string name in inherited.Keys)
+        {
+            if (!given.ContainsKey(name)) variables.Remove(name);
+        }
+        foreach (var (name, value) in given)
+        {
+            if (value == null) variables.Remove(name);
+            else if (!inherited.TryGetValue(name, out var before) || !string.Equals(before, value, StringComparison.Ordinal)) variables[name] = value;
+        }
+        foreach (string name in PluginSandboxService.ScrubbedEnvironmentVariables) variables.Remove(name);
+        return variables;
     }
 
     private sealed class HandleProcess : IPluginProcess

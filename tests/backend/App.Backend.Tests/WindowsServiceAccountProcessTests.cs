@@ -37,6 +37,52 @@ public class WindowsServiceAccountProcessTests
     }
 
     [Fact]
+    public void LocalServiceEnvironment_KeepsTheAccountProfile_LayersTheStartInfo_AndNeverCarriesAgentSecrets()
+    {
+        // Review plugins-18: the block never applied the start info's variables, and dropped secrets only when they
+        // were in the agent's own environment; CreateEnvironmentBlock reads machine variables afresh.
+        var account = new Dictionary<string, string>
+        {
+            ["USERPROFILE"] = @"C:\Windows\ServiceProfiles\LocalService",
+            ["TEMP"] = @"C:\Windows\ServiceProfiles\LocalService\AppData\Local\Temp",
+            ["Path"] = @"C:\Windows\system32",
+            ["HEIMDALL_TERMINAL_TOKEN"] = "set-machine-wide-after-the-agent-started",
+            ["HEIMDALL_AGENT_KEY"] = "machine-wide-too",
+            ["COMPUTERNAME"] = "IPC-LINE01"
+        };
+        var agent = new System.Collections.Hashtable
+        {
+            ["USERPROFILE"] = @"C:\Windows\system32\config\systemprofile",
+            ["TEMP"] = @"C:\Windows\TEMP",
+            ["Path"] = @"C:\Windows\system32",
+            ["HEIMDALL_LOCAL_API_KEY"] = "agent-only",
+            ["AGENT_ONLY"] = "x",
+            ["COMPUTERNAME"] = "IPC-LINE01"
+        };
+        // The start info: a copy of the agent's environment with the caller's changes.
+        var startInfo = new Dictionary<string, string?>
+        {
+            ["USERPROFILE"] = @"C:\Windows\system32\config\systemprofile",
+            ["TEMP"] = @"C:\Windows\TEMP",
+            ["PATH"] = @"C:\Windows\system32;C:\Tools",   // changed (Windows names are case-insensitive)
+            ["HTTPS_PROXY"] = "http://proxy.plant.local:3128", // added
+            ["HEIMDALL_AGENT_KEY"] = "set-by-mistake",         // a secret set by a caller is dropped too
+            ["COMPUTERNAME"] = null                            // explicitly removed
+            // AGENT_ONLY and HEIMDALL_LOCAL_API_KEY removed
+        };
+
+        var merged = WindowsServiceAccountProcess.MergeEnvironment(account, agent, startInfo);
+
+        Assert.Equal(@"C:\Windows\ServiceProfiles\LocalService", merged["USERPROFILE"]); // the account's own profile
+        Assert.Equal(@"C:\Windows\ServiceProfiles\LocalService\AppData\Local\Temp", merged["TEMP"]);
+        Assert.Equal(@"C:\Windows\system32;C:\Tools", merged["Path"]);
+        Assert.Equal("http://proxy.plant.local:3128", merged["HTTPS_PROXY"]);
+        Assert.False(merged.ContainsKey("AGENT_ONLY"));
+        Assert.False(merged.ContainsKey("COMPUTERNAME"));
+        Assert.DoesNotContain(merged.Keys, name => name.StartsWith("HEIMDALL_", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
     public void RunAsLocalService_IsOnByDefault_AndCanBeTurnedOff()
     {
         var problems = new List<string>();
