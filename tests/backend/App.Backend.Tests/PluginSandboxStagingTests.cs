@@ -124,6 +124,25 @@ public class PluginSandboxStagingTests : IDisposable
     }
 
     [Fact]
+    public async Task ACommandPluginsOutput_IsKeptUpToItsCapPerStream_AndTheCutIsReported()
+    {
+        // Review plugins-20: the whole output was read into memory, returned as the command result and logged.
+        if (OperatingSystem.IsWindows()) return; // the entrypoint is a shell script
+        var bundle = Bundle(new Dictionary<string, string>
+        {
+            ["run.sh"] = "head -c 300000 /dev/zero | tr '\\0' o; head -c 1000 /dev/zero | tr '\\0' e >&2"
+        }, entrypoint: "run.sh");
+
+        var result = await _sandbox.ExecuteSandboxedAsync(bundle);
+
+        Assert.True(result.Success, result.StandardError);
+        Assert.StartsWith(new string('o', 1000), result.StandardOutput);
+        Assert.EndsWith($"[output cut: {300000 - PluginSandboxService.MaxOutputChars} more characters were not kept]", result.StandardOutput);
+        Assert.True(result.StandardOutput.Length < PluginSandboxService.MaxOutputChars + 100);
+        Assert.Equal(new string('e', 1000), result.StandardError);
+    }
+
+    [Fact]
     public async Task ACommandPlugin_RunsOneExecutionAtATime()
     {
         if (OperatingSystem.IsWindows()) return; // the entrypoint is a shell script

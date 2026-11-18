@@ -291,6 +291,29 @@ public class PluginSandboxService : IPluginSandboxService
         }
     }
 
+    /// <summary>Characters of each output stream of a command plugin that are kept (64 Ki); the rest is read and discarded.</summary>
+    public const int MaxOutputChars = 64 * 1024;
+
+    /// <summary>
+    /// Reads <paramref name="reader"/> to its end, keeping at most <paramref name="max"/> characters (the rest is drained,
+    /// so the plugin never blocks on a full pipe) and saying how much was cut.
+    /// </summary>
+    internal static async Task<string> ReadCappedAsync(TextReader reader, int max, CancellationToken cancellationToken)
+    {
+        var kept = new StringBuilder();
+        var buffer = new char[8192];
+        long cut = 0;
+        int read;
+        while ((read = await reader.ReadAsync(buffer.AsMemory(), cancellationToken).ConfigureAwait(false)) > 0)
+        {
+            int keep = Math.Max(0, Math.Min(read, max - kept.Length));
+            if (keep > 0) kept.Append(buffer, 0, keep);
+            cut += read - keep;
+        }
+        if (cut > 0) kept.Append(System.Globalization.CultureInfo.InvariantCulture, $"\n[output cut: {cut} more characters were not kept]");
+        return kept.ToString();
+    }
+
     /// <summary>Kills the process tree, else the root process; never throws (it runs on the timeout's timer thread).</summary>
     private void KillTree(Process process, string pluginId) =>
         PluginProcessKill.Kill(process, ex => _logger.LogWarning(ex, "Could not stop the whole process tree of plugin '{PluginId}'", pluginId));
@@ -343,8 +366,9 @@ public class PluginSandboxService : IPluginSandboxService
             // A timed-out plugin is stopped, not left running with the agent's privileges.
             using var killOnTimeout = cts.Token.Register(() => KillTree(process, safePluginId));
 
-            var stdoutTask = process.StandardOutput.ReadToEndAsync(cts.Token);
-            var stderrTask = process.StandardError.ReadToEndAsync(cts.Token);
+            // Review plugins-20: the whole output used to be kept, returned as the command result and logged.
+            var stdoutTask = ReadCappedAsync(process.StandardOutput, MaxOutputChars, cts.Token);
+            var stderrTask = ReadCappedAsync(process.StandardError, MaxOutputChars, cts.Token);
 
             await process.WaitForExitAsync(cts.Token);
 

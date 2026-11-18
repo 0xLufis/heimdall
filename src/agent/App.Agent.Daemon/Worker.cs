@@ -104,8 +104,10 @@ public sealed class Worker : BackgroundService
             result = new CommandExecutionResult(false, $"The agent failed to execute the command ({ex.GetType().Name}: {ex.Message})",
                 App.Contracts.Errors.ErrorCode.InternalError);
         }
+        // The message can be a plugin's output (review plugins-20): the log gets its start only.
+        string loggedMessage = result.Message is { Length: > 2000 } message ? message[..2000] + $"... ({message.Length} characters)" : result.Message;
         _logger.LogInformation("Command execution result: {CommandType} -> Success={Success}, Message={Message}",
-            command.Type, result.Success, result.Message);
+            command.Type, result.Success, loggedMessage);
         await ReportCommandResultAsync(command, result, machineIdentifier, hostname, cancellationToken);
     }
 
