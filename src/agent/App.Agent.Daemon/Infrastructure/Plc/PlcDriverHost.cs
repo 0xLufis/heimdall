@@ -24,6 +24,9 @@ using Microsoft.Extensions.Logging;
 public sealed class PlcDriverHost : BackgroundService, IPlcDriverHost
 {
     private static readonly TimeSpan ConfigCheckInterval = TimeSpan.FromSeconds(5);
+
+    /// <summary>How long stopping all drivers may take together; drivers still running then are left behind.</summary>
+    public static readonly TimeSpan StopTimeout = TimeSpan.FromSeconds(10);
     private static readonly JsonSerializerOptions SignatureOptions = new() { WriteIndented = false };
 
     private readonly IConfigurationService _configuration;
@@ -173,7 +176,11 @@ public sealed class PlcDriverHost : BackgroundService, IPlcDriverHost
         }
     }
 
-    /// <summary>Stops and disposes every running driver.</summary>
+    /// <summary>
+    /// Stops and disposes every running driver: all are cancelled first and then awaited together, within
+    /// <see cref="StopTimeout"/> in all, so a driver that is slow to close (an unreachable OPC UA server, a
+    /// Modbus connect in progress) delays neither the others nor, for longer than that, publishing.
+    /// </summary>
     public async Task StopDriversAsync()
     {
         List<RunningDriver> running;
@@ -182,23 +189,50 @@ public sealed class PlcDriverHost : BackgroundService, IPlcDriverHost
             running = _running;
             _running = new List<RunningDriver>();
         }
+        if (running.Count == 0) return;
+
         foreach (var entry in running)
         {
             try
             {
                 await entry.Cancellation.CancelAsync().ConfigureAwait(false);
-                await entry.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
             }
-            catch (Exception ex) when (ex is TimeoutException or OperationCanceledException)
+            catch (AggregateException ex)
             {
-                _logger.LogWarning("PLC driver {Driver} did not stop within 10 s", entry.Driver.Config.Name);
+                _logger.LogDebug(ex, "Cancelling PLC driver {Driver} failed", entry.Driver.Config.Name);
             }
-            finally
+        }
+
+        try
+        {
+            await Task.WhenAll(running.Select(r => r.Task)).WaitAsync(StopTimeout).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            foreach (var entry in running.Where(r => !r.Task.IsCompleted))
             {
-                entry.Cancellation.Dispose();
-                try { await entry.Driver.DisposeAsync().ConfigureAwait(false); }
-                catch (Exception ex) { _logger.LogDebug(ex, "Disposing PLC driver {Driver} failed", entry.Driver.Config.Name); }
+                _logger.LogWarning("PLC driver {Driver} did not stop within {Seconds} s", entry.Driver.Config.Name, StopTimeout.TotalSeconds);
             }
+        }
+        catch (Exception ex)
+        {
+            // RunAsync does not throw for connection errors; whatever else ended a driver is logged.
+            _logger.LogDebug(ex, "A PLC driver ended with an error while stopping");
+        }
+
+        await Task.WhenAll(running.Select(DisposeDriverAsync)).ConfigureAwait(false);
+    }
+
+    private async Task DisposeDriverAsync(RunningDriver entry)
+    {
+        entry.Cancellation.Dispose();
+        try
+        {
+            await entry.Driver.DisposeAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Disposing PLC driver {Driver} failed", entry.Driver.Config.Name);
         }
     }
 

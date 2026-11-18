@@ -218,15 +218,18 @@ public sealed class PlcDriverHostTests : IDisposable
         /// <summary>The agent CA bundle each driver was created with.</summary>
         public List<string?> TrustBundles { get; } = new();
 
+        /// <summary>The session every created driver runs; by default it connects, stores 42 and waits.</summary>
+        public Func<ScriptedPlcDriver, int, CancellationToken, Task>? Session { get; set; }
+
         public IPlcDriver? Create(PlcDriverConfig config, AgentConfig agentConfig)
         {
             lock (TrustBundles) TrustBundles.Add(agentConfig.TrustedCaCertificatesPem);
-            var driver = new ScriptedPlcDriver(config, async (d, _, ct) =>
+            var driver = new ScriptedPlcDriver(config, Session ?? (async (d, _, ct) =>
             {
                 d.Connected();
                 foreach (var p in d.Config.Points) d.Store(p.Field, 42.0);
                 await Task.Delay(Timeout.Infinite, ct);
-            });
+            }));
             lock (Created) Created.Add(driver);
             return driver;
         }
@@ -243,6 +246,40 @@ public sealed class PlcDriverHostTests : IDisposable
         var factory = new ScriptedFactory();
         var mqtt = new RecordingMqttClient();
         return (new PlcDriverHost(service, factory, mqtt, new StubIdentity(), NullLogger<PlcDriverHost>.Instance, clock), service, factory, mqtt);
+    }
+
+    [Fact]
+    public async Task StopDrivers_CancelsEveryDriverFirst_AndAwaitsThemTogether()
+    {
+        // Each driver needs a moment to close; here: until every driver has been told to stop. Stopped one
+        // after another, the first would wait out the stop timeout for a cancellation that has not come yet.
+        int cancelled = 0;
+        var allCancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var (host, _, factory, _) = CreateHost(Config("line1"), Config("line2"), Config("line3"));
+        factory.Session = async (d, _, ct) =>
+        {
+            d.Connected();
+            try
+            {
+                await Task.Delay(Timeout.Infinite, ct);
+            }
+            catch (OperationCanceledException)
+            {
+                if (Interlocked.Increment(ref cancelled) == 3) allCancelled.TrySetResult();
+                await allCancelled.Task;
+                throw;
+            }
+        };
+        await host.ApplyConfigurationAsync(CancellationToken.None);
+        await PlcTestWait.UntilAsync(() => factory.Created.Count == 3 && factory.Created.All(d => d.State == PlcConnectionState.Connected),
+            TimeSpan.FromSeconds(5), "three connected drivers");
+
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        await host.StopDriversAsync().WaitAsync(TimeSpan.FromSeconds(60));
+
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(5), $"stopping took {stopwatch.Elapsed}");
+        Assert.All(factory.Created, d => Assert.Equal(PlcConnectionState.Stopped, d.State));
+        Assert.Empty(host.Drivers);
     }
 
     [Fact]
