@@ -450,6 +450,20 @@ public sealed class PluginHost : BackgroundService, IPluginHost
             };
         }
 
+        // A command plugin has no supervisor: its status says what confinement each execution gets (review ui-11: the
+        // dashboard read the missing field as "not a separate process").
+        if (report.Extra == null && descriptor.BuiltIn == null && PluginKinds.Normalize(descriptor.Manifest.Kind) == PluginKinds.Command)
+        {
+            try
+            {
+                report = report with { Extra = new JsonObject { ["confinement"] = _sandbox.PlanConfinement(descriptor.Manifest).ToJson() } };
+            }
+            catch (ArgumentException)
+            {
+                // Not a plugin id: such a plugin is not loaded in the first place.
+            }
+        }
+
         bool running = snapshot is { State: PluginRunState.Running or PluginRunState.Starting or PluginRunState.BackingOff or PluginRunState.Delegated or PluginRunState.Stopping };
         if (!enabled && !running) report = report with { State = PluginRunState.Disabled, Detail = blocked };
         else if (blocked != null && !running) report = report with { State = PluginRunState.Failed, Detail = blocked };

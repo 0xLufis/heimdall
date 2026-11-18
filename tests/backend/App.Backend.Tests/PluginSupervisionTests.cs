@@ -571,6 +571,36 @@ public class PluginSupervisionTests : IDisposable
     }
 
     [Fact]
+    public async Task ACommandPluginsStatus_ReportsTheConfinementOfItsExecutions()
+    {
+        // Review ui-11: only supervised service plugins reported a confinement, so the dashboard showed command plugins
+        // (the default kind) as "not a separate process".
+        var builtIn = new FakeBuiltInPlugin("svc.on");
+        var (host, manager, _) = Host(builtIn);
+        var manifest = new PluginManifest
+        {
+            PluginId = "probe-cmd", Version = "1.0.0", Entrypoint = "run.sh", ManifestSchemaVersion = 2,
+            Capabilities = new List<string> { "plc.read" }, Confinement = new PluginConfinementOptions { Level = "strict" }
+        };
+        var installed = await manager.InstallPluginAsync(TestPluginSigning.Sign(new PluginPackageBundle { Manifest = manifest, Files = new() { ["run.sh"] = "echo ok" } }));
+        Assert.True(installed.Success, installed.Message);
+
+        var status = host.GetStatus("probe-cmd")!;
+        Assert.Equal(PluginKinds.Command, status.Kind);
+        var confinement = status.Extra!["confinement"]!.AsObject();
+        Assert.Equal("strict", (string)confinement["level"]!);
+        Assert.NotNull(confinement["mechanism"]);
+        Assert.NotNull(confinement["applied"]);
+        Assert.Contains(host.GetStatuses(), s => s.PluginId == "probe-cmd" && s.Extra?["confinement"] != null);
+
+        // A built-in plugin runs inside the agent: it gets no planned process confinement.
+        await host.ReconcileAsync();
+        await WaitUntilAsync(() => host.GetStatus("svc.on")!.State == PluginRunState.Running);
+        Assert.Null(host.GetStatus("svc.on")!.Extra?["confinement"]);
+        await host.StopAllAsync();
+    }
+
+    [Fact]
     public async Task PluginControlCommand_DrivesTheHost()
     {
         var plugin = new FakeBuiltInPlugin("svc");
