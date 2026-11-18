@@ -1,4 +1,6 @@
 using System.Collections.Concurrent;
+using System.Net;
+using System.Net.Sockets;
 using App.Agent.Daemon.Configuration;
 using App.Agent.Daemon.Infrastructure.Beckhoff;
 using App.Agent.Daemon.Infrastructure.Plc;
@@ -333,5 +335,45 @@ public sealed class AdsPlcDriverTests
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => router.EnsureRouteAsync(config, CancellationToken.None));
         Assert.Contains("LocalAmsNetId", ex.Message);
         Assert.False(router.IsRunning);
+    }
+
+    [Fact]
+    public async Task EmbeddedRouter_ThatCouldNotStart_IsNotKept_AndTheNextAttemptStartsItAgain()
+    {
+        // The router listens on TCP 48898 (AMS/TCP); occupy it, unless another process on the host already does.
+        TcpListener? blocker = new(IPAddress.Any, 48898);
+        try
+        {
+            blocker.Start();
+        }
+        catch (SocketException)
+        {
+            blocker = null;
+        }
+
+        await using var router = new AdsRouterService(NullLoggerFactory.Instance);
+        var config = AdsConfig();
+        config.Ads!.RouterMode = "Embedded";
+        config.Ads.LocalAmsNetId = "10.20.0.50.1.1";
+        config.Ads.RemoteHost = "127.0.0.1";
+        try
+        {
+            var first = await Assert.ThrowsAnyAsync<Exception>(() => router.EnsureRouteAsync(config, CancellationToken.None));
+            Assert.False(router.IsRunning);
+
+            // The failed router is not kept: the next attempt tries to start it again (and fails again here)
+            // instead of adding the route to a router that does not run and reporting success.
+            var second = await Assert.ThrowsAnyAsync<Exception>(() => router.EnsureRouteAsync(config, CancellationToken.None));
+            Assert.Contains("did not start", second.Message);
+            Assert.False(router.IsRunning);
+        }
+        finally
+        {
+            blocker?.Stop();
+        }
+
+        if (blocker == null) return; // the port belongs to another process on this host
+        await router.EnsureRouteAsync(config, CancellationToken.None);
+        Assert.True(router.IsRunning);
     }
 }
