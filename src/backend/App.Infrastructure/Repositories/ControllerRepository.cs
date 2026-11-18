@@ -579,7 +579,7 @@ public class ControllerRepository : IControllerRepository
             ClientPcId = pc.Id,
             Type = "TRIGGER_DIAGNOSTIC_SNAPSHOT",
             Payload = JsonSerializer.Serialize(new { SnapshotId = snapshot.Id }),
-            CreatedBy = (userName ?? userId) is { Length: > 255 } actor ? actor[..255] : userName ?? userId,
+            CreatedBy = App.Contracts.Sanitization.StringSanitizer.Truncate(userName ?? userId, 255),
             CreatedAt = DateTimeOffset.UtcNow,
             OrganizationId = organizationId
         };
@@ -659,7 +659,7 @@ public class ControllerRepository : IControllerRepository
         return await query.OrderByDescending(r => r.CrashedAtUtc).Take(limit).ToListAsync();
     }
 
-    private static string? Truncate(string? value, int max) => value == null || value.Length <= max ? value : value[..max];
+    private static string? Truncate(string? value, int max) => value == null ? null : App.Contracts.Sanitization.StringSanitizer.Truncate(value, max);
 
     public async Task<DiagnosticSnapshot?> GetSnapshotByIdAsync(Guid snapshotId)
     {

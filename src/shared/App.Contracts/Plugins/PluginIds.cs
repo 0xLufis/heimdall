@@ -57,6 +57,6 @@ public static partial class PluginIds
     {
         if (string.IsNullOrEmpty(id)) return string.Empty;
         string text = new(id.Where(c => !char.IsControl(c)).ToArray());
-        return text.Length > MaxLength + 16 ? text[..(MaxLength + 16)] + "..." : text;
+        return text.Length > MaxLength + 16 ? App.Contracts.Sanitization.StringSanitizer.Truncate(text, MaxLength + 16) + "..." : text;
     }
 }

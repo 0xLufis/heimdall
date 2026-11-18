@@ -185,7 +185,7 @@ public sealed class GlobalSearchService : IGlobalSearchService
     {
         var stopwatch = Stopwatch.StartNew();
         var text = (query.Text ?? string.Empty).Trim();
-        if (text.Length > MaxQueryLength) text = text[..MaxQueryLength];
+        text = App.Contracts.Sanitization.StringSanitizer.Truncate(text, MaxQueryLength);
 
         var requested = query.Kinds is { Count: > 0 } ? query.Kinds : SearchKinds.All;
         var kinds = SearchKinds.All

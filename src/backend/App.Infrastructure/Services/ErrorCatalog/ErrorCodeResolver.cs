@@ -36,7 +36,7 @@ public sealed record ErrorReference(string? RawCode, int? Number, string? Name, 
     {
         if (string.IsNullOrWhiteSpace(name)) return null;
         var n = name.Trim().ToUpperInvariant();
-        return n.Length > MaxNameLength ? n[..MaxNameLength] : n;
+        return App.Contracts.Sanitization.StringSanitizer.Truncate(n, MaxNameLength);
     }
 
     public static bool TryParseNumber(string text, out int value)

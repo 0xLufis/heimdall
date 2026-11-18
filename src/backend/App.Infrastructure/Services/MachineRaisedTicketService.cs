@@ -129,7 +129,7 @@ public class MachineRaisedTicketService : IMachineRaisedTicketService
             MachineId = request.MachineId,
             TargetComponentId = targetComponent?.Id ?? request.TargetComponentId,
             TargetComponentBmk = request.TargetComponentDeviceTag ?? targetComponent?.FunctionalSlotIdentifier,
-            AlarmCode = alarmCode.Length > 128 ? alarmCode[..128] : alarmCode,
+            AlarmCode = App.Contracts.Sanitization.StringSanitizer.Truncate(alarmCode, 128),
             ReportedErrorNumber = request.ErrorNumber,
             ReportedErrorName = ErrorReference.NormalizeName(request.ErrorName),
             ReportedCatalogRevision = request.CatalogVersion,

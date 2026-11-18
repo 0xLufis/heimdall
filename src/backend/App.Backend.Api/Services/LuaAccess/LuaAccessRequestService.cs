@@ -467,7 +467,7 @@ public sealed class LuaAccessRequestService
         request.ClosedNote = note;
     }
 
-    private static string? Clip(string? note) => string.IsNullOrWhiteSpace(note) ? null : note.Trim().Length <= 2000 ? note.Trim() : note.Trim()[..2000];
+    private static string? Clip(string? note) => string.IsNullOrWhiteSpace(note) ? null : App.Contracts.Sanitization.StringSanitizer.Truncate(note.Trim(), 2000);
 
     private static AuditLog AuditRow(string action, LuaAccessRequest request, string actorId, string? actorName, object values) => new()
     {

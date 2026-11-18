@@ -130,7 +130,7 @@ public sealed class TaskLinkStatusPoller : BackgroundService
         catch (TaskTrackerException ex)
         {
             connection.ConsecutiveFailures++;
-            connection.LastError = ex.Message.Length > 1024 ? ex.Message[..1024] : ex.Message;
+            connection.LastError = App.Contracts.Sanitization.StringSanitizer.Truncate(ex.Message, 1024);
             connection.NextPollAt = now + BackoffOf(connection, connection.ConsecutiveFailures);
             _logger.LogWarning("Task tracker {Connection} poll failed ({Failures} in a row), next try {Next}: {Error}",
                 connection.Name, connection.ConsecutiveFailures, connection.NextPollAt, ex.Message);

@@ -27,7 +27,7 @@ public static class SearchRanker
         if (string.IsNullOrWhiteSpace(query)) return Array.Empty<string>();
         return query.ToLowerInvariant()
             .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
-            .Select(t => t.Length > MaxTokenLength ? t[..MaxTokenLength] : t)
+            .Select(t => App.Contracts.Sanitization.StringSanitizer.Truncate(t, MaxTokenLength))
             .Take(MaxTokens)
             .ToArray();
     }

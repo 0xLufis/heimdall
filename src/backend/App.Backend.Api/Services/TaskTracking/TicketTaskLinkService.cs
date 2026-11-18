@@ -513,5 +513,5 @@ public sealed class TicketTaskLinkService
         return (ProviderFor(name), null);
     }
 
-    private static string? Truncate(string? value, int max) => value == null || value.Length <= max ? value : value[..max];
+    private static string? Truncate(string? value, int max) => value == null ? null : App.Contracts.Sanitization.StringSanitizer.Truncate(value, max);
 }

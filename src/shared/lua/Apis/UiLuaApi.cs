@@ -176,7 +176,7 @@ public partial class UiLuaApi
         color != null && SafeColorRegex().IsMatch(color) ? color : null;
 
     private static string? Truncate(string? value, int max) =>
-        value == null ? null : value.Length <= max ? value : value[..max];
+        value == null ? null : App.Contracts.Sanitization.StringSanitizer.Truncate(value, max);
 
     private static LuaUiTargetZone ParseZone(string? target)
     {

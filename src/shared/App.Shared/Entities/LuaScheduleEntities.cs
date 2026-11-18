@@ -227,5 +227,5 @@ public class LuaScriptRun
     public string? RunAs { get; set; }
 
     public static string? Truncate(string? value, int max) =>
-        value == null || value.Length <= max ? value : value[..(max - 1)] + "…";
+        value == null || value.Length <= max ? value : App.Contracts.Sanitization.StringSanitizer.Truncate(value, max - 1) + "…";
 }

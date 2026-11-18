@@ -72,7 +72,7 @@ public sealed partial class JiraTaskTrackerProvider : ITaskTrackerProvider
         var fields = new JsonObject
         {
             ["project"] = new JsonObject { ["key"] = project.Trim() },
-            ["summary"] = task.Title.Length > 250 ? task.Title[..250] : task.Title,
+            ["summary"] = App.Contracts.Sanitization.StringSanitizer.Truncate(task.Title, 250),
             ["issuetype"] = new JsonObject { ["name"] = issueType!.Trim() }
         };
         if (!string.IsNullOrWhiteSpace(task.Description))

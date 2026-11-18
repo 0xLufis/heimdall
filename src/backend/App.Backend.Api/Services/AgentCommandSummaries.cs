@@ -44,7 +44,7 @@ public static class AgentCommandSummaries
     public static string? Actor(ClaimsPrincipal? user)
     {
         var name = user?.FindFirst(ClaimTypes.Name)?.Value ?? user?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-        return string.IsNullOrWhiteSpace(name) ? null : name.Length <= 255 ? name : name[..255];
+        return string.IsNullOrWhiteSpace(name) ? null : App.Contracts.Sanitization.StringSanitizer.Truncate(name, 255);
     }
 
     /// <summary>

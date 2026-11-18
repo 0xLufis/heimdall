@@ -129,7 +129,7 @@ public sealed class TicketListService : ITicketListService
     {
         var text = (q ?? string.Empty).Trim();
         if (text.Length == 0) return tickets;
-        if (text.Length > MaxSearchLength) text = text[..MaxSearchLength];
+        text = App.Contracts.Sanitization.StringSanitizer.Truncate(text, MaxSearchLength);
         if (_isNpgsql)
         {
             var pattern = "%" + text.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal) + "%";

@@ -59,7 +59,7 @@ public sealed partial class HeimdallTaskBoardProvider : ITaskTrackerProvider
         var entity = new TaskBoardTask
         {
             OrganizationId = task.OrganizationId,
-            Title = task.Title.Length > 255 ? task.Title[..255] : task.Title,
+            Title = App.Contracts.Sanitization.StringSanitizer.Truncate(task.Title, 255),
             Description = task.Description,
             Assignee = string.IsNullOrWhiteSpace(task.Assignee) ? null : task.Assignee.Trim(),
             DueAt = task.DueAt,

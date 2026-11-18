@@ -131,5 +131,5 @@ public class TerminalTicketController : ControllerBase
     }
 
     private static string? Clip(string? value, int max) =>
-        string.IsNullOrWhiteSpace(value) ? null : value.Trim().Length > max ? value.Trim()[..max] : value.Trim();
+        string.IsNullOrWhiteSpace(value) ? null : App.Contracts.Sanitization.StringSanitizer.Truncate(value.Trim(), max);
 }

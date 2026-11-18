@@ -378,7 +378,7 @@ public sealed class MqttIngestionHostedService : BackgroundService, IMqttIngesti
     {
         if (string.IsNullOrWhiteSpace(payloadMachineId)) return topicMachineId;
         if (string.Equals(MqttTopics.SanitizeIdentifier(payloadMachineId), topicMachineId, StringComparison.Ordinal)) return payloadMachineId.Trim();
-        var claimed = payloadMachineId.Length > 200 ? payloadMachineId[..200] + "..." : payloadMachineId;
+        var claimed = payloadMachineId.Length > 200 ? App.Contracts.Sanitization.StringSanitizer.Truncate(payloadMachineId, 200) + "..." : payloadMachineId;
         throw new PayloadIdentityMismatchException(
             $"{channel} payload names machine identifier '{claimed}' but was published on the topic of '{topicMachineId}'");
     }
@@ -481,7 +481,7 @@ public sealed class MqttIngestionHostedService : BackgroundService, IMqttIngesti
             {
                 SourceIdentifier = machineId,
                 IngestionChannel = ingestionChannel,
-                ErrorReason = (reason.Length > 2000 ? reason[..2000] : reason) + MalformedTelemetryRecord.TruncationNote(payload.Length),
+                ErrorReason = App.Contracts.Sanitization.StringSanitizer.Truncate(reason, 2000) + MalformedTelemetryRecord.TruncationNote(payload.Length),
                 RawPayload = MalformedTelemetryRecord.CapPayload(payload),
                 OrganizationId = pc?.OrganizationId ?? string.Empty,
                 QuarantinedAt = DateTimeOffset.UtcNow

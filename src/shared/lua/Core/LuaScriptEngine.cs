@@ -515,7 +515,7 @@ public class LuaScriptEngine : ILuaScriptEngine
                     _truncated = true;
                     return;
                 }
-                if (line.Length > remaining) line = line[..remaining];
+                line = App.Contracts.Sanitization.StringSanitizer.Truncate(line, remaining);
                 _lines.Add(line);
                 _chars += line.Length;
             }

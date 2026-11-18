@@ -72,7 +72,7 @@ public sealed class AlertDispatcher : IAlertDispatcher
             MachineId = candidate.MachineId,
             ConditionType = candidate.Rule.ConditionType,
             Severity = candidate.Rule.Severity,
-            Message = candidate.Message.Length > 500 ? candidate.Message[..500] : candidate.Message,
+            Message = App.Contracts.Sanitization.StringSanitizer.Truncate(candidate.Message, 500),
             ObservedValue = candidate.ObservedValue,
             Threshold = candidate.Threshold,
             TriggeredAt = candidate.At

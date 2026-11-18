@@ -61,7 +61,7 @@ public sealed class TrustBundleDistributor : ITrustBundleDistributor
         db.QueuedAgentCommands.RemoveRange(stale);
 
         var now = DateTimeOffset.UtcNow;
-        var createdBy = string.IsNullOrWhiteSpace(actor) ? null : actor.Length <= 255 ? actor : actor[..255];
+        var createdBy = string.IsNullOrWhiteSpace(actor) ? null : App.Contracts.Sanitization.StringSanitizer.Truncate(actor, 255);
         db.QueuedAgentCommands.AddRange(reachable.Select(t => signer.Sign(new QueuedAgentCommand
         {
             ClientPcId = t.Id,

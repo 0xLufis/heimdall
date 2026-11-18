@@ -54,5 +54,5 @@ public static class TicketAuditTrail
             CreatedAt = timestamp
         };
 
-    private static string Truncate(string value, int max) => value.Length <= max ? value : value[..max];
+    private static string Truncate(string value, int max) => App.Contracts.Sanitization.StringSanitizer.Truncate(value, max);
 }

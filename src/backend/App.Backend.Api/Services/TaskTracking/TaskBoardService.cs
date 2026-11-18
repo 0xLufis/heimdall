@@ -93,5 +93,5 @@ public sealed class TaskBoardService
     private async Task<double> EndOfColumnAsync(string status, Guid? except, CancellationToken cancellationToken)
         => (await _db.TaskBoardTasks.Where(t => t.Status == status && t.Id != except).Select(t => (double?)t.SortOrder).MaxAsync(cancellationToken) ?? 0) + 1;
 
-    private static string? Truncate(string? value) => value == null || value.Length <= 255 ? value : value[..255];
+    private static string? Truncate(string? value) => value == null ? null : App.Contracts.Sanitization.StringSanitizer.Truncate(value, 255);
 }

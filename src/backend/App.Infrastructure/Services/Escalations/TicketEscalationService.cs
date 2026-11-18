@@ -753,5 +753,5 @@ public sealed class TicketEscalationService
         };
     }
 
-    private static string? Truncate(string? value, int max) => value == null ? null : value.Length <= max ? value : value[..max];
+    private static string? Truncate(string? value, int max) => value == null ? null : App.Contracts.Sanitization.StringSanitizer.Truncate(value, max);
 }

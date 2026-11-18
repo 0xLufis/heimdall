@@ -51,7 +51,7 @@ public sealed class ReporterThrottle : IDisposable
         return false;
     }
 
-    private static string Clip(string reporter) => reporter.Length <= 128 ? reporter : reporter[..128];
+    private static string Clip(string reporter) => App.Contracts.Sanitization.StringSanitizer.Truncate(reporter, 128);
 
     public void Dispose() => _limiter.Dispose();
 }

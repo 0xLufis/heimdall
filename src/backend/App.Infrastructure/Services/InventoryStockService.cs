@@ -366,5 +366,5 @@ public sealed class InventoryStockService : IInventoryStockService
     };
 
     private static string? Trim(string? value, int max) =>
-        string.IsNullOrWhiteSpace(value) ? null : value.Trim() is var t && t.Length > max ? t[..max] : value.Trim();
+        string.IsNullOrWhiteSpace(value) ? null : App.Contracts.Sanitization.StringSanitizer.Truncate(value.Trim(), max);
 }

@@ -166,7 +166,7 @@ public sealed class InventoryRegistryService : IInventoryRegistryService
     {
         var text = (q ?? string.Empty).Trim();
         if (text.Length == 0) return items;
-        if (text.Length > MaxSearchLength) text = text[..MaxSearchLength];
+        text = App.Contracts.Sanitization.StringSanitizer.Truncate(text, MaxSearchLength);
 
         if (_isNpgsql)
         {
