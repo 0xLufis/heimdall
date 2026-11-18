@@ -14,11 +14,11 @@ using Microsoft.Extensions.Logging;
 
 /// <summary>
 /// One run of the kiosk browser. Agent-launched: closes a stale instance on the DevTools port, starts the
-/// browser on <c>about:blank</c> with a dedicated profile and the loopback DevTools port, waits until DevTools
-/// answers, navigates to the terminal URL (so the token is never on the command line), then waits for the
-/// browser; any exit is a failure the supervisor restarts with back-off. Stopping closes the browser via
-/// DevTools (Browser.close) and kills it if it does not exit. Delegated (visible mode, agent cannot show
-/// windows): nothing is launched; health and actions use the tray-launched browser's DevTools port.
+/// browser on the terminal URL without the token, with a dedicated profile and the loopback DevTools port, waits
+/// until DevTools answers, navigates to the terminal URL with the token (so the token is never on the command
+/// line), then waits for the browser; any exit is a failure the supervisor restarts with back-off. Stopping closes
+/// the browser via DevTools (Browser.close) and kills it if it does not exit. Delegated (visible mode, agent cannot
+/// show windows): nothing is launched; health and actions use the tray-launched browser's DevTools port.
 /// </summary>
 public sealed class KioskBrowserRuntime : IPluginRuntime, IPluginActionHandler, IAsyncDisposable
 {
@@ -34,6 +34,8 @@ public sealed class KioskBrowserRuntime : IPluginRuntime, IPluginActionHandler, 
     private readonly ICdpClient _cdp;
     private readonly ILogger _logger;
     private readonly string _kioskUrl;
+    /// <summary>The terminal URL without the token: the first page in every mode, and what the tray opens.</summary>
+    private readonly string _tokenlessUrl;
     private readonly string? _kioskOrigin;
     private string? _navigatedTargetId; // delegated mode: the tray window last given the token URL // scheme + host + port only (no token): selects the kiosk tab
 
@@ -54,6 +56,7 @@ public sealed class KioskBrowserRuntime : IPluginRuntime, IPluginActionHandler, 
         _cdp = cdp;
         _logger = context.Logger;
         _kioskUrl = KioskUrl.Build(options.BaseUrl, options.StationId, options.Overlay, token);
+        _tokenlessUrl = KioskUrl.Build(options.BaseUrl, options.StationId, options.Overlay, token: null);
         _kioskOrigin = CdpClient.OriginOf(_kioskUrl);
         _port = options.DevToolsPort == 0 && delegated ? KioskBrowserOptions.DefaultDevToolsPort : options.DevToolsPort;
     }
@@ -75,8 +78,8 @@ public sealed class KioskBrowserRuntime : IPluginRuntime, IPluginActionHandler, 
                 await Task.Delay(Timeout.Infinite, stoppingToken).ConfigureAwait(false);
                 return;
             }
-            // The tray opened about:blank (the launch spec never carries the token): bring every new tray window to
-            // the terminal URL with the token over DevTools, also after the tray re-opens it.
+            // The tray opened the terminal URL without the token (the launch spec never carries it): bring every new
+            // tray window to the terminal URL with the token over DevTools, also after the tray re-opens it.
             while (!stoppingToken.IsCancellationRequested)
             {
                 await NavigateDelegatedWindowAsync(stoppingToken).ConfigureAwait(false);
@@ -102,9 +105,11 @@ public sealed class KioskBrowserRuntime : IPluginRuntime, IPluginActionHandler, 
         string activePortFile = Path.Combine(userDataDir, "DevToolsActivePort");
         if (_options.DevToolsPort == 0) TryDelete(activePortFile);
 
+        // The first page is the terminal URL without the token, in every mode (review plugins-16): Edge opens
+        // --app=about:blank as an ordinary tabbed window, so the token URL navigated into it later landed in a
+        // normal window with the token in its address bar. The launch spec has the tray start the same way.
         bool navigateAfterStart = !string.IsNullOrWhiteSpace(_token);
-        string initialUrl = navigateAfterStart ? "about:blank" : _kioskUrl;
-        var arguments = KioskBrowserArguments.Build(_options, browser.Kind, OperatingSystem.IsWindows(), _session.RunningAsRoot, userDataDir, _options.DevToolsPort, initialUrl);
+        var arguments = KioskBrowserArguments.Build(_options, browser.Kind, OperatingSystem.IsWindows(), _session.RunningAsRoot, userDataDir, _options.DevToolsPort, _tokenlessUrl);
         if (!OperatingSystem.IsWindows() && _session.RunningAsRoot && !_options.NoSandbox)
             _logger.LogWarning("The agent runs as root, so the kiosk browser is started with --no-sandbox. Run the agent (or the browser) as an unprivileged user to keep the browser sandbox.");
 

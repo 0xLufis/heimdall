@@ -356,7 +356,7 @@ public class KioskBrowserPluginTests : IDisposable
         Assert.Equal("/usr/bin/chromium", process.StartInfo.FileName);
         var args = process.StartInfo.ArgumentList.ToList();
         Assert.Contains("--headless=new", args);
-        Assert.Equal("about:blank", args[^1]);
+        Assert.Equal("https://heimdall.plant.local/terminal/machine/OP10?overlay=0", args[^1]); // the terminal, without the token
         Assert.DoesNotContain(args, a => a.Contains(Token));
         Assert.Contains(args, a => a.StartsWith("--user-data-dir=") && a.Contains("heimdall.kiosk-browser"));
         Assert.True(process.StartInfo.CreateNoWindow);
@@ -429,7 +429,12 @@ public class KioskBrowserPluginTests : IDisposable
         await rig.Host.ReconcileAsync();
         await WaitUntilAsync(() => rig.Launcher.Last != null);
         var args = rig.Launcher.Last!.StartInfo.ArgumentList.ToList();
-        Assert.Contains("--app=about:blank", args);
+        // Review plugins-16: not --app=about:blank, which Edge opens as an ordinary tabbed window that then got the
+        // token URL; the chromeless window opens on the terminal without the token and is navigated to it.
+        Assert.Contains("--app=https://heimdall.plant.local/terminal/machine/OP10?overlay=1", args);
+        Assert.DoesNotContain(args, a => a.Contains("about:blank", StringComparison.Ordinal) || a.Contains(Token, StringComparison.Ordinal));
+        await WaitUntilAsync(() => rig.Cdp.Navigations.Any(), because: "token delivered over DevTools");
+        Assert.Equal("https://heimdall.plant.local/terminal/machine/OP10?overlay=1&token=" + Token, Assert.Single(rig.Cdp.Navigations));
         Assert.False(rig.Launcher.Last!.StartInfo.CreateNoWindow);
         rig.Cdp.OnClose = () => rig.Launcher.Last!.Exit(0);
         await rig.Host.StopAllAsync();

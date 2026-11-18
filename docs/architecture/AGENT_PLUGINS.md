@@ -303,7 +303,8 @@ opened would be invisible. Therefore:
 2. Close a stale instance still answering on the DevTools port (orphan from a crashed agent).
 3. Start with a dedicated profile (`userDataDir`, default `<state>/plugins/heimdall.kiosk-browser/data/browser-profile`),
    `--remote-debugging-port=<devToolsPort>` (default 9230, loopback; 0 = the browser chooses and writes
-   `DevToolsActivePort`), first-run / translate / crash-bubble suppression and `about:blank`.
+   `DevToolsActivePort`), first-run / translate / crash-bubble suppression and the terminal URL without the token
+   (not `about:blank`: Edge opens `--app=about:blank` as an ordinary tabbed window).
 4. Wait for `GET http://127.0.0.1:<port>/json/version`, then `Page.navigate` to the terminal URL with the token.
 5. Health every 15 s: `/json/version` answers and a page target exists; 3 failures = hung, restart.
    A browser exit (any code) is restarted with back-off (`restartPolicy: Always`).

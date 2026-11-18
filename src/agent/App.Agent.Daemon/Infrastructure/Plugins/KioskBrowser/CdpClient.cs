@@ -139,8 +139,8 @@ public sealed class CdpClient : ICdpClient, IDisposable
     }
 
     /// <summary>
-    /// The page the kiosk commands act on: a page already on <paramref name="pageOrigin"/>, else a blank page (the
-    /// browser starts on <c>about:blank</c> when the URL carries a token), else the first page.
+    /// The page the kiosk commands act on: a page already on <paramref name="pageOrigin"/> (the browser starts on the
+    /// terminal URL without the token), else a blank page, else the first page.
     /// </summary>
     public static CdpTarget? SelectPage(IReadOnlyList<CdpTarget> targets, string? pageOrigin)
     {

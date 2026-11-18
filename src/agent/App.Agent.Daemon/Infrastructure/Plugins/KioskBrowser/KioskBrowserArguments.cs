@@ -8,9 +8,10 @@ public static class KioskBrowserArguments
 {
     /// <summary>
     /// Builds the argument list. <paramref name="userDataDir"/> null leaves <c>--user-data-dir</c> out (the tray
-    /// runner adds its own per-user profile). <paramref name="url"/> is the page to open first: the agent opens
-    /// <c>about:blank</c> and navigates to the token-bearing URL over DevTools, so the token never appears on
-    /// the command line (visible to every local user in the process list).
+    /// runner adds its own per-user profile). <paramref name="url"/> is the page to open first: the terminal URL
+    /// without the token (not <c>about:blank</c>, which Edge opens as an ordinary tabbed window in App mode); the
+    /// token-bearing URL is navigated to over DevTools, so the token never appears on the command line (visible
+    /// to every local user in the process list).
     /// </summary>
     public static List<string> Build(KioskBrowserOptions options, BrowserKind browser, bool isWindows, bool runningAsRoot,
         string? userDataDir, int devToolsPort, string url)
