@@ -148,29 +148,32 @@ Most agent settings live in `agent.json` (`%ProgramData%\Heimdall\agent.json` on
 certificates and CAs of its own `OpcUa.TrustedServerCertificatesPem`; `OpcUa.TrustAgentCaCertificates`
 (default `false`) adds the agent's `TrustedCaCertificatesPem` to that driver's trust list. A
 CA-issued server certificate must name the host of the driver's `Endpoint` (with `Sign` / `SignAndEncrypt`;
-a certificate listed itself is accepted whatever host it names). Environment variables:
+a certificate listed itself is accepted whatever host it names). The connection and trust settings of `agent.json`
+(`BackendUrl`, `ServerPublicKey`, `MqttUseTls`, `AuthType` with `ClientCertificatePath` / `ClientCertificateKeyPath` /
+`ClientCertificatePassword` / `ClientCertificateThumbprint`, `TrustedCaCertificatesPem`) are explained in
+`docs/guide/EDGE_AGENT_GUIDE.md` section 4. Environment variables the agent reads:
 
 | Variable | Default | Purpose |
 |---|---|---|
+| `MQTT_BROKER_HOST` | the host of `BackendUrl`, else `127.0.0.1` | Broker the agent connects to: the backend's embedded broker (the backend's own `MQTT_BROKER_*` in section 2 are its ingestion client, a different thing). |
+| `MQTT_BROKER_PORT` | `1883`; `8883` with TLS | Broker port, used only together with `MQTT_BROKER_HOST` (with the `BackendUrl` host the agent takes the default). |
+| `MQTT_USE_TLS` | `MqttUseTls` in `agent.json` (`false`) | TLS to the broker (`true` / `false`, `1` / `0`, `yes` / `no`; overrides `MqttUseTls`). The broker certificate is checked against `TrustedCaCertificatesPem` (host name and chain), else the OS trust store. `AuthType` `HeimdallCert` / `UserCert` with a client certificate always uses TLS. |
 | `BACKEND_URL`, `Backend__Url` | — | The backend's HTTP API for the agent (`BackendUrl` in `agent.json`, default `http://localhost:5001`). **Required for crash reports and recipe change events**, which the agent POSTs there with the agent key (`/api/v1/DiagnosticSnapshot/crash-telemetry`, `recipe-changed`), not over MQTT: set the address and port the controller reaches the backend's HTTP listener on (5001 in the compose files) and open that port. The variable (`Backend__Url` wins over `BACKEND_URL`) fills in `BackendUrl` only while `agent.json` still carries the default; a value in `agent.json` wins. Also the broker host when `MQTT_BROKER_HOST` is unset. |
+| `HEIMDALL_AGENT_KEY` | — | See section 1. |
 | `AGENT_URLS` | `http://127.0.0.1:5998` | Local API / dashboard listen address. Non-loopback bindings are logged. |
 | `AGENT_ALLOWED_HOSTS` | — | Further host names (comma- or semicolon-separated) the local API answers to. It answers only requests whose `Host` is an IP address, `localhost`, the machine's name or a host name of `AGENT_URLS` (400 otherwise), so a web page cannot read it through DNS rebinding; list the DNS names you use to reach a widened binding (`http://0.0.0.0:5998`). |
 | `HEIMDALL_LOCAL_API_KEY` | generated `<state>/local-api.key` | `X-Heimdall-Local-Key` required for local API writes and the diagnostic dump (dev builds). |
-| `HEIMDALL_AGENT_KEY` | — | See section 1. |
+| `HEIMDALL_EXTENSION_KEY` | generated `<state>/extension-api.key` | Key of the local extension API, required of every caller (`X-Extension-Key` / Bearer), loopback ones too; `ExtensionApiKey` in `agent.json` takes precedence. Passed to process plugins that declare `localapi`. |
 | `HEIMDALL_MASTER_PUBLIC_KEY` | — | Not a command-trust setting: commands are verified only against `ServerPublicKey` in `agent.json`, and an agent without it rejects every command. Read only by the plugin dev-mode check of legacy single-signed manifests, as the key to fall back to when `ServerPublicKey` is empty (`docs/architecture/AGENT_PLUGINS.md`). |
 | `HEIMDALL_CONFIG_DIR` | `%ProgramData%\Heimdall` / `/etc/heimdall` (the Linux package's unit sets `/var/lib/heimdall-agent/config`) | Directory of `agent.json` and its `.bak`; the agent must be able to write it (it rewrites `agent.json` on `UPDATE_CONFIG`, trust bundles, plugin settings and local API changes). When it differs from the default and holds no configuration yet, the `agent.json` at the default location is adopted once (copied). |
 | `HEIMDALL_STATE_DIR` | `%ProgramData%\Heimdall\state` / `/var/lib/heimdall` | Identity, session markers, crash records, `local-api.key`, `spool.key`, `command-nonces.json`, OPC UA PKI. Back it up; exclude it from write filters (`Set-HeimdallUwfExclusions.ps1`). |
 | `HEIMDALL_SPOOL_DIR` | `<install dir>/telemetry_spool` (writable fallbacks) | Offline spool (AES-256-GCM encrypted unless `SpoolEncryptionMode: Plaintext`). |
-| `HEIMDALL_ENABLE_DEV`, `HEIMDALL_ENABLE_DEBUG` | `false` | **Dev builds only** (section 0). Dev features (ADS / OPC UA simulation servers, ADS toggle) and debug features (`GET /api/diagnostics/dump`, the `DIAGNOSTIC_DUMP` command, live OPC UA node values in `/api/status`); dev features stay off in the Production environment. |
-| `HEIMDALL_EXTENSION_KEY` | generated `<state>/extension-api.key` | Key of the local extension API, required of every caller (`X-Extension-Key` / Bearer), loopback ones too; `ExtensionApiKey` in `agent.json` takes precedence. Passed to process plugins that declare `localapi`. |
-| `HEIMDALL_TERMINAL_TOKEN`, `HEIMDALL_WEB_URL`, `HEIMDALL_STATION_ID` | — | Kiosk browser plugin fallbacks for `token`, `baseUrl`, `stationId` (same variables as the tray script). The token is read only with capability `secret:terminal-token`. |
+| `DOTNET_ENVIRONMENT` | `Production` (also when unset; the packaged Linux unit sets it) | The agent host's environment (`ASPNETCORE_ENVIRONMENT` wins when both are set). It gates only the dev features of dev builds: `Development` turns them on unless `HEIMDALL_ENABLE_DEV` says otherwise, `Production` refuses them. It relaxes no security check: OPC UA, PubSub, plugin and command rules follow `Environment` in `agent.json` (below). |
+| `HEIMDALL_ENABLE_DEV`, `HEIMDALL_ENABLE_DEBUG` (or `HEIMDALL_DEBUG`) | `false` | **Dev builds only** (section 0). Dev features (ADS / OPC UA simulation servers, ADS toggle) and debug features (`GET /api/diagnostics/dump`, the `DIAGNOSTIC_DUMP` command, live OPC UA node values in `/api/status`); dev features stay off in the Production environment. |
+| `HEIMDALL_AGENT_VERSION` | the agent assembly's version | Version the agent reports in crash records and `GET /api/v1/agent/status`. |
+| `HEIMDALL_CUSTOM_DRIVER_GROUPS` | — | Extra hardware driver grouping patterns for inventory. |
+| `HEIMDALL_TERMINAL_TOKEN`, `HEIMDALL_WEB_URL`, `HEIMDALL_STATION_ID` | — | Kiosk browser plugin fallbacks for `token`, `baseUrl`, `stationId` (same variables as the tray script). The token is read only with capability `secret:terminal-token`, and from the agent's own environment: set it machine-wide and restart the `HeimdallAgent` service (the tray hands the window over without a token of its own; a token only in the logged-on operator's environment is not used). |
 | `HEIMDALL_TEST_CHROME` | — | Tests only: browser executable for `KioskBrowserRealChromeTests`. |
-
-Plugin settings in `agent.json` (details: `docs/architecture/AGENT_PLUGINS.md`): `Plugins.<id>.Enabled` /
-`.Configuration` (per-plugin, schema-validated; built-ins such as `heimdall.kiosk-browser` are off by default),
-`AllowedPluginCapabilities` (default `network, network.loopback, fs.read, fs.write, plc.read, localapi, display,
-process, secret:terminal-token`; a remote update cannot widen it), `PluginRestartBackoffSeconds` (2),
-`PluginRestartBackoffMaxSeconds` (300), `PluginMaxConsecutiveFailures` (0 = never give up).
 
 `Environment` in `agent.json` (default `Production`; `Staging`, `Development` and `Test` are the other values, and
 anything else is treated as `Production` and reported under `diagnostics.configuration.issues`) is the agent's own
@@ -181,7 +184,17 @@ security environment, separate from `DOTNET_ENVIRONMENT`. Outside `Production` t
   every environment other than `Production`, and with `AllowUnsignedPlugins` also in `Production`
   (`docs/architecture/AGENT_PLUGINS.md`);
 - in dev builds only, `AllowUnsignedCommands` takes effect (release builds ignore it in every environment).
+
 A signed remote configuration update cannot move an agent out of `Production`; change it locally in `agent.json`.
+
+Plugin settings in `agent.json` (details: `docs/architecture/AGENT_PLUGINS.md`): `Plugins.<id>.Enabled` /
+`.Configuration` (per-plugin, schema-validated; built-ins such as `heimdall.kiosk-browser` are off by default),
+`AllowedPluginCapabilities` (default `network, network.loopback, fs.read, fs.write, plc.read, localapi, display,
+process, secret:terminal-token`; a remote update cannot widen it), `PluginRestartBackoffSeconds` (2),
+`PluginRestartBackoffMaxSeconds` (300), `PluginMaxConsecutiveFailures` (0 = never give up). The kiosk browser plugin
+accepts a `browserPath` only at the standard Edge / Chrome / Chromium locations, `extraArguments` only from an
+allow-list and a `userDataDir` only inside its data directory (`<state>/plugins/heimdall.kiosk-browser/data`); any
+other value stops it with a configuration problem (`docs/architecture/AGENT_PLUGINS.md` section 6).
 
 MQTT broker TLS (`MqttUseTls` / `MQTT_USE_TLS`): the broker's certificate must match the host name and be issued by a
 Heimdall CA of `TrustedCaCertificatesPem` (the backend's bundle marks them with `Heimdall-Trust-Source` lines; a bundle
@@ -191,9 +204,6 @@ be or chain to one of those certificates instead: for a broker whose certificate
 Without a bundle the operating system's trust store decides.
 
 `AllowUnconfinedPlugins` (default `false`; `agent.json` only, a remote update cannot turn it on): run process plugins whose declared OS confinement this host cannot apply (Linux agent not running as root, Windows plugins that need more than a Job object) and plugins that declare `Confinement.Level: none`. Without it such plugins are not installed or started. A development agent that runs as an ordinary user needs it to run process plugins.
-
-| `HEIMDALL_CUSTOM_DRIVER_GROUPS` | — | Extra hardware driver grouping patterns for inventory. |
-| `DOTNET_ENVIRONMENT` | `Production` (also when unset; the packaged Linux unit sets it) | The agent host's environment (`ASPNETCORE_ENVIRONMENT` wins when both are set). It gates only the dev features of dev builds: `Development` turns them on unless `HEIMDALL_ENABLE_DEV` says otherwise, `Production` refuses them. It relaxes no security check: OPC UA, PubSub, plugin and command rules follow `Environment` in `agent.json` (below). |
 
 ## 5. Fleet simulator (`simulators/fleet`)
 
