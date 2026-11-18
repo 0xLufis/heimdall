@@ -270,7 +270,7 @@ The platform aligns with the **VDA Information Security Assessment (VDA ISA 6.0)
 | **ISA 2.1** | **Cryptography & Key Management** | **Code**: AES-256-GCM for the columns in section 2.2; RSA-SHA256 signatures for agent commands (RSA-PKCS1-SHA256 or ECDSA-SHA256 for plugin user signatures); RSA-4096 Heimdall CA. `HEIMDALL_ENCRYPTION_KEY` is required outside Development / Test, where a built-in development key is the fallback. **Deployment**: generate and protect `HEIMDALL_ENCRYPTION_KEY`, `HEIMDALL_MASTER_PRIVATE_KEY` (required to sign plugin packages and commands outside Development / Test) and the agents' `ServerPublicKey`. | `EncryptedStringConverter` tests (`DatabaseTests`, `PiiSafeScannerAndSecurityTests`); the key check runs on first encryption, not at startup. |
 | **ISA 2.2** | **Transport Security** | **Code**: Kestrel serves plain HTTP (5099 / 5001) and the embedded broker plain TCP (1883): MQTT 5 with the agent key and signed commands, no gRPC, no telemetry mTLS. The BFF accepts the kiosk certificate header `X-Client-Cert` only from `HEIMDALL_TRUSTED_PROXIES` with `HEIMDALL_TRUST_CLIENT_CERT_HEADER=true` (section 9.1). **Deployment**: the TLS reverse proxy (TLS 1.2+, TLS 1.3 recommended; mTLS for kiosk terminals); 1883 restricted to the agent VLAN or behind a TLS stream proxy; `SSL Mode=Require` in the PostgreSQL connection strings (none of the shipped ones set it); Redis `requirepass` (set in the compose files). | `Program.cs` Kestrel endpoints; `MqttBrokerService`; `server/utils/terminalAuth.ts`; nginx snippet in `PRODUCTION_AND_STAGING_GUIDE.md`. |
 | **ISA 2.3** | **Least Privilege & Role Separation** | **Code**: `infra/database/init/01-init-roles.sh` creates a DDL role (`ef_admin`) and DML roles (`dotnet_backend`, `nuxt_frontend`). The shipped backend connection strings do not use the separation yet: dev and staging connect as `ef_admin`, `docker-compose.prod.yml` as the database owner (`POSTGRES_USER`). The backend, agent and frontend images run as non-root users. **Deployment**: run the backend as `dotnet_backend` and migrations as `ef_admin`. | `01-init-roles.sh`; `USER` in `src/backend/Dockerfile`, `src/agent/Dockerfile`, `src/frontend/web/Dockerfile`. |
-| **ISA 5.1** | **System Auditability & Logging** | **Code**: change logging in `audit_logs` (written today for diagnostic snapshot requests), security and lifecycle events in `agent_events`, dead-letter quarantine in `malformed_telemetry_quarantine`. The tables are not write-protected in code. **Deployment**: revoke `UPDATE` / `DELETE` on the audit tables for the runtime role if immutability is required; retention (section 7). | Dedicated database tables with UTC timestamps and user attribution. |
+| **ISA 5.1** | **System Auditability & Logging** | **Code**: change logging in `audit_logs` (security group mappings, Lua access requests, escalation matrices, organisation time zones and diagnostic snapshots; section 7), command outcomes, clock, crash and lifecycle events in `agent_events`, dead-letter quarantine in `malformed_telemetry_quarantine`. The tables are not write-protected in code. **Deployment**: revoke `UPDATE` / `DELETE` on the audit tables for the runtime role if immutability is required; retention (section 7). | Dedicated database tables with UTC timestamps and user attribution. |
 | **ISA 5.2** | **Network Segmentation** | **Code**: separate listeners for the IT management plane (HTTP/JSON, 5099 / 5001) and OT telemetry (MQTT 5, 1883) in the same backend process; the agent spools reports locally during network partitions (`LocalTelemetrySpooler`). **Deployment**: firewall / VLAN separation between the networks. | Agent `LocalTelemetrySpooler` and architecture topology. |
 
 ---
@@ -278,16 +278,29 @@ The platform aligns with the **VDA Information Security Assessment (VDA ISA 6.0)
 ## 7. Audit Trail & Log Retention
 
 1. **System Audit Trail (`backend.audit_logs`)**:
-   Captures administrative mutations (user role modifications, organization provisioning, asset deletion). Fields: `id`, `user_id`, `user_name`, `action`, `entity_type`, `entity_id`, `old_values_json`, `new_values_json`, `ip_address`, `organization_id`, `timestamp`.
-2. **Security & System Events (`backend.agent_events`)**:
-   Records operational security alerts emitted by edge agents. Severity levels:
-   * `Information`: Normal operational transitions (agent connected, recipe synchronized).
-   * `Warning`: Approaching storage thresholds, soft-PLC cycle jitter.
-   * `Error`: Driver communication timeout, Modbus connection drop.
-   * `Critical`: Command signature verification failure, unauthorized access attempt, tampering alert.
+   Captures these administrative changes: security group mappings (created, changed, deleted, by users and through the automation API, and automation membership syncs), Lua access requests (filed, approved, invalidated), escalation matrix versions, organisation time-zone changes and diagnostic snapshot captures; no other change is recorded in this table. Fields: `id`, `user_id`, `user_name`, `action`, `entity_type`, `entity_id`, `old_values_json`, `new_values_json`, `ip_address`, `organization_id`, `timestamp`.
+2. **Agent events (`backend.agent_events`)**:
+   Events per client PC (source, level, message, time; tenant-scoped through the PC's organisation). These sources
+   write them:
+   * `AgentCommand` (agent, on its events topic): the outcome of every command the agent receives (section 4 item 4).
+     `Info` when it was executed; `Warning` when it failed or was rejected. A rejection covers every authentication
+     failure: a signature that does not verify, a missing envelope signature, a command for another machine, an issue or
+     expiry time out of range (clock skew), a replayed nonce. The message is `<command type> rejected: <reason>`, the
+     event id `command:<nonce>`; the command's payload is never included. Forged, replayed and misaddressed commands
+     therefore appear centrally as `Warning` rows of source `AgentCommand` with the outcome `rejected` (if the agent can
+     reach the broker; results are not spooled). No other agent event reports unauthorized access or tampering.
+   * `AgentLifecycle` (agent, events topic): start, stop, connection-lost and recovery reports, with the classification
+     of the previous run. `Info` for orderly transitions; `Warning` for an unknown or unreported stop and a lost
+     connection; `Error` when the previous run crashed or was killed, or the agent stopped on a fault; `Critical` when
+     the previous run ended without any shutdown (power loss).
+   * `AgentClock` (backend, from report timestamps): `Warning` when the agent's clock is more than 5 minutes off the
+     backend's (it then rejects signed commands), `Info` when it is back within tolerance.
+   * `AgentCrash` (backend, from crash reports, section 3.4): `Critical` "Agent crashed (exit code N): reason" on the PC
+     whose machine identifier the report names.
+   * `DiagnosticSnapshot` (backend): `Information` when a user captures a diagnostic snapshot of the PC.
 3. **Dead-Letter Quarantine (`backend.malformed_telemetry_quarantine`)**:
    Corrupted, oversized, or unparseable telemetry payloads (and payloads claiming another device than their topic) are routed into quarantine with the source machine identifier, channel, parse error explanation and at most 64 KiB of the raw payload (Base64) for forensic analysis.
-4. **Retention Policy**: Audit logs and security events are preserved for a minimum of 12 months in compliance with automotive auditing guidelines. Quarantine records are deleted after `Telemetry:QuarantineRetentionDays` (default 14 days): the table is fed by whatever reaches the broker.
+4. **Retention Policy**: Heimdall deletes no audit log and no agent event by age; agent events are deleted with their client PC. Automotive auditing guidelines expect at least 12 months: keep the rows (and database backups) that long, and protect them as section 6, ISA 5.1 describes. Quarantine records are deleted after `Telemetry:QuarantineRetentionDays` (default 14 days): the table is fed by whatever reaches the broker.
 
 ---
 
