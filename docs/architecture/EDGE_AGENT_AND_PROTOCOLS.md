@@ -83,7 +83,7 @@ Routes that change state or dump diagnostics require the **local API key** in th
 * `POST /api/ads/toggle`: Switches the simulated ADS runtime between RUN and STOP (dev features; exists only in dev builds, `HEIMDALL_DEV`). Key.
 * `POST /api/config`: Changes `BackendUrl` only (validated before it is applied). Key.
 
-The extension API (`/api/v1/...`, section 8.4) requires `X-Extension-Key` (or a Bearer token) once `ExtensionApiKey` or `HEIMDALL_EXTENSION_KEY` is set; without a key it serves loopback callers only (401 for any other address, also when `AGENT_URLS` or the container image binds every interface). `GET /api/v1/agent/status` is open. There is no `/api/health` endpoint.
+The extension API (`/api/v1/...`, section 8.4) requires `X-Extension-Key` (or a Bearer token) of every caller, loopback ones included (401 otherwise): `ExtensionApiKey`, `HEIMDALL_EXTENSION_KEY`, or the key the agent generates in `<state>/extension-api.key`. `GET /api/v1/agent/status` is open. There is no `/api/health` endpoint.
 
 ---
 
@@ -437,19 +437,37 @@ sequenceDiagram
 
 ## 8. Cryptographically Signed Plugins, Sandboxing & Extension API
 
-### 8.1 Master RSA-2048 Signing & Verification Pipeline
-To prevent unauthorized code execution on critical OT controllers while enabling safe third-party extensibility, the agent implements cryptographic verification for dynamic plugins:
-- **Central Authority**: `PluginService` in the backend API maintains an RSA-2048 signing authority. When a plugin package is published, all files are canonically sorted and hashed using SHA-256 to compute a deterministic `PayloadHash`.
-- **Digital Signatures**: The backend signs the payload hash using `RSA-SHA256` with `Pkcs1` padding.
-- **Agent Verification**: `PluginManager` independently re-hashes extracted files and validates the digital signature against `ServerPublicKey`. Any modification or file tampering fails validation immediately.
+### 8.1 Plugin signatures: user signature and Heimdall countersignature
+Plugins are double-signed; the whole model, the envelope format and the backend checks are in
+`SECURITY_AND_COMPLIANCE.md` section 11:
+- **Engineer**: signs the SHA-256 of the package (`package.json`, manifest and files) with their user certificate
+  (`scripts/sign-plugin.sh`, `Sign-HeimdallPlugin.ps1`) and registers it with `POST /api/v1/plugin/signed`
+  (`PluginManagement`). The backend checks the signature, the chain to a trusted CA, revocation and that the
+  certificate maps to the caller, then countersigns with its server certificate (`urn:heimdall:machine:heimdall-server`,
+  issued by the Heimdall CA). The `INSTALL_PLUGIN` command that carries the bundle is signed with the command key like
+  every command (section 1.4).
+- **Agent** (`PluginManager.VerifyDoubleSignature`): verifies both signatures and both certificate chains against
+  `TrustedCaCertificatesPem`, requires the countersigner's server identity and an issuer the trust bundle marks as the
+  Heimdall CA (the `Heimdall-Trust-Source: heimdall-self-signed` / `heimdall-subordinate` line the backend's bundle
+  writes before each certificate), checks that the files equal the signed package and takes the manifest and files
+  from the signed package. A bundle without the marks (written by hand or before the marks existed) makes the agent
+  refuse new plugins with a reason that says to push the trust bundle; plugins installed earlier keep loading on the
+  check they passed, with a warning, until the marked bundle arrives. Stored bundles are verified again at every start.
+- **Legacy signature**: the backend also signs the payload hash with its command key; the agent counts that single
+  signature (checked against `ServerPublicKey`, or `HEIMDALL_MASTER_PUBLIC_KEY` when that is empty) only in plugin
+  dev mode (8.2).
 
-### 8.2 Production Fail-Secure vs. Development Sandboxing
-- **Production Mode**: When running in Production (`Environment == "Production"`), unsigned or invalidly signed plugins are strictly rejected with `ErrorCode.PluginSignatureInvalid`. Unsigned execution is impossible.
-- **Development Sandboxing**: In non-production environments with `AllowUnsignedPlugins == true`, developers can test experimental sensor drivers inside an isolated sandbox (`sandboxes/{pluginId}/`).
+### 8.2 Plugin dev mode exists only in dev builds
+Release builds have no plugin dev mode: they install, load and run only double-signed plugins in every environment,
+and log at start that `AllowUnsignedPlugins` is ignored when it is set. In dev builds (`HEIMDALL_DEV`, `PluginDevMode`)
+dev mode applies when `Environment` in `agent.json` is `Development` or `Test`, or with the local
+`AllowUnsignedPlugins` switch in any environment but `Production` (a remote configuration update cannot turn the
+switch on). In dev mode unsigned, single-signed or legacy-signed bundles are installed and run as sandboxed (and
+reported so); everything else about them (capabilities, confinement, supervision) is unchanged.
 
 ### 8.3 Secret Scrubbing & Path Traversal Protections
 - **Secret Scrubbing**: Sensitive environment variables (`HEIMDALL_AGENT_KEY`, `HEIMDALL_MASTER_PRIVATE_KEY`, `HEIMDALL_ENCRYPTION_KEY`, `HEIMDALL_LOCAL_API_KEY`, `HEIMDALL_EXTENSION_KEY`, `HEIMDALL_TERMINAL_TOKEN`) are stripped before spawning child plugin processes; the extension key is handed over only to plugins that declare `localapi`.
-- **Path Containment**: `PathSanitizer.IsWithinRoot` ensures extraction targets cannot escape the plugin root directory via directory traversal sequences (`../`).
+- **Path Containment**: plugin ids are lower-case slugs (`PluginIds`), and every per-plugin directory (stored versions, sandbox, data) must be a direct child of its root (`PluginDirectories.ChildOf`); the sandbox is rebuilt from the signed files for every start and execution without following links, and is read-only for the plugin (`AGENT_PLUGINS.md` section 3).
 - **Process Supervision**: Command plugins run with strict execution timeouts controlled via `CancellationTokenSource`; service plugins run under the plugin host's supervisor (8.5).
 
 ### 8.5 Plugin lifecycle, capabilities and built-in plugins
@@ -472,7 +490,8 @@ For local applications (e.g., Python vision algorithms, barcode scanners, propri
 - `POST /api/v1/extensions/telemetry`: Push custom time-series measurements.
 - `POST /api/v1/extensions/events`: Stream custom alarms and operational events.
 - `POST /api/v1/agent/sync`: Trigger immediate synchronization to the backend.
-- Guarded by `ExtensionAuthFilter` using constant-time token comparisons (`CryptographicOperations.FixedTimeEquals`) once `ExtensionApiKey` or `HEIMDALL_EXTENSION_KEY` is set; without a key only loopback callers pass (401 otherwise). `GET /api/v1/agent/status` is not guarded.
+- Guarded by `ExtensionAuthFilter` (constant-time comparison): every caller presents the key, loopback ones too (401 otherwise). There always is one: `ExtensionApiKey` in `agent.json`, `HEIMDALL_EXTENSION_KEY`, or the key the agent generates on its first start in `<state>/extension-api.key`. `GET /api/v1/agent/status` is open.
+- Telemetry and events are queued in bounded queues (10,000 points / 1,000 events, 4 MiB each, oldest dropped first) and forwarded by `ExtensionForwarder` while the broker connection is up: points on the device's `telemetry` topic (`canonical_key` `Extension:<source>:<key>`), events on its `events` topic with source `Extension.<source>`. Requests and answers: `docs/api/API_REFERENCE.md` section 6.1.
 
 ### 8.5 Component Tree Integration & Inventory Attachment
 Custom components registered via the Extension API are merged into the machine hierarchy:
