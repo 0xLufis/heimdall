@@ -14,15 +14,23 @@ using Microsoft.Extensions.Logging;
 /// (<c>ReadMode = Notification</c>) or reads all symbols every publish interval (<c>Poll</c>). The ADS
 /// state is read every few seconds as a keep-alive; when it fails the connection ends and
 /// <see cref="PlcDriverBase"/> reconnects with back-off. Unknown symbols are reported and skipped.
+/// Values are good only while the runtime is in <c>Run</c> (in any other state the program does not
+/// run and its variables are not live). When the runtime returns to <c>Run</c>, or the target
+/// invalidates the notifications (program download), the session ends, so the next one reloads the
+/// symbols and registers the notifications again instead of keeping handles that no longer fire.
 /// </summary>
 public sealed class AdsPlcDriver : PlcDriverBase
 {
     /// <summary>How often the ADS state is read to detect a lost target.</summary>
     public static readonly TimeSpan DefaultKeepAliveInterval = TimeSpan.FromSeconds(5);
 
+    /// <summary>The ADS state of a running PLC program.</summary>
+    public const string RunState = "Run";
+
     private readonly IAdsConnectionFactory _factory;
     private readonly TimeSpan _keepAliveInterval;
     private IAdsConnection? _connection;
+    private volatile bool _running;
 
     public AdsPlcDriver(PlcDriverConfig config, IAdsConnectionFactory factory, ILogger logger, TimeProvider? timeProvider = null,
         Func<int, TimeSpan>? backoff = null, TimeSpan? keepAliveInterval = null)
@@ -37,14 +45,51 @@ public sealed class AdsPlcDriver : PlcDriverBase
     /// <summary>The ADS state read last (<c>Run</c>, <c>Stop</c>, ...), or null before the first read.</summary>
     public string? RuntimeState { get; private set; }
 
+    private static bool IsRun(string? state) => string.Equals(state, RunState, StringComparison.OrdinalIgnoreCase);
+
     protected override async Task RunSessionAsync(CancellationToken cancellationToken)
     {
         var connection = _factory.Create(Config);
         _connection = connection;
+        using var session = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        string? invalidation = null;
+        void OnInvalidated(object? sender, string reason)
+        {
+            if (Interlocked.CompareExchange(ref invalidation, reason, null) != null) return;
+            try
+            {
+                session.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+                // The session already ended.
+            }
+        }
+
+        connection.Invalidated += OnInvalidated;
+        try
+        {
+            await RunConnectedAsync(connection, session.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && Volatile.Read(ref invalidation) != null)
+        {
+            Logger.LogInformation("ADS driver {Driver}: {Reason}; reconnecting", Config.Name, invalidation);
+            throw new AdsSessionInvalidatedException($"{invalidation}: reconnecting to reload the symbols and notifications");
+        }
+        finally
+        {
+            connection.Invalidated -= OnInvalidated;
+        }
+    }
+
+    private async Task RunConnectedAsync(IAdsConnection connection, CancellationToken cancellationToken)
+    {
         await connection.ConnectAsync(cancellationToken).ConfigureAwait(false);
         RuntimeState = await connection.ReadStateAsync(cancellationToken).ConfigureAwait(false);
+        _running = IsRun(RuntimeState);
         SetDetail($"ADS state {RuntimeState}");
         MarkConnected();
+        if (!_running) RecordError($"ADS state {RuntimeState}: the PLC program does not run, its values are not live");
 
         bool notify = !string.Equals(Options.ReadMode, "Poll", StringComparison.OrdinalIgnoreCase);
         foreach (var point in Config.Points)
@@ -55,7 +100,7 @@ public sealed class AdsPlcDriver : PlcDriverBase
             try
             {
                 await connection.SubscribeAsync(point.Address, point.SamplingIntervalMs ?? Config.PublishIntervalMs,
-                    value => StoreValue(captured, AdsValueConverter.ToPlain(value), true), cancellationToken).ConfigureAwait(false);
+                    value => StoreValue(captured, AdsValueConverter.ToPlain(value), _running), cancellationToken).ConfigureAwait(false);
             }
             catch (AdsSymbolException ex)
             {
@@ -79,14 +124,33 @@ public sealed class AdsPlcDriver : PlcDriverBase
             {
                 // Throws when the target or the route is gone: the session ends and reconnects.
                 var state = await connection.ReadStateAsync(cancellationToken).ConfigureAwait(false);
-                if (state != RuntimeState)
-                {
-                    Logger.LogInformation("ADS driver {Driver}: runtime state {Old} -> {New}", Config.Name, RuntimeState, state);
-                    RuntimeState = state;
-                    SetDetail($"ADS state {state}");
-                }
+                if (state != RuntimeState) OnRuntimeStateChanged(state);
                 nextKeepAlive = Time.GetUtcNow() + _keepAliveInterval;
             }
+        }
+    }
+
+    /// <summary>
+    /// Leaving <c>Run</c> marks the values bad (the program no longer updates them); returning to
+    /// <c>Run</c> ends the session: a restarted runtime or a downloaded program may have dropped or
+    /// moved the notification handles, so they are registered again on a fresh connection.
+    /// </summary>
+    private void OnRuntimeStateChanged(string state)
+    {
+        string? old = RuntimeState;
+        Logger.LogInformation("ADS driver {Driver}: runtime state {Old} -> {New}", Config.Name, old, state);
+        bool wasRunning = _running;
+        RuntimeState = state;
+        _running = IsRun(state);
+        SetDetail($"ADS state {state}");
+        if (wasRunning && !_running)
+        {
+            MarkAllBad();
+            RecordError($"ADS state {old} -> {state}: the PLC program stopped, its values are not live");
+        }
+        else if (!wasRunning && _running)
+        {
+            throw new AdsSessionInvalidatedException($"ADS state {old} -> {state}: the PLC program started again; reconnecting to reload the symbols and notifications");
         }
     }
 
@@ -94,7 +158,7 @@ public sealed class AdsPlcDriver : PlcDriverBase
     {
         try
         {
-            StoreValue(point, AdsValueConverter.ToPlain(await connection.ReadAsync(point.Address, cancellationToken).ConfigureAwait(false)), true);
+            StoreValue(point, AdsValueConverter.ToPlain(await connection.ReadAsync(point.Address, cancellationToken).ConfigureAwait(false)), _running);
         }
         catch (AdsSymbolException ex)
         {

@@ -24,6 +24,14 @@ public interface IAdsConnection : IAsyncDisposable
     /// symbol; throws <see cref="AdsSymbolException"/> for an unknown symbol. Notifications end with the connection.
     /// </summary>
     Task SubscribeAsync(string symbolPath, int cycleMs, Action<object?> onChange, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Raised, with the reason, when the target invalidated this connection's notifications or symbol
+    /// handles (a new PLC program was downloaded: the symbol version changed; or the target sent the 0-size
+    /// notifications that announce invalid handles). The driver then ends the session, so the next one
+    /// reloads the symbols and registers its notifications again.
+    /// </summary>
+    event EventHandler<string>? Invalidated;
 }
 
 /// <summary>Creates connections for a driver configuration.</summary>
@@ -36,6 +44,17 @@ public interface IAdsConnectionFactory
 public sealed class AdsSymbolException : Exception
 {
     public AdsSymbolException(string message, Exception? inner = null) : base(message, inner)
+    {
+    }
+}
+
+/// <summary>
+/// The session's symbols or notification handles may no longer be valid (the PLC program started again,
+/// a new program was downloaded): the driver ends the session and reconnects.
+/// </summary>
+public sealed class AdsSessionInvalidatedException : Exception
+{
+    public AdsSessionInvalidatedException(string message) : base(message)
     {
     }
 }

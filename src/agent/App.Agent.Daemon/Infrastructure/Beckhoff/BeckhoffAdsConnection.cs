@@ -15,11 +15,12 @@ using TwinCAT.TypeSystem;
 /// <see cref="IAdsConnection"/> on Beckhoff's <c>TwinCAT.Ads.AdsClient</c> with the symbol loader
 /// (symbol access by instance path, typed values, on-change notifications). With
 /// <c>RouterMode = Embedded</c> the route to the target is registered with the agent's
-/// <see cref="AdsRouterService"/> first.
+/// <see cref="AdsRouterService"/> first. A new PLC program (the target's symbol version changed) and the
+/// 0-size notifications a target sends for invalid handles raise <see cref="Invalidated"/>.
 /// <para>
 /// Not verified against a TwinCAT runtime (none is available to the test suite): symbol lookup of
 /// nested members, value types of structured symbols and notification behaviour after a PLC online
-/// change rely on Beckhoff's documented behaviour.
+/// change or program download rely on Beckhoff's documented behaviour.
 /// </para>
 /// </summary>
 public sealed class BeckhoffAdsConnection : IAdsConnection
@@ -29,12 +30,15 @@ public sealed class BeckhoffAdsConnection : IAdsConnection
     private readonly AdsClient _client = new();
     private readonly List<(IValueSymbol Symbol, EventHandler<ValueChangedEventArgs> Handler)> _subscriptions = new();
     private ISymbolLoader? _loader;
+    private bool _symbolVersionRegistered;
 
     public BeckhoffAdsConnection(PlcDriverConfig config, AdsRouterService router)
     {
         _config = config;
         _router = router;
     }
+
+    public event EventHandler<string>? Invalidated;
 
     private AdsDriverOptions Options => _config.Ads ?? new AdsDriverOptions();
 
@@ -50,7 +54,26 @@ public sealed class BeckhoffAdsConnection : IAdsConnection
         _client.Timeout = Options.TimeoutMs;
         await _client.ConnectAsync(target, (int)port, cancellationToken).ConfigureAwait(false);
         _loader = SymbolLoaderFactory.Create(_client, SymbolLoaderSettings.Default);
+
+        // "All registered notification handles are invalidated" when the PLC downloads a new program
+        // (Beckhoff: AdsNotificationsInvalidated, AdsSymbolVersionChanged); the driver then starts over.
+        _client.AdsNotificationsInvalidated += OnNotificationsInvalidated;
+        try
+        {
+            var registered = await _client.RegisterSymbolVersionChangedAsync(OnSymbolVersionChanged, cancellationToken).ConfigureAwait(false);
+            _symbolVersionRegistered = registered.ErrorCode == AdsErrorCode.NoError;
+        }
+        catch (AdsException)
+        {
+            // A target without the symbol version notification: the ADS state keep-alive still sees restarts.
+        }
     }
+
+    private void OnNotificationsInvalidated(object? sender, AdsNotificationsInvalidatedEventArgs e) =>
+        Invalidated?.Invoke(this, "the target invalidated the ADS notifications");
+
+    private void OnSymbolVersionChanged(object? sender, AdsSymbolVersionChangedEventArgs e) =>
+        Invalidated?.Invoke(this, "the PLC symbol version changed (new program)");
 
     public async Task<string> ReadStateAsync(CancellationToken cancellationToken)
     {
@@ -119,6 +142,19 @@ public sealed class BeckhoffAdsConnection : IAdsConnection
                 }
             }
             _subscriptions.Clear();
+        }
+        _client.AdsNotificationsInvalidated -= OnNotificationsInvalidated;
+        if (_symbolVersionRegistered)
+        {
+            _symbolVersionRegistered = false;
+            try
+            {
+                _client.UnregisterSymbolVersionChanged(OnSymbolVersionChanged);
+            }
+            catch (AdsException)
+            {
+                // Gone with the lost connection, like the notification handles above.
+            }
         }
         try
         {

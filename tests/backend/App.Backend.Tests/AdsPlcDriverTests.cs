@@ -20,13 +20,16 @@ public sealed class AdsPlcDriverTests
         public string State { get; set; } = "Run";
         public volatile bool Reachable = true;
         public int Connections;
+        public int Subscriptions;
         public ConcurrentDictionary<string, Action<object?>> Subscribers { get; } = new(StringComparer.OrdinalIgnoreCase);
         public ConcurrentBag<FakeConnection> Opened { get; } = new();
+        public volatile FakeConnection? Latest;
 
         public IAdsConnection Create(PlcDriverConfig config)
         {
             var connection = new FakeConnection(this);
             Opened.Add(connection);
+            Latest = connection;
             return connection;
         }
 
@@ -44,6 +47,11 @@ public sealed class AdsPlcDriverTests
         public int Reads;
 
         public FakeConnection(FakeTarget target) => _target = target;
+
+        public event EventHandler<string>? Invalidated;
+
+        /// <summary>What BeckhoffAdsConnection does on a symbol version change or 0-size notifications.</summary>
+        public void Invalidate(string reason) => Invalidated?.Invoke(this, reason);
 
         public Task ConnectAsync(CancellationToken cancellationToken)
         {
@@ -68,6 +76,7 @@ public sealed class AdsPlcDriverTests
         {
             if (!_target.Symbols.ContainsKey(symbolPath)) throw new AdsSymbolException($"symbol {symbolPath} not found");
             _target.Subscribers[symbolPath] = onChange;
+            Interlocked.Increment(ref _target.Subscriptions);
             return Task.CompletedTask;
         }
 
@@ -123,13 +132,13 @@ public sealed class AdsPlcDriverTests
             target.Notify("GVL.nParts", 1201u);
             await PlcTestWait.UntilAsync(() => Equals(driver.Values["PartsProduced"].Value, 1201u), TimeSpan.FromSeconds(5), "the notification");
 
-            target.State = "Stop";
-            await PlcTestWait.UntilAsync(() => driver.GetHealth().Detail == "ADS state Stop", TimeSpan.FromSeconds(5), "the state change");
-            Assert.Equal("Stop", driver.RuntimeState);
-
             var block = PlcMemoryBlockBuilder.Build(driver.Config, driver.Values)!;
             Assert.Equal("5.80.201.44.1.1", block.AmsNetId);
             Assert.Equal(851u, block.AmsPort);
+
+            target.State = "Stop";
+            await PlcTestWait.UntilAsync(() => driver.GetHealth().Detail == "ADS state Stop", TimeSpan.FromSeconds(5), "the state change");
+            Assert.Equal("Stop", driver.RuntimeState);
         }
         finally
         {
@@ -137,6 +146,94 @@ public sealed class AdsPlcDriverTests
             await run.WaitAsync(TimeSpan.FromSeconds(5));
         }
         Assert.All(target.Opened, c => Assert.True(c.Disposed));
+    }
+
+    [Fact]
+    public async Task RuntimeLeavingRun_MarksTheValuesBad_AndItsReturnRegistersTheNotificationsAgain()
+    {
+        var target = Target();
+        var driver = Driver(AdsConfig(), target);
+        using var cts = new CancellationTokenSource();
+        var run = Task.Run(() => driver.RunAsync(cts.Token));
+        try
+        {
+            await PlcTestWait.UntilAsync(() => driver.GetHealth().PointsGood == 3, TimeSpan.FromSeconds(5), "initial reads");
+            Assert.Equal(3, target.Subscriptions);
+
+            // Program download or runtime restart: Run -> Stop. The variables are not live any more.
+            target.State = "Stop";
+            await PlcTestWait.UntilAsync(() => driver.GetHealth().PointsGood == 0, TimeSpan.FromSeconds(5), "the values to go bad");
+            Assert.Null(PlcMemoryBlockBuilder.Build(driver.Config, driver.Values));
+            Assert.True(driver.GetHealth().Connected); // the target still answers
+            Assert.Contains("not live", driver.GetHealth().LastError);
+            Assert.Equal(1, target.Connections);
+
+            // Back in Run: the old notification handles may be gone, so a new session registers them again.
+            target.State = "Run";
+            await PlcTestWait.UntilAsync(() => target.Connections == 2 && driver.GetHealth().PointsGood == 3, TimeSpan.FromSeconds(5), "the new session");
+            Assert.Equal(6, target.Subscriptions);
+            target.Notify("GVL.nParts", 1300u);
+            await PlcTestWait.UntilAsync(() => Equals(driver.Values["PartsProduced"].Value, 1300u), TimeSpan.FromSeconds(5), "a notification of the new session");
+        }
+        finally
+        {
+            cts.Cancel();
+            await run.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+    }
+
+    [Fact]
+    public async Task ASessionStartedOutsideRun_HasNoGoodValues_UntilTheProgramRuns()
+    {
+        var target = Target();
+        target.State = "Config";
+        var driver = Driver(AdsConfig("Poll"), target);
+        using var cts = new CancellationTokenSource();
+        var run = Task.Run(() => driver.RunAsync(cts.Token));
+        try
+        {
+            await PlcTestWait.UntilAsync(() => driver.GetHealth().Connected && driver.Values.Count == 3, TimeSpan.FromSeconds(5), "the reads");
+            await Task.Delay(200); // several polls
+            Assert.Equal(0, driver.GetHealth().PointsGood);
+            Assert.Equal("ADS state Config", driver.GetHealth().Detail);
+
+            target.State = "Run";
+            await PlcTestWait.UntilAsync(() => driver.GetHealth().PointsGood == 3, TimeSpan.FromSeconds(5), "good values in Run");
+            Assert.Equal(2, target.Connections);
+        }
+        finally
+        {
+            cts.Cancel();
+            await run.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+    }
+
+    [Fact]
+    public async Task InvalidatedNotifications_EndTheSession_AndTheNextOneRegistersThemAgain()
+    {
+        var target = Target();
+        var driver = Driver(AdsConfig(), target);
+        using var cts = new CancellationTokenSource();
+        var run = Task.Run(() => driver.RunAsync(cts.Token));
+        try
+        {
+            await PlcTestWait.UntilAsync(() => driver.GetHealth().PointsGood == 3, TimeSpan.FromSeconds(5), "initial reads");
+            var first = target.Latest!;
+
+            // A new PLC program: the symbol version changed, every notification handle is invalid.
+            first.Invalidate("the PLC symbol version changed (new program)");
+
+            await PlcTestWait.UntilAsync(() => target.Connections == 2 && driver.GetHealth().PointsGood == 3, TimeSpan.FromSeconds(5), "the new session");
+            Assert.True(first.Disposed);
+            Assert.Equal(6, target.Subscriptions);
+            Assert.Contains("symbol version changed", driver.GetHealth().LastError);
+            Assert.True(driver.GetHealth().Connected);
+        }
+        finally
+        {
+            cts.Cancel();
+            await run.WaitAsync(TimeSpan.FromSeconds(5));
+        }
     }
 
     [Fact]
