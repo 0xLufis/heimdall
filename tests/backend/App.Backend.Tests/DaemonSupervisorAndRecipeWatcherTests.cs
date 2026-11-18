@@ -49,8 +49,9 @@ public class DaemonSupervisorAndRecipeWatcherTests : IDisposable
             MaxMemoryMb = 512
         };
         var configService = new ConfigurationService(NullLogger<ConfigurationService>.Instance, config);
-        var sysInfo = new MockSystemInfoService();
-        var supervisor = new DaemonSupervisorService(configService, NullLogger<DaemonSupervisorService>.Instance, sysInfo);
+        var supervisor = new DaemonSupervisorService(configService, NullLogger<DaemonSupervisorService>.Instance,
+            new CommandSigningTests.FixedIdentity("TEST-LINE1-OP10"),
+            App.Agent.Daemon.Infrastructure.Persistence.AgentPaths.ForRoot(_testSandboxDir));
 
         // Generate mock unhandled exit crash dump
         supervisor.GenerateCrashDump(
@@ -63,11 +64,30 @@ public class DaemonSupervisorAndRecipeWatcherTests : IDisposable
         Assert.NotEmpty(pendingDumps);
 
         var lastDump = pendingDumps[pendingDumps.Count - 1];
-        Assert.Equal("TEST-LINE1-OP10", lastDump.MachineIdentifier);
-        Assert.Equal("IPC-STATION-01", lastDump.Hostname);
+        Assert.Equal("TEST-LINE1-OP10", lastDump.MachineIdentifier); // captured at start, not queried from the handler
+        Assert.Equal(App.Contracts.Sanitization.StringSanitizer.ToSafeToken(Environment.MachineName, "endpoint"), lastDump.Hostname);
         Assert.Equal(139, lastDump.ExitCode);
         Assert.Equal("Fatal PLC Memory Overrun", lastDump.Reason);
         Assert.Equal("System.InvalidOperationException", lastDump.ExceptionType);
+    }
+
+    [Fact]
+    public void UnobservedTaskException_IsLoggedAndCounted_NotWrittenAsACrashDump()
+    {
+        var paths = App.Agent.Daemon.Infrastructure.Persistence.AgentPaths.ForRoot(_testSandboxDir);
+        var configService = new ConfigurationService(NullLogger<ConfigurationService>.Instance, new AgentConfig());
+        using var supervisor = new DaemonSupervisorService(configService, NullLogger<DaemonSupervisorService>.Instance, paths: paths);
+
+        // What the finalizer thread raises for a faulted fire-and-forget task (a dropped MQTT publish, a timeout).
+        var args = new UnobservedTaskExceptionEventArgs(new AggregateException(new TimeoutException("broker did not answer")));
+        typeof(DaemonSupervisorService).GetMethod("OnUnobservedTaskException", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .Invoke(supervisor, new object?[] { null, args });
+
+        Assert.True(args.Observed);
+        Assert.Equal(1, supervisor.UnobservedTaskExceptions);
+        // No dump: the backend would turn it into a Critical "Agent crashed (exit code 1)" for a running agent.
+        Assert.Empty(supervisor.GetPendingCrashDumps());
+        Assert.False(Directory.Exists(paths.CrashDumpDirectory) && Directory.GetFiles(paths.CrashDumpDirectory, "*.json").Length > 0);
     }
 
     [Fact]

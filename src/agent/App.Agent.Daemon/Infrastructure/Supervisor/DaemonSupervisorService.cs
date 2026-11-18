@@ -9,7 +9,6 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using App.Agent.Daemon.Interfaces;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
@@ -52,8 +51,11 @@ public interface IDaemonSupervisor
 public sealed class DaemonSupervisorService : IHostedService, IDaemonSupervisor, IDisposable
 {
     private readonly ConfigurationService _configService;
-    private readonly ISystemInfoService? _systemInfoService;
     private readonly ILogger<DaemonSupervisorService> _logger;
+    private readonly string _machineIdentifier;
+    private readonly string _hostname;
+    private readonly RepeatedFailureLog _unobservedLog = new();
+    private long _unobservedTaskExceptions;
     private readonly string _dumpDirectory;
     private readonly App.Agent.Daemon.Lifecycle.IAgentLifecycle? _lifecycle;
     private readonly IHostApplicationLifetime? _appLifetime;
@@ -68,17 +70,21 @@ public sealed class DaemonSupervisorService : IHostedService, IDaemonSupervisor,
     /// <summary>Consecutive supervisor checks over <c>MaxMemoryMb</c>, each after a full GC, before the agent restarts itself.</summary>
     public const int MemoryOverrunsBeforeRestart = 3;
 
+    /// <param name="identity">This agent's machine identity, named in crash dumps (default: the machine name).</param>
     public DaemonSupervisorService(
         ConfigurationService configService,
         ILogger<DaemonSupervisorService> logger,
-        ISystemInfoService? systemInfoService = null,
+        App.Agent.Daemon.Infrastructure.Identity.IMachineIdentity? identity = null,
         App.Agent.Daemon.Infrastructure.Persistence.AgentPaths? paths = null,
         App.Agent.Daemon.Lifecycle.IAgentLifecycle? lifecycle = null,
         IHostApplicationLifetime? appLifetime = null)
     {
         _configService = configService;
         _logger = logger;
-        _systemInfoService = systemInfoService;
+        // Captured up front: a crash dump is written from an exception handler, possibly in a dying process,
+        // which must not enumerate WMI, disks and processes as SystemInfoService.GetSystemInfo does.
+        _machineIdentifier = identity?.MachineIdentifier is { Length: > 0 } machineIdentifier ? machineIdentifier : Environment.MachineName;
+        _hostname = App.Contracts.Sanitization.StringSanitizer.ToSafeToken(Environment.MachineName, "endpoint");
         _lifecycle = lifecycle;
         _appLifetime = appLifetime;
         // Next to the resolved spool: the install directory is read-only under the packaged Linux service.
@@ -227,14 +233,10 @@ public sealed class DaemonSupervisorService : IHostedService, IDaemonSupervisor,
             Directory.CreateDirectory(_dumpDirectory);
             using var process = Process.GetCurrentProcess();
 
-            var sysInfo = _systemInfoService?.GetSystemInfo();
-            string machineId = !string.IsNullOrEmpty(sysInfo?.MachineIdentifier) ? sysInfo!.MachineIdentifier : Environment.MachineName;
-            string hostname = !string.IsNullOrEmpty(sysInfo?.Hostname) ? sysInfo!.Hostname : Environment.MachineName;
-
             var record = new CrashDumpRecord
             {
-                Hostname = hostname,
-                MachineIdentifier = machineId,
+                Hostname = _hostname,
+                MachineIdentifier = _machineIdentifier,
                 TimestampUtc = DateTimeOffset.UtcNow,
                 ExitCode = exitCode,
                 Reason = reason,
@@ -343,9 +345,23 @@ public sealed class DaemonSupervisorService : IHostedService, IDaemonSupervisor,
         GenerateCrashDump($"Unhandled Domain Exception (IsTerminating={e.IsTerminating})", ex, exitCode: 139);
     }
 
+    /// <summary>Unobserved task exceptions seen since start (logged and counted, never crash dumps).</summary>
+    public long UnobservedTaskExceptions => Interlocked.Read(ref _unobservedTaskExceptions);
+
+    /// <summary>
+    /// A faulted task nobody awaited (a fire-and-forget publish, a timed-out request) is not fatal in .NET and
+    /// the agent keeps running, so it is logged (rate-limited) and counted, like <c>CrashRecorder</c> does,
+    /// instead of written as a crash dump that the backend would report as "Agent crashed". This runs on the
+    /// finalizer thread, so it does nothing more expensive than that.
+    /// </summary>
     private void OnUnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs e)
     {
-        GenerateCrashDump("Unobserved Task Exception", e.Exception, exitCode: 1);
+        Interlocked.Increment(ref _unobservedTaskExceptions);
+        if (_unobservedLog.Fail(out int count, out _))
+        {
+            var exception = e.Exception is { InnerExceptions.Count: 1 } single ? single.InnerExceptions[0] : e.Exception;
+            _logger.LogWarning(exception, "Unobserved task exception ({Count} since start; the agent keeps running).", count);
+        }
         e.SetObserved();
     }
 
