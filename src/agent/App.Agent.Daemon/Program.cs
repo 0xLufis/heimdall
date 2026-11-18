@@ -90,14 +90,17 @@ builder.Services.AddSingleton<App.Agent.Daemon.Interfaces.IConfigurationService>
     recoveryJournal: recoveryJournal));
 builder.Services.AddSingleton<ConfigurationService>(sp => (ConfigurationService)sp.GetRequiredService<App.Agent.Daemon.Interfaces.IConfigurationService>());
 
+// One protector (one data key in <state>/spool.key) for the telemetry spool and the recipe event outbox: two
+// instances could each create a key on the first start.
+builder.Services.AddSingleton<App.Agent.Daemon.Infrastructure.Spooling.ISpoolPayloadProtector>(sp => new App.Agent.Daemon.Infrastructure.Spooling.SpoolPayloadProtector(
+    agentPaths.SpoolKeyFile,
+    sp.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>().CreateLogger("SpoolEncryption")));
 builder.Services.AddSingleton<App.Agent.Daemon.Interfaces.ITelemetrySpooler>(sp => new App.Agent.Daemon.Infrastructure.Spooling.LocalTelemetrySpooler(
     sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<App.Agent.Daemon.Infrastructure.Spooling.LocalTelemetrySpooler>>(),
     sp.GetRequiredService<App.Agent.Daemon.Interfaces.IConfigurationService>(),
     agentPaths.SpoolDirectory,
     recoveryJournal,
-    new App.Agent.Daemon.Infrastructure.Spooling.SpoolPayloadProtector(
-        agentPaths.SpoolKeyFile,
-        sp.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>().CreateLogger("SpoolEncryption"))));
+    sp.GetRequiredService<App.Agent.Daemon.Infrastructure.Spooling.ISpoolPayloadProtector>()));
 builder.Services.AddSingleton<App.Agent.Daemon.Infrastructure.Spooling.LocalTelemetrySpooler>(sp => (App.Agent.Daemon.Infrastructure.Spooling.LocalTelemetrySpooler)sp.GetRequiredService<App.Agent.Daemon.Interfaces.ITelemetrySpooler>());
 
 builder.Services.AddSingleton<App.Agent.Daemon.Extensions.IExtensionRegistry, App.Agent.Daemon.Extensions.ExtensionRegistry>();
@@ -192,7 +195,19 @@ builder.Services.AddSingleton<App.Agent.Daemon.Infrastructure.Supervisor.DaemonS
 builder.Services.AddSingleton<App.Agent.Daemon.Infrastructure.Supervisor.IDaemonSupervisor>(sp => sp.GetRequiredService<App.Agent.Daemon.Infrastructure.Supervisor.DaemonSupervisorService>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<App.Agent.Daemon.Infrastructure.Supervisor.DaemonSupervisorService>());
 
-builder.Services.AddSingleton<App.Agent.Daemon.Infrastructure.FileSystem.RecipeWatcherService>();
+// Recipe change events: queued on disk (<state>/recipe-outbox) and sent in order, retried while the backend is unreachable.
+builder.Services.AddSingleton(sp => new App.Agent.Daemon.Infrastructure.FileSystem.RecipeEventOutbox(
+    agentPaths.RecipeOutboxDirectory,
+    sp.GetRequiredService<ConfigurationService>(),
+    sp.GetRequiredService<App.Agent.Daemon.Infrastructure.Spooling.ISpoolPayloadProtector>(),
+    sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<App.Agent.Daemon.Infrastructure.FileSystem.RecipeEventOutbox>>(),
+    recoveryJournal));
+builder.Services.AddHostedService(sp => sp.GetRequiredService<App.Agent.Daemon.Infrastructure.FileSystem.RecipeEventOutbox>());
+builder.Services.AddSingleton(sp => new App.Agent.Daemon.Infrastructure.FileSystem.RecipeWatcherService(
+    sp.GetRequiredService<ConfigurationService>(),
+    sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<App.Agent.Daemon.Infrastructure.FileSystem.RecipeWatcherService>>(),
+    sp.GetService<App.Agent.Daemon.Interfaces.ISystemInfoService>(),
+    outbox: sp.GetRequiredService<App.Agent.Daemon.Infrastructure.FileSystem.RecipeEventOutbox>()));
 builder.Services.AddSingleton<App.Agent.Daemon.Infrastructure.FileSystem.IRecipeWatcherService>(sp => sp.GetRequiredService<App.Agent.Daemon.Infrastructure.FileSystem.RecipeWatcherService>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<App.Agent.Daemon.Infrastructure.FileSystem.RecipeWatcherService>());
 

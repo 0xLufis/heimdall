@@ -61,6 +61,8 @@ public sealed class AgentPaths
     public string CrashRecordFile => Path.Combine(StateDirectory, "crash.json");
     public string RecoveryNoticesFile => Path.Combine(StateDirectory, "recovery-notices.json");
     public string EventOutboxDirectory => Path.Combine(StateDirectory, "outbox");
+    /// <summary>Recipe change events waiting for the backend (RecipeEventOutbox).</summary>
+    public string RecipeOutboxDirectory => Path.Combine(StateDirectory, "recipe-outbox");
     public string CrashDumpDirectory => Path.Combine(SpoolDirectory, "crash_dumps");
     /// <summary>Data key of the spool encryption (DPAPI-wrapped on Windows, 0600 on Linux).</summary>
     public string SpoolKeyFile => Path.Combine(StateDirectory, "spool.key");

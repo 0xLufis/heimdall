@@ -319,17 +319,22 @@ public class DaemonSupervisorAndRecipeWatcherTests : IDisposable
     public async Task RecipeEvents_ThatDoNotReachTheBackend_AreWarned_OncePerSeries()
     {
         var backend = new ScriptedBackend(null, null, HttpStatusCode.OK, HttpStatusCode.Unauthorized);
-        var logger = new RecordingLogger<RecipeWatcherService>();
+        var logger = new RecordingLogger<RecipeEventOutbox>();
         var config = new AgentConfig { BackendUrl = "http://backend.plant.example:5001/", RecipeWatchDirectories = new() };
         using var http = new HttpClient(backend);
-        using var watcher = new RecipeWatcherService(new ConfigurationService(NullLogger<ConfigurationService>.Instance, config), logger,
-            new MockSystemInfoService(), httpClient: http);
+        var configService = new ConfigurationService(NullLogger<ConfigurationService>.Instance, config);
+        using var outbox = new RecipeEventOutbox(Path.Combine(_testSandboxDir, "recipe-outbox"), configService,
+            new App.Agent.Daemon.Infrastructure.Spooling.SpoolPayloadProtector(Path.Combine(_testSandboxDir, "spool.key")), logger, httpClient: http);
+        using var watcher = new RecipeWatcherService(configService, NullLogger<RecipeWatcherService>.Instance,
+            new MockSystemInfoService(), outbox: outbox);
         var changed = new RecipeChangedEvent { MachineIdentifier = "TEST-LINE1-OP10", FileName = "laser_weld.json", ChecksumSha256 = Sha256Hex("x") };
 
-        await watcher.DispatchRecipeChangeEventAsync(changed); // unreachable: warning
-        await watcher.DispatchRecipeChangeEventAsync(changed); // still unreachable: no second warning
-        await watcher.DispatchRecipeChangeEventAsync(changed); // delivered: recovery logged
-        await watcher.DispatchRecipeChangeEventAsync(changed); // refused (401): a new series, a new warning
+        await watcher.DispatchRecipeChangeEventAsync(changed);
+        await outbox.DeliverPendingAsync(); // unreachable: warning, the event stays queued
+        await outbox.DeliverPendingAsync(); // still unreachable: no second warning
+        await outbox.DeliverPendingAsync(); // delivered: recovery logged
+        await watcher.DispatchRecipeChangeEventAsync(changed);
+        await outbox.DeliverPendingAsync(); // refused (401): a new series, a new warning
 
         const string url = "http://backend.plant.example:5001/api/v1/DiagnosticSnapshot/recipe-changed";
         Assert.All(backend.Urls, u => Assert.Equal(url, u));
@@ -338,6 +343,7 @@ public class DaemonSupervisorAndRecipeWatcherTests : IDisposable
         Assert.Contains(url, warnings[0], StringComparison.Ordinal);
         Assert.Contains("not over MQTT", warnings[0], StringComparison.Ordinal);
         Assert.Contains("401", warnings[1], StringComparison.Ordinal);
+        Assert.Equal(1, outbox.PendingEvents); // the refused event waits for the next pass
         Assert.Contains(logger.Entries, e => e.Level == LogLevel.Information && e.Message.Contains("reach the backend again", StringComparison.Ordinal));
     }
 

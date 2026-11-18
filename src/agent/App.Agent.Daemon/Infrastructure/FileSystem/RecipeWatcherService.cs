@@ -4,8 +4,6 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
-using System.Net.Http;
-using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
@@ -55,10 +53,7 @@ public sealed class RecipeWatcherService : IHostedService, IRecipeWatcherService
     private readonly List<FileSystemWatcher> _watchers = new();
     private readonly ConcurrentDictionary<string, string> _checksumCache = new();
     private readonly Dictionary<string, PendingChange> _pending = new(StringComparer.Ordinal);
-    private HttpClient? _httpClient;
-    private readonly bool _ownsHttpClient;
-    /// <summary>Delivery failures of recipe change events: the first and then one reminder per interval are warnings.</summary>
-    private readonly RepeatedFailureLog _deliveryFailures = new();
+    private readonly RecipeEventOutbox? _outbox;
 
     private sealed class PendingChange(string changeType, string? knownPreviousHash)
     {
@@ -69,22 +64,21 @@ public sealed class RecipeWatcherService : IHostedService, IRecipeWatcherService
 
     /// <param name="sink">Where change events go; default: POST to the backend.</param>
     /// <param name="quietPeriod">How long a path must see no event before it is hashed (default 500 ms).</param>
-    /// <param name="httpClient">Client for the backend POST (default: one created at start, owned and disposed here).</param>
+    /// <param name="outbox">Delivers change events to the backend durably (the agent's; without one they are only logged).</param>
     public RecipeWatcherService(
         ConfigurationService configService,
         ILogger<RecipeWatcherService> logger,
         ISystemInfoService? systemInfoService = null,
         Func<RecipeChangedEvent, Task>? sink = null,
         TimeSpan? quietPeriod = null,
-        HttpClient? httpClient = null)
+        RecipeEventOutbox? outbox = null)
     {
         _configService = configService;
         _logger = logger;
         _systemInfoService = systemInfoService;
         _sink = sink;
         QuietPeriod = quietPeriod ?? DefaultQuietPeriod;
-        _httpClient = httpClient;
-        _ownsHttpClient = httpClient == null;
+        _outbox = outbox;
     }
 
     public TimeSpan QuietPeriod { get; }
@@ -97,8 +91,6 @@ public sealed class RecipeWatcherService : IHostedService, IRecipeWatcherService
 
     public Task StartAsync(CancellationToken cancellationToken)
     {
-        _httpClient ??= new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
-
         var directories = _configService.Config.RecipeWatchDirectories;
         if (directories == null || directories.Count == 0)
         {
@@ -386,52 +378,17 @@ public sealed class RecipeWatcherService : IHostedService, IRecipeWatcherService
     }
 
     /// <summary>
-    /// POSTs the event to <c>{BackendUrl}/api/v1/DiagnosticSnapshot/recipe-changed</c> (HTTP, not MQTT). An event the
-    /// backend does not take is lost (not spooled or retried); the first failure of a series, and one reminder per
-    /// <see cref="RepeatedFailureLog.DefaultReminderInterval"/>, is a warning that names the URL, so a wrong or
-    /// unreachable <c>BackendUrl</c> shows in the log instead of only at Debug.
+    /// Hands the event to the <see cref="RecipeEventOutbox"/>, which queues it on disk and POSTs it to
+    /// <c>{BackendUrl}/api/v1/DiagnosticSnapshot/recipe-changed</c> (HTTP, not MQTT) in order, retried with back-off
+    /// while the backend is unreachable.
     /// </summary>
-    public async Task DispatchRecipeChangeEventAsync(RecipeChangedEvent changeEvent)
+    public Task DispatchRecipeChangeEventAsync(RecipeChangedEvent changeEvent)
     {
         _logger.LogInformation(
             "Recipe change event detected: {FileName} ({Type}), Checksum: {Checksum}",
             changeEvent.FileName, changeEvent.ChangeType, changeEvent.ChecksumSha256);
-
-        if (_httpClient == null || string.IsNullOrWhiteSpace(_configService.Config.BackendUrl)) return;
-
-        string url = $"{_configService.Config.BackendUrl.TrimEnd('/')}/api/v1/DiagnosticSnapshot/recipe-changed";
-        try
-        {
-            using var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = JsonContent.Create(changeEvent) };
-            request.Headers.Add(App.Contracts.Security.AgentCredentials.HttpHeaderName,
-                App.Agent.Daemon.Infrastructure.AgentKey.Current());
-            using var resp = await _httpClient.SendAsync(request);
-            if (resp.IsSuccessStatusCode)
-            {
-                if (_deliveryFailures.Succeed(out var outage) > 0)
-                {
-                    _logger.LogInformation("Recipe change events reach the backend again ({Url}) after {Minutes:0.#} min.", url, outage.TotalMinutes);
-                }
-                else
-                {
-                    _logger.LogDebug("Successfully dispatched recipe change event to backend");
-                }
-                return;
-            }
-            if (_deliveryFailures.Fail(out int failures, out _))
-            {
-                _logger.LogWarning("The backend refused a recipe change event ({Status} from {Url}, {Failures} failure(s) in a row); the event is lost. Check BackendUrl and HEIMDALL_AGENT_KEY.",
-                    (int)resp.StatusCode, url, failures);
-            }
-        }
-        catch (Exception ex) // unreachable host, timeout, a BackendUrl that is not an http(s) URL: never thrown at the file watcher
-        {
-            if (_deliveryFailures.Fail(out int failures, out _))
-            {
-                _logger.LogWarning("A recipe change event could not be sent to {Url} ({Error}, {Failures} failure(s) in a row); the event is lost. Recipe events and crash reports go over HTTP to BackendUrl, not over MQTT: check BackendUrl and the firewall.",
-                    url, ex.Message, failures);
-            }
-        }
+        _outbox?.Enqueue(changeEvent);
+        return Task.CompletedTask;
     }
 
     public void Dispose()
@@ -441,6 +398,5 @@ public sealed class RecipeWatcherService : IHostedService, IRecipeWatcherService
             w.Dispose();
         }
         _watchers.Clear();
-        if (_ownsHttpClient) _httpClient?.Dispose();
     }
 }

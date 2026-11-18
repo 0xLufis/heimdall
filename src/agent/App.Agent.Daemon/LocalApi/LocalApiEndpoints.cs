@@ -47,6 +47,7 @@ public static class LocalApiEndpoints
             App.Agent.Daemon.Infrastructure.Persistence.IRecoveryJournal recoveries,
             App.Agent.Daemon.Lifecycle.AgentLifecycleService lifecycle,
             App.Agent.Daemon.Lifecycle.CrashRecorder crashes,
+            App.Agent.Daemon.Infrastructure.FileSystem.RecipeEventOutbox recipeOutbox,
             SystemInfoReporter reporter) =>
         {
             var sysInfo = sysService.GetSystemInfo();
@@ -80,6 +81,14 @@ public static class LocalApiEndpoints
                         startupBackoffSeconds = lifecycle.StartupBackoff.TotalSeconds,
                         pendingEvents = lifecycle.PendingEvents,
                         eventsDelivered = lifecycle.EventsDelivered
+                    },
+                    // Recipe change events queued for the backend (RecipeEventOutbox).
+                    recipeEvents = new
+                    {
+                        pending = recipeOutbox.PendingEvents,
+                        delivered = recipeOutbox.DeliveredEvents,
+                        dropped = recipeOutbox.DroppedEvents,
+                        setAside = recipeOutbox.SetAsideEvents
                     },
                     unobservedTaskExceptions = crashes.UnobservedTaskExceptions
                 },
