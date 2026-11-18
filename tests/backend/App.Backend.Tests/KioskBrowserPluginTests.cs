@@ -115,6 +115,37 @@ public class KioskBrowserPluginTests : IDisposable
         Assert.Contains("--window-size=500,700", placed);
     }
 
+    [Theory]
+    [InlineData("sv-SE")]
+    [InlineData("fi-FI")]
+    [InlineData("nb-NO")]
+    public void NumericSwitches_AreCultureInvariant_AlsoWhereTheCultureWritesAUnicodeMinus(string cultureName)
+    {
+        // Review plugins-19: an overlay on a monitor left of the primary one got a U+2212 minus in --window-position there.
+        var previous = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo(cultureName);
+            Assert.Equal("\u2212", System.Globalization.CultureInfo.CurrentCulture.NumberFormat.NegativeSign); // the case this test is about (ICU)
+            var options = Options(KioskMode.App, c => { c["windowX"] = -1920; c["windowY"] = -40; c["windowWidth"] = 1280; c["windowHeight"] = 1024; });
+            var args = KioskBrowserArguments.Build(options, BrowserKind.Edge, true, false, null, 9230, "https://h/terminal/machine/OP10?overlay=1");
+            Assert.Contains("--window-position=-1920,-40", args);
+            Assert.Contains("--window-size=1280,1024", args);
+            Assert.Contains("--remote-debugging-port=9230", args);
+            Assert.Contains("--window-size=1920,1080", KioskBrowserArguments.Build(Options(KioskMode.Headless), BrowserKind.Chrome, false, false, "/p", 0, "u"));
+            Assert.All(args, a => Assert.DoesNotContain('\u2212', a));
+
+            // The launch spec hands the same list to the tray.
+            var spec = new KioskBrowserPlugin(new BrowserLocator(_ => false, _ => null, false), new FakeSessionProbe())
+                .BuildLaunchSpec(KioskConfig("App", token: null).Also(c => { c["windowX"] = -1920; c["windowY"] = 0; }), enabled: true, environmentToken: null);
+            Assert.Contains("--window-position=-1920,0", spec.Arguments);
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = previous;
+        }
+    }
+
     [Fact]
     public void Options_FallBackToTheTrayEnvironment_AndRejectBadValues()
     {

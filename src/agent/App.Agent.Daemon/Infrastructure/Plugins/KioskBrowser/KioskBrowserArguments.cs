@@ -1,6 +1,7 @@
 namespace App.Agent.Daemon.Infrastructure.Plugins.KioskBrowser;
 
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 
 /// <summary>Command-line arguments of the kiosk browser per mode and OS.</summary>
@@ -18,8 +19,10 @@ public static class KioskBrowserArguments
     {
         var args = new List<string>();
         if (!string.IsNullOrEmpty(userDataDir)) args.Add($"--user-data-dir={userDataDir}");
+        // Numbers are formatted culture-invariantly (review plugins-19): under sv-SE, fi-FI, nb-NO ... a negative number
+        // gets a Unicode minus (U+2212), which the browser does not parse.
         // DevTools on loopback only (the browser's default; the address flag is not honoured outside headless).
-        args.Add($"--remote-debugging-port={devToolsPort}");
+        args.Add(string.Create(CultureInfo.InvariantCulture, $"--remote-debugging-port={devToolsPort}"));
         args.Add("--no-first-run");
         args.Add("--no-default-browser-check");
         args.Add("--disable-features=Translate");
@@ -35,7 +38,7 @@ public static class KioskBrowserArguments
             case KioskMode.Headless:
                 args.Add("--headless=new");
                 args.Add("--remote-debugging-address=127.0.0.1");
-                args.Add($"--window-size={width},{height}");
+                args.Add(string.Create(CultureInfo.InvariantCulture, $"--window-size={width},{height}"));
                 args.Add("--hide-scrollbars");
                 args.Add("--mute-audio");
                 args.AddRange(options.ExtraArguments);
@@ -49,8 +52,8 @@ public static class KioskBrowserArguments
                 break;
             case KioskMode.App:
                 args.Add($"--app={url}");
-                args.Add($"--window-size={width},{height}");
-                if (options.WindowX is { } x && options.WindowY is { } y) args.Add($"--window-position={x},{y}");
+                args.Add(string.Create(CultureInfo.InvariantCulture, $"--window-size={width},{height}"));
+                if (options.WindowX is { } x && options.WindowY is { } y) args.Add(string.Create(CultureInfo.InvariantCulture, $"--window-position={x},{y}"));
                 args.AddRange(options.ExtraArguments);
                 break;
         }
