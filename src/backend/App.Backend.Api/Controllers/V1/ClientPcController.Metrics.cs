@@ -25,12 +25,15 @@ public partial class ClientPcController
     /// to <paramref name="to"/> (exclusive), default the last 24 hours. <paramref name="resolution"/>:
     /// <c>auto</c> (default; at most <see cref="MetricsMaxAutoPoints"/> points, longer windows are bucketed to
     /// 5 min, 15 min, 1 h, 6 h or 1 d) or <c>minute</c>. Values the agent did not report are null; minutes
-    /// without a report are absent. Same access as the client PC itself (tenant-scoped; 404 outside it).
+    /// without a report are absent. The returned <c>from</c> is moved up to now minus the retention
+    /// (<c>retentionDays</c>, <c>ClientPc:MetricHistoryRetentionDays</c>): history before it is deleted, which a
+    /// client must not show as minutes without a report. Same access as the client PC itself (tenant-scoped; 404 outside it).
     /// </summary>
     [HttpGet("{id:guid}/metrics")]
     public async Task<ActionResult<ClientPcMetricsDto>> GetMetrics(Guid id, [FromServices] App.Shared.Data.AppDbContext db,
         [FromQuery] DateTimeOffset? from = null, [FromQuery] DateTimeOffset? to = null, [FromQuery] string? resolution = null,
-        [FromServices] IPendingClientPcMetrics? pending = null, CancellationToken cancellationToken = default)
+        [FromServices] IPendingClientPcMetrics? pending = null, [FromServices] IConfiguration? configuration = null,
+        CancellationToken cancellationToken = default)
     {
         var mode = string.IsNullOrWhiteSpace(resolution) ? "auto" : resolution.Trim().ToLowerInvariant();
         if (mode is not ("auto" or "minute"))
@@ -44,6 +47,9 @@ public partial class ClientPcController
             return BadRequest(new ApiError(ErrorCode.InvalidInput, "from must be earlier than to."));
         }
         if (end - start > MetricsMaxWindow) start = end - MetricsMaxWindow;
+        int retentionDays = ClientPcMetricsRecorder.RetentionDays(configuration);
+        var kept = DateTimeOffset.UtcNow - TimeSpan.FromDays(retentionDays);
+        if (start < kept) start = kept < end ? kept : end;
 
         if (!await db.ClientPcs.AnyAsync(p => p.Id == id, cancellationToken)) return NotFound();
 
@@ -87,6 +93,7 @@ public partial class ClientPcController
             ControllerId = id,
             From = start.UtcDateTime,
             To = end.UtcDateTime,
+            RetentionDays = retentionDays,
             ResolutionSeconds = step,
             Points = points
         };

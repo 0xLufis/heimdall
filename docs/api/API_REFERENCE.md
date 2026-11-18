@@ -145,6 +145,17 @@ backend's in whole seconds (receive time minus the time in its latest live repor
 the backend process that ingests the PC's reports: `null` until that process received a live report of the PC. The list
 is ordered by `hostname` (case-insensitive; PCs without one last), then `id`: several PCs can share a host name.
 
+#### `GET /api/v1/ClientPc/{id}/metrics?from=&to=&resolution=auto|minute`
+The client PC's resource history from the per-minute rows its agent's system reports are aggregated into (same access as
+the client PC: tenant-scoped, `404` outside the caller's organization). Window `from` (inclusive) to `to` (exclusive),
+default the last 24 hours; `400` when `from` is not earlier than `to` or `resolution` is unknown. `auto` (default) returns
+at most 500 points, longer windows bucketed to 5 min, 15 min, 1 h, 6 h or 1 d; `minute` returns minutes up to 7 days
+(longer windows are bucketed like `auto`).
+* **Response `200 OK`**: `{ controllerId, from, to, retentionDays, resolutionSeconds, points: [{ t, cpuPercent, memoryPercent, diskFreeBytes, samples }] }`,
+  oldest first. `retentionDays` is `ClientPc:MetricHistoryRetentionDays` (default 30); `from` is the requested start moved
+  up to now minus `retentionDays` (older minutes are deleted, so they are not minutes without a report) and to at most
+  90 days before `to`. Minutes or buckets without a report are absent; a value the agent did not report is `null`.
+
 #### `POST /api/v1/ClientPc/{id}/snapshot`
 Triggers an immediate, immutable diagnostic snapshot capture for an edge IPC controller. Dispatches a signed `TRIGGER_DIAGNOSTIC_SNAPSHOT` command, seals the captured JSON payload with a SHA-256 cryptographic digest, and logs a non-repudiable audit event.
 * **Response `200 OK`**:

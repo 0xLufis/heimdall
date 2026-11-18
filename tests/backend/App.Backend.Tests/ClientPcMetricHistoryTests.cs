@@ -288,11 +288,36 @@ public class ClientPcMetricHistoryTests
         Assert.Equal((60, 1435), (minute.ResolutionSeconds, minute.Points.Count));
 
         // A minute request over more than seven days is bucketed like auto; 30 days: hourly would be 720 points, so 6 h.
-        var month = Body(await controller.GetMetrics(pc, db, to.AddDays(-30), to, "minute"));
+        // (A retention longer than these fixed past windows, so only the window rules apply.)
+        var month = Body(await controller.GetMetrics(pc, db, to.AddDays(-30), to, "minute", configuration: Retention(1000)));
         Assert.Equal(21600, month.ResolutionSeconds);
         Assert.Equal(5, month.Points.Count); // 08:00 to 08:00 touches five six-hour buckets (aligned to the epoch)
         // More than 90 days is cut to the last 90.
-        Assert.Equal(to.AddDays(-90).UtcDateTime, Body(await controller.GetMetrics(pc, db, to.AddDays(-400), to)).From);
+        Assert.Equal(to.AddDays(-90).UtcDateTime, Body(await controller.GetMetrics(pc, db, to.AddDays(-400), to, configuration: Retention(1000))).From);
+    }
+
+    private static Microsoft.Extensions.Configuration.IConfiguration Retention(int days) =>
+        new Microsoft.Extensions.Configuration.ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { [ClientPcMetricsRecorder.RetentionConfigKey] = days.ToString(System.Globalization.CultureInfo.InvariantCulture) })
+            .Build();
+
+    [Fact]
+    public async Task Metrics_AWindowLongerThanTheRetention_StartsWhereTheHistoryStarts_AndSaysHowLongItIsKept()
+    {
+        var factory = TestSupport.NewFactory("pc-metrics-retention");
+        var pc = await SeedPcAsync(factory);
+        await using var db = factory.CreateDbContext();
+        var now = DateTimeOffset.UtcNow;
+
+        // Three days kept, seven asked: the purged four days must not look like minutes without a report.
+        var week = Body(await Controller(db).GetMetrics(pc, db, now.AddDays(-7), now, configuration: Retention(3)));
+        Assert.Equal(3, week.RetentionDays);
+        Assert.InRange(week.From, now.AddDays(-3).AddMinutes(-1).UtcDateTime, now.AddDays(-3).AddMinutes(1).UtcDateTime); // was now - 7 d
+
+        // The default retention (30 days) leaves a week's window as asked.
+        var unchanged = Body(await Controller(db).GetMetrics(pc, db, now.AddDays(-7), now));
+        Assert.Equal(ClientPcMetricsRecorder.DefaultRetentionDays, unchanged.RetentionDays);
+        Assert.Equal(now.AddDays(-7).UtcDateTime, unchanged.From);
     }
 
     [Fact]

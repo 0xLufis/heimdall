@@ -7,8 +7,13 @@ using System.Collections.Generic;
 public class ClientPcMetricsDto
 {
     public Guid ControllerId { get; set; }
-    /// <summary>Start of the window (UTC, inclusive).</summary>
+    /// <summary>
+    /// Start of the window (UTC, inclusive): the requested <c>from</c>, moved up to now minus <see cref="RetentionDays"/>
+    /// (older minutes are deleted, not missing reports) and to at most 90 days before <c>to</c>.
+    /// </summary>
     public DateTime From { get; set; }
+    /// <summary>Days of history the backend keeps (<c>ClientPc:MetricHistoryRetentionDays</c>).</summary>
+    public int RetentionDays { get; set; }
     /// <summary>End of the window (UTC, exclusive).</summary>
     public DateTime To { get; set; }
     /// <summary>Spacing of <see cref="Points"/>: 60 for minutes, larger when the window was bucketed.</summary>

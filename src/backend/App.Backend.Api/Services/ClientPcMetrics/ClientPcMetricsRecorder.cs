@@ -49,9 +49,12 @@ public sealed class ClientPcMetricsRecorder : BackgroundService, IClientPcMetric
         _scopeFactory = scopeFactory;
         _logger = logger;
         _clock = clock ?? TimeProvider.System;
-        var days = int.TryParse(configuration?[RetentionConfigKey], out var configured) && configured > 0 ? configured : DefaultRetentionDays;
-        _retention = TimeSpan.FromDays(days);
+        _retention = TimeSpan.FromDays(RetentionDays(configuration));
     }
+
+    /// <summary><c>ClientPc:MetricHistoryRetentionDays</c> when it is a positive whole number, else <see cref="DefaultRetentionDays"/>.</summary>
+    public static int RetentionDays(IConfiguration? configuration) =>
+        int.TryParse(configuration?[RetentionConfigKey], out var configured) && configured > 0 ? configured : DefaultRetentionDays;
 
     public void Record(Guid clientPcId, string? organizationId, DateTimeOffset receivedAt, ClientPcResourceSample sample)
     {
