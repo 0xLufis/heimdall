@@ -45,8 +45,8 @@ The script creates the `heimdall-agent` system user, installs the binary to `/us
 the environment to `/etc/heimdall/agent.env` (root, mode 0600, read by systemd), the configuration to
 `/var/lib/heimdall-agent/config/agent.json` (owned by `heimdall-agent`, mode 0600: the agent rewrites it when a
 signed `UPDATE_CONFIG`, a trust bundle, plugin settings or the local API change it, and the unit may not write
-`/etc`; the unit sets `HEIMDALL_CONFIG_DIR`), data to `/var/lib/heimdall-agent` (`state/`, `spool/`) and logs to
-`/var/log/heimdall-agent`, and enables the systemd unit. An existing `agent.json` / `agent.env` is kept; an
+`/etc`; the unit sets `HEIMDALL_CONFIG_DIR`), data to `/var/lib/heimdall-agent` (`state/`, `spool/`), and enables the systemd unit. The agent writes no
+log file: its log goes to the systemd journal (`journalctl -u heimdall-agent`). An existing `agent.json` / `agent.env` is kept; an
 `/etc/heimdall/agent.json` of an earlier installation is moved to the new location (the old file is kept as
 `agent.json.migrated`).
 
@@ -142,6 +142,8 @@ Back these up and exclude them from write filters; losing `spool.key` makes the 
 - **In the web app**: the client panel shows the lifecycle timeline, PLC driver health (state, last read /
   publish, error counts, last error) and crash reports. No crash reports although the agent restarted after a
   crash: check `BackendUrl` (the agent log warns with the URL it could not reach).
-- **On the controller**: `GET /api/status`; logs in `/var/log/heimdall-agent` or the Windows Application log
-  (an unreachable broker logs one warning and a reminder every 10 minutes).
+- **On the controller**: `GET /api/status`; the log is in the systemd journal on Linux
+  (`journalctl -u heimdall-agent`, e.g. `-f` to follow, `--since today`; the agent writes no log file) and in the
+  Windows Application event log on Windows. An unreachable broker logs one warning and a
+  reminder every 10 minutes.
 - Common problems and fixes are in [Troubleshooting](TROUBLESHOOTING.md#edge-agents).

@@ -15,7 +15,6 @@ SERVICE_FILE="/etc/systemd/system/${SERVICE_NAME}.service"
 CONFIG_DIR="/etc/heimdall"                 # agent.env: root-owned, read by systemd
 DATA_DIR="/var/lib/heimdall-agent"
 AGENT_CONFIG_DIR="$DATA_DIR/config"        # agent.json: owned by the service, which rewrites it at runtime
-LOG_DIR="/var/log/heimdall-agent"
 AGENT_USER="heimdall-agent"
 PLUGIN_USER="heimdall-plugin"
 
@@ -46,10 +45,10 @@ fi
 echo "Creating runtime directories..."
 mkdir -p "$CONFIG_DIR"
 mkdir -p "$DATA_DIR/spool" "$AGENT_CONFIG_DIR"
-mkdir -p "$LOG_DIR"
 
-chown -R "$AGENT_USER:$AGENT_USER" "$DATA_DIR" "$LOG_DIR"
-chmod 750 "$DATA_DIR" "$LOG_DIR"
+# No log directory: the agent logs to stdout, which systemd keeps in the journal (journalctl -u heimdall-agent).
+chown -R "$AGENT_USER:$AGENT_USER" "$DATA_DIR"
+chmod 750 "$DATA_DIR"
 chmod 700 "$AGENT_CONFIG_DIR"
 
 # 4. Install binary
