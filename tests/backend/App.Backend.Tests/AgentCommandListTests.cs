@@ -104,7 +104,7 @@ public class AgentCommandListTests
         Assert.Equal(new[] { queued }, Items(await controller.List(pc, "queued")).Select(i => i.Id));
         Assert.Equal(new[] { legacy, delivered }, Items(await controller.List(pc, " Delivered ")).Select(i => i.Id));
         Assert.Equal(new[] { overdue, dropped }, Items(await controller.List(pc, "failed")).Select(i => i.Id));
-        Assert.Empty(Items(await controller.List(pc, "completed"))); // agents do not acknowledge commands
+        Assert.Empty(Items(await controller.List(pc, "completed"))); // no agent reported an outcome for these commands
         Assert.Equal(5, Items(await controller.List(pc, "all")).Count);
 
         Assert.Equal(new[] { queued, overdue }, Items(await controller.List(pc, limit: 2)).Select(i => i.Id));
