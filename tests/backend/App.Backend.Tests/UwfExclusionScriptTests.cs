@@ -47,6 +47,8 @@ public class UwfExclusionScriptTests
         var excluded = new[] { paths.ConfigDirectory, paths.StateDirectory, paths.SpoolDirectory };
         var files = typeof(AgentPaths).GetProperties(BindingFlags.Public | BindingFlags.Instance)
             .Where(p => p.PropertyType == typeof(string) && (p.Name.EndsWith("File") || p.Name.EndsWith("Directory")))
+            // Not persisted by the agent: the default location it adopts agent.json from once (read only).
+            .Where(p => p.Name != nameof(AgentPaths.InstalledConfigFile))
             .Select(p => (Name: p.Name, Path: (string)p.GetValue(paths)!))
             .ToList();
         Assert.Contains(files, f => f.Name == nameof(AgentPaths.CommandNonceFile));
