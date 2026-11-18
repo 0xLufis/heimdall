@@ -129,6 +129,35 @@ describe('terminal machine route: backend headers', () => {
     expect(fetchCalls.find(c => c.url === 'http://backend.test/api/v1/tickets')!.opts).toMatchObject({ retry: 0, timeout: 8000 })
   })
 
+  it('asks the backend for the station\'s tickets only, and still narrows the answer itself (follow-up tickets-station-filter)', async () => {
+    state.betterAuthUser = { id: 'op-1', name: 'Operator', role: 'technician' }
+    state.session = { token: 'sess-token', activeOrganizationId: 'org-session' }
+    const STATION = '3f1c2a9e-0000-4000-8000-0000000000a1'
+    let stationId = STATION
+    vi.stubGlobal('$fetch', vi.fn(async (url: string, opts: any) => {
+      fetchCalls.push({ url, opts })
+      if (url.endsWith('/api/v1/tickets')) {
+        return [
+          { id: '6a0e5d1c-0000-4000-8000-000000000001', ticketNumber: 'TKT-1', title: 'Spindle alarm', status: 'Open', priority: 'High', machineId: STATION, createdAt: '2026-11-18T06:00:00Z' },
+          // What a backend without the filter would still send: another station's ticket.
+          { id: '6a0e5d1c-0000-4000-8000-000000000002', ticketNumber: 'TKT-2', title: 'Conveyor jam', status: 'Open', priority: 'High', machineId: '3f1c2a9e-0000-4000-8000-0000000000b2', createdAt: '2026-11-18T06:01:00Z' }
+        ]
+      }
+      return { id: stationId, name: 'Station', status: 'active', customIdentifier: 'ST-1' }
+    }))
+    const res: any = await handler(event('ST-1', { cookie: 'better-auth.session_token=sess-token.sig' }))
+    const ticketRead = fetchCalls.find(c => c.url === 'http://backend.test/api/v1/tickets')!
+    expect(ticketRead.opts.query).toEqual({ stationId: STATION })
+    expect(ticketRead.opts).toMatchObject({ retry: 0, timeout: 8000 })
+    expect(res.recentTickets.map((t: any) => t.ticketNumber)).toEqual(['TKT-1'])
+
+    // A station without a backend id (the dev fleet) asks without the filter.
+    fetchCalls = []
+    stationId = 'm-1'
+    await handler(event('ST-1', { cookie: 'better-auth.session_token=sess-token.sig' }))
+    expect(fetchCalls.find(c => c.url === 'http://backend.test/api/v1/tickets')!.opts.query).toBeUndefined()
+  })
+
   it('a ticket list that does not answer in time leaves the station page standing', async () => {
     state.betterAuthUser = { id: 'op-1', name: 'Operator', role: 'technician' }
     state.session = { token: 'sess-token', activeOrganizationId: 'org-session' }

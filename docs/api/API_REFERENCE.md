@@ -192,6 +192,9 @@ Returns incident tickets, optionally filtered by status.
   list and detail payloads (null for global tickets).
 * **Query Parameters**:
   * `status` (`string`, optional): `Open`, `InProgress`, `Pending`, `Resolved`, `Closed`.
+  * `stationId` (`uuid`, optional): only the tickets of that station (machine id), with or without paging; the tenant
+    filter applies first, so it never reaches another organisation's tickets (`400` for a value that is not a uuid).
+    The station kiosk's BFF route asks with it and still narrows the answer itself.
 * **Paging** (`TicketListService`): with `limit` (1-200, default 50) or `cursor` the answer is one
   `TicketPageDto` `{ items, nextCursor, total, countsByStatus }` instead of the whole list, filtered, sorted and
   counted in SQL. Further parameters: `priority`, `group` (the station's `Machine.GroupId`, line or sub-line group

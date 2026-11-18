@@ -71,6 +71,11 @@ export interface BackendTicketListOptions {
   timeoutMs?: number
   /** Automatic retries of the GET; ofetch's default when not given. */
   retry?: number
+  /**
+   * Only this station's tickets (`stationId`, the machine id): the backend narrows the caller's list, so a kiosk poll
+   * does not carry the tenant's whole list. The tenant filter applies as always; callers keep their own station check.
+   */
+  stationId?: string
 }
 
 /** The caller's tickets from the backend; `null` when it cannot be reached (or did not answer in time). */
@@ -78,6 +83,7 @@ export async function fetchBackendTickets(headers: Record<string, string>, optio
   try {
     const res = await $fetch<unknown>(`${backendBaseUrl()}/api/v1/tickets`, {
       headers,
+      ...(options.stationId ? { query: { stationId: options.stationId } } : {}),
       ...(options.timeoutMs !== undefined ? { timeout: options.timeoutMs } : {}),
       ...(options.retry !== undefined ? { retry: options.retry } : {})
     })

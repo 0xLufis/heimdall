@@ -21,6 +21,9 @@ public sealed class TicketListQuery
     /// <summary>Machine group of the ticket's station (<c>Machine.GroupId</c>, line or sub-line group id).</summary>
     public string? Group { get; set; }
 
+    /// <summary>The ticket's station (machine id): only its tickets. Also applies to the whole list (without paging).</summary>
+    public Guid? StationId { get; set; }
+
     /// <summary>Case-insensitive substring of ticket number, title, description, assignee or department.</summary>
     public string? Q { get; set; }
 

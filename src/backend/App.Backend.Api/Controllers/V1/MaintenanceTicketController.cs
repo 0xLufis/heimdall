@@ -46,9 +46,10 @@ public class MaintenanceTicketController : ControllerBase
 
     /// <summary>
     /// The caller's tickets. With <c>limit</c> or <c>cursor</c>: one <see cref="App.Backend.Api.Dtos.TicketPageDto"/>
-    /// (<c>status</c>, <c>priority</c>, <c>group</c>, <c>q</c>, <c>sort</c>, <c>dir</c>; keyset cursor;
+    /// (<c>status</c>, <c>priority</c>, <c>group</c>, <c>stationId</c>, <c>q</c>, <c>sort</c>, <c>dir</c>; keyset cursor;
     /// <c>countsByStatus</c> over the filter without the status), filtered and counted in the database.
-    /// Without them: the whole list (optionally by status), as before.
+    /// Without them: the whole list (optionally by status and <c>stationId</c>, the station's tickets only), as before.
+    /// The tenant filter applies either way: a station id does not reach another organisation's tickets.
     /// </summary>
     [HttpGet]
     public async Task<ActionResult<IEnumerable<MaintenanceTicket>>> GetTickets(
@@ -80,6 +81,11 @@ public class MaintenanceTicketController : ControllerBase
             return await _repository.GetAllAsync();
         }, TimeSpan.FromMinutes(2));
 
+        // Narrowed after the tenant's cached list: a station kiosk polls every few seconds and needs its station only.
+        if (paging?.StationId is { } stationId)
+        {
+            return Ok(result.Where(t => t.MachineId == stationId).ToList());
+        }
         return Ok(result);
     }
 

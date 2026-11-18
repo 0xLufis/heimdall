@@ -288,6 +288,44 @@ public class CacheAndRealTimeTicketingTests
     }
 
     [Fact]
+    public async Task TicketList_NarrowsToAStation_WithinTheCallersTenant()
+    {
+        // Follow-up tickets-station-filter: a station kiosk asks for its station's tickets instead of the tenant's whole
+        // list; the tenant filter applies first, so a station id never reaches another organisation's tickets.
+        var stationA = Guid.NewGuid();
+        var stationB = Guid.NewGuid();
+        await using var context = CreateContext();
+        context.MaintenanceTickets.AddRange(
+            new MaintenanceTicket { Id = Guid.NewGuid(), Title = "A open", Status = "Open", OrganizationId = "org-a", MachineId = stationA },
+            new MaintenanceTicket { Id = Guid.NewGuid(), Title = "A closed", Status = "Closed", OrganizationId = "org-a", MachineId = stationA },
+            new MaintenanceTicket { Id = Guid.NewGuid(), Title = "B open", Status = "Open", OrganizationId = "org-a", MachineId = stationB },
+            new MaintenanceTicket { Id = Guid.NewGuid(), Title = "No station", Status = "Open", OrganizationId = "org-a" },
+            new MaintenanceTicket { Id = Guid.NewGuid(), Title = "Other tenant", Status = "Open", OrganizationId = "org-b", MachineId = stationA });
+        await context.SaveChangesAsync();
+        context.CurrentOrganizationId = "org-a";
+        var http = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        http.Items[App.Backend.Api.Security.TenantScopeMiddleware.ScopeItemKey] = "org-a";
+        var controller = new MaintenanceTicketController(new MaintenanceTicketRepository(context), new TestHubContext(), CreateCacheService())
+        {
+            ControllerContext = new ControllerContext { HttpContext = http }
+        };
+        static string[] Titles(ActionResult<IEnumerable<MaintenanceTicket>> answer) =>
+            Assert.IsAssignableFrom<IEnumerable<MaintenanceTicket>>(Assert.IsType<OkObjectResult>(answer.Result).Value).Select(t => t.Title).OrderBy(t => t).ToArray();
+
+        Assert.Equal(new[] { "A closed", "A open", "B open", "No station" }, Titles(await controller.GetTickets(null)));
+        Assert.Equal(new[] { "A closed", "A open" }, Titles(await controller.GetTickets(null, new TicketListQuery { StationId = stationA })));
+        Assert.Equal(new[] { "A open" }, Titles(await controller.GetTickets("Open", new TicketListQuery { StationId = stationA })));
+        // The cached tenant list is not narrowed for the next caller.
+        Assert.Equal(4, Titles(await controller.GetTickets(null)).Length);
+
+        // Paged, in the database.
+        var page = Assert.IsType<TicketPageDto>(Assert.IsType<OkObjectResult>(
+            (await controller.GetTickets(null, new TicketListQuery { Limit = 50, StationId = stationA }, new App.Backend.Api.Services.Tickets.TicketListService(context))).Result).Value);
+        Assert.Equal(new[] { "A closed", "A open" }, page.Items.Select(t => t.Title).OrderBy(t => t).ToArray());
+        Assert.Equal(2, page.Total);
+    }
+
+    [Fact]
     public async Task NamespaceGeneration_IsSharedThroughTheDistributedCache()
     {
         // Two backend instances: separate L1 memory, one L2 (Redis stand-in).

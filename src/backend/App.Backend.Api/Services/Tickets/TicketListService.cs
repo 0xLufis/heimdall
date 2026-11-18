@@ -111,6 +111,10 @@ public sealed class TicketListService : ITicketListService
             var priority = query.Priority.Trim().ToLowerInvariant();
             tickets = tickets.Where(t => t.Priority.ToLower() == priority);
         }
+        if (query.StationId is { } station)
+        {
+            tickets = tickets.Where(t => t.MachineId == station);
+        }
         if (!string.IsNullOrWhiteSpace(query.Group))
         {
             var group = query.Group.Trim();

@@ -1,7 +1,7 @@
 import { defineEventHandler, getRouterParam, createError } from 'h3'
 import { requireTerminalAuth, assertTerminalStationAccess, STATION_BOUND_METHODS } from '../../../utils/terminalAuth'
 import { machinesStore, type MachineEntity, type MachineOperationalStatus } from '../../../utils/machinesStore'
-import { listCachedTickets, UNASSIGNED_ORGANIZATION } from '../../../utils/ticketsStore'
+import { isGuid, listCachedTickets, UNASSIGNED_ORGANIZATION } from '../../../utils/ticketsStore'
 import { loadTicketsForCaller, ticketCallerFor } from '../../../utils/ticketAccess'
 import { TERMINAL_TICKET_LIMIT, terminalTicketsForStation } from '../../../utils/terminalTickets'
 import { fetchTerminalStation, terminalTicketsFromStation, type TerminalStation } from '../../../utils/terminalBackend'
@@ -11,8 +11,9 @@ import { backendBaseUrl } from '../../../utils/backendBaseUrl'
 
 /**
  * The ticket list behind a kiosk poll (operator session, dev methods): bounded and not retried, like the station
- * reads above. GET api/v1/tickets has no station filter (status, priority, group, text only), so the caller's
- * list is read and narrowed here; an unanswered read falls back to the cache.
+ * reads above, and only the station's tickets (GET api/v1/tickets?stationId=, within the caller's tenant). The list
+ * is still narrowed here (an older backend ignores the filter; BFF-only and cached tickets are not filtered by it);
+ * an unanswered read falls back to the cache.
  */
 const KIOSK_TICKET_READ = { timeoutMs: 8000, retry: 0 }
 
@@ -114,10 +115,12 @@ export default defineEventHandler(async (event) => {
     recentTickets = terminalTicketsFromStation(station, TERMINAL_TICKET_LIMIT)
   } else {
     const stationScope = { organizationId: machine.organizationId ?? UNASSIGNED_ORGANIZATION, unscoped: false }
+    // A backend station (machine id): the backend lists its tickets only. A dev-fleet station has no backend id.
+    const ticketRead = isGuid(machine.id) ? { ...KIOSK_TICKET_READ, stationId: machine.id } : KIOSK_TICKET_READ
     const stationTickets = terminalAuth.method === 'session'
-      ? (await loadTicketsForCaller(await ticketCallerFor(event), KIOSK_TICKET_READ)).tickets
+      ? (await loadTicketsForCaller(await ticketCallerFor(event), ticketRead)).tickets
       : devMethod
-        ? (await loadTicketsForCaller({ scope: stationScope, headers: forwardedForHeaders(event) }, KIOSK_TICKET_READ)).tickets
+        ? (await loadTicketsForCaller({ scope: stationScope, headers: forwardedForHeaders(event) }, ticketRead)).tickets
         : listCachedTickets(stationScope)
     recentTickets = terminalTicketsForStation(stationTickets, machine)
   }
