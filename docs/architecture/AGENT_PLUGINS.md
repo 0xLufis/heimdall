@@ -261,7 +261,9 @@ with the reason). Secret values (`secret: true`, or a name containing token / se
 returned as `***` by every API and never logged. A built-in plugin can refuse a configuration its schema cannot rule
 out (`IBuiltInPlugin.ValidateConfiguration`, given the effective values with the defaults applied): the change is
 refused with its reasons before anything is saved; enabling or disabling alone is not checked, so a plugin can always
-be switched off (the kiosk browser does not implement the check yet).
+be switched off. The kiosk browser checks this way what it would refuse at its start: `baseUrl`, `stationId`, the
+modes, `extraArguments`, `devToolsPort`, `dock`, and a `browserPath` outside the standard locations (a standard location
+without a browser is left to the start, like `userDataDir`, which needs the plugin's data directory).
 
 A process plugin reads its effective configuration, secret values included in clear text, from the file named by
 `HEIMDALL_PLUGIN_CONFIG_FILE` (`<state>/plugins/<id>/data/config.json`, rewritten at every start). It is written with

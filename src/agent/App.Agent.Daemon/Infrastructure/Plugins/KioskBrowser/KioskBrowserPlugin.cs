@@ -58,6 +58,23 @@ public sealed class KioskBrowserPlugin : IBuiltInPlugin
         return new KioskBrowserRuntime(options, token, delegated, context, _locator, _session, _cdpFactory(), _listenerProbe);
     }
 
+    /// <summary>
+    /// What the plugin would refuse at its start, checked when its configuration is changed (PLUGIN_CONTROL configure,
+    /// the local API), so such a configuration is rejected before it is saved: every problem of
+    /// <see cref="KioskBrowserOptions.Parse"/> (an http(s) <c>baseUrl</c> and a station, as here or from
+    /// <c>HEIMDALL_WEB_URL</c> / <c>HEIMDALL_STATION_ID</c>; the modes; the <c>extraArguments</c> allow-list; the DevTools
+    /// port; the dock) and a <c>browserPath</c> outside the standard Edge, Chrome and Chromium locations (review sweep-09).
+    /// Not refused here: a browser that is not installed (yet) at a standard location, and <c>userDataDir</c>, which is
+    /// checked at the start against the plugin's data directory.
+    /// </summary>
+    public IReadOnlyList<string> ValidateConfiguration(JsonObject configuration)
+    {
+        var problems = new List<string>();
+        var options = KioskBrowserOptions.Parse(configuration, _getEnvironmentVariable, problems);
+        if (options.BrowserPath != null && !_locator.IsKnownLocation(options.BrowserPath)) problems.Add(MissingBrowserMessage(_locator, options));
+        return problems;
+    }
+
     /// <summary>Visible modes go to the tray runner when configured so, or (Auto) when the agent cannot show windows.</summary>
     public bool ShouldDelegate(KioskBrowserOptions options) =>
         options.Mode != KioskMode.Headless &&

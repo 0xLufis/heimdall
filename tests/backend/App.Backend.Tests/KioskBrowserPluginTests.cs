@@ -487,6 +487,50 @@ public class KioskBrowserPluginTests : IDisposable
         return new Rig(host, manager, launcher, cdp, session, logs, plugin, config, probe);
     }
 
+    [Fact]
+    public async Task AConfigurationTheKioskWouldRefuse_IsRejectedBeforeItIsSaved()
+    {
+        // Follow-up kiosk-validate-config, through C4's configure-time hook (IBuiltInPlugin.ValidateConfiguration): a
+        // PLUGIN_CONTROL configure the plugin refuses at its start was saved first, and the plugin then failed.
+        var config = new InMemoryConfigService(new AgentConfig { Environment = "Development", SandboxesDirectory = Path.Combine(_root, "sb") }.Trusting());
+        var plugin = new KioskBrowserPlugin(new BrowserLocator(path => path == "/usr/bin/chromium", _ => null, isWindows: false), new FakeSessionProbe(),
+            () => new FakeCdpClient(), _ => null);
+        var manager = new PluginManager(config, TestPlugins.UnconfinedSandbox(config), new ExtensionRegistry(config, NullLogger<ExtensionRegistry>.Instance),
+            NullLogger<PluginManager>.Instance, builtInPlugins: new IBuiltInPlugin[] { plugin }, agentVersion: "2.0.0");
+        JsonObject? Saved() => config.Config.Plugins?.GetValueOrDefault(KioskBrowserPlugin.PluginId)?.Configuration;
+        async Task<PluginOperationResult> Configure(JsonObject change) => await manager.ConfigureAsync(KioskBrowserPlugin.PluginId, null, change);
+        void Refused(PluginOperationResult result, string reason)
+        {
+            Assert.False(result.Success);
+            Assert.Equal(App.Contracts.Errors.ErrorCode.InvalidInput, result.ErrorCode);
+            Assert.Contains(reason, result.Message);
+        }
+
+        // Not an http(s) front end, or no station: refused, nothing saved.
+        var ftp = KioskConfig();
+        ftp["baseUrl"] = "ftp://heimdall.plant.local";
+        Refused(await Configure(ftp), "baseUrl must be an absolute http(s) URL.");
+        Refused(await Configure(new JsonObject { ["mode"] = "Headless", ["baseUrl"] = "https://heimdall.plant.local" }), "stationId is required");
+        Assert.Null(Saved());
+
+        Assert.True((await Configure(KioskConfig())).Success);
+        Assert.Equal("OP10", (string)Saved()!["stationId"]!);
+
+        // C6's rules (review sweep-09): extraArguments only from the allow-list, browserPath only at a standard location.
+        Refused(await Configure(new JsonObject { ["extraArguments"] = new JsonArray("--remote-debugging-address=0.0.0.0") }),
+            "extraArguments may not set --remote-debugging-address");
+        Refused(await Configure(new JsonObject { ["browserPath"] = "/tmp/browser" }), "browserPath '/tmp/browser' is not a standard Edge, Chrome or Chromium location");
+        Assert.Null(Saved()!["extraArguments"]);
+        Assert.Null(Saved()!["browserPath"]);
+
+        // A standard location without a browser (yet) is not refused here: the start says so.
+        Assert.True((await Configure(new JsonObject { ["browserPath"] = "/usr/bin/google-chrome", ["extraArguments"] = new JsonArray("--lang=de") })).Success);
+        Assert.Equal("/usr/bin/google-chrome", (string)Saved()!["browserPath"]!);
+
+        // Disabling is never refused by the check.
+        Assert.True((await manager.ConfigureAsync(KioskBrowserPlugin.PluginId, false, null)).Success);
+    }
+
     private static JsonObject KioskConfig(string mode = "Headless", string? token = Token) => new()
     {
         ["mode"] = mode,
@@ -811,32 +855,46 @@ public class KioskBrowserPluginTests : IDisposable
     public async Task RemoteConfigure_CannotPointTheKioskAtAnotherProgram()
     {
         // Review sweep-09: PLUGIN_CONTROL configure (EndpointConfigManagement) goes through PluginManager.ConfigureAsync,
-        // which checks the schema only (browserPath is a string), and the runtime started whatever existed.
-        var rig = CreateRig(KioskConfig(), fileExists: path => path is "/usr/bin/chromium" or "/tmp/payload.sh");
+        // which checked the schema only (browserPath is a string), and the runtime started whatever existed. Since
+        // follow-up kiosk-validate-config the plugin's own check refuses such a change before it is saved; the runtime
+        // still refuses the same configuration when it comes from agent.json.
+        Func<string, bool> payloadExists = path => path is "/usr/bin/chromium" or "/tmp/payload.sh";
+        var rig = CreateRig(KioskConfig(), fileExists: payloadExists);
         await rig.Host.ReconcileAsync();
         await WaitUntilAsync(() => rig.Host.GetStatus(KioskBrowserPlugin.PluginId)!.Health == PluginHealthState.Healthy, because: "kiosk healthy");
 
         var configure = await rig.Manager.ConfigureAsync(KioskBrowserPlugin.PluginId, true, new JsonObject { ["browserPath"] = "/tmp/payload.sh" });
-        Assert.True(configure.Success, configure.Message); // the schema accepts it; the plugin refuses to run it
+        Assert.False(configure.Success);
+        Assert.Contains("'/tmp/payload.sh' is not a standard", configure.Message);
+        var extra = await rig.Manager.ConfigureAsync(KioskBrowserPlugin.PluginId, true, new JsonObject { ["extraArguments"] = new JsonArray("--gpu-launcher=/tmp/payload.sh") });
+        Assert.False(extra.Success);
+        Assert.Contains("--gpu-launcher", extra.Message);
+        Assert.Null(rig.Config.Config.Plugins[KioskBrowserPlugin.PluginId].Configuration!["browserPath"]);
         await rig.Host.ReconcileAsync();
-        await WaitUntilAsync(() => rig.Host.GetStatus(KioskBrowserPlugin.PluginId)!.LastError?.Contains("not a standard") == true, because: "browserPath refused");
-        Assert.Contains("/tmp/payload.sh", rig.Host.GetStatus(KioskBrowserPlugin.PluginId)!.LastError);
-        var spec = rig.Plugin.BuildLaunchSpec(rig.Manager.ResolveConfiguration(rig.Manager.Find(KioskBrowserPlugin.PluginId)!, new List<string>()), enabled: true, environmentToken: null);
-        Assert.Null(spec.BrowserPath); // the tray is never handed the path either
+        Assert.Equal(PluginHealthState.Healthy, rig.Host.GetStatus(KioskBrowserPlugin.PluginId)!.Health); // runs on as before
+        await rig.Host.StopAllAsync();
+
+        // In agent.json (no configure): the runtime refuses it, and the tray is never handed the path either.
+        var local = CreateRig(KioskConfig().Also(c => c["browserPath"] = "/tmp/payload.sh"), fileExists: payloadExists);
+        await local.Host.ReconcileAsync();
+        await WaitUntilAsync(() => local.Host.GetStatus(KioskBrowserPlugin.PluginId)!.LastError?.Contains("not a standard") == true, because: "browserPath refused");
+        Assert.Contains("/tmp/payload.sh", local.Host.GetStatus(KioskBrowserPlugin.PluginId)!.LastError);
+        var spec = local.Plugin.BuildLaunchSpec(local.Manager.ResolveConfiguration(local.Manager.Find(KioskBrowserPlugin.PluginId)!, new List<string>()), enabled: true, environmentToken: null);
+        Assert.Null(spec.BrowserPath);
         Assert.Contains(spec.Problems, p => p.Contains("/tmp/payload.sh") && p.Contains("not a standard"));
+        await local.Host.StopAllAsync();
 
-        await rig.Manager.ConfigureAsync(KioskBrowserPlugin.PluginId, true,
-            new JsonObject { ["browserPath"] = null, ["extraArguments"] = new JsonArray("--gpu-launcher=/tmp/payload.sh") });
-        await rig.Host.ReconcileAsync();
-        await WaitUntilAsync(() => rig.Host.GetStatus(KioskBrowserPlugin.PluginId)!.State == PluginRunState.Failed, because: "extraArguments refused");
-        Assert.Contains("--gpu-launcher", rig.Host.GetStatus(KioskBrowserPlugin.PluginId)!.Detail);
+        var localExtra = CreateRig(KioskConfig().Also(c => c["extraArguments"] = new JsonArray("--gpu-launcher=/tmp/payload.sh")), fileExists: payloadExists);
+        await localExtra.Host.ReconcileAsync();
+        await WaitUntilAsync(() => localExtra.Host.GetStatus(KioskBrowserPlugin.PluginId)!.State == PluginRunState.Failed, because: "extraArguments refused");
+        Assert.Contains("--gpu-launcher", localExtra.Host.GetStatus(KioskBrowserPlugin.PluginId)!.Detail);
+        await localExtra.Host.StopAllAsync();
 
-        Assert.All(rig.Launcher.Started, p =>
+        Assert.All(new[] { rig, local, localExtra }.SelectMany(r => r.Launcher.Started), p =>
         {
             Assert.Equal("/usr/bin/chromium", p.StartInfo.FileName);
             Assert.DoesNotContain(p.StartInfo.ArgumentList, a => a.Contains("payload", StringComparison.Ordinal));
         });
-        await rig.Host.StopAllAsync();
     }
 
     [Fact]
