@@ -608,16 +608,14 @@ public class ControllerRepository : IControllerRepository
         report.Hostname = Truncate(report.Hostname, 255) ?? string.Empty;
         report.ReceivedAtUtc = DateTimeOffset.UtcNow;
 
+        // Matched by machine identifier only, like every agent report. Host names are not unique across
+        // organisations and the agent key is shared by the whole fleet, so a host-name match would let any agent
+        // pin a crash report and a Critical event on another tenant's PC. The agent always sends an identifier;
+        // a report without one is stored unattributed, like one naming an unknown identifier.
         ClientPc? pc = null;
         if (!string.IsNullOrWhiteSpace(report.MachineIdentifier))
         {
             pc = await _context.ClientPcs.WithMachineIdentifier(report.MachineIdentifier).FirstOrDefaultAsync();
-        }
-        // Host names are not unique across organizations: the fallback is only for reports without a machine
-        // identifier, so a report naming an unknown identifier cannot be pinned on another tenant's PC by host name.
-        else if (!string.IsNullOrWhiteSpace(report.Hostname))
-        {
-            pc = await _context.ClientPcs.FirstOrDefaultAsync(c => c.Hostname == report.Hostname);
         }
 
         if (pc != null)

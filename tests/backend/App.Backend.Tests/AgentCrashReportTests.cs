@@ -111,6 +111,31 @@ public class AgentCrashReportTests : IDisposable
         }
     }
 
+    /// <summary>
+    /// Review finding docs-03: a report without a machine identifier used to be matched by host name, across
+    /// organisations, and got a Critical event on whatever PC carried that name.
+    /// </summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task Ingest_WithoutMachineIdentifier_IsNeverMatchedByHostname(string machineIdentifier)
+    {
+        await using var db = NewDb();
+        var pc = new ClientPc { Id = Guid.NewGuid(), Hostname = "ipc-7", MacAddress = "00:00:00:00:00:07", MachineIdentifier = "MID-7", OrganizationId = "org-b" };
+        db.ClientPcs.Add(pc);
+        await db.SaveChangesAsync();
+
+        var report = Report();
+        report.MachineIdentifier = machineIdentifier;
+        Assert.Equal(pc.Hostname, report.Hostname);
+        Assert.IsType<OkObjectResult>(await Controller(db).IngestCrashTelemetry(report, AgentKey));
+
+        var stored = await db.AgentCrashReports.SingleAsync();
+        Assert.Null(stored.ClientPcId);
+        Assert.Null(stored.OrganizationId);
+        Assert.Empty(db.AgentEvents);
+    }
+
     [Fact]
     public async Task Ingest_UnknownMachine_IsStoredUnattributed()
     {
