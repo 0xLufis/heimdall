@@ -19,8 +19,10 @@ public sealed record PluginSupervisorOptions
     public TimeSpan HealthCheckTimeout { get; init; } = TimeSpan.FromSeconds(10);
     /// <summary>Consecutive failed health checks after which the instance counts as hung and is restarted.</summary>
     public int UnhealthyThreshold { get; init; } = 3;
-    /// <summary>How long a stop waits for the instance to end.</summary>
+    /// <summary>How long a stop waits for the instance to end before it kills it.</summary>
     public TimeSpan StopTimeout { get; init; } = TimeSpan.FromSeconds(15);
+    /// <summary>How long a stop waits, after it killed an instance that outlived <see cref="StopTimeout"/>, for it to end.</summary>
+    public TimeSpan KillTimeout { get; init; } = TimeSpan.FromSeconds(5);
     /// <summary>Consecutive failures after which the plugin is given up (<see cref="PluginRunState.Failed"/>); 0 = never.</summary>
     public int MaxConsecutiveFailures { get; init; }
     public string RestartPolicy { get; init; } = PluginRestartPolicies.OnFailure;
@@ -145,10 +147,18 @@ public sealed class SupervisedPlugin : IAsyncDisposable
         }
     }
 
-    /// <summary>Stops the instance and the supervision; waits up to <see cref="PluginSupervisorOptions.StopTimeout"/>.</summary>
+    /// <summary>
+    /// Stops the instance and the supervision: cancels the run and waits up to
+    /// <see cref="PluginSupervisorOptions.StopTimeout"/>; a run that has not ended by then is killed
+    /// (<see cref="IPluginRuntime.Kill"/>) and given <see cref="PluginSupervisorOptions.KillTimeout"/> more. The plugin is
+    /// <see cref="PluginRunState.Stopped"/> only once its supervision has ended; one that outlives the kill stays
+    /// <see cref="PluginRunState.Stopping"/> and <see cref="IsActive"/>, so nothing starts a second instance next to it
+    /// (review main-24: it used to be reported Stopped while it kept running, and was then started again beside itself).
+    /// </summary>
     public async Task StopAsync(string? reason = null)
     {
         Task? loop;
+        CancellationTokenSource? supervision;
         lock (_gate)
         {
             loop = _loop;
@@ -159,22 +169,30 @@ public sealed class SupervisedPlugin : IAsyncDisposable
                 return;
             }
             _state = PluginRunState.Stopping;
-            _supervisorCts?.Cancel();
+            supervision = _supervisorCts;
         }
+        if (supervision != null) await supervision.CancelAsync().ConfigureAwait(false);
 
-        try
+        if (!await EndsWithinAsync(loop, Options.StopTimeout).ConfigureAwait(false))
         {
-            await loop.WaitAsync(Options.StopTimeout).ConfigureAwait(false);
+            IPluginRuntime? runtime;
+            lock (_gate) runtime = _runtime;
+            _logger.LogWarning("Plugin '{PluginId}' did not stop within {Timeout}s; killing it.", PluginId, Options.StopTimeout.TotalSeconds);
+            try
+            {
+                runtime?.Kill();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Killing plugin '{PluginId}' failed.", PluginId);
+            }
+            if (!await EndsWithinAsync(loop, Options.KillTimeout).ConfigureAwait(false))
+            {
+                _logger.LogError("Plugin '{PluginId}' still runs after it was killed; it stays Stopping and is not started again before it has ended.", PluginId);
+                lock (_gate) _detail = "Did not end when it was stopped and killed; still stopping.";
+                return;
+            }
         }
-        catch (TimeoutException)
-        {
-            _logger.LogWarning("Plugin '{PluginId}' did not stop within {Timeout}s.", PluginId, Options.StopTimeout.TotalSeconds);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            _logger.LogWarning(ex, "Plugin '{PluginId}' supervision ended with an error while stopping.", PluginId);
-        }
-        catch (OperationCanceledException) { }
 
         lock (_gate)
         {
@@ -184,11 +202,36 @@ public sealed class SupervisedPlugin : IAsyncDisposable
         }
     }
 
-    public async Task RestartAsync()
+    /// <summary>Whether the supervision loop ended within <paramref name="timeout"/>, however it ended.</summary>
+    private async Task<bool> EndsWithinAsync(Task loop, TimeSpan timeout)
+    {
+        try
+        {
+            await loop.WaitAsync(timeout).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            return false;
+        }
+        catch (OperationCanceledException)
+        {
+            // cancelled: ended
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Plugin '{PluginId}' supervision ended with an error while stopping.", PluginId);
+        }
+        return true;
+    }
+
+    /// <summary>Stops and starts the plugin; false (and nothing started) when the old instance did not end.</summary>
+    public async Task<bool> RestartAsync()
     {
         await StopAsync().ConfigureAwait(false);
+        if (IsActive) return false;
         lock (_gate) _restarts++;
         Start();
+        return true;
     }
 
     /// <summary>Marks the plugin failed without running it (e.g. capability denied, incompatible).</summary>
@@ -275,6 +318,8 @@ public sealed class SupervisedPlugin : IAsyncDisposable
                 _runtime = null;
                 _health = PluginHealthState.Unknown;
                 _healthDetail = null;
+                // A stop that gave up waiting left the state Stopping: the instance has ended now.
+                if (supervisorToken.IsCancellationRequested && _state == PluginRunState.Stopping) _state = PluginRunState.Stopped;
             }
             if (supervisorToken.IsCancellationRequested) return;
 

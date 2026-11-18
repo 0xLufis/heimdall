@@ -38,6 +38,12 @@ public interface IPluginRuntime
 
     /// <summary>Plugin-specific status fields for the status report (no secrets).</summary>
     JsonObject? DescribeStatus() => null;
+
+    /// <summary>
+    /// Ends the instance at once: called when a stop did not end <see cref="RunAsync"/> within the stop timeout (a
+    /// process plugin kills its process tree and its transient unit). Must not throw. The default does nothing.
+    /// </summary>
+    void Kill() { }
 }
 
 /// <summary>A runtime that accepts named actions (e.g. kiosk browser <c>navigate</c>, <c>reload</c>, <c>screenshot</c>).</summary>

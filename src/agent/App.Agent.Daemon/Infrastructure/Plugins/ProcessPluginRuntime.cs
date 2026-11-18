@@ -29,6 +29,7 @@ public sealed class ProcessPluginRuntime : IPluginRuntime
     private readonly string? _extensionKey;
     private IPluginProcess? _process;
     private PluginConfinementPlan? _confinement;
+    private PluginConfinement? _running;
 
     public ProcessPluginRuntime(PluginPackageBundle bundle, IPluginSandboxService sandbox, PluginContext context,
         IPluginProcessLauncher launcher, string? agentUrl = null, string? extensionKey = null)
@@ -71,6 +72,7 @@ public sealed class ProcessPluginRuntime : IPluginRuntime
         using var process = _launcher.Start(confinement.StartInfo, _context.Logger);
         using var confined = confinement.Attach(process.Id);
         _process = process;
+        _running = confinement;
         try
         {
             await process.WaitForExitAsync(stoppingToken).ConfigureAwait(false);
@@ -83,10 +85,18 @@ public sealed class ProcessPluginRuntime : IPluginRuntime
         finally
         {
             _process = null;
+            _running = null;
         }
 
         int exitCode = process.ExitCode ?? -1;
         if (exitCode != 0) throw new PluginExitedException(exitCode);
+    }
+
+    /// <summary>Kills the process tree and, when confined, the plugin's transient unit (whose processes are not children of the agent).</summary>
+    public void Kill()
+    {
+        _process?.Kill();
+        _running?.StopUnitNow();
     }
 
     public Task<PluginHealth> CheckHealthAsync(CancellationToken cancellationToken)

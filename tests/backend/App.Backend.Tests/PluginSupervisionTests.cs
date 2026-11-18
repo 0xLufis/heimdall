@@ -173,6 +173,125 @@ public class PluginSupervisionTests : IDisposable
         Assert.Equal("baseUrl is required", supervised.Snapshot.Detail);
     }
 
+    // ---------------------------------------------------------------- stop timeout (review main-24)
+
+    /// <summary>A run that ignores its cancellation; <see cref="Kill"/> ends it unless it is unkillable.</summary>
+    private sealed class StubbornRuntime : IPluginRuntime
+    {
+        private readonly TaskCompletionSource _ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _kills;
+        public bool Unkillable { get; init; }
+        public volatile bool Started;
+        public int Kills => _kills;
+
+        public Task RunAsync(CancellationToken stoppingToken)
+        {
+            Started = true;
+            return _ended.Task;
+        }
+
+        public Task<PluginHealth> CheckHealthAsync(CancellationToken cancellationToken) => Task.FromResult(PluginHealth.Healthy);
+
+        public void Kill()
+        {
+            Interlocked.Increment(ref _kills);
+            if (!Unkillable) _ended.TrySetResult();
+        }
+
+        public void End() => _ended.TrySetResult();
+    }
+
+    /// <summary>A built-in service plugin whose first instance cannot be stopped or killed.</summary>
+    private sealed class StubbornBuiltIn : IBuiltInPlugin
+    {
+        public PluginManifest Manifest { get; } = new FakeBuiltInPlugin("stubborn").Manifest;
+        public bool EnabledByDefault => true;
+        public List<StubbornRuntime> Runtimes { get; } = new();
+
+        public IPluginRuntime CreateRuntime(PluginContext context)
+        {
+            var runtime = new StubbornRuntime { Unkillable = Runtimes.Count == 0 };
+            lock (Runtimes) Runtimes.Add(runtime);
+            return runtime;
+        }
+    }
+
+    private static PluginSupervisorOptions QuickStop(string policy = PluginRestartPolicies.Always) =>
+        FastOptions(policy) with { StopTimeout = TimeSpan.FromMilliseconds(150), KillTimeout = TimeSpan.FromMilliseconds(150) };
+
+    [Fact]
+    public async Task Stop_KillsARunThatOutlivesTheStopTimeout_AndReportsStoppedOnceItEnded()
+    {
+        var runtime = new StubbornRuntime();
+        await using var supervised = new SupervisedPlugin("p", () => runtime, QuickStop(), NullLogger.Instance);
+        supervised.Start();
+        await WaitUntilAsync(() => runtime.Started);
+
+        await supervised.StopAsync("Stopped on request.");
+
+        Assert.Equal(1, runtime.Kills);
+        Assert.False(supervised.IsActive);
+        Assert.Equal((PluginRunState.Stopped, "Stopped on request."), (supervised.Snapshot.State, supervised.Snapshot.Detail));
+    }
+
+    [Fact]
+    public async Task ARunThatSurvivesTheKill_StaysStopping_AndIsNeverStartedTwice()
+    {
+        var runtimes = new List<StubbornRuntime>();
+        IPluginRuntime Create()
+        {
+            var runtime = new StubbornRuntime { Unkillable = runtimes.Count == 0 };
+            lock (runtimes) runtimes.Add(runtime);
+            return runtime;
+        }
+        await using var supervised = new SupervisedPlugin("p", Create, QuickStop(), NullLogger.Instance);
+        supervised.Start();
+        await WaitUntilAsync(() => runtimes.Count == 1 && runtimes[0].Started);
+
+        await supervised.StopAsync();
+        Assert.True(supervised.IsActive);
+        Assert.Equal(PluginRunState.Stopping, supervised.Snapshot.State);
+        supervised.Start();
+        Assert.False(await supervised.RestartAsync());
+        await Task.Delay(100);
+        Assert.Single(runtimes);
+
+        runtimes[0].End();
+        await WaitUntilAsync(() => !supervised.IsActive);
+        Assert.Equal(PluginRunState.Stopped, supervised.Snapshot.State);
+        supervised.Start();
+        await WaitUntilAsync(() => runtimes.Count == 2 && runtimes[1].Started);
+        await supervised.StopAsync();
+    }
+
+    [Fact]
+    public async Task Host_StartsAChangedPlugin_OnlyOnceTheOldInstanceHasEnded()
+    {
+        var plugin = new StubbornBuiltIn();
+        var config = new InMemoryConfigService(new AgentConfig { Environment = "Development", SandboxesDirectory = Path.Combine(_root, "sb") });
+        var sandbox = TestPlugins.UnconfinedSandbox(config);
+        var manager = new PluginManager(config, sandbox, new ExtensionRegistry(config, NullLogger<ExtensionRegistry>.Instance),
+            NullLogger<PluginManager>.Instance, builtInPlugins: new IBuiltInPlugin[] { plugin }, agentVersion: "2.0.0");
+        var host = new PluginHost(manager, config, sandbox, NullLogger<PluginHost>.Instance, NullLoggerFactory.Instance,
+            new FakeProcessLauncher(), dataRoot: Path.Combine(_root, "data"), tuneOptions: o => QuickStop(o.RestartPolicy));
+        await host.ReconcileAsync();
+        await WaitUntilAsync(() => plugin.Runtimes.Count == 1 && plugin.Runtimes[0].Started);
+
+        Assert.True((await manager.ConfigureAsync("stubborn", null, new JsonObject { ["interval"] = 9 })).Success);
+        await host.ReconcileAsync();
+        await host.ReconcileAsync();
+        Assert.Single(plugin.Runtimes);   // the old instance did not end: no second one next to it
+        Assert.Equal(PluginRunState.Stopping, host.GetStatus("stubborn")!.State);
+        var restart = await host.RestartAsync("stubborn");
+        Assert.False(restart.Success);
+
+        plugin.Runtimes[0].End();
+        await host.ReconcileAsync();
+        await WaitUntilAsync(() => plugin.Runtimes.Count == 2 && plugin.Runtimes[1].Started, because: "started once the old one ended");
+        Assert.Equal(PluginRunState.Running, host.GetStatus("stubborn")!.State);
+        await host.StopAllAsync();
+    }
+
     // ---------------------------------------------------------------- plugin host
 
     private (PluginHost Host, PluginManager Manager, InMemoryConfigService Config) Host(params IBuiltInPlugin[] builtIns)

@@ -59,7 +59,8 @@ public sealed class PluginHost : BackgroundService, IPluginHost
     private readonly Dictionary<string, Entry> _entries = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _operatorStopped = new(StringComparer.OrdinalIgnoreCase);
 
-    private sealed record Entry(SupervisedPlugin Supervisor, string Fingerprint);
+    /// <param name="StartAfterStop">The plugin was running when a change arrived that it has not ended for yet.</param>
+    private sealed record Entry(SupervisedPlugin Supervisor, string Fingerprint, bool StartAfterStop = false);
 
     public PluginHost(
         IPluginManager manager,
@@ -147,7 +148,11 @@ public sealed class PluginHost : BackgroundService, IPluginHost
             foreach (var (id, entry) in gone)
             {
                 await entry.Supervisor.StopAsync("Uninstalled.").ConfigureAwait(false);
-                lock (_gate) _entries.Remove(id);
+                // An instance that has not ended stays tracked and is stopped again on the next pass.
+                if (!entry.Supervisor.IsActive)
+                {
+                    lock (_gate) _entries.Remove(id);
+                }
             }
 
             foreach (var descriptor in catalog)
@@ -174,9 +179,12 @@ public sealed class PluginHost : BackgroundService, IPluginHost
                         // Forget it (review plugins-01): when the block is lifted (enabled again, capability allowed
                         // again ...) nothing else would differ, so the pass that finds it unblocked creates and starts
                         // it like a new plugin. Its status meanwhile says Disabled / Failed with the reason.
-                        lock (_gate)
+                        if (!entry.Supervisor.IsActive)
                         {
-                            if (_entries.TryGetValue(id, out var current) && ReferenceEquals(current, entry)) _entries.Remove(id);
+                            lock (_gate)
+                            {
+                                if (_entries.TryGetValue(id, out var current) && ReferenceEquals(current, entry)) _entries.Remove(id);
+                            }
                         }
                     }
                     continue;
@@ -185,12 +193,24 @@ public sealed class PluginHost : BackgroundService, IPluginHost
                 string fingerprint = Fingerprint(descriptor);
                 if (entry != null && entry.Fingerprint != fingerprint)
                 {
-                    bool wasActive = entry.Supervisor.IsActive;
+                    bool wasActive = entry.Supervisor.IsActive || entry.StartAfterStop;
                     // A run that failed (the runtime could not be created, a crash loop that was given up) is tried
                     // again with the changed version or configuration, which may well be the fix.
                     bool hadFailed = entry.Supervisor.Snapshot.State == PluginRunState.Failed;
                     _logger.LogInformation("Plugin '{PluginId}' changed (version, configuration or capabilities); {Action}.", id, wasActive || hadFailed ? "restarting it" : "re-creating it");
                     await entry.Supervisor.StopAsync("Replaced by a changed version or configuration.").ConfigureAwait(false);
+                    if (entry.Supervisor.IsActive)
+                    {
+                        // Review main-24: never a second instance next to one that has not ended (same data directory,
+                        // ports, browser profile). The changed plugin starts on a later pass, once it has.
+                        _logger.LogWarning("Plugin '{PluginId}' has not ended yet; its changed version or configuration starts once it has.", id);
+                        var waiting = entry with { StartAfterStop = wasActive };
+                        lock (_gate)
+                        {
+                            if (_entries.TryGetValue(id, out var current) && ReferenceEquals(current, entry)) _entries[id] = waiting;
+                        }
+                        continue;
+                    }
                     entry = CreateEntry(descriptor, fingerprint);
                     bool autoStart = descriptor.Manifest.Service?.AutoStart ?? true;
                     if ((wasActive || (hadFailed && autoStart)) && !operatorStopped) entry.Supervisor.Start();
@@ -313,7 +333,12 @@ public sealed class PluginHost : BackgroundService, IPluginHost
             _operatorStopped.Add(id);
             _entries.TryGetValue(id, out entry);
         }
-        if (entry != null) await entry.Supervisor.StopAsync("Stopped on request.").ConfigureAwait(false);
+        if (entry != null)
+        {
+            await entry.Supervisor.StopAsync("Stopped on request.").ConfigureAwait(false);
+            if (entry.Supervisor.IsActive)
+                return new PluginOperationResult(false, $"Plugin '{id}' did not end when it was stopped and killed; it is still stopping.", GetStatus(id), ErrorCode.InternalError);
+        }
         _logger.LogInformation("Plugin '{PluginId}' stopped on request.", id);
         return new PluginOperationResult(true, $"Plugin '{id}' stopped.", GetStatus(id));
     }
@@ -331,7 +356,8 @@ public sealed class PluginHost : BackgroundService, IPluginHost
         if (_manager.GetBlockingReason(descriptor) is { } blocked)
             return new PluginOperationResult(false, $"Plugin '{id}' cannot start: {blocked}", GetStatus(id), ErrorCode.PluginExecutionDenied);
         lock (_gate) _operatorStopped.Remove(id);
-        await entry.Supervisor.RestartAsync().ConfigureAwait(false);
+        if (!await entry.Supervisor.RestartAsync().ConfigureAwait(false))
+            return new PluginOperationResult(false, $"Plugin '{id}' did not end when it was stopped and killed; it was not started again.", GetStatus(id), ErrorCode.InternalError);
         _logger.LogInformation("Plugin '{PluginId}' restarted on request.", id);
         return new PluginOperationResult(true, $"Plugin '{id}' restarted.", GetStatus(id));
     }

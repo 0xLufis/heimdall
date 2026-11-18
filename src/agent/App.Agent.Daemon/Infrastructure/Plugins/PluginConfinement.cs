@@ -449,6 +449,12 @@ public sealed class PluginConfinement
         if (Plan is { Applied: true, UnitName: { } unit } && Units != null) Units.Stop(unit, wait: true);
     }
 
+    /// <summary>Stops the plan's transient unit without waiting (a plugin that did not end when it was stopped).</summary>
+    public void StopUnitNow()
+    {
+        if (Plan is { Applied: true, UnitName: { } unit } && Units != null) Units.Stop(unit, wait: false);
+    }
+
     /// <summary>
     /// Before the start, for a plan that runs the plugin as an account of its own (<see cref="PluginConfinementPlan.RunAs"/>,
     /// Linux): makes the plugin's data directory and the files the agent wrote there (its configuration file) that
