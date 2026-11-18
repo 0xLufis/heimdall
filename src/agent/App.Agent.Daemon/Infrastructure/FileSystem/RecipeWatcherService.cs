@@ -33,24 +33,57 @@ public interface IRecipeWatcherService
     IReadOnlyDictionary<string, string> GetBaselineChecksums();
 }
 
+/// <summary>
+/// Watches the recipe directories and reports each content change of a file (SHA-256 and size) to the
+/// backend. File system events arrive while a file is still being written, so a change is hashed only once
+/// no event for that path arrived for <see cref="QuietPeriod"/> (trailing-edge debounce), and only while no
+/// other process has the file open for writing (retried for up to <see cref="LockedFileAttempts"/> attempts).
+/// A file that cannot be read is not reported: no event ever carries an empty checksum.
+/// </summary>
 public sealed class RecipeWatcherService : IHostedService, IRecipeWatcherService, IDisposable
 {
+    public static readonly TimeSpan DefaultQuietPeriod = TimeSpan.FromMilliseconds(500);
+    public const int LockedFileAttempts = 25;
+    public static readonly TimeSpan LockedFileRetryDelay = TimeSpan.FromMilliseconds(200);
+
     private readonly ConfigurationService _configService;
     private readonly ISystemInfoService? _systemInfoService;
     private readonly ILogger<RecipeWatcherService> _logger;
+    private readonly Func<RecipeChangedEvent, Task>? _sink;
     private readonly List<FileSystemWatcher> _watchers = new();
     private readonly ConcurrentDictionary<string, string> _checksumCache = new();
-    private readonly ConcurrentDictionary<string, DateTime> _debounceTimers = new();
+    private readonly Dictionary<string, PendingChange> _pending = new(StringComparer.Ordinal);
     private HttpClient? _httpClient;
 
+    private sealed class PendingChange(string changeType, string? knownPreviousHash)
+    {
+        public string ChangeType { get; set; } = changeType;
+        public string? KnownPreviousHash { get; set; } = knownPreviousHash;
+        public long Generation { get; set; }
+    }
+
+    /// <param name="sink">Where change events go; default: POST to the backend.</param>
+    /// <param name="quietPeriod">How long a path must see no event before it is hashed (default 500 ms).</param>
     public RecipeWatcherService(
         ConfigurationService configService,
         ILogger<RecipeWatcherService> logger,
-        ISystemInfoService? systemInfoService = null)
+        ISystemInfoService? systemInfoService = null,
+        Func<RecipeChangedEvent, Task>? sink = null,
+        TimeSpan? quietPeriod = null)
     {
         _configService = configService;
         _logger = logger;
         _systemInfoService = systemInfoService;
+        _sink = sink;
+        QuietPeriod = quietPeriod ?? DefaultQuietPeriod;
+    }
+
+    public TimeSpan QuietPeriod { get; }
+
+    /// <summary>Paths with a change waiting for its quiet period to end.</summary>
+    public int PendingChanges
+    {
+        get { lock (_pending) return _pending.Count; }
     }
 
     public Task StartAsync(CancellationToken cancellationToken)
@@ -136,14 +169,15 @@ public sealed class RecipeWatcherService : IHostedService, IRecipeWatcherService
         }
     }
 
-    private void OnFileChanged(object sender, FileSystemEventArgs e) => HandleEventDebounced(e.FullPath, "Modified");
-    private void OnFileCreated(object sender, FileSystemEventArgs e) => HandleEventDebounced(e.FullPath, "Created");
+    private void OnFileChanged(object sender, FileSystemEventArgs e) => QueueChange(e.FullPath, "Modified");
+    private void OnFileCreated(object sender, FileSystemEventArgs e) => QueueChange(e.FullPath, "Created");
     private void OnFileDeleted(object sender, FileSystemEventArgs e)
     {
+        lock (_pending) _pending.Remove(e.FullPath);
         _checksumCache.TryRemove(e.FullPath, out var previousHash);
         string machineId = _systemInfoService?.GetSystemInfo()?.MachineIdentifier ?? Environment.MachineName;
 
-        _ = DispatchRecipeChangeEventAsync(new RecipeChangedEvent
+        _ = PublishAsync(new RecipeChangedEvent
         {
             MachineIdentifier = machineId,
             FilePath = e.FullPath,
@@ -158,61 +192,124 @@ public sealed class RecipeWatcherService : IHostedService, IRecipeWatcherService
 
     private void OnFileRenamed(object sender, RenamedEventArgs e)
     {
+        lock (_pending) _pending.Remove(e.OldFullPath);
         _checksumCache.TryRemove(e.OldFullPath, out var oldHash);
-        HandleEventDebounced(e.FullPath, "Renamed", oldHash);
+        QueueChange(e.FullPath, "Renamed", oldHash);
     }
 
-    private void HandleEventDebounced(string fullPath, string changeType, string? knownPreviousHash = null)
+    /// <summary>
+    /// Records a file system event for <paramref name="fullPath"/>. Every event restarts the path's quiet
+    /// period; the file is hashed once the period passes without another event, so a copy that keeps
+    /// writing for longer than one event interval is hashed when it is complete. The first event of a burst
+    /// decides the change type (a file created and then written is "Created").
+    /// </summary>
+    public void QueueChange(string fullPath, string changeType, string? knownPreviousHash = null)
     {
-        // 500ms debounce to let file writing settle
-        var now = DateTime.UtcNow;
-        if (_debounceTimers.TryGetValue(fullPath, out var lastTime) && (now - lastTime).TotalMilliseconds < 500)
+        long generation;
+        lock (_pending)
         {
-            return;
+            if (!_pending.TryGetValue(fullPath, out var pending))
+            {
+                pending = new PendingChange(changeType, knownPreviousHash);
+                _pending[fullPath] = pending;
+            }
+            pending.KnownPreviousHash ??= knownPreviousHash;
+            generation = ++pending.Generation;
         }
-        _debounceTimers[fullPath] = now;
+        _ = ProcessWhenQuietAsync(fullPath, generation);
+    }
 
-        _ = Task.Run(async () =>
+    private async Task ProcessWhenQuietAsync(string fullPath, long generation)
+    {
+        try
         {
-            await Task.Delay(300); // Wait for OS write buffer
+            await Task.Delay(QuietPeriod).ConfigureAwait(false);
+
+            PendingChange? change;
+            lock (_pending)
+            {
+                // A later event restarted the quiet period (its own task takes over), or the file was deleted.
+                if (!_pending.TryGetValue(fullPath, out change) || change.Generation != generation) return;
+                _pending.Remove(fullPath);
+            }
+
+            await ProcessChangeAsync(fullPath, change.ChangeType, change.KnownPreviousHash).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to process recipe file change event for {Path}", fullPath);
+        }
+    }
+
+    private async Task ProcessChangeAsync(string fullPath, string changeType, string? knownPreviousHash)
+    {
+        if (!File.Exists(fullPath)) return;
+
+        var content = await HashWhenReadableAsync(fullPath).ConfigureAwait(false);
+        if (content == null) return; // not readable: reported with its next change, never with an empty checksum
+
+        string newHash = content.Value.Hash;
+        string? prevHash = knownPreviousHash ?? (_checksumCache.TryGetValue(fullPath, out var h) ? h : null);
+
+        // Detect actual content drift (checksum difference)
+        if (newHash == prevHash && changeType == "Modified")
+        {
+            return; // No real content change
+        }
+
+        _checksumCache[fullPath] = newHash;
+        string machineId = _systemInfoService?.GetSystemInfo()?.MachineIdentifier ?? Environment.MachineName;
+
+        await PublishAsync(new RecipeChangedEvent
+        {
+            MachineIdentifier = machineId,
+            FilePath = fullPath,
+            FileName = Path.GetFileName(fullPath),
+            ChecksumSha256 = newHash,
+            PreviousChecksumSha256 = prevHash,
+            ChangeType = changeType,
+            TimestampUtc = DateTimeOffset.UtcNow,
+            FileSizeBytes = content.Value.Length
+        }).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// SHA-256 and length of one complete version of the file: opened denying writers, retried while another
+    /// process has it open for writing (an editor or copy still saving). After <see cref="LockedFileAttempts"/>
+    /// attempts the file has been quiet for seconds, so a program that merely keeps it open for writing is
+    /// tolerated. Null when the file is gone or stays unreadable.
+    /// </summary>
+    private async Task<(string Hash, long Length)?> HashWhenReadableAsync(string path)
+    {
+        for (int attempt = 1; ; attempt++)
+        {
             try
             {
-                if (!File.Exists(fullPath)) return;
-
-                string newHash = await ComputeChecksumSha256Async(fullPath);
-                string? prevHash = knownPreviousHash ?? (_checksumCache.TryGetValue(fullPath, out var h) ? h : null);
-
-                // Detect actual content drift (checksum difference)
-                if (newHash == prevHash && changeType == "Modified")
-                {
-                    return; // No real content change
-                }
-
-                _checksumCache[fullPath] = newHash;
-
-                long fileSize = new FileInfo(fullPath).Length;
-                string machineId = _systemInfoService?.GetSystemInfo()?.MachineIdentifier ?? Environment.MachineName;
-
-                var evt = new RecipeChangedEvent
-                {
-                    MachineIdentifier = machineId,
-                    FilePath = fullPath,
-                    FileName = Path.GetFileName(fullPath),
-                    ChecksumSha256 = newHash,
-                    PreviousChecksumSha256 = prevHash,
-                    ChangeType = changeType,
-                    TimestampUtc = DateTimeOffset.UtcNow,
-                    FileSizeBytes = fileSize
-                };
-
-                await DispatchRecipeChangeEventAsync(evt);
+                var share = attempt < LockedFileAttempts ? FileShare.Read : FileShare.ReadWrite;
+                await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, share);
+                using var sha = SHA256.Create();
+                byte[] hash = await sha.ComputeHashAsync(stream).ConfigureAwait(false);
+                return (Convert.ToHexString(hash).ToLowerInvariant(), stream.Length);
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
             {
-                _logger.LogWarning(ex, "Failed to process recipe file change event for {Path}", fullPath);
+                return null;
             }
-        });
+            catch (IOException) when (attempt < LockedFileAttempts)
+            {
+                await Task.Delay(LockedFileRetryDelay).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _logger.LogWarning("Recipe file {Path} could not be read for {Seconds:0} s ({Error}); its change is reported with the next change.",
+                    path, (LockedFileAttempts * LockedFileRetryDelay).TotalSeconds, ex.Message);
+                return null;
+            }
+        }
     }
+
+    private Task PublishAsync(RecipeChangedEvent changeEvent) =>
+        _sink != null ? _sink(changeEvent) : DispatchRecipeChangeEventAsync(changeEvent);
 
     public async Task<string> ComputeChecksumSha256Async(string filePath)
     {

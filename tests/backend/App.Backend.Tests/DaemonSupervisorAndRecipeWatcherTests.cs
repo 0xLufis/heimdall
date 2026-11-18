@@ -105,6 +105,72 @@ public class DaemonSupervisorAndRecipeWatcherTests : IDisposable
         Assert.Equal(expectedHex, computedHash);
     }
 
+    private static string Sha256Hex(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text))).ToLowerInvariant();
+
+    private static async Task WaitUntil(Func<bool> condition, TimeSpan timeout)
+    {
+        var deadline = DateTime.UtcNow + timeout;
+        while (!condition() && DateTime.UtcNow < deadline) await Task.Delay(25);
+    }
+
+    private (RecipeWatcherService Watcher, System.Collections.Concurrent.ConcurrentQueue<RecipeChangedEvent> Events) RecordingWatcher(TimeSpan quietPeriod)
+    {
+        var events = new System.Collections.Concurrent.ConcurrentQueue<RecipeChangedEvent>();
+        var watcher = new RecipeWatcherService(new ConfigurationService(NullLogger<ConfigurationService>.Instance, new AgentConfig()),
+            NullLogger<RecipeWatcherService>.Instance, new MockSystemInfoService(),
+            sink: e => { events.Enqueue(e); return Task.CompletedTask; }, quietPeriod: quietPeriod);
+        return (watcher, events);
+    }
+
+    [Fact]
+    public async Task RecipeWatcher_HashesAFileOnceItsWritesHaveSettled_NotHalfWritten()
+    {
+        var (watcher, events) = RecordingWatcher(TimeSpan.FromMilliseconds(400));
+        string path = Path.Combine(_testSandboxDir, "O1234.nc");
+        string firstHalf = "G21 G90\nT1 M6\n";
+        string complete = firstHalf + "G0 X0 Y0\nM30\n";
+
+        // A copy writes the first part; the rest lands 300 ms later (the old code hashed 300 ms after the
+        // first event and dropped every event of the next 500 ms, so it reported the half-written file).
+        await File.WriteAllTextAsync(path, firstHalf);
+        watcher.QueueChange(path, "Created");
+        await Task.Delay(300);
+        await File.WriteAllTextAsync(path, complete);
+        watcher.QueueChange(path, "Modified");
+
+        await WaitUntil(() => !events.IsEmpty && watcher.PendingChanges == 0, TimeSpan.FromSeconds(5));
+        await Task.Delay(500); // and nothing else follows
+        var reported = Assert.Single(events);
+        Assert.Equal(Sha256Hex(complete), reported.ChecksumSha256);
+        Assert.Equal(Encoding.UTF8.GetByteCount(complete), reported.FileSizeBytes);
+        Assert.Equal("Created", reported.ChangeType);
+        Assert.Equal(0, watcher.PendingChanges); // no entry kept per path ever seen
+    }
+
+    [Fact]
+    public async Task RecipeWatcher_WaitsWhileTheWriterHoldsTheFile_AndNeverReportsAnEmptyChecksum()
+    {
+        var (watcher, events) = RecordingWatcher(TimeSpan.FromMilliseconds(100));
+        string path = Path.Combine(_testSandboxDir, "recipe_op20.xml");
+        await File.WriteAllTextAsync(path, "<Recipe torque='14.5' />");
+
+        // The editor still has the file open exclusively (saving): nothing is reported meanwhile, and in
+        // particular no event with an empty checksum (the old code sent one after three failed reads).
+        using (var writer = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            watcher.QueueChange(path, "Modified");
+            await Task.Delay(800);
+            Assert.Empty(events);
+            writer.SetLength(0);
+            writer.Write(Encoding.UTF8.GetBytes("<Recipe torque='15.0' />"));
+        }
+
+        await WaitUntil(() => !events.IsEmpty, TimeSpan.FromSeconds(6));
+        var reported = Assert.Single(events);
+        Assert.Equal(Sha256Hex("<Recipe torque='15.0' />"), reported.ChecksumSha256);
+        Assert.Equal(reported.ChecksumSha256, watcher.GetBaselineChecksums()[path]);
+    }
+
     [Fact]
     public async Task RecipeWatcherService_DetectsCryptographicDriftOnModify()
     {
