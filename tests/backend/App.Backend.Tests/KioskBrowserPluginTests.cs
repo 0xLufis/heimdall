@@ -305,6 +305,99 @@ public class KioskBrowserPluginTests : IDisposable
         static HttpResponseMessage Json(string body) => new(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
     }
 
+    private static HttpResponseMessage JsonResponse(string body) => new(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+
+    [Fact]
+    public async Task Cdp_AnEndpointThatNeverAnswersTheCloseFrame_DoesNotHoldTheCommand()
+    {
+        // Review sweep-04: after the reply, SendAsync closed the WebSocket with CancellationToken.None, and
+        // ClientWebSocket.CloseAsync waits for the peer's close frame with no deadline.
+        using var devTools = new SilentCloseDevTools();
+        string ws = $"ws://127.0.0.1:{devTools.Port}/devtools";
+        var handler = new FakeDevToolsHandler
+        {
+            Respond = request => request.RequestUri!.AbsolutePath switch
+            {
+                "/json/version" => JsonResponse($$"""{"Browser":"Chrome/131.0","webSocketDebuggerUrl":"{{ws}}/browser/b1"}"""),
+                "/json/list" => JsonResponse($$"""[{"id":"P1","type":"page","url":"https://h/terminal/machine/OP10","title":"","webSocketDebuggerUrl":"{{ws}}/page/P1"}]"""),
+                _ => new HttpResponseMessage(HttpStatusCode.NotFound)
+            }
+        };
+        using var cdp = new CdpClient(new HttpClient(handler));
+
+        await cdp.NavigateAsync(devTools.Port, "https://h/terminal/machine/OP10?overlay=1", CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.True(await cdp.CloseBrowserAsync(devTools.Port, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.Equal(new[] { "Page.navigate", "Browser.close" }, devTools.Methods);
+    }
+
+    /// <summary>
+    /// A DevTools-like WebSocket endpoint that answers one command per connection and then neither answers the
+    /// client's close frame nor closes the connection.
+    /// </summary>
+    private sealed class SilentCloseDevTools : IDisposable
+    {
+        private readonly System.Net.Sockets.TcpListener _listener = new(IPAddress.Loopback, 0);
+        private readonly CancellationTokenSource _stop = new();
+        private readonly System.Collections.Concurrent.ConcurrentBag<System.Net.Sockets.TcpClient> _clients = new();
+
+        public SilentCloseDevTools()
+        {
+            _listener.Start();
+            _ = Task.Run(AcceptAsync);
+        }
+
+        public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
+        public System.Collections.Concurrent.ConcurrentQueue<string> Methods { get; } = new();
+
+        private async Task AcceptAsync()
+        {
+            while (!_stop.IsCancellationRequested)
+            {
+                System.Net.Sockets.TcpClient client;
+                try { client = await _listener.AcceptTcpClientAsync(_stop.Token); }
+                catch (Exception) { return; }
+                _clients.Add(client);
+                _ = Task.Run(() => ServeAsync(client));
+            }
+        }
+
+        private async Task ServeAsync(System.Net.Sockets.TcpClient client)
+        {
+            try
+            {
+                var stream = client.GetStream();
+                var head = new StringBuilder();
+                var one = new byte[1];
+                while (!head.ToString().EndsWith("\r\n\r\n", StringComparison.Ordinal) && await stream.ReadAsync(one, _stop.Token) == 1)
+                    head.Append((char)one[0]);
+                string key = System.Text.RegularExpressions.Regex.Match(head.ToString(), @"Sec-WebSocket-Key:\s*(\S+)", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Groups[1].Value;
+                string accept = Convert.ToBase64String(System.Security.Cryptography.SHA1.HashData(Encoding.ASCII.GetBytes(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")));
+                await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\n\r\n"), _stop.Token);
+
+                var socket = System.Net.WebSockets.WebSocket.CreateFromStream(stream, isServer: true, subProtocol: null, keepAliveInterval: TimeSpan.Zero);
+                var buffer = new byte[64 * 1024];
+                var received = await socket.ReceiveAsync(buffer, _stop.Token);
+                var command = JsonNode.Parse(buffer.AsSpan(0, received.Count).ToArray())!;
+                Methods.Enqueue(command["method"]!.GetValue<string>());
+                string reply = new JsonObject { ["id"] = command["id"]!.DeepClone(), ["result"] = new JsonObject() }.ToJsonString();
+                await socket.SendAsync(Encoding.UTF8.GetBytes(reply), System.Net.WebSockets.WebSocketMessageType.Text, true, _stop.Token);
+                await Task.Delay(Timeout.Infinite, _stop.Token); // the client's close frame stays unanswered
+            }
+            catch (Exception)
+            {
+                // Test endpoint: the connection ends with the test.
+            }
+        }
+
+        public void Dispose()
+        {
+            _stop.Cancel();
+            _listener.Stop();
+            foreach (var client in _clients) client.Dispose();
+            _stop.Dispose();
+        }
+    }
+
     // ---------------------------------------------------------------- supervised runs
 
     private sealed record Rig(PluginHost Host, PluginManager Manager, FakeProcessLauncher Launcher, FakeCdpClient Cdp, FakeSessionProbe Session,
@@ -402,6 +495,23 @@ public class KioskBrowserPluginTests : IDisposable
         rig.Cdp.HasPage = true;
         rig.Cdp.OnClose = () => rig.Launcher.Last!.Exit(0);
         await rig.Host.StopAllAsync();
+    }
+
+    [Fact]
+    public async Task Stop_KillsTheBrowser_WhenTheDevToolsCloseNeverReturns()
+    {
+        // Review sweep-04: ShutdownBrowserAsync awaited Browser.close without a deadline of its own and killed the
+        // browser only on some exceptions, so a DevTools peer that never answered left the browser running.
+        var rig = CreateRig(KioskConfig());
+        await rig.Host.ReconcileAsync();
+        await WaitUntilAsync(() => rig.Host.GetStatus(KioskBrowserPlugin.PluginId)!.Health == PluginHealthState.Healthy, because: "kiosk healthy");
+        rig.Cdp.CloseHangs = true;
+
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        await rig.Host.StopAllAsync().WaitAsync(TimeSpan.FromSeconds(15));
+        Assert.True(rig.Launcher.Last!.Killed);
+        Assert.True(watch.Elapsed < KioskBrowserRuntime.StopTimeout + TimeSpan.FromSeconds(2), $"stop took {watch.Elapsed}");
+        Assert.Contains(rig.Logs.Messages, m => m.Contains("did not close within", StringComparison.Ordinal));
     }
 
     [Fact]

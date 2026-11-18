@@ -202,14 +202,28 @@ public sealed class CdpClient : ICdpClient, IDisposable
             {
                 if (reply["error"] is JsonObject error)
                     throw new InvalidOperationException($"DevTools {method} failed: {error["message"]?.GetValue<string>()}");
-                if (socket.State == WebSocketState.Open)
-                {
-                    try { await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None).ConfigureAwait(false); }
-                    catch (WebSocketException) { }
-                }
+                await CloseOutputQuietlyAsync(socket, timeout.Token).ConfigureAwait(false);
                 return reply["result"];
             }
             // Events and other replies are ignored.
+        }
+    }
+
+    /// <summary>
+    /// Sends the close frame without waiting for the peer's (review sweep-04): the reply is in hand, and CloseAsync
+    /// waits for the peer's close frame with no deadline, so an endpoint that answered the command but never the close
+    /// held the caller (the kiosk stop path among them) forever. Disposing the socket afterwards drops the connection.
+    /// </summary>
+    private static async Task CloseOutputQuietlyAsync(ClientWebSocket socket, CancellationToken cancellationToken)
+    {
+        if (socket.State != WebSocketState.Open) return;
+        try
+        {
+            await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is WebSocketException or OperationCanceledException or IOException)
+        {
+            // The command is done; the connection is dropped on dispose.
         }
     }
 

@@ -222,21 +222,33 @@ public sealed class KioskBrowserRuntime : IPluginRuntime, IPluginActionHandler, 
         }
     }
 
+    /// <summary>
+    /// Closes the browser over DevTools (Browser.close) and waits for it to exit, <see cref="StopTimeout"/> in all; a
+    /// browser still running then is killed however the DevTools call ended (review sweep-04: a call that never
+    /// returned held the stop forever, and only some exceptions led to the kill).
+    /// </summary>
     private async Task ShutdownBrowserAsync(IPluginProcess process)
     {
         if (process.HasExited) return;
+        using var timeout = new CancellationTokenSource(StopTimeout);
         try
         {
-            using var timeout = new CancellationTokenSource(StopTimeout);
-            if (_port > 0) await _cdp.CloseBrowserAsync(_port, timeout.Token).ConfigureAwait(false);
+            // WaitAsync: the deadline holds even when a DevTools call does not observe its token.
+            if (_port > 0) await _cdp.CloseBrowserAsync(_port, timeout.Token).WaitAsync(timeout.Token).ConfigureAwait(false);
             await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
-            _logger.LogInformation("Kiosk browser closed.");
         }
-        catch (Exception ex) when (ex is OperationCanceledException or InvalidOperationException or System.Net.Http.HttpRequestException)
+        catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            _logger.LogInformation("Kiosk browser did not close within {Timeout}s; killing it.", StopTimeout.TotalSeconds);
-            process.Kill();
+            _logger.LogDebug(ex, "Closing the kiosk browser over DevTools did not finish.");
         }
+
+        if (process.HasExited)
+        {
+            _logger.LogInformation("Kiosk browser closed.");
+            return;
+        }
+        _logger.LogInformation("Kiosk browser did not close within {Timeout}s; killing it.", StopTimeout.TotalSeconds);
+        process.Kill();
     }
 
     /// <summary>Delegated mode with a token: navigates the tray's blank window to the terminal URL.</summary>
