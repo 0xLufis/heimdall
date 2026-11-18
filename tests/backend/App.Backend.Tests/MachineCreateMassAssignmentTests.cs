@@ -42,6 +42,21 @@ public class MachineCreateMassAssignmentTests
     }
 
     [Fact]
+    public async Task MachineList_StationWithoutOrganisation_HasNullOrganisation_NotAnInventedOne()
+    {
+        var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase($"MachineList_{Guid.NewGuid():N}").Options);
+        db.Machines.Add(new Machine { Id = Guid.NewGuid(), Name = "OP-10", CustomIdentifier = "LINE-01-OP10", OrganizationId = null });
+        db.Machines.Add(new Machine { Id = Guid.NewGuid(), Name = "OP-20", CustomIdentifier = "LINE-01-OP20", OrganizationId = "org-a" });
+        await db.SaveChangesAsync();
+
+        var listed = Assert.IsAssignableFrom<IEnumerable<MachineDto>>(Assert.IsType<OkObjectResult>(
+            (await new MachineController(new StationRepository(db), db).GetMachines()).Result).Value);
+
+        Assert.Null(Assert.Single(listed, m => m.CustomIdentifier == "LINE-01-OP10").OrganizationId); // was "Heimdall Root"
+        Assert.Equal("org-a", Assert.Single(listed, m => m.CustomIdentifier == "LINE-01-OP20").OrganizationId);
+    }
+
+    [Fact]
     public async Task ServerControlledFields_AreIgnored()
     {
         var (controller, db) = Build("org-a", HeimdallRoles.Engineer);

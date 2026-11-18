@@ -136,7 +136,8 @@ Queues a signed operational command for an edge agent daemon.
 ```
 
 #### `GET /api/v1/ClientPc`
-The client PCs visible to the caller (tenant-scoped), as `ClientPcDto`: `id`, `name`, `hostname`, `organizationId`,
+The client PCs visible to the caller (tenant-scoped), as `ClientPcDto`: `id`, `name`, `hostname`, `organizationId` (`null`
+for a PC without an organisation, which every organisation sees; earlier versions sent the placeholder `Heimdall Root`),
 `macAddress`, `machineIdentifier`, `lastSeen` (receive time of its latest report), `machines`, `inventoryItems`,
 `freeDiskSpace`, `systemMetadata`, `resourceAverages` and `agentClockOffsetSeconds`: how far the agent's clock is off the
 backend's in whole seconds (receive time minus the time in its latest live report; positive: the agent is behind). Beyond

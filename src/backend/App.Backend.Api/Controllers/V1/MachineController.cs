@@ -72,7 +72,8 @@ public class MachineController : ControllerBase
             Id = m.Id,
             Name = m.Name,
             DisplayName = m.DisplayName,
-            OrganizationId = m.OrganizationId ?? "Heimdall Root",
+            // Null for a station without an organisation (visible to every organisation): never an invented name.
+            OrganizationId = m.OrganizationId,
             CustomIdentifier = m.CustomIdentifier,
             MachineType = m.MachineType,
             GroupId = m.GroupId,

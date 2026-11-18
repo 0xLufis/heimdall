@@ -144,6 +144,16 @@ public class ClientPcControllerTests
     }
 
     [Fact]
+    public async Task GetClientPcs_UnassignedPc_HasNoOrganisation_NotAnInventedOne()
+    {
+        _fakeRepo.Items.Add(new ClientPc { Id = Guid.NewGuid(), Hostname = "ipc-unassigned", MacAddress = "00:11:22:33:44:66", OrganizationId = null });
+
+        var dtos = Assert.IsAssignableFrom<IEnumerable<App.Backend.Api.Dtos.ClientPcDto>>(Assert.IsType<OkObjectResult>((await _controller.GetClientPcs()).Result).Value);
+
+        Assert.Null(Assert.Single(dtos).OrganizationId); // was "Heimdall Root", an organisation that does not exist
+    }
+
+    [Fact]
     public async Task GetClientPc_WhenNotFound_ReturnsNotFound()
     {
         // Arrange

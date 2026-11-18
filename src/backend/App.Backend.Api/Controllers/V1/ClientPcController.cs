@@ -66,7 +66,8 @@ public partial class ClientPcController : ControllerBase
             Id = c.Id,
             Name = c.Hostname ?? c.Name,
             DisplayName = c.Hostname ?? c.Name,
-            OrganizationId = c.OrganizationId ?? "Heimdall Root",
+            // Null for a client PC without an organisation (visible to every organisation): never an invented name.
+            OrganizationId = c.OrganizationId,
             Hostname = c.Hostname,
             MacAddress = c.MacAddress,
             MachineIdentifier = c.MachineIdentifier,
