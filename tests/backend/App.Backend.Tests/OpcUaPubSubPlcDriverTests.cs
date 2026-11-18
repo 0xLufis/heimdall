@@ -370,6 +370,33 @@ public sealed class OpcUaPubSubPlcDriverTests
     }
 
     [Fact]
+    public async Task SequenceTracking_StaysBounded_WhateverPublisherIdsTheMessagesCarry()
+    {
+        // Anyone who can publish on the topic (or reach the UDP port) chooses the PublisherId of each message.
+        using var publisher = new OpcUaPubSubTestPublisher(JsonProfile, "mqtt://localhost:1883", 42, "t");
+        var config = Config(configure: o => o.PublisherId = null); // any publisher (the default)
+        var transport = new ScriptedTransport();
+        await using var driver = Driver(config, () => transport);
+        using var cts = new CancellationTokenSource();
+        var run = driver.RunAsync(cts.Token);
+        await PlcTestWait.UntilAsync(() => driver.GetHealth().Connected, TimeSpan.FromSeconds(5), "connected");
+
+        string json = System.Text.Encoding.UTF8.GetString(publisher.EncodeData());
+        Assert.Contains("\"PublisherId\":\"42\"", json, StringComparison.Ordinal);
+        for (int i = 0; i < 1000; i++)
+        {
+            var spoofed = json.Replace("\"PublisherId\":\"42\"", $"\"PublisherId\":\"sender-{i}\"", StringComparison.Ordinal);
+            driver.HandleMessage(new PubSubRawMessage(System.Text.Encoding.UTF8.GetBytes(spoofed), "t"));
+            if (i == 9) Assert.Equal(10, driver.TrackedWriters); // tracked while few
+        }
+
+        Assert.Equal(1000, driver.GetHealth().PubSub!.DataSetMessages);
+        Assert.InRange(driver.TrackedWriters, 1, OpcUaPubSubPlcDriver.MaxTrackedWriters);
+        cts.Cancel();
+        await run;
+    }
+
+    [Fact]
     public async Task PublisherMetaData_WithoutAConfiguredField_MarksThatPointBad_InsteadOfFreezingIt()
     {
         // The PLC programmer renames TemperatureC: the publisher sends DataSetMetaData 2.1 without it.
@@ -419,11 +446,13 @@ public sealed class OpcUaPubSubPlcDriverTests
         driver.HandleMessage(new PubSubRawMessage(publisher.EncodeData(), "t"));
         Assert.Equal(3, driver.GetHealth().PointsGood);
 
+        Assert.Equal(1, driver.TrackedWriters);
         await PlcTestWait.UntilAsync(() => driver.GetHealth().PointsGood == 0, TimeSpan.FromSeconds(10), "the values to go bad");
         var health = driver.GetHealth();
         Assert.True(health.Connected);
         Assert.Contains("no DataSetMessage", health.LastError, StringComparison.Ordinal);
         Assert.Null(PlcMemoryBlockBuilder.Build(config, driver.Values));
+        Assert.Equal(0, driver.TrackedWriters); // the sequence tracking starts over
 
         driver.HandleMessage(new PubSubRawMessage(publisher.EncodeData(), "t"));
         Assert.Equal(3, driver.GetHealth().PointsGood);

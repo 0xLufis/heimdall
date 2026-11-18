@@ -27,6 +27,13 @@ public sealed class OpcUaPubSubPlcDriver : PlcDriverBase
     /// <summary>Largest NetworkMessage accepted (1 MiB); larger ones are decode errors.</summary>
     public const int MaxMessageBytes = 1 << 20;
 
+    /// <summary>
+    /// Most (PublisherId, DataSetWriterId) pairs whose sequence numbers are tracked. The ids come from
+    /// unauthenticated messages, so a sender cycling PublisherIds must not grow the table without bound:
+    /// a new pair beyond this starts the tracking over (only the gap counter is affected).
+    /// </summary>
+    public const int MaxTrackedWriters = 64;
+
     private readonly Func<IOpcUaPubSubTransport> _transportFactory;
     private readonly OpcUaPubSubDecoder _decoder;
     private readonly ILookup<string, PlcPointConfig> _pointsByField;
@@ -48,6 +55,12 @@ public sealed class OpcUaPubSubPlcDriver : PlcDriverBase
     }
 
     private OpcUaPubSubDriverOptions Options => Config.OpcUaPubSub ?? new OpcUaPubSubDriverOptions();
+
+    /// <summary>The (PublisherId, DataSetWriterId) pairs whose sequence numbers are tracked now.</summary>
+    public int TrackedWriters
+    {
+        get { lock (_messageLock) return _lastSequence.Count; }
+    }
 
     /// <summary>The MQTT or UDP transport for the configured endpoint.</summary>
     public static IOpcUaPubSubTransport CreateTransport(PlcDriverConfig config, string? agentTrustedCaPem, ILogger logger)
@@ -172,6 +185,10 @@ public sealed class OpcUaPubSubPlcDriver : PlcDriverBase
             // A writer may skip 0 when its counter wraps.
             if (dataSet.SequenceNumber != expected && !(expected == 0 && dataSet.SequenceNumber == 1)) _gaps++;
         }
+        else if (_lastSequence.Count >= MaxTrackedWriters)
+        {
+            _lastSequence.Clear();
+        }
         _lastSequence[key] = dataSet.SequenceNumber;
     }
 
@@ -213,6 +230,7 @@ public sealed class OpcUaPubSubPlcDriver : PlcDriverBase
             {
                 _stale = true;
                 markBad = true;
+                _lastSequence.Clear(); // a publisher that comes back starts a new sequence
             }
         }
         if (markBad)
