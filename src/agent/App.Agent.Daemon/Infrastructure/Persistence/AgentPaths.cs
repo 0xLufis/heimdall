@@ -66,6 +66,8 @@ public sealed class AgentPaths
     public string SpoolKeyFile => Path.Combine(StateDirectory, "spool.key");
     /// <summary>Generated key of the local HTTP API (when <c>HEIMDALL_LOCAL_API_KEY</c> is not set).</summary>
     public string LocalApiKeyFile => Path.Combine(StateDirectory, "local-api.key");
+    /// <summary>Generated key of the extension API (when neither <c>ExtensionApiKey</c> nor <c>HEIMDALL_EXTENSION_KEY</c> is set).</summary>
+    public string ExtensionApiKeyFile => Path.Combine(StateDirectory, App.Agent.Daemon.Extensions.ExtensionApiKey.KeyFileName);
     /// <summary>Nonces of accepted commands, kept until they expire (replay protection across restarts).</summary>
     public string CommandNonceFile => Path.Combine(StateDirectory, "command-nonces.json");
     /// <summary>Installed plugin bundles (current + previous version) and each plugin's data directory.</summary>

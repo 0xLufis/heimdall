@@ -2,8 +2,6 @@ namespace App.Agent.Daemon.Extensions;
 
 using System;
 using System.Net;
-using System.Security.Cryptography;
-using System.Text;
 using System.Threading.Tasks;
 using App.Agent.Daemon.Infrastructure.Plugins;
 using App.Agent.Daemon.Interfaces;
@@ -33,56 +31,32 @@ public class ExtensionAuthFilter : IEndpointFilter
             }
         }
 
-        // 2. Authentication check
-        string configuredKey = config.ExtensionApiKey;
-        if (string.IsNullOrEmpty(configuredKey))
+        // 2. Authentication: every caller presents the key, loopback ones too (review sweep-03). There always is one:
+        // ExtensionApiKey in agent.json, HEIMDALL_EXTENSION_KEY, or the key the agent generated on its first start
+        // (<state>/extension-api.key), which plugins with 'localapi' receive as HEIMDALL_EXTENSION_KEY.
+        string? providedKey = context.HttpContext.Request.Headers["X-Extension-Key"].FirstOrDefault();
+        if (string.IsNullOrEmpty(providedKey))
         {
-            configuredKey = Environment.GetEnvironmentVariable("HEIMDALL_EXTENSION_KEY") ?? string.Empty;
+            var authHeader = context.HttpContext.Request.Headers["Authorization"].FirstOrDefault();
+            if (!string.IsNullOrEmpty(authHeader) && authHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+            {
+                providedKey = authHeader.Substring("Bearer ".Length).Trim();
+            }
         }
 
-        // Without a key only local callers are served: the container image and AGENT_URLS can bind the API to
-        // every interface, and an open extension API lets any network peer inject components, telemetry and
-        // events that the agent reports upstream as its own.
-        if (string.IsNullOrEmpty(configuredKey))
+        if (string.IsNullOrEmpty(providedKey))
         {
-            var remoteIp = context.HttpContext.Connection.RemoteIpAddress;
-            if (remoteIp != null && !IPAddress.IsLoopback(remoteIp))
-            {
-                return Results.Json(
-                    new ApiError(ErrorCode.AuthenticationRequired, "Set ExtensionApiKey (or HEIMDALL_EXTENSION_KEY) to use the extension API from another host."),
-                    statusCode: StatusCodes.Status401Unauthorized);
-            }
+            return Results.Json(
+                new ApiError(ErrorCode.AuthenticationRequired, "X-Extension-Key or Bearer token is required."),
+                statusCode: StatusCodes.Status401Unauthorized);
         }
-        // If a key is configured, caller MUST provide matching token
-        else
+
+        var key = context.HttpContext.RequestServices.GetRequiredService<IExtensionApiKey>();
+        if (!key.Matches(config, providedKey))
         {
-            string? providedKey = context.HttpContext.Request.Headers["X-Extension-Key"].FirstOrDefault();
-            if (string.IsNullOrEmpty(providedKey))
-            {
-                var authHeader = context.HttpContext.Request.Headers["Authorization"].FirstOrDefault();
-                if (!string.IsNullOrEmpty(authHeader) && authHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
-                {
-                    providedKey = authHeader.Substring("Bearer ".Length).Trim();
-                }
-            }
-
-            if (string.IsNullOrEmpty(providedKey))
-            {
-                return Results.Json(
-                    new ApiError(ErrorCode.AuthenticationRequired, "X-Extension-Key or Bearer token is required."),
-                    statusCode: StatusCodes.Status401Unauthorized);
-            }
-
-            byte[] configuredBytes = Encoding.UTF8.GetBytes(configuredKey);
-            byte[] providedBytes = Encoding.UTF8.GetBytes(providedKey);
-
-            if (configuredBytes.Length != providedBytes.Length ||
-                !CryptographicOperations.FixedTimeEquals(configuredBytes, providedBytes))
-            {
-                return Results.Json(
-                    new ApiError(ErrorCode.InvalidCredentials, "Invalid Extension API key."),
-                    statusCode: StatusCodes.Status401Unauthorized);
-            }
+            return Results.Json(
+                new ApiError(ErrorCode.InvalidCredentials, "Invalid Extension API key."),
+                statusCode: StatusCodes.Status401Unauthorized);
         }
 
         return await next(context);
@@ -182,31 +156,29 @@ public static class ExtensionApiEndpoints
         }).AddEndpointFilter<ExtensionAuthFilter>();
 
         // --- Custom Telemetry Ingestion ---
-        group.MapPost("/extensions/telemetry", (
-            CustomTelemetrySubmission telemetry,
-            IExtensionRegistry registry) =>
+        // Queued (bounded, oldest dropped first) and forwarded to the backend by ExtensionForwarder on the device's
+        // MQTT telemetry topic; the body is limited to ExtensionPayloadMaxBytes.
+        group.MapPost("/extensions/telemetry", async (HttpContext http, IExtensionRegistry registry, IConfigurationService configService) =>
         {
-            if (telemetry == null || telemetry.Metrics == null || telemetry.Metrics.Count == 0)
+            var (telemetry, refused) = await ReadBoundedJsonAsync<CustomTelemetrySubmission>(http, configService.Config.ExtensionPayloadMaxBytes);
+            if (refused != null) return refused;
+            if (!registry.EnqueueTelemetry(telemetry!, out var error))
             {
-                return Results.BadRequest(new ApiError(ErrorCode.InvalidInput, "Telemetry submission must contain at least one metric point."));
+                return Results.BadRequest(new ApiError(ErrorCode.InvalidInput, error ?? "Invalid telemetry submission."));
             }
-
-            registry.EnqueueTelemetry(telemetry);
-            return Results.Accepted(value: new { Enqueued = telemetry.Metrics.Count });
+            return Results.Accepted(value: new { Queued = telemetry!.Metrics.Count, Status = "Queued for forwarding to the backend" });
         }).AddEndpointFilter<ExtensionAuthFilter>();
 
         // --- Custom Event Ingestion ---
-        group.MapPost("/extensions/events", (
-            CustomEventSubmission customEvent,
-            IExtensionRegistry registry) =>
+        group.MapPost("/extensions/events", async (HttpContext http, IExtensionRegistry registry, IConfigurationService configService) =>
         {
-            if (customEvent == null || string.IsNullOrWhiteSpace(customEvent.Message))
+            var (customEvent, refused) = await ReadBoundedJsonAsync<CustomEventSubmission>(http, configService.Config.ExtensionPayloadMaxBytes);
+            if (refused != null) return refused;
+            if (!registry.EnqueueEvent(customEvent!, out var error))
             {
-                return Results.BadRequest(new ApiError(ErrorCode.InvalidInput, "Event message is required."));
+                return Results.BadRequest(new ApiError(ErrorCode.InvalidInput, error ?? "Invalid event."));
             }
-
-            registry.EnqueueEvent(customEvent);
-            return Results.Accepted(value: new { Status = "Enqueued" });
+            return Results.Accepted(value: new { Queued = 1, Status = "Queued for forwarding to the backend" });
         }).AddEndpointFilter<ExtensionAuthFilter>();
 
         // --- Immediate Sync Trigger ---
@@ -228,5 +200,40 @@ public static class ExtensionApiEndpoints
         }).AddEndpointFilter<ExtensionAuthFilter>();
 
         return app;
+    }
+
+    private static readonly System.Text.Json.JsonSerializerOptions BodyOptions = new(System.Text.Json.JsonSerializerDefaults.Web);
+
+    /// <summary>
+    /// Reads at most <paramref name="maxBytes"/> of the body and deserializes it: 413 beyond the limit (the rest is not
+    /// read), 400 for a body that is not the expected JSON object.
+    /// </summary>
+    internal static async Task<(T? Value, IResult? Refused)> ReadBoundedJsonAsync<T>(HttpContext http, int maxBytes) where T : class
+    {
+        int limit = Math.Max(1, maxBytes);
+        if (http.Request.ContentLength is long declared && declared > limit) return (null, TooLarge(limit));
+        using var buffer = new System.IO.MemoryStream();
+        var chunk = new byte[8192];
+        int read;
+        while ((read = await http.Request.Body.ReadAsync(chunk, http.RequestAborted)) > 0)
+        {
+            if (buffer.Length + read > limit) return (null, TooLarge(limit));
+            await buffer.WriteAsync(chunk.AsMemory(0, read), http.RequestAborted);
+        }
+        try
+        {
+            var value = buffer.Length == 0 ? null : System.Text.Json.JsonSerializer.Deserialize<T>(buffer.GetBuffer().AsSpan(0, (int)buffer.Length), BodyOptions);
+            return value == null
+                ? (null, Results.BadRequest(new ApiError(ErrorCode.InvalidPayload, "The body must be a JSON object.")))
+                : (value, null);
+        }
+        catch (System.Text.Json.JsonException ex)
+        {
+            return (null, Results.BadRequest(new ApiError(ErrorCode.InvalidPayload, $"The body is not valid JSON for this endpoint: {ex.Message}")));
+        }
+
+        static IResult TooLarge(int limit) => Results.Json(
+            new ApiError(ErrorCode.InvalidPayload, $"The body is larger than {limit} bytes (ExtensionPayloadMaxBytes)."),
+            statusCode: StatusCodes.Status413PayloadTooLarge);
     }
 }

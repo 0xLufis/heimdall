@@ -1189,7 +1189,7 @@ sequenceDiagram
 ## 6. Edge Extension REST API & Plugin Management
 
 ### 6.1 Edge Extension REST API (Local Daemon Interface)
-Hosted on the edge compute node (default port `5180` or daemon internal loopback) for external hardware/software integrations. Requires `X-Extension-Key: <token>` or `Authorization: Bearer <token>` matching `ExtensionApiKey`.
+Hosted on the edge compute node (default port `5180` or daemon internal loopback) for external hardware/software integrations. Requires `X-Extension-Key: <token>` or `Authorization: Bearer <token>` of every caller, loopback ones included (`401` otherwise): `ExtensionApiKey` in agent.json, else `HEIMDALL_EXTENSION_KEY`, else the key the agent generates on its first start in `<state>/extension-api.key` (readable by the service account only). Plugins with the `localapi` capability receive it as `HEIMDALL_EXTENSION_KEY`.
 
 #### `GET /api/v1/agent/status`
 Retrieves agent health, uptime, active driver counts, and registered extension statistics.
@@ -1229,32 +1229,34 @@ Registers or updates custom peripheral sensors, test benches, or field equipment
 ```
 
 #### `POST /api/v1/extensions/telemetry`
-Ingests custom time-series tags into the agent telemetry pipeline.
-* **Request Body**:
+Queues numeric metrics for the backend. The agent forwards them every few seconds while its broker connection is up, on the device's MQTT `telemetry` topic, as double points with `canonical_key` `Extension:<source>:<key>`; the backend attributes a point to the station named in a `.`-separated segment of the key, otherwise to the controller's only station, as metric `dp.<key>` (lower case), batches of at most 200 points.
+* **Request Body** (at most `ExtensionPayloadMaxBytes`, default 1 MiB; `413` beyond):
 ```json
 {
-  "componentId": "sensor-laser-head-01",
-  "timestampUtc": "2026-09-13T22:30:05Z",
-  "tags": {
-    "OpticTemperatureC": 34.2,
-    "FocalOffsetMm": 0.04
-  }
+  "source": "laser-head",
+  "metrics": [
+    { "key": "OP20.optic_temperature", "value": 34.2, "unit": "C", "timestamp": "2026-09-13T22:30:05Z" },
+    { "key": "OP20.focal_offset", "value": 0.04 }
+  ]
 }
 ```
-* **Response `200 OK`**: `{"success": true, "buffered": true}`
+  Every metric needs a `key` (1-200 characters) and a finite `value` (`400` otherwise); `timestamp` defaults to the time of the request.
+* **Response `202 Accepted`**: `{"queued": 2, "status": "Queued for forwarding to the backend"}`. The queue holds at most 10,000 points (4 MiB): when it is full the oldest points are dropped (counted, and logged by the agent), never the new ones.
 
 #### `POST /api/v1/extensions/events`
-Streams operational alarms, interlock triggers, or hardware fault events.
-* **Request Body**:
+Queues an operational alarm or event for the backend, forwarded on the device's MQTT `events` topic as an agent event with source `Extension.<source>` (stored with the client PC's agent events).
+* **Request Body** (at most `ExtensionPayloadMaxBytes`):
 ```json
 {
-  "componentId": "sensor-laser-head-01",
-  "severity": "Warning",
-  "code": "W_OPTIC_DIRT_HIGH",
-  "message": "Protective glass contamination index exceeded 85%"
+  "source": "laser-head",
+  "level": "Warning",
+  "message": "Protective glass contamination index exceeded 85%",
+  "payload": { "index": 85 },
+  "timestamp": "2026-09-13T22:30:05Z"
 }
 ```
-* **Response `200 OK`**: `{"success": true}`
+  `message` is required (at most 4000 characters), `level` is `Info`, `Warning`, `High` or `Critical` (`400` otherwise).
+* **Response `202 Accepted`**: `{"queued": 1, "status": "Queued for forwarding to the backend"}`. At most 1,000 events (4 MiB) wait; beyond that the oldest are dropped.
 
 #### `POST /api/v1/agent/sync`
 Triggers an immediate MQTT publish of buffered telemetry, registered components, and events to the central backend.

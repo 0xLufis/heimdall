@@ -196,7 +196,7 @@ public class PluginIdValidationTests : IDisposable
         Assert.Equal(ErrorCode.InvalidInput, result.ErrorCode);
         Assert.Contains("PluginId '..'", result.Message);
         Assert.False(Directory.Exists(Path.Combine(_root, "state")));
-        Assert.Empty(Directory.EnumerateFileSystemEntries(_root, "*", SearchOption.AllDirectories).Where(p => p.EndsWith("main.py") || p.EndsWith(".json")));
+        Assert.DoesNotContain(Directory.EnumerateFileSystemEntries(_root, "*", SearchOption.AllDirectories), p => p.EndsWith("main.py") || p.EndsWith(".json"));
     }
 
     [Fact]

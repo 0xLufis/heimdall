@@ -24,22 +24,29 @@ public interface IExtensionRegistry
     IReadOnlyList<CustomComponentSubmission> GetActiveComponents();
 
     /// <summary>
-    /// Enqueues custom telemetry metrics from outside sources.
+    /// Queues the metric points of a submission for forwarding to the backend (MQTT telemetry channel). The queue is
+    /// bounded: when it is full the oldest points are dropped and counted. False with the reason for an invalid submission.
     /// </summary>
-    void EnqueueTelemetry(CustomTelemetrySubmission telemetry);
+    bool EnqueueTelemetry(CustomTelemetrySubmission telemetry, out string? error);
 
-    /// <summary>
-    /// Enqueues an operational event or alarm.
-    /// </summary>
-    void EnqueueEvent(CustomEventSubmission customEvent);
+    /// <summary>Queues an operational event or alarm for forwarding (MQTT events channel), bounded like the telemetry.</summary>
+    bool EnqueueEvent(CustomEventSubmission customEvent, out string? error);
 
-    /// <summary>
-    /// Atomically drains all pending telemetry submissions.
-    /// </summary>
-    IReadOnlyList<CustomTelemetrySubmission> DrainTelemetry();
+    /// <summary>Takes up to <paramref name="max"/> queued points, oldest first.</summary>
+    IReadOnlyList<ExtensionMetricPoint> TakeTelemetry(int max);
 
-    /// <summary>
-    /// Atomically drains all pending custom events.
-    /// </summary>
-    IReadOnlyList<CustomEventSubmission> DrainEvents();
+    /// <summary>Puts points whose forwarding failed back in front of the queue.</summary>
+    void ReturnTelemetry(IReadOnlyList<ExtensionMetricPoint> points);
+
+    /// <summary>Takes up to <paramref name="max"/> queued events, oldest first.</summary>
+    IReadOnlyList<ExtensionEvent> TakeEvents(int max);
+
+    /// <summary>Puts events whose forwarding failed back in front of the queue.</summary>
+    void ReturnEvents(IReadOnlyList<ExtensionEvent> events);
+
+    /// <summary>Queued and dropped points and events.</summary>
+    ExtensionQueueCounters Counters { get; }
+
+    /// <summary>Waits until something was queued, or <paramref name="timeout"/>.</summary>
+    System.Threading.Tasks.Task<bool> WaitForQueuedAsync(System.TimeSpan timeout, System.Threading.CancellationToken cancellationToken);
 }

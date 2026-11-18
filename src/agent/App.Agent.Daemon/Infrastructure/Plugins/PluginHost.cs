@@ -52,6 +52,7 @@ public sealed class PluginHost : BackgroundService, IPluginHost
     private readonly string _dataRoot;
     private readonly TimeProvider _time;
     private readonly Func<PluginSupervisorOptions, PluginSupervisorOptions>? _tuneOptions;
+    private readonly App.Agent.Daemon.Extensions.IExtensionApiKey? _extensionKey;
     private readonly SemaphoreSlim _reconcileLock = new(1, 1);
     private readonly SemaphoreSlim _wake = new(0, int.MaxValue);
     private readonly object _gate = new();
@@ -70,7 +71,8 @@ public sealed class PluginHost : BackgroundService, IPluginHost
         IPluginSecretProvider? secrets = null,
         string? dataRoot = null,
         TimeProvider? time = null,
-        Func<PluginSupervisorOptions, PluginSupervisorOptions>? tuneOptions = null)
+        Func<PluginSupervisorOptions, PluginSupervisorOptions>? tuneOptions = null,
+        App.Agent.Daemon.Extensions.IExtensionApiKey? extensionKey = null)
     {
         _manager = manager;
         _configService = configService;
@@ -82,6 +84,7 @@ public sealed class PluginHost : BackgroundService, IPluginHost
         _dataRoot = dataRoot ?? Path.Combine(AppContext.BaseDirectory, "plugin-data");
         _time = time ?? TimeProvider.System;
         _tuneOptions = tuneOptions;
+        _extensionKey = extensionKey;
         _manager.PluginsChanged += (_, _) => _wake.Release();
     }
 
@@ -218,7 +221,9 @@ public sealed class PluginHost : BackgroundService, IPluginHost
         if (descriptor.BuiltIn != null) return descriptor.BuiltIn.CreateRuntime(context);
 
         var config = _configService.Config;
-        string? extensionKey = string.IsNullOrEmpty(config.ExtensionApiKey) ? Environment.GetEnvironmentVariable("HEIMDALL_EXTENSION_KEY") : config.ExtensionApiKey;
+        // The key the extension API requires of every caller (generated on the first start when none is configured).
+        string? extensionKey = _extensionKey?.Current(config)
+            ?? (string.IsNullOrEmpty(config.ExtensionApiKey) ? Environment.GetEnvironmentVariable("HEIMDALL_EXTENSION_KEY") : config.ExtensionApiKey);
         string agentUrl = LocalApi.LocalApiBinding.ResolveUrls(Environment.GetEnvironmentVariable).Split(';', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "http://localhost:5998";
         return new ProcessPluginRuntime(descriptor.Bundle!, _sandbox, context, _launcher, agentUrl, extensionKey);
     }

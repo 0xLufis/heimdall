@@ -97,6 +97,16 @@ builder.Services.AddSingleton<App.Agent.Daemon.Interfaces.ITelemetrySpooler>(sp 
 builder.Services.AddSingleton<App.Agent.Daemon.Infrastructure.Spooling.LocalTelemetrySpooler>(sp => (App.Agent.Daemon.Infrastructure.Spooling.LocalTelemetrySpooler)sp.GetRequiredService<App.Agent.Daemon.Interfaces.ITelemetrySpooler>());
 
 builder.Services.AddSingleton<App.Agent.Daemon.Extensions.IExtensionRegistry, App.Agent.Daemon.Extensions.ExtensionRegistry>();
+// Extension API: every caller presents the key (agent.json, HEIMDALL_EXTENSION_KEY, or <state>/extension-api.key generated
+// on the first start), and what plugins post as telemetry and events is forwarded on the device's MQTT topics.
+builder.Services.AddSingleton<App.Agent.Daemon.Extensions.IExtensionApiKey>(sp => App.Agent.Daemon.Extensions.ExtensionApiKey.Resolve(
+    Environment.GetEnvironmentVariable, agentPaths.ExtensionApiKeyFile,
+    sp.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>().CreateLogger("ExtensionApi")));
+builder.Services.AddHostedService(sp => new App.Agent.Daemon.Extensions.ExtensionForwarder(
+    sp.GetRequiredService<App.Agent.Daemon.Extensions.IExtensionRegistry>(),
+    sp.GetRequiredService<App.Agent.Daemon.Interfaces.IMqttAgentClient>(),
+    () => sp.GetRequiredService<App.Agent.Daemon.Infrastructure.Identity.IMachineIdentity>().MachineIdentifier,
+    sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<App.Agent.Daemon.Extensions.ExtensionForwarder>>()));
 builder.Services.AddSingleton<App.Agent.Daemon.Infrastructure.Plugins.IPluginSandboxService, App.Agent.Daemon.Infrastructure.Plugins.PluginSandboxService>();
 // Plugins: installed bundles persist under <state>/plugins (re-verified at start); built-in plugins are
 // first-party features with a manifest (kiosk browser). PluginHost runs and supervises service plugins.
@@ -123,7 +133,8 @@ builder.Services.AddSingleton(sp => new App.Agent.Daemon.Infrastructure.Plugins.
     sp.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>(),
     sp.GetRequiredService<App.Agent.Daemon.Infrastructure.Plugins.IPluginProcessLauncher>(),
     sp.GetRequiredService<App.Agent.Daemon.Infrastructure.Plugins.IPluginSecretProvider>(),
-    dataRoot: agentPaths.PluginsDirectory));
+    dataRoot: agentPaths.PluginsDirectory,
+    extensionKey: sp.GetRequiredService<App.Agent.Daemon.Extensions.IExtensionApiKey>()));
 builder.Services.AddSingleton<App.Agent.Daemon.Infrastructure.Plugins.IPluginHost>(sp => sp.GetRequiredService<App.Agent.Daemon.Infrastructure.Plugins.PluginHost>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<App.Agent.Daemon.Infrastructure.Plugins.PluginHost>());
 

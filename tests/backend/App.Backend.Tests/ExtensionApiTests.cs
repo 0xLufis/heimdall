@@ -121,7 +121,7 @@ public class ExtensionApiTests
     }
 
     [Fact]
-    public void ExtensionRegistry_BuffersAndDrainsTelemetryAndEvents()
+    public void ExtensionRegistry_QueuesTelemetryPointsAndEvents_ForForwarding()
     {
         var registry = new ExtensionRegistry(_configService, NullLogger<ExtensionRegistry>.Instance);
 
@@ -142,20 +142,20 @@ public class ExtensionApiTests
             Message = "High temperature warning threshold exceeded"
         };
 
-        registry.EnqueueTelemetry(telemetry);
-        registry.EnqueueEvent(customEvent);
+        Assert.True(registry.EnqueueTelemetry(telemetry, out _));
+        Assert.True(registry.EnqueueEvent(customEvent, out _));
 
-        var drainedTelemetry = registry.DrainTelemetry();
-        var drainedEvents = registry.DrainEvents();
+        var points = registry.TakeTelemetry(100);
+        var events = registry.TakeEvents(100);
 
-        Assert.Single(drainedTelemetry);
-        Assert.Equal(2, drainedTelemetry[0].Metrics.Count);
-        Assert.Single(drainedEvents);
-        Assert.Equal("High temperature warning threshold exceeded", drainedEvents[0].Message);
+        Assert.Equal(new[] { "temperature", "vibration" }, points.Select(p => p.Key));
+        Assert.Equal(("custom-sensor", 42.5, "celsius"), (points[0].Source, points[0].Value, points[0].Unit));
+        Assert.Single(events);
+        Assert.Equal("High temperature warning threshold exceeded", events[0].Message);
 
-        // Second drain should be empty
-        Assert.Empty(registry.DrainTelemetry());
-        Assert.Empty(registry.DrainEvents());
+        // Taken once; nothing is left.
+        Assert.Empty(registry.TakeTelemetry(100));
+        Assert.Empty(registry.TakeEvents(100));
     }
 
     [Fact]
@@ -186,11 +186,13 @@ public class ExtensionApiTests
         Assert.Contains("rpm", comp.DataJson);
     }
 
-    private static async Task<int?> FilterStatusAsync(AgentConfig config, string remoteIp, string? key = null)
+    private static async Task<int?> FilterStatusAsync(AgentConfig config, string remoteIp, string? key = null, IExtensionApiKey? extensionKey = null)
     {
         var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
         Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddSingleton<App.Agent.Daemon.Interfaces.IConfigurationService>(services,
             new ConfigurationService(NullLogger<ConfigurationService>.Instance, config));
+        Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddSingleton<IExtensionApiKey>(services,
+            extensionKey ?? ExtensionApiKey.Resolve(name => name == ExtensionApiKey.EnvironmentVariable ? "generated-0123456789abcdef" : null, "unused"));
         var http = new Microsoft.AspNetCore.Http.DefaultHttpContext
         {
             RequestServices = Microsoft.Extensions.DependencyInjection.ServiceCollectionContainerBuilderExtensions.BuildServiceProvider(services)
@@ -205,24 +207,20 @@ public class ExtensionApiTests
     }
 
     [Fact]
-    public async Task ExtensionAuthFilter_WithoutAKey_ServesOnlyLoopbackCallers()
+    public async Task ExtensionAuthFilter_RequiresTheKey_OfLoopbackCallersToo()
     {
-        var open = new AgentConfig { ExtensionApiKey = string.Empty, RequireLoopbackForExtensions = false };
-        var previous = Environment.GetEnvironmentVariable("HEIMDALL_EXTENSION_KEY");
-        Environment.SetEnvironmentVariable("HEIMDALL_EXTENSION_KEY", null);
-        try
-        {
-            Assert.Null(await FilterStatusAsync(open, "127.0.0.1"));
-            Assert.Null(await FilterStatusAsync(open, "::1"));
-            Assert.Equal(401, await FilterStatusAsync(open, "10.20.30.40"));
+        // Review sweep-03 (extension key): without a configured key the filter used to serve every loopback caller.
+        var unconfigured = new AgentConfig { ExtensionApiKey = string.Empty, RequireLoopbackForExtensions = false };
+        Assert.Equal(401, await FilterStatusAsync(unconfigured, "127.0.0.1"));
+        Assert.Equal(401, await FilterStatusAsync(unconfigured, "::1"));
+        Assert.Equal(401, await FilterStatusAsync(unconfigured, "127.0.0.1", "wrong"));
+        Assert.Null(await FilterStatusAsync(unconfigured, "127.0.0.1", "generated-0123456789abcdef"));
+        Assert.Null(await FilterStatusAsync(unconfigured, "10.20.30.40", "generated-0123456789abcdef"));
 
-            var keyed = new AgentConfig { ExtensionApiKey = "k-0123456789abcdef", RequireLoopbackForExtensions = false };
-            Assert.Null(await FilterStatusAsync(keyed, "10.20.30.40", "k-0123456789abcdef"));
-            Assert.Equal(401, await FilterStatusAsync(keyed, "10.20.30.40", "wrong"));
-        }
-        finally
-        {
-            Environment.SetEnvironmentVariable("HEIMDALL_EXTENSION_KEY", previous);
-        }
+        // A key in agent.json is the one in force.
+        var keyed = new AgentConfig { ExtensionApiKey = "k-0123456789abcdef", RequireLoopbackForExtensions = false };
+        Assert.Null(await FilterStatusAsync(keyed, "10.20.30.40", "k-0123456789abcdef"));
+        Assert.Equal(401, await FilterStatusAsync(keyed, "10.20.30.40", "generated-0123456789abcdef"));
+        Assert.Equal(401, await FilterStatusAsync(keyed, "10.20.30.40", "wrong"));
     }
 }
