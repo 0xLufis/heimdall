@@ -517,16 +517,15 @@ The agent daemon includes a high-performance in-memory Beckhoff TwinCAT ADS simu
 
 ## 11. Reporting Trigger Engine & Selective Slice Filtering
 
-To eliminate redundant bandwidth usage across industrial OT networks, telemetry dispatch is governed by `TelemetryTriggerEngine.cs`:
-* **`HeartbeatTrigger`**: Ensures connectivity liveness at configurable intervals (default: 60s). Sends lightweight liveness slices (`HeartbeatOnly`).
-* **`ThresholdTrigger`**: Monitors metric thresholds and reports once when a value enters a worse band, not on every 10 s cycle while it stays there (the heartbeat keeps reporting the values); a band is left only 1 GB (1 °C) past its threshold, so a value hovering at a threshold does not fire again and again:
+To eliminate redundant bandwidth usage across industrial OT networks, the worker evaluates `TelemetryTriggerEngine.cs` every 10 s (± 10 %) and sends a report only when a trigger fires:
+* **`HeartbeatTrigger`**: a liveness report every 60 s. The interval is fixed in code; `HeartbeatIntervalSeconds` in `agent.json` sets how often the supervisor runs its checks, not this interval. The first report after a start is a full snapshot, later ones carry `HeartbeatOnly` slices.
+* **`ThresholdTrigger`**: reports once when a value enters a worse band, not on every 10 s cycle while it stays there (the heartbeat keeps reporting the values); a band is left only 1 GB (1 °C) past its threshold, so a value hovering at a threshold does not fire again and again:
   * OS Drive free space $\le 15$ GB: Triggers `P1_HighOperational`.
   * OS Drive free space $\le 5$ GB: Escalates to `P0_CriticalAlarm`.
-  * TwinCAT PLC temperature $\ge 75.0$ °C: Escalates to `P0_CriticalAlarm`.
-* **`StateChangeTrigger`**: Detects state transitions:
-  * TwinCAT ADS state change (e.g. `RUN (5)` &rarr; `STOP (6)` or `ERROR (11)`).
-  * Network interface state change or machine identity reconfiguration.
-* **`OnDemandTrigger`**: Fires at the next worker cycle (section 1.2) after a manual request via the Agent Web Dashboard or the Taskbar Tray Icon (`POST /api/trigger-report`). `POST /api/v1/agent/sync` (extension API) sends a report at once. No backend command requests a report.
+  * PLC temperature `MAIN.TemperatureDegC` $\ge 75.0$ °C: Escalates to `P0_CriticalAlarm`. **Dev simulation only**: the value comes from the simulated ADS server (section 9) of a dev build with dev features on. A release agent has no simulation, and the PLC drivers (section 7) do not feed the trigger engine, so a real PLC's temperature never fires this trigger.
+* **`StateChangeTrigger`**: a TwinCAT ADS state change (e.g. `RUN (5)` &rarr; `STOP (6)` or `ERROR (11)`; `P0_CriticalAlarm` for STOP and ERROR, else `P1_HighOperational`). **Dev simulation only**, like the temperature: a release build evaluates a constant RUN state. The state of a real ADS driver appears in its driver health (`plcDrivers` in `GET /api/status`, and the `IndustrialOT` component of the next report) without an immediate report. No trigger watches network interfaces or the machine identity.
+* **`OnDemandTrigger`**: `POST /api/trigger-report` on the local API (with the local API key; the agent's web dashboard and the tray's *Trigger Immediate Telemetry Report*) wakes the worker at once, and the report that follows is a full snapshot. Outside the trigger engine, the extension API's `POST /api/v1/agent/sync` and the backend's `TRIGGER_DIAGNOSTIC_SNAPSHOT` command (queued when a user captures a diagnostic snapshot of the client PC) send a full report immediately.
+* **Priorities and reasons** (`P0` to `P3`) go into the log, `GET /api/status` (`triggers.lastReason`) and the report's `IndustrialOT` component when it has one (`LastTriggerReason`, `TriggerPriority`); the backend stores them with the component but does not act on them.
 * **Selective Data Slice Filtering**:
   * When only a metric or PLC variable changes, unchanged static hardware (`HardwareInfo`) and installed software (`SoftwareInfo`) slices are omitted, achieving up to 90% bandwidth reduction. An omitted slice is null in `SystemInfoData`, so its contributors (hardware, software, drivers) send nothing, and the report does not declare those families complete (`SystemInfoRequest.coverage`): the backend keeps the stored components and OS block. Each contributor names its family and says whether it is complete this cycle (`IComponentContributor.Family` / `IsComplete`); an empty driver or physical drive list (a failed probe) is not complete, a failed contributor and a component `TelemetrySanityFilter.EnforceSize` left out make their family incomplete. Contract: `docs/api/API_REFERENCE.md` section 2.
 
