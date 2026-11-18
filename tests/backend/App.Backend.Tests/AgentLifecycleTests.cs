@@ -561,6 +561,64 @@ public class AgentLifecycleTests : IClassFixture<CustomWebApplicationFactory>, I
     }
 
     [Fact]
+    public async Task RecoveryNotices_RaisedWhileRunning_AreSentAtOnce_NotWithTheNextStart()
+    {
+        var paths = AgentPaths.ForRoot(_root);
+        var mqtt = new FakeMqtt();
+        var journal = new RecoveryJournal();
+        var session = new AgentSession("session-running", "1.0.0");
+        var service = NewService(paths, session, mqtt, new ShutdownSignalMonitor(false), journal);
+        await service.StartAsync(CancellationToken.None);
+        try
+        {
+            await WaitForClassification(service);
+            for (int i = 0; i < 100 && service.PendingEvents == 0; i++) await Task.Delay(20); // the start report is queued
+            service.MarkReportDelivered();
+
+            // A spool drain sets aside damaged records weeks after the start.
+            var notice = new RecoveryNotice
+            {
+                Component = "spool", File = "spool_1.json", Defect = "truncated", RecoveredFrom = "skipped", Severity = "Warning",
+                Detail = "30 damaged records skipped and moved to corrupt/"
+            };
+            journal.Record(notice);
+
+            // The lifecycle loop (every 2 s) queues and delivers it on its own.
+            for (int i = 0; i < 300 && !mqtt.Events().Any(e => e.Payload["phase"]!.GetValue<string>() == "recovered"); i++) await Task.Delay(25);
+            var recovered = Assert.Single(mqtt.Events(), e => e.Payload["phase"]!.GetValue<string>() == "recovered");
+            Assert.Empty(journal.Pending); // acknowledged once it was in the outbox
+            Assert.Equal($"lifecycle:session-running:recovered:{notice.Id}", recovered.Event.EventId);
+            Assert.Equal("Warning", recovered.Event.Level);
+            Assert.Equal("spool", recovered.Payload["recoveries"]![0]!["component"]!.GetValue<string>());
+            Assert.Contains("30 damaged records", recovered.Event.Message);
+
+            // The backend accepts the phase and keeps the device online.
+            Assert.True(AgentLifecycleIngestor.TryParse(recovered.Event, DateTimeOffset.UtcNow, out var report, out var error), error);
+            var state = AgentLifecycleIngestor.Apply(null, report!, DateTimeOffset.UtcNow);
+            Assert.Equal("online", state["State"]!.GetValue<string>());
+            Assert.NotNull(state["LastRecovery"]);
+
+            // Nothing new: nothing sent.
+            Assert.Equal(0, service.QueueRecoveryNotices());
+        }
+        finally
+        {
+            await service.StopAsync(CancellationToken.None);
+        }
+    }
+
+    [Fact]
+    public void RecoveredReport_WithoutRecoveries_IsQuarantined()
+    {
+        var message = LifecycleReportBuilder.Online("HW-LIFECYCLE-TEST-0001", "ipc", new AgentSession("s", "1.0.0"), BootInfoProvider.Read(), 1);
+        var payload = JsonNode.Parse(message.PayloadJson)!.AsObject();
+        payload["phase"] = "recovered";
+        message.PayloadJson = payload.ToJsonString();
+        Assert.False(AgentLifecycleIngestor.TryParse(message, DateTimeOffset.UtcNow, out _, out var error));
+        Assert.Contains("recoveries", error);
+    }
+
+    [Fact]
     public async Task Outbox_SetsAsideRecordsThatCanNeverBeDelivered_InsteadOfRetryingThemForever()
     {
         var paths = AgentPaths.ForRoot(_root);

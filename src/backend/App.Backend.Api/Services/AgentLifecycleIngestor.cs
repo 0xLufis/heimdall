@@ -31,7 +31,7 @@ public static class AgentLifecycleIngestor
     public const int MaxMessageLength = 2000;
     public const int RecentEventIdsKept = 50;
 
-    public static readonly IReadOnlyList<string> Phases = new[] { "started", "online", "stopping", "connection_lost" };
+    public static readonly IReadOnlyList<string> Phases = new[] { "started", "online", "stopping", "connection_lost", "recovered" };
     public static readonly IReadOnlyList<string> Levels = new[] { "Info", "Warning", "Error", "Critical" };
 
     public static readonly IReadOnlyList<string> Classifications = new[]
@@ -125,6 +125,11 @@ public static class AgentLifecycleIngestor
                 return false;
             }
         }
+        else if (phase == "recovered" && payload["recoveries"] is not JsonArray { Count: > 0 })
+        {
+            error = "recovered report without recoveries";
+            return false;
+        }
 
         string level = Levels.FirstOrDefault(l => string.Equals(l, message.Level?.Trim(), StringComparison.OrdinalIgnoreCase))
                        ?? (string.Equals(message.Level, "Information", StringComparison.OrdinalIgnoreCase) ? "Info" : "Warning");
@@ -203,13 +208,16 @@ public static class AgentLifecycleIngestor
             case "online":
                 state["LastOnline"] = summary;
                 break;
+            case "recovered":
+                state["LastRecovery"] = summary;
+                break;
         }
 
         if (!staleForState)
         {
             state["State"] = report.Phase switch
             {
-                "started" or "online" => "online",
+                "started" or "online" or "recovered" => "online",
                 "stopping" => "stopped",
                 _ => "offline"
             };

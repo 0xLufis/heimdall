@@ -78,6 +78,7 @@ public sealed class AgentLifecycleService : BackgroundService, IAgentLifecycle
     private DateTimeOffset _firstConnectedAt = DateTimeOffset.MaxValue;
     private bool _wasConnected;
     private long _eventsDelivered;
+    private int _startReportAttempted;
 
     public AgentLifecycleService(
         ILogger<AgentLifecycleService> logger,
@@ -174,6 +175,7 @@ public sealed class AgentLifecycleService : BackgroundService, IAgentLifecycle
         {
             _logger.LogError(ex, "Failed to build the start report.");
         }
+        Volatile.Write(ref _startReportAttempted, 1);
 
         var nextHeartbeat = DateTimeOffset.UtcNow;
         while (!stoppingToken.IsCancellationRequested)
@@ -194,6 +196,8 @@ public sealed class AgentLifecycleService : BackgroundService, IAgentLifecycle
                     Enqueue(LifecycleReportBuilder.Online(MachineId, _hostname, _session, _boot, _connectionCount));
                 }
                 _wasConnected = connected;
+
+                QueueRecoveryNotices();
 
                 bool gateOpen = Volatile.Read(ref _deliveryGateOpen) == 1 || DateTimeOffset.UtcNow - _firstConnectedAt >= DeliveryGateFallback;
                 if (connected && gateOpen && _outbox.Count > 0)
@@ -239,8 +243,11 @@ public sealed class AgentLifecycleService : BackgroundService, IAgentLifecycle
         PreviousRun = assessment;
 
         var recoveries = _journal.Pending;
-        Enqueue(LifecycleReportBuilder.Started(MachineId, _hostname, _session, _boot, assessment, recoveries));
-        _journal.Acknowledge(recoveries.Select(r => r.Id)); // they now travel in the durable outbox
+        if (Enqueue(LifecycleReportBuilder.Started(MachineId, _hostname, _session, _boot, assessment, recoveries)))
+        {
+            _journal.Acknowledge(recoveries.Select(r => r.Id)); // they now travel in the durable outbox
+        }
+        Volatile.Write(ref _startReportAttempted, 1);
         if (context.Crash != null) _crashRecorder.Clear();
 
         var level = assessment.Level == "Info" ? LogLevel.Information : LogLevel.Warning;
@@ -248,6 +255,23 @@ public sealed class AgentLifecycleService : BackgroundService, IAgentLifecycle
             assessment.Classification, assessment.Cause ?? string.Empty, assessment.Initiator,
             assessment.InitiatedBy != null ? ", by " + assessment.InitiatedBy : string.Empty, assessment.Reason);
         return assessment;
+    }
+
+    /// <summary>
+    /// Queues the recovery notices recorded since the start report (a spool or outbox record set aside, a
+    /// damaged state file restored) as a "recovered" lifecycle report, so they reach the backend within seconds
+    /// instead of with the next start, which on a plant PC can be weeks away; they are acknowledged once they
+    /// are in the durable outbox. Returns the number queued.
+    /// </summary>
+    public int QueueRecoveryNotices()
+    {
+        if (Volatile.Read(ref _startReportAttempted) == 0) return 0; // the start report takes the ones pending at start
+        var pending = _journal.Pending;
+        if (pending.Count == 0) return 0;
+
+        if (!Enqueue(LifecycleReportBuilder.Recovered(MachineId, _hostname, _session, _boot, pending))) return 0;
+        _journal.Acknowledge(pending.Select(r => r.Id)); // they now travel in the durable outbox
+        return pending.Count;
     }
 
     /// <summary>
@@ -346,12 +370,14 @@ public sealed class AgentLifecycleService : BackgroundService, IAgentLifecycle
         }
     }
 
-    private void Enqueue(AgentEventMessage message)
+    private bool Enqueue(AgentEventMessage message)
     {
         if (_outbox.TryEnqueue(Convert.ToBase64String(message.ToByteArray()), 8L * 1024 * 1024, out var error) == null)
         {
             _logger.LogWarning("Could not queue lifecycle event {EventId}: {Error}", message.EventId, error);
+            return false;
         }
+        return true;
     }
 
     /// <summary>

@@ -171,7 +171,8 @@ tenant-scoped, `404` outside the caller's organization). `source` filters (`Agen
 `DiagnosticSnapshot`, `AgentCommand`: the agent's outcome of each command, `AgentClock`: the agent's clock went beyond or
 came back within 5 minutes of the backend's, ...), `take` 1-500, `before` (UTC timestamp) pages backwards.
 * **Response `200 OK`**: `[{ id, clientPcId, source, level, message, timestamp, eventId, phase, sessionId, payload }]`;
-  `eventId`, `phase` (`started`, `online`, `stopping`, `connection_lost`), `sessionId` and `payload` (the lifecycle report
+  `eventId`, `phase` (`started`, `online`, `stopping`, `connection_lost`, `recovered`: damaged files or records the running
+  agent recovered from, `payload.recoveries`), `sessionId` and `payload` (the lifecycle report
   object: `previous.classification`, `stop.reason` / `initiator`, `agentVersion`, `bootId` ...) are filled for
   `AgentLifecycle` events ingested since `agent_events` stores them (migration `AgentEventLifecycleColumns`), `eventId` also
   for other MQTT agent events; older rows have nulls.

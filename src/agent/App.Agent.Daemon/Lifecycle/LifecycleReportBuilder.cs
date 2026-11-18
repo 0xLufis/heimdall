@@ -28,10 +28,7 @@ public static class LifecycleReportBuilder
         payload["previous"] = JsonSerializer.SerializeToNode(previous, PayloadOptions);
         if (recoveries.Count > 0)
         {
-            payload["recoveries"] = new JsonArray(recoveries.Select(r => (JsonNode?)JsonSerializer.SerializeToNode(new
-            {
-                r.Component, r.File, r.Defect, r.RecoveredFrom, r.Severity, r.Detail, r.AtUtc
-            }, PayloadOptions)).ToArray());
+            payload["recoveries"] = Recoveries(recoveries);
         }
 
         string level = WorstOf(previous.Level, recoveries.Select(r => r.Severity == "Critical" ? "Critical" : r.Severity == "Error" ? "Error" : "Warning"));
@@ -45,6 +42,26 @@ public static class LifecycleReportBuilder
 
         return Message(machineIdentifier, hostname, $"lifecycle:{session.SessionId}:{LifecycleContract.Phase.Started}", level, text, DateTimeOffset.UtcNow, payload);
     }
+
+    /// <summary>Recovery notices recorded while the agent runs, sent on their own instead of with the next start report.</summary>
+    public static AgentEventMessage Recovered(string machineIdentifier, string hostname, AgentSession session, BootInfo boot,
+        IReadOnlyList<RecoveryNotice> recoveries)
+    {
+        var payload = Envelope(LifecycleContract.Phase.Recovered, session, boot);
+        payload["recoveries"] = Recoveries(recoveries);
+
+        string level = WorstOf("Warning", recoveries.Select(r => r.Severity == "Critical" ? "Critical" : r.Severity == "Error" ? "Error" : "Warning"));
+        string text = $"Agent recovered from {recoveries.Count} problem(s) while running: "
+                      + string.Join("; ", recoveries.Select(r => $"{r.Component} {r.Defect} -> {r.RecoveredFrom}: {r.Detail}"));
+        return Message(machineIdentifier, hostname, $"lifecycle:{session.SessionId}:{LifecycleContract.Phase.Recovered}:{recoveries[0].Id}",
+            level, text, DateTimeOffset.UtcNow, payload);
+    }
+
+    private static JsonArray Recoveries(IReadOnlyList<RecoveryNotice> recoveries) =>
+        new(recoveries.Select(r => (JsonNode?)JsonSerializer.SerializeToNode(new
+        {
+            r.Component, r.File, r.Defect, r.RecoveredFrom, r.Severity, r.Detail, r.AtUtc
+        }, PayloadOptions)).ToArray());
 
     public static AgentEventMessage Stopping(string machineIdentifier, string hostname, AgentSession session, BootInfo boot, StopInfo stop)
     {

@@ -102,7 +102,7 @@ message TelemetryBatchResponse {
 //
 //   {
 //     "schema": "heimdall.lifecycle/1",
-//     "phase":  "started" | "online" | "stopping" | "connection_lost",
+//     "phase":  "started" | "online" | "stopping" | "connection_lost" | "recovered",
 //     "sessionId": "<new GUID per agent process>",
 //     "bootId":    "<opaque id of the current OS boot>",
 //     "agentVersion": "1.0.0",
@@ -148,13 +148,16 @@ message TelemetryBatchResponse {
 //     "recoveries": [ { "component": "config" | "identity" | "spool" | "secure_storage" | ..., "file": "...",
 //                       "defect": "missing" | "empty" | "zero_filled" | "truncated" | "malformed" | "invalid" | "changed",
 //                       "recoveredFrom": "backup" | "defaults" | "hardware" | "persisted" | "regenerated" | "skipped",
-//                       "severity": "Warning" | "Error" | "Critical", "detail": "...", "atUtc": "..." } ]   // phase = "started", optional
+//                       "severity": "Warning" | "Error" | "Critical", "detail": "...", "atUtc": "..." } ]   // phase = "started" (optional) and "recovered"
 //   }
 //
 // Phases
 //   started          first successful connection of a new agent process; carries "previous" (and "recoveries").
 //   online           the same process reconnected (clears an earlier connection_lost).
 //   stopping         best-effort goodbye on a graceful stop; carries "stop".
+//   recovered        the running agent set aside or restored damaged files (spool or outbox records, the nonce
+//                    ledger, a plugin store ...); carries "recoveries". Sent within seconds, not only with the
+//                    next "started" report. Event id "lifecycle:{sessionId}:recovered:{id of the first notice}".
 //   connection_lost  registered as the MQTT Last Will at connect (same topic, QoS 1, x-agent-key as will user
 //                    property) and published by the broker when the connection drops without a goodbye.
 //                    It cannot tell agent crash, power loss, OS crash and network outage apart; the next

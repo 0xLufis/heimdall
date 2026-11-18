@@ -20,6 +20,7 @@ public static class LifecycleContract
         public const string Online = "online";
         public const string Stopping = "stopping";
         public const string ConnectionLost = "connection_lost";
+        public const string Recovered = "recovered";
     }
 
     public static class StopReason
