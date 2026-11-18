@@ -88,52 +88,27 @@ Retrieves detailed metadata, controller associations, and equipment interconnect
 
 ---
 
-### 1.3 Industrial Controllers (`/api/v1/controllers`)
+### 1.3 Industrial Controllers (`/api/v1/ClientPc`, `/api/v1/AgentCommand`)
 
-#### `GET /api/v1/controllers`
-Lists all registered edge industrial PCs, Soft-PLCs, and devices.
-* **Response `200 OK`**:
-```json
-[
-  {
-    "id": "e14b99f2-2b63-4c91-923a-59b43d2c1102",
-    "hostname": "ROBOT-CELL-01",
-    "macAddress": "02:42:AC:12:00:03",
-    "ipAddress": "192.168.1.101",
-    "lastOnline": "2026-09-03T18:58:45Z",
-    "isOnline": true,
-    "cpuUsagePercent": 14.2,
-    "ramUsagePercent": 48.6,
-    "freeDiskSpaceGb": { "C:": 124.5, "D:": 450.0 },
-    "controlledStations": [
-      {
-        "stationId": "c39a82e4-180b-48c4-912f-2d6e3bf8e801",
-        "customIdentifier": "LINE-01-OP10",
-        "isPrimary": true
-      }
-    ]
-  }
-]
-```
+Edge controllers are client PCs: `GET /api/v1/ClientPc` lists them, and they are registered and edited under
+`/api/v1/ClientPc` (below). Commands for an agent are queued per type, each by its own endpoint:
+`POST /api/v1/AgentCommand/{clientPcId}/update-config`, `/file-check` and `/plugin-control` (below and section 1.11),
+plugin installs with `POST /api/v1/plugin/{id}/push/agent/{clientPcId}` (section 1.11), the fleet master policy with
+`POST /api/v1/SystemSettings/push-agent-master-policy` and the trust bundle with
+`POST /api/v1/certificatemanagement/trust-bundle/push`; `GET /api/v1/AgentCommand/{clientPcId}` lists a client PC's
+commands and their outcome. **The backend signs every command itself** over its envelope (type, target machine
+identifier, payload, issue time, expiry, nonce; `architecture/SECURITY_AND_COMPLIANCE.md` section 4): no request
+carries a signature, and a caller cannot supply one. A queued command answers `200 { message }`; `404` for an unknown
+client PC or one of another organisation, `409` when it never reported a machine identifier, `503` without a signing
+key.
 
-#### `POST /api/v1/controllers/{id}/commands`
-Queues a signed operational command for an edge agent daemon.
-* **Request Body**:
-```json
-{
-  "type": "UPDATE_CONFIG",
-  "payload": "{\"heartbeatIntervalSeconds\": 30}",
-  "signature": "MEUCIQD...=="
-}
-```
-* **Response `202 Accepted`**:
-```json
-{
-  "commandId": "a1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d",
-  "status": "Queued",
-  "createdAt": "2026-09-03T18:58:50Z"
-}
-```
+#### `POST /api/v1/AgentCommand/{clientPcId}/plugin-control`
+`EndpointConfigManagement`. Queues a signed `PLUGIN_CONTROL` for one plugin of the agent:
+`{ pluginId, operation, enabled?, configuration?, actionName?, arguments? }` with `operation` one of `start`, `stop`,
+`restart`, `rollback`, `configure` (`enabled` and / or `configuration`, validated by the agent against the plugin's
+schema) or `action` (`actionName` required, e.g. the kiosk browser's `reload` or `navigate`). `400` when `pluginId` or
+`operation` is missing or the operation is unknown. The agent reports the outcome (`AgentCommand` events; the command
+becomes `completed` or `failed` in the list, section 1.11).
 
 #### `GET /api/v1/ClientPc`
 The client PCs visible to the caller (tenant-scoped), as `ClientPcDto`: `id`, `name`, `hostname`, `organizationId` (`null`
