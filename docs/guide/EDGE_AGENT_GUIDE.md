@@ -58,6 +58,9 @@ notepad $env:ProgramData\Heimdall\agent.json
 Restart-Service HeimdallAgent
 ```
 
+The script restricts `%ProgramData%\Heimdall` (configuration and state) to SYSTEM and Administrators, and the
+agent keeps `agent.json` and its backup readable by the service account and administrators only (on Linux:
+mode 0600, owned by `heimdall-agent`), because the file holds credentials.
 The service `HeimdallAgent` runs as LocalSystem, starts automatically, and restarts on failure after 5 s,
 10 s and 60 s (`sc failureflag 1` also covers the agent's own supervised restart, exit code 75). The
 configuration lives in `%ProgramData%\Heimdall\agent.json`, state in `%ProgramData%\Heimdall\state`.

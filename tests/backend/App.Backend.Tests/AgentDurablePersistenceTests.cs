@@ -199,6 +199,48 @@ public class AgentDurablePersistenceTests : IDisposable
         Assert.DoesNotContain("cp \"$SCRIPT_DIR/default-config.json\" \"$CONFIG_DIR/agent.json\"", install);
     }
 
+    [Fact]
+    public void ConfigStore_KeepsAgentJsonAndItsBackup_ReadableByTheServiceAccountOnly()
+    {
+        if (OperatingSystem.IsWindows()) return; // Windows: RestrictedFile's ACL; the installer locks the directory
+        const UnixFileMode ownerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        string path = Path.Combine(_root, "agent.json");
+
+        // Installed by an earlier package with mode 0644: tightened on the next start.
+        File.WriteAllText(path, GoodConfigJson);
+        File.SetUnixFileMode(path, ownerOnly | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
+        var store = new AgentConfigStore(path);
+        Assert.Equal(ConfigOrigin.Primary, store.Load().Origin);
+        Assert.Equal(ownerOnly, File.GetUnixFileMode(path));
+        Assert.Equal(ownerOnly, File.GetUnixFileMode(store.BackupPath));
+
+        // A save replaces the file; the previous one becomes the backup, private as well.
+        File.SetUnixFileMode(path, ownerOnly | UnixFileMode.OtherRead);
+        Assert.True(store.TrySave(new AgentConfig { ExtensionApiKey = "k-456" }, out _));
+        Assert.Equal(ownerOnly, File.GetUnixFileMode(path));
+        Assert.Equal(ownerOnly, File.GetUnixFileMode(store.BackupPath));
+
+        // Restored from the backup after damage: private too.
+        File.WriteAllBytes(path, new byte[64]);
+        Assert.Equal(ConfigOrigin.Backup, new AgentConfigStore(path).Load().Origin);
+        Assert.Equal(ownerOnly, File.GetUnixFileMode(path));
+    }
+
+    [Fact]
+    public void Installers_KeepTheConfigurationPrivate()
+    {
+        string linux = File.ReadAllText(RepoFile("packaging", "agent", "install-service.sh"));
+        Assert.Contains("chmod 600 \"$CONFIG_DIR/agent.json.migrated\"", linux);
+        Assert.DoesNotContain("chmod 644 \"$CONFIG_DIR/agent.json\"", linux);
+
+        // Windows: %ProgramData%\Heimdall (agent.json, state) for SYSTEM and Administrators only, without
+        // rewriting the explicit grants below it (no /T).
+        string windows = File.ReadAllText(RepoFile("packaging", "agent", "install-service.ps1"));
+        string icacls = Assert.Single(windows.Split('\n'), line => line.Contains("icacls.exe $ConfigDir", StringComparison.Ordinal));
+        Assert.Contains("icacls.exe $ConfigDir /inheritance:r /grant:r \"*S-1-5-18:(OI)(CI)F\" \"*S-1-5-32-544:(OI)(CI)F\"", icacls);
+        Assert.DoesNotContain(" /T", icacls, StringComparison.OrdinalIgnoreCase);
+    }
+
     private static string RepoFile(params string[] parts) => Path.Combine(new[] { RepoRoot() }.Concat(parts).ToArray());
 
     private static string RepoRoot([System.Runtime.CompilerServices.CallerFilePath] string path = "")

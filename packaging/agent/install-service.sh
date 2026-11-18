@@ -65,6 +65,7 @@ if [[ ! -f "$AGENT_CONFIG_DIR/agent.json" ]]; then
         echo "Moving the JSON configuration $CONFIG_DIR/agent.json to $AGENT_CONFIG_DIR/agent.json..."
         install -o "$AGENT_USER" -g "$AGENT_USER" -m 600 "$CONFIG_DIR/agent.json" "$AGENT_CONFIG_DIR/agent.json"
         mv -f "$CONFIG_DIR/agent.json" "$CONFIG_DIR/agent.json.migrated"
+        chmod 600 "$CONFIG_DIR/agent.json.migrated"   # it holds the same credentials
     elif [[ -f "$SCRIPT_DIR/default-config.json" ]]; then
         echo "Installing default JSON configuration to $AGENT_CONFIG_DIR/agent.json..."
         install -o "$AGENT_USER" -g "$AGENT_USER" -m 600 "$SCRIPT_DIR/default-config.json" "$AGENT_CONFIG_DIR/agent.json"

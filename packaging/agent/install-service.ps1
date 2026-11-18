@@ -68,6 +68,19 @@ $TargetExe = Join-Path $InstallDir "HeimdallAgent.exe"
 Write-Host "Copying binary to $TargetExe..."
 Copy-Item -Path $BinaryPath -Destination $TargetExe -Force
 
+# The configuration directory holds credentials (agent.json: PLC and broker passwords, the extension API
+# key, plugin secrets) and, below it, the state (local API key, spool key): only SYSTEM (the service) and
+# Administrators may read it. Without this it inherits %ProgramData%'s "Users: read". Inherited entries of
+# files inside follow (no /T: the explicit LocalService grant on the kiosk browser profile stays).
+if (-not (Test-Path $ConfigDir)) {
+    New-Item -ItemType Directory -Force -Path $ConfigDir | Out-Null
+}
+Write-Host "Restricting $ConfigDir to SYSTEM and Administrators..."
+& icacls.exe $ConfigDir /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" /C /Q | Out-Null
+if ($LASTEXITCODE -ne 0) {
+    Write-Warning "Could not restrict $ConfigDir (icacls exit code $LASTEXITCODE); agent.json may be readable by every local user."
+}
+
 $DefaultConfig = Join-Path $ScriptDir "default-config.json"
 if (Test-Path $DefaultConfig) {
     $TargetConfig = Join-Path $ConfigDir "agent.json"

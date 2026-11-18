@@ -8,6 +8,7 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using App.Agent.Daemon.Infrastructure.Persistence;
+using App.Agent.Daemon.Infrastructure.Security;
 
 /// <summary>Where the active configuration came from.</summary>
 public enum ConfigOrigin
@@ -54,7 +55,9 @@ public sealed record ConfigLoadResult(
 /// so it can be reported.
 /// </para>
 /// The file stays plain, hand-editable JSON: comments and trailing commas are tolerated and
-/// properties the agent does not know are preserved on save.
+/// properties the agent does not know are preserved on save. It holds credentials (PLC and broker
+/// passwords, the extension API key, plugin secrets), so <c>agent.json</c> and its backup are kept readable
+/// by the service account and administrators only (<see cref="RestrictedFile"/>).
 /// </summary>
 public sealed class AgentConfigStore
 {
@@ -104,6 +107,7 @@ public sealed class AgentConfigStore
             {
                 var issues = AgentConfigValidator.Repair(primary);
                 ApplyEnvironmentBackendUrl(primary, environmentBackendUrl);
+                RestrictedFile.Restrict(Path); // installed or hand-copied with the default (world-readable) permissions
                 RefreshBackup(primaryBytes);
                 return new ConfigLoadResult(primary, ConfigOrigin.Primary, FileDefect.None, null, issues, null);
             }
@@ -136,7 +140,7 @@ public sealed class AgentConfigStore
                     try
                     {
                         // Restore the primary from the good copy; the backup itself stays untouched.
-                        AtomicFile.Write(Path, backupBytes, keepPreviousAsBackup: false);
+                        WritePrivate(Path, backupBytes, keepPreviousAsBackup: false);
                     }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                     {
@@ -181,7 +185,7 @@ public sealed class AgentConfigStore
 
         try
         {
-            AtomicFile.Write(Path, bytes, keepPreviousAsBackup: false);
+            WritePrivate(Path, bytes, keepPreviousAsBackup: false);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -304,7 +308,7 @@ public sealed class AgentConfigStore
         error = null;
         try
         {
-            AtomicFile.Write(Path, Serialize(config), keepPreviousAsBackup);
+            WritePrivate(Path, Serialize(config), keepPreviousAsBackup);
             return true;
         }
         catch (Exception ex)
@@ -327,12 +331,24 @@ public sealed class AgentConfigStore
                 var existing = File.ReadAllBytes(BackupPath);
                 if (existing.AsSpan().SequenceEqual(primaryBytes)) return;
             }
-            AtomicFile.Write(BackupPath, primaryBytes, keepPreviousAsBackup: false);
+            WritePrivate(BackupPath, primaryBytes, keepPreviousAsBackup: false);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // Read-only configuration directory: run without a backup rather than fail the start.
         }
+    }
+
+    /// <summary>
+    /// Writes a configuration file readable by the service account only (0600 on Unix; on Windows the
+    /// restricted ACL of <see cref="RestrictedFile"/>), including the backup a replace leaves behind, which
+    /// keeps the permissions of the file it was.
+    /// </summary>
+    private static void WritePrivate(string path, byte[] content, bool keepPreviousAsBackup)
+    {
+        AtomicFile.Write(path, content, keepPreviousAsBackup, ownerOnly: true);
+        RestrictedFile.Restrict(path);
+        if (keepPreviousAsBackup && File.Exists(AtomicFile.BackupPathFor(path))) RestrictedFile.Restrict(AtomicFile.BackupPathFor(path));
     }
 
     private static void ApplyEnvironmentBackendUrl(AgentConfig config, string? environmentBackendUrl)
