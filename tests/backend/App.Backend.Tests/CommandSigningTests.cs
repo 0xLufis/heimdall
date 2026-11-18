@@ -274,7 +274,7 @@ public class CommandSigningTests
             "ServerPublicKey", "TrustedCaCertificatesPem", "MqttUseTls",
             "AllowUnsignedCommands", "AllowLegacyCommandSignatures", "AllowUnsignedPlugins", "AllowUnconfinedPlugins", "AllowedPluginCapabilities",
             "Environment", "ExtensionApiKey", "PluginsDirectory", "SandboxesDirectory", "RequireLoopbackForExtensions",
-            "EnforceHardwareBinding", "SpoolEncryptionMode", "TelemetryPayloadEncryption", "AllowRemoteExecution", "PiiScrubberStrictLevel"
+            "EnforceHardwareBinding", "SpoolEncryptionMode", "TelemetryPayloadEncryption", "AllowRemoteExecution"
         })
         {
             Assert.Contains(anchor, agentSettings);

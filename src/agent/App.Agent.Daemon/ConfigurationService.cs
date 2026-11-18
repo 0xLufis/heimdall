@@ -119,10 +119,9 @@ public class AgentConfig
     /// </summary>
     public bool AllowLegacyCommandSignatures { get; set; } = false;
 
-    /// <summary>
-    /// Strictness level for scrubbers stripping PII and tokens from telemetry payloads ('Strict', 'Standard', 'Disabled').
-    /// </summary>
-    public string PiiScrubberStrictLevel { get; set; } = "Strict";
+    // PiiScrubberStrictLevel was removed: nothing read it after the process secret scrubber and the file system scanner
+    // were deleted. Files that still contain it load unchanged and keep it as an unknown property (ExtensionData); a remote
+    // update that names it is refused like any unknown key.
 
     // Performance & Limits
     // MaxNetworkEgressBytesPerSec, DeltaEvaluationAlgorithm and DeadbandTolerancePercentage were removed

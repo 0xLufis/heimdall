@@ -15,11 +15,12 @@ export interface MasterPolicyPushBody {
 /**
  * The master policy's keys that are agent settings (`AgentConfig`, any case). The agent refuses a SET_MASTER_POLICY that
  * names anything else, as a whole ("... are not settings of this agent version; nothing was changed"), and a template
- * stored before settings were removed (egress limit, delta evaluation algorithm, deadband) still holds them.
+ * stored before settings were removed (egress limit, delta evaluation algorithm, deadband, PII scrubber level) still
+ * holds them.
  */
 export const MASTER_POLICY_AGENT_SETTINGS = [
   'configSchemaVersion', 'enforceHardwareBinding', 'spoolEncryptionMode', 'telemetryPayloadEncryption', 'allowRemoteExecution',
-  'piiScrubberStrictLevel', 'maxSpoolDiskMb', 'maxMemoryMb', 'heartbeatIntervalSeconds'
+  'maxSpoolDiskMb', 'maxMemoryMb', 'heartbeatIntervalSeconds'
 ] as const
 
 /** The policy with only its agent settings (see {@link MASTER_POLICY_AGENT_SETTINGS}). */

@@ -148,7 +148,7 @@ describe('master policy push: agent settings only (follow-up configure-page-sett
       deadbandTolerancePercentage: 1.0, maxSpoolDiskMb: 500, maxMemoryMb: 512, heartbeatIntervalSeconds: 10
     }
     const sent = JSON.parse(masterPolicyPushBody(stored, { kind: 'active-organization' }).policyJson)
-    for (const removed of ['maxNetworkEgressBytesPerSec', 'deltaEvaluationAlgorithm', 'deadbandTolerancePercentage']) expect(sent).not.toHaveProperty(removed)
+    for (const removed of ['maxNetworkEgressBytesPerSec', 'deltaEvaluationAlgorithm', 'deadbandTolerancePercentage', 'piiScrubberStrictLevel']) expect(sent).not.toHaveProperty(removed)
     expect(sent).toMatchObject({ maxSpoolDiskMb: 500, maxMemoryMb: 512, heartbeatIntervalSeconds: 10, allowRemoteExecution: true })
     expect(masterPolicyPushBody(null, { kind: 'active-organization' })).toEqual({ policyJson: '{}' })
   })
@@ -165,7 +165,7 @@ describe('master policy push: agent settings only (follow-up configure-page-sett
     const { readFileSync } = await import('node:fs')
     const { resolve } = await import('node:path')
     const page = readFileSync(resolve(__dirname, '../../../src/frontend/web/app/pages/dashboard/admin/system-settings.vue'), 'utf-8')
-    expect(page).not.toMatch(/maxNetworkEgressBytesPerSec|deadbandTolerancePercentage|deltaEvaluationAlgorithm/)
+    expect(page).not.toMatch(/maxNetworkEgressBytesPerSec|deadbandTolerancePercentage|deltaEvaluationAlgorithm|piiScrubberStrictLevel|PII & IP Scrubber/)
   })
 })
 

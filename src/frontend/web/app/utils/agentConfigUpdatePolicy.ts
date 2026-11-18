@@ -142,7 +142,6 @@ export const FLEET_POLICY_AGENT_SETTINGS = [
 export const FLEET_POLICY_ANCHOR_SETTINGS = [
   { field: 'backendUrl', key: 'BackendUrl' },
   { field: 'spoolEncryptionMode', key: 'SpoolEncryptionMode' },
-  { field: 'piiScrubberStrictLevel', key: 'PiiScrubberStrictLevel' },
   { field: 'enforceHardwareBinding', key: 'EnforceHardwareBinding' },
   { field: 'allowRemoteExecution', key: 'AllowRemoteExecution' }
 ] as const satisfies ReadonlyArray<{ field: keyof FleetAgentPolicy; key: string }>

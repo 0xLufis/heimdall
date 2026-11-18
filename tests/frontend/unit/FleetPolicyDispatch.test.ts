@@ -46,11 +46,13 @@ describe('the agent configuration of a fleet-policy push', () => {
     const withAnchors = fleetPolicyAgentConfig(POLICY as any, true)
     expect(withAnchors.config).toEqual({
       MaxSpoolDiskMb: 750, HeartbeatIntervalSeconds: 15, BackendUrl: 'https://heimdall.plant.example:5001',
-      SpoolEncryptionMode: 'AES_256_GCM', PiiScrubberStrictLevel: 'Strict', EnforceHardwareBinding: true, AllowRemoteExecution: false
+      SpoolEncryptionMode: 'AES_256_GCM', EnforceHardwareBinding: true, AllowRemoteExecution: false
     })
     expect(withAnchors.summary).toMatch(/security and transport settings$/)
     // Never the policy's own fields (rules, recipe), settings the agent no longer has, or authentication.
-    for (const key of ['ouTagRules', 'assignedTemplate', 'assignedTemplateId', 'configSchemaVersion', 'deltaEvaluationAlgorithm', 'authType', 'AuthType']) {
+    // PiiScrubberStrictLevel left the agent (follow-up pii-strict-level): a policy that still holds it does not send it.
+    for (const key of ['ouTagRules', 'assignedTemplate', 'assignedTemplateId', 'configSchemaVersion', 'deltaEvaluationAlgorithm', 'authType', 'AuthType',
+      'PiiScrubberStrictLevel', 'piiScrubberStrictLevel']) {
       expect(withAnchors.config).not.toHaveProperty(key)
     }
   })
@@ -127,13 +129,17 @@ describe('the telemetry configuration page', () => {
 
     await wrapper.get('[data-testid="fleet-push-anchors"]').setValue(true)
     await pushFirstHost(wrapper)
-    expect(dispatches()[1]!.config).toMatchObject({ BackendUrl: 'https://heimdall.plant.example:5001', PiiScrubberStrictLevel: 'Strict', AllowRemoteExecution: false })
+    expect(dispatches()[1]!.config).toMatchObject({ BackendUrl: 'https://heimdall.plant.example:5001', AllowRemoteExecution: false })
+    expect(dispatches()[1]!.config).not.toHaveProperty('PiiScrubberStrictLevel')
   })
 
   it('offers no delta evaluation algorithm: it is not an agent setting (follow-up configure-page-settings)', { timeout: 30000 }, async () => {
     const wrapper = await page('system_admin')
     expect(wrapper.text()).not.toMatch(/Delta Evaluation/)
     expect(wrapper.find('[aria-label="Delta Evaluation Algorithm"]').exists()).toBe(false)
+    // Nor a PII scrubber level, which nothing read (follow-up pii-strict-level).
+    expect(wrapper.find('[data-testid="fleet-security-settings"]').exists()).toBe(true)
+    expect(wrapper.text()).not.toMatch(/PII & IP Scrubber/)
   })
 
   it('does not push settings the agent would reject', { timeout: 30000 }, async () => {

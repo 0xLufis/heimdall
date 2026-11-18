@@ -11,7 +11,7 @@ using App.Contracts.Security;
 /// for a caller who holds only <c>EndpointConfigManagement</c>. The agent merges exactly the properties a payload names
 /// (case-insensitively) and refuses only payloads that weaken its own command checks (<c>WeakensCommandSecurity</c>);
 /// trust and transport anchors (server key, trusted CAs, backend URL, MQTT / TLS and authentication, plugin policy,
-/// directories, extension API, encryption and PII switches) and every key not listed here need system administration.
+/// directories, extension API, encryption switches) and every key not listed here need system administration.
 /// </summary>
 public static class AgentConfigUpdatePolicy
 {

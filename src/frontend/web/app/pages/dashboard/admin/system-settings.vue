@@ -72,7 +72,6 @@ const masterPolicy = ref({
   spoolEncryptionMode: 'AES_256_GCM',
   telemetryPayloadEncryption: false,
   allowRemoteExecution: true,
-  piiScrubberStrictLevel: 'Strict',
   maxSpoolDiskMb: 500,
   maxMemoryMb: 512,
   heartbeatIntervalSeconds: 10,
@@ -859,17 +858,6 @@ const { denied: accessDenied } = usePageAccess(mayOpenPage, () => { trackInitial
                 <option value="DPAPI">Windows DPAPI Machine Scope</option>
                 <option value="Plaintext">Plaintext (Development Only)</option>
               </NativeSelect>
-            </div>
-
-            <div>
-              <label class="text-xs font-semibold text-muted-foreground">PII & IP Scrubber Level</label>
-              <SegmentedControl
-                v-model="masterPolicy.piiScrubberStrictLevel"
-                aria-label="PII & IP Scrubber Level"
-                :options="[{ value: 'Strict', label: 'Strict' }, { value: 'Standard', label: 'Standard' }, { value: 'Disabled', label: 'Disabled' }]"
-                block
-                class="mt-1.5"
-              />
             </div>
 
             <div>

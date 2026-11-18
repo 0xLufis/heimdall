@@ -13,6 +13,5 @@
   "MaxSpoolDiskMb": 500,
   "SpoolEncryptionMode": "AES_256_GCM",
   "MaxReportPayloadBytes": 1048576,
-  "PiiScrubberStrictLevel": "Strict",
   "PlcDrivers": []
 }

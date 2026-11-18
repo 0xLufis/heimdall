@@ -37,7 +37,6 @@ public static class AgentConfigValidator
     public static readonly IReadOnlyList<string> AuthTypes = new[] { "NoAuth", "HeimdallCert", "UserCert", "ApiKey" };
     public static readonly IReadOnlyList<string> Environments = new[] { "Production", "Staging", "Development", "Test" };
     public static readonly IReadOnlyList<string> SpoolEncryptionModes = new[] { "AES_256_GCM", "DPAPI", "Plaintext" };
-    public static readonly IReadOnlyList<string> PiiScrubberLevels = new[] { "Strict", "Standard", "Disabled" };
     public static readonly IReadOnlyList<string> ChecksumAlgorithms = new[] { "SHA256", "SHA384", "SHA512" };
 
     public const int MaxWatchDirectories = 64;
@@ -172,7 +171,6 @@ public static class AgentConfigValidator
         }
 
         config.SpoolEncryptionMode = Enumeration(issues, repair, nameof(AgentConfig.SpoolEncryptionMode), config.SpoolEncryptionMode, SpoolEncryptionModes, defaults.SpoolEncryptionMode);
-        config.PiiScrubberStrictLevel = Enumeration(issues, repair, nameof(AgentConfig.PiiScrubberStrictLevel), config.PiiScrubberStrictLevel, PiiScrubberLevels, defaults.PiiScrubberStrictLevel);
         config.RecipeChecksumAlgorithm = Enumeration(issues, repair, nameof(AgentConfig.RecipeChecksumAlgorithm), config.RecipeChecksumAlgorithm, ChecksumAlgorithms, defaults.RecipeChecksumAlgorithm);
 
         // --- Paths and free text --------------------------------------------------------------

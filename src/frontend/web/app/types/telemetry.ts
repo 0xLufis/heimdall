@@ -116,7 +116,6 @@ export interface FleetAgentPolicy {
   telemetryPayloadEncryption: boolean
   allowRemoteExecution: boolean
   allowUnsignedCommands: boolean
-  piiScrubberStrictLevel: 'Strict' | 'Standard' | 'Disabled'
   maxSpoolDiskMb: number
   heartbeatIntervalSeconds: number
   assignedTemplateId?: string

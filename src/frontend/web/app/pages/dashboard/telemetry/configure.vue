@@ -130,7 +130,6 @@ const fleetPolicy = ref<FleetAgentPolicy>({
   telemetryPayloadEncryption: false,
   allowRemoteExecution: true,
   allowUnsignedCommands: false,
-  piiScrubberStrictLevel: 'Strict',
   maxSpoolDiskMb: 500,
   heartbeatIntervalSeconds: 10,
   assignedTemplateId: 'standard-factory-baseline',
@@ -835,17 +834,6 @@ const pushToAllHosts = () => pushToHosts(controllers.value, 'fleet controllers')
                 <option value="DPAPI">Windows DPAPI</option>
                 <option value="Plaintext">Plaintext (Development only)</option>
               </NativeSelect>
-            </div>
-
-            <!-- PII Scrubber -->
-            <div class="space-y-1.5">
-              <Label class="text-xs font-medium text-muted-foreground">PII & IP Scrubber Level</Label>
-              <SegmentedControl
-                v-model="fleetPolicy.piiScrubberStrictLevel"
-                aria-label="PII & IP Scrubber Level"
-                :options="[{ value: 'Strict', label: 'Strict' }, { value: 'Standard', label: 'Standard' }, { value: 'Disabled', label: 'Disabled' }]"
-                block
-              />
             </div>
           </div>
 

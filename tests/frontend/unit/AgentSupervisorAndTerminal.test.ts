@@ -65,7 +65,6 @@ describe('Agent Supervisor, Recipe Watcher & Terminal Kiosk', () => {
         spoolEncryptionMode: 'AES_256_GCM',
         telemetryPayloadEncryption: false,
         allowRemoteExecution: true,
-        piiScrubberStrictLevel: 'Strict',
         maxSpoolDiskMb: 500,
         maxMemoryMb: 512,
         heartbeatIntervalSeconds: 10

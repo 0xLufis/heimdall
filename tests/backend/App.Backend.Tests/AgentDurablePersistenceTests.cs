@@ -560,6 +560,32 @@ public class AgentDurablePersistenceTests : IDisposable
         Assert.Equal(45, service.Config.HeartbeatIntervalSeconds);
     }
 
+    [Fact]
+    public void PiiScrubberStrictLevel_IsNoSettingAnyMore_AndAConfigurationThatHasItStillLoads()
+    {
+        // Follow-up pii-strict-level: validated and offered, but read by nothing once the process secret scrubber and the
+        // file system scanner were deleted. It is neither a setting nor written any more.
+        Assert.Null(typeof(AgentConfig).GetProperty("PiiScrubberStrictLevel"));
+        Assert.DoesNotContain("PiiScrubberStrictLevel", System.Text.Json.JsonSerializer.Serialize(new AgentConfig()), StringComparison.Ordinal);
+        Assert.DoesNotContain("PiiScrubberStrictLevel", File.ReadAllText(RepoFile("packaging", "agent", "default-config.json")), StringComparison.Ordinal);
+
+        // An agent.json that still has it loads as it is, without a validation error or a recovery.
+        var paths = AgentPaths.ForRoot(_root);
+        var json = GoodConfigJson.TrimEnd('}') + ",\"PiiScrubberStrictLevel\":\"Disabled\"}";
+        var parsed = AgentConfigStore.TryParse(Encoding.UTF8.GetBytes(json), out _, out var detail);
+        Assert.True(parsed != null, detail);
+        Assert.DoesNotContain(AgentConfigValidator.Validate(parsed!), i => i.IsError);
+        File.WriteAllText(paths.ConfigFile, json);
+        var service = new ConfigurationService(NullLogger<ConfigurationService>.Instance, paths: paths);
+        Assert.Equal("http://plant-a.example:5001", service.Config.BackendUrl);
+        Assert.Equal(15, service.Config.HeartbeatIntervalSeconds);
+
+        // A remote update that names it is refused as a whole, like any key that is not a setting.
+        Assert.False(service.ApplyAuthenticatedConfigUpdate("{\"HeartbeatIntervalSeconds\":20,\"PiiScrubberStrictLevel\":\"Strict\"}", out var problem));
+        Assert.Contains("PiiScrubberStrictLevel is not a setting of this agent version", problem);
+        Assert.Equal(15, service.Config.HeartbeatIntervalSeconds);
+    }
+
     // ---------------------------------------------------------------- state files
 
     private sealed class Marker
