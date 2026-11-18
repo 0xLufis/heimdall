@@ -65,6 +65,15 @@ public interface IBuiltInPlugin
     bool EnabledByDefault => false;
 
     IPluginRuntime CreateRuntime(PluginContext context);
+
+    /// <summary>
+    /// What the plugin would refuse in an effective configuration (the schema's defaults applied) beyond what its
+    /// configuration schema expresses, e.g. a URL scheme or a combination of settings; empty when it accepts it.
+    /// Checked when the configuration is changed (<c>PLUGIN_CONTROL configure</c>, the local API), so such a
+    /// configuration is rejected up front instead of being saved and refused at the next start. Quick and free of side
+    /// effects.
+    /// </summary>
+    IReadOnlyList<string> ValidateConfiguration(JsonObject configuration) => Array.Empty<string>();
 }
 
 /// <summary>Thrown when a plugin uses something its manifest did not declare (or the policy no longer allows).</summary>

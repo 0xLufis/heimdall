@@ -609,7 +609,21 @@ public class PluginManager : IPluginManager
         }
 
         var problems = new List<string>();
-        PluginManifestRules.ResolveConfiguration(descriptor.Manifest.ConfigurationSchema, merged, problems);
+        var effective = PluginManifestRules.ResolveConfiguration(descriptor.Manifest.ConfigurationSchema, merged, problems);
+        // A built-in plugin checks what its schema cannot express; only a changed configuration, so a plugin can always
+        // be enabled or disabled.
+        if (problems.Count == 0 && configuration != null && descriptor.BuiltIn is { } builtIn)
+        {
+            try
+            {
+                problems.AddRange(builtIn.ValidateConfiguration(effective));
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Built-in plugin '{PluginId}' could not check a configuration.", id);
+                problems.Add("The plugin could not check it: " + ex.Message);
+            }
+        }
         if (problems.Count > 0)
             return Task.FromResult(new PluginOperationResult(false, "Configuration rejected: " + string.Join(" ", problems), ErrorCode: ErrorCode.InvalidInput));
 

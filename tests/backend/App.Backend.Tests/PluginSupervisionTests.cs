@@ -625,6 +625,55 @@ public class PluginSupervisionTests : IDisposable
     }
 
     [Fact]
+    public async Task ABuiltInPlugin_RejectsAConfigurationItWouldRefuse_BeforeItIsSaved()
+    {
+        // Coordinator request with C6: a PLUGIN_CONTROL configure the kiosk would refuse at its start was saved first.
+        var picky = new PickyBuiltIn();
+        var (_, manager, config) = Host(picky);
+
+        var refused = await manager.ConfigureAsync("picky", null, new JsonObject { ["url"] = "http://intranet/hmi" });
+        Assert.False(refused.Success);
+        Assert.Equal(ErrorCode.InvalidInput, refused.ErrorCode);
+        Assert.Contains("url must use https", refused.Message);
+        Assert.Null(config.Config.Plugins?.GetValueOrDefault("picky")?.Configuration);
+
+        // The plugin sees the effective configuration (defaults applied) and failures of its own check are a refusal.
+        Assert.True((await manager.ConfigureAsync("picky", null, new JsonObject { ["url"] = "https://intranet/hmi" })).Success);
+        Assert.Equal(7, (int)picky.Checked.Last()["zoom"]!);
+        var crashed = await manager.ConfigureAsync("picky", null, new JsonObject { ["url"] = "https://throw" });
+        Assert.False(crashed.Success);
+        Assert.Contains("could not check it", crashed.Message);
+
+        // Enabling or disabling alone is never refused by the plugin's check.
+        Assert.True((await manager.ConfigureAsync("picky", false, null)).Success);
+        Assert.Equal("https://intranet/hmi", (string)config.Config.Plugins!["picky"].Configuration!["url"]!);
+    }
+
+    private sealed class PickyBuiltIn : IBuiltInPlugin
+    {
+        public PluginManifest Manifest { get; } = new FakeBuiltInPlugin("picky", schema: new PluginConfigurationSchema
+        {
+            Properties = new(StringComparer.OrdinalIgnoreCase)
+            {
+                ["url"] = new PluginConfigurationProperty { Type = "string" },
+                ["zoom"] = new PluginConfigurationProperty { Type = "integer", Default = System.Text.Json.JsonSerializer.SerializeToElement(7) }
+            }
+        }).Manifest;
+
+        public List<JsonObject> Checked { get; } = new();
+
+        public IPluginRuntime CreateRuntime(PluginContext context) => new FakeRuntimeFactory().Create();
+
+        public IReadOnlyList<string> ValidateConfiguration(JsonObject configuration)
+        {
+            Checked.Add(configuration);
+            string url = (string?)configuration["url"] ?? "";
+            if (url == "https://throw") throw new InvalidOperationException("boom");
+            return url.StartsWith("https://", StringComparison.Ordinal) ? Array.Empty<string>() : new[] { "url must use https." };
+        }
+    }
+
+    [Fact]
     public async Task ACommandPluginsStatus_ReportsTheConfinementOfItsExecutions()
     {
         // Review ui-11: only supervised service plugins reported a confinement, so the dashboard showed command plugins
