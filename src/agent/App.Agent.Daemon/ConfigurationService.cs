@@ -67,13 +67,22 @@ public class AgentConfig
     public string? TrustedCaCertificatesPem { get; set; }
 
     /// <summary>
-    /// TLS to the MQTT broker, independent of client-certificate authentication. The broker certificate is
-    /// checked against <see cref="TrustedCaCertificatesPem"/> (host name and chain), or by the operating
-    /// system's trust store when that is empty. Without an explicit port (<c>MQTT_BROKER_PORT</c>) the agent
-    /// then connects to 8883. The environment variable <c>MQTT_USE_TLS</c> (true/false) overrides it.
-    /// <c>AuthType</c> <c>HeimdallCert</c> / <c>UserCert</c> with a client certificate implies TLS.
+    /// TLS to the MQTT broker, independent of client-certificate authentication. The broker certificate must match the
+    /// host name and be the one <see cref="MqttTrustedBrokerCertificatesPem"/> pins, or else be issued by a Heimdall CA of
+    /// <see cref="TrustedCaCertificatesPem"/> (a bundle that does not mark the Heimdall CA accepts any of its CAs, with a
+    /// warning), or pass the operating system's trust store when there is no bundle (<c>MqttBrokerTrust</c>). Without an
+    /// explicit port (<c>MQTT_BROKER_PORT</c>) the agent then connects to 8883. The environment variable
+    /// <c>MQTT_USE_TLS</c> (true/false) overrides it. <c>AuthType</c> <c>HeimdallCert</c> / <c>UserCert</c> with a client
+    /// certificate implies TLS.
     /// </summary>
     public bool MqttUseTls { get; set; }
+
+    /// <summary>
+    /// PEM certificates the MQTT broker's TLS certificate must be, or chain to, instead of a Heimdall-issued one: for a
+    /// broker whose certificate an enterprise or public CA issued. A trust anchor: set it in agent.json (or by a system
+    /// administrator's configuration update).
+    /// </summary>
+    public string? MqttTrustedBrokerCertificatesPem { get; set; }
 
     // Master Governance & Encryption Template Flags
     /// <summary>

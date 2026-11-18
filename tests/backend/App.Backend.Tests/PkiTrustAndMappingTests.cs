@@ -335,16 +335,20 @@ public class PkiTrustAndMappingTests
             await db.SaveChangesAsync();
         }
 
-        // A tenant IT administrator of org-a issues a certificate naming org-b's hostname and machine identifier.
-        var byHost = await pki.IssueAsync(new IssueCertificateRequest { Kind = "computer", Hostname = "HMI-01" }, "it@org-a", organizationId: "org-a");
-        var byUri = await pki.IssueAsync(new IssueCertificateRequest { Kind = "computer", MachineIdentifier = "m-org-b" }, "it@org-a", organizationId: "org-a");
-        foreach (var issued in new[] { byHost, byUri })
+        // A tenant IT administrator of org-a cannot issue a certificate naming org-b's hostname or machine identifier
+        // (review sweep-08: issuance used to accept any name, and only the mapping held).
+        await Assert.ThrowsAsync<ArgumentException>(() => pki.IssueAsync(new IssueCertificateRequest { Kind = "computer", Hostname = "HMI-01" }, "it@org-a", organizationId: "org-a"));
+        await Assert.ThrowsAsync<ArgumentException>(() => pki.IssueAsync(new IssueCertificateRequest { Kind = "computer", MachineIdentifier = "m-org-b" }, "it@org-a", organizationId: "org-a"));
+
+        // org-a's own controller: its certificate maps to it.
+        var ownA = await AddPc(factory, "HMI-02", "m-org-a");
+        await using (var db = factory.CreateDbContext())
         {
-            var validation = await pki.ValidateAsync(issued.CertificatePem);
-            Assert.True(validation.Valid, validation.Reason);
-            Assert.Null(validation.Computer);
-            Assert.Equal("Unmapped", (await pki.ResolveWorkstationAsync(issued.CertificatePem)).Status);
+            (await db.ClientPcs.FindAsync(ownA.Id))!.OrganizationId = "org-a";
+            await db.SaveChangesAsync();
         }
+        var byHost = await pki.IssueAsync(new IssueCertificateRequest { Kind = "computer", Hostname = "HMI-02", MachineIdentifier = "m-org-a" }, "it@org-a", organizationId: "org-a");
+        Assert.Equal(ownA.Id, (await pki.ValidateAsync(byHost.CertificatePem)).Computer?.ClientPcId);
 
         // The owning organization's and platform (organization-less) certificates still map.
         var own = await pki.IssueAsync(new IssueCertificateRequest { Kind = "computer", Hostname = "HMI-01" }, "it@org-b", organizationId: "org-b");

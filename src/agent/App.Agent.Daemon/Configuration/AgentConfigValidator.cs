@@ -142,6 +142,13 @@ public static class AgentConfigValidator
                 "contains no parseable PEM certificate; signed plugins will be rejected", true));
         }
 
+        if (!string.IsNullOrWhiteSpace(config.MqttTrustedBrokerCertificatesPem) && !IsParseableCertificateBundle(config.MqttTrustedBrokerCertificatesPem))
+        {
+            // Fail-secure: an unreadable pin means no broker certificate is accepted over TLS.
+            issues.Add(new ConfigIssue(nameof(AgentConfig.MqttTrustedBrokerCertificatesPem),
+                "contains no parseable PEM certificate; the MQTT broker will be refused over TLS", true));
+        }
+
         // --- Policy enumerations --------------------------------------------------------------
         string? canonicalEnvironment = Canonical(Environments, config.Environment);
         if (canonicalEnvironment == null)

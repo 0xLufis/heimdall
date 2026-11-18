@@ -30,6 +30,15 @@ public class PkiService
     private readonly ILogger<PkiService> _logger;
     private readonly X509RevocationMode _externalRevocationMode;
     private readonly string? _publicBaseUrl;
+    private readonly IReadOnlyList<string> _platformHostnames;
+
+    /// <summary>
+    /// Host names of the platform (the MQTT broker agents connect to, the backend, the web app), comma-separated. A tenant
+    /// cannot get a computer certificate for them (review sweep-08: agents accept a Heimdall-issued certificate for the
+    /// broker's host name as the broker). The host of <see cref="PublicUrlConfigKey"/> and a non-loopback
+    /// <c>MQTT_BROKER_HOST</c> are reserved as well.
+    /// </summary>
+    public const string PlatformHostnamesConfigKey = "HEIMDALL_PLATFORM_HOSTNAMES";
 
     /// <summary>
     /// Public base URL under which relying parties reach the backend's PKI endpoints. When set, issued
@@ -45,6 +54,62 @@ public class PkiService
             ? mode
             : X509RevocationMode.NoCheck;
         _publicBaseUrl = configuration?[PublicUrlConfigKey];
+        _platformHostnames = PlatformHostnames(configuration);
+    }
+
+    /// <summary>The reserved platform host names (<see cref="PlatformHostnamesConfigKey"/>), lower case, without a trailing dot.</summary>
+    public static IReadOnlyList<string> PlatformHostnames(IConfiguration? configuration)
+    {
+        var names = new List<string>();
+        names.AddRange((configuration?[PlatformHostnamesConfigKey] ?? string.Empty).Split(new[] { ',', ';', ' ' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        if (Uri.TryCreate(configuration?[PublicUrlConfigKey], UriKind.Absolute, out var publicUrl)) names.Add(publicUrl.Host);
+        foreach (var key in new[] { "MQTT_BROKER_HOST", "Mqtt:BrokerHost" })
+        {
+            string? host = configuration?[key]?.Trim();
+            bool loopback = string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase)
+                            || (System.Net.IPAddress.TryParse(host, out var address) && System.Net.IPAddress.IsLoopback(address));
+            if (!string.IsNullOrEmpty(host) && !loopback) names.Add(host);
+        }
+        return names.Select(NormalizeHostname).Where(n => n.Length > 0).Distinct(StringComparer.Ordinal).ToList();
+    }
+
+    private static string NormalizeHostname(string name) => name.Trim().TrimEnd('.').ToLowerInvariant();
+
+    private bool IsPlatformHostname(string name) => _platformHostnames.Contains(NormalizeHostname(name), StringComparer.Ordinal);
+
+    /// <summary>
+    /// A tenant's computer certificate names one of the tenant's own client PCs (review sweep-08: any host name and machine
+    /// identifier used to be accepted, so a tenant IT administrator could obtain a Heimdall certificate that agents of every
+    /// tenant accepted as their MQTT broker): its host name (or an FQDN whose first label it is) and / or its machine
+    /// identifier, the client PC given by id if any, a common name that is one of those, and never a platform host name.
+    /// </summary>
+    private async Task EnsureTenantMayIssueComputerAsync(IssueCertificateRequest request, string organizationId)
+    {
+        string? hostname = string.IsNullOrWhiteSpace(request.Hostname) ? null : request.Hostname.Trim();
+        string? machineIdentifier = string.IsNullOrWhiteSpace(request.MachineIdentifier) ? null : request.MachineIdentifier.Trim();
+        string? commonName = string.IsNullOrWhiteSpace(request.CommonName) ? null : request.CommonName.Trim();
+        foreach (var name in new[] { hostname, commonName })
+        {
+            if (name != null && IsPlatformHostname(name))
+                throw new ArgumentException($"'{name}' is a host name of the Heimdall platform; only a platform administrator issues certificates for it.");
+        }
+
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var own = await db.ClientPcs.AsNoTracking().IgnoreQueryFilters()
+            .Where(p => p.OrganizationId == organizationId && (request.ClientPcId == null || p.Id == request.ClientPcId))
+            .Select(p => new { p.Id, p.Hostname, p.MachineIdentifier })
+            .ToListAsync();
+        if (request.ClientPcId != null && own.Count == 0)
+            throw new ArgumentException("The client PC does not belong to your organization.");
+
+        static bool Same(string? a, string? b) => a != null && b != null && string.Equals(a.Trim(), b.Trim(), StringComparison.OrdinalIgnoreCase);
+        bool HostMatches(string? pcHostname) => hostname == null || Same(hostname, pcHostname)
+            || (hostname.Contains('.', StringComparison.Ordinal) && Same(hostname.Split('.')[0], pcHostname));
+        var match = own.FirstOrDefault(pc => HostMatches(pc.Hostname) && (machineIdentifier == null || Same(machineIdentifier, pc.MachineIdentifier)));
+        if (match == null)
+            throw new ArgumentException("A computer certificate of an organization names one of its own client PCs: that PC's host name and / or machine identifier.");
+        if (commonName != null && !Same(commonName, hostname) && !Same(commonName, machineIdentifier) && !Same(commonName, match.Hostname) && !Same(commonName, match.MachineIdentifier))
+            throw new ArgumentException("The common name of a computer certificate is its client PC's host name or machine identifier.");
     }
 
     // ------------------------------------------------------------------ trust store
@@ -353,6 +418,7 @@ public class PkiService
     {
         var kind = NormalizeKind(request.Kind);
         if (kind is not ("user" or "computer" or "server")) throw new ArgumentException("Kind must be user, computer or server.");
+        if (kind == "computer" && organizationId != null) await EnsureTenantMayIssueComputerAsync(request, organizationId);
 
         var san = new SubjectAlternativeNameBuilder();
         string commonName;

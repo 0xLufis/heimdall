@@ -589,16 +589,26 @@ public class CertificateManagementController : ControllerBase
 
             if (existingCert == null)
             {
-                var issued = await _pki.IssueAsync(new IssueCertificateRequest
+                IssuedCertificate issued;
+                try
                 {
-                    Kind = "computer",
-                    CommonName = pc.Hostname ?? pc.Name,
-                    Hostname = pc.Hostname ?? pc.Name,
-                    MachineIdentifier = pc.MachineIdentifier,
-                    ClientPcId = pc.Id,
-                    ProfileName = matchingRule.ProfileName,
-                    ValidityDays = matchingRule.ValidityYears * 365
-                }, CurrentUser, Scope);
+                    issued = await _pki.IssueAsync(new IssueCertificateRequest
+                    {
+                        Kind = "computer",
+                        CommonName = pc.Hostname ?? pc.Name,
+                        Hostname = pc.Hostname ?? pc.Name,
+                        MachineIdentifier = pc.MachineIdentifier,
+                        ClientPcId = pc.Id,
+                        ProfileName = matchingRule.ProfileName,
+                        ValidityDays = matchingRule.ValidityYears * 365
+                    }, CurrentUser, Scope);
+                }
+                catch (ArgumentException ex)
+                {
+                    // A tenant enrols only its own client PCs, never under a platform host name (PkiService.IssueAsync).
+                    _logger.LogWarning("OU certificate sync skipped client PC {ClientPcId}: {Reason}", pc.Id, ex.Message);
+                    continue;
+                }
 
                 pc.CertificateThumbprint = issued.Record.Thumbprint;
                 pc.CertificateProfileName = matchingRule.ProfileName;

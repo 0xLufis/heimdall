@@ -60,6 +60,12 @@ public class TenantCertificateAndDirectoryScopingTests
 
         // A tenant-owned row with the server profile and a stored key (e.g. issued before this fix) is never picked as
         // the countersigning certificate; the platform's own is created instead.
+        await using (var db = factory.CreateDbContext())
+        {
+            // A tenant's computer certificate names one of its own client PCs (review sweep-08).
+            db.ClientPcs.Add(new ClientPc { Id = Guid.NewGuid(), Name = "tenant-box", Hostname = "tenant-box", OrganizationId = "org-a", MacAddress = "02:00:00:00:0A:01" });
+            await db.SaveChangesAsync();
+        }
         var foreign = await pki.IssueAsync(new IssueCertificateRequest { Kind = "computer", Hostname = "tenant-box" }, "u-it", "org-a");
         await using (var db = factory.CreateDbContext())
         {

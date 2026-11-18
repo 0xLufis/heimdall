@@ -51,7 +51,8 @@ release images, which ignore `HEIMDALL_ENABLE_DEBUG`.
 | `HEIMDALL_ENABLE_DEV` | `false` | **Dev builds only** (section 0). Dev features (dev endpoints, dev settings override, simulated AD discovery, Swagger, dev CORS). Ignored in the `Production` environment and in release builds. |
 | `HEIMDALL_ENABLE_DEBUG` / `HEIMDALL_DEBUG` | `false` | **Dev builds only** (section 0). Debug features: raw diagnostic snapshot / telemetry dumps and snapshot JSON download. Not refused by the `Production` environment, but a release build ignores it (warned at start-up). |
 | `HEIMDALL_LEGACY_COMMAND_SIGNATURES` | `true` | Also emit the old payload-only command signature for agents older than the envelope format. Set `false` once every agent is updated. |
-| `HEIMDALL_PKI_PUBLIC_URL` | — | Public base URL put into new certificates as CRL distribution point / OCSP (AIA). |
+| `HEIMDALL_PKI_PUBLIC_URL` | — | Public base URL put into new certificates as CRL distribution point / OCSP (AIA). Its host is a reserved platform host name (next row). |
+| `HEIMDALL_PLATFORM_HOSTNAMES` | — | Host names of the platform, comma-separated: the MQTT broker host agents connect to (their `MQTT_BROKER_HOST`), the backend and web app host names. A tenant cannot obtain a Heimdall computer certificate for them (400), so no tenant can impersonate the broker to agents, which accept a Heimdall-issued broker certificate; platform administrators can. The host of `HEIMDALL_PKI_PUBLIC_URL` and a non-loopback `MQTT_BROKER_HOST` / `Mqtt:BrokerHost` are reserved too. Tenants' computer certificates name their own client PCs only (host name, or an FQDN whose first label it is, and / or machine identifier). |
 | `COPIA_WEBHOOK_SECRET` | — | HMAC secret of the Copia webhook; **required (prod)** if Copia is used (503 otherwise), and the signature header is mandatory when set. |
 | `COPIA_API_URL`, `COPIA_DEVICE_LINK_ENABLED` | — | Optional Copia DeviceLink notification. |
 | `MQTT_EMBEDDED_BROKER`, `MQTT_EMBEDDED_PORT` | `true`, `1883` | Host the MQTTnet broker inside the backend. Set `false` to use an external broker. With the embedded broker the backend's ingestion client always connects to it on loopback and `MQTT_EMBEDDED_PORT`; agents publish to that port (their own `MQTT_BROKER_PORT`). |
@@ -161,7 +162,7 @@ a certificate listed itself is accepted whatever host it names). Environment var
 | `HEIMDALL_SPOOL_DIR` | `<install dir>/telemetry_spool` (writable fallbacks) | Offline spool (AES-256-GCM encrypted unless `SpoolEncryptionMode: Plaintext`). |
 | `HEIMDALL_ORGANIZATION_ID` | — | Organisation hint for registration. |
 | `HEIMDALL_ENABLE_DEV`, `HEIMDALL_ENABLE_DEBUG` | `false` | **Dev builds only** (section 0). Dev features (ADS / OPC UA simulation servers, ADS toggle) and debug features (`GET /api/diagnostics/dump`, the `DIAGNOSTIC_DUMP` command, live OPC UA node values in `/api/status`); dev features stay off in the Production environment. |
-| `HEIMDALL_EXTENSION_KEY` | — | Key of the local extension API (passed to process plugins that declare `localapi`). |
+| `HEIMDALL_EXTENSION_KEY` | generated `<state>/extension-api.key` | Key of the local extension API, required of every caller (`X-Extension-Key` / Bearer), loopback ones too; `ExtensionApiKey` in `agent.json` takes precedence. Passed to process plugins that declare `localapi`. |
 | `HEIMDALL_TERMINAL_TOKEN`, `HEIMDALL_WEB_URL`, `HEIMDALL_STATION_ID` | — | Kiosk browser plugin fallbacks for `token`, `baseUrl`, `stationId` (same variables as the tray script). The token is read only with capability `secret:terminal-token`. |
 | `HEIMDALL_TEST_CHROME` | — | Tests only: browser executable for `KioskBrowserRealChromeTests`. |
 
@@ -170,6 +171,13 @@ Plugin settings in `agent.json` (details: `docs/architecture/AGENT_PLUGINS.md`):
 `AllowedPluginCapabilities` (default `network, network.loopback, fs.read, fs.write, plc.read, localapi, display,
 process, secret:terminal-token`; a remote update cannot widen it), `PluginRestartBackoffSeconds` (2),
 `PluginRestartBackoffMaxSeconds` (300), `PluginMaxConsecutiveFailures` (0 = never give up).
+
+MQTT broker TLS (`MqttUseTls` / `MQTT_USE_TLS`): the broker's certificate must match the host name and be issued by a
+Heimdall CA of `TrustedCaCertificatesPem` (the backend's bundle marks them with `Heimdall-Trust-Source` lines; a bundle
+without the marks accepts any of its CAs and the agent logs a warning until the backend's bundle is pushed), or, with
+`MqttTrustedBrokerCertificatesPem` (default empty; a trust anchor: `agent.json` or a system administrator's update),
+be or chain to one of those certificates instead: for a broker whose certificate an enterprise or public CA issued.
+Without a bundle the operating system's trust store decides.
 
 `AllowUnconfinedPlugins` (default `false`; `agent.json` only, a remote update cannot turn it on): run process plugins whose declared OS confinement this host cannot apply (Linux agent not running as root, Windows plugins that need more than a Job object) and plugins that declare `Confinement.Level: none`. Without it such plugins are not installed or started. A development agent that runs as an ordinary user needs it to run process plugins.
 

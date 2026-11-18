@@ -167,17 +167,20 @@ public class MqttAgentClient : IMqttAgentClient
 
             ApplyLastWill(clientOptionsBuilder, agentKey);
 
-            // TLS to the broker (a client certificate implies it)
+            // TLS to the broker (a client certificate implies it). The broker's certificate must be the pinned one, or one the
+            // Heimdall CA issued, not any certificate a CA of the bundle issued for this host name (review sweep-08).
             if (UseTls || certificates.Count > 0)
             {
-                // Same check as the OPC UA PubSub transport: the agent's CA bundle when configured, else the OS.
-                var trusted = App.Agent.Daemon.Infrastructure.OpcPubSub.MqttPubSubTransport.TrustedCertificates(null, config.TrustedCaCertificatesPem);
+                var brokerTrust = MqttBrokerTrust.For(config);
+                if (brokerTrust.Warning is { } unpinned && _connectFailures.ConsecutiveFailures == 0)
+                {
+                    _logger.LogWarning("MQTT broker identity not pinned: {Reason}.", unpinned);
+                }
                 clientOptionsBuilder.WithTlsOptions(o =>
                 {
                     o.UseTls();
                     o.WithTargetHost(host);
-                    o.WithCertificateValidationHandler(e =>
-                        App.Agent.Daemon.Infrastructure.OpcPubSub.MqttPubSubTransport.ValidateBrokerCertificate(e.Certificate, e.Chain, e.SslPolicyErrors, trusted));
+                    o.WithCertificateValidationHandler(e => brokerTrust.Validate(e.Certificate, e.Chain, e.SslPolicyErrors));
                     if (certificates.Count > 0) o.WithClientCertificates(certificates);
                 });
             }
