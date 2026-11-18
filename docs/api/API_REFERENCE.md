@@ -193,14 +193,17 @@ came back within 5 minutes of the backend's, ...), `take` 1-500, `before` (UTC t
 #### `POST /api/v1/ClientPc`
 Registers a client PC (`EndpointConfigManagement`; a tenant caller's PC belongs to its organisation). The machine
 identifier is trimmed and unique across organisations (agent reports are matched and commands signed by it): `409`
-(`DuplicateEntity`) when another client PC, of any organisation, holds it or the MAC address.
+(`DuplicateEntity`) when another client PC, of any organisation, holds it or the MAC address. `ipAddress` must be an IPv4
+or IPv6 address and `hostname` a host name or an IP address (`400` otherwise): the remote-desktop gateway relays to them.
 
 #### `PUT /api/v1/ClientPc/{id}`, `DELETE /api/v1/ClientPc/{id}`, `PUT` / `DELETE /api/v1/ClientPc/{id}/remote-access/vnc`
 Change a client PC's operator fields (`name`, `hostname`, `macAddress`, `pinnedObjectHandle`, `controlledMachineIds`),
 delete it, or set / clear its VNC link (`{ host, port, path, secure }`; `GET .../remote-access` reads it).
 `EndpointConfigManagement`. `404` for a PC of another organisation; a PC without an organisation (shared, e.g.
 auto-registered) is read-only for tenant callers (`403`, `ApiError` `AccessDenied`) and changed only by platform
-administrators.
+administrators. The host name of a PC with a reporting agent (a machine identifier and at least one report) is the
+agent's: changing it needs `SystemAdministration` (`403` otherwise; sending the current name is accepted); for an
+agentless PC it must be a host name or an IP address (`400`).
 
 ---
 

@@ -472,8 +472,11 @@ OT network.
   and addresses in listed networks are reached. Loopback, link-local and the BFF host's own addresses are refused
   unless an entry names them exactly (`127.0.0.1`, not a network that contains them), also when a host name resolves
   to one; a host name that is not listed by name is resolved and a `ws://` relay connects to the checked address.
-  Limit: the controller's reported address is only as trustworthy as whoever may set it (the agent's reports, and
-  `EndpointConfigManagement` users through `POST` / `PUT ClientPc`); deployments with several tenants on one OT
+  Who sets that address: for a controller with a reporting agent (a machine identifier and at least one report) its
+  agent does (the reported IP address is stored only when it is an address literal); `PUT /api/v1/ClientPc/{id}`
+  changes its host name only for `SystemAdministration` (403 otherwise). For an agentless controller endpoint managers
+  type it in (`POST` / `PUT ClientPc`), and only an IP address or a host name is accepted (400). Limit: the address is
+  only as trustworthy as the agent's reports and those endpoint managers; deployments with several tenants on one OT
   network should list the networks or gateway hosts explicitly.
 * **Limits and audit.** At most 4 relays per user and 64 per BFF process; a relay whose viewer stops answering
   pings, or that carries no frame for `HEIMDALL_REMOTE_DESKTOP_IDLE_MINUTES` (default 15), is closed so dead

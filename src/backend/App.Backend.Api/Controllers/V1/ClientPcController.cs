@@ -166,7 +166,8 @@ public partial class ClientPcController : ControllerBase
     /// <summary>
     /// Registers a new client PC in the system. 409 when the machine identifier (trimmed) or the MAC address is
     /// already registered, in any organisation: agent reports are matched and commands signed by the identifier,
-    /// so a second PC with it could capture the device's reports and commands.
+    /// so a second PC with it could capture the device's reports and commands. 400 when <c>ipAddress</c> is not an IP
+    /// address or <c>hostname</c> neither a host name nor an IP address (the remote-desktop gateway relays to them).
     /// </summary>
     /// <param name="pc">Client PC registration entity.</param>
     [HttpPost]
@@ -178,6 +179,14 @@ public partial class ClientPcController : ControllerBase
         // and a tenant caller's PC belongs to its organization.
         var scope = App.Backend.Api.Security.TenantScopeMiddleware.RequestScope(HttpContext);
         var machineIdentifier = string.IsNullOrWhiteSpace(pc.MachineIdentifier) ? null : pc.MachineIdentifier.Trim();
+        if (!string.IsNullOrWhiteSpace(pc.IpAddress) && !App.Contracts.Sanitization.IpAddressLiteral.IsValid(pc.IpAddress))
+        {
+            return BadRequest(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.InvalidInput, "ipAddress must be an IPv4 or IPv6 address."));
+        }
+        if (!string.IsNullOrWhiteSpace(pc.Hostname) && !ClientPcAddresses.IsHostOrAddress(pc.Hostname))
+        {
+            return BadRequest(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.InvalidInput, "hostname must be a host name or an IP address."));
+        }
         if (machineIdentifier != null && await _repository.MachineIdentifierInUseAsync(machineIdentifier))
         {
             return Conflict(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.DuplicateEntity,
@@ -188,9 +197,9 @@ public partial class ClientPcController : ControllerBase
             Id = Guid.NewGuid(),
             Name = pc.Name,
             MacAddress = pc.MacAddress,
-            IpAddress = pc.IpAddress,
+            IpAddress = App.Contracts.Sanitization.IpAddressLiteral.Normalize(pc.IpAddress),
             MachineIdentifier = machineIdentifier,
-            Hostname = pc.Hostname,
+            Hostname = string.IsNullOrWhiteSpace(pc.Hostname) ? null : pc.Hostname.Trim(),
             PinnedObjectHandle = pc.PinnedObjectHandle,
             OrganizationId = scope == null ? pc.OrganizationId
                 : scope == App.Backend.Api.Security.TenantScopeMiddleware.NoOrganizationSentinel ? null : scope,
@@ -218,13 +227,36 @@ public partial class ClientPcController : ControllerBase
     /// <summary>
     /// Updates configuration, network hostname, and machine assignments for a client PC. 404 outside the caller's
     /// organisation; 403 for a tenant caller and a shared (organisation-less) PC, which only platform administrators change.
+    /// The host name of a PC with a reporting agent comes from the agent (the remote-desktop gateway relays to it): changing
+    /// it needs <c>SystemAdministration</c> (403); for an agentless PC it must be a host name or an IP address (400).
     /// </summary>
     /// <param name="id">Unique identifier of the client PC to update.</param>
     /// <param name="update">Updated controller attributes.</param>
+    /// <param name="authorization">Checks <c>SystemAdministration</c> for a host name change of an agent's PC.</param>
     [HttpPut("{id}")]
     [Authorize(Policy = "EndpointConfigManagement")]
-    public async Task<IActionResult> UpdateClientPc(Guid id, [FromBody] App.Backend.Api.Dtos.ClientPcUpdateDto update)
+    public async Task<IActionResult> UpdateClientPc(Guid id, [FromBody] App.Backend.Api.Dtos.ClientPcUpdateDto update,
+        [FromServices] IAuthorizationService? authorization = null)
     {
+        if (!string.IsNullOrEmpty(update.Hostname))
+        {
+            var existing = await _repository.GetByIdAsync(id);
+            if (existing == null) return NotFound();
+            if (!string.Equals(existing.Hostname, update.Hostname.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                if (ClientPcAddresses.IsAgentReported(existing) && !await IsSystemAdministratorAsync(authorization))
+                {
+                    return StatusCode(StatusCodes.Status403Forbidden, new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.AccessDenied,
+                        "The host name of a client PC with a reporting agent comes from its agent; only system administrators change it."));
+                }
+                if (!ClientPcAddresses.IsHostOrAddress(update.Hostname))
+                {
+                    return BadRequest(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.InvalidInput, "hostname must be a host name or an IP address."));
+                }
+            }
+            update.Hostname = update.Hostname.Trim();
+        }
+
         var pc = await _repository.UpdateAsync(
             id,
             update.Name,
@@ -237,6 +269,11 @@ public partial class ClientPcController : ControllerBase
         if (pc == null) return NotFound();
         return NoContent();
     }
+
+    private async Task<bool> IsSystemAdministratorAsync(IAuthorizationService? authorization) =>
+        authorization != null
+            ? (await authorization.AuthorizeAsync(User, App.Contracts.Security.AuthorizationPolicies.SystemAdministration)).Succeeded
+            : User != null && App.Contracts.Security.HeimdallRoles.PlatformAdministration.Any(User.IsInRole);
 
     /// <summary>
     /// Remote access links of one controller, resolved from the controller's own data

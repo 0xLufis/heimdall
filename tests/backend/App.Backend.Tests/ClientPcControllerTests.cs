@@ -2,6 +2,7 @@ using App.Backend.Api.Controllers.V1;
 using App.Backend.Api.Dtos;
 using App.Infrastructure.Repositories;
 using App.Shared.Entities;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -170,6 +171,58 @@ public class ClientPcControllerTests
         Assert.Equal(new[] { "ipc-l1-01", "ipc-l1-03", "IPC-L1-03", null }, dtos.Select(d => d.Hostname).ToArray());
         Assert.Equal(low, dtos[1].Id);
         Assert.Equal(high, dtos[2].Id);
+    }
+
+    [Fact]
+    public async Task HostNameOfAnAgentsPc_IsTheAgents_OnlySystemAdministratorsChangeIt()
+    {
+        // The remote-desktop gateway relays to the controller's own host name: an engineer must not point it elsewhere.
+        var agentPc = new ClientPc { Id = Guid.NewGuid(), Hostname = "ipc-l1-03", MacAddress = "00:11:22:33:44:07",
+            MachineIdentifier = "HMD-AGENT-7", LastOnline = DateTimeOffset.UtcNow, OrganizationId = "org-a" };
+        _fakeRepo.Items.Add(agentPc);
+        var authorization = MachineGroupWriteScopeTests.BuildAuthorization();
+        var engineer = _controller.As(TestSupport.Caller("org-a", "u-eng", App.Contracts.Security.HeimdallRoles.Engineer));
+
+        var refused = Assert.IsType<ObjectResult>(await engineer.UpdateClientPc(agentPc.Id,
+            new App.Backend.Api.Dtos.ClientPcUpdateDto { Hostname = "10.20.5.17" }, authorization));
+        Assert.Equal(StatusCodes.Status403Forbidden, refused.StatusCode);
+        Assert.Equal("ipc-l1-03", agentPc.Hostname);
+        // Renaming the PC or sending its current host name is fine.
+        Assert.IsType<NoContentResult>(await engineer.UpdateClientPc(agentPc.Id,
+            new App.Backend.Api.Dtos.ClientPcUpdateDto { Name = "Line 1 OP30", Hostname = "IPC-L1-03" }, authorization));
+
+        var admin = new ClientPcController(_fakeRepo, NullLogger<ClientPcController>.Instance).As(TestSupport.PlatformAdmin());
+        Assert.IsType<NoContentResult>(await admin.UpdateClientPc(agentPc.Id,
+            new App.Backend.Api.Dtos.ClientPcUpdateDto { Hostname = "ipc-l1-03.plant.local" }, authorization));
+        Assert.Equal("ipc-l1-03.plant.local", agentPc.Hostname);
+    }
+
+    [Theory]
+    [InlineData("ipc-l1-04", true)]
+    [InlineData("ipc-l1-04.plant.local", true)]
+    [InlineData("10.20.5.18", true)]
+    [InlineData("fe80::1", true)]
+    [InlineData("ipc l1", false)]
+    [InlineData("evil.example/../x", false)]
+    [InlineData("host:6379", false)]
+    [InlineData("-bad-.local", false)]
+    public async Task AgentlessPc_TakesOnlyAHostNameOrAnIpAddress(string hostname, bool accepted)
+    {
+        var agentless = new ClientPc { Id = Guid.NewGuid(), Hostname = "hmi-old", MacAddress = "00:11:22:33:44:08", OrganizationId = "org-a" };
+        _fakeRepo.Items.Add(agentless);
+        var engineer = _controller.As(TestSupport.Caller("org-a", "u-eng", App.Contracts.Security.HeimdallRoles.Engineer));
+
+        var result = await engineer.UpdateClientPc(agentless.Id, new App.Backend.Api.Dtos.ClientPcUpdateDto { Hostname = hostname },
+            MachineGroupWriteScopeTests.BuildAuthorization());
+
+        if (accepted) Assert.IsType<NoContentResult>(result);
+        else Assert.IsType<BadRequestObjectResult>(result);
+
+        // Registering one checks the same, and the IP address must be an address.
+        var created = await engineer.CreateClientPc(new ClientPc { Name = "hmi-new", Hostname = hostname, MacAddress = "00:11:22:33:44:" + (accepted ? "09" : "10") });
+        if (accepted) Assert.IsType<CreatedAtActionResult>(created.Result);
+        else Assert.IsType<BadRequestObjectResult>(created.Result);
+        Assert.IsType<BadRequestObjectResult>((await engineer.CreateClientPc(new ClientPc { Name = "hmi-ip", IpAddress = "localhost", MacAddress = "00:11:22:33:44:11" })).Result);
     }
 
     [Fact]
