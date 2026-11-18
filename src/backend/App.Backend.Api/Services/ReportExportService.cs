@@ -199,19 +199,21 @@ public class ReportExportService : IReportExportService
     {
         await using var dbContext = await CreateDbContextAsync(cancellationToken);
         var pcs = await dbContext.ClientPcs.AsNoTracking().Take(50).ToListAsync(cancellationToken);
-        var now = DateTime.UtcNow;
 
+        // Only stored values: null where there is no data (a PC that never reported, a value no agent reports).
+        // The CPU, RAM and latency columns used to be derived from a hash of the PC id, and an unknown last report
+        // was shown as "now".
         var items = pcs.Select(pc => new
         {
             Id = pc.Id,
             ControllerName = pc.Name,
-            Hostname = pc.Hostname ?? "N/A",
-            IpAddress = pc.IpAddress ?? "N/A",
-            CpuLoadPercent = Math.Round(25.0 + (Math.Abs(pc.Id.GetHashCode()) % 40), 1),
-            RamUsagePercent = Math.Round(45.0 + (Math.Abs(pc.Id.GetHashCode()) % 35), 1),
-            CycleLatencyMs = Math.Round(0.85 + (Math.Abs(pc.Id.GetHashCode()) % 15) * 0.05, 3),
+            Hostname = pc.Hostname,
+            IpAddress = pc.IpAddress,
+            CpuLoadPercent = pc.ResourceAverages is { } cpu ? Math.Round(cpu.CpuUsageAverage, 1) : (double?)null,
+            RamUsagePercent = pc.ResourceAverages is { } ram ? Math.Round(ram.RamUsageAverage, 1) : (double?)null,
+            CycleLatencyMs = (double?)null,
             Status = (pc.LastOnline.HasValue && (DateTimeOffset.UtcNow - pc.LastOnline.Value) < TimeSpan.FromMinutes(5)) ? "ONLINE" : "OFFLINE",
-            LastReportedUtc = pc.LastOnline?.UtcDateTime ?? now
+            LastReportedUtc = pc.LastOnline?.UtcDateTime
         }).ToList();
 
         return new

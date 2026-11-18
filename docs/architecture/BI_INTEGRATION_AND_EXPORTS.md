@@ -78,6 +78,6 @@ Grafana dashboards ingest Heimdall metrics using the **Infinity** JSON datasourc
 Engineers can connect Excel to plant data:
 1. In Excel, go to **Data > Get Data > From Other Sources > From Web** (the feeds are OData-style JSON, not full OData services).
 2. Enter the URL and send the session bearer token (`Authorization: Bearer <token>`), since the endpoints require authentication:
-   - Controllers: `http://<heimdall-host>:5099/api/v1/ReportExport/odata/telemetry` (up to 50 controllers with name, hostname, IP, online status and last report; the CPU, RAM and latency columns are placeholder values derived from the controller id, not measurements)
+   - Controllers: `http://<heimdall-host>:5099/api/v1/ReportExport/odata/telemetry` (up to 50 controllers with name, hostname, IP, online status, last report and the CPU / RAM averages of the latest report; a value that is not known is `null`, e.g. for a controller that never reported; `CycleLatencyMs` is always `null`: no agent measures it)
    - Inventory: `http://<heimdall-host>:5099/api/v1/ReportExport/odata/machines` (the first 100 inventory items with name, serial number, status, stock quantity and storage location)
 3. PowerQuery expands the JSON `value` array into tabular rows. The context property is `odataContext` (not `@odata.context`), it points at `localhost:5099`, and there is no `$metadata` document, so the **OData Feed** connector cannot use these URLs.
