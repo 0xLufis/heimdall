@@ -4,6 +4,7 @@ using App.Infrastructure.Repositories;
 using App.Shared.Entities;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -42,6 +43,11 @@ public class FakeControllerRepository : IControllerRepository
     {
         var item = Items.FirstOrDefault(p => p.Id == id);
         if (item == null) return Task.FromResult<ClientPc?>(null);
+        // The database's unique MAC address index (non-empty values).
+        if (!string.IsNullOrEmpty(macAddress) && Items.Any(p => p.Id != id && p.MacAddress == macAddress))
+        {
+            throw new DbUpdateException("duplicate key value violates unique constraint \"ix_client_pcs_mac_address\"");
+        }
         if (name != null) item.Name = name;
         if (hostname != null) item.Hostname = hostname;
         if (macAddress != null) item.MacAddress = macAddress;
@@ -195,6 +201,44 @@ public class ClientPcControllerTests
         Assert.IsType<NoContentResult>(await admin.UpdateClientPc(agentPc.Id,
             new App.Backend.Api.Dtos.ClientPcUpdateDto { Hostname = "ipc-l1-03.plant.local" }, authorization));
         Assert.Equal("ipc-l1-03.plant.local", agentPc.Hostname);
+    }
+
+    [Fact]
+    public async Task MacAddressOfAnAgentsPc_IsTheAgents_OnlySystemAdministratorsChangeIt()
+    {
+        // Follow-up mac-address-edit: reports are matched by the MAC address (a device reporting one an identified PC holds
+        // is refused) and the agent sets it again with its next report, so an engineer's value could only turn a device's
+        // reports away. An agentless PC's MAC address stays the operator's: registering by MAC precedes the first report.
+        var agentPc = new ClientPc { Id = Guid.NewGuid(), Hostname = "ipc-l1-05", MacAddress = "00:1a:2b:33:44:15",
+            MachineIdentifier = "HMD-AGENT-15", LastOnline = DateTimeOffset.UtcNow, OrganizationId = "org-a" };
+        var agentless = new ClientPc { Id = Guid.NewGuid(), Hostname = "hmi-15", MacAddress = "00:1a:2b:33:44:16", OrganizationId = "org-a" };
+        _fakeRepo.Items.Add(agentPc);
+        _fakeRepo.Items.Add(agentless);
+        var authorization = MachineGroupWriteScopeTests.BuildAuthorization();
+        var engineer = _controller.As(TestSupport.Caller("org-a", "u-eng", App.Contracts.Security.HeimdallRoles.Engineer));
+
+        var refused = Assert.IsType<ObjectResult>(await engineer.UpdateClientPc(agentPc.Id,
+            new App.Backend.Api.Dtos.ClientPcUpdateDto { MacAddress = "00:1a:2b:33:44:99" }, authorization));
+        Assert.Equal(StatusCodes.Status403Forbidden, refused.StatusCode);
+        Assert.Equal("00:1a:2b:33:44:15", agentPc.MacAddress);
+        // Its current value (in another case) is no change: the dashboard's edit form still saves.
+        Assert.IsType<NoContentResult>(await engineer.UpdateClientPc(agentPc.Id,
+            new App.Backend.Api.Dtos.ClientPcUpdateDto { Name = "Line 1 OP50", MacAddress = "00:1A:2B:33:44:15" }, authorization));
+        Assert.Equal("00:1a:2b:33:44:15", agentPc.MacAddress); // kept as stored: reports match it exactly
+        Assert.Equal("Line 1 OP50", agentPc.Name);
+
+        Assert.IsType<NoContentResult>(await engineer.UpdateClientPc(agentless.Id,
+            new App.Backend.Api.Dtos.ClientPcUpdateDto { MacAddress = "00:1a:2b:33:44:17" }, authorization));
+        Assert.Equal("00:1a:2b:33:44:17", agentless.MacAddress);
+        // Another PC's MAC address: 409 as on registration, not an unhandled database error.
+        Assert.IsType<ConflictObjectResult>(await engineer.UpdateClientPc(agentless.Id,
+            new App.Backend.Api.Dtos.ClientPcUpdateDto { MacAddress = "00:1a:2b:33:44:15" }, authorization));
+        Assert.Equal("00:1a:2b:33:44:17", agentless.MacAddress);
+
+        var admin = new ClientPcController(_fakeRepo, NullLogger<ClientPcController>.Instance).As(TestSupport.PlatformAdmin());
+        Assert.IsType<NoContentResult>(await admin.UpdateClientPc(agentPc.Id,
+            new App.Backend.Api.Dtos.ClientPcUpdateDto { MacAddress = "00:1a:2b:33:44:18" }, authorization));
+        Assert.Equal("00:1a:2b:33:44:18", agentPc.MacAddress);
     }
 
     [Theory]

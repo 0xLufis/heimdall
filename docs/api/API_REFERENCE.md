@@ -178,7 +178,10 @@ delete it, or set / clear its VNC link (`{ host, port, path, secure }`; `GET ...
 auto-registered) is read-only for tenant callers (`403`, `ApiError` `AccessDenied`) and changed only by platform
 administrators. The host name of a PC with a reporting agent (a machine identifier and at least one report) is the
 agent's: changing it needs `SystemAdministration` (`403` otherwise; sending the current name is accepted); for an
-agentless PC it must be a host name or an IP address (`400`).
+agentless PC it must be a host name or an IP address (`400`). The same for its MAC address (reports are matched by
+it, and the agent sets it with every report): `403` for another value without `SystemAdministration`, the current one
+(in any case) is accepted and left as stored; an agentless PC's MAC address stays editable. A MAC address another PC
+holds: `409` (`DuplicateEntity`).
 
 ---
 

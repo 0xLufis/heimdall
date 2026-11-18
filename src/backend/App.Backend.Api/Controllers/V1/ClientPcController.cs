@@ -228,43 +228,73 @@ public partial class ClientPcController : ControllerBase
     /// Updates configuration, network hostname, and machine assignments for a client PC. 404 outside the caller's
     /// organisation; 403 for a tenant caller and a shared (organisation-less) PC, which only platform administrators change.
     /// The host name of a PC with a reporting agent comes from the agent (the remote-desktop gateway relays to it): changing
-    /// it needs <c>SystemAdministration</c> (403); for an agentless PC it must be a host name or an IP address (400).
+    /// it needs <c>SystemAdministration</c> (403); for an agentless PC it must be a host name or an IP address (400). The
+    /// same for its MAC address: the agent reports it, and reports are matched by it (a device that reports a MAC address
+    /// an identified PC holds is refused), so another value would only turn a device's reports away until the agent's
+    /// next report sets it back. An agentless PC's MAC address stays editable (registering a PC by its MAC address before
+    /// its agent reports is how it lands in an organisation). 409 for a MAC address another PC holds.
     /// </summary>
     /// <param name="id">Unique identifier of the client PC to update.</param>
     /// <param name="update">Updated controller attributes.</param>
-    /// <param name="authorization">Checks <c>SystemAdministration</c> for a host name change of an agent's PC.</param>
+    /// <param name="authorization">Checks <c>SystemAdministration</c> for a host name or MAC address change of an agent's PC.</param>
     [HttpPut("{id}")]
     [Authorize(Policy = "EndpointConfigManagement")]
     public async Task<IActionResult> UpdateClientPc(Guid id, [FromBody] App.Backend.Api.Dtos.ClientPcUpdateDto update,
         [FromServices] IAuthorizationService? authorization = null)
     {
-        if (!string.IsNullOrEmpty(update.Hostname))
+        if (!string.IsNullOrEmpty(update.Hostname) || !string.IsNullOrEmpty(update.MacAddress))
         {
             var existing = await _repository.GetByIdAsync(id);
             if (existing == null) return NotFound();
-            if (!string.Equals(existing.Hostname, update.Hostname.Trim(), StringComparison.OrdinalIgnoreCase))
+            if (!string.IsNullOrEmpty(update.Hostname))
             {
-                if (ClientPcAddresses.IsAgentReported(existing) && !await IsSystemAdministratorAsync(authorization))
+                if (!string.Equals(existing.Hostname, update.Hostname.Trim(), StringComparison.OrdinalIgnoreCase))
+                {
+                    if (ClientPcAddresses.IsAgentReported(existing) && !await IsSystemAdministratorAsync(authorization))
+                    {
+                        return StatusCode(StatusCodes.Status403Forbidden, new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.AccessDenied,
+                            "The host name of a client PC with a reporting agent comes from its agent; only system administrators change it."));
+                    }
+                    if (!ClientPcAddresses.IsHostOrAddress(update.Hostname))
+                    {
+                        return BadRequest(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.InvalidInput, "hostname must be a host name or an IP address."));
+                    }
+                }
+                update.Hostname = update.Hostname.Trim();
+            }
+            if (!string.IsNullOrEmpty(update.MacAddress))
+            {
+                if (string.Equals(existing.MacAddress?.Trim(), update.MacAddress.Trim(), StringComparison.OrdinalIgnoreCase))
+                {
+                    // Unchanged: the stored spelling stays (reports are matched by the MAC address as stored).
+                    update.MacAddress = null;
+                }
+                else if (ClientPcAddresses.IsAgentReported(existing) && !await IsSystemAdministratorAsync(authorization))
                 {
                     return StatusCode(StatusCodes.Status403Forbidden, new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.AccessDenied,
-                        "The host name of a client PC with a reporting agent comes from its agent; only system administrators change it."));
-                }
-                if (!ClientPcAddresses.IsHostOrAddress(update.Hostname))
-                {
-                    return BadRequest(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.InvalidInput, "hostname must be a host name or an IP address."));
+                        "The MAC address of a client PC with a reporting agent comes from its agent; only system administrators change it."));
                 }
             }
-            update.Hostname = update.Hostname.Trim();
         }
 
-        var pc = await _repository.UpdateAsync(
-            id,
-            update.Name,
-            update.Hostname,
-            update.MacAddress,
-            update.PinnedObjectHandle,
-            update.ControlledMachineIds
-        );
+        ClientPc? pc;
+        try
+        {
+            pc = await _repository.UpdateAsync(
+                id,
+                update.Name,
+                update.Hostname,
+                update.MacAddress,
+                update.PinnedObjectHandle,
+                update.ControlledMachineIds
+            );
+        }
+        catch (DbUpdateException)
+        {
+            // The unique MAC address index: another PC holds it (as on registration).
+            return Conflict(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.DuplicateEntity,
+                "A client PC with this MAC address is already registered."));
+        }
 
         if (pc == null) return NotFound();
         return NoContent();
