@@ -61,9 +61,11 @@ public partial class DiagnosticSnapshotController : ControllerBase
             _environment?.IsDevelopmentOrTest() ?? false);
 
     /// <summary>
-    /// Stores a post-mortem crash report an edge agent delivers after it restarts
-    /// (<see cref="AgentCrashReport"/>, plus a Critical agent event for the matched client PC).
-    /// Requires the agent key header; 401 otherwise.
+    /// Stores a post-mortem crash report an edge agent delivers after it restarts (<see cref="AgentCrashReport"/>,
+    /// plus a Critical agent event) for the client PC whose machine identifier it names. Requires the agent key
+    /// header (401). A report without a machine identifier is refused with 400 (the agent sets it aside); one whose
+    /// identifier matches no client PC with 404, storing nothing: the agent keeps it and sends it again, so a crash
+    /// before the agent's first report is stored once that report has registered the client PC.
     /// </summary>
     [HttpPost("crash-telemetry")]
     [AllowAnonymous]
@@ -77,6 +79,10 @@ public partial class DiagnosticSnapshotController : ControllerBase
         {
             _logger.LogWarning("Rejected crash telemetry for {MachineId} ({Hostname}): missing or invalid agent key.", report.MachineIdentifier, report.Hostname);
             return Unauthorized(new ApiError(ErrorCode.InvalidAgentKey, "A valid agent key is required."));
+        }
+        if (string.IsNullOrWhiteSpace(report.MachineIdentifier))
+        {
+            return BadRequest(new ApiError(ErrorCode.MissingRequiredField, "machineIdentifier is required: a crash report is stored for the client PC it names."));
         }
         // A crash-looping agent must not fill the crash report table: per machine identifier.
         if (this.ReporterLimitExceeded(ReporterCategories.CrashReport, report.MachineIdentifier) is { } limited) return limited;
@@ -94,6 +100,15 @@ public partial class DiagnosticSnapshotController : ControllerBase
             ThreadCount = report.ThreadCount,
             EnvironmentInfo = report.EnvironmentInfo
         });
+        if (stored == null)
+        {
+            // Nothing stored: an organisation-less row would be visible to every tenant, and anyone holding the
+            // shared agent key could write it.
+            _logger.LogWarning("Refused crash telemetry for {MachineId} ({Hostname}): no client PC has this machine identifier.",
+                report.MachineIdentifier, report.Hostname);
+            return NotFound(new ApiError(ErrorCode.ClientPcNotFound,
+                "No client PC has this machine identifier; the crash report was not stored. The agent sends it again after its first report has registered the client PC."));
+        }
 
         _logger.LogWarning(
             "Stored edge crash report {ReportId} for Machine {MachineId} ({Hostname}): ExitCode={ExitCode}, Reason={Reason}, Memory={MemoryMB}MB",

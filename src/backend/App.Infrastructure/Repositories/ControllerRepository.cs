@@ -598,7 +598,7 @@ public class ControllerRepository : IControllerRepository
             .ToListAsync();
     }
 
-    public async Task<AgentCrashReport> AddCrashReportAsync(AgentCrashReport report)
+    public async Task<AgentCrashReport?> AddCrashReportAsync(AgentCrashReport report)
     {
         report.Reason = Truncate(report.Reason, 1000) ?? string.Empty;
         report.ExceptionType = Truncate(report.ExceptionType, 512);
@@ -610,29 +610,25 @@ public class ControllerRepository : IControllerRepository
 
         // Matched by machine identifier only, like every agent report. Host names are not unique across
         // organisations and the agent key is shared by the whole fleet, so a host-name match would let any agent
-        // pin a crash report and a Critical event on another tenant's PC. The agent always sends an identifier;
-        // a report without one is stored unattributed, like one naming an unknown identifier.
-        ClientPc? pc = null;
-        if (!string.IsNullOrWhiteSpace(report.MachineIdentifier))
-        {
-            pc = await _context.ClientPcs.WithMachineIdentifier(report.MachineIdentifier).FirstOrDefaultAsync();
-        }
+        // pin a crash report and a Critical event on another tenant's PC. A report that matches no client PC is
+        // not stored: it would be a row without an organisation, which every tenant sees, written by whoever holds
+        // the agent key.
+        if (string.IsNullOrWhiteSpace(report.MachineIdentifier)) return null;
+        var pc = await _context.ClientPcs.WithMachineIdentifier(report.MachineIdentifier).FirstOrDefaultAsync();
+        if (pc == null) return null;
 
-        if (pc != null)
+        report.ClientPcId = pc.Id;
+        report.OrganizationId = pc.OrganizationId;
+        _context.AgentEvents.Add(new AgentEvent
         {
-            report.ClientPcId = pc.Id;
-            report.OrganizationId = pc.OrganizationId;
-            _context.AgentEvents.Add(new AgentEvent
-            {
-                Id = Guid.NewGuid(),
-                ClientPcId = pc.Id,
-                Source = "AgentCrash",
-                Level = "Critical",
-                Message = Truncate($"Agent crashed (exit code {report.ExitCode}): {report.Reason}", 1000)!,
-                Timestamp = report.CrashedAtUtc.UtcDateTime,
-                OrganizationId = pc.OrganizationId
-            });
-        }
+            Id = Guid.NewGuid(),
+            ClientPcId = pc.Id,
+            Source = "AgentCrash",
+            Level = "Critical",
+            Message = Truncate($"Agent crashed (exit code {report.ExitCode}): {report.Reason}", 1000)!,
+            Timestamp = report.CrashedAtUtc.UtcDateTime,
+            OrganizationId = pc.OrganizationId
+        });
 
         _context.AgentCrashReports.Add(report);
         await _context.SaveChangesAsync();
@@ -642,6 +638,9 @@ public class ControllerRepository : IControllerRepository
     public async Task<List<AgentCrashReport>> GetCrashReportsAsync(Guid? clientPcId, string? machineIdentifier, int limit)
     {
         var query = _context.AgentCrashReports.AsNoTracking();
+        // Rows with neither a client PC nor an organisation were stored unattributed by older versions (any holder of
+        // the agent key could write them): platform data, not shown to tenants.
+        if (_context.CurrentOrganizationId != null) query = query.Where(r => r.ClientPcId != null || r.OrganizationId != null);
         if (clientPcId.HasValue) query = query.Where(r => r.ClientPcId == clientPcId);
         if (!string.IsNullOrWhiteSpace(machineIdentifier)) query = query.Where(r => r.MachineIdentifier == machineIdentifier);
         return await query.OrderByDescending(r => r.CrashedAtUtc).Take(limit).ToListAsync();

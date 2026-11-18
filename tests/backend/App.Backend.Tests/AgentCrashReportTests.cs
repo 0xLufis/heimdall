@@ -89,8 +89,13 @@ public class AgentCrashReportTests : IDisposable
         Assert.Equal("Critical", evt.Level);
     }
 
+    /// <summary>
+    /// Review crash-report-attribution: a report naming an unknown machine identifier was stored without a client PC
+    /// and an organisation, a row every tenant sees, writable by anyone holding the fleet-wide agent key. It is refused
+    /// (404) and nothing is stored; the host name is not used to find a PC instead.
+    /// </summary>
     [Fact]
-    public async Task Ingest_UnknownMachineIdentifier_IsNotAttributedByHostname_AndTheMatchIsNotEchoed()
+    public async Task Ingest_UnknownMachineIdentifier_IsRefused_NotMatchedByHostname_AndTheMatchIsNotEchoed()
     {
         await using var db = NewDb();
         var pc = new ClientPc { Id = Guid.NewGuid(), Hostname = "ipc-7", MacAddress = "00:00:00:00:00:07", MachineIdentifier = "MID-7", OrganizationId = "org-b" };
@@ -99,12 +104,13 @@ public class AgentCrashReportTests : IDisposable
 
         var spoofed = Report();
         spoofed.MachineIdentifier = "MID-ATTACKER";
-        var ok = Assert.IsType<OkObjectResult>(await Controller(db).IngestCrashTelemetry(spoofed, AgentKey));
-        Assert.Null((await db.AgentCrashReports.SingleAsync()).ClientPcId);
+        var refused = Assert.IsType<NotFoundObjectResult>(await Controller(db).IngestCrashTelemetry(spoofed, AgentKey));
+        Assert.Empty(db.AgentCrashReports);
         Assert.Empty(db.AgentEvents);
 
         var genuine = Assert.IsType<OkObjectResult>(await Controller(db).IngestCrashTelemetry(Report(), AgentKey));
-        foreach (var body in new[] { ok.Value, genuine.Value })
+        Assert.Equal(pc.Id, (await db.AgentCrashReports.SingleAsync()).ClientPcId);
+        foreach (var body in new[] { refused.Value, genuine.Value })
         {
             Assert.DoesNotContain("clientPcId", System.Text.Json.JsonSerializer.Serialize(body), StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain(pc.Id.ToString(), System.Text.Json.JsonSerializer.Serialize(body));
@@ -112,13 +118,14 @@ public class AgentCrashReportTests : IDisposable
     }
 
     /// <summary>
-    /// Review finding docs-03: a report without a machine identifier used to be matched by host name, across
-    /// organisations, and got a Critical event on whatever PC carried that name.
+    /// Review findings docs-03 and crash-report-attribution: a report without a machine identifier used to be matched
+    /// by host name, across organisations (a Critical event on whatever PC carried that name), and then stored without
+    /// a client PC. It is refused (400) and nothing is stored.
     /// </summary>
     [Theory]
     [InlineData("")]
     [InlineData("   ")]
-    public async Task Ingest_WithoutMachineIdentifier_IsNeverMatchedByHostname(string machineIdentifier)
+    public async Task Ingest_WithoutMachineIdentifier_IsRefused_AndNeverMatchedByHostname(string machineIdentifier)
     {
         await using var db = NewDb();
         var pc = new ClientPc { Id = Guid.NewGuid(), Hostname = "ipc-7", MacAddress = "00:00:00:00:00:07", MachineIdentifier = "MID-7", OrganizationId = "org-b" };
@@ -128,22 +135,45 @@ public class AgentCrashReportTests : IDisposable
         var report = Report();
         report.MachineIdentifier = machineIdentifier;
         Assert.Equal(pc.Hostname, report.Hostname);
-        Assert.IsType<OkObjectResult>(await Controller(db).IngestCrashTelemetry(report, AgentKey));
+        Assert.IsType<BadRequestObjectResult>(await Controller(db).IngestCrashTelemetry(report, AgentKey));
 
-        var stored = await db.AgentCrashReports.SingleAsync();
-        Assert.Null(stored.ClientPcId);
-        Assert.Null(stored.OrganizationId);
+        Assert.Empty(db.AgentCrashReports);
         Assert.Empty(db.AgentEvents);
     }
 
     [Fact]
-    public async Task Ingest_UnknownMachine_IsStoredUnattributed()
+    public async Task Ingest_UnknownMachine_IsRefused_AndNothingIsStored()
     {
         await using var db = NewDb();
-        Assert.IsType<OkObjectResult>(await Controller(db).IngestCrashTelemetry(Report(), AgentKey));
-        var stored = await db.AgentCrashReports.SingleAsync();
-        Assert.Null(stored.ClientPcId);
+        Assert.IsType<NotFoundObjectResult>(await Controller(db).IngestCrashTelemetry(Report(), AgentKey));
+        Assert.Empty(db.AgentCrashReports);
         Assert.Empty(db.AgentEvents);
+    }
+
+    /// <summary>
+    /// Rows stored unattributed by earlier versions (neither a client PC nor an organisation) are platform data: tenants
+    /// do not see them. A report of a shared (organisation-less) client PC stays visible like the PC itself.
+    /// </summary>
+    [Fact]
+    public async Task ReadEndpoint_TenantsDoNotSeeReportsWithoutClientPcOrOrganisation()
+    {
+        await using var db = NewDb();
+        var shared = new ClientPc { Id = Guid.NewGuid(), Hostname = "ipc-shared", MacAddress = "00:00:00:00:00:09", MachineIdentifier = "MID-SHARED" };
+        db.ClientPcs.Add(shared);
+        db.AgentCrashReports.AddRange(
+            new AgentCrashReport { MachineIdentifier = "MID-A", CrashedAtUtc = DateTimeOffset.UtcNow.AddHours(-3), OrganizationId = "org-a", ClientPcId = null },
+            new AgentCrashReport { MachineIdentifier = "MID-SHARED", CrashedAtUtc = DateTimeOffset.UtcNow.AddHours(-2), ClientPcId = shared.Id },
+            new AgentCrashReport { MachineIdentifier = "MID-FORGED", CrashedAtUtc = DateTimeOffset.UtcNow.AddHours(-1) });
+        await db.SaveChangesAsync();
+        var controller = Controller(db);
+
+        var platform = Assert.IsType<List<AgentCrashReport>>(Assert.IsType<OkObjectResult>((await controller.GetCrashReports(null, null)).Result).Value);
+        Assert.Equal(3, platform.Count);
+
+        db.CurrentOrganizationId = "org-a";
+        var tenant = Assert.IsType<List<AgentCrashReport>>(Assert.IsType<OkObjectResult>((await controller.GetCrashReports(null, null)).Result).Value);
+        Assert.Equal(new[] { "MID-SHARED", "MID-A" }, tenant.Select(r => r.MachineIdentifier));
+        Assert.Empty(Assert.IsType<List<AgentCrashReport>>(Assert.IsType<OkObjectResult>((await controller.GetCrashReports(null, "MID-FORGED")).Result).Value));
     }
 
     [Fact]
@@ -250,6 +280,27 @@ public class AgentCrashReportTests : IDisposable
         Assert.Equal(2, await supervisor.FlushPendingCrashTelemetryAsync("http://backend:5001", client));
         Assert.Equal(0, Pending(paths));
         Assert.Single(Directory.GetFiles(Path.Combine(paths.CrashDumpDirectory, DaemonSupervisorService.RejectedDirectoryName)));
+    }
+
+    /// <summary>
+    /// The backend answers 404 for a machine identifier no client PC has yet (the crash happened before the agent's
+    /// first report registered the PC): the agent keeps the report and sends it again, it does not set it aside.
+    /// </summary>
+    [Fact]
+    public async Task ReportForAMachineTheBackendDoesNotKnowYet_StaysPending_AndIsSentLater()
+    {
+        var (supervisor, paths, _) = SupervisorWithDumps(1);
+        var handler = new ScriptedHandler(new HttpResponseMessage(HttpStatusCode.NotFound));
+        using var client = new HttpClient(handler);
+
+        Assert.Equal(0, await supervisor.FlushPendingCrashTelemetryAsync("http://backend:5001", client));
+        Assert.Equal(1, Pending(paths));
+        Assert.False(Directory.Exists(Path.Combine(paths.CrashDumpDirectory, DaemonSupervisorService.RejectedDirectoryName))
+            && Directory.GetFiles(Path.Combine(paths.CrashDumpDirectory, DaemonSupervisorService.RejectedDirectoryName)).Length > 0);
+
+        Assert.Equal(1, await supervisor.FlushPendingCrashTelemetryAsync("http://backend:5001", client));
+        Assert.Equal(0, Pending(paths));
+        Assert.Equal(2, handler.Requests);
     }
 
     [Fact]

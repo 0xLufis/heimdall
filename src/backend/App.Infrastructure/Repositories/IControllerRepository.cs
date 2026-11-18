@@ -92,11 +92,15 @@ public interface IControllerRepository
     Task<DiagnosticSnapshot?> GetSnapshotByIdAsync(Guid snapshotId);
 
     /// <summary>
-    /// Stores an agent crash report: matches the client PC by machine identifier, then hostname,
-    /// takes its organisation, and records a Critical agent event for it.
+    /// Stores an agent crash report for the client PC whose machine identifier it names (host names are never
+    /// matched), with that PC's organisation and a Critical agent event for it. Returns null and stores nothing
+    /// when no client PC has the identifier: a report is never stored without its client PC.
     /// </summary>
-    Task<AgentCrashReport> AddCrashReportAsync(AgentCrashReport report);
+    Task<AgentCrashReport?> AddCrashReportAsync(AgentCrashReport report);
 
-    /// <summary>Newest crash reports first, optionally for one client PC or machine identifier (tenant-filtered).</summary>
+    /// <summary>
+    /// Newest crash reports first, optionally for one client PC or machine identifier (tenant-filtered). Tenant
+    /// callers never see reports that belong to neither a client PC nor an organisation (stored by older versions).
+    /// </summary>
     Task<List<AgentCrashReport>> GetCrashReportsAsync(Guid? clientPcId, string? machineIdentifier, int limit);
 }

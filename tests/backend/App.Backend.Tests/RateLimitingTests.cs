@@ -114,6 +114,15 @@ public class RateLimitingTests : IClassFixture<CustomWebApplicationFactory>
     {
         using var host = Host(o => o.Reporters.CrashReport = new RateLimitWindow(2, 600));
         using var client = host.CreateClient();
+        // Crash reports are stored only for registered client PCs (review crash-report-attribution).
+        await using (var seed = host.Services.CreateAsyncScope())
+        {
+            var seedDb = seed.ServiceProvider.GetRequiredService<App.Shared.Data.AppDbContext>();
+            seedDb.ClientPcs.AddRange(
+                new App.Shared.Entities.ClientPc { Id = Guid.NewGuid(), Hostname = "ipc-loop", MacAddress = "00:00:00:00:10:01", MachineIdentifier = "HW-LOOP" },
+                new App.Shared.Entities.ClientPc { Id = Guid.NewGuid(), Hostname = "ipc-fine", MacAddress = "00:00:00:00:10:02", MachineIdentifier = "HW-FINE" });
+            await seedDb.SaveChangesAsync();
+        }
 
         // The same crash-looping machine, reported through changing connections (header identities).
         for (var i = 0; i < 2; i++)
