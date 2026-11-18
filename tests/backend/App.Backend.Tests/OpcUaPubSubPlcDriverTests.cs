@@ -420,6 +420,61 @@ public sealed class OpcUaPubSubPlcDriverTests
         await run;
     }
 
+    [Fact]
+    public async Task UdpTransport_OnAMulticastGroup_DropsDatagramsNotSentToTheGroup()
+    {
+        // The socket is bound to every address of the port; a unicast datagram to that port (from any
+        // host that can route to it) is not a message of the group and must not reach the decoder.
+        int port = FreeUdpPort();
+        var config = Config("Uadp", $"opc.udp://239.255.{Random.Shared.Next(1, 250)}.{Random.Shared.Next(1, 250)}:{port}");
+        await using var transport = new UdpPubSubTransport(config, OpcUaPubSubEndpoint.Parse(config.Endpoint), NullLogger.Instance);
+        var received = new System.Collections.Concurrent.ConcurrentQueue<PubSubRawMessage>();
+        var connected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var cts = new CancellationTokenSource();
+        var run = transport.RunAsync(() => connected.TrySetResult(), received.Enqueue, cts.Token);
+        if (await Task.WhenAny(connected.Task, run.WaitAsync(TimeSpan.FromSeconds(5))) != connected.Task)
+        {
+            // Joining a group needs a multicast route (CI containers may lack one); nothing to check then.
+            Assert.True(run.IsFaulted, "the socket neither joined the group nor failed");
+            return;
+        }
+
+        using (var sender = new UdpClient(AddressFamily.InterNetwork))
+        {
+            for (int i = 0; i < 5; i++) await sender.SendAsync(new byte[] { 0x01, 0x02, 0x03 }, new IPEndPoint(IPAddress.Loopback, port));
+        }
+        await Task.Delay(500);
+
+        Assert.Empty(received);
+        await cts.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
+    }
+
+    [Fact]
+    public void UdpTransport_AcceptsOnlyDatagramsWhoseDestinationIsTheGroup()
+    {
+        var group = IPAddress.Parse("239.0.0.1");
+        Assert.True(UdpPubSubTransport.IsSentToGroup(group, IPAddress.Parse("239.0.0.1")));
+        Assert.False(UdpPubSubTransport.IsSentToGroup(group, IPAddress.Parse("239.0.0.2"))); // another group on the same port
+        Assert.False(UdpPubSubTransport.IsSentToGroup(group, IPAddress.Parse("10.0.0.5"))); // unicast to the port
+        Assert.False(UdpPubSubTransport.IsSentToGroup(group, null));
+        Assert.True(UdpPubSubTransport.IsSentToGroup(IPAddress.Parse("ff12::8000:1"), IPAddress.Parse("ff12::8000:1")));
+        Assert.False(UdpPubSubTransport.IsSentToGroup(IPAddress.Parse("ff12::8000:1"), IPAddress.Parse("ff12::8000:2")));
+    }
+
+    [Fact]
+    public void UdpTransport_TurnsIpMulticastAllOff_OnLinux()
+    {
+        if (!OperatingSystem.IsLinux()) return; // other systems filter multicast per socket
+        using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+        var value = new byte[4];
+        socket.GetRawSocketOption(0, 49, value); // IPPROTO_IP, IP_MULTICAST_ALL
+        Assert.Equal(1, BitConverter.ToInt32(value)); // Linux default: every group joined on the host
+        Assert.True(UdpPubSubTransport.RestrictToJoinedGroups(socket));
+        socket.GetRawSocketOption(0, 49, value);
+        Assert.Equal(0, BitConverter.ToInt32(value));
+    }
+
     /// <summary>
     /// UDP multicast with the stack's own UDP publisher (it sends on every non-loopback interface that is
     /// up). Gated: multicast needs a network interface with multicast routing, which CI containers and
