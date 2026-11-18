@@ -76,6 +76,7 @@ release images, which ignore `HEIMDALL_ENABLE_DEBUG`.
 | `Lua:Scheduling:TickSeconds` | `15` | Scheduling round interval. |
 | `Lua:Scheduling:DefaultTimeZone` | `UTC` | IANA zone of schedules saved without one when the script has no organisation or its organisation chose no time zone (the organisation's zone, set on the organisation, comes first). |
 | `ClientPc:MetricHistoryRetentionDays` | `30` | Days of per-minute client PC metric history (`client_pc_metric_minutes`: CPU, memory, free disk) kept; swept hourly. |
+| `AgentCommands:RetentionDays` | `90` | Agent commands (`queued_agent_commands`) kept after they left the queue: a delivered or expired-and-dropped command is deleted this many days after it was queued and delivered, a command no agent fetched (dead PC) once it has been expired this long; never-delivered commands without an expiry stay. Swept hourly (`RetentionSweeper`). Positive whole numbers only; otherwise the default. |
 | `Lua:Scheduling:MinIntervalSeconds` | `60` | Shortest fixed interval. |
 | `Lua:Scheduling:DefaultTimeoutSeconds`, `MaxTimeoutSeconds` | `30`, `300` | Time budget of one scheduled run (the sandbox's `MaxExecutionTime` for that run) and its upper bound. |
 | `Lua:Scheduling:MaxConcurrentRuns` | `4` | Scheduled runs one instance executes at the same time; further due schedules wait for the next round. |

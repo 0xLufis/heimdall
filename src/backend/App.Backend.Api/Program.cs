@@ -412,6 +412,9 @@ builder.Services.AddSingleton<App.Backend.Api.Services.ClientPcMetrics.ClientPcM
 builder.Services.AddSingleton<App.Backend.Api.Services.ClientPcMetrics.IClientPcMetricsSink>(sp => sp.GetRequiredService<App.Backend.Api.Services.ClientPcMetrics.ClientPcMetricsRecorder>());
 builder.Services.AddSingleton<App.Backend.Api.Services.ClientPcMetrics.IPendingClientPcMetrics>(sp => sp.GetRequiredService<App.Backend.Api.Services.ClientPcMetrics.ClientPcMetricsRecorder>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<App.Backend.Api.Services.ClientPcMetrics.ClientPcMetricsRecorder>());
+// Retention of agent commands (AgentCommands:RetentionDays), hourly.
+builder.Services.AddSingleton<App.Backend.Api.Services.Retention.RetentionSweeper>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<App.Backend.Api.Services.Retention.RetentionSweeper>());
 builder.Services.AddSingleton<MqttIngestionHostedService>();
 builder.Services.AddSingleton<IMqttIngestionService>(sp => sp.GetRequiredService<MqttIngestionHostedService>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<MqttIngestionHostedService>());
