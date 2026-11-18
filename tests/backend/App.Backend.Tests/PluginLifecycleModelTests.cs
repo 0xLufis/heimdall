@@ -346,6 +346,39 @@ public class PluginLifecycleModelTests : IDisposable
     }
 
     [Fact]
+    public async Task RollbackAndUninstall_KeepToTheInstalledId_AndTheStoreLoadsAPluginOnce()
+    {
+        // Review plugins-15: rollback and uninstall persisted under the caller's spelling of the id, so on Linux a rollback
+        // wrote a second store directory and the next start loaded whichever directory came last.
+        string storeDir = Path.Combine(_root, "store");
+        var config = new InMemoryConfigService(new AgentConfig { Environment = "Development", SandboxesDirectory = Path.Combine(_root, "sb") }.Trusting());
+        var manager = Manager(config, new FilePluginStore(storeDir));
+        Assert.True((await manager.InstallPluginAsync(Bundle("probe", "1.0.0"))).Success);
+        Assert.True((await manager.InstallPluginAsync(Bundle("probe", "1.1.0"))).Success);
+
+        var rollback = await manager.RollbackAsync("PROBE");
+        Assert.True(rollback.Success, rollback.Message);
+        Assert.Equal(new[] { "probe" }, Directory.GetDirectories(storeDir).Select(Path.GetFileName));
+        Assert.Equal("1.0.0", Manager(config, new FilePluginStore(storeDir)).Find("Probe")!.Manifest.Version);
+
+        // A copy of the plugin's directory, installed earlier: the plugin is loaded once, from the directory installed last.
+        string copy = Path.Combine(storeDir, "probe-copy");
+        Directory.CreateDirectory(Path.Combine(copy, "versions"));
+        foreach (var file in Directory.GetFiles(Path.Combine(storeDir, "probe", "versions"))) File.Copy(file, Path.Combine(copy, "versions", Path.GetFileName(file)));
+        var index = JsonNode.Parse(File.ReadAllText(Path.Combine(storeDir, "probe", "plugin.json")))!.AsObject();
+        index["CurrentVersion"] = "1.1.0";
+        index["PreviousVersion"] = "1.0.0";
+        index["InstalledUtc"] = DateTimeOffset.UtcNow.AddDays(-10);
+        File.WriteAllText(Path.Combine(copy, "plugin.json"), index.ToJsonString());
+        var loaded = Assert.Single(new FilePluginStore(storeDir).LoadAll());
+        Assert.Equal("1.0.0", loaded.Current.Manifest.Version);
+
+        // Uninstall, in any spelling, removes every directory of the plugin.
+        Assert.True(await Manager(config, new FilePluginStore(storeDir)).UninstallPluginAsync("Probe"));
+        Assert.Empty(Directory.GetDirectories(storeDir));
+    }
+
+    [Fact]
     public async Task StoredUnsignedPlugins_AreNotLoadedInProduction()
     {
         string storeDir = Path.Combine(_root, "plugins");

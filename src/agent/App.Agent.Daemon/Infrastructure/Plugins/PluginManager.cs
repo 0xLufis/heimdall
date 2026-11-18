@@ -392,8 +392,9 @@ public class PluginManager : IPluginManager
             if (CheckInstallable(existing.Previous.Manifest) is { } problem)
                 return Task.FromResult(Reject(safeId, $"The previous version cannot run here: {problem.Message}", problem.Code));
 
-            // Swap: the version rolled back from stays available, so the rollback itself can be undone.
-            rolledBack = new StoredPlugin(safeId, existing.Previous, existing.Current, DateTimeOffset.UtcNow);
+            // Swap: the version rolled back from stays available, so the rollback itself can be undone. Stored under the
+            // installed plugin's id, never the caller's spelling (review plugins-15).
+            rolledBack = new StoredPlugin(existing.PluginId, existing.Previous, existing.Current, DateTimeOffset.UtcNow);
             try
             {
                 _store.Save(rolledBack);
@@ -402,7 +403,7 @@ public class PluginManager : IPluginManager
             {
                 return Task.FromResult(Reject(safeId, $"The rollback could not be stored: {ex.Message}", ErrorCode.InternalError));
             }
-            _installedPlugins[safeId] = rolledBack;
+            _installedPlugins[existing.PluginId] = rolledBack;
         }
 
         _logger.LogInformation("Rolled plugin '{PluginId}' back from v{From} to v{To}.", safeId, rolledBack.Previous!.Manifest.Version, rolledBack.Current.Manifest.Version);

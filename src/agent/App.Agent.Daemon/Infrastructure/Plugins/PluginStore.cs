@@ -63,10 +63,16 @@ public sealed class FilePluginStore : IPluginStore
     private static string VersionFile(string pluginDirectory, string version) =>
         Path.Combine(pluginDirectory, "versions", StringSanitizer.ToSafeToken(version) + ".json");
 
+    /// <summary>
+    /// Every stored plugin, one per id: a plugin found in more than one directory (a copy, a directory of an older agent
+    /// version) is loaded from the one installed last, and the others are named in the log (review plugins-15: which
+    /// one won used to depend on the directory order).
+    /// </summary>
     public IReadOnlyList<StoredPlugin> LoadAll()
     {
         var result = new List<StoredPlugin>();
         if (!Directory.Exists(_root)) return result;
+        var directories = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var directory in Directory.EnumerateDirectories(_root))
         {
             try
@@ -87,7 +93,22 @@ public sealed class FilePluginStore : IPluginStore
                     continue;
                 }
                 var previous = index.PreviousVersion == null ? null : ReadBundle(VersionFile(directory, index.PreviousVersion));
-                result.Add(new StoredPlugin(index.PluginId, current, previous, index.InstalledUtc));
+                var plugin = new StoredPlugin(index.PluginId, current, previous, index.InstalledUtc);
+                int existing = result.FindIndex(p => string.Equals(p.PluginId, plugin.PluginId, StringComparison.OrdinalIgnoreCase));
+                if (existing < 0)
+                {
+                    result.Add(plugin);
+                    directories[plugin.PluginId] = directory;
+                    continue;
+                }
+                bool newer = plugin.InstalledUtc > result[existing].InstalledUtc;
+                _logger?.LogWarning("Plugin '{PluginId}' is stored twice ({Kept} is loaded, {Ignored} is not); remove the one not loaded.",
+                    plugin.PluginId, newer ? directory : directories[plugin.PluginId], newer ? directories[plugin.PluginId] : directory);
+                if (newer)
+                {
+                    result[existing] = plugin;
+                    directories[plugin.PluginId] = directory;
+                }
             }
             catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
             {
@@ -122,16 +143,40 @@ public sealed class FilePluginStore : IPluginStore
         }
     }
 
+    /// <summary>Deletes the plugin's directory and every other directory of the store that holds the same plugin.</summary>
     public void Delete(string pluginId)
     {
-        string directory = PluginDirectory(pluginId);
-        try
+        var directories = new List<string> { PluginDirectory(pluginId) };
+        if (Directory.Exists(_root))
         {
-            if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+            foreach (var directory in Directory.EnumerateDirectories(_root))
+            {
+                if (directories.Contains(directory, StringComparer.Ordinal)) continue;
+                try
+                {
+                    if (AtomicFile.TryRead(Path.Combine(directory, "plugin.json"), out var indexBytes, out _) == FileDefect.None
+                        && JsonSerializer.Deserialize<IndexFile>(indexBytes, JsonOptions) is { } index
+                        && string.Equals(index.PluginId, pluginId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        directories.Add(directory);
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
+                {
+                    // Not a plugin directory this store can read: left alone.
+                }
+            }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        foreach (var directory in directories)
         {
-            _logger?.LogWarning(ex, "Plugin directory '{Directory}' could not be removed completely.", directory);
+            try
+            {
+                if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _logger?.LogWarning(ex, "Plugin directory '{Directory}' could not be removed completely.", directory);
+            }
         }
     }
 }
