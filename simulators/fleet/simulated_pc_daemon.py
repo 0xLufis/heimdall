@@ -27,6 +27,7 @@ import system_info_pb2
 from mqtt_transport import MqttPublisher, SYSTEM_INFO_CHANNEL, broker_from_env
 
 from mock_cmi_runner import MockCmiEngine
+from report_coverage import coverage as report_coverage
 
 SIMULATED_HOSTNAME = os.environ.get('SIMULATED_HOSTNAME', 'IPC-L01-OP030-DEDICATED')
 # The backend ingests over its embedded MQTT broker (MQTT_BROKER_HOST / MQTT_BROKER_PORT).
@@ -145,7 +146,10 @@ def build_system_info_request():
             os_drive_free_gb=free_gb,
             drives={"C:": free_gb}
         ),
-        components=components
+        components=components,
+        # As a current agent: the families sent in full, and a live (not spooled) report.
+        coverage=report_coverage(system_info_pb2, components),
+        replayed=False
     )
 
 def telemetry_loop(interval: int = 10):

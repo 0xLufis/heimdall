@@ -16,6 +16,7 @@ COPY simulators/fleet/proto/ /app/proto/
 COPY simulators/fleet/dataset_loader.py /app/
 COPY simulators/fleet/mock_cmi_runner.py /app/
 COPY simulators/fleet/mqtt_transport.py /app/
+COPY simulators/fleet/report_coverage.py /app/
 COPY simulators/fleet/simulated_pc_daemon.py /app/
 
 # Make mock CMI runner executable and symlink as wmic and Get-CimInstance

@@ -25,7 +25,7 @@ _sym_db = _symbol_database.Default()
 from google.protobuf import timestamp_pb2 as google_dot_protobuf_dot_timestamp__pb2
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x11system_info.proto\x12\x15heimdall.telemetry.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xfa\x01\n\x11SystemInfoRequest\x12\x10\n\x08hostname\x18\x01 \x01(\t\x12\x1a\n\x12machine_identifier\x18\x02 \x01(\t\x12\x13\n\x0bmac_address\x18\x03 \x01(\t\x12/\n\x0blast_online\x18\x04 \x01(\x0b\x32\x1a.google.protobuf.Timestamp\x12\x32\n\tdisk_info\x18\x05 \x01(\x0b\x32\x1f.heimdall.telemetry.v1.DiskInfo\x12=\n\ncomponents\x18\x06 \x03(\x0b\x32).heimdall.telemetry.v1.InventoryComponent\"W\n\x12InventoryComponent\x12\x0c\n\x04name\x18\x01 \x01(\t\x12\x12\n\ntechnology\x18\x02 \x01(\t\x12\x0c\n\x04type\x18\x03 \x01(\t\x12\x11\n\tdata_json\x18\x04 \x01(\t\"\xa7\x01\n\x08\x44iskInfo\x12\x15\n\rtotal_free_gb\x18\x01 \x01(\x01\x12\x18\n\x10os_drive_free_gb\x18\x02 \x01(\x01\x12;\n\x06\x64rives\x18\x03 \x03(\x0b\x32+.heimdall.telemetry.v1.DiskInfo.DrivesEntry\x1a-\n\x0b\x44rivesEntry\x12\x0b\n\x03key\x18\x01 \x01(\t\x12\r\n\x05value\x18\x02 \x01(\x01:\x02\x38\x01\"n\n\x12SystemInfoResponse\x12\x0f\n\x07success\x18\x01 \x01(\x08\x12\x0f\n\x07message\x18\x02 \x01(\t\x12\x36\n\x08\x63ommands\x18\x03 \x03(\x0b\x32$.heimdall.telemetry.v1.ServerCommand\"A\n\rServerCommand\x12\x0c\n\x04type\x18\x01 \x01(\t\x12\x0f\n\x07payload\x18\x02 \x01(\t\x12\x11\n\tsignature\x18\x03 \x01(\t\"\xc7\x01\n\x15TelemetryBatchRequest\x12\x1a\n\x12machine_identifier\x18\x01 \x01(\t\x12\x10\n\x08hostname\x18\x02 \x01(\t\x12\x33\n\x0f\x62\x61tch_timestamp\x18\x03 \x01(\x0b\x32\x1a.google.protobuf.Timestamp\x12\x15\n\ris_compressed\x18\x04 \x01(\x08\x12\x1d\n\x15\x63ompression_algorithm\x18\x05 \x01(\t\x12\x15\n\rpayload_bytes\x18\x06 \x01(\x0c\"S\n\x16TelemetryBatchResponse\x12\x0f\n\x07success\x18\x01 \x01(\x08\x12\x17\n\x0fprocessed_count\x18\x02 \x01(\x05\x12\x0f\n\x07message\x18\x03 \x01(\t\"\xc8\x01\n\x11\x41gentEventMessage\x12\x1a\n\x12machine_identifier\x18\x01 \x01(\t\x12\x10\n\x08hostname\x18\x02 \x01(\t\x12\x10\n\x08\x65vent_id\x18\x03 \x01(\t\x12\x0e\n\x06source\x18\x04 \x01(\t\x12\r\n\x05level\x18\x05 \x01(\t\x12\x0f\n\x07message\x18\x06 \x01(\t\x12-\n\ttimestamp\x18\x07 \x01(\x0b\x32\x1a.google.protobuf.Timestamp\x12\x14\n\x0cpayload_json\x18\x08 \x01(\t\"7\n\x13\x41gentEventStreamAck\x12\x0f\n\x07success\x18\x01 \x01(\x08\x12\x0f\n\x07message\x18\x02 \x01(\t\"N\n\x11RecipeSyncRequest\x12\x1a\n\x12machine_identifier\x18\x01 \x01(\t\x12\x1d\n\x15\x63urrent_recipe_hashes\x18\x02 \x01(\t\"i\n\x12RecipeSyncResponse\x12\x13\n\x0bhas_updates\x18\x01 \x01(\x08\x12\"\n\x1asigned_recipe_json_bundles\x18\x02 \x03(\t\x12\x1a\n\x12revoked_recipe_ids\x18\x03 \x03(\tB\x14\xaa\x02\x11\x41pp.Shared.Protosb\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x11system_info.proto\x12\x15heimdall.telemetry.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xd7\x02\n\x11SystemInfoRequest\x12\x10\n\x08hostname\x18\x01 \x01(\t\x12\x1a\n\x12machine_identifier\x18\x02 \x01(\t\x12\x13\n\x0bmac_address\x18\x03 \x01(\t\x12/\n\x0blast_online\x18\x04 \x01(\x0b\x32\x1a.google.protobuf.Timestamp\x12\x32\n\tdisk_info\x18\x05 \x01(\x0b\x32\x1f.heimdall.telemetry.v1.DiskInfo\x12=\n\ncomponents\x18\x06 \x03(\x0b\x32).heimdall.telemetry.v1.InventoryComponent\x12\x37\n\x08\x63overage\x18\x07 \x01(\x0b\x32%.heimdall.telemetry.v1.ReportCoverage\x12\x15\n\x08replayed\x18\x08 \x01(\x08H\x00\x88\x01\x01\x42\x0b\n\t_replayed\"+\n\x0eReportCoverage\x12\x19\n\x11\x63omplete_families\x18\x01 \x03(\t\"W\n\x12InventoryComponent\x12\x0c\n\x04name\x18\x01 \x01(\t\x12\x12\n\ntechnology\x18\x02 \x01(\t\x12\x0c\n\x04type\x18\x03 \x01(\t\x12\x11\n\tdata_json\x18\x04 \x01(\t\"\xa7\x01\n\x08\x44iskInfo\x12\x15\n\rtotal_free_gb\x18\x01 \x01(\x01\x12\x18\n\x10os_drive_free_gb\x18\x02 \x01(\x01\x12;\n\x06\x64rives\x18\x03 \x03(\x0b\x32+.heimdall.telemetry.v1.DiskInfo.DrivesEntry\x1a-\n\x0b\x44rivesEntry\x12\x0b\n\x03key\x18\x01 \x01(\t\x12\r\n\x05value\x18\x02 \x01(\x01:\x02\x38\x01\"n\n\x12SystemInfoResponse\x12\x0f\n\x07success\x18\x01 \x01(\x08\x12\x0f\n\x07message\x18\x02 \x01(\t\x12\x36\n\x08\x63ommands\x18\x03 \x03(\x0b\x32$.heimdall.telemetry.v1.ServerCommand\"\xc6\x01\n\rServerCommand\x12\x0c\n\x04type\x18\x01 \x01(\t\x12\x0f\n\x07payload\x18\x02 \x01(\t\x12\x11\n\tsignature\x18\x03 \x01(\t\x12\x1a\n\x12\x65nvelope_signature\x18\x04 \x01(\t\x12\r\n\x05nonce\x18\x05 \x01(\t\x12\x19\n\x11issued_at_unix_ms\x18\x06 \x01(\x03\x12\x1a\n\x12\x65xpires_at_unix_ms\x18\x07 \x01(\x03\x12!\n\x19target_machine_identifier\x18\x08 \x01(\t\"\xc7\x01\n\x15TelemetryBatchRequest\x12\x1a\n\x12machine_identifier\x18\x01 \x01(\t\x12\x10\n\x08hostname\x18\x02 \x01(\t\x12\x33\n\x0f\x62\x61tch_timestamp\x18\x03 \x01(\x0b\x32\x1a.google.protobuf.Timestamp\x12\x15\n\ris_compressed\x18\x04 \x01(\x08\x12\x1d\n\x15\x63ompression_algorithm\x18\x05 \x01(\t\x12\x15\n\rpayload_bytes\x18\x06 \x01(\x0c\"S\n\x16TelemetryBatchResponse\x12\x0f\n\x07success\x18\x01 \x01(\x08\x12\x17\n\x0fprocessed_count\x18\x02 \x01(\x05\x12\x0f\n\x07message\x18\x03 \x01(\t\"\xc8\x01\n\x11\x41gentEventMessage\x12\x1a\n\x12machine_identifier\x18\x01 \x01(\t\x12\x10\n\x08hostname\x18\x02 \x01(\t\x12\x10\n\x08\x65vent_id\x18\x03 \x01(\t\x12\x0e\n\x06source\x18\x04 \x01(\t\x12\r\n\x05level\x18\x05 \x01(\t\x12\x0f\n\x07message\x18\x06 \x01(\t\x12-\n\ttimestamp\x18\x07 \x01(\x0b\x32\x1a.google.protobuf.Timestamp\x12\x14\n\x0cpayload_json\x18\x08 \x01(\t\"7\n\x13\x41gentEventStreamAck\x12\x0f\n\x07success\x18\x01 \x01(\x08\x12\x0f\n\x07message\x18\x02 \x01(\t\"N\n\x11RecipeSyncRequest\x12\x1a\n\x12machine_identifier\x18\x01 \x01(\t\x12\x1d\n\x15\x63urrent_recipe_hashes\x18\x02 \x01(\t\"i\n\x12RecipeSyncResponse\x12\x13\n\x0bhas_updates\x18\x01 \x01(\x08\x12\"\n\x1asigned_recipe_json_bundles\x18\x02 \x03(\t\x12\x1a\n\x12revoked_recipe_ids\x18\x03 \x03(\tB\x14\xaa\x02\x11\x41pp.Shared.Protosb\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -36,27 +36,29 @@ if not _descriptor._USE_C_DESCRIPTORS:
   _globals['_DISKINFO_DRIVESENTRY']._loaded_options = None
   _globals['_DISKINFO_DRIVESENTRY']._serialized_options = b'8\001'
   _globals['_SYSTEMINFOREQUEST']._serialized_start=78
-  _globals['_SYSTEMINFOREQUEST']._serialized_end=328
-  _globals['_INVENTORYCOMPONENT']._serialized_start=330
-  _globals['_INVENTORYCOMPONENT']._serialized_end=417
-  _globals['_DISKINFO']._serialized_start=420
-  _globals['_DISKINFO']._serialized_end=587
-  _globals['_DISKINFO_DRIVESENTRY']._serialized_start=542
-  _globals['_DISKINFO_DRIVESENTRY']._serialized_end=587
-  _globals['_SYSTEMINFORESPONSE']._serialized_start=589
-  _globals['_SYSTEMINFORESPONSE']._serialized_end=699
-  _globals['_SERVERCOMMAND']._serialized_start=701
-  _globals['_SERVERCOMMAND']._serialized_end=766
-  _globals['_TELEMETRYBATCHREQUEST']._serialized_start=769
-  _globals['_TELEMETRYBATCHREQUEST']._serialized_end=968
-  _globals['_TELEMETRYBATCHRESPONSE']._serialized_start=970
-  _globals['_TELEMETRYBATCHRESPONSE']._serialized_end=1053
-  _globals['_AGENTEVENTMESSAGE']._serialized_start=1056
-  _globals['_AGENTEVENTMESSAGE']._serialized_end=1256
-  _globals['_AGENTEVENTSTREAMACK']._serialized_start=1258
-  _globals['_AGENTEVENTSTREAMACK']._serialized_end=1313
-  _globals['_RECIPESYNCREQUEST']._serialized_start=1315
-  _globals['_RECIPESYNCREQUEST']._serialized_end=1393
-  _globals['_RECIPESYNCRESPONSE']._serialized_start=1395
-  _globals['_RECIPESYNCRESPONSE']._serialized_end=1500
+  _globals['_SYSTEMINFOREQUEST']._serialized_end=421
+  _globals['_REPORTCOVERAGE']._serialized_start=423
+  _globals['_REPORTCOVERAGE']._serialized_end=466
+  _globals['_INVENTORYCOMPONENT']._serialized_start=468
+  _globals['_INVENTORYCOMPONENT']._serialized_end=555
+  _globals['_DISKINFO']._serialized_start=558
+  _globals['_DISKINFO']._serialized_end=725
+  _globals['_DISKINFO_DRIVESENTRY']._serialized_start=680
+  _globals['_DISKINFO_DRIVESENTRY']._serialized_end=725
+  _globals['_SYSTEMINFORESPONSE']._serialized_start=727
+  _globals['_SYSTEMINFORESPONSE']._serialized_end=837
+  _globals['_SERVERCOMMAND']._serialized_start=840
+  _globals['_SERVERCOMMAND']._serialized_end=1038
+  _globals['_TELEMETRYBATCHREQUEST']._serialized_start=1041
+  _globals['_TELEMETRYBATCHREQUEST']._serialized_end=1240
+  _globals['_TELEMETRYBATCHRESPONSE']._serialized_start=1242
+  _globals['_TELEMETRYBATCHRESPONSE']._serialized_end=1325
+  _globals['_AGENTEVENTMESSAGE']._serialized_start=1328
+  _globals['_AGENTEVENTMESSAGE']._serialized_end=1528
+  _globals['_AGENTEVENTSTREAMACK']._serialized_start=1530
+  _globals['_AGENTEVENTSTREAMACK']._serialized_end=1585
+  _globals['_RECIPESYNCREQUEST']._serialized_start=1587
+  _globals['_RECIPESYNCREQUEST']._serialized_end=1665
+  _globals['_RECIPESYNCRESPONSE']._serialized_start=1667
+  _globals['_RECIPESYNCRESPONSE']._serialized_end=1772
 # @@protoc_insertion_point(module_scope)

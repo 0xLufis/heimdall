@@ -158,10 +158,17 @@ just sim-demo                        # foreground, Nordvik NV1 demo dataset (aft
 just sim-demo --scenario demo_story --speed 10 --seed 7
 just test-smoke                      # one round of heartbeats + station blocks, needs the backend running
 just test-simulator                  # unit tests, no backend needed
+just sim-protos <python>             # regenerate simulators/fleet/proto/*_pb2.py after a .proto change (needs grpcio-tools)
 
 # Direct invocation
 venv/bin/python simulators/fleet/fleet_simulator.py --dataset demo --broker 127.0.0.1:1883 --station-interval 2
 ```
+
+The simulated agents report like a current agent: each system-info report declares its inventory coverage
+(`coverage.complete_families`: the family of every component it sends, `Extensions` for all of them, and `Plugins`, as it runs no
+plugins) and `replayed: false`. The backend may therefore remove stored inventory items of those families that a
+report does not name; it never touches hardware, software, driver or industrial-OT items, which the simulator does not
+declare.
 
 Only simulate a dataset that is seeded (`just db-seed` → `enterprise`, `just demo-seed` → `demo`): the backend
 auto-registers unknown controllers that report in, and station blocks are only attributed to stations that are

@@ -731,6 +731,23 @@ test-smoke:
     @echo ">> Running Fleet Simulator Smoke Test..."
     @{{SIM_PYTHON}} simulators/fleet/fleet_simulator.py --smoke-test --count 5 || echo "Note: Smoke test requires the backend's embedded MQTT broker on port 1883 (just start backend) and paho-mqtt/protobuf (pip install -r simulators/fleet/requirements.txt)."
 
+# Needs grpcio-tools in the given Python, e.g. a throwaway venv:
+#   python3 -m venv /tmp/protoc-venv && /tmp/protoc-venv/bin/pip install grpcio-tools==1.76.0 && just sim-protos /tmp/protoc-venv/bin/python
+# grpcio-tools 1.76 writes protobuf 6.31 code, which the protobuf of requirements.txt runs; SimulatorProtoStubTests checks the result.
+# Regenerate the fleet simulator's protobuf modules (simulators/fleet/proto/*_pb2.py) from src/shared/App.Contracts/Protos
+sim-protos PYTHON=SIM_PYTHON:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if ! "{{PYTHON}}" -c "import grpc_tools" 2>/dev/null; then
+        echo "grpcio-tools is not installed for {{PYTHON}}; see the comments above 'sim-protos' in the justfile." >&2
+        exit 1
+    fi
+    include=$("{{PYTHON}}" -c "import grpc_tools, os; print(os.path.join(os.path.dirname(grpc_tools.__file__), '_proto'))")
+    "{{PYTHON}}" -m grpc_tools.protoc -I src/shared/App.Contracts/Protos -I "$include" \
+        --python_out=simulators/fleet/proto \
+        src/shared/App.Contracts/Protos/system_info.proto src/shared/App.Contracts/Protos/telemetry.proto
+    echo ">> Regenerated simulators/fleet/proto/system_info_pb2.py and telemetry_pb2.py"
+
 # Run the fleet simulator unit tests (station model, PLC block encoding, MQTT framing, control API; no backend needed)
 test-simulator:
     @cd simulators/fleet && ../../{{SIM_PYTHON}} -m unittest discover -p "test_*.py"

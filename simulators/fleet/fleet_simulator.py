@@ -76,6 +76,7 @@ from agent_lifecycle import FleetLifecycle, LifecycleStateStore, default_state_p
 from backend_client import dispatcher_from_env
 from maintenance import MaintenanceDesk
 from plc_encoding import build_station_block
+from report_coverage import coverage as report_coverage
 from station_model import DRIFT_PROFILES, FAULTED, MAINTENANCE, SCENARIOS, PlantModel, StationSpec, stable_seed
 
 
@@ -168,6 +169,9 @@ class IndustrialDeviceNode:
             mac_address=self.mac_address,
             last_online=ts,
             components=components,
+            # As a current agent: the families sent in full, and a live (not spooled) report.
+            coverage=report_coverage(system_info_pb2, components),
+            replayed=False,
             disk_info=system_info_pb2.DiskInfo(
                 total_free_gb=120.0,
                 os_drive_free_gb=45.0,
