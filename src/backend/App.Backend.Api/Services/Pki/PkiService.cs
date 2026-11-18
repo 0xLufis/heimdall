@@ -71,11 +71,16 @@ public class PkiService
         return result;
     }
 
-    /// <summary>PEM bundle of all trusted CA certificates (public data; agents use it to verify plugin signatures).</summary>
+    /// <summary>
+    /// PEM bundle of all trusted CA certificates (public data; agents use it to verify plugin signatures and their MQTT
+    /// broker). Each certificate is preceded by its source (<see cref="TrustBundle"/>), so agents know which entries are
+    /// Heimdall's own CA: the plugin countersigner and the broker certificate must be issued by one (reviews sweep-02,
+    /// sweep-08). Readers that ignore the source lines (older agents) read the same certificates.
+    /// </summary>
     public async Task<string> GetTrustBundlePemAsync()
     {
         var cas = await LoadTrustedCasAsync();
-        return string.Join("\n", cas.Select(c => c.Certificate.ExportCertificatePem()));
+        return TrustBundle.Format(cas);
     }
 
     /// <summary>

@@ -76,6 +76,6 @@ internal static class TestPluginSigning
 
         var user = Leaf("CN=Test Engineer", s => s.AddUserPrincipalName("engineer@test.local"), "1.3.6.1.5.5.7.3.3");
         var server = Leaf("CN=heimdall-server", s => s.AddUri(new Uri(CertificateIdentity.MachineUri(PluginSignatures.ServerMachineIdentifier))), "1.3.6.1.5.5.7.3.3");
-        return new Material(ca, user, server, ca.ExportCertificatePem() + "\n");
+        return new Material(ca, user, server, TrustBundle.Format(new[] { new TrustedCa(ca, TrustSources.HeimdallSelfSigned) }));
     }
 }

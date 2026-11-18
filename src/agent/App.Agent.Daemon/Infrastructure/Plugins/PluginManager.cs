@@ -160,7 +160,18 @@ public class PluginManager : IPluginManager
     /// time (a stored bundle is re-checked as of its countersignature, so certificate expiry after the install
     /// does not uninstall it). <paramref name="signedPackage"/> is the signed content, which is authoritative.
     /// </summary>
-    public PluginSignatureCheck VerifyDoubleSignature(PluginPackageBundle bundle, DateTimeOffset? at, out PluginPackageFile? signedPackage)
+    public PluginSignatureCheck VerifyDoubleSignature(PluginPackageBundle bundle, DateTimeOffset? at, out PluginPackageFile? signedPackage) =>
+        VerifyDoubleSignature(bundle, at, out signedPackage, installing: true);
+
+    /// <summary>
+    /// The countersigner must be issued by a Heimdall CA of the trust bundle (review sweep-02: any CA of the bundle, an
+    /// AD CS or imported one included, could vouch for a certificate with the heimdall-server identity). The agent knows
+    /// which entries are Heimdall's from the bundle's source lines (<see cref="App.Contracts.Security.TrustBundle"/>). A
+    /// bundle without them (written before the backend marked its CA) cannot tell: a new plugin is refused until the
+    /// backend's current bundle arrives (trust-bundle push), while one installed earlier is still loaded on the check it
+    /// passed at its install (<paramref name="installing"/> false), with a warning.
+    /// </summary>
+    private PluginSignatureCheck VerifyDoubleSignature(PluginPackageBundle bundle, DateTimeOffset? at, out PluginPackageFile? signedPackage, bool installing)
     {
         signedPackage = null;
         if (bundle.UserSignature == null || bundle.ServerSignature == null || string.IsNullOrEmpty(bundle.PayloadBase64))
@@ -169,9 +180,7 @@ public class PluginManager : IPluginManager
         List<App.Contracts.Security.TrustedCa> trusted;
         try
         {
-            trusted = App.Contracts.Security.CertificateChainValidator.ParsePemBundle(_configService.Config.TrustedCaCertificatesPem)
-                .Select(c => new App.Contracts.Security.TrustedCa(c, App.Contracts.Security.TrustSources.Imported))
-                .ToList();
+            trusted = App.Contracts.Security.TrustBundle.Parse(_configService.Config.TrustedCaCertificatesPem);
         }
         catch (CryptographicException)
         {
@@ -179,13 +188,20 @@ public class PluginManager : IPluginManager
         }
         if (trusted.Count == 0)
             return new PluginSignatureCheck(false, "No trusted CA certificates configured (TrustedCaCertificatesPem).");
+        bool knowsHeimdallCa = App.Contracts.Security.TrustBundle.MarksHeimdallCas(trusted);
+        if (!knowsHeimdallCa && installing)
+            return new PluginSignatureCheck(false, "The trust bundle does not say which CA is Heimdall's (TrustedCaCertificatesPem without " +
+                $"'{App.Contracts.Security.TrustBundle.SourceLabel}' lines), so the countersigner cannot be checked; push the backend's trust bundle to this agent.");
 
         byte[] package;
         try { package = Convert.FromBase64String(bundle.PayloadBase64); }
         catch (FormatException) { return new PluginSignatureCheck(false, "The signed package is not valid Base64."); }
 
-        var check = PluginSignatures.VerifyDoubleSigned(package, bundle.UserSignature, bundle.ServerSignature, trusted, at, serverIssuerMustBeHeimdall: false);
+        var check = PluginSignatures.VerifyDoubleSigned(package, bundle.UserSignature, bundle.ServerSignature, trusted, at, serverIssuerMustBeHeimdall: knowsHeimdallCa);
         if (!check.IsValid) return check;
+        if (!knowsHeimdallCa)
+            _logger.LogWarning("Installed plugin '{PluginId}' is loaded without checking that a Heimdall CA issued its countersigner: the trust bundle does not mark the Heimdall CA. Push the backend's trust bundle to this agent.",
+                PluginIds.Shown(bundle.Manifest.PluginId));
 
         // The installed content must be exactly the signed content.
         try
@@ -434,7 +450,7 @@ public class PluginManager : IPluginManager
         reason = null;
         if (bundle.ServerSignature != null)
         {
-            var check = VerifyDoubleSignature(bundle, bundle.ServerSignature.SignedAt, out _);
+            var check = VerifyDoubleSignature(bundle, bundle.ServerSignature.SignedAt, out _, installing: false);
             if (check.IsValid) return true;
             reason = check.Reason;
         }

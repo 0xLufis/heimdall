@@ -3,7 +3,6 @@ namespace App.Backend.Api.Services;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using App.Contracts.Security;
 
@@ -34,7 +33,9 @@ public static class AgentConfigUpdatePolicy
     /// <summary>
     /// The keys of <paramref name="config"/> that need system administration: every key outside <see cref="OperationalKeys"/>,
     /// except <see cref="TrustBundleKey"/> when its value is exactly <paramref name="currentTrustBundlePem"/> (the same
-    /// certificates; order and line endings do not matter), which the web app's "Load Heimdall bundle" sends.
+    /// certificates with the same sources; order and line endings do not matter), which the web app's "Load Heimdall bundle"
+    /// sends. The sources count: a bundle that marks another CA as Heimdall's, or drops the marks, changes what the agent
+    /// accepts as its plugin countersigner and broker.
     /// </summary>
     public static IReadOnlyList<string> RestrictedKeys(JsonObject config, string? currentTrustBundlePem) =>
         config.Where(property => !OperationalKeys.Contains(property.Key) &&
@@ -44,32 +45,6 @@ public static class AgentConfigUpdatePolicy
               .Select(property => property.Key)
               .ToList();
 
-    /// <summary>True when both PEM bundles hold the same, non-empty set of certificates.</summary>
-    public static bool SameCertificates(string? a, string? b)
-    {
-        static HashSet<string>? Thumbprints(string? pem)
-        {
-            if (string.IsNullOrWhiteSpace(pem)) return null;
-            try
-            {
-                var certificates = CertificateChainValidator.ParsePemBundle(pem);
-                try
-                {
-                    return certificates.Count == 0 ? null : certificates.Select(c => c.Thumbprint).ToHashSet(StringComparer.OrdinalIgnoreCase);
-                }
-                finally
-                {
-                    foreach (var certificate in certificates) certificate.Dispose();
-                }
-            }
-            catch (CryptographicException)
-            {
-                return null;
-            }
-        }
-
-        var left = Thumbprints(a);
-        var right = Thumbprints(b);
-        return left != null && right != null && left.SetEquals(right);
-    }
+    /// <summary>True when both PEM bundles hold the same, non-empty set of certificates with the same sources (<see cref="TrustBundle"/>).</summary>
+    public static bool SameCertificates(string? a, string? b) => TrustBundle.SameEntries(a, b);
 }
