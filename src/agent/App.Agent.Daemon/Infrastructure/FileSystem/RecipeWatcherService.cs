@@ -39,6 +39,8 @@ public interface IRecipeWatcherService
 /// no event for that path arrived for <see cref="QuietPeriod"/> (trailing-edge debounce), and only while no
 /// other process has the file open for writing (retried for up to <see cref="LockedFileAttempts"/> attempts).
 /// A file that cannot be read is not reported: no event ever carries an empty checksum.
+/// Files and directories of <see cref="SensitivePathFilter"/> (browser profiles, registry hives, shell
+/// histories, private keys ...) are never read, hashed or reported, also when a watch directory contains them.
 /// </summary>
 public sealed class RecipeWatcherService : IHostedService, IRecipeWatcherService, IDisposable
 {
@@ -105,6 +107,12 @@ public sealed class RecipeWatcherService : IHostedService, IRecipeWatcherService
                     ? dir
                     : Path.Combine(AppContext.BaseDirectory, dir);
 
+                if (SensitivePathFilter.IsExcludedDirectory(targetPath))
+                {
+                    _logger.LogWarning("Recipe watch directory {Path} lies in a directory the agent never reads (browser profiles, system hives ...); it is not watched.", targetPath);
+                    continue;
+                }
+
                 if (!Directory.Exists(targetPath))
                 {
                     Directory.CreateDirectory(targetPath);
@@ -150,22 +158,41 @@ public sealed class RecipeWatcherService : IHostedService, IRecipeWatcherService
 
     public IReadOnlyDictionary<string, string> GetBaselineChecksums() => _checksumCache;
 
-    private void ScanBaseline(string path)
+    /// <summary>
+    /// Hashes every file below <paramref name="root"/> as the baseline of later changes. Excluded directories
+    /// (<see cref="SensitivePathFilter"/>) are not entered and excluded files are not opened; links to
+    /// directories are not followed, so the walk stays inside the watched tree.
+    /// </summary>
+    private void ScanBaseline(string root)
     {
-        try
+        var directories = new Stack<DirectoryInfo>();
+        directories.Push(new DirectoryInfo(root));
+        while (directories.Count > 0)
         {
-            foreach (var file in Directory.GetFiles(path, "*.*", SearchOption.AllDirectories))
+            var directory = directories.Pop();
+            try
             {
-                string hash = ComputeFileSha256(file);
-                if (!string.IsNullOrEmpty(hash))
+                foreach (var sub in directory.EnumerateDirectories())
                 {
-                    _checksumCache[file] = hash;
+                    if ((sub.Attributes & FileAttributes.ReparsePoint) == 0 && !SensitivePathFilter.IsExcludedDirectory(sub.FullName))
+                    {
+                        directories.Push(sub);
+                    }
+                }
+                foreach (var file in directory.EnumerateFiles())
+                {
+                    if (SensitivePathFilter.IsExcludedFileName(file.Name)) continue;
+                    string hash = ComputeFileSha256(file.FullName);
+                    if (!string.IsNullOrEmpty(hash))
+                    {
+                        _checksumCache[file.FullName] = hash;
+                    }
                 }
             }
-        }
-        catch (Exception ex)
-        {
-            _logger.LogDebug(ex, "Baseline scan encountered a non-fatal error for path {Path}", path);
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _logger.LogDebug(ex, "Baseline scan skipped unreadable directory {Path}", directory.FullName);
+            }
         }
     }
 
@@ -173,6 +200,7 @@ public sealed class RecipeWatcherService : IHostedService, IRecipeWatcherService
     private void OnFileCreated(object sender, FileSystemEventArgs e) => QueueChange(e.FullPath, "Created");
     private void OnFileDeleted(object sender, FileSystemEventArgs e)
     {
+        if (SensitivePathFilter.IsExcluded(e.FullPath)) return;
         lock (_pending) _pending.Remove(e.FullPath);
         _checksumCache.TryRemove(e.FullPath, out var previousHash);
         string machineId = _systemInfoService?.GetSystemInfo()?.MachineIdentifier ?? Environment.MachineName;
@@ -201,10 +229,12 @@ public sealed class RecipeWatcherService : IHostedService, IRecipeWatcherService
     /// Records a file system event for <paramref name="fullPath"/>. Every event restarts the path's quiet
     /// period; the file is hashed once the period passes without another event, so a copy that keeps
     /// writing for longer than one event interval is hashed when it is complete. The first event of a burst
-    /// decides the change type (a file created and then written is "Created").
+    /// decides the change type (a file created and then written is "Created"). Excluded paths
+    /// (<see cref="SensitivePathFilter"/>) are dropped here, before anything opens them.
     /// </summary>
     public void QueueChange(string fullPath, string changeType, string? knownPreviousHash = null)
     {
+        if (SensitivePathFilter.IsExcluded(fullPath)) return;
         long generation;
         lock (_pending)
         {

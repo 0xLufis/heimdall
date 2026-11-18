@@ -708,7 +708,7 @@ public class PluginSupervisionTests : IDisposable
     {
         var plugin = new FakeBuiltInPlugin("svc");
         var (host, manager, config) = Host(plugin);
-        var handler = new CommandHandler(config, new NoFileScanner(), NullLogger<CommandHandler>.Instance, manager,
+        var handler = new CommandHandler(config, NullLogger<CommandHandler>.Instance, manager,
             authenticator: new AcceptAll(), pluginHost: host);
 
         async Task<CommandExecutionResult> Send(object payload) => await handler.HandleCommandAsync(new App.Shared.Protos.ServerCommand
@@ -739,10 +739,5 @@ public class PluginSupervisionTests : IDisposable
     private sealed class AcceptAll : ICommandAuthenticator
     {
         public CommandAuthentication Authenticate(App.Shared.Protos.ServerCommand command) => CommandAuthentication.Accept("test");
-    }
-
-    private sealed class NoFileScanner : IFileSystemScanner
-    {
-        public IEnumerable<DiscoveredAsset> ScanDirectory(string rootPath, System.Threading.CancellationToken ct = default) => Array.Empty<DiscoveredAsset>();
     }
 }

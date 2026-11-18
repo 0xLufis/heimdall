@@ -176,7 +176,7 @@ public class CommandEnvelopeTests : IDisposable
         var configService = new ConfigurationService(NullLogger<ConfigurationService>.Instance,
             new AgentConfig { ServerPublicKey = Signer.PublicKeyPem, HeartbeatIntervalSeconds = 10 });
         var authenticator = new CommandAuthenticator(configService, new CommandSigningTests.FixedIdentity(Machine));
-        var handler = new CommandHandler(configService, new App.Agent.Daemon.Infrastructure.FileSystem.FileSystemScanner(),
+        var handler = new CommandHandler(configService,
             NullLogger<CommandHandler>.Instance, authenticator: authenticator);
 
         var command = Issue(type: "UPDATE_CONFIG", payload: "{\"HeartbeatIntervalSeconds\":30}");

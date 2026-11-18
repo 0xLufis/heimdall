@@ -13,13 +13,42 @@ public class PiiSafeScannerAndSecurityTests
     [InlineData(@"C:\Users\JohnDoe\AppData\Roaming\Mozilla\Firefox\Profiles", true)]
     [InlineData(@"C:\Program Files\App\node_modules\package", true)]
     [InlineData(@"C:\Projects\Heimdall\.git\objects", true)]
+    [InlineData(@"C:\Windows\ServiceProfiles\LocalService\AppData", true)]
+    [InlineData(@"/home/operator/profile/history", true)]
     [InlineData(@"C:\TwinCAT\3.1\Boot", false)]
     [InlineData(@"/opt/heimdall/recipes", false)]
     [InlineData(@"C:\ProgramData\Siemens\Automation", false)]
-    public void FileScanner_CorrectlyIdentifiesBlacklistedDirectories(string path, bool expectedBlacklisted)
+    // Whole segments only (the old check matched substrings, so these recipe directories were dropped too)
+    [InlineData(@"C:\Recipes\BatchHistory", false)]
+    [InlineData(@"/opt/recipes/Sessions2024", false)]
+    [InlineData(@"/srv/recipes/line.github", false)]
+    public void SensitivePathFilter_ExcludesBrowserProfilesAndSystemStores_ByWholeSegments(string path, bool excluded)
     {
-        bool isBlacklisted = FileSystemScanner.IsDirectoryBlacklisted(path);
-        Assert.Equal(expectedBlacklisted, isBlacklisted);
+        Assert.Equal(excluded, SensitivePathFilter.IsExcludedDirectory(path));
+        Assert.Equal(excluded, SensitivePathFilter.IsExcluded(path + "/recipe.json"));
+    }
+
+    [Theory]
+    [InlineData("NTUSER.DAT", true)]
+    [InlineData("ntuser.dat.LOG1", true)]
+    [InlineData("UsrClass.dat.LOG2", true)]
+    [InlineData(".bash_history", true)]
+    [InlineData("ConsoleHost_history.txt", true)]
+    [InlineData("id_rsa", true)]
+    [InlineData("known_hosts", true)]
+    [InlineData("client.key", true)]
+    [InlineData("server.PEM", true)]
+    [InlineData("SYSTEM", true)]
+    [InlineData("pagefile.sys", true)]
+    [InlineData("recipe_op10.xml", false)]
+    [InlineData("system.json", false)]
+    [InlineData("keys.csv", false)]
+    [InlineData("id_rsa.pub", false)]
+    [InlineData("O1234.nc", false)]
+    public void SensitivePathFilter_ExcludesHivesHistoriesAndPrivateKeys(string fileName, bool excluded)
+    {
+        Assert.Equal(excluded, SensitivePathFilter.IsExcludedFileName(fileName));
+        Assert.Equal(excluded, SensitivePathFilter.IsExcluded("/opt/heimdall/recipes/" + fileName));
     }
 
     [Theory]

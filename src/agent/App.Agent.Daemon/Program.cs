@@ -139,7 +139,6 @@ builder.Services.AddSingleton<App.Agent.Daemon.Infrastructure.Plugins.IPluginHos
 builder.Services.AddHostedService(sp => sp.GetRequiredService<App.Agent.Daemon.Infrastructure.Plugins.PluginHost>());
 
 builder.Services.AddSingleton<App.Contracts.Drivers.IDriverDiscoveryService, App.Agent.Daemon.Infrastructure.Drivers.DriverDiscoveryService>();
-builder.Services.AddSingleton<App.Agent.Daemon.Interfaces.IFileSystemScanner, App.Agent.Daemon.Infrastructure.FileSystem.FileSystemScanner>();
 builder.Services.AddSingleton<App.Agent.Daemon.CommandHandling.ICommandReplayGuard>(sp =>
     new App.Agent.Daemon.CommandHandling.CommandReplayGuard(agentPaths.CommandNonceFile,
         sp.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>().CreateLogger("CommandReplayGuard")));

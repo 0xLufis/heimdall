@@ -41,7 +41,7 @@ Welcome to the Heimdall technical documentation suite. The documentation is orga
   * Edge cryptographic envelope storage: Windows DPAPI and Linux HKDF-SHA256 machine binding.
   * Signed remote command execution pipeline with fail-secure validation.
   * Production-grade Diagnostic Snapshot engine sealed with immutable SHA-256 digests.
-  * PII and personal data exclusion engine: directory blacklists, sensitive file filters, process argument scrubber.
+  * Personal data kept out of the agent's file reports: the recipe watcher skips browser profiles, registry hives, shell histories and private keys; no process list is collected.
   * TISAX (VDA ISA 6.0 Level 3) and GDPR compliance control mappings and verification methods.
   * System audit trails, security event logging, and dead-letter telemetry quarantine.
 

@@ -28,14 +28,6 @@ public class AgentReportingTests
         public void SaveConfig(AgentConfig config) { }
     }
 
-    private class TestFileSystemScanner : IFileSystemScanner
-    {
-        public IEnumerable<DiscoveredAsset> ScanDirectory(string rootPath, System.Threading.CancellationToken ct = default)
-        {
-            return Array.Empty<DiscoveredAsset>();
-        }
-    }
-
     [Fact]
     public void DriversComponentContributor_ProducesStructuredDriverInventory()
     {
@@ -149,8 +141,7 @@ public class AgentReportingTests
     public async Task CommandHandler_RejectsPathTraversal_InFileCheck()
     {
         var configService = new TestConfigService();
-        var fileScanner = new TestFileSystemScanner();
-        var handler = new CommandHandler(configService, fileScanner, NullLogger<CommandHandler>.Instance);
+        var handler = new CommandHandler(configService, NullLogger<CommandHandler>.Instance);
 
         var command = new ServerCommand
         {
@@ -168,8 +159,7 @@ public class AgentReportingTests
     public async Task CommandHandler_RejectsExecutableExtension_InFileCheck()
     {
         var configService = new TestConfigService();
-        var fileScanner = new TestFileSystemScanner();
-        var handler = new CommandHandler(configService, fileScanner, NullLogger<CommandHandler>.Instance);
+        var handler = new CommandHandler(configService, NullLogger<CommandHandler>.Instance);
 
         var command = new ServerCommand
         {
@@ -187,8 +177,7 @@ public class AgentReportingTests
     public async Task CommandHandler_RejectsShellChaining_InShellExec()
     {
         var configService = new TestConfigService();
-        var fileScanner = new TestFileSystemScanner();
-        var handler = new CommandHandler(configService, fileScanner, NullLogger<CommandHandler>.Instance);
+        var handler = new CommandHandler(configService, NullLogger<CommandHandler>.Instance);
 
         var command = new ServerCommand
         {
@@ -240,7 +229,7 @@ public class AgentReportingTests
     [InlineData("SHELL_EXEC")]
     public async Task DiagnosticCommand_SaysItIsNotImplemented_InsteadOfReportingARun(string type)
     {
-        var handler = new CommandHandler(new TestConfigService(), new TestFileSystemScanner(), NullLogger<CommandHandler>.Instance);
+        var handler = new CommandHandler(new TestConfigService(), NullLogger<CommandHandler>.Instance);
 
         var result = await handler.HandleCommandAsync(new ServerCommand { Type = type, Payload = "ipconfig" });
 
@@ -254,8 +243,7 @@ public class AgentReportingTests
     public async Task CommandHandler_RejectsUnsignedCommands()
     {
         var configService = new TestConfigService { VerifyResult = false };
-        var fileScanner = new TestFileSystemScanner();
-        var handler = new CommandHandler(configService, fileScanner, NullLogger<CommandHandler>.Instance);
+        var handler = new CommandHandler(configService, NullLogger<CommandHandler>.Instance);
 
         var command = new ServerCommand
         {

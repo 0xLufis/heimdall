@@ -2,6 +2,7 @@ namespace App.Backend.Tests;
 
 using System;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Security.Cryptography;
@@ -221,5 +222,79 @@ public class DaemonSupervisorAndRecipeWatcherTests : IDisposable
         Assert.NotEqual(originalHash, updatedHash);
 
         await watcherService.StopAsync(CancellationToken.None);
+    }
+
+    private (RecipeWatcherService Watcher, System.Collections.Concurrent.ConcurrentQueue<RecipeChangedEvent> Events) RecordingWatcher(string watchDirectory)
+    {
+        var events = new System.Collections.Concurrent.ConcurrentQueue<RecipeChangedEvent>();
+        var config = new AgentConfig { RecipeWatchDirectories = new() { watchDirectory } };
+        var watcher = new RecipeWatcherService(new ConfigurationService(NullLogger<ConfigurationService>.Instance, config),
+            NullLogger<RecipeWatcherService>.Instance, new MockSystemInfoService(),
+            sink: e => { events.Enqueue(e); return Task.CompletedTask; }, quietPeriod: TimeSpan.FromMilliseconds(50));
+        return (watcher, events);
+    }
+
+    /// <summary>
+    /// Review finding docs-02: the watcher hashed and reported every file below its directories (browser
+    /// profiles, registry hives, SSH keys ...), although SECURITY_AND_COMPLIANCE §5 says the agent never reads them.
+    /// </summary>
+    [Fact]
+    public async Task RecipeWatcher_NeverReadsOrReportsSensitiveFiles_BelowAWatchDirectory()
+    {
+        string root = Path.Combine(_testSandboxDir, "recipes");
+        string[] reportable =
+        {
+            Path.Combine(root, "line1", "recipe_op10.json"),
+            Path.Combine(root, "BatchHistory", "batch_42.csv"),
+        };
+        string[] excluded =
+        {
+            Path.Combine(root, "op", "AppData", "Local", "Google", "Chrome", "User Data", "Default", "Cookies"),
+            Path.Combine(root, "op", "History", "visits.txt"),
+            Path.Combine(root, ".git", "config"),
+            Path.Combine(root, "NTUSER.DAT"),
+            Path.Combine(root, "UsrClass.dat.LOG2"),
+            Path.Combine(root, "keys", "id_rsa"),
+            Path.Combine(root, "certs", "client.key"),
+        };
+        foreach (var file in reportable.Concat(excluded))
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            await File.WriteAllTextAsync(file, "before");
+        }
+
+        var (watcher, events) = RecordingWatcher(root);
+        await watcher.StartAsync(CancellationToken.None);
+        try
+        {
+            Assert.Equal(reportable.OrderBy(p => p, StringComparer.Ordinal), watcher.GetBaselineChecksums().Keys.OrderBy(p => p, StringComparer.Ordinal));
+
+            foreach (var file in excluded.Concat(reportable))
+            {
+                await File.WriteAllTextAsync(file, "after");
+                watcher.QueueChange(file, "Modified");
+            }
+            await WaitUntil(() => events.Count >= reportable.Length && watcher.PendingChanges == 0, TimeSpan.FromSeconds(5));
+            await Task.Delay(300); // and nothing else follows
+
+            Assert.Equal(reportable.OrderBy(p => p, StringComparer.Ordinal), events.Select(e => e.FilePath).OrderBy(p => p, StringComparer.Ordinal));
+        }
+        finally
+        {
+            await watcher.StopAsync(CancellationToken.None);
+        }
+    }
+
+    [Fact]
+    public async Task RecipeWatcher_DoesNotWatchADirectoryInsideAnExcludedOne()
+    {
+        string root = Path.Combine(_testSandboxDir, "AppData", "Roaming", "Mozilla", "recipes");
+        var (watcher, _) = RecordingWatcher(root);
+
+        await watcher.StartAsync(CancellationToken.None);
+        await watcher.StopAsync(CancellationToken.None);
+
+        Assert.False(Directory.Exists(root)); // not even created
+        Assert.Empty(watcher.GetBaselineChecksums());
     }
 }

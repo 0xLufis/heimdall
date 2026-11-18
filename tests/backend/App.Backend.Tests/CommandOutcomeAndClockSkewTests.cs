@@ -42,7 +42,7 @@ public class CommandOutcomeAndClockSkewTests
         var agentClock = new ManualClock(issuedAt - TimeSpan.FromMinutes(10));
         var handler = new CommandHandler(
             new ConfigurationService(NullLogger<ConfigurationService>.Instance, new AgentConfig { ServerPublicKey = Signer.PublicKeyPem }),
-            new App.Agent.Daemon.Infrastructure.FileSystem.FileSystemScanner(), NullLogger<CommandHandler>.Instance,
+            NullLogger<CommandHandler>.Instance,
             authenticator: CommandSigningTests.AgentAuthenticator(Signer, machine, new AgentConfig { ServerPublicKey = Signer.PublicKeyPem }, agentClock));
         var result = await handler.HandleCommandAsync(command);
         Assert.False(result.Success);

@@ -188,10 +188,9 @@ public class DiagnosticSnapshotTests : IDisposable
     public async Task CommandHandler_HandlesTriggerDiagnosticSnapshotCommand()
     {
         var configService = new ConfigurationService(NullLogger<ConfigurationService>.Instance, new AgentConfig());
-        var fileScanner = new App.Agent.Daemon.Infrastructure.FileSystem.FileSystemScanner();
 
         var fakeReporter = new MockSystemInfoReporter();
-        var handler = new CommandHandler(configService, fileScanner, NullLogger<CommandHandler>.Instance, reporter: fakeReporter,
+        var handler = new CommandHandler(configService, NullLogger<CommandHandler>.Instance, reporter: fakeReporter,
             authenticator: new AcceptAllCommands());
 
         var serverCommand = new ServerCommand

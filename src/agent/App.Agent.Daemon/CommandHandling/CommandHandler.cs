@@ -22,7 +22,6 @@ using Microsoft.Extensions.Logging;
 public class CommandHandler : ICommandHandler
 {
     private readonly IConfigurationService _configService;
-    private readonly IFileSystemScanner _fileScanner;
     private readonly IPluginManager? _pluginManager;
     private readonly IPluginHost? _pluginHost;
     private readonly ISystemInfoReporter? _reporter;
@@ -36,7 +35,6 @@ public class CommandHandler : ICommandHandler
     /// to guarantee strict security defaults and runtime compatibility across environments.
     /// </summary>
     /// <param name="configService">Service providing daemon configuration and signature verification.</param>
-    /// <param name="fileScanner">Scanner for verifying file system operations.</param>
     /// <param name="logger">Diagnostic logger instance.</param>
     /// <param name="pluginManager">Optional manager for plugin lifecycle management.</param>
     /// <param name="reporter">Optional reporter for diagnostic telemetry synchronizations.</param>
@@ -45,7 +43,6 @@ public class CommandHandler : ICommandHandler
     /// without machine identity (envelope commands are then rejected), so production registers one.</param>
     public CommandHandler(
         IConfigurationService configService,
-        IFileSystemScanner fileScanner,
         ILogger<CommandHandler> logger,
         IPluginManager? pluginManager = null,
         ISystemInfoReporter? reporter = null,
@@ -55,7 +52,6 @@ public class CommandHandler : ICommandHandler
     {
         _authenticator = authenticator ?? new CommandAuthenticator(configService ?? throw new ArgumentNullException(nameof(configService)));
         _configService = configService ?? throw new ArgumentNullException(nameof(configService));
-        _fileScanner = fileScanner ?? throw new ArgumentNullException(nameof(fileScanner));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _pluginManager = pluginManager;
         _pluginHost = pluginHost;

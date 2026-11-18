@@ -93,72 +93,6 @@ public class AgentRefactoringAndFeatureFlagsTests
     }
 #pragma warning restore CA1416
 
-    [Fact]
-    public void FileSystemScanner_DiscoversVersionedSiemensTemplates_ByDefault()
-    {
-        var tempDir = Path.Combine(Path.GetTempPath(), $"heimdall_fs_test_{Guid.NewGuid():N}");
-        Directory.CreateDirectory(tempDir);
-
-        try
-        {
-            // Siemens dynamic versions: zal20, ap20, zap21
-            File.WriteAllText(Path.Combine(tempDir, "Project_L1.zal20"), "content1");
-            File.WriteAllText(Path.Combine(tempDir, "Project_L2.ap20"), "content2");
-            File.WriteAllText(Path.Combine(tempDir, "Project_L3.zap21"), "content3");
-            File.WriteAllText(Path.Combine(tempDir, "ignore.randomext"), "content4");
-
-            var scanner = new FileSystemScanner();
-            var assets = scanner.ScanDirectory(tempDir).ToList();
-
-            var names = assets.Select(a => a.FileName).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            Assert.Contains("Project_L1.zal20", names);
-            Assert.Contains("Project_L2.ap20", names);
-            Assert.Contains("Project_L3.zap21", names);
-            Assert.DoesNotContain("ignore.randomext", names);
-        }
-        finally
-        {
-            if (Directory.Exists(tempDir))
-                Directory.Delete(tempDir, true);
-        }
-    }
-
-    [Fact]
-    public void FileSystemScanner_RespectsCustomBannedExtensions_AndAllowedTemplates()
-    {
-        var tempDir = Path.Combine(Path.GetTempPath(), $"heimdall_fs_custom_{Guid.NewGuid():N}");
-        Directory.CreateDirectory(tempDir);
-
-        try
-        {
-            File.WriteAllText(Path.Combine(tempDir, "config.json"), "{}");
-            File.WriteAllText(Path.Combine(tempDir, "banned.json"), "{}");
-            File.WriteAllText(Path.Combine(tempDir, "special_recipe.custom10"), "recipe");
-            File.WriteAllText(Path.Combine(tempDir, "unwanted.badext"), "bad");
-
-            var options = new FileSystemScannerOptions
-            {
-                CustomBannedFileNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "banned.json" },
-                CustomBannedExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".badext" },
-                AllowedFileNamePatterns = new List<string> { @"^special_recipe\.custom\d+$" }
-            };
-
-            var scanner = new FileSystemScanner(options);
-            var assets = scanner.ScanDirectory(tempDir).ToList();
-
-            var names = assets.Select(a => a.FileName).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            Assert.Contains("config.json", names);
-            Assert.Contains("special_recipe.custom10", names);
-            Assert.DoesNotContain("banned.json", names);
-            Assert.DoesNotContain("unwanted.badext", names);
-        }
-        finally
-        {
-            if (Directory.Exists(tempDir))
-                Directory.Delete(tempDir, true);
-        }
-    }
-
     private sealed class AcceptAllCommands : ICommandAuthenticator
     {
         public CommandAuthentication Authenticate(ServerCommand command) => CommandAuthentication.Accept("test");
@@ -168,7 +102,7 @@ public class AgentRefactoringAndFeatureFlagsTests
     public async Task UpdateConfig_WithAnUnknownKey_FailsWithTheReason_ForTheCommandResult()
     {
         var configService = new ConfigurationService(NullLogger<ConfigurationService>.Instance, new AgentConfig());
-        var handler = new CommandHandler(configService, new FileSystemScanner(), NullLogger<CommandHandler>.Instance, authenticator: new AcceptAllCommands());
+        var handler = new CommandHandler(configService, NullLogger<CommandHandler>.Instance, authenticator: new AcceptAllCommands());
 
         var result = await handler.HandleCommandAsync(new ServerCommand { Type = "UPDATE_CONFIG", Payload = "{\"SamplingIntervalSeconds\":30}" });
 
@@ -181,11 +115,10 @@ public class AgentRefactoringAndFeatureFlagsTests
     {
         var config = new AgentConfig { AllowRemoteExecution = true };
         var configService = new ConfigurationService(NullLogger<ConfigurationService>.Instance, config);
-        var fileScanner = new FileSystemScanner();
 
         // Production flags (EnableDebugFeatures = false); authentication is not what this test is about.
         var prodFlags = new AgentFeatureFlags { EnableDebugFeatures = false };
-        var prodHandler = new CommandHandler(configService, fileScanner, NullLogger<CommandHandler>.Instance, featureFlags: prodFlags,
+        var prodHandler = new CommandHandler(configService, NullLogger<CommandHandler>.Instance, featureFlags: prodFlags,
             authenticator: new AcceptAllCommands());
 
         var dumpCommand = new ServerCommand
@@ -201,7 +134,7 @@ public class AgentRefactoringAndFeatureFlagsTests
 
         // Debug flags enabled (EnableDebugFeatures = true)
         var debugFlags = new AgentFeatureFlags { EnableDebugFeatures = true };
-        var debugHandler = new CommandHandler(configService, fileScanner, NullLogger<CommandHandler>.Instance, featureFlags: debugFlags,
+        var debugHandler = new CommandHandler(configService, NullLogger<CommandHandler>.Instance, featureFlags: debugFlags,
             authenticator: new AcceptAllCommands());
 
         var debugResult = await debugHandler.HandleCommandAsync(dumpCommand);
@@ -223,7 +156,7 @@ public class AgentRefactoringAndFeatureFlagsTests
         // The constructor shape a release build has (no simulation servers): starts and stops cleanly.
         var flags = new AgentFeatureFlags { EnableDevFeatures = false };
         var configService = new ConfigurationService(NullLogger<ConfigurationService>.Instance, new AgentConfig());
-        var cmdHandler = new CommandHandler(configService, new FileSystemScanner(), NullLogger<CommandHandler>.Instance, featureFlags: flags);
+        var cmdHandler = new CommandHandler(configService, NullLogger<CommandHandler>.Instance, featureFlags: flags);
         using var worker = new Worker(NullLogger<Worker>.Instance, new MockSystemInfoService(), new MockReporter(), cmdHandler, featureFlags: flags);
 
         using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
@@ -242,8 +175,7 @@ public class AgentRefactoringAndFeatureFlagsTests
         var mockOpc = new MockOpcServer();
 
         var configService = new ConfigurationService(NullLogger<ConfigurationService>.Instance, new AgentConfig());
-        var fileScanner = new FileSystemScanner();
-        var cmdHandler = new CommandHandler(configService, fileScanner, NullLogger<CommandHandler>.Instance, featureFlags: prodFlags);
+        var cmdHandler = new CommandHandler(configService, NullLogger<CommandHandler>.Instance, featureFlags: prodFlags);
         var sysInfo = new MockSystemInfoService();
 
         var worker = new Worker(
@@ -274,8 +206,7 @@ public class AgentRefactoringAndFeatureFlagsTests
         var mockOpc = new MockOpcServer();
 
         var configService = new ConfigurationService(NullLogger<ConfigurationService>.Instance, new AgentConfig());
-        var fileScanner = new FileSystemScanner();
-        var cmdHandler = new CommandHandler(configService, fileScanner, NullLogger<CommandHandler>.Instance, featureFlags: devFlags);
+        var cmdHandler = new CommandHandler(configService, NullLogger<CommandHandler>.Instance, featureFlags: devFlags);
         var sysInfo = new MockSystemInfoService();
 
         var worker = new Worker(

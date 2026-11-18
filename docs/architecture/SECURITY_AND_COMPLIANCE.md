@@ -1,6 +1,6 @@
 # Security, Encryption & Compliance Specification
 
-This document provides the technical specification for cryptographic controls, data protection at rest and in transit, PII exclusion mechanisms, and TISAX (VDA ISA 6.0) / GDPR compliance mappings implemented across Heimdall.
+This document provides the technical specification for cryptographic controls, data protection at rest and in transit, the exclusion of personal data from agent file reports, and TISAX (VDA ISA 6.0) / GDPR compliance mappings implemented across Heimdall.
 
 ---
 
@@ -35,8 +35,8 @@ Industrial Operational Technology (OT) networks connect edge controllers with en
 │  [ Edge Envelope Encryption & Hardware Binding ]                            │
 │  └── Windows DPAPI / Linux HKDF-SHA256 from /etc/machine-id + 0600 seed     │
 │                                                                             │
-│  [ PII Exclusion & Scrubber Engine ]                                        │
-│  └── Directory blacklist, sensitive file zero-traverse, process scrubber    │
+│  [ Personal Data Exclusion in Agent File Reports ]                          │
+│  └── Recipe watcher skips browser profiles, hives, histories and keys       │
 │                                                                             │
 │  [ Multi-Tenant Isolation & Least Privilege ]                               │
 │  └── EF Core Global Query Filters & separated DML/DDL database roles        │
@@ -219,29 +219,39 @@ To eliminate the risk of unauthorized remote command execution, edge agents exec
 
 ---
 
-## 5. PII & Sensitive Data Exclusion Engine
+## 5. Personal Data in Agent File Reports
 
-Edge agents collect hardware telemetry and industrial file inventories (PLC programs, CAD drawings). To strictly enforce GDPR Article 25 (Privacy by Design) and automotive compliance, the agent incorporates deterministic exclusion engines.
+Edge agents report hardware, OS, software and driver inventories and PLC values (EDGE_AGENT_AND_PROTOCOLS.md); they
+collect no process list and do not scan or inventory the file system. The only part of the agent that reads and
+reports files is the recipe watcher (`RecipeWatcherService`): for each file below the directories in
+`RecipeWatchDirectories` (default `recipes` and `cnc_programs` in the install directory; an operational setting that
+endpoint managers can change with `UPDATE_CONFIG`) it reports the full path, name, size and SHA-256 when the file is
+created, changed, renamed or deleted (`POST /api/v1/DiagnosticSnapshot/recipe-changed`). To keep personal data and
+secrets out of those reports (GDPR Article 25, privacy by design), `SensitivePathFilter` excludes the directories and
+files below: the watcher does not enter an excluded directory and does not open, hash or report an excluded file, also
+when a watch directory contains them. A watch directory that lies inside an excluded directory is not watched at all
+(a warning in the agent log). Directories match by whole path segments, ignoring case: `History` excludes a directory
+named History anywhere in the path, not `BatchHistory`.
 
-### 5.1 Directory Blacklist (Zero-Traverse Policy)
-The recursive filesystem scanner immediately prunes and refuses to descend into directories matching any of the following patterns:
-* **Web Browsers & Session Data**:
+### 5.1 Excluded directories (not entered)
+* **Browser profiles and session stores**:
   * `AppData/Local/Google/Chrome`, `AppData/Local/Microsoft/Edge`, `AppData/Roaming/Mozilla`
   * `AppData/Local/BraveSoftware`, `AppData/Local/Opera Software`
   * `.config/google-chrome`, `.config/chromium`, `.mozilla`
-  * Subdirectories named `Cookies`, `History`, `Login Data`, `Web Data`, `Sessions`
-* **OS System Internals & Cache**:
-  * `Windows/WinSxS`, `Windows/System32/config`, `Windows/ServiceProfiles`
-  * `/var/cache`, `/tmp`, `/proc`, `/sys`
-* **Developer & Dependency Stores**:
-  * `node_modules`, `.git`, `.venv`, `bin`, `obj`
+  * any directory named `Cookies`, `History`, `Login Data`, `Web Data` or `Sessions`
+* **Operating system internals and profiles**: `Windows/WinSxS`, `Windows/System32/config`, `Windows/ServiceProfiles`,
+  `Users/Default`
+* **Developer stores**: `node_modules`, `.git`
 
-### 5.2 Sensitive File Blacklist (Zero-Read Policy)
-Files matching any of the following patterns are skipped during inventory scans:
-* User profile registry hives: `NTUSER.DAT*`, `UsrClass.dat*`
-* Shell history files: `.bash_history`, `.zsh_history`, `.history`, `PowerShell_history.txt`
-* Cryptographic private keys: `id_rsa`, `id_ed25519`, `id_ecdsa`, `*.pem`, `*.key`
-* Operating system hives & dumps: `sam`, `security`, `system`, `pagefile.sys`, `hiberfil.sys`, `swapfile.sys`
+### 5.2 Excluded files (never opened)
+* User registry hives and their logs: `NTUSER.DAT*`, `UsrClass.dat*`
+* Shell histories: `.bash_history`, `.zsh_history`, `.history`, `ConsoleHost_history.txt` (PowerShell)
+* SSH files and private keys: `id_rsa`, `id_ed25519`, `id_ecdsa`, `known_hosts`, `*.pem`, `*.key`
+* Operating system hives and memory images: `sam`, `security`, `system`, `pagefile.sys`, `hiberfil.sys`, `swapfile.sys`
+
+Every other file below a watch directory is reported, whatever its type: the lists keep personal data out, they are not
+an allow-list of recipe formats. A path can still name a person (a watch directory below `C:\Users\<name>`), so point
+`RecipeWatchDirectories` at plant directories, not at user profiles.
 
 ### 5.3 Process data
 The agent does not collect the command lines of running processes, so there is nothing of them to scrub (an earlier, unused `ProcessSecretScrubber` was removed).
