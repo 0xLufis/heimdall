@@ -282,3 +282,32 @@ public class ClientPcUpdateDto
     public string? PinnedObjectHandle { get; set; }
     public List<Guid>? ControlledMachineIds { get; set; }
 }
+
+/// <summary>Body of <c>PUT api/v1/ClientPc/{id}/organization</c>.</summary>
+public class ClientPcOrganizationRequestDto
+{
+    /// <summary>The organisation the client PC belongs to from now on (required).</summary>
+    public string? OrganizationId { get; set; }
+}
+
+/// <summary>Result of an organisation assignment or move of a client PC.</summary>
+public class ClientPcOrganizationDto
+{
+    /// <summary>The client PC.</summary>
+    public Guid ClientPcId { get; set; }
+
+    /// <summary>Its organisation before (null: it had none).</summary>
+    public string? PreviousOrganizationId { get; set; }
+
+    /// <summary>Its organisation now.</summary>
+    public string OrganizationId { get; set; } = string.Empty;
+
+    /// <summary>False when the PC already belonged to the organisation (nothing written).</summary>
+    public bool Changed { get; set; }
+
+    /// <summary>Stations (and sub-machines) that moved with the PC.</summary>
+    public List<Guid> MovedStationIds { get; set; } = [];
+
+    /// <summary>Inventory rows (hardware, parts) on the PC or its stations that moved with it.</summary>
+    public int MovedInventoryItems { get; set; }
+}

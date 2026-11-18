@@ -300,6 +300,61 @@ public partial class ClientPcController : ControllerBase
         return NoContent();
     }
 
+    /// <summary>
+    /// Assigns a client PC without an organisation to <c>organizationId</c>, or moves it from its organisation to another
+    /// (<c>SystemAdministration</c> only; audited as <c>ClientPcOrganizationAssigned</c> / <c>ClientPcOrganizationMoved</c>).
+    /// Its stations, attached inventory and agent-reported hardware, and its history move with it
+    /// (<see cref="ClientPcOrganizationMover"/>). 400 without an organisation or for an unknown one (a PC is never moved
+    /// back to "no organisation"), 404 for an unknown PC, 409 (<c>CrossOrganizationReference</c>, the references in
+    /// <c>details</c>) when the move would leave rows of one organisation referencing another's.
+    /// </summary>
+    /// <param name="id">Unique identifier of the client PC.</param>
+    /// <param name="request">The target organisation.</param>
+    /// <param name="db">Database context (the move reads and writes across organisations).</param>
+    /// <param name="cancellationToken">Request cancellation.</param>
+    [HttpPut("{id:guid}/organization")]
+    [Authorize(Policy = App.Contracts.Security.AuthorizationPolicies.SystemAdministration)]
+    public async Task<ActionResult<App.Backend.Api.Dtos.ClientPcOrganizationDto>> AssignOrganization(Guid id,
+        [FromBody] App.Backend.Api.Dtos.ClientPcOrganizationRequestDto request, [FromServices] App.Shared.Data.AppDbContext db,
+        CancellationToken cancellationToken = default)
+    {
+        var target = request.OrganizationId?.Trim();
+        if (string.IsNullOrEmpty(target))
+        {
+            return BadRequest(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.MissingRequiredField,
+                "organizationId is required: a client PC is assigned to an organisation, never back to none."));
+        }
+        if (!await db.AuthOrganizations.AsNoTracking().AnyAsync(o => o.Id == target, cancellationToken))
+        {
+            return BadRequest(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.InvalidInput, $"Organization '{target}' does not exist."));
+        }
+
+        var actorId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? User.Identity?.Name ?? "unknown";
+        var outcome = await ClientPcOrganizationMover.MoveAsync(db, id, target, actorId, User.Identity?.Name, cancellationToken);
+        if (outcome == null) return NotFound();
+        if (outcome.Conflicts.Count > 0)
+        {
+            return Conflict(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.CrossOrganizationReference,
+                "The client PC cannot move: rows of another organisation reference it or its stations. Resolve them first.",
+                string.Join(" ", outcome.Conflicts)));
+        }
+        if (!outcome.Unchanged)
+        {
+            _logger.LogInformation("Client PC {ClientPcId} moved from organisation {From} to {To} by {Actor} ({Stations} stations, {Items} inventory rows)",
+                id, outcome.PreviousOrganizationId ?? "(none)", target, actorId, outcome.StationIds?.Count ?? 0, outcome.InventoryItemCount);
+            await InvalidateClientPcCacheAsync();
+        }
+        return Ok(new App.Backend.Api.Dtos.ClientPcOrganizationDto
+        {
+            ClientPcId = id,
+            PreviousOrganizationId = outcome.PreviousOrganizationId,
+            OrganizationId = target,
+            Changed = !outcome.Unchanged,
+            MovedStationIds = outcome.StationIds?.ToList() ?? [],
+            MovedInventoryItems = outcome.InventoryItemCount
+        });
+    }
+
     private async Task<bool> IsSystemAdministratorAsync(IAuthorizationService? authorization) =>
         authorization != null
             ? (await authorization.AuthorizeAsync(User, App.Contracts.Security.AuthorizationPolicies.SystemAdministration)).Succeeded

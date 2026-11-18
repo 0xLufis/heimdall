@@ -66,7 +66,7 @@ release images, which ignore `HEIMDALL_ENABLE_DEBUG`.
 | `MQTT_MAX_PACKET_SIZE` (`Mqtt:MaxPacketSizeBytes`) | `4194304` (4 MiB) | Largest MQTT packet the embedded broker reads; a client announcing more is disconnected before the packet is buffered. |
 | `Telemetry:QuarantineRetentionDays` | `14` | Retention of `malformed_telemetry_quarantine` records (hourly sweep); stored payloads are capped at 64 KiB. |
 | `Ingestion:AutoRegistration:MaxPerMinute` | `30` | Client PCs created per minute for devices that report without being registered (organisation-less); `0` disables automatic registration. |
-| `Ingestion:AutoRegistration:MaxUnassigned` | `500` | Organisation-less client PCs that may exist; beyond it unknown devices are refused (logged) until some are deleted (no API assigns an existing client PC to an organisation; `docs/guide/EDGE_AGENT_GUIDE.md` section 4). |
+| `Ingestion:AutoRegistration:MaxUnassigned` | `500` | Organisation-less client PCs that may exist; beyond it unknown devices are refused (logged) until some are deleted or assigned to an organisation (`PUT /api/v1/ClientPc/{id}/organization`, system administrators; `docs/guide/EDGE_AGENT_GUIDE.md` section 4). |
 | `Telemetry:HistoryRetentionDays` | `30` | Retention of the per-minute station history (`station_telemetry_minutes`). |
 | `Telemetry:PlcMemory:KeepAliveSeconds` | `10` | An unchanged PLC block is still forwarded this often. |
 | `Telemetry:Station:SourceStaleMissedReports` | `3` | A PLC source's station fields become no data after this many of its report intervals without a block (at least as many keep-alives; 60 s before its interval is known; at most 1 h). |

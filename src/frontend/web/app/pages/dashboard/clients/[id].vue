@@ -34,6 +34,7 @@ import AgentClockWarning from '~/components/controllers/AgentClockWarning.vue'
 import PlcDriverHealthPanel from '~/components/controllers/PlcDriverHealthPanel.vue'
 import ControllerCommandModal from '~/components/controllers/ControllerCommandModal.vue'
 import RemoteQuickViewModal from '~/components/controllers/RemoteQuickViewModal.vue'
+import ClientPcOrganizationAction from '~/components/controllers/ClientPcOrganizationAction.vue'
 import PluginAppliedConfinement from '~/components/plugins/PluginAppliedConfinement.vue'
 import { PLUGIN_COMPONENT_PREFIX, pluginRunState, reportedPlugins, type ReportedPlugin } from '~/utils/agentPlugins'
 import AgentCrashReportsPanel from '~/components/diagnostics/AgentCrashReportsPanel.vue'
@@ -72,9 +73,9 @@ const controllerRef = computed(() => {
 
 const { controllers, isLoading, error: fleetError, fetchControllers, updateControllerPin } = useControllers()
 const { stations, fetchStations, updateStationPin } = useStations()
-const { canManageEndpoints, canExecuteRemote } = useRbacPermission()
+const { canManageEndpoints, canExecuteRemote, canAdministerSystem } = useRbacPermission()
 // Organisation names instead of ids; a PC without one is visible to every organisation.
-const { organizationLabel } = useOrganizationNames()
+const { names: organizationNames, organizationLabel } = useOrganizationNames()
 
 /**
  * By id, then by hostname (links from tickets and alarms often only know the hostname). A hostname that
@@ -733,6 +734,14 @@ onUnmounted(() => { if (clock) clearInterval(clock) })
               </template>
             </PropertyList>
             <p class="mt-1 text-xs text-muted-foreground">Last report {{ formatDateTime(controller.lastOnline) }}</p>
+            <!-- Assign / move between organisations: system administrators only (backend SystemAdministration). -->
+            <ClientPcOrganizationAction
+              v-if="canAdministerSystem"
+              :controller-id="controller.id"
+              :organization-id="controller.organizationId"
+              :organizations="organizationNames"
+              @moved="() => fetchControllers(true)"
+            />
           </PageSection>
 
           <PageSection title="Floor plan" plain :level="3">

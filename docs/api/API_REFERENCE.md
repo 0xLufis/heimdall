@@ -166,7 +166,7 @@ came back within 5 minutes of the backend's, ...), `take` 1-500, `before` (UTC t
   for other MQTT agent events; older rows have nulls.
 
 #### `POST /api/v1/ClientPc`
-Registers a client PC (`EndpointConfigManagement`; a tenant caller's PC belongs to its organisation, a platform administrator's to the `organizationId` it names, else to none). This is the only way to give a controller an organisation: register it under its machine identifier before its agent's first report, which otherwise creates an organisation-less PC that no endpoint can move into an organisation. The machine
+Registers a client PC (`EndpointConfigManagement`; a tenant caller's PC belongs to its organisation, a platform administrator's to the `organizationId` it names, else to none). Registering it under its machine identifier before its agent's first report gives the controller its organisation from the start; an agent's first report otherwise creates an organisation-less PC, which `PUT /api/v1/ClientPc/{id}/organization` (below) assigns later. The machine
 identifier is trimmed and unique across organisations (agent reports are matched and commands signed by it): `409`
 (`DuplicateEntity`) when another client PC, of any organisation, holds it or the MAC address. `ipAddress` must be an IPv4
 or IPv6 address and `hostname` a host name or an IP address (`400` otherwise): the remote-desktop gateway relays to them.
@@ -182,6 +182,23 @@ agentless PC it must be a host name or an IP address (`400`). The same for its M
 it, and the agent sets it with every report): `403` for another value without `SystemAdministration`, the current one
 (in any case) is accepted and left as stored; an agentless PC's MAC address stays editable. A MAC address another PC
 holds: `409` (`DuplicateEntity`).
+
+#### `PUT /api/v1/ClientPc/{id}/organization`
+Assigns a client PC without an organisation to one, or moves it to another (`SystemAdministration`). Body
+`{ "organizationId": "<id>" }`, required: `400` (`MissingRequiredField`) without one (a PC is never moved back to "no
+organisation"), `400` (`InvalidInput`) for an organisation that does not exist, `404` for an unknown PC. Moves with it, in
+one transaction: its stations (the machines it controls that were in its old organisation, or shared for a PC without
+one, with their sub-machines), inventory rows on the PC or those stations (agent-reported hardware, parts), and the
+history of the PC and the stations (agent events, queued commands, metric and telemetry minutes, diagnostic snapshots,
+crash reports, component telemetry bindings). Closed tickets, alert events and stock movements keep the organisation they
+were written in. `409` (`ApiError` `CrossOrganizationReference`, 2008; each reason in `details`) when rows of an
+organisation other than the target (global rows never count) would still refer to the PC or a moving station: a station
+it controls, another PC controlling a moving station, a machine group (sub-line to business unit, or a manual group) or
+parent machine of a moving station, an open ticket, an alert rule, an active certificate bound to the PC, or an inventory
+item. Nothing is written then. `200` with `ClientPcOrganizationDto` (`clientPcId`, `previousOrganizationId`,
+`organizationId`, `changed` (false when it already belonged there), `movedStationIds`, `movedInventoryItems`). Audited as
+`ClientPcOrganizationAssigned` / `ClientPcOrganizationMoved` (`EntityType` `ClientPc`, old and new organisation, the moved
+stations), visible to the new organisation and to platform administrators.
 
 ---
 

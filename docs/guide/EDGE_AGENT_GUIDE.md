@@ -108,13 +108,21 @@ station panel so PLC values reach the station's live view.
 
 **Organisation.** The agent sends no organisation. An agent that reports in without being registered creates a
 client PC without an organisation: a shared row that every organisation sees, which tenants cannot change and
-platform administrators can. Nothing assigns it to an organisation later: there is no agent setting for it (an
-earlier `HEIMDALL_ORGANIZATION_ID` was never read) and no API (`PUT /api/v1/ClientPc/{id}` has no organisation
-field). For a controller that belongs to an organisation, register it before its first report under its machine
-identifier (shown by `GET /api/status` on the controller): `POST /api/v1/ClientPc` as an endpoint manager of that
-organisation, as a platform administrator naming `organizationId`, or an Active Directory host import by that
-organisation. The agent's reports then match that row. An auto-registered PC can only be deleted (with its history)
-while its agent is stopped and registered again that way.
+platform administrators can. There is no agent setting for the organisation (an earlier `HEIMDALL_ORGANIZATION_ID`
+was never read). A system administrator assigns such a PC to an organisation afterwards: *Assign* in the Controller
+panel of its page (`/dashboard/clients/<id>`), or `PUT /api/v1/ClientPc/{id}/organization` with `{ "organizationId": ... }`
+(`SystemAdministration`, audited). The same action moves a PC from one organisation to another. Its stations (those of
+its old organisation, with their sub-machines), the hardware its agent reported, parts attached to it or its stations,
+and its history (agent events, commands, metric and telemetry minutes, snapshots, crash reports, component telemetry
+bindings) move with it. The move is refused (`409`, the reasons listed) while another organisation's rows still refer
+to the PC or a moving station: another organisation's station it controls, another organisation's PC that also controls
+one of its stations, a machine group or parent machine of another organisation (for a move, the old organisation's
+groups count too), an open ticket, alert rule, active certificate or part of another organisation. Resolve those first
+(regroup the station, close the tickets, revoke the certificate). A PC is never moved back to "no organisation".
+Registering a controller before its first report under its machine identifier (shown by `GET /api/status` on the
+controller) still works: `POST /api/v1/ClientPc` as an endpoint manager of that organisation, as a platform
+administrator naming `organizationId`, or an Active Directory host import by that organisation; the agent's reports then
+match that row.
 
 ## 5. Configure PLC drivers
 

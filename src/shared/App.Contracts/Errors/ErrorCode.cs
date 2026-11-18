@@ -27,6 +27,8 @@ public enum ErrorCode
     TicketClosureBlocked = 2006,
     /// <summary>The external task tracker could not be reached or refused the request.</summary>
     TaskTrackerUnavailable = 2007,
+    /// <summary>The change would leave rows of one organisation referencing rows of another (e.g. a client PC move).</summary>
+    CrossOrganizationReference = 2008,
 
     // Security, Authentication & Governance (3000 - 3999)
     AuthenticationRequired = 3000,

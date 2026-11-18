@@ -54,6 +54,7 @@ public class ApiError
         ErrorCode.DuplicateEntity => "An entity with the specified identifier already exists.",
         ErrorCode.TicketClosureBlocked => "The ticket cannot be closed while blocking linked tasks are not done.",
         ErrorCode.TaskTrackerUnavailable => "The external task tracker could not be reached or refused the request.",
+        ErrorCode.CrossOrganizationReference => "The change would leave references between organisations.",
         ErrorCode.AuthenticationRequired => "Authentication credentials are required.",
         ErrorCode.InvalidCredentials => "The provided credentials are invalid.",
         ErrorCode.InvalidAgentKey => "The agent authentication key is invalid or rejected.",

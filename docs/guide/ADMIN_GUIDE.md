@@ -242,6 +242,12 @@ host in a trusted range can choose the address it is counted under. `docs/guide/
   The backend signs every command; queuing answers 503 when `HEIMDALL_MASTER_PRIVATE_KEY` is not set.
   *Push Policy* (System Settings) sends the master policy to the active organisation's agents, or to every
   organisation on explicit choice by a system administrator.
+- **Organisation**: an agent that reports without being registered creates a client PC without an organisation
+  (shared, read-only for tenants). A system administrator assigns it to an organisation, or moves a PC to another
+  one, with *Assign* / *Move* in the Controller panel of its page (`PUT /api/v1/ClientPc/{id}/organization`, audited as
+  `ClientPcOrganizationAssigned` / `ClientPcOrganizationMoved`). Its stations, hardware and history move with it; the
+  move is refused with the reasons while another organisation's rows refer to them
+  ([Edge Agent Guide](EDGE_AGENT_GUIDE.md) section 4).
 - **Remote desktop**: with `HEIMDALL_REMOTE_DESKTOP_GATEWAY` on, noVNC sessions go through the BFF relay to
   the controller's registered VNC endpoint only (RemoteExecution policy, four sessions per user), and only when that
   endpoint is the controller's own address or allowed by `HEIMDALL_REMOTE_DESKTOP_ALLOWED_TARGETS`
