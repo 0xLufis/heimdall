@@ -4,9 +4,10 @@ import path from 'node:path'
 import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h, nextTick } from 'vue'
 import {
-  AGENT_NUMBER_SETTINGS, COMMAND_DIALOG_SETTINGS, OPERATIONAL_AGENT_CONFIG_KEYS, TRUST_BUNDLE_CONFIG_KEY,
+  AGENT_NUMBER_SETTINGS, COMMAND_DIALOG_SETTINGS, OPERATIONAL_AGENT_CONFIG_KEYS,
   agentNumberSettingProblem, isOperationalAgentConfigKey, restrictedAgentConfigKeys
 } from '~/utils/agentConfigUpdatePolicy'
+import { TRUST_BUNDLE_CONFIG_KEY } from '~/utils/agentTrustBundle'
 
 /**
  * What a remote UPDATE_CONFIG may change (review ui-08 and the fleet-policy follow-up of backend-09): the web

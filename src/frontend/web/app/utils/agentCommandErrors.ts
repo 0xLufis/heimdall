@@ -1,4 +1,5 @@
-import { restrictedAgentConfigKeys, TRUST_BUNDLE_CONFIG_KEY } from '~/utils/agentConfigUpdatePolicy'
+import { restrictedAgentConfigKeys } from '~/utils/agentConfigUpdatePolicy'
+import { TRUST_BUNDLE_CONFIG_KEY } from '~/utils/agentTrustBundle'
 
 /** HTTP status the backend answers when it cannot sign agent commands (no HEIMDALL_MASTER_PRIVATE_KEY). */
 export const COMMAND_SIGNING_UNAVAILABLE_STATUS = 503

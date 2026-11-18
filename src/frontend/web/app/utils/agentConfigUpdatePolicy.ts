@@ -1,4 +1,5 @@
 import type { FleetAgentPolicy } from '~/types/telemetry'
+import { TRUST_BUNDLE_CONFIG_KEY } from '~/utils/agentTrustBundle'
 
 /**
  * Which agent settings a remote `UPDATE_CONFIG` (`POST /api/v1/AgentCommand/{clientPcId}/update-config`)
@@ -23,9 +24,6 @@ export const OPERATIONAL_AGENT_CONFIG_KEYS = [
 ] as const
 
 export type OperationalAgentConfigKey = typeof OPERATIONAL_AGENT_CONFIG_KEYS[number]
-
-/** The agent's trust bundle (`AgentConfigUpdatePolicy.TrustBundleKey`). */
-export const TRUST_BUNDLE_CONFIG_KEY = 'TrustedCaCertificatesPem'
 
 const OPERATIONAL_LOWER = new Set<string>(OPERATIONAL_AGENT_CONFIG_KEYS.map(key => key.toLowerCase()))
 
