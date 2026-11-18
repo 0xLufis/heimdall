@@ -561,11 +561,16 @@ sequenceDiagram
   as sandboxed). Release builds, Production and Staging always require both signatures.
   Revocation is checked by the backend at upload time; agents do not check CRLs.
 - **Dev only**: `POST /api/v1/plugin` (no user signature) exists only in dev builds (section 3.5) and answers 403 there unless `HEIMDALL_ENABLE_DEV=true` or Development.
-- **Distribution**: agents do not fetch the bundle themselves. It reaches them as a signed configuration change
-  that sets only `TrustedCaCertificatesPem` (the agent merges named properties onto its config): per agent from the
-  Clients page command dialog (`UPDATE_CONFIG`, EndpointConfigManagement; *Load Heimdall bundle* fills the editor
-  from `GET /api/pki/trust-bundle`), or for the active organisation / every organisation (system administrators)
-  from Certificates & Trust → *Push trust bundle* (`POST /api/pki/trust-bundle/push`, SystemAdministration; the BFF
-  reads the bundle from the backend and queues it through the signed `SET_MASTER_POLICY` fan-out
-  `systemsettings/push-agent-master-policy`). A trust store change is not pushed automatically yet.
+- **Distribution** (section 9): agents do not fetch the bundle themselves. It reaches them as a signed configuration
+  change that sets only `TrustedCaCertificatesPem` (`SET_MASTER_POLICY`; the agent merges named properties onto its
+  config):
+  - automatically after every trust-store change (CA import, a new self-signed or completed subordinate Heimdall CA,
+    disable, enable, delete), for every organisation's agents (`TrustBundleDistributor`; nothing is queued without
+    `HEIMDALL_MASTER_PRIVATE_KEY`, only logged);
+  - on demand from Certificates & Trust → *Push trust bundle* (BFF `POST /api/pki/trust-bundle/push` → backend
+    `POST /api/v1/certificatemanagement/trust-bundle/push`, `ItAdministration`): tenant IT administrators push to their
+    own organisation's agents, platform administrators to a chosen organisation or all;
+  - per agent from the Clients page command dialog (`UPDATE_CONFIG`; *Load Heimdall bundle* fills the editor from
+    `GET /api/pki/trust-bundle`): endpoint managers may send exactly the backend's current bundle, any other value of
+    `TrustedCaCertificatesPem` needs `SystemAdministration`.
 
