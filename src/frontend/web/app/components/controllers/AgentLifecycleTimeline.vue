@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Power, PowerOff, Plug, Unplug, History } from 'lucide-vue-next'
+import { Power, PowerOff, Plug, Unplug, History, LifeBuoy } from 'lucide-vue-next'
 import { Badge } from '~/components/ui/badge'
 import {
   formatDowntime, lifecycleEntrySeverity, lifecycleEntryTitle, previousRunLabel, stopReasonLabel,
@@ -10,7 +10,7 @@ import {
 /**
  * Agent lifecycle timeline of one client PC: starts (with how the previous run ended: orderly stop,
  * crash, kill, power loss / OS crash), graceful stops (reason and initiator), the MQTT last will
- * (connection lost) and reconnects: the stored history (`agent-events`, paged with "Older reports")
+ * (connection lost), reconnects and damaged files the running agent recovered: the stored history (`agent-events`, paged with "Older reports")
  * merged with `systemMetadata.AgentLifecycle` and the live `AgentLifecycleChanged` reports.
  * A failed load of the stored history is said, with a retry: without it the timeline would pass the
  * agent's latest report per phase off as its whole history.
@@ -48,7 +48,13 @@ const TEXT: Record<LifecycleSeverity, string> = {
 }
 
 function icon(phase: string) {
-  return phase === 'started' ? Power : phase === 'stopping' ? PowerOff : phase === 'connection_lost' ? Unplug : Plug
+  switch (phase) {
+    case 'started': return Power
+    case 'stopping': return PowerOff
+    case 'connection_lost': return Unplug
+    case 'recovered': return LifeBuoy
+    default: return Plug
+  }
 }
 
 function when(at: string | null) {

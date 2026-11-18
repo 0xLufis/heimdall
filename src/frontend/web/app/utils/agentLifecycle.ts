@@ -85,7 +85,7 @@ export type LifecycleSeverity = 'info' | 'success' | 'warning' | 'error' | 'crit
 
 /** One entry of a client PC's agent lifecycle timeline, newest first in {@link lifecycleTimelineFromSystemMetadata}. */
 export interface AgentLifecycleTimelineEntry {
-  /** started, online, stopping or connection_lost. */
+  /** started, online, stopping, connection_lost or recovered. */
   phase: string
   /** When it happened (a last will: when the broker delivered it). */
   at: string | null
@@ -145,8 +145,13 @@ export function stopReasonLabel(reason: string | null | undefined): string {
   return reason ? STOP_REASONS[reason] ?? reason : ''
 }
 
-/** Colour of an entry: a start is coloured by how the previous run ended, a last will is a warning. */
-export function lifecycleEntrySeverity(entry: Pick<AgentLifecycleTimelineEntry, 'phase' | 'previousClassification' | 'stopReason'>): LifecycleSeverity {
+/**
+ * Colour of an entry: a start is coloured by how the previous run ended, a last will is a warning, a
+ * recovery by the worst severity of what the agent recovered (its level: Warning, Error or Critical).
+ */
+export function lifecycleEntrySeverity(
+  entry: Pick<AgentLifecycleTimelineEntry, 'phase' | 'previousClassification' | 'stopReason'> & Partial<Pick<AgentLifecycleTimelineEntry, 'level'>>
+): LifecycleSeverity {
   switch (entry.phase) {
     case 'started':
       return entry.previousClassification ? CLASSIFICATIONS[entry.previousClassification]?.severity ?? 'neutral' : 'success'
@@ -156,6 +161,10 @@ export function lifecycleEntrySeverity(entry: Pick<AgentLifecycleTimelineEntry, 
       return entry.stopReason === 'agent_fault' ? 'error' : 'info'
     case 'connection_lost':
       return 'warning'
+    case 'recovered': {
+      const level = String(entry.level ?? '').toLowerCase()
+      return level === 'critical' ? 'critical' : level === 'error' ? 'error' : 'warning'
+    }
     default:
       return 'neutral'
   }
@@ -168,6 +177,7 @@ export function lifecycleEntryTitle(entry: Pick<AgentLifecycleTimelineEntry, 'ph
     case 'online': return 'Agent reconnected'
     case 'stopping': return 'Agent stopping'
     case 'connection_lost': return 'Connection lost (MQTT last will)'
+    case 'recovered': return 'Agent recovered damaged files'
     default: return entry.phase
   }
 }
@@ -208,7 +218,7 @@ const byTimeDesc = (a: AgentLifecycleTimelineEntry, b: AgentLifecycleTimelineEnt
 /**
  * The lifecycle summary the backend keeps per client PC (`systemMetadata.AgentLifecycle`): the
  * last report of each phase (start with the previous run's classification, stop, last will,
- * reconnect), newest first. The full history comes from `GET /api/v1/ClientPc/{id}/agent-events`
+ * reconnect, recovery of damaged files while running), newest first. The full history comes from `GET /api/v1/ClientPc/{id}/agent-events`
  * ({@link timelineEntryFromStoredEvent}); this is what the controller list shows before it loads.
  */
 export function lifecycleTimelineFromSystemMetadata(systemMetadata: any): AgentLifecycleTimelineEntry[] {
@@ -218,7 +228,8 @@ export function lifecycleTimelineFromSystemMetadata(systemMetadata: any): AgentL
     ['started', 'LastStart', 'lastStart'],
     ['stopping', 'LastStop', 'lastStop'],
     ['connection_lost', 'LastConnectionLost', 'lastConnectionLost'],
-    ['online', 'LastOnline', 'lastOnline']
+    ['online', 'LastOnline', 'lastOnline'],
+    ['recovered', 'LastRecovery', 'lastRecovery']
   ]
   return phases
     .map(([phase, pascal, camel]) => entryFromSummary(phase, pickField(state, pascal, camel)))

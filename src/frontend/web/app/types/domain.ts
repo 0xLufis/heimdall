@@ -125,7 +125,7 @@ export type AgentRunState = 'online' | 'stopped' | 'offline'
  * (`systemMetadata.AgentLifecycle`) or live from the `AgentLifecycleChanged` hub event.
  */
 export interface AgentLifecycleInfo {
-  /** started, online, stopping or connection_lost. */
+  /** started, online, stopping, connection_lost or recovered. */
   phase?: string
   state?: AgentRunState | string | null
   level?: string

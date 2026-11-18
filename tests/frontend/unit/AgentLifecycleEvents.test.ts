@@ -4,7 +4,8 @@ import path from 'node:path'
 import { mount } from '@vue/test-utils'
 import {
   normalizeAgentLifecycleEvent, lifecycleFromSystemMetadata, applyAgentLifecycleEvent, agentStatusLabel,
-  lifecycleTimelineFromSystemMetadata, lifecycleEntrySeverity, previousRunLabel, formatDowntime, mergeTimelineEntry, timelineEntryFromEvent
+  lifecycleTimelineFromSystemMetadata, lifecycleEntrySeverity, lifecycleEntryTitle, previousRunLabel, formatDowntime, mergeTimelineEntry, timelineEntryFromEvent,
+  timelineEntryFromStoredEvent
 } from '~/utils/agentLifecycle'
 import AgentLifecycleTimeline from '~/components/controllers/AgentLifecycleTimeline.vue'
 import type { IndustrialController } from '~/types/domain'
@@ -89,6 +90,37 @@ describe('agent lifecycle', () => {
     expect(lifecycleEntrySeverity({ phase: 'connection_lost', previousClassification: null, stopReason: null })).toBe('warning')
     expect(formatDowntime(412)).toBe('6 min')
     expect(formatDowntime(90061)).toBe('1 d 1 h')
+  })
+
+  // Phase "recovered" (review main-19): the running agent set aside or restored damaged files.
+  const recovery = {
+    EventId: 'lifecycle:s3:recovered:n-1', SessionId: 's3', Level: 'Error', AtUtc: '2026-11-13T02:30:00Z',
+    Message: 'Agent recovered from 1 problem(s) while running: spool truncated -> skipped: 3 records set aside',
+    Payload: { schema: 'heimdall.lifecycle/1', phase: 'recovered', recoveries: [{ component: 'spool', defect: 'truncated', recoveredFrom: 'skipped', severity: 'Error' }] }
+  }
+
+  it('labels, colours and lists the recovered phase (follow-up lifecycle-recovered-label)', () => {
+    const timeline = lifecycleTimelineFromSystemMetadata({ AgentLifecycle: { ...metadata.AgentLifecycle, LastRecovery: recovery } })
+    expect(timeline.map(e => e.phase)).toEqual(['recovered', 'started', 'connection_lost', 'stopping'])
+    expect(timeline[0]).toMatchObject({ level: 'Error', sessionId: 's3', isLastWill: false })
+    expect(lifecycleEntryTitle({ phase: 'recovered' })).toBe('Agent recovered damaged files')
+    // Coloured by the worst severity the agent reported (its level), never neutral.
+    const severity = (level: string | null) => lifecycleEntrySeverity({ phase: 'recovered', previousClassification: null, stopReason: null, level })
+    expect(severity('Critical')).toBe('critical')
+    expect(severity('Error')).toBe('error')
+    expect(severity('Warning')).toBe('warning')
+    expect(severity(null)).toBe('warning')
+    // A stored report (agent-events, source AgentLifecycle) reads the same.
+    expect(timelineEntryFromStoredEvent({ id: 'e-9', source: 'AgentLifecycle', level: 'Warning', message: 'recovered', timestamp: '2026-11-13T02:30:00', phase: 'recovered', sessionId: 's3', payload: recovery.Payload }))
+      .toMatchObject({ phase: 'recovered', level: 'Warning', at: '2026-11-13T02:30:00Z' })
+
+    const wrapper = mount(AgentLifecycleTimeline, { props: { entries: timeline, state: 'online' } })
+    const entry = wrapper.findAll('[data-testid="agent-lifecycle-entry"]')[0]!
+    expect(entry.text()).toContain('Agent recovered damaged files')
+    expect(entry.text()).toContain('spool truncated -> skipped: 3 records set aside')
+    expect(entry.get('div').classes()).toContain('text-rose-700')
+    expect(entry.get('span').classes()).toContain('bg-rose-500')
+    expect(entry.get('svg').classes().join(' ')).toMatch(/life-buoy/)
   })
 
   it('adds live AgentLifecycleChanged reports to the controller timeline once', () => {
