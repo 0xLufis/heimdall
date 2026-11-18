@@ -19,6 +19,7 @@ public class PluginSandboxService : IPluginSandboxService
     private readonly ILogger<PluginSandboxService> _logger;
 
     private readonly PluginConfiner _confiner;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> _executionGates = new(StringComparer.Ordinal);
 
     public PluginSandboxService(IConfigurationService configService, ILogger<PluginSandboxService> logger, PluginConfinementHost? confinementHost = null)
     {
@@ -64,6 +65,15 @@ public class PluginSandboxService : IPluginSandboxService
     /// <summary>
     /// Writes the bundle's files into the plugin's sandbox directory (refusing paths that escape it) and resolves
     /// the entrypoint inside it. On failure <see cref="PluginStaging.Error"/> holds the result to return.
+    /// <para>
+    /// The agent writes here with its own privileges, so nothing a previous run of the plugin left in the sandbox is
+    /// trusted (review plugins-03: a confined plugin replaced a staged file with a link to <c>/etc/cron.d/...</c>, and the
+    /// next staging wrote the signed content through it as root). The sandbox is deleted and created again for every
+    /// start and execution: <see cref="Directory.Delete(string, bool)"/> does not recurse into a linked directory, and a
+    /// link in place of the sandbox itself is removed as a link. Every directory on the way to a file is checked not to
+    /// be a link or reparse point, and every file is created new (<see cref="FileMode.CreateNew"/> fails on any existing
+    /// path, a link included). The confinement keeps the staged code read-only for the plugin.
+    /// </para>
     /// </summary>
     public async Task<PluginStaging> StageAsync(PluginPackageBundle bundle)
     {
@@ -79,7 +89,6 @@ public class PluginSandboxService : IPluginSandboxService
             return new PluginStaging(string.Empty, string.Empty,
                 new PluginExecutionResult(false, safePluginId, -1, string.Empty, ex.Message, true, ErrorCode.SandboxViolation));
         }
-        Directory.CreateDirectory(sandboxDir);
 
         PluginStaging Fail(string message, ErrorCode code) => new(sandboxDir, string.Empty,
             new PluginExecutionResult(false, safePluginId, -1, string.Empty, message, true, code));
@@ -87,6 +96,7 @@ public class PluginSandboxService : IPluginSandboxService
         // Extract and verify files strictly inside sandbox root
         try
         {
+            RecreateDirectory(sandboxDir);
             foreach (var file in bundle.Files)
             {
                 string relativePath = file.Key.Replace('/', Path.DirectorySeparatorChar).Replace('\\', Path.DirectorySeparatorChar);
@@ -103,10 +113,13 @@ public class PluginSandboxService : IPluginSandboxService
                 string? parentDir = Path.GetDirectoryName(targetPath);
                 if (!string.IsNullOrEmpty(parentDir))
                 {
-                    Directory.CreateDirectory(parentDir);
+                    CreateDirectoriesBelow(sandboxDir, parentDir);
                 }
 
-                await File.WriteAllTextAsync(targetPath, file.Value);
+                var create = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None };
+                await using var stream = new FileStream(targetPath, create);
+                await using var writer = new StreamWriter(stream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+                await writer.WriteAsync(file.Value);
             }
         }
         catch (Exception ex)
@@ -126,6 +139,55 @@ public class PluginSandboxService : IPluginSandboxService
             return Fail($"Plugin entrypoint '{manifest.Entrypoint}' not found inside sandbox.", ErrorCode.PluginNotFound);
         }
         return new PluginStaging(sandboxDir, entrypointPath, null);
+    }
+
+    /// <summary>Whether <paramref name="path"/> is a symbolic link, a junction or another reparse point (not followed).</summary>
+    internal static bool IsLink(string path)
+    {
+        FileSystemInfo info = new FileInfo(path);
+        if (info.LinkTarget != null) return true;
+        if (!info.Exists)
+        {
+            info = new DirectoryInfo(path);
+            if (!info.Exists) return false;
+        }
+        return info.Attributes.HasFlag(FileAttributes.ReparsePoint);
+    }
+
+    /// <summary>Deletes <paramref name="directory"/> without following links in it or in its place, and creates it empty.</summary>
+    private static void RecreateDirectory(string directory)
+    {
+        if (IsLink(directory))
+        {
+            // A link where the directory belongs: remove the link, never what it points to.
+            if (OperatingSystem.IsWindows() && Directory.Exists(directory)) Directory.Delete(directory);
+            else File.Delete(directory);
+        }
+        else if (Directory.Exists(directory))
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+        else if (File.Exists(directory))
+        {
+            File.Delete(directory);
+        }
+        Directory.CreateDirectory(directory);
+        if (IsLink(directory)) throw new IOException($"'{directory}' became a link while it was created.");
+    }
+
+    /// <summary>Creates the directories from <paramref name="root"/> down to <paramref name="directory"/>, refusing any link on the way.</summary>
+    private static void CreateDirectoriesBelow(string root, string directory)
+    {
+        string relative = Path.GetRelativePath(root, directory);
+        if (relative == ".") return;
+        string current = root;
+        foreach (var segment in relative.Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
+        {
+            current = Path.Combine(current, segment);
+            if (IsLink(current)) throw new IOException($"'{current}' is a link; the sandbox is never written through a link.");
+            Directory.CreateDirectory(current);
+            if (IsLink(current)) throw new IOException($"'{current}' became a link while it was created.");
+        }
     }
 
     /// <summary>Environment variables never passed to a plugin process (agent and backend secrets).</summary>
@@ -205,6 +267,26 @@ public class PluginSandboxService : IPluginSandboxService
                 ErrorCode: ErrorCode.PluginSignatureInvalid);
         }
 
+        // One execution of a plugin at a time: the next one rebuilds the sandbox the running one works in.
+        var gate = _executionGates.GetOrAdd(PluginIds.Canonicalize(manifest.PluginId) ?? safePluginId, _ => new SemaphoreSlim(1, 1));
+        if (!await gate.WaitAsync(0))
+        {
+            return new PluginExecutionResult(false, safePluginId, -1, string.Empty,
+                $"Plugin '{safePluginId}' is already running; run it again once that execution has finished.", false, ErrorCode.PluginExecutionDenied);
+        }
+        try
+        {
+            return await ExecuteStagedAsync(bundle, safePluginId, arguments);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    private async Task<PluginExecutionResult> ExecuteStagedAsync(PluginPackageBundle bundle, string safePluginId, string[]? arguments)
+    {
+        var manifest = bundle.Manifest;
         var staged = await StageAsync(bundle);
         if (staged.Error != null) return staged.Error;
         var confinement = Confine(manifest, CreateStartInfo(manifest, staged.SandboxDirectory, staged.EntrypointPath, arguments), staged.SandboxDirectory, null);

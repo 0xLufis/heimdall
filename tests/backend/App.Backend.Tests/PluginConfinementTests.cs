@@ -134,8 +134,10 @@ public class PluginConfinementTests : IDisposable
         var plan = Plan(Manifest("strict", "fs.read:/data/recipes", "fs.read:/home/operator/recipes", "fs.write:/data/out", "fs.write:/home/operator/out"), LinuxRoot);
         var p = plan.SystemdProperties;
         Assert.Contains("ProtectSystem=strict", p);
-        Assert.Equal(new[] { "/opt/heimdall/sandboxes/probe", "/var/lib/heimdall/plugins/probe", "/data/out", "/home/operator/out" },
+        // The data directory is the plugin's; the staged code in the sandbox is read-only for it (review plugins-03).
+        Assert.Equal(new[] { "/var/lib/heimdall/plugins/probe", "/data/out", "/home/operator/out" },
             p.Where(x => x.StartsWith("ReadWritePaths=")).Select(x => x["ReadWritePaths=".Length..]));
+        Assert.Contains("ReadOnlyPaths=/opt/heimdall/sandboxes/probe", p);
         Assert.Contains("ProtectHome=tmpfs", p);
         Assert.Contains("BindReadOnlyPaths=/home/operator/recipes", p);
         Assert.Contains("BindPaths=/home/operator/out", p);
@@ -153,6 +155,25 @@ public class PluginConfinementTests : IDisposable
         Assert.Contains("ProtectHome=read-only", anywhere);
         // Windows paths in a manifest for both systems are not passed to systemd.
         Assert.DoesNotContain(Plan(Manifest("strict", @"fs.write:C:\Recipes"), LinuxRoot).SystemdProperties, x => x.Contains("Recipes"));
+    }
+
+    [Fact]
+    public void Linux_TheStagedSandbox_IsReadOnlyForThePlugin_AtEveryLevel()
+    {
+        // Review plugins-03: the agent rewrites the sandbox with its own privileges, so the plugin must not be able to leave
+        // links there. Its writable directory is the data directory.
+        foreach (var level in new[] { "standard", "strict" })
+        {
+            var p = Plan(Manifest(level, "fs.write:/data/out"), LinuxRoot).SystemdProperties;
+            Assert.Contains("ReadOnlyPaths=/opt/heimdall/sandboxes/probe", p);
+            Assert.DoesNotContain(p, x => x.StartsWith("ReadWritePaths=/opt/heimdall/sandboxes") || x.StartsWith("BindPaths=/opt/heimdall/sandboxes"));
+        }
+
+        // A sandbox below a home that 'strict' hides is bound back in read-only.
+        var home = PluginConfinementPlanner.Plan(Manifest("strict"), LinuxRoot, false, "/home/agent/sandboxes/probe", "/home/agent/state/probe");
+        Assert.Contains("BindReadOnlyPaths=/home/agent/sandboxes/probe", home.SystemdProperties);
+        Assert.Contains("BindPaths=/home/agent/state/probe", home.SystemdProperties);
+        Assert.DoesNotContain(home.SystemdProperties, x => x == "BindPaths=/home/agent/sandboxes/probe" || x == "ReadOnlyPaths=/home/agent/sandboxes/probe");
     }
 
     [Fact]

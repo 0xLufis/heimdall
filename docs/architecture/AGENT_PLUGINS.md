@@ -125,13 +125,15 @@ The confinement depends on the plugin, so the plugin declares it in its signed m
 | Level | Meaning |
 |---|---|
 | `standard` (also when the field is missing) | No new privileges, private temporary directory, the operating system directories and home directories read-only, kernel interfaces protected; the network follows the capabilities. |
-| `strict` | Additionally the whole file system is read-only except the plugin's sandbox and data directory and its `fs.write:<path>` scopes, home directories are hidden except declared paths, devices are closed, no capabilities, restricted namespaces and system calls, and without `process` no further process (Windows). |
+| `strict` | Additionally the whole file system is read-only except the plugin's data directory and its `fs.write:<path>` scopes, home directories are hidden except declared paths, devices are closed, no capabilities, restricted namespaces and system calls, and without `process` no further process (Windows). |
 | `none` | No OS confinement. The manifest is supplied by the plugin, so this only takes effect on agents whose own configuration sets `AllowUnconfinedPlugins`. |
 
 What the capabilities imply: `network` leaves the network open; `network.loopback` or `localapi` allow the local host
 only; neither closes it. `fs.write:<path>` makes that path writable under `strict`, `fs.read:<path>` below a home
 directory makes it visible; an unscoped `fs.write` means "anywhere the account may write" (the system directories stay
-read-only). Scopes of a confined plugin must be absolute paths without `..` (`PluginManifestRules.Validate`).
+read-only). Scopes of a confined plugin must be absolute paths without `..` (`PluginManifestRules.Validate`). At every level
+the sandbox (the staged code) is read-only for the plugin and is rebuilt from the signed files for every start and
+execution, without following links; the plugin writes to its data directory (`HEIMDALL_PLUGIN_DATA_DIR`).
 
 **Linux** (`PluginConfinementPlanner`): the process is started as a transient systemd service,
 `systemd-run --quiet --collect --wait --pipe --service-type=exec --unit=heimdall-plugin-<id>-<n> -p ...`, with

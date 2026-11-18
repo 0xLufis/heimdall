@@ -169,7 +169,10 @@ public static class PluginConfinementPlanner
             "LockPersonality=yes"
         };
 
-        var own = new[] { sandboxDirectory, dataDirectory }.Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => p!).ToList();
+        // The plugin writes its data directory; the sandbox holds the code the agent staged, which the plugin reads and
+        // runs but must not change (review plugins-03: the agent writes the sandbox with its own privileges).
+        var own = new[] { dataDirectory }.Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => p!).ToList();
+        string? sandbox = string.IsNullOrWhiteSpace(sandboxDirectory) ? null : sandboxDirectory;
         var write = summary.WritablePaths.Where(p => p != "*" && p.StartsWith('/')).ToList();
         var read = summary.ReadOnlyPaths.Where(p => p != "*" && p.StartsWith('/')).ToList();
         bool writeAnywhere = summary.WritablePaths.Contains("*");
@@ -186,11 +189,14 @@ public static class PluginConfinementPlanner
             properties.Add("ProtectSystem=full");
         }
 
-        if (strict && !readAnywhere && !writeAnywhere)
+        bool homesHidden = strict && !readAnywhere && !writeAnywhere;
+        if (homesHidden)
         {
             // Homes are hidden; what the plugin declared below one is bound back in.
             properties.Add("ProtectHome=tmpfs");
-            foreach (var path in read.Where(IsBelowHome).Except(write, StringComparer.Ordinal)) properties.Add($"BindReadOnlyPaths={path}");
+            var readBelowHome = read.Where(IsBelowHome).Except(write, StringComparer.Ordinal).ToList();
+            if (sandbox != null && IsBelowHome(sandbox)) readBelowHome.Add(sandbox);
+            foreach (var path in readBelowHome.Distinct(StringComparer.Ordinal)) properties.Add($"BindReadOnlyPaths={path}");
             foreach (var path in own.Concat(write).Where(IsBelowHome).Distinct(StringComparer.Ordinal)) properties.Add($"BindPaths={path}");
         }
         else
@@ -198,6 +204,7 @@ public static class PluginConfinementPlanner
             properties.Add("ProtectHome=read-only");
             foreach (var path in own.Concat(write).Where(IsBelowHome).Distinct(StringComparer.Ordinal)) properties.Add($"ReadWritePaths={path}");
         }
+        if (sandbox != null && !(homesHidden && IsBelowHome(sandbox))) properties.Add($"ReadOnlyPaths={sandbox}");
 
         if (strict)
         {
