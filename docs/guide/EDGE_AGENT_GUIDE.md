@@ -7,7 +7,11 @@ behaviour verified on a real service is in [WINDOWS_AGENT_TESTING](../WINDOWS_AG
 
 ## 1. What the agent does
 
-- Reports the controller's hardware, OS, drivers and processes (`system_info`, every heartbeat).
+- Reports the controller's inventory (`system_info`): hardware and drivers, OS and installed software, disks and
+  physical drives, PLC driver health, plugins and extensions. The first report after a start and every on-demand
+  report carry all of it; the heartbeat (every 60 s) and threshold reports carry the disks, PLC driver health,
+  plugins and extensions only, and the backend keeps the last full hardware and software inventory meanwhile.
+  The agent collects no process list.
 - Reads PLC values from configured drivers (OPC UA, OPC UA PubSub, Modbus TCP, Beckhoff ADS) and publishes
   them as station telemetry (`plc_memory`).
 - Reports its own lifecycle: starts (with how the previous run ended), stops, crashes, and an MQTT last will.
