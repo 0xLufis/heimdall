@@ -571,6 +571,60 @@ public class PluginSupervisionTests : IDisposable
     }
 
     [Fact]
+    public async Task AProcessPluginsConfiguration_AndTheStoredBundles_AreReadableByTheServiceAccountOnly()
+    {
+        // Review docs-08: both were written with AtomicFile's owner-only mode, which Windows ignores, so there they inherited
+        // %ProgramData%'s "Users: read" (the plugin's secret values in clear text). RestrictedFile sets an ACL there.
+        var (_, manager, config) = Host();
+        var launcher = new FakeProcessLauncher();
+        var sandbox = TestPlugins.UnconfinedSandbox(config);
+        var host = new PluginHost(manager, config, sandbox, NullLogger<PluginHost>.Instance, NullLoggerFactory.Instance,
+            launcher, dataRoot: Path.Combine(_root, "data"), tuneOptions: o => FastOptions(o.RestartPolicy));
+        var manifest = new PluginManifest
+        {
+            PluginId = "collector", Version = "1.0.0", Entrypoint = "run.sh", ManifestSchemaVersion = 2, Kind = PluginKinds.Service,
+            ConfigurationSchema = new PluginConfigurationSchema { Properties = new(StringComparer.OrdinalIgnoreCase) { ["apiToken"] = new PluginConfigurationProperty { Type = "string", Secret = true } } }
+        };
+        var bundle = TestPluginSigning.Sign(new PluginPackageBundle { Manifest = manifest, Files = new Dictionary<string, string> { ["run.sh"] = "sleep 1000" } });
+        Assert.True((await manager.InstallPluginAsync(bundle)).Success);
+        Assert.True((await manager.ConfigureAsync("collector", null, new JsonObject { ["apiToken"] = "s3cret" })).Success);
+        await host.ReconcileAsync();
+        await WaitUntilAsync(() => launcher.Last != null);
+        string configFile = launcher.Last!.StartInfo.Environment["HEIMDALL_PLUGIN_CONFIG_FILE"]!;
+        Assert.Contains("s3cret", File.ReadAllText(configFile));
+        await host.StopAllAsync();
+
+        string storeDir = Path.Combine(_root, "store");
+        new FilePluginStore(storeDir).Save(new StoredPlugin("collector", bundle, bundle with { Manifest = manifest with { Version = "0.9.0" } }, DateTimeOffset.UtcNow));
+        var storedFiles = Directory.GetFiles(Path.Combine(storeDir, "collector"), "*.json", SearchOption.AllDirectories);
+        Assert.Equal(3, storedFiles.Length);   // plugin.json and both versions
+
+        if (!OperatingSystem.IsWindows())
+        {
+            const UnixFileMode ownerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+            Assert.Equal(ownerOnly, File.GetUnixFileMode(configFile));
+            foreach (var file in storedFiles) Assert.Equal(ownerOnly, File.GetUnixFileMode(file));
+            // A file an older agent left readable is restricted when the store is loaded.
+            string versionFile = Path.Combine(storeDir, "collector", "versions", "1.0.0.json");
+            File.SetUnixFileMode(versionFile, ownerOnly | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
+            Assert.Single(new FilePluginStore(storeDir).LoadAll());
+            Assert.Equal(ownerOnly, File.GetUnixFileMode(versionFile));
+        }
+
+        // The Windows half (RestrictedFile's ACL) cannot run here: the files must at least not go through AtomicFile.Write,
+        // whose owner-only mode Windows ignores.
+        foreach (var source in new[] { "ProcessPluginRuntime.cs", "PluginStore.cs" })
+            Assert.DoesNotContain("AtomicFile.Write(", File.ReadAllText(Path.Combine(RepoRoot(), "src", "agent", "App.Agent.Daemon", "Infrastructure", "Plugins", source)));
+    }
+
+    private static string RepoRoot([System.Runtime.CompilerServices.CallerFilePath] string path = "")
+    {
+        var dir = new DirectoryInfo(Path.GetDirectoryName(path)!);
+        while (dir != null && !File.Exists(Path.Combine(dir.FullName, "Heimdall.sln"))) dir = dir.Parent;
+        return dir?.FullName ?? throw new DirectoryNotFoundException("repository root not found");
+    }
+
+    [Fact]
     public async Task ACommandPluginsStatus_ReportsTheConfinementOfItsExecutions()
     {
         // Review ui-11: only supervised service plugins reported a confinement, so the dashboard showed command plugins

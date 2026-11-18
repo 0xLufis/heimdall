@@ -6,7 +6,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using App.Agent.Daemon.Infrastructure.Persistence;
+using App.Agent.Daemon.Infrastructure.Security;
 using App.Contracts.Plugins;
 
 /// <summary>
@@ -50,7 +50,9 @@ public sealed class ProcessPluginRuntime : IPluginRuntime
         var startInfo = _sandbox.CreateStartInfo(_bundle.Manifest, staged.SandboxDirectory, staged.EntrypointPath, null);
         Directory.CreateDirectory(_context.DataDirectory);
         string configFile = Path.Combine(_context.DataDirectory, "config.json");
-        AtomicFile.Write(configFile, Encoding.UTF8.GetBytes(_context.Configuration.ToJsonString()), keepPreviousAsBackup: false, ownerOnly: true);
+        // The plugin's secret values are in it: readable by the service account only, on Windows too (review docs-08:
+        // AtomicFile's owner-only mode is ignored there, so the file inherited %ProgramData%'s "Users: read").
+        RestrictedFile.Write(configFile, Encoding.UTF8.GetBytes(_context.Configuration.ToJsonString()));
 
         startInfo.Environment["HEIMDALL_PLUGIN_CAPABILITIES"] = string.Join(",", _context.GrantedCapabilities);
         startInfo.Environment["HEIMDALL_PLUGIN_DATA_DIR"] = _context.DataDirectory;

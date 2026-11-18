@@ -7,6 +7,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using App.Agent.Daemon.Infrastructure.Persistence;
+using App.Agent.Daemon.Infrastructure.Security;
 using App.Contracts.Plugins;
 using App.Contracts.Sanitization;
 using Microsoft.Extensions.Logging;
@@ -93,6 +94,7 @@ public sealed class FilePluginStore : IPluginStore
                     continue;
                 }
                 var previous = index.PreviousVersion == null ? null : ReadBundle(VersionFile(directory, index.PreviousVersion));
+                RestrictStoredFiles(directory);
                 var plugin = new StoredPlugin(index.PluginId, current, previous, index.InstalledUtc);
                 int existing = result.FindIndex(p => string.Equals(p.PluginId, plugin.PluginId, StringComparison.OrdinalIgnoreCase));
                 if (existing < 0)
@@ -126,12 +128,13 @@ public sealed class FilePluginStore : IPluginStore
     public void Save(StoredPlugin plugin)
     {
         string directory = PluginDirectory(plugin.PluginId);
-        AtomicFile.Write(VersionFile(directory, plugin.Current.Manifest.Version), JsonSerializer.SerializeToUtf8Bytes(plugin.Current, JsonOptions), keepPreviousAsBackup: false, ownerOnly: true);
+        // Readable by the service account only, on Windows too (RestrictedFile; AtomicFile's owner-only mode is Unix-only).
+        RestrictedFile.Write(VersionFile(directory, plugin.Current.Manifest.Version), JsonSerializer.SerializeToUtf8Bytes(plugin.Current, JsonOptions));
         if (plugin.Previous != null)
-            AtomicFile.Write(VersionFile(directory, plugin.Previous.Manifest.Version), JsonSerializer.SerializeToUtf8Bytes(plugin.Previous, JsonOptions), keepPreviousAsBackup: false, ownerOnly: true);
+            RestrictedFile.Write(VersionFile(directory, plugin.Previous.Manifest.Version), JsonSerializer.SerializeToUtf8Bytes(plugin.Previous, JsonOptions));
 
         var index = new IndexFile(plugin.PluginId, plugin.Current.Manifest.Version, plugin.Previous?.Manifest.Version, plugin.InstalledUtc);
-        AtomicFile.Write(Path.Combine(directory, "plugin.json"), JsonSerializer.SerializeToUtf8Bytes(index, JsonOptions), keepPreviousAsBackup: false, ownerOnly: true);
+        RestrictedFile.Write(Path.Combine(directory, "plugin.json"), JsonSerializer.SerializeToUtf8Bytes(index, JsonOptions));
 
         // Versions older than the previous one are no longer needed.
         var keep = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { VersionFile(directory, plugin.Current.Manifest.Version) };
@@ -141,6 +144,18 @@ public sealed class FilePluginStore : IPluginStore
         {
             if (!keep.Contains(Path.GetFullPath(file)) && !keep.Contains(file)) AtomicFile.TryDelete(file);
         }
+    }
+
+    /// <summary>
+    /// Restricts the files of a plugin stored by an older agent, which wrote them with the directory's permissions on
+    /// Windows (readable by every local user, review docs-08); files written now are restricted from the start.
+    /// </summary>
+    private static void RestrictStoredFiles(string directory)
+    {
+        RestrictedFile.Restrict(Path.Combine(directory, "plugin.json"));
+        string versions = Path.Combine(directory, "versions");
+        if (!Directory.Exists(versions)) return;
+        foreach (var file in Directory.EnumerateFiles(versions, "*.json")) RestrictedFile.Restrict(file);
     }
 
     /// <summary>Deletes the plugin's directory and every other directory of the store that holds the same plugin.</summary>
