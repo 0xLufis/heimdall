@@ -60,7 +60,12 @@ public partial class ClientPcController : ControllerBase
             }
         }
 
-        var pcs = await _repository.GetAllAsync();
+        // A deterministic order (host name, then id): several PCs can share a host name, and the dashboard must not
+        // switch between them as the database returns rows in another order.
+        var pcs = (await _repository.GetAllAsync())
+            .OrderBy(c => c.Hostname == null)
+            .ThenBy(c => c.Hostname, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(c => c.Id);
         var dtos = pcs.Select(c => new App.Backend.Api.Dtos.ClientPcDto
         {
             Id = c.Id,

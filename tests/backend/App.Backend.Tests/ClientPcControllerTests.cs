@@ -154,6 +154,25 @@ public class ClientPcControllerTests
     }
 
     [Fact]
+    public async Task GetClientPcs_IsOrderedByHostName_ThenById()
+    {
+        // Two records share a host name (a re-imaged IPC came back with a new identity); the repository returns
+        // them in whatever order the database has.
+        var low = new Guid("00000000-0000-0000-0000-000000000001");
+        var high = new Guid("ffffffff-0000-0000-0000-000000000001");
+        _fakeRepo.Items.Add(new ClientPc { Id = Guid.NewGuid(), Hostname = null, Name = "no-hostname", MacAddress = "00:11:22:33:44:01" });
+        _fakeRepo.Items.Add(new ClientPc { Id = high, Hostname = "IPC-L1-03", MacAddress = "00:11:22:33:44:02" });
+        _fakeRepo.Items.Add(new ClientPc { Id = Guid.NewGuid(), Hostname = "ipc-l1-01", MacAddress = "00:11:22:33:44:03" });
+        _fakeRepo.Items.Add(new ClientPc { Id = low, Hostname = "ipc-l1-03", MacAddress = "00:11:22:33:44:04" });
+
+        var dtos = Assert.IsAssignableFrom<IEnumerable<App.Backend.Api.Dtos.ClientPcDto>>(Assert.IsType<OkObjectResult>((await _controller.GetClientPcs()).Result).Value).ToList();
+
+        Assert.Equal(new[] { "ipc-l1-01", "ipc-l1-03", "IPC-L1-03", null }, dtos.Select(d => d.Hostname).ToArray());
+        Assert.Equal(low, dtos[1].Id);
+        Assert.Equal(high, dtos[2].Id);
+    }
+
+    [Fact]
     public async Task GetClientPc_WhenNotFound_ReturnsNotFound()
     {
         // Arrange

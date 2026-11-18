@@ -142,7 +142,8 @@ for a PC without an organisation, which every organisation sees; earlier version
 `freeDiskSpace`, `systemMetadata`, `resourceAverages` and `agentClockOffsetSeconds`: how far the agent's clock is off the
 backend's in whole seconds (receive time minus the time in its latest live report; positive: the agent is behind). Beyond
 300 either way the agent rejects signed commands (issued in the future, or expired by its clock). It is kept in memory by
-the backend process that ingests the PC's reports: `null` until that process received a live report of the PC.
+the backend process that ingests the PC's reports: `null` until that process received a live report of the PC. The list
+is ordered by `hostname` (case-insensitive; PCs without one last), then `id`: several PCs can share a host name.
 
 #### `POST /api/v1/ClientPc/{id}/snapshot`
 Triggers an immediate, immutable diagnostic snapshot capture for an edge IPC controller. Dispatches a signed `TRIGGER_DIAGNOSTIC_SNAPSHOT` command, seals the captured JSON payload with a SHA-256 cryptographic digest, and logs a non-repudiable audit event.
